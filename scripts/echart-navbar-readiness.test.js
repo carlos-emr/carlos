@@ -43,13 +43,13 @@ function makeDom() {
   return { elements, element };
 }
 
-function harness({ throwFirstSend = false, patient = '2', appointment = 0 } = {}) {
+function harness({ throwFirstSend = false, doctorPanels = [], patient = '2', appointment = 0 } = {}) {
   const { elements, element } = makeDom();
   const requests = []; const errors = []; const timers = [];
   const context = {
     window: {}, document: { getElementById: id => elements[id], createElement: () => element() },
     $: id => elements[id], Element: { remove: el => { delete elements[el.id]; } },
-    Colour: new Proxy({}, { get: () => '#fff' }), ctx: '/carlos', providerNo: '9', demographicNo: patient, appointmentNo: appointment,
+    Colour: new Proxy({}, { get: () => '#fff' }), ctx: '/carlos', echartDoctorPanels: doctorPanels, providerNo: '9', demographicNo: patient, appointmentNo: appointment,
     famHistoryLabel: 'Family', oMedsLabel: 'Other', riskFactorsLabel: 'Risk',
     console: { error: (...args) => errors.push(args) },
     setTimeout: callback => timers.push(callback),
@@ -77,7 +77,7 @@ function harness({ throwFirstSend = false, patient = '2', appointment = 0 } = {}
 }
 
 /** Execute the real CarlosAjax request path and dispatch native XHR events. */
-function nativeAjaxHarness({ patient = '2', appointment = 0 } = {}) {
+function nativeAjaxHarness({ doctorPanels = [], patient = '2', appointment = 0 } = {}) {
   const { elements, element } = makeDom();
   const nativeRequests = []; const errors = []; const timers = []; const alerts = [];
   class NativeXhr {
@@ -108,7 +108,7 @@ function nativeAjaxHarness({ patient = '2', appointment = 0 } = {}) {
     },
     XMLHttpRequest: NativeXhr,
     $: id => elements[id], Element: { remove: el => { delete elements[el.id]; } },
-    Colour: new Proxy({}, { get: () => '#fff' }), ctx: '/carlos', providerNo: '9', demographicNo: patient, appointmentNo: appointment,
+    Colour: new Proxy({}, { get: () => '#fff' }), ctx: '/carlos', echartDoctorPanels: doctorPanels, providerNo: '9', demographicNo: patient, appointmentNo: appointment,
     famHistoryLabel: 'Family', oMedsLabel: 'Other', riskFactorsLabel: 'Risk',
     chartLoadError: 'chart load failed',
     issueSidebarRefreshError: 'sidebar refresh failed; saving remains available',
@@ -216,6 +216,26 @@ test('fragment exceptions and aborted XHRs settle their module without concealin
   for (let i = 2; i < 22; i++) h.complete(i);
   assert.equal(h.state().pending, 0);
   assert.deepEqual(Array.from(h.state().failed), ['preventions', 'tickler']);
+});
+
+test('the provider\'s Family and Referring Doctor panels load first in the left column, in that order', () => {
+  const h = harness({ doctorPanels: [
+    { path: '/encounter/displayFamilyDoctor', id: 'fDoc' },
+    { path: '/encounter/displayReferringDoctor', id: 'rDoc' },
+  ] });
+  assert.equal(h.requests.length, 24);
+  assert.deepEqual(h.elements.leftNavBar.children.slice(0, 3).map(child => child.id), ['fDoc', 'rDoc', 'preventions']);
+  assert.match(h.requests[0].url, /^\/carlos\/encounter\/displayFamilyDoctor\?hC=/);
+  assert.match(h.requests[1].url, /^\/carlos\/encounter\/displayReferringDoctor\?hC=/);
+  for (let i = 0; i < 24; i++) h.complete(i);
+  assert.equal(h.state().pending, 0);
+  assert.equal(h.state().modules.fDoc.column, 'leftNavBar');
+});
+
+test('without doctor panels the left column starts with Preventions', () => {
+  const h = harness();
+  assert.equal(h.elements.leftNavBar.children[0].id, 'preventions');
+  assert.ok(!h.requests.some(request => /display(Family|Referring)Doctor/.test(request.url)));
 });
 
 test('a display fragment retries a network error once with the same chart context and stays busy', () => {
@@ -353,11 +373,16 @@ test('real CarlosAjax HTTP errors, CSRF redirects, and second network errors do 
   assert.equal(h.timers.length, 0);
 });
 
-test('all read-only navbar display panels recover on a network error across both left and right columns', () => {
-  const h = nativeAjaxHarness();
-  assert.equal(h.nativeRequests.length, 22);
+test('all read-only navbar display panels recover on a network error, including doctor and right-column panels', () => {
+  const h = nativeAjaxHarness({
+    doctorPanels: [
+      { path: '/encounter/displayFamilyDoctor', id: 'fDoc' },
+      { path: '/encounter/displayReferringDoctor', id: 'rDoc' },
+    ],
+  });
+  assert.equal(h.nativeRequests.length, 24);
   const retryable = [];
-  for (let i = 0; i < 22; i++) {
+  for (let i = 0; i < 24; i++) {
     const req = h.nativeRequests[i];
     if (req.url.includes('/encounter/display')) {
       retryable.push(i);
@@ -366,29 +391,30 @@ test('all read-only navbar display panels recover on a network error across both
       req.succeed();
     }
   }
-  // 10 left display panels + 9 right display panels = 19.
-  assert.equal(retryable.length, 19);
-  assert.equal(h.timers.length, 19);
-  assert.equal(h.state().pending, 19);
+  // 2 doctor panels + 10 left display panels + 9 right display panels = 21.
+  assert.equal(retryable.length, 21);
+  assert.equal(h.timers.length, 21);
+  assert.equal(h.state().pending, 21);
 
   while (h.timers.length) h.runRetry();
-  assert.equal(h.nativeRequests.length, 41);
-  for (let i = 22; i < 41; i++) {
+  assert.equal(h.nativeRequests.length, 45);
+  for (let i = 24; i < 45; i++) {
     assert.ok(h.nativeRequests[i].timeout > 0);
     h.nativeRequests[i].succeed('<a>recovered</a>');
   }
   assert.equal(h.state().pending, 0);
   assert.deepEqual(Array.from(h.state().failed), []);
-  assert.equal(h.state().modules.preventions.recovered, true);
+  assert.equal(h.state().modules.fDoc.recovered, true);
+  assert.equal(h.state().modules.rDoc.recovered, true);
   assert.equal(h.state().modules.Dx.recovered, true);
   assert.equal(h.state().modules.contacts.recovered, true);
 
   // Also verify displayEconsultation via requestNavbarColumn.
   h.context.requestNavbarColumn('/carlos/encounter/displayEconsultation?hC=fff#top', 'consultation', 'cmd=consultation', 'leftNavBar');
-  h.nativeRequests[41].failNetwork();
+  h.nativeRequests[45].failNetwork();
   assert.equal(h.timers.length, 1);
   h.runRetry();
-  h.nativeRequests[42].succeed('<a>econsult recovered</a>');
+  h.nativeRequests[46].succeed('<a>econsult recovered</a>');
   assert.equal(h.state().modules.consultation.recovered, true);
 });
 
@@ -530,7 +556,7 @@ test('a newer requestNavbarColumn supersedes an in-flight onIssueUpdate loadDiv 
 test('watchNavbarRecovery reconciles only confirmed recovered display failures and unambiguous console entries', async () => {
   const listeners = {};
   const mainFrame = { id: 'main' };
-  const urlA = 'https://127.0.0.1/carlos/encounter/displayPrevention?hC=fff';
+  const urlA = 'https://127.0.0.1/carlos/encounter/displayFamilyDoctor?hC=fff';
   const urlB = 'https://127.0.0.1/carlos/encounter/displayDisease?hC=fff';
   const urlC = 'https://127.0.0.1/carlos/encounter/displayRx?hC=fff';
   const req = (url, body, status) => ({
@@ -543,7 +569,7 @@ test('watchNavbarRecovery reconciles only confirmed recovered display failures a
     response: async () => (status == null ? null : { status: () => status }),
   });
   const modules = {
-    preventions: { status: 'loaded', recovered: true },
+    fDoc: { status: 'loaded', recovered: true },
     Dx: { status: 'loaded', recovered: true },
     Rx: { status: 'loaded', recovered: false },
   };
@@ -572,9 +598,9 @@ test('watchNavbarRecovery reconciles only confirmed recovered display failures a
   const waitForReloadedNavbars = watchNavbarRecovery(chart, recorder);
   for (const fn of listeners.framenavigated) fn(mainFrame);
 
-  // Confirmed recovery on preventions (1 matching console entry -> both removed).
-  const prevFail = req(urlA, 'cmd=preventions&demographicNo=10', null);
-  const prevRetry = req(urlA, 'cmd=preventions&demographicNo=10', 200);
+  // Confirmed recovery on fDoc (1 matching console entry -> both removed).
+  const fDocFail = req(urlA, 'cmd=fDoc&demographicNo=10', null);
+  const fDocRetry = req(urlA, 'cmd=fDoc&demographicNo=10', 200);
   // Confirmed recovery on Dx, but 2 duplicate console entries -> failure removed, ambiguous console kept.
   const dxFail = req(urlB, 'cmd=Dx&demographicNo=10', null);
   const dxRetry = req(urlB, 'cmd=Dx&demographicNo=10', 200);
@@ -582,7 +608,7 @@ test('watchNavbarRecovery reconciles only confirmed recovered display failures a
   const rxFail = req(urlC, 'cmd=Rx&demographicNo=10', null);
   // Null postData request -> safely ignored and kept in recorder.
   const nullBodyFail = req(urlC, null, null);
-  for (const r of [prevFail, prevRetry, dxFail, dxRetry, rxFail, nullBodyFail]) {
+  for (const r of [fDocFail, fDocRetry, dxFail, dxRetry, rxFail, nullBodyFail]) {
     for (const fn of listeners.request) fn(r);
   }
   const makeFailure = (url, ref, errorText = 'net::ERR_FAILED') => {
@@ -591,7 +617,7 @@ test('watchNavbarRecovery reconciles only confirmed recovered display failures a
     return entry;
   };
   recorder.requestFailures.push(
-    makeFailure(urlA, prevFail),
+    makeFailure(urlA, fDocFail),
     makeFailure(urlB, dxFail),
     makeFailure(urlC, rxFail),
     makeFailure(urlC, nullBodyFail),
