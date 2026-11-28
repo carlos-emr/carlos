@@ -90,14 +90,32 @@ class DrugStrengthUnitTest {
         DrugStrength massConcentration = DrugStrength.fromDosage("50 mg/1 g");
         assertThat(massConcentration).isEqualTo(new DrugStrength(50f, "mg/1 g"));
 
-        DrugStrength hundredGramConcentration = DrugStrength.fromDosage("50 mg/100 g");
-        assertThat(hundredGramConcentration).isEqualTo(new DrugStrength(50f, "mg/100 g"));
+        DrugStrength hundredGramConcentration = DrugStrength.fromDosage("1000 mg/100 g");
+        assertThat(hundredGramConcentration).isEqualTo(new DrugStrength(1000f, "mg/100 g"));
 
         DrugStrength gmConcentration = DrugStrength.fromDosage("250 mcg/1 gm");
         assertThat(gmConcentration).isEqualTo(new DrugStrength(250f, "mcg/1 gm"));
 
-        DrugStrength gramCombination = DrugStrength.fromDosage("2 g / 1 g");
-        assertThat(gramCombination).isEqualTo(new DrugStrength(2f, "g"));
+        // Single-ingredient mass-in-mass concentrations preserve their denominator when componentCount is 1.
+        DrugStrength singleTopical = DrugStrength.fromDosage("1 g/100 g", 1);
+        assertThat(singleTopical).isEqualTo(new DrugStrength(1f, "g/100 g"));
+
+        // Without component metadata (or non-positive count), mass-in-mass ratios are ambiguous with gram combinations.
+        DrugStrength ambiguousTopical = DrugStrength.fromDosage("1 g/100 g");
+        assertThat(ambiguousTopical.amount()).isNull();
+        assertThat(ambiguousTopical.unit()).isNull();
+
+        DrugStrength nonPositiveCountTopical = DrugStrength.fromDosage("1 g/100 g", 0);
+        assertThat(nonPositiveCountTopical.amount()).isNull();
+        assertThat(nonPositiveCountTopical.unit()).isNull();
+
+        DrugStrength ambiguousGramCombination = DrugStrength.fromDosage("2 g / 1 g");
+        assertThat(ambiguousGramCombination.amount()).isNull();
+        assertThat(ambiguousGramCombination.unit()).isNull();
+
+        // Known multi-ingredient gram combinations return the leading component.
+        DrugStrength knownGramCombination = DrugStrength.fromDosage("2 g / 1 g", 2);
+        assertThat(knownGramCombination).isEqualTo(new DrugStrength(2f, "g"));
 
         DrugStrength range = DrugStrength.fromDosage("5-10 mg");
         assertThat(range.amount()).isNull();

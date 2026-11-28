@@ -168,7 +168,8 @@ public class FavoriteConverterImpl extends AbstractConverter<Favorite, FavoriteT
         t.setRepeats(f.getRepeat());
 
         t.setQuantity(MedicationDetails.wholeQuantity(f.getQuantity()));
-        DrugStrength strength = DrugStrength.fromDosage(f.getDosage());
+        DrugStrength strength = DrugStrength.fromDosage(f.getDosage(),
+                MedicationDetails.componentCount(f.getMedicationComponents()));
         t.setStrength(strength.amount());
         t.setStrengthUnit(strength.unit());
 

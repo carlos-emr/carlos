@@ -316,3 +316,81 @@ test('submitForm preserves unchanged stored non-decimal quantities and alerts on
   assert.equal(submitted, null);
   assert.equal(alerts.length, 2);
 });
+
+test('submitForm requires reconciling prescription text after quantity change on unrecognized prose', () => {
+  for (const separator of ['\n', ' ']) {
+    const initialSpecial = `Test Drug\nTake 1 Tabs PO OD for 7 Days\nQty:7 dispense weekly${separator}Repeats:0`;
+    const actionField = {value: ''};
+    let submitted = null;
+    const alerts = [];
+    const warnings = [];
+    const frm = {
+      action: '/carlos/rx/writeScript',
+      elements: {action: actionField},
+      brandName: {value: 'Test Drug'},
+      method: {selectedIndex: 0, options: [{text: 'Take'}]},
+      unit: {selectedIndex: 0, options: [{text: 'Tabs'}]},
+      route: {selectedIndex: 0, options: [{text: 'PO'}]},
+      frequencyCode: {value: 'OD'},
+      quantity: {value: '7', defaultValue: '7'},
+      unitName: {value: '', defaultValue: ''},
+      repeat: {value: '0', defaultValue: '0'},
+      txtRepeat: {value: '0'},
+      special: {value: initialSpecial, defaultValue: initialSpecial},
+      submit() { submitted = actionField.value; },
+    };
+    const context = {
+      frm,
+      oscarLog() {},
+      alert(msg) { alerts.push(msg); },
+      clearWarning() { warnings.length = 0; },
+      addWarning(msg) { warnings.push(msg); },
+      fillWarnings() {},
+      removePRNifNeeded: s => s,
+      removeNoSubsifNeeded: s => s,
+      getTakeValue: () => '1',
+      getPRN: () => '',
+      getDurationValue: () => '7',
+      getDurationUnit: () => 'Days',
+      getNoSubs: () => '',
+    };
+    vm.runInNewContext(functionSource('submitForm', 'function changeDuration('), context);
+    vm.runInNewContext(functionSource('replaceScriptDisplay', 'function removePRNifNeeded('), context);
+
+    // Changing quantity from 7 to 14 preserves prose with warning, and blocks submitForm until reconciled.
+    frm.quantity.value = '14';
+    context.replaceScriptDisplay();
+    assert.equal(frm.special.value, initialSpecial);
+    assert.equal(warnings.length > 0, true);
+    context.submitForm('update');
+    assert.equal(submitted, null, 'divergent quantity and special must not submit');
+    assert.equal(alerts.length, 1);
+
+    // Reverting quantity back to its initial value allows submitting untouched special text.
+    frm.quantity.value = '7';
+    context.replaceScriptDisplay();
+    context.submitForm('update');
+    assert.equal(submitted, 'update');
+
+    // Editing quantity to 14 again blocks submit until special is reconciled by the prescriber.
+    submitted = null;
+    frm.quantity.value = '14';
+    context.replaceScriptDisplay();
+    context.submitForm('update');
+    assert.equal(submitted, null);
+    assert.equal(alerts.length, 2);
+
+    frm.special.value = initialSpecial.replace('Qty:7', 'Qty:14');
+    context.submitForm('update');
+    assert.equal(submitted, 'update');
+
+    // Reverting quantity to 7 while special still says Qty:14 must still block until special is updated again.
+    submitted = null;
+    frm.quantity.value = '7';
+    context.replaceScriptDisplay();
+    context.submitForm('update');
+    assert.equal(submitted, null);
+    assert.equal(alerts.length, 3);
+  }
+});
+

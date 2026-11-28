@@ -158,6 +158,21 @@ public record DrugStrength(Float amount, String unit) {
      * @return DrugStrength the extracted leading amount and unit, or a {@code (null, null)} instance when unstructured
      */
     public static DrugStrength fromDosage(String dosage) {
+        return fromDosage(dosage, null);
+    }
+
+    /**
+     * Reads the leading strength from stored dosage text, using {@code componentCount} when known to
+     * distinguish single-ingredient mass-in-mass concentrations (such as {@code 1 g/100 g}) from
+     * multi-ingredient gram combinations (such as {@code 2 g / 1 g}). When both sides of a numeric
+     * ratio use mass concentration units and {@code componentCount} is not known, returns
+     * {@code (null, null)} instead of emitting a lossy standalone strength.
+     *
+     * @param dosage String stored dosage or strength text, or {@code null}
+     * @param componentCount Integer recorded number of active ingredients, or {@code null} when unknown
+     * @return DrugStrength the extracted leading amount and unit, or a {@code (null, null)} instance when unstructured or ambiguous
+     */
+    public static DrugStrength fromDosage(String dosage, Integer componentCount) {
         if (dosage == null) {
             return UNKNOWN;
         }
@@ -189,9 +204,13 @@ public record DrugStrength(Float amount, String unit) {
                     int denomUnitStart = skipHorizontalSpace(text, denomNumberEnd);
                     if (startsWithUnitChar(text, denomUnitStart)) {
                         int denomUnitEnd = scanUnitToken(text, denomUnitStart);
-                        if (isConcentrationBase(text.substring(unitStart, unitEnd),
-                                text.substring(denomUnitStart, denomUnitEnd))) {
+                        String numeratorUnit = text.substring(unitStart, unitEnd);
+                        String denomUnit = text.substring(denomUnitStart, denomUnitEnd);
+                        if (isConcentrationBase(numeratorUnit, denomUnit, componentCount)) {
                             unitEnd = denomUnitEnd;
+                        } else if (isMassConcentrationBase(denomUnit)
+                                && (componentCount == null || componentCount < 1)) {
+                            return UNKNOWN;
                         }
                     }
                 }
@@ -221,13 +240,16 @@ public record DrugStrength(Float amount, String unit) {
 
     private static final List<String> MASS_CONCENTRATION_BASES = List.of("g", "gm", "gram", "grams", "kg");
 
-    private static boolean isConcentrationBase(String numeratorUnit, String unitToken) {
+    private static boolean isConcentrationBase(String numeratorUnit, String unitToken, Integer componentCount) {
         for (String base : CONCENTRATION_BASES) {
             if (Strings.CI.equals(unitToken, base)) {
                 return true;
             }
         }
-        return isMassConcentrationBase(unitToken) && !isMassConcentrationBase(numeratorUnit);
+        if (!isMassConcentrationBase(unitToken)) {
+            return false;
+        }
+        return !isMassConcentrationBase(numeratorUnit) || Integer.valueOf(1).equals(componentCount);
     }
 
     private static boolean isMassConcentrationBase(String unitToken) {

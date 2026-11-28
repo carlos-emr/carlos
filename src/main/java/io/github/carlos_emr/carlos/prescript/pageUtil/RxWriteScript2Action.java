@@ -1447,11 +1447,16 @@ public final class RxWriteScript2Action extends ActionSupport {
                 }
             } else if (elem.equals("repeats_" + num)) {
                 String trimmed = val.trim();
+                int updatedRepeat;
                 if (trimmed.isEmpty() || trimmed.equalsIgnoreCase("null")) {
-                    rx.setRepeat(0);
+                    updatedRepeat = 0;
                 } else {
                     if (!trimmed.matches(UP_TO_NINE_DIGITS)) return reportInvalidRepeats();
-                    rx.setRepeat(Integer.parseInt(trimmed));
+                    updatedRepeat = Integer.parseInt(trimmed);
+                }
+                rx.setRepeat(updatedRepeat);
+                if (updatedRepeat != current.getRepeat()) {
+                    clinicalFieldUpdated = true;
                 }
             } else if (elem.equals("prnVal_" + num)) {
                 if (!val.equals("") && !val.equalsIgnoreCase("null")) {

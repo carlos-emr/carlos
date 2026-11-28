@@ -806,7 +806,21 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
             assertThat(card.getDurationUnit()).isEqualTo("W");
             assertThat(card.getPrn()).isTrue();
 
-            // Repeats is posted as a form input on Save, so inline repeat edits do not advance calculationSequence.
+            // Refill changes advance calculationSequence and return the new sequence JSON to the editing window.
+            response = new MockHttpServletResponse();
+            servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+            action = new RxWriteScript2Action(mockSignatureStampService);
+            request.setParameter("elementId", "repeats_1");
+            request.setParameter("propertyValue", "3");
+            request.setParameter("calculationAck", String.valueOf(card.getCalculationSequence()));
+            assertThat(action.updateProperty()).isNull();
+            expectedSequence++;
+            assertThat(card.getRepeat()).isEqualTo(3);
+            assertThat(card.getCalculationSequence()).isEqualTo(expectedSequence);
+            assertThat(new ObjectMapper().readTree(response.getContentAsString()).path("calculationSequence").asInt())
+                    .isEqualTo(expectedSequence);
+
+            // Unchanged repeats_ blur preserves calculationSequence without an extra sequence bump.
             response = new MockHttpServletResponse();
             servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
             action = new RxWriteScript2Action(mockSignatureStampService);
@@ -817,6 +831,43 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
             assertThat(card.getRepeat()).isEqualTo(3);
             assertThat(card.getCalculationSequence()).isEqualTo(expectedSequence);
             assertThat(response.getContentAsString()).isEmpty();
+        }
+
+        @Test
+        @DisplayName("should reject stale Save when another window removed refills on the shared card")
+        void shouldRejectStaleSave_whenAnotherWindowRemovesRepeats() throws Exception {
+            var session = request.getSession();
+            assertThat(card.getRepeat()).isEqualTo(2);
+            assertThat(card.getCalculationSequence()).isZero();
+
+            // Window A removes both refills and receives the advanced sequence.
+            request.setParameter("elementId", "repeats_1");
+            request.setParameter("propertyValue", "0");
+            request.setParameter("draftRevision", card.getDraftRevision());
+            request.setParameter("calculationAck", "0");
+            assertThat(action.updateProperty()).isNull();
+            assertThat(card.getRepeat()).isZero();
+            assertThat(card.getCalculationSequence()).isEqualTo(1);
+            assertThat(new ObjectMapper().readTree(response.getContentAsString()).path("calculationSequence").asInt())
+                    .isEqualTo(1);
+
+            // Window B still holds calculationAck=0 and tries to save two refills: server refuses with 409 STALE_RX_STASH.
+            MockHttpServletRequest staleSaveRequest = new MockHttpServletRequest("POST", "/rx/WriteScript");
+            staleSaveRequest.setSession(session);
+            staleSaveRequest.setParameter("demographicNo", String.valueOf(DEMOGRAPHIC_NO));
+            staleSaveRequest.setParameter("drugName_1", card.getBrandName());
+            staleSaveRequest.setParameter("draftRevision_1", card.getDraftRevision());
+            staleSaveRequest.setParameter("calculationAck_1", "0");
+            staleSaveRequest.setParameter("repeats_1", "2");
+            MockHttpServletResponse staleSaveResponse = new MockHttpServletResponse();
+            servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(staleSaveRequest);
+            servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(staleSaveResponse);
+
+            assertThat(new RxWriteScript2Action(mockSignatureStampService).updateSaveAllDrugs())
+                    .isEqualTo(RxWriteScript2Action.NONE);
+            assertThat(staleSaveResponse.getStatus()).isEqualTo(409);
+            assertThat(staleSaveResponse.getContentAsString()).contains("STALE_RX_STASH");
+            assertThat(card.getRepeat()).isZero();
         }
 
         @Test
@@ -874,7 +925,7 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
             assertThat(new ObjectMapper().readTree(response.getContentAsString()).path("restoredValue").asText())
                     .isEmpty();
 
-            // Blank repeats_ clears repeat to 0 in session stash.
+            // Blank repeats_ clears repeat to 0 in session stash and advances calculationSequence.
             card.setRepeat(3);
             request = new MockHttpServletRequest("POST", "/rx/WriteScript");
             request.setSession(session);
@@ -888,6 +939,10 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
             servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
             assertThat(new RxWriteScript2Action(mockSignatureStampService).updateProperty()).isNull();
             assertThat(card.getRepeat()).isZero();
+            int seqAfterRepeatClear = card.getCalculationSequence();
+            assertThat(seqAfterRepeatClear).isEqualTo(1);
+            assertThat(new ObjectMapper().readTree(response.getContentAsString()).path("calculationSequence").asInt())
+                    .isEqualTo(seqAfterRepeatClear);
 
             // Unchanged duration_ blur does NOT freeze durationSpecifiedByUser; non-digit duration_ returns 400.
             card.setDuration("30");
@@ -904,7 +959,7 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
             servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
             assertThat(new RxWriteScript2Action(mockSignatureStampService).updateProperty()).isNull();
             assertThat(card.isDurationSpecifiedByUser()).isFalse();
-            assertThat(card.getCalculationSequence()).isZero();
+            assertThat(card.getCalculationSequence()).isEqualTo(seqAfterRepeatClear);
 
             request = new MockHttpServletRequest("POST", "/rx/WriteScript");
             request.setSession(session);

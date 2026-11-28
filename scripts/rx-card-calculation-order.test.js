@@ -333,5 +333,42 @@ test('draining two queued inline calculation edits sends one batched updateQty a
   assert.equal(f.field('set')._rxNeedsReconciliation, false);
 });
 
+test('a queued repeat edit that advances server sequence updates calculationAck after draining', () => {
+  const f = fixture();
+  const ack = {value: '0'};
+  f.elements.set('calculationAck_11', ack);
+  f.context.updateQty(f.field('quantity'));
+  f.field('set')._rxPendingPropertyEdits = {
+    repeats_11: () => {
+      assert.equal(f.field('set')._rxDrainingPropertyEdits, true);
+      f.field('set')._rxObservedSequence = 2;
+      f.field('set')._rxSequence = 2;
+    },
+  };
+  f.reply(f.requests[0], {takeMin: 1, takeMax: 1});
+  assert.equal(f.field('set')._rxDrainingPropertyEdits, false);
+  assert.equal(ack.value, '2', 'queued repeat edit sequence must be reflected in calculationAck after drain');
+});
 
+test('a successful parseIntr clears aria-invalid and failed edit state on a previously failed route link', () => {
+  const f = fixture();
+  const ack = {value: '0'};
+  f.elements.set('calculationAck_11', ack);
+  f.field('route').textContent = 'SL';
+  f.field('route').attributes.set('aria-invalid', 'true');
+  f.field('set')._rxFailedPropertyEdits = {route: true};
 
+  // updateQty must NOT clear a failed route edit.
+  f.context.updateQty(f.field('quantity'));
+  f.reply(f.requests[0], {route: 'PO'});
+  assert.equal(f.field('route').textContent, 'SL');
+  assert.equal(f.field('route').attributes.get('aria-invalid'), 'true');
+  assert.equal(f.field('set')._rxFailedPropertyEdits.route, true);
+
+  // parseIntr confirms the server route and clears both aria-invalid and _rxFailedPropertyEdits.
+  f.context.parseIntr(f.field('instructions'));
+  f.reply(f.requests[1], {route: 'PO'});
+  assert.equal(f.field('route').textContent, 'PO');
+  assert.equal(f.field('route').attributes.has('aria-invalid'), false);
+  assert.equal(Object.prototype.hasOwnProperty.call(f.field('set')._rxFailedPropertyEdits, 'route'), false);
+});

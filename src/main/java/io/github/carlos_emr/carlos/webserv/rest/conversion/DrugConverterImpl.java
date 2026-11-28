@@ -249,7 +249,8 @@ public class DrugConverterImpl extends AbstractConverter<Drug, DrugTo1> implemen
         if (t.getStrength() != null || (t.getStrengthUnit() != null && !t.getStrengthUnit().isEmpty())) {
             return false;
         }
-        DrugStrength strength = DrugStrength.fromDosage(d.getDosage());
+        DrugStrength strength = DrugStrength.fromDosage(d.getDosage(),
+                MedicationDetails.componentCount(d.getMedicationComponents()));
         t.setStrength(strength.amount());
         if (strength.unit() != null) {
             t.setStrengthUnit(strength.unit());

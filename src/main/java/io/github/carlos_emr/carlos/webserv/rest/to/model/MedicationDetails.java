@@ -123,6 +123,25 @@ public class MedicationDetails implements Serializable {
     }
 
     /**
+     * Returns the number of stored medication components when {@code stored} decodes to a non-empty JSON array,
+     * or {@code null} when no component list is recorded or it cannot be read.
+     *
+     * @param stored String JSON-encoded component array from storage, or {@code null}
+     * @return Integer positive component count, or {@code null} when absent, empty, or unreadable
+     */
+    public static Integer componentCount(String stored) {
+        if (stored == null || stored.isBlank()) {
+            return null;
+        }
+        try {
+            List<Component> decoded = JSON.readValue(stored, new TypeReference<>() {});
+            return decoded == null || decoded.isEmpty() ? null : decoded.size();
+        } catch (JsonProcessingException invalid) {
+            return null;
+        }
+    }
+
+    /**
      * Verifies that echoed legacy single-ingredient strength fields do not contradict {@code dosageText}.
      *
      * @param legacyStrength Float legacy numeric strength echoed on the request, or {@code null} when omitted
@@ -130,7 +149,8 @@ public class MedicationDetails implements Serializable {
      * @throws IllegalArgumentException if either non-null legacy field disagrees with the leading strength projected from {@code dosageText}
      */
     public void validateStrength(Float legacyStrength, String legacyUnit) {
-        DrugStrength projected = DrugStrength.fromDosage(dosageText);
+        Integer count = components != null && !components.isEmpty() ? components.size() : null;
+        DrugStrength projected = DrugStrength.fromDosage(dosageText, count);
         if ((legacyStrength != null && !legacyStrength.equals(projected.amount()))
                 || (legacyUnit != null && !legacyUnit.strip().equals(projected.unit()))) {
             throw new IllegalArgumentException("Legacy and exact medication strengths disagree");

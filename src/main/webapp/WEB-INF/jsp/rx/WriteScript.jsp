@@ -205,12 +205,29 @@
                     if (typeof alert === 'function') {
                         alert('<fmt:message key="WriteScript.msgQuantity"/>');
                     }
-                } else {
-                    oscarLog("else");
-                    frm.elements["action"].value = action;
-
-                    frm.submit();
+                    return;
                 }
+                var hasUnreconciledSpecial = typeof frm._rxUnreconciledSpecial === 'string'
+                    && frm.special && frm.special.value === frm._rxUnreconciledSpecial;
+                var revertedToInitial = hasUnreconciledSpecial
+                    && typeof frm.special.defaultValue === 'string'
+                    && frm.special.value === frm.special.defaultValue
+                    && typeof frm.quantity.defaultValue === 'string'
+                    && frm.quantity.value === frm.quantity.defaultValue
+                    && (!frm.unitName || typeof frm.unitName.defaultValue !== 'string' || frm.unitName.value === frm.unitName.defaultValue)
+                    && (!frm.repeat || typeof frm.repeat.defaultValue !== 'string' || String(frm.repeat.value) === frm.repeat.defaultValue);
+                if (hasUnreconciledSpecial && !revertedToInitial) {
+                    var reconcileMsg = 'Prescription text could not be updated automatically. Please update the prescription text to match the quantity and repeats before submitting.';
+                    oscarLog(reconcileMsg);
+                    if (typeof alert === 'function') {
+                        alert(reconcileMsg);
+                    }
+                    return;
+                }
+                oscarLog("else");
+                frm.elements["action"].value = action;
+
+                frm.submit();
             }
 
             function changeDuration() {
@@ -464,18 +481,23 @@
 
                             const updatedTail = replaceQuantityAndRepeats(afterSecondDigit);
                             if (updatedTail === null) {
+                                frm._rxUnreconciledSpecial = frm.special.value;
                                 addWarning("Could not identify the quantity and repeats lines");
                             } else {
+                                frm._rxUnreconciledSpecial = null;
                                 frm.special.value = drugName + beforeFirstDigit + getTakeValue()
                                     + betweenFirstAndSecondDigit + getPRN(origMinusName) + getDurationValue() + updatedTail;
                             }
                         } else {
+                            frm._rxUnreconciledSpecial = frm.special.value;
                             addWarning("Could not find value to replace Duration Value");
                         }
                     } else {
+                        frm._rxUnreconciledSpecial = frm.special.value;
                         addWarning("Could not find value frequency value");
                     }
                 } else {
+                    frm._rxUnreconciledSpecial = frm.special.value;
                     addWarning("Name of Drug could not be found");
                 }
                 fillWarnings();
@@ -747,6 +769,7 @@
 
                         preStr = preStr + "\n";
                         frm.special.value = preStr;
+                        frm._rxUnreconciledSpecial = null;
                         first = true;
                     } else {
                         replaceScriptDisplay();

@@ -281,9 +281,9 @@ test('an accepted inline dose edit supersedes a pending quantity calculation', (
   assert.deepEqual(recalculated, [qty]);
 });
 
-test('a repeat edit waits for its pending calculation without requesting dose reconciliation', () => {
+test('a repeat edit waits for its pending calculation without requesting dose reconciliation and adopts its new sequence', () => {
   const s = cardFields();
-  const card = s.element('set_5', { _rxCalculationPending: true });
+  const card = s.element('set_5', { _rxCalculationPending: true, dataset: { calculationSequence: '1' } });
   const ack = s.element('calculationAck_5', { value: '1' });
   const repeats = s.element('repeats_5', { value: '2', removeAttribute() {} });
   s.context.updateProperty(repeats.id);
@@ -293,9 +293,48 @@ test('a repeat edit waits for its pending calculation without requesting dose re
   ack.value = '2';
   card._rxPendingPropertyEdits[repeats.id]();
   assert.equal(new URLSearchParams(s.requests[0].options.parameters).get('calculationAck'), '2');
-  s.requests[0].options.onSuccess({ status: 200 });
-  assert.equal(ack.value, '2');
+  s.requests[0].options.onSuccess({ status: 200, responseText: '{"calculationSequence":3}' });
+  assert.equal(ack.value, '3');
+  assert.equal(card._rxSequence, 3);
+  assert.equal(card._rxObservedSequence, 3);
+  assert.equal(card.dataset.calculationSequence, '3');
   assert.equal(Boolean(card._rxNeedsReconciliation), false);
+});
+
+test('a failed inline route edit blocks Save and Print until retried or confirmed', () => {
+  const s = cardFields();
+  const card = s.element('set_5', { _rxCalculationPending: false, _rxCalculationErrors: {} });
+  const ack = s.element('calculationAck_5', { value: '1' });
+  const route = s.element('route_5', {
+    textContent: 'SL',
+    focus() { this.focused = true; },
+    removeAttribute(name) { delete this.attributes[name]; },
+  });
+  s.context.document.querySelector = selector =>
+    selector.includes('aria-invalid') && route.attributes['aria-invalid'] === 'true' ? route : null;
+  s.context.document.querySelectorAll = selector =>
+    selector.includes('[id^="set_"]') ? [card] : [];
+
+  s.context.updateProperty(route.id);
+  s.requests[0].options.onFailure({ status: 503 });
+  assert.equal(card._rxFailedPropertyEdits.route, true);
+  assert.equal(route.attributes['aria-invalid'], 'true');
+  assert.equal(s.context.validateCardProperties(), false, 'failed route edit must block Save and Print');
+  assert.equal(route.focused, true);
+  assert.deepEqual(s.alerts, ['refused']);
+
+  // Even without DOM aria-invalid match, _rxFailedPropertyEdits still blocks Save/Print.
+  delete route.attributes['aria-invalid'];
+  assert.equal(s.context.validateCardProperties(), false);
+  assert.deepEqual(s.alerts, ['refused', 'refused']);
+
+  // Retrying route edit and getting 200 clears both aria-invalid and _rxFailedPropertyEdits.
+  s.context.updateProperty(route.id);
+  s.requests[1].options.onSuccess({ status: 200, responseText: '{"calculationSequence":2}' });
+  assert.equal(route.attributes['aria-invalid'], undefined);
+  assert.equal(Object.prototype.hasOwnProperty.call(card._rxFailedPropertyEdits, 'route'), false);
+  assert.equal(ack.value, '2');
+  assert.equal(s.context.validateCardProperties(), true);
 });
 
 test('an inline dose edit still reconciles when the prior calculation finishes before updateProperty succeeds', () => {

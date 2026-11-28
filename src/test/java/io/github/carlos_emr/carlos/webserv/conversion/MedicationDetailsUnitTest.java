@@ -511,6 +511,91 @@ class MedicationDetailsUnitTest {
         assertThat(copied.toString()).isNotBlank();
     }
 
+    @Test
+    void shouldPreserveSingleIngredientTopicalConcentration_andAvoidLossyLegacyProjection() {
+        // Cover MedicationDetails.componentCount across null, blank, empty, JSON null, invalid JSON, and populated arrays.
+        assertThat(MedicationDetails.componentCount(null)).isNull();
+        assertThat(MedicationDetails.componentCount("   ")).isNull();
+        assertThat(MedicationDetails.componentCount("[]")).isNull();
+        assertThat(MedicationDetails.componentCount("null")).isNull();
+        assertThat(MedicationDetails.componentCount("{invalid-json")).isNull();
+        String oneComponentJson = "[{\"name\":\"Hydrocortisone\",\"strength\":\"1\",\"unit\":\"g/100 g\"}]";
+        String twoComponentJson = "[{\"name\":\"Ampicillin\",\"strength\":\"2\",\"unit\":\"g\"},{\"name\":\"Sulbactam\",\"strength\":\"1\",\"unit\":\"g\"}]";
+        assertThat(MedicationDetails.componentCount(oneComponentJson)).isEqualTo(1);
+        assertThat(MedicationDetails.componentCount(twoComponentJson)).isEqualTo(2);
+
+        var loggedInInfo = new io.github.carlos_emr.carlos.utility.LoggedInInfo();
+        var provider = new io.github.carlos_emr.carlos.commn.model.Provider();
+        provider.setProviderNo("999998");
+        loggedInInfo.setLoggedInProvider(provider);
+
+        // Single-ingredient topical favorite ("1 g/100 g") preserves its concentration basis through legacy FavoriteTo1 round-trip.
+        var favoriteConverter = new io.github.carlos_emr.carlos.webserv.rest.conversion.FavoriteConverterImpl();
+        var singleTopicalFavorite = new io.github.carlos_emr.carlos.commn.model.Favorite();
+        singleTopicalFavorite.setId(51);
+        singleTopicalFavorite.setProviderNo("999998");
+        singleTopicalFavorite.setName("Topical Cream 1%");
+        singleTopicalFavorite.setDosage("1 g/100 g");
+        singleTopicalFavorite.setMedicationComponents(oneComponentJson);
+        var topicalDto = favoriteConverter.getAsTransferObject(loggedInInfo, singleTopicalFavorite);
+        assertThat(topicalDto.getStrength()).isEqualTo(1.0f);
+        assertThat(topicalDto.getStrengthUnit()).isEqualTo("g/100 g");
+        var roundTrippedFavorite = favoriteConverter.getAsDomainObject(loggedInInfo, topicalDto);
+        assertThat(roundTrippedFavorite.getDosage()).isEqualTo("1 g/100 g");
+
+        // Legacy favorite without component metadata avoids emitting misleading standalone "1.0 g".
+        var legacyTopicalFavorite = new io.github.carlos_emr.carlos.commn.model.Favorite();
+        legacyTopicalFavorite.setId(52);
+        legacyTopicalFavorite.setProviderNo("999998");
+        legacyTopicalFavorite.setName("Legacy Topical Cream");
+        legacyTopicalFavorite.setDosage("1 g/100 g");
+        var legacyTopicalDto = favoriteConverter.getAsTransferObject(loggedInInfo, legacyTopicalFavorite);
+        assertThat(legacyTopicalDto.getStrength()).isNull();
+        assertThat(legacyTopicalDto.getStrengthUnit()).isNull();
+
+        // Opt-in validateStrength accepts echoed "1.0 g/100 g" for single-ingredient topical and rejects lossy "1.0 g".
+        var topicalDetails = new MedicationDetails();
+        topicalDetails.setDosageText("1 g/100 g");
+        topicalDetails.setComponents(List.of(new MedicationDetails.Component("Hydrocortisone", "1", "g/100 g")));
+        topicalDetails.validateStrength(1.0f, "g/100 g");
+        assertThatThrownBy(() -> topicalDetails.validateStrength(1.0f, "g"))
+                .isInstanceOf(IllegalArgumentException.class);
+
+        // DrugConverterImpl and Drug.preserveUnchangedMedicationValues preserve single-ingredient "1 g/100 g" and protect legacy text.
+        var drugConverter = new io.github.carlos_emr.carlos.webserv.rest.conversion.DrugConverterImpl();
+        var singleTopicalDrug = new io.github.carlos_emr.carlos.commn.model.Drug();
+        singleTopicalDrug.setId(61);
+        singleTopicalDrug.setDemographicId(1);
+        singleTopicalDrug.setProviderNo("999998");
+        singleTopicalDrug.setBrandName("Hydrocortisone Cream");
+        singleTopicalDrug.setDrugForm("CREAM");
+        singleTopicalDrug.setDosage("1.0 g/100 g");
+        singleTopicalDrug.setUnit("g/100 g");
+        singleTopicalDrug.setMedicationComponents(oneComponentJson);
+        var drugDto = drugConverter.getAsTransferObject(loggedInInfo, singleTopicalDrug);
+        assertThat(drugDto.getStrength()).isEqualTo(1.0f);
+        assertThat(drugDto.getStrengthUnit()).isEqualTo("g/100 g");
+
+        var echoedDrug = new io.github.carlos_emr.carlos.commn.model.Drug();
+        echoedDrug.setBrandName("Hydrocortisone Cream");
+        echoedDrug.setDrugForm("CREAM");
+        echoedDrug.setDosage("1 g/100 g");
+        echoedDrug.preserveUnchangedMedicationValues(singleTopicalDrug);
+        assertThat(echoedDrug.getDosage()).isEqualTo("1.0 g/100 g");
+        assertThat(echoedDrug.getUnit()).isEqualTo("g/100 g");
+        assertThat(echoedDrug.getMedicationComponents()).isEqualTo(oneComponentJson);
+
+        var legacyTopicalDrug = new io.github.carlos_emr.carlos.commn.model.Drug();
+        legacyTopicalDrug.setId(62);
+        legacyTopicalDrug.setDemographicId(1);
+        legacyTopicalDrug.setProviderNo("999998");
+        legacyTopicalDrug.setBrandName("Legacy Cream");
+        legacyTopicalDrug.setDosage("1 g/100 g");
+        var legacyDrugDto = drugConverter.getAsTransferObject(loggedInInfo, legacyTopicalDrug);
+        assertThat(legacyDrugDto.getStrength()).isNull();
+        assertThat(legacyDrugDto.getStrengthUnit()).isNull();
+    }
+
     private static ObjectMapper restMapper() {
         ObjectMapper mapper = new ObjectMapper();
         return mapper.setAnnotationIntrospector(new AnnotationIntrospectorPair(new JacksonAnnotationIntrospector(),

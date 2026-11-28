@@ -507,5 +507,57 @@ class BpmhDrugUnitTest {
             decimalEdge.setSpecial("Synthetic\nTake 1.5 mL\nQty:2 bottle (2.5mL) Repeats:0");
             assertThat(decimalEdge.getHow()).isEqualTo("Take 1.5 mL");
         }
+
+        @Test
+        @DisplayName("should strip generated fractional quantity footer and duplicate pharmacy note when recorded quantity matches")
+        void shouldStripRecordedNonDecimalQuantityFooter_withDuplicatePharmacyNote() {
+            // Single-line footer with separate recorded quantity ("1/2") and dispense unit ("bottle").
+            BpmhDrug fractional = new BpmhDrug();
+            fractional.setGenericName("Synthetic");
+            fractional.setQuantity("1/2");
+            fractional.setSpecial("Synthetic\nTake as directed\nSupply blister pack\nQty:1/2 bottle Repeats:0");
+            fractional.usePrescriptionDirections("Synthetic", "Supply blister pack", null, false, "bottle");
+            assertThat(fractional.getHow()).isEqualTo("Take as directed");
+
+            // Two-line footer with separate recorded quantity and custom dispense unit.
+            BpmhDrug twoLine = new BpmhDrug();
+            twoLine.setGenericName("Synthetic");
+            twoLine.setQuantity("1/2");
+            twoLine.setSpecial("Synthetic\nTake as directed\nSupply blister pack\nQty:1/2 sachet\nRepeats:0");
+            twoLine.usePrescriptionDirections("Synthetic", "Supply blister pack", null, false, "sachet");
+            assertThat(twoLine.getHow()).isEqualTo("Take as directed");
+
+            // Combined quantity column ("1/2 bottle") with null dispenseUnit.
+            BpmhDrug combinedQuantity = new BpmhDrug();
+            combinedQuantity.setGenericName("Synthetic");
+            combinedQuantity.setQuantity("1/2 bottle");
+            combinedQuantity.setSpecial("Synthetic\nTake as directed\nSupply blister pack\nQty:1/2 bottle Repeats:0");
+            combinedQuantity.usePrescriptionDirections("Synthetic", "Supply blister pack", null, false, null);
+            assertThat(combinedQuantity.getHow()).isEqualTo("Take as directed");
+
+            // Non-whitespace boundary after recorded quantity ("1" must not match "1/2 bottle").
+            BpmhDrug prefixMismatch = new BpmhDrug();
+            prefixMismatch.setGenericName("Synthetic");
+            prefixMismatch.setQuantity("1");
+            prefixMismatch.setSpecial("Synthetic\nTake as directed\nQty:1/2 bottle Repeats:0");
+            prefixMismatch.usePrescriptionDirections("Synthetic", null, null, false, "bottle");
+            assertThat(prefixMismatch.getHow()).isEqualTo("Take as directed\nQty:1/2 bottle Repeats:0");
+
+            // Recorded quantity followed by unrecognized prose must stay intact.
+            BpmhDrug proseGuard = new BpmhDrug();
+            proseGuard.setGenericName("Synthetic");
+            proseGuard.setQuantity("1/2");
+            proseGuard.setSpecial("Synthetic\nTake as directed\nQty:1/2 bottle then stop Repeats:0");
+            proseGuard.usePrescriptionDirections("Synthetic", null, null, false, "bottle");
+            assertThat(proseGuard.getHow()).isEqualTo("Take as directed\nQty:1/2 bottle then stop Repeats:0");
+
+            // Non-matching recorded quantity falls back without stripping fractional text.
+            BpmhDrug mismatchedQuantity = new BpmhDrug();
+            mismatchedQuantity.setGenericName("Synthetic");
+            mismatchedQuantity.setQuantity("30");
+            mismatchedQuantity.setSpecial("Synthetic\nTake as directed\nQty:1/2 bottle Repeats:0");
+            mismatchedQuantity.usePrescriptionDirections("Synthetic", null, null, false, "bottle");
+            assertThat(mismatchedQuantity.getHow()).isEqualTo("Take as directed\nQty:1/2 bottle Repeats:0");
+        }
     }
 }
