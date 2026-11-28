@@ -86,9 +86,11 @@ public record DrugStrength(Float amount, String unit) {
      * such as {@code mg/5 mL}, {@code mg / 5 g}, {@code g per 100 g}, {@code mcg / hr},
      * {@code mg/capsule}, or {@code mg/2 tablets} intact. For same-mass slash notation
      * ({@code 1 g/100 g} vs. {@code 4 g/0.5 g}), explicit {@code per} always keeps its
-     * denominator, a numerator at or above the denominator stops at the first ingredient, and
-     * smaller-over-larger pairs use {@code genericName} and {@code drugForm} context. An ambiguous
-     * pair is carried whole in the text field with no numeric amount so clients can copy it.
+     * denominator. A combination in a concentration form cannot establish whether an individual
+     * slash separates ingredients or states a concentration, so its text is carried whole.
+     * Otherwise, a numerator at or above the denominator stops at the first ingredient, and
+     * smaller-over-larger pairs use {@code genericName} and {@code drugForm} context. Ambiguous
+     * pairs have no numeric amount, preserving their text so clients can copy it.
      * A leading number followed by another number before the unit is ambiguous, for example
      * {@code 1,000 mg}, {@code 1½ mg}, or {@code 5-10 mg}, and returns {@code (null, null)}.
      * Unit-only text that begins with a unit (such as {@code mg/5mL}) is preserved as
@@ -174,11 +176,17 @@ public record DrugStrength(Float amount, String unit) {
         if (!Float.isFinite(denomAmount) || denomAmount == 0f) {
             return SAME_MASS_INVALID;
         }
-        if (strength >= denomAmount || isMultiIngredientName(genericName)) {
+        boolean concentration = isConcentrationForm(drugForm) || isConcentrationForm(genericName);
+        boolean combination = isMultiIngredientName(genericName);
+        if (concentration && combination) {
+            // Each ingredient of a combination cream can itself be stated in g/100g.
+            // The product's ingredient separator cannot classify the slash in its strength.
+            return SAME_MASS_AMBIGUOUS;
+        }
+        if (strength >= denomAmount || combination) {
             return SAME_MASS_COMBINATION;
         }
-        return (isConcentrationForm(drugForm) || isConcentrationForm(genericName))
-                ? SAME_MASS_CONCENTRATION : SAME_MASS_AMBIGUOUS;
+        return concentration ? SAME_MASS_CONCENTRATION : SAME_MASS_AMBIGUOUS;
     }
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md

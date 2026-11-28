@@ -409,7 +409,13 @@ class DrugConverterUnitTest {
             "1 g/100 g | NULL | NULL",
             "1 g/100 g | TABLET | SYNTHETIC",
             "1 g/100 g | (TABLET) | A + ",
-            "1 g/100 g | GELCAP | HYDROCORTISONE"
+            "1 g/100 g | GELCAP | HYDROCORTISONE",
+            "1g/100g 1g/100g | CREAM | HYDROCORTISONE 1g/100g cream / CLOTRIMAZOLE 1g/100g cream",
+            "1g/100g 1g/100g | NULL | HYDROCORTISONE 1g/100g cream / CLOTRIMAZOLE 1g/100g cream",
+            "1g/100g | OINTMENT | HYDROCORTISONE / CLOTRIMAZOLE",
+            "1 g/1 g | CREAM | CEFOPERAZONE / SULBACTAM",
+            "1 g/2 g | CREAM | HYDROCORTISONE / CLOTRIMAZOLE",
+            "1 g/2 g | CREAM | BENZOYL PEROXIDE + CLINDAMYCIN"
         })
         @DisplayName("should keep both amounts as text when the context cannot disambiguate a same-mass slash")
         void shouldKeepBothAmounts_whenSameMassSlashIsAmbiguous(
@@ -447,10 +453,8 @@ class DrugConverterUnitTest {
         @ParameterizedTest(name = "dosage=\"{0}\", form=\"{1}\", generic=\"{2}\" -> {3} {4}")
         @CsvSource(delimiter = '|', nullValues = "NULL", value = {
             "4g/0.5g | POWDER | PIPERACILLIN 4g / TAZOBACTAM 0.5g | 4 | g",
-            "1 g/1 g | CREAM | CEFOPERAZONE / SULBACTAM | 1 | g",
-            "0.5 g / 4 g | POWDER | TAZOBACTAM 0.5g / PIPERACILLIN 4g | 0.5 | g",
-            "1 g/2 g | CREAM | HYDROCORTISONE / CLOTRIMAZOLE | 1 | g",
-            "1 g/2 g | CREAM | BENZOYL PEROXIDE + CLINDAMYCIN | 1 | g"
+            "1 g/1 g | POWDER | CEFOPERAZONE / SULBACTAM | 1 | g",
+            "0.5 g / 4 g | POWDER | TAZOBACTAM 0.5g / PIPERACILLIN 4g | 0.5 | g"
         })
         @DisplayName("should keep only the first ingredient for same-mass multi-ingredient combinations")
         void shouldReadFirstIngredientOnly_forSameMassCombinationControls(

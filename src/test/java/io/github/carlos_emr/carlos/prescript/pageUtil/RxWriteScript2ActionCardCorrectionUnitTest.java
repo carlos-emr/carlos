@@ -683,6 +683,34 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
         }
 
         @ParameterizedTest
+        @ValueSource(strings = {" ", "\n", "\r\n"})
+        @DisplayName("should replace a fractional dispensing footer when a renewed prescription's quantity changes")
+        void shouldReplaceLegacyFractionalFooter_whenRenewedQuantityChanges(String separator) throws Exception {
+            String directions = "Take as directed. Qty:1/2 tablet with food";
+            card.setSpecial(directions + "\nQty:1/2 bottle" + separator + "Repeats:2");
+            // Apply the normalization and trimming used when ReRx stages the source prescription.
+            io.github.carlos_emr.carlos.prescript.util.RxUtil.normalizeCarriedQuantity(card, "1/2", "bottle");
+            card.setSpecial(io.github.carlos_emr.carlos.prescript.util.RxUtil.trimSpecial(card));
+
+            request.setParameter("drugName_1", "SYNTHETIC DRUG");
+            request.setParameter("quantity_1", "1 bottle");
+            request.setParameter("draftRevision_1", card.getDraftRevision());
+            try (var _ = mockConstruction(RxPrescriptionData.class,
+                    (mock, context) -> when(mock.saveScript(any(), any())).thenReturn("77"))) {
+                assertThat(action.updateSaveAllDrugs()).isEqualTo("refresh");
+            }
+
+            var captured = org.mockito.ArgumentCaptor.forClass(Drug.class);
+            verify(mockDrugDao).persist(captured.capture());
+            Drug saved = captured.getValue();
+            assertThat(saved.getQuantity()).isEqualTo("1");
+            assertThat(saved.getUnitName()).isEqualTo("bottle");
+            assertThat(saved.getSpecial()).contains(directions)
+                    .doesNotContain("Qty:1/2 bottle")
+                    .endsWith("Qty:1 bottle Repeats:2");
+        }
+
+        @ParameterizedTest
         @CsvSource({"drug,false", "drug,true", "date,false", "date,true", "reason,false", "reason,true", "archive,true"})
         @DisplayName("should restore every new card and renewal source after a confirmed rollback")
         void shouldRestoreUnsavedBatch_whenLaterWriteFails(String failure, boolean renewal) {

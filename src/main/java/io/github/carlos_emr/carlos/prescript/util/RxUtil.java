@@ -3039,11 +3039,11 @@ public class RxUtil {
             special = special.replace(rx.getSpecialInstruction(), "");
         }
 
-        // A generated fractional Qty is followed by the repeat count. An authored fraction
-        // can also follow Qty:, and the decimal match must leave that text intact.
+        // A generated fractional Qty is followed by the repeat count, on the next line in the
+        // legacy editor. An authored fraction can also follow Qty:, and must remain intact.
         String unitName = rx.getUnitName();
         String unitPattern = unitName != null && special.contains(unitName) ? Pattern.quote(unitName) : "";
-        String fraction = "[0-9]++/[0-9]++\\h*+" + unitPattern + "(?=\\h*+Repeats:)";
+        String fraction = "[0-9]++/[0-9]++\\h*+" + unitPattern + "(?=\\s*+Repeats:)";
         String decimal = "(?![0-9]++/)[0-9]*+\\.?+[0-9]*+\\s*+" + unitPattern;
         Pattern p = Pattern.compile("Qty:\\s*+(?:" + fraction + "|" + decimal + ")");
         Matcher m = p.matcher(special);

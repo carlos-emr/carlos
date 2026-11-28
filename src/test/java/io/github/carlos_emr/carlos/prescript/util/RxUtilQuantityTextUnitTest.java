@@ -12,6 +12,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * A quantity typed with a unit ("2.5 mL") is split into the amount and the unit before it is saved
@@ -34,6 +35,17 @@ class RxUtilQuantityTextUnitTest {
         rx.setUnitName(unit);
         String directions = "Take as directed. Qty:1/2 tablet with food";
         rx.setSpecial(directions + "\nQty:" + amount + " Repeats:2");
+
+        assertThat(RxUtil.trimSpecial(rx)).isEqualTo(directions);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {" ", "\n", "\r\n"})
+    void shouldRemoveGeneratedFractionalFooter_whenRepeatsFollowsOnSameOrSeparateLine(String separator) {
+        RxPrescriptionData.Prescription rx = new RxPrescriptionData.Prescription(0, "000000", 0);
+        rx.setUnitName("bottle");
+        String directions = "Take as directed. Qty:1/2 tablet with food";
+        rx.setSpecial(directions + "\nQty:1/2 bottle" + separator + "Repeats:2");
 
         assertThat(RxUtil.trimSpecial(rx)).isEqualTo(directions);
     }
