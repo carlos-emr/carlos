@@ -545,71 +545,23 @@ public class RxUtil {
         return denomEnd;
     }
 
-    public static boolean isMitte(String qStr) {
-        boolean isMitte = false;
-        String[] durationUnits = {"[0-9]+\\s+(?i)days\\s", "[0-9]+\\s+(?i)weeks\\s", "[0-9]+\\s+(?i)months\\s", "[0-9]+\\s+(?i)day\\s", "[0-9]+\\s+(?i)week\\s", "[0-9]+\\s+(?i)month\\s", "[0-9]+\\s+(?i)d\\s", "[0-9]+\\s+(?i)w\\s", "[0-9]+\\s+(?i)m\\s", "[0-9]+\\s+(?i)mo\\s", "[0-9]+\\s+(?i)days$", "[0-9]+\\s+(?i)weeks$", "[0-9]+\\s+(?i)months$", "[0-9]+\\s+(?i)day$", "[0-9]+\\s+(?i)week$", "[0-9]+\\s+(?i)month$", "[0-9]+\\s+(?i)d$", "[0-9]+\\s+(?i)w$", "[0-9]+\\s+(?i)m$", "[0-9]+\\s+(?i)mo$",
-                "\\s[0-9]+(?i)days\\s", "\\s[0-9]+(?i)weeks\\s", "\\s[0-9]+(?i)months\\s", "\\s[0-9]+(?i)day\\s", "\\s[0-9]+(?i)week\\s", "\\s[0-9]+(?i)month\\s", "\\s[0-9]+(?i)d\\s", "\\s[0-9]+(?i)w\\s", "\\s[0-9]+(?i)m\\s", "\\s[0-9]+(?i)mo\\s", "\\s[0-9]+(?i)days$", "\\s[0-9]+(?i)weeks$", "\\s[0-9]+(?i)months$", "\\s[0-9]+(?i)day$", "\\s[0-9]+(?i)week$", "\\s[0-9]+(?i)month$", "\\s[0-9]+(?i)d$", "\\s[0-9]+(?i)w$", "\\s[0-9]+(?i)m$", "\\s[0-9]+(?i)mo$", "^[0-9]+(?i)days$", "^[0-9]+(?i)weeks$",
-                "^[0-9]+(?i)months$", "^[0-9]+(?i)day$", "^[0-9]+(?i)week$", "^[0-9]+(?i)month$", "^[0-9]+(?i)d$", "^[0-9]+(?i)w$", "^[0-9]+(?i)m$", "^[0-9]+(?i)mo$", "^[0-9]+\\s+(?i)days$", "^[0-9]+\\s+(?i)weeks$", "^[0-9]+\\s+(?i)months$", "^[0-9]+\\s+(?i)day$", "^[0-9]+\\s+(?i)week$", "^[0-9]+\\s+(?i)month$", "^[0-9]+\\s+(?i)d$", "^[0-9]+\\s+(?i)w$", "^[0-9]+\\s+(?i)m$", "^[0-9]+\\s+(?i)mo$"};
-        for (String s : durationUnits) {
-            Pattern p = Pattern.compile(s);
-            Matcher m = p.matcher(qStr);
-            if (m.find()) {
-                String foundStr = (qStr.substring(m.start(), m.end())).trim();
-                qStr = qStr.replace(foundStr, "");
-                qStr = qStr.trim();
-                if (qStr.length() == 0) {
-                    isMitte = true;
-                    break;
-                }
-            }
+    /**
+     * Applies the duration named by a staged Mitte quantity, such as seven days. The legacy
+     * duration fields represent whole days, weeks or months. A fractional Mitte amount remains
+     * in the dispense quantity and clears any previous structured duration.
+     *
+     * @param rx staged prescription with its dispense amount and unit separated
+     * @return whether the dispense unit represents a Mitte duration
+     */
+    public static boolean applyMitteDuration(RxPrescriptionData.Prescription rx) {
+        if (!rx.isMitte()) {
+            return false;
         }
-        return isMitte;
-    }
-
-    public static String getDurationFromQuantityText(String qStr) {
-        String retStr = "";
-        String[] durationUnits = {"[0-9]+\\s+(?i)days\\s", "[0-9]+\\s+(?i)weeks\\s", "[0-9]+\\s+(?i)months\\s", "[0-9]+\\s+(?i)day\\s", "[0-9]+\\s+(?i)week\\s", "[0-9]+\\s+(?i)month\\s", "[0-9]+\\s+(?i)d\\s", "[0-9]+\\s+(?i)w\\s", "[0-9]+\\s+(?i)m\\s", "[0-9]+\\s+(?i)mo\\s", "[0-9]+\\s+(?i)days$", "[0-9]+\\s+(?i)weeks$", "[0-9]+\\s+(?i)months$", "[0-9]+\\s+(?i)day$", "[0-9]+\\s+(?i)week$", "[0-9]+\\s+(?i)month$", "[0-9]+\\s+(?i)d$", "[0-9]+\\s+(?i)w$", "[0-9]+\\s+(?i)m$", "[0-9]+\\s+(?i)mo$",
-                "\\s[0-9]+(?i)days\\s", "\\s[0-9]+(?i)weeks\\s", "\\s[0-9]+(?i)months\\s", "\\s[0-9]+(?i)day\\s", "\\s[0-9]+(?i)week\\s", "\\s[0-9]+(?i)month\\s", "\\s[0-9]+(?i)d\\s", "\\s[0-9]+(?i)w\\s", "\\s[0-9]+(?i)m\\s", "\\s[0-9]+(?i)mo\\s", "\\s[0-9]+(?i)days$", "\\s[0-9]+(?i)weeks$", "\\s[0-9]+(?i)months$", "\\s[0-9]+(?i)day$", "\\s[0-9]+(?i)week$", "\\s[0-9]+(?i)month$", "\\s[0-9]+(?i)d$", "\\s[0-9]+(?i)w$", "\\s[0-9]+(?i)m$", "\\s[0-9]+(?i)mo$", };
-        for (String s : durationUnits) {
-            Pattern p = Pattern.compile(s);
-            Matcher m = p.matcher(qStr);
-            if (m.find()) {
-                String foundStr = (qStr.substring(m.start(), m.end())).trim();
-                Pattern p2 = Pattern.compile("[0-9]+");
-                Matcher m2 = p2.matcher(foundStr);
-                if (m2.find()) {
-                    String duration = (foundStr.substring(m2.start(), m2.end())).trim();
-                    retStr = duration;
-                }
-                break;
-            }
-        }
-        return retStr;
-    }
-
-    public static String getDurationUnitFromQuantityText(String qStr) {
-        String retStr = "";
-        String[] durationUnits = {"[0-9]+\\s+(?i)days\\s", "[0-9]+\\s+(?i)weeks\\s", "[0-9]+\\s+(?i)months\\s", "[0-9]+\\s+(?i)day\\s", "[0-9]+\\s+(?i)week\\s", "[0-9]+\\s+(?i)month\\s", "[0-9]+\\s+(?i)d\\s", "[0-9]+\\s+(?i)w\\s", "[0-9]+\\s+(?i)m\\s", "[0-9]+\\s+(?i)mo\\s", "[0-9]+\\s+(?i)days$", "[0-9]+\\s+(?i)weeks$", "[0-9]+\\s+(?i)months$", "[0-9]+\\s+(?i)day$", "[0-9]+\\s+(?i)week$", "[0-9]+\\s+(?i)month$", "[0-9]+\\s+(?i)d$", "[0-9]+\\s+(?i)w$", "[0-9]+\\s+(?i)m$", "[0-9]+\\s+(?i)mo$",
-                "\\s[0-9]+(?i)days\\s", "\\s[0-9]+(?i)weeks\\s", "\\s[0-9]+(?i)months\\s", "\\s[0-9]+(?i)day\\s", "\\s[0-9]+(?i)week\\s", "\\s[0-9]+(?i)month\\s", "\\s[0-9]+(?i)d\\s", "\\s[0-9]+(?i)w\\s", "\\s[0-9]+(?i)m\\s", "\\s[0-9]+(?i)mo\\s", "\\s[0-9]+(?i)days$", "\\s[0-9]+(?i)weeks$", "\\s[0-9]+(?i)months$", "\\s[0-9]+(?i)day$", "\\s[0-9]+(?i)week$", "\\s[0-9]+(?i)month$", "\\s[0-9]+(?i)d$", "\\s[0-9]+(?i)w$", "\\s[0-9]+(?i)m$", "\\s[0-9]+(?i)mo$", };
-        for (String s : durationUnits) {
-            Pattern p = Pattern.compile(s);
-            Matcher m = p.matcher(qStr);
-            if (m.find()) {
-                String foundStr = (qStr.substring(m.start(), m.end())).trim();
-                Pattern p2 = Pattern.compile("[0-9]+");
-                Matcher m2 = p2.matcher(foundStr);
-                if (m2.find()) {
-                    String duration = (foundStr.substring(m2.start(), m2.end())).trim();
-                    String durationUnit = foundStr.replace(duration, "").trim();
-                    if (durationUnit.startsWith("d") || durationUnit.startsWith("D")) retStr = "D";
-                    else if (durationUnit.startsWith("w") || durationUnit.startsWith("W")) retStr = "W";
-                    else if (durationUnit.startsWith("m") || durationUnit.startsWith("M")) retStr = "M";
-                    else retStr = "";
-                    break;
-                }
-            }
-        }
-        return retStr;
+        Integer duration = Drug.wholeQuantity(rx.getQuantity());
+        rx.setDuration(Objects.toString(duration, null));
+        // isMitte recognizes day, week and month spellings and abbreviations.
+        rx.setDurationUnit(duration == null ? null : String.valueOf(Character.toUpperCase(rx.getUnitName().charAt(0))));
+        return true;
     }
 
     /**
@@ -624,7 +576,7 @@ public class RxUtil {
      */
     public static String findDuration(RxPrescriptionData.Prescription rx) {
         String typedQuantity = rx.getQuantity() == null ? "" : rx.getQuantity().trim();
-        instrucParser(rx);
+        DirectionAmounts amounts = parseDirections(rx);
         if (!typedQuantity.isEmpty() && calculatedNoQuantity(rx)) {
             rx.setQuantity(typedQuantity);
         }
@@ -654,7 +606,7 @@ public class RxUtil {
             return null;
         }
         rx.setQuantity(number);
-        return durationForQuantity(rx, Double.parseDouble(number));
+        return durationCoveredBy(number, amounts.maximumDose(), rx.getFrequencyCode(), rx.getDurationUnit(), false);
     }
 
     /**
@@ -715,6 +667,7 @@ public class RxUtil {
         if (split != null) {
             rx.setQuantity(split.amount());
             rx.setUnitName(split.unit());
+            applyMitteDuration(rx);
             return;
         }
         rx.setQuantity(DoseText.ofNumericText(trimmed));
@@ -762,48 +715,41 @@ public class RxUtil {
     }
 
     /**
-     * Divides the quantity by the units taken per duration unit: the maximum dose per
-     * administration, the administrations per day and the days per duration unit.
+     * Derives the whole number of duration units covered by a decimal quantity. Use the dose's
+     * decimal float representation and multiply by the exact interval for periodic frequencies.
+     * The six-place tolerance before taking the floor accommodates repeating fractions such as
+     * two thirds that were calculated and then stored as a float.
      *
-     * @return the whole duration, or null when the dose, the frequency or the duration unit is unknown
+     * @param quantity the dispense quantity as a decimal
+     * @param dosePerAdministration the stored dose per administration
+     * @param frequency the administration frequency code
+     * @param durationUnit the day, week or month code
+     * @return the duration, at most {@link Integer#MAX_VALUE}, or null when the dose, frequency
+     *         or duration unit cannot be used
      */
-    private static String durationForQuantity(RxPrescriptionData.Prescription rx, double quantity) {
-        return wholeDurationUnits(quantity, rx.getTakeMax(), rx.getFrequencyCode(), rx.getDurationUnit());
-    }
-
-    /**
-     * The whole number of duration units a quantity lasts: the quantity divided by the units taken
-     * per duration unit (dose per administration, administrations per day, days per unit), rounded
-     * down. A weekly or monthly frequency divides by its exact interval in days, so three doses
-     * every three months last nine months, not eight. The quotient is rounded to six decimals
-     * first, so a dose stored as a float (a third of a tablet) does not fall just short of a whole
-     * unit. Shared with the quantity callback of the Rx page.
-     *
-     * @return the duration in the given unit, at most {@link Integer#MAX_VALUE}, or null when the
-     *         dose, the frequency or the duration unit is unknown
-     */
-    public static String wholeDurationUnits(double quantity, double dosePerAdministration, String frequency,
+    public static String wholeDurationUnits(String quantity, float dosePerAdministration, String frequency,
             String durationUnit) {
-        double nDays = durationUnit == null ? 0d : findNDays(durationUnit);
-        if (dosePerAdministration <= 0d || nDays == 0d || frequency == null) {
+        if (!Float.isFinite(dosePerAdministration)) {
             return null;
         }
-        BigDecimal unitsPerDurationUnit;
-        int intervalDays = periodicIntervalDays(frequency);
-        if (intervalDays > 0) {
-            unitsPerDurationUnit = BigDecimal.valueOf(dosePerAdministration).multiply(BigDecimal.valueOf(nDays))
-                    .divide(BigDecimal.valueOf(intervalDays), MathContext.DECIMAL64);
-        } else {
-            double nPerDay = findNPerDay(frequency);
-            if (nPerDay == 0d) {
-                return null;
-            }
-            unitsPerDurationUnit = BigDecimal.valueOf(dosePerAdministration).multiply(BigDecimal.valueOf(nPerDay))
-                    .multiply(BigDecimal.valueOf(nDays));
+        ExactAmount dose = ExactAmount.parse(Float.toString(dosePerAdministration));
+        return durationCoveredBy(quantity, dose, frequency, durationUnit, true);
+    }
+
+    private static String durationCoveredBy(String quantity, ExactAmount dose, String frequency,
+            String durationUnit, boolean approximateDose) {
+        if (frequency == null || durationUnit == null) {
+            return null;
         }
-        return BigDecimal.valueOf(quantity).divide(unitsPerDurationUnit, MathContext.DECIMAL64)
-                .setScale(6, RoundingMode.HALF_UP).setScale(0, RoundingMode.FLOOR)
-                .min(BigDecimal.valueOf(Integer.MAX_VALUE)).toPlainString();
+        ExactAmount required = exactDispenseTotal(dose, "1", durationUnit, frequency);
+        if (required.numerator().signum() <= 0) {
+            return null;
+        }
+        BigDecimal available = new BigDecimal(quantity).multiply(required.denominator());
+        BigDecimal duration = approximateDose
+                ? available.divide(required.numerator(), 6, RoundingMode.HALF_UP).setScale(0, RoundingMode.FLOOR)
+                : available.divide(required.numerator(), 0, RoundingMode.FLOOR);
+        return duration.min(BigDecimal.valueOf(Integer.MAX_VALUE)).toPlainString();
     }
 
     /** The interval in days of a weekly or monthly frequency code, or 0 for a frequency given per day. */
@@ -969,17 +915,16 @@ public class RxUtil {
     }
 
     /**
-     * The parse behind {@link #instrucParser}. It also hands back the exact course total the
-     * directions calculate (dose per administration over the stated duration, as a fraction before
-     * rounding), or null when nothing was calculated, so that a tapering course can sum its
-     * segments exactly and round upward once.
+     * The parse behind {@link #instrucParser}. Returns the maximum dose for deriving duration
+     * from a dispense quantity and the exact course total, when calculated, for summing taper
+     * steps before rounding.
      */
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     @SuppressWarnings("java:S3776") // the legacy parser body of instrucParser, renamed here; its complexity predates this change and its decomposition is follow-up work
-    private static ExactAmount parseDirections(RxPrescriptionData.Prescription rx) {
+    private static DirectionAmounts parseDirections(RxPrescriptionData.Prescription rx) {
         if (rx == null) {
-            return null;
+            return DirectionAmounts.UNAVAILABLE;
         }
         String instructions = rx.getSpecial();
         if (instructions == null) {
@@ -989,7 +934,7 @@ public class RxUtil {
         // A tapering course joins segments with "then"; each states its own dose, frequency and
         // duration, and the course dispenses their sum over their total days.
         if (TAPER_SEPARATOR.matcher(instructions).find() && sumTaperSegments(rx, instructions)) {
-            return null;
+            return DirectionAmounts.UNAVAILABLE;
         }
 
         // All values should be reset before each iteration as it is unknown if any previously entered
@@ -1469,7 +1414,7 @@ public class RxUtil {
         hm.put("quantity", rx.getQuantity());
         hm.put("policyViolations", policyViolations);
 
-        return courseTotal;
+        return new DirectionAmounts(maximumDose, courseTotal);
     }
 
     /**
@@ -1516,7 +1461,7 @@ public class RxUtil {
                 // as if written: "Apply 2 g bid x 2 weeks then 2 g daily x 2 weeks" stays grams of
                 // cream, and IU after "Take ... po" stays a strength.
                 rx.setSpecial(i == 0 ? segment : inheritContext(segment, firstMethod, firstRoute));
-                ExactAmount segmentTotal = parseDirections(rx);
+                ExactAmount segmentTotal = parseDirections(rx).courseTotal();
                 if (segmentTotal == null || !rx.isDurationSpecifiedByUser() || rx.getFrequencyCode().isEmpty()
                         || rx.getTakeMax() == 0f) {
                     return false;
@@ -2892,6 +2837,10 @@ public class RxUtil {
         }
     }
 
+    private record DirectionAmounts(ExactAmount maximumDose, ExactAmount courseTotal) {
+        private static final DirectionAmounts UNAVAILABLE = new DirectionAmounts(ExactAmount.ZERO, null);
+    }
+
     /**
      * A dose amount kept exact until it is used: decimals as written, fractions as
      * numerator and denominator, so a course total is rounded only once, at the end.
@@ -3034,26 +2983,12 @@ public class RxUtil {
         String special = rx.getSpecial();
         if (special == null || special.trim().length() == 0) return "";
 
+        special = PrescriptionDispensingFooter.removeFrom(special, rx.getQuantity(), rx.getUnitName());
+
         //if prescript has special instruction, remove it from special
         if (rx.getSpecialInstruction() != null && !rx.getSpecialInstruction().equalsIgnoreCase("null") && rx.getSpecialInstruction().trim().length() > 0) {
             special = special.replace(rx.getSpecialInstruction(), "");
         }
-
-        // A generated fractional Qty is followed by the repeat count, on the next line in the
-        // legacy editor. An authored fraction can also follow Qty:, and must remain intact.
-        String unitName = rx.getUnitName();
-        String unitPattern = unitName != null && special.contains(unitName) ? Pattern.quote(unitName) : "";
-        String fraction = "[0-9]++/[0-9]++\\h*+" + unitPattern + "(?=\\s*+Repeats:)";
-        String decimal = "(?![0-9]++/)[0-9]*+\\.?+[0-9]*+\\s*+" + unitPattern;
-        Pattern p = Pattern.compile("Qty:\\s*+(?:" + fraction + "|" + decimal + ")");
-        Matcher m = p.matcher(special);
-        special = m.replaceAll("");
-
-        //remove Repeats:num from special
-        String regex2 = "Repeats:\\s*[0-9]*\\.?[0-9]*\\s*";
-        p = Pattern.compile(regex2);
-        m = p.matcher(special);
-        special = m.replaceAll("");
 
         //remove brand name
         String regex3 = rx.getBrandName();
@@ -3075,10 +3010,6 @@ public class RxUtil {
             regex5 = regex5.trim();
             special = special.replace(regex5, "");
         }
-        String regex6 = "Mitte:\\s*[0-9]+\\s*\\w+";
-        p = Pattern.compile(regex6);
-        m = p.matcher(special);
-        special = m.replaceAll("");
         //assume drug name is before method and drug name is the first part of the instruction.
         String rx_enhance = CarlosProperties.getInstance().getProperty("rx_enhance");
         //rx_enhance changes the behavior by not deleting anything up to the words Take, apply..

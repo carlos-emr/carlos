@@ -30,9 +30,9 @@
 package io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.bean;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import io.github.carlos_emr.carlos.prescript.util.PrescriptionDispensingFooter;
 import io.github.carlos_emr.carlos.utility.DoseText;
 import java.util.Locale;
-import java.util.Objects;
 import java.util.Set;
 import org.apache.commons.lang3.StringUtils;
 
@@ -149,7 +149,7 @@ public class BpmhDrug {
         if (hasHeading) {
             text = lineBreak < 0 ? "" : text.substring(lineBreak + 1);
         }
-        String withoutFooter = withoutDispensingFooter(text, dispenseQuantity, dispenseUnitName);
+        String withoutFooter = PrescriptionDispensingFooter.removeFrom(text, dispenseQuantity, dispenseUnitName);
         boolean hasFooter = !withoutFooter.equals(text);
         text = withoutFooter;
         if ((hasHeading || hasFooter) && StringUtils.isNotBlank(pharmacyInstruction)) {
@@ -190,146 +190,6 @@ public class BpmhDrug {
         return trimmedAmount.substring(prefixEnd).toLowerCase(Locale.ROOT)
                 .equals(trimmedUnit.toLowerCase(Locale.ROOT))
                 && !Character.isLetter(trimmedAmount.codePointBefore(prefixEnd));
-    }
-
-    private static String withoutDispensingFooter(String text, String storedQuantity, String storedUnitName) {
-        String trimmed = text.stripTrailing();
-        int lastBreak = trimmed.lastIndexOf('\n');
-        int repeatsSeparator = trimmed.lastIndexOf(" Repeats:");
-        int footerStart = lastBreak;
-        // The legacy editor puts the repeats on a separate line after the amount.
-        if (repeatsSeparator <= lastBreak) {
-            repeatsSeparator = lastBreak;
-            footerStart = trimmed.lastIndexOf('\n', lastBreak - 1);
-        }
-        if (repeatsSeparator > footerStart
-                && isRepeatCount(trimmed.substring(repeatsSeparator + 1))
-                && isDispenseAmount(trimmed.substring(footerStart + 1, repeatsSeparator),
-                        storedQuantity, storedUnitName)) {
-            return text.substring(0, Math.max(footerStart, 0));
-        }
-        return text;
-    }
-
-    private static boolean isRepeatCount(String line) {
-        if (!line.startsWith("Repeats:")) return false;
-        String count = line.substring("Repeats:".length()).stripLeading();
-        return StringUtils.isNumeric(StringUtils.removeEnd(count, " No Subs").stripTrailing());
-    }
-
-    private static boolean isDispenseAmount(String line, String storedQuantity, String storedUnitName) {
-        if (!line.startsWith("Qty:") && !line.startsWith("Mitte:")
-                && !line.startsWith("Qty/Mitte:") && !line.startsWith("Qt\u00E9/Mitte:")) {
-            return false;
-        }
-        String amount = line.substring(line.indexOf(':') + 1).strip();
-        if (matchesStoredDispenseAmount(amount, storedQuantity, storedUnitName)) {
-            return true;
-        }
-        int numberEnd = dispenseNumberEnd(amount);
-        return numberEnd > 0 && isDispenseUnit(amount.substring(numberEnd).strip());
-    }
-
-    private static boolean matchesStoredDispenseAmount(String amount, String storedQuantity, String storedUnitName) {
-        if (StringUtils.isBlank(storedQuantity)) {
-            return false;
-        }
-        String actual = DoseText.withPlainNumbers(StringUtils.normalizeSpace(amount));
-        String qty = DoseText.withPlainNumbers(StringUtils.normalizeSpace(storedQuantity));
-        String unit = StringUtils.normalizeSpace(storedUnitName);
-        if (StringUtils.isEmpty(unit)) {
-            return Objects.equals(actual, qty);
-        }
-        return Objects.equals(actual, qty + " " + unit) || Objects.equals(actual, qty + unit);
-    }
-
-    private static int dispenseNumberEnd(String amount) {
-        int end = DoseText.numberEnd(amount, 0);
-        if (end > 0 && end + 1 < amount.length() && amount.charAt(end) == '/'
-                && StringUtils.isNumeric(amount.substring(0, end))) {
-            int denomEnd = end + 1;
-            while (denomEnd < amount.length() && amount.charAt(denomEnd) >= '0' && amount.charAt(denomEnd) <= '9') {
-                denomEnd++;
-            }
-            if (denomEnd > end + 1 && (denomEnd == amount.length()
-                    || (amount.charAt(denomEnd) != '/' && amount.charAt(denomEnd) != '.'))) {
-                return denomEnd;
-            }
-        }
-        return end;
-    }
-
-    private static final Set<String> CONTAINER_UNITS = Set.of(
-            "bottle", "bottles", "tube", "tubes", "vial", "vials",
-            "amp", "amps", "ampoule", "ampoules", "ampule", "ampules",
-            "syringe", "syringes", "pen", "pens", "cartridge", "cartridges",
-            "inhaler", "inhalers", "sachet", "sachets", "packet", "packets",
-            "pkg", "pkgs", "pack", "packs", "package", "packages",
-            "box", "boxes", "jar", "jars", "can", "cans", "canister", "canisters",
-            "bag", "bags", "pouch", "pouches", "blister", "blisters",
-            "kit", "kits", "tray", "trays", "carton", "cartons",
-            "applicator", "applicators", "dropper", "droppers", "pump", "pumps",
-            "flacon", "flacons", "boite", "boites", "bo\u00EEte", "bo\u00EEtes");
-
-    private static final Set<String> DISPENSE_UNITS = Set.of(
-            "tab", "tabs", "tablet", "tablets",
-            "cap", "caps", "capsule", "capsules",
-            "caplet", "caplets", "pill", "pills",
-            "lozenge", "lozenges", "troche", "troches",
-            "supp", "supps", "suppository", "suppositories",
-            "patch", "patches", "wafer", "wafers", "film", "films", "strip", "strips",
-            "gum", "gums", "pellet", "pellets", "granule", "granules",
-            "insert", "inserts", "implant", "implants", "ring", "rings", "disk", "disks", "sponge", "sponges",
-            "puff", "puffs", "spray", "sprays",
-            "act", "actuation", "actuations", "inh", "inhalation", "inhalations",
-            "dose", "doses", "drop", "drops", "gtt",
-            "pad", "pads", "wipe", "wipes", "swab", "swabs", "stick", "sticks", "scoop", "scoops",
-            "unit", "units", "iu", "u", "each", "ea", "pc", "pcs", "piece", "pieces",
-            "ml", "l", "dl", "mcl", "ul", "\u00B5l", "\u03BCl", "cc",
-            "g", "gm", "gram", "grams", "mg", "mcg", "kg", "oz", "tsp", "tbsp",
-            "d", "day", "days", "w", "wk", "wks", "week", "weeks", "m", "mo", "mos", "month", "months",
-            "comprime", "comprimes", "comprim\u00E9", "comprim\u00E9s",
-            "gelule", "gelules", "g\u00E9lule", "g\u00E9lules",
-            "jour", "jours", "semaine", "semaines", "mois");
-
-    private static final Set<String> CONTAINER_SIZE_UNITS = Set.of(
-            "ml", "l", "dl", "mcl", "ul", "\u00B5l", "\u03BCl", "cc", "oz",
-            "g", "gm", "gram", "grams", "mg", "mcg", "kg",
-            "tab", "tabs", "tablet", "tablets", "cap", "caps", "capsule", "capsules",
-            "caplet", "caplets", "puff", "puffs", "dose", "doses", "spray", "sprays",
-            "act", "actuation", "actuations", "inh", "inhalation", "inhalations",
-            "patch", "patches", "drop", "drops", "gtt", "vial", "vials",
-            "amp", "amps", "ampoule", "ampoules", "ampule", "ampules",
-            "syringe", "syringes", "sachet", "sachets", "packet", "packets",
-            "strip", "strips", "unit", "units", "iu", "u");
-
-    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    private static boolean isDispenseUnit(String unit) {
-        if (unit.isEmpty()) return true;
-        int wordEnd = lettersEnd(unit);
-        if (wordEnd == 0) return false;
-        String leadUnit = unit.substring(0, wordEnd).toLowerCase(Locale.ROOT);
-        if (wordEnd == unit.length()) {
-            return CONTAINER_UNITS.contains(leadUnit) || DISPENSE_UNITS.contains(leadUnit);
-        }
-        if (!CONTAINER_UNITS.contains(leadUnit)) return false;
-        String rest = unit.substring(wordEnd).stripLeading();
-        if (!rest.startsWith("(") || !rest.endsWith(")")) return false;
-        String container = rest.substring(1, rest.length() - 1).strip();
-        int numberEnd = DoseText.numberEnd(container, 0);
-        if (numberEnd == 0) return false;
-        return CONTAINER_SIZE_UNITS.contains(container.substring(numberEnd).strip().toLowerCase(Locale.ROOT));
-    }
-
-    private static int lettersEnd(String text) {
-        int index = 0;
-        while (index < text.length()) {
-            int codePoint = text.codePointAt(index);
-            if (!Character.isLetter(codePoint)) break;
-            index += Character.charCount(codePoint);
-        }
-        return index;
     }
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md

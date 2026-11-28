@@ -324,10 +324,17 @@ class PDFControllerUnitTest {
         validControl.setUnitName("bottle");
         validControl.setSpecial("Take 5 mL three times daily\nQty: 1 bottle (120 mL) Repeats: 0");
 
+        io.github.carlos_emr.carlos.commn.model.Drug french = new io.github.carlos_emr.carlos.commn.model.Drug();
+        french.setId(74);
+        french.setQuantity("1/2");
+        french.setUnitName("flacon");
+        french.setSpecialInstruction("Préparer une plaquette");
+        french.setSpecial("Prendre 5 mL une fois par jour\r\nPréparer une plaquette\r\nQté/Mitte:1/2 flacon\r\nRépétitions:0 No Subs\r\n");
+
         io.github.carlos_emr.carlos.commn.dao.DrugDao drugDao = org.mockito.Mockito.mock(
                 io.github.carlos_emr.carlos.commn.dao.DrugDao.class);
         org.mockito.Mockito.when(drugDao.findByDemographicId(12345, false))
-                .thenReturn(List.of(withParenthetical, withHold, validControl));
+                .thenReturn(List.of(withParenthetical, withHold, validControl, french));
         io.github.carlos_emr.carlos.commn.dao.DrugReasonDao drugReasonDao = org.mockito.Mockito.mock(
                 io.github.carlos_emr.carlos.commn.dao.DrugReasonDao.class);
         org.mockito.Mockito.when(drugReasonDao.getReasonsForDrugID(
@@ -341,6 +348,8 @@ class PDFControllerUnitTest {
         handler.setDrugReasonDao(drugReasonDao);
         handler.setDemographicNo(12345);
         handler.setFormBeanDrugList(null);
+        assertThat(handler.getBpmhFormBean().getDrugs()).extracting(BpmhDrug::getHow)
+                .contains("Prendre 5 mL une fois par jour");
 
         pdfController.setContinueInstructions(true);
         pdfController.setOutputPath(output.toString());
@@ -353,7 +362,8 @@ class PDFControllerUnitTest {
                     .contains("Qty: 7 tablets (1 daily) Repeats: 0")
                     .contains("Qty: 7 hold Repeats: 0")
                     .contains("Take 5 mL three times daily")
-                    .doesNotContain("1 bottle (120 mL)");
+                    .contains("Prendre 5 mL une fois par jour")
+                    .doesNotContain("1 bottle (120 mL)", "Préparer une plaquette", "Qté/Mitte:", "Répétitions:");
         }
     }
 

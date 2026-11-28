@@ -379,10 +379,17 @@ class DrugConverterUnitTest {
             "1 g/100 g | OINTMENT | HYDROCORTISONE 10 mg/mL | 1 | g/100 g",
             "1 g/100 g | GEL | HYDROCORTISONE + | 1 | g/100 g",
             "1000 mg/100 g | NULL | NULL | 1000 | mg/100 g",
-            "1 g/g | NULL | NULL | 1 | g/g"
+            "1 g/g | NULL | NULL | 1 | g/g",
+            "100mcg/Metered Dose | INHALER | SYNTHETIC | 100 | mcg/Metered Dose",
+            "20 mg/sq cm | PATCH | SYNTHETIC | 20 | mg/sq cm",
+            "0.024%w/v | SOLUTION | SYNTHETIC | 0.024 | %w/v",
+            "0.1%w/w | CREAM | SYNTHETIC | 0.1 | %w/w",
+            "2.5% V / V | SOLUTION | SYNTHETIC | 2.5 | % V / V",
+            "500 mg/1 g | CREAM | SYNTHETIC | 500 | mg/1 g",
+            "1 mg/100 mg | GEL | SYNTHETIC | 1 | mg/100 mg"
         })
-        @DisplayName("should preserve same-mass concentration denominators on read and new-copy conversion")
-        void shouldPreserveSameMassConcentrationOnReadAndNewCopy_whenPerOrTopicalContextIsPresent(
+        @DisplayName("should preserve complete concentration and delivery units on read and new-copy conversion")
+        void shouldPreserveCompleteStrengthUnit_whenReadingAndCopyingPrescription(
                 String stored, String form, String genericName, float expectedStrength, String expectedUnit) {
             Drug source = new Drug();
             source.setDemographicId(1);
@@ -415,7 +422,8 @@ class DrugConverterUnitTest {
             "1g/100g | OINTMENT | HYDROCORTISONE / CLOTRIMAZOLE",
             "1 g/1 g | CREAM | CEFOPERAZONE / SULBACTAM",
             "1 g/2 g | CREAM | HYDROCORTISONE / CLOTRIMAZOLE",
-            "1 g/2 g | CREAM | BENZOYL PEROXIDE + CLINDAMYCIN"
+            "1 g/2 g | CREAM | BENZOYL PEROXIDE + CLINDAMYCIN",
+            "500 mg/1 g | CREAM | FIRST + SECOND"
         })
         @DisplayName("should keep both amounts as text when the context cannot disambiguate a same-mass slash")
         void shouldKeepBothAmounts_whenSameMassSlashIsAmbiguous(
@@ -454,10 +462,13 @@ class DrugConverterUnitTest {
         @CsvSource(delimiter = '|', nullValues = "NULL", value = {
             "4g/0.5g | POWDER | PIPERACILLIN 4g / TAZOBACTAM 0.5g | 4 | g",
             "1 g/1 g | POWDER | CEFOPERAZONE / SULBACTAM | 1 | g",
-            "0.5 g / 4 g | POWDER | TAZOBACTAM 0.5g / PIPERACILLIN 4g | 0.5 | g"
+            "0.5 g / 4 g | POWDER | TAZOBACTAM 0.5g / PIPERACILLIN 4g | 0.5 | g",
+            "500 mg/1 g | TABLET | A + B | 500 | mg",
+            "1g/500mg | TABLET | FIRST / SECOND | 1 | g",
+            "20 mcg/1 mg | TABLET | FIRST & SECOND | 20 | mcg"
         })
-        @DisplayName("should keep only the first ingredient for same-mass multi-ingredient combinations")
-        void shouldReadFirstIngredientOnly_forSameMassCombinationControls(
+        @DisplayName("should keep only the first ingredient for multi-ingredient strengths written by mass")
+        void shouldReadFirstIngredientOnly_forMassCombinationStrengths(
                 String stored, String form, String genericName, float expectedStrength, String expectedUnit) {
             Drug source = new Drug();
             source.setDrugForm(form);

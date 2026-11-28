@@ -595,15 +595,10 @@ public final class RxWriteScript2Action extends ActionSupport {
     }
 
     private RxPrescriptionData.Prescription setCustomRxDurationQuantity(RxPrescriptionData.Prescription rx) {
-        String quantity = rx.getQuantity();
-        if (RxUtil.isMitte(quantity)) {
-            String duration = RxUtil.getDurationFromQuantityText(quantity);
-            String durationUnit = RxUtil.getDurationUnitFromQuantityText(quantity);
-            rx.setDuration(duration);
-            rx.setDurationUnit(durationUnit);
-            RxUtil.applyQuantityText(rx, quantity); // unitName is an indicator for Mitte prescript
-        } else rx.setDuration(RxUtil.findDuration(rx));
-
+        RxUtil.normalizeCarriedQuantity(rx, rx.getQuantity(), rx.getUnitName());
+        if (!RxUtil.applyMitteDuration(rx)) {
+            rx.setDuration(RxUtil.findDuration(rx));
+        }
         return rx;
     }
 
@@ -1206,55 +1201,28 @@ public final class RxWriteScript2Action extends ActionSupport {
                 if (quantity == null || quantity.equalsIgnoreCase("null")) {
                     quantity = "";
                 }
-                // check if quantity is same as prescript.getquantity(), if yes, do nothing.
-                String normalizedQuantity = RxUtil.isStringToNumber(quantity) ? DoseText.ofNumericText(quantity) : quantity;
-                if (normalizedQuantity.equals(rx.getQuantity()) && rx.getUnitName() == null) {
-                    // do nothing
-                } else {
-
-                    if (RxUtil.isStringToNumber(quantity)) {
-                        // Stored, and printed after "Qty:", without a trailing zero or a missing
-                        // leading zero: "30.0" as 30 and ".5" as 0.5 (#6185).
-                        rx.setQuantity(normalizedQuantity);
-                        rx.setUnitName(null);
-                    } else if (RxUtil.isMitte(quantity)) {// set duration for mitte
-
-                        String duration = RxUtil.getDurationFromQuantityText(quantity);
-                        String durationUnit = RxUtil.getDurationUnitFromQuantityText(quantity);
-                        rx.setDuration(duration);
-                        rx.setDurationUnit(durationUnit);
-                        RxUtil.applyQuantityText(rx, quantity); // unitName is an indicator for Mitte prescript
-                    } else {
-                        RxUtil.applyQuantityText(rx, quantity);
-                    }
+                boolean numericQuantity = RxUtil.isStringToNumber(quantity);
+                String normalizedQuantity = numericQuantity ? DoseText.ofNumericText(quantity) : quantity;
+                if (!normalizedQuantity.equals(rx.getQuantity()) || rx.getUnitName() != null) {
+                    RxUtil.applyQuantityText(rx, quantity);
 
                     String frequency = rx.getFrequencyCode();
                     String durationUnit = rx.getDurationUnit();
-                    // The duration is derived only for a plain numeric quantity with a positive dose and
-                    // a frequency. The stored dose is compared and divided as a number: its three-decimal
-                    // text ("0.667" for two thirds of a tablet) would shorten the derived duration.
                     if (rx.getUnitName() == null && rx.getTakeMin() > 0f && rx.getTakeMax() > 0f
                             && frequency != null && !frequency.isEmpty()) {
                         if (durationUnit == null || durationUnit.isEmpty()) {
                             durationUnit = "D";
                         }
 
-                        if (RxUtil.isStringToNumber(quantity) && !rx.isDurationSpecifiedByUser()) {// don't not caculate duration if it's already specified by the user
-                            // quantity = takeMax * nDays * duration * nPerDay; a weekly or monthly
-                            // frequency divides by its exact interval (RxUtil.wholeDurationUnits).
-                            String derived = RxUtil.wholeDurationUnits(Double.parseDouble(quantity),
+                        if (numericQuantity && !rx.isDurationSpecifiedByUser()) {
+                            String derived = RxUtil.wholeDurationUnits(rx.getQuantity(),
                                     rx.getTakeMax(), frequency, durationUnit);
                             if (derived != null) {
                                 rx.setDuration(derived);
                             }
-                        } else {
-                            // don't calculate duration if quantity can't be parsed to string
                         }
                         rx.setDurationUnit(durationUnit);
                     }
-                    // duration=quantity divide by no. of pills per duration period.
-                    // if not, recalculate duration based on frequency if frequency is not empty
-                    // if there is already a duration uni present, use that duration unit. if not, set duration unit to days, and output duration in days
                 }
                 bean.setStashItem(bean.getIndexFromRx(randomId), rx);
 
@@ -1843,35 +1811,16 @@ public final class RxWriteScript2Action extends ActionSupport {
                         special = customNoteText(rx.getCustomName(), rx.getSpecial(), newline);
                         if (rx.getSpecialInstruction() != null && !rx.getSpecialInstruction().equalsIgnoreCase("null") && rx.getSpecialInstruction().trim().length() > 0)
                             special += newline + rx.getSpecialInstruction();
-                    } else if (rx.isCustom()) {// custom drug
-                        if (rx.getUnitName() == null) {
-                            special = rx.getCustomName() + newline + rx.getSpecial();
-                            if (rx.getSpecialInstruction() != null && !rx.getSpecialInstruction().equalsIgnoreCase("null") && rx.getSpecialInstruction().trim().length() > 0)
-                                special += newline + rx.getSpecialInstruction();
-                            special += newline + "Qty:" + rx.getQuantity() + " Repeats:" + "" + rx.getRepeat();
-                        } else {
-                            special = rx.getCustomName() + newline + rx.getSpecial();
-                            if (rx.getSpecialInstruction() != null && !rx.getSpecialInstruction().equalsIgnoreCase("null") && rx.getSpecialInstruction().trim().length() > 0)
-                                special += newline + rx.getSpecialInstruction();
-                            special += newline + "Qty:" + rx.getQuantity() + " " + rx.getUnitName() + " Repeats:" + "" + rx.getRepeat();
+                    } else {
+                        String name = rx.isCustom() ? rx.getCustomName() : rx.getBrandName();
+                        special = name + newline + rx.getSpecial();
+                        if (rx.getSpecialInstruction() != null && !rx.getSpecialInstruction().equalsIgnoreCase("null")
+                                && rx.getSpecialInstruction().trim().length() > 0) {
+                            special += newline + rx.getSpecialInstruction();
                         }
-                    } else {// non-custom drug
-                        if (rx.getUnitName() == null) {
-                            special = rx.getBrandName() + newline + rx.getSpecial();
-                            if (rx.getSpecialInstruction() != null && !rx.getSpecialInstruction().equalsIgnoreCase("null") && rx.getSpecialInstruction().trim().length() > 0)
-                                special += newline + rx.getSpecialInstruction();
-
-                            special += newline + "Qty:" + rx.getQuantity() + " Repeats:" + "" + rx.getRepeat();
-                        } else {
-                            special = rx.getBrandName() + newline + rx.getSpecial();
-                            if (rx.getSpecialInstruction() != null && !rx.getSpecialInstruction().equalsIgnoreCase("null") && rx.getSpecialInstruction().trim().length() > 0)
-                                special += newline + rx.getSpecialInstruction();
-                            special += newline + "Qty:" + rx.getQuantity() + " " + rx.getUnitName() + " Repeats:" + "" + rx.getRepeat();
-                        }
-                    }
-
-                    if (!rx.isCustomNote() && rx.isMitte()) {
-                        special = special.replace("Qty", "Mitte");
+                        String quantityLabel = rx.isMitte() ? "Mitte:" : "Qty:";
+                        String dispenseUnit = rx.getUnitName() == null ? "" : " " + rx.getUnitName();
+                        special += newline + quantityLabel + rx.getQuantity() + dispenseUnit + " Repeats:" + rx.getRepeat();
                     }
 
                     draftInstructions.put(rx, rx.getSpecial());

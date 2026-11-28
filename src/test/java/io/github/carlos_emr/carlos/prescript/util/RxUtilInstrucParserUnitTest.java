@@ -963,6 +963,24 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
             assertThat(rx.getQuantity()).isEqualTo("2.5");
         }
 
+        @ParameterizedTest
+        @CsvSource({"7.5, 75", "12.5, 125", "7.49, 74", "7.49999999, 74"})
+        void shouldFloorDurationAfterDecimalDivision_whenDoseAndQuantityAreDecimal(String quantity, String days) {
+            RxPrescriptionData.Prescription rx = prescriptionWithSpecial("Take 0.1 tab po od");
+            rx.setQuantity(quantity);
+
+            assertThat(RxUtil.findDuration(rx)).isEqualTo(days);
+            assertThat(rx.getQuantity()).isEqualTo(quantity);
+        }
+
+        @Test
+        void shouldUseExactParsedFraction_whenDerivingDurationFromQuantity() {
+            RxPrescriptionData.Prescription rx = prescriptionWithSpecial("Take 2/3 tab po daily");
+            rx.setQuantity("2");
+
+            assertThat(RxUtil.findDuration(rx)).isEqualTo("3");
+        }
+
         /** Without a number in the typed quantity there is nothing to divide; no unit is invented. */
         @ParameterizedTest(name = "typed quantity \"{0}\"")
         @ValueSource(strings = {"as directed", "one bottle"})

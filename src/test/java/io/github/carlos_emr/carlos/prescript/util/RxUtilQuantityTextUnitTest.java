@@ -6,6 +6,9 @@ package io.github.carlos_emr.carlos.prescript.util;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.util.Locale;
+import java.util.ResourceBundle;
+
 import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -48,6 +51,39 @@ class RxUtilQuantityTextUnitTest {
         rx.setSpecial(directions + "\nQty:1/2 bottle" + separator + "Repeats:2");
 
         assertThat(RxUtil.trimSpecial(rx)).isEqualTo(directions);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"en", "fr", "es", "pt-BR", "pl"})
+    void shouldRecognizeFooterWrittenByLegacyEditor_whenLocaleVaries(String languageTag) {
+        ResourceBundle messages = ResourceBundle.getBundle("oscarResources", Locale.forLanguageTag(languageTag));
+        String quantity = messages.getString("WriteScript.msgQtyMitte");
+        String repeats = messages.getString("WriteScript.msgRepeats");
+        String directions = "Take one tablet daily";
+        String saved = directions + "\r" + quantity + ":3 tablets\r" + repeats + ":2";
+
+        assertThat(PrescriptionDispensingFooter.removeFrom(saved, "3", "tablets")).isEqualTo(directions);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "Qty:1/2 tablet with food",
+        "Qty:7 tablets. Take with food.\nRepeats:0",
+        "Qty:7 tablets\nRepeats:as directed",
+        "Qty:7 tablets\nRepeats:2 after review",
+        "Repeats:2",
+        "Dispense:7 tablets\nRepeats:2",
+        "Qty:7 tablets\nRepeats:2\nTake with food"
+    })
+    void shouldPreserveAuthoredInstructions_whenTextIsNotACompleteTrailingFooter(String directions) {
+        assertThat(PrescriptionDispensingFooter.removeFrom(directions, "7", "tablets")).isEqualTo(directions);
+    }
+
+    @Test
+    void shouldRemoveOnlyLastQuantityLabel_whenFooterFollowsAuthoredTextOnSameLine() {
+        String directions = "Take as directed. Qty:1/2 tablet with food";
+        assertThat(PrescriptionDispensingFooter.removeFrom(directions + " Qty:2 Repeats:2", "2", null))
+                .isEqualTo(directions);
     }
 
     @ParameterizedTest(name = "\"{0}\" -> amount {1}, unit {2}")

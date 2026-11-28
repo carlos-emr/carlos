@@ -249,20 +249,22 @@ class RxWriteScript2ActionCreateNewRxUnitTest extends CarlosUnitTestBase {
         assertThat(staged.getGenericName()).isEqualTo("SYNTHETIC 250MG capsule");
     }
 
-    @Test
+    @ParameterizedTest
+    @CsvSource({"7 days, 7, days, D", "7.0 days, 7, days, D", "2.00 weeks, 2, weeks, W", "3.0mo, 3, mo, M"})
     @DisplayName("should apply Mitte default quantity cleanly when staging a new prescription")
-    void shouldApplyMitteDefaultQuantity_whenStagingNewRx() throws Exception {
-        io.github.carlos_emr.carlos.prescript.util.RxUtil.setDefaultQuantity("7 days");
+    void shouldApplyMitteDefaultQuantity_whenStagingNewRx(String typed, String amount, String unit, String durationUnit)
+            throws Exception {
+        io.github.carlos_emr.carlos.prescript.util.RxUtil.setDefaultQuantity(typed);
         request.setParameter("text", "SYNTHETIC SINGLE");
 
         try {
             RxPrescriptionData.Prescription staged = stage(combination("CAPSULE",
                     new String[] {"SYNTHETIC 250MG", "250.0", "MG"}));
 
-            assertThat(staged.getDuration()).isEqualTo("7");
-            assertThat(staged.getDurationUnit()).isEqualTo("D");
-            assertThat(staged.getQuantity()).isEqualTo("7");
-            assertThat(staged.getUnitName()).isEqualTo("days");
+            assertThat(staged.getDuration()).isEqualTo(amount);
+            assertThat(staged.getDurationUnit()).isEqualTo(durationUnit);
+            assertThat(staged.getQuantity()).isEqualTo(amount);
+            assertThat(staged.getUnitName()).isEqualTo(unit);
         } finally {
             io.github.carlos_emr.carlos.prescript.util.RxUtil.setDefaultQuantity("20");
         }

@@ -711,6 +711,74 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
         }
 
         @ParameterizedTest
+        @CsvSource(delimiter = '|', nullValues = "NULL", value = {
+            "Qty | one bottle | NULL | Repeats",
+            "Qty | 1 to 2 bottles | NULL | Repeats",
+            "Mitte | 2.5 | weeks | Repeats",
+            "Qty/Mitte | 1/2 | bottle | Repeats",
+            "Qté/Mitte | 1/2 | flacon | Répétitions"
+        })
+        void shouldPersistOnlyNewDispenseAmount_whenRenewing(String label, String quantity, String unit, String repeats)
+                throws Exception {
+            String directions = "Take as directed. Qty:1/2 tablet with food";
+            String amount = unit == null ? quantity : quantity + " " + unit;
+            card.setSpecial("SYNTHETIC DRUG\n" + directions + "\r\n" + label + ":" + amount + "\r\n" + repeats + ":2 No Subs");
+            io.github.carlos_emr.carlos.prescript.util.RxUtil.normalizeCarriedQuantity(card, quantity, unit);
+            card.setSpecial(io.github.carlos_emr.carlos.prescript.util.RxUtil.trimSpecial(card));
+
+            Drug saved = saveWithQuantity("2 bottles");
+
+            assertThat(saved.getQuantity()).isEqualTo("2");
+            assertThat(saved.getUnitName()).isEqualTo("bottles");
+            assertThat(saved.getSpecial()).isEqualTo("SYNTHETIC DRUG\n" + directions + "\nQty:2 bottles Repeats:2");
+        }
+
+        @ParameterizedTest
+        @CsvSource(nullValues = "NULL", value = {
+            "7 days, 7, 7, D, true",
+            "7.0 days, 7, 7, D, true",
+            "7.0 days, 7, 7, D, false",
+            "1.5 weeks, 1.5, NULL, NULL, true"
+        })
+        void shouldSaveStructuredDurationFromMitteQuantity_whenUpdatingAnExistingCard(String typed, String quantity,
+                String duration, String durationUnit, boolean calculateBeforeSave) throws Exception {
+            card.setDuration("30");
+            card.setDurationUnit("D");
+            card.setFrequencyCode("OD");
+            card.setSpecial("Take as directed. Qty:1/2 tablet with food");
+            if (calculateBeforeSave) {
+                request.setParameter("action", "updateQty");
+                request.setParameter("randomId", "1");
+                request.setParameter("quantity", typed);
+                assertThat(action.updateDrug()).isEqualTo(RxWriteScript2Action.NONE);
+                assertThat(response.getStatus()).isEqualTo(200);
+                assertThat(card.getDuration()).isEqualTo(duration);
+                assertThat(card.getDurationUnit()).isEqualTo(durationUnit);
+            }
+
+            Drug saved = saveWithQuantity(typed);
+
+            assertThat(saved.getDuration()).isEqualTo(duration);
+            assertThat(saved.getDurUnit()).isEqualTo(durationUnit);
+            assertThat(saved.getQuantity()).isEqualTo(quantity);
+            assertThat(saved.getSpecial()).contains("Qty:1/2 tablet with food")
+                    .endsWith("Mitte:" + quantity + " " + saved.getUnitName() + " Repeats:2");
+        }
+
+        private Drug saveWithQuantity(String quantity) throws Exception {
+            request.setParameter("drugName_1", "SYNTHETIC DRUG");
+            request.setParameter("quantity_1", quantity);
+            request.setParameter("draftRevision_1", card.getDraftRevision());
+            try (var ignored = mockConstruction(RxPrescriptionData.class,
+                    (mock, context) -> when(mock.saveScript(any(), any())).thenReturn("77"))) {
+                assertThat(action.updateSaveAllDrugs()).isEqualTo("refresh");
+            }
+            var captured = org.mockito.ArgumentCaptor.forClass(Drug.class);
+            verify(mockDrugDao).persist(captured.capture());
+            return captured.getValue();
+        }
+
+        @ParameterizedTest
         @CsvSource({"drug,false", "drug,true", "date,false", "date,true", "reason,false", "reason,true", "archive,true"})
         @DisplayName("should restore every new card and renewal source after a confirmed rollback")
         void shouldRestoreUnsavedBatch_whenLaterWriteFails(String failure, boolean renewal) {
