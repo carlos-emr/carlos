@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportMedicationProjectionEvidence.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 90.0,
+    "sourceBlob": "b431d40caff9e7a0ae97a7f59c1746d824825e0c"
+  },
+  "evidenceSha256": "343bc77086855e364ad8f161ce6d8d532295207097aad9ecce08df71fbadeaf5"
+}
