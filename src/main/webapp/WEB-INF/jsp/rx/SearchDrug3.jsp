@@ -1552,6 +1552,30 @@ function renderRxStage() {
                          if (card && card._rxFailedPropertyEdits) delete card._rxFailedPropertyEdits[propName];
                          delete el._rxInvalidMessage;
                      }
+                     // Apply server-clamped dose values (for example Min raising Max) before
+                     // accepting the acknowledgement so Save matches the displayed card.
+                     var syncDoseField = function (fieldName, doseText) {
+                         if (typeof doseText !== 'string') return;
+                         var fieldId = fieldName + '_' + randomId;
+                         var targetEl = document.getElementById(fieldId);
+                         if (!targetEl) return;
+                         if (targetEl === el && el.carlosPropertyVersion !== version) return;
+                         if (targetEl !== el && card && card._rxPendingPropertyEdits
+                                 && Object.prototype.hasOwnProperty.call(card._rxPendingPropertyEdits, fieldId)) {
+                             return;
+                         }
+                         targetEl.textContent = doseText;
+                         if (typeof targetEl.removeAttribute === 'function') targetEl.removeAttribute('aria-invalid');
+                         if (card && card._rxFailedPropertyEdits) delete card._rxFailedPropertyEdits[fieldName];
+                         delete targetEl._rxInvalidMessage;
+                         if (typeof RxInputValidation !== 'undefined' && typeof RxInputValidation.showDoseNotation === 'function') {
+                             RxInputValidation.showDoseNotation(targetEl, 'rxDoseNotation_' + randomId);
+                         }
+                     };
+                     if (parsed) {
+                         syncDoseField('minimum', parsed.takeMin);
+                         syncDoseField('maximum', parsed.takeMax);
+                     }
                      var serverSequence = parsed && Number.isInteger(parsed.calculationSequence) ? parsed.calculationSequence : null;
                      if (serverSequence !== null) {
                          if (card) {

@@ -574,5 +574,28 @@ class BpmhDrugUnitTest {
                 assertThat(unsafe.getHow()).as(unstructured).isEqualTo("Qty:" + unstructured + " Repeats:0");
             }
         }
+
+        @Test
+        @DisplayName("should strip pharmacy instruction separated from dispensing footer by a blank line while preserving internal line breaks")
+        void shouldStripPharmacyInstructionBeforeBlankLineFooter_whilePreservingInternalLineBreaks() {
+            // Blank line between pharmacy instruction and dispensing footer falls back to structured dosing.
+            BpmhDrug fallback = new BpmhDrug();
+            fallback.setGenericName("Synthetic");
+            fallback.setMethod("Take");
+            fallback.setTakeMin("1");
+            fallback.setTakeMax("1");
+            fallback.setFreqCode("OD");
+            fallback.setRoute("PO");
+            fallback.setSpecial("Synthetic\nSupply blister pack\n\nQty:30 tablets Repeats:0");
+            fallback.usePrescriptionDirections("Synthetic", "Supply blister pack", "TAB", false);
+            assertThat(fallback.getHow()).isEqualTo("Take 1 TAB OD PO");
+
+            // Multi-line authored directions keep internal line breaks when a blank line precedes the footer.
+            BpmhDrug multiLine = new BpmhDrug();
+            multiLine.setGenericName("Synthetic");
+            multiLine.setSpecial("Synthetic\nTake 1 tablet daily\nWith food\nSupply blister pack\n\nQty:30 tablets Repeats:0");
+            multiLine.usePrescriptionDirections("Synthetic", "Supply blister pack\n", "TAB", false);
+            assertThat(multiLine.getHow()).isEqualTo("Take 1 tablet daily\nWith food");
+        }
     }
 }

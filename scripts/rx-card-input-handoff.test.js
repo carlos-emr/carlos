@@ -464,6 +464,68 @@ test('blank inline dose restores server staged dose and invalid duration sets ar
   assert.equal(card._rxFailedPropertyEdits.duration, true);
 });
 
+test('inline Min edit clamping Max updates both dose fields before accepting calculationAck and leaves unclamped Max unchanged', () => {
+  const s = cardFields();
+  const events = [];
+  const card = s.element('set_5', {
+    _rxCalculationPending: false,
+    _rxFailedPropertyEdits: { maximum: true },
+    dataset: { calculationSequence: '1' },
+  });
+  let ackVal = '1';
+  const ack = s.element('calculationAck_5', {});
+  Object.defineProperty(ack, 'value', {
+    get() { return ackVal; },
+    set(v) { events.push(['ack', v]); ackVal = v; },
+  });
+  let minText = '2';
+  const min = s.element('minimum_5', {
+    removeAttribute(name) { delete this.attributes[name]; },
+  });
+  Object.defineProperty(min, 'textContent', {
+    get() { return minText; },
+    set(v) { events.push(['min', v]); minText = v; },
+  });
+  let maxText = '1';
+  const max = s.element('maximum_5', {
+    attributes: { 'aria-invalid': 'true' },
+    _rxInvalidMessage: 'stale',
+    removeAttribute(name) { delete this.attributes[name]; },
+  });
+  Object.defineProperty(max, 'textContent', {
+    get() { return maxText; },
+    set(v) { events.push(['max', v]); maxText = v; },
+  });
+
+  s.context.updateProperty(min.id);
+  s.requests[0].options.onSuccess({ status: 200, responseText: '{"calculationSequence":2,"takeMin":"2","takeMax":"2"}' });
+  assert.equal(min.textContent, '2');
+  assert.equal(max.textContent, '2');
+  assert.equal(max.attributes['aria-invalid'], undefined);
+  assert.equal(max._rxInvalidMessage, undefined);
+  assert.equal(Object.prototype.hasOwnProperty.call(card._rxFailedPropertyEdits, 'maximum'), false);
+  assert.equal(ack.value, '2');
+  assert.deepEqual(events, [['min', '2'], ['max', '2'], ['ack', '2']],
+    'both dose fields must reflect the clamped server state before calculationAck is accepted');
+
+  // When a follow-up Min edit does not exceed Max, displayed Max stays unchanged.
+  maxText = '4';
+  minText = '3';
+  s.context.updateProperty(min.id);
+  s.requests[1].options.onSuccess({ status: 200, responseText: '{"calculationSequence":3}' });
+  assert.equal(min.textContent, '3');
+  assert.equal(max.textContent, '4');
+  assert.equal(ack.value, '3');
+
+  // If a newer queued maximum_5 edit is still pending during drain, do not clobber its text.
+  maxText = '5';
+  minText = '2';
+  card._rxPendingPropertyEdits = { maximum_5: () => {} };
+  s.context.updateProperty(min.id);
+  s.requests[2].options.onSuccess({ status: 200, responseText: '{"calculationSequence":4,"takeMin":"2","takeMax":"2"}' });
+  assert.equal(max.textContent, '5', 'a queued maximum_5 edit must not be overwritten by an earlier clamped Min response');
+});
+
 test('programmatic instruction insertion and autocomplete refresh the dose notation advisory', () => {
   const source = slice(searchDrug, '    function addInstruction(content,randomId){', '    function addSpecialInstruction(');
   const parsed = [];

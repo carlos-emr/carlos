@@ -996,8 +996,33 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
             assertThat(card.getTakeMin()).isEqualTo(2f);
             assertThat(card.getTakeMax()).isEqualTo(2f);
             assertThat(card.getTakeMaxNumerator()).isNull();
+            var clampedJson = new ObjectMapper().readTree(response.getContentAsString());
+            assertThat(clampedJson.path("calculationSequence").asInt()).isEqualTo(card.getCalculationSequence());
+            assertThat(clampedJson.path("takeMin").asText()).isEqualTo("2");
+            assertThat(clampedJson.path("takeMax").asText()).isEqualTo("2");
             action.calculateStagedQuantity(card, "30");
             assertThat(card.getDuration()).isEqualTo("15");
+
+            // Editing minimum_ within existing takeMax leaves takeMax unchanged and omits takeMin/takeMax from response.
+            card.setTakeMin(1f);
+            card.setTakeMax(3f);
+            request = new MockHttpServletRequest("POST", "/rx/WriteScript");
+            request.setSession(session);
+            request.setParameter("demographicNo", String.valueOf(DEMOGRAPHIC_NO));
+            request.setParameter("elementId", "minimum_1");
+            request.setParameter("propertyValue", "2");
+            request.setParameter("draftRevision", card.getDraftRevision());
+            request.setParameter("calculationAck", String.valueOf(card.getCalculationSequence()));
+            response = new MockHttpServletResponse();
+            servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
+            servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+            assertThat(new RxWriteScript2Action(mockSignatureStampService).updateProperty()).isNull();
+            assertThat(card.getTakeMin()).isEqualTo(2f);
+            assertThat(card.getTakeMax()).isEqualTo(3f);
+            var unclampedJson = new ObjectMapper().readTree(response.getContentAsString());
+            assertThat(unclampedJson.path("calculationSequence").asInt()).isEqualTo(card.getCalculationSequence());
+            assertThat(unclampedJson.has("takeMin")).isFalse();
+            assertThat(unclampedJson.has("takeMax")).isFalse();
 
             // Multi-segment taper preserves segment 1's exact fractional takeMax.
             var taperRx = new io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData.Prescription(0, "999998", DEMOGRAPHIC_NO);

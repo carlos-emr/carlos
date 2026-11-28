@@ -172,14 +172,54 @@ class BpmhMedicationPaginationUnitTest {
 
         try (var rendered = Loader.loadPDF(Path.of(pdf.getOutputPath()).toFile())) {
             assertThat(rendered.getNumberOfPages()).isGreaterThan(1);
-            var stripper = new PDFTextStripper();
+            var minX = new float[]{Float.MAX_VALUE};
+            var maxX = new float[]{Float.MIN_VALUE};
+            var inHeader = new boolean[]{false};
+            var inBody = new boolean[]{false};
+            var headerLines = new java.util.TreeSet<Integer>();
+            var headerMaxY = new float[]{Float.MIN_VALUE};
+            var bodyMinY = new float[]{Float.MAX_VALUE};
+            var stripper = new PDFTextStripper() {
+                @Override
+                protected void writeString(String text, java.util.List<org.apache.pdfbox.text.TextPosition> positions)
+                        throws java.io.IOException {
+                    if (text.contains("Patient name:") || text.contains("Instruction #1:")
+                            || text.contains("Fixture-Med-LongHeader")) {
+                        inHeader[0] = false;
+                        inBody[0] = true;
+                    } else if (!inBody[0] && text.contains("Patient:")) {
+                        inHeader[0] = true;
+                    }
+                    for (var pos : positions) {
+                        if (pos.getUnicode().isBlank()) continue;
+                        float left = pos.getXDirAdj();
+                        float right = left + pos.getWidthDirAdj();
+                        float y = pos.getYDirAdj();
+                        minX[0] = Math.min(minX[0], left);
+                        maxX[0] = Math.max(maxX[0], right);
+                        if (inBody[0]) {
+                            bodyMinY[0] = Math.min(bodyMinY[0], y);
+                        } else if (inHeader[0]) {
+                            headerLines.add(Math.round(y));
+                            headerMaxY[0] = Math.max(headerMaxY[0], y);
+                        }
+                    }
+                    super.writeString(text, positions);
+                }
+            };
+            stripper.setSortByPosition(true);
             stripper.setStartPage(2);
             stripper.setEndPage(2);
             String pageTwo = stripper.getText(rendered);
-            assertThat(pageTwo)
-                    .contains("VeryLongHyphenatedPatientSurname-ExampleFamilyName-Continued")
-                    .contains("DOB 1985-04-12")
+            String normalizedPageTwo = pageTwo.replaceAll("-\\r?\\n\\s*", "-").replaceAll("\\s+", " ");
+            assertThat(normalizedPageTwo)
+                    .contains("Patient: VeryLongHyphenatedPatientSurname-ExampleFamilyName-Continued, Alexander-Christopher-Benjamin-Jonathan | DOB 1985-04-12")
                     .contains("Fixture-Med-LongHeader");
+            // Continuation column margins are [36, 576] on US Letter (width 612pt).
+            assertThat(minX[0]).isGreaterThanOrEqualTo(35.5f);
+            assertThat(maxX[0]).isLessThanOrEqualTo(576.5f);
+            assertThat(headerLines.size()).isGreaterThanOrEqualTo(2);
+            assertThat(bodyMinY[0]).isGreaterThan(headerMaxY[0]);
         }
     }
 }

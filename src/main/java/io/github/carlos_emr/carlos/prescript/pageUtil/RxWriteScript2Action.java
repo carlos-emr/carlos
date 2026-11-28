@@ -1390,6 +1390,7 @@ public final class RxWriteScript2Action extends ActionSupport {
             }
             RxPrescriptionData.Prescription rx = current.copyForCalculation();
             boolean clinicalFieldUpdated = false;
+            boolean takeMaxClamped = false;
             if (elem.equals("method_" + num)) {
                 if (!val.equals("") && !Strings.CI.equals(val, "null")) {
                     rx.setMethod(val);
@@ -1415,6 +1416,7 @@ public final class RxWriteScript2Action extends ActionSupport {
                     rx.setTakeMin(dose);
                     if (dose > rx.getTakeMax()) {
                         rx.setTakeMax(dose);
+                        takeMaxClamped = true;
                     }
                     clinicalFieldUpdated = true;
                 }
@@ -1467,10 +1469,16 @@ public final class RxWriteScript2Action extends ActionSupport {
             }
             if (clinicalFieldUpdated) {
                 int sequence = rx.advanceCalculationSequence();
-                byte[] body = objectMapper.writeValueAsBytes(Map.of("calculationSequence", sequence));
+                Map<String, Object> payload = new java.util.LinkedHashMap<>();
+                payload.put("calculationSequence", sequence);
+                if (takeMaxClamped) {
+                    payload.put("takeMin", DoseText.of(rx.getTakeMin()));
+                    payload.put("takeMax", DoseText.of(rx.getTakeMax()));
+                }
+                byte[] body = objectMapper.writeValueAsBytes(payload);
                 response.setContentType("application/json");
-                // Only a server-generated integer is serialized, with an explicit JSON content type.
-                response.getOutputStream().write(body); // nosemgrep: java.lang.security.audit.xss.no-direct-response-writer.no-direct-response-writer -- JSON sequence acknowledgement; no request text is emitted
+                // Only server-generated numeric values are serialized, with an explicit JSON content type.
+                response.getOutputStream().write(body); // nosemgrep: java.lang.security.audit.xss.no-direct-response-writer.no-direct-response-writer -- JSON sequence acknowledgement and server-formatted numeric doses; no request text is emitted
             }
             current.applyCalculation(rx, rx.getCalculationSequence());
             current.setRepeat(rx.getRepeat());
