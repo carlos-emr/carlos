@@ -329,6 +329,7 @@ class DrugConverterUnitTest {
             "25 mcg / patch, 25, mcg / patch",
             "5 mg/kg/day, 5, mg/kg/day",
             "5 mg / 20, 5, mg",
+            "5 mg per protocol, 5, mg",
             "250mg/1E+2mL+20mg, 250, mg/1E+2mL",
             "250 mg/5mL, 250, mg/5mL",
             "250 mg/5 mL, 250, mg/5 mL",
@@ -370,6 +371,8 @@ class DrugConverterUnitTest {
             "1 g per 100 g | NULL | NULL | 1 | g per 100 g",
             "1 g per 100 g | CREAM | HYDROCORTISONE | 1 | g per 100 g",
             "1 g PER 100 g | NULL | NULL | 1 | g PER 100 g",
+            "1 mg per 100 mg | NULL | NULL | 1 | mg per 100 mg",
+            "0.5 mcg per 10 mcg | NULL | NULL | 0.5 | mcg per 10 mcg",
             "1 g/100 g | CREAM | HYDROCORTISONE | 1 | g/100 g",
             "1 g / 100 g | TOPICAL (CREAM) | HYDROCORTISONE 1 g / 100 g | 1 | g / 100 g",
             "0.5 g/100 g | NULL | HYDROCORTISONE 1% w/w CREAM | 0.5 | g/100 g",
@@ -406,12 +409,10 @@ class DrugConverterUnitTest {
             "1 g/100 g | NULL | NULL",
             "1 g/100 g | TABLET | SYNTHETIC",
             "1 g/100 g | (TABLET) | A + ",
-            "1 g/100 g | GELCAP | HYDROCORTISONE",
-            "1 g/0 g | CREAM | HYDROCORTISONE",
-            "1 g/1E400 g | CREAM | HYDROCORTISONE"
+            "1 g/100 g | GELCAP | HYDROCORTISONE"
         })
-        @DisplayName("should leave ambiguous or invalid same-mass slash strengths unknown rather than truncating to a single mass")
-        void shouldLeaveAmbiguousSameMassSlashStrengthUnknown_withoutFabricatingSingleMass(
+        @DisplayName("should keep both amounts as text when the context cannot disambiguate a same-mass slash")
+        void shouldKeepBothAmounts_whenSameMassSlashIsAmbiguous(
                 String stored, String form, String genericName) {
             Drug source = new Drug();
             source.setDemographicId(1);
@@ -423,11 +424,24 @@ class DrugConverterUnitTest {
 
             DrugTo1 dto = converter.getAsTransferObject(info, source);
             assertThat(dto.getStrength()).isNull();
-            assertThat(dto.getStrengthUnit()).isNull();
+            assertThat(dto.getStrengthUnit()).isEqualTo(stored);
 
             dto.setDrugId(null);
             Drug copy = converter.getAsDomainObject(info, dto);
-            assertThat(copy.getDosage()).isNull();
+            assertThat(copy.getDosage()).isEqualTo(stored);
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"1 g/0 g", "1 g/1E400 g"})
+        void shouldLeaveStrengthUnknown_whenSameMassDenominatorIsInvalid(String stored) {
+            Drug source = new Drug();
+            source.setDrugForm("CREAM");
+            source.setDosage(stored);
+
+            DrugTo1 dto = converter.getAsTransferObject(info, source);
+
+            assertThat(dto.getStrength()).isNull();
+            assertThat(dto.getStrengthUnit()).isNull();
         }
 
         @ParameterizedTest(name = "dosage=\"{0}\", form=\"{1}\", generic=\"{2}\" -> {3} {4}")
@@ -460,7 +474,7 @@ class DrugConverterUnitTest {
 
             var ambiguousSlash = io.github.carlos_emr.carlos.prescript.util.DrugStrength.fromDosage("1 g/100 g");
             assertThat(ambiguousSlash.amount()).isNull();
-            assertThat(ambiguousSlash.unit()).isNull();
+            assertThat(ambiguousSlash.unit()).isEqualTo("1 g/100 g");
         }
 
         /**

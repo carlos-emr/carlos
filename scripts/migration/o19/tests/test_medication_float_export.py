@@ -191,5 +191,3 @@ class ExportValidationTest(unittest.TestCase):
         with patch.object(float_export, "query", side_effect=[iter(metadata), iter(rows)]):
             float_export.export(["mysql"], out)
         self.assertIn("UPDATE `drugs` SET `takemin`=0.3333333432674408, `takemax`=1 WHERE `drugid`=7;\n", out.getvalue())
-
-

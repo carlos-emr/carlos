@@ -69,7 +69,10 @@ with no `strength`.
 For the same product, a REST update that omits the strength or echoes the projected amount
 and unit keeps the stored dosage, including additional ingredients. An updated amount, unit
 or product uses the replacement's fields.
-For `250 mg/5 mL`, the returned unit includes the full `mg/5 mL` denominator. A nonzero
+For `250 mg/5 mL` and `1 g per 100 g`, the returned unit includes the denominator. When
+the product information cannot distinguish a same-mass slash concentration from a combination,
+`strengthUnit` carries the complete dosage and `strength` is absent. Copying that response
+preserves both amounts. A nonzero
 strength too small for the REST numeric field is left unknown. On a same-product edit,
 an explicit JSON null for a fractional dispense quantity is indistinguishable from an
 echo of the old response and retains that quantity. [REST representation follow-up](https://github.com/carlos-emr/carlos/issues/6401)

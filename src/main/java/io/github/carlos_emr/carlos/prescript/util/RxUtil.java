@@ -3039,13 +3039,13 @@ public class RxUtil {
             special = special.replace(rx.getSpecialInstruction(), "");
         }
 
-        //remove Qty:num
-        String regex1 = "Qty:\\s*[0-9]*\\.?[0-9]*\\s*";
+        // A generated fractional Qty is followed by the repeat count. An authored fraction
+        // can also follow Qty:, and the decimal match must leave that text intact.
         String unitName = rx.getUnitName();
-        if (unitName != null && special.indexOf(unitName) != -1) {
-            regex1 += "\\Q" + unitName + "\\E";
-        }
-        Pattern p = Pattern.compile(regex1);
+        String unitPattern = unitName != null && special.contains(unitName) ? Pattern.quote(unitName) : "";
+        String fraction = "[0-9]++/[0-9]++\\h*+" + unitPattern + "(?=\\h*+Repeats:)";
+        String decimal = "(?![0-9]++/)[0-9]*+\\.?+[0-9]*+\\s*+" + unitPattern;
+        Pattern p = Pattern.compile("Qty:\\s*+(?:" + fraction + "|" + decimal + ")");
         Matcher m = p.matcher(special);
         special = m.replaceAll("");
 

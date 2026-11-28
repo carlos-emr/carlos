@@ -156,10 +156,11 @@ async function workflow(s) {
   const allergy = `FAKE ${tag} penicillin`;
   const direction = `Take 1 tablet by mouth daily ${tag}`;
   const secondStep = `Then take half a tablet daily ${tag}`;
+  const retainedDirection = 'Qty: 7 tablets (1 daily) Repeats: 0';
   const lastMedication = `FAKE overflow ${tag}`;
   const additionalReason = 'LOCAL Z99 recorded indication';
   const asNeededDose = 'Take 1 to 3 mg daily PO as needed';
-  const medicationText = [direction, secondStep, lastMedication, asNeededDose, additionalReason];
+  const medicationText = [direction, secondStep, retainedDirection, lastMedication, asNeededDose, additionalReason];
   const instruction = `${marker} continue at discharge`;
   const note = `${marker} reconciled with the patient`;
 
@@ -212,10 +213,13 @@ async function workflow(s) {
   // The eighteenth medication has no note, and its product form differs from the administered unit.
   for (let position = 2; position <= 18; position++) {
     const name = position === 18 ? lastMedication : `FAKE row ${position} ${tag}`;
+    const hasAuthoredDirection = position === 2;
+    const special = hasAuthoredDirection ? `${name}\n${retainedDirection}` : name;
     sql.execute(`INSERT INTO drugs (provider_no,demographic_no,rx_date,end_date,written_date,customName,special,
         archived,archived_reason,create_date,position,lastUpdateDate,dispenseInternal,quantity,takemin,takemax,unit,unitName,drug_form,method,freqcode,route,prn)
-      VALUES (${q(provider)},${patient},CURDATE(),DATE_ADD(CURDATE(),INTERVAL 30 DAY),CURDATE(),${q(name)},${q(name)},
-        0,'',NOW(),${position},NOW(),0,'.50',1,3,'mg','mL','TAB','Take','daily','PO',${position === 18 ? 1 : 0})`);
+      VALUES (${q(provider)},${patient},CURDATE(),DATE_ADD(CURDATE(),INTERVAL 30 DAY),CURDATE(),${q(name)},${q(special)},
+        0,'',NOW(),${position},NOW(),0,${q(hasAuthoredDirection ? '7' : '.50')},1,3,'mg',
+        ${q(hasAuthoredDirection ? 'tablets' : 'mL')},'TAB','Take','daily','PO',${position === 18 ? 1 : 0})`);
   }
   sql.execute(`INSERT INTO drugReason (drugId,codingSystem,code,comments,primaryReasonFlag,archivedFlag,demographicNo,providerNo,dateCoded)
     SELECT drugid,'icd9',${q(code)},${q(`FAKE ${tag}`)},1,0,${patient},${q(provider)},CURDATE()

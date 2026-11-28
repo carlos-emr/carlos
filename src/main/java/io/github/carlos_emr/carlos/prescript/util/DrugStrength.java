@@ -30,6 +30,9 @@ public record DrugStrength(Float amount, String unit) {
     private static final Pattern DENOMINATOR_TOKEN = Pattern.compile("\\s*+([\\p{L}\\u00B22]++)(?!\\p{Nd})", UNIT_FLAGS);
     private static final Pattern PERCENT_BASIS = Pattern.compile("\\s++([wv]/[wv])\\b", UNIT_FLAGS);
     private static final Set<String> GRAM_UNITS = Set.of("g", "gm", "gram", "grams");
+    private static final Set<String> ADDITIONAL_PER_MASS_UNITS = Set.of(
+            "kilogram", "kilograms", "mg", "milligram", "milligrams", "mcg", "ug", "\u00B5g", "\u03BCg",
+            "microgram", "micrograms", "ng", "nanogram", "nanograms");
     private static final Set<String> CONCENTRATION_FORMS = Set.of(
             "cream", "creme", "cr\u00E8me",
             "ointment", "onguent", "pommade", "ung", "unguent",
@@ -64,13 +67,14 @@ public record DrugStrength(Float amount, String unit) {
     private static final int SAME_MASS_CONCENTRATION = 0;
     private static final int SAME_MASS_COMBINATION = 1;
     private static final int SAME_MASS_AMBIGUOUS = 2;
+    private static final int SAME_MASS_INVALID = 3;
 
     /**
      * Reads the leading strength from stored dosage text without dosage-form or generic-name context.
      *
      * @param dosage String stored strength text, which may be {@code null}
-     * @return DrugStrength parsed strength where {@code (null, null)} represents an unknown or
-     *     ambiguous strength and {@code (null, unit)} preserves unit-only text
+     * @return DrugStrength parsed strength where {@code (null, null)} represents an unknown
+     *     strength and {@code (null, unit)} preserves text without assigning an amount
      */
     public static DrugStrength fromDosage(String dosage) {
         return fromDosage(dosage, null, null);
@@ -83,8 +87,8 @@ public record DrugStrength(Float amount, String unit) {
      * {@code mg/capsule}, or {@code mg/2 tablets} intact. For same-mass slash notation
      * ({@code 1 g/100 g} vs. {@code 4 g/0.5 g}), explicit {@code per} always keeps its
      * denominator, a numerator at or above the denominator stops at the first ingredient, and
-     * smaller-over-larger pairs use {@code genericName} and {@code drugForm} context or return
-     * {@code (null, null)} when ambiguous rather than fabricating a truncated mass strength.
+     * smaller-over-larger pairs use {@code genericName} and {@code drugForm} context. An ambiguous
+     * pair is carried whole in the text field with no numeric amount so clients can copy it.
      * A leading number followed by another number before the unit is ambiguous, for example
      * {@code 1,000 mg}, {@code 1½ mg}, or {@code 5-10 mg}, and returns {@code (null, null)}.
      * Unit-only text that begins with a unit (such as {@code mg/5mL}) is preserved as
@@ -93,8 +97,8 @@ public record DrugStrength(Float amount, String unit) {
      * @param dosage String stored strength text, which may be {@code null}
      * @param drugForm String dosage form context (such as {@code CREAM} or {@code OINTMENT}), or {@code null}
      * @param genericName String generic/ingredient name context used to detect multi-ingredient products, or {@code null}
-     * @return DrugStrength parsed strength where {@code (null, null)} represents an unknown or
-     *     ambiguous strength and {@code (null, unit)} preserves unit-only text
+     * @return DrugStrength parsed strength where {@code (null, null)} represents an unknown
+     *     strength and {@code (null, unit)} preserves text without assigning an amount
      */
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
@@ -140,16 +144,22 @@ public record DrugStrength(Float amount, String unit) {
                 break;
             }
             String denomUnit = denominator.group(1);
-            if (!DENOMINATOR_UNITS.contains(denomUnit.toLowerCase(Locale.ROOT))) {
+            String normalizedUnit = denomUnit.toLowerCase(Locale.ROOT);
+            boolean slash = "/".equals(separator.group(1));
+            if (!DENOMINATOR_UNITS.contains(normalizedUnit)
+                    && (slash || !ADDITIONAL_PER_MASS_UNITS.contains(normalizedUnit))) {
                 break;
             }
-            if (amountEnd > amountStart && isSameMassUnit(baseUnit, denomUnit) && "/".equals(separator.group(1))) {
+            if (slash && amountEnd > amountStart && isSameMassUnit(baseUnit, denomUnit)) {
                 int resolution = resolveSameMassSlash(
                         strength, text.substring(amountStart, amountEnd), drugForm, genericName);
                 if (resolution == SAME_MASS_COMBINATION) {
                     break;
                 }
                 if (resolution == SAME_MASS_AMBIGUOUS) {
+                    return new DrugStrength(null, text);
+                }
+                if (resolution == SAME_MASS_INVALID) {
                     return UNKNOWN;
                 }
             }
@@ -162,7 +172,7 @@ public record DrugStrength(Float amount, String unit) {
             float strength, String denomNumber, String drugForm, String genericName) {
         float denomAmount = Float.parseFloat(denomNumber);
         if (!Float.isFinite(denomAmount) || denomAmount == 0f) {
-            return SAME_MASS_AMBIGUOUS;
+            return SAME_MASS_INVALID;
         }
         if (strength >= denomAmount || isMultiIngredientName(genericName)) {
             return SAME_MASS_COMBINATION;

@@ -6,6 +6,7 @@ package io.github.carlos_emr.carlos.prescript.util;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -23,6 +24,19 @@ import org.junit.jupiter.params.provider.CsvSource;
 @Tag("prescription")
 @DisplayName("RxUtil quantity text")
 class RxUtilQuantityTextUnitTest {
+
+    @ParameterizedTest
+    @CsvSource(nullValues = "NULL", value = {
+        "bottle, 1/2 bottle", "NULL, 1/2", "mL, 2.5 mL", "NULL, 2.5", "bottle, 2.5"
+    })
+    void shouldPreserveAuthoredDirections_whenTrimmingGeneratedQtyFooter(String unit, String amount) {
+        RxPrescriptionData.Prescription rx = new RxPrescriptionData.Prescription(0, "000000", 0);
+        rx.setUnitName(unit);
+        String directions = "Take as directed. Qty:1/2 tablet with food";
+        rx.setSpecial(directions + "\nQty:" + amount + " Repeats:2");
+
+        assertThat(RxUtil.trimSpecial(rx)).isEqualTo(directions);
+    }
 
     @ParameterizedTest(name = "\"{0}\" -> amount {1}, unit {2}")
     @CsvSource({
