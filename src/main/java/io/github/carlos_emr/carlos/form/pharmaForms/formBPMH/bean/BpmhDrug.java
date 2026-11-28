@@ -32,6 +32,7 @@ package io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.bean;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.carlos.utility.DoseText;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.Set;
 import org.apache.commons.lang3.StringUtils;
 
@@ -235,11 +236,11 @@ public class BpmhDrug {
         }
         String actual = DoseText.withPlainNumbers(StringUtils.normalizeSpace(amount));
         String qty = DoseText.withPlainNumbers(StringUtils.normalizeSpace(storedQuantity));
-        String unit = StringUtils.normalizeSpace(StringUtils.defaultString(storedUnitName));
-        if (unit.isEmpty()) {
-            return actual.equals(qty);
+        String unit = StringUtils.normalizeSpace(storedUnitName);
+        if (StringUtils.isEmpty(unit)) {
+            return Objects.equals(actual, qty);
         }
-        return actual.equals(qty + " " + unit) || actual.equals(qty + unit);
+        return Objects.equals(actual, qty + " " + unit) || Objects.equals(actual, qty + unit);
     }
 
     private static int dispenseNumberEnd(String amount) {
