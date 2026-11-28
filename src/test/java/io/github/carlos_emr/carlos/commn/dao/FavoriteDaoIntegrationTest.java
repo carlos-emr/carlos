@@ -296,7 +296,8 @@ public class FavoriteDaoIntegrationTest extends CarlosTestBase {
         exactA.setUnitName("mL");
         exactA.setSpecial("Take 7.5 mL");
         exactA.setExactMedicationDetails(true);
-        dao.createOrFind(exactA);
+        Favorite persistedExactA = dao.createOrFind(exactA);
+        assertThat(persistedExactA.getId()).isNotNull();
 
         Favorite exactDiffUnitCase = new Favorite();
         exactDiffUnitCase.setProviderNo("FAVFIX");
@@ -306,8 +307,8 @@ public class FavoriteDaoIntegrationTest extends CarlosTestBase {
         exactDiffUnitCase.setUnitName("ml");
         exactDiffUnitCase.setSpecial("Take 7.5 mL");
         exactDiffUnitCase.setExactMedicationDetails(true);
-        dao.createOrFind(exactDiffUnitCase);
-        assertThat(exactDiffUnitCase.getId()).isNotEqualTo(exactA.getId());
+        Favorite persistedDiffUnitCase = dao.createOrFind(exactDiffUnitCase);
+        assertThat(persistedDiffUnitCase.getId()).isNotNull().isNotEqualTo(persistedExactA.getId());
 
         Favorite exactDiffQtySpace = new Favorite();
         exactDiffQtySpace.setProviderNo("FAVFIX");
@@ -317,8 +318,8 @@ public class FavoriteDaoIntegrationTest extends CarlosTestBase {
         exactDiffQtySpace.setUnitName("mL");
         exactDiffQtySpace.setSpecial("Take 7.5 mL");
         exactDiffQtySpace.setExactMedicationDetails(true);
-        dao.createOrFind(exactDiffQtySpace);
-        assertThat(exactDiffQtySpace.getId()).isNotEqualTo(exactA.getId());
+        Favorite persistedDiffQtySpace = dao.createOrFind(exactDiffQtySpace);
+        assertThat(persistedDiffQtySpace.getId()).isNotNull().isNotEqualTo(persistedExactA.getId());
     }
 
     private void setClinicalField(io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData.Favorite favorite, String field) {

@@ -113,9 +113,15 @@ class DrugStrengthUnitTest {
         assertThat(ambiguousGramCombination.amount()).isNull();
         assertThat(ambiguousGramCombination.unit()).isNull();
 
-        // Known multi-ingredient gram combinations return the leading component.
+        // Known multi-ingredient gram combinations and mixed-unit combinations return the leading component.
         DrugStrength knownGramCombination = DrugStrength.fromDosage("2 g / 1 g", 2);
         assertThat(knownGramCombination).isEqualTo(new DrugStrength(2f, "g"));
+
+        DrugStrength knownMixedCombination = DrugStrength.fromDosage("500 mg / 1 g", 2);
+        assertThat(knownMixedCombination).isEqualTo(new DrugStrength(500f, "mg"));
+
+        DrugStrength singleMassConcentration = DrugStrength.fromDosage("50 mg/1 g", 1);
+        assertThat(singleMassConcentration).isEqualTo(new DrugStrength(50f, "mg/1 g"));
 
         DrugStrength range = DrugStrength.fromDosage("5-10 mg");
         assertThat(range.amount()).isNull();

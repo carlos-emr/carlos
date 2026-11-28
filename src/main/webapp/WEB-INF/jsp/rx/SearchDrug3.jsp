@@ -2152,6 +2152,7 @@ function openSavedPrescriptionPreview(transport) {
             var card = document.getElementById('set_' + key);
             if (card) {
                 card._rxSequence = 0;
+                card._rxObservedSequence = 0;
                 if (card.dataset) card.dataset.calculationSequence = '0';
             }
         });
@@ -3585,6 +3586,7 @@ function retryRxCalculation(button) {
                 var card = document.getElementById('set_' + key);
                 if (card) {
                     card._rxSequence = 0;
+                    card._rxObservedSequence = 0;
                     if (card.dataset) card.dataset.calculationSequence = '0';
                 }
             });

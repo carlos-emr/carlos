@@ -343,6 +343,8 @@ for (const earlier of [null, { status: 0 }, { status: 504 }]) {
 
 test('an exact replay of Save And Print takes the acknowledged card versions and offers the saved prescription', () => {
     const page = recoveryPage({ 42: 'rendered', 43: 'rendered too' });
+    page.elements.calculationAck_42 = { value: '3' };
+    page.elements.set_42 = { _rxSequence: 3, _rxObservedSequence: 3, dataset: { calculationSequence: '3' } };
     page.context.reportRefusedSave({ status: 0 });
     page.context.reportRefusedSave({ status: 409, responseJSON: { error: 'RX_ALREADY_SAVED', scriptId: 91,
         draftRevisions: { 42: 'acknowledged', 43: 'acknowledged too', 'not a key': 'ignored', 99: 'no such card' } } });
@@ -352,6 +354,10 @@ test('an exact replay of Save And Print takes the acknowledged card versions and
     // As the lost reply would have left them: still staged, and saveable or removable again.
     assert.deepEqual([page.fields.draftRevision_42.value, page.fields.draftRevision_43.value],
         ['acknowledged', 'acknowledged too']);
+    assert.equal(page.elements.calculationAck_42.value, '0');
+    assert.equal(page.elements.set_42._rxSequence, 0);
+    assert.equal(page.elements.set_42._rxObservedSequence, 0);
+    assert.equal(page.elements.set_42.dataset.calculationSequence, '0');
     assert.equal(page.cleared, 0);
     assert.equal(page.elements.rxRecoveryNotice.style.display, '');
     assert.equal(page.elements.rxRecoveryMessage.textContent, recoveryMessages.alreadySaved);

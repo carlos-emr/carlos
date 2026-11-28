@@ -249,6 +249,9 @@ public record DrugStrength(Float amount, String unit) {
         if (!isMassConcentrationBase(unitToken)) {
             return false;
         }
+        if (componentCount != null && componentCount > 1) {
+            return false;
+        }
         return !isMassConcentrationBase(numeratorUnit) || Integer.valueOf(1).equals(componentCount);
     }
 
