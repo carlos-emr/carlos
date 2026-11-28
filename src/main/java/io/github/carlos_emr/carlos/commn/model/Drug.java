@@ -575,7 +575,8 @@ public class Drug extends AbstractModel<Integer> implements Serializable {
             unitName = StringUtils.getIfBlank(source.unitName,
                     () -> publishedQuantity == null ? embeddedDispenseUnit(source.quantity) : null);
         }
-        if (source.dosage != null && (dosage == null || DrugStrength.fromDosage(source.dosage).dosageText().equals(dosage))) {
+        if (source.dosage != null && (dosage == null
+                || DrugStrength.fromDosage(source.dosage, source.drugForm, source.genericName).dosageText().equals(dosage))) {
             dosage = source.dosage;
             unit = source.unit;
         } else if (source.dosage == null && dosage == null && unit == null) {

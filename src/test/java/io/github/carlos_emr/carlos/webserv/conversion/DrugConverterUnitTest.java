@@ -365,6 +365,104 @@ class DrugConverterUnitTest {
             assertStrengthRead(stored, strength, unit);
         }
 
+        @ParameterizedTest(name = "dosage=\"{0}\", form=\"{1}\", generic=\"{2}\" -> {3} {4}")
+        @CsvSource(delimiter = '|', nullValues = "NULL", value = {
+            "1 g per 100 g | NULL | NULL | 1 | g per 100 g",
+            "1 g per 100 g | CREAM | HYDROCORTISONE | 1 | g per 100 g",
+            "1 g PER 100 g | NULL | NULL | 1 | g PER 100 g",
+            "1 g/100 g | CREAM | HYDROCORTISONE | 1 | g/100 g",
+            "1 g / 100 g | TOPICAL (CREAM) | HYDROCORTISONE 1 g / 100 g | 1 | g / 100 g",
+            "0.5 g/100 g | NULL | HYDROCORTISONE 1% w/w CREAM | 0.5 | g/100 g",
+            "1 g/100 g | OINTMENT | HYDROCORTISONE 10 mg/mL | 1 | g/100 g",
+            "1 g/100 g | GEL | HYDROCORTISONE + | 1 | g/100 g",
+            "1000 mg/100 g | NULL | NULL | 1000 | mg/100 g",
+            "1 g/g | NULL | NULL | 1 | g/g"
+        })
+        @DisplayName("should preserve same-mass concentration denominators on read and new-copy conversion")
+        void shouldPreserveSameMassConcentrationOnReadAndNewCopy_whenPerOrTopicalContextIsPresent(
+                String stored, String form, String genericName, float expectedStrength, String expectedUnit) {
+            Drug source = new Drug();
+            source.setDemographicId(1);
+            source.setProviderNo("1");
+            source.setBrandName("not in the drug reference");
+            source.setDrugForm(form);
+            source.setGenericName(genericName);
+            source.setDosage(stored);
+
+            DrugTo1 dto = converter.getAsTransferObject(info, source);
+            assertThat(dto.getStrength()).isEqualTo(expectedStrength);
+            assertThat(dto.getStrengthUnit()).isEqualTo(expectedUnit);
+
+            // Converting the DTO into a new domain prescription must preserve the concentration basis.
+            dto.setDrugId(null);
+            Drug copy = converter.getAsDomainObject(info, dto);
+            assertThat(copy.getDosage()).isEqualTo(
+                    io.github.carlos_emr.carlos.utility.DoseText.of(expectedStrength) + " " + expectedUnit);
+            assertThat(copy.getUnit()).isEqualTo(expectedUnit);
+        }
+
+        @ParameterizedTest(name = "dosage=\"{0}\", form=\"{1}\", generic=\"{2}\"")
+        @CsvSource(delimiter = '|', nullValues = "NULL", value = {
+            "1 g/100 g | NULL | NULL",
+            "1 g/100 g | TABLET | SYNTHETIC",
+            "1 g/100 g | (TABLET) | A + ",
+            "1 g/100 g | GELCAP | HYDROCORTISONE",
+            "1 g/0 g | CREAM | HYDROCORTISONE",
+            "1 g/1E400 g | CREAM | HYDROCORTISONE"
+        })
+        @DisplayName("should leave ambiguous or invalid same-mass slash strengths unknown rather than truncating to a single mass")
+        void shouldLeaveAmbiguousSameMassSlashStrengthUnknown_withoutFabricatingSingleMass(
+                String stored, String form, String genericName) {
+            Drug source = new Drug();
+            source.setDemographicId(1);
+            source.setProviderNo("1");
+            source.setBrandName("not in the drug reference");
+            source.setDrugForm(form);
+            source.setGenericName(genericName);
+            source.setDosage(stored);
+
+            DrugTo1 dto = converter.getAsTransferObject(info, source);
+            assertThat(dto.getStrength()).isNull();
+            assertThat(dto.getStrengthUnit()).isNull();
+
+            dto.setDrugId(null);
+            Drug copy = converter.getAsDomainObject(info, dto);
+            assertThat(copy.getDosage()).isNull();
+        }
+
+        @ParameterizedTest(name = "dosage=\"{0}\", form=\"{1}\", generic=\"{2}\" -> {3} {4}")
+        @CsvSource(delimiter = '|', nullValues = "NULL", value = {
+            "4g/0.5g | POWDER | PIPERACILLIN 4g / TAZOBACTAM 0.5g | 4 | g",
+            "1 g/1 g | CREAM | CEFOPERAZONE / SULBACTAM | 1 | g",
+            "0.5 g / 4 g | POWDER | TAZOBACTAM 0.5g / PIPERACILLIN 4g | 0.5 | g",
+            "1 g/2 g | CREAM | HYDROCORTISONE / CLOTRIMAZOLE | 1 | g",
+            "1 g/2 g | CREAM | BENZOYL PEROXIDE + CLINDAMYCIN | 1 | g"
+        })
+        @DisplayName("should keep only the first ingredient for same-mass multi-ingredient combinations")
+        void shouldReadFirstIngredientOnly_forSameMassCombinationControls(
+                String stored, String form, String genericName, float expectedStrength, String expectedUnit) {
+            Drug source = new Drug();
+            source.setDrugForm(form);
+            source.setGenericName(genericName);
+            source.setDosage(stored);
+
+            DrugTo1 dto = converter.getAsTransferObject(info, source);
+            assertThat(dto.getStrength()).isEqualTo(expectedStrength);
+            assertThat(dto.getStrengthUnit()).isEqualTo(expectedUnit);
+        }
+
+        @Test
+        @DisplayName("should parse explicit per and defer ambiguous slash via single-argument DrugStrength.fromDosage")
+        void shouldResolveExplicitPerAndDeferAmbiguousSlash_viaSingleArgFromDosage() {
+            var explicitPer = io.github.carlos_emr.carlos.prescript.util.DrugStrength.fromDosage("1 g per 100 g");
+            assertThat(explicitPer.amount()).isEqualTo(1f);
+            assertThat(explicitPer.unit()).isEqualTo("g per 100 g");
+
+            var ambiguousSlash = io.github.carlos_emr.carlos.prescript.util.DrugStrength.fromDosage("1 g/100 g");
+            assertThat(ambiguousSlash.amount()).isNull();
+            assertThat(ambiguousSlash.unit()).isNull();
+        }
+
         /**
          * A strength stored without a unit is still a strength. The pattern required a unit, so
          * "2.5" gave up its fraction to find one and was reported as 2 with the unit ".".

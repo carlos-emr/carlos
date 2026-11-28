@@ -254,6 +254,35 @@ class BpmhForm2HandlerUnitTest {
     }
 
     @Test
+    void shouldPreserveClinicalWordsAndParentheticalDosing_whenBuildingBpmhDirections() {
+        Drug withHold = structuredDrug(1, 1);
+        withHold.setQuantity("7");
+        withHold.setUnitName("tablets");
+        withHold.setSpecial("Take 1 tablet daily\nQty: 7 hold Repeats: 0");
+        assertThat(formRowFor(withHold).getHow())
+                .isEqualTo("Take 1 tablet daily\nQty: 7 hold Repeats: 0");
+
+        Drug withParentheticalDosing = structuredDrug(1, 1);
+        withParentheticalDosing.setQuantity("7");
+        withParentheticalDosing.setUnitName("tablets");
+        withParentheticalDosing.setSpecial("Take 1 tablet daily\nQty: 7 tablets (1 daily) Repeats: 0");
+        assertThat(formRowFor(withParentheticalDosing).getHow())
+                .isEqualTo("Take 1 tablet daily\nQty: 7 tablets (1 daily) Repeats: 0");
+
+        Drug validTablets = structuredDrug(1, 1);
+        validTablets.setQuantity("7");
+        validTablets.setUnitName("tablets");
+        validTablets.setSpecial("Take 1 tablet daily\nQty: 7 tablets Repeats: 0");
+        assertThat(formRowFor(validTablets).getHow()).isEqualTo("Take 1 tablet daily");
+
+        Drug validContainer = structuredDrug(1, 1);
+        validContainer.setQuantity("1");
+        validContainer.setUnitName("bottle");
+        validContainer.setSpecial("Take 5 mL daily\nQty: 1 bottle (120 mL) Repeats: 0");
+        assertThat(formRowFor(validContainer).getHow()).isEqualTo("Take 5 mL daily");
+    }
+
+    @Test
     void shouldBuildAnEmptyMedicationList_whenTheDaoReturnsNull() {
         DrugDao drugDao = mock(DrugDao.class);
         when(drugDao.findByDemographicId(1001, false)).thenReturn(null);

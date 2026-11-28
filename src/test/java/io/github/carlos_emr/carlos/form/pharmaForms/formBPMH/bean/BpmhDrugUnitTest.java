@@ -260,6 +260,7 @@ class BpmhDrugUnitTest {
 
         for (String malformedFooter : java.util.List.of(
                 "Take daily\nQty:30. tabs Repeats:0",
+                "Take daily\nQty:1 bottle. Take with food. Repeats:0",
                 "Take daily\nQty:1 bottle (120 mL Repeats:0",
                 "Take daily\nQty:1 bottle (large) Repeats:0",
                 "Take daily\nQty:1 bottle (120) Repeats:0",
@@ -268,6 +269,36 @@ class BpmhDrugUnitTest {
             drug.usePrescriptionDirections(null, null, null);
             assertThat(drug.getHow()).isEqualTo(malformedFooter);
         }
+    }
+
+    @Test
+    void shouldPreserveClinicalWordsAndParentheticalDosing_whenFooterUnitIsNotRecognized() {
+        for (String clinicalFooter : java.util.List.of(
+                "Take 1 tablet daily\nQty: 7 hold Repeats: 0",
+                "Take 1 tablet daily\nQty: 7 hold (120 mL) Repeats: 0",
+                "Take 1 tablet daily\nQty: 7 tablets (1 daily) Repeats: 0",
+                "Take 1 tablet daily\nQty: 1 bottle (1 daily) Repeats: 0",
+                "Take 1 tablet daily\nQty: 7 tablets (2 tabs) Repeats: 0")) {
+            drug.setSpecial(clinicalFooter);
+            drug.usePrescriptionDirections(null, null, "tablet", "7", "tablets");
+            assertThat(drug.getHow()).isEqualTo(clinicalFooter);
+        }
+
+        drug.setSpecial("Take 1 tablet daily\nQty: 7 tablets Repeats: 0");
+        drug.usePrescriptionDirections(null, null, "tablet", "7", "tablets");
+        assertThat(drug.getHow()).isEqualTo("Take 1 tablet daily");
+
+        drug.setSpecial("Take 1 tablet daily\nQty: 7 tablets Repeats: 0");
+        drug.usePrescriptionDirections(null, null, "tablet", null, null);
+        assertThat(drug.getHow()).isEqualTo("Take 1 tablet daily");
+
+        drug.setSpecial("Take 1 tablet daily\nQty: 1 bottle (120 mL) Repeats: 0");
+        drug.usePrescriptionDirections(null, null, "tablet", "7", "tablets");
+        assertThat(drug.getHow()).isEqualTo("Take 1 tablet daily");
+
+        drug.setSpecial("Take 1 tablet daily\nQty: 1 box (30 tablets) Repeats: 0");
+        drug.usePrescriptionDirections(null, null, "tablet", null, null);
+        assertThat(drug.getHow()).isEqualTo("Take 1 tablet daily");
     }
 
     @Test

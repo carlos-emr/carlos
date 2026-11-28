@@ -259,18 +259,67 @@ public class BpmhDrug {
         return end;
     }
 
+    private static final Set<String> CONTAINER_UNITS = Set.of(
+            "bottle", "bottles", "tube", "tubes", "vial", "vials",
+            "amp", "amps", "ampoule", "ampoules", "ampule", "ampules",
+            "syringe", "syringes", "pen", "pens", "cartridge", "cartridges",
+            "inhaler", "inhalers", "sachet", "sachets", "packet", "packets",
+            "pkg", "pkgs", "pack", "packs", "package", "packages",
+            "box", "boxes", "jar", "jars", "can", "cans", "canister", "canisters",
+            "bag", "bags", "pouch", "pouches", "blister", "blisters",
+            "kit", "kits", "tray", "trays", "carton", "cartons",
+            "applicator", "applicators", "dropper", "droppers", "pump", "pumps",
+            "flacon", "flacons", "boite", "boites", "bo\u00EEte", "bo\u00EEtes");
+
+    private static final Set<String> DISPENSE_UNITS = Set.of(
+            "tab", "tabs", "tablet", "tablets",
+            "cap", "caps", "capsule", "capsules",
+            "caplet", "caplets", "pill", "pills",
+            "lozenge", "lozenges", "troche", "troches",
+            "supp", "supps", "suppository", "suppositories",
+            "patch", "patches", "wafer", "wafers", "film", "films", "strip", "strips",
+            "gum", "gums", "pellet", "pellets", "granule", "granules",
+            "insert", "inserts", "implant", "implants", "ring", "rings", "disk", "disks", "sponge", "sponges",
+            "puff", "puffs", "spray", "sprays",
+            "act", "actuation", "actuations", "inh", "inhalation", "inhalations",
+            "dose", "doses", "drop", "drops", "gtt",
+            "pad", "pads", "wipe", "wipes", "swab", "swabs", "stick", "sticks", "scoop", "scoops",
+            "unit", "units", "iu", "u", "each", "ea", "pc", "pcs", "piece", "pieces",
+            "ml", "l", "dl", "mcl", "ul", "\u00B5l", "\u03BCl", "cc",
+            "g", "gm", "gram", "grams", "mg", "mcg", "kg", "oz", "tsp", "tbsp",
+            "d", "day", "days", "w", "wk", "wks", "week", "weeks", "m", "mo", "mos", "month", "months",
+            "comprime", "comprimes", "comprim\u00E9", "comprim\u00E9s",
+            "gelule", "gelules", "g\u00E9lule", "g\u00E9lules",
+            "jour", "jours", "semaine", "semaines", "mois");
+
+    private static final Set<String> CONTAINER_SIZE_UNITS = Set.of(
+            "ml", "l", "dl", "mcl", "ul", "\u00B5l", "\u03BCl", "cc", "oz",
+            "g", "gm", "gram", "grams", "mg", "mcg", "kg",
+            "tab", "tabs", "tablet", "tablets", "cap", "caps", "capsule", "capsules",
+            "caplet", "caplets", "puff", "puffs", "dose", "doses", "spray", "sprays",
+            "act", "actuation", "actuations", "inh", "inhalation", "inhalations",
+            "patch", "patches", "drop", "drops", "gtt", "vial", "vials",
+            "amp", "amps", "ampoule", "ampoules", "ampule", "ampules",
+            "syringe", "syringes", "sachet", "sachets", "packet", "packets",
+            "strip", "strips", "unit", "units", "iu", "u");
+
+    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
+    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     private static boolean isDispenseUnit(String unit) {
         if (unit.isEmpty()) return true;
         int wordEnd = lettersEnd(unit);
         if (wordEnd == 0) return false;
-        if (wordEnd == unit.length()) return true;
+        String leadUnit = unit.substring(0, wordEnd).toLowerCase(Locale.ROOT);
+        if (wordEnd == unit.length()) {
+            return CONTAINER_UNITS.contains(leadUnit) || DISPENSE_UNITS.contains(leadUnit);
+        }
+        if (!CONTAINER_UNITS.contains(leadUnit)) return false;
         String rest = unit.substring(wordEnd).stripLeading();
         if (!rest.startsWith("(") || !rest.endsWith(")")) return false;
         String container = rest.substring(1, rest.length() - 1).strip();
         int numberEnd = DoseText.numberEnd(container, 0);
         if (numberEnd == 0) return false;
-        String containerUnit = container.substring(numberEnd).strip();
-        return !containerUnit.isEmpty() && lettersEnd(containerUnit) == containerUnit.length();
+        return CONTAINER_SIZE_UNITS.contains(container.substring(numberEnd).strip().toLowerCase(Locale.ROOT));
     }
 
     private static int lettersEnd(String text) {

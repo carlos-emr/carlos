@@ -619,6 +619,32 @@ class RxManagerUnitTest extends RxManagerImpl {
         }
 
         @ParameterizedTest
+        @CsvSource(delimiter = '|', nullValues = "NULL", value = {
+            "1.0 g per 100 g | CREAM | g per 100 g",
+            "1.0 g/100 g | CREAM | g/100 g",
+            "1 g/100 g | NULL | stored unit"
+        })
+        void shouldPreserveStoredSameMassConcentration_whenSameProductUpdateEchoesProjection(
+                String storedDosage, String drugForm, String storedUnit) {
+            Drug source = new Drug();
+            source.setId(4);
+            source.setDemographicId(1);
+            source.setGenericName("ASA");
+            source.setDrugForm(drugForm);
+            source.setDosage(storedDosage);
+            source.setUnit(storedUnit);
+            ((MockDrugDao) drugDao).seed(source);
+
+            var converter = new io.github.carlos_emr.carlos.webserv.rest.conversion.DrugConverterImpl();
+            var info = new LoggedInInfo();
+            var dto = converter.getAsTransferObject(info, source);
+            Drug replacement = updateDrug(info, converter.getAsDomainObject(info, dto));
+
+            assertThat(replacement.getDosage()).isEqualTo(storedDosage);
+            assertThat(replacement.getUnit()).isEqualTo(storedUnit);
+        }
+
+        @ParameterizedTest
         @CsvSource({"12345, 10 mg", "67890, 5 mg"})
         void shouldTakeReplacementDosage_whenStrengthOrProductChanges(String regionalIdentifier, String dosage) {
             Drug stored = new Drug();

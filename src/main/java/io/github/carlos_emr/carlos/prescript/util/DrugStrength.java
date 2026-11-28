@@ -26,10 +26,15 @@ public record DrugStrength(Float amount, String unit) {
             "\\s*+(international\\s++units?\\b|[\\p{L}%]++(?:\\+(?!\\s*+(?:[0-9]|\\.[0-9])))?+)", UNIT_FLAGS);
     // A concentration, delivery-rate, or per-dosage-form denominator can have spaces around '/' or 'per',
     // while a second active ingredient such as "875mg/125mg" or "875 mg / 125 mg" stops at the first unit.
-    private static final Pattern PER_DENOMINATOR = Pattern.compile("\\s*+(?:/|per\\b)\\s*+", UNIT_FLAGS);
+    private static final Pattern PER_DENOMINATOR = Pattern.compile("\\s*+(/|per\\b)\\s*+", UNIT_FLAGS);
     private static final Pattern DENOMINATOR_TOKEN = Pattern.compile("\\s*+([\\p{L}\\u00B22]++)(?!\\p{Nd})", UNIT_FLAGS);
     private static final Pattern PERCENT_BASIS = Pattern.compile("\\s++([wv]/[wv])\\b", UNIT_FLAGS);
     private static final Set<String> GRAM_UNITS = Set.of("g", "gm", "gram", "grams");
+    private static final Set<String> CONCENTRATION_FORMS = Set.of(
+            "cream", "creme", "cr\u00E8me",
+            "ointment", "onguent", "pommade", "ung", "unguent",
+            "gel", "lotion", "paste", "p\u00E2te", "pate",
+            "foam", "balm", "liniment", "emulsion", "jelly", "salve");
     private static final Set<String> DENOMINATOR_UNITS = Set.of(
             "l", "dl", "ml", "mcl", "ul", "\u00B5l", "\u03BCl", "nl", "liter", "liters", "litre", "litres",
             "milliliter", "milliliters", "millilitre", "millilitres",
@@ -56,22 +61,44 @@ public record DrugStrength(Float amount, String unit) {
             "scoop", "scoops", "applicator", "applicators",
             "tsp", "tbsp", "teaspoon", "teaspoons", "tablespoon", "tablespoons");
 
+    private static final int SAME_MASS_CONCENTRATION = 0;
+    private static final int SAME_MASS_COMBINATION = 1;
+    private static final int SAME_MASS_AMBIGUOUS = 2;
+
     /**
-     * Reads the leading strength from stored dosage text. For a combination it returns the first
-     * component, and for a concentration, delivery rate, or per-dosage-form strength it keeps units
-     * such as {@code mg/5 mL}, {@code mg / 5 g}, {@code mcg / hr}, {@code mg/capsule}, or
-     * {@code mg/2 tablets} intact. A leading number followed by another number before the unit is
-     * ambiguous, for example {@code 1,000 mg}, {@code 1½ mg}, or {@code 5-10 mg}, and returns
-     * {@code (null, null)}. Unit-only text that begins with a unit (such as {@code mg/5mL}) is
-     * preserved as {@code (null, unit)} rather than {@code (null, null)}.
+     * Reads the leading strength from stored dosage text without dosage-form or generic-name context.
      *
      * @param dosage String stored strength text, which may be {@code null}
      * @return DrugStrength parsed strength where {@code (null, null)} represents an unknown or
      *     ambiguous strength and {@code (null, unit)} preserves unit-only text
      */
+    public static DrugStrength fromDosage(String dosage) {
+        return fromDosage(dosage, null, null);
+    }
+
+    /**
+     * Reads the leading strength from stored dosage text. For a combination it returns the first
+     * component, and for a concentration, delivery rate, or per-dosage-form strength it keeps units
+     * such as {@code mg/5 mL}, {@code mg / 5 g}, {@code g per 100 g}, {@code mcg / hr},
+     * {@code mg/capsule}, or {@code mg/2 tablets} intact. For same-mass slash notation
+     * ({@code 1 g/100 g} vs. {@code 4 g/0.5 g}), explicit {@code per} always keeps its
+     * denominator, a numerator at or above the denominator stops at the first ingredient, and
+     * smaller-over-larger pairs use {@code genericName} and {@code drugForm} context or return
+     * {@code (null, null)} when ambiguous rather than fabricating a truncated mass strength.
+     * A leading number followed by another number before the unit is ambiguous, for example
+     * {@code 1,000 mg}, {@code 1½ mg}, or {@code 5-10 mg}, and returns {@code (null, null)}.
+     * Unit-only text that begins with a unit (such as {@code mg/5mL}) is preserved as
+     * {@code (null, unit)} rather than {@code (null, null)}.
+     *
+     * @param dosage String stored strength text, which may be {@code null}
+     * @param drugForm String dosage form context (such as {@code CREAM} or {@code OINTMENT}), or {@code null}
+     * @param genericName String generic/ingredient name context used to detect multi-ingredient products, or {@code null}
+     * @return DrugStrength parsed strength where {@code (null, null)} represents an unknown or
+     *     ambiguous strength and {@code (null, unit)} preserves unit-only text
+     */
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    public static DrugStrength fromDosage(String dosage) {
+    public static DrugStrength fromDosage(String dosage, String drugForm, String genericName) {
         if (dosage == null) {
             return UNKNOWN;
         }
@@ -116,13 +143,85 @@ public record DrugStrength(Float amount, String unit) {
             if (!DENOMINATOR_UNITS.contains(denomUnit.toLowerCase(Locale.ROOT))) {
                 break;
             }
-            // Same-unit mass pairs with a second amount (e.g., "4g/0.5g") name a second ingredient.
-            if (amountEnd > amountStart && isSameMassUnit(baseUnit, denomUnit)) {
-                break;
+            if (amountEnd > amountStart && isSameMassUnit(baseUnit, denomUnit) && "/".equals(separator.group(1))) {
+                int resolution = resolveSameMassSlash(
+                        strength, text.substring(amountStart, amountEnd), drugForm, genericName);
+                if (resolution == SAME_MASS_COMBINATION) {
+                    break;
+                }
+                if (resolution == SAME_MASS_AMBIGUOUS) {
+                    return UNKNOWN;
+                }
             }
             unitEnd = denominator.end();
         }
         return new DrugStrength(strength, text.substring(unitStart, unitEnd));
+    }
+
+    private static int resolveSameMassSlash(
+            float strength, String denomNumber, String drugForm, String genericName) {
+        float denomAmount = Float.parseFloat(denomNumber);
+        if (!Float.isFinite(denomAmount) || denomAmount == 0f) {
+            return SAME_MASS_AMBIGUOUS;
+        }
+        if (strength >= denomAmount || isMultiIngredientName(genericName)) {
+            return SAME_MASS_COMBINATION;
+        }
+        return (isConcentrationForm(drugForm) || isConcentrationForm(genericName))
+                ? SAME_MASS_CONCENTRATION : SAME_MASS_AMBIGUOUS;
+    }
+
+    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
+    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
+    private static boolean isConcentrationForm(String drugForm) {
+        if (drugForm == null) {
+            return false;
+        }
+        int index = 0;
+        while (index < drugForm.length()) {
+            int wordStart = index;
+            while (index < drugForm.length() && Character.isLetter(drugForm.codePointAt(index))) {
+                index += Character.charCount(drugForm.codePointAt(index));
+            }
+            if (index > wordStart
+                    && CONCENTRATION_FORMS.contains(drugForm.substring(wordStart, index).toLowerCase(Locale.ROOT))) {
+                return true;
+            }
+            if (index < drugForm.length()) {
+                index += Character.charCount(drugForm.codePointAt(index));
+            }
+        }
+        return false;
+    }
+
+    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
+    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
+    private static boolean isMultiIngredientName(String genericName) {
+        if (genericName == null) {
+            return false;
+        }
+        for (int index = 0; index < genericName.length(); index++) {
+            char ch = genericName.charAt(index);
+            if (ch != '+' && ch != '/') {
+                continue;
+            }
+            int next = index + 1;
+            while (next < genericName.length() && Character.isWhitespace(genericName.charAt(next))) {
+                next++;
+            }
+            int wordEnd = next;
+            while (wordEnd < genericName.length() && Character.isLetter(genericName.codePointAt(wordEnd))) {
+                wordEnd += Character.charCount(genericName.codePointAt(wordEnd));
+            }
+            if (wordEnd == next) {
+                continue;
+            }
+            String token = genericName.substring(next, wordEnd).toLowerCase(Locale.ROOT);
+            if (ch == '+' || (token.length() > 1 && !DENOMINATOR_UNITS.contains(token))) {
+                return true;
+            }
+        }
+        return false;
     }
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md

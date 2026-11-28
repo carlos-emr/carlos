@@ -301,6 +301,62 @@ class PDFControllerUnitTest {
         assertThat(continued).contains("Instruction #9: Drug 9", "Hyperlipidemia", "Coronary artery disease");
     }
 
+    @Test
+    void shouldKeepParentheticalDosingAndClinicalWordsInPdf_whenRenderedFromBpmhForm2Handler(@TempDir Path output) throws Exception {
+        io.github.carlos_emr.carlos.commn.model.Drug withParenthetical = new io.github.carlos_emr.carlos.commn.model.Drug();
+        withParenthetical.setId(71);
+        withParenthetical.setCustomName("FAKE warfarin");
+        withParenthetical.setQuantity("7");
+        withParenthetical.setUnitName("tablets");
+        withParenthetical.setSpecial("Take 1 tablet daily\nQty: 7 tablets (1 daily) Repeats: 0");
+
+        io.github.carlos_emr.carlos.commn.model.Drug withHold = new io.github.carlos_emr.carlos.commn.model.Drug();
+        withHold.setId(72);
+        withHold.setCustomName("FAKE metformin");
+        withHold.setQuantity("7");
+        withHold.setUnitName("tablets");
+        withHold.setSpecial("Take 1 tablet daily\nQty: 7 hold Repeats: 0");
+
+        io.github.carlos_emr.carlos.commn.model.Drug validControl = new io.github.carlos_emr.carlos.commn.model.Drug();
+        validControl.setId(73);
+        validControl.setCustomName("FAKE amoxicillin");
+        validControl.setQuantity("1");
+        validControl.setUnitName("bottle");
+        validControl.setSpecial("Take 5 mL three times daily\nQty: 1 bottle (120 mL) Repeats: 0");
+
+        io.github.carlos_emr.carlos.commn.dao.DrugDao drugDao = org.mockito.Mockito.mock(
+                io.github.carlos_emr.carlos.commn.dao.DrugDao.class);
+        org.mockito.Mockito.when(drugDao.findByDemographicId(12345, false))
+                .thenReturn(List.of(withParenthetical, withHold, validControl));
+        io.github.carlos_emr.carlos.commn.dao.DrugReasonDao drugReasonDao = org.mockito.Mockito.mock(
+                io.github.carlos_emr.carlos.commn.dao.DrugReasonDao.class);
+        org.mockito.Mockito.when(drugReasonDao.getReasonsForDrugID(
+                        org.mockito.ArgumentMatchers.anyInt(), org.mockito.ArgumentMatchers.eq(true)))
+                .thenReturn(List.of());
+
+        io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.business.BpmhForm2Handler handler =
+                new io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.business.BpmhForm2Handler();
+        handler.setBpmhFormBean(data);
+        handler.setDrugDao(drugDao);
+        handler.setDrugReasonDao(drugReasonDao);
+        handler.setDemographicNo(12345);
+        handler.setFormBeanDrugList(null);
+
+        pdfController.setContinueInstructions(true);
+        pdfController.setOutputPath(output.toString());
+        pdfController.writeDataToPDF(handler.getBpmhFormBean(), new String[]{"1"}, "FAKE-CLINICAL-FOOTER");
+        byte[] bytes = Files.readAllBytes(Path.of(pdfController.getOutputPath()));
+
+        try (var pdf = Loader.loadPDF(bytes)) {
+            String fullText = new PDFTextStripper().getText(pdf);
+            assertThat(fullText)
+                    .contains("Qty: 7 tablets (1 daily) Repeats: 0")
+                    .contains("Qty: 7 hold Repeats: 0")
+                    .contains("Take 5 mL three times daily")
+                    .doesNotContain("1 bottle (120 mL)");
+        }
+    }
+
     private byte[] renderInstructions(Path output, List<String> instructions, boolean continueInstructions) throws IOException {
         List<BpmhDrug> drugs = new ArrayList<>();
         for (int i = 0; i < instructions.size(); i++) {
