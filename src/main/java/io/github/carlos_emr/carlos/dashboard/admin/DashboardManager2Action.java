@@ -171,7 +171,9 @@ public class DashboardManager2Action extends ActionSupport {
         String name = request.getParameter("name");
         String description = request.getParameter("description");
         name = name == null ? "" : name.trim();
-        description = description == null ? "" : description.trim();
+        // Browsers submit textarea line breaks as CRLF even though maxlength counts them as one character.
+        description = description == null ? ""
+                : description.replace("\r\n", "\n").replace('\r', '\n').trim();
         request.setAttribute("dashboardName", name);
         request.setAttribute("dashboardDescription", description);
         if (name.isEmpty() || name.codePointCount(0, name.length()) > 255

@@ -196,6 +196,25 @@ class DashboardManager2ActionUnitTest {
         assertThat(response.getRedirectedUrl()).isEqualTo("/carlos/web/dashboard/admin/DashboardManager");
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"\r\n", "\r", "\n"})
+    void shouldSaveNormalizedDescription_whenMultilineTextFitsTheLimit(String lineEnding) throws Exception {
+        request.setMethod("POST");
+        request.setParameter("operation", "save");
+        request.setParameter("name", "Synthetic dashboard");
+        issueCreateToken();
+        String firstLine = "a".repeat(127);
+        String secondLine = "b".repeat(127);
+        request.setParameter("description", firstLine + lineEnding + secondLine);
+        when(manager.addDashboard(eq(info), any())).thenReturn(true);
+
+        assertThat(execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(302);
+        ArgumentCaptor<Dashboard> captured = ArgumentCaptor.forClass(Dashboard.class);
+        verify(manager).addDashboard(eq(info), captured.capture());
+        assertThat(captured.getValue().getDescription()).isEqualTo(firstLine + "\n" + secondLine);
+    }
+
     @Test
     void shouldRedirectToTheFirstResult_whenTheCreateFormIsRetried() throws Exception {
         request.setMethod("POST");

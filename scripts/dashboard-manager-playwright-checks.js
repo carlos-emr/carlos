@@ -23,8 +23,8 @@
 'use strict';
 
 // Administration > Reports > Dashboard Manager (#2244): create, edit, inactivate,
-// reactivate, reload, and refuse a GET save. Only synthetic dashboards and a
-// throwaway login are created; cleanup removes the owned rows and grants.
+// reactivate, check provider menu visibility, and refuse a GET save. Only synthetic
+// dashboards and a throwaway login are created; cleanup removes the owned rows and grants.
 const h = require('./lib/playwright-harness');
 const ui = require('./lib/playwright-ui');
 const { revealAuditLink } = require('./lib/playwright-link-audit');
@@ -60,6 +60,7 @@ async function workflow(s) {
   const name = `${marker} O'Neil & report`;
   const renamed = `${marker} Updated & report`;
   const description = 'Synthetic indicator dashboard';
+  const multilineDescription = `${'a'.repeat(127)}\n${'b'.repeat(127)}`;
   const row = () => frame.locator(`tr[data-dashboard-id="${id}"]`);
   const form = () => frame.locator('#dashboard-editor');
   async function navigate(action) {
@@ -96,23 +97,34 @@ async function workflow(s) {
     await frame.goto(frame.url());
     h.assert(await row().locator('th').innerText() === name, 'Dashboard name did not round-trip as plain text');
   });
-  await s.step('edit changes name and description while preserving creator and active state', async () => {
+  await s.step('edit accepts a 255-character multiline description and preserves creator and active state', async () => {
     await navigate(() => row().getByRole('link', { name: 'Edit Dashboard', exact: true }).click());
     h.assert(await form().getByLabel('Name', { exact: true }).inputValue() === name, 'Edit did not load the stored name');
     await form().getByLabel('Name', { exact: true }).fill(renamed);
-    await form().getByLabel('Description', { exact: true }).fill(description + ' edited');
+    await form().getByLabel('Description', { exact: true }).fill(multilineDescription);
     await navigate(() => form().getByRole('button', { name: 'Save', exact: true }).click());
-    h.assert(sql.value("SELECT CONCAT(name,'|',description,'|',creator,'|',active+0) FROM dashboard WHERE id=?", [id])
-      === `${renamed}|${description} edited|${fixture.providerNo}|1`, 'Edit lost dashboard fields or metadata');
+    const saved = sql.value(`SELECT COUNT(*) FROM dashboard
+      WHERE id=? AND name=? AND BINARY description=? AND creator=? AND active=true`,
+      [id, renamed, multilineDescription, fixture.providerNo]);
+    h.assert(saved === '1', 'Edit did not save the name and LF-normalized description or changed other dashboard metadata');
     h.assert(await row().locator('th').innerText() === renamed, 'Renamed dashboard is not listed');
   });
   for (const [button, active] of [['Inactivate', '0'], ['Activate', '1']]) {
-    await s.step(`${button} persists after reload`, async () => {
+    await s.step(`${button} persists after reload and updates both Persona menus`, async () => {
       await navigate(() => row().getByRole('button', { name: button, exact: true }).click());
       await frame.goto(frame.url());
       h.assert(sql.value('SELECT active+0 FROM dashboard WHERE id=?', [id]) === active, `${button} did not persist`);
       h.assert((await row().locator('td').nth(1).innerText()).trim() === (active === '1' ? 'Active' : 'Inactive'),
         'Listed active state differs from the database');
+      for (const [endpoint, label] of [['dashboardMenu', renamed], ['navbar', `Dashboard - ${renamed}`]]) {
+        const response = await authenticatedProbe({ ...s, context },
+          h.appUrl(s.config.baseUrl, `/ws/rs/persona/${endpoint}`), { headers: { Accept: 'application/json' } });
+        h.assert(response.ok(), `${endpoint} answered HTTP ${response.status()}`);
+        const { menus } = await response.json();
+        const entries = menus.menu.items.flatMap(item => item.dropdownItems ?? []);
+        const visible = entries.some(item => item.id === Number(id) && item.label === label);
+        h.assert(visible === (active === '1'), `${endpoint} has the wrong visibility after ${button}`);
+      }
     });
   }
   await s.step('legacy nullable flags remain editable and can be activated', async () => {
