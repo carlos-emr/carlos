@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "b386b26ab85160d726cff2378a4fa388795a8c89",
+  "comparisonSha256": "976017cdbe6335c68248a2d2b2ed6ef83cf2afde6de85ea63dd8f797bdec1196",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/Drug.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "33c237c8e5f2953adbf5f856c020ac816c9b75c8"
+    }
+  },
+  "baselineCommit": "773a96a361d1860309ab4c1e29832387817a88c8",
+  "baselineSourceTree": "b386b26ab85160d726cff2378a4fa388795a8c89",
+  "baselineReportSha256": "fd309d0e95fa9de9f17a73733948596f337027acd4e1a607b6a45a5c8c580a57",
+  "baselineLane": "Java 25 PR #6424 review fixes: 4 selected JUnit classes, 102 passing test cases. Measured focused-suite results; higher existing floors remain enforced.",
+  "baselineTestCounts": {
+    "tests": 102,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineTestReportsSha256": "073b201cf9eb0e7f97e393793171944031fa54975cb342278d043b68d93e41d3",
+  "baselineTestReportsHashFormat": "SHA-256 of a name-to-SHA-256 JSON object, sorted keys, compact separators and a final LF",
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.managers.RxManagerUnitTest",
+    "io.github.carlos_emr.carlos.prescript.data.RxPrescriptionDataNullRepeatUnitTest",
+    "io.github.carlos_emr.carlos.webserv.conversion.DrugConverterUnitTest",
+    "io.github.carlos_emr.carlos.webserv.conversion.MedicationDetailsUnitTest"
+  ]
+}

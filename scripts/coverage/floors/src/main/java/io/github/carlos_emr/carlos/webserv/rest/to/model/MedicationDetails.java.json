@@ -3,10 +3,10 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/webserv/rest/to/model/MedicationDetails.java",
   "kind": "floor",
   "floor": {
-    "lines": 83.87096774193549,
-    "instructions": 82.5278810408922,
-    "branches": 56.81818181818182,
-    "sourceBlob": "2bac01eaefa6cbe0e619134aceb28bc7fb0409f8"
+    "lines": 88.40579710144928,
+    "instructions": 90.18987341772151,
+    "branches": 73.21428571428571,
+    "sourceBlob": "505f645da50c557fb37b904527f1b10da5bc6f8a"
   },
-  "evidenceSha256": "3acff2320708367d9d00001323f29412e92a7a058487c1f5f51de3a08a8bbbc4"
+  "evidenceSha256": "f2f017f872637baed964affd58e213abce68de90bca7be6aa1e75b073b868691"
 }
