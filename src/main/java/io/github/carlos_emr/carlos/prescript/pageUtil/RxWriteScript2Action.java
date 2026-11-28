@@ -62,6 +62,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.apache.commons.lang3.Strings;
 import org.apache.struts2.ActionSupport;
 import org.apache.logging.log4j.Logger;
+import io.github.carlos_emr.carlos.utility.DoseText;
 import org.apache.struts2.ServletActionContext;
 import org.apache.struts2.interceptor.parameter.StrutsParameter;
 import org.springframework.web.context.WebApplicationContext;
@@ -1405,15 +1406,24 @@ public final class RxWriteScript2Action extends ActionSupport {
                     clinicalFieldUpdated = true;
                 }
             } else if (elem.equals("minimum_" + num)) {
-                if (!val.equals("") && !val.equalsIgnoreCase("null")) {
-                    Float dose = parseDoseAmount(val);
+                String trimmed = val.trim();
+                if (trimmed.isEmpty() || trimmed.equalsIgnoreCase("null")) {
+                    writeRestoredPropertyValue(current.getTakeMin() > 0f ? DoseText.of(current.getTakeMin()) : "");
+                } else {
+                    Float dose = parseDoseAmount(trimmed);
                     if (dose == null) return reportInvalidDose();
                     rx.setTakeMin(dose);
+                    if (dose > rx.getTakeMax()) {
+                        rx.setTakeMax(dose);
+                    }
                     clinicalFieldUpdated = true;
                 }
             } else if (elem.equals("maximum_" + num)) {
-                if (!val.equals("") && !val.equalsIgnoreCase("null")) {
-                    Float dose = parseDoseAmount(val);
+                String trimmed = val.trim();
+                if (trimmed.isEmpty() || trimmed.equalsIgnoreCase("null")) {
+                    writeRestoredPropertyValue(current.getTakeMax() > 0f ? DoseText.of(current.getTakeMax()) : "");
+                } else {
+                    Float dose = parseDoseAmount(trimmed);
                     if (dose == null) return reportInvalidDose();
                     if (current.getTakeMaxNumerator() == null || Float.compare(dose, current.getTakeMax()) != 0) {
                         rx.setTakeMax(dose);
@@ -1421,10 +1431,14 @@ public final class RxWriteScript2Action extends ActionSupport {
                     clinicalFieldUpdated = true;
                 }
             } else if (elem.equals("duration_" + num)) {
-                if (!val.equals("") && !val.equalsIgnoreCase("null")) {
-                    rx.setDuration(val);
-                    rx.setDurationSpecifiedByUser(true);
-                    clinicalFieldUpdated = true;
+                String trimmed = val.trim();
+                if (!trimmed.isEmpty() && !trimmed.equalsIgnoreCase("null")) {
+                    if (!trimmed.matches(UP_TO_NINE_DIGITS)) return reportInvalidDuration();
+                    if (!trimmed.equals(current.getDuration())) {
+                        rx.setDuration(trimmed);
+                        rx.setDurationSpecifiedByUser(true);
+                        clinicalFieldUpdated = true;
+                    }
                 }
             } else if (elem.equals("durationUnit_" + num)) {
                 if (!val.equals("") && !Strings.CI.equals(val, "null")) {
@@ -1432,9 +1446,12 @@ public final class RxWriteScript2Action extends ActionSupport {
                     clinicalFieldUpdated = true;
                 }
             } else if (elem.equals("repeats_" + num)) {
-                if (!val.equals("") && !val.equalsIgnoreCase("null")) {
-                    if (!val.matches(UP_TO_NINE_DIGITS)) return reportInvalidRepeats();
-                    rx.setRepeat(Integer.parseInt(val));
+                String trimmed = val.trim();
+                if (trimmed.isEmpty() || trimmed.equalsIgnoreCase("null")) {
+                    rx.setRepeat(0);
+                } else {
+                    if (!trimmed.matches(UP_TO_NINE_DIGITS)) return reportInvalidRepeats();
+                    rx.setRepeat(Integer.parseInt(trimmed));
                 }
             } else if (elem.equals("prnVal_" + num)) {
                 if (!val.equals("") && !val.equalsIgnoreCase("null")) {
@@ -1701,13 +1718,8 @@ public final class RxWriteScript2Action extends ActionSupport {
                             if (val.equals("") || val == null) {
                                 rx.setQuantity("0");
                             } else {
-                                if (RxUtil.isStringToNumber(val)) {
-                                    rx.setQuantity(val);
-                                    rx.setUnitName(null);
-                                } else {
-                                    rx.setQuantity(RxUtil.getQuantityFromQuantityText(val));
-                                    rx.setUnitName(RxUtil.getUnitNameFromQuantityText(val));
-                                }
+                                rx.setQuantity(RxUtil.getQuantityFromQuantityText(val));
+                                rx.setUnitName(RxUtil.getUnitNameFromQuantityText(val));
                             }
                         } else if (elem.equals("longTerm_" + num)) {
                             if ("yes".equals(val)) {
@@ -2186,6 +2198,22 @@ public final class RxWriteScript2Action extends ActionSupport {
         return NONE;
     }
 
+    /** As {@link #reportInvalidDose()}, for an inline duration value that is not a whole number. */
+    private String reportInvalidDuration() throws IOException {
+        response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+        response.setContentType("application/json");
+        response.getWriter().write("{\"error\":\"INVALID_RX_DURATION\"}");
+        return NONE;
+    }
+
+    /** Returns the retained staged dose text when a blank inline Min/Max leaves the stash unchanged. */
+    private void writeRestoredPropertyValue(String retainedValue) throws IOException {
+        byte[] body = objectMapper.writeValueAsBytes(Map.of("restoredValue", retainedValue));
+        response.setContentType("application/json");
+        // Only a server-formatted numeric dose string (or empty string) is serialized with an explicit JSON content type.
+        response.getOutputStream().write(body); // nosemgrep: java.lang.security.audit.xss.no-direct-response-writer.no-direct-response-writer -- JSON restored server dose; no request text is emitted
+    }
+
     private String reportInvalidDraft() throws IOException {
         response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
         response.setContentType("application/json");
@@ -2267,16 +2295,24 @@ public final class RxWriteScript2Action extends ActionSupport {
                 response.sendError(HttpServletResponse.SC_FORBIDDEN);
                 return NONE;
             }
-            oldRx.setLongTerm(isLongTerm);
-            oldRx.setShortTerm(false);
-            boolean saveStatus = oldRx.Save(oldRx.getScript_no());
-
-            if (saveStatus) {
-                saveStatus = this.rxManager.archiveDrug(loggedInInfo, drugId, bean.getDemographicNo(),
-                        isLongTerm ? Drug.ARCHIVED_REASON_LT_ENABLED : Drug.ARCHIVED_REASON_LT_DISABLED);
+            if (oldRx.isArchived()) {
+                hm.put("success", false);
+            } else {
+                var transaction = new org.springframework.transaction.support.TransactionTemplate(
+                        SpringUtils.getBean(org.springframework.transaction.PlatformTransactionManager.class));
+                boolean saveStatus = Boolean.TRUE.equals(transaction.execute(status -> {
+                    oldRx.setLongTerm(isLongTerm);
+                    oldRx.setShortTerm(false);
+                    if (!oldRx.Save(oldRx.getScript_no())
+                            || !this.rxManager.archiveDrug(loggedInInfo, drugId, bean.getDemographicNo(),
+                                    isLongTerm ? Drug.ARCHIVED_REASON_LT_ENABLED : Drug.ARCHIVED_REASON_LT_DISABLED)) {
+                        status.setRollbackOnly();
+                        return false;
+                    }
+                    return true;
+                }));
+                hm.put("success", saveStatus);
             }
-
-            hm.put("success", saveStatus);
         }
         response.setContentType("application/json");
         ObjectNode jsonObject = objectMapper.valueToTree(hm);

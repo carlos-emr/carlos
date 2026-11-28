@@ -56,7 +56,7 @@ public class Favorite extends AbstractModel<Integer> {
     private String bn;
 
     @Column(name = "GCN_SEQNO")
-	private String gcnSeqno;
+    private String gcnSeqno = "0";
 
     private String customName;
 

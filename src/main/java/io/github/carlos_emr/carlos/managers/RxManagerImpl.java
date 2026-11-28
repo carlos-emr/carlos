@@ -363,6 +363,10 @@ public class RxManagerImpl implements RxManager {
                 throw new UnsupportedOperationException("Unsupported discontinue reason: " + reason);
             }
 
+            if (d.isArchived()) {
+                return false;
+            }
+
             d.archive(reason, new Date());
 
             // persist the change to the database.
@@ -614,6 +618,8 @@ public class RxManagerImpl implements RxManager {
         } else if (drug.getDemographicId() != demographicId) { //check to make sure demographic matches drug.
             logger.info("Drug demographic ({}) does not match input demographic ({}), failed to archive.",
                     drug.getDemographicId(), demographicId);
+            return false;
+        } else if (drug.isArchived()) {
             return false;
         }
 

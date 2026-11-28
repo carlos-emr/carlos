@@ -63,7 +63,7 @@ class DemographicExportAction42ActionDosageFormatUnitTest {
         prescription.setTakeMax(.5f);
         var record = io.github.carlos_emr.carlos.utility.LegacyXmlBeans.newInstance(
                 cds.MedicationsAndTreatmentsDocument.class, cds.MedicationsAndTreatmentsDocument.type);
-        DemographicExportAction42Action.writeMedicationDose(record.addNewMedicationsAndTreatments(), prescription);
+        Cds4MedicationExportSupport.writeMedicationDose(record.addNewMedicationsAndTreatments(), prescription);
         var factory = javax.xml.parsers.DocumentBuilderFactory.newInstance();
         factory.setNamespaceAware(true);
         var xml = factory.newDocumentBuilder().parse(new org.xml.sax.InputSource(new java.io.StringReader(record.xmlText())));
@@ -80,9 +80,10 @@ class DemographicExportAction42ActionDosageFormatUnitTest {
         var record = io.github.carlos_emr.carlos.utility.LegacyXmlBeans.newInstance(
                 cds.MedicationsAndTreatmentsDocument.class, cds.MedicationsAndTreatmentsDocument.type);
         var medication = record.addNewMedicationsAndTreatments();
-        DemographicExportAction42Action.writeMedicationDose(medication, prescription);
+        String summary = Cds4MedicationExportSupport.writeMedicationDose(medication, prescription, "");
         assertThat(medication.getDosage()).isEqualTo("2");
         assertThat(medication.getDosageUnitOfMeasure()).isEqualTo("tablet");
+        assertThat(summary).contains("2 tablet");
     }
 
     @Test
@@ -94,18 +95,106 @@ class DemographicExportAction42ActionDosageFormatUnitTest {
         var record = io.github.carlos_emr.carlos.utility.LegacyXmlBeans.newInstance(
                 cds.MedicationsAndTreatmentsDocument.class, cds.MedicationsAndTreatmentsDocument.type);
         var medication = record.addNewMedicationsAndTreatments();
-        DemographicExportAction42Action.writeMedicationDose(medication, prescription);
+        assertThat(Cds4MedicationExportSupport.writeMedicationDose(medication, prescription, "keep")).isEqualTo("keep");
         assertThat(medication.isSetDosage()).isFalse();
 
         prescription.setTakeMin(0);
         prescription.setTakeMax(2);
-        DemographicExportAction42Action.writeMedicationDose(medication, prescription);
+        Cds4MedicationExportSupport.writeMedicationDose(medication, prescription);
+        assertThat(medication.isSetDosage()).isFalse();
+
+        prescription.setTakeMin(2);
+        prescription.setTakeMax(1);
+        Cds4MedicationExportSupport.writeMedicationDose(medication, prescription);
+        assertThat(medication.isSetDosage()).isFalse();
+
+        prescription.setTakeMin(Float.NaN);
+        prescription.setTakeMax(1);
+        Cds4MedicationExportSupport.writeMedicationDose(medication, prescription);
+        assertThat(medication.isSetDosage()).isFalse();
+
+        prescription.setTakeMin(1);
+        prescription.setTakeMax(Float.POSITIVE_INFINITY);
+        Cds4MedicationExportSupport.writeMedicationDose(medication, prescription);
         assertThat(medication.isSetDosage()).isFalse();
 
         prescription.setUnit("mg");
         prescription.setTakeMin(1);
-        DemographicExportAction42Action.writeMedicationDose(medication, prescription);
+        prescription.setTakeMax(1);
+        Cds4MedicationExportSupport.writeMedicationDose(medication, prescription);
         assertThat(medication.isSetDosage()).isFalse();
         assertThat(medication.isSetDosageUnitOfMeasure()).isFalse();
+
+        // Range min-max and explicit cdsDoseText with over-50-char unit capped for cdsd:text50
+        prescription.setUnit("tablet");
+        prescription.setTakeMin(1);
+        prescription.setTakeMax(2);
+        Cds4MedicationExportSupport.writeMedicationDose(medication, prescription);
+        assertThat(medication.getDosage()).isEqualTo("1-2");
+        assertThat(medication.getDosageUnitOfMeasure()).isEqualTo("tablet");
+
+        var explicitMed = record.addNewMedicationsAndTreatments();
+        var overlongUnitRx = new io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData.Prescription(0, "1", 7);
+        overlongUnitRx.setCdsDoseText("1-2");
+        overlongUnitRx.setUnit("u".repeat(51));
+        Cds4MedicationExportSupport.writeMedicationDose(explicitMed, overlongUnitRx);
+        assertThat(explicitMed.getDosage()).isEqualTo("1-2");
+        assertThat(explicitMed.isSetDosageUnitOfMeasure()).isFalse();
+
+        assertThat(Cds4MedicationExportSupport.plainDosage(null)).isEqualTo("0");
+        assertThat(Cds4MedicationExportSupport.plainDosage(Float.NaN)).isEqualTo("NaN");
+    }
+
+    @Test
+    void shouldReuseExistingResidualInfoAndOmitNullQuantity_inCds4MedicationExport() throws Exception {
+        var record = io.github.carlos_emr.carlos.utility.LegacyXmlBeans.newInstance(
+                cds.MedicationsAndTreatmentsDocument.class, cds.MedicationsAndTreatmentsDocument.type);
+        var medication = record.addNewMedicationsAndTreatments();
+        // Existing ResidualInfo (e.g. from long BrandName > 120 chars) must be reused, never duplicated.
+        var existing = medication.addNewResidualInfo().addNewDataElement();
+        existing.setName("DrugName");
+        existing.setDataType("string");
+        existing.setContent("A".repeat(130));
+        medication.setPrescriptionInstructions("Different pharmacy instruction");
+        Cds4MedicationExportSupport.writeRecordedDirectionsFallback(medication, "Take as directed");
+        assertThat(medication.getResidualInfo().getDataElementArray()).hasSize(2);
+        assertThat(medication.getResidualInfo().getDataElementArray(1).getName())
+                .isEqualTo("Recorded prescription directions");
+        assertThat(medication.getResidualInfo().getDataElementArray(1).getContent())
+                .isEqualTo("Take as directed");
+
+        // Fresh medication without PrescriptionInstructions writes short directions into PrescriptionInstructions.
+        var fresh = record.addNewMedicationsAndTreatments();
+        Cds4MedicationExportSupport.writeRecordedDirectionsFallback(fresh, "Take 1 daily");
+        assertThat(fresh.getPrescriptionInstructions()).isEqualTo("Take 1 daily");
+        // Calling again with identical recorded text does not add redundant ResidualInfo.
+        Cds4MedicationExportSupport.writeRecordedDirectionsFallback(fresh, "Take 1 daily");
+        assertThat(fresh.isSetResidualInfo()).isFalse();
+
+        // Over-32768-char directions without PrescriptionInstructions spill into a single ResidualInfo.
+        var longMed = record.addNewMedicationsAndTreatments();
+        String longDirections = "D".repeat(32_769);
+        Cds4MedicationExportSupport.writeRecordedDirectionsFallback(longMed, longDirections);
+        assertThat(longMed.isSetPrescriptionInstructions()).isFalse();
+        assertThat(longMed.getResidualInfo().getDataElementArray()).hasSize(1);
+        // Blank or already-set dosage skips fallback.
+        Cds4MedicationExportSupport.writeRecordedDirectionsFallback(longMed, "");
+        longMed.setDosage("1");
+        Cds4MedicationExportSupport.writeRecordedDirectionsFallback(longMed, "Other");
+        assertThat(longMed.getResidualInfo().getDataElementArray()).hasSize(1);
+
+        // SQL NULL quantity loaded through toPrescription must NOT emit <Quantity>0</Quantity>.
+        var nullQtyDrug = new io.github.carlos_emr.carlos.commn.model.Drug();
+        nullQtyDrug.setId(99);
+        nullQtyDrug.setProviderNo("1");
+        nullQtyDrug.setQuantity(null);
+        var rxData = new io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData();
+        var nullQtyRx = rxData.toPrescription(nullQtyDrug, 7);
+        assertThat(Cds4MedicationExportSupport.writeQuantity(fresh, nullQtyRx, "sum")).isEqualTo("sum");
+        assertThat(fresh.isSetQuantity()).isFalse();
+
+        nullQtyRx.setQuantity("30");
+        assertThat(Cds4MedicationExportSupport.writeQuantity(fresh, nullQtyRx, "")).contains("30");
+        assertThat(fresh.getQuantity()).isEqualTo("30");
     }
 }

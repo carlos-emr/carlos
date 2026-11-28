@@ -1466,5 +1466,68 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
             assertThat(staged.getLastArchReason()).isNull();
             assertThat(staged.getLastArchDate()).isNull();
         }
+
+        @Test
+        @DisplayName("should cover getClcr, dispense quantity edge cases, wholeDurationUnits, non-fractional taper, and custom/discontinued product matching")
+        void shouldHandleClcrQuantityDurationTaperAndCustomProductHelpers_whenCalled() throws Exception {
+            assertThat(RxUtil.getClcr(60, 70.0, 80.0, false)).isPositive();
+            assertThat(RxUtil.getClcr(60, 70.0, 80.0, true)).isPositive();
+
+            assertThat(RxUtil.getQuantityFromQuantityText(null)).isNull();
+            assertThat(RxUtil.getQuantityFromQuantityText("   ")).isNull();
+            assertThat(RxUtil.getQuantityFromQuantityText("as directed")).isEqualTo("as directed");
+            assertThat(RxUtil.getQuantityFromQuantityText("30 tabs) bad")).isEqualTo("30 tabs) bad");
+            assertThat(RxUtil.getQuantityFromQuantityText("30 tabs 5")).isEqualTo("30 tabs 5");
+            assertThat(RxUtil.getQuantityFromQuantityText("30 (120 mL)")).isEqualTo("30 (120 mL)");
+            assertThat(RxUtil.getQuantityFromQuantityText("30 bottles (120 mL)")).isEqualTo("30");
+
+            assertThat(RxUtil.wholeDurationUnits(30.0, 1.0, "OD", "D")).isEqualTo("30");
+            assertThat(RxUtil.wholeDurationUnits(Double.NaN, 1.0, "OD", "D")).isNull();
+            assertThat(RxUtil.wholeDurationUnits(-1.0, 1.0, "OD", "D")).isNull();
+            assertThat(RxUtil.wholeDurationUnits(30.0, 0.0, "OD", "D")).isNull();
+            RxPrescriptionData.Prescription fracRx = new RxPrescriptionData.Prescription(0, "999998", 1002);
+            fracRx.setTakeMax(java.math.BigDecimal.ONE, java.math.BigDecimal.valueOf(3));
+            fracRx.setFrequencyCode("OD");
+            assertThat(RxUtil.wholeDurationUnits("not-a-number", fracRx, "D")).isNull();
+
+            // Non-fractional taper segment 1 keeps whole takeMax via float setter branch.
+            RxPrescriptionData.Prescription taper = prescriptionWithSpecial("Take 2 tabs daily x 5 days then 1 tab daily x 5 days");
+            RxUtil.instrucParser(taper);
+            assertThat(taper.getTakeMin()).isEqualTo(2f);
+            assertThat(taper.getTakeMax()).isEqualTo(2f);
+            assertThat(taper.getQuantity()).isEqualTo("15");
+
+            // Custom vs non-custom product matching and multiple discontinued orders picking highest id.
+            io.github.carlos_emr.carlos.commn.dao.DrugDao dao =
+                    org.mockito.Mockito.mock(io.github.carlos_emr.carlos.commn.dao.DrugDao.class);
+            io.github.carlos_emr.carlos.commn.model.Drug disc1 = new io.github.carlos_emr.carlos.commn.model.Drug();
+            disc1.setId(5);
+            disc1.setCustomName("Custom Cream");
+            disc1.setArchived(true);
+            disc1.setArchivedReason("allergy");
+            disc1.setArchivedDate(new java.util.Date(1704067200000L));
+
+            io.github.carlos_emr.carlos.commn.model.Drug disc2 = new io.github.carlos_emr.carlos.commn.model.Drug();
+            disc2.setId(12);
+            disc2.setCustomName("Custom Cream");
+            disc2.setArchived(true);
+            disc2.setArchivedReason("ineffectiveTreatment");
+            disc2.setArchivedDate(new java.util.Date(1704153600000L));
+
+            io.github.carlos_emr.carlos.commn.model.Drug nonCustom = new io.github.carlos_emr.carlos.commn.model.Drug();
+            nonCustom.setId(20);
+            nonCustom.setGenericName("Standard Drug");
+            nonCustom.setArchived(true);
+            nonCustom.setArchivedReason("cost");
+
+            org.mockito.Mockito.when(dao.findByDemographicId(1002)).thenReturn(java.util.List.of(disc1, disc2, nonCustom));
+            registerMock(io.github.carlos_emr.carlos.commn.dao.DrugDao.class, dao);
+
+            RxPrescriptionData.Prescription customRx = new RxPrescriptionData.Prescription(0, "999998", 1002);
+            customRx.setCustomName("Custom Cream");
+            assertThat(RxUtil.checkDiscontinuedBefore(customRx)).isTrue();
+            assertThat(customRx.getLastArchReason()).isEqualTo("ineffectiveTreatment");
+            assertThat(RxUtil.sameMedicationProduct(customRx, nonCustom)).isFalse();
+        }
     }
 }

@@ -1,6 +1,6 @@
 {
  "format": 2,
- "migration_sha256": "c7bbc7320d22250e2bfde58deb1d0b4dee6b99cef7338b9146394e0aa6cfeee0",
+ "migration_sha256": "11d06ff3a539343200483c8d62b7c17378681d973bfe30c2e76b1ce418f65cb4",
  "province": "bc",
  "schema": {
   "checks": [
@@ -26475,7 +26475,7 @@
    [
     "favorites",
     "customName",
-    "varchar(60)",
+    "varchar(120)",
     "YES",
     "NULL",
     "",
@@ -26523,7 +26523,7 @@
    [
     "favorites",
     "drug_form",
-    "varchar(50)",
+    "varchar(120)",
     "YES",
     "NULL",
     "",
@@ -26535,7 +26535,7 @@
    [
     "favorites",
     "duration",
-    "varchar(4)",
+    "varchar(1024)",
     "YES",
     "NULL",
     "",
@@ -26583,7 +26583,7 @@
    [
     "favorites",
     "freqcode",
-    "varchar(6)",
+    "varchar(120)",
     "YES",
     "NULL",
     "",
@@ -26607,7 +26607,7 @@
    [
     "favorites",
     "method",
-    "varchar(5)",
+    "varchar(50)",
     "YES",
     "'Take'",
     "",
@@ -26655,7 +26655,7 @@
    [
     "favorites",
     "quantity",
-    "varchar(20)",
+    "varchar(1024)",
     "YES",
     "NULL",
     "",
@@ -26679,7 +26679,7 @@
    [
     "favorites",
     "repeat",
-    "tinyint(4)",
+    "int(11)",
     "YES",
     "NULL",
     "",
@@ -26691,7 +26691,7 @@
    [
     "favorites",
     "route",
-    "varchar(5)",
+    "varchar(120)",
     "YES",
     "'PO'",
     "",
@@ -26703,7 +26703,7 @@
    [
     "favorites",
     "special",
-    "varchar(255)",
+    "mediumtext",
     "NO",
     "''",
     "",
@@ -26739,7 +26739,7 @@
    [
     "favorites",
     "unit",
-    "varchar(5)",
+    "varchar(50)",
     "YES",
     "'tab'",
     "",
@@ -26751,7 +26751,7 @@
    [
     "favorites",
     "unitName",
-    "varchar(10)",
+    "varchar(50)",
     "YES",
     "NULL",
     "",

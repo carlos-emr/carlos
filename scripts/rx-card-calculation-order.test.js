@@ -305,5 +305,33 @@ test('failed queued inline edits stay protected with aria-invalid through update
   assert.equal(Object.prototype.hasOwnProperty.call(f.field('set')._rxFailedPropertyEdits, 'minimum'), false);
 });
 
+test('draining two queued inline calculation edits sends one batched updateQty after both finish', () => {
+  const f = fixture();
+  const ack = {value: '0'};
+  f.elements.set('calculationAck_11', ack);
+  f.context.updateQty(f.field('quantity'));
+  assert.equal(f.requests.length, 1);
+  let reconcileCalls = 0;
+  f.field('set')._rxNeedsReconciliation = true;
+  f.field('set')._rxPendingPropertyEdits = {
+    minimum_11: () => {
+      assert.equal(f.field('set')._rxDrainingPropertyEdits, true);
+      f.field('set')._rxBatchAcceptedCalculationEdit = true;
+      f.field('set')._rxObservedSequence = 2;
+    },
+    maximum_11: () => {
+      assert.equal(f.field('set')._rxDrainingPropertyEdits, true);
+      f.field('set')._rxBatchAcceptedCalculationEdit = true;
+      f.field('set')._rxObservedSequence = 3;
+    },
+  };
+  const origUpdateQty = f.context.updateQty;
+  f.context.updateQty = el => { reconcileCalls++; return origUpdateQty(el); };
+  f.reply(f.requests[0], {takeMin: 1, takeMax: 1});
+  assert.equal(reconcileCalls, 1, 'both queued inline edits must reconcile with a single updateQty');
+  assert.equal(f.field('set')._rxDrainingPropertyEdits, false);
+  assert.equal(f.field('set')._rxNeedsReconciliation, false);
+});
+
 
 

@@ -198,9 +198,13 @@ public class FavoriteDaoImpl extends AbstractDaoImpl<Favorite> implements Favori
             boolean sameDosage = candidate.isExactMedicationDetails()
                     ? Objects.equals(existing.getDosage(), candidate.getDosage())
                     : DrugStrength.sameIdentityText(existing.getDosage(), candidate.getDosage());
+            boolean sameQuantityAndUnit = !candidate.isExactMedicationDetails()
+                    || (Objects.equals(existing.getQuantity(), candidate.getQuantity())
+                            && Objects.equals(existing.getUnitName(), candidate.getUnitName()));
             if (Objects.equals(existing.getSpecial(), candidate.getSpecial())
                     && DrugStrength.sameIdentityText(existing.getGn(), candidate.getGn())
                     && sameDosage
+                    && sameQuantityAndUnit
                     && ((!candidate.isExactMedicationDetails() && candidate.getMedicationComponents() == null)
                         || Objects.equals(existing.getMedicationComponents(), candidate.getMedicationComponents()))) {
                 return existing;

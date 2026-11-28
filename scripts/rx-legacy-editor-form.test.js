@@ -265,6 +265,25 @@ test('legacy redraw preserves unrecognized dispensing prose with an empty or cha
   }
   frm.unitName = {value: 'capsules', defaultValue: 'tabs'};
   assert.equal(context.replaceQuantityAndRepeats(' Days\nQty:7 tabs daily\nRepeats:0'), null);
+  // Unitless parenthetical like "30 (120 mL)" must NOT delete "(120 mL)".
+  frm.unitName = {value: '', defaultValue: ''};
+  assert.equal(context.replaceQuantityAndRepeats(' Days\nQty:30 (120 mL)\nRepeats:0'), null);
+
+  // Changing to a custom unitName and then editing quantity a second time must still match.
+  frm.quantity = {value: '30'};
+  frm.unitName = {value: 'sachets', defaultValue: 'tabs'};
+  frm.txtRepeat = {value: '1'};
+  const firstEdit = context.replaceQuantityAndRepeats(' Days\nQty:30 tabs\nRepeats:0');
+  assert.equal(firstEdit, ' Days\nQty:30 sachets\nRepeats:1');
+  frm.quantity.value = '60';
+  assert.equal(context.replaceQuantityAndRepeats(firstEdit), ' Days\nQty:60 sachets\nRepeats:1');
+
+  // Count-based package qualifier and cross-locale French labels without frm.dataset override.
+  frm.quantity.value = '2';
+  frm.unitName = {value: 'pack (28 tabs)', defaultValue: 'pack (28 tabs)'};
+  frm.txtRepeat.value = '3';
+  assert.equal(context.replaceQuantityAndRepeats(' Days\nQté/Mitte:1 pack (28 tabs)\nRépétitions:0'),
+    ' Days\nQté/Mitte:2 pack (28 tabs)\nRépétitions:3');
 });
 
 test('submitForm preserves unchanged stored non-decimal quantities and alerts on invalid edits', () => {

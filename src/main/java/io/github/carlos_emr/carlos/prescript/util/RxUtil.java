@@ -1405,6 +1405,8 @@ public class RxUtil {
         long totalDays = 0;
         float firstTakeMin = 0f;
         float firstTakeMax = 0f;
+        BigDecimal firstTakeMaxNumerator = null;
+        BigDecimal firstTakeMaxDenominator = null;
         String firstFrequency = "";
         String firstMethod = "";
         String firstRoute = "";
@@ -1435,6 +1437,8 @@ public class RxUtil {
                 if (i == 0) {
                     firstTakeMin = rx.getTakeMin();
                     firstTakeMax = rx.getTakeMax();
+                    firstTakeMaxNumerator = rx.getTakeMaxNumerator();
+                    firstTakeMaxDenominator = rx.getTakeMaxDenominator();
                     firstFrequency = rx.getFrequencyCode();
                     firstMethod = rx.getMethod();
                     firstRoute = rx.getRoute();
@@ -1445,7 +1449,11 @@ public class RxUtil {
             rx.setSpecial(instructions);
         }
         rx.setTakeMin(firstTakeMin);
-        rx.setTakeMax(firstTakeMax);
+        if (firstTakeMaxNumerator != null && firstTakeMaxDenominator != null) {
+            rx.setTakeMax(firstTakeMaxNumerator, firstTakeMaxDenominator);
+        } else {
+            rx.setTakeMax(firstTakeMax);
+        }
         rx.setFrequencyCode(firstFrequency);
         rx.setMethod(firstMethod);
         rx.setRoute(firstRoute);

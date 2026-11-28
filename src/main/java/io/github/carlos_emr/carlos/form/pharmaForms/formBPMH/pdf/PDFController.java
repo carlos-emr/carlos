@@ -301,7 +301,7 @@ public class PDFController {
 
         AcroFields acroFields = getStamper().getAcroFields();
         Set<String> continuedFields = new HashSet<>();
-        Map<String, BpmhDrug> instructionNotes = prepareInstructionNotes(acroFields, continuedFields);
+        ContinuationPlan continuationPlan = prepareInstructionNotes(acroFields, continuedFields);
         Map acroFieldsMap = acroFields.getAllFields();
         Iterator<String> acroFieldsIt = acroFieldsMap.keySet().iterator();
         String replaceWith = "";
@@ -317,7 +317,9 @@ public class PDFController {
             _Logger.debug("Filling BPMH PDF field type={}", LogSafe.sanitizeObject(fieldType));
 
             replaceWith = invokeValue(cleanKey);
-            if (instructionNotes.containsKey(cleanKey)) {
+            if (continuationPlan.sectionNotes().containsKey(cleanKey)) {
+                replaceWith = sectionContinuationMarker(cleanKey);
+            } else if (continuationPlan.drugNotes().containsKey(cleanKey)) {
                 replaceWith = "See instructions #" + instructionNumber(cleanKey);
             } else if (continuedFields.contains(cleanKey)) {
                 replaceWith = "See #" + instructionNumber(cleanKey);
@@ -341,14 +343,17 @@ public class PDFController {
 
         }
 
-        appendInstructionNotes(instructionNotes);
+        appendInstructionNotes(continuationPlan);
     }
 
-    /** A single line fits the template safely; wrapped text needs more height than its 16pt row. */
-    private Map<String, BpmhDrug> prepareInstructionNotes(AcroFields fields, Set<String> continuedFields) {
+    private record ContinuationPlan(Map<String, BpmhDrug> drugNotes, Map<String, String> sectionNotes) {}
+
+    /** A single line fits the template safely; wrapped text or non-Latin glyphs continue cleanly. */
+    private ContinuationPlan prepareInstructionNotes(AcroFields fields, Set<String> continuedFields) {
         Map<String, BpmhDrug> notes = new LinkedHashMap<>();
-        if (!continueInstructions || !(data instanceof BpmhForm2Bean form) || form.getDrugs() == null) {
-            return notes;
+        Map<String, String> sectionNotes = new LinkedHashMap<>();
+        if (!continueInstructions || !(data instanceof BpmhForm2Bean form)) {
+            return new ContinuationPlan(notes, sectionNotes);
         }
         // A form field's appearance turns subsetting off on its font, so it gets a face reserved
         // for form fields; the shared clinical font would then embed whole in every later PDF.
@@ -357,6 +362,13 @@ public class PDFController {
             font = PdfFonts.formFieldFont(BaseFont.HELVETICA);
         } catch (IOException | DocumentException error) {
             throw new IllegalStateException("BPMH form field font could not be loaded", error);
+        }
+        String fullName = form.getDemographic() == null ? null : form.getDemographic().getFullName();
+        checkSectionField(fields, font, "demographic.fullName", fullName, false, sectionNotes);
+        checkSectionField(fields, font, "allergiesString", form.getAllergiesString(), false, sectionNotes);
+        checkSectionField(fields, font, "note", form.getNote(), true, sectionNotes);
+        if (form.getDrugs() == null) {
+            return new ContinuationPlan(notes, sectionNotes);
         }
         for (int i = 0; i < form.getDrugs().size(); i++) {
             BpmhDrug drug = form.getDrugs().get(i);
@@ -380,7 +392,55 @@ public class PDFController {
                 notes.put(key, drug);
             }
         }
-        return notes;
+        return new ContinuationPlan(notes, sectionNotes);
+    }
+
+    private static void checkSectionField(AcroFields fields, BaseFont font, String key, String value,
+            boolean multiline, Map<String, String> sectionNotes) {
+        if (StringUtils.isBlank(value)) {
+            return;
+        }
+        float[] position = fields.getFieldPositions(key);
+        if (position == null) {
+            return;
+        }
+        float fontSize = 8.0f;
+        fields.setFieldProperty(key, "textfont", font, null);
+        fields.setFieldProperty(key, "textsize", fontSize, null);
+        boolean unsupportedGlyph = !value.codePoints()
+                .allMatch(cp -> cp == '\n' || cp == '\r' || cp == '\t' || font.charExists(cp));
+        boolean overflows = multiline
+                ? overflowsFieldBox(font, fontSize, position, value)
+                : (value.indexOf('\n') >= 0 || value.indexOf('\r') >= 0
+                        || font.getWidthPoint(value, fontSize) > position[3] - position[1] - 4);
+        if (unsupportedGlyph || overflows) {
+            sectionNotes.put(key, value);
+        }
+    }
+
+    private static boolean overflowsFieldBox(BaseFont font, float fontSize, float[] position, String value) {
+        ColumnText simulation = new ColumnText(null);
+        Paragraph paragraph = new Paragraph(value, new Font(font, fontSize));
+        paragraph.setLeading(fontSize * 1.25f);
+        simulation.addElement(paragraph);
+        simulation.setSimpleColumn(position[1] + 2, position[2] + 2, position[3] - 2, position[4] - 2);
+        try {
+            return ColumnText.hasMoreText(simulation.go(true));
+        } catch (DocumentException error) {
+            return true;
+        }
+    }
+
+    private static String sectionContinuationMarker(String key) {
+        if ("allergiesString".equals(key)) return "See allergies (continued)";
+        if ("note".equals(key)) return "See notes (continued)";
+        return "See patient details (continued)";
+    }
+
+    private static String sectionContinuationHeading(String key) {
+        if ("allergiesString".equals(key)) return "Allergies:\n";
+        if ("note".equals(key)) return "Notes:\n";
+        return "Patient name:\n";
     }
 
     private static void checkField(AcroFields fields, BaseFont font, String key, String value,
@@ -404,13 +464,27 @@ public class PDFController {
         return Integer.parseInt(key.substring("drugs#".length(), key.indexOf('.'))) + 1;
     }
 
+    static void ensureContinuationMadeProgress(int status, int linesWritten) {
+        if (ColumnText.hasMoreText(status) && linesWritten == 0) {
+            throw new IllegalStateException("BPMH continuation page could not fit medication text");
+        }
+    }
+
     /** ColumnText paginates complete paragraphs at 10pt; no shrinking or clipped field appearances. */
-    private void appendInstructionNotes(Map<String, BpmhDrug> notes) {
-        if (notes.isEmpty()) return;
+    private void appendInstructionNotes(ContinuationPlan plan) {
+        if (plan.drugNotes().isEmpty() && plan.sectionNotes().isEmpty()) return;
         Font body = PdfFonts.getFont(BaseFont.HELVETICA, 10);
         Font heading = PdfFonts.getFont(BaseFont.HELVETICA_BOLD, 12);
         ColumnText column = new ColumnText(null);
-        for (Map.Entry<String, BpmhDrug> entry : notes.entrySet()) {
+        for (Map.Entry<String, String> entry : plan.sectionNotes().entrySet()) {
+            Paragraph paragraph = new Paragraph();
+            paragraph.setLeading(14);
+            paragraph.setSpacingAfter(12);
+            PdfFonts.addText(paragraph, sectionContinuationHeading(entry.getKey()), heading);
+            PdfFonts.addText(paragraph, entry.getValue(), body);
+            column.addElement(paragraph);
+        }
+        for (Map.Entry<String, BpmhDrug> entry : plan.drugNotes().entrySet()) {
             BpmhDrug drug = entry.getValue();
             Paragraph paragraph = new Paragraph();
             paragraph.setLeading(14);
@@ -449,9 +523,7 @@ public class PDFController {
                 column.setCanvas(canvas);
                 column.setSimpleColumn(36, 36, 576, 726);
                 status = column.go();
-                if (ColumnText.hasMoreText(status) && column.getLinesWritten() == 0) {
-                    throw new IllegalStateException("BPMH continuation page could not fit medication text");
-                }
+                ensureContinuationMadeProgress(status, column.getLinesWritten());
             } while (ColumnText.hasMoreText(status));
         } catch (DocumentException error) {
             throw new IllegalStateException("BPMH instruction continuation could not be rendered", error);
@@ -469,7 +541,7 @@ public class PDFController {
         if (patient == null || StringUtils.isAllBlank(patient.getLastName(), patient.getFirstName())) {
             return null;
         }
-        String dateOfBirth = patient.getDateOfBirth();
+        String dateOfBirth = patient.getFormattedDob();
         return patient.getFormattedName() + (StringUtils.isBlank(dateOfBirth) ? "" : "  |  DOB " + dateOfBirth);
     }
 
@@ -539,12 +611,13 @@ public class PDFController {
         if (getReader() != null) {
 
             getReader().selectPages(arrayToString(pages, ","));
-
+            File outputFile = null;
+            boolean completed = false;
             try {
                 File outputDir = PathValidationUtils.resolveConfiguredDirectory(getOutputPath(), "BPMH output path");
                 String suffix = PathValidationUtils.validateGeneratedFileName("_" + getFilePath().getName());
                 String prefix = PathValidationUtils.validateGeneratedFileName(fileId + "_bpmh_");
-                File outputFile = Files.createTempFile(outputDir.toPath(), prefix, suffix).toFile();
+                outputFile = Files.createTempFile(outputDir.toPath(), prefix, suffix).toFile();
                 setOutputPath(outputFile.getAbsolutePath());
                 setFileName(outputFile.getName());
 
@@ -557,9 +630,21 @@ public class PDFController {
                     stamper.setFreeTextFlattening(true);
                     stamper.setFormFlattening(true);
                 }
+                completed = true;
             } catch (IOException | DocumentException error) {
                 _Logger.log(Level.FATAL, "Unable to generate BPMH PDF{}", LogSafe.exceptionTrace(error));
                 if (continueInstructions) throw new IllegalStateException("BPMH PDF could not be generated");
+            } finally {
+                if (!completed && outputFile != null) {
+                    try {
+                        Files.deleteIfExists(outputFile.toPath());
+                    } catch (IOException ignored) {
+                        _Logger.warn("Unable to delete incomplete BPMH PDF output file");
+                    }
+                }
+                if (this.pdfreader != null) {
+                    this.pdfreader.close();
+                }
             }
         } else {
             if (continueInstructions) throw new IllegalStateException("BPMH PDF template could not be loaded");

@@ -465,6 +465,63 @@ class RxWriteScript2ActionIntegrationTest extends CarlosWebTestBase {
                 eq(Drug.ARCHIVED_REASON_LT_ENABLED));
     }
 
+    @Test
+    @DisplayName("should refuse already-archived drug and report failure when archival fails in updateLongTermStatus")
+    void shouldRefuseArchivedDrugAndRollbackOnArchivalFailure_inUpdateLongTermStatus() throws Exception {
+        int demographicNo = 1001;
+        int drugId = 3004;
+
+        RxSessionBean bean = new RxSessionBean();
+        bean.setDemographicNo(demographicNo);
+        RxSessionBeanResolver.register(getMockSession(), bean);
+        addRequestParameter("demographicNo", String.valueOf(demographicNo));
+        addRequestParameter("ltDrugId", String.valueOf(drugId));
+        addRequestParameter("isLongTerm", "true");
+
+        Drug archivedDrug = new Drug();
+        archivedDrug.setId(drugId);
+        archivedDrug.setProviderNo("999998");
+        archivedDrug.setDemographicId(demographicNo);
+        archivedDrug.setSpecial("Take one tablet daily");
+        archivedDrug.archive("allergy", new java.util.Date());
+        when(mockDrugDao.find(drugId)).thenReturn(archivedDrug);
+
+        String result = executeActionMethod(action, "updateLongTermStatus");
+        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(OBJECT_MAPPER.readTree(getMockResponse().getContentAsString()).get("success").asBoolean()).isFalse();
+        verify(mockDrugDao, never()).persist(any(Drug.class));
+        verify(mockRxManager, never()).archiveDrug(any(), anyInt(), anyInt(), any(String.class));
+
+        // Active drug whose archival fails must roll back and report success=false.
+        int activeDrugId = 3005;
+        getMockResponse().reset();
+        addRequestParameter("demographicNo", String.valueOf(demographicNo));
+        addRequestParameter("ltDrugId", String.valueOf(activeDrugId));
+        addRequestParameter("isLongTerm", "false");
+        Drug activeDrug = new Drug();
+        activeDrug.setId(activeDrugId);
+        activeDrug.setProviderNo("999998");
+        activeDrug.setDemographicId(demographicNo);
+        activeDrug.setSpecial("Take one tablet daily");
+        activeDrug.setScriptNo(4005);
+        when(mockDrugDao.find(activeDrugId)).thenReturn(activeDrug);
+        when(mockDrugDao.getMaxPosition(demographicNo)).thenReturn(0);
+        doAnswer(invocation -> {
+            Drug savedDrug = invocation.getArgument(0);
+            savedDrug.setId(5006);
+            return null;
+        }).when(mockDrugDao).persist(any(Drug.class));
+        when(mockRxManager.archiveDrug(
+                any(),
+                eq(activeDrugId),
+                eq(demographicNo),
+                eq(Drug.ARCHIVED_REASON_LT_DISABLED))).thenReturn(false);
+
+        String rollbackResult = executeActionMethod(action, "updateLongTermStatus");
+        assertThat(rollbackResult).isEqualTo(ActionSupport.NONE);
+        assertThat(OBJECT_MAPPER.readTree(getMockResponse().getContentAsString()).get("success").asBoolean()).isFalse();
+    }
+
     // Re-prescribe staging and archival (cross-patient guards)
     @Test
     @DisplayName("should reject re-Rx staging when drug belongs to another demographic")

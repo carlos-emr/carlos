@@ -843,6 +843,114 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
                 assertThat(RxWriteScript2Action.parseDoseAmount(value)).as(String.valueOf(value)).isNull();
             }
         }
+
+        @Test
+        @DisplayName("should restore staged dose on blank Min/Max, clear repeats on blank, and validate duration")
+        void shouldRestoreBlankDoseClearBlankRepeatsAndValidateDuration_whenEditedInline() throws Exception {
+            var session = request.getSession();
+            // Blank minimum_ returns restoredValue of staged takeMin without bumping calculationSequence.
+            card.setTakeMin(1.5f);
+            card.setTakeMax(2f);
+            request.setParameter("elementId", "minimum_1");
+            request.setParameter("propertyValue", "   ");
+            assertThat(action.updateProperty()).isNull();
+            assertThat(new ObjectMapper().readTree(response.getContentAsString()).path("restoredValue").asText())
+                    .isEqualTo("1.5");
+            assertThat(card.getCalculationSequence()).isZero();
+
+            // Blank maximum_ returns empty restoredValue when takeMax is 0.
+            card.setTakeMax(0f);
+            request = new MockHttpServletRequest("POST", "/rx/WriteScript");
+            request.setSession(session);
+            request.setParameter("demographicNo", String.valueOf(DEMOGRAPHIC_NO));
+            request.setParameter("elementId", "maximum_1");
+            request.setParameter("propertyValue", "");
+            request.setParameter("draftRevision", card.getDraftRevision());
+            request.setParameter("calculationAck", String.valueOf(card.getCalculationSequence()));
+            response = new MockHttpServletResponse();
+            servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
+            servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+            assertThat(new RxWriteScript2Action(mockSignatureStampService).updateProperty()).isNull();
+            assertThat(new ObjectMapper().readTree(response.getContentAsString()).path("restoredValue").asText())
+                    .isEmpty();
+
+            // Blank repeats_ clears repeat to 0 in session stash.
+            card.setRepeat(3);
+            request = new MockHttpServletRequest("POST", "/rx/WriteScript");
+            request.setSession(session);
+            request.setParameter("demographicNo", String.valueOf(DEMOGRAPHIC_NO));
+            request.setParameter("elementId", "repeats_1");
+            request.setParameter("propertyValue", "");
+            request.setParameter("draftRevision", card.getDraftRevision());
+            request.setParameter("calculationAck", String.valueOf(card.getCalculationSequence()));
+            response = new MockHttpServletResponse();
+            servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
+            servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+            assertThat(new RxWriteScript2Action(mockSignatureStampService).updateProperty()).isNull();
+            assertThat(card.getRepeat()).isZero();
+
+            // Unchanged duration_ blur does NOT freeze durationSpecifiedByUser; non-digit duration_ returns 400.
+            card.setDuration("30");
+            card.setDurationSpecifiedByUser(false);
+            request = new MockHttpServletRequest("POST", "/rx/WriteScript");
+            request.setSession(session);
+            request.setParameter("demographicNo", String.valueOf(DEMOGRAPHIC_NO));
+            request.setParameter("elementId", "duration_1");
+            request.setParameter("propertyValue", "30");
+            request.setParameter("draftRevision", card.getDraftRevision());
+            request.setParameter("calculationAck", String.valueOf(card.getCalculationSequence()));
+            response = new MockHttpServletResponse();
+            servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
+            servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+            assertThat(new RxWriteScript2Action(mockSignatureStampService).updateProperty()).isNull();
+            assertThat(card.isDurationSpecifiedByUser()).isFalse();
+            assertThat(card.getCalculationSequence()).isZero();
+
+            request = new MockHttpServletRequest("POST", "/rx/WriteScript");
+            request.setSession(session);
+            request.setParameter("demographicNo", String.valueOf(DEMOGRAPHIC_NO));
+            request.setParameter("elementId", "duration_1");
+            request.setParameter("propertyValue", "2 weeks");
+            request.setParameter("draftRevision", card.getDraftRevision());
+            request.setParameter("calculationAck", String.valueOf(card.getCalculationSequence()));
+            response = new MockHttpServletResponse();
+            servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
+            servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+            assertThat(new RxWriteScript2Action(mockSignatureStampService).updateProperty())
+                    .isEqualTo(RxWriteScript2Action.NONE);
+            assertThat(response.getStatus()).isEqualTo(400);
+            assertThat(response.getContentAsString()).contains("INVALID_RX_DURATION");
+            assertThat(card.getDuration()).isEqualTo("30");
+
+            // Raising minimum_ above fractional takeMax (1/3) clamps takeMax and clears stale fraction.
+            card.setTakeMax(java.math.BigDecimal.ONE, java.math.BigDecimal.valueOf(3));
+            card.setFrequencyCode("OD");
+            card.setDurationUnit("D");
+            card.setDurationSpecifiedByUser(false);
+            request = new MockHttpServletRequest("POST", "/rx/WriteScript");
+            request.setSession(session);
+            request.setParameter("demographicNo", String.valueOf(DEMOGRAPHIC_NO));
+            request.setParameter("elementId", "minimum_1");
+            request.setParameter("propertyValue", "2");
+            request.setParameter("draftRevision", card.getDraftRevision());
+            request.setParameter("calculationAck", String.valueOf(card.getCalculationSequence()));
+            response = new MockHttpServletResponse();
+            servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
+            servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+            assertThat(new RxWriteScript2Action(mockSignatureStampService).updateProperty()).isNull();
+            assertThat(card.getTakeMin()).isEqualTo(2f);
+            assertThat(card.getTakeMax()).isEqualTo(2f);
+            assertThat(card.getTakeMaxNumerator()).isNull();
+            action.calculateStagedQuantity(card, "30");
+            assertThat(card.getDuration()).isEqualTo("15");
+
+            // Multi-segment taper preserves segment 1's exact fractional takeMax.
+            var taperRx = new io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData.Prescription(0, "999998", DEMOGRAPHIC_NO);
+            taperRx.setSpecial("Take 1/3 tab po daily x 3 days then 1/6 tab po daily x 6 days");
+            io.github.carlos_emr.carlos.prescript.util.RxUtil.instrucParser(taperRx);
+            assertThat(taperRx.getTakeMaxNumerator()).isEqualByComparingTo("1");
+            assertThat(taperRx.getTakeMaxDenominator()).isEqualByComparingTo("3");
+        }
     }
 
     @Nested

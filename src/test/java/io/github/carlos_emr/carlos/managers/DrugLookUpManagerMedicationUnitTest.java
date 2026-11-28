@@ -26,4 +26,19 @@ class DrugLookUpManagerMedicationUnitTest {
         assertThat(result.getComponents().get(2).getRawStrength()).isEqualTo("unavailable");
         assertThat(result.getComponentDataComplete()).isFalse();
     }
+
+    @Test
+    void shouldRejectNonPositiveOrUnderflowedComponentStrengths_whenPopulatingComponents() {
+        for (String badStrength : List.of("0", "0.0", "-5", "1e-400")) {
+            var searchTo = new DrugSearchTo1();
+            DrugLookUpManager.populateComponents(
+                    searchTo,
+                    List.of(Map.of("name", "Active", "strength", badStrength, "unit", "mg")));
+            assertThat(searchTo.getComponentDataComplete()).as(badStrength).isFalse();
+            assertThat(searchTo.getComponents()).singleElement().satisfies(component -> {
+                assertThat(component.getStrength()).isNull();
+                assertThat(component.getRawStrength()).isEqualTo(badStrength);
+            });
+        }
+    }
 }

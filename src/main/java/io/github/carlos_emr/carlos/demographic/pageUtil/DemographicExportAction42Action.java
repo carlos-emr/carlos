@@ -1870,11 +1870,7 @@ public class DemographicExportAction42Action extends ActionSupport {
                                     mSummary = Util.addSummary(mSummary, "Form", drugForm);
                                 }
 
-                                writeMedicationDose(medi, arr[p]);
-                                if (medi.isSetDosage()) {
-                                    mSummary = Util.addSummary(mSummary, "Dosage",
-                                            medi.getDosage() + " " + StringUtils.noNull(medi.getDosageUnitOfMeasure()));
-                                }
+                                mSummary = Cds4MedicationExportSupport.writeMedicationDose(medi, arr[p], mSummary);
 
                                 if (StringUtils.filled(arr[p].getSpecialInstruction()) && medi.getDrugDescription() != null) {
                                     String[] parts = arr[p].getSpecial().split("\n");
@@ -1887,17 +1883,7 @@ public class DemographicExportAction42Action extends ActionSupport {
                                     medi.setPrescriptionInstructions(arr[p].getSpecialInstruction());
                                     mSummary = Util.addSummary(mSummary, "Prescription Instructions", arr[p].getSpecialInstruction());
                                 }
-                                // A missing structured dose must still leave the receiver
-                                // with the recorded directions for this medication.
-                                if (!medi.isSetDosage() && StringUtils.filled(arr[p].getSpecial())) {
-                                    String recorded = arr[p].getSpecial();
-                                    if (!medi.isSetPrescriptionInstructions() && recorded.length() <= 32_768) {
-                                        medi.setPrescriptionInstructions(recorded);
-                                    } else if (!recorded.equals(medi.getPrescriptionInstructions())) {
-                                        addResidualInformation(medi.addNewResidualInfo(), "string",
-                                                "Recorded prescription directions", recorded);
-                                    }
-                                }
+                                Cds4MedicationExportSupport.writeRecordedDirectionsFallback(medi, arr[p].getSpecial());
 
                                 if (StringUtils.filled(arr[p].getRoute())) {
                                     medi.setRoute(arr[p].getRoute());
@@ -1921,10 +1907,7 @@ public class DemographicExportAction42Action extends ActionSupport {
                                         mSummary = Util.addSummary(mSummary, "Duration", duration + " Day(s)");
                                     }
                                 }
-                                if (StringUtils.filled(arr[p].getQuantity())) {
-                                    medi.setQuantity(arr[p].getQuantity());
-                                    mSummary = Util.addSummary(mSummary, "Quantity", arr[p].getQuantity());
-                                }
+                                mSummary = Cds4MedicationExportSupport.writeQuantity(medi, arr[p], mSummary);
 
                                 if (arr[p].getNosubs()) medi.setSubstitutionNotAllowed("Y");
                                 else medi.setSubstitutionNotAllowed("N");
@@ -4522,26 +4505,6 @@ public class DemographicExportAction42Action extends ActionSupport {
         // Float.toString gives the shortest decimal that identifies the float, so 0.1f stays 0.1
         // rather than the binary expansion BigDecimal(float) would produce.
         return new BigDecimal(Float.toString(dose)).stripTrailingZeros().toPlainString();
-    }
-
-    /** The CDS 4 medication writer uses only known dose information in standard fields. */
-    static void writeMedicationDose(MedicationsAndTreatments medication, RxPrescriptionData.Prescription prescription) {
-        String explicit = prescription.getCdsDoseText();
-        String unit = io.github.carlos_emr.carlos.prescript.util.RxUtil.recordedDoseUnit(
-                prescription.getUnit(), prescription.getDrugForm(), prescription.getDosage(), explicit);
-        if (StringUtils.filled(explicit)) {
-            medication.setDosage(explicit);
-        } else {
-            float min = prescription.getTakeMin();
-            float max = prescription.getTakeMax();
-            if (unit == null || !Float.isFinite(min) || !Float.isFinite(max)) return;
-            // Retain the legacy CDS 4 whole dose recorded in takemin when takemax
-            // holds the zero default and the unit is known.
-            if (max == 0 && min == Math.rint(min)) max = min;
-            if (min <= 0 || max < min) return;
-            medication.setDosage(min == max ? plainDosage(min) : plainDosage(min) + "-" + plainDosage(max));
-        }
-        if (unit != null) medication.setDosageUnitOfMeasure(unit);
     }
 
     private String getProviderName(String providerNo) {

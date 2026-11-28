@@ -186,6 +186,7 @@ public class RxPrescriptionData {
         prescription.setNosubs(drug.isNoSubs());
         prescription.setPrn(drug.isPrn());
         prescription.setSpecial(drug.getSpecial());
+        prescription.setArchived(String.valueOf(drug.isArchived()));
         prescription.setGenericName(drug.getGenericName());
         prescription.setAtcCode(drug.getAtc());
         prescription.setScript_no(drug.getScriptNo() == null ? null : drug.getScriptNo().toString());
@@ -284,6 +285,7 @@ public class RxPrescriptionData {
         prescription.setCustomInstr(favorite.getCustomInstr());
         prescription.setDosage(favorite.getDosage());
         prescription.setMedicationComponents(favorite.getMedicationComponents());
+        prescription.recordStoredMedicationText(favorite.getQuantity(), favorite.getUnitName(), favorite.getDosage());
         prescription.setDispenseInternal(Boolean.TRUE.equals(favorite.getDispenseInternal()));
 
         return prescription;
@@ -342,6 +344,10 @@ public class RxPrescriptionData {
         prescription.setCustomInstr(rePrescribe.getCustomInstr());
         prescription.setDosage(rePrescribe.getDosage());
         prescription.setMedicationComponents(rePrescribe.getMedicationComponents());
+        prescription.recordStoredMedicationText(
+                rePrescribe.getRecordedQuantity(),
+                rePrescribe.getRecordedUnitName(),
+                rePrescribe.getRecordedDosage());
         prescription.setLongTerm(rePrescribe.getLongTerm());
         prescription.setShortTerm(rePrescribe.getShortTerm());
         prescription.setCustomNote(rePrescribe.isCustomNote());
@@ -451,6 +457,7 @@ public class RxPrescriptionData {
         if (drug.getDispenseInterval() != null) p.setDispenseInterval(drug.getDispenseInterval());
         copyRefills(drug, p);
         p.setHideCpp(drug.getHideFromCpp());
+        p.recordStoredMedicationText(drug.getQuantity(), drug.getUnitName(), drug.getDosage());
         p.recordSourceNullDefaults(drug.nullDefaultColumnsMask());
         p.setPharmacyId(drug.getPharmacyId());
         if (drug.isNonAuthoritative() != null) p.setNonAuthoritative(drug.isNonAuthoritative());
@@ -755,13 +762,101 @@ public class RxPrescriptionData {
 
         /** The parser replaces scalar fields and creates a fresh policy result. */
         public Prescription copyForCalculation() {
-            try {
-                Prescription copy = (Prescription) super.clone();
-                copy.policyViolations = policyViolations == null ? new ArrayList<>() : new ArrayList<>(policyViolations);
-                return copy;
-            } catch (CloneNotSupportedException impossible) {
-                throw new AssertionError(impossible);
-            }
+            Prescription copy = new Prescription(drugId, providerNo, demographicNo);
+            copy.randomId = randomId;
+            copy.pendingSubmission = pendingSubmission;
+            copy.sourceRowVersion = sourceRowVersion;
+            copy.draftRevision = draftRevision;
+            copy.calculationSequence = calculationSequence;
+            copy.sourceNullDefaultColumns = sourceNullDefaultColumns;
+            copy.rxCreatedDate = rxCreatedDate;
+            copy.rxDate = rxDate;
+            copy.endDate = endDate;
+            copy.pickupDate = pickupDate;
+            copy.pickupTime = pickupTime;
+            copy.writtenDate = writtenDate;
+            copy.writtenDateFormat = writtenDateFormat;
+            copy.rxDateFormat = rxDateFormat;
+            copy.cdsCurrentness = cdsCurrentness;
+            copy.cdsDoseText = cdsDoseText;
+            copy.cdsProjectionIncomplete = cdsProjectionIncomplete;
+            copy.cdsSubstitutionNotAllowed = cdsSubstitutionNotAllowed;
+            copy.cdsNonAuthoritative = cdsNonAuthoritative;
+            copy.printDate = printDate;
+            copy.numPrints = numPrints;
+            copy.BN = BN;
+            copy.GCN_SEQNO = GCN_SEQNO;
+            copy.customName = customName;
+            copy.takeMin = takeMin;
+            copy.takeMax = takeMax;
+            copy.takeMaxNumerator = takeMaxNumerator;
+            copy.takeMaxDenominator = takeMaxDenominator;
+            copy.frequencyCode = frequencyCode;
+            copy.duration = duration;
+            copy.durationUnit = durationUnit;
+            copy.quantity = quantity;
+            copy.repeat = repeat;
+            copy.lastRefillDate = lastRefillDate;
+            copy.nosubs = nosubs;
+            copy.prn = prn;
+            copy.longTerm = longTerm;
+            copy.shortTerm = shortTerm;
+            copy.pastMed = pastMed;
+            copy.startDateUnknown = startDateUnknown;
+            copy.patientCompliance = patientCompliance;
+            copy.special = special;
+            copy.genericName = genericName;
+            copy.archived = archived;
+            copy.atcCode = atcCode;
+            copy.script_no = script_no;
+            copy.regionalIdentifier = regionalIdentifier;
+            copy.method = method;
+            copy.unit = unit;
+            copy.unitName = unitName;
+            copy.route = route;
+            copy.drugForm = drugForm;
+            copy.dosage = dosage;
+            copy.storedQuantity = storedQuantity;
+            copy.preserveStoredQuantity = preserveStoredQuantity;
+            copy.storedUnitName = storedUnitName;
+            copy.preserveStoredUnitName = preserveStoredUnitName;
+            copy.storedDosage = storedDosage;
+            copy.preserveStoredDosage = preserveStoredDosage;
+            copy.medicationComponents = medicationComponents;
+            copy.outsideProviderName = outsideProviderName;
+            copy.outsideProviderOhip = outsideProviderOhip;
+            copy.custom = custom;
+            copy.discontinued = discontinued;
+            copy.lastArchDate = lastArchDate;
+            copy.lastArchReason = lastArchReason;
+            copy.archivedDate = archivedDate;
+            copy.discontinuedLatest = discontinuedLatest;
+            copy.special_instruction = special_instruction;
+            copy.durationSpecifiedByUser = durationSpecifiedByUser;
+            copy.durationFromMitte = durationFromMitte;
+            copy.customNote = customNote;
+            copy.nonAuthoritative = nonAuthoritative;
+            copy.eTreatmentType = eTreatmentType;
+            copy.hideCpp = hideCpp;
+            copy.rxStatus = rxStatus;
+            copy.refillDuration = refillDuration;
+            copy.refillQuantity = refillQuantity;
+            copy.dispenseInterval = dispenseInterval;
+            copy.position = position;
+            copy.comment = comment;
+            copy.drugFormList = drugFormList;
+            copy.datesReprinted = datesReprinted;
+            copy.dispenseInternal = dispenseInternal;
+            copy.policyViolations = policyViolations == null ? new ArrayList<>() : new ArrayList<>(policyViolations);
+            copy.drugReferenceId = drugReferenceId;
+            copy.drugReasonCode = drugReasonCode;
+            copy.drugReasonCodeSystem = drugReasonCodeSystem;
+            copy.drugPrescribed = drugPrescribed;
+            copy.protocol = protocol;
+            copy.priorRxProtocol = priorRxProtocol;
+            copy.pharmacyId = pharmacyId;
+            copy.digitalSignatureId = digitalSignatureId;
+            return copy;
         }
 
         /**
@@ -808,6 +903,34 @@ public class RxPrescriptionData {
             this.preserveStoredUnitName = true;
             this.storedDosage = dosageText;
             this.preserveStoredDosage = true;
+        }
+
+        /**
+         * Returns the exact stored quantity text (preserving SQL {@code NULL}) when unchanged since load,
+         * or the updated {@code quantity} value otherwise.
+         *
+         * @return String exact quantity text, or {@code null} when none was recorded
+         */
+        public String getRecordedQuantity() {
+            return preserveStoredQuantity ? storedQuantity : quantity;
+        }
+
+        /**
+         * Returns the exact stored dispense unit text when unchanged since load, or the updated {@code unitName}.
+         *
+         * @return String exact dispense unit text, or {@code null} when none was recorded
+         */
+        public String getRecordedUnitName() {
+            return preserveStoredUnitName ? storedUnitName : getUnitName();
+        }
+
+        /**
+         * Returns the exact stored product strength text when unchanged since load, or the updated {@code dosage}.
+         *
+         * @return String exact product strength text, or {@code null} when none was recorded
+         */
+        public String getRecordedDosage() {
+            return preserveStoredDosage ? storedDosage : getDosage();
         }
 
         java.util.Date rxCreatedDate = null;
@@ -1969,11 +2092,10 @@ public class RxPrescriptionData {
         }
 
         public boolean Save(String scriptId) {
+            // clean up fields before computing endDate so exact fractions stay aligned with takeMax
+            if (this.takeMin > this.takeMax) this.setTakeMax(this.takeMin);
 
             this.calcEndDate();
-
-            // clean up fields
-            if (this.takeMin > this.takeMax) this.takeMax = this.takeMin;
 
             // Redact PHI - log only metadata (length), not prescription instructions
             String specialValue = getSpecial();
@@ -2072,8 +2194,8 @@ public class RxPrescriptionData {
         }
 
         public boolean AddToFavorites(String providerNo, String favoriteName) {
-            Favorite fav = new Favorite(0, providerNo, favoriteName, this.getBrandName(), this.getGCN_SEQNO(), this.getCustomName(), this.getTakeMin(), this.getTakeMax(), this.getFrequencyCode(), this.getDuration(), this.getDurationUnit(), this.getQuantity(), this.getRepeat(), this.getNosubsInt(), this.getPrnInt(), this.getSpecial(), this.getGenericName(), this.getAtcCode(), this.getRegionalIdentifier(), this.getUnit(), this.getUnitName(), this.getMethod(), this.getRoute(), this.getDrugForm(),
-                    this.getCustomInstr(), this.getDosage());
+            Favorite fav = new Favorite(0, providerNo, favoriteName, this.getBrandName(), this.getGCN_SEQNO(), this.getCustomName(), this.getTakeMin(), this.getTakeMax(), this.getFrequencyCode(), this.getDuration(), this.getDurationUnit(), this.getRecordedQuantity(), this.getRepeat(), this.getNosubsInt(), this.getPrnInt(), this.getSpecial(), this.getGenericName(), this.getAtcCode(), this.getRegionalIdentifier(), this.getUnit(), this.getRecordedUnitName(), this.getMethod(), this.getRoute(), this.getDrugForm(),
+                    this.getCustomInstr(), this.getRecordedDosage());
             fav.setDispenseInternal(this.getDispenseInternal());
             fav.setMedicationComponents(getMedicationComponents());
 

@@ -210,14 +210,13 @@ public class Drug extends AbstractModel<Integer> implements Serializable {
         if (java.util.Objects.equals(route, StringUtils.trimToNull(original.route))) route = original.route;
         if (java.util.Objects.equals(method, StringUtils.trimToNull(original.method))) method = original.method;
         if (java.util.Objects.equals(freqCode, StringUtils.trimToNull(original.freqCode))) freqCode = original.freqCode;
+        boolean hadRecordedDoseUnit = io.github.carlos_emr.carlos.prescript.util.RxUtil.recordedDoseUnit(
+                original.unit, original.drugForm, original.dosage, original.cdsDoseText) != null;
         if (exactMedicationDetails) {
-            if (java.util.Objects.equals(dosage, original.dosage)) {
+            if (java.util.Objects.equals(dosage, original.dosage) || hadRecordedDoseUnit) {
                 unit = original.unit;
             } else if (unit == null) {
-                unit = io.github.carlos_emr.carlos.prescript.util.RxUtil.recordedDoseUnit(
-                        original.unit, original.drugForm, original.dosage, original.cdsDoseText) != null
-                        ? original.unit
-                        : io.github.carlos_emr.carlos.prescript.util.DrugStrength.fromDosage(dosage).unit();
+                unit = io.github.carlos_emr.carlos.prescript.util.DrugStrength.fromDosage(dosage).unit();
             }
         } else {
             Integer projected = io.github.carlos_emr.carlos.webserv.rest.to.model.MedicationDetails.wholeQuantity(original.quantity);
@@ -230,6 +229,8 @@ public class Drug extends AbstractModel<Integer> implements Serializable {
                 dosage = original.dosage;
                 unit = original.unit;
                 medicationComponents = original.medicationComponents;
+            } else if (hadRecordedDoseUnit) {
+                unit = original.unit;
             }
         }
         restoreNullDefaultColumns(original.nullDefaultColumnsMask());

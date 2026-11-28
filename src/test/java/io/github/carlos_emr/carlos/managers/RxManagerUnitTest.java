@@ -314,7 +314,7 @@ class RxManagerUnitTest extends RxManagerImpl {
         void shouldDiscontinue_withValidReason(String reason) {
             LoggedInInfo info = new LoggedInInfo();
 
-            boolean result = discontinue(info, 1, 1, reason);
+            boolean result = discontinue(info, 2, 1, reason);
 
             assertThat(result).isTrue();
             assertThat(mergedDrug).isNotNull();
@@ -652,6 +652,70 @@ class RxManagerUnitTest extends RxManagerImpl {
             var favorite = new io.github.carlos_emr.carlos.commn.model.Favorite();
             assertThat(addFavorite(favorite)).isTrue();
             org.mockito.Mockito.verify(favoriteDao).createOrFind(favorite);
+
+            // Already-archived drugs must not have their discontinuation reason overwritten.
+            mergedDrug = null;
+            assertThat(archiveDrug(info, 2, 1, Drug.ARCHIVED_REASON_LT_DISABLED)).isFalse();
+            assertThat(discontinue(info, 2, 1, "other")).isFalse();
+            assertThat(mergedDrug).isNull();
+        }
+
+        @Test
+        @DisplayName("should cover getDrug, rowVersion conflicts, null discontinue reason, and prescribe guards")
+        void shouldCoverGetDrugRowVersionAndPrescribeGuards_inRxManagerImpl() {
+            LoggedInInfo info = new LoggedInInfo();
+            try (var logAction = org.mockito.Mockito.mockStatic(io.github.carlos_emr.carlos.log.LogAction.class)) {
+                assertThat(getDrug(info, 2)).isNotNull();
+            }
+
+            // Null discontinue reason throws UnsupportedOperationException.
+            assertThatThrownBy(() -> discontinue(info, 2, 1, null))
+                    .isInstanceOf(UnsupportedOperationException.class);
+
+            // updateDrug rejects already-archived drug (id=1) and mismatched rowVersion on active drug (id=2).
+            Drug archivedUpdate = createTestDrug();
+            archivedUpdate.setId(1);
+            assertThatThrownBy(() -> updateDrug(info, archivedUpdate))
+                    .isInstanceOf(RxSourceVersionValidator.Conflict.class);
+
+            Drug activeOriginal = drugDao.find(2);
+            activeOriginal.setRowVersion(5L);
+            Drug staleUpdate = createTestDrug();
+            staleUpdate.setId(2);
+            staleUpdate.setRowVersion(4L);
+            assertThatThrownBy(() -> updateDrug(info, staleUpdate))
+                    .isInstanceOf(RxSourceVersionValidator.Conflict.class);
+
+            Drug matchingVersionUpdate = createTestDrug();
+            matchingVersionUpdate.setId(2);
+            matchingVersionUpdate.setRowVersion(5L);
+            assertThat(updateDrug(info, matchingVersionUpdate)).isNotNull();
+
+            // prescribe sanity checks (null info, null/empty drugs, null/negative demoNo).
+            Drug freshDrug = createTestDrug();
+            freshDrug.setId(0);
+            freshDrug.setGenericName("ASA");
+            assertThat(prescribe(null, List.of(freshDrug), 1)).isNull();
+            assertThat(prescribe(info, null, 1)).isNull();
+            assertThat(prescribe(info, List.of(), 1)).isNull();
+            assertThat(prescribe(info, List.of(freshDrug), null)).isNull();
+            assertThat(prescribe(info, List.of(freshDrug), -1)).isNull();
+
+            // Non-positive drug ID is normalized to null for insert.
+            assertThat(prescribe(info, List.of(freshDrug), 1)).isNotNull();
+
+            // createNewPrescription returning null throws PrescriptionWriteException.
+            Drug deniedDemoDrug = createTestDrug();
+            deniedDemoDrug.setId(null);
+            deniedDemoDrug.setDemographicId(11);
+            securityInfoManager = new SecurityInfoManagerImpl() {
+                @Override
+                public boolean hasPrivilege(LoggedInInfo l, String o, String p, int d) {
+                    return true;
+                }
+            };
+            assertThatThrownBy(() -> prescribe(info, List.of(deniedDemoDrug), 11))
+                    .isInstanceOf(PrescriptionWriteException.class);
         }
     }
 

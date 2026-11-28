@@ -210,14 +210,18 @@ class PDFControllerLogPrivacyUnitTest {
         if (failure.equals("refused")) doReturn(false).when(fields).setField(eq("note"), anyString());
         if (failure.equals("exception")) doThrow(new IOException(PRIVATE)).when(fields).setField(eq("note"), anyString());
         if (failure.equals("close")) doReturn(true).when(fields).setField(eq("note"), anyString());
+        BpmhForm2Bean bean = clinicalData();
+        String pageOneNote = NOTE + "\r\n" + FORGED;
+        bean.setNote(pageOneNote);
         try (var stampers = mockConstruction(PdfStamper.class, (stamper, context) -> {
             when(stamper.getAcroFields()).thenReturn(fields);
             when(stamper.getWriter()).thenReturn(mock(PdfWriter.class));
             if (failure.equals("close")) doThrow(new IOException(PRIVATE)).when(stamper).close();
         })) {
-            org.assertj.core.api.Assertions.assertThatThrownBy(() -> render(controller))
+            org.assertj.core.api.Assertions.assertThatThrownBy(
+                    () -> controller.writeDataToPDF(bean, new String[]{"1", "2", "3"}, "owned"))
                     .isInstanceOf(IllegalStateException.class).hasMessageNotContaining(PRIVATE);
-            verify(fields).setField("note", PRIVATE);
+            verify(fields).setField("note", pageOneNote);
             verify(stampers.constructed().getFirst()).close();
         } finally { controller.getReader().close(); }
     }

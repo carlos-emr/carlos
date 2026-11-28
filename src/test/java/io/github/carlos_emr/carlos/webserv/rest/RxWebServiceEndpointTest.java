@@ -198,6 +198,10 @@ class RxWebServiceEndpointTest extends CarlosRestTestBase {
             .thenReturn(true);
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_rx"), eq("w"), anyInt()))
             .thenReturn(true);
+        when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_rx"), eq("r"), org.mockito.ArgumentMatchers.isNull()))
+            .thenReturn(true);
+        when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_rx"), eq("w"), org.mockito.ArgumentMatchers.isNull()))
+            .thenReturn(true);
         Provider testProvider = new Provider();
         testProvider.setProviderNo("999998");
         when(mockLoggedInInfo.getLoggedInProvider()).thenReturn(testProvider);
@@ -401,6 +405,150 @@ class RxWebServiceEndpointTest extends CarlosRestTestBase {
                     .get();
 
             assertThat(response.getStatus()).isEqualTo(400);
+        }
+
+        @Test
+        @DisplayName("should include medicationDetails on drugs and favorites endpoints when opted in")
+        void shouldIncludeMedicationDetails_whenRequestedOnDrugsAndFavorites() {
+            Drug drug = new Drug();
+            drug.setId(1);
+            drug.setExactMedicationDetails(
+                    " 7.50 ",
+                    "mL",
+                    "250.0 mg/5 mL",
+                    "[{\"name\":\"Amoxicillin\",\"strength\":\"250.0\",\"unit\":\"mg/5 mL\"}]");
+            when(mockRxManager.getDrugs(any(LoggedInInfo.class), eq(1), any(String.class))).thenReturn(List.of(drug));
+            when(mockRxManager.getDrugs(any(LoggedInInfo.class), eq(1),
+                    any(io.github.carlos_emr.carlos.webserv.rest.to.model.RxStatus.class))).thenReturn(List.of(drug));
+            when(mockDrugConverter.getAllAsTransferObjects(any(LoggedInInfo.class), any()))
+                    .thenAnswer(inv -> List.of(aspirinTransfer()));
+
+            for (String path : List.of("/rx/drugs/all/1", "/rx/drugs/current/1", "/rx/drugs/archived/1")) {
+                try (Response resp = request().path(path).query("includeMedicationDetails", "true").get()) {
+                    assertThat(resp.getStatus()).as(path).isEqualTo(200);
+                    var json = responseJson(resp);
+                    assertThat(json.at("/drug/0/medicationDetails/quantityText").asText()).as(path).isEqualTo(" 7.50 ");
+                    assertThat(json.at("/drug/0/medicationDetails/dispenseUnit").asText()).as(path).isEqualTo("mL");
+                }
+            }
+            try (Response resp = request().path("/rx/drugs").query("demographicNo", 1)
+                    .query("includeMedicationDetails", "true").get()) {
+                assertThat(resp.getStatus()).isEqualTo(200);
+                assertThat(responseJson(resp).at("/drug/0/medicationDetails/dosageText").asText())
+                        .isEqualTo("250.0 mg/5 mL");
+            }
+            try (Response resp = request().path("/rx/drugs").query("demographicNo", 1)
+                    .query("includeMedicationDetails", "false").get()) {
+                assertThat(resp.getStatus()).isEqualTo(200);
+                assertThat(responseJson(resp).at("/drug/0/medicationDetails").isMissingNode()).isTrue();
+            }
+
+            var favorite = new io.github.carlos_emr.carlos.commn.model.Favorite();
+            favorite.setId(10);
+            favorite.setQuantity("30");
+            favorite.setUnitName("bottle (120 mL)");
+            favorite.setDosage("120 mg/5 mL");
+            when(mockRxManager.getFavorites("999998")).thenReturn(List.of(favorite));
+            when(mockFavoriteConverter.getAllAsTransferObjects(any(LoggedInInfo.class), any()))
+                    .thenAnswer(inv -> {
+                        var ft = new io.github.carlos_emr.carlos.webserv.rest.to.model.FavoriteTo1();
+                        ft.setId(10);
+                        return List.of(ft);
+                    });
+            try (Response resp = request().path("/rx/favorites").query("includeMedicationDetails", "true").get()) {
+                assertThat(resp.getStatus()).isEqualTo(200);
+                assertThat(responseJson(resp).at("/drugs/0/medicationDetails/dispenseUnit").asText())
+                        .isEqualTo("bottle (120 mL)");
+            }
+            try (Response resp = request().path("/rx/favorites").get()) {
+                assertThat(resp.getStatus()).isEqualTo(200);
+                assertThat(responseJson(resp).at("/drugs/0/medicationDetails").isMissingNode()).isTrue();
+            }
+        }
+
+        @Test
+        @DisplayName("should enforce _rx read and write privileges on /rx/favorites endpoints")
+        void shouldRefuseFavorites_whenRxPrivilegeIsMissing() {
+            when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_rx"), eq("r"),
+                    org.mockito.ArgumentMatchers.isNull())).thenReturn(false);
+            when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_rx"), eq("w"),
+                    org.mockito.ArgumentMatchers.isNull())).thenReturn(false);
+
+            try (Response getResp = request().path("/rx/favorites").get()) {
+                assertThat(getResp.getStatus()).isEqualTo(403);
+            }
+            try (Response postResp = request().path("/rx/favorites").post(
+                    jakarta.ws.rs.client.Entity.json(
+                            new io.github.carlos_emr.carlos.webserv.rest.to.model.FavoriteTo1()))) {
+                assertThat(postResp.getStatus()).isEqualTo(403);
+            }
+        }
+
+        @Test
+        @DisplayName("should route all drug/favorite endpoints with version/details flags and map OptimisticLockException to 409")
+        void shouldRouteDrugFavoriteEndpointsAndMapOptimisticLock_whenRequested() throws Exception {
+            Drug drug = new Drug();
+            drug.setId(1);
+            drug.setDemographicId(1);
+            drug.setRowVersion(7L);
+            drug.setSpecial("Take 1 daily");
+            drug.setExactMedicationDetails("30", "tabs", "500 mg", null);
+            when(mockRxManager.getDrugs(any(LoggedInInfo.class), eq(1), any(String.class))).thenReturn(List.of(drug));
+            when(mockRxManager.getDrugs(any(LoggedInInfo.class), eq(1),
+                    any(io.github.carlos_emr.carlos.webserv.rest.to.model.RxStatus.class))).thenReturn(List.of(drug));
+            when(mockRxManager.getLongTermDrugs(any(LoggedInInfo.class), eq(1))).thenReturn(List.of(drug));
+            when(mockRxManager.addDrug(any(LoggedInInfo.class), any(Drug.class))).thenReturn(drug);
+            when(mockRxManager.updateDrug(any(LoggedInInfo.class), any(Drug.class))).thenReturn(drug);
+            when(mockRxManager.getDrug(any(LoggedInInfo.class), eq(1))).thenReturn(drug);
+            when(mockDrugConverter.getAsDomainObject(any(LoggedInInfo.class), any(DrugTo1.class))).thenReturn(drug);
+            when(mockDrugConverter.getAsTransferObject(any(LoggedInInfo.class), any(Drug.class)))
+                    .thenAnswer(inv -> aspirinTransfer());
+            when(mockDrugConverter.getAllAsTransferObjects(any(LoggedInInfo.class), any()))
+                    .thenAnswer(inv -> List.of(aspirinTransfer()));
+
+            try (Response resp = request().path("/rx/drugscurrent").query("demographicNo", 1).get()) {
+                assertThat(resp.getStatus()).isEqualTo(200);
+            }
+            try (Response resp = request().path("/rx/drugs/ALL/1").get()) {
+                assertThat(resp.getStatus()).isEqualTo(200);
+            }
+            try (Response resp = request().path("/rx/drugs/longterm/1").get()) {
+                assertThat(resp.getStatus()).isEqualTo(200);
+            }
+            try (Response resp = request().path("/rx/new")
+                    .query("demographicNo", 1)
+                    .query("includeRowVersion", "true")
+                    .query("includeMedicationDetails", "true")
+                    .post(jakarta.ws.rs.client.Entity.json(aspirinTransfer()))) {
+                assertThat(resp.getStatus()).isEqualTo(200);
+                var json = responseJson(resp);
+                assertThat(json.at("/drug/rowVersion").asLong()).isEqualTo(7L);
+                assertThat(json.at("/drug/medicationDetails/quantityText").asText()).isEqualTo("30");
+            }
+            try (Response resp = request().path("/rx/update")
+                    .query("demographicNo", 1)
+                    .post(jakarta.ws.rs.client.Entity.json(aspirinTransfer()))) {
+                assertThat(resp.getStatus()).isEqualTo(200);
+            }
+            try (Response resp = request().path("/rx/drug/1").post(jakarta.ws.rs.client.Entity.json(""))) {
+                assertThat(resp.getStatus()).isEqualTo(200);
+            }
+            when(mockRxManager.prescribe(any(LoggedInInfo.class), any(), eq(1)))
+                    .thenThrow(new jakarta.persistence.OptimisticLockException("stale"));
+            try (Response resp = request().path("/rx/prescribe")
+                    .query("demographicNo", 1)
+                    .post(jakarta.ws.rs.client.Entity.json(List.of(aspirinTransfer())))) {
+                assertThat(resp.getStatus()).isEqualTo(409);
+            }
+
+            var favorite = new io.github.carlos_emr.carlos.commn.model.Favorite();
+            when(mockFavoriteConverter.getAsDomainObject(any(LoggedInInfo.class), any())).thenReturn(favorite);
+            when(mockRxManager.addFavorite(favorite)).thenReturn(true);
+            try (Response resp = request().path("/rx/favorites").post(
+                    jakarta.ws.rs.client.Entity.json(
+                            new io.github.carlos_emr.carlos.webserv.rest.to.model.FavoriteTo1()))) {
+                assertThat(resp.getStatus()).isEqualTo(200);
+            }
         }
     }
 }

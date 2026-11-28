@@ -497,7 +497,7 @@ ${carlos:forHtml(drugs.patientReportedUse)}</div>
                                 <textarea name="form.note" id="bpmhNote" aria-labelledby="bpmhNoteLabel" rows="4">${carlos:forHtml(bpmh.note)}</textarea>
                             </c:when>
                             <c:otherwise>
-                                ${carlos:forHtml(bpmh.note)}&nbsp;
+                                <div style="white-space:pre-wrap">${carlos:forHtml(bpmh.note)}&nbsp;</div>
                             </c:otherwise>
                         </c:choose>
                     </td>

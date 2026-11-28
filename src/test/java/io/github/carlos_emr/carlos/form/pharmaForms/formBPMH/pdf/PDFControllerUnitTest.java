@@ -212,6 +212,108 @@ class PDFControllerUnitTest {
         assertThat(continued).doesNotContain("null");
     }
 
+    @Test
+    void shouldContinueOverflowingAllergiesNotesUnicodePatientAndReportedMedicine_withoutClipping(@TempDir Path output) throws Exception {
+        demographic.setFirstName("Nguyễn");
+        demographic.setLastName("中文名");
+        demographic.setYearOfBirth("1985");
+        demographic.setMonthOfBirth("04");
+        demographic.setDateOfBirth("12");
+        data.setAllergiesString("Penicillin — anaphylaxis\nSulfa — rash\n中文過敏反應");
+        data.setNote("Line 1 summary\nLine 2 summary\nLine 3 summary\nLine 4 summary\nLine 5 summary\nLine 6 overflow note 中文");
+
+        BpmhDrug reported = new BpmhDrug();
+        reported.setReportedMedication("OTC Ibuprofen 200 mg");
+        reported.setPatientReportedUse("Takes 1 tablet with dinner");
+        reported.setWhy("Knee pain");
+        reported.setInstruction("Review with physician");
+        data.setDrugs(List.of(reported));
+
+        pdfController.setContinueInstructions(true);
+        pdfController.setOutputPath(output.toString());
+        pdfController.writeDataToPDF(data, new String[]{"1"}, "FAKE-SECTION");
+        byte[] bytes = Files.readAllBytes(Path.of(pdfController.getOutputPath()));
+        try (var pdf = Loader.loadPDF(bytes)) {
+            assertThat(pdf.getNumberOfPages()).isGreaterThan(1);
+            PDFTextStripper first = new PDFTextStripper();
+            first.setEndPage(1);
+            String page1 = first.getText(pdf);
+            assertThat(page1).contains("See allergies (continued)", "See notes (continued)", "See patient details (continued)");
+            PDFTextStripper rest = new PDFTextStripper();
+            rest.setStartPage(2);
+            String continuation = rest.getText(pdf);
+            assertThat(continuation).contains(
+                    "DOB 1985-04-12",
+                    "Allergies:", "Penicillin", "中文過敏反應",
+                    "Notes:", "Line 6 overflow note 中文",
+                    "Patient name:", "Nguyễn",
+                    "Patient-reported medicine", "Patient-reported use: Takes 1 tablet with dinner");
+        }
+    }
+
+    @Test
+    void shouldRejectNullMedicationRowCleanupTempFileAndGuardContinuationProgress(@TempDir Path output) throws Exception {
+        data.setDrugs(java.util.Collections.singletonList(null));
+        pdfController.setContinueInstructions(true);
+        pdfController.setOutputPath(output.toString());
+        org.assertj.core.api.Assertions.assertThatThrownBy(
+                () -> pdfController.writeDataToPDF(data, new String[]{"1"}, "FAKE-NULL-ROW"))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("empty row");
+        assertThat(output.toFile().listFiles()).isEmpty();
+
+        PDFController.ensureContinuationMadeProgress(org.openpdf.text.pdf.ColumnText.NO_MORE_TEXT, 0);
+        PDFController.ensureContinuationMadeProgress(org.openpdf.text.pdf.ColumnText.NO_MORE_COLUMN, 1);
+        org.assertj.core.api.Assertions.assertThatThrownBy(
+                () -> PDFController.ensureContinuationMadeProgress(org.openpdf.text.pdf.ColumnText.NO_MORE_COLUMN, 0))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("could not fit");
+
+        String templatePath = PDFController.class.getClassLoader()
+                .getResource("oscar/form/prop/bpmh_template_marked.pdf").getPath();
+
+        // Null drugs list returns cleanly with page 1 rendered.
+        PDFController nullDrugsController = new PDFController(templatePath);
+        nullDrugsController.setContinueInstructions(true);
+        nullDrugsController.setOutputPath(output.toString());
+        BpmhForm2Bean nullDrugsBean = new BpmhForm2Bean();
+        nullDrugsBean.setDemographic(demographic);
+        nullDrugsBean.setDrugs(null);
+        nullDrugsController.writeDataToPDF(nullDrugsBean, new String[]{"1"}, "FAKE-NULL-DRUGS");
+        assertThat(Path.of(nullDrugsController.getOutputPath())).exists();
+
+        // Overflowing reason ("why") triggers "See #1" continuation marker on page 1.
+        PDFController whyOverflowController = new PDFController(templatePath);
+        whyOverflowController.setContinueInstructions(true);
+        whyOverflowController.setOutputPath(output.toString());
+        BpmhDrug longWhyDrug = new BpmhDrug();
+        longWhyDrug.setWhat("Metformin 500 mg");
+        longWhyDrug.setHow("Take 1 tablet daily");
+        longWhyDrug.setWhy("Type 2 diabetes mellitus with prolonged multi-word clinical indication exceeding box width");
+        BpmhForm2Bean longWhyBean = new BpmhForm2Bean();
+        longWhyBean.setDemographic(demographic);
+        longWhyBean.setDrugs(List.of(longWhyDrug));
+        whyOverflowController.writeDataToPDF(longWhyBean, new String[]{"1"}, "FAKE-WHY-OVERFLOW");
+        try (var pdf = Loader.loadPDF(Files.readAllBytes(Path.of(whyOverflowController.getOutputPath())))) {
+            assertThat(pdf.getNumberOfPages()).isGreaterThan(1);
+            PDFTextStripper p1 = new PDFTextStripper();
+            p1.setEndPage(1);
+            assertThat(p1.getText(pdf)).contains("See #1");
+        }
+
+        // Missing template throws when continueInstructions=true and warns silently when false.
+        PDFController missingTemplateStrict = new PDFController();
+        missingTemplateStrict.setContinueInstructions(true);
+        org.assertj.core.api.Assertions.assertThatThrownBy(
+                () -> missingTemplateStrict.writeDataToPDF(null, output.toString(), nullDrugsBean, new String[]{"1"}, "FAKE-MISSING"))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("template");
+
+        PDFController missingTemplateLenient = new PDFController();
+        missingTemplateLenient.setContinueInstructions(false);
+        missingTemplateLenient.writeDataToPDF(null, output.toString(), nullDrugsBean, new String[]{"1"}, "FAKE-MISSING-LENIENT");
+    }
+
     private byte[] renderInstructions(Path output, List<String> instructions, boolean continueInstructions) throws IOException {
         List<BpmhDrug> drugs = new ArrayList<>();
         for (int i = 0; i < instructions.size(); i++) {

@@ -70,7 +70,8 @@ var RxInputValidation = (function () {
     }
 
     function showDoseNotation(field, statusId) {
-        var status = document.getElementById(statusId);
+        var doc = (field && field.ownerDocument) || (typeof document !== 'undefined' ? document : null);
+        var status = doc ? doc.getElementById(statusId) : null;
         if (!status || !field) return;
         var active = status._ambiguousFields;
         if (!active) {

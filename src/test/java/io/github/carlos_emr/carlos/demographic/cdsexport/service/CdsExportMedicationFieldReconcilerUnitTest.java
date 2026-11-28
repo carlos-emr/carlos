@@ -642,6 +642,159 @@ class CdsExportMedicationFieldReconcilerUnitTest {
             CdsExportCapturedTextRowDto row,
             CdsExportNativeRowReceiptDto witness) {}
 
+    @Test
+    void shouldReconcilePreUpgradeBeta9DrugsBaseline_whenUntouchedArchivedOrComponentsAdded()
+            throws Exception {
+        // 1. Untouched beta8/beta9 import (65-column baseline vs 69-column current drugs row):
+        // must not hold the patient and must preserve all original source fields.
+        var untouchedCurrent = baseline();
+        var untouchedResult =
+                reconcile(
+                        fixtureWithBaselineColumns(
+                                untouchedCurrent,
+                                numbers(),
+                                true,
+                                source(),
+                                baseline(),
+                                preUpgradeDrugsColumns()));
+        assertThat(untouchedResult.mapping().nativeRowRepresentable()).isTrue();
+        assertThat(untouchedResult.currentPaths()).isEmpty();
+        assertThat(untouchedResult.currentSource()).isNull();
+        assertThat(untouchedResult.mapping().value().fields().get(Field.DrugIdentificationNumber))
+                .isEqualTo("00123456");
+
+        // 2. Discontinued/archived after upgrade: V1.0.59.51 lifecycle columns become non-NULL.
+        var archivedCurrent = baseline();
+        archivedCurrent.put("archived", "1");
+        archivedCurrent.put("archived_reason", "allergy");
+        archivedCurrent.put("archived_date", "2026-11-28 10:00:00");
+        archivedCurrent.put("archived_before_lifecycle", "0");
+        archivedCurrent.put("archived_date_before_lifecycle", null);
+        archivedCurrent.put("archived_reason_before_lifecycle", null);
+        var archivedResult =
+                reconcile(
+                        fixtureWithBaselineColumns(
+                                archivedCurrent,
+                                numbers(),
+                                true,
+                                source(),
+                                baseline(),
+                                preUpgradeDrugsColumns()));
+        assertThat(archivedResult.mapping().nativeRowRepresentable()).isTrue();
+        assertThat(archivedResult.archived()).isTrue();
+        assertThat(archivedResult.currentPaths()).contains("PrescriptionStatus/PastMedications");
+        assertThat(archivedResult.preparedPaths()).contains("DrugIdentificationNumber", "Strength");
+        assertThat(archivedResult.currentSource()).contains("archived_before_lifecycle");
+
+        // 3. Post-upgrade medication_components populated on a beta8/beta9 imported row.
+        var withComponents = baseline();
+        withComponents.put(
+                "medication_components", "[{\"name\":\"Amoxicillin\",\"strength\":\"5\",\"unit\":\"mg\"}]");
+        var componentsResult =
+                reconcile(
+                        fixtureWithBaselineColumns(
+                                withComponents,
+                                numbers(),
+                                true,
+                                source(),
+                                baseline(),
+                                preUpgradeDrugsColumns()));
+        assertThat(componentsResult.mapping().nativeRowRepresentable()).isTrue();
+        assertThat(componentsResult.currentSource()).contains("medication_components");
+
+        // 4. A baseline missing an unrelated column (e.g., comment) must still hold for review.
+        var missingUnrelated = new ArrayList<>(preUpgradeDrugsColumns());
+        missingUnrelated.remove("comment");
+        assertThatThrownBy(
+                        () ->
+                                reconcile(
+                                        fixtureWithBaselineColumns(
+                                                baseline(),
+                                                numbers(),
+                                                true,
+                                                source(),
+                                                baseline(),
+                                                missingUnrelated)))
+                .hasMessage("CDS_EXPORT_MEDICATION_FIELD_CODEC_REQUIRES_REVIEW");
+
+        // 5. Untouched beta7 import (native_baseline == null, 65-column digest) reconciles from
+        // current row without holding.
+        var beta7Result =
+                reconcile(
+                        fixtureWithBaselineColumns(
+                                baseline(),
+                                numbers(),
+                                false,
+                                source(),
+                                baseline(),
+                                preUpgradeDrugsColumns()));
+        assertThat(beta7Result.mapping().nativeRowRepresentable()).isTrue();
+        assertThat(beta7Result.preparedPaths())
+                .doesNotContain("Dosage", "DrugIdentificationNumber", "Strength");
+        assertThat(beta7Result.currentPaths())
+                .contains("Dosage", "DrugIdentificationNumber", "Strength");
+    }
+
+    @Test
+    void shouldRejectNonDrugMismatchedOrUnsupportedSchemaEvolution_inProjectionEvidence() {
+        var current = state(baseline(), numbers());
+        var preUpgrade = state(baseline(), numbers(), preUpgradeDrugsColumns());
+
+        // Different table or different row id refuses schema-evolution extension.
+        var nonDrugOriginal = new CdsNativeRowState("allergies", "51", preUpgrade.columns(), preUpgrade.cells());
+        assertThatThrownBy(() -> CdsExportMedicationProjectionEvidence.compare(nonDrugOriginal, current))
+                .isInstanceOf(IllegalArgumentException.class);
+        var nonDrugCurrent = new CdsNativeRowState("allergies", "51", current.columns(), current.cells());
+        assertThatThrownBy(() -> CdsExportMedicationProjectionEvidence.compare(preUpgrade, nonDrugCurrent))
+                .isInstanceOf(IllegalArgumentException.class);
+        var otherIdCurrent = new CdsNativeRowState("drugs", "52", current.columns(), current.cells());
+        assertThatThrownBy(() -> CdsExportMedicationProjectionEvidence.compare(preUpgrade, otherIdCurrent))
+                .isInstanceOf(IllegalArgumentException.class);
+
+        // Current state with wrong column count or renamed column refuses extension.
+        var shortCurrent = new CdsNativeRowState(
+                "drugs", "51", current.columns().subList(0, 2), current.cells().subList(0, 2));
+        assertThat(CdsExportMedicationProjectionEvidence.compare(preUpgrade, shortCurrent).schemaChanged()).isTrue();
+        var renamedCols = new ArrayList<>(current.columns());
+        renamedCols.set(0, new CdsNativeRowDigest.Column("unexpected_id", "VARCHAR", 128, 0));
+        var renamedCurrent = new CdsNativeRowState("drugs", "51", renamedCols, current.cells());
+        assertThat(CdsExportMedicationProjectionEvidence.compare(preUpgrade, renamedCurrent).schemaChanged()).isTrue();
+
+        // Unsupported added column types (exact numeric or TIMESTAMP) refuse extension.
+        for (String badType : List.of("FLOAT", "TIMESTAMP")) {
+            var badCols = new ArrayList<>(current.columns());
+            int idx = CdsExportPatientTableReadSupport.Plan.DRUGS.columns().indexOf("medication_components");
+            badCols.set(idx, new CdsNativeRowDigest.Column("medication_components", badType, 128, 0));
+            var badCurrent = new CdsNativeRowState("drugs", "51", badCols, current.cells());
+            assertThat(CdsExportMedicationProjectionEvidence.compare(preUpgrade, badCurrent).schemaChanged()).isTrue();
+        }
+
+        // Baseline that already includes one added column, or has an extra trailing column, refuses extension.
+        var partialCols = new ArrayList<>(preUpgradeDrugsColumns());
+        partialCols.add("medication_components");
+        var partialBaseline = state(baseline(), numbers(), partialCols);
+        assertThat(CdsExportMedicationProjectionEvidence.compare(partialBaseline, current).schemaChanged()).isTrue();
+
+        var extraCols = new ArrayList<>(preUpgrade.columns());
+        extraCols.add(new CdsNativeRowDigest.Column("extra_col", "VARCHAR", 128, 0));
+        var extraCells = new ArrayList<>(preUpgrade.cells());
+        extraCells.add(new CdsNativeRowState.Cell(true, 0, null));
+        var extraBaseline = new CdsNativeRowState("drugs", "51", extraCols, extraCells);
+        assertThat(CdsExportMedicationProjectionEvidence.compare(extraBaseline, current).schemaChanged()).isTrue();
+
+        // Baseline with wrong type on an existing column refuses extension.
+        var wrongTypeCols = new ArrayList<>(preUpgrade.columns());
+        wrongTypeCols.set(0, new CdsNativeRowDigest.Column(wrongTypeCols.get(0).name(), "INT", 10, 0));
+        var wrongTypeBaseline = new CdsNativeRowState("drugs", "51", wrongTypeCols, preUpgrade.cells());
+        assertThat(CdsExportMedicationProjectionEvidence.compare(wrongTypeBaseline, current).schemaChanged()).isTrue();
+    }
+
+    private static List<String> preUpgradeDrugsColumns() {
+        return CdsExportPatientTableReadSupport.Plan.DRUGS.columns().stream()
+                .filter(c -> !CdsExportMedicationProjectionEvidence.ADDED_DRUG_COLUMNS.contains(c))
+                .toList();
+    }
+
     static CdsExportMedicationFieldReconciler.Result reconcile(Fixture f) throws Exception {
         return new CdsExportMedicationFieldReconciler()
                 .reconcile(
@@ -670,7 +823,28 @@ class CdsExportMedicationFieldReconcilerUnitTest {
             CdsMedicationDto source,
             Map<String, String> original)
             throws Exception {
-        var old = state(original, numbers());
+        return fixtureWithBaselineColumns(
+                fields,
+                numeric,
+                includeBaseline,
+                source,
+                original,
+                CdsExportPatientTableReadSupport.Plan.DRUGS.columns());
+    }
+
+    private static Fixture fixtureWithBaselineColumns(
+            Map<String, String> fields,
+            Map<String, CdsExactNumeric> numeric,
+            boolean includeBaseline,
+            CdsMedicationDto source,
+            Map<String, String> original,
+            List<String> baselineColumns)
+            throws Exception {
+        var oldNumbers =
+                original.get("takemin") == null && original.get("takemax") == null
+                        ? Map.<String, CdsExactNumeric>of()
+                        : numbers();
+        var old = state(original, oldNumbers, baselineColumns);
         var now = state(fields, numeric);
         String id = CdsImportKeys.hash(RUN, UNIT);
         String sourceDigest = "c".repeat(64), options = "d".repeat(64), ruleset = "e".repeat(64);
@@ -765,6 +939,10 @@ class CdsExportMedicationFieldReconcilerUnitTest {
                         Map.of());
         var difference = CdsNativeRowComparison.compare(old, now);
         boolean same = old.digest().equals(now.digest()) && difference.unchangedProjection();
+        Reason reason =
+                difference.schemaChanged()
+                        ? Reason.RECEIPT_FIELD_CODEC_UNQUALIFIED
+                        : same ? Reason.UNCHANGED_ROW : Reason.CHANGED_ROW;
         var checked =
                 new CdsExportRetainedReceiptVerificationDto(
                         SOURCE,
@@ -774,7 +952,7 @@ class CdsExportMedicationFieldReconcilerUnitTest {
                                         new CheckedReference(
                                                 ref,
                                                 now.digest(),
-                                                same ? Reason.UNCHANGED_ROW : Reason.CHANGED_ROW,
+                                                reason,
                                                 difference))),
                         same ? Set.of(ADDRESS) : Set.of(),
                         same ? Set.of() : Set.of(ADDRESS));
@@ -992,9 +1170,16 @@ class CdsExportMedicationFieldReconcilerUnitTest {
 
     private static CdsNativeRowState state(
             Map<String, String> values, Map<String, CdsExactNumeric> numeric) {
+        return state(values, numeric, CdsExportPatientTableReadSupport.Plan.DRUGS.columns());
+    }
+
+    private static CdsNativeRowState state(
+            Map<String, String> values,
+            Map<String, CdsExactNumeric> numeric,
+            List<String> columnNames) {
         var columns = new ArrayList<CdsNativeRowDigest.Column>();
         var cells = new ArrayList<CdsNativeRowState.Cell>();
-        for (String column : CdsExportPatientTableReadSupport.Plan.DRUGS.columns()) {
+        for (String column : columnNames) {
             columns.add(
                     new CdsNativeRowDigest.Column(
                             column,

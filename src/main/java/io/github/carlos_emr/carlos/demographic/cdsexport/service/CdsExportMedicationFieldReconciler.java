@@ -255,7 +255,9 @@ public final class CdsExportMedicationFieldReconciler {
                                                                         .columns()
                                                                         .get(i)
                                                                         .type())
-                                                        != null)) baseline = witness.state();
+                                                        != null)) {
+            baseline = witness.state();
+        }
         // An import made before the native baseline was recorded (V1.0.59.40; 2026.08.0-beta7
         // and earlier builds) keeps only the receipt's digest of the row it wrote. When that row
         // changed since (Delete, Discontinue, Hide from CPP on the Rx page), or holds exact
@@ -271,7 +273,9 @@ public final class CdsExportMedicationFieldReconciler {
                 && (!matches(baseline, "demographic_no", Integer.toString(patient))
                         || !matches(baseline, "drugid", witness.id()))) scope();
         var difference =
-                legacyCurrent ? null : CdsNativeRowComparison.compare(baseline, witness.state());
+                legacyCurrent
+                        ? null
+                        : CdsExportMedicationProjectionEvidence.compare(baseline, witness.state());
         if (!legacyCurrent
                 && (difference.schemaChanged() || !difference.unqualifiedColumns().isEmpty()))
             review("CDS_EXPORT_MEDICATION_FIELD_CODEC_REQUIRES_REVIEW");

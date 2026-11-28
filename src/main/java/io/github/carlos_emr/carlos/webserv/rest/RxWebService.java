@@ -711,13 +711,12 @@ public class RxWebService extends AbstractServiceImpl {
     @GET
     @Produces({MediaType.APPLICATION_JSON, MediaType.APPLICATION_XML})
     public FavoriteResponse favourites() {
-
-        // No access control check required, we are not accessing a patient record.
-        // TODO: Revise access control policies and re-evalute this to see if it requires access control check.
+        LoggedInInfo info = getLoggedInInfo();
+        if (!securityInfoManager.hasPrivilege(info, "_rx", "r", null)) {
+            throw new AccessDeniedException("_rx", "r");
+        }
 
         boolean includeDetails = includeMedicationDetails();
-
-        LoggedInInfo info = getLoggedInInfo();
 
         FavoriteResponse resp = new FavoriteResponse();
 
@@ -752,11 +751,10 @@ public class RxWebService extends AbstractServiceImpl {
     @Produces({MediaType.APPLICATION_JSON, MediaType.APPLICATION_XML})
     @Consumes({MediaType.APPLICATION_JSON, MediaType.APPLICATION_XML})
     public RestResponse<String> addFavorite(FavoriteTo1 newFavorite) {
-
-        // No access control check required, we are not accessing a patient record.
-        // TODO: Revise access control policies and re-evalute this to see if it requires access control check.
-
         LoggedInInfo info = getLoggedInInfo();
+        if (!securityInfoManager.hasPrivilege(info, "_rx", "w", null)) {
+            throw new AccessDeniedException("_rx", "w");
+        }
 
         try {
 

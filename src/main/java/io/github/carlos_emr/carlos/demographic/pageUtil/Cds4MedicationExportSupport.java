@@ -1,0 +1,183 @@
+/**
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ *
+ * This software is published under the GPL GNU General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 2
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.demographic.pageUtil;
+
+import cds.MedicationsAndTreatmentsDocument.MedicationsAndTreatments;
+import cdsDt.ResidualInformation;
+import cdsDt.ResidualInformation.DataElement;
+import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
+import io.github.carlos_emr.carlos.prescript.util.RxUtil;
+import io.github.carlos_emr.carlos.util.StringUtils;
+import java.math.BigDecimal;
+
+/**
+ * Schema-safe medication dose, quantity, and directions fallback writers for legacy OntarioMD CDS 4
+ * demographic exports ({@link DemographicExportAction42Action}).
+ *
+ * <p>Enforces ISMP-safe plain decimal formatting (no trailing zeros, leading zero for fractions),
+ * omits structured dosage when no verified administered dose unit is present or when the unit
+ * exceeds {@code cdsd:text50} (50 characters), preserves unstated SQL {@code NULL} quantities
+ * instead of fabricating {@code 0}, and reuses any existing {@code ResidualInfo} container so the
+ * emitted XML conforms to {@code EMR_Data_Migration_Schema.xsd}.</p>
+ *
+ * @since 2026-11-28
+ */
+final class Cds4MedicationExportSupport {
+
+    static final int MAX_DOSAGE_UNIT_LENGTH = 50;
+    static final int MAX_PRESCRIPTION_INSTRUCTIONS_LENGTH = 32_768;
+
+    private Cds4MedicationExportSupport() {}
+
+    /**
+     * Formats a stored dose float as an ISMP-safe plain decimal string without trailing zeros or
+     * scientific notation, preserving a leading zero on fractional amounts.
+     *
+     * @param dose Float the stored dose value
+     * @return String formatted plain decimal, {@code "0"} when {@code null}, or {@code Float.toString} when non-finite
+     */
+    static String plainDosage(Float dose) {
+        if (dose == null) {
+            return "0";
+        }
+        if (!Float.isFinite(dose)) {
+            return dose.toString();
+        }
+        return new BigDecimal(Float.toString(dose)).stripTrailingZeros().toPlainString();
+    }
+
+    /**
+     * Writes structured dosage and dosage unit of measure when a verified dose and unit are
+     * available and fit the CDS 4 {@code cdsd:text50} unit limit.
+     *
+     * @param medication MedicationsAndTreatments target XML element
+     * @param prescription RxPrescriptionData.Prescription source prescription
+     */
+    static void writeMedicationDose(
+            MedicationsAndTreatments medication, RxPrescriptionData.Prescription prescription) {
+        String explicit = prescription.getCdsDoseText();
+        String recordedUnit = RxUtil.recordedDoseUnit(
+                prescription.getUnit(), prescription.getDrugForm(), prescription.getDosage(), explicit);
+        String unit = recordedUnit != null && recordedUnit.length() <= MAX_DOSAGE_UNIT_LENGTH
+                ? recordedUnit
+                : null;
+        if (StringUtils.filled(explicit)) {
+            medication.setDosage(explicit);
+        } else {
+            float min = prescription.getTakeMin();
+            float max = prescription.getTakeMax();
+            if (unit == null || !Float.isFinite(min) || !Float.isFinite(max)) {
+                return;
+            }
+            // Retain the legacy CDS 4 whole dose recorded in takemin when takemax
+            // holds the zero default and the unit is known.
+            if (max == 0 && min == Math.rint(min)) {
+                max = min;
+            }
+            if (min <= 0 || max < min) {
+                return;
+            }
+            medication.setDosage(
+                    min == max ? plainDosage(min) : plainDosage(min) + "-" + plainDosage(max));
+        }
+        if (unit != null) {
+            medication.setDosageUnitOfMeasure(unit);
+        }
+    }
+
+    /**
+     * Writes structured medication dosage and appends a human-readable summary entry when a dosage
+     * element was emitted.
+     *
+     * @param medication MedicationsAndTreatments target XML element
+     * @param prescription RxPrescriptionData.Prescription source prescription
+     * @param summary String running export summary text
+     * @return String updated summary text
+     */
+    static String writeMedicationDose(
+            MedicationsAndTreatments medication,
+            RxPrescriptionData.Prescription prescription,
+            String summary) {
+        writeMedicationDose(medication, prescription);
+        if (medication.isSetDosage()) {
+            return addSummary(
+                    summary,
+                    "Dosage",
+                    medication.getDosage() + " " + StringUtils.noNull(medication.getDosageUnitOfMeasure()));
+        }
+        return summary;
+    }
+
+    /**
+     * Preserves recorded prescription directions in {@code PrescriptionInstructions} or a single
+     * {@code ResidualInfo} container when no structured {@code Dosage} was emitted.
+     *
+     * @param medication MedicationsAndTreatments target XML element
+     * @param recorded String recorded prescription directions ({@code drugs.special})
+     */
+    static void writeRecordedDirectionsFallback(MedicationsAndTreatments medication, String recorded) {
+        if (medication.isSetDosage() || !StringUtils.filled(recorded)) {
+            return;
+        }
+        if (!medication.isSetPrescriptionInstructions()
+                && recorded.length() <= MAX_PRESCRIPTION_INSTRUCTIONS_LENGTH) {
+            medication.setPrescriptionInstructions(recorded);
+        } else if (!recorded.equals(medication.getPrescriptionInstructions())) {
+            ResidualInformation residual = medication.isSetResidualInfo()
+                    ? medication.getResidualInfo()
+                    : medication.addNewResidualInfo();
+            DataElement dataElement = residual.addNewDataElement();
+            dataElement.setName("Recorded prescription directions");
+            dataElement.setDataType("string");
+            dataElement.setContent(recorded);
+        }
+    }
+
+    /**
+     * Writes {@code Quantity} only when a non-blank quantity was actually recorded on the
+     * prescription, omitting SQL {@code NULL} quantities instead of fabricating {@code 0}.
+     *
+     * @param medication MedicationsAndTreatments target XML element
+     * @param prescription RxPrescriptionData.Prescription source prescription
+     * @param summary String running export summary text
+     * @return String updated summary text
+     */
+    static String writeQuantity(
+            MedicationsAndTreatments medication,
+            RxPrescriptionData.Prescription prescription,
+            String summary) {
+        String quantity = prescription.getRecordedQuantity();
+        if (StringUtils.filled(quantity)) {
+            medication.setQuantity(quantity);
+            return addSummary(summary, "Quantity", quantity);
+        }
+        return summary;
+    }
+
+    private static String addSummary(String summary, String label, String item) {
+        String base = StringUtils.noNull(summary);
+        if (StringUtils.filled(base)) {
+            base += ",";
+        }
+        return base + "[" + label + "]:" + item;
+    }
+}

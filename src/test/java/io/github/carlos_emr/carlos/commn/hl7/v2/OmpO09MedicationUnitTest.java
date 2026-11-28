@@ -136,13 +136,61 @@ class OmpO09MedicationUnitTest {
             bounded.setDrugForm("tab");
             bounded.setTakeMin(bounds[0]);
             bounded.setTakeMax(bounds[1]);
-            bounded.setQuantity("1/2 ");
-            bounded.setUnitName("bottle");
+            bounded.setExactMedicationDetails("1/2 ", "bottle", null, null);
             var rxo = new OMP_O09().getORDER().getRXO();
             OmpO09Builder.fillRxo(rxo, bounded);
             assertThat(rxo.getRequestedGiveAmountMinimum().getValue()).isNull();
             assertThat(rxo.getProviderSPharmacyTreatmentInstructions(1).getText().getValue())
                     .isEqualTo("Quantity as recorded: 1/2 bottle");
+
+            Drug branded = new Drug();
+            branded.setGenericName("ibuprofen");
+            branded.setBrandName("Advil");
+            branded.setQuantity("1/2");
+            branded.setUnitName("bottle");
+            var brandedRxo = new OMP_O09().getORDER().getRXO();
+            OmpO09Builder.fillRxo(brandedRxo, branded);
+            assertThat(brandedRxo.getRequestedGiveCode().getText().getValue()).isEqualTo("ibuprofen(Advil)");
+            assertThat(brandedRxo.getProviderSPharmacyTreatmentInstructions(1).getText().getValue())
+                    .isEqualTo("Quantity as recorded: 1/2 bottle");
         }
+    }
+
+    @Test
+    void shouldUseCustomNameInRxo1AndEncodePrescriptionNte_whenGenericAndBrandAreBlank() throws Exception {
+        Drug customDrug = new Drug();
+        customDrug.setGenericName("   ");
+        customDrug.setBrandName("");
+        customDrug.setCustomName("Compounded Hydrocortisone 1%");
+        customDrug.setSpecial("Apply thinly twice daily");
+        customDrug.setRoute("TOP");
+        customDrug.setMethod("Apply");
+        var rxo = new OMP_O09().getORDER().getRXO();
+        OmpO09Builder.fillRxo(rxo, customDrug);
+        assertThat(rxo.getRequestedGiveCode().getText().getValue()).isEqualTo("Compounded Hydrocortisone 1%");
+
+        var prescription = new io.github.carlos_emr.carlos.commn.model.Prescription() {
+            @Override
+            public Integer getId() {
+                return 42;
+            }
+        };
+        prescription.setDatePrescribed(new java.util.Date());
+        prescription.setComments("Dispense as compounded");
+        var clinic = new io.github.carlos_emr.carlos.commn.model.Clinic();
+        clinic.setClinicName("Test Clinic");
+        var provider = new io.github.carlos_emr.carlos.commn.model.Provider();
+        provider.setProviderNo("999998");
+        provider.setLastName("Doctor");
+        provider.setFirstName("Test");
+        var patient = new io.github.carlos_emr.carlos.commn.model.Demographic();
+        patient.setDemographicNo(7);
+        patient.setLastName("Patient");
+        patient.setFirstName("Test");
+        patient.setSex("F");
+        OMP_O09 built = OmpO09Builder.makeOmpO09(clinic, provider, patient, prescription, java.util.List.of(customDrug));
+        assertThat(built.getORDER(0).getRXO().getRequestedGiveCode().getText().getValue())
+                .isEqualTo("Compounded Hydrocortisone 1%");
+        assertThat(built.getORDER(0).getNTE(0).getComment(0).getValue()).isNotBlank();
     }
 }

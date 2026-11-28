@@ -873,6 +873,9 @@ jQuery(document).ready(function() {
 		select: function(event, ui) {
 			event.preventDefault();
 			jQuery(this).val(ui.item.value);
+			if (typeof RxInputValidation !== 'undefined' && typeof RxInputValidation.showDoseNotation === 'function') {
+				RxInputValidation.showDoseNotation(this, 'rxDoseNotation_' + this.id.split("_")[1]);
+			}
 			parseIntr(this);
 		},
 		open: function() {

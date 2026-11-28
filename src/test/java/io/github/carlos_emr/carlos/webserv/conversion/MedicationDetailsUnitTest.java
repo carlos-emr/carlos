@@ -361,6 +361,154 @@ class MedicationDetailsUnitTest {
             org.mockito.Mockito.verify(favoriteDao).createOrFind(org.mockito.ArgumentMatchers.argThat(
                     created -> created.getMedicationComponents() != null && created.getMedicationComponents().contains("Amoxicillin")));
         }
+
+        // Preserve verified administered Drug.unit across same-product strength updates on both opt-in and legacy paths.
+        var originalWithAdminUnit = new io.github.carlos_emr.carlos.commn.model.Drug();
+        originalWithAdminUnit.setRegionalIdentifier("02240123");
+        originalWithAdminUnit.setBrandName("Synthetic Synth");
+        originalWithAdminUnit.setGenericName("levothyroxine");
+        originalWithAdminUnit.setDrugForm("TAB");
+        originalWithAdminUnit.setUnit("TAB");
+        originalWithAdminUnit.setDosage("500 mg");
+
+        var optInUpdate = new io.github.carlos_emr.carlos.commn.model.Drug();
+        optInUpdate.setRegionalIdentifier("02240123");
+        optInUpdate.setBrandName("Synthetic Synth");
+        optInUpdate.setGenericName("levothyroxine");
+        optInUpdate.setDrugForm("TAB");
+        optInUpdate.setUnit("mcg");
+        optInUpdate.setExactMedicationDetails("30", "tablets", "250 mcg", null);
+        optInUpdate.preserveUnchangedMedicationValues(originalWithAdminUnit);
+        assertThat(optInUpdate.getUnit()).isEqualTo("TAB");
+        assertThat(optInUpdate.getDosage()).isEqualTo("250 mcg");
+
+        var legacyStrengthUpdate = new io.github.carlos_emr.carlos.commn.model.Drug();
+        legacyStrengthUpdate.setRegionalIdentifier("02240123");
+        legacyStrengthUpdate.setBrandName("Synthetic Synth");
+        legacyStrengthUpdate.setGenericName("levothyroxine");
+        legacyStrengthUpdate.setDrugForm("TAB");
+        legacyStrengthUpdate.setUnit("mcg");
+        legacyStrengthUpdate.setDosage("250 mcg");
+        legacyStrengthUpdate.preserveUnchangedMedicationValues(originalWithAdminUnit);
+        assertThat(legacyStrengthUpdate.getUnit()).isEqualTo("TAB");
+        assertThat(legacyStrengthUpdate.getDosage()).isEqualTo("250 mcg");
+
+        // Cover every product-identity mismatch branch and unchanged/changed field branch on Drug.
+        var baseOriginal = new io.github.carlos_emr.carlos.commn.model.Drug();
+        baseOriginal.setRegionalIdentifier("02240123");
+        baseOriginal.setBrandName("BrandX");
+        baseOriginal.setGenericName("genx");
+        baseOriginal.setCustomName("CustomX");
+        baseOriginal.setDrugForm("TAB");
+        baseOriginal.setSpecial("  Take 1  ");
+        baseOriginal.setSpecialInstruction("  With food  ");
+        baseOriginal.setRoute("PO");
+        baseOriginal.setMethod("Take");
+        baseOriginal.setFreqCode("OD");
+        baseOriginal.setExactMedicationDetails("30.5", "tablets", "100 mg", null);
+        baseOriginal.setUnit("mg");
+
+        // Each identity mismatch returns early without altering fields.
+        for (int mismatch = 0; mismatch < 5; mismatch++) {
+            var other = new io.github.carlos_emr.carlos.commn.model.Drug();
+            other.setRegionalIdentifier(mismatch == 0 ? "99999999" : "02240123");
+            other.setBrandName(mismatch == 1 ? "OtherBrand" : "BrandX");
+            other.setGenericName(mismatch == 2 ? "othergen" : "genx");
+            other.setCustomName(mismatch == 3 ? "OtherCustom" : "CustomX");
+            other.setDrugForm(mismatch == 4 ? "CAP" : "TAB");
+            other.setQuantity("15");
+            other.preserveUnchangedMedicationValues(baseOriginal);
+            assertThat(other.getQuantity()).isEqualTo("15");
+        }
+
+        // Changed special/specialInstruction/route/method/freqCode/quantity/unitName/dosage are retained.
+        var changedFields = new io.github.carlos_emr.carlos.commn.model.Drug();
+        changedFields.setRegionalIdentifier("02240123");
+        changedFields.setBrandName("BrandX");
+        changedFields.setGenericName("genx");
+        changedFields.setCustomName("CustomX");
+        changedFields.setDrugForm("TAB");
+        changedFields.setSpecial("Take 2");
+        changedFields.setSpecialInstruction("At bedtime");
+        changedFields.setRoute("SL");
+        changedFields.setMethod("Dissolve");
+        changedFields.setFreqCode("BID");
+        changedFields.setQuantity("60");
+        changedFields.setUnitName("caps");
+        changedFields.setDosage("200 mg");
+        changedFields.preserveUnchangedMedicationValues(baseOriginal);
+        assertThat(changedFields.getSpecial()).isEqualTo("Take 2");
+        assertThat(changedFields.getSpecialInstruction()).isEqualTo("At bedtime");
+        assertThat(changedFields.getRoute()).isEqualTo("SL");
+        assertThat(changedFields.getMethod()).isEqualTo("Dissolve");
+        assertThat(changedFields.getFreqCode()).isEqualTo("BID");
+        assertThat(changedFields.getQuantity()).isEqualTo("60");
+        assertThat(changedFields.getUnitName()).isEqualTo("caps");
+        assertThat(changedFields.getDosage()).isEqualTo("200 mg");
+
+        // Unchanged trimmed special/specialInstruction/route/method/freqCode and null quantity/dosage restore originals.
+        var unchangedTrimmed = new io.github.carlos_emr.carlos.commn.model.Drug();
+        unchangedTrimmed.setRegionalIdentifier("02240123");
+        unchangedTrimmed.setBrandName("BrandX");
+        unchangedTrimmed.setGenericName("genx");
+        unchangedTrimmed.setCustomName("CustomX");
+        unchangedTrimmed.setDrugForm("TAB");
+        unchangedTrimmed.setSpecial("Take 1");
+        unchangedTrimmed.setSpecialInstruction("With food");
+        unchangedTrimmed.setRoute("PO");
+        unchangedTrimmed.setMethod("Take");
+        unchangedTrimmed.setFreqCode("OD");
+        unchangedTrimmed.preserveUnchangedMedicationValues(baseOriginal);
+        assertThat(unchangedTrimmed.getQuantity()).isEqualTo("30.5");
+        assertThat(unchangedTrimmed.getUnitName()).isEqualTo("tablets");
+        assertThat(unchangedTrimmed.getDosage()).isEqualTo("100 mg");
+
+        // Legacy client echoing rounded whole quantity ("30") and projected dosage ("100 mg") preserves original spellings.
+        var wholeOriginal = new io.github.carlos_emr.carlos.commn.model.Drug();
+        wholeOriginal.setRegionalIdentifier("02240123");
+        wholeOriginal.setBrandName("BrandX");
+        wholeOriginal.setGenericName("genx");
+        wholeOriginal.setCustomName("CustomX");
+        wholeOriginal.setDrugForm("TAB");
+        wholeOriginal.setExactMedicationDetails("30.0", "tablets", "100.0 mg", null);
+        wholeOriginal.setUnit("mg");
+        var echoedLegacy = new io.github.carlos_emr.carlos.commn.model.Drug();
+        echoedLegacy.setRegionalIdentifier("02240123");
+        echoedLegacy.setBrandName("BrandX");
+        echoedLegacy.setGenericName("genx");
+        echoedLegacy.setCustomName("CustomX");
+        echoedLegacy.setDrugForm("TAB");
+        echoedLegacy.setQuantity("30");
+        echoedLegacy.setDosage("100 mg");
+        echoedLegacy.preserveUnchangedMedicationValues(wholeOriginal);
+        assertThat(echoedLegacy.getQuantity()).isEqualTo("30.0");
+        assertThat(echoedLegacy.getDosage()).isEqualTo("100.0 mg");
+
+        // Opt-in exact update with new strength and null unit derives unit from new dosage.
+        var optInNewStrength = new io.github.carlos_emr.carlos.commn.model.Drug();
+        optInNewStrength.setRegionalIdentifier("02240123");
+        optInNewStrength.setBrandName("BrandX");
+        optInNewStrength.setGenericName("genx");
+        optInNewStrength.setCustomName("CustomX");
+        optInNewStrength.setDrugForm("TAB");
+        optInNewStrength.setExactMedicationDetails("30", "tablets", "250 mcg", null);
+        optInNewStrength.preserveUnchangedMedicationValues(baseOriginal);
+        assertThat(optInNewStrength.getUnit()).isEqualTo("mcg");
+
+        // Cover Drug(Prescription), isHideFromDrugProfile, archive idempotency vs change, and toString.
+        var rxModel = new io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData.Prescription(0, "999998", 1);
+        rxModel.setMedicationComponents("[{\"name\":\"X\",\"strength\":\"10\",\"unit\":\"mg\"}]");
+        var copied = new io.github.carlos_emr.carlos.commn.model.Drug(rxModel);
+        assertThat(copied.getMedicationComponents()).contains("\"X\"");
+        assertThat(copied.isHideFromDrugProfile()).isFalse();
+        copied.setHideFromDrugProfile(true);
+        assertThat(copied.isHideFromDrugProfile()).isTrue();
+        var archDate = new java.util.Date(1704067200000L);
+        copied.archive("allergy", archDate);
+        copied.archive("allergy", archDate);
+        copied.archive("allergy", new java.util.Date(1704153600000L));
+        copied.archive("other", new java.util.Date(1704153600000L));
+        assertThat(copied.toString()).isNotBlank();
     }
 
     private static ObjectMapper restMapper() {

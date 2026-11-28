@@ -237,8 +237,11 @@ public class DrugLookUpManager implements DrugLookUp {
                 if (strength instanceof Number || strength instanceof String) {
                     String text = strength.toString();
                     try {
-                        double amount = new java.math.BigDecimal(text.strip()).doubleValue();
-                        if (Double.isFinite(amount)) component.setStrength(amount);
+                        java.math.BigDecimal parsed = new java.math.BigDecimal(text.strip());
+                        double amount = parsed.doubleValue();
+                        if (parsed.signum() > 0 && Double.isFinite(amount) && amount > 0d) {
+                            component.setStrength(amount);
+                        }
                     } catch (NumberFormatException ignored) {
                         // Retain the catalogue text for review. It is not a numeric dose.
                     }

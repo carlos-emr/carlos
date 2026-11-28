@@ -285,6 +285,40 @@ public class FavoriteDaoIntegrationTest extends CarlosTestBase {
                 "", "", "tablet", "", "", "", false, "");
         assertThat(resavedLegacy.Save()).isTrue();
         assertThat(resavedLegacy.getFavoriteId()).isEqualTo(legacyNulls.getId());
+
+        // Exact medicationDetails distinguishes trailing whitespace / case differences on quantity and unitName.
+        Favorite exactA = new Favorite();
+        assertThat(exactA.getGcnSeqno()).isEqualTo("0");
+        exactA.setProviderNo("FAVFIX");
+        exactA.setName("ExactUnitCase");
+        exactA.setBn("Synthetic Exact");
+        exactA.setQuantity("7.50");
+        exactA.setUnitName("mL");
+        exactA.setSpecial("Take 7.5 mL");
+        exactA.setExactMedicationDetails(true);
+        dao.createOrFind(exactA);
+
+        Favorite exactDiffUnitCase = new Favorite();
+        exactDiffUnitCase.setProviderNo("FAVFIX");
+        exactDiffUnitCase.setName("ExactUnitCase");
+        exactDiffUnitCase.setBn("Synthetic Exact");
+        exactDiffUnitCase.setQuantity("7.50");
+        exactDiffUnitCase.setUnitName("ml");
+        exactDiffUnitCase.setSpecial("Take 7.5 mL");
+        exactDiffUnitCase.setExactMedicationDetails(true);
+        dao.createOrFind(exactDiffUnitCase);
+        assertThat(exactDiffUnitCase.getId()).isNotEqualTo(exactA.getId());
+
+        Favorite exactDiffQtySpace = new Favorite();
+        exactDiffQtySpace.setProviderNo("FAVFIX");
+        exactDiffQtySpace.setName("ExactUnitCase");
+        exactDiffQtySpace.setBn("Synthetic Exact");
+        exactDiffQtySpace.setQuantity("7.50 ");
+        exactDiffQtySpace.setUnitName("mL");
+        exactDiffQtySpace.setSpecial("Take 7.5 mL");
+        exactDiffQtySpace.setExactMedicationDetails(true);
+        dao.createOrFind(exactDiffQtySpace);
+        assertThat(exactDiffQtySpace.getId()).isNotEqualTo(exactA.getId());
     }
 
     private void setClinicalField(io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData.Favorite favorite, String field) {

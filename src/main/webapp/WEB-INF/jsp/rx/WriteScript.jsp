@@ -511,8 +511,12 @@
                     if (!numMatch) return null;
                     let spanEnd = numMatch[0].length;
                     const afterNumber = qtyRest.slice(spanEnd);
-                    const knownUnit = (frm.unitName?.defaultValue || frm.unitName?.value || '').trim();
-                    if (knownUnit) {
+                    const knownUnits = Array.from(new Set([
+                        frm._rxLastWrittenUnit,
+                        frm.unitName?.defaultValue,
+                        frm.unitName?.value
+                    ].map(u => (u || '').trim()).filter(Boolean))).sort((a, b) => b.length - a.length);
+                    for (const knownUnit of knownUnits) {
                         const ws = /^[ \t]+/.exec(afterNumber);
                         if (ws && afterNumber.slice(ws[0].length).startsWith(knownUnit)) {
                             const candidateEnd = spanEnd + ws[0].length + knownUnit.length;
@@ -522,9 +526,10 @@
                             }
                         }
                     }
-                    // Free text such as "dispense weekly" is not evidence of a unit. Only
-                    // known units/packages, or the recorded unit above, may be replaced.
-                    const unitMatch = /^(?:[ \t]+(?:tabs?|tablets?|caps?|capsules?|mL|L|g|gm|mg|mcg|µg|units?|drops?|patch(?:es)?|puffs?|inhalations?|bottles?|tubes?|vials?|ampoules?|syringes?|pens?|packs?|blister[ \t]+packs?)(?=$|[ \t;,]))?(?:[ \t]*\(\d+(?:\.\d+)?[ \t]*(?:mL|L|g|gm|mg|mcg|µg|units?)\))?/i.exec(afterNumber);
+                    // Free text such as "dispense weekly" or a bare parenthetical without a unit
+                    // is not evidence of a replaceable unit. Only known units/packages, or the
+                    // recorded unit above, may be replaced.
+                    const unitMatch = /^[ \t]+(?:tabs?|tablets?|caps?|capsules?|mL|L|g|gm|mg|mcg|µg|units?|drops?|patch(?:es)?|puffs?|inhalations?|bottles?|tubes?|vials?|ampoules?|syringes?|pens?|packs?|blister[ \t]+packs?|sachets?)(?=$|[ \t;,(])(?:[ \t]*\(\d+(?:\.\d+)?[ \t]*(?:mL|L|g|gm|mg|mcg|µg|units?|tabs?|tablets?|caps?|capsules?|puffs?|inhalations?|drops?|patch(?:es)?|vials?|ampoules?|syringes?|pens?|packs?|sachets?)\))?/i.exec(afterNumber);
                     if (unitMatch) {
                         spanEnd += unitMatch[0].length;
                     }
@@ -535,8 +540,8 @@
                     return null;
                 }
                 const lines = tail.split('\n');
-                const quantityLabels = ['Qty', 'Mitte', 'Qty/Mitte', frm.dataset?.qtyLabel];
-                const repeatLabels = ['Repeats', frm.dataset?.repeatsLabel];
+                const quantityLabels = ['Qty', 'Mitte', 'Qty/Mitte', 'Qté/Mitte', 'Cant/Mitte', 'Ilość/Mitte', 'Qtd/Mitte', frm.dataset?.qtyLabel];
+                const repeatLabels = ['Repeats', 'Répétitions', 'Repite', 'ponownie', 'Repetições', frm.dataset?.repeatsLabel];
                 const label = line => line.split(':', 1)[0].trim();
                 const quantityIndex = lines.findIndex(line => line.includes(':') && quantityLabels.includes(label(line)));
                 const repeatsIndex = lines.findIndex(line => line.includes(':') && repeatLabels.includes(label(line)));
@@ -556,6 +561,7 @@
                     const suffix = rest.slice(inlineRepeat.sepStart + inlineRepeat.marker.length + inlineRepeat.digitsLen);
                     lines[quantityIndex] = qtyPrefix + quantityText + qtyTrail + inlineRepeat.marker
                         + frm.txtRepeat.value + getNoSubs(tail) + suffix;
+                    frm._rxLastWrittenUnit = (frm.unitName?.value || '').trim();
                     return lines.join('\n');
                 }
                 const oldRepeats = lines[repeatsIndex];
@@ -572,6 +578,7 @@
                 lines[quantityIndex] = qtyPrefix + quantityText + qtyTrail;
                 lines[repeatsIndex] = repeatPrefix + frm.txtRepeat.value + getNoSubs(tail)
                     + oldRepeats.slice(repeatPrefix.length + repeatDetails[0].length);
+                frm._rxLastWrittenUnit = (frm.unitName?.value || '').trim();
                 return lines.join('\n');
             }
 

@@ -107,7 +107,7 @@ function cardFields() {
   };
   vm.runInNewContext(slice(searchDrug, 'function isStaleRxCalculationConflict(', 'function requestRxCalculation('), context);
   vm.runInNewContext(source, context);
-  const element = (id, props) => (elements[id] = { id, className: '', attributes: {}, setAttribute(k, v) { this.attributes[k] = v; }, ...props });
+  const element = (id, props) => (elements[id] = { id, className: '', attributes: {}, ownerDocument: context.document, setAttribute(k, v) { this.attributes[k] = v; }, ...props });
   return { context, requests, alerts, refused, element };
 }
 
@@ -386,6 +386,64 @@ test('a failed inline dose submission marks _rxFailedPropertyEdits and aria-inva
   s.requests[1].options.onSuccess({ status: 200 });
   assert.equal(min.attributes['aria-invalid'], undefined);
   assert.equal(Object.prototype.hasOwnProperty.call(card._rxFailedPropertyEdits, 'minimum'), false);
+});
+
+test('a follow-up inline edit uses observed server sequence even when reconciling updateQty failed', () => {
+  const s = cardFields();
+  const card = s.element('set_5', { _rxCalculationPending: true, dataset: { calculationSequence: '1' } });
+  const ack = s.element('calculationAck_5', { value: '1' });
+  s.element('quantity_5', { value: '30' });
+  const max = s.element('maximum_5', { textContent: '2', removeAttribute() {} });
+  s.context.updateQty = () => { /* simulate reconciling updateQty failing with HTTP 500 */ };
+
+  s.context.updateProperty(max.id);
+  card._rxCalculationPending = false;
+  card._rxPendingPropertyEdits[max.id]();
+  s.requests[0].options.onSuccess({ status: 200, responseJSON: { calculationSequence: 2 } });
+  assert.equal(ack.value, '1', 'Save ack stays withheld until reconciling updateQty succeeds');
+  assert.equal(card._rxObservedSequence, 2);
+
+  // Next inline edit must send calculationAck=2 (not stale 1) to avoid false 409 self-conflict.
+  const freq = s.element('frequency_5', { textContent: 'TID', removeAttribute() {} });
+  s.context.updateProperty(freq.id);
+  assert.equal(new URLSearchParams(s.requests[1].options.parameters).get('calculationAck'), '2');
+});
+
+test('blank inline dose restores server staged dose and invalid duration sets aria-invalid', () => {
+  const s = cardFields();
+  const card = s.element('set_5', { _rxCalculationPending: false, _rxCalculationErrors: {} });
+  const min = s.element('minimum_5', { textContent: '', removeAttribute(name) { delete this.attributes[name]; } });
+  s.context.updateProperty(min.id);
+  s.requests[0].options.onSuccess({ status: 200, responseJSON: { restoredValue: '1.5' } });
+  assert.equal(min.textContent, '1.5');
+  assert.equal(min.attributes['aria-invalid'], undefined);
+
+  const dur = s.element('duration_5', { textContent: '2 weeks', removeAttribute(name) { delete this.attributes[name]; } });
+  s.context.updateProperty(dur.id);
+  s.requests[1].options.onFailure({ status: 400, responseText: '{"error":"INVALID_RX_DURATION"}' });
+  assert.equal(dur.attributes['aria-invalid'], 'true');
+  assert.equal(card._rxFailedPropertyEdits.duration, true);
+});
+
+test('programmatic instruction insertion and autocomplete refresh the dose notation advisory', () => {
+  const source = slice(searchDrug, '    function addInstruction(content,randomId){', '    function addSpecialInstruction(');
+  const parsed = [];
+  const elements = {};
+  const document = { getElementById: id => elements[id] };
+  elements.instructions_9 = { id: 'instructions_9', value: '', ownerDocument: document };
+  elements.rxDoseNotation_9 = { id: 'rxDoseNotation_9', textContent: '', dataset: { message: 'Check decimal dose notation' } };
+  const context = {
+    document,
+    RxInputValidation,
+    parseIntr: el => parsed.push(el.value),
+  };
+  vm.runInNewContext(source, context);
+  context.addInstruction('Take .5 tablet daily', '9');
+  assert.equal(elements.rxDoseNotation_9.textContent, 'Check decimal dose notation');
+  assert.deepEqual(parsed, ['Take .5 tablet daily']);
+  context.addInstruction('Take 0.5 tablet daily', '9');
+  assert.equal(elements.rxDoseNotation_9.textContent, '');
+  assert.match(prescribe, /RxInputValidation\.showDoseNotation\(this,\s*'rxDoseNotation_'\s*\+\s*this\.id\.split\("_"\)\[1\]\)/);
 });
 
 

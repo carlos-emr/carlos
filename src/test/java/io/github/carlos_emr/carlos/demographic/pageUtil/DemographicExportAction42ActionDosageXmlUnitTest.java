@@ -56,6 +56,7 @@ class DemographicExportAction42ActionDosageXmlUnitTest extends DemographicExport
                 .singleElement().satisfies(medication -> {
                     assertThat(medication.getDosage()).isEqualTo("1");
                     assertThat(medication.getDosageUnitOfMeasure()).isEqualTo("tablet");
+                    assertThat(medication.isSetQuantity()).isFalse();
                 });
     }
 }

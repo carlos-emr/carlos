@@ -235,6 +235,18 @@ class BpmhDrugUnitTest {
         drug.setHow(null);
         drug.setSpecial("Synthetic\nQty:30 tablets (then stop) Repeats:0");
         assertThat(drug.getHow()).isEqualTo("Qty:30 tablets (then stop) Repeats:0");
+
+        drug.setHow(null);
+        drug.setSpecial("Synthetic\nTake 1.5 mL\nQty:1.5 bottle (2.5 mL) Repeats:0");
+        assertThat(drug.getHow()).isEqualTo("Take 1.5 mL");
+
+        drug.setHow(null);
+        drug.setSpecial("Synthetic\nQty:1. bottle Repeats:0");
+        assertThat(drug.getHow()).isEqualTo("Qty:1. bottle Repeats:0");
+
+        drug.setHow(null);
+        drug.setSpecial("Synthetic\nQty:1.a bottle Repeats:0");
+        assertThat(drug.getHow()).isEqualTo("Qty:1.a bottle Repeats:0");
     }
 
     @Test
@@ -485,6 +497,15 @@ class BpmhDrugUnitTest {
             assertThat(restored.getReviewedVersion()).isEqualTo("ver-42");
             assertThat(restored.isReviewChanged()).isTrue();
             assertThat(roundTripped.getRemovedReviewRows()).hasSize(1);
+            assertThat(roundTripped.toString()).isEqualTo("BpmhForm2Bean[protected]");
+
+            BpmhDrug decimalEdge = new BpmhDrug();
+            decimalEdge.setGenericName("Synthetic");
+            decimalEdge.setSpecial("Synthetic\nTake 1.5 mL\nQty:2 bottle (2.5) Repeats:0");
+            assertThat(decimalEdge.getHow()).isEqualTo("Take 1.5 mL\nQty:2 bottle (2.5) Repeats:0");
+            decimalEdge.setHow(null);
+            decimalEdge.setSpecial("Synthetic\nTake 1.5 mL\nQty:2 bottle (2.5mL) Repeats:0");
+            assertThat(decimalEdge.getHow()).isEqualTo("Take 1.5 mL");
         }
     }
 }

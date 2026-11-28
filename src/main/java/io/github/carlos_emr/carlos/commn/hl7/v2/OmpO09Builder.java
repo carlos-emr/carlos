@@ -144,11 +144,14 @@ public final class OmpO09Builder {
         CWE drugType = rxo.getRequestedGiveCode();
 
         StringBuilder drugTypeSb = new StringBuilder();
-        if (drug.getGenericName() != null) drugTypeSb.append(drug.getGenericName());
-        if (drug.getBrandName() != null) {
+        if (StringUtils.isNotBlank(drug.getGenericName())) drugTypeSb.append(drug.getGenericName());
+        if (StringUtils.isNotBlank(drug.getBrandName())) {
             drugTypeSb.append('(');
             drugTypeSb.append(drug.getBrandName());
             drugTypeSb.append(')');
+        }
+        if (drugTypeSb.length() == 0 && StringUtils.isNotBlank(drug.getCustomName())) {
+            drugTypeSb.append(drug.getCustomName());
         }
         drugType.getText().setValue(drugTypeSb.toString());
         if (drug.getRegionalIdentifier() != null && drug.getRegionalIdentifier().matches("[0-9]{8}")) {
