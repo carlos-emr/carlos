@@ -432,6 +432,7 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
         response = new MockHttpServletResponse();
         servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
         request.setParameter("quantity", "30");
+        request.setParameter("calculationAck", "1");
         request.setParameter("calculationSequence", "1");
         assertThat(new RxWriteScript2Action(mockSignatureStampService).updateDrug()).isEqualTo(RxWriteScript2Action.NONE);
         assertThat(response.getStatus()).isEqualTo(409);
@@ -514,6 +515,14 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
         assertThat(new RxWriteScript2Action(mockSignatureStampService).updateDrug()).isEqualTo(RxWriteScript2Action.NONE);
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(card.getCalculationSequence()).isEqualTo(4);
+
+        request.setParameter("calculationAck", "5");
+        request.setParameter("calculationSequence", "6");
+        response = new MockHttpServletResponse();
+        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        assertThat(new RxWriteScript2Action(mockSignatureStampService).updateDrug()).isEqualTo(RxWriteScript2Action.NONE);
+        assertThat(response.getStatus()).isEqualTo(409);
+        assertThat(card.getCalculationSequence()).isEqualTo(4);
     }
 
     @ParameterizedTest
@@ -535,7 +544,7 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
 
     @ParameterizedTest
     @org.junit.jupiter.params.provider.NullAndEmptySource
-    @ValueSource(strings = {"0"})
+    @ValueSource(strings = {"0", "1,1"})
     void shouldRefuseLegacySaveAndPrint_whenRefillsChangedSinceRendering(String acknowledged) throws Exception {
         request.setParameter("elementId", "repeats_1");
         request.setParameter("propertyValue", "0");
@@ -544,7 +553,7 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
 
         request.setParameter("randomId", "1");
         request.setParameter("draftRevision_1", card.getDraftRevision());
-        if (acknowledged != null) request.setParameter("calculationAck_1", acknowledged);
+        if (acknowledged != null) request.setParameter("calculationAck_1", acknowledged.split(","));
         response = new MockHttpServletResponse();
         servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
         action = spy(new RxWriteScript2Action(mockSignatureStampService));
