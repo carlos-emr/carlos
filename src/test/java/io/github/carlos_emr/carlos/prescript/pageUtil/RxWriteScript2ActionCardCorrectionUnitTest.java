@@ -765,6 +765,36 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
                     .endsWith("Mitte:" + quantity + " " + saved.getUnitName() + " Repeats:2");
         }
 
+        @Test
+        void shouldKeepPharmacyNoteBeforeDispenseFooter_whenSavingCustomPrescription() throws Exception {
+            card.setGCN_SEQNO("0");
+            card.setCustomName("SYNTHETIC DRUG");
+            card.setSpecial("Take one tablet daily");
+            card.setSpecialInstruction("Supply blister pack");
+
+            Drug saved = saveWithQuantity("7.0 days");
+
+            assertThat(saved.getCustomName()).isEqualTo("SYNTHETIC DRUG");
+            assertThat(saved.getSpecial()).isEqualTo(
+                    "SYNTHETIC DRUG\nTake one tablet daily\nSupply blister pack\nMitte:7 days Repeats:2");
+        }
+
+        @Test
+        void shouldKeepExplicitDuration_whenUpdatingPlainDispenseQuantity() throws Exception {
+            card.setDuration("7");
+            card.setDurationUnit("D");
+            card.setDurationSpecifiedByUser(true);
+            card.setFrequencyCode("OD");
+            request.setParameter("action", "updateQty");
+            request.setParameter("randomId", "1");
+            request.setParameter("quantity", "2.5");
+
+            assertThat(action.updateDrug()).isEqualTo(RxWriteScript2Action.NONE);
+
+            assertThat(card.getQuantity()).isEqualTo("2.5");
+            assertThat(card.getDuration()).isEqualTo("7");
+        }
+
         private Drug saveWithQuantity(String quantity) throws Exception {
             request.setParameter("drugName_1", "SYNTHETIC DRUG");
             request.setParameter("quantity_1", quantity);

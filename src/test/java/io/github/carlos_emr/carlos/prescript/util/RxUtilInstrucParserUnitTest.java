@@ -981,6 +981,14 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
             assertThat(RxUtil.findDuration(rx)).isEqualTo("3");
         }
 
+        @ParameterizedTest
+        @CsvSource(nullValues = "NULL", value = {
+            "NaN, OD, D", "Infinity, OD, D", "0.1, NULL, D", "0.1, OD, NULL", "0.1, PRN, D", "0, OD, D"
+        })
+        void shouldLeaveDurationUnknown_whenDoseOrScheduleCannotDetermineIt(String dose, String frequency, String unit) {
+            assertThat(RxUtil.wholeDurationUnits("7.5", Float.parseFloat(dose), frequency, unit)).isNull();
+        }
+
         /** Without a number in the typed quantity there is nothing to divide; no unit is invented. */
         @ParameterizedTest(name = "typed quantity \"{0}\"")
         @ValueSource(strings = {"as directed", "one bottle"})

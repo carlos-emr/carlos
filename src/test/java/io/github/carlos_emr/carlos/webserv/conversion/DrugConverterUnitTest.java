@@ -359,6 +359,9 @@ class DrugConverterUnitTest {
             "500 mg per capsule, 500, mg per capsule",
             "20 mg / 2 caplets, 20, mg / 2 caplets",
             "10 mg / suppository, 10, mg / suppository",
+            "500 IU/2 g, 500, IU/2 g",
+            "500 IU/20 mg, 500, IU",
+            "1 g/500 mg, 1, g",
             "5 mg \u00BD tablet, 5, mg"
         })
         @DisplayName("should read the first ingredient's strength and unit, and keep a unit of concentration whole")
@@ -386,7 +389,9 @@ class DrugConverterUnitTest {
             "0.1%w/w | CREAM | SYNTHETIC | 0.1 | %w/w",
             "2.5% V / V | SOLUTION | SYNTHETIC | 2.5 | % V / V",
             "500 mg/1 g | CREAM | SYNTHETIC | 500 | mg/1 g",
-            "1 mg/100 mg | GEL | SYNTHETIC | 1 | mg/100 mg"
+            "1 mg/100 mg | GEL | SYNTHETIC | 1 | mg/100 mg",
+            "0.005 kg/100 g | CREAM | SYNTHETIC | 0.005 | kg/100 g",
+            "5 mg/100 mg | CREAM | SYNTHETIC 5 mg/mg | 5 | mg/100 mg"
         })
         @DisplayName("should preserve complete concentration and delivery units on read and new-copy conversion")
         void shouldPreserveCompleteStrengthUnit_whenReadingAndCopyingPrescription(
