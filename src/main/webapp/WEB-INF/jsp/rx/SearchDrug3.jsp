@@ -291,6 +291,7 @@ if (rx_enhance!=null && rx_enhance.equals("true")) {
         <fmt:message key="SearchDrug.js.pickupDateInvalid"         var="msg_pickupDateInvalid"/>
         <fmt:message key="SearchDrug.js.pickupTimeInvalid"         var="msg_pickupTimeInvalid"/>
         <fmt:message key="SearchDrug.js.doseInvalid"               var="msg_doseInvalid"/>
+        <fmt:message key="SearchDrug.js.doseRangeInvalid"          var="msg_doseRangeInvalid"/>
         <fmt:message key="SearchDrug.js.repeatsInvalid"            var="msg_repeatsInvalid"/>
         <fmt:message key="oscarRx.Preview.EditRx"                  var="msg_editRx"/>
 
@@ -346,6 +347,7 @@ if (rx_enhance!=null && rx_enhance.equals("true")) {
                 pickupDateInvalid: '${carlos:forJavaScript(msg_pickupDateInvalid)}',
                 pickupTimeInvalid: '${carlos:forJavaScript(msg_pickupTimeInvalid)}',
                 doseInvalid: '${carlos:forJavaScript(msg_doseInvalid)}',
+                doseRangeInvalid: '${carlos:forJavaScript(msg_doseRangeInvalid)}',
                 repeatsInvalid: '${carlos:forJavaScript(msg_repeatsInvalid)}'
             };
 	        function saveLinks(randNumber) {
@@ -1632,7 +1634,8 @@ function renderRxStage() {
                              error = JSON.parse(transport.responseText).error || null;
                          } catch (ignore) {}
                      }
-                     var isValidationError = error === 'INVALID_RX_DOSE' || error === 'INVALID_RX_REPEATS' || error === 'INVALID_RX_DURATION';
+                     var isValidationError = error === 'INVALID_RX_DOSE' || error === 'INVALID_RX_DOSE_RANGE'
+                         || error === 'INVALID_RX_REPEATS' || error === 'INVALID_RX_DURATION';
                      if (el.carlosPropertyVersion === version) {
                          if (card) {
                              card._rxFailedPropertyEdits = card._rxFailedPropertyEdits || {};
@@ -1658,6 +1661,8 @@ function renderRxStage() {
                      }
                      if (error === 'INVALID_RX_DOSE') {
                          reportInvalidProperty(el, RxInputValidation.format(jsMsg.doseInvalid, value));
+                     } else if (error === 'INVALID_RX_DOSE_RANGE') {
+                         reportInvalidProperty(el, jsMsg.doseRangeInvalid);
                      } else if (error === 'INVALID_RX_REPEATS') {
                          reportInvalidProperty(el, RxInputValidation.format(jsMsg.repeatsInvalid, value));
                      } else {
@@ -2985,6 +2990,10 @@ function requestRxCalculation(element, action, deferPrice) {
 
     const instructions = action === 'parseInstructions';
     const revision = document.getElementById('draftRevision_' + rand);
+    const acknowledged = card._rxObservedSequence ?? Number(document.getElementById('calculationAck_' + rand).value);
+    // Windows can share a draft, but only this page may supersede its unacknowledged calculations.
+    requestRxCalculation.windowId ??= Array.from(crypto.getRandomValues(new Uint8Array(16)),
+        value => value.toString(16).padStart(2, '0')).join('');
     const sequence = (card._rxSequence ?? Number(card.dataset?.calculationSequence || 0)) + 1;
     const submittedValue = element.value;
     const calculation = {};
@@ -3012,7 +3021,8 @@ function requestRxCalculation(element, action, deferPrice) {
     };
     const data = 'parameterValue=updateDrug&randomId=' + rand + '&action=' + action
         + '&' + (instructions ? 'instruction' : 'quantity') + '=' + encodeURIComponent(submittedValue)
-        + '&draftRevision=' + encodeURIComponent(revision.value) + '&calculationSequence=' + sequence;
+        + '&draftRevision=' + encodeURIComponent(revision.value) + '&calculationSequence=' + sequence
+        + '&calculationAck=' + acknowledged + '&calculationWindow=' + requestRxCalculation.windowId;
 
     CarlosAjax.request(ctx + (instructions ? '/rx/UpdateScript' : '/rx/WriteScript'), {
         method: 'POST', parameters: data, synchronous: instructions,

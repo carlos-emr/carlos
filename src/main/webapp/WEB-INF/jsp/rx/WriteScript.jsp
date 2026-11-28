@@ -140,8 +140,6 @@
             var first = true;
             var warningArray = new Array();
 
-            var calcQtyflag = true;
-
             function takeChg() {
                 if (frm.take.value != 'Other') {
                     frm.takeOther.style.display = 'none';
@@ -207,17 +205,11 @@
                     }
                     return;
                 }
-                var hasUnreconciledSpecial = typeof frm._rxUnreconciledSpecial === 'string'
-                    && frm.special && frm.special.value === frm._rxUnreconciledSpecial;
-                var revertedToInitial = hasUnreconciledSpecial
-                    && typeof frm.special.defaultValue === 'string'
-                    && frm.special.value === frm.special.defaultValue
-                    && typeof frm.quantity.defaultValue === 'string'
-                    && frm.quantity.value === frm.quantity.defaultValue
-                    && (!frm.unitName || typeof frm.unitName.defaultValue !== 'string' || frm.unitName.value === frm.unitName.defaultValue)
-                    && (!frm.repeat || typeof frm.repeat.defaultValue !== 'string' || String(frm.repeat.value) === frm.repeat.defaultValue);
-                if (hasUnreconciledSpecial && !revertedToInitial) {
-                    var reconcileMsg = 'Prescription text could not be updated automatically. Please update the prescription text to match the quantity and repeats before submitting.';
+                var unreconciled = typeof frm._rxUnreconciledSpecial === 'string';
+                var manuallyCorrected = unreconciled && frm._rxManuallyEditedSpecial === frm.special.value
+                    && frm.special.value !== frm._rxUnreconciledSpecial;
+                if (unreconciled && !manuallyCorrected && frm._rxWrittenPrescription !== writtenPrescription()) {
+                    var reconcileMsg = 'Prescription text could not be updated automatically. Update the prescription text to match the edited fields before submitting.';
                     oscarLog(reconcileMsg);
                     if (typeof alert === 'function') {
                         alert(reconcileMsg);
@@ -228,6 +220,17 @@
                 frm.elements["action"].value = action;
 
                 frm.submit();
+            }
+
+            function writtenPrescription() {
+                const fields = ['customName', 'method', 'takeMin', 'takeMax', 'unit', 'route', 'frequencyCode',
+                    'duration', 'durationUnit', 'quantity', 'unitName', 'repeat'];
+                return JSON.stringify(fields.map(name => frm[name]?.value)
+                    .concat(frm.prn?.checked, frm.nosubs?.checked, frm.special.value));
+            }
+
+            function recordManualPrescriptionText(field) {
+                frm._rxManuallyEditedSpecial = field.value;
             }
 
             function changeDuration() {
@@ -351,14 +354,7 @@
                 }
 
                 frm.repeat.value = frm.txtRepeat.value;
-//alert ("q"+calcQtyflag);
-                //alert(frm.autoQty.checked);
-                if (frm.autoQty.checked == true) {
-                    if (calcQtyflag) {
-                        writeScriptDisplay();
-                        calcQtyflag = true;
-                    }
-                }
+                writeScriptDisplay();
             }
 
             function useQtyMax() {
@@ -378,6 +374,7 @@
 
             function replaceScriptDisplay() {
                 var orig = frm.special.value;
+                frm._rxManuallyEditedSpecial = null;
                 var nameRegExp = /.*\n/i;
                 var a = nameRegExp.exec(orig);
 
@@ -487,6 +484,7 @@
                                 frm._rxUnreconciledSpecial = null;
                                 frm.special.value = drugName + beforeFirstDigit + getTakeValue()
                                     + betweenFirstAndSecondDigit + getPRN(origMinusName) + getDurationValue() + updatedTail;
+                                frm._rxWrittenPrescription = writtenPrescription();
                             }
                         } else {
                             frm._rxUnreconciledSpecial = frm.special.value;
@@ -533,6 +531,8 @@
                     if (!numMatch) return null;
                     let spanEnd = numMatch[0].length;
                     const afterNumber = qtyRest.slice(spanEnd);
+                    // A comma introducing another digit can be a decimal or grouping separator.
+                    if (/^[ \t]*,[ \t]*\d/.test(afterNumber)) return null;
                     const knownUnits = Array.from(new Set([
                         frm._rxLastWrittenUnit,
                         frm.unitName?.defaultValue,
@@ -770,6 +770,7 @@
                         preStr = preStr + "\n";
                         frm.special.value = preStr;
                         frm._rxUnreconciledSpecial = null;
+                        frm._rxWrittenPrescription = writtenPrescription();
                         first = true;
                     } else {
                         replaceScriptDisplay();
@@ -996,6 +997,7 @@
     <%-- Printing persists the entire displayed stash; bind every card version, not only the editor. --%>
     <% for (RxPrescriptionData.Prescription draftCard : bean.getStash()) { %>
     <input type="hidden" name="draftRevision_<%= draftCard.getRandomId() %>" value="<carlos:encode value='<%= draftCard.getDraftRevision() %>' context="htmlAttribute"/>"/>
+    <input type="hidden" name="calculationAck_<%= draftCard.getRandomId() %>" value="<%= draftCard.getCalculationSequence() %>"/>
     <% } %>
 
     <%
@@ -1486,7 +1488,7 @@
 
                                         <table width=100% border=1>
                                             <tr>
-                                                <td valign=top><textarea name="special" cols="50"
+                                                <td valign=top><textarea name="special" cols="50" oninput="recordManualPrescriptionText(this);"
                                                                          rows="5"><carlos:encode value='<%= thisForm.getSpecial() %>' context="html"/></textarea> <input type=button value="RD"
                                                                                                 title="Redraw"
                                                                                                 onclick="javascript:first = false; writeScriptDisplay(); clearWarning(); fillWarnings();"/>
@@ -1725,13 +1727,9 @@
         <td width="100%" height="0%" style="padding: 5px;" bgcolor="#DCDCDC"
             colspan="2">
             <script language=javascript>
-                <%if ( specialStringLen == 0 ){
-                        out.write("first=false;");
-                  }else{
-                        //out.write("calcQtyflag=false;");
-                  }
-
-                %>
+                <% if (specialStringLen == 0) { %>
+                first = false;
+                <% } %>
 
                 function customQty(quan) {
                     if (calcQuantity() == quan || quan == null) {
@@ -1748,6 +1746,7 @@
                 restoreEditorSelect(frm.elements['frequencyCode'], '<carlos:encode value='<%= thisForm.getFrequencyCode() %>' context="javaScriptBlock"/>');
                 restoreEditorSelect(frm.elements['durationUnit'], '<carlos:encode value='<%= thisForm.getDurationUnit() %>' context="javaScriptBlock"/>');
                 customQty('<carlos:encode value='<%= quan %>' context="javaScriptBlock"/>');
+                frm._rxWrittenPrescription = writtenPrescription();
                 // Keep the stored instructions verbatim until a dosing control is edited.
                 <oscar:oscarPropertiesCheck property="RENAL_DOSING_DS" value="yes">
 

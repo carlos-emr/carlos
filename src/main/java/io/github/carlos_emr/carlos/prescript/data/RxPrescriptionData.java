@@ -735,6 +735,8 @@ public class RxPrescriptionData {
 
         private String draftRevision = java.util.UUID.randomUUID().toString();
         private int calculationSequence;
+        private String calculationWindow;
+        private int calculationWindowStart;
 
         /** The identity of this draft version, independent of its reusable numeric card key. */
         public String getDraftRevision() {
@@ -745,6 +747,7 @@ public class RxPrescriptionData {
         public void advanceDraftRevision() {
             draftRevision = java.util.UUID.randomUUID().toString();
             calculationSequence = 0;
+            calculationWindow = null;
         }
 
         public int getCalculationSequence() {
@@ -757,7 +760,37 @@ public class RxPrescriptionData {
          * @return int the incremented sequence recorded on this card
          */
         public int advanceCalculationSequence() {
+            calculationWindow = null;
             return ++calculationSequence;
+        }
+
+        /**
+         * Accepts a new calculation based on the current state, or superseding only calculations
+         * from the same browser window. Inline and legacy edits end that window's sequence.
+         *
+         * @param acknowledged int last sequence observed by the requesting window
+         * @param window String identity of the requesting browser window, or null for a sequential caller
+         * @return boolean whether the observed state still permits a calculation
+         */
+        public boolean canCalculateFrom(int acknowledged, String window) {
+            return acknowledged == calculationSequence
+                    || (window != null && window.equals(calculationWindow)
+                        && acknowledged >= calculationWindowStart && acknowledged < calculationSequence);
+        }
+
+        /**
+         * Publishes an acknowledged calculation and its window after the response is written.
+         *
+         * @param calculated Prescription the calculated copy
+         * @param sequence int the new request sequence
+         * @param acknowledged int the last sequence observed by the caller
+         * @param window String identity of the requesting browser window, or null
+         */
+        public void applyWindowCalculation(Prescription calculated, int sequence, int acknowledged, String window) {
+            int windowStart = window != null && window.equals(calculationWindow) ? calculationWindowStart : acknowledged;
+            applyCalculation(calculated, sequence);
+            calculationWindowStart = windowStart;
+            calculationWindow = window;
         }
 
         /** The parser replaces scalar fields and creates a fresh policy result. */
@@ -888,6 +921,7 @@ public class RxPrescriptionData {
             preserveStoredUnitName = calculated.preserveStoredUnitName;
             policyViolations = calculated.policyViolations;
             calculationSequence = sequence;
+            calculationWindow = null;
         }
 
         private int sourceNullDefaultColumns;
@@ -1341,6 +1375,7 @@ public class RxPrescriptionData {
             this.script_no = previousScriptNo;
             this.draftRevision = previousDraftRevision;
             this.calculationSequence = previousCalculationSequence;
+            this.calculationWindow = null;
         }
 
         public String getProviderNo() {

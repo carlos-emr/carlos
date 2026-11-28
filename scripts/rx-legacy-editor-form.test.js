@@ -356,6 +356,7 @@ test('submitForm requires reconciling prescription text after quantity change on
     };
     vm.runInNewContext(functionSource('submitForm', 'function changeDuration('), context);
     vm.runInNewContext(functionSource('replaceScriptDisplay', 'function removePRNifNeeded('), context);
+    frm._rxWrittenPrescription = context.writtenPrescription();
 
     // Changing quantity from 7 to 14 preserves prose with warning, and blocks submitForm until reconciled.
     frm.quantity.value = '14';
@@ -381,6 +382,7 @@ test('submitForm requires reconciling prescription text after quantity change on
     assert.equal(alerts.length, 2);
 
     frm.special.value = initialSpecial.replace('Qty:7', 'Qty:14');
+    context.recordManualPrescriptionText(frm.special);
     context.submitForm('update');
     assert.equal(submitted, 'update');
 
@@ -392,5 +394,61 @@ test('submitForm requires reconciling prescription text after quantity change on
     assert.equal(submitted, null);
     assert.equal(alerts.length, 3);
   }
+});
+
+test('legacy quantity redraw distinguishes grouped and comma-decimal amounts from dispensing notes', () => {
+  const frm = {quantity: {value: '2'}, unitName: {value: 'mL'}, txtRepeat: {value: '0'}};
+  const context = {frm, getNoSubs: () => ''};
+  vm.runInNewContext(functionSource('findInlineRepeatClause', 'function removePRNifNeeded('), context);
+  for (const separator of ['\n', ' ']) {
+    for (const quantity of ['1,000', '0,5', '1, 000']) {
+      assert.equal(context.replaceQuantityAndRepeats(` Days\nQty:${quantity} mL${separator}Repeats:0`), null);
+    }
+    assert.equal(context.replaceQuantityAndRepeats(` Days\nQty:1 mL, dispense weekly${separator}Repeats:0`),
+      ` Days\nQty:2 mL, dispense weekly${separator}Repeats:0`);
+  }
+});
+
+test('legacy Save and Print requires route reconciliation even with manual quantity', () => {
+  const select = value => ({value, selectedIndex: 0, options: [{text: value}]});
+  const input = value => ({value, defaultValue: value, style: {}});
+  const original = 'Test Drug\nTake 1 Tabs PO OD for 7 Days\nQty:7 dispense weekly Repeats:0';
+  let submitted = null;
+  const frm = {
+    elements: {action: input('')}, special: input(original), brandName: input('Test Drug'),
+    method: select('Take'), unit: select('Tabs'), route: select('PO'), frequencyCode: select('OD'),
+    take: input('1'), takeMin: input('1'), takeMax: input('1'), durationUnit: select('D'),
+    duration: input('7'), cmbDuration: select('7'), txtDuration: input('7'),
+    quantity: input('7'), unitName: input(''), sugQtyMin: input('7'), sugQtyMax: input('7'),
+    cmbRepeat: select('0'), txtRepeat: input('0'), repeat: input('0'),
+    prn: {checked: false}, nosubs: {checked: false}, autoQty: {checked: false}, customInstr: {checked: false},
+    submit() { submitted = {route: this.route.value, directions: this.special.value}; },
+  };
+  const alerts = [];
+  const context = {frm, first: true, document: {forms: {frm}}, freqMin: [1], freqMax: [1],
+    setQuantity() {}, oscarLog() {}, clearWarning() {}, addWarning() {}, fillWarnings() {},
+    alert(message) { alerts.push(message); }};
+  vm.runInNewContext(functionSource('submitForm', 'function useQtyMax('), context);
+  vm.runInNewContext(functionSource('replaceScriptDisplay', 'function checkPatientCompliance('), context);
+  vm.runInNewContext(functionSource('writeScriptDisplay', 'function addLuCode('), context);
+  frm._rxWrittenPrescription = context.writtenPrescription();
+
+  frm.route = select('SL');
+  context.calcQty();
+  context.submitForm('updateAndPrint');
+  assert.equal(submitted, null);
+  assert.equal(alerts.length, 1);
+  assert.equal(frm.special.value, original);
+  assert.equal(frm.quantity.value, '7');
+
+  frm.special.value += '\nLU Code: 123';
+  context.submitForm('updateAndPrint');
+  assert.equal(submitted, null);
+  assert.equal(alerts.length, 2);
+
+  frm.special.value = original.replace('Tabs PO', 'Tabs SL');
+  context.recordManualPrescriptionText(frm.special);
+  context.submitForm('updateAndPrint');
+  assert.deepEqual(submitted, {route: 'SL', directions: frm.special.value});
 });
 

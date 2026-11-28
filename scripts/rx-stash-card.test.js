@@ -217,10 +217,12 @@ for (const helper of ['updateQty', 'parseIntr']) {
         const card = {setAttribute() {}, removeAttribute() {}};
         const context = {
             ctx: '/carlos',
+            crypto: require('node:crypto').webcrypto,
             CarlosAjax: { request(url, options) { request = options; } },
             document: { getElementById(id) {
                 if (id === 'set_901') return present ? card : null;
                 if (present && id === 'draftRevision_901') return {value: 'current-revision'};
+                if (present && id === 'calculationAck_901') return {value: '0'};
                 if (present && id === 'rxCalculationStatus_901') return {dataset: {}};
                 if (present && id === 'rxCalculationRetry_901') return {};
                 touchedMissingField = true;

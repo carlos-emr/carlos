@@ -26,6 +26,7 @@ function slice(source, from, to) {
 
 const jsMsg = {
   doseInvalid: 'dose "{0}"', repeatsInvalid: 'repeats "{0}"', requestRefused: 'refused',
+  doseRangeInvalid: 'The maximum dose must be at least the minimum dose.',
   pickupDateInvalid: 'pick-up date "{0}"', pickupTimeInvalid: 'pick-up time "{0}"',
 };
 
@@ -121,6 +122,25 @@ test('a non-numeric inline Min or Max is refused on the card without a request',
     assert.equal(el.className, 'highlight');
     assert.equal(el.attributes['aria-invalid'], 'true');
   }
+});
+
+test('a rejected dose range blocks Save and Print until the maximum is corrected', () => {
+  const s = cardFields();
+  const card = s.element('set_5', {});
+  const max = s.element('maximum_5', {textContent: '1', removeAttribute(name) { delete this.attributes[name]; }});
+  s.context.document.querySelector = selector =>
+    selector.endsWith('[aria-invalid="true"]') && max.attributes['aria-invalid'] === 'true' ? max : null;
+  s.context.document.querySelectorAll = () => [card];
+
+  s.context.updateProperty(max.id);
+  s.requests[0].options.onFailure({status: 400, responseJSON: {error: 'INVALID_RX_DOSE_RANGE'}});
+  assert.equal(s.alerts.at(-1), jsMsg.doseRangeInvalid);
+  assert.equal(s.context.validateCardProperties(), false);
+
+  max.textContent = '2';
+  s.context.updateProperty(max.id);
+  s.requests[1].options.onSuccess({status: 200, responseJSON: {calculationSequence: 1}});
+  assert.equal(s.context.validateCardProperties(), true);
 });
 
 test('a numeric inline dose is sent, and a server refusal is explained', () => {

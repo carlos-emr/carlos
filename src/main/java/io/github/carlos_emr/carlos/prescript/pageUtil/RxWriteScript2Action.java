@@ -273,7 +273,8 @@ public final class RxWriteScript2Action extends ActionSupport {
             RxPrescriptionData.Prescription rx = stagedCard(bean, request.getParameter("randomId"));
             String[] revisions = request.getParameterValues("draftRevision");
             if (rx == null || revisions == null || revisions.length != 1
-                    || !Objects.equals(rx.getDraftRevision(), revisions[0])) {
+                    || !Objects.equals(rx.getDraftRevision(), revisions[0])
+                    || !matchesCalculationAcknowledgement(rx, Long.toString(rx.getRandomId()))) {
                 refuseStaleStash();
                 return NONE;
             }
@@ -345,6 +346,7 @@ public final class RxWriteScript2Action extends ActionSupport {
                 logger.warn("Prescription drug instructions are empty");
             }
 
+            rx.advanceCalculationSequence();
             bean.setStashItem(bean.getStashIndex(), rx);
             rx = null;
 
@@ -1138,18 +1140,27 @@ public final class RxWriteScript2Action extends ActionSupport {
             refuseStaleStash();
             return NONE;
         }
-        int sequence = current.getCalculationSequence();
+        // Older requests without a sequence may only update an untouched draft.
+        int sequence = 1;
         String requestedSequence = request.getParameter("calculationSequence");
+        String calculationWindow = null;
+        int acknowledged = 0;
         if (requestedSequence != null) {
-            if (revision == null || !requestedSequence.matches(UP_TO_NINE_DIGITS)) {
+            String acknowledgement = request.getParameter("calculationAck");
+            calculationWindow = request.getParameter("calculationWindow");
+            if (revision == null || !requestedSequence.matches(UP_TO_NINE_DIGITS)
+                    || acknowledgement == null || !acknowledgement.matches(UP_TO_NINE_DIGITS)
+                    || (calculationWindow != null && !calculationWindow.matches("[0-9a-f]{32}"))) {
                 response.sendError(HttpServletResponse.SC_BAD_REQUEST);
                 return NONE;
             }
             sequence = Integer.parseInt(requestedSequence);
-            if (sequence <= current.getCalculationSequence()) {
-                refuseStaleStash();
-                return NONE;
-            }
+            acknowledged = Integer.parseInt(acknowledgement);
+        }
+        if (!current.canCalculateFrom(acknowledged, calculationWindow)
+                || sequence <= current.getCalculationSequence()) {
+            refuseStaleStash();
+            return NONE;
         }
         String input = request.getParameter(parseInstructions ? "instruction" : "quantity");
         if (input == null) {
@@ -1183,7 +1194,7 @@ public final class RxWriteScript2Action extends ActionSupport {
             byte[] result = objectMapper.writeValueAsBytes(calculationResult(calculated, reportedQuantity, sequence));
             response.setContentType("application/json");
             response.getOutputStream().write(result);
-            current.applyCalculation(calculated, sequence);
+            current.applyWindowCalculation(calculated, sequence, acknowledged, calculationWindow);
             return null;
         } catch (RuntimeException | IOException failure) {
             logger.error("Staged prescription calculation failed ({})", failure.getClass().getSimpleName());
@@ -1427,6 +1438,7 @@ public final class RxWriteScript2Action extends ActionSupport {
                 } else {
                     Float dose = parseDoseAmount(trimmed);
                     if (dose == null) return reportInvalidDose();
+                    if (dose < rx.getTakeMin()) return reportInvalidDoseRange();
                     if (current.getTakeMaxNumerator() == null || Float.compare(dose, current.getTakeMax()) != 0) {
                         rx.setTakeMax(dose);
                     }
@@ -2115,9 +2127,7 @@ public final class RxWriteScript2Action extends ActionSupport {
                             || !card.getDraftRevision().equals(revisions[0])) {
                         return refuseStaleStash();
                     }
-                    String[] acknowledgements = request.getParameterValues("calculationAck_" + key);
-                    if (acknowledgements != null && (acknowledgements.length != 1
-                            || !Integer.toString(card.getCalculationSequence()).equals(acknowledgements[0]))) {
+                    if (!matchesCalculationAcknowledgement(card, key)) {
                         return refuseStaleStash();
                     }
                     submittedIndexes.add(index);
@@ -2135,6 +2145,13 @@ public final class RxWriteScript2Action extends ActionSupport {
             return refuseStaleStash();
         }
         return true;
+    }
+
+    private boolean matchesCalculationAcknowledgement(RxPrescriptionData.Prescription card, String key) {
+        String[] acknowledgements = request.getParameterValues("calculationAck_" + key);
+        int sequence = card.getCalculationSequence();
+        return acknowledgements == null ? sequence == 0
+                : acknowledgements.length == 1 && Integer.toString(sequence).equals(acknowledgements[0]);
     }
 
     /**
@@ -2200,6 +2217,13 @@ public final class RxWriteScript2Action extends ActionSupport {
         response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
         response.setContentType("application/json");
         response.getWriter().write("{\"error\":\"INVALID_RX_DOSE\"}");
+        return NONE;
+    }
+
+    private String reportInvalidDoseRange() throws IOException {
+        response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+        response.setContentType("application/json");
+        response.getWriter().write("{\"error\":\"INVALID_RX_DOSE_RANGE\"}");
         return NONE;
     }
 

@@ -24,13 +24,14 @@ function fixture() {
       });
     }
     elements.set('draftRevision_' + card, { value: 'current-draft' });
+    elements.set('calculationAck_' + card, { value: '0' });
     elements.set('rxCalculationStatus_' + card, { dataset: { failure: 'Retry calculation', pending: 'Calculating' } });
     elements.set('rxCalculationRetry_' + card, { hidden: true });
   }
   const requests = [];
   const quotes = [];
   const context = {
-    ctx: '/carlos', encodeURIComponent, alert() {},
+    ctx: '/carlos', crypto: require('node:crypto').webcrypto, encodeURIComponent, alert() {},
     refreshDrugPrice(card, quantity) { quotes.push({ card, quantity }); },
     document: { getElementById: id => elements.get(id) },
     CarlosAjax: { request(url, options) { requests.push({ url, options }); } },
@@ -59,6 +60,28 @@ test('a delayed staging quantity response cannot erase newer parsed directions (
   assert.equal(f.field('quantity').value, '28');
   assert.equal(f.field('minimum').attributes.has('aria-invalid'), false);
   assert.deepEqual(f.quotes, [{ card: '11', quantity: '28' }]);
+});
+
+test('retry keeps the last observed sequence and requires reopening on a stale refill edit', () => {
+  const f = fixture();
+  const otherWindow = fixture();
+  f.context.updateQty(f.field('quantity'));
+  f.requests[0].options.onFailure({status: 503});
+  f.context.retryRxCalculation({closest: () => f.field('set')});
+  otherWindow.context.updateQty(otherWindow.field('quantity'));
+
+  const original = new URLSearchParams(f.requests[0].options.parameters);
+  const retry = new URLSearchParams(f.requests[1].options.parameters);
+  const other = new URLSearchParams(otherWindow.requests[0].options.parameters);
+  assert.equal(retry.get('calculationAck'), '0');
+  assert.equal(retry.get('calculationSequence'), '2');
+  assert.equal(retry.get('calculationWindow'), original.get('calculationWindow'));
+  assert.notEqual(retry.get('calculationWindow'), other.get('calculationWindow'));
+
+  f.requests[1].options.onFailure({status: 409, responseJSON: {error: 'STALE_RX_STASH'}});
+  assert.equal(f.field('set').attributes.get('data-calculation-blocked'), 'true');
+  assert.equal(f.elements.get('rxCalculationRetry_11').hidden, true);
+  assert.equal(f.field('calculationAck').value, '0');
 });
 
 test('the latest quantity calculation updates its card and does not invalidate another card', () => {
