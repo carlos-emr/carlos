@@ -515,7 +515,10 @@ public class RxManagerImpl implements RxManager {
     @Override
     public Boolean addFavorite(Favorite f) {
         if (f == null) return false;
-        favoriteDao.createOrFind(f);
+        Favorite saved = favoriteDao.createOrFind(f);
+        if (saved != null && f.getId() == null) {
+            f.setId(saved.getId());
+        }
         return true;
     }
 

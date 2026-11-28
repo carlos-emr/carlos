@@ -558,6 +558,21 @@ class BpmhDrugUnitTest {
             mismatchedQuantity.setSpecial("Synthetic\nTake as directed\nQty:1/2 bottle Repeats:0");
             mismatchedQuantity.usePrescriptionDirections("Synthetic", null, null, false, "bottle");
             assertThat(mismatchedQuantity.getHow()).isEqualTo("Take as directed\nQty:1/2 bottle Repeats:0");
+
+            // Unstructured recorded quantity containing clinical prose must NOT be stripped as a validated trailer.
+            for (String unstructured : java.util.List.of(
+                    "1-2 tablets (then stop)",
+                    "1/2 bottle (then stop)",
+                    "1/ bottle",
+                    "verify with patient",
+                    "1/2a bottle")) {
+                BpmhDrug unsafe = new BpmhDrug();
+                unsafe.setGenericName("Synthetic");
+                unsafe.setQuantity(unstructured);
+                unsafe.setSpecial("Synthetic\nQty:" + unstructured + " Repeats:0");
+                unsafe.usePrescriptionDirections("Synthetic", null, null, false, null);
+                assertThat(unsafe.getHow()).as(unstructured).isEqualTo("Qty:" + unstructured + " Repeats:0");
+            }
         }
     }
 }

@@ -145,4 +145,41 @@ class BpmhMedicationPaginationUnitTest {
                     .doesNotContain("See instructions #9");
         }
     }
+
+    @Test
+    void shouldWrapLongPatientNameAndDobInsideContinuationHeader_withoutClipping(@TempDir Path output) throws Exception {
+        var bean = new BpmhForm2Bean();
+        var patient = new Demographic();
+        patient.setLastName("VeryLongHyphenatedPatientSurname-ExampleFamilyName-Continued");
+        patient.setFirstName("Alexander-Christopher-Benjamin-Jonathan");
+        patient.setYearOfBirth("1985");
+        patient.setMonthOfBirth("04");
+        patient.setDateOfBirth("12");
+        bean.setDemographic(patient);
+
+        var drug = new BpmhDrug();
+        drug.setId("1");
+        drug.setWhat("Fixture-Med-LongHeader");
+        drug.setHow("Take one tablet daily");
+        drug.setInstruction("Continuation note body ".repeat(25));
+        bean.setDrugs(java.util.List.of(drug));
+
+        var template = getClass().getResource("/oscar/form/prop/bpmh_template_marked.pdf");
+        var pdf = new PDFController(Path.of(template.toURI()).toString());
+        pdf.setOutputPath(output.toString());
+        pdf.setContinueInstructions(true);
+        pdf.writeDataToPDF(bean, new String[]{"1"}, "synthetic");
+
+        try (var rendered = Loader.loadPDF(Path.of(pdf.getOutputPath()).toFile())) {
+            assertThat(rendered.getNumberOfPages()).isGreaterThan(1);
+            var stripper = new PDFTextStripper();
+            stripper.setStartPage(2);
+            stripper.setEndPage(2);
+            String pageTwo = stripper.getText(rendered);
+            assertThat(pageTwo)
+                    .contains("VeryLongHyphenatedPatientSurname-ExampleFamilyName-Continued")
+                    .contains("DOB 1985-04-12")
+                    .contains("Fixture-Med-LongHeader");
+        }
+    }
 }

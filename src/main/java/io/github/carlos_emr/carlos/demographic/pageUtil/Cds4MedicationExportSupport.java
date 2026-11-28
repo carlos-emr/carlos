@@ -129,13 +129,14 @@ final class Cds4MedicationExportSupport {
 
     /**
      * Preserves recorded prescription directions in {@code PrescriptionInstructions} or a single
-     * {@code ResidualInfo} container when no structured {@code Dosage} was emitted.
+     * {@code ResidualInfo} container when {@code recorded} is non-blank and not already identical to
+     * {@code PrescriptionInstructions}.
      *
      * @param medication MedicationsAndTreatments target XML element
      * @param recorded String recorded prescription directions ({@code drugs.special})
      */
     static void writeRecordedDirectionsFallback(MedicationsAndTreatments medication, String recorded) {
-        if (medication.isSetDosage() || !StringUtils.filled(recorded)) {
+        if (!StringUtils.filled(recorded)) {
             return;
         }
         if (!medication.isSetPrescriptionInstructions()

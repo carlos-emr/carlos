@@ -177,11 +177,17 @@ class DemographicExportAction42ActionDosageFormatUnitTest {
         Cds4MedicationExportSupport.writeRecordedDirectionsFallback(longMed, longDirections);
         assertThat(longMed.isSetPrescriptionInstructions()).isFalse();
         assertThat(longMed.getResidualInfo().getDataElementArray()).hasSize(1);
-        // Blank or already-set dosage skips fallback.
+        // Blank directions are ignored; recorded taper directions are still exported alongside a structured Dosage.
         Cds4MedicationExportSupport.writeRecordedDirectionsFallback(longMed, "");
-        longMed.setDosage("1");
-        Cds4MedicationExportSupport.writeRecordedDirectionsFallback(longMed, "Other");
         assertThat(longMed.getResidualInfo().getDataElementArray()).hasSize(1);
+
+        var taperMed = record.addNewMedicationsAndTreatments();
+        taperMed.setDosage("1");
+        taperMed.setDosageUnitOfMeasure("tablet");
+        String taper = "Take 1 tablet daily for 3 days, then 2 tablets daily";
+        Cds4MedicationExportSupport.writeRecordedDirectionsFallback(taperMed, taper);
+        assertThat(taperMed.getPrescriptionInstructions()).isEqualTo(taper);
+        assertThat(taperMed.isSetResidualInfo()).isFalse();
 
         // SQL NULL quantity loaded through toPrescription must NOT emit <Quantity>0</Quantity>.
         var nullQtyDrug = new io.github.carlos_emr.carlos.commn.model.Drug();

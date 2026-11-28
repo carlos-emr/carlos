@@ -653,6 +653,19 @@ class RxManagerUnitTest extends RxManagerImpl {
             assertThat(addFavorite(favorite)).isTrue();
             org.mockito.Mockito.verify(favoriteDao).createOrFind(favorite);
 
+            var existingFavorite = new io.github.carlos_emr.carlos.commn.model.Favorite();
+            existingFavorite.setId(42);
+            var duplicateCandidate = new io.github.carlos_emr.carlos.commn.model.Favorite();
+            org.mockito.Mockito.when(favoriteDao.createOrFind(duplicateCandidate)).thenReturn(existingFavorite);
+            assertThat(addFavorite(duplicateCandidate)).isTrue();
+            assertThat(duplicateCandidate.getId()).isEqualTo(42);
+
+            var presetIdCandidate = new io.github.carlos_emr.carlos.commn.model.Favorite();
+            presetIdCandidate.setId(99);
+            org.mockito.Mockito.when(favoriteDao.createOrFind(presetIdCandidate)).thenReturn(presetIdCandidate);
+            assertThat(addFavorite(presetIdCandidate)).isTrue();
+            assertThat(presetIdCandidate.getId()).isEqualTo(99);
+
             // Already-archived drugs must not have their discontinuation reason overwritten.
             mergedDrug = null;
             assertThat(archiveDrug(info, 2, 1, Drug.ARCHIVED_REASON_LT_DISABLED)).isFalse();

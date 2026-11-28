@@ -515,13 +515,19 @@ public class PDFController {
                 Phrase title = new Phrase();
                 PdfFonts.addText(title, "BPMH medication instruction notes (continued)", heading);
                 ColumnText.showTextAligned(canvas, 0, title, 36, 756, 0);
+                float bodyTop = 741;
                 if (patientName != null) {
-                    Phrase patient = new Phrase();
+                    ColumnText header = new ColumnText(canvas);
+                    Paragraph patient = new Paragraph();
+                    patient.setLeading(13);
                     PdfFonts.addText(patient, "Patient: " + patientName, body);
-                    ColumnText.showTextAligned(canvas, 0, patient, 36, 741, 0);
+                    header.addElement(patient);
+                    header.setSimpleColumn(36, 680, 576, 752);
+                    header.go();
+                    bodyTop = Math.min(726, header.getYLine() - 10);
                 }
                 column.setCanvas(canvas);
-                column.setSimpleColumn(36, 36, 576, 726);
+                column.setSimpleColumn(36, 36, 576, bodyTop);
                 status = column.go();
                 ensureContinuationMadeProgress(status, column.getLinesWritten());
             } while (ColumnText.hasMoreText(status));

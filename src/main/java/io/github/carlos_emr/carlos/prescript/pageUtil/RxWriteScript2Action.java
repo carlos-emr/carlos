@@ -2895,7 +2895,7 @@ public final class RxWriteScript2Action extends ActionSupport {
     }
 
     /** Why one staged re-Rx source was, or was not, archived by {@link #archiveReRxDrugs}. */
-    private enum ArchiveOutcome { ARCHIVED, MALFORMED, NOT_REPRESCRIBED, FAILED, REFUSED }
+    private enum ArchiveOutcome { ARCHIVED, ALREADY_ARCHIVED, MALFORMED, NOT_REPRESCRIBED, FAILED, REFUSED }
 
     /**
      * Archives one staged re-Rx source as REPRESCRIBED and writes its audit entries, or says why
@@ -2927,7 +2927,17 @@ public final class RxWriteScript2Action extends ActionSupport {
             return ArchiveOutcome.FAILED;
         }
         if (!archived) {
-            // archiveDrug() cannot distinguish a missing row from a cross-patient one.
+            DrugDao drugDao = SpringUtils.getBean(DrugDao.class);
+            Drug source = drugDao != null ? drugDao.find(sourceId) : null;
+            if (source != null && Integer.valueOf(bean.getDemographicNo()).equals(source.getDemographicId())
+                    && source.isArchived()) {
+                // Already-archived source (e.g., renewed from history): keep its original archive
+                // reason and date, record the renewal link, and let the save succeed.
+                LogAction.addLogStrict(loggedInInfo.getLoggedInProviderNo(), LogConst.REPRESCRIBE,
+                        LogConst.CON_MEDICATION, AUDIT_DRUG_ID + sourceId, ip, "" + bean.getDemographicNo(), auditStr);
+                return ArchiveOutcome.ALREADY_ARCHIVED;
+            }
+            // Missing row, cross-patient drug id, or active row whose archival was refused.
             return ArchiveOutcome.REFUSED;
         }
         //log that this med is being re-prescribed

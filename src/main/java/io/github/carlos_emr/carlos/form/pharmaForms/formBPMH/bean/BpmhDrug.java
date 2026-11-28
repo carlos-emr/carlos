@@ -390,7 +390,8 @@ public class BpmhDrug implements java.io.Serializable {
 
     private static boolean isQtyClause(String qtyPart, String recordedQuantity, String dispenseUnit) {
         String recorded = StringUtils.trimToEmpty(recordedQuantity);
-        if (!recorded.isEmpty() && matchesRecordedQuantity(qtyPart, recorded, dispenseUnit)) {
+        if (!recorded.isEmpty() && isValidRecordedQuantity(recorded, dispenseUnit)
+                && matchesRecordedQuantity(qtyPart, recorded, dispenseUnit)) {
             return true;
         }
         int numberEnd = plainDecimalEnd(qtyPart);
@@ -398,6 +399,31 @@ public class BpmhDrug implements java.io.Serializable {
         if (numberEnd == qtyPart.length()) return true;
         if (!Character.isWhitespace(qtyPart.charAt(numberEnd))) return false;
         return isDispenseUnitTrailer(qtyPart.substring(numberEnd).strip(), dispenseUnit);
+    }
+
+    private static boolean isValidRecordedQuantity(String recorded, String dispenseUnit) {
+        int amountEnd = recordedAmountEnd(recorded);
+        if (amountEnd == 0) return false;
+        if (amountEnd == recorded.length()) return true;
+        return Character.isWhitespace(recorded.charAt(amountEnd))
+                && isDispenseUnitTrailer(recorded.substring(amountEnd).strip(), dispenseUnit);
+    }
+
+    private static int recordedAmountEnd(String value) {
+        int end = plainDecimalEnd(value);
+        if (end > 0 && end < value.length() && value.charAt(end) == '/') {
+            int denomEnd = digitsEnd(value, end + 1);
+            return denomEnd > end + 1 ? denomEnd : 0;
+        }
+        return end;
+    }
+
+    private static int digitsEnd(String value, int start) {
+        int end = start;
+        while (end < value.length() && value.charAt(end) >= '0' && value.charAt(end) <= '9') {
+            end++;
+        }
+        return end;
     }
 
     private static boolean matchesRecordedQuantity(String qtyPart, String recorded, String dispenseUnit) {

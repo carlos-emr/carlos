@@ -1427,6 +1427,59 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
             assertThat(card.getDrugId()).isEqualTo(503);
             verify(mockRxManager, never()).archiveDrug(any(), eq(502), anyInt(), anyString());
         }
+
+        @Test
+        @DisplayName("should allow ReRx renewal when source is already archived for the patient and refuse missing, active, or foreign sources")
+        void shouldAllowAlreadyArchivedReRxSource_andRefuseMissingActiveOrForeignSource() {
+            // Same-patient already-archived source keeps its original archive reason/date and logs REPRESCRIBE only.
+            Drug archivedOwn = row(701, true);
+            archivedOwn.setDemographicId(DEMOGRAPHIC_NO);
+            when(mockRxManager.archiveDrug(mockLoggedInInfo, 701, DEMOGRAPHIC_NO, Drug.REPRESCRIBED)).thenReturn(false);
+            when(mockDrugDao.find(701)).thenReturn(archivedOwn);
+
+            RxSessionBean reRxBean = new RxSessionBean();
+            reRxBean.setDemographicNo(DEMOGRAPHIC_NO);
+            reRxBean.addReRxDrugIdList("701");
+            logActionMock.reset();
+            assertThat(action.archiveReRxDrugs(mockLoggedInInfo, reRxBean, java.util.Set.of(701), "127.0.0.1", "audit"))
+                    .isTrue();
+            logActionMock.verify(() -> LogAction.addLogStrict(eq("999998"), eq(LogConst.REPRESCRIBE),
+                    eq(LogConst.CON_MEDICATION), eq("drugid=701"), eq("127.0.0.1"),
+                    eq(String.valueOf(DEMOGRAPHIC_NO)), eq("audit")));
+            logActionMock.verify(() -> LogAction.addLogStrict(eq("-1"), eq(LogConst.DISCONTINUE),
+                    any(), any(), any(), any(), any()), never());
+
+            // Cross-patient already-archived source must still be refused.
+            Drug archivedForeign = row(702, true);
+            archivedForeign.setDemographicId(DEMOGRAPHIC_NO + 1);
+            when(mockRxManager.archiveDrug(mockLoggedInInfo, 702, DEMOGRAPHIC_NO, Drug.REPRESCRIBED)).thenReturn(false);
+            when(mockDrugDao.find(702)).thenReturn(archivedForeign);
+            reRxBean = new RxSessionBean();
+            reRxBean.setDemographicNo(DEMOGRAPHIC_NO);
+            reRxBean.addReRxDrugIdList("702");
+            assertThat(action.archiveReRxDrugs(mockLoggedInInfo, reRxBean, java.util.Set.of(702), "127.0.0.1", "audit"))
+                    .isFalse();
+
+            // Active source whose archival returned false must still be refused.
+            Drug activeOwn = row(703, false);
+            activeOwn.setDemographicId(DEMOGRAPHIC_NO);
+            when(mockRxManager.archiveDrug(mockLoggedInInfo, 703, DEMOGRAPHIC_NO, Drug.REPRESCRIBED)).thenReturn(false);
+            when(mockDrugDao.find(703)).thenReturn(activeOwn);
+            reRxBean = new RxSessionBean();
+            reRxBean.setDemographicNo(DEMOGRAPHIC_NO);
+            reRxBean.addReRxDrugIdList("703");
+            assertThat(action.archiveReRxDrugs(mockLoggedInInfo, reRxBean, java.util.Set.of(703), "127.0.0.1", "audit"))
+                    .isFalse();
+
+            // Missing source must still be refused.
+            when(mockRxManager.archiveDrug(mockLoggedInInfo, 704, DEMOGRAPHIC_NO, Drug.REPRESCRIBED)).thenReturn(false);
+            when(mockDrugDao.find(704)).thenReturn(null);
+            reRxBean = new RxSessionBean();
+            reRxBean.setDemographicNo(DEMOGRAPHIC_NO);
+            reRxBean.addReRxDrugIdList("704");
+            assertThat(action.archiveReRxDrugs(mockLoggedInInfo, reRxBean, java.util.Set.of(704), "127.0.0.1", "audit"))
+                    .isFalse();
+        }
     }
 
     /** Exercises Spring synchronization/rollback callbacks without database writes in the unit fixture. */
