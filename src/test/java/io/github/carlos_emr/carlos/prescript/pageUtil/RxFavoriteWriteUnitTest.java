@@ -163,8 +163,14 @@ class RxFavoriteWriteUnitTest extends CarlosUnitTestBase {
             "NULL, .5, 0.5, NULL, true",
             "NULL, 1/2, 1/2, NULL, true",
             "mL, 2.5, 2.5, mL, true",
+            "mL, 1/2, 1/2, mL, true",
+            "mL, +1/2, +1/2, mL, true",
+            "mL, '', '', mL, false",
             "mL, .5 mL, 0.5, mL, true",
             "mL, 2 bottles, 2, bottles, true",
+            "mL, 1 prefilled syringe, 1 prefilled syringe, NULL, false",
+            "mL, 1 bottle (120 mL), 1 bottle (120 mL), NULL, false",
+            "mL, one bottle, one bottle, NULL, false",
             "NULL, 30.0 mL, 30, mL, false",
             "NULL, .5, 0.5, NULL, false",
             "NULL, 1e25, 1e25, NULL, false",
@@ -196,6 +202,34 @@ class RxFavoriteWriteUnitTest extends CarlosUnitTestBase {
         }
         assertThat(stored.getQuantity()).isEqualTo(expectedQuantity);
         assertThat(stored.getUnitName()).isEqualTo(expectedUnit);
+    }
+
+    @ParameterizedTest
+    @CsvSource(nullValues = "NULL", value = {
+        "1 prefilled syringe, 1, prefilled syringe",
+        ".5 prefilled syringe, 0.5, prefilled syringe",
+        "1 bottle (120 mL), 1, bottle (120 mL)",
+        "one bottle, one bottle, NULL",
+        "1 to 2 bottles, 1 to 2 bottles, NULL",
+        "2 bottles, 2, bottles"
+    })
+    void shouldStageReplacementDispenseUnit_whenEditedFavoriteIsUsed(String replacement, String amount, String unit)
+            throws Exception {
+        stored.setBn("SYNTHETIC MEDICATION");
+        stored.setGcnSeqno("12345");
+        stored.setQuantity("2.5");
+        stored.setUnitName("mL");
+        editParameters(String.valueOf(FAVORITE_ID), "0");
+        request.setParameter("quantity", replacement);
+        assertThat(ajaxEdit()).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(204);
+
+        RxSessionBean bean = openRxForWrite(1001);
+        assertThat(useFav2(String.valueOf(FAVORITE_ID))).isEqualTo("useFav2");
+
+        assertThat(bean.getStashSize()).isOne();
+        assertThat(bean.getStashItem(0).getQuantity()).isEqualTo(amount);
+        assertThat(bean.getStashItem(0).getUnitName()).isEqualTo(unit);
     }
 
     @Test

@@ -547,8 +547,9 @@ public class RxUtil {
 
     /**
      * Applies the duration named by a staged Mitte quantity, such as seven days. The legacy
-     * duration fields represent whole days, weeks or months. A fractional Mitte amount remains
-     * in the dispense quantity and clears any previous structured duration.
+     * duration fields represent whole days, weeks or months. If a fractional amount equals a
+     * whole number of days, use that duration. Otherwise use the original quantity to calculate
+     * the end date and leave the structured duration empty.
      *
      * @param rx staged prescription with its dispense amount and unit separated
      * @return whether the dispense unit represents a Mitte duration
@@ -557,11 +558,56 @@ public class RxUtil {
         if (!rx.isMitte()) {
             return false;
         }
+        String unit = mitteDurationUnit(rx);
         Integer duration = Drug.wholeQuantity(rx.getQuantity());
+        if (duration == null) {
+            ExactAmount days = mitteDurationInDays(rx, unit);
+            if (days.numerator().signum() > 0) {
+                try {
+                    duration = days.numerator().divide(days.denominator(), 0, RoundingMode.UNNECESSARY).intValueExact();
+                    unit = "D";
+                } catch (ArithmeticException _) {
+                    // The structured fields cannot represent this number of days exactly.
+                }
+            }
+        }
         rx.setDuration(Objects.toString(duration, null));
-        // isMitte recognizes day, week and month spellings and abbreviations.
-        rx.setDurationUnit(duration == null ? null : String.valueOf(Character.toUpperCase(rx.getUnitName().charAt(0))));
+        rx.setDurationUnit(duration == null ? null : unit);
         return true;
+    }
+
+    /**
+     * Calculates the period covered by a time-based supply and all authorized repeats.
+     * Round up once because the stored end date has day precision.
+     *
+     * @param rx prescription with its dispense amount and unit separated
+     * @return days covered, or zero if the dispense quantity does not state a positive duration
+     */
+    public static int mitteEndDateDays(RxPrescriptionData.Prescription rx) {
+        if (!rx.isMitte()) {
+            return 0;
+        }
+        ExactAmount days = mitteDurationInDays(rx, mitteDurationUnit(rx));
+        long fills = 1L + Math.max(0, rx.getRepeat());
+        return new ExactAmount(days.numerator().multiply(BigDecimal.valueOf(fills)), days.denominator()).ceilingUnits();
+    }
+
+    private static String mitteDurationUnit(RxPrescriptionData.Prescription rx) {
+        // isMitte recognizes day, week and month spellings and abbreviations.
+        return String.valueOf(Character.toUpperCase(rx.getUnitName().charAt(0)));
+    }
+
+    private static ExactAmount mitteDurationInDays(RxPrescriptionData.Prescription rx, String unit) {
+        String quantity = DoseText.ofNumericText(rx.getQuantity());
+        // The formatter leaves exponents that exceed its plain-decimal limit untouched.
+        if (!isBareQuantity(quantity) || quantity.indexOf('e') >= 0 || quantity.indexOf('E') >= 0) {
+            return ExactAmount.ZERO;
+        }
+        ExactAmount amount = ExactAmount.parse(quantity);
+        if (amount.numerator().signum() <= 0) {
+            return ExactAmount.ZERO;
+        }
+        return new ExactAmount(amount.numerator().multiply(BigDecimal.valueOf((int) findNDays(unit))), amount.denominator());
     }
 
     /**
@@ -618,6 +664,22 @@ public class RxUtil {
      * @since 2026-11-28
      */
     public record QuantityParts(String amount, String unit) {
+    }
+
+    /**
+     * Reports whether quantity text gives an amount alone, such as {@code 2.5} or {@code 1/2}.
+     *
+     * @param text quantity text, which can be null
+     * @return whether the full text is a decimal or simple fraction
+     */
+    public static boolean isBareQuantity(String text) {
+        if (StringUtils.isBlank(text)) {
+            return false;
+        }
+        String trimmed = text.strip();
+        int start = trimmed.startsWith("+") || trimmed.startsWith("-") ? 1 : 0;
+        int end = DoseText.numberEnd(trimmed, start);
+        return end > start && fractionEnd(trimmed, start, end) == trimmed.length();
     }
 
     /**
@@ -712,6 +774,32 @@ public class RxUtil {
     private static boolean calculatedNoQuantity(RxPrescriptionData.Prescription rx) {
         String quantity = rx.getQuantity();
         return quantity == null || quantity.isEmpty() || "0".equals(quantity);
+    }
+
+    /**
+     * Derives the whole duration covered by an edited dispense quantity. If the written directions
+     * still describe the staged dose, use their exact amount, including any fraction.
+     *
+     * @param rx staged prescription with a decimal dispense quantity and positive dose bounds
+     * @param durationUnit the day, week or month code
+     * @return the derived duration, or null when no duration can be calculated
+     */
+    public static String wholeDurationUnits(RxPrescriptionData.Prescription rx, String durationUnit) {
+        String instructions = rx.getSpecial();
+        if (StringUtils.isNotBlank(instructions) && Float.isFinite(rx.getTakeMax())) {
+            // Parse independently so changing a quantity cannot overwrite the clinician's staged fields.
+            RxPrescriptionData.Prescription parsed = new RxPrescriptionData.Prescription(0, null, 0);
+            parsed.setSpecial(instructions);
+            parsed.setDosage(rx.getDosage());
+            parsed.setDrugForm(rx.getDrugForm());
+            parsed.setUnit(rx.getUnit());
+            DirectionAmounts amounts = parseDirections(parsed);
+            if (parsed.getTakeMin() == rx.getTakeMin() && parsed.getTakeMax() == rx.getTakeMax()
+                    && !amounts.maximumDose().isZero()) {
+                return durationCoveredBy(rx.getQuantity(), amounts.maximumDose(), rx.getFrequencyCode(), durationUnit, false);
+            }
+        }
+        return wholeDurationUnits(rx.getQuantity(), rx.getTakeMax(), rx.getFrequencyCode(), durationUnit);
     }
 
     /**

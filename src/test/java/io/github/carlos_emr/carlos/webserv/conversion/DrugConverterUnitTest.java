@@ -361,6 +361,7 @@ class DrugConverterUnitTest {
             "10 mg / suppository, 10, mg / suppository",
             "500 IU/2 g, 500, IU/2 g",
             "500 IU/20 mg, 500, IU",
+            "10 mg/20 IU, 10, mg",
             "1 g/500 mg, 1, g",
             "5 mg \u00BD tablet, 5, mg"
         })
@@ -385,6 +386,16 @@ class DrugConverterUnitTest {
             "1 g/g | NULL | NULL | 1 | g/g",
             "100mcg/Metered Dose | INHALER | SYNTHETIC | 100 | mcg/Metered Dose",
             "20 mg/sq cm | PATCH | SYNTHETIC | 20 | mg/sq cm",
+            "35 mg/100 cm | PATCH | SYNTHETIC | 35 | mg/100 cm",
+            "50 mg/KIT | INJECTION | SYNTHETIC | 50 | mg/KIT",
+            "100 g/BAG | POWDER | SYNTHETIC | 100 | g/BAG",
+            "7.5 mg/SYR | INJECTION | SYNTHETIC | 7.5 | mg/SYR",
+            "200 anti-Xa IU/mL | SOLUTION | SYNTHETIC | 200 | anti-Xa IU/mL",
+            "200 Anti Xa International Units/2 mL | SOLUTION | FIRST + SECOND | 200 | Anti Xa International Units/2 mL",
+            "10 million units/mL | SOLUTION | SYNTHETIC | 10 | million units/mL",
+            "12 thousand international units | SOLUTION | SYNTHETIC | 12 | thousand international units",
+            "10000 CCID50/0.5 mL | INJECTION | SYNTHETIC | 10000 | CCID50/0.5 mL",
+            "3.99 Log10 PFU/0.5 mL | INJECTION | SYNTHETIC | 3.99 | Log10 PFU/0.5 mL",
             "0.024%w/v | SOLUTION | SYNTHETIC | 0.024 | %w/v",
             "0.1%w/w | CREAM | SYNTHETIC | 0.1 | %w/w",
             "2.5% V / V | SOLUTION | SYNTHETIC | 2.5 | % V / V",
@@ -428,10 +439,12 @@ class DrugConverterUnitTest {
             "1 g/1 g | CREAM | CEFOPERAZONE / SULBACTAM",
             "1 g/2 g | CREAM | HYDROCORTISONE / CLOTRIMAZOLE",
             "1 g/2 g | CREAM | BENZOYL PEROXIDE + CLINDAMYCIN",
-            "500 mg/1 g | CREAM | FIRST + SECOND"
+            "500 mg/1 g | CREAM | FIRST + SECOND",
+            "5 mg/2 widgets | SOLUTION | SYNTHETIC",
+            "5 mg/widget | SOLUTION | SYNTHETIC"
         })
-        @DisplayName("should keep both amounts as text when the context cannot disambiguate a same-mass slash")
-        void shouldKeepBothAmounts_whenSameMassSlashIsAmbiguous(
+        @DisplayName("should keep complete text when the parser cannot disambiguate the slash")
+        void shouldKeepBothAmounts_whenSlashIsAmbiguous(
                 String stored, String form, String genericName) {
             Drug source = new Drug();
             source.setDemographicId(1);
@@ -470,7 +483,8 @@ class DrugConverterUnitTest {
             "0.5 g / 4 g | POWDER | TAZOBACTAM 0.5g / PIPERACILLIN 4g | 0.5 | g",
             "500 mg/1 g | TABLET | A + B | 500 | mg",
             "1g/500mg | TABLET | FIRST / SECOND | 1 | g",
-            "20 mcg/1 mg | TABLET | FIRST & SECOND | 20 | mcg"
+            "20 mcg/1 mg | TABLET | FIRST & SECOND | 20 | mcg",
+            "20 mg/5 widgets | TABLET | FIRST + SECOND | 20 | mg"
         })
         @DisplayName("should keep only the first ingredient for multi-ingredient strengths written by mass")
         void shouldReadFirstIngredientOnly_forMassCombinationStrengths(

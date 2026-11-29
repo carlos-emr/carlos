@@ -1201,29 +1201,7 @@ public final class RxWriteScript2Action extends ActionSupport {
                 if (quantity == null || quantity.equalsIgnoreCase("null")) {
                     quantity = "";
                 }
-                boolean numericQuantity = RxUtil.isStringToNumber(quantity);
-                String normalizedQuantity = numericQuantity ? DoseText.ofNumericText(quantity) : quantity;
-                if (!normalizedQuantity.equals(rx.getQuantity()) || rx.getUnitName() != null) {
-                    RxUtil.applyQuantityText(rx, quantity);
-
-                    String frequency = rx.getFrequencyCode();
-                    String durationUnit = rx.getDurationUnit();
-                    if (rx.getUnitName() == null && rx.getTakeMin() > 0f && rx.getTakeMax() > 0f
-                            && frequency != null && !frequency.isEmpty()) {
-                        if (durationUnit == null || durationUnit.isEmpty()) {
-                            durationUnit = "D";
-                        }
-
-                        if (numericQuantity && !rx.isDurationSpecifiedByUser()) {
-                            String derived = RxUtil.wholeDurationUnits(rx.getQuantity(),
-                                    rx.getTakeMax(), frequency, durationUnit);
-                            if (derived != null) {
-                                rx.setDuration(derived);
-                            }
-                        }
-                        rx.setDurationUnit(durationUnit);
-                    }
-                }
+                updateStagedQuantity(rx, quantity);
                 bean.setStashItem(bean.getIndexFromRx(randomId), rx);
 
                 if (rx.getRoute() == null) {
@@ -1255,6 +1233,25 @@ public final class RxWriteScript2Action extends ActionSupport {
 
         return NONE;
 
+    }
+
+    private static void updateStagedQuantity(RxPrescriptionData.Prescription rx, String quantity) {
+        String previousQuantity = DoseText.ofNumericText(rx.getQuantity());
+        String previousUnit = rx.getUnitName();
+        RxUtil.applyQuantityText(rx, quantity);
+        if (rx.getUnitName() != null || (previousUnit == null && Objects.equals(previousQuantity, rx.getQuantity()))
+                || !(rx.getTakeMin() > 0f && rx.getTakeMax() > 0f)
+                || StringUtils.isNullOrEmpty(rx.getFrequencyCode())) {
+            return;
+        }
+        String durationUnit = StringUtils.isNullOrEmpty(rx.getDurationUnit()) ? "D" : rx.getDurationUnit();
+        if (RxUtil.isStringToNumber(quantity) && !rx.isDurationSpecifiedByUser()) {
+            String derived = RxUtil.wholeDurationUnits(rx, durationUnit);
+            if (derived != null) {
+                rx.setDuration(derived);
+            }
+        }
+        rx.setDurationUnit(durationUnit);
     }
 
     /**
@@ -1658,13 +1655,6 @@ public final class RxWriteScript2Action extends ActionSupport {
                             // A textarea posts its line breaks as CRLF; store them as the "\n"
                             // the rest of the prescription text uses (#4996).
                             rx.setSpecial(val.replace("\r\n", "\n").replace('\r', '\n'));
-                        } else if (elem.equals("quantity_" + num)) {
-                            if (val.equals("") || val == null) {
-                                rx.setQuantity("0");
-                                rx.setUnitName(null);
-                            } else {
-                                RxUtil.applyQuantityText(rx, val);
-                            }
                         } else if (elem.equals("longTerm_" + num)) {
                             if ("yes".equals(val)) {
                                 isLongTerm = true;
@@ -1781,6 +1771,10 @@ public final class RxWriteScript2Action extends ActionSupport {
 
                     }
 
+                    String submittedQuantity = request.getParameter("quantity_" + num);
+                    if (submittedQuantity != null) {
+                        updateStagedQuantity(rx, submittedQuantity);
+                    }
                     if (!isOutsideProvider) {
                         rx.setOutsideProviderName("");
                         rx.setOutsideProviderOhip("");

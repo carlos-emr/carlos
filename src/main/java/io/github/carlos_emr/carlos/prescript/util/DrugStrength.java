@@ -23,9 +23,14 @@ public record DrugStrength(Float amount, String unit) {
 
     private static final DrugStrength UNKNOWN = new DrugStrength(null, null);
     private static final int UNIT_FLAGS = Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CHARACTER_CLASS;
-    // Matches only the primary unit token (retaining a trailing '+' such as "e+" when not followed by a number).
+    private static final String ACTIVITY_UNIT = "(?:international\\h++units?|iu|u|units?)\\b";
+    private static final String TITRE_UNIT = "(?:pfu|(?:ccid|tcid)50)\\b";
+    // Qualifiers and assay notation are part of the primary unit, before a concentration denominator.
     private static final Pattern UNIT_AFTER_NUMBER = Pattern.compile(
-            "\\s*+(international\\s++units?\\b|%(?:\\h*+[wv]\\h*+/\\h*+[wv]\\b)?+"
+            "\\s*+(anti[\\p{Pd}\\h]?xa\\b(?:\\h++" + ACTIVITY_UNIT + ")?+"
+                    + "|(?:thousand|million|billion)\\h++" + ACTIVITY_UNIT
+                    + "|log10\\h++" + TITRE_UNIT + "|(?:ccid|tcid)50\\b"
+                    + "|international\\h++units?\\b|%(?:\\h*+[wv]\\h*+/\\h*+[wv]\\b)?+"
                     + "|\\p{L}++(?:\\+(?!\\s*+(?:[0-9]|\\.[0-9])))?+)", UNIT_FLAGS);
     // A concentration, delivery-rate, or per-dosage-form denominator can have spaces around '/' or 'per',
     // while a second active ingredient such as "875mg/125mg" or "875 mg / 125 mg" stops at the first unit.
@@ -37,6 +42,8 @@ public record DrugStrength(Float amount, String unit) {
     private static final Set<String> SMALL_MASS_UNITS = Set.of(
             "mg", "milligram", "milligrams", "mcg", "ug", "\u00B5g", "\u03BCg",
             "microgram", "micrograms", "ng", "nanogram", "nanograms");
+    private static final Set<String> ACTIVITY_COMPONENT_UNITS = Set.of(
+            "u", "iu", "kiu", "miu", "unit", "units", "pfu", "ffu", "cfu");
     private static final Set<String> CONCENTRATION_FORMS = Set.of(
             "cream", "creme", "cr\u00E8me",
             "ointment", "onguent", "pommade", "ung", "unguent",
@@ -48,22 +55,24 @@ public record DrugStrength(Float amount, String unit) {
             "microliter", "microliters", "microlitre", "microlitres", "cc",
             "h", "hr", "hrs", "hour", "hours", "min", "mins", "minute", "minutes",
             "sec", "secs", "day", "days", "wk", "wks", "week", "weeks",
-            "m2", "m\u00B2", "cm2", "cm\u00B2", "sq cm",
+            "m", "cm", "mm", "m2", "m\u00B2", "cm2", "cm\u00B2", "sq cm",
             "act", "actuation", "actuations", "dose", "doses", "metered dose", "metered doses", "puff", "puffs",
             "spray", "sprays", "inh", "inhalation", "inhalations",
             "patch", "patches", "drop", "drops", "gtt",
             "tablet", "tablets", "tab", "tabs",
             "capsule", "capsules", "cap", "caps",
             "caplet", "caplets", "pill", "pills",
-            "lozenge", "lozenges", "troche", "troches",
-            "suppository", "suppositories", "supp", "supps",
+            "loz", "lozenge", "lozenges", "troche", "troches",
+            "sup", "suppository", "suppositories", "supp", "supps",
             "pellet", "pellets", "granule", "granules",
             "film", "films", "strip", "strips", "wafer", "wafers", "gum", "gums",
             "insert", "inserts", "implant", "implants", "disk", "disks", "ring", "rings", "sponge", "sponges",
             "vial", "vials", "amp", "amps", "ampoule", "ampoules", "ampule", "ampules",
-            "syringe", "syringes", "sachet", "sachets", "packet", "packets",
+            "syr", "syringe", "syringes", "sachet", "sachets", "packet", "packets",
             "blister", "blisters", "cartridge", "cartridges", "pen", "pens",
             "bottle", "bottles", "tube", "tubes", "pouch", "pouches",
+            "kit", "kits", "bag", "bags", "jar", "jars", "pad", "pads", "pck", "pack", "packs",
+            "package", "packages", "container", "containers",
             "scoop", "scoops", "applicator", "applicators",
             "tsp", "tbsp", "teaspoon", "teaspoons", "tablespoon", "tablespoons");
 
@@ -88,6 +97,7 @@ public record DrugStrength(Float amount, String unit) {
      * denominator. When a slash separates two masses, the drug form and ingredient names help
      * distinguish a concentration from two ingredients, even if their units differ. A combination
      * in a concentration form can use both meanings, so the ambiguous text is carried whole.
+     * An unrecognized slash unit is also carried whole when it may be part of a concentration.
      * A leading number followed by another number before the unit is ambiguous, for example
      * {@code 1,000 mg}, {@code 1½ mg}, or {@code 5-10 mg}, and returns {@code (null, null)}.
      * Unit-only text that begins with a unit (such as {@code mg/5mL}) is preserved as
@@ -140,6 +150,10 @@ public record DrugStrength(Float amount, String unit) {
             boolean slash = "/".equals(separator.group(1));
             boolean massDenominator = isMassUnit(denomUnit);
             if (!massDenominator && !DENOMINATOR_UNITS.contains(denomUnit)) {
+                if (slash && (amountEnd == amountStart
+                        || (!ACTIVITY_COMPONENT_UNITS.contains(denomUnit) && !isMultiIngredientName(genericName)))) {
+                    return new DrugStrength(null, text);
+                }
                 break;
             }
             if (slash && amountEnd > amountStart && massDenominator) {

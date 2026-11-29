@@ -31,6 +31,39 @@ class RxUtilQuantityTextUnitTest {
 
     @ParameterizedTest
     @CsvSource(nullValues = "NULL", value = {
+        "NULL", "as directed", "1/0", "-0.5", "1e-120", "1E-120"
+    })
+    void shouldLeaveDurationUnspecified_whenLegacyTimeBasedQuantityCannotBeUsed(String amount) {
+        RxPrescriptionData.Prescription rx = new RxPrescriptionData.Prescription(0, "000000", 0);
+        if (amount != null) {
+            rx.setQuantity(amount);
+        }
+        rx.setUnitName("days");
+        rx.setDuration("30");
+        rx.setDurationUnit("D");
+        rx.setRepeat(1);
+
+        assertThat(RxUtil.applyMitteDuration(rx)).isTrue();
+
+        assertThat(rx.getDuration()).isNull();
+        assertThat(rx.getDurationUnit()).isNull();
+        assertThat(RxUtil.mitteEndDateDays(rx)).isZero();
+        assertThat(rx.getQuantity()).isEqualTo(amount == null ? "" : amount);
+    }
+
+    @Test
+    void shouldUseRecordedDose_whenNoDirectionsAreAvailable() {
+        RxPrescriptionData.Prescription rx = new RxPrescriptionData.Prescription(0, "000000", 0);
+        rx.setTakeMin(0.1f);
+        rx.setTakeMax(0.1f);
+        rx.setFrequencyCode("OD");
+        rx.setQuantity("7.5");
+
+        assertThat(RxUtil.wholeDurationUnits(rx, "D")).isEqualTo("75");
+    }
+
+    @ParameterizedTest
+    @CsvSource(nullValues = "NULL", value = {
         "bottle, 1/2 bottle", "NULL, 1/2", "mL, 2.5 mL", "NULL, 2.5", "bottle, 2.5"
     })
     void shouldPreserveAuthoredDirections_whenTrimmingGeneratedQtyFooter(String unit, String amount) {

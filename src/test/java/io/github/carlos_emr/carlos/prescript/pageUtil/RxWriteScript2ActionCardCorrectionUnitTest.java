@@ -383,7 +383,7 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest
-    @CsvSource({"0, 1, OD", "1, 0, OD", "1, 1,", "1, 1, ''"})
+    @CsvSource({"0, 1, OD", "1, 0, OD", "1, 1,", "1, 1, ''", "1, 1, PRN"})
     void shouldQuoteQuantityWithoutDerivingDuration_whenDoseOrFrequencyIsMissing(
             float takeMin, float takeMax, String frequency) throws Exception {
         card.setTakeMin(takeMin);
@@ -735,13 +735,22 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
 
         @ParameterizedTest
         @CsvSource(nullValues = "NULL", value = {
-            "7 days, 7, 7, D, true",
-            "7.0 days, 7, 7, D, true",
-            "7.0 days, 7, 7, D, false",
-            "1.5 weeks, 1.5, NULL, NULL, true"
+            "7 days, 7, 7, D, true, 0, 2026-11-08",
+            "7.0 days, 7, 7, D, false, 0, 2026-11-08",
+            "0.5 months, 0.5, 15, D, true, 0, 2026-11-16",
+            "1/2 month, 1/2, 15, D, false, 0, 2026-11-16",
+            "1/2 month, 1/2, 15, D, false, 1, 2026-12-01",
+            "0.5 days, 0.5, NULL, NULL, false, 0, 2026-11-02",
+            "1.5 weeks, 1.5, NULL, NULL, true, 0, 2026-11-12",
+            "1.5 weeks, 1.5, NULL, NULL, false, 1, 2026-11-22",
+            "1/0 weeks, 1/0, NULL, NULL, false, 0, 2026-11-01",
+            "1 month, 1, 1, M, false, 0, 2026-12-01"
         })
         void shouldSaveStructuredDurationFromMitteQuantity_whenUpdatingAnExistingCard(String typed, String quantity,
-                String duration, String durationUnit, boolean calculateBeforeSave) throws Exception {
+                String duration, String durationUnit, boolean calculateBeforeSave, int repeats, String endDate)
+                throws Exception {
+            card.setRxDate(java.sql.Date.valueOf("2026-11-01"));
+            card.setRepeat(repeats);
             card.setDuration("30");
             card.setDurationUnit("D");
             card.setFrequencyCode("OD");
@@ -760,9 +769,52 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
 
             assertThat(saved.getDuration()).isEqualTo(duration);
             assertThat(saved.getDurUnit()).isEqualTo(durationUnit);
+            assertThat(saved.getEndDate()).isEqualTo(java.sql.Date.valueOf(endDate));
             assertThat(saved.getQuantity()).isEqualTo(quantity);
             assertThat(saved.getSpecial()).contains("Qty:1/2 tablet with food")
-                    .endsWith("Mitte:" + quantity + " " + saved.getUnitName() + " Repeats:2");
+                    .endsWith("Mitte:" + quantity + " " + saved.getUnitName() + " Repeats:" + repeats);
+        }
+
+        @ParameterizedTest
+        @CsvSource(delimiter = '|', value = {
+            "Take 2/3 tab po daily | OD | D | 0.6666667 | 8 | 12 | true",
+            "Take 2/3 tab po daily | OD | D | 0.6666667 | 10 | 15 | true",
+            "Take 2/3 tab po daily | OD | D | 0.6666667 | 10 | 15 | false",
+            "Take 2/3 tab po weekly | Q1Week | W | 0.6666667 | 10 | 15 | true",
+            "Take 0.1 tab po daily | OD | D | 0.1 | 7.5 | 75 | true",
+            "Take 0.1 tab po daily | OD | D | 0.1 | 7.49999999 | 74 | true",
+            "Take 0.6666667 tab po daily | OD | D | 0.6666667 | 10 | 14 | true",
+            "Take 2/3 tab po daily | OD | D | 1 | 10 | 10 | true",
+            "Take as directed | OD | D | 0.6666667 | 2 | 3 | true"
+        })
+        void shouldSaveDurationFromWrittenDose_whenChangingQuantity(String directions, String frequency, String unit,
+                float dose, String quantity, String duration, boolean calculateBeforeSave) throws Exception {
+            card.setSpecial(directions);
+            card.setFrequencyCode(frequency);
+            if ("W".equals(unit)) {
+                card.setDurationUnit(unit);
+            }
+            card.setDuration("30");
+            card.setTakeMin(dose);
+            card.setTakeMax(dose);
+            if (calculateBeforeSave) {
+                request.setParameter("action", "updateQty");
+                request.setParameter("randomId", "1");
+                request.setParameter("quantity", quantity);
+
+                assertThat(action.updateDrug()).isEqualTo(RxWriteScript2Action.NONE);
+                assertThat(response.getStatus()).isEqualTo(200);
+                var json = new ObjectMapper().readTree(response.getContentAsString());
+                assertThat(json.path("duration").asText()).isEqualTo(duration);
+                assertThat(card.getSpecial()).isEqualTo(directions);
+            }
+
+            Drug saved = saveWithQuantity(quantity);
+
+            assertThat(saved.getDuration()).isEqualTo(duration);
+            assertThat(saved.getDurUnit()).isEqualTo(unit);
+            assertThat(saved.getTakeMax()).isEqualTo(dose);
+            assertThat(saved.getSpecial()).contains(directions);
         }
 
         @Test

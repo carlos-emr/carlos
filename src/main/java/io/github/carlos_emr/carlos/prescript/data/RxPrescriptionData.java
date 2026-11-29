@@ -265,7 +265,7 @@ public class RxPrescriptionData {
         prescription.setFrequencyCode(favorite.getFrequencyCode());
         prescription.setDuration(favorite.getDuration());
         prescription.setDurationUnit(favorite.getDurationUnit());
-        prescription.setQuantity(favorite.getQuantity());
+        RxUtil.normalizeCarriedQuantity(prescription, favorite.getQuantity(), favorite.getUnitName());
         prescription.setRepeat(favorite.getRepeat());
         prescription.setNosubs(favorite.getNosubs());
         prescription.setPrn(favorite.getPrn());
@@ -274,7 +274,6 @@ public class RxPrescriptionData {
         prescription.setAtcCode(favorite.getAtcCode());
         prescription.setRegionalIdentifier(favorite.getRegionalIdentifier());
         prescription.setUnit(favorite.getUnit());
-        prescription.setUnitName(favorite.getUnitName());
         prescription.setMethod(favorite.getMethod());
         prescription.setRoute(favorite.getRoute());
         prescription.setDrugForm(favorite.getDrugForm());
@@ -1223,6 +1222,7 @@ public class RxPrescriptionData {
         public void calcEndDate() {
             // Imported dispense duration/refills do not establish a treatment discontinuation date.
             if (cdsCurrentness != null) return;
+            RxUtil.applyMitteDuration(this);
             try {
                 GregorianCalendar cal = new GregorianCalendar(Locale.CANADA);
                 int days = 0;
@@ -1252,13 +1252,14 @@ public class RxPrescriptionData {
 
                             days = days * r;
                         }
-                        //    p("days", Integer.toString(days));
-                        if (days > 0) {
-                            cal.add(GregorianCalendar.DATE, days);
-                        }
                     }
+                } else {
+                    days = RxUtil.mitteEndDateDays(this);
                 }
 
+                if (days > 0) {
+                    cal.add(GregorianCalendar.DATE, days);
+                }
                 this.endDate = cal.getTime();
             } catch (Exception e) {
                 MiscUtils.getLogger().error("Error", e);

@@ -172,6 +172,11 @@ public final class RxUpdateFavorite2Action extends ActionSupport {
             return;
         }
         String normalized = DoseText.ofNumericText(rawQuantity);
+        // Amount-only edits can carry the existing unit. Text describing a replacement
+        // supply, including a unit too long for the separate field, carries its own meaning.
+        if (normalized != null && !normalized.isBlank() && !RxUtil.isBareQuantity(normalized)) {
+            fav.setUnitName(null);
+        }
         if (normalized != null
                 && normalized.length() > FAVORITE_QUANTITY_MAX_LENGTH
                 && rawQuantity.length() <= FAVORITE_QUANTITY_MAX_LENGTH) {
