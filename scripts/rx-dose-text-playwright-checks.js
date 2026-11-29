@@ -49,7 +49,7 @@ async function workflow(s) {
   await s.step('re-prescribing keeps the stored dose when the prescriber only visits Min and Max', async () => {
     const key = await stageExisting(rx, fine);
     await rx.waitForLoadState('networkidle');
-    const shown = async field => (await rx.locator(`#${field}_${key}`).textContent()).trim();
+    const shown = field => rx.locator(`#${field}_${key}`).inputValue();
     h.assert(await shown('minimum') === low && await shown('maximum') === high,
       `The staging card rounded the stored dose: ${await shown('minimum')} to ${await shown('maximum')}`);
     for (const [field, expected] of [['minimum', low], ['maximum', high]]) {
@@ -57,12 +57,11 @@ async function workflow(s) {
       const property = response => isPost(response, '/rx/WriteScript')
         && new URL(response.url()).searchParams.get('parameterValue') === 'updateProperty'
         && new URLSearchParams(response.request().postData()).get('elementId') === `${field}_${key}`;
-      await rx.locator(`a[onclick="focusTo('${field}_${key}')"]`).click();
+      await rx.locator(`label[for="${field}_${key}"]`).click();
       const [posted] = await Promise.all([rx.waitForResponse(property), rx.locator(`#${field}_${key}`).blur()]);
       h.assert(posted.status() === 200, `Leaving ${field} was refused (HTTP ${posted.status()})`);
-      // The card prints the number after a blank; the server trims it.
       const sent = new URLSearchParams(posted.request().postData()).get('propertyValue');
-      h.assert(sent.trim() === expected, `Leaving ${field} posted ${JSON.stringify(sent)} as the dose`);
+      h.assert(sent === expected, `Leaving ${field} posted ${JSON.stringify(sent)} as the dose`);
     }
     await saveOnly(rx);
     await expectValue(sql, `SELECT COUNT(*) FROM drugs WHERE demographic_no=${patient}`, '2',
@@ -83,13 +82,15 @@ async function workflow(s) {
     h.assert(parsed.status() === 200, 'The card instructions were not parsed');
     await rx.waitForLoadState('networkidle');
     const minimum = rx.locator(`#minimum_${key}`);
-    h.assert((await minimum.textContent()).trim() === low && await minimum.getAttribute('data-stored-dose') === low,
+    h.assert(await minimum.inputValue() === low && await minimum.getAttribute('data-stored-dose') === low,
       'The card did not retain the plain-decimal dose accepted by the instruction parser');
-    await rx.locator(`a[onclick="focusTo('minimum_${key}')"]`).click();
+    await rx.locator(`label[for="minimum_${key}"]`).click();
+    h.assert(await minimum.evaluate(input => input === document.activeElement),
+      'The minimum dose label did not focus the editable dose');
     const [confirmed] = await Promise.all([
       rx.waitForResponse(response => isPost(response, '/rx/WriteScript')
         && new URLSearchParams(response.request().postData()).get('elementId') === `minimum_${key}`),
-      minimum.blur(),
+      minimum.press('Enter'),
     ]);
     h.assert(confirmed.status() === 200, 'The server refused the unchanged calculated dose');
     const quantity = rx.locator(`#quantity_${key}`);

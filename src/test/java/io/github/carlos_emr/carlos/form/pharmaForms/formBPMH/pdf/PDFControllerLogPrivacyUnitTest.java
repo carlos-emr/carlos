@@ -185,10 +185,11 @@ class PDFControllerLogPrivacyUnitTest {
         doReturn(Map.of("note", note)).when(fields).getAllFields();
         Exception problem = failure.equals("io") ? new IOException(PRIVATE) : new DocumentException(PRIVATE);
         doThrow(problem).when(fields).setField(eq("note"), anyString());
+        PdfWriter writer = mock(PdfWriter.class);
         try (var capture = LogCapture.forLogger(PDFController.class);
              var stampers = mockConstruction(PdfStamper.class, (stamper, context) -> {
                  when(stamper.getAcroFields()).thenReturn(fields);
-                 when(stamper.getWriter()).thenReturn(mock(PdfWriter.class));
+                 when(stamper.getWriter()).thenReturn(writer);
              })) {
             assertThatCode(() -> render(controller)).doesNotThrowAnyException();
             verify(fields).setField("note", PRIVATE);
@@ -209,9 +210,10 @@ class PDFControllerLogPrivacyUnitTest {
         doReturn(null).when(fields).getFieldPositions(anyString());
         if (failure.equals("refused")) doReturn(false).when(fields).setField(eq("note"), anyString());
         if (failure.equals("exception")) doThrow(new IOException(PRIVATE)).when(fields).setField(eq("note"), anyString());
+        PdfWriter writer = mock(PdfWriter.class);
         try (var stampers = mockConstruction(PdfStamper.class, (stamper, context) -> {
             when(stamper.getAcroFields()).thenReturn(fields);
-            when(stamper.getWriter()).thenReturn(mock(PdfWriter.class));
+            when(stamper.getWriter()).thenReturn(writer);
             if (failure.equals("close")) doThrow(new IOException(PRIVATE)).when(stamper).close();
         })) {
             org.assertj.core.api.Assertions.assertThatThrownBy(() -> render(controller))

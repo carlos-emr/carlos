@@ -39,7 +39,6 @@ import java.lang.reflect.Modifier;
 import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.HashMap;
-import java.util.Iterator;
 import java.util.HashSet;
 import java.util.Set;
 import java.util.LinkedHashMap;
@@ -129,6 +128,8 @@ public class PDFController {
     private static String[] ALLOWED_BEAN_PACKAGES = new String[]{"io.github.carlos_emr.carlos.commn.model",
             "io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.bean"};
 
+    private static final String DRUG_FIELDS_PREFIX = "drugs#";
+    private static final String LEGACY_DRUG_FIELDS_PREFIX = "drug#";
     private static final String DATE_FORMAT = "MM-dd-yyyy";
     /** Serializes getter discovery; private so no other code can hold it. */
     private static final Object GETTER_DISCOVERY_LOCK = new Object();
@@ -295,54 +296,33 @@ public class PDFController {
      * <p>
      * Assuming that the pdf input path has been preset.
      */
-    @SuppressWarnings({"rawtypes", "unchecked"})
     private void addDataToPDF() {
-
         AcroFields acroFields = getStamper().getAcroFields();
         Set<String> continuedFields = new HashSet<>();
         Map<String, BpmhDrug> instructionNotes = prepareInstructionNotes(acroFields, continuedFields);
-        Map acroFieldsMap = acroFields.getAllFields();
-        Iterator<String> acroFieldsIt = acroFieldsMap.keySet().iterator();
-        String replaceWith = "";
-        String key = "";
-        String cleanKey = "";
-        int fieldType;
-
-        while (acroFieldsIt.hasNext()) {
-
-            key = acroFieldsIt.next().toString();
-            cleanKey = key.replaceAll(STRING_FILTER, "");
-            String canonicalKey = canonicalDrugKey(cleanKey);
-            fieldType = acroFields.getFieldType(key);
+        for (String key : acroFields.getAllFields().keySet()) {
+            String canonicalKey = canonicalDrugKey(key.replaceAll(STRING_FILTER, ""));
+            int fieldType = acroFields.getFieldType(key);
             _Logger.debug("Filling BPMH PDF field type={}", LogSafe.sanitizeObject(fieldType));
-
-            replaceWith = invokeValue(canonicalKey);
-            if (continuedFields.contains(canonicalKey)) {
-                replaceWith = (canonicalKey.endsWith(".instruction") ? "See instructions #" : "See #")
-                        + instructionNumber(canonicalKey);
-            } else if (continueInstructions && canonicalKey.startsWith("drugs#")) {
-                replaceWith = stripTrailingLineBreaks(replaceWith);
-            }
-
-            //count the characters and compare to limit.
-            //			if(fieldType == AcroFields.FIELD_TYPE_TEXT) {
-            //				replaceWith = contentSplicer(replaceWith, 30);
-            //			}
-
+            String value = fieldValue(canonicalKey, continuedFields);
             try {
-
-                if (!acroFields.setField(key, replaceWith) && continueInstructions && fieldType == AcroFields.FIELD_TYPE_TEXT) {
+                if (!acroFields.setField(key, value) && continueInstructions && fieldType == AcroFields.FIELD_TYPE_TEXT) {
                     throw new IllegalStateException("BPMH PDF text field could not be filled");
                 }
-
             } catch (IOException | DocumentException e) {
                 _Logger.log(Level.FATAL, "Unable to fill BPMH PDF field{}", LogSafe.exceptionTrace(e));
                 if (continueInstructions) throw new IllegalStateException("BPMH PDF field could not be filled");
             }
-
         }
-
         appendInstructionNotes(instructionNotes);
+    }
+
+    private String fieldValue(String key, Set<String> continuedFields) {
+        if (continuedFields.contains(key)) {
+            return (key.endsWith(".instruction") ? "See instructions #" : "See #") + instructionNumber(key);
+        }
+        String value = invokeValue(key);
+        return continueInstructions && key.startsWith(DRUG_FIELDS_PREFIX) ? stripTrailingLineBreaks(value) : value;
     }
 
     /** A single line fits the template safely; wrapped text needs more height than its 16pt row. */
@@ -362,7 +342,7 @@ public class PDFController {
         for (int i = 0; i < form.getDrugs().size(); i++) {
             BpmhDrug drug = form.getDrugs().get(i);
             if (drug == null) continue;
-            String prefix = "drugs#" + i + ".";
+            String prefix = DRUG_FIELDS_PREFIX + i + ".";
             String key = prefix + "instruction";
             int previousSize = continuedFields.size();
             checkField(fields, font, prefix + "what", drug.getWhat(), continuedFields);
@@ -395,14 +375,14 @@ public class PDFController {
 
     /** Normalizes the legacy bpmh_template_marked.pdf singular typo (drug#8.why) to canonical drugs#8.why. */
     private static String canonicalDrugKey(String cleanKey) {
-        return cleanKey.startsWith("drug#") ? "drugs#" + cleanKey.substring("drug#".length()) : cleanKey;
+        return cleanKey.startsWith(LEGACY_DRUG_FIELDS_PREFIX) ? DRUG_FIELDS_PREFIX + cleanKey.substring(LEGACY_DRUG_FIELDS_PREFIX.length()) : cleanKey;
     }
 
     private static String resolveTemplateFieldKey(AcroFields fields, String canonicalKey) {
         if (fields.getFieldPositions(canonicalKey) != null) {
             return canonicalKey;
         }
-        String singular = "drug#" + canonicalKey.substring("drugs#".length());
+        String singular = LEGACY_DRUG_FIELDS_PREFIX + canonicalKey.substring(DRUG_FIELDS_PREFIX.length());
         return fields.getFieldPositions(singular) != null ? singular : null;
     }
 
@@ -415,7 +395,7 @@ public class PDFController {
     }
 
     private static int instructionNumber(String key) {
-        return Integer.parseInt(key.substring("drugs#".length(), key.indexOf('.'))) + 1;
+        return Integer.parseInt(key.substring(DRUG_FIELDS_PREFIX.length(), key.indexOf('.'))) + 1;
     }
 
     /** ColumnText paginates complete paragraphs at 10pt; no shrinking or clipped field appearances. */
@@ -551,13 +531,13 @@ public class PDFController {
                 setFileName(outputFile.getName());
 
                 try (FileOutputStream stream = new FileOutputStream(outputFile);
-                     PdfStamper stamper = new PdfStamper(getReader(), stream)) {
-                    setStamper(stamper);
+                     PdfStamper outputStamper = new PdfStamper(getReader(), stream)) {
+                    setStamper(outputStamper);
                     addDataToPDF();
-                    stamper.getWriter().addJavaScript("this.print({bUI: true, bSilent: true, bShrinkToFit:true});", false);
-                    stamper.getWriter().addJavaScript("this.closeDoc(true);");
-                    stamper.setFreeTextFlattening(true);
-                    stamper.setFormFlattening(true);
+                    outputStamper.getWriter().addJavaScript("this.print({bUI: true, bSilent: true, bShrinkToFit:true});", false);
+                    outputStamper.getWriter().addJavaScript("this.closeDoc(true);");
+                    outputStamper.setFreeTextFlattening(true);
+                    outputStamper.setFormFlattening(true);
                 }
             } catch (IOException | DocumentException error) {
                 _Logger.log(Level.FATAL, "Unable to generate BPMH PDF{}", LogSafe.exceptionTrace(error));

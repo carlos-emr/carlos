@@ -355,7 +355,7 @@ public class Drug extends AbstractModel<Integer> implements Serializable {
         }
         try {
             return new BigDecimal(stored.trim()).intValueExact();
-        } catch (NumberFormatException | ArithmeticException notAWholeNumber) {
+        } catch (NumberFormatException | ArithmeticException _) {
             return null;
         }
     }
@@ -565,6 +565,12 @@ public class Drug extends AbstractModel<Integer> implements Serializable {
         if (sameStoredText(freqCode, source.freqCode)) freqCode = source.freqCode;
         if (sameStoredText(method, source.method)) method = source.method;
 
+        preserveDispensingValues(source);
+        preserveStrength(source);
+        preserveRestDefaults(source);
+    }
+
+    private void preserveDispensingValues(Drug source) {
         Integer publishedQuantity = wholeQuantity(source.quantity);
         if (source.quantity != null && (unitName == null || sameStoredText(unitName, source.unitName))
                 && (Boolean.FALSE.equals(restQuantitySubmitted) || Objects.equals(Objects.toString(publishedQuantity, null), quantity))) {
@@ -579,6 +585,9 @@ public class Drug extends AbstractModel<Integer> implements Serializable {
             special = restQuantitySubmitted == null ? source.special : PrescriptionDispensingFooter.updateEchoed(
                     source.special, source.quantity, source.unitName, source.repeat, quantity, unitName, repeat);
         }
+    }
+
+    private void preserveStrength(Drug source) {
         if (source.dosage != null && (dosage == null
                 || DrugStrength.fromDosage(source.dosage, source.drugForm, source.genericName).dosageText().equals(dosage))) {
             dosage = source.dosage;
@@ -586,6 +595,9 @@ public class Drug extends AbstractModel<Integer> implements Serializable {
         } else if (source.dosage == null && dosage == null && unit == null) {
             unit = source.unit;
         }
+    }
+
+    private void preserveRestDefaults(Drug source) {
         if (restMinimumOmitted || (source.takeMin == null && getTakeMin() == 0f)) takeMin = source.takeMin;
         if (restMaximumOmitted || (source.takeMax == null && getTakeMax() == 0f)) takeMax = source.takeMax;
         if (source.customInstructions == null && !isCustomInstructions()) customInstructions = null;

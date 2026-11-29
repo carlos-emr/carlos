@@ -130,7 +130,7 @@ public class CdsExportDrugReferenceLookupService {
                 if (new java.math.BigDecimal(text.strip()).signum() < 0) {
                     return null;
                 }
-            } catch (NumberFormatException notSingleNumber) {
+            } catch (NumberFormatException _) {
                 // Free-text strengths ("2.5 mg/mL") stay as authored.
             }
             return DoseText.ofNumericText(text);

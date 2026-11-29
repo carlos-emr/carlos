@@ -1461,11 +1461,7 @@ function renderRxStage() {
              var url=ctx + "/rx/WriteScript?parameterValue=updateProperty";
              var el=document.getElementById(elementId);
              var data="";
-             var value;
-             if(elementId.match("prnVal_")!=null || elementId.match("repeats_")!=null)
-                 value=el.value;
-             else
-                 value=el.textContent;
+             var value = /^(prnVal|repeats|minimum|maximum)_/.test(elementId) ? el.value : el.textContent;
              // Only the field's latest edit decides its invalid state: a late answer to an older
              // request must not clear or set it over a newer edit, including one refused here.
              var version = (el.carlosPropertyVersion || 0) + 1;
@@ -1531,11 +1527,16 @@ function renderRxStage() {
     function validateCardProperties() {
         var invalid = document.querySelector('#drugForm [aria-invalid="true"]');
         if (!invalid) return true;
-        var value = /^repeats_/.test(invalid.id) ? invalid.value : invalid.textContent;
         reportInvalidProperty(invalid, RxInputValidation.format(
-            /^repeats_/.test(invalid.id) ? jsMsg.repeatsInvalid : jsMsg.doseInvalid, value));
+            /^repeats_/.test(invalid.id) ? jsMsg.repeatsInvalid : jsMsg.doseInvalid, invalid.value));
         invalid.focus();
         return false;
+    }
+    function finishDoseOnEnter(event, field) {
+        if (event.key === 'Enter') {
+            event.preventDefault();
+            field.blur();
+        }
     }
     function lookNonEdittable(elementId){
         document.getElementById(elementId).className='';
@@ -2817,8 +2818,8 @@ function updateQty(element){
         if (typeof dose === 'number' && /e/i.test(text)) {
             text = dose.toLocaleString('en-US', {useGrouping: false, maximumSignificantDigits: 21});
         }
-        field.textContent = text;
-        field.dataset.storedDose = field.textContent;
+        field.value = text;
+        field.dataset.storedDose = text;
         field.removeAttribute('aria-invalid');
     }
 

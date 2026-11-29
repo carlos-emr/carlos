@@ -210,6 +210,39 @@ class RxUtilQuantityTextUnitTest {
     }
 
     @ParameterizedTest
+    @ValueSource(strings = {"LU Code:123LU Code:456", "LU Code:\t123\u00a0LU Code:\u2009456",
+            "LU Code:\u180E123", "LU Code:123\r\nLU Code:456"})
+    void shouldKeepAllGeneratedLimitedUseCodesWithPharmacyCopy(String codes) {
+        String directions = "Take daily";
+        String saved = directions + "\r\nQty:3 tabs Repeats:2\r\n" + codes;
+        assertThat(PrescriptionDispensingFooter.beforeFooter(saved, "3", "tabs")).isEqualTo(directions);
+        assertThat(PrescriptionDispensingFooter.removeFrom(saved, "3", "tabs"))
+                .isEqualTo(directions + "\n" + codes.replace("\r\n", "\n"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"LU Code:", "LU Code:123 LU Code: ", "LU Code:123 daily",
+            "LU Code:\u0661", "LU Code:123 LU Code:\n456"})
+    void shouldKeepAuthoredDirectionsWhenALimitedUseCodeIsIncomplete(String suffix) {
+        String saved = "Take daily\nQty:3 tabs Repeats:2\n" + suffix;
+        assertThat(PrescriptionDispensingFooter.beforeFooter(saved, "3", "tabs")).isEqualTo(saved);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"fr", "pt-BR", "pl"})
+    void shouldPreserveAuthoredText_whenGeneratedLabelsUseDecomposedAccents(String languageTag) {
+        ResourceBundle messages = ResourceBundle.getBundle("oscarResources", Locale.forLanguageTag(languageTag));
+        String footer = messages.getString("WriteScript.msgQtyMitte") + ":3 tablets "
+                + messages.getString("WriteScript.msgRepeats") + ":2";
+        String directions = "Prendre apr\u00e8s le repas.";
+        String saved = directions + "\n" + java.text.Normalizer.normalize(footer, java.text.Normalizer.Form.NFD);
+
+        assertThat(PrescriptionDispensingFooter.removeFrom(saved, "3", "tablets")).isEqualTo(directions);
+        assertThat(PrescriptionDispensingFooter.updateEchoed(saved, "3", "tablets", 2, "4", "tablets", 1))
+                .isEqualTo(saved.replace("3 tablets", "4 tablets").replace(":2", ":1"));
+    }
+
+    @ParameterizedTest
     @ValueSource(strings = {
         "Qty:1/2 tablet with food",
         "Qty:7 tablets. Take with food.\nRepeats:0",
@@ -321,7 +354,6 @@ class RxUtilQuantityTextUnitTest {
     })
     @DisplayName("should keep simple fractional amounts intact without treating malformed ratios as fractions")
     void shouldKeepSimpleFractionAmountIntact_whenSplittingQuantityText(String typed, String amount, String unit) {
-        assertThat(RxUtil.getQuantityFromQuantityText(typed)).isEqualTo(amount);
-        assertThat(RxUtil.getUnitNameFromQuantityText(typed)).isEqualTo(unit);
+        assertAmountAndUnit(typed, amount, unit);
     }
 }

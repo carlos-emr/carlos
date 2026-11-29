@@ -114,10 +114,22 @@ function cardFields() {
   return { context, requests, alerts, refused, element };
 }
 
+test('Enter finishes a dose edit without submitting the drug search form', () => {
+  const { context } = cardFields();
+  let prevented = 0;
+  let blurred = 0;
+  const field = { blur() { blurred++; } };
+  for (const key of ['Tab', '1', 'Enter']) {
+    context.finishDoseOnEnter({ key, preventDefault() { prevented++; } }, field);
+    assert.equal(prevented, key === 'Enter' ? 1 : 0);
+    assert.equal(blurred, prevented);
+  }
+});
+
 test('a non-numeric inline Min or Max is refused on the card without a request', () => {
   for (const field of ['minimum_5', 'maximum_5']) {
     const s = cardFields();
-    const el = s.element(field, { textContent: ' one ' });
+    const el = s.element(field, { value: ' one ' });
     s.context.updateProperty(field);
     assert.deepEqual(s.requests, [], `${field}: a refused dose was still sent`);
     assert.deepEqual(s.alerts, ['dose "one"']);
@@ -128,7 +140,7 @@ test('a non-numeric inline Min or Max is refused on the card without a request',
 
 test('a numeric inline dose is sent, and a server refusal is explained', () => {
   const s = cardFields();
-  s.element('minimum_5', { textContent: '0.5' });
+  s.element('minimum_5', { value: '0.5' });
   s.context.updateProperty('minimum_5');
   assert.equal(s.requests.length, 1);
   assert.equal(new URLSearchParams(s.requests[0].options.parameters).get('propertyValue'), '0.5');
@@ -141,7 +153,7 @@ test('a numeric inline dose is sent, and a server refusal is explained', () => {
 test('an unchanged stored dose with ten fractional digits can be revisited', () => {
   const s = cardFields();
   const saved = '0.0000000001';
-  s.element('minimum_5', { textContent: saved, dataset: { storedDose: saved } });
+  s.element('minimum_5', { value: saved, dataset: { storedDose: saved } });
   s.context.updateProperty('minimum_5');
   assert.equal(s.requests.length, 1);
   assert.equal(new URLSearchParams(s.requests[0].options.parameters).get('propertyValue'), saved);
@@ -149,9 +161,9 @@ test('an unchanged stored dose with ten fractional digits can be revisited', () 
 
 test('a late answer for an older inline edit does not decide the field\'s invalid state', () => {
   const s = cardFields();
-  const el = s.element('minimum_5', { textContent: '0.5' });
+  const el = s.element('minimum_5', { value: '0.5' });
   s.context.updateProperty('minimum_5');
-  el.textContent = '0.25';
+  el.value = '0.25';
   s.context.updateProperty('minimum_5');
   const [older, newer] = s.requests;
   newer.options.onFailure({ status: 400, responseJSON: { error: 'INVALID_RX_DOSE' } });
@@ -165,10 +177,10 @@ test('a late answer for an older inline edit does not decide the field\'s invali
 
 test('a value refused on the card supersedes an older edit still in flight', () => {
   const s = cardFields();
-  const el = s.element('maximum_5', { textContent: '2' });
+  const el = s.element('maximum_5', { value: '2' });
   el.removeAttribute = name => { delete el.attributes[name]; };
   s.context.updateProperty('maximum_5');
-  el.textContent = 'two';
+  el.value = 'two';
   s.context.updateProperty('maximum_5');
   assert.equal(s.requests.length, 1, 'the refused value was sent');
   s.requests[0].options.onSuccess({ status: 200 });
@@ -260,14 +272,14 @@ test('the timeline form marks a submitted selection so an empty one is not a fir
 
 test('a refused inline field blocks Save until the server accepts its correction', () => {
   const s = cardFields();
-  const el = s.element('minimum_5', { textContent: 'two', focus() { this.focused = true; } });
+  const el = s.element('minimum_5', { value: 'two', focus() { this.focused = true; } });
   s.context.document.querySelector = () => el.attributes['aria-invalid'] === 'true' ? el : null;
   el.removeAttribute = name => { delete el.attributes[name]; };
   s.context.updateProperty(el.id);
   assert.equal(s.context.validateCardProperties(), false);
   assert.equal(el.focused, true);
   assert.deepEqual(s.alerts, ['dose "two"', 'dose "two"']);
-  el.textContent = '0.5';
+  el.value = '0.5';
   s.context.updateProperty(el.id);
   assert.equal(s.requests[0].options.synchronous, true, 'the correction must finish before Save reads the staged value');
   s.requests[0].options.onSuccess({status: 200});

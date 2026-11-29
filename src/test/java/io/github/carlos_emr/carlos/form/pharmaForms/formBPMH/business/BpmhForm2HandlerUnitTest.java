@@ -103,7 +103,7 @@ class BpmhForm2HandlerUnitTest {
 
         BpmhDrug row = formRowFor(drug);
 
-        assertThat(row.getHow().trim()).isEqualTo("");
+        assertThat(row.getHow().trim()).isEmpty();
     }
 
     @ParameterizedTest(name = "take {0}-{1}")
@@ -114,7 +114,7 @@ class BpmhForm2HandlerUnitTest {
 
         BpmhDrug row = formRowFor(drug);
 
-        assertThat(row.getHow().trim()).isEqualTo("");
+        assertThat(row.getHow().trim()).isEmpty();
     }
 
     @Test
@@ -164,8 +164,12 @@ class BpmhForm2HandlerUnitTest {
     void shouldKeepTaperSteps_whenRecordAlsoContainsPharmacyAndDispenseLines() {
         Drug drug = structuredDrug(5, 5);
         drug.setSpecialInstruction("Supply blister pack");
-        drug.setSpecial("FAKE metoprolol\r\nTake 1 tablet for 2 days\r\nThen take half a tablet"
-                + "\r\nSupply blister pack\r\nQty:30.0 TAB Repeats:0");
+        drug.setSpecial("""
+                FAKE metoprolol
+                Take 1 tablet for 2 days
+                Then take half a tablet
+                Supply blister pack
+                Qty:30.0 TAB Repeats:0""".replace("\n", "\r\n"));
         assertThat(formRowFor(drug).getHow()).isEqualTo("Take 1 tablet for 2 days\nThen take half a tablet");
     }
 
@@ -317,8 +321,15 @@ class BpmhForm2HandlerUnitTest {
                 reason("ICD9", "unmapped", null), reason(null, "original", null), reason(null, null, null),
                 reason("ICD9", "003", null), reason("\u0131CD9", "001", null)));
 
-        assertThat(handler.getDrugReason(56)).isEqualTo("First indication recorded detail\nother 001 second detail"
-                + "\n author's wording \nDictionary description\nICD9 unmapped\noriginal\nICD9 003\n\u0131CD9 001");
+        assertThat(handler.getDrugReason(56)).isEqualTo("""
+                First indication recorded detail
+                other 001 second detail
+                 author's wording\s
+                Dictionary description
+                ICD9 unmapped
+                original
+                ICD9 003
+                \u0131CD9 001""");
         when(reasons.getReasonsForDrugID(78, true)).thenReturn(null);
         assertThat(handler.getDrugReason(78)).isEmpty();
     }

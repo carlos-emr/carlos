@@ -152,13 +152,7 @@ public class BpmhDrug {
         String withoutFooter = PrescriptionDispensingFooter.beforeFooter(text, dispenseQuantity, dispenseUnitName);
         boolean hasFooter = !withoutFooter.equals(text);
         text = withoutFooter;
-        if ((hasHeading || hasFooter) && StringUtils.isNotBlank(pharmacyInstruction)) {
-            String pharmacy = pharmacyInstruction.replace("\r\n", "\n").replace('\r', '\n').stripTrailing();
-            String body = text.stripTrailing();
-            String suffix = "\n" + pharmacy;
-            if (body.equals(pharmacy)) text = "";
-            else if (body.endsWith(suffix)) text = body.substring(0, body.length() - suffix.length());
-        }
+        if (hasHeading || hasFooter) text = withoutPharmacyInstruction(text, pharmacyInstruction);
         if (hasFooter) text = PrescriptionDispensingFooter.removeLimitedUseCodes(text);
         if (!text.isBlank()) {
             how = text;
@@ -177,6 +171,15 @@ public class BpmhDrug {
         how = String.join(" ", java.util.stream.Stream.of(getMethod(), amount, unitPart, getFreqCode(), getRoute(),
                         Boolean.parseBoolean(getPrn()) ? "as needed" : "")
                 .filter(StringUtils::isNotBlank).toList());
+    }
+
+    private static String withoutPharmacyInstruction(String text, String instruction) {
+        if (StringUtils.isBlank(instruction)) return text;
+        String pharmacy = instruction.replace("\r\n", "\n").replace('\r', '\n').stripTrailing();
+        String body = text.stripTrailing();
+        if (body.equals(pharmacy)) return "";
+        String suffix = "\n" + pharmacy;
+        return body.endsWith(suffix) ? body.substring(0, body.length() - suffix.length()) : text;
     }
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md

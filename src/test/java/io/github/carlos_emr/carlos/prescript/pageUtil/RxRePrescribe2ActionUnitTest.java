@@ -1197,7 +1197,7 @@ class RxRePrescribe2ActionUnitTest extends CarlosWebTestBase {
         when(caseManagementManager.getCurrentPrescriptions(1)).thenReturn(java.util.List.of(longTerm));
         replaceSpringUtilsBean(io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager.class, caseManagementManager);
 
-        try (var data = org.mockito.Mockito.mockConstruction(RxPrescriptionData.class, (mock, context) -> {
+        try (var _ = org.mockito.Mockito.mockConstruction(RxPrescriptionData.class, (mock, context) -> {
                  when(mock.getPrescription(42)).thenReturn(source);
                  when(mock.getPrescriptionIfPresent(42)).thenReturn(source);
                  when(mock.newPrescription(anyString(), eq(1), eq(source))).thenReturn(copy);
@@ -1205,7 +1205,7 @@ class RxRePrescribe2ActionUnitTest extends CarlosWebTestBase {
                  when(mock.getCurrentRegionalIdentifiersCodesByPatient(anyInt())).thenReturn(new java.util.ArrayList<>());
              });
              var util = mockStatic(io.github.carlos_emr.carlos.prescript.util.RxUtil.class, org.mockito.Mockito.CALLS_REAL_METHODS);
-             var audit = mockStatic(LogAction.class)) {
+             var _ = mockStatic(LogAction.class)) {
             util.when(() -> io.github.carlos_emr.carlos.prescript.util.RxUtil.checkDiscontinuedBefore(any())).thenReturn(false);
             switch (mode) {
                 case "represcribe2" -> assertThat(action.represcribe2()).isEqualTo("represcribe");

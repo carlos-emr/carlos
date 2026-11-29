@@ -4,7 +4,6 @@
  */
 package io.github.carlos_emr.carlos.prescript.util;
 
-import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.carlos.utility.DoseText;
 import org.apache.commons.lang3.StringUtils;
 
@@ -20,11 +19,11 @@ public final class PrescriptionDispensingFooter {
     // Stored labels include translations emitted by WriteScript.jsp (WriteScript.msgQtyMitte and
     // WriteScript.msgRepeats) and the fixed English labels emitted by RxWriteScript2Action.
     private static final Pattern QUANTITY_LABEL = Pattern.compile(
-            "(?:^|\\h)(?:Qty(?:/Mitte)?|Mitte|Qt\u00e9/Mitte|Cant/Mitte|Qtd/Mitte|Ilo\u015b\u0107/Mitte):");
+            "(?:^|\\h)(?:Qty(?:/Mitte)?|Mitte|Qt\u00e9/Mitte|Cant/Mitte|Qtd/Mitte|Ilo\u015b\u0107/Mitte):", Pattern.CANON_EQ);
     private static final Pattern REPEATS = Pattern.compile(
             "(?:^|\\h)(?:Repeats|R\u00e9p\u00e9titions|Repite|Repeti\u00e7\u00f5es|ponownie)"
-                    + ":(?:\\h*+(?=\\p{Nd}))?+(\\p{Nd}*+)(?:\\h++No Subs)?+\\z");
-    private static final Pattern LIMITED_USE_CODES = Pattern.compile("(?:LU Code:\\h*+[0-9]++\\h*+)++");
+                    + ":(?:\\h*+(?=\\p{Nd}))?+(\\p{Nd}*+)(?:\\h++No Subs)?+\\z", Pattern.CANON_EQ);
+    private static final String LIMITED_USE_LABEL = "LU Code:";
 
     private PrescriptionDispensingFooter() {
     }
@@ -104,15 +103,10 @@ public final class PrescriptionDispensingFooter {
         Matcher repeats = REPEATS.matcher(text).region(lastLineStart, end);
         if (!repeats.find() || (repeats.start(1) == repeats.end(1) && !allowEmptyRepeats)) return null;
 
-        int amountLineStart = lastLineStart;
-        int amountEnd = repeats.start();
-        if (text.substring(lastLineStart, amountEnd).isBlank()) {
-            if (lastLineStart == 0) return null;
-            amountEnd = lastLineStart - 1;
-            if (text.charAt(amountEnd) == '\n' && amountEnd > 0 && text.charAt(amountEnd - 1) == '\r') amountEnd--;
-            amountLineStart = lineStart(text, amountEnd);
-        }
-        Matcher labels = QUANTITY_LABEL.matcher(text).region(amountLineStart, amountEnd);
+        int amountEnd = text.substring(lastLineStart, repeats.start()).isBlank()
+                ? beforeLineBreak(text, lastLineStart) : repeats.start();
+        if (amountEnd < 0) return null;
+        Matcher labels = QUANTITY_LABEL.matcher(text).region(lineStart(text, amountEnd), amountEnd);
         int footerStart = -1;
         int amountStart = -1;
         while (labels.find()) {
@@ -129,12 +123,41 @@ public final class PrescriptionDispensingFooter {
     private static int endBeforeLimitedUseCodes(String text, int end, boolean standalone) {
         while (end > 0) {
             int start = lineStart(text, end);
-            int firstCode = text.indexOf("LU Code:", start, end);
+            int firstCode = text.indexOf(LIMITED_USE_LABEL, start, end);
             if (firstCode < 0 || (standalone && !text.substring(start, firstCode).isBlank())
-                    || !LIMITED_USE_CODES.matcher(text).region(firstCode, end).matches()) break;
+                    || !hasOnlyLimitedUseCodes(text, firstCode, end)) break;
             end = stripEnd(text, firstCode);
         }
         return end;
+    }
+
+    private static boolean hasOnlyLimitedUseCodes(String text, int start, int end) {
+        int index = start;
+        while (index < end) {
+            if (!text.startsWith(LIMITED_USE_LABEL, index)) return false;
+            index = skipHorizontalSpace(text, index + LIMITED_USE_LABEL.length(), end);
+            int digits = index;
+            while (index < end && text.charAt(index) >= '0' && text.charAt(index) <= '9') index++;
+            if (digits == index) return false;
+            index = skipHorizontalSpace(text, index, end);
+        }
+        return true;
+    }
+
+    private static int skipHorizontalSpace(String text, int index, int end) {
+        while (index < end) {
+            char ch = text.charAt(index);
+            if (ch != '\t' && ch != '\u180E' && Character.getType(ch) != Character.SPACE_SEPARATOR) break;
+            index++;
+        }
+        return index;
+    }
+
+    private static int beforeLineBreak(String text, int lineStart) {
+        if (lineStart >= 2 && text.charAt(lineStart - 1) == '\n' && text.charAt(lineStart - 2) == '\r') {
+            return lineStart - 2;
+        }
+        return lineStart - 1;
     }
 
     private static int lineStart(String text, int end) {
@@ -228,8 +251,6 @@ public final class PrescriptionDispensingFooter {
             "syringe", "syringes", "sachet", "sachets", "packet", "packets",
             "strip", "strips", "unit", "units", "iu", "u");
 
-    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     private static boolean isDispenseUnit(String unit) {
         if (unit.isEmpty()) return true;
         int wordEnd = lettersEnd(unit);

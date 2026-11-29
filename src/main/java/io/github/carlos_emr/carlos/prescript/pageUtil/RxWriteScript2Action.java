@@ -1812,13 +1812,13 @@ public final class RxWriteScript2Action extends ActionSupport {
                         rx.setUnitName(null);
                         rx.setRepeat(0);
                         special = customNoteText(rx.getCustomName(), rx.getSpecial(), newline);
-                        if (rx.getSpecialInstruction() != null && !rx.getSpecialInstruction().equalsIgnoreCase("null") && rx.getSpecialInstruction().trim().length() > 0)
+                        if (rx.getSpecialInstruction() != null && !rx.getSpecialInstruction().equalsIgnoreCase("null") && !rx.getSpecialInstruction().isBlank())
                             special += newline + rx.getSpecialInstruction();
                     } else {
                         String name = rx.isCustom() ? rx.getCustomName() : rx.getBrandName();
                         special = name + newline + rx.getSpecial();
                         if (rx.getSpecialInstruction() != null && !rx.getSpecialInstruction().equalsIgnoreCase("null")
-                                && rx.getSpecialInstruction().trim().length() > 0) {
+                                && !rx.getSpecialInstruction().isBlank()) {
                             special += newline + rx.getSpecialInstruction();
                         }
                         String quantityLabel = rx.isMitte() ? "Mitte:" : "Qty:";

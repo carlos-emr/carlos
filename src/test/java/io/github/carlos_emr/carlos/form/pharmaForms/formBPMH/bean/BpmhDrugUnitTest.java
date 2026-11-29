@@ -245,7 +245,7 @@ class BpmhDrugUnitTest {
         drug.setSpecial("Synthetic 10 units\nTake with food  \n");
         drug.usePrescriptionDirections(null, "Supply blister pack", null);
         assertThat(drug.getHow()).isEqualTo("Take with food  \n");
-        assertThat(drug.toString()).isEqualTo("BpmhDrug[protected]");
+        assertThat(drug).hasToString("BpmhDrug[protected]");
     }
 
     @Test

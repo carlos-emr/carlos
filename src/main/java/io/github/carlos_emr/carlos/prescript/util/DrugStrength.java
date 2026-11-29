@@ -7,6 +7,7 @@ package io.github.carlos_emr.carlos.prescript.util;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.carlos.utility.DoseText;
 
+import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.regex.Matcher;
@@ -25,13 +26,17 @@ public record DrugStrength(Float amount, String unit) {
     private static final int UNIT_FLAGS = Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CHARACTER_CLASS;
     private static final String ACTIVITY_UNIT = "(?:international\\h++units?|iu|u|units?)\\b";
     private static final String TITRE_UNIT = "(?:pfu|(?:ccid|tcid)50)\\b";
-    // Qualifiers and assay notation are part of the primary unit, before a concentration denominator.
-    private static final Pattern UNIT_AFTER_NUMBER = Pattern.compile(
-            "\\s*+(anti[\\p{Pd}\\h]?xa\\b(?:\\h++" + ACTIVITY_UNIT + ")?+"
-                    + "|(?:thousand|million|billion)\\h++" + ACTIVITY_UNIT
-                    + "|log10\\h++" + TITRE_UNIT + "|(?:ccid|tcid)50\\b"
-                    + "|international\\h++units?\\b|%(?:\\h*+[wv]\\h*+/\\h*+[wv]\\b)?+"
-                    + "|\\p{L}++(?:\\+(?!\\s*+(?:[0-9]|\\.[0-9])))?+)", UNIT_FLAGS);
+    // Match qualified units before their single-word prefixes. Each pattern consumes just the unit.
+    private static final Pattern UNIT_START = Pattern.compile("\\S", UNIT_FLAGS);
+    private static final List<Pattern> PRIMARY_UNITS = List.of(
+            Pattern.compile("anti[\\p{Pd}\\h]?xa\\b(?:\\h++" + ACTIVITY_UNIT + ")?+", UNIT_FLAGS),
+            Pattern.compile("(?:thousand|million|billion)\\h++" + ACTIVITY_UNIT, UNIT_FLAGS),
+            Pattern.compile("log10\\h++" + TITRE_UNIT, UNIT_FLAGS),
+            Pattern.compile("(?:ccid|tcid)50\\b", UNIT_FLAGS),
+            Pattern.compile("international\\h++units?\\b", UNIT_FLAGS),
+            Pattern.compile("%(?:\\h*+[wv]\\h*+/\\h*+[wv]\\b)?+", UNIT_FLAGS),
+            Pattern.compile("\\p{L}++(?:\\+(?!\\s*+\\.?(?-U:\\d)))?+", UNIT_FLAGS));
+    private static final Pattern INGREDIENT_SEPARATOR = Pattern.compile("([+/&])\\p{javaWhitespace}*+(\\p{L}++)");
     // A concentration, delivery-rate, or per-dosage-form denominator can have spaces around '/' or 'per',
     // while a second active ingredient such as "875mg/125mg" or "875 mg / 125 mg" stops at the first unit.
     private static final Pattern PER_DENOMINATOR = Pattern.compile("\\s*+(/|per\\b)\\s*+", UNIT_FLAGS);
@@ -76,7 +81,7 @@ public record DrugStrength(Float amount, String unit) {
             "scoop", "scoops", "applicator", "applicators",
             "tsp", "tbsp", "teaspoon", "teaspoons", "tablespoon", "tablespoons");
 
-    private enum MassSlash { CONCENTRATION, COMBINATION, AMBIGUOUS, INVALID }
+    private enum DenominatorUse { INCLUDE, STOP, AMBIGUOUS, INVALID }
 
     /**
      * Reads the leading strength from stored dosage text without dosage-form or generic-name context.
@@ -118,7 +123,7 @@ public record DrugStrength(Float amount, String unit) {
         String text = dosage.strip();
         int end = DoseText.numberEnd(text, 0);
         if (end == 0) {
-            return UNIT_AFTER_NUMBER.matcher(text).lookingAt() ? new DrugStrength(null, text) : UNKNOWN;
+            return primaryUnit(text, 0) != null ? new DrugStrength(null, text) : UNKNOWN;
         }
         if (anotherNumberFollows(text, end)) {
             return UNKNOWN;
@@ -128,84 +133,82 @@ public record DrugStrength(Float amount, String unit) {
         if (!Float.isFinite(strength) || (strength == 0f && hasNonzeroSignificand(number))) {
             return UNKNOWN;
         }
-        Matcher unitMatch = UNIT_AFTER_NUMBER.matcher(text).region(end, text.length());
-        if (!unitMatch.lookingAt()) {
-            return new DrugStrength(strength, null);
-        }
-        int unitStart = unitMatch.start(1);
-        int unitEnd = unitMatch.end(1);
-        String baseUnit = text.substring(unitStart, unitEnd).toLowerCase(Locale.ROOT);
-        while (unitEnd < text.length()) {
-            Matcher separator = PER_DENOMINATOR.matcher(text).region(unitEnd, text.length());
-            if (!separator.lookingAt()) {
-                break;
-            }
+        Matcher unit = primaryUnit(text, end);
+        if (unit == null) return new DrugStrength(strength, null);
+        String baseUnit = unit.group().toLowerCase(Locale.ROOT);
+        int unitEnd = unit.end();
+        DenominatorUse use = DenominatorUse.INCLUDE;
+        Matcher separator = PER_DENOMINATOR.matcher(text);
+        while (separator.region(unitEnd, text.length()).lookingAt()) {
             int amountStart = separator.end();
             int amountEnd = DoseText.numberEnd(text, amountStart);
-            Matcher denominator = DENOMINATOR_TOKEN.matcher(text).region(amountEnd, text.length());
-            boolean slash = "/".equals(separator.group(1));
-            if (!denominator.lookingAt()) {
-                if (!slash) return new DrugStrength(null, text);
-                break;
-            }
-            String denomUnit = StringUtils.normalizeSpace(denominator.group(1)).toLowerCase(Locale.ROOT);
-            boolean massDenominator = isMassUnit(denomUnit);
-            if (!massDenominator && !DENOMINATOR_UNITS.contains(denomUnit)) {
-                // "per protocol" introduces an instruction after the strength.
-                if (!slash && amountEnd == amountStart && "protocol".equals(denomUnit)) break;
-                if (!slash || amountEnd == amountStart
-                        || (!ACTIVITY_COMPONENT_UNITS.contains(denomUnit) && !isMultiIngredientName(genericName))) {
-                    return new DrugStrength(null, text);
-                }
-                break;
-            }
-            if (slash && amountEnd > amountStart && massDenominator) {
-                if (isMassUnit(baseUnit)) {
-                    MassSlash resolution = resolveMassSlash(strength, baseUnit, denomUnit,
-                            text.substring(amountStart, amountEnd), drugForm, genericName);
-                    if (resolution == MassSlash.AMBIGUOUS) {
-                        return new DrugStrength(null, text);
-                    }
-                    if (resolution == MassSlash.INVALID) {
-                        return UNKNOWN;
-                    }
-                    if (resolution == MassSlash.COMBINATION) {
-                        break;
-                    }
-                } else if (!isBulkMassUnit(denomUnit)) {
-                    break;
-                }
-            }
-            unitEnd = denominator.end();
+            Matcher token = DENOMINATOR_TOKEN.matcher(text).region(amountEnd, text.length());
+            use = classifyDenominator("/".equals(separator.group(1)), token,
+                    text.substring(amountStart, amountEnd), strength, baseUnit, drugForm, genericName);
+            if (use != DenominatorUse.INCLUDE) break;
+            unitEnd = token.end();
         }
-        return new DrugStrength(strength, text.substring(unitStart, unitEnd));
+        return switch (use) {
+            case INVALID -> UNKNOWN;
+            case AMBIGUOUS -> new DrugStrength(null, text);
+            case INCLUDE, STOP -> new DrugStrength(strength, text.substring(unit.start(), unitEnd));
+        };
     }
 
-    private static MassSlash resolveMassSlash(float strength, String baseUnit, String denomUnit,
+    private static Matcher primaryUnit(String text, int offset) {
+        Matcher start = UNIT_START.matcher(text).region(offset, text.length());
+        if (!start.find()) return null;
+        for (Pattern pattern : PRIMARY_UNITS) {
+            Matcher unit = pattern.matcher(text).region(start.start(), text.length());
+            if (unit.lookingAt()) return unit;
+        }
+        return null;
+    }
+
+    private static DenominatorUse classifyDenominator(boolean slash, Matcher token, String number, float strength,
+            String baseUnit, String drugForm, String genericName) {
+        if (!token.lookingAt()) return slash ? DenominatorUse.STOP : DenominatorUse.AMBIGUOUS;
+        String unit = StringUtils.normalizeSpace(token.group(1)).toLowerCase(Locale.ROOT);
+        if (!isMassUnit(unit)) {
+            if (DENOMINATOR_UNITS.contains(unit)) return DenominatorUse.INCLUDE;
+            return unknownDenominator(slash, number, unit, genericName);
+        }
+        if (!slash || number.isEmpty()) return DenominatorUse.INCLUDE;
+        if (!isMassUnit(baseUnit)) return isBulkMassUnit(unit) ? DenominatorUse.INCLUDE : DenominatorUse.STOP;
+        return resolveMassSlash(strength, baseUnit, unit, number, drugForm, genericName);
+    }
+
+    private static DenominatorUse unknownDenominator(boolean slash, String number, String unit, String genericName) {
+        // "per protocol" introduces an instruction after the strength.
+        if (!slash) return number.isEmpty() && "protocol".equals(unit) ? DenominatorUse.STOP : DenominatorUse.AMBIGUOUS;
+        if (!number.isEmpty() && (ACTIVITY_COMPONENT_UNITS.contains(unit) || isMultiIngredientName(genericName))) {
+            return DenominatorUse.STOP;
+        }
+        return DenominatorUse.AMBIGUOUS;
+    }
+
+    private static DenominatorUse resolveMassSlash(float strength, String baseUnit, String denomUnit,
             String denomNumber, String drugForm, String genericName) {
         float denomAmount = Float.parseFloat(denomNumber);
         if (!Float.isFinite(denomAmount) || denomAmount == 0f) {
-            return MassSlash.INVALID;
+            return DenominatorUse.INVALID;
         }
         boolean concentration = isConcentrationForm(drugForm) || isConcentrationForm(genericName);
         boolean combination = isMultiIngredientName(genericName);
         if (combination) {
-            return concentration ? MassSlash.AMBIGUOUS : MassSlash.COMBINATION;
+            return concentration ? DenominatorUse.AMBIGUOUS : DenominatorUse.STOP;
         }
-        if ((GRAM_UNITS.contains(baseUnit) && GRAM_UNITS.contains(denomUnit))
-                || (KILOGRAM_UNITS.contains(baseUnit) && KILOGRAM_UNITS.contains(denomUnit))) {
+        if (sameBulkMassUnit(baseUnit, denomUnit)) {
             if (strength >= denomAmount) {
-                return MassSlash.COMBINATION;
+                return DenominatorUse.STOP;
             }
-            return concentration ? MassSlash.CONCENTRATION : MassSlash.AMBIGUOUS;
+            return concentration ? DenominatorUse.INCLUDE : DenominatorUse.AMBIGUOUS;
         }
         // A different mass unit can be a concentration without a form on the legacy record,
         // for example 250 mg/5 g. Smaller denominator units need concentration context.
-        return concentration || isBulkMassUnit(denomUnit) ? MassSlash.CONCENTRATION : MassSlash.COMBINATION;
+        return concentration || isBulkMassUnit(denomUnit) ? DenominatorUse.INCLUDE : DenominatorUse.STOP;
     }
 
-    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     private static boolean isConcentrationForm(String drugForm) {
         if (drugForm == null) {
             return false;
@@ -233,28 +236,19 @@ public record DrugStrength(Float amount, String unit) {
         if (genericName == null) {
             return false;
         }
-        for (int index = 0; index < genericName.length(); index++) {
-            char ch = genericName.charAt(index);
-            if (ch != '+' && ch != '/' && ch != '&') {
-                continue;
-            }
-            int next = index + 1;
-            while (next < genericName.length() && Character.isWhitespace(genericName.charAt(next))) {
-                next++;
-            }
-            int wordEnd = next;
-            while (wordEnd < genericName.length() && Character.isLetter(genericName.codePointAt(wordEnd))) {
-                wordEnd += Character.charCount(genericName.codePointAt(wordEnd));
-            }
-            if (wordEnd == next) {
-                continue;
-            }
-            String token = genericName.substring(next, wordEnd).toLowerCase(Locale.ROOT);
-            if (ch != '/' || (token.length() > 1 && !isMassUnit(token) && !DENOMINATOR_UNITS.contains(token))) {
+        Matcher separator = INGREDIENT_SEPARATOR.matcher(genericName);
+        while (separator.find()) {
+            String token = separator.group(2).toLowerCase(Locale.ROOT);
+            if (!"/".equals(separator.group(1)) || (token.length() > 1 && !isMassUnit(token) && !DENOMINATOR_UNITS.contains(token))) {
                 return true;
             }
         }
         return false;
+    }
+
+    private static boolean sameBulkMassUnit(String first, String second) {
+        return (GRAM_UNITS.contains(first) && GRAM_UNITS.contains(second))
+                || (KILOGRAM_UNITS.contains(first) && KILOGRAM_UNITS.contains(second));
     }
 
     private static boolean isMassUnit(String unit) {
@@ -280,7 +274,8 @@ public record DrugStrength(Float amount, String unit) {
     }
 
     private static boolean anotherNumberFollows(String text, int end) {
-        for (int next = end; next < text.length();) {
+        int next = end;
+        while (next < text.length()) {
             int codePoint = text.codePointAt(next);
             int type = Character.getType(codePoint);
             if (type == Character.DECIMAL_DIGIT_NUMBER || type == Character.LETTER_NUMBER

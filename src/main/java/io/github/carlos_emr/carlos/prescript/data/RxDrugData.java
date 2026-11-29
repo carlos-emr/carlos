@@ -41,6 +41,7 @@ import java.util.Objects;
 import java.util.Vector;
 
 public class RxDrugData {
+    private static final String STRENGTH = "strength";
 
     /**
      * Suggest Alias description here.
@@ -243,7 +244,7 @@ public class RxDrugData {
 
             public DrugComponent(Hashtable h) {
                 name = (String) h.get("name");
-                strength = strengthText(h.get("strength"));
+                strength = strengthText(h.get(STRENGTH));
                 unit = (String) h.get("unit");
             }
 
@@ -835,7 +836,7 @@ public class RxDrugData {
         v = d.getStrengths(drugCode);
         for (int i = 0; i < v.size(); i++) {
             Hashtable h = (Hashtable) v.get(i);
-            dosage = dosage + ((String) h.get("strength")) + " " + ((String) h.get("strength_unit"));
+            dosage = dosage + ((String) h.get(STRENGTH)) + " " + ((String) h.get("strength_unit"));
             dosageDef = dosageDef + ((String) h.get("ingredient"));
             if (i < (v.size() - 1)) {
                 dosage = dosage + "/";
@@ -870,7 +871,7 @@ public class RxDrugData {
         ArrayList dosageDef = new ArrayList();
         for (int i = 0; i < v.size(); i++) {
             Hashtable h = (Hashtable) v.get(i);
-            dosage.add(((String) h.get("strength")) + " " + ((String) h.get("strength_unit")));
+            dosage.add(((String) h.get(STRENGTH)) + " " + ((String) h.get("strength_unit")));
             dosageDef.add((h.get("ingredient")));
 
         }

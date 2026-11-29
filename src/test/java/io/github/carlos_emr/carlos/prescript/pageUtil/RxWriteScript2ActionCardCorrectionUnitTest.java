@@ -195,7 +195,7 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
         request.setParameter("drugName_1", "SYNTHETIC DRUG");
         request.setParameter("draftRevision_1", card.getDraftRevision());
         request.setParameter("instructions_1", "1 tab PO OD");
-        try (var ignored = mockConstruction(RxPrescriptionData.class,
+        try (var _ = mockConstruction(RxPrescriptionData.class,
                 (mock, context) -> when(mock.saveScript(any(), any()))
                         .thenThrow(new IllegalStateException("Synthetic header failure")))) {
             action.updateSaveAllDrugs();
@@ -908,7 +908,7 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
             request.setParameter("drugName_1", "SYNTHETIC DRUG");
             request.setParameter("quantity_1", quantity);
             request.setParameter("draftRevision_1", card.getDraftRevision());
-            try (var ignored = mockConstruction(RxPrescriptionData.class,
+            try (var _ = mockConstruction(RxPrescriptionData.class,
                     (mock, context) -> when(mock.saveScript(any(), any())).thenReturn("77"))) {
                 assertThat(action.updateSaveAllDrugs()).isEqualTo("refresh");
             }

@@ -164,14 +164,15 @@ class CdsExportDrugReferenceLookupServiceUnitTest {
     @Test
     void shouldRefuseNetworkWorkInsideADatabaseTransaction_beforeCallingDrugRef() {
         var client = mock(RxDrugRef.class);
+        var service = new CdsExportDrugReferenceLookupService(client);
         TransactionSynchronizationManager.setActualTransactionActive(true);
-        assertThatThrownBy(() -> new CdsExportDrugReferenceLookupService(client).read("00123456"))
+        assertThatThrownBy(() -> service.read("00123456"))
                 .hasMessage("CDS_EXPORT_REFERENCE_LOOKUP_INSIDE_TRANSACTION_REFUSED");
         TransactionSynchronizationManager.setActualTransactionActive(false);
-        assertThatThrownBy(() -> new CdsExportDrugReferenceLookupService(client).read(null))
+        assertThatThrownBy(() -> service.read(null))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("CDS_EXPORT_DRUG_REFERENCE_DIN_INVALID");
-        assertThatThrownBy(() -> new CdsExportDrugReferenceLookupService(client).read("123"))
+        assertThatThrownBy(() -> service.read("123"))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("CDS_EXPORT_DRUG_REFERENCE_DIN_INVALID");
         verifyNoInteractions(client);
