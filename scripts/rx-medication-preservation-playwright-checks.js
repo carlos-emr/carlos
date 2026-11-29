@@ -81,14 +81,14 @@ async function workflow(s) {
     h.assert(parsed.status() === 200, `parseInstructions answered HTTP ${parsed.status()}`);
 
     const qty = rx.locator(`#quantity_${key}`);
-    await qty.fill('30 mL');
+    await qty.fill('45 mL');
     const [unitResp] = await Promise.all([
       rx.waitForResponse(r => isRxActionPost(r, '/rx/WriteScript', 'updateQty'), { timeout: TIMEOUT }),
       qty.blur(),
     ]);
-    h.assert(unitResp.status() === 200, `updateQty(30 mL) answered HTTP ${unitResp.status()}`);
+    h.assert(unitResp.status() === 200, `updateQty(45 mL) answered HTTP ${unitResp.status()}`);
     const unitBody = await unitResp.json();
-    h.assert(String(unitBody.calQuantity) === '30' && unitBody.unitName === 'mL'
+    h.assert(String(unitBody.calQuantity) === '45' && unitBody.unitName === 'mL'
       && (unitBody.duration === null || unitBody.duration === ''),
     `Unit-qualified quantity should leave duration blank, got ${JSON.stringify(unitBody)}`);
 
@@ -103,8 +103,9 @@ async function workflow(s) {
 
     await saveOnly(rx);
     await rx.locator(`#set_${key}`).waitFor({ state: 'detached', timeout: TIMEOUT });
-    await expectValue(sql, `SELECT quantity FROM drugs WHERE demographic_no=${patient} AND customName=${q(`${marker}-decimal`)}`,
-      '7.50', 'Saved drug did not preserve decimal quantity 7.50');
+    await expectValue(sql, `SELECT CONCAT(quantity, '|', COALESCE(unitName, '')) FROM drugs
+      WHERE demographic_no=${patient} AND customName=${q(`${marker}-decimal`)}`,
+      '7.5|', 'The saved decimal quantity must be 7.5 with the removed dispense unit cleared');
   });
 
   // Step 2: Stale-draft 409 conflict shows Reopen button (and keeps Retry hidden)

@@ -1294,7 +1294,8 @@ public final class RxWriteScript2Action extends ActionSupport {
         String normalizedQuantity = org.apache.commons.lang3.Strings.CI.equals("null", submittedQuantity) ? "" : submittedQuantity;
         if (rx.isDurationFromMitte()) rx.setDurationSpecifiedByUser(false);
         String displayedQuantity = rx.getDispenseQuantityText();
-        boolean normalizeNewCount = !rx.hasRecordedDispenseFields() && org.apache.commons.lang3.StringUtils.isBlank(rx.getUnitName())
+        boolean carriedDispensing = rx.hasRecordedDispenseFields();
+        boolean normalizeNewCount = !carriedDispensing && org.apache.commons.lang3.StringUtils.isBlank(rx.getUnitName())
                 && RxUtil.isBareQuantity(normalizedQuantity);
         if (normalizeNewCount || displayedQuantity.isEmpty() || !displayedQuantity.equals(normalizedQuantity)) {
             RxUtil.applyQuantityText(rx, normalizedQuantity);
@@ -1303,17 +1304,23 @@ public final class RxWriteScript2Action extends ActionSupport {
             String originalDuration = rx.getDuration();
             String originalUnit = rx.getDurationUnit();
             deriveDurationFromQuantity(rx, rx.getQuantity(), rx.getUnitName());
-            // A quantity-only edit cannot replace a recorded course when the dose or frequency is unknown.
-            if (!rx.isMitte() && rx.getDuration() == null && originalDuration != null) {
+            // A container or volume cannot establish a course from a tablet count. Keep a course
+            // carried from the chart across subsequent edits, including an edit that changes its dispensing unit.
+            boolean unitQualified = hasDispensingUnit(rx.getUnitName());
+            if (!rx.isMitte() && rx.getDuration() == null && originalDuration != null && (carriedDispensing || !unitQualified)) {
                 rx.setDuration(originalDuration);
                 rx.setDurationUnit(originalUnit);
+                if (carriedDispensing && unitQualified) rx.setDurationSpecifiedByUser(true);
             }
         }
     }
 
+    private static boolean hasDispensingUnit(String unitName) {
+        return unitName != null && !unitName.isBlank() && !org.apache.commons.lang3.Strings.CI.equals("null", unitName.strip());
+    }
+
     private static void deriveDurationFromQuantity(RxPrescriptionData.Prescription rx, String quantityAmount, String unitName) {
-        boolean hasUnit = unitName != null && !unitName.isBlank()
-                && !org.apache.commons.lang3.Strings.CI.equals("null", unitName.strip());
+        boolean hasUnit = hasDispensingUnit(unitName);
         if (RxUtil.applyMitteDuration(rx)) {
             if (rx.getDuration() != null) {
                 rx.setDurationSpecifiedByUser(true);

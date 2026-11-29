@@ -633,6 +633,30 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
         }
     }
 
+    @Test
+    void shouldClearUnconfirmedDurationWhenNewDispensingHasAUnitAndKeepARecordedCourse() {
+        card.setFrequencyCode("OD");
+        card.setDuration("30");
+        card.setDurationUnit("D");
+        action.calculateStagedQuantity(card, "45 mL");
+        assertThat(card.getDuration()).isNull();
+        assertThat(card.getDurationUnit()).isNull();
+
+        card.setDuration("10");
+        card.setDurationUnit("D");
+        card.setDurationSpecifiedByUser(true);
+        action.calculateStagedQuantity(card, "60 mL");
+        assertThat(card.getDuration()).isEqualTo("10");
+
+        stageRecordedMedication("45", "mL");
+        card.setDuration("14");
+        card.setDurationUnit("D");
+        action.calculateStagedQuantity(card, "60 mL");
+        action.calculateStagedQuantity(card, "75 mL");
+        assertThat(card.getDuration()).isEqualTo("14");
+        assertThat(card.getDurationUnit()).isEqualTo("D");
+    }
+
     private void stageRecordedMedication(String quantity, String dispenseUnit) {
         Drug source = new Drug();
         source.setId(12);
