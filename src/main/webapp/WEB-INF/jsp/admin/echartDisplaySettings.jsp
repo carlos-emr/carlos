@@ -36,6 +36,11 @@
     restarting Tomcat. ocean_host ships preconfigured in carlos.properties, matching
     OSCAR19's own default oscar_mcmaster.properties.
 
+    Calculators: one clinic-wide switch per entry of the chart's Calculators menu
+    (encounter/ViewCalculators), from the EchartCalculator list. Every provider sees the
+    same menu; a calculator with no saved value is on. Each ticked box posts its
+    EchartCalculator name as a "calculator" value; unticked ones are saved as off.
+
     Gated on the general "_admin" privilege (see EchartDisplaySettings2Action for why
     "_admin.encounter" is not used).
 
@@ -94,6 +99,28 @@
                 <div class="form-text text-muted">
                     <fmt:message key="admin.echartDisplaySettings.displayOceanUIHelp"/>
                 </div>
+            </div>
+        </div>
+
+        <div class="card mt-3" style="max-width: 640px;">
+            <div class="card-body">
+                <h5 class="card-title"><fmt:message key="admin.echartDisplaySettings.calculatorsHeading"/></h5>
+                <p class="form-text text-muted">
+                    <fmt:message key="admin.echartDisplaySettings.calculatorsHelp"/>
+                </p>
+                <c:forEach var="entry" items="${calculatorAvailability}">
+                    <div class="form-check mb-1">
+                        <input class="form-check-input" type="checkbox"
+                               id="calculator_${entry.key.name()}" name="calculator"
+                               value="${entry.key.name()}" ${entry.value ? "checked" : ""} />
+                        <label class="form-check-label" for="calculator_${entry.key.name()}">
+                            <fmt:message key="${entry.key.labelKey}"/>
+                            <c:if test="${entry.key.external}">
+                                <span class="text-muted small">(<fmt:message key="admin.echartDisplaySettings.calculatorExternal"/>)</span>
+                            </c:if>
+                        </label>
+                    </div>
+                </c:forEach>
             </div>
         </div>
 

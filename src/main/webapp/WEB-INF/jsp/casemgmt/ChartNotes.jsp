@@ -97,6 +97,7 @@
 <%@page import="io.github.carlos_emr.carlos.casemgmt.web.CheckBoxBean" %>
 <%@page import="io.github.carlos_emr.carlos.managers.ProgramManager2" %>
 <%@ page import="io.github.carlos_emr.carlos.managers.DemographicManager" %>
+<%@ page import="io.github.carlos_emr.carlos.encounter.display.EchartCalculatorResolver" %>
 <%@ page import="io.github.carlos_emr.carlos.encounter.pageUtil.EctSessionBean" %>
 <%@ page import="io.github.carlos_emr.carlos.encounter.pageUtil.EncounterPatientContext" %>
 <%@ page import="io.github.carlos_emr.carlos.casemgmt.web.formbeans.CaseManagementEntryFormBean" %>
@@ -135,6 +136,13 @@
     Demographic demographic = demographicManager.getDemographic(loggedInInfo, Integer.parseInt(demoNo));
     DemographicExt infoExt = demographicManager.getDemographicExt(loggedInInfo, Integer.parseInt(demoNo), "informedConsent");
     pageContext.setAttribute("demographic", demographic);
+    // Calculators drop-down beside Filter: only the calculators the clinic has switched on
+    // (Administration > eChart > eChart Display Settings). Sex and age go to CARLOS's own
+    // calculators only; EchartCalculator.url never adds them to an outside site's address.
+    pageContext.setAttribute("chartCalculators",
+            SpringUtils.getBean(EchartCalculatorResolver.class).enabledCalculators());
+    pageContext.setAttribute("chartPatientSex", demographic == null ? null : demographic.getSex());
+    pageContext.setAttribute("chartPatientAge", demographic == null ? null : demographic.getAge());
     boolean showPopup = false;
     if (infoExt == null || !"yes".equalsIgnoreCase(infoExt.getValue())) {
         showPopup = true;
@@ -330,6 +338,31 @@
         <button type="button" id="quickChart" onclick="return viewFullChart(fullChart !== 'true');"><fmt:message key="encounter.fullChart.msg"/></button>
         <button type="button" id="notesFilterToggle" aria-controls="filter" aria-expanded="false"
                 onclick="return showFilter();"><fmt:message key="encounter.Filter.title"/></button>
+        <%-- Calculators drop-down (moved here from the chart header). Each entry opens its calculator
+             in a popup from THIS window, so a calculator's "paste to note" reaches the open note
+             through window.opener. Buttons, not links: the addresses can carry the patient's sex
+             and age, and are never exposed as a followable URL. Behaviour (open/close, Escape,
+             click-away) lives in newCaseManagementView.js.jsp, because this panel is inserted by
+             script and its own inline scripts would not run. Hidden entirely when the clinic has
+             switched every calculator off. --%>
+        <c:if test="${not empty chartCalculators}">
+            <style>
+                .chart-calculator-item:hover, .chart-calculator-item:focus { background: #e9ecef !important; outline: none; }
+            </style>
+            <span class="chart-calculators" style="position:relative;display:inline-block;">
+                <button type="button" id="chartCalculatorsToggle" aria-haspopup="true" aria-expanded="false"
+                        aria-controls="chartCalculatorsMenu"
+                        onclick="return toggleChartCalculators();"><fmt:message key="encounter.calculators.button"/> &#9662;</button>
+                <span id="chartCalculatorsMenu" role="menu" hidden
+                      style="position:absolute;left:0;top:100%;z-index:1000;min-width:240px;background:#fff;border:1px solid #adb5bd;border-radius:4px;box-shadow:0 2px 8px rgba(0,0,0,0.15);padding:4px 0;">
+                    <c:forEach var="calculator" items="${chartCalculators}">
+                        <button type="button" role="menuitem" class="chart-calculator-item"
+                                style="display:block;width:100%;text-align:left;border:0;background:none;padding:4px 12px;white-space:nowrap;"
+                                onclick="return openChartCalculator(${calculator.popupHeight}, ${calculator.popupWidth}, '${carlos:forJavaScriptAttribute(calculator.url(pageContext.request.contextPath, chartPatientSex, chartPatientAge))}', '${carlos:forJavaScriptAttribute(calculator.windowName)}');"><fmt:message key="${calculator.labelKey}"/></button>
+                    </c:forEach>
+                </span>
+            </span>
+        </c:if>
         <%-- CDS source links, for a patient with imported CDS clinical notes or additional categories
              only; the tag emits no markup for anyone else. They share this row's free space, so the
              notes below start at the same place for every patient. --%>

@@ -4022,6 +4022,64 @@ function updateCPPNote() {
         return false;
     }
 
+    /*
+     * Calculators drop-down beside Filter (ChartNotes.jsp). The notes panel is re-rendered by
+     * script, so the menu is looked up on every call rather than cached, and the document-level
+     * listeners below are registered once here instead of in the panel's markup.
+     */
+    function setChartCalculatorsOpen(open) {
+        var menu = document.getElementById('chartCalculatorsMenu');
+        var toggle = document.getElementById('chartCalculatorsToggle');
+        if (!menu || !toggle) return;
+        menu.hidden = !open;
+        toggle.setAttribute('aria-expanded', String(open));
+        if (open) {
+            var first = menu.querySelector('[role="menuitem"]');
+            if (first) first.focus();
+        }
+    }
+
+    function toggleChartCalculators() {
+        var menu = document.getElementById('chartCalculatorsMenu');
+        if (menu) setChartCalculatorsOpen(menu.hidden);
+        return false;
+    }
+
+    // Opened from the chart window itself, so a calculator's "paste to note" finds this chart
+    // through window.opener.
+    function openChartCalculator(height, width, url, windowName) {
+        setChartCalculatorsOpen(false);
+        var popup = window.open(url, windowName, 'height=' + height + ',width=' + width
+            + ',status=yes,location=no,scrollbars=yes,menubars=no,toolbars=no,resizable=yes,top=100,left=100');
+        if (popup) popup.focus();
+        return false;
+    }
+
+    document.addEventListener('click', function (event) {
+        var menu = document.getElementById('chartCalculatorsMenu');
+        if (!menu || menu.hidden) return;
+        var wrapper = menu.parentNode;
+        if (wrapper && !wrapper.contains(event.target)) setChartCalculatorsOpen(false);
+    });
+
+    document.addEventListener('keydown', function (event) {
+        var menu = document.getElementById('chartCalculatorsMenu');
+        if (!menu || menu.hidden) return;
+        var items = Array.prototype.slice.call(menu.querySelectorAll('[role="menuitem"]'));
+        var index = items.indexOf(document.activeElement);
+        if (event.key === 'Escape') {
+            setChartCalculatorsOpen(false);
+            var toggle = document.getElementById('chartCalculatorsToggle');
+            if (toggle) toggle.focus();
+        } else if (event.key === 'ArrowDown' && items.length) {
+            event.preventDefault();
+            items[(index + 1) % items.length].focus();
+        } else if (event.key === 'ArrowUp' && items.length) {
+            event.preventDefault();
+            items[(index - 1 + items.length) % items.length].focus();
+        }
+    });
+
     function clearIssueFilter() {
         return filter(false, true);
     }
