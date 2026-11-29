@@ -76,6 +76,23 @@ class RxUtilQuantityTextUnitTest {
         assertThat(rx.getDuration()).isEqualTo(expected);
     }
 
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.NullAndEmptySource
+    @ValueSource(strings = {"  ", "Qty:7 days Repeats:0", "Qty/Mitte:7 days\r\nRepeats:0"})
+    void shouldKeepRenewalDurationDerived_whenDirectionsContainNoAuthoredCourse(String directions) {
+        var rx = new RxPrescriptionData.Prescription(0, "000000", 0);
+        rx.setDuration("7");
+        rx.setDurationUnit("D");
+        rx.setSpecial(directions);
+
+        RxUtil.normalizeCarriedQuantity(rx, "7", "days");
+
+        assertThat(rx.isDurationSpecifiedByUser()).isFalse();
+        RxUtil.applyQuantityText(rx, "14 days");
+        assertThat(rx.getDuration()).isEqualTo("14");
+        assertThat(rx.getSpecial()).isEqualTo(directions);
+    }
+
     @Test
     void shouldContinueUpdatingDerivedDuration_whenAnInvalidManualOverrideWasReplaced() {
         var rx = new RxPrescriptionData.Prescription(0, "000000", 0);

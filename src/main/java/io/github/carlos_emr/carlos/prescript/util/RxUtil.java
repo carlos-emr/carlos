@@ -791,9 +791,8 @@ public class RxUtil {
     }
 
     private static boolean directionsStateCourse(RxPrescriptionData.Prescription rx) {
-        String directions = PrescriptionDispensingFooter.beforeFooter(StringUtils.defaultString(rx.getSpecial()),
-                rx.getQuantity(), rx.getUnitName());
-        if (directions.isBlank()) return false;
+        String directions = PrescriptionDispensingFooter.beforeFooter(rx.getSpecial(), rx.getQuantity(), rx.getUnitName());
+        if (StringUtils.isBlank(directions)) return false;
         RxPrescriptionData.Prescription parsed = new RxPrescriptionData.Prescription(0, null, 0);
         parsed.setSpecial(directions);
         instrucParser(parsed);
