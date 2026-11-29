@@ -186,6 +186,12 @@ class RxPrescribeMariaDbIntegrationTest {
         assertThat(count("drugs")).isOne();
         assertThat(drugs.find(source.getId()).isArchived()).isFalse();
         assertThat(drugs.find(source.getId()).getQuantity()).isEqualTo("7");
+
+        newMedication.setSpecial("Take with meals");
+        var accepted = manager.prescribe(actor, List.of(newMedication), 42);
+        Drug recorded = drugs.find(accepted.drugs.getFirst().getId());
+        assertThat(recorded.getRepeat()).isNull();
+        assertThat(recorded.getSpecial()).isEqualTo("Take with meals");
     }
 
     @Test void shouldRoundTripWideMedicationAndHistoryFieldsUsingTheInstalledSchema() {
