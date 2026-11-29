@@ -38,6 +38,7 @@ import java.util.Hashtable;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.StringJoiner;
 import java.util.Vector;
 
 public class RxDrugData {
@@ -827,29 +828,19 @@ public class RxDrugData {
      */
     @Deprecated
     public Hashtable getStrengths(String drugCode) {
-        Hashtable retHash = new Hashtable();
-        String dosage = "";
-        String dosageDef = "";
-        ArrayList lst = new ArrayList();
-        Vector v = new Vector();
-        RxDrugRef d = new RxDrugRef();
-        v = d.getStrengths(drugCode);
-        for (int i = 0; i < v.size(); i++) {
-            Hashtable h = (Hashtable) v.get(i);
-            dosage = dosage + ((String) h.get(STRENGTH)) + " " + ((String) h.get("strength_unit"));
-            dosageDef = dosageDef + ((String) h.get("ingredient"));
-            if (i < (v.size() - 1)) {
-                dosage = dosage + "/";
-                dosageDef = dosageDef + "/";
-            }
+        StringJoiner dosages = new StringJoiner("/");
+        StringJoiner ingredients = new StringJoiner("/");
+        for (Object entry : new RxDrugRef().getStrengths(drugCode)) {
+            Hashtable<?, ?> row = (Hashtable<?, ?>) entry;
+            String amount = (String) row.get(STRENGTH);
+            String unit = (String) row.get("strength_unit");
+            dosages.add(amount + " " + unit);
+            ingredients.add((String) row.get("ingredient"));
         }
-
-        //select ingredient, strength, strength_unit
-        retHash.put("dosage", dosage);
-        retHash.put("dosageDef", dosageDef);
-
-        return retHash;
-
+        Hashtable<String, String> result = new Hashtable<>();
+        result.put("dosage", dosages.toString());
+        result.put("dosageDef", ingredients.toString());
+        return result;
     }
 
 

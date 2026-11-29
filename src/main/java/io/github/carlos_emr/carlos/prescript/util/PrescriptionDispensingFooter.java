@@ -22,7 +22,7 @@ public final class PrescriptionDispensingFooter {
             "(?:^|\\h)(?:Qty(?:/Mitte)?|Mitte|Qt\u00e9/Mitte|Cant/Mitte|Qtd/Mitte|Ilo\u015b\u0107/Mitte):", Pattern.CANON_EQ);
     private static final Pattern REPEATS = Pattern.compile(
             "(?:^|\\h)(?:Repeats|R\u00e9p\u00e9titions|Repite|Repeti\u00e7\u00f5es|ponownie)"
-                    + ":(?:\\h*+(?=\\p{Nd}))?+(\\p{Nd}*+)(?:\\h++No Subs)?+\\z", Pattern.CANON_EQ);
+                    + ":(?:\\h++(?=\\p{Nd}))?+(\\p{Nd}*+)(?:\\h++No Subs)?+\\z", Pattern.CANON_EQ);
     private static final String LIMITED_USE_LABEL = "LU Code:";
 
     private PrescriptionDispensingFooter() {

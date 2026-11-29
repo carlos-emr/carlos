@@ -46,6 +46,9 @@ import org.mockito.MockitoAnnotations;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
+import java.time.LocalDate;
+import java.time.Month;
+
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -1252,7 +1255,7 @@ class RxWriteScript2ActionWriteIsolationUnitTest extends CarlosUnitTestBase {
             io.github.carlos_emr.carlos.commn.model.Drug drug = invocation.getArgument(0);
             assertThat(drug.getRxDate()).isNotNull();
             assertThat(drug.getEndDate()).isEqualTo(java.sql.Date.valueOf(
-                    java.time.LocalDate.of(2026, 9, 28).plusDays(coveredDays)));
+                    LocalDate.of(2026, Month.SEPTEMBER, 28).plusDays(coveredDays)));
             assertThat(drug.getQuantity()).isEqualTo("30");
             assertThat(drug.getUnitName()).isEqualTo(dispenseUnit);
             assertThat(drug.getWrittenDate()).isEqualTo(drug.getRxDate());

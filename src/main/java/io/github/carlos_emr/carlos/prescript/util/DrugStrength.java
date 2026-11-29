@@ -35,7 +35,9 @@ public record DrugStrength(Float amount, String unit) {
             Pattern.compile("(?:ccid|tcid)50\\b", UNIT_FLAGS),
             Pattern.compile("international\\h++units?\\b", UNIT_FLAGS),
             Pattern.compile("%(?:\\h*+[wv]\\h*+/\\h*+[wv]\\b)?+", UNIT_FLAGS),
-            Pattern.compile("\\p{L}++(?:\\+(?!\\s*+\\.?(?-U:\\d)))?+", UNIT_FLAGS));
+            // The next component starts with an ASCII number, optionally after Unicode whitespace.
+            Pattern.compile("\\p{L}++\\+(?!\\p{IsWhite_Space}*+\\.?\\d)"),
+            Pattern.compile("\\p{L}++"));
     private static final Pattern INGREDIENT_SEPARATOR = Pattern.compile("([+/&])\\p{javaWhitespace}*+(\\p{L}++)");
     // A concentration, delivery-rate, or per-dosage-form denominator can have spaces around '/' or 'per',
     // while a second active ingredient such as "875mg/125mg" or "875 mg / 125 mg" stops at the first unit.

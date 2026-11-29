@@ -48,11 +48,15 @@ class RxDrugDataComponentStrengthUnitTest {
                 new Hashtable<>(Map.of("strength", "2.5", "strength_unit", "mg", "ingredient", "FIRST")),
                 new Hashtable<>(Map.of("strength", "10", "strength_unit", "mg", "ingredient", "SECOND"))));
         try (var _ = mockConstruction(RxDrugRef.class,
-                (client, context) -> when(client.getStrengths("123")).thenReturn(ingredients))) {
+                (client, context) -> {
+                    when(client.getStrengths("123")).thenReturn(ingredients);
+                    when(client.getStrengths("empty")).thenReturn(new Vector<>());
+                })) {
             var data = new RxDrugData();
             assertThat(data.getStrengths("123")).isEqualTo(Map.of("dosage", "2.5 mg/10 mg", "dosageDef", "FIRST/SECOND"));
             assertThat(data.getStrengthsLists("123")).isEqualTo(Map.of(
                     "dosage", List.of("2.5 mg", "10 mg"), "dosageDef", List.of("FIRST", "SECOND")));
+            assertThat(data.getStrengths("empty")).isEqualTo(Map.of("dosage", "", "dosageDef", ""));
         }
     }
 

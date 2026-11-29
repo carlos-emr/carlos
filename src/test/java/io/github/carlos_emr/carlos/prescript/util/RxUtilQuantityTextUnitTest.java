@@ -114,6 +114,15 @@ class RxUtilQuantityTextUnitTest {
                 .isEqualTo(directions);
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"", " ", "\t\u00a0"})
+    void shouldLeaveSpacingIntact_whenUpdatingTheRecordedRepeatCount(String spacing) {
+        String prefix = "Take daily\nQty:2 tabs Repeats:" + spacing;
+        String suffix = " No Subs";
+        assertThat(PrescriptionDispensingFooter.updateEchoed(prefix + "3" + suffix, "2", "tabs", 3, "2", "tabs", 4))
+                .isEqualTo(prefix + "4" + suffix);
+    }
+
     @Test
     void shouldUpdateOnlyDispenseUnit_whenEchoedAmountAndRepeatsMatch() {
         assertThat(PrescriptionDispensingFooter.updateEchoed("Qty:2 bottles Repeats:1", "2", "bottles", 1, "2", "vials", 1))
