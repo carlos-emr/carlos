@@ -67,6 +67,7 @@
 
 <%@ page import="io.github.carlos_emr.CarlosProperties" %>
 <%@ page import="io.github.carlos_emr.carlos.prescript.util.DrugPriceEstimate" %>
+<%@ page import="io.github.carlos_emr.carlos.prescript.util.PrescriptionDispensingFooter" %>
 <%@ page import="io.github.carlos_emr.carlos.prescript.util.RxUtil" %>
 <%@ page import="io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData" %>
 <%@ taglib uri="/WEB-INF/oscar-tag.tld" prefix="oscar" %>
@@ -195,15 +196,9 @@ List<RxPrescriptionData.Prescription> listRxDrugs=(List)request.getAttribute("li
          boolean nonAuthoritative   = rx.isNonAuthoritative();
          boolean nosubs = rx.getNosubs();
          String quantity            = rx.getQuantity();
-         String quantityText="";
-         String unitName=rx.getUnitName();
+         String unitName = rx.getUnitName();
+         String quantityText = PrescriptionDispensingFooter.quantityWithUnit(quantity, unitName);
          String priceQuantity = DrugPriceEstimate.dispenseQuantity(quantity, unitName, drugForm);
-         if(unitName==null || unitName.equalsIgnoreCase("null") || unitName.trim().length()==0){
-             quantityText=quantity;
-         }
-         else{
-             quantityText=quantity+" "+rx.getUnitName();
-         }
          String duration        = rx.getDuration();
          String method          = rx.getMethod();
          String outsideProvName = rx.getOutsideProviderName();

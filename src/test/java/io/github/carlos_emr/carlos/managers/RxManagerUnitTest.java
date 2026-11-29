@@ -327,19 +327,10 @@ class RxManagerUnitTest extends RxManagerImpl {
         })
         void shouldReconcileEchoedDispensingFooter_whenReplacingNativePrescription(Integer quantity, int repeats,
                 boolean editInstructions, String printedAmount, String printedRepeats) throws Exception {
-            Drug stored = new Drug();
-            stored.setId(4);
-            stored.setDemographicId(1);
-            stored.setProviderNo("999001");
-            stored.setGenericName("ASA");
-            stored.setQuantity("2.5");
-            stored.setUnitName("mL");
-            stored.setRepeat(0);
             String body = "ASA\r\nTake as directed. Qty:2.5 mL with meals\r\n";
             String source = body + "Qté/Mitte: 2.50 mL  \r\nRépétitions: 0 No Subs\r\nLU Code: 123";
             String edited = "Take as directed. See note about Qty:2.5 mL";
-            stored.setSpecial(source);
-            ((MockDrugDao) drugDao).seed(stored);
+            Drug stored = storedLiquid("2.5", source);
             var converter = new io.github.carlos_emr.carlos.webserv.rest.conversion.DrugConverterImpl();
             var info = new LoggedInInfo();
             var dto = converter.getAsTransferObject(info, stored);
@@ -357,6 +348,58 @@ class RxManagerUnitTest extends RxManagerImpl {
                     + "  \r\nRépétitions: " + printedRepeats + " No Subs\r\nLU Code: 123";
             assertThat(replacement.getSpecial()).isEqualTo(expected);
             assertThat(converter.getAsTransferObject(info, replacement).getInstructions()).isEqualTo(expected);
+        }
+
+        @Test
+        void shouldUpdateDispensingLineAndKeepFollowingNote_whenOnlyRestQuantityChanges() throws Exception {
+            String directions = "Take daily\r\nQty:7 mL Repeats:0\r\nCall before refill";
+            Drug stored = storedLiquid("7", directions);
+            var converter = new io.github.carlos_emr.carlos.webserv.rest.conversion.DrugConverterImpl();
+            var info = new LoggedInInfo();
+            var dto = converter.getAsTransferObject(info, stored);
+            dto.setQuantity(14);
+
+            Drug replacement = updateDrug(info, converter.getAsDomainObject(info, dto));
+            assertThat(replacement).isNotNull();
+            assertThat(stored.isArchived()).isTrue();
+            assertThat(stored.getSpecial()).isEqualTo(directions);
+            assertThat(replacement.getQuantity()).isEqualTo("14");
+            assertThat(replacement.getUnitName()).isEqualTo("mL");
+            assertThat(replacement.getSpecial()).isEqualTo("Take daily\r\nQty:14 mL Repeats:0\r\nCall before refill");
+        }
+
+        @ParameterizedTest
+        @org.junit.jupiter.params.provider.ValueSource(strings = {
+            "Qty:8 mL Repeats:0", "Qty:7 mL Repeats:1", "Qty:7 mL Repeats:0\nQty:7 mL Repeats:0"
+        })
+        void shouldKeepOriginalActive_whenEchoedDispensingFieldsCannotBeReconciled(String footer) throws Exception {
+            Drug stored = storedLiquid("7", "Take daily\n" + footer + "\nCall before refill");
+            var converter = new io.github.carlos_emr.carlos.webserv.rest.conversion.DrugConverterImpl();
+            var info = new LoggedInInfo();
+            var dto = converter.getAsTransferObject(info, stored);
+            dto.setQuantity(14);
+            Drug edit = converter.getAsDomainObject(info, dto);
+
+            assertThatThrownBy(() -> updateDrug(info, edit))
+                    .isInstanceOf(io.github.carlos_emr.carlos.prescript.util.PrescriptionDispensingFooter.ConflictingInstructionsException.class);
+            assertThat(stored.isArchived()).isFalse();
+            assertThat(stored.getQuantity()).isEqualTo("7");
+            assertThat(addNewDrugCallCount).isZero();
+            assertThat(mergedDrug).isNull();
+        }
+
+        private Drug storedLiquid(String quantity, String directions) {
+            Drug stored = new Drug();
+            stored.setId(4);
+            stored.setDemographicId(1);
+            stored.setProviderNo("999001");
+            stored.setGenericName("ASA");
+            stored.setQuantity(quantity);
+            stored.setUnitName("mL");
+            stored.setRepeat(0);
+            stored.setSpecial(directions);
+            ((MockDrugDao) drugDao).seed(stored);
+            return stored;
         }
 
         @Test

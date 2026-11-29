@@ -107,11 +107,29 @@ class RxUtilQuantityTextUnitTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"Take 2 mL as directed", "Qty:2 tablets Repeats:0", "Qty:another unit Repeats:1",
-            "Qty:1 mL Repeats:1\nLU Code: 123 for review", "Qty:1 mL Repeats:1\nCall before refill"})
-    void shouldPreserveAuthoredText_whenEchoDoesNotMatchRecordedDispensingFooter(String directions) {
+    @ValueSource(strings = {"Take 2 mL as directed", "Take daily. Qty:1 mL with food", "Repeats:1 alone", "Discuss Repeats:as directed"})
+    void shouldPreserveAuthoredText_whenNoDispensingFieldsArePresent(String directions) {
         assertThat(PrescriptionDispensingFooter.updateEchoed(directions, "1", "mL", 1, "7", "mL", 2))
                 .isEqualTo(directions);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"\nCall before refill", "\r\nLU Code: 123 for review", "\rCall before refill\r",
+            " LU Code: 123\r\nCall before refill\r\n", "\n\nCall before refill\nLU Code: 123"})
+    void shouldPreserveFollowingNotesExactly_whenReplacingRecordedFields(String note) {
+        String original = "Take once daily\nQty:1 mL Repeats:1" + note;
+        assertThat(PrescriptionDispensingFooter.updateEchoed(original, "1", "mL", 1, "7", "mL", 2))
+                .isEqualTo("Take once daily\nQty:7 mL Repeats:2" + note);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"Qty:2 tablets Repeats:0", "Qty:another unit Repeats:1",
+            "Qty:1 mL Repeats:9\nCall before refill", "Qty:1 mL Repeats:1\nQty:1 mL Repeats:1",
+            "Qty:1 mL Repeats:1 Qty:1 mL Repeats:1", "Qty:1 mL\r\nRepeats:as directed\r\nCall before refill"})
+    void shouldRefuseAmbiguousOrConflictingFields_whenRestEditEchoesDirections(String directions) {
+        org.assertj.core.api.Assertions.assertThatThrownBy(
+                () -> PrescriptionDispensingFooter.updateEchoed(directions, "1", "mL", 1, "7", "mL", 2))
+                .isInstanceOf(PrescriptionDispensingFooter.ConflictingInstructionsException.class);
     }
 
     @ParameterizedTest
@@ -121,6 +139,11 @@ class RxUtilQuantityTextUnitTest {
         String suffix = " No Subs";
         assertThat(PrescriptionDispensingFooter.updateEchoed(prefix + "3" + suffix, "2", "tabs", 3, "2", "tabs", 4))
                 .isEqualTo(prefix + "4" + suffix);
+    }
+
+    @Test
+    void shouldOmitHistoricalMissingUnitMarker_whenDisplayingStoredQuantity() {
+        assertThat(PrescriptionDispensingFooter.quantityWithUnit("2 to 3", "NULL")).isEqualTo("2 to 3");
     }
 
     @Test

@@ -409,6 +409,9 @@ class DrugConverterUnitTest {
             "0.1%w/w | CREAM | SYNTHETIC | 0.1 | %w/w",
             "2.5% V / V | SOLUTION | SYNTHETIC | 2.5 | % V / V",
             "500 mg/1 g | CREAM | SYNTHETIC | 500 | mg/1 g",
+            "500 mg per 1 g | TABLET | FIRST and SECOND | 500 | mg per 1 g",
+            "500 mg/1 g | OINTMENT | SYNTHETIC, USP | 500 | mg/1 g",
+            "500 mg/1 g | CREAM | HYDROCORTISONE, CREAM | 500 | mg/1 g",
             "1 mg/100 mg | GEL | SYNTHETIC | 1 | mg/100 mg",
             "0.005 kg/100 g | CREAM | SYNTHETIC | 0.005 | kg/100 g",
             "5 mg/100 mg | CREAM | SYNTHETIC 5 mg/mg | 5 | mg/100 mg"
@@ -440,6 +443,7 @@ class DrugConverterUnitTest {
         @CsvSource(delimiter = '|', nullValues = "NULL", value = {
             "1 g/100 g | NULL | NULL",
             "1 g/100 g | TABLET | SYNTHETIC",
+            "500 mg/1 g | CAPSULE (EXTENDED RELEASE) | NULL",
             "1 g/100 g | (TABLET) | A + ",
             "1 g/100 g | GELCAP | HYDROCORTISONE",
             "1g/100g 1g/100g | CREAM | HYDROCORTISONE 1g/100g cream / CLOTRIMAZOLE 1g/100g cream",
@@ -449,6 +453,8 @@ class DrugConverterUnitTest {
             "1 g/2 g | CREAM | HYDROCORTISONE / CLOTRIMAZOLE",
             "1 g/2 g | CREAM | BENZOYL PEROXIDE + CLINDAMYCIN",
             "500 mg/1 g | CREAM | FIRST + SECOND",
+            "500 mg/1 g | CREAM | Ingredient A and Ingredient B",
+            "500 mg/1 g | OINTMENT | Ingredient A, Ingredient B",
             "5 mg/2 widgets | SOLUTION | SYNTHETIC",
             "5 mg/widget | SOLUTION | SYNTHETIC",
             "5 mg per measured dropperful | SOLUTION | SYNTHETIC",
@@ -494,6 +500,8 @@ class DrugConverterUnitTest {
             "1 g/1 g | POWDER | CEFOPERAZONE / SULBACTAM | 1 | g",
             "0.5 g / 4 g | POWDER | TAZOBACTAM 0.5g / PIPERACILLIN 4g | 0.5 | g",
             "500 mg/1 g | TABLET | A + B | 500 | mg",
+            "500 mg/1 g | TABLET | Ingredient A and Ingredient B | 500 | mg",
+            "500 mg/1 g | TABLET | Ingredient A, Ingredient B | 500 | mg",
             "1g/500mg | TABLET | FIRST / SECOND | 1 | g",
             "20 mcg/1 mg | TABLET | FIRST & SECOND | 20 | mcg",
             "20 mg/5 widgets | TABLET | FIRST + SECOND | 20 | mg"

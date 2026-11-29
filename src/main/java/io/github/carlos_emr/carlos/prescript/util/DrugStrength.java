@@ -51,6 +51,9 @@ public record DrugStrength(Float amount, String unit) {
             "microgram", "micrograms", "ng", "nanogram", "nanograms");
     private static final Set<String> ACTIVITY_COMPONENT_UNITS = Set.of(
             "u", "iu", "kiu", "miu", "unit", "units", "pfu", "ffu", "cfu");
+    private static final Pattern SOLID_ORAL_FORM = Pattern.compile("\\b(?:tablets?|tabs?|capsules?|caps?|caplets?)\\b", UNIT_FLAGS);
+    private static final Pattern INGREDIENT_LIST = Pattern.compile("(?:\\band\\b|,)\\s*+(\\p{L}++)", UNIT_FLAGS);
+    private static final Set<String> PHARMACOPOEIA_ABBREVIATIONS = Set.of("usp", "nf", "bp", "ep", "ph");
     private static final Set<String> CONCENTRATION_FORMS = Set.of(
             "cream", "creme", "cr\u00E8me",
             "ointment", "onguent", "pommade", "ung", "unguent",
@@ -183,7 +186,7 @@ public record DrugStrength(Float amount, String unit) {
     private static DenominatorUse unknownDenominator(boolean slash, String number, String unit, String genericName) {
         // "per protocol" introduces an instruction after the strength.
         if (!slash) return number.isEmpty() && "protocol".equals(unit) ? DenominatorUse.STOP : DenominatorUse.AMBIGUOUS;
-        if (!number.isEmpty() && (ACTIVITY_COMPONENT_UNITS.contains(unit) || isMultiIngredientName(genericName))) {
+        if (!number.isEmpty() && (ACTIVITY_COMPONENT_UNITS.contains(unit) || isMultiIngredientName(genericName, false))) {
             return DenominatorUse.STOP;
         }
         return DenominatorUse.AMBIGUOUS;
@@ -196,8 +199,8 @@ public record DrugStrength(Float amount, String unit) {
             return DenominatorUse.INVALID;
         }
         boolean concentration = isConcentrationForm(drugForm) || isConcentrationForm(genericName);
-        boolean combination = isMultiIngredientName(genericName);
-        if (combination) {
+        boolean solid = SOLID_ORAL_FORM.matcher(StringUtils.defaultString(drugForm)).find();
+        if (isMultiIngredientName(genericName, true)) {
             return concentration ? DenominatorUse.AMBIGUOUS : DenominatorUse.STOP;
         }
         if (sameBulkMassUnit(baseUnit, denomUnit)) {
@@ -206,6 +209,7 @@ public record DrugStrength(Float amount, String unit) {
             }
             return concentration ? DenominatorUse.INCLUDE : DenominatorUse.AMBIGUOUS;
         }
+        if (solid && isBulkMassUnit(denomUnit)) return DenominatorUse.AMBIGUOUS;
         // A different mass unit can be a concentration without a form on the legacy record,
         // for example 250 mg/5 g. Smaller denominator units need concentration context.
         return concentration || isBulkMassUnit(denomUnit) ? DenominatorUse.INCLUDE : DenominatorUse.STOP;
@@ -234,16 +238,27 @@ public record DrugStrength(Float amount, String unit) {
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    private static boolean isMultiIngredientName(String genericName) {
+    private static boolean isMultiIngredientName(String genericName, boolean includeLists) {
         if (genericName == null) {
             return false;
         }
+        if (includeLists && hasListedIngredients(genericName)) return true;
         Matcher separator = INGREDIENT_SEPARATOR.matcher(genericName);
         while (separator.find()) {
             String token = separator.group(2).toLowerCase(Locale.ROOT);
             if (!"/".equals(separator.group(1)) || (token.length() > 1 && !isMassUnit(token) && !DENOMINATOR_UNITS.contains(token))) {
                 return true;
             }
+        }
+        return false;
+    }
+
+    private static boolean hasListedIngredients(String name) {
+        Matcher list = INGREDIENT_LIST.matcher(name);
+        while (list.find()) {
+            // A trailing form or pharmacopoeia (e.g. "HYDROCORTISONE, USP") describes one ingredient.
+            String next = list.group(1).toLowerCase(Locale.ROOT);
+            if (!CONCENTRATION_FORMS.contains(next) && !PHARMACOPOEIA_ABBREVIATIONS.contains(next)) return true;
         }
         return false;
     }

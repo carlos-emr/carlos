@@ -24,6 +24,7 @@ package io.github.carlos_emr.carlos.webserv.rest.exceptionMapping;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import io.github.carlos_emr.carlos.prescript.util.PrescriptionDispensingFooter;
 import io.github.carlos_emr.carlos.webserv.rest.response.ErrorResponse;
 
 import jakarta.ws.rs.core.Response;
@@ -52,6 +53,19 @@ class IllegalArgumentExceptionMapperUnitTest {
         assertThat(response.getStatus()).isEqualTo(400);
         var error = (io.github.carlos_emr.carlos.webserv.rest.response.ErrorResponse) response.getEntity();
         assertThat(error.getCode()).isEqualTo("INVALID_RX_DOSE_RANGE");
+    }
+
+    @Test
+    void shouldDescribeDispensingConflictWithoutExposingThePrescription() {
+        var error = org.assertj.core.api.Assertions.catchThrowableOfType(
+                PrescriptionDispensingFooter.ConflictingInstructionsException.class,
+                () -> PrescriptionDispensingFooter.updateEchoed("Qty:3 mL Repeats:0", "7", "mL", 0, "14", "mL", 0));
+        try (Response response = mapper.toResponse(error)) {
+            assertThat(response.getStatus()).isEqualTo(400);
+            ErrorResponse entity = (ErrorResponse) response.getEntity();
+            assertThat(entity.getCode()).isEqualTo("CONFLICTING_RX_DISPENSING_FIELDS");
+            assertThat(entity.getMessage()).contains("written instructions").doesNotContain("mL");
+        }
     }
 
     @Test

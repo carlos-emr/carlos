@@ -6,6 +6,7 @@ package io.github.carlos_emr.carlos.prescript.util;
 
 import io.github.carlos_emr.carlos.utility.DoseText;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 
 import java.util.Locale;
 import java.util.Objects;
@@ -20,9 +21,10 @@ public final class PrescriptionDispensingFooter {
     // WriteScript.msgRepeats) and the fixed English labels emitted by RxWriteScript2Action.
     private static final Pattern QUANTITY_LABEL = Pattern.compile(
             "(?:^|\\h)(?:Qty(?:/Mitte)?|Mitte|Qt\u00e9/Mitte|Cant/Mitte|Qtd/Mitte|Ilo\u015b\u0107/Mitte):", Pattern.CANON_EQ);
-    private static final Pattern REPEATS = Pattern.compile(
-            "(?:^|\\h)(?:Repeats|R\u00e9p\u00e9titions|Repite|Repeti\u00e7\u00f5es|ponownie)"
-                    + ":(?:\\h++(?=\\p{Nd}))?+(\\p{Nd}*+)(?:\\h++No Subs)?+\\z", Pattern.CANON_EQ);
+    private static final String REPEAT_LABEL = "(?:^|\\h)(?:Repeats|R\u00e9p\u00e9titions|Repite|Repeti\u00e7\u00f5es|ponownie):";
+    private static final Pattern REPEAT_FIELD = Pattern.compile(REPEAT_LABEL, Pattern.CANON_EQ);
+    private static final Pattern REPEATS = Pattern.compile(REPEAT_LABEL
+            + "(?:\\h++(?=\\p{Nd}))?+(\\p{Nd}*+)(?:\\h++No Subs)?+\\z", Pattern.CANON_EQ);
     private static final String LIMITED_USE_LABEL = "LU Code:";
 
     private PrescriptionDispensingFooter() {
@@ -40,7 +42,7 @@ public final class PrescriptionDispensingFooter {
      * @return directions and any limited-use codes, or the original text when no footer is recognized
      */
     public static String removeFrom(String text, String storedQuantity, String storedUnitName) {
-        Footer footer = locate(text, storedQuantity, storedUnitName, false);
+        Footer footer = trailingFooter(text, storedQuantity, storedUnitName);
         if (footer == null) return text;
         String directions = text.substring(0, footer.start()).stripTrailing();
         String codes = text.substring(footer.end()).strip();
@@ -50,7 +52,7 @@ public final class PrescriptionDispensingFooter {
 
     /** Returns the directions preceding a recognized footer and any trailing limited-use codes. */
     public static String beforeFooter(String text, String storedQuantity, String storedUnitName) {
-        Footer footer = locate(text, storedQuantity, storedUnitName, false);
+        Footer footer = trailingFooter(text, storedQuantity, storedUnitName);
         return footer == null ? text : text.substring(0, footer.start()).stripTrailing();
     }
 
@@ -71,7 +73,7 @@ public final class PrescriptionDispensingFooter {
     public static String quantityWithUnit(String quantity, String unitName) {
         String amount = StringUtils.stripToEmpty(quantity);
         String unit = StringUtils.stripToEmpty(unitName);
-        if (amount.isEmpty() || unit.isEmpty()) return amount;
+        if (amount.isEmpty() || unit.isEmpty() || Strings.CI.equals(unit, "null")) return amount;
         int start = amount.length() - unit.length();
         if (start >= 0 && amount.regionMatches(true, start, unit, 0, unit.length())
                 && (start == 0 || !Character.isLetter(amount.codePointBefore(start)))) return amount;
@@ -81,30 +83,84 @@ public final class PrescriptionDispensingFooter {
     /**
      * Updates the generated fields in an echoed REST instruction, retaining the original labels,
      * line endings, substitution instruction, limited-use codes and authored text.
+     * @throws ConflictingInstructionsException when the written fields cannot be matched to the recorded values
      */
     public static String updateEchoed(String text, String storedQuantity, String storedUnit, Integer storedRepeats,
                                       String quantity, String unit, Integer repeats) {
         boolean amountChanged = !Objects.equals(quantity, storedQuantity) || !Objects.equals(unit, storedUnit);
         boolean repeatsChanged = !Objects.equals(repeats, storedRepeats);
         if (text == null || (!amountChanged && !repeatsChanged)) return text;
-        Footer footer = locate(text, storedQuantity, storedUnit, storedRepeats == null);
+        Footer footer = echoedFooter(text, storedQuantity, storedUnit, storedRepeats);
         if (footer == null) return text;
         String amount = text.substring(footer.amountStart(), footer.amountEnd());
-        if (!matchesStoredDispenseAmount(amount, storedQuantity, storedUnit)) return text;
         String count = text.substring(footer.repeatStart(), footer.repeatEnd());
         return text.substring(0, footer.amountStart()) + (amountChanged ? quantityWithUnit(quantity, unit) : amount)
                 + text.substring(footer.amountEnd(), footer.repeatStart()) + (repeatsChanged ? Objects.toString(repeats, "") : count)
                 + text.substring(footer.repeatEnd());
     }
 
-    private static Footer locate(String text, String storedQuantity, String storedUnit, boolean allowEmptyRepeats) {
+    /** An echoed instruction contains conflicting dispensing fields and requires a prescriber edit. */
+    public static final class ConflictingInstructionsException extends IllegalArgumentException {
+        private ConflictingInstructionsException() {
+            super("The written dispensing fields conflict with the recorded quantity or repeats.");
+        }
+    }
+
+    private static Footer echoedFooter(String text, String quantity, String unit, Integer repeats) {
+        Footer matched = null;
+        for (int end = text.length(); end > 0;) {
+            int start = lineStart(text, end);
+            Footer candidate = echoedLine(text, start, end);
+            if (candidate != null) {
+                String amount = text.substring(candidate.amountStart(), candidate.amountEnd());
+                String count = text.substring(candidate.repeatStart(), candidate.repeatEnd());
+                if (matched != null || !matchesStoredDispenseAmount(amount, quantity, unit)
+                        || !Objects.toString(repeats, "").equals(DoseText.ofNumericText(count))) {
+                    throw new ConflictingInstructionsException();
+                }
+                matched = candidate;
+            }
+            end = beforeLineBreak(text, start);
+        }
+        return matched;
+    }
+
+    private static Footer echoedLine(String text, int start, int end) {
+        int firstCode = text.indexOf(LIMITED_USE_LABEL, start, end);
+        int contentEnd = firstCode >= 0 && hasOnlyLimitedUseCodes(text, firstCode, end) ? firstCode : end;
+        while (contentEnd > start && Character.isWhitespace(text.charAt(contentEnd - 1))) contentEnd--;
+        Footer candidate = footerOnLine(text, start, contentEnd, true);
+        if (hasUnreconciledFields(text, start, candidate == null ? contentEnd : candidate.start())) {
+            throw new ConflictingInstructionsException();
+        }
+        return candidate;
+    }
+
+    /** A quantity/repeats pair with extra text or another pair requires a prescriber to reconcile it. */
+    private static boolean hasUnreconciledFields(String text, int start, int end) {
+        if (end <= start) return false;
+        Matcher repeats = REPEAT_FIELD.matcher(text).region(start, end);
+        if (!repeats.find()) return false;
+        int quantityEnd = quantityLineEnd(text, start, repeats.start());
+        return quantityEnd >= 0 && QUANTITY_LABEL.matcher(text).region(lineStart(text, quantityEnd), quantityEnd).find();
+    }
+
+    private static int quantityLineEnd(String text, int start, int repeatLabel) {
+        return text.substring(start, repeatLabel).isBlank() ? beforeLineBreak(text, start) : repeatLabel;
+    }
+
+    private static Footer trailingFooter(String text, String storedQuantity, String storedUnit) {
         int end = endBeforeLimitedUseCodes(text, stripEnd(text, text.length()), false);
-        int lastLineStart = lineStart(text, end);
+        Footer footer = footerOnLine(text, lineStart(text, end), end, false);
+        return footer != null && isDispenseAmount(text.substring(footer.amountStart(), footer.amountEnd()), storedQuantity, storedUnit)
+                ? footer : null;
+    }
+
+    private static Footer footerOnLine(String text, int lastLineStart, int end, boolean allowEmptyRepeats) {
         Matcher repeats = REPEATS.matcher(text).region(lastLineStart, end);
         if (!repeats.find() || (repeats.start(1) == repeats.end(1) && !allowEmptyRepeats)) return null;
 
-        int amountEnd = text.substring(lastLineStart, repeats.start()).isBlank()
-                ? beforeLineBreak(text, lastLineStart) : repeats.start();
+        int amountEnd = quantityLineEnd(text, lastLineStart, repeats.start());
         if (amountEnd < 0) return null;
         Matcher labels = QUANTITY_LABEL.matcher(text).region(lineStart(text, amountEnd), amountEnd);
         int footerStart = -1;
@@ -116,7 +172,6 @@ public final class PrescriptionDispensingFooter {
         if (footerStart < 0) return null;
         while (amountStart < amountEnd && Character.isWhitespace(text.charAt(amountStart))) amountStart++;
         while (amountEnd > amountStart && Character.isWhitespace(text.charAt(amountEnd - 1))) amountEnd--;
-        if (!isDispenseAmount(text.substring(amountStart, amountEnd), storedQuantity, storedUnit)) return null;
         return new Footer(footerStart, amountStart, amountEnd, repeats.start(1), repeats.end(1), end);
     }
 

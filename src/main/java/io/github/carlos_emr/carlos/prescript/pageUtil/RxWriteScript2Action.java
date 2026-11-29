@@ -51,9 +51,9 @@ import io.github.carlos_emr.carlos.prescript.data.RxDrugData;
 import io.github.carlos_emr.carlos.prescript.data.RxDrugData.DrugMonograph.DrugComponent;
 import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
 import io.github.carlos_emr.carlos.prescript.util.DrugPriceEstimate;
+import io.github.carlos_emr.carlos.prescript.util.PrescriptionDispensingFooter;
 import io.github.carlos_emr.carlos.prescript.util.RxUtil;
 import io.github.carlos_emr.carlos.util.StringUtils;
-import org.apache.commons.lang3.math.NumberUtils;
 import io.github.carlos_emr.carlos.utility.DoseText;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -290,6 +290,12 @@ public final class RxWriteScript2Action extends ActionSupport {
             } catch (IllegalArgumentException e) {
                 return reportInvalidDraft();
             }
+            LegacyCourse course = submittedLegacyCourse();
+            if (course == null) {
+                var messages = java.util.ResourceBundle.getBundle("oscarResources", request.getLocale());
+                response.sendError(HttpServletResponse.SC_BAD_REQUEST, messages.getString("WriteScript.invalidCourseDuration"));
+                return NONE;
+            }
             // Another window may have moved the shared cursor since this form was rendered.
             bean.setStashIndex(bean.getIndexFromRx((int) rx.getRandomId()));
 
@@ -310,10 +316,10 @@ public final class RxWriteScript2Action extends ActionSupport {
             rx.setTakeMin(this.getTakeMinFloat());
             rx.setTakeMax(this.getTakeMaxFloat());
             rx.setFrequencyCode(this.getFrequencyCode());
-            rx.setDuration(this.getDuration());
-            rx.setDurationUnit(this.getDurationUnit());
+            rx.setDuration(Objects.toString(course.amount(), null));
+            rx.setDurationUnit(course.unit());
             // The legacy form posts the treatment course separately from the dispense amount.
-            rx.setDurationSpecifiedByUser(NumberUtils.toInt(rx.getDuration()) > 0);
+            rx.setDurationSpecifiedByUser(course.amount() != null && course.amount() > 0);
             rx.setQuantity(DoseText.ofNumericText(this.getQuantity()));
             rx.setRepeat(this.getRepeat());
             rx.setLastRefillDate(RxUtil.StringToDate(this.getLastRefillDate(), "yyyy-MM-dd"));
@@ -378,6 +384,29 @@ public final class RxWriteScript2Action extends ActionSupport {
             }
         }
         return fwd;
+    }
+
+    private record LegacyCourse(Integer amount, String unit) {}
+
+    /** Keep whole units as entered, or use exact days when the legacy duration is fractional. */
+    private LegacyCourse submittedLegacyCourse() {
+        String value = getDuration();
+        String unit = getDurationUnit();
+        if (value == null || value.isBlank()) return new LegacyCourse(null, unit);
+        try {
+            var amount = new java.math.BigDecimal(value.trim());
+            if (amount.signum() == 0) return new LegacyCourse(0, unit);
+            int daysPerUnit = (int) RxUtil.findNDays(Objects.toString(unit, ""));
+            if (amount.signum() < 0 || daysPerUnit == 0) return null;
+            int days = amount.multiply(java.math.BigDecimal.valueOf(daysPerUnit)).intValueExact();
+            // The database DATE ends in year 9999. Include every authorized fill before accepting the course.
+            long available = java.time.temporal.ChronoUnit.DAYS.between(
+                    java.time.LocalDate.parse(getRxDate().trim()), java.time.LocalDate.of(9999, java.time.Month.DECEMBER, 31));
+            if (days > available / (1L + Math.max(0, getRepeat()))) return null;
+            return days % daysPerUnit == 0 ? new LegacyCourse(days / daysPerUnit, unit) : new LegacyCourse(days, "D");
+        } catch (NumberFormatException | ArithmeticException _) {
+            return null;
+        }
     }
 
     private static Date parseLegacyDate(String value, boolean required) {
@@ -1241,6 +1270,10 @@ public final class RxWriteScript2Action extends ActionSupport {
     private static void updateStagedQuantity(RxPrescriptionData.Prescription rx, String quantity) {
         String previousQuantity = DoseText.ofNumericText(rx.getQuantity());
         String previousUnit = rx.getUnitName();
+        if (previousUnit != null && PrescriptionDispensingFooter.quantityWithUnit(rx.getQuantity(), previousUnit).equals(quantity)) {
+            RxUtil.applyMitteDuration(rx);
+            return;
+        }
         RxUtil.applyQuantityText(rx, quantity);
         if (rx.getUnitName() != null || (previousUnit == null && Objects.equals(previousQuantity, rx.getQuantity()))
                 || !(rx.getTakeMin() > 0f && rx.getTakeMax() > 0f)
@@ -1822,8 +1855,8 @@ public final class RxWriteScript2Action extends ActionSupport {
                             special += newline + rx.getSpecialInstruction();
                         }
                         String quantityLabel = rx.isMitte() ? "Mitte:" : "Qty:";
-                        String dispenseUnit = rx.getUnitName() == null ? "" : " " + rx.getUnitName();
-                        special += newline + quantityLabel + rx.getQuantity() + dispenseUnit + " Repeats:" + rx.getRepeat();
+                        String dispense = PrescriptionDispensingFooter.quantityWithUnit(rx.getQuantity(), rx.getUnitName());
+                        special += newline + quantityLabel + dispense + " Repeats:" + rx.getRepeat();
                     }
 
                     draftInstructions.put(rx, rx.getSpecial());

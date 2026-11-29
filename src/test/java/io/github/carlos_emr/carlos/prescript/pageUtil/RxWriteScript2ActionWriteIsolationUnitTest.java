@@ -1224,11 +1224,83 @@ class RxWriteScript2ActionWriteIsolationUnitTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({
+        "7.5,D,0", "seven,D,0", "-7,D,0", "2147483648,D,0", "7,unknown,0", "100000,M,0", "7,W,2147483647"
+    })
+    void shouldRejectUnrepresentableCourseBeforeChangingDraft_whenSavingAndPrinting(String duration, String unit, int repeats)
+            throws Exception {
+        bean.clearStash();
+        var card = draft(1, "original");
+        card.setDuration("14");
+        bean.getStashList().add(card);
+        request.setParameter("demographicNo", String.valueOf(DEMOGRAPHIC_NO));
+        request.setParameter("randomId", "1");
+        request.setParameter("draftRevision", card.getDraftRevision());
+        submitDraftRevision("1");
+        action.setAction("updateAndPrint");
+        action.setRxDate("2026-09-28");
+        action.setDuration(duration);
+        action.setDurationUnit(unit);
+        action.setRepeat(repeats);
+        action = spy(action);
+
+        assertThat(action.execute()).isEqualTo(RxWriteScript2Action.NONE);
+        assertThat(response.getStatus()).isEqualTo(400);
+        assertThat(response.getErrorMessage()).contains("whole number");
+        assertThat(card.getDuration()).isEqualTo("14");
+        assertThat(card.getBrandName()).isEqualTo("original");
+        verify(action, never()).persistStash(any(), any());
+    }
+
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource(delimiter = '|', value = {
+        "2 to 3 | tablets", "1,000 | mL", "1/2 | tablet", "2.50 | mL"
+    })
+    void shouldKeepSeparateDispenseFieldsAtPersistence_whenSaveOnlyEchoesCard(String amount, String unit)
+            throws Exception {
+        bean.clearStash();
+        var card = draft(1, "Synthetic medication");
+        card.setQuantity(amount);
+        card.setUnitName(unit);
+        bean.getStashList().add(card);
+        request.setParameter("demographicNo", String.valueOf(DEMOGRAPHIC_NO));
+        request.setParameter("drugName_1", card.getBrandName());
+        request.setParameter("quantity_1", amount + " " + unit);
+        request.setParameter("clearSaved", "true");
+        request.addHeader("Accept", "application/json");
+        submitDraftRevision("1");
+        var dao = mock(io.github.carlos_emr.carlos.commn.dao.DrugDao.class);
+        registerMock(io.github.carlos_emr.carlos.commn.dao.DrugDao.class, dao);
+        doAnswer(call -> {
+            io.github.carlos_emr.carlos.commn.model.Drug stored = call.getArgument(0);
+            assertThat(stored.getQuantity()).isEqualTo(amount);
+            assertThat(stored.getUnitName()).isEqualTo(unit);
+            assertThat(stored.getSpecial()).contains("Qty:" + amount + " " + unit + " Repeats:0");
+            stored.setId(77);
+            var converter = new io.github.carlos_emr.carlos.webserv.rest.conversion.DrugConverterImpl();
+            var edit = converter.getAsTransferObject(mockLoggedInInfo, stored);
+            edit.setQuantity(14);
+            var replacement = converter.getAsDomainObject(mockLoggedInInfo, edit);
+            replacement.preserveUnchangedMedicationValues(stored);
+            assertThat(replacement.getQuantity()).isEqualTo("14");
+            assertThat(replacement.getUnitName()).isEqualTo(unit);
+            return null;
+        }).when(dao).persist(any());
+        try (var data = org.mockito.Mockito.mockConstruction(RxPrescriptionData.class,
+                (mock, context) -> when(mock.saveScript(mockLoggedInInfo, bean)).thenReturn("9001"))) {
+            assertThat(action.updateSaveAllDrugs()).isEqualTo(RxWriteScript2Action.NONE);
+            verify(dao).persist(any());
+            assertThat(bean.getStash()).isEmpty();
+        }
+    }
+
+    @ParameterizedTest
     @org.junit.jupiter.params.provider.CsvSource(nullValues = "NONE", value = {
-        "30, NONE, 30", "7, days, 7", "0, days, 30", "NONE, weeks, 210"
+        "30, D, NONE, 30", "7, D, days, 7", "7.0, D, days, 7", "7.00, D, NONE, 7", "0.5, M, days, 15",
+        "0.0, D, days, 30", "0, D, days, 30", "NONE, D, weeks, 210", "'', D, days, 30"
     })
     @DisplayName("should persist the submitted legacy course and end date independently of dispense quantity")
-    void shouldPersistLegacyDates_whenValidEditorFormIsSubmitted(String course, String dispenseUnit, int coveredDays)
+    void shouldPersistLegacyDates_whenValidEditorFormIsSubmitted(String course, String courseUnit, String dispenseUnit, int coveredDays)
             throws Exception {
         bean.clearStash();
         RxPrescriptionData.Prescription card = draft(1, "original");
@@ -1243,7 +1315,7 @@ class RxWriteScript2ActionWriteIsolationUnitTest extends CarlosUnitTestBase {
         action.setRxDate("2026-09-28");
         action.setWrittenDate("2026-09-28");
         action.setDuration(course);
-        action.setDurationUnit("D");
+        action.setDurationUnit(courseUnit);
         action.setQuantity("30");
         action.setUnitName(dispenseUnit);
         action.setSpecial("take one tablet daily");
