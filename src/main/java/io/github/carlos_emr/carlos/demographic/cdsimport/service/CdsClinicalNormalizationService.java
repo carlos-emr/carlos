@@ -259,7 +259,7 @@ public class CdsClinicalNormalizationService {
                 quantityUnit,
                 asNeeded,
                 strengthText,
-                carried == null ? null : carried.medicationComponents());
+                nativeState.medicationComponents());
     }
 
     /**

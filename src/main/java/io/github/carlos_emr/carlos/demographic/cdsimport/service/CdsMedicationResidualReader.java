@@ -72,6 +72,7 @@ final class CdsMedicationResidualReader {
     /**
      * @param source the restorable columns of {@code CARLOS.Medication.Source.v1}, or null when
      *     the record carries none
+     * @param medicationComponents exact ingredient text from the most recent recognized native row
      * @param currentRow the content of the carrier that states the prescription's current stored
      *     row, or null: the last {@code CARLOS.Medication.CurrentSource.v1} (a sender that changed
      *     a prescription after its own import), else {@code CARLOS.Medication.Source.v1}. Elements
@@ -79,13 +80,13 @@ final class CdsMedicationResidualReader {
      *     ({@link CdsCarriedTextResolver}); a CurrentSource element of another shape is source
      *     data, never a reason to refuse the record.
      */
-    record NativeState(boolean archived, SourceContext source, CdsFieldDto currentRow) {
+    record NativeState(boolean archived, SourceContext source, CdsFieldDto currentRow, String medicationComponents) {
         NativeState(boolean archived) {
-            this(archived, null, null);
+            this(archived, null, null, null);
         }
 
         NativeState(boolean archived, SourceContext source) {
-            this(archived, source, null);
+            this(archived, source, null, source == null ? null : source.medicationComponents());
         }
     }
 
@@ -106,7 +107,8 @@ final class CdsMedicationResidualReader {
             return new NativeState(
                     Boolean.TRUE.equals(state.archived),
                     state.source,
-                    state.currentSource != null ? state.currentSource : state.sourceContent);
+                    state.currentSource != null ? state.currentSource : state.sourceContent,
+                    state.currentComponents());
         } catch (UncheckedIOException failure) {
             throw failure.getCause();
         }
@@ -183,6 +185,19 @@ final class CdsMedicationResidualReader {
                 sourceContent = values.get("Content");
             }
             values.clear();
+        }
+
+        private String currentComponents() throws IOException {
+            String original = source == null ? null : source.medicationComponents();
+            if (currentSource == null) return original;
+            try {
+                var current = CdsSourceContextParser.read(fields.openToken(record, currentSource), Set.of("fields/medication_components"));
+                var row = CdsSourceContextParser.row(current, "fields");
+                return row.has("medication_components") ? CdsSourceContextParser.text(row, "medication_components") : original;
+            } catch (IllegalArgumentException unsupportedShape) {
+                // An unrecognized CurrentSource cannot establish the current ingredient list.
+                return null;
+            }
         }
 
         private boolean isString(CdsFieldDto type) throws IOException {

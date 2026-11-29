@@ -159,6 +159,19 @@ class CdsMedicationResidualReaderUnitTest {
     }
 
     @Test
+    void shouldRestoreCurrentIngredients_whenTheyChangedOrWereClearedAfterImport() throws Exception {
+        String original = "{\"version\":1,\"fields\":{\"quantity\":\"2\",\"unit\":null,\"unitName\":null,\"prn\":null,\"medication_components\":\"old\"}}";
+        for (String value : List.of("\"new\"", "null")) {
+            String current = "{\"version\":1,\"fields\":{\"medication_components\":" + value + "}}";
+            var record = parsed("MedicationsAndTreatments", "<ResidualInfo>"
+                    + element(CdsNativeExtensionContract.MEDICATION_SOURCE_CONTEXT, "string", original)
+                    + element(CdsNativeExtensionContract.MEDICATION_CURRENT_SOURCE, "string", current) + "</ResidualInfo>");
+            assertThat(new CdsMedicationResidualReader(fields).read(record).medicationComponents())
+                    .isEqualTo(value.equals("null") ? null : "new");
+        }
+    }
+
+    @Test
     void shouldReadACarrierPastTheFormerSixteenMillionCharacterBound_withoutHoldingIt()
             throws Exception {
         // A prescription whose instructions fill a MEDIUMTEXT column makes a carrier longer than
