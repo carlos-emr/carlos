@@ -98,6 +98,22 @@ class RxUtilQuantityTextUnitTest {
     }
 
     @Test
+    void shouldPreserveNullDirections_whenReadingOrRemovingDispensingFields() {
+        assertThat(PrescriptionDispensingFooter.removeFrom(null, "7", "mL")).isNull();
+        assertThat(PrescriptionDispensingFooter.beforeFooter(null, "7", "mL")).isNull();
+        assertThat(PrescriptionDispensingFooter.removeLimitedUseCodes(null)).isNull();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"Qty:1/2 tablet with food", "Discuss Qty:1 mL with meals Qty:as directed",
+            "Take daily. Qty:as directed Qty:1 bottle with meals", "Qty:2 to 3 mL with food"})
+    void shouldKeepAuthoredQuantityReferences_whenAnotherFooterIsVerified(String authored) {
+        String original = authored + " Qty/Mitte:7 mL\r\nRepeats:0 No Subs\r\nLU Code: 123";
+        assertThat(PrescriptionDispensingFooter.updateEchoed(original, "7", "mL", 0, "14", "mL", 1))
+                .isEqualTo(authored + " Qty/Mitte:14 mL\r\nRepeats:1 No Subs\r\nLU Code: 123");
+    }
+
+    @Test
     void shouldReconcileClearedFields_whenRestClientLaterSetsThemAgain() {
         String original = "Take as directed\nQty:2 tablets Repeats:1 No Subs\nLU Code: 123";
         String cleared = PrescriptionDispensingFooter.updateEchoed(original, "2", "tablets", 1, null, null, null);
@@ -108,7 +124,7 @@ class RxUtilQuantityTextUnitTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"Take 2 mL as directed", "Take daily. Qty:1 mL with food", "Repeats:1 alone", "Discuss Repeats:as directed",
-            "Keep the next appointment\nRepeats:as directed"})
+            "Keep the next appointment\nRepeats:as directed", "Qty:1 mL"})
     void shouldPreserveAuthoredText_whenNoDispensingFieldsArePresent(String directions) {
         assertThat(PrescriptionDispensingFooter.updateEchoed(directions, "1", "mL", 1, "7", "mL", 2))
                 .isEqualTo(directions);

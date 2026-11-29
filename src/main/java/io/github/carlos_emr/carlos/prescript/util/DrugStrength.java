@@ -51,14 +51,29 @@ public record DrugStrength(Float amount, String unit) {
             "microgram", "micrograms", "ng", "nanogram", "nanograms");
     private static final Set<String> ACTIVITY_COMPONENT_UNITS = Set.of(
             "u", "iu", "kiu", "miu", "unit", "units", "pfu", "ffu", "cfu");
-    private static final Pattern SOLID_ORAL_FORM = Pattern.compile("\\b(?:tablets?|tabs?|capsules?|caps?|caplets?)\\b", UNIT_FLAGS);
+    private static final Set<String> BASIS_WORDS = Set.of("per", "in", "of", "for", "par", "pour", "dans", "equivalent");
+    private static final String COMPONENT_JOIN = " / "; // RxChooseDrug2Action.stageFromMonograph
     private static final Pattern INGREDIENT_LIST = Pattern.compile("(?:\\band\\b|,)\\s*+(\\p{L}++)", UNIT_FLAGS);
-    private static final Set<String> PHARMACOPOEIA_ABBREVIATIONS = Set.of("usp", "nf", "bp", "ep", "ph");
+    private static final Set<String> NAME_QUALIFIERS = Set.of(
+            "usp", "nf", "bp", "ep", "ph", "topical", "ophthalmic", "otic", "nasal", "oral", "rectal", "vaginal",
+            "intravenous", "intramuscular", "subcutaneous", "inhalation", "transdermal", "sterile", "anhydrous",
+            "hydrous", "micronized", "light", "heavy");
+    private static final Set<String> BULK_FORMS = Set.of("solution", "suspension", "powder");
     private static final Set<String> CONCENTRATION_FORMS = Set.of(
             "cream", "creme", "cr\u00E8me",
             "ointment", "onguent", "pommade", "ung", "unguent",
             "gel", "lotion", "paste", "p\u00E2te", "pate",
             "foam", "balm", "liniment", "emulsion", "jelly", "salve");
+    private static final Set<String> DISCRETE_FORMS = Set.of(
+            "patch", "patches",
+            "tablet", "tablets", "tab", "tabs",
+            "capsule", "capsules", "cap", "caps",
+            "caplet", "caplets", "pill", "pills",
+            "loz", "lozenge", "lozenges", "troche", "troches",
+            "sup", "suppository", "suppositories", "supp", "supps",
+            "pellet", "pellets", "granule", "granules",
+            "film", "films", "strip", "strips", "wafer", "wafers", "gum", "gums",
+            "insert", "inserts", "implant", "implants", "disk", "disks", "ring", "rings", "sponge", "sponges");
     private static final Set<String> DENOMINATOR_UNITS = Set.of(
             "l", "dl", "ml", "mcl", "ul", "\u00B5l", "\u03BCl", "nl", "liter", "liters", "litre", "litres",
             "milliliter", "milliliters", "millilitre", "millilitres",
@@ -68,15 +83,7 @@ public record DrugStrength(Float amount, String unit) {
             "m", "cm", "mm", "m2", "m\u00B2", "cm2", "cm\u00B2", "sq cm",
             "act", "actuation", "actuations", "dose", "doses", "metered dose", "metered doses", "puff", "puffs",
             "spray", "sprays", "metered spray", "metered sprays", "pump", "pumps", "inh", "inhalation", "inhalations",
-            "patch", "patches", "drop", "drops", "gtt",
-            "tablet", "tablets", "tab", "tabs",
-            "capsule", "capsules", "cap", "caps",
-            "caplet", "caplets", "pill", "pills",
-            "loz", "lozenge", "lozenges", "troche", "troches",
-            "sup", "suppository", "suppositories", "supp", "supps",
-            "pellet", "pellets", "granule", "granules",
-            "film", "films", "strip", "strips", "wafer", "wafers", "gum", "gums",
-            "insert", "inserts", "implant", "implants", "disk", "disks", "ring", "rings", "sponge", "sponges",
+            "drop", "drops", "gtt",
             "vial", "vials", "amp", "amps", "ampoule", "ampoules", "ampule", "ampules",
             "syr", "syringe", "syringes", "sachet", "sachets", "packet", "packets",
             "blister", "blisters", "cartridge", "cartridges", "pen", "pens",
@@ -85,6 +92,9 @@ public record DrugStrength(Float amount, String unit) {
             "package", "packages", "container", "containers",
             "scoop", "scoops", "applicator", "applicators",
             "tsp", "tbsp", "teaspoon", "teaspoons", "tablespoon", "tablespoons");
+
+    private record NamedDosage(String dosage, String ingredient) {
+    }
 
     private enum DenominatorUse { INCLUDE, STOP, AMBIGUOUS, INVALID }
 
@@ -107,6 +117,8 @@ public record DrugStrength(Float amount, String unit) {
      * denominator. When a slash separates two masses, the drug form and ingredient names help
      * distinguish a concentration from two ingredients, even if their units differ. A combination
      * in a concentration form can use both meanings, so the ambiguous text is carried whole.
+     * A staged monograph with named component strengths identifies the first ingredient directly.
+     * A numbered mass after an existing concentration or delivery denominator starts another component.
      * An unrecognized slash unit is also carried whole when it may be part of a concentration.
      * A leading number followed by another number before the unit is ambiguous, for example
      * {@code 1,000 mg}, {@code 1½ mg}, or {@code 5-10 mg}, and returns {@code (null, null)}.
@@ -125,7 +137,8 @@ public record DrugStrength(Float amount, String unit) {
         if (dosage == null) {
             return UNKNOWN;
         }
-        String text = dosage.strip();
+        NamedDosage component = leadingComponent(dosage.strip(), genericName);
+        String text = component.dosage();
         int end = DoseText.numberEnd(text, 0);
         if (end == 0) {
             return primaryUnit(text, 0) != null ? new DrugStrength(null, text) : UNKNOWN;
@@ -140,7 +153,7 @@ public record DrugStrength(Float amount, String unit) {
         }
         Matcher unit = primaryUnit(text, end);
         if (unit == null) return new DrugStrength(strength, null);
-        String baseUnit = unit.group().toLowerCase(Locale.ROOT);
+        DrugStrength primary = new DrugStrength(strength, unit.group().toLowerCase(Locale.ROOT));
         int unitEnd = unit.end();
         DenominatorUse use = DenominatorUse.INCLUDE;
         Matcher separator = PER_DENOMINATOR.matcher(text);
@@ -149,7 +162,7 @@ public record DrugStrength(Float amount, String unit) {
             int amountEnd = DoseText.numberEnd(text, amountStart);
             Matcher token = DENOMINATOR_TOKEN.matcher(text).region(amountEnd, text.length());
             use = classifyDenominator("/".equals(separator.group(1)), token,
-                    text.substring(amountStart, amountEnd), strength, baseUnit, drugForm, genericName);
+                    text.substring(amountStart, amountEnd), primary, unitEnd != unit.end(), drugForm, component.ingredient());
             if (use != DenominatorUse.INCLUDE) break;
             unitEnd = token.end();
         }
@@ -158,6 +171,34 @@ public record DrugStrength(Float amount, String unit) {
             case AMBIGUOUS -> new DrugStrength(null, text);
             case INCLUDE, STOP -> new DrugStrength(strength, text.substring(unit.start(), unitEnd));
         };
+    }
+
+    // A staged monograph repeats each component's exact strength after its ingredient name. Use
+    // that boundary even when the saved form is absent or the combined dosage resembles a ratio.
+    private static NamedDosage leadingComponent(String dosage, String genericName) {
+        int separator = dosage.indexOf(COMPONENT_JOIN);
+        if (separator < 0 || genericName == null) return new NamedDosage(dosage, genericName);
+        String name = genericName + " ";
+        while (separator >= 0) {
+            int next = separator + COMPONENT_JOIN.length();
+            int following = dosage.indexOf(COMPONENT_JOIN, next);
+            String first = dosage.substring(0, separator);
+            String second = dosage.substring(next, following < 0 ? dosage.length() : following);
+            String firstIngredient = separateIngredientName(name, first, second);
+            if (firstIngredient != null) return new NamedDosage(first, firstIngredient);
+            separator = following;
+        }
+        return new NamedDosage(dosage, genericName);
+    }
+
+    private static String separateIngredientName(String name, String first, String second) {
+        int firstStart = name.indexOf(" " + first + " ");
+        if (firstStart < 0) return null;
+        int ingredient = firstStart + first.length() + 2;
+        int secondStart = name.indexOf(" " + second + " ", ingredient);
+        if (secondStart <= ingredient || !Character.isLetterOrDigit(name.codePointAt(ingredient))) return null;
+        String word = name.substring(ingredient, name.indexOf(' ', ingredient)).toLowerCase(Locale.ROOT);
+        return BASIS_WORDS.contains(word) ? null : name.substring(0, firstStart);
     }
 
     private static Matcher primaryUnit(String text, int offset) {
@@ -170,17 +211,18 @@ public record DrugStrength(Float amount, String unit) {
         return null;
     }
 
-    private static DenominatorUse classifyDenominator(boolean slash, Matcher token, String number, float strength,
-            String baseUnit, String drugForm, String genericName) {
+    private static DenominatorUse classifyDenominator(boolean slash, Matcher token, String number, DrugStrength primary,
+            boolean chained, String drugForm, String genericName) {
         if (!token.lookingAt()) return slash ? DenominatorUse.STOP : DenominatorUse.AMBIGUOUS;
         String unit = StringUtils.normalizeSpace(token.group(1)).toLowerCase(Locale.ROOT);
         if (!isMassUnit(unit)) {
-            if (DENOMINATOR_UNITS.contains(unit)) return DenominatorUse.INCLUDE;
+            if (isDenominatorUnit(unit)) return DenominatorUse.INCLUDE;
             return unknownDenominator(slash, number, unit, genericName);
         }
         if (!slash || number.isEmpty()) return DenominatorUse.INCLUDE;
-        if (!isMassUnit(baseUnit)) return isBulkMassUnit(unit) ? DenominatorUse.INCLUDE : DenominatorUse.STOP;
-        return resolveMassSlash(strength, baseUnit, unit, number, drugForm, genericName);
+        if (chained) return DenominatorUse.STOP;
+        if (!isMassUnit(primary.unit())) return isBulkMassUnit(unit) ? DenominatorUse.INCLUDE : DenominatorUse.STOP;
+        return resolveMassSlash(primary.amount(), primary.unit(), unit, number, drugForm, genericName);
     }
 
     private static DenominatorUse unknownDenominator(boolean slash, String number, String unit, String genericName) {
@@ -198,24 +240,26 @@ public record DrugStrength(Float amount, String unit) {
         if (!Float.isFinite(denomAmount) || denomAmount == 0f) {
             return DenominatorUse.INVALID;
         }
-        boolean concentration = isConcentrationForm(drugForm) || isConcentrationForm(genericName);
-        boolean solid = SOLID_ORAL_FORM.matcher(StringUtils.defaultString(drugForm)).find();
+        boolean concentration = hasFormWord(drugForm, CONCENTRATION_FORMS) || hasFormWord(genericName, CONCENTRATION_FORMS);
+        boolean discrete = hasFormWord(drugForm, DISCRETE_FORMS);
         if (isMultiIngredientName(genericName, true)) {
-            return concentration ? DenominatorUse.AMBIGUOUS : DenominatorUse.STOP;
+            // A comma can introduce a qualifier on a bulk product. Preserve both amounts when
+            // the name alone cannot distinguish that qualifier from a second ingredient.
+            return concentration || (genericName.contains(",") && !discrete) ? DenominatorUse.AMBIGUOUS : DenominatorUse.STOP;
         }
         if (sameBulkMassUnit(baseUnit, denomUnit)) {
             if (strength >= denomAmount) {
                 return DenominatorUse.STOP;
             }
-            return concentration ? DenominatorUse.INCLUDE : DenominatorUse.AMBIGUOUS;
+            return concentration || hasFormWord(drugForm, BULK_FORMS) ? DenominatorUse.INCLUDE : DenominatorUse.AMBIGUOUS;
         }
-        if (solid && isBulkMassUnit(denomUnit)) return DenominatorUse.AMBIGUOUS;
+        if (discrete && isBulkMassUnit(denomUnit)) return DenominatorUse.AMBIGUOUS;
         // A different mass unit can be a concentration without a form on the legacy record,
         // for example 250 mg/5 g. Smaller denominator units need concentration context.
         return concentration || isBulkMassUnit(denomUnit) ? DenominatorUse.INCLUDE : DenominatorUse.STOP;
     }
 
-    private static boolean isConcentrationForm(String drugForm) {
+    private static boolean hasFormWord(String drugForm, Set<String> forms) {
         if (drugForm == null) {
             return false;
         }
@@ -226,7 +270,7 @@ public record DrugStrength(Float amount, String unit) {
                 index += Character.charCount(drugForm.codePointAt(index));
             }
             if (index > wordStart
-                    && CONCENTRATION_FORMS.contains(drugForm.substring(wordStart, index).toLowerCase(Locale.ROOT))) {
+                    && forms.contains(drugForm.substring(wordStart, index).toLowerCase(Locale.ROOT))) {
                 return true;
             }
             if (index < drugForm.length()) {
@@ -246,7 +290,7 @@ public record DrugStrength(Float amount, String unit) {
         Matcher separator = INGREDIENT_SEPARATOR.matcher(genericName);
         while (separator.find()) {
             String token = separator.group(2).toLowerCase(Locale.ROOT);
-            if (!"/".equals(separator.group(1)) || (token.length() > 1 && !isMassUnit(token) && !DENOMINATOR_UNITS.contains(token))) {
+            if (!"/".equals(separator.group(1)) || (token.length() > 1 && !isMassUnit(token) && !isDenominatorUnit(token))) {
                 return true;
             }
         }
@@ -258,9 +302,18 @@ public record DrugStrength(Float amount, String unit) {
         while (list.find()) {
             // A trailing form or pharmacopoeia (e.g. "HYDROCORTISONE, USP") describes one ingredient.
             String next = list.group(1).toLowerCase(Locale.ROOT);
-            if (!CONCENTRATION_FORMS.contains(next) && !PHARMACOPOEIA_ABBREVIATIONS.contains(next)) return true;
+            if (!isNameQualifier(next)) return true;
         }
         return false;
+    }
+
+    private static boolean isNameQualifier(String word) {
+        return NAME_QUALIFIERS.contains(word) || CONCENTRATION_FORMS.contains(word)
+                || BULK_FORMS.contains(word) || DISCRETE_FORMS.contains(word);
+    }
+
+    private static boolean isDenominatorUnit(String unit) {
+        return DENOMINATOR_UNITS.contains(unit) || DISCRETE_FORMS.contains(unit);
     }
 
     private static boolean sameBulkMassUnit(String first, String second) {
