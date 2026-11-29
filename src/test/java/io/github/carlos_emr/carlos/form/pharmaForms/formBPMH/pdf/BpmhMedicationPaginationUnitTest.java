@@ -100,9 +100,28 @@ class BpmhMedicationPaginationUnitTest {
         }
     }
 
+    @Test
+    void shouldPrintDirectionsAndFollowingNoteWithoutTheSeparatePharmacyInstruction(@TempDir Path output) throws Exception {
+        var drug = new BpmhDrug();
+        drug.setWhat("Synthetic liquid");
+        drug.setSpecial("Synthetic liquid\nTake as directed\nSupply blister pack\nQty:1/2 bottle Repeats:0\nCall before refill");
+        drug.usePrescriptionDirections("Synthetic liquid", "Supply blister pack", null, "1/2", "bottle");
+        var bean = new BpmhForm2Bean();
+        bean.setDrugs(java.util.List.of(drug));
+        var template = getClass().getResource("/oscar/form/prop/bpmh_template_marked.pdf");
+        var pdf = new PDFController(Path.of(template.toURI()).toString());
+        pdf.setOutputPath(output.toString());
+        pdf.setContinueInstructions(true);
+        pdf.writeDataToPDF(bean, new String[]{"1"}, "synthetic");
+        try (var rendered = Loader.loadPDF(Path.of(pdf.getOutputPath()).toFile())) {
+            assertThat(new PDFTextStripper().getText(rendered))
+                    .contains("Take as directed", "Call before refill").doesNotContain("Supply blister pack", "Qty:", "Repeats:");
+        }
+    }
+
     @ParameterizedTest
     @CsvSource({"1 to 2, 1 to 2 mL", "1 to 2 mL, 1 to 2 mL", "1/2 TO 1, 1/2 TO 1 mL",
-            "up to two, up to two mL"})
+            "up to two, up to two mL", "1.0E-4, 1.0E-4 mL", "1 à 2, 1 à 2 mL", "1 à 2 mL, 1 à 2 mL"})
     void shouldPrintTheUnitOnceForWrittenDoseRanges(String dose, String expected, @TempDir Path output) throws Exception {
         var drug = new BpmhDrug();
         drug.setWhat("Synthetic suspension");

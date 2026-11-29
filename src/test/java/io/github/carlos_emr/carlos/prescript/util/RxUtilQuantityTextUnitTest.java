@@ -5,6 +5,7 @@
 package io.github.carlos_emr.carlos.prescript.util;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.util.Locale;
 import java.util.ResourceBundle;
@@ -34,8 +35,25 @@ class RxUtilQuantityTextUnitTest {
         String text = "Take as directed\nQty:2 bottles Repeats:0\nCall before delivery";
         assertThat(PrescriptionDispensingFooter.directionsForIssue(text, "2", "bottles", 0))
                 .isEqualTo("Take as directed\nCall before delivery");
-        org.assertj.core.api.Assertions.assertThatThrownBy(() -> PrescriptionDispensingFooter.directionsForIssue(text, "3", "bottles", 0))
+        assertThatThrownBy(() -> PrescriptionDispensingFooter.directionsForIssue(text, "3", "bottles", 0))
                 .isInstanceOf(PrescriptionDispensingFooter.ConflictingInstructionsException.class);
+    }
+
+    @Test
+    void shouldFlagWordedOrUnrecordedDispensingBeforeIssueAndRetainTheHistoricalText() {
+        String text = "Take as directed\nQty:one bottle Repeats:0";
+        assertThat(PrescriptionDispensingFooter.conflictingQuantity(text, "3", "bottles")).isEqualTo("one bottle");
+        assertThat(PrescriptionDispensingFooter.conflictingQuantity(text, null, null)).isNull();
+        for (String quantity : java.util.Arrays.asList("3", null)) {
+            assertThatThrownBy(() ->
+                    PrescriptionDispensingFooter.requireConsistentDispensing(text, quantity, "bottle", 0))
+                    .isInstanceOf(PrescriptionDispensingFooter.ConflictingInstructionsException.class);
+        }
+        assertThatThrownBy(() -> PrescriptionDispensingFooter.requireConsistentDispensing("Qty: Repeats:2", null, null, 1))
+                .isInstanceOf(PrescriptionDispensingFooter.ConflictingInstructionsException.class);
+        assertThat(PrescriptionDispensingFooter.directionsForIssue(text, "1", "bottle", 0)).isEqualTo("Take as directed");
+        assertThat(PrescriptionDispensingFooter.directionsForIssue(text, "one bottle", null, 0)).isEqualTo("Take as directed");
+        assertThat(PrescriptionDispensingFooter.conflictingQuantity("Qty:take one bottle daily Repeats:0", "3", "bottles")).isNull();
     }
 
     @ParameterizedTest

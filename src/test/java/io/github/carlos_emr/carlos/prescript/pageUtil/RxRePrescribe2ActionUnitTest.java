@@ -1135,7 +1135,7 @@ class RxRePrescribe2ActionUnitTest extends CarlosWebTestBase {
     }
 
     @Test
-    @DisplayName("should report a deleted history drug without changing the patient's draft")
+    @DisplayName("should flag a historical dispensing conflict before staging any renewal")
     void shouldFlagConflictingHistoricalDispensingBeforeStagingAnyRenewal() throws Exception {
         request.setParameter("demographicNo", "1");
         request.setParameter("drugIds", "5,6");
@@ -1151,11 +1151,13 @@ class RxRePrescribe2ActionUnitTest extends CarlosWebTestBase {
             assertThat(action.represcribeMultiple()).isEqualTo(ActionSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(409);
             assertThat(response.getErrorMessage()).contains("written dispensing instructions");
+            assertThat(response.getHeader("X-Carlos-Rx-Review")).isEqualTo("dispensing");
             verify(data.constructed().getFirst(), never()).newPrescription(anyString(), anyInt(), any(RxPrescriptionData.Prescription.class));
         }
     }
 
     @Test
+    @DisplayName("should report a deleted history drug without changing the patient's draft")
     void shouldReturnNotFound_whenHistoryDrugWasDeleted() throws Exception {
         request.setParameter("demographicNo", "1");
         request.setParameter("drugId", "27");

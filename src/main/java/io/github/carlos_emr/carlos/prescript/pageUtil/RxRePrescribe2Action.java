@@ -308,8 +308,7 @@ public final class RxRePrescribe2Action extends ActionSupport {
                 auditStr.append(stageLegacyCopy(loggedInInfo, beanRX, rxData, source.getDrugId(), source));
             }
         } catch (CdsMedicationCompatibilityException | ConflictingInstructionsException review) {
-            response.sendError(HttpServletResponse.SC_CONFLICT, review.getMessage());
-            return NONE;
+            return refuseRenewalForReview(review);
         } catch (Exception e) {
             logger.error("Unexpected error occurred. ({})", e.getClass().getSimpleName());
             response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
@@ -591,8 +590,7 @@ public String saveDigitalSignature() throws IOException {
             stageReRxCopy(loggedInInfo, bean, rx, drugId, new ArrayList<>());
 
         } catch (CdsMedicationCompatibilityException | ConflictingInstructionsException review) {
-            response.sendError(HttpServletResponse.SC_CONFLICT, review.getMessage());
-            return NONE;
+            return refuseRenewalForReview(review);
         } catch (Exception e) {
             MiscUtils.getLogger().error("Error staging prescription ({})", e.getClass().getSimpleName());
             response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
@@ -670,8 +668,7 @@ public String saveDigitalSignature() throws IOException {
             // RxUtil.printStashContent(beanRX);
             request.setAttribute("listRxDrugs", listReRx);
         } catch (CdsMedicationCompatibilityException | ConflictingInstructionsException review) {
-            response.sendError(HttpServletResponse.SC_CONFLICT, review.getMessage());
-            return NONE;
+            return refuseRenewalForReview(review);
         } catch (Exception e) {
             MiscUtils.getLogger().error("Error staging prescription ({})", e.getClass().getSimpleName());
             response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
@@ -742,8 +739,7 @@ public String saveDigitalSignature() throws IOException {
                 reviewedLongTermSources.add(source);
             }
         } catch (CdsMedicationCompatibilityException | ConflictingInstructionsException review) {
-            response.sendError(HttpServletResponse.SC_CONFLICT, review.getMessage());
-            return NONE;
+            return refuseRenewalForReview(review);
         }
         List<RxPrescriptionData.Prescription> listLongTerm = new ArrayList<Prescription>();
         for (int i = 0; i < reviewedLongTermSources.size(); i++) {
@@ -854,8 +850,7 @@ public String saveDigitalSignature() throws IOException {
                 }
             }
         } catch (CdsMedicationCompatibilityException | ConflictingInstructionsException review) {
-            response.sendError(HttpServletResponse.SC_CONFLICT, review.getMessage());
-            return NONE;
+            return refuseRenewalForReview(review);
         } catch (RuntimeException e) {
             logger.error("Unable to load the re-prescribe selection ({})", e.getClass().getSimpleName());
             response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
@@ -937,6 +932,21 @@ public String saveDigitalSignature() throws IOException {
         response.setHeader("Allow", "POST");
         response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED, "POST required");
         return true;
+    }
+
+    /**
+     * Preserves the reason a renewal needs clinical review for the prescribing page.
+     *
+     * @param review the source validation failure
+     * @return the action result after sending the refusal
+     * @throws IOException when the response cannot be sent
+     */
+    private String refuseRenewalForReview(RuntimeException review) throws IOException {
+        if (review instanceof ConflictingInstructionsException) {
+            response.setHeader("X-Carlos-Rx-Review", "dispensing");
+        }
+        response.sendError(HttpServletResponse.SC_CONFLICT, review.getMessage());
+        return NONE;
     }
 
     /**

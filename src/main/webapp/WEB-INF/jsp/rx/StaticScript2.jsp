@@ -150,6 +150,7 @@
 
         <fmt:message var="staticScriptRequestError" key="global.msgSomethingWrong"/>
         <fmt:message key="StaticScript.js.reRxRefused" var="msg_reRxRefused"/>
+        <fmt:message key="SearchDrug.js.dispensingReviewRequired" var="msg_dispensingReviewRequired"/>
         <script language="javascript">
             /**
              * The CSRF token, read when a request is sent. Reading it while <head> parses (as this
@@ -172,6 +173,7 @@
             // Every Rx request from this page names its patient; staging refuses a request that
             // does not (per-patient Rx state, #3875).
             var staticScriptReRxRefused = '<carlos:encode value="${msg_reRxRefused}" context="javaScriptBlock"/>';
+            var staticScriptDispensingReview = '<carlos:encode value="${msg_dispensingReviewRequired}" context="javaScriptBlock"/>';
             var staticScriptDemographicNo = encodeURIComponent('<carlos:encode value='<%= String.valueOf(currentDemographicNo) %>' context="javaScriptBlock"/>');
 
             async function addFavorite2(drugId, brandName) {
@@ -236,7 +238,10 @@
                             // A truncated error page is still a refusal; report it and stay here.
                         }
                     }
-                    alert(staticScriptReRxRefused + ' (HTTP ' + (response ? response.status : '?') + ')');
+                    var dispensing = response && response.status === 409 && response.headers
+                        && response.headers.get('X-Carlos-Rx-Review') === 'dispensing';
+                    alert(dispensing ? staticScriptDispensingReview
+                        : staticScriptReRxRefused + ' (HTTP ' + (response ? response.status : '?') + ')');
                     return;
                 }
                 // fetch resolves on headers; read the body to completion before leaving the page,

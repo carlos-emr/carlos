@@ -28,6 +28,25 @@ import io.github.carlos_emr.carlos.webserv.rest.conversion.FavoriteConverterImpl
 @DisplayName("FavoriteConverter stored quantity")
 class FavoriteConverterQuantityUnitTest {
 
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource(delimiter = '|', value = {
+            "5 million units/mL | 5 | million units/mL", "9500 anti-Xa IU/mL | 9500 | anti-Xa IU/mL", "0.5% w/v | 0.5 | % w/v"})
+    void shouldPreserveTheCompleteStrengthOnDefaultFavoriteCopy(String dosage, float amount, String unit) throws Exception {
+        Favorite source = favoriteWithQuantity("1");
+        source.setDosage(dosage);
+        var info = new LoggedInInfo();
+        var provider = new io.github.carlos_emr.carlos.commn.model.Provider();
+        provider.setProviderNo("999998");
+        info.setLoggedInProvider(provider);
+        var converter = new FavoriteConverterImpl();
+        var dto = converter.getAsTransferObject(info, source);
+        assertThat(dto.getStrength()).isEqualTo(amount);
+        assertThat(dto.getStrengthUnit()).isEqualTo(unit);
+        var copy = converter.getAsDomainObject(info, dto);
+        assertThat(copy.getDosage()).isEqualTo(new io.github.carlos_emr.carlos.prescript.util.DrugStrength(amount, unit).dosageText());
+        assertThat(converter.getAsTransferObject(info, copy).getStrengthUnit()).isEqualTo(unit);
+    }
+
     private static Favorite favoriteWithQuantity(String quantity) {
         Favorite favorite = new Favorite();
         favorite.setProviderNo("999998");

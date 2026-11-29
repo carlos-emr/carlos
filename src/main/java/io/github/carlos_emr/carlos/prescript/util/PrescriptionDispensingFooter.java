@@ -36,6 +36,8 @@ public final class PrescriptionDispensingFooter {
     private static final List<Pattern> COMPOUND_AMOUNTS = List.of(
             Pattern.compile("\\d{1,3},\\d[\\d,.]*+"),
             Pattern.compile(DECIMAL + "\\h*+(?:[-–]|to\\b)\\h*+" + DECIMAL, Pattern.CASE_INSENSITIVE));
+    private static final List<String> QUANTITY_WORDS = List.of(
+            "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten");
     private static final String LIMITED_USE_LABEL = "LU Code:";
 
     private PrescriptionDispensingFooter() {
@@ -45,7 +47,7 @@ public final class PrescriptionDispensingFooter {
     }
 
     /**
-     * Removes generated quantity and repeat fields for renewal, retaining any following limited-use codes.
+     * Removes matching quantity and repeat fields for renewal, retaining notes and limited-use codes.
      *
      * @param text String stored directions, possibly null
      * @param storedQuantity String recorded quantity
@@ -59,30 +61,51 @@ public final class PrescriptionDispensingFooter {
 
     /** Removes the footer only when it agrees with the available historical dispensing fields. */
     public static String removeFrom(String text, String storedQuantity, String storedUnitName, Integer repeats) {
-        Footer footer = trailingFooter(text, storedQuantity, storedUnitName);
-        if (footer == null || !matchesReviewQuantity(text, footer, storedQuantity, storedUnitName)
-                || repeats != null && !repeats.toString().equals(text.substring(footer.repeatStart(), footer.repeatEnd()))) {
-            return text;
-        }
-        String directions = text.substring(0, footer.start()).stripTrailing();
-        String codes = text.substring(footer.end()).strip();
-        if (!codes.isEmpty()) directions = directions.isEmpty() ? codes : directions + "\n" + codes;
-        return directions.replace("\r\n", "\n").replace('\r', '\n');
+        return removeFrom(text, storedQuantity, storedUnitName, repeats, null);
+    }
+
+    /** Keeps directions and notes surrounding the source dispensing line when preparing a renewal. */
+    static String removeFrom(String text, String storedQuantity, String storedUnitName, Integer repeats, String pharmacy) {
+        Footer footer = reviewedFooter(text, storedQuantity, storedUnitName, repeats);
+        if (footer == null) return text;
+        return withoutFields(text, footer, pharmacy, true).replace("\r\n", "\n").replace('\r', '\n');
     }
 
     /**
-     * Returns the directions preceding a recognized footer and any trailing limited-use codes.
+     * Returns the directions and notes surrounding a matched dispensing line, excluding limited-use codes.
      *
      * @param text String stored directions, possibly null
      * @param storedQuantity String recorded quantity
      * @param storedUnitName String separate dispense unit, if present
-     * @return String directions before the footer, or the original text when none is recognized
+     * @return String patient directions and notes, or the original text when the dispensing fields cannot be matched
      * @since 2026-11-28
      */
     public static String beforeFooter(String text, String storedQuantity, String storedUnitName) {
-        Footer footer = trailingFooter(text, storedQuantity, storedUnitName);
-        if (footer == null || !matchesReviewQuantity(text, footer, storedQuantity, storedUnitName)) return text;
-        return text.substring(0, footer.start()).stripTrailing();
+        return beforeFooter(text, storedQuantity, storedUnitName, null);
+    }
+
+    /** Removes only the matched dispensing fields and the adjacent, separately recorded pharmacy instruction. */
+    public static String beforeFooter(String text, String storedQuantity, String storedUnitName, String pharmacy) {
+        Footer footer = reviewedFooter(text, storedQuantity, storedUnitName, null);
+        return footer == null ? text : withoutFields(text, footer, pharmacy, false);
+    }
+
+    private static String withoutFields(String text, Footer footer, String pharmacy, boolean retainCodes) {
+        String before = text.substring(0, footer.start()).stripTrailing();
+        if (StringUtils.isNotBlank(pharmacy)) {
+            String normalized = before.replace("\r\n", "\n").replace('\r', '\n');
+            String note = pharmacy.replace("\r\n", "\n").replace('\r', '\n').stripTrailing();
+            if (normalized.equals(note)) before = "";
+            else if (normalized.endsWith("\n" + note)) before = normalized.substring(0, normalized.length() - note.length() - 1).stripTrailing();
+        }
+        String after = text.substring(footer.end()).strip();
+        if (!retainCodes && after.contains(LIMITED_USE_LABEL)) {
+            after = after.lines().filter(line -> {
+                String field = line.strip();
+                return !field.startsWith(LIMITED_USE_LABEL) || !hasOnlyLimitedUseCodes(field, 0, field.length());
+            }).collect(java.util.stream.Collectors.joining("\n")).strip();
+        }
+        return after.isEmpty() ? before : before.isEmpty() ? after : before + "\n" + after;
     }
 
     /**
@@ -237,12 +260,28 @@ public final class PrescriptionDispensingFooter {
         return text.substring(start, repeatLabel).isBlank() ? beforeLineBreak(text, start) : repeatLabel;
     }
 
-    private static Footer trailingFooter(String text, String storedQuantity, String storedUnit) {
+    private static Footer reviewedFooter(String text, String quantity, String unit, Integer repeats) {
         if (text == null) return null;
-        int end = endBeforeLimitedUseCodes(text, stripEnd(text, text.length()), false);
-        Footer footer = footerOnLine(text, lineStart(text, end), end, false);
-        return footer != null && isDispenseAmount(text.substring(footer.amountStart(), footer.amountEnd()), storedQuantity, storedUnit)
-                ? footer : null;
+        int last = endBeforeLimitedUseCodes(text, stripEnd(text, text.length()), false);
+        for (int end = last; end > 0; ) {
+            int start = lineStart(text, end);
+            int code = text.indexOf(LIMITED_USE_LABEL, start, end);
+            if (code >= 0 && !hasOnlyLimitedUseCodes(text, code, end)) return null;
+            Footer footer = footerOnLine(text, start, echoedContentEnd(text, start, end), false);
+            if (footer != null) {
+                String written = text.substring(footer.amountStart(), footer.amountEnd());
+                // Only a complete, separately recorded field can be removed from the middle of authored notes.
+                if (end != last && (StringUtils.isBlank(quantity) || text.substring(0, footer.start()).isBlank()
+                        || !text.substring(lineStart(text, footer.start()), footer.start()).isBlank())) return null;
+                if (isDispenseAmount(written, quantity, unit) && matchesReviewQuantity(text, footer, quantity, unit)
+                        && (repeats == null || repeats.toString().equals(DoseText.ofNumericText(text.substring(footer.repeatStart(), footer.repeatEnd()))))) {
+                    return footer;
+                }
+                return null;
+            }
+            end = beforeLineBreak(text, start);
+        }
+        return null;
     }
 
     private static boolean matchesReviewQuantity(String text, Footer footer, String quantity, String unit) {
@@ -251,11 +290,7 @@ public final class PrescriptionDispensingFooter {
         if (RxUtil.matchesDispensingQuantity(written, recorded)) return true;
         if (RxUtil.isBareQuantity(written) && StringUtils.isNotBlank(quantity)
                 && RxUtil.matchesDispensingQuantity(written, quantity)) return true;
-        int firstSpace = written.indexOf(' ');
-        if (firstSpace > 0 && written.equals(recorded)
-                && Set.of("one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten")
-                        .contains(written.substring(0, firstSpace).toLowerCase(Locale.ROOT))
-                && RxUtil.isDispenseUnit(written.substring(firstSpace + 1))) return true;
+        if (numberedPackage(written) != null && matchesStoredDispenseAmount(written, quantity, unit)) return true;
         if (StringUtils.isNotBlank(unit) && RxUtil.isDispenseUnit(unit)
                 && RxUtil.matchesDispensingQuantity(recorded, "")
                 && written.equals(Objects.toString(quantity, "") + unit)) return true;
@@ -267,6 +302,7 @@ public final class PrescriptionDispensingFooter {
 
     /** Returns the historical written quantity when a recognizable dispensing line disagrees with the chart. */
     public static String conflictingQuantity(String text, String quantity, String unit) {
+        if (StringUtils.isBlank(quantity)) return null;
         Footer conflict = conflictingFooter(text, quantity, unit, null);
         return conflict == null ? null : text.substring(conflict.amountStart(), conflict.amountEnd());
     }
@@ -284,12 +320,13 @@ public final class PrescriptionDispensingFooter {
             Footer footer = footerOnLine(text, start, echoedContentEnd(text, start, end), false);
             if (footer != null) {
                 String written = text.substring(footer.amountStart(), footer.amountEnd());
-                boolean knownAmount = RxUtil.matchesDispensingQuantity(written, "") || isDispenseAmount(written, quantity, unit);
-                if (knownAmount && (StringUtils.isNotBlank(quantity) && !matchesStoredDispenseAmount(written, quantity, unit)
-                        && !matchesReviewQuantity(text, footer, quantity, unit)
-                        || repeats != null && !repeats.toString().equals(text.substring(footer.repeatStart(), footer.repeatEnd())))) {
-                    return footer;
-                }
+                boolean knownAmount = RxUtil.matchesDispensingQuantity(written, "") || numberedPackage(written) != null
+                        || !written.isEmpty() && isDispenseAmount(written, quantity, unit);
+                String writtenRepeats = text.substring(footer.repeatStart(), footer.repeatEnd());
+                if ((knownAmount || written.isEmpty()) && repeats != null
+                        && !repeats.toString().equals(DoseText.ofNumericText(writtenRepeats))) return footer;
+                if (knownAmount && (StringUtils.isBlank(quantity) || !matchesStoredDispenseAmount(written, quantity, unit)
+                        && !matchesReviewQuantity(text, footer, quantity, unit))) return footer;
                 start = lineStart(text, footer.start());
             }
             end = beforeLineBreak(text, start);
@@ -385,6 +422,20 @@ public final class PrescriptionDispensingFooter {
         return numberEnd > 0 && isDispenseUnit(amount.substring(numberEnd).strip());
     }
 
+    /** Converts a spelled number only when it is followed by a complete, recognized dispensing unit. */
+    private static String numberedPackage(String text) {
+        if (text == null) return null;
+        int space = text.indexOf(' ');
+        if (space <= 0) return null;
+        String word = text.substring(0, space);
+        String unit = text.substring(space + 1).strip();
+        if (!RxUtil.isDispenseUnit(unit)) return null;
+        for (int i = 0; i < QUANTITY_WORDS.size(); i++) {
+            if (Strings.CI.equals(word, QUANTITY_WORDS.get(i))) return (i + 1) + " " + unit;
+        }
+        return null;
+    }
+
     private static boolean matchesStoredDispenseAmount(String amount, String storedQuantity, String storedUnitName) {
         if (StringUtils.isBlank(storedQuantity)) {
             return amount.isEmpty();
@@ -392,10 +443,12 @@ public final class PrescriptionDispensingFooter {
         String actual = DoseText.withPlainNumbers(StringUtils.normalizeSpace(amount));
         String qty = DoseText.withPlainNumbers(StringUtils.normalizeSpace(storedQuantity));
         String unit = DoseText.withPlainNumbers(StringUtils.normalizeSpace(storedUnitName));
-        if (StringUtils.isEmpty(unit)) {
-            return Objects.equals(actual, qty);
-        }
-        return Objects.equals(actual, quantityWithUnit(qty, unit)) || Objects.equals(actual, qty + unit);
+        String recorded = StringUtils.isEmpty(unit) ? qty : quantityWithUnit(qty, unit);
+        if (Objects.equals(actual, recorded) || StringUtils.isNotEmpty(unit) && Objects.equals(actual, qty + unit)) return true;
+        String writtenPackage = numberedPackage(actual);
+        String recordedPackage = numberedPackage(recorded);
+        return (writtenPackage != null || recordedPackage != null)
+                && Strings.CI.equals(Objects.requireNonNullElse(writtenPackage, actual), Objects.requireNonNullElse(recordedPackage, recorded));
     }
 
     private static int dispenseNumberEnd(String amount) {

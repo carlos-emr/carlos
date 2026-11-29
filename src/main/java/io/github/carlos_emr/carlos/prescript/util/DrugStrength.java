@@ -285,6 +285,8 @@ public record DrugStrength(Float amount, String unit) {
 
     private static int numeratorUnitEnd(String text) {
         int firstEnd = scanUnitToken(text, 0);
+        Matcher qualifiedUnit = primaryUnit(text, 0);
+        if (qualifiedUnit != null) firstEnd = Math.max(firstEnd, qualifiedUnit.end());
         String first = text.substring(0, firstEnd);
         if (Strings.CI.equals(first, "international") || Strings.CI.equals(first, "USP")) {
             int next = skipHorizontalSpace(text, firstEnd);

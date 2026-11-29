@@ -345,11 +345,13 @@ public class RxUtil {
 
     private static final Pattern DOSE_WORD_OR_PERCENT = Pattern.compile("\\p{L}++|%");
     private static final Set<String> AMOUNT_WORDS = Set.of("up", "to", "or", "and", "a", "one", "two", "three",
-            "four", "five", "six", "seven", "eight", "nine", "ten", "half", "halves", "quarter", "quarters");
+            "four", "five", "six", "seven", "eight", "nine", "ten", "half", "halves", "quarter", "quarters", "\u00e0");
 
     /** Adds the recorded dose unit to a bare amount or written range. An already worded dose keeps its own units. */
     public static String recordedDoseText(String dose, String unit) {
         if (!hasUnitName(dose) || !hasUnitName(unit)) return dose;
+        String amount = dose.strip();
+        if (DoseText.numberEnd(amount, 0) == amount.length()) return recordedDispenseText(dose, unit);
         Matcher words = DOSE_WORD_OR_PERCENT.matcher(dose);
         while (words.find()) {
             if (!AMOUNT_WORDS.contains(lowerCase(words.group()))) return dose;
@@ -3243,7 +3245,13 @@ public class RxUtil {
         String text = replacement.getSpecial();
         String oldQuantity = recordedDispenseText(original.getQuantity(), original.getUnitName());
         String quantity = recordedDispenseText(replacement.getQuantity(), replacement.getUnitName());
-        if (Objects.equals(oldQuantity, quantity) && Objects.equals(original.getRepeat(), replacement.getRepeat())) return text;
+        if (Objects.equals(oldQuantity, quantity) && Objects.equals(original.getRepeat(), replacement.getRepeat())) {
+            if (!Objects.equals(original.getSpecial(), text)) {
+                PrescriptionDispensingFooter.requireConsistentDispensing(text, replacement.getQuantity(),
+                        replacement.getUnitName(), replacement.getRepeat());
+            }
+            return text;
+        }
 
         String originalText = Objects.toString(original.getSpecial(), "");
         if (text == null || text.isBlank()) {
@@ -3480,7 +3488,7 @@ public class RxUtil {
         if (special == null || special.isBlank()) return "";
         special = special.replace("\r\n", "\n").replace('\r', '\n');
         String quantity = recordedDispenseText(amount, unit);
-        String withoutFooter = PrescriptionDispensingFooter.removeFrom(special, amount, unit, repeats);
+        String withoutFooter = PrescriptionDispensingFooter.removeFrom(special, amount, unit, repeats, pharmacy);
         special = special.equals(withoutFooter)
                 ? stripDispensingTrailer(special, quantity, quantity == null ? null : repeats, true) : withoutFooter;
         if (hasUnitName(pharmacy)) {

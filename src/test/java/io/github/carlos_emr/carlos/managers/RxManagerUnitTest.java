@@ -551,6 +551,33 @@ class RxManagerUnitTest extends RxManagerImpl {
             assertThat(mergedDrug).isNull();
         }
 
+        @Test
+        void shouldCarryEmbeddedDispenseUnit_whenRestReplacesOnlyTheAmount() throws Exception {
+            Drug stored = storedLiquid("2.5 mL", "Take daily\nQty:2.5 mL Repeats:0");
+            stored.setUnitName(null);
+            var info = new LoggedInInfo();
+            var converter = new io.github.carlos_emr.carlos.webserv.rest.conversion.DrugConverterImpl();
+            var dto = converter.getAsTransferObject(info, stored);
+            dto.setQuantity(14);
+            Drug replacement = updateDrug(info, converter.getAsDomainObject(info, dto));
+            assertThat(replacement.getQuantity()).isEqualTo("14");
+            assertThat(replacement.getUnitName()).isEqualTo("mL");
+            assertThat(replacement.getSpecial()).isEqualTo("Take daily\nQty:14 mL Repeats:0");
+        }
+
+        @Test
+        void shouldRejectConflictingFooterOnlyEditBeforeArchiving() throws Exception {
+            Drug stored = storedLiquid("7", "Take daily\nQty:7 mL Repeats:0");
+            var info = new LoggedInInfo();
+            var converter = new io.github.carlos_emr.carlos.webserv.rest.conversion.DrugConverterImpl();
+            var dto = converter.getAsTransferObject(info, stored);
+            dto.setInstructions("Take daily\nQty:14 mL Repeats:0");
+            Drug replacement = converter.getAsDomainObject(info, dto);
+            assertThatThrownBy(() -> updateDrug(info, replacement)).isInstanceOf(IllegalArgumentException.class);
+            assertThat(stored.isArchived()).isFalse();
+            assertThat(addNewDrugCallCount).isZero();
+        }
+
         private Drug storedLiquid(String quantity, String directions) {
             Drug stored = new Drug();
             stored.setId(4);

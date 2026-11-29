@@ -1985,6 +1985,7 @@ public final class RxWriteScript2Action extends ActionSupport {
                 }
             } catch (PrescriptionDispensingFooter.ConflictingInstructionsException conflict) {
                 draftInstructions.forEach(RxPrescriptionData.Prescription::setSpecial);
+                response.setHeader("X-Carlos-Rx-Review", "dispensing");
                 response.sendError(HttpServletResponse.SC_CONFLICT, conflict.getMessage());
                 return NONE;
             } catch (Exception e) {

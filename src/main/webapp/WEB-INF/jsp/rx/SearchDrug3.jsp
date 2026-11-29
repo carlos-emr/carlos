@@ -283,6 +283,7 @@ if (rx_enhance!=null && rx_enhance.equals("true")) {
         <fmt:message key="SearchDrug.js.staleDraft"                var="msg_staleDraft"/>
         <fmt:message key="SearchDrug.js.removeRefused"             var="msg_removeRefused"/>
         <fmt:message key="SearchDrug.js.requestRefused"            var="msg_requestRefused"/>
+        <fmt:message key="SearchDrug.js.dispensingReviewRequired" var="msg_dispensingReviewRequired"/>
         <fmt:message key="SearchDrug.js.limitedUseLookupFailed"    var="msg_limitedUseLookupFailed"/>
         <fmt:message key="SearchDrug.js.costLookupFailed"          var="msg_costLookupFailed"/>
         <fmt:message key="SearchDrug.js.deleteRefused"             var="msg_deleteRefused"/>
@@ -340,6 +341,7 @@ if (rx_enhance!=null && rx_enhance.equals("true")) {
                 staleDraft: '${carlos:forJavaScript(msg_staleDraft)}',
                 removeRefused: '${carlos:forJavaScript(msg_removeRefused)}',
                 requestRefused: '${carlos:forJavaScript(msg_requestRefused)}',
+                dispensingReviewRequired: '${carlos:forJavaScript(msg_dispensingReviewRequired)}',
                 limitedUseLookupFailed: '${carlos:forJavaScript(msg_limitedUseLookupFailed)}',
                 costLookupFailed: '${carlos:forJavaScript(msg_costLookupFailed)}',
                 deleteRefused: '${carlos:forJavaScript(msg_deleteRefused)}',
@@ -2677,8 +2679,10 @@ function reportRefusedRemoval(transport) {
     alert(jsMsg.removeRefused);
 }
 
-function reportRefusedRequest() {
-    alert(jsMsg.requestRefused);
+function reportRefusedRequest(transport) {
+    var dispensing = transport && transport.status === 409 && typeof transport.getResponseHeader === 'function'
+        && transport.getResponseHeader('X-Carlos-Rx-Review') === 'dispensing';
+    alert(dispensing ? jsMsg.dispensingReviewRequired : jsMsg.requestRefused);
 }
 
 function reportRefusedDelete() {
@@ -3728,7 +3732,9 @@ function retryRxCalculation(button) {
                 && transport.responseJSON.error === 'STALE_RX_STASH') {
             alert(jsMsg.staleDraft);
         } else if (transport && transport.status === 409) {
-            alert(jsMsg.saveRefused);
+            var dispensing = typeof transport.getResponseHeader === 'function'
+                && transport.getResponseHeader('X-Carlos-Rx-Review') === 'dispensing';
+            alert(dispensing ? jsMsg.dispensingReviewRequired : jsMsg.saveRefused);
         } else if (transport && transport.responseJSON && /^INVALID_RX_PICKUP_(DATE|TIME)$/.test(transport.responseJSON.error)) {
             var kind = transport.responseJSON.error === 'INVALID_RX_PICKUP_TIME' ? 'time' : 'date';
             var badPickup = jQuery('input[name^="' + (kind === 'time' ? 'pickupTime_' : 'pickupDate_') + '"]').filter(function () {

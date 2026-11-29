@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
+import org.apache.struts2.ActionSupport;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.carlos_emr.carlos.commn.dao.DrugDao;
 import io.github.carlos_emr.carlos.commn.dao.PartialDateDao;
@@ -1715,6 +1716,30 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
             var converter = new io.github.carlos_emr.carlos.webserv.rest.conversion.DrugConverterImpl();
             var dto = converter.getAsTransferObject(mockLoggedInInfo, saved);
             assertThat(dto.getQuantity()).isNull();
+        }
+
+        @Test
+        void shouldFlagConflictingWrittenDispensingAndKeepTheDraftBeforePersisting() throws Exception {
+            String directions = "Take as directed\nQty:2 bottles Repeats:2";
+            request.setParameter("drugName_1", "SYNTHETIC DRUG");
+            request.setParameter("instructions_1", directions);
+            request.setParameter("quantity_1", "3 bottles");
+            request.setParameter("draftRevision_1", card.getDraftRevision());
+
+            assertThat(action.updateSaveAllDrugs()).isEqualTo(ActionSupport.NONE);
+            assertThat(response.getStatus()).isEqualTo(409);
+            assertThat(response.getHeader("X-Carlos-Rx-Review")).isEqualTo("dispensing");
+            assertThat(card.getSpecial()).isEqualTo(directions);
+            verify(mockDrugDao, never()).persist(any(Drug.class));
+        }
+
+        @Test
+        void shouldKeepTheNoteAfterTheOldFooterAndIssueTheRenewalWithOneNewQuantity() throws Exception {
+            card.setSpecial("SYNTHETIC DRUG\nTake as directed\nQty:1/2 bottle Repeats:2\nCall before refill");
+            io.github.carlos_emr.carlos.prescript.util.RxUtil.normalizeCarriedQuantity(card, "1/2", "bottle");
+            card.setSpecial(io.github.carlos_emr.carlos.prescript.util.RxUtil.trimSpecial(card));
+            Drug saved = saveWithQuantity("1 bottle");
+            assertThat(saved.getSpecial()).isEqualTo("SYNTHETIC DRUG\nTake as directed\nCall before refill\nQty:1 bottle Repeats:2");
         }
 
         @ParameterizedTest

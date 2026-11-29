@@ -56,6 +56,7 @@ test('an empty stash is refused before any confirmation or save', () => {
 const refusedSave = slice('var RX_SAVE_PRE_WRITE_ERRORS', 'function setPharmacyId(');
 const refusedMessages = {
     alreadySaved: 'already saved; review the profile', staleDraft: 'review the current draft', saveRefused: 'reopen the session',
+    dispensingReviewRequired: 'check the written quantity and repeats against the chart',
     saveIncomplete: 'review the chart before retrying', saveUncertain: 'it may be saved; check the profile',
 };
 
@@ -103,6 +104,24 @@ for (const [transport, expected] of [
         assert.deepEqual(reportRefused(transport), { alerts: [expected], refreshed: 0 });
     });
 }
+
+test('a marked dispensing conflict explains what to check on save and renewal', () => {
+    const alerts = [];
+    const context = {jsMsg: {...refusedMessages, requestRefused: 'request refused'}, alert: value => alerts.push(value)};
+    vm.runInNewContext(slice('function reportRefusedRequest(', 'function reportRefusedDelete('), context);
+    for (const [status, marker, expectedRenewal, expectedSave] of [
+        [409, 'dispensing', refusedMessages.dispensingReviewRequired, refusedMessages.dispensingReviewRequired],
+        [409, 'unknown', 'request refused', refusedMessages.saveRefused],
+    ]) {
+        const transport = {status, getResponseHeader(name) {
+            assert.equal(name, 'X-Carlos-Rx-Review');
+            return marker;
+        }};
+        context.reportRefusedRequest(transport);
+        assert.equal(alerts.pop(), expectedRenewal);
+        assert.deepEqual(reportRefused(transport), {alerts: [expectedSave], refreshed: 0});
+    }
+});
 
 // #5686: only a refusal proves nothing was written. A 4xx is refused before any write, and so is a
 // 5xx that names one of the action's pre-write refusal codes, and a 2xx page that a login or
