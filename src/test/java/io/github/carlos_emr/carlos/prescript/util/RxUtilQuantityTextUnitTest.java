@@ -58,6 +58,8 @@ class RxUtilQuantityTextUnitTest {
         "7, D, 7 days, Take 1 tablet daily for 7 days, 7",
         "7, D, 1 week, Take one daily, 14",
         "7, D, 7 days, NULL, 14",
+        "7, D, 7 days, Take 1 tablet daily for 5 days, 7",
+        "7, D, 7 tablets, Take as directed, 14",
         "0, D, 7 days, Take one daily, 14",
         "7, NULL, 7 days, Take one daily, 14"
     })
@@ -110,6 +112,18 @@ class RxUtilQuantityTextUnitTest {
     void shouldPreserveAuthoredText_whenEchoDoesNotMatchRecordedDispensingFooter(String directions) {
         assertThat(PrescriptionDispensingFooter.updateEchoed(directions, "1", "mL", 1, "7", "mL", 2))
                 .isEqualTo(directions);
+    }
+
+    @Test
+    void shouldUpdateOnlyDispenseUnit_whenEchoedAmountAndRepeatsMatch() {
+        assertThat(PrescriptionDispensingFooter.updateEchoed("Qty:2 bottles Repeats:1", "2", "bottles", 1, "2", "vials", 1))
+                .isEqualTo("Qty:2 vials Repeats:1");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"Qty:7 tablets Repeats:", "\nRepeats:1"})
+    void shouldKeepDirectionsContainingIncompleteDispensingFields(String text) {
+        assertThat(PrescriptionDispensingFooter.removeFrom(text, "7", "tablets")).isEqualTo(text);
     }
 
     @Test

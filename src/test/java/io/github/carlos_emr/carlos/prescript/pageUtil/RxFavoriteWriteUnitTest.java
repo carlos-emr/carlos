@@ -233,6 +233,18 @@ class RxFavoriteWriteUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldNormalizeEmbeddedUnit_whenEditingLegacyFavoriteWithCombinedField() throws Exception {
+        stored.setQuantity("2 bottles");
+        editParameters(String.valueOf(FAVORITE_ID), "0");
+        request.setParameter("quantityIncludesUnit", "true");
+        request.setParameter("quantity", "2 bottles");
+
+        assertThat(ajaxEdit()).isEqualTo(ActionSupport.NONE);
+        assertThat(stored.getQuantity()).isEqualTo("2");
+        assertThat(stored.getUnitName()).isEqualTo("bottles");
+    }
+
+    @Test
     void shouldShowAndEditCompleteSupply_whenFavoriteIsReopened() throws Exception {
         when(favoriteDao.findByProviderNo(PROVIDER_NO)).thenReturn(java.util.List.of(stored));
         RxPrescriptionData data = new RxPrescriptionData();

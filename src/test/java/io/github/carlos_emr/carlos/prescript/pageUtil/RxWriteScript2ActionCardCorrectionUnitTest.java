@@ -874,7 +874,9 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
         }
 
         @ParameterizedTest
-        @CsvSource({"duration_1, 3, 3, D", "durationUnit_1, W, 7, W", "duration_1, 7, 30, D", "durationUnit_1, D, 30, D"})
+        @CsvSource({"duration_1, 3, 3, D", "durationUnit_1, W, 7, W", "duration_1, 7, 30, D",
+                "durationUnit_1, D, 30, D", "duration_1, '', 30, D", "durationUnit_1, '', 30, D",
+                "duration_1, null, 30, D", "durationUnit_1, null, 30, D"})
         void shouldRespectManualCourse_whenAnInlineFieldChanges(String field, String value, String duration, String unit)
                 throws Exception {
             card.setDuration("7");

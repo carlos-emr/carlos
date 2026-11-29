@@ -784,20 +784,20 @@ public class RxUtil {
         if (recordedDays > 0 && rx.isMitte()) {
             ExactAmount suppliedDays = mitteDurationInDays(rx, mitteDurationUnit(rx));
             if (suppliedDays.denominator().multiply(BigDecimal.valueOf(recordedDays))
-                    .compareTo(suppliedDays.numerator()) != 0 || directionsStateCourse(rx, recordedDays)) {
+                    .compareTo(suppliedDays.numerator()) != 0 || directionsStateCourse(rx)) {
                 rx.setDurationSpecifiedByUser(true);
             }
         }
     }
 
-    private static boolean directionsStateCourse(RxPrescriptionData.Prescription rx, long days) {
+    private static boolean directionsStateCourse(RxPrescriptionData.Prescription rx) {
         String directions = PrescriptionDispensingFooter.beforeFooter(StringUtils.defaultString(rx.getSpecial()),
                 rx.getQuantity(), rx.getUnitName());
         if (directions.isBlank()) return false;
         RxPrescriptionData.Prescription parsed = new RxPrescriptionData.Prescription(0, null, 0);
         parsed.setSpecial(directions);
         instrucParser(parsed);
-        return parsed.isDurationSpecifiedByUser() && courseDays(parsed) == days;
+        return parsed.isDurationSpecifiedByUser();
     }
 
     /** True when the parser left no calculated quantity behind: null, empty or "0". */
