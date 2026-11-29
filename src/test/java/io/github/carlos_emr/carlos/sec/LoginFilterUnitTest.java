@@ -465,6 +465,7 @@ class LoginFilterUnitTest extends CarlosUnitTestBase {
                 "/share/css/future-login.css",
                 "/share/javascript/carlos-ajax.js",
                 "/share/javascript/Oscar.js",
+                "/share/javascript/prototype-compat.js",
                 "/js/global.js",
                 "/css/fontawesome-all.min.css"
         })

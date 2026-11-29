@@ -294,6 +294,20 @@ class EFormJspMigrationRegressionTest {
     }
 
     @Test
+    @DisplayName("struts eForm config should keep the legacy .do routes the OSCAR 19 Rourke eForm calls")
+    void shouldKeepRourkeEFormCompatibilityRoutes_whenReadingStrutsEFormConfig() throws IOException {
+        String struts = Files.readString(STRUTS_EFORM_XML, StandardCharsets.UTF_8);
+
+        // rbr2014.js posts its growth graphs to efmPrintPDF.do and, after Sign & Save, opens the
+        // next well-baby form at efmOpenEformByName.do. Each alias must reach the same action as
+        // its extensionless route.
+        assertThat(struts).contains(
+                "<action name=\"eform/efmPrintPDF.do\" class=\"io.github.carlos_emr.carlos.eform.actions.PrintPDF2Action\">");
+        assertThat(struts).contains(
+                "<action name=\"eform/efmOpenEformByName.do\" class=\"io.github.carlos_emr.carlos.eform.actions.OpenEFormByName2Action\"/>");
+    }
+
+    @Test
     @DisplayName("struts eForm config should keep the rtlPreventions.do alias the shipped letter calls")
     void shouldKeepRtlPreventionsCompatibilityRoute_whenReadingStrutsEFormConfig() throws IOException {
         String struts = Files.readString(STRUTS_EFORM_XML, StandardCharsets.UTF_8);

@@ -128,10 +128,37 @@ public class EForm extends EFormBase {
      * bundle that carries the compat shim, like every other pre-3.x alias, not to bare 3.7.1: code
      * written for 1.x/2.x calls APIs 3.x removed. Exact versions only, matched with the context
      * path, {@code ..} or no prefix, so an unknown build still 404s visibly.
+     *
+     * <p>{@code /js/jquery-1.9.1.min.js} is OSCAR 19's own bundled copy: the OSCAR 19 "Rourke Baby
+     * Record" eForm (Rourke 2014, script {@code rbr2014.js}) loads {@code ../js/jquery-1.9.1.min.js},
+     * and without it the form's {@code start()} never hides its resource panels.</p>
      */
     private static final java.util.List<String> LEGACY_LIBRARY_JQUERY_PATHS = java.util.List.of(
             "/library/jquery/jquery-2.2.4.min.js",
-            "/library/jquery/jquery-1.4.2.js");
+            "/library/jquery/jquery-1.4.2.js",
+            "/js/jquery-1.9.1.min.js");
+
+    /**
+     * Webapp-relative Prototype.js paths legacy clinic eForms load. CARLOS no longer ships
+     * Prototype; these are aliased to {@link #PROTOTYPE_COMPAT_PATH}, the vanilla-JS shim that
+     * provides the Prototype API legacy CARLOS code still calls ({@code $}, {@code $$},
+     * {@code Element#show/hide/update/setStyle/next}, {@code Enumerable#each}). Exact paths only,
+     * matched with the context path, {@code ..} or no prefix: an unrecognised Prototype copy still
+     * 404s visibly.
+     *
+     * <p>Observed in the OSCAR 19 "Rourke Baby Record" eForm (Rourke 2014), which loads
+     * {@code ../share/javascript/prototype.js}.</p>
+     */
+    private static final java.util.List<String> LEGACY_PROTOTYPE_PATHS = java.util.List.of(
+            "/share/javascript/prototype.js");
+
+    /**
+     * Prototype compatibility shim served in place of {@link #LEGACY_PROTOTYPE_PATHS}. The
+     * {@code legacyEform=1} flag makes the shim take over {@code $} the way real Prototype.js did:
+     * CARLOS's eForm pages load jQuery into {@code $} ahead of the form's own scripts, and without
+     * the takeover the form's {@code $('id')} calls would reach jQuery and silently do nothing.
+     */
+    private static final String PROTOTYPE_COMPAT_PATH = "/share/javascript/prototype-compat.js?legacyEform=1";
 
     /**
      * Public CDN jQuery URLs observed in the shared-eForm corpus, aliased to the local bundle by
@@ -612,7 +639,42 @@ public class EForm extends EFormBase {
         }
         this.formHtml = this.formHtml.replace(jsMarker, normalizedContextPath + "/library/");
         this.formHtml = rewriteLegacyRelativeJqueryReferences(this.formHtml, normalizedContextPath);
+        this.formHtml = rewriteLegacyPrototypeReferences(this.formHtml, normalizedContextPath);
         this.formHtml = injectLoadSigFallback(this.formHtml);
+    }
+
+    /**
+     * Points known Prototype.js references at CARLOS's Prototype compatibility shim.
+     *
+     * <p>Legacy OSCAR eForms load Prototype from the webapp, which CARLOS removed. The missing
+     * script takes the whole form's JavaScript down with it: the OSCAR 19 Rourke Baby Record eForm
+     * opens with every resource panel shown and no working Close button, because its
+     * {@code start()} calls Prototype's {@code $()} before it can hide them. Saved instances keep the
+     * original script tags in their stored HTML, so the alias has to run at display time, like the
+     * jQuery alias above, rather than as a one-off template edit.</p>
+     *
+     * <p>The shim is CARLOS's own same-origin file, not a third-party script, and matching is exact
+     * (see {@link #LEGACY_PROTOTYPE_PATHS}). It is listed in {@code LoginFilter}'s exempt URLs so the
+     * session-less PDF renderer can load it too.</p>
+     *
+     * @param html        form HTML, possibly {@code null} or blank
+     * @param contextPath normalized servlet context path ({@code ""} for a root deployment)
+     * @return the HTML with every recognised Prototype reference re-pointed at the shim
+     */
+    private String rewriteLegacyPrototypeReferences(String html, String contextPath) {
+        if (StringUtils.isBlank(html)) return html;
+
+        String shimUrl = contextPath + PROTOTYPE_COMPAT_PATH;
+        String rewritten = html;
+        for (String legacyPath : LEGACY_PROTOTYPE_PATHS) {
+            for (String prefix : new java.util.LinkedHashSet<>(java.util.List.of(contextPath, "..", ""))) {
+                String reference = prefix + legacyPath;
+                rewritten = rewritten
+                        .replace(attributeReference(reference), attributeReference(shimUrl))
+                        .replace(singleQuotedAttributeReference(reference), singleQuotedAttributeReference(shimUrl));
+            }
+        }
+        return html.equals(rewritten) ? html : stripSubresourceIntegrity(rewritten, shimUrl);
     }
 
     /**

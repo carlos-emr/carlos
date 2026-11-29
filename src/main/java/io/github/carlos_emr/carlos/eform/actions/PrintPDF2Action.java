@@ -58,37 +58,26 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 /**
  * Legacy {@code eform/efmPrintPDF} route into {@code /eform/createpdf}.
  *
- * <p><strong>This route is unreferenced and its graph branch does not work.</strong> Recorded here
- * because none of it is apparent from the code, and the next reader would otherwise repeat the
- * investigation:</p>
+ * <p><strong>Caller: the OSCAR 19 "Rourke Baby Record" eForm</strong> (Rourke 2014, script
+ * {@code rbr2014.js}). Its three growth-graph buttons ("Length/Wt GRAPH &lt;24m", "Height/Wt GRAPH
+ * &gt;2yr", "HC GRAPH &lt;24m") POST the whole form here with {@code submit=graph} and a
+ * {@code __template}/{@code __cfgfile}/{@code __cfgGraphicFile} set naming growth-chart files in the
+ * eForm image directory; {@code getFrmRourkeGraph} then adds the patient's measurements and any
+ * {@code formGrowth0_36} data. It reaches this action through the {@code eform/efmPrintPDF.do}
+ * alias in {@code struts-eform.xml}. (An earlier audit found no caller among CARLOS's own pages or
+ * the 199-package third-party corpus; this OSCAR 19 form was not in that corpus.)</p>
  *
- * <ul>
- *   <li>Nothing calls it. No JSP, JSPF, JS or HTML under {@code src/main/webapp} references
- *       {@code efmPrintPDF}, and neither do any of the 199 third-party eForm packages in the
- *       compatibility corpus — which matters, because eForms are author-written HTML that could
- *       post to it from their own markup.</li>
- *   <li>It carries no eForm identity: there is no {@code fdid} here or in {@link EFormPrintPDFUtil},
- *       and {@code newID} is never assigned, so the redirect always sends {@code formId=0}.</li>
- *   <li>The {@code graph} branch builds its data into request <em>attributes</em> and then
- *       {@link jakarta.servlet.http.HttpServletResponse#sendRedirect} — which discards them.
- *       {@code EFormPDFServlet} reads exactly those attributes, and a redirect also drops the POST
- *       parameters it needs ({@code __template}, {@code __numPages}, {@code __cfgfile}).</li>
- *   <li>Consequently the {@code graph} and {@code printAll} results declared in
- *       {@code struts-eform.xml} never fire: {@code execute()} only ever returns {@code NONE}. The
- *       working equivalent is {@code Frm2Action} ({@code form/formname}), which returns the named
- *       result so the forward preserves the attributes.</li>
- *   <li>Rourke forms — what the graph branch is for — live in the <em>forms</em> subsystem, not
- *       eForms; {@code EFormPrintPDFUtil.getFrmRourkeGraph} reaches into {@code EctFormData} and
- *       {@code formGrowth0_36} from the eform package. This reads as an unfinished bridge between
- *       the two.</li>
- * </ul>
+ * <p>The {@code graph} branch <em>forwards</em> to {@code /eform/createpdf}, as OSCAR 19 did:
+ * {@code EFormPDFServlet} reads both the posted parameters ({@code __template}, {@code __numPages},
+ * {@code __cfgfile}, the visit dates and measurements) and the plot request attributes set here,
+ * and a redirect would discard both. The output is a chart PDF drawn from the values on the
+ * clinician's screen, shown in the browser; it is not stored or sent anywhere, which is why the
+ * completeness gate and render approval of the stored-eForm PDF path
+ * ({@code EformDataManagerImpl.createEformPDF}) do not apply.</p>
  *
- * <p>The privilege check below was tightened rather than the forward being repaired: making this
- * path work again would revive a PDF route with no completeness gate, no render approval and no
- * advisory notice, for a feature with no caller. Removing the route outright is the right end
- * state, but is a deliberate, user-visible decision — and note that {@code /eform/createpdf} is
- * mapped independently in {@code web.xml}, so deleting this action would not make the servlet
- * unreachable.</p>
+ * <p>The {@code printAll} branch still redirects and so still loses its data: it has no known
+ * caller, carries no eForm identity ({@code newID} is never assigned, so it always sends
+ * {@code formId=0}), and is left as found.</p>
  */
 public final class PrintPDF2Action extends ActionSupport {
     HttpServletRequest request = ServletActionContext.getRequest();
@@ -143,6 +132,12 @@ public final class PrintPDF2Action extends ActionSupport {
                     String name = (String) e.nextElement();
                     request.setAttribute(name, props.getProperty(name));
                 }
+
+                // Forward, not redirect: EFormPDFServlet reads the posted chart parameters and the
+                // plot attributes set just above, and a redirect discards both (see class javadoc).
+                // The servlet writes the PDF itself, so Struts must not render a result afterwards.
+                request.getRequestDispatcher("/eform/createpdf").forward(request, response);
+                return NONE;
             }
             //if we are printing all pages of form, grab info from db and merge with current page info
             else if ("printAll".equals(strAction)) {

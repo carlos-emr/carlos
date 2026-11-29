@@ -23,6 +23,7 @@
  *   .undelegate()    (removed 3.0 — delegates to .off)
  *   .bind()          (deprecated 3.0 — delegates to .on)
  *   .unbind()        (deprecated 3.0 — delegates to .off)
+ *   jqXHR .success()/.error()/.complete() (removed 3.0 — aliases of .done/.fail/.always)
  */
 (function ($) {
     "use strict";
@@ -157,6 +158,25 @@
         $.fn.size = function () {
             return this.length;
         };
+    }
+
+    // --- jqXHR .success() / .error() / .complete() (removed jQuery 3.0) ---
+    // Aliases of .done() / .fail() / .always(), restored the way jQuery Migrate does. Legacy eForms
+    // chain them on $.post/$.get, e.g. the OSCAR 19 Rourke Baby Record's "Sign & Save":
+    // jQuery.post(...).success(...).error(...). $.get/$.post/$.getJSON all call $.ajax at call time,
+    // so wrapping $.ajax covers them. Existing properties are never overwritten.
+    if (!$.ajax.carlosLegacyJqXhrCallbacks) {
+        var originalAjax = $.ajax;
+        $.ajax = function () {
+            var jqXHR = originalAjax.apply(this, arguments);
+            if (jqXHR && typeof jqXHR.done === 'function') {
+                if (!jqXHR.success) jqXHR.success = jqXHR.done;
+                if (!jqXHR.error) jqXHR.error = jqXHR.fail;
+                if (!jqXHR.complete) jqXHR.complete = jqXHR.always;
+            }
+            return jqXHR;
+        };
+        $.ajax.carlosLegacyJqXhrCallbacks = true;
     }
 
 })(window.jQuery);

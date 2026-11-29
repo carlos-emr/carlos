@@ -221,6 +221,10 @@ public class LoginFilter implements Filter {
             "/share/calendar/",
             "/share/javascript/carlos-ajax.js",
             "/share/javascript/Oscar.js",
+            // Prototype.js compatibility shim (static, no PHI). Legacy eForms that load
+            // ../share/javascript/prototype.js are aliased to it by EForm, and the session-less
+            // browser-PDF renderer must fetch it like the calendar assets above.
+            "/share/javascript/prototype-compat.js",
             "/login",
             "/logoutPage",
             LOGOUT_PATH,
@@ -269,6 +273,7 @@ public class LoginFilter implements Filter {
             "/share/calendar/",
             "/share/javascript/carlos-ajax.js",
             "/share/javascript/Oscar.js",
+            "/share/javascript/prototype-compat.js",
             "/css/fontawesome-all.min.css",
             "/css/Roboto.css",
             "/css/font/Roboto",
@@ -301,6 +306,7 @@ public class LoginFilter implements Filter {
             "/share/css/",
             "/share/javascript/carlos-ajax.js",
             "/share/javascript/Oscar.js",
+            "/share/javascript/prototype-compat.js",
             "/login",
             "/logoutPage",
             LOGOUT_PATH,
