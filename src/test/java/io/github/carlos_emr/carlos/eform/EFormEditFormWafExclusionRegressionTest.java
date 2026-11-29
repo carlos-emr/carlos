@@ -53,25 +53,20 @@ class EFormEditFormWafExclusionRegressionTest {
     private static final Path VISUAL_EDITOR_JSP = resolveProjectPath(
             Path.of("src", "main", "webapp", "WEB-INF", "jsp", "eform", "visualEformEditor.jsp"));
 
-    /** Every ctl action in a rule, whatever its kind (ruleEngine, ruleRemoveById, ...). */
-    private static final Pattern CTL_ACTION = Pattern.compile("ctl:([^,\"\\\\\\s]+)");
-
     @Test
     @DisplayName("should exempt only formHtml from the eForm families and only 921110 from the raw body, on POST")
     void shouldExemptOnlyFormHtmlAndOneBodyRule_forEditFormRoute() throws IOException {
-        String rule = readRule("1050");
+        List<RuleLink> links = readRuleLinks("1050");
 
-        assertThat(rule)
-                .contains("SecRule REQUEST_URI \"@rx ^/carlos/eform/editForm(?:[;?]|$)\"")
-                .contains("\"id:1050,phase:1,pass,nolog,chain\"")
-                .contains("SecRule REQUEST_METHOD \"@streq POST\"");
+        assertThat(links).hasSize(2);
+        assertThat(links.get(0).variables()).isEqualTo("REQUEST_URI");
+        assertThat(links.get(0).operator()).isEqualTo("@rx ^/carlos/eform/editForm(?:[;?]|$)");
+        assertThat(links.get(0).actions()).contains("id:1050", "phase:1", "pass", "nolog", "chain");
+        assertThat(links.get(0).ctlActions()).isEmpty();
 
-        List<String> found = new ArrayList<>();
-        Matcher matcher = CTL_ACTION.matcher(rule);
-        while (matcher.find()) {
-            found.add(matcher.group(1));
-        }
-        assertThat(found).containsExactlyInAnyOrder(
+        assertThat(links.get(1).variables()).isEqualTo("REQUEST_METHOD");
+        assertThat(links.get(1).operator()).isEqualTo("@streq POST");
+        assertThat(links.get(1).ctlActions()).containsExactlyInAnyOrder(
                 "ruleRemoveTargetByTag=attack-sqli;ARGS:formHtml",
                 "ruleRemoveTargetByTag=attack-xss;ARGS:formHtml",
                 "ruleRemoveTargetByTag=attack-rce;ARGS:formHtml",
@@ -91,49 +86,82 @@ class EFormEditFormWafExclusionRegressionTest {
     }
 
     @Test
-    @DisplayName("should exempt only ARGS:json.formHtml on POST and PUT across session and OAuth eForm JSON routes")
+    @DisplayName("should bind POST to /eform/json (1069) and PUT to /eform/{id}/json (1070) with all six ARGS:json.formHtml removals on the method link")
     void shouldExemptOnlyJsonFormHtml_forRestAndOAuthEformTemplateRoutes() throws IOException {
-        String rule = readRule("1070");
-
-        assertThat(rule)
-                .contains("SecRule REQUEST_URI \"@rx ^/carlos/ws/(?:rs|services)/eform/(?:[0-9]+/)?json(?:[;?]|$)\"")
-                .contains("\"id:1070,phase:1,pass,nolog,chain\"")
-                .contains("SecRule REQUEST_METHOD \"@rx ^(?:POST|PUT)$\"")
-                .doesNotContain("REQUEST_BODY");
-
-        List<String> found = new ArrayList<>();
-        Matcher matcher = CTL_ACTION.matcher(rule);
-        while (matcher.find()) {
-            found.add(matcher.group(1));
-        }
-        assertThat(found).containsExactlyInAnyOrder(
+        List<String> expectedJsonRemovals = List.of(
                 "ruleRemoveTargetByTag=attack-sqli;ARGS:json.formHtml",
                 "ruleRemoveTargetByTag=attack-xss;ARGS:json.formHtml",
                 "ruleRemoveTargetByTag=attack-rce;ARGS:json.formHtml",
                 "ruleRemoveTargetByTag=attack-injection-php;ARGS:json.formHtml",
                 "ruleRemoveTargetByTag=attack-protocol;ARGS:json.formHtml",
                 "ruleRemoveTargetByTag=attack-lfi;ARGS:json.formHtml");
+
+        List<RuleLink> createLinks = readRuleLinks("1069");
+        assertThat(createLinks).hasSize(2);
+        assertThat(createLinks.get(0).variables()).isEqualTo("REQUEST_URI");
+        assertThat(createLinks.get(0).operator()).isEqualTo("@rx ^/carlos/ws/(?:rs|services)/eform/json(?:[;?]|$)");
+        assertThat(createLinks.get(0).actions()).contains("id:1069", "phase:1", "pass", "nolog", "chain");
+        assertThat(createLinks.get(0).ctlActions()).isEmpty();
+        assertThat(createLinks.get(1).variables()).isEqualTo("REQUEST_METHOD");
+        assertThat(createLinks.get(1).operator()).isEqualTo("@streq POST");
+        assertThat(createLinks.get(1).ctlActions()).containsExactlyInAnyOrderElementsOf(expectedJsonRemovals);
+
+        List<RuleLink> updateLinks = readRuleLinks("1070");
+        assertThat(updateLinks).hasSize(2);
+        assertThat(updateLinks.get(0).variables()).isEqualTo("REQUEST_URI");
+        assertThat(updateLinks.get(0).operator()).isEqualTo("@rx ^/carlos/ws/(?:rs|services)/eform/[0-9]+/json(?:[;?]|$)");
+        assertThat(updateLinks.get(0).actions()).contains("id:1070", "phase:1", "pass", "nolog", "chain");
+        assertThat(updateLinks.get(0).ctlActions()).isEmpty();
+        assertThat(updateLinks.get(1).variables()).isEqualTo("REQUEST_METHOD");
+        assertThat(updateLinks.get(1).operator()).isEqualTo("@streq PUT");
+        assertThat(updateLinks.get(1).ctlActions()).containsExactlyInAnyOrderElementsOf(expectedJsonRemovals);
     }
 
-    private static String readRule(String ruleId) throws IOException {
+    private record RuleLink(String variables, String operator, List<String> actions, List<String> ctlActions) {
+    }
+
+    private static final Pattern SEC_RULE_LINK = Pattern.compile(
+            "^\\s*SecRule\\s+(\\S+)\\s+\"([^\"]+)\"(?:\\s+\"([^\"]+)\")?\\s*$");
+
+    private static List<RuleLink> readRuleLinks(String ruleId) throws IOException {
         String exclusions = read();
         int idPosition = exclusions.indexOf("\"id:" + ruleId + ",");
         assertThat(idPosition).as("exclusion %s is present", ruleId).isGreaterThanOrEqualTo(0);
         int ruleStart = exclusions.lastIndexOf("SecRule REQUEST_URI", idPosition);
         assertThat(ruleStart).as("exclusion %s starts with a REQUEST_URI match", ruleId).isGreaterThanOrEqualTo(0);
         int ruleEnd = exclusions.indexOf("\n\n", idPosition);
-        String rule = exclusions.substring(ruleStart, ruleEnd < 0 ? exclusions.length() : ruleEnd);
-        // One rule, one chain: a second REQUEST_URI or id would mean another rule's actions are
-        // being read as this one's, or that the ctl actions apply without the route and POST match.
-        assertThat(rule.indexOf("SecRule REQUEST_URI", 1)).as("exclusion %s is read on its own", ruleId).isLessThan(0);
-        assertThat(rule.split("\"id:", -1)).as("exclusion %s carries a single rule id", ruleId).hasSize(2);
-        String[] links = rule.split("SecRule ", -1);
-        for (int i = 1; i < links.length - 1; i++) {
-            assertThat(links[i]).as("exclusion %s link %d chains to the next", ruleId, i).contains("chain");
+        String rawRule = exclusions.substring(ruleStart, ruleEnd < 0 ? exclusions.length() : ruleEnd);
+        String normalized = rawRule.replaceAll("\\\\\\n\\s*", " ");
+        List<RuleLink> parsedLinks = new ArrayList<>();
+        for (String rawLine : normalized.split("\\n")) {
+            String trimmed = rawLine.trim();
+            if (trimmed.isEmpty() || trimmed.startsWith("#")) {
+                continue;
+            }
+            Matcher linkMatcher = SEC_RULE_LINK.matcher(trimmed);
+            assertThat(linkMatcher.matches()).as("valid SecRule directive: %s", trimmed).isTrue();
+            String actionText = linkMatcher.group(3) == null ? "" : linkMatcher.group(3);
+            List<String> actions = new ArrayList<>();
+            List<String> ctlActions = new ArrayList<>();
+            for (String token : actionText.split(",")) {
+                String item = token.trim();
+                if (!item.isEmpty()) {
+                    actions.add(item);
+                    if (item.startsWith("ctl:")) {
+                        ctlActions.add(item.substring(4));
+                    }
+                }
+            }
+            parsedLinks.add(new RuleLink(linkMatcher.group(1), linkMatcher.group(2), actions, ctlActions));
         }
-        assertThat(links[links.length - 1]).as("exclusion %s ends with the ctl actions", ruleId)
-                .contains("ctl:ruleRemoveTargetByTag");
-        return rule;
+        for (int i = 0; i < parsedLinks.size() - 1; i++) {
+            assertThat(parsedLinks.get(i).actions()).as("exclusion %s link %d chains", ruleId, i).contains("chain");
+            assertThat(parsedLinks.get(i).ctlActions())
+                    .as("exclusion %s intermediate link %d has no ctl removals", ruleId, i).isEmpty();
+        }
+        assertThat(parsedLinks.get(parsedLinks.size() - 1).actions())
+                .as("exclusion %s final link terminates chain", ruleId).doesNotContain("chain");
+        return parsedLinks;
     }
 
     private static String read() throws IOException {

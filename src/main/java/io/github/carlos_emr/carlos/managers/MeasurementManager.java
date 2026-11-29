@@ -166,8 +166,10 @@ public interface MeasurementManager {
      * (case-sensitive) type, measuring instruction, value, comments and {@code dateObserved}. When an
      * identical reading already exists, records a patient-scoped audit entry and returns that stored
      * reading without inserting a duplicate. The lookup and the insert run in a
-     * {@code READ_COMMITTED} transaction under the patient's scalar primary-key lock (joining an
-     * outer {@code REPEATABLE_READ} or {@code SERIALIZABLE} transaction is rejected with
+     * {@code READ_COMMITTED} read-write transaction under the patient's scalar primary-key lock
+     * (callers require a read-write transaction with effective JDBC isolation {@code READ_COMMITTED};
+     * read-only {@code READ_COMMITTED}, read-write {@code READ_UNCOMMITTED}, {@code REPEATABLE_READ},
+     * and {@code SERIALIZABLE} transactions are rejected with
      * {@link org.springframework.transaction.IllegalTransactionStateException}), so overlapping
      * identical requests store one reading without locking joined provider or merge rows.
      *
@@ -181,8 +183,9 @@ public interface MeasurementManager {
      *                                  exist, required fields are missing or invalid, {@code providerNo}
      *                                  exceeds 6 printable characters, or timestamps fall outside the
      *                                  supported database {@code DATETIME} range
-     * @throws org.springframework.transaction.IllegalTransactionStateException if invoked inside an
-     *         outer {@code REPEATABLE_READ} or {@code SERIALIZABLE} transaction
+     * @throws org.springframework.transaction.IllegalTransactionStateException if no active read-write
+     *         {@code READ_COMMITTED} transaction is present (including read-only {@code READ_COMMITTED},
+     *         {@code READ_UNCOMMITTED}, {@code REPEATABLE_READ}, or {@code SERIALIZABLE} transactions)
      * @since 2026-11-28
      */
     public Measurement addMeasurementUnlessStored(LoggedInInfo loggedInInfo, Measurement measurement);
@@ -330,15 +333,18 @@ public interface MeasurementManager {
      * @since 2026-11-28
      */
     public static boolean containsDisallowedTextCharacters(String text, boolean allowLineWhitespace) {
-        for (int i = 0; i < text.length(); i++) {
-            char ch = text.charAt(i);
+        int index = 0;
+        while (index < text.length()) {
+            char ch = text.charAt(index);
             if (Character.isHighSurrogate(ch)) {
-                if (i + 1 >= text.length() || !Character.isLowSurrogate(text.charAt(i + 1))) {
+                if (index + 1 >= text.length() || !Character.isLowSurrogate(text.charAt(index + 1))) {
                     return true;
                 }
-                i++;
+                index += 2;
             } else if (Character.isLowSurrogate(ch) || isDisallowedControl(ch, allowLineWhitespace)) {
                 return true;
+            } else {
+                index++;
             }
         }
         return false;

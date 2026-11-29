@@ -31,7 +31,6 @@ package io.github.carlos_emr.carlos.webserv.rest;
 
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Date;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -142,6 +141,7 @@ public class MeasurementService extends AbstractServiceImpl {
     private ValidationsDao validationsDao;
     private CdsLegacyProjectionService projections;
     private final EctValidation ectValidation = new EctValidation();
+    java.util.function.LongSupplier currentTimeMillis = System::currentTimeMillis;
 
     /** Maximum UTF-8 JSON payload size accepted on {@code POST /measurements/{demographicNo}/new}. */
     private static final int MAX_REQUEST_BYTES = 524_288;
@@ -180,7 +180,7 @@ public class MeasurementService extends AbstractServiceImpl {
     private static final String INVALID_DEMOGRAPHIC_ID = "Invalid demographic identifier";
     /** Widest lower DATETIME bound across all ZoneOffset timezones (1000-01-01 00:00:00 +18:00). */
     private static final long GLOBAL_MIN_DATETIME_MILLIS =
-            MeasurementManagerImpl.minDatabaseDateTimeMillis(java.util.TimeZone.getTimeZone("GMT+18:00"));
+            MeasurementManagerImpl.GLOBAL_MIN_DATETIME_MILLIS;
     /** Upper pre-auth DATETIME envelope (9999-12-31T23:59:59Z); anything higher is rejected as INVALID_DATE_OBSERVED. */
     private static final long MAX_DATETIME_MILLIS = 253402300799000L;
 
@@ -387,8 +387,9 @@ public class MeasurementService extends AbstractServiceImpl {
         // caller's rights and provider identity are checked before the patient's existence is revealed.
         ObjectNode body = requireWellFormedRequest(json, demoId);
         String comments = optionalText(body, FIELD_COMMENTS, TEXT_COLUMN_MAX_LENGTH, true);
+        final long nowMillis = currentTimeMillis.getAsLong();
         String instruction = optionalText(body, FIELD_INSTRUCTION, TEXT_COLUMN_MAX_LENGTH, false);
-        Long observedEpochMillis = optionalDateObservedEpochMillis(body);
+        Long observedEpochMillis = optionalDateObservedEpochMillis(body, nowMillis);
         LoggedInInfo loggedInInfo = getLoggedInInfo();
         String providerNo = requireWriteAccess(loggedInInfo, demoId);
         projections.requireRestSupported(demoId, Set.of("CareElements"));
@@ -396,11 +397,9 @@ public class MeasurementService extends AbstractServiceImpl {
         MeasurementType configured = resolveType(body.get(FIELD_TYPE).textValue(), instruction);
         validateMeasurementValue(configured, value);
 
-        java.util.TimeZone databaseZone = effectiveDatabaseTimeZone();
-        Date observedAt = observedEpochMillis == null
+        Long canonicalObservedMillis = observedEpochMillis == null
                 ? null
-                : canonicalizeDateObserved(observedEpochMillis, databaseZone);
-        Date enteredAt = MeasurementManagerImpl.toDatabaseDateTime(System.currentTimeMillis(), databaseZone);
+                : Long.valueOf(canonicalizeDateObserved(observedEpochMillis, nowMillis));
 
         Measurement measurement = new Measurement();
         measurement.setType(configured.getType());
@@ -410,16 +409,17 @@ public class MeasurementService extends AbstractServiceImpl {
         measurement.setComments(comments == null ? "" : comments);
         measurement.setMeasuringInstruction(configured.getMeasuringInstruction() == null
                 ? "" : configured.getMeasuringInstruction());
-        measurement.setCreateDate(enteredAt);
         // measurements.dateObserved is DATETIME, which keeps whole seconds in the persistence wall clock.
-        // Canonicalizing through toDatabaseDateTime makes the stored value, the echoed value and the
-        // manager's retry lookup all agree across timezones and autumn DST transitions.
-        measurement.setDateObserved(observedAt == null ? enteredAt : observedAt);
+        // Dated requests canonicalize through canonicalDatabaseEpochMillis (and verify the 5-minute future
+        // bound on the canonical value) so stored, echoed, and retry-lookup values agree; undated requests
+        // preserve the exact whole-second server instant so autumn DST overlaps never shift defaults forward an hour.
+        MeasurementManagerImpl.populateWriteTimestamps(
+                measurement, canonicalObservedMillis, nowMillis, measurementManager);
         // A retry of a request whose response was lost repeats its dateObserved, so only a dated
         // request can be a repeat. The manager checks and inserts under the patient's row lock, so two
         // overlapping identical requests still store one reading.
         Measurement saved;
-        if (observedAt == null) {
+        if (canonicalObservedMillis == null) {
             saved = measurementManager.addMeasurement(loggedInInfo, measurement);
         } else {
             try {
@@ -476,11 +476,6 @@ public class MeasurementService extends AbstractServiceImpl {
         return addMeasurement(parsed, demoId);
     }
 
-    private java.util.TimeZone effectiveDatabaseTimeZone() {
-        java.util.TimeZone resolved = measurementManager == null ? null : measurementManager.getDatabaseTimeZone();
-        return resolved == null ? java.util.TimeZone.getDefault() : resolved;
-    }
-
     private static byte[] readBoundedPayload(java.io.InputStream in) {
         try {
             byte[] data = in.readNBytes(MAX_REQUEST_BYTES + 1);
@@ -529,7 +524,7 @@ public class MeasurementService extends AbstractServiceImpl {
     }
 
     /** Pre-auth validation of optional {@code dateObserved} epoch milliseconds without collaborator access. */
-    private static Long optionalDateObservedEpochMillis(ObjectNode json) {
+    private static Long optionalDateObservedEpochMillis(ObjectNode json, long nowMillis) {
         if (!json.hasNonNull(FIELD_DATE_OBSERVED)) {
             return null;
         }
@@ -540,19 +535,24 @@ public class MeasurementService extends AbstractServiceImpl {
         if (timestamp < GLOBAL_MIN_DATETIME_MILLIS || timestamp > MAX_DATETIME_MILLIS) {
             throw badRequest(INVALID_DATE_OBSERVED, "dateObserved is outside the supported database DATETIME range");
         }
-        if (timestamp > System.currentTimeMillis() + MAX_FUTURE_SKEW_MILLIS) {
+        if (timestamp > nowMillis + MAX_FUTURE_SKEW_MILLIS) {
             throw badRequest("DATE_OBSERVED_IN_FUTURE", "dateObserved is in the future");
         }
         return Long.valueOf(timestamp);
     }
 
-    /** Canonicalizes a validated {@code dateObserved} in {@code databaseZone}, rejecting zone-specific out-of-range dates. */
-    private static Date canonicalizeDateObserved(long timestamp, java.util.TimeZone databaseZone) {
+    /** Canonicalizes a validated {@code dateObserved} in the persistence timezone, rejecting out-of-range or future-folded dates. */
+    private long canonicalizeDateObserved(long timestamp, long nowMillis) {
+        final long canonicalMillis;
         try {
-            return MeasurementManagerImpl.toDatabaseDateTime(timestamp, databaseZone);
+            canonicalMillis = MeasurementManagerImpl.canonicalDatabaseEpochMillis(timestamp, measurementManager);
         } catch (IllegalArgumentException _) {
             throw badRequest(INVALID_DATE_OBSERVED, "dateObserved is outside the supported database DATETIME range");
         }
+        if (canonicalMillis > nowMillis + MAX_FUTURE_SKEW_MILLIS) {
+            throw badRequest("DATE_OBSERVED_IN_FUTURE", "dateObserved is in the future");
+        }
+        return canonicalMillis;
     }
 
     /**
@@ -627,25 +627,30 @@ public class MeasurementService extends AbstractServiceImpl {
         return distinct.values().iterator().next();
     }
 
-    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     private static java.util.Map<List<String>, MeasurementType> collectDistinctMatchingTypes(
             List<MeasurementType> rows, String type, String instruction) {
         java.util.Map<List<String>, MeasurementType> distinct = new java.util.LinkedHashMap<>();
         for (MeasurementType row : rows) {
-            if (row == null || row.getType() == null || !row.getType().equalsIgnoreCase(type)) {
-                continue;
+            if (matchesRequestedTypeAndInstruction(row, type, instruction)) {
+                String rowInstruction = row.getMeasuringInstruction() == null ? "" : row.getMeasuringInstruction();
+                distinct.putIfAbsent(Arrays.asList(
+                        row.getType().toLowerCase(java.util.Locale.ROOT),
+                        rowInstruction.toLowerCase(java.util.Locale.ROOT),
+                        row.getValidation() == null ? "" : row.getValidation().trim()), row);
             }
-            String rowInstruction = row.getMeasuringInstruction() == null ? "" : row.getMeasuringInstruction();
-            if (instruction != null && !rowInstruction.equalsIgnoreCase(instruction)) {
-                continue;
-            }
-            distinct.putIfAbsent(Arrays.asList(
-                    row.getType().toLowerCase(java.util.Locale.ROOT),
-                    rowInstruction.toLowerCase(java.util.Locale.ROOT),
-                    row.getValidation() == null ? "" : row.getValidation().trim()), row);
         }
         return distinct;
+    }
+
+    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
+    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
+    private static boolean matchesRequestedTypeAndInstruction(
+            MeasurementType row, String type, String instruction) {
+        if (row == null || row.getType() == null || !row.getType().equalsIgnoreCase(type)) {
+            return false;
+        }
+        String rowInstruction = row.getMeasuringInstruction() == null ? "" : row.getMeasuringInstruction();
+        return instruction == null || rowInstruction.equalsIgnoreCase(instruction);
     }
 
     private void validateMeasurementValue(MeasurementType configured, String value) {
@@ -754,13 +759,8 @@ public class MeasurementService extends AbstractServiceImpl {
             return true;
         }
         double parsed = Double.parseDouble(value);
-        if (rawMin != null && parsed < rawMin.doubleValue()) {
-            return false;
-        }
-        if (rawMax != null && parsed > rawMax.doubleValue()) {
-            return false;
-        }
-        return true;
+        return (rawMin == null || parsed >= rawMin.doubleValue())
+                && (rawMax == null || parsed <= rawMax.doubleValue());
     }
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md

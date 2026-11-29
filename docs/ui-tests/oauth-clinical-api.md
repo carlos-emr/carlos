@@ -153,9 +153,9 @@ When multiple `BP` measuring instructions are configured, the write check select
 and supports selecting a specific configured instruction with
 `OAUTH_CLINICAL_API_BP_INSTRUCTION`.
 `eforms` and `eforms.templates` both run the eForm template checks (including
-through the packaged nginx + ModSecurity front door, where rule `1070` scopes
-CRS HTML inspection off `formHtml` on `/carlos/ws/services/eform/json` and
-`/carlos/ws/services/eform/{id}/json`). Every focused run still performs OAuth
+through the packaged nginx + ModSecurity front door, where rules `1069` and
+`1070` scope CRS HTML inspection off `ARGS:json.formHtml` on
+`POST /carlos/ws/services/eform/json` and `PUT /carlos/ws/services/eform/{id}/json`). Every focused run still performs OAuth
 and creates the synthetic patient and measurement fixture used by the API
 workflows, then skips the other endpoint groups. Cleanup removes the temporary
 patient and its clinical rows.

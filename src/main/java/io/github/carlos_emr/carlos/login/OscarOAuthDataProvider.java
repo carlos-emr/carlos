@@ -102,11 +102,21 @@ public class OscarOAuthDataProvider {
 
     public RequestToken createRequestToken(RequestTokenRegistration reg) {
         logger.debug("createRequestToken() called");
-        validateCallbackAllowed(reg);
+        if (reg == null || reg.getClient() == null) {
+            throw new OAuth1Exception(401, "Invalid client");
+        }
+        Client client = reg.getClient();
+        String canonicalCallback = validateCallbackAllowed(client, reg.getCallback());
+        ServiceClient sc = client.getId() != null
+                ? serviceClientDao.find(client.getId())
+                : serviceClientDao.findByKey(client.getConsumerKey());
+        if (sc == null) {
+            throw new OAuth1Exception(401, "Invalid client");
+        }
         String tokenId = UUID.randomUUID().toString();
         String tokenSecret = UUID.randomUUID().toString();
 
-        RequestToken rt = new RequestToken(reg.getClient(), tokenId, tokenSecret);
+        RequestToken rt = new RequestToken(client, tokenId, tokenSecret);
         List<OAuth1Permission> perms = new ArrayList<>();
         StringBuilder scopeStr = new StringBuilder();
 
@@ -117,13 +127,8 @@ public class OscarOAuthDataProvider {
             }
         }
         rt.setScopes(perms);
-        rt.setCallback(reg.getCallback());
+        rt.setCallback(canonicalCallback);
 
-        Client client = rt.getClient();
-        ServiceClient sc = client != null ? serviceClientDao.findByKey(client.getConsumerKey()) : null;
-        if (sc == null) {
-            throw new OAuth1Exception(401, "Invalid client");
-        }
         ServiceRequestToken srt = new ServiceRequestToken();
         srt.setCallback(rt.getCallback());
         srt.setClientId(sc.getId());
@@ -492,32 +497,33 @@ public class OscarOAuthDataProvider {
                 System.currentTimeMillis() / 1000);
     }
 
-    private static void validateCallbackAllowed(RequestTokenRegistration reg) {
-        Client client = reg.getClient();
-        String registeredCallback = client == null ? null : client.getCallbackUri();
-        String requestedCallback = reg.getCallback();
+    private static final String CALLBACK_NOT_ALLOWED = "callback_uri not allowed";
+
+    private static String validateCallbackAllowed(Client client, String requestedCallback) {
+        String registeredCallback = client.getCallbackUri();
         if (requestedCallback == null || requestedCallback.isBlank()) {
-            return;
+            return null;
         }
         if (registeredCallback == null || registeredCallback.isBlank()) {
-            throw new OAuth1Exception(400, "callback_uri not allowed");
+            throw new OAuth1Exception(400, CALLBACK_NOT_ALLOWED);
         }
 
         if (isOutOfBandCallback(registeredCallback)) {
             if (!isOutOfBandCallback(requestedCallback)) {
-                throw new OAuth1Exception(400, "callback_uri not allowed");
+                throw new OAuth1Exception(400, CALLBACK_NOT_ALLOWED);
             }
-            return;
+            return OOB_CALLBACK;
         }
         if (isOutOfBandCallback(requestedCallback)) {
-            throw new OAuth1Exception(400, "callback_uri not allowed");
+            throw new OAuth1Exception(400, CALLBACK_NOT_ALLOWED);
         }
 
         String registered = normalizeCallbackForComparison(registeredCallback);
         String requested = normalizeCallbackForComparison(requestedCallback);
         if (!isCallbackPrefixAllowed(requested, registered)) {
-            throw new OAuth1Exception(400, "callback_uri not allowed");
+            throw new OAuth1Exception(400, CALLBACK_NOT_ALLOWED);
         }
+        return requested;
     }
 
     private static boolean isCallbackPrefixAllowed(String requested, String registered) {
@@ -528,39 +534,132 @@ public class OscarOAuthDataProvider {
             return true;
         }
         char next = requested.charAt(registered.length());
-        if (registered.contains("?")) {
-            return next == '&' || next == '#';
-        }
         if (registered.contains("#")) {
             return false;
+        }
+        if (registered.contains("?")) {
+            return next == '&' || next == '#';
         }
         return registered.endsWith("/") || next == '/' || next == '?' || next == '#';
     }
 
+    private static final String INVALID_CALLBACK = "invalid_callback";
+    private static final String UPPER_HEX = "0123456789ABCDEF";
+
     private static String normalizeCallbackForComparison(String callback) {
+        return normalizeCallbackUri(callback);
+    }
+
+    static String normalizeCallbackUri(String callback) {
         try {
-            URI uri = URI.create(callback).normalize();
-            String scheme = normalizeScheme(uri);
+            URI initial = URI.create(callback);
+            String scheme = normalizeScheme(initial);
             if (!isHttpScheme(scheme)) {
                 throw new OAuth1Exception(400, "invalid_callback_scheme");
             }
-            String host = uri.getHost();
+            String host = initial.getHost();
             if (host == null || host.isBlank()) {
-                throw new OAuth1Exception(400, "invalid_callback");
+                throw new OAuth1Exception(400, INVALID_CALLBACK);
             }
-            host = toAsciiLowerCase(host);
-            int port = uri.getPort();
-            if ((port == 80 && "http".equals(scheme))
-                    || (port == 443 && "https".equals(scheme))) {
-                port = -1;
-            }
-            String path = (uri.getPath() == null || uri.getPath().isEmpty()) ? "/" : uri.getPath();
-            return new URI(scheme, uri.getUserInfo(), host, port, path, uri.getQuery(), uri.getFragment()).toString();
+            int port = canonicalPort(scheme, initial.getPort());
+            String authority = buildCanonicalAuthority(
+                    scheme, initial.getRawUserInfo(), toAsciiLowerCase(host), port);
+            String path = canonicalizeCallbackPath(initial.getRawPath());
+            String query = initial.getRawQuery() == null
+                    ? "" : "?" + canonicalizeRfc3986PercentEncoding(initial.getRawQuery());
+            String fragment = initial.getRawFragment() == null
+                    ? "" : "#" + canonicalizeRfc3986PercentEncoding(initial.getRawFragment());
+            return authority + path + query + fragment;
         } catch (OAuth1Exception e) {
             throw e;
-        } catch (IllegalArgumentException | URISyntaxException e) {
-            throw new OAuth1Exception(400, "invalid_callback");
+        } catch (IllegalArgumentException | URISyntaxException _) {
+            throw new OAuth1Exception(400, INVALID_CALLBACK);
         }
+    }
+
+    private static int canonicalPort(String scheme, int port) {
+        if ((port == 80 && "http".equals(scheme)) || (port == 443 && "https".equals(scheme))) {
+            return -1;
+        }
+        return port;
+    }
+
+    private static String buildCanonicalAuthority(
+            String scheme, String rawUserInfo, String lowerHost, int port) throws URISyntaxException {
+        String hostPort = new URI(null, null, lowerHost, port, null, null, null).getRawAuthority();
+        if (rawUserInfo == null) {
+            return scheme + "://" + hostPort;
+        }
+        return scheme + "://" + canonicalizeRfc3986PercentEncoding(rawUserInfo) + "@" + hostPort;
+    }
+
+    private static String canonicalizeCallbackPath(String rawPath) {
+        if (rawPath == null || rawPath.isEmpty()) {
+            return "/";
+        }
+        String canonical = canonicalizeRfc3986PercentEncoding(rawPath);
+        if (canonical.contains("%2F") || canonical.contains("%5C") || canonical.contains("%00")) {
+            throw new OAuth1Exception(400, INVALID_CALLBACK);
+        }
+        for (String segment : canonical.split("/", -1)) {
+            if (".".equals(segment) || "..".equals(segment)) {
+                throw new OAuth1Exception(400, INVALID_CALLBACK);
+            }
+        }
+        return canonical;
+    }
+
+    static String canonicalizeRfc3986PercentEncoding(String raw) {
+        StringBuilder out = new StringBuilder(raw.length());
+        int index = 0;
+        while (index < raw.length()) {
+            char ch = raw.charAt(index);
+            if (ch != '%') {
+                out.append(ch);
+                index += 1;
+            } else {
+                appendCanonicalPercentEscape(raw, index, out);
+                index += 3;
+            }
+        }
+        return out.toString();
+    }
+
+    private static void appendCanonicalPercentEscape(String raw, int index, StringBuilder out) {
+        if (index + 2 >= raw.length()) {
+            throw new IllegalArgumentException("Incomplete percent escape");
+        }
+        int hi = asciiHexValue(raw.charAt(index + 1));
+        int lo = asciiHexValue(raw.charAt(index + 2));
+        if (hi < 0 || lo < 0) {
+            throw new IllegalArgumentException("Invalid percent escape");
+        }
+        int octet = (hi << 4) | lo;
+        if (isRfc3986Unreserved(octet)) {
+            out.append((char) octet);
+        } else {
+            out.append('%').append(UPPER_HEX.charAt(hi)).append(UPPER_HEX.charAt(lo));
+        }
+    }
+
+    private static int asciiHexValue(char ch) {
+        if (ch >= '0' && ch <= '9') {
+            return ch - '0';
+        }
+        if (ch >= 'A' && ch <= 'F') {
+            return ch - 'A' + 10;
+        }
+        if (ch >= 'a' && ch <= 'f') {
+            return ch - 'a' + 10;
+        }
+        return -1;
+    }
+
+    private static boolean isRfc3986Unreserved(int octet) {
+        boolean alphaNum = (octet >= 'A' && octet <= 'Z')
+                || (octet >= 'a' && octet <= 'z')
+                || (octet >= '0' && octet <= '9');
+        return alphaNum || octet == '-' || octet == '.' || octet == '_' || octet == '~';
     }
 
     private static boolean isOutOfBandCallback(String callback) {

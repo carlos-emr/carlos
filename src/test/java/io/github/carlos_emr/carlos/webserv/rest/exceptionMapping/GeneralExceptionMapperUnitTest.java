@@ -163,10 +163,16 @@ class GeneralExceptionMapperUnitTest {
                 ErrorResponse entity = (ErrorResponse) response.getEntity();
                 assertThat(entity.getCode()).isEqualTo("INVALID_REQUEST");
                 assertThat(entity.getMessage()).doesNotContain("PHI-SECRET");
-                assertThat(capture.events()).anySatisfy(event -> {
-                    assertThat(event.getLevel()).isEqualTo(Level.WARN);
-                    assertThat(event.getThrown().getMessage()).doesNotContain("PHI-SECRET");
-                });
+                assertThat(capture.events())
+                        .anySatisfy(event -> assertThat(event.getLevel()).isEqualTo(Level.WARN))
+                        .allSatisfy(event -> {
+                            assertThat(event.getMessage().getFormattedMessage()).doesNotContain("PHI-SECRET");
+                            for (Throwable cause = event.getThrown(); cause != null; cause = cause.getCause()) {
+                                if (cause.getMessage() != null) {
+                                    assertThat(cause.getMessage()).doesNotContain("PHI-SECRET");
+                                }
+                            }
+                        });
             }
         }
     }

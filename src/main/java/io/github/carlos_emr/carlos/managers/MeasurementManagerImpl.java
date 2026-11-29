@@ -194,9 +194,9 @@ public class MeasurementManagerImpl implements MeasurementManager {
         String providerNo = validatedProviderNo(measurement);
         java.util.TimeZone zone = getDatabaseTimeZone();
         Date normalizedObserved = measurement.getDateObserved() == null
-                ? null : toDatabaseDateTime(measurement.getDateObserved().getTime(), zone);
+                ? null : truncateToDatabaseSecond(measurement.getDateObserved().getTime(), zone);
         Date normalizedCreated = measurement.getCreateDate() == null
-                ? null : toDatabaseDateTime(measurement.getCreateDate().getTime(), zone);
+                ? null : truncateToDatabaseSecond(measurement.getCreateDate().getTime(), zone);
         if (measurement.getProviderNo() == null) {
             measurement.setImportedSourceProviderNo(providerNo);
         }
@@ -224,8 +224,8 @@ public class MeasurementManagerImpl implements MeasurementManager {
         Date normalizedObserved = measurement.getDateObserved() == null
                 ? null : toDatabaseDateTime(measurement.getDateObserved().getTime(), zone);
         Date normalizedCreated = measurement.getCreateDate() == null
-                ? toDatabaseDateTime(System.currentTimeMillis(), zone)
-                : toDatabaseDateTime(measurement.getCreateDate().getTime(), zone);
+                ? truncateToDatabaseSecond(System.currentTimeMillis(), zone)
+                : truncateToDatabaseSecond(measurement.getCreateDate().getTime(), zone);
 
         // Lock only the scalar demographic primary key so eager provider and demographic_merged
         // joins are not X-locked across unrelated patients sharing an MRP.
@@ -337,6 +337,27 @@ public class MeasurementManagerImpl implements MeasurementManager {
     }
 
     /**
+     * Truncates epoch milliseconds to whole-second precision and validates that the wall-clock
+     * date/time in {@code zone} is representable as a MariaDB {@code DATETIME} without altering
+     * the instant during autumn DST fall-back overlaps.
+     *
+     * @param epochMillis long caller timestamp in milliseconds since the Unix epoch
+     * @param zone java.util.TimeZone database/JVM wall-clock timezone
+     * @return Date whole-second timestamp preserving the caller's instant
+     * @throws NullPointerException if {@code zone} is {@code null}
+     * @throws IllegalArgumentException if the wall-clock date/time cannot be represented in {@code DATETIME}
+     * @since 2026-11-28
+     */
+    public static Date truncateToDatabaseSecond(long epochMillis, java.util.TimeZone zone) {
+        Objects.requireNonNull(zone, ZONE_REQUIRED_MESSAGE);
+        validateEpochEnvelope(epochMillis);
+        long truncatedMillis = Math.floorDiv(epochMillis, 1000L) * 1000L;
+        java.time.LocalDateTime validatedWallClock = validateDatabaseWallClock(truncatedMillis, zone);
+        Objects.requireNonNull(validatedWallClock);
+        return new Date(truncatedMillis);
+    }
+
+    /**
      * Converts epoch milliseconds to the canonical whole-second {@link Date} that MariaDB
      * {@code DATETIME} and {@code MariaDbCompatibilityDriver} store and hydrate in {@code zone}.
      *
@@ -357,27 +378,43 @@ public class MeasurementManagerImpl implements MeasurementManager {
     public static Date toDatabaseDateTime(long epochMillis, java.util.TimeZone zone) {
         Objects.requireNonNull(zone, ZONE_REQUIRED_MESSAGE);
         validateEpochEnvelope(epochMillis);
-        long wholeSeconds = Math.floorDiv(epochMillis, 1000L);
+        long truncatedMillis = Math.floorDiv(epochMillis, 1000L) * 1000L;
+        java.time.LocalDateTime validatedWallClock = validateDatabaseWallClock(truncatedMillis, zone);
+        try {
+            Calendar reader = Calendar.getInstance(zone, java.util.Locale.US);
+            reader.clear();
+            reader.setLenient(false);
+            reader.set(
+                    validatedWallClock.getYear(),
+                    validatedWallClock.getMonthValue() - 1,
+                    validatedWallClock.getDayOfMonth(),
+                    validatedWallClock.getHour(),
+                    validatedWallClock.getMinute(),
+                    validatedWallClock.getSecond());
+            return new Date(reader.getTimeInMillis());
+        } catch (IllegalArgumentException ex) {
+            throw new IllegalArgumentException("Timestamp cannot be represented as a database DATETIME", ex);
+        }
+    }
+
+    private static java.time.LocalDateTime validateDatabaseWallClock(
+            long truncatedMillis, java.util.TimeZone zone) {
         Calendar writer = Calendar.getInstance(zone, java.util.Locale.US);
-        writer.setTimeInMillis(wholeSeconds * 1000L);
+        writer.setTimeInMillis(truncatedMillis);
         int era = writer.get(Calendar.ERA);
         int year = writer.get(Calendar.YEAR);
         if (era != java.util.GregorianCalendar.AD || year < 1000 || year > 9999) {
             throw new IllegalArgumentException("Timestamp is outside the supported database DATETIME range");
         }
-        int monthZeroBased = writer.get(Calendar.MONTH);
-        int day = writer.get(Calendar.DAY_OF_MONTH);
-        int hour = writer.get(Calendar.HOUR_OF_DAY);
-        int minute = writer.get(Calendar.MINUTE);
-        int second = writer.get(Calendar.SECOND);
         try {
-            java.time.LocalDateTime.of(year, monthZeroBased + 1, day, hour, minute, second);
-            Calendar reader = Calendar.getInstance(zone, java.util.Locale.US);
-            reader.clear();
-            reader.setLenient(false);
-            reader.set(year, monthZeroBased, day, hour, minute, second);
-            return new Date(reader.getTimeInMillis());
-        } catch (java.time.DateTimeException | IllegalArgumentException ex) {
+            return java.time.LocalDateTime.of(
+                    year,
+                    writer.get(Calendar.MONTH) + 1,
+                    writer.get(Calendar.DAY_OF_MONTH),
+                    writer.get(Calendar.HOUR_OF_DAY),
+                    writer.get(Calendar.MINUTE),
+                    writer.get(Calendar.SECOND));
+        } catch (java.time.DateTimeException ex) {
             throw new IllegalArgumentException("Timestamp cannot be represented as a database DATETIME", ex);
         }
     }
@@ -398,6 +435,57 @@ public class MeasurementManagerImpl implements MeasurementManager {
         cal.setLenient(false);
         cal.set(1000, Calendar.JANUARY, 1, 0, 0, 0);
         return cal.getTimeInMillis();
+    }
+
+    /**
+     * Widest lower {@code DATETIME} bound across all fixed-offset timezones ({@code 1000-01-01 00:00:00 +18:00}).
+     *
+     * @since 2026-11-28
+     */
+    public static final long GLOBAL_MIN_DATETIME_MILLIS =
+            minDatabaseDateTimeMillis(java.util.TimeZone.getTimeZone("GMT+18:00"));
+
+    /**
+     * Canonicalizes {@code epochMillis} to the whole-second instant that MariaDB {@code DATETIME}
+     * stores and hydrates in the active persistence timezone of {@code manager}.
+     *
+     * @param epochMillis long caller timestamp in milliseconds since the Unix epoch
+     * @param manager MeasurementManager optional manager providing {@link MeasurementManager#getDatabaseTimeZone()}
+     * @return long canonical whole-second epoch milliseconds in the persistence timezone
+     * @throws IllegalArgumentException if {@code epochMillis} cannot be represented as a database {@code DATETIME}
+     * @since 2026-11-28
+     */
+    public static long canonicalDatabaseEpochMillis(long epochMillis, MeasurementManager manager) {
+        return toDatabaseDateTime(epochMillis, effectiveDatabaseTimeZone(manager)).getTime();
+    }
+
+    /**
+     * Populates {@code createDate} and {@code dateObserved} on {@code target} for a REST measurement write.
+     *
+     * <p>{@code createDate} (and undated {@code dateObserved}) preserve the exact whole-second server
+     * instant via {@link #truncateToDatabaseSecond(long, java.util.TimeZone)} so autumn DST fall-back
+     * overlaps never shift default timestamps forward an hour, while dated requests store the
+     * canonicalized {@code canonicalObservedMillis}.</p>
+     *
+     * @param target Measurement target entity to populate
+     * @param canonicalObservedMillis Long canonical observed epoch milliseconds, or {@code null} when undated
+     * @param nowMillis long current server epoch milliseconds
+     * @param manager MeasurementManager optional manager providing {@link MeasurementManager#getDatabaseTimeZone()}
+     * @throws NullPointerException if {@code target} is {@code null}
+     * @throws IllegalArgumentException if {@code nowMillis} cannot be represented as a database {@code DATETIME}
+     * @since 2026-11-28
+     */
+    public static void populateWriteTimestamps(
+            Measurement target, Long canonicalObservedMillis, long nowMillis, MeasurementManager manager) {
+        Objects.requireNonNull(target);
+        Date enteredAt = truncateToDatabaseSecond(nowMillis, effectiveDatabaseTimeZone(manager));
+        target.setCreateDate(enteredAt);
+        target.setDateObserved(canonicalObservedMillis == null ? enteredAt : new Date(canonicalObservedMillis));
+    }
+
+    private static java.util.TimeZone effectiveDatabaseTimeZone(MeasurementManager manager) {
+        java.util.TimeZone resolved = manager == null ? null : manager.getDatabaseTimeZone();
+        return resolved == null ? java.util.TimeZone.getDefault() : resolved;
     }
 
     /**

@@ -239,8 +239,8 @@ async function main(state = {}, cancellation) {
   if (!/^\d+$/.test(String(demographicNo))) {
     throw new SkipCheck('no demographic with a patient status date; load the demo dataset or set OAUTH_DEMOGRAPHIC_NO');
   }
-  const surname = sql.value(`SELECT last_name FROM demographic WHERE demographic_no=${demographicNo}`);
-  if (!surname) throw new SkipCheck(`demographic ${demographicNo} does not exist`);
+  const surname = (sql.value(`SELECT last_name FROM demographic WHERE demographic_no=${demographicNo}`) || '').trim();
+  if (!surname) throw new SkipCheck('selected demographic does not exist or has no non-empty surname');
   const noPatientData = async (response, label) => {
     assert(!(await response.text()).includes(surname), `${label} returned the patient's surname`);
   };
@@ -286,16 +286,20 @@ async function main(state = {}, cancellation) {
   assert((await r.text()).includes('invalid_consumer'),
     '/ws/oauth/initiate did not name an unregistered consumer as invalid_consumer');
 
-  for (const route of ['/ws/services/oauth/info', `/ws/services/demographics/${demographicNo}`]) {
-    r = await sendRedacted(`anonymous GET ${route}`, () => anon.get(app(route), { headers: json, maxRedirects: 0 }));
-    await expectStatus(r, 401, `anonymous GET ${route}`);
+  const anonymousProbes = [
+    { route: '/ws/services/oauth/info', label: 'anonymous GET /ws/services/oauth/info' },
+    { route: `/ws/services/demographics/${demographicNo}`, label: 'anonymous GET /ws/services/demographics/{id}' },
+  ];
+  for (const { route, label } of anonymousProbes) {
+    r = await sendRedacted(label, () => anon.get(app(route), { headers: json, maxRedirects: 0 }));
+    await expectStatus(r, 401, label);
     // #4438: OAuth1ExceptionMapper answers with the reason. Without it CXF wrote an XMLFault naming
     // the Java exception, which ResponseSanitizationFilter replaced and logged at ERROR every time.
     const refusal = await r.text();
     assert(refusal.trim() === 'authentication_required',
-      `anonymous GET ${route} did not answer the plain reason authentication_required (got ${refusal.length} chars`
+      `${label} did not answer the plain reason authentication_required (got ${refusal.length} chars`
       + `${/Exception|XMLFault/.test(refusal) ? ' naming a Java exception or an XMLFault' : ''})`);
-    await noPatientData(r, `anonymous GET ${route}`);
+    await noPatientData(r, label);
   }
   r = await sendRedacted('GET /ws/services/demographics/{id} with an unknown access token', () => anon.get(demoUrl, {
     maxRedirects: 0,

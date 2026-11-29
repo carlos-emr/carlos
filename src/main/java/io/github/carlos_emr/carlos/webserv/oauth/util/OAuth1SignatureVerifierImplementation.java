@@ -198,6 +198,11 @@ public class OAuth1SignatureVerifierImplementation implements OAuth1SignatureVer
         if (consumerKey == null || consumerKey.isEmpty()) {
             throw new IllegalArgumentException("Missing oauth_consumer_key");
         }
+        // The nonce is recorded under the consumer whose secret verified the signature, so a second
+        // oauth_consumer_key value cannot spend another consumer's nonces.
+        if (cfg.getConsumerKey() != null && !cfg.getConsumerKey().equals(consumerKey)) {
+            throw new IllegalArgumentException("Mismatched oauth_consumer_key");
+        }
         // Always enforced (no null-guard) so replay protection cannot silently
         // fail open if the dependency is ever unset.
         dataProvider.consumeNonce(consumerKey, token, nonce,

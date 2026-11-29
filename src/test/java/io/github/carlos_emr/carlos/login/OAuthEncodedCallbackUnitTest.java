@@ -110,9 +110,7 @@ class OAuthEncodedCallbackUnitTest {
         String normalized = parameters.entrySet().stream().map(e -> encode(e.getKey()) + "=" + encode(e.getValue()))
                 .collect(java.util.stream.Collectors.joining("&"));
         String base = "POST&" + encode("https://clinic.example/ws/oauth/initiate") + "&" + encode(normalized);
-        var mac = Mac.getInstance("HmacSHA1");
-        mac.init(new SecretKeySpec((encode(consumerSecret) + "&").getBytes(StandardCharsets.UTF_8), "HmacSHA1"));
-        parameters.put("oauth_signature", tamper ? "invalid" : Base64.getEncoder().encodeToString(mac.doFinal(base.getBytes(StandardCharsets.UTF_8))));
+        parameters.put("oauth_signature", tamper ? "invalid" : signHmacSha1(base, consumerSecret));
         if ("header".equals(transport)) {
             request.setQueryString("scope=demographic.read" + (rawProbe == null ? "" : "&probe=" + rawProbe));
             request.addHeader("Authorization", "OAuth " + parameters.entrySet().stream()
@@ -127,6 +125,13 @@ class OAuthEncodedCallbackUnitTest {
             parameters.forEach(request::addParameter);
         }
         return request;
+    }
+
+    private static String signHmacSha1(String base, String secret) throws Exception {
+        var mac = Mac.getInstance("HmacSHA1");
+        String signingKey = encode(secret) + '&';
+        mac.init(new SecretKeySpec(signingKey.getBytes(StandardCharsets.UTF_8), "HmacSHA1"));
+        return Base64.getEncoder().encodeToString(mac.doFinal(base.getBytes(StandardCharsets.UTF_8)));
     }
 
     @org.junit.jupiter.api.Test
@@ -163,9 +168,7 @@ class OAuthEncodedCallbackUnitTest {
                 .map(e -> encode(e.getKey()) + "=" + encode(e.getValue()))
                 .collect(java.util.stream.Collectors.joining("&"));
         String base = "POST&" + encode("https://clinic.example/ws/oauth/initiate") + "&" + encode(normalized);
-        var mac = Mac.getInstance("HmacSHA1");
-        mac.init(new SecretKeySpec((encode(consumerSecret) + "&").getBytes(StandardCharsets.UTF_8), "HmacSHA1"));
-        String sig = Base64.getEncoder().encodeToString(mac.doFinal(base.getBytes(StandardCharsets.UTF_8)));
+        String sig = signHmacSha1(base, consumerSecret);
         request.addHeader("Authorization", "OAuth "
                 + "oauth_consumer_key=\"consumer\", "
                 + "oauth_callback=\"" + encode(CALLBACK) + "\", "
@@ -175,6 +178,178 @@ class OAuthEncodedCallbackUnitTest {
                 + "oauth_signature=\"" + encode(sig) + "\"");
 
         assertThat(service.initiatePost(request).getStatus()).isEqualTo(200);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "https://app.example/client-a/callback/%2e%2e/%2e%2e/client-b/steal",
+            "https://app.example/client-a/callback/../../client-b/steal",
+            "https://app.example/client-a/callback/%2E",
+            "https://app.example/client-a/callback/.",
+            "https://app.example/client-a/callback%2F..%2Fclient-b",
+            "https://app.example/client-a/callback%2fevil",
+            "https://app.example/client-a/callback%5Cevil",
+            "https://app.example/client-a/callback%00evil"
+    })
+    void shouldRejectEncodedDotSegmentsAndSlashesInCallback_whenValidatingOrNormalizing(String hostileCallback) {
+        var realProvider = new OscarOAuthDataProvider();
+        var client = new Client("consumer", consumerSecret, "Fixture", "https://app.example");
+        client.setCallbackUri("https://app.example/client-a/callback");
+        var registration = new RequestTokenRegistration(client);
+        registration.setCallback(hostileCallback);
+
+        assertThatThrownBy(() -> realProvider.createRequestToken(registration))
+                .isInstanceOfSatisfying(OAuth1Exception.class, error -> {
+                    assertThat(error.getHttpCode()).isEqualTo(400);
+                    assertThat(error).hasMessage("invalid_callback");
+                });
+    }
+
+    @org.junit.jupiter.api.Test
+    void shouldPreserveEscapedQueryDelimitersAndDecodeUnreservedOctets_whenValidatingCallbacks() {
+        var realProvider = new OscarOAuthDataProvider();
+        var clientDao = mock(io.github.carlos_emr.carlos.commn.dao.ServiceClientDao.class);
+        var requestTokenDao = mock(io.github.carlos_emr.carlos.commn.dao.ServiceRequestTokenDao.class);
+        var storedClient = new io.github.carlos_emr.carlos.commn.model.ServiceClient();
+        storedClient.setId(11);
+        storedClient.setKey("consumer");
+        storedClient.setSecret(consumerSecret);
+        when(clientDao.findByKey("consumer")).thenReturn(storedClient);
+        ReflectionTestUtils.setField(realProvider, "serviceClientDao", clientDao);
+        ReflectionTestUtils.setField(realProvider, "serviceRequestTokenDao", requestTokenDao);
+
+        // Escaped %26, %2520, and %2B in CALLBACK must remain escaped and match registered query prefix.
+        var allowedClient = new Client("consumer", consumerSecret, "Fixture", "https://app.example");
+        allowedClient.setCallbackUri("https://app.example/callback?fixture=owned");
+        var allowedReg = new RequestTokenRegistration(allowedClient);
+        allowedReg.setCallback(CALLBACK);
+        assertThat(realProvider.createRequestToken(allowedReg).getCallback()).isEqualTo(CALLBACK);
+
+        // Unreserved A-Z, a-z, 0-9, '-', '.', '_', '~' canonicalize; http:80 and empty path canonicalize to '/'.
+        assertThat(OscarOAuthDataProvider.normalizeCallbackUri(
+                "HTTPS://user%3apass@APP.EXAMPLE:443/%41%63%30%2d%2efile%5f1%7e2?x=%26%2A#f%7e1"))
+                .isEqualTo("https://user%3Apass@app.example/Ac0-.file_1~2?x=%26%2A#f~1");
+        assertThat(OscarOAuthDataProvider.normalizeCallbackUri("http://APP.EXAMPLE:80"))
+                .isEqualTo("http://app.example/");
+        assertThat(OscarOAuthDataProvider.normalizeCallbackUri("https://app.example:8443/cb"))
+                .isEqualTo("https://app.example:8443/cb");
+        assertThatThrownBy(() -> OscarOAuthDataProvider.canonicalizeRfc3986PercentEncoding("%2"))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> OscarOAuthDataProvider.canonicalizeRfc3986PercentEncoding("%GG"))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> OscarOAuthDataProvider.canonicalizeRfc3986PercentEncoding("%0G"))
+                .isInstanceOf(IllegalArgumentException.class);
+
+        // Registered %26 inside a query value must not match an unescaped '&' parameter injection.
+        var encodedQueryClient = new Client("consumer", consumerSecret, "Fixture", "https://app.example");
+        encodedQueryClient.setCallbackUri("https://app.example/callback?returnTo=%2Fhome%3Fa%3D1%26b%3D2");
+        var injectedReg = new RequestTokenRegistration(encodedQueryClient);
+        injectedReg.setCallback("https://app.example/callback?returnTo=/home?a=1&b=2&evil=3");
+        assertThatThrownBy(() -> realProvider.createRequestToken(injectedReg))
+                .isInstanceOfSatisfying(OAuth1Exception.class, error -> {
+                    assertThat(error.getHttpCode()).isEqualTo(400);
+                    assertThat(error).hasMessage("callback_uri not allowed");
+                });
+
+        // Registered callback containing a fragment (even when '?' also appears) cannot be extended.
+        for (String fragmentRegistered : java.util.List.of(
+                "https://app.example/callback?fixture=owned#done",
+                "https://app.example/#/oauth/callback?client=owned")) {
+            var fragClient = new Client("consumer", consumerSecret, "Fixture", "https://app.example");
+            fragClient.setCallbackUri(fragmentRegistered);
+            var fragReg = new RequestTokenRegistration(fragClient);
+            fragReg.setCallback(fragmentRegistered + "&injected=1");
+            assertThatThrownBy(() -> realProvider.createRequestToken(fragReg))
+                    .isInstanceOfSatisfying(OAuth1Exception.class, error -> {
+                        assertThat(error.getHttpCode()).isEqualTo(400);
+                        assertThat(error).hasMessage("callback_uri not allowed");
+                    });
+        }
+
+        // Direct createRequestToken calls normalize blank -> null, OOB -> oob, and unreserved escapes.
+        var blankReg = new RequestTokenRegistration(allowedClient);
+        blankReg.setCallback("   ");
+        assertThat(realProvider.createRequestToken(blankReg).getCallback()).isNull();
+
+        var canonicalReg = new RequestTokenRegistration(allowedClient);
+        canonicalReg.setCallback("HTTPS://APP.EXAMPLE:443/%63allback?fixture=owned");
+        assertThat(realProvider.createRequestToken(canonicalReg).getCallback())
+                .isEqualTo("https://app.example/callback?fixture=owned");
+    }
+
+    @org.junit.jupiter.api.Test
+    void shouldResolveEncodedConsumerKeyAndRejectCrossConsumerNoncePoisoning_onInitiateEndpoint() throws Exception {
+        var provider = mock(OscarOAuthDataProvider.class);
+        var colonClient = new Client("clinic:portal", consumerSecret, "Portal", "https://app.example");
+        colonClient.setCallbackUri("oob");
+        when(provider.getClient("clinic:portal")).thenReturn(colonClient);
+        when(provider.createRequestToken(any())).thenReturn(new RequestToken(colonClient, "token", "token-secret"));
+        var service = new OscarRequestTokenService(provider, new OAuth1ParamParser());
+        ReflectionTestUtils.setField(service, "verifier", new OAuth1SignatureVerifierImplementation(provider));
+
+        String ts = Long.toString(System.currentTimeMillis() / 1000);
+        var encodedConsumerReq = new MockHttpServletRequest("POST", "/ws/oauth/initiate");
+        encodedConsumerReq.setScheme("https");
+        encodedConsumerReq.setServerName("clinic.example");
+        encodedConsumerReq.setServerPort(443);
+        encodedConsumerReq.setQueryString("scope=demographic.read");
+        encodedConsumerReq.addParameter("scope", "demographic.read");
+        var validParams = new TreeMap<String, String>(Map.of(
+                "oauth_consumer_key", "clinic:portal",
+                "oauth_callback", "oob",
+                "oauth_signature_method", "HMAC-SHA1",
+                "oauth_nonce", "nonce-colon",
+                "oauth_timestamp", ts,
+                "scope", "demographic.read"));
+        String validNorm = validParams.entrySet().stream()
+                .map(e -> encode(e.getKey()) + "=" + encode(e.getValue()))
+                .collect(java.util.stream.Collectors.joining("&"));
+        String validSig = signHmacSha1(
+                "POST&" + encode("https://clinic.example/ws/oauth/initiate") + "&" + encode(validNorm),
+                consumerSecret);
+        encodedConsumerReq.addHeader("Authorization", "OAuth "
+                + "oauth_consumer_key=\"clinic%3Aportal\", "
+                + "oauth_callback=\"oob\", "
+                + "oauth_signature_method=\"HMAC-SHA1\", "
+                + "oauth_nonce=\"nonce-colon\", "
+                + "oauth_timestamp=\"" + ts + "\", "
+                + "oauth_signature=\"" + encode(validSig) + "\"");
+
+        assertThat(service.initiatePost(encodedConsumerReq).getStatus()).isEqualTo(200);
+        verify(provider).consumeNonce(eq("clinic:portal"), isNull(), eq("nonce-colon"), anyLong(), eq(600L));
+
+        // Duplicate oauth_consumer_key ("clinic:portal" then "victim") must be rejected with 0 victim nonces consumed.
+        var poisonReq = new MockHttpServletRequest("POST", "/ws/oauth/initiate");
+        poisonReq.setScheme("https");
+        poisonReq.setServerName("clinic.example");
+        poisonReq.setServerPort(443);
+        poisonReq.setQueryString("scope=demographic.read");
+        poisonReq.addParameter("scope", "demographic.read");
+        var poisonParams = new TreeMap<String, String>(Map.of(
+                "oauth_consumer_key", "victim",
+                "oauth_callback", "oob",
+                "oauth_signature_method", "HMAC-SHA1",
+                "oauth_nonce", "nonce-poison",
+                "oauth_timestamp", ts,
+                "scope", "demographic.read"));
+        String poisonNorm = poisonParams.entrySet().stream()
+                .map(e -> encode(e.getKey()) + "=" + encode(e.getValue()))
+                .collect(java.util.stream.Collectors.joining("&"));
+        String poisonSig = signHmacSha1(
+                "POST&" + encode("https://clinic.example/ws/oauth/initiate") + "&" + encode(poisonNorm),
+                consumerSecret);
+        poisonReq.addHeader("Authorization", "OAuth "
+                + "oauth_consumer_key=\"clinic%3Aportal\", "
+                + "oauth_consumer_key=\"victim\", "
+                + "oauth_callback=\"oob\", "
+                + "oauth_signature_method=\"HMAC-SHA1\", "
+                + "oauth_nonce=\"nonce-poison\", "
+                + "oauth_timestamp=\"" + ts + "\", "
+                + "oauth_signature=\"" + encode(poisonSig) + "\"");
+
+        assertThatThrownBy(() -> service.initiatePost(poisonReq))
+                .isInstanceOfSatisfying(OAuth1Exception.class, error -> assertThat(error.getHttpCode()).isEqualTo(401));
+        verify(provider, never()).consumeNonce(eq("victim"), any(), any(), anyLong(), anyLong());
     }
 
     private static String encode(String value) {

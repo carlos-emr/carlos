@@ -489,7 +489,7 @@ class MeasurementDeduplicationDaoIntegrationTest extends CarlosTestBase {
     @DisplayName("should resolve database TimeZone outside transactions, via hibernate.jdbc.time_zone, and through non-unwrappable guarded JDBC proxies")
     void shouldResolveDatabaseTimeZone_acrossNonTransactionalHibernateAndGuardedConnections() throws Exception {
         // 0. Calling assertDeduplicationTransactionIsolation with no active transaction must fail closed:
-        assertThatThrownBy(() -> measurementDao.assertDeduplicationTransactionIsolation())
+        assertThatThrownBy(measurementDao::assertDeduplicationTransactionIsolation)
                 .isInstanceOf(org.springframework.transaction.IllegalTransactionStateException.class);
 
         // 1. Non-transactional probe path (Propagation.NOT_SUPPORTED -> factory.createEntityManager()):

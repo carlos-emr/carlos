@@ -1037,9 +1037,10 @@ def build_cases(phrases, corpus, repo=ROOT):
             cases.append(Case(f"lab-upload-{field}-{family}-still-inspected", 6976, "POST", lab_upload, body,
                               expect="inbound", signatures=signatures, headers=lab_headers))
 
-    # Exclusion 1070: eForm JSON template create/update across both /ws/rs and /ws/services.
-    # Only ARGS:json.formHtml on POST/PUT to those exact routes is exempt; sibling JSON fields
-    # (formName, formSubject), other methods, non-numeric IDs, other buses, and leading RFI stay scored.
+    # Exclusions 1069/1070: eForm JSON template create (POST /eform/json) and update (PUT /eform/{id}/json)
+    # across both /ws/rs and /ws/services. Only ARGS:json.formHtml on the matching method+route pair is
+    # exempt; swapped method/path pairs, sibling JSON fields, other methods, non-numeric IDs, other buses,
+    # and leading RFI stay scored.
     eform_html = "<html><body><script>alert(1)</script><img src='../images/logo.png'><form><input name='f'></form></body></html>"
     eform_json_doc = json.dumps({"formName": "Template", "formSubject": "Routine", "formHtml": eform_html})
     for bus in ("rs", "services"):
@@ -1047,6 +1048,11 @@ def build_cases(phrases, corpus, repo=ROOT):
                               ("PUT", f"/carlos/ws/{bus}/eform/42/json")):
             cases.append(Case(f"eform-json-{bus}-{method.lower()}-allow", 6177, method, route,
                               body=eform_json_doc, headers=(("Content-Type", "application/json"),)))
+        for label, method, route in (("swapped-post-id", "POST", f"/carlos/ws/{bus}/eform/42/json"),
+                                     ("swapped-put-noid", "PUT", f"/carlos/ws/{bus}/eform/json")):
+            cases.append(Case(f"eform-json-{bus}-{label}-blocked", 6177, method, route,
+                              body=eform_json_doc, expect="inbound",
+                              signatures=("941100", "941110"), headers=(("Content-Type", "application/json"),)))
         for sibling in ("formName", "formSubject"):
             cases.append(Case(f"eform-json-{bus}-{sibling}-xss-blocked", 6177, "POST",
                               f"/carlos/ws/{bus}/eform/json",

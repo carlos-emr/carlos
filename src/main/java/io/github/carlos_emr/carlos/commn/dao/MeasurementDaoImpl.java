@@ -373,7 +373,7 @@ public class MeasurementDaoImpl extends AbstractDaoImpl<Measurement> implements 
     @org.springframework.transaction.annotation.Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
     public List<Measurement> findForDeduplication(Measurement candidate) {
         java.util.Objects.requireNonNull(candidate, "candidate must not be null");
-        assertDeduplicationTransactionIsolation();
+        verifyActiveReadCommittedTransaction();
         jakarta.persistence.TypedQuery<Measurement> query = entityManager.createQuery(
                 buildDeduplicationJpql(candidate), Measurement.class);
         bindDeduplicationParameters(query, candidate);
@@ -475,6 +475,10 @@ public class MeasurementDaoImpl extends AbstractDaoImpl<Measurement> implements 
     @Override
     @org.springframework.transaction.annotation.Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
     public void assertDeduplicationTransactionIsolation() {
+        verifyActiveReadCommittedTransaction();
+    }
+
+    private void verifyActiveReadCommittedTransaction() {
         if (!org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive()) {
             throw new org.springframework.transaction.IllegalTransactionStateException(
                     "Measurement deduplication requires an active transaction");

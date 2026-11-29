@@ -631,7 +631,7 @@ public class MeasurementManagerUnitTest extends MeasurementUnitTestBase {
             measurement.setDemographicId(4321);
             when(mockDemographicDao.lockForMerge(4321)).thenReturn(true);
             when(mockMeasurementDao.findForDeduplication(measurement)).thenReturn(List.of());
-            org.mockito.Mockito.doAnswer(invocation -> {
+            doAnswer(invocation -> {
                 org.springframework.test.util.ReflectionTestUtils.setField(
                         invocation.getArgument(0, Measurement.class), "id", 77);
                 return null;
@@ -791,7 +791,7 @@ public class MeasurementManagerUnitTest extends MeasurementUnitTestBase {
             first.setDemographicId(4321);
             first.setDateObserved(null);
             when(mockDemographicDao.lockForMerge(4321)).thenReturn(true);
-            when(mockMeasurementDao.findForDeduplication(org.mockito.ArgumentMatchers.same(first))).thenReturn(null);
+            when(mockMeasurementDao.findForDeduplication(same(first))).thenReturn(null);
 
             assertThat(measurementManager.addMeasurementUnlessStored(mockLoggedInInfo, first)).isSameAs(first);
             verify(mockMeasurementDao).persist(first);
@@ -802,7 +802,7 @@ public class MeasurementManagerUnitTest extends MeasurementUnitTestBase {
             Measurement undatedStored = createTestMeasurementWithId(88);
             undatedStored.setDemographicId(4321);
             undatedStored.setDateObserved(null);
-            when(mockMeasurementDao.findForDeduplication(org.mockito.ArgumentMatchers.same(undatedCandidate)))
+            when(mockMeasurementDao.findForDeduplication(same(undatedCandidate)))
                     .thenReturn(List.of(undatedStored));
 
             assertThat(measurementManager.addMeasurementUnlessStored(mockLoggedInInfo, undatedCandidate))
@@ -864,20 +864,21 @@ public class MeasurementManagerUnitTest extends MeasurementUnitTestBase {
         @Test
         @DisplayName("should normalize null providerNo to empty string and use persistence database TimeZone")
         void shouldUseDatabaseTimeZone_whenNormalizingAndDeduplicatingTimestamps() {
-            java.util.TimeZone persistenceZone = java.util.TimeZone.getTimeZone("America/Vancouver");
+            java.util.TimeZone persistenceZone = java.util.TimeZone.getTimeZone("America/Toronto");
             when(mockMeasurementDao.getDatabaseTimeZone()).thenReturn(persistenceZone);
 
-            // 2026-11-01 01:30:00 PDT (-07:00) vs PST (-08:00) autumn fall-back overlap in America/Vancouver:
+            // 2026-11-01 01:30:00 EDT (-04:00) vs EST (-05:00) autumn fall-back overlap in America/Toronto:
             long summerOverlap = java.time.ZonedDateTime.of(
-                    2026, 11, 1, 1, 30, 0, 0, java.time.ZoneId.of("America/Vancouver"))
+                    2026, 11, 1, 1, 30, 0, 0, java.time.ZoneId.of("America/Toronto"))
                     .withEarlierOffsetAtOverlap().toInstant().toEpochMilli();
             long winterHydrated = java.time.ZonedDateTime.of(
-                    2026, 11, 1, 1, 30, 0, 0, java.time.ZoneId.of("America/Vancouver"))
+                    2026, 11, 1, 1, 30, 0, 0, java.time.ZoneId.of("America/Toronto"))
                     .withLaterOffsetAtOverlap().toInstant().toEpochMilli();
+            assertThat(summerOverlap).isNotEqualTo(winterHydrated);
 
             java.util.TimeZone savedDefault = java.util.TimeZone.getDefault();
             try {
-                // Run JVM in UTC while persistence layer uses America/Vancouver:
+                // Run JVM in UTC while persistence layer uses America/Toronto:
                 java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone("UTC"));
 
                 Measurement stored = createTestMeasurementWithId(71);
@@ -893,7 +894,7 @@ public class MeasurementManagerUnitTest extends MeasurementUnitTestBase {
                 candidate.setDateObserved(new Date(summerOverlap + 450L));
 
                 when(mockDemographicDao.lockForMerge(4321)).thenReturn(true);
-                when(mockMeasurementDao.findForDeduplication(org.mockito.ArgumentMatchers.same(candidate)))
+                when(mockMeasurementDao.findForDeduplication(same(candidate)))
                         .thenReturn(List.of(stored));
 
                 Measurement result = measurementManager.addMeasurementUnlessStored(mockLoggedInInfo, candidate);
@@ -901,6 +902,14 @@ public class MeasurementManagerUnitTest extends MeasurementUnitTestBase {
                 assertThat(candidate.getProviderNo()).isEmpty();
                 assertThat(candidate.getMeasuringInstruction()).isEmpty();
                 assertThat(candidate.getDateObserved().getTime()).isEqualTo(winterHydrated);
+
+                // Non-deduplicating addMeasurement truncates milliseconds without shifting earlier-offset overlap hours:
+                Measurement direct = createTestMeasurement();
+                direct.setDateObserved(new Date(summerOverlap + 750L));
+                direct.setCreateDate(new Date(summerOverlap + 750L));
+                Measurement persistedDirect = measurementManager.addMeasurement(mockLoggedInInfo, direct);
+                assertThat(persistedDirect.getDateObserved().getTime()).isEqualTo(summerOverlap);
+                assertThat(persistedDirect.getCreateDate().getTime()).isEqualTo(summerOverlap);
             } finally {
                 java.util.TimeZone.setDefault(savedDefault);
             }
@@ -943,6 +952,14 @@ public class MeasurementManagerUnitTest extends MeasurementUnitTestBase {
             Date edt = MeasurementManagerImpl.toDatabaseDateTime(1_793_511_000_000L, toronto);
             Date est = MeasurementManagerImpl.toDatabaseDateTime(1_793_514_600_000L, toronto);
             assertThat(edt.getTime()).isEqualTo(1_793_514_600_000L).isEqualTo(est.getTime());
+            assertThat(MeasurementManagerImpl.truncateToDatabaseSecond(1_793_511_000_456L, toronto).getTime())
+                    .isEqualTo(1_793_511_000_000L);
+            assertThat(MeasurementManagerImpl.canonicalDatabaseEpochMillis(1_770_000_000_999L, null))
+                    .isEqualTo(1_770_000_000_000L);
+            Measurement undatedTarget = new Measurement();
+            MeasurementManagerImpl.populateWriteTimestamps(undatedTarget, null, 1_770_000_000_500L, null);
+            assertThat(undatedTarget.getCreateDate().getTime()).isEqualTo(1_770_000_000_000L);
+            assertThat(undatedTarget.getDateObserved().getTime()).isEqualTo(1_770_000_000_000L);
         }
 
         @Test

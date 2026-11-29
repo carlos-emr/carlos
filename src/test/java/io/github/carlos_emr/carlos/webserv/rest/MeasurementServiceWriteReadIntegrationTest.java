@@ -193,9 +193,10 @@ class MeasurementServiceWriteReadIntegrationTest extends CarlosTestBase {
         Map<String, Object> audit = jdbc.queryForMap(
                 "SELECT action, provider_no, ip, contentId FROM log WHERE demographic_no = ? AND action = ?",
                 patient, "MeasurementManager.addMeasurement");
-        assertThat(audit.get("provider_no")).isEqualTo(PROVIDER_NO);
-        assertThat(audit.get("ip")).isEqualTo(CLIENT_IP);
-        assertThat(audit.get("contentId")).isEqualTo(String.valueOf(written.getId()));
+        assertThat(audit)
+                .containsEntry("provider_no", PROVIDER_NO)
+                .containsEntry("ip", CLIENT_IP)
+                .containsEntry("contentId", String.valueOf(written.getId()));
     }
 
     @Test
@@ -246,8 +247,8 @@ class MeasurementServiceWriteReadIntegrationTest extends CarlosTestBase {
                 BadRequestException.class);
         assertThat(refused).isNotNull();
         assertThat(refused.getResponse().getEntity())
-                .isInstanceOfSatisfying(Map.class, error -> assertThat(error.get("code"))
-                        .isEqualTo("INSTRUCTION_REQUIRED"));
+                .asInstanceOf(org.assertj.core.api.InstanceOfAssertFactories.MAP)
+                .containsEntry("code", "INSTRUCTION_REQUIRED");
         assertThat(measurementDao.findByType(patient, List.of("FEET"))).isEmpty();
 
         EmbeddedMeasurementTo1 written = service.addMeasurement(mapper.readTree(
@@ -331,8 +332,8 @@ class MeasurementServiceWriteReadIntegrationTest extends CarlosTestBase {
 
         assertThat(refused).isNotNull();
         assertThat(refused.getResponse().getEntity())
-                .isInstanceOfSatisfying(Map.class, error -> assertThat(error.get("code"))
-                        .isEqualTo("VALUE_REJECTED"));
+                .asInstanceOf(org.assertj.core.api.InstanceOfAssertFactories.MAP)
+                .containsEntry("code", "VALUE_REJECTED");
         assertThat(measurementDao.findByType(patient, List.of("BP"))).isEmpty();
     }
 }

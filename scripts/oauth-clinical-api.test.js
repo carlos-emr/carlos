@@ -143,10 +143,14 @@ test('shouldRedactRawBodyText_whenReadJsonEncountersMalformedJson', async () => 
 
 test('shouldDeleteOnlyIntroducedRoutingLocks_andRunDbDeletesEvenWhenLabFileRemovalFails', async () => {
   const executed = [];
+  const uploadPatternBindings = [];
   let disposed = false;
   const fakeSql = {
-    rows(query) {
-      if (query.includes('FROM fileUploadCheck')) return [['101']];
+    rows(query, params = []) {
+      if (query.includes('FROM fileUploadCheck')) {
+        uploadPatternBindings.push(params[0]);
+        return [['101']];
+      }
       if (query.includes('FROM hl7TextMessage')) return [['55'], ['77']];
       if (query.includes('FROM hl7TextInfo WHERE accessionNum')) return [['55'], ['77']];
       if (query.includes('FROM measurementsExt')) return [['901']];
@@ -185,6 +189,7 @@ test('shouldDeleteOnlyIntroducedRoutingLocks_andRunDbDeletesEvenWhenLabFileRemov
   };
 
   await assert.rejects(() => cleanup(state), /ENOENT/);
+  assert.deepEqual(uploadPatternBindings, ['%abcdef1234%']);
 
   // Lab-linked measurementsExt/measurements, patient, eForm, and ServiceClient DB deletes must all have run.
   assert.ok(executed.some((e) => e.query.startsWith('DELETE FROM measurementsExt WHERE measurement_id IN')));
@@ -194,10 +199,18 @@ test('shouldDeleteOnlyIntroducedRoutingLocks_andRunDbDeletesEvenWhenLabFileRemov
   assert.ok(executed.some((e) => e.query.startsWith('DELETE FROM ServiceClient WHERE')));
   assert.equal(disposed, true);
 
-  // providerLabRoutingLock delete must target ONLY lab 77, never pre-existing lab 55.
+  // providerLabRoutingLock delete must run after both providerLabRouting and patientLabRouting deletes,
+  // guard against both routing tables, and target ONLY lab 77 (never pre-existing lab 55).
+  const providerRoutingDeleteIdx = executed.findIndex((e) => e.query.includes('DELETE FROM providerLabRouting WHERE'));
+  const patientRoutingDeleteIdx = executed.findIndex((e) => e.query.includes('DELETE FROM patientLabRouting'));
+  const lockDeleteIdx = executed.findIndex((e) => e.query.includes('DELETE FROM providerLabRoutingLock'));
+  assert.ok(providerRoutingDeleteIdx >= 0 && providerRoutingDeleteIdx < lockDeleteIdx);
+  assert.ok(patientRoutingDeleteIdx >= 0 && patientRoutingDeleteIdx < lockDeleteIdx);
   const lockDeletes = executed.filter((e) => e.query.includes('DELETE FROM providerLabRoutingLock'));
   assert.equal(lockDeletes.length, 1);
   assert.deepEqual(lockDeletes[0].params, ['77']);
+  assert.match(lockDeletes[0].query, /NOT EXISTS \(SELECT 1 FROM providerLabRouting/);
+  assert.match(lockDeletes[0].query, /NOT EXISTS \(SELECT 1 FROM patientLabRouting/);
 });
 
 test('shouldRetainLabArchive_whenLabRowDbCleanupFails', async (t) => {
@@ -852,14 +865,52 @@ test('shouldStripReadOnlyLookupCollections_fromDemographicUpdatePayloadAndSuppor
     (err) => err.message === 'GET /demographics/1 returned invalid JSON (HTTP 200)' && !err.message.includes('SENSITIVE'),
   );
 
-  // WAF Rule 1070 @rx ^(?:POST|PUT)$ method scoping is parsed into {'POST', 'PUT'} by exemptArguments().
+  // WAF Rules 1069 (POST /eform/json) and 1070 (PUT /eform/{id}/json) bind each method to its path.
   const beforeCrs = path.join(__dirname, '..', 'debian', 'assets', 'modsecurity', 'REQUEST-900-EXCLUSION-RULES-BEFORE-CRS.conf');
+  const rule1069 = exemptArguments(beforeCrs).get('1069');
   const rule1070 = exemptArguments(beforeCrs).get('1070');
-  assert.ok(rule1070, 'expected WAF rule 1070 in exemptArguments');
-  assert.deepEqual([...rule1070.methods].sort(), ['POST', 'PUT']);
+  assert.ok(rule1069 && rule1070, 'expected WAF rules 1069 and 1070 in exemptArguments');
+  assert.deepEqual([...rule1069.methods], ['POST']);
+  assert.deepEqual([...rule1070.methods], ['PUT']);
+
+  // strictPctDecode preserves leading and interior U+FEFF (%EF%BB%BF) instead of stripping a BOM, keeping signatures distinct.
+  const { strictPctDecode, oauthSignature } = require('./lib/oauth1-signing');
+  assert.equal(strictPctDecode('%EF%BB%BFab'), '\uFEFFab');
+  assert.equal(strictPctDecode('a%EF%BB%BFb'), 'a\uFEFFb');
+  const feffOAuthParams = {
+    oauth_consumer_key: 'ck',
+    oauth_token: 'tk',
+    oauth_signature_method: 'HMAC-SHA1',
+    oauth_timestamp: '1770000000',
+    oauth_nonce: 'n-feff',
+    oauth_version: '1.0',
+  };
+  const sigWithLeadingFeff = oauthSignature({
+    method: 'GET',
+    url: 'https://clinic.example/ws/services/demographics/quickSearch?query=%EF%BB%BFab',
+    oauthParams: feffOAuthParams,
+    consumerSecret: 'cs',
+    tokenSecret: 'ts',
+  });
+  const sigWithoutFeff = oauthSignature({
+    method: 'GET',
+    url: 'https://clinic.example/ws/services/demographics/quickSearch?query=ab',
+    oauthParams: feffOAuthParams,
+    consumerSecret: 'cs',
+    tokenSecret: 'ts',
+  });
+  const sigControlSame = oauthSignature({
+    method: 'GET',
+    url: 'https://clinic.example/ws/services/demographics/quickSearch?query=ab',
+    oauthParams: feffOAuthParams,
+    consumerSecret: 'cs',
+    tokenSecret: 'ts',
+  });
+  assert.equal(sigWithoutFeff, sigControlSame);
+  assert.notEqual(sigWithLeadingFeff, sigWithoutFeff);
 
   // deterministicObservedEpochMillis must always lie strictly in the past even on Jan 1–15 UTC.
-  const { deterministicObservedEpochMillis } = require('./oauth-clinical-api-playwright-checks');
+  const { deterministicObservedEpochMillis, settleUncertainLabUpload } = require('./oauth-clinical-api-playwright-checks');
   for (const isoNow of [
     '2027-01-01T00:00:00.000Z',
     '2027-01-15T11:54:59.000Z',
@@ -872,9 +923,47 @@ test('shouldStripReadOnlyLookupCollections_fromDemographicUpdatePayloadAndSuppor
     assert.equal(observed % 1000, 0);
   }
 
-  // exemptArguments must reject ungrouped @rx ^POST|PUT$ and unsupported REQUEST_METHOD operators.
+  // settleUncertainLabUpload waits until committed rows appear and refuses when outcome remains unknown.
+  let pollTurn = 0;
+  const settlingState = {
+    labAccession: 'FAKEPW-settle1',
+    labRunMarker: 'settle1',
+    labUploadUncertain: true,
+    labUploadSettleTimeoutMs: 200,
+    labUploadSettlePollMs: 5,
+  };
+  await settleUncertainLabUpload({
+    value() {
+      pollTurn += 1;
+      return pollTurn >= 3 ? '1' : '0';
+    },
+  }, settlingState);
+  assert.equal(settlingState.labUploadUncertain, false);
+
+  const unsettledState = {
+    labAccession: 'FAKEPW-unsettled',
+    labRunMarker: 'unsettled',
+    labUploadUncertain: true,
+    labUploadSettleTimeoutMs: 20,
+    labUploadSettlePollMs: 5,
+  };
+  await assert.rejects(
+    () => settleUncertainLabUpload({ value: () => '0' }, unsettledState),
+    /Uncertain HL7 lab upload did not settle/,
+  );
+  assert.equal(unsettledState.labUploadUncertain, true);
+
+  // exemptArguments intersects chained REQUEST_METHOD links and rejects ungrouped/unsupported operators.
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'waf-exempt-test-'));
   try {
+    const intersected = path.join(tmpDir, 'intersected.conf');
+    fs.writeFileSync(intersected, [
+      'SecRule REQUEST_FILENAME "@rx ^/carlos/ws/rs/eform/json(?:[;?]|$)" "id:9000,phase:1,pass,nolog,chain"',
+      '    SecRule REQUEST_METHOD "@rx ^(?:POST|PUT)$" "t:none,chain"',
+      '    SecRule REQUEST_METHOD "@streq POST" "t:none,ctl:ruleRemoveTargetByTag=attack-xss;ARGS:json.formHtml"',
+    ].join('\n'));
+    assert.deepEqual([...exemptArguments(intersected).get('9000').methods], ['POST']);
+
     const ungrouped = path.join(tmpDir, 'ungrouped.conf');
     fs.writeFileSync(ungrouped, [
       'SecRule REQUEST_FILENAME "@rx ^/carlos/ws/rs/eform/json(?:[;?]|$)" "id:9001,phase:2,pass,nolog,chain"',
