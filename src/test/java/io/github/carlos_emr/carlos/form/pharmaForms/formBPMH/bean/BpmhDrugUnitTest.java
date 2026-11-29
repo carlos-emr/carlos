@@ -324,6 +324,22 @@ class BpmhDrugUnitTest {
     }
 
     @Test
+    void shouldShowTheWrittenAndChartAmountsWhenTheHistoricalRepeatFieldIsEmpty() {
+        String directions = "Take with food\nQty:7 mL Repeats:";
+        drug.setSpecial(directions);
+        drug.setQuantity("14");
+        drug.setRepeat("2");
+        drug.usePrescriptionDirections(null, null, null, false, "mL");
+
+        assertThat(drug.getSpecial()).isEqualTo(directions);
+        assertThat(drug.getHow()).isEqualTo(directions);
+        assertThat(drug.getConflictingWrittenQuantity()).isEqualTo("7 mL");
+        assertThat(drug.getConflictingChartQuantity()).isEqualTo("14 mL");
+        assertThat(drug.getConflictingWrittenRepeats()).isNull();
+        assertThat(drug.getHowForPrint()).contains("Verify dispensing quantity. Written: 7 mL. Chart: 14 mL.");
+    }
+
+    @Test
     void shouldStripOnlyRecognizedMitteAndDispenseUnits_whenRecordedUnitIsMissing() {
         for (String unit : java.util.List.of("day", "weeks", "months", "sachets", "spray", "suppositories")) {
             drug.setSpecial("Take as directed\nMitte:30 " + unit + " Repeats:0");

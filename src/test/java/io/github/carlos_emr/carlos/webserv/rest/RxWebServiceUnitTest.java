@@ -104,6 +104,11 @@ class RxWebServiceUnitTest {
         assertThatThrownBy(() -> service.represcribe(2))
                 .isInstanceOf(io.github.carlos_emr.carlos.prescript.util.PrescriptionDispensingFooter.ConflictingInstructionsException.class);
         assertThat(source.getQuantity()).isEqualTo("3");
+        source.setSpecial(directions + "\nQty/Mitte:1/2 bottle\nRepeats:");
+        source.setRepeat(null);
+        assertThatThrownBy(() -> service.represcribe(2))
+                .isInstanceOf(io.github.carlos_emr.carlos.prescript.util.PrescriptionDispensingFooter.ConflictingInstructionsException.class);
+        assertThat(source.getSpecial()).endsWith("Qty/Mitte:1/2 bottle\nRepeats:");
     }
 
     @Test

@@ -30,6 +30,10 @@ public final class PrescriptionDispensingFooter {
     private static final Pattern REPEAT_FIELD = Pattern.compile(REPEAT_LABEL, Pattern.CANON_EQ);
     private static final Pattern REPEATS = Pattern.compile(REPEAT_LABEL
             + "(?:\\h++(?=\\p{Nd}))?+(\\p{Nd}*+)(?:\\h++No Subs)?+\\z", Pattern.CANON_EQ);
+    // Recognize typed labels when comparing values without treating their spelling as a generated footer.
+    private static final int WRITTEN_LABEL_FLAGS = Pattern.CANON_EQ | Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE;
+    private static final Pattern WRITTEN_QUANTITY_LABEL = Pattern.compile(QUANTITY_LABEL.pattern(), WRITTEN_LABEL_FLAGS);
+    private static final Pattern WRITTEN_REPEATS = Pattern.compile(REPEATS.pattern(), WRITTEN_LABEL_FLAGS);
     private static final String DECIMAL = "\\d++(?:\\.\\d++)?+";
     // A second numeric-looking quantity needs review even if its grouping is irregular.
     // These patterns only detect conflicting fields and never interpret the amount for prescribing.
@@ -337,15 +341,15 @@ public final class PrescriptionDispensingFooter {
         int end = text.length();
         while (end > 0) {
             int start = lineStart(text, end);
-            Footer footer = footerOnLine(text, start, echoedContentEnd(text, start, end), false);
+            Footer footer = footerOnLine(text, start, echoedContentEnd(text, start, end), true, WRITTEN_QUANTITY_LABEL, WRITTEN_REPEATS);
             if (footer != null) {
                 String written = text.substring(footer.amountStart(), footer.amountEnd());
                 boolean knownAmount = RxUtil.matchesDispensingQuantity(written, "") || numberedPackage(written) != null
                         || !written.isEmpty() && isDispenseAmount(written, quantity, unit);
                 String writtenRepeats = text.substring(footer.repeatStart(), footer.repeatEnd());
-                // Historical review compares recorded values. Before issue, a written count also needs a structured count.
+                // An empty repeat field makes no claim about refills. Its written quantity still needs checking.
                 if (check != DispensingCheck.HISTORICAL_QUANTITY && (knownAmount || written.isEmpty())
-                        && (!writtenRepeats.isEmpty() || check == DispensingCheck.BEFORE_ISSUE && repeats != null)
+                        && !writtenRepeats.isEmpty()
                         && !Objects.equals(repeats, DoseText.ofNumericText(writtenRepeats))) return footer;
                 if (check != DispensingCheck.HISTORICAL_REPEATS && knownAmount && (StringUtils.isBlank(quantity) || !matchesStoredDispenseAmount(written, quantity, unit)
                         && !matchesReviewQuantity(written, quantity, unit))) return footer;
@@ -368,12 +372,17 @@ public final class PrescriptionDispensingFooter {
     }
 
     private static Footer footerOnLine(String text, int lastLineStart, int end, boolean allowEmptyRepeats) {
-        Matcher repeats = REPEATS.matcher(text).region(lastLineStart, end);
+        return footerOnLine(text, lastLineStart, end, allowEmptyRepeats, QUANTITY_LABEL, REPEATS);
+    }
+
+    private static Footer footerOnLine(String text, int lastLineStart, int end, boolean allowEmptyRepeats,
+            Pattern quantityLabel, Pattern repeatField) {
+        Matcher repeats = repeatField.matcher(text).region(lastLineStart, end);
         if (!repeats.find() || (repeats.start(1) == repeats.end(1) && !allowEmptyRepeats)) return null;
 
         int amountEnd = quantityLineEnd(text, lastLineStart, repeats.start());
         if (amountEnd < 0) return null;
-        Matcher labels = QUANTITY_LABEL.matcher(text).region(lineStart(text, amountEnd), amountEnd);
+        Matcher labels = quantityLabel.matcher(text).region(lineStart(text, amountEnd), amountEnd);
         int footerStart = -1;
         int amountStart = -1;
         while (labels.find()) {

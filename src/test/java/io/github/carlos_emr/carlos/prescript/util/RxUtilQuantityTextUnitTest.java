@@ -68,6 +68,36 @@ class RxUtilQuantityTextUnitTest {
     }
 
     @Test
+    void shouldCheckTheWrittenAmountWhenTheRepeatFieldIsBlank() {
+        String written = "Qty:7 mL Repeats:";
+        assertThatThrownBy(() -> PrescriptionDispensingFooter.requireConsistentDispensing(written, "14", "mL", null))
+                .isInstanceOf(PrescriptionDispensingFooter.ConflictingInstructionsException.class);
+        assertThat(PrescriptionDispensingFooter.conflictingQuantity(written, "14", "mL")).isEqualTo("7 mL");
+        assertThat(PrescriptionDispensingFooter.conflictingQuantity(written, "7.0", "mL")).isNull();
+        assertThat(PrescriptionDispensingFooter.conflictingRepeats(written, "1")).isNull();
+        PrescriptionDispensingFooter.requireConsistentDispensing(written, "7.0", "mL", null);
+        PrescriptionDispensingFooter.requireConsistentDispensing(written, "7.0", "mL", 1);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"qty:7 mL repeats:2", "Qté/Mitte:7 mL\nRÉPÉTITIONS:2"})
+    void shouldCompareBothWrittenFieldsWhenLabelsUseDifferentCase(String written) {
+        assertThatThrownBy(() -> PrescriptionDispensingFooter.requireConsistentDispensing(written, "14", "mL", 2))
+                .isInstanceOf(PrescriptionDispensingFooter.ConflictingInstructionsException.class);
+        assertThat(PrescriptionDispensingFooter.conflictingQuantity(written, "14", "mL")).isEqualTo("7 mL");
+        assertThat(PrescriptionDispensingFooter.conflictingRepeats(written, "1")).isEqualTo("2");
+        PrescriptionDispensingFooter.requireConsistentDispensing(written, "7.0", "mL", 2);
+    }
+
+    @Test
+    void shouldPreserveAuthoredSubstitutionInstructionsWhenCheckingLowercaseDispensingFields() {
+        String written = "Take with food\nqty:7 mL repeats:2 no subs";
+        assertThat(PrescriptionDispensingFooter.directionsForIssue(written, "7", "mL", 2)).isEqualTo(written);
+        assertThatThrownBy(() -> PrescriptionDispensingFooter.directionsForIssue(written, "14", "mL", 2))
+                .isInstanceOf(PrescriptionDispensingFooter.ConflictingInstructionsException.class);
+    }
+
+    @Test
     void shouldRequireBothProposedDispensingFieldsAndKeepEquivalentFractionText() {
         Drug original = medicationWithDispensing("7", 0, "Take once daily");
         Drug edited = medicationWithDispensing(null, 1, "Take with food\nQty:1/2 mL Repeats:1");
