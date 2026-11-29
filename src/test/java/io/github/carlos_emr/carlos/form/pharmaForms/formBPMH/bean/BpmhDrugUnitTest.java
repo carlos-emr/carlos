@@ -316,6 +316,19 @@ class BpmhDrugUnitTest {
     }
 
     @Test
+    void shouldShowIngredientOrStrengthOnlyProductsWithoutDuplicatingTheirDisplayName() {
+        String component = "[{\"name\":\"Example\",\"strength\":\"250\",\"unit\":\"mg per 5 mL\"}]";
+        BpmhDrug chart = new BpmhDrug();
+        chart.useChartProduct(null, component);
+        assertThat(chart.getWhat()).isEqualTo("Example 250 mg per 5 mL");
+        chart.useChartProduct("Example 250 mg per 5 mL", component);
+        assertThat(chart.getWhat()).isEqualTo("Example 250 mg per 5 mL");
+        chart.setDosage("100 mcg/2 metered doses");
+        chart.useChartProduct(null, "[]");
+        assertThat(chart.getWhat()).isEqualTo("100 mcg/2 metered doses");
+    }
+
+    @Test
     void shouldLeaveDirectionsMissing_whenOnlyDispensingInstructionsWereRecorded() {
         drug.setSpecial("Qty:30 Repeats:1");
         assertThat(drug.getHow()).isEmpty();
