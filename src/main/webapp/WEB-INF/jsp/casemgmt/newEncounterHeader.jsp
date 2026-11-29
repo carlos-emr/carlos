@@ -257,23 +257,8 @@ function fallbackCopy(text) {
          href="${carlos:forHtmlAttribute(ctx)}/demographic/DemographicApptHistory?demographic_no=${carlos:forUriComponent(popupDemographicNo)}&amp;orderby=appointment_date&amp;dboperation=appt_history&amp;limit1=0&amp;limit2=25"
          title="${carlos:forHtmlAttribute(appointmentHistoryTitle)}" target="_blank"><span class="label"><fmt:message
          key="encounter.Header.nextAppt"/></span><carlos:encode value="${echartHeader.nextAppointment}"/></a>
-      <%-- The chart's single entry point to the clinical calculators (CARLOS keeps it in OSCAR 19's
-           bar). A second anchor to the same route used to sit lower in this bar, labelled identically
-           and differing only in passing sex/age in the query string; phc007 reported the pair as two
-           calculator links in the header. This one is the form to keep: calculators.jsp resolves sex
-           and age from the record when given demo=, which keeps patient attributes out of navigation
-           URLs (asserted by scripts/admin-fragment-navigation.test.js).
-           The href is the real route, not javascript:void(0): the click opens the popup and
-           returns false, so a plain click behaves like the other header popups, while a
-           middle-click or keyboard follow still reaches the page (and the anchor is a link, not a
-           button dressed as one -- Sonar S6844). --%>
-      <fmt:message key="encounter.Index.calculators" var="calculatorsTitle"/>
-      <span class="echart-header-item echart-header-link">
-        <a href="${carlos:forHtmlAttribute(ctx)}/encounter/ViewCalculators?demo=${carlos:forUriComponent(popupDemographicNo)}"
-           id="chartCalculatorsLink"
-           title="${carlos:forHtmlAttribute(calculatorsTitle)}"
-           onclick="window.open('${carlos:forJavaScriptAttribute(ctx)}/encounter/ViewCalculators?demo=${carlos:forUriComponent(popupDemographicNo)}', 'ClinicalCalculators', 'width=800,height=650,scrollbars=yes,resizable=yes'); return false;"><fmt:message key="encounter.Index.calculators"/></a>
-      </span>
+      <%-- The Calculators link that sat here moved to a drop-down beside the notes' Filter button
+           (ChartNotes.jsp), listing the calculators the clinic has switched on. --%>
       <% if (CarlosProperties.getInstance().hasProperty("ONTARIO_MD_INCOMINGREQUESTOR")) {%>
       <span class="echart-header-item echart-header-link">
         <button type="button" id="chartOmdButton" onClick="popupPage(600,175,'Calculators','${carlos:forJavaScriptAttribute(ctx)}/common/omdDiseaseList?sex=${carlos:forUriComponent(popupPatientSex)}&amp;age=${carlos:forUriComponent(popupPatientAge)}'); return false;"><fmt:message key="encounter.Header.OntMD"/></button>

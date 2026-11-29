@@ -26,6 +26,8 @@ import jakarta.servlet.http.HttpServletResponse;
 import io.github.carlos_emr.carlos.commn.dao.OceanSettingDao;
 import io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao;
 import io.github.carlos_emr.carlos.commn.model.SystemPreferences;
+import io.github.carlos_emr.carlos.encounter.display.EchartCalculator;
+import io.github.carlos_emr.carlos.encounter.display.EchartCalculatorResolver;
 
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -33,6 +35,12 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
+
+import java.util.Arrays;
+import java.util.EnumMap;
+import java.util.EnumSet;
+import java.util.Map;
+import java.util.Set;
 
 /**
  * Security gate for the eChart Display Settings admin page.
@@ -44,9 +52,17 @@ import org.apache.struts2.ServletActionContext;
  * gating this action on it would lock out every role, admins included.
  * POST requires write access before changing the preference.</p>
  *
+ * <p>The page also carries the clinic-wide on/off switch for each {@link EchartCalculator} in the
+ * chart's Calculators menu. A save stores a value for every calculator (ticked ones {@code true},
+ * the rest {@code false}) in one transaction, so the stored state always matches what the
+ * administrator saw.</p>
+ *
  * @since 2026-09-18
  */
 public class EchartDisplaySettings2Action extends ActionSupport {
+
+    /** Form field carrying the {@link EchartCalculator} name of each ticked calculator box. */
+    static final String CALCULATOR_PARAMETER = "calculator";
 
     @Override
     public String execute() {
@@ -78,8 +94,37 @@ public class EchartDisplaySettings2Action extends ActionSupport {
             var preference = SpringUtils.getBean(SystemPreferencesDao.class).findPreferenceByName(key);
             displayOcean = preference == null || preference.getValueAsBoolean();
         }
+        Map<EchartCalculator, Boolean> calculators;
+        if (saved) {
+            calculators = submittedCalculators(request.getParameterValues(CALCULATOR_PARAMETER));
+            Map<SystemPreferences.ECHART_CALCULATOR_KEYS, String> values =
+                    new EnumMap<>(SystemPreferences.ECHART_CALCULATOR_KEYS.class);
+            calculators.forEach((calculator, on) -> values.put(calculator.getPreferenceKey(), Boolean.toString(on)));
+            SpringUtils.getBean(SystemPreferencesDao.class).upsertPreferences(values);
+        } else {
+            calculators = new EchartCalculatorResolver(SpringUtils.getBean(SystemPreferencesDao.class)).availability();
+        }
         request.setAttribute("displayOceanUI", displayOcean);
+        request.setAttribute("calculatorAvailability", calculators);
         request.setAttribute("saved", saved);
         return SUCCESS;
+    }
+
+    /**
+     * Maps every calculator to whether its box was ticked. Values that name no calculator are
+     * ignored, so a tampered form can switch off calculators but never invent one.
+     */
+    static Map<EchartCalculator, Boolean> submittedCalculators(String[] ticked) {
+        Set<EchartCalculator> on = EnumSet.noneOf(EchartCalculator.class);
+        if (ticked != null) {
+            Arrays.stream(ticked)
+                    .flatMap(value -> Arrays.stream(EchartCalculator.values()).filter(c -> c.name().equals(value)))
+                    .forEach(on::add);
+        }
+        Map<EchartCalculator, Boolean> calculators = new EnumMap<>(EchartCalculator.class);
+        for (EchartCalculator calculator : EchartCalculator.values()) {
+            calculators.put(calculator, on.contains(calculator));
+        }
+        return calculators;
     }
 }

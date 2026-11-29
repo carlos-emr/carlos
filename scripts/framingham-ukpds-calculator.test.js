@@ -298,8 +298,13 @@ test('both pages load the shared age parser before js.js and prefill before comp
 });
 
 test('the chart calculators index passes the patient sex and age to this calculator', () => {
+  // The menu is built from EchartCalculator (so a clinic can switch entries off); this entry must
+  // stay a CARLOS path that receives the record's sex and age.
+  const catalog = fs.readFileSync(path.join(__dirname, '..', 'src', 'main', 'java', 'io', 'github',
+    'carlos_emr', 'carlos', 'encounter', 'display', 'EchartCalculator.java'), 'utf8');
+  assert.match(catalog, /FRAMINGHAM_UKPDS\([^;]*"\/encounter\/calculators\/riskcalc\/index\.html", true,/);
   const index = fs.readFileSync(path.join(WEBAPP, 'WEB-INF', 'jsp', 'encounter', 'calculators.jsp'), 'utf8');
-  assert.match(index, /riskcalc\/index\.html\?sex=\$\{sexEncoded\}&age=\$\{ageEncoded\}/);
+  assert.match(index, /calculator\.url\(ctx, patientSex, patientAge\)/);
 });
 
 /*
