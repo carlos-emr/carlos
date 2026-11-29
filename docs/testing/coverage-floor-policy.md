@@ -609,3 +609,14 @@ instructions and branches for retained and revised code. No waivers were added.
 The wider historical release comparison has 472 unmet assertions on 263 other
 source files, including 69 unreviewed zero floors.
 [Coverage review](https://github.com/carlos-emr/carlos/pull/6424#discussion_r4729862008) · [Measured evidence](../../scripts/coverage/evidence/f61c06e797cf9e47b2be58547f6e8b23f709624a96b6688d22e0812440648214.json)
+
+The November 29 medication review at `b10013897dc6` covers all 47 Java sources
+changed by this PR. Across the 13 release-plan executions, 2,167 of
+2,252 executable lines changed against the PR base were covered
+(96.23%). The 20 revised Java sources have fresh
+coverage records. Every existing floor was retained or raised. The H2 verifier
+checked 45,178 case identities, and all 11 prescription database cases
+passed on each of the generated, Ontario Flyway and BC Flyway schemas.
+The full release comparison has 472 unmet assertions across 263 sources outside
+this PR, including 69 unreviewed zero floors present at release base `4d2e866d7d07`.
+[Coverage review](https://github.com/carlos-emr/carlos/pull/6424#discussion_r4732161339) · [Source CI](https://github.com/carlos-emr/carlos/actions/runs/46290921029) · [Measured evidence](../../scripts/coverage/evidence/33592b6bfa50331e2ad154f9d3a8b6348be15ee2e27e297a1a5fc3b6fa0861d0.json)
