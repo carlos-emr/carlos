@@ -208,7 +208,8 @@
                 var unreconciled = typeof frm._rxUnreconciledSpecial === 'string';
                 var manuallyCorrected = unreconciled && frm._rxManuallyEditedSpecial === frm.special.value
                     && frm.special.value !== frm._rxUnreconciledSpecial;
-                if (unreconciled && !manuallyCorrected && frm._rxWrittenPrescription !== writtenPrescription()) {
+                if (unreconciled && !manuallyCorrected
+                        && JSON.stringify(frm._rxWrittenPrescription) !== JSON.stringify(writtenPrescription())) {
                     var reconcileMsg = 'Prescription text could not be updated automatically. Update the prescription text to match the edited fields before submitting.';
                     oscarLog(reconcileMsg);
                     if (typeof alert === 'function') {
@@ -225,8 +226,15 @@
             function writtenPrescription() {
                 const fields = ['customName', 'method', 'takeMin', 'takeMax', 'unit', 'route', 'frequencyCode',
                     'duration', 'durationUnit', 'quantity', 'unitName', 'repeat'];
-                return JSON.stringify(fields.map(name => frm[name]?.value)
-                    .concat(frm.prn?.checked, frm.nosubs?.checked, frm.special.value));
+                return {
+                    ...Object.fromEntries(fields.map(name => [name, frm[name]?.value])),
+                    methodText: frm.method?.options?.[frm.method.selectedIndex]?.text,
+                    unitText: frm.unit?.options?.[frm.unit.selectedIndex]?.text,
+                    routeText: frm.route?.options?.[frm.route.selectedIndex]?.text,
+                    prn: frm.prn?.checked,
+                    nosubs: frm.nosubs?.checked,
+                    directions: frm.special.value
+                };
             }
 
             function recordManualPrescriptionText(field) {
@@ -373,131 +381,74 @@
             }
 
             function replaceScriptDisplay() {
-                var orig = frm.special.value;
+                const original = frm.special.value;
                 frm._rxManuallyEditedSpecial = null;
-                var nameRegExp = /.*\n/i;
-                var a = nameRegExp.exec(orig);
-
                 clearWarning();
-                if (a) {  //Find the title and shorten the string
-                    //regexDebug(a);
-                    origMinusName = orig.substring(a.index + a[0].length);
-                    origMinusName = origMinusName.replace(/Q12H/, "OD");   //KLUDGE the 2 get picked up as the second digit
-                    origMinusName = origMinusName.replace(/Q1-2H/, "OD");   //KLUDGE the 2 get picked up as the second digit
-                    origMinusName = origMinusName.replace(/Q3-4H/, "OD");   //KLUDGE the 2 get picked up as the second digit
-                    origMinusName = origMinusName.replace(/Q4-6H/, "OD");   //KLUDGE the 2 get picked up as the second digit
-                    origMinusName = removePRNifNeeded(origMinusName);
-                    origMinusName = removeNoSubsifNeeded(origMinusName);
+                const cannotRedraw = warning => {
+                    frm._rxUnreconciledSpecial = original;
+                    if (warning) addWarning(warning);
+                    fillWarnings();
+                };
+                const nameEnd = original.indexOf('\n') + 1;
+                if (nameEnd === 0) return cannotRedraw("Name of Drug could not be found");
 
-                    if (frm.brandName) {
-                        drugName = orig.substring(0, a.index + a[0].length);
-                    } else {
-                        drugName = frm.customName.value + "\n";
+                const body = removeNoSubsifNeeded(removePRNifNeeded(original.slice(nameEnd)));
+                const line = body.split('\n', 1)[0];
+                const dose = /(?:\d+(?:[.,]\d+)?|\.\d+)(?:[ \t]*[/–-][ \t]*(?:\d+(?:[.,]\d+)?|\.\d+))*/.exec(line);
+                if (!dose) return cannotRedraw("Could not find the dose in the directions");
+
+                const doseEnd = dose.index + dose[0].length;
+                const afterDose = line.slice(doseEnd);
+                const duration = /[ \t]+for[ \t]+(\d+(?:[.,]\d+)?(?:[ \t]*[/–-][ \t]*\d+(?:[.,]\d+)?)?)/i.exec(afterDose)
+                    || /[ \t]+(\d+(?:[.,]\d+)?(?:[ \t]*[/–-][ \t]*\d+(?:[.,]\d+)?)?)(?=[ \t]*(?:Days?|Weeks?|Months?)\b)/i.exec(afterDose);
+                if (!duration) return cannotRedraw("Could not find the duration in the directions");
+                const durationEnd = doseEnd + duration.index + duration[0].length;
+                const durationStart = durationEnd - duration[1].length;
+
+                const previous = frm._rxWrittenPrescription ?? {};
+                const current = writtenPrescription();
+                const changed = field => current[field] !== previous[field]
+                    || current[field + 'Text'] !== previous[field + 'Text'];
+                let needsManualEdit = false;
+                // Historical directions can only be rewritten where the edited field has one recognizable location.
+                const replaceField = (text, field, pattern, replacement, label) => {
+                    if (!changed(field)) return text;
+                    const matches = [...text.matchAll(pattern)];
+                    if (matches.length !== 1) {
+                        needsManualEdit = true;
+                        addWarning("Could not update the " + label + " in the directions");
+                        return text;
                     }
+                    const match = matches[0];
+                    return text.slice(0, match.index) + match[1] + replacement
+                        + text.slice(match.index + match[0].length);
+                };
 
-                    var beforeFirstDigit = "";
+                const method = replaceField(body.slice(0, dose.index), 'method',
+                    /^([ \t]*)(?:Take|Apply|Rub(?: card card-body bg-body-tertiary)? in)(?=[ \t]*$)/g,
+                    current.methodText, 'method');
+                let doseDetails = body.slice(doseEnd, durationStart);
+                doseDetails = replaceField(doseDetails, 'unit',
+                    /^([ \t]*)(?:Tabs|mL|Squirts|gm|mg|µg|Drops|Patch|Puffs|Units|Inhalations)(?=[ \t]|$)/gi,
+                    current.unitText, 'dose unit');
+                doseDetails = replaceField(doseDetails, 'route',
+                    /(^|[ \t]+)(?:PO|SL|IM|SC|PATCH|TOP\.?|INH|SUPP|O\.D\.|O\.S\.|O\.U\.)(?=[ \t]|$)/g,
+                    current.routeText, 'route');
+                doseDetails = replaceField(doseDetails, 'frequencyCode',
+                    /(^|[ \t]+)(?:OD|BID|TID|QID|Q1H|Q2H|Q1-2H|Q3-4H|Q4H|Q4-6H|Q6H|Q8H|Q12H|QAM|QPM|QHS|Q1Week|Q2Week|Q1Month|Q3Month)(?=[ \t]|$)/g,
+                    current.frequencyCode, 'frequency');
+                const tail = replaceField(body.slice(durationEnd), 'durationUnit',
+                    /^([ \t]*)(?:Days?|Weeks?|Months?)(?=[ \t\r\n,;.]|$)/gi, getDurationUnit(), 'duration unit');
+                if (needsManualEdit) return cannotRedraw();
 
-                    //find first digit
-                    var firstDigitRegExp = /(?:\d+(?:[.,]\d+)?|\.\d+)(?:\s*[/–-]\s*(?:\d+(?:[.,]\d+)?|\.\d+))*/;
-                    var b = firstDigitRegExp.exec(origMinusName);
-                    if (b) {
-                        //regexDebug(b);
-                        if (b.index == 0) {  //frequency is at the start of the line
-                            //TODO should I add method if it is not there??
-                            addWarning(frm.method.options[frm.method.selectedIndex].text + " Not Added");
-                        } else { // frequency is not at the start of the line words come before
-                            var beforeFirstDigit = origMinusName.substring(0, b.index);
-                            var findMethodRegExp = /(Take|Apply|Rub card card-body bg-body-tertiary in)/;
-                            var c = findMethodRegExp.exec(beforeFirstDigit);
-                            if (c) {
-                                //regexDebug(c);
-                                beforeFirstDigit = beforeFirstDigit.replace(/(Take|Apply|Rub card card-body bg-body-tertiary in)/, frm.method.options[frm.method.selectedIndex].text);
-                            } else {
-                                if (frm.method.options[frm.method.selectedIndex].text != "") {
-                                    addWarning("Could not replace word for " + frm.method.options[frm.method.selectedIndex].text);
-                                }
-                            }
-                        }
-                        var firstDigitStringLen = b.index + b[0].length;
-
-                        var afterFirstDigit = origMinusName.substring(firstDigitStringLen);
-
-                        //Find Next Digit
-                        var secondDigitRegExp = /[^Q,-,0-9][0-9][0-9,\/,-]*/;   //This will ignore digits starting with Q and - need for frequencies like Q3-4H
-                        var d = secondDigitRegExp.exec(afterFirstDigit);
-                        if (d) {
-                            //regexDebug(d);
-                            var betweenFirstAndSecondDigit = afterFirstDigit.substring(0, d.index + 1);
-                            var afterSecondDigit = afterFirstDigit.substring(d.index + d[0].length);
-
-                            //Replace units and frequency Unit  //TODO Pull this from Database
-
-                            var findUnitRegExp = /(Tabs|mL|Squirts|gm|mg|µg|Drops|Patch|Puffs|Units|Inhalations)/;
-                            var findU = findUnitRegExp.exec(betweenFirstAndSecondDigit);
-                            if (findU) {
-                                //todo make it like !findU
-                            } else {
-                                if (frm.unit.options[frm.unit.selectedIndex].text != "") {
-                                    addWarning("Could not find place to put " + frm.unit.options[frm.unit.selectedIndex].text);
-                                }
-                            }
-
-                            var findUnitRegExp = /(PO|SL|IM|SC|PATCH|TOP.|INH|SUPP|O.D.|O.S.|O.U.)/;
-                            var findU = findUnitRegExp.exec(betweenFirstAndSecondDigit);
-                            if (findU) {
-                                //todo make it like !findU
-                            } else {
-                                if (frm.route.options[frm.route.selectedIndex].text != "") {
-                                    addWarning("Could not find place to put " + frm.route.options[frm.route.selectedIndex].text);
-                                }
-                            }
-
-                            var findFreqRegExp = /(OD|BID|TID|QID|Q1H|Q2H|Q1-2H|Q3-4H|Q4H|Q4-6H|Q6H|Q8H|Q12H|QAM|QPM|QHS|Q1Week|Q2Week|Q1Month|Q3Month)/;
-                            var findFreq = findFreqRegExp.exec(betweenFirstAndSecondDigit);
-                            if (findFreq) {
-                                //todo make it like !findFreq
-                            } else {
-                                addWarning("Could not find place to put " + frm.frequencyCode.value);
-                            }
-
-                            betweenFirstAndSecondDigit = betweenFirstAndSecondDigit.replace(/(Tabs|mL|Squirts|gm|mg|µg|Drops|Patch|Puffs|Units|Inhalations)/, frm.unit.options[frm.unit.selectedIndex].text);
-                            betweenFirstAndSecondDigit = betweenFirstAndSecondDigit.replace(/(PO|SL|IM|SC|TOP.|INH|SUPP|O.D.|O.S.|O.U.)/, frm.route.options[frm.route.selectedIndex].text);
-                            betweenFirstAndSecondDigit = betweenFirstAndSecondDigit.replace(/(OD|BID|TID|QID|Q1H|Q2H|Q1-2H|Q3-4H|Q4H|Q4-6H|Q6H|Q8H|Q12H|QAM|QPM|QHS|Q1Week|Q2Week|Q1Month|Q3Month)/, frm.frequencyCode.value);
-
-                            //Replace Days Weeks or Months
-
-                            afterSecondDigit = afterSecondDigit.replace(/(Days|Weeks|Months)/, getDurationUnit());
-
-                            var findDurationRegExp = /(Days|Weeks|Months)/;
-                            var e = findDurationRegExp.exec(afterSecondDigit);
-                            if (e) {
-                                //todo make it like !e
-                            } else {
-                                addWarning("Could not find place to put " + getDurationUnit());
-                            }
-
-                            const updatedTail = replaceQuantityAndRepeats(afterSecondDigit);
-                            if (updatedTail === null) {
-                                frm._rxUnreconciledSpecial = frm.special.value;
-                                addWarning("Could not identify the quantity and repeats lines");
-                            } else {
-                                frm._rxUnreconciledSpecial = null;
-                                frm.special.value = drugName + beforeFirstDigit + getTakeValue()
-                                    + betweenFirstAndSecondDigit + getPRN(origMinusName) + getDurationValue() + updatedTail;
-                                frm._rxWrittenPrescription = writtenPrescription();
-                            }
-                        } else {
-                            frm._rxUnreconciledSpecial = frm.special.value;
-                            addWarning("Could not find value to replace Duration Value");
-                        }
-                    } else {
-                        frm._rxUnreconciledSpecial = frm.special.value;
-                        addWarning("Could not find value frequency value");
-                    }
-                } else {
-                    frm._rxUnreconciledSpecial = frm.special.value;
-                    addWarning("Name of Drug could not be found");
-                }
+                const updatedTail = replaceQuantityAndRepeats(tail);
+                if (updatedTail === null) return cannotRedraw("Could not identify the quantity and repeats lines");
+                const drugName = frm.brandName ? original.slice(0, nameEnd) : frm.customName.value + "\n";
+                const doseText = changed('takeMin') || changed('takeMax') ? getTakeValue() : dose[0];
+                const durationText = changed('duration') ? getDurationValue() : duration[1];
+                frm.special.value = drugName + method + doseText + doseDetails + getPRN(body) + durationText + updatedTail;
+                frm._rxUnreconciledSpecial = null;
+                frm._rxWrittenPrescription = writtenPrescription();
                 fillWarnings();
             }
 

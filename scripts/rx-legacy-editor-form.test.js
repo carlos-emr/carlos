@@ -414,11 +414,10 @@ test('legacy quantity redraw distinguishes grouped and comma-decimal amounts fro
   }
 });
 
-test('legacy Save and Print requires route reconciliation even with manual quantity', () => {
+function legacyEditorForRedraw(original) {
   const select = value => ({value, selectedIndex: 0, options: [{text: value}]});
   const input = value => ({value, defaultValue: value, style: {}});
-  const original = 'Test Drug\nTake 1 Tabs PO OD for 7 Days\nQty:7 dispense weekly Repeats:0';
-  let submitted = null;
+  const submissions = [];
   const frm = {
     elements: {action: input('')}, special: input(original), brandName: input('Test Drug'),
     method: select('Take'), unit: select('Tabs'), route: select('PO'), frequencyCode: select('OD'),
@@ -427,7 +426,7 @@ test('legacy Save and Print requires route reconciliation even with manual quant
     quantity: input('7'), unitName: input(''), sugQtyMin: input('7'), sugQtyMax: input('7'),
     cmbRepeat: select('0'), txtRepeat: input('0'), repeat: input('0'),
     prn: {checked: false}, nosubs: {checked: false}, autoQty: {checked: false}, customInstr: {checked: false},
-    submit() { submitted = {route: this.route.value, directions: this.special.value}; },
+    submit() { submissions.push(this.special.value); },
   };
   const alerts = [];
   const context = {frm, first: true, document: {forms: {frm}}, freqMin: [1], freqMax: [1],
@@ -436,24 +435,107 @@ test('legacy Save and Print requires route reconciliation even with manual quant
   vm.runInNewContext(functionSource('submitForm', 'function useQtyMax('), context);
   vm.runInNewContext(functionSource('replaceScriptDisplay', 'function checkPatientCompliance('), context);
   vm.runInNewContext(functionSource('writeScriptDisplay', 'function addLuCode('), context);
+  return {frm, context, select, alerts, submissions};
+}
+
+test('legacy Save and Print requires route reconciliation even with manual quantity', () => {
+  const original = 'Test Drug\nTake 1 Tabs PO OD for 7 Days\nQty:7 dispense weekly Repeats:0';
+  const {frm, context, select, alerts, submissions} = legacyEditorForRedraw(original);
   frm._rxWrittenPrescription = context.writtenPrescription();
 
   frm.route = select('SL');
   context.calcQty();
   context.submitForm('updateAndPrint');
-  assert.equal(submitted, null);
+  assert.deepEqual(submissions, []);
   assert.equal(alerts.length, 1);
   assert.equal(frm.special.value, original);
   assert.equal(frm.quantity.value, '7');
 
   frm.special.value += '\nLU Code: 123';
   context.submitForm('updateAndPrint');
-  assert.equal(submitted, null);
+  assert.deepEqual(submissions, []);
   assert.equal(alerts.length, 2);
 
   frm.special.value = original.replace('Tabs PO', 'Tabs SL');
   context.recordManualPrescriptionText(frm.special);
   context.submitForm('updateAndPrint');
-  assert.deepEqual(submitted, {route: 'SL', directions: frm.special.value});
+  assert.deepEqual(submissions, [frm.special.value]);
 });
 
+const unrecognizedDirections = [
+  {field: 'route', value: 'SL', original: 'Take 1 Tabs by mouth OD for 7 Days', corrected: 'Take 1 Tabs SL OD for 7 Days'},
+  {field: 'route', value: 'IM', original: 'Take 1 Tabs PO or SL OD for 7 Days', corrected: 'Take 1 Tabs IM OD for 7 Days'},
+  {field: 'frequencyCode', value: 'BID', original: 'Take 1 Tabs PO daily for 7 Days', corrected: 'Take 1 Tabs PO BID for 7 Days'},
+  {field: 'unit', value: 'mL', original: 'Take 1 capsules PO OD for 7 Days', corrected: 'Take 1 mL PO OD for 7 Days'},
+  {field: 'method', value: 'Apply', original: 'Administer 1 Tabs PO OD for 7 Days', corrected: 'Apply 1 Tabs PO OD for 7 Days'},
+  {field: 'durationUnit', value: 'W', original: 'Take 1 Tabs PO OD for 7 nights', corrected: 'Take 1 Tabs PO OD for 7 Weeks'},
+];
+
+for (const {field, value, original, corrected} of unrecognizedDirections) {
+  test(`legacy Save and Print refuses an unreconciled ${field} change to ${value} with a standard dispense trailer`, () => {
+    const directions = `Test Drug\n${original}\nQty:7\nRepeats:0`;
+    const {frm, context, select, alerts, submissions} = legacyEditorForRedraw(directions);
+    frm._rxWrittenPrescription = context.writtenPrescription();
+    frm[field] = select(value);
+
+    context.calcQty();
+    context.submitForm('updateAndPrint');
+    assert.deepEqual(submissions, []);
+    assert.equal(alerts.length, 1);
+    assert.equal(frm.special.value, directions);
+
+    frm.special.value = directions.replace(original, corrected);
+    context.recordManualPrescriptionText(frm.special);
+    context.submitForm('updateAndPrint');
+    assert.deepEqual(submissions, [`Test Drug\n${corrected}\nQty:7\nRepeats:0`]);
+  });
+}
+
+test('legacy redraw replaces a recognized patch route and preserves the written fraction and interval', () => {
+  const directions = 'Test Drug\nTake 1/3 Tabs PATCH Q1-2H for 7 Days\nQty:7\nRepeats:0';
+  const {frm, context, select, alerts, submissions} = legacyEditorForRedraw(directions);
+  frm.take = select('Other');
+  frm.takeOther = {value: '0.33333334'};
+  frm.takeMin.value = '0.33333334';
+  frm.takeMax.value = '0.33333334';
+  frm.route = select('PATCH');
+  frm.frequencyCode = select('Q1-2H');
+  frm._rxWrittenPrescription = context.writtenPrescription();
+
+  frm.route = select('TOP.');
+  context.calcQty();
+  context.submitForm('updateAndPrint');
+  assert.deepEqual(alerts, []);
+  assert.deepEqual(submissions, [directions.replace('PATCH', 'TOP.')]);
+});
+
+test('legacy redraw changes known directions together and preserves the dispensing note', () => {
+  const original = 'Test Drug\nTake 1 Tabs PO Q12H for 7–10Days\nQty:7 Tabs, dispense weekly\nRepeats:0';
+  const {frm, context, select, alerts, submissions} = legacyEditorForRedraw(original);
+  frm.frequencyCode = select('Q12H');
+  frm.unitName.value = 'Tabs';
+  frm._rxWrittenPrescription = context.writtenPrescription();
+
+  frm.method = select('Apply');
+  frm.unit = select('mL');
+  frm.route = select('TOP.');
+  frm.frequencyCode = select('Q1Week');
+  frm.cmbDuration = select('14');
+  frm.durationUnit = select('W');
+  context.calcQty();
+  context.submitForm('updateAndPrint');
+  assert.deepEqual(alerts, []);
+  assert.deepEqual(submissions, ['Test Drug\nApply 1 mL TOP. Q1Week for 14Weeks\nQty:7 Tabs, dispense weekly\nRepeats:0']);
+});
+
+test('legacy quantity-only redraw leaves a historical route verbatim', () => {
+  const original = 'Test Drug\nTake 1 Tabs by mouth OD for 7 Days\nQty:7\nRepeats:0';
+  const {frm, context, alerts, submissions} = legacyEditorForRedraw(original);
+  frm._rxWrittenPrescription = context.writtenPrescription();
+  frm.quantity.value = '14';
+
+  context.calcQty();
+  context.submitForm('updateAndPrint');
+  assert.deepEqual(alerts, []);
+  assert.deepEqual(submissions, [original.replace('Qty:7', 'Qty:14')]);
+});

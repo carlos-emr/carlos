@@ -566,6 +566,40 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
         verify(action, never()).persistStash(any(), any());
     }
 
+    @ParameterizedTest
+    @CsvSource({"0.6666667,45", "0.5,60"})
+    void shouldKeepExactFraction_whenLegacyEditorLeavesMaximumUnchanged(String maximum, String days) throws Exception {
+        card.setTakeMin(0.5f);
+        card.setTakeMax(java.math.BigDecimal.valueOf(2), java.math.BigDecimal.valueOf(3));
+        request.setParameter("randomId", "1");
+
+        action.setAction("update");
+        action.setGCN_SEQNO("0");
+        action.setCustomName("SYNTHETIC DRUG");
+        action.setRxDate("2026-11-01");
+        action.setWrittenDate("2026-11-01");
+        action.setTakeMin("0.5");
+        action.setTakeMax(maximum);
+        action.setUnit("tab");
+        action.setFrequencyCode("OD");
+        action.setMethod("Take");
+        action.setRoute("PO");
+        action.setDosage("10 mg");
+        action.setDurationUnit("D");
+        action.setQuantity("30");
+        action.setSpecial("SYNTHETIC DRUG\nTake 1/2-2/3 Tabs PO OD\nQty:30\nRepeats:0");
+
+        assertThat(action.execute()).isEqualTo("refresh");
+        action.calculateStagedQuantity(card, "30");
+        assertThat(card.getDuration()).isEqualTo(days);
+        if ("0.6666667".equals(maximum)) {
+            assertThat(card.getTakeMaxNumerator()).isEqualByComparingTo("2");
+            assertThat(card.getTakeMaxDenominator()).isEqualByComparingTo("3");
+        } else {
+            assertThat(card.getTakeMaxNumerator()).isNull();
+        }
+    }
+
     @Test
     void shouldRejectMaximumBelowMinimumAndAcceptCorrectedDose() throws Exception {
         card.setTakeMin(2);

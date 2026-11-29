@@ -575,5 +575,3 @@ test('programmatic instruction insertion and autocomplete refresh the dose notat
   assert.equal(elements.rxDoseNotation_9.textContent, '');
   assert.match(prescribe, /RxInputValidation\.showDoseNotation\(this,\s*'rxDoseNotation_'\s*\+\s*this\.id\.split\("_"\)\[1\]\)/);
 });
-
-

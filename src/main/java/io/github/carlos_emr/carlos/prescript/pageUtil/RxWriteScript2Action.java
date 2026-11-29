@@ -309,7 +309,10 @@ public final class RxWriteScript2Action extends ActionSupport {
             rx.setRxDate(submittedRxDate);
             rx.setWrittenDate(submittedWrittenDate);
             rx.setTakeMin(this.getTakeMinFloat());
-            rx.setTakeMax(this.getTakeMaxFloat());
+            float submittedMaximum = this.getTakeMaxFloat();
+            if (Float.compare(submittedMaximum, rx.getTakeMax()) != 0) {
+                rx.setTakeMax(submittedMaximum);
+            }
             rx.setFrequencyCode(this.getFrequencyCode());
             rx.setDuration(this.getDuration());
             rx.setDurationUnit(this.getDurationUnit());
