@@ -108,7 +108,8 @@ public final class PrescriptionDispensingFooter {
 
     private static Footer echoedFooter(String text, String quantity, String unit, Integer repeats) {
         Footer matched = null;
-        for (int end = text.length(); end > 0;) {
+        int end = text.length();
+        while (end > 0) {
             int start = lineStart(text, end);
             Footer candidate = echoedLine(text, start, end);
             if (candidate != null) {
@@ -139,10 +140,13 @@ public final class PrescriptionDispensingFooter {
     /** A quantity/repeats pair with extra text or another pair requires a prescriber to reconcile it. */
     private static boolean hasUnreconciledFields(String text, int start, int end) {
         if (end <= start) return false;
+        Matcher quantity = QUANTITY_LABEL.matcher(text).region(start, end);
+        if (quantity.find() && REPEAT_FIELD.matcher(text).region(quantity.end(), end).find()) return true;
+        // A repeat field at the beginning of a line can also belong to the previous quantity line.
         Matcher repeats = REPEAT_FIELD.matcher(text).region(start, end);
-        if (!repeats.find()) return false;
-        int quantityEnd = quantityLineEnd(text, start, repeats.start());
-        return quantityEnd >= 0 && QUANTITY_LABEL.matcher(text).region(lineStart(text, quantityEnd), quantityEnd).find();
+        if (!repeats.find() || !text.substring(start, repeats.start()).isBlank()) return false;
+        int previousEnd = beforeLineBreak(text, start);
+        return previousEnd >= 0 && QUANTITY_LABEL.matcher(text).region(lineStart(text, previousEnd), previousEnd).find();
     }
 
     private static int quantityLineEnd(String text, int start, int repeatLabel) {

@@ -1298,7 +1298,7 @@
                                     <td colspan=2><label for="legacyQuantity"><fmt:message key="WriteScript.quantity"/></label>: <label>auto<input type="checkbox"
                                                                                                          name="autoQty"/></label>
                                     </td>
-                                    <td colspan=2 width=65%><input type="text" name="quantity" id="legacyQuantity" aria-describedby="quantityError"
+                                    <td colspan="2" style="width:65%"><input type="text" name="quantity" id="legacyQuantity" aria-describedby="quantityError"
                                                                        size="8"
                                                                        onchange="javascript:if( chkQty(this.value) ) {writeScriptDisplay(); customQty(this.value);}"
                                                                        onkeyup="customQty(this.value);" value="<carlos:encode value='<%= thisForm.getQuantity() %>' context="htmlAttribute"/>"/> <input

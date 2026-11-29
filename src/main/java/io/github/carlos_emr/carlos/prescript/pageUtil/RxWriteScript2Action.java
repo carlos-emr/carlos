@@ -391,19 +391,19 @@ public final class RxWriteScript2Action extends ActionSupport {
     /** Keep whole units as entered, or use exact days when the legacy duration is fractional. */
     private LegacyCourse submittedLegacyCourse() {
         String value = getDuration();
-        String unit = getDurationUnit();
-        if (value == null || value.isBlank()) return new LegacyCourse(null, unit);
+        String courseUnit = getDurationUnit();
+        if (value == null || value.isBlank()) return new LegacyCourse(null, courseUnit);
         try {
             var amount = new java.math.BigDecimal(value.trim());
-            if (amount.signum() == 0) return new LegacyCourse(0, unit);
-            int daysPerUnit = (int) RxUtil.findNDays(Objects.toString(unit, ""));
+            if (amount.signum() == 0) return new LegacyCourse(0, courseUnit);
+            int daysPerUnit = (int) RxUtil.findNDays(Objects.toString(courseUnit, ""));
             if (amount.signum() < 0 || daysPerUnit == 0) return null;
             int days = amount.multiply(java.math.BigDecimal.valueOf(daysPerUnit)).intValueExact();
             // The database DATE ends in year 9999. Include every authorized fill before accepting the course.
             long available = java.time.temporal.ChronoUnit.DAYS.between(
                     java.time.LocalDate.parse(getRxDate().trim()), java.time.LocalDate.of(9999, java.time.Month.DECEMBER, 31));
             if (days > available / (1L + Math.max(0, getRepeat()))) return null;
-            return days % daysPerUnit == 0 ? new LegacyCourse(days / daysPerUnit, unit) : new LegacyCourse(days, "D");
+            return days % daysPerUnit == 0 ? new LegacyCourse(days / daysPerUnit, courseUnit) : new LegacyCourse(days, "D");
         } catch (NumberFormatException | ArithmeticException _) {
             return null;
         }

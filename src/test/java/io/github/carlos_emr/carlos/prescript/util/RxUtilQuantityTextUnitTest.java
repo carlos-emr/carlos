@@ -107,7 +107,8 @@ class RxUtilQuantityTextUnitTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"Take 2 mL as directed", "Take daily. Qty:1 mL with food", "Repeats:1 alone", "Discuss Repeats:as directed"})
+    @ValueSource(strings = {"Take 2 mL as directed", "Take daily. Qty:1 mL with food", "Repeats:1 alone", "Discuss Repeats:as directed",
+            "Keep the next appointment\nRepeats:as directed"})
     void shouldPreserveAuthoredText_whenNoDispensingFieldsArePresent(String directions) {
         assertThat(PrescriptionDispensingFooter.updateEchoed(directions, "1", "mL", 1, "7", "mL", 2))
                 .isEqualTo(directions);

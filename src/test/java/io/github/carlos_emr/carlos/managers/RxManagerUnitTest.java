@@ -370,7 +370,8 @@ class RxManagerUnitTest extends RxManagerImpl {
 
         @ParameterizedTest
         @org.junit.jupiter.params.provider.ValueSource(strings = {
-            "Qty:8 mL Repeats:0", "Qty:7 mL Repeats:1", "Qty:7 mL Repeats:0\nQty:7 mL Repeats:0"
+            "Qty:8 mL Repeats:0", "Qty:7 mL Repeats:1", "Qty:7 mL Repeats:0\nQty:7 mL Repeats:0",
+            "Repeats:see pharmacy note. Qty:7 mL Repeats:0 Qty:7 mL Repeats:0"
         })
         void shouldKeepOriginalActive_whenEchoedDispensingFieldsCannotBeReconciled(String footer) throws Exception {
             Drug stored = storedLiquid("7", "Take daily\n" + footer + "\nCall before refill");
