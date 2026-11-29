@@ -78,6 +78,15 @@ test('the card renders directions in a textarea that keeps line breaks', () => {
   assert.match(prescribe, /jQuery\("\[id\^='instructions_'\]"\)\.autocomplete/, 'the autocomplete still binds to the directions box');
 });
 
+test('inline dose buttons focus their named plain-text editors', () => {
+  for (const bound of ['minimum', 'maximum']) {
+    assert.ok(prescribe.includes(`<button type="button" id="${bound}Label_<%=rand%>"`));
+    assert.ok(prescribe.includes(`onclick="document.getElementById('${bound}_<%=rand%>').focus();"`));
+    assert.ok(prescribe.includes(`<span id="${bound}_<%=rand%>" contenteditable="plaintext-only" tabindex="-1" role="textbox"`));
+    assert.ok(prescribe.includes(`aria-labelledby="${bound}Label_<%=rand%>"`));
+  }
+});
+
 test('Enter in the directions box opens Special Instructions; Shift+Enter adds a line', () => {
   const source = slice(prescribe, '            handleEnter=function handleEnter(inField, ev){', '            showHideSpecInst=function');
   const toggled = [];

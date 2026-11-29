@@ -1473,7 +1473,7 @@
                                 </tr>
                                 <tr>
                                     <td colspan=4>
-                                        <fmt:message key="WriteScript.special"/>: &nbsp; &nbsp; &nbsp; &nbsp;
+                                        <label for="special"><fmt:message key="WriteScript.special"/>:</label> &nbsp; &nbsp; &nbsp; &nbsp;
                                         <input type="checkbox" id="customInstr" name="customInstr" value="true" <%= thisForm.getCustomInstr() ? "checked" : "" %>/><label for="customInstr"><fmt:message key="WriteScript.msgCustomInstructions"/></label>
                                         <script language=javascript>
                                             function cmdSpecial_click() {
@@ -1488,7 +1488,7 @@
 
                                         <table width=100% border=1>
                                             <tr>
-                                                <td valign=top><textarea name="special" cols="50" oninput="recordManualPrescriptionText(this);"
+                                                <td class="align-top"><textarea id="special" name="special" cols="50" oninput="recordManualPrescriptionText(this);"
                                                                          rows="5"><carlos:encode value='<%= thisForm.getSpecial() %>' context="html"/></textarea> <input type=button value="RD"
                                                                                                 title="Redraw"
                                                                                                 onclick="javascript:first = false; writeScriptDisplay(); clearWarning(); fillWarnings();"/>

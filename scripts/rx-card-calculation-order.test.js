@@ -265,7 +265,7 @@ test('server recalculation refreshes the ISMP dose-notation advisory when minimu
   const RxInputValidation = require('../src/main/webapp/share/javascript/rx-input-validation.js');
   const status = {id: 'rxDoseNotation_11', textContent: '', dataset: {message: 'Use leading zero'}};
   f.elements.set('rxDoseNotation_11', status);
-  // Real minimum_<rand> and maximum_<rand> fields are <a> elements without a .value property.
+  // The editable dose fields carry textContent and have no value property.
   delete f.field('minimum').value;
   delete f.field('maximum').value;
   const fullContext = {

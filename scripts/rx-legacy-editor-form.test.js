@@ -139,6 +139,11 @@ test('every persisted editor input is initialized from its model with an encoded
   assert.ok(!jsp.includes('customQty(<%=quan%>)'), 'quantity was emitted as executable JavaScript');
 });
 
+test('the legacy prescription directions textarea has a visible label and records manual corrections', () => {
+  assert.match(jsp, /<label for="special"><fmt:message key="WriteScript.special"\/>:<\/label>/);
+  assert.match(jsp, /<textarea id="special" name="special"[^>]*oninput="recordManualPrescriptionText\(this\);"/);
+});
+
 test('initialization retains known and historical select values without adding HTML', () => {
   const context = {Option: function(text, value) { return {text, value}; }};
   vm.runInNewContext(functionSource('restoreEditorSelect', 'function pageLoad('), context);
