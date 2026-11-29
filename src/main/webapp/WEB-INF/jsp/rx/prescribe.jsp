@@ -67,7 +67,6 @@
 
 <%@ page import="io.github.carlos_emr.CarlosProperties" %>
 <%@ page import="io.github.carlos_emr.carlos.prescript.util.DrugPriceEstimate" %>
-<%@ page import="io.github.carlos_emr.carlos.prescript.util.PrescriptionDispensingFooter" %>
 <%@ page import="io.github.carlos_emr.carlos.prescript.util.RxUtil" %>
 <%@ page import="io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData" %>
 <%@ taglib uri="/WEB-INF/oscar-tag.tld" prefix="oscar" %>

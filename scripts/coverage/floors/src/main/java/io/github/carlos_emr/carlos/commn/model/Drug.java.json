@@ -3,10 +3,10 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/commn/model/Drug.java",
   "kind": "floor",
   "floor": {
-    "lines": 100.0,
-    "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "15b101d4ed568f815981ee133899807bf59dbde1"
+    "instructions": 100.0,
+    "lines": 100.0,
+    "sourceBlob": "2620d119ee3808c5afc25c1b169f192d1b580f8f"
   },
-  "evidenceSha256": "669a9c0c31ed5f70d4162265b7e744a253ec78e427817ddc64e460d1f8c35c25"
+  "evidenceSha256": "4592b1fdbc0800bcff7c5b378233e53207a4e427c70fc3406b0b28f3d2a4ad4f"
 }
