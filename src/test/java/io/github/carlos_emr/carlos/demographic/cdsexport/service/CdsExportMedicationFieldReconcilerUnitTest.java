@@ -705,6 +705,12 @@ class CdsExportMedicationFieldReconcilerUnitTest {
         assertThat(untouchedResult.mapping().value().fields().get(Field.DrugIdentificationNumber))
                 .isEqualTo("00123456");
 
+        // A pre-upgrade receipt predates the ingredient column. It cannot prove a non-empty projection.
+        var unproven = reconcile(fixtureWithBaselineColumns(baseline(), numbers(), true,
+                ingredientSource("retained ingredients"), baseline(), preUpgradeDrugsColumns()));
+        assertThat(unproven.mapping().fields().get(key("medication_components")).rule())
+                .isEqualTo("PREPARED_NATIVE_PROJECTION_NOT_PROVEN");
+
         // 2. Discontinued/archived after upgrade: V1.0.59.51 lifecycle columns become non-NULL.
         var archivedCurrent = baseline();
         archivedCurrent.put("archived", "1");

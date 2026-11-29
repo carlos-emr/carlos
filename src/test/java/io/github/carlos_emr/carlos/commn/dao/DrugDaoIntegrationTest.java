@@ -166,6 +166,34 @@ public class DrugDaoIntegrationTest extends CarlosTestBase {
         return drug;
     }
 
+    @Test
+    void shouldCopyOnlyTheIndicationsOfAnExistingSamePatientSameProductRenewal() {
+        var source = createAndPersist(DEMO_NO, "Synthetic A", "", false);
+        var renewal = createAndPersist(DEMO_NO, "Synthetic A", "", false);
+        var foreign = createAndPersist(DEMO_NO + 1, "Synthetic A", "", false);
+        var substitute = createAndPersist(DEMO_NO, "Synthetic B", "", false);
+        var reason = new DrugReason();
+        reason.setDrugId(source.getId());
+        reason.setDemographicNo(DEMO_NO);
+        reason.setProviderNo("FAKE");
+        reason.setCode("SYNTHETIC");
+        reason.setArchivedFlag(false);
+        reason.setPrimaryReasonFlag(true);
+        entityManager.persist(reason);
+        entityManager.persist(new PartialDate(PartialDate.DRUGS, source.getId(), PartialDate.DRUGS_STARTDATE, PartialDate.YEARMONTH));
+        drugDao.copyVersionDetails(-1, renewal.getId(), false, false);
+        drugDao.copyVersionDetails(source.getId(), -1, false, false);
+        drugDao.copyVersionDetails(source.getId(), foreign.getId(), true, true);
+        drugDao.copyVersionDetails(source.getId(), substitute.getId(), true, true);
+        drugDao.copyVersionDetails(source.getId(), renewal.getId(), false, false);
+        entityManager.flush();
+        var targets = List.of(renewal.getId(), foreign.getId(), substitute.getId());
+        assertThat(entityManager.createQuery("select drugId from DrugReason where drugId in :ids", Integer.class)
+                .setParameter("ids", targets).getResultList()).containsExactly(renewal.getId());
+        assertThat(entityManager.createQuery("from PartialDate where tableName = :table and tableId in :ids", PartialDate.class)
+                .setParameter("table", PartialDate.DRUGS).setParameter("ids", targets).getResultList()).isEmpty();
+    }
+
     private Drug createAndPersist(int demoNo, String brandName, String atc, boolean archived) {
         Drug drug = createDrug(demoNo, brandName, atc, archived);
         entityManager.persist(drug);
