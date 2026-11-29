@@ -1,0 +1,43 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "f7b1a629c1e9bc4816010d4746ebfb1784db814a",
+  "comparisonSha256": "3128e29757ce41c834f3509899b9a36ad1a25b1c02522cb0f1e9a6498eb3dadb",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxWriteScript2Action.java": {
+      "lines": 92.73504273504274,
+      "instructions": 91.30987706655363,
+      "branches": 80.39772727272727,
+      "sourceBlob": "ed4dd4acd38a0c2d8e16c9bebe8492e6877695a8"
+    }
+  },
+  "baselineCommit": "6b20c8232dfa5fc4e3158e6c13eb3d52a2fe0e92",
+  "baselineSourceTree": "f7b1a629c1e9bc4816010d4746ebfb1784db814a",
+  "baselineReportSha256": "54ff51baae0f029f067eef5b2a7008287295a3483160e4d20526a8296747e0c3",
+  "baselineLane": "Java 25 focused PR #6424 prescribing regression run. Measured changed-line coverage with higher release floors retained.",
+  "baselineTestCounts": {
+    "tests": 1181,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineTestReportsSha256": "e32c2762984aba696df2ab4dc9bae876b7b94d676f1f30b787340c6d9ae155f8",
+  "baselineTestReportsHashFormat": "SHA-256 of a name-to-SHA-256 JSON object, sorted keys, compact separators and a final LF",
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.prescript.data.RxFavoriteSaveUnitTest",
+    "io.github.carlos_emr.carlos.prescript.data.RxPrescriptionDataNullRepeatUnitTest",
+    "io.github.carlos_emr.carlos.prescript.pageUtil.RxConcurrencyIntegrationTest",
+    "io.github.carlos_emr.carlos.prescript.pageUtil.RxCorrectionSaveRollbackIntegrationTest",
+    "io.github.carlos_emr.carlos.prescript.pageUtil.RxPatientWriteAuthorizationUnitTest",
+    "io.github.carlos_emr.carlos.prescript.pageUtil.RxSaveReceiptCommitIntegrationTest",
+    "io.github.carlos_emr.carlos.prescript.pageUtil.RxStashWriteIsolationUnitTest",
+    "io.github.carlos_emr.carlos.prescript.pageUtil.RxWriteScript2ActionCardCorrectionUnitTest",
+    "io.github.carlos_emr.carlos.prescript.pageUtil.RxWriteScript2ActionCreateNewRxUnitTest",
+    "io.github.carlos_emr.carlos.prescript.pageUtil.RxWriteScript2ActionCustomNoteTextUnitTest",
+    "io.github.carlos_emr.carlos.prescript.pageUtil.RxWriteScript2ActionIntegrationTest",
+    "io.github.carlos_emr.carlos.prescript.pageUtil.RxWriteScript2ActionListPreviousInstructionsUnitTest",
+    "io.github.carlos_emr.carlos.prescript.pageUtil.RxWriteScript2ActionStrutsBindingIntegrationTest",
+    "io.github.carlos_emr.carlos.prescript.pageUtil.RxWriteScript2ActionWriteIsolationUnitTest",
+    "io.github.carlos_emr.carlos.prescript.util.RxUtilInstrucParserUnitTest"
+  ]
+}
