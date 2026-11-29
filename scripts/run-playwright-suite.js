@@ -87,6 +87,7 @@
  * are PROFILES below.
  */
 
+const crypto = require('node:crypto');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -425,7 +426,7 @@ function runOne(check, options, run = spawnSync) {
   // it starts (an exported RESULT_JSON used to be overwritten by every check in turn).
   let resultDirectory = null;
   try {
-    resultDirectory = fs.mkdtempSync(path.join(os.tmpdir(), 'carlos-check-result-'));
+    resultDirectory = fs.mkdtempSync(path.join(os.tmpdir(), `carlos-check-result-${crypto.randomBytes(6).toString('hex')}-`));
   } catch {
     // An unwritable temp directory costs the failing-step detail, not the run: a check
     // with an expectedFailure then reads failed-elsewhere, which fails safe.
@@ -456,6 +457,7 @@ function runOne(check, options, run = spawnSync) {
       // SURFACE happened to be exported, i.e. the same surface ten times.
       env: {
         ...(options.env || process.env),
+        ...(options.strictRelease ? { CARLOS_STRICT_RELEASE: 'true' } : {}),
         ...(check.envSet || {}),
         ...(resultPath ? { RESULT_JSON: resultPath } : {}),
       },

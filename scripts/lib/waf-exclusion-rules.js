@@ -139,8 +139,15 @@ function exemptArguments(file) {
       continue;
     }
     if (!current) continue;
-    const method = /^@streq\s+(\w+)$/.exec(rule.operator);
-    if (method && variableNames(rule.variables).includes('REQUEST_METHOD')) current.methods.add(method[1]);
+    if (variableNames(rule.variables).includes('REQUEST_METHOD')) {
+      const exactMethod = /^@streq\s+([A-Z]+)$/.exec(rule.operator);
+      const rxSingle = /^@rx\s+\^([A-Z]+)\$$/.exec(rule.operator);
+      const rxGroup = /^@rx\s+\^\(\?:([A-Z]+(?:\|[A-Z]+)+)\)\$$/.exec(rule.operator);
+      if (exactMethod) current.methods.add(exactMethod[1]);
+      else if (rxSingle) current.methods.add(rxSingle[1]);
+      else if (rxGroup) rxGroup[1].split('|').forEach((m) => current.methods.add(m));
+      else assert.fail(`${path.basename(file)}:${line} (chained under rule id ${current.id}): unsupported REQUEST_METHOD operator ${rule.operator}`);
+    }
     readRemovals(rule);
   }
   return byId;

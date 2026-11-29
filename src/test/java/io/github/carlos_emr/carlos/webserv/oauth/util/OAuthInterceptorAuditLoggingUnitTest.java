@@ -132,9 +132,11 @@ class OAuthInterceptorAuditLoggingUnitTest extends CarlosUnitTestBase {
     void shouldLogSuccess_whenAuthenticationSucceeds() {
         stubOAuthParameters(CONSUMER_KEY, ACCESS_TOKEN);
         Client client = new Client(CONSUMER_KEY, "secret", "test-app", "http://localhost");
+        client.setId(1);
         when(oauthDataProvider.getClient(CONSUMER_KEY)).thenReturn(client);
         when(verifier.verifySignature(eq(request), any(AppOAuth1Config.class))).thenReturn(ACCESS_TOKEN);
         ServiceAccessToken sat = new ServiceAccessToken();
+        sat.setClientId(1);
         sat.setProviderNo(PROVIDER_NO);
         when(oauthDataProvider.findUnexpiredAccessToken(ACCESS_TOKEN)).thenReturn(sat);
         when(providerDao.getProvider(PROVIDER_NO)).thenReturn(new Provider());
@@ -153,9 +155,11 @@ class OAuthInterceptorAuditLoggingUnitTest extends CarlosUnitTestBase {
     void shouldAuthenticate_whenSuccessAuditWriteFails() {
         stubOAuthParameters(CONSUMER_KEY, ACCESS_TOKEN);
         Client client = new Client(CONSUMER_KEY, "secret", "test-app", "http://localhost");
+        client.setId(1);
         when(oauthDataProvider.getClient(CONSUMER_KEY)).thenReturn(client);
         when(verifier.verifySignature(eq(request), any(AppOAuth1Config.class))).thenReturn(ACCESS_TOKEN);
         ServiceAccessToken sat = new ServiceAccessToken();
+        sat.setClientId(1);
         sat.setProviderNo(PROVIDER_NO);
         when(oauthDataProvider.findUnexpiredAccessToken(ACCESS_TOKEN)).thenReturn(sat);
         when(providerDao.getProvider(PROVIDER_NO)).thenReturn(new Provider());
@@ -303,10 +307,12 @@ class OAuthInterceptorAuditLoggingUnitTest extends CarlosUnitTestBase {
     void shouldAuditEverySignedRefusal_beyondFailureBudget() {
         // #4429 review: an anonymous flood must not be able to hide a validly signed token being refused.
         stubOAuthParameters(CONSUMER_KEY, ACCESS_TOKEN);
-        when(oauthDataProvider.getClient(CONSUMER_KEY))
-                .thenReturn(new Client(CONSUMER_KEY, "secret", "test-app", "http://localhost"));
+        Client signedClient = new Client(CONSUMER_KEY, "secret", "test-app", "http://localhost");
+        signedClient.setId(1);
+        when(oauthDataProvider.getClient(CONSUMER_KEY)).thenReturn(signedClient);
         when(verifier.verifySignature(eq(request), any(AppOAuth1Config.class))).thenReturn(ACCESS_TOKEN);
         ServiceAccessToken sat = new ServiceAccessToken();
+        sat.setClientId(1);
         sat.setProviderNo(PROVIDER_NO);
         when(oauthDataProvider.findUnexpiredAccessToken(ACCESS_TOKEN)).thenReturn(sat);
         when(providerDao.getProvider(PROVIDER_NO)).thenReturn(null);  // unknown_provider, after the signature

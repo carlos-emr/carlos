@@ -137,6 +137,7 @@ class Case:
     text: str = ""
     response_status: int = 200
     response_budget_seconds: float | None = None
+    request_mime: str = "application/x-www-form-urlencoded"
 
 
 def request_case(name, issue, route, field, value, method="POST", extra=(), **kw):
@@ -483,6 +484,43 @@ def build_cases(phrases, corpus, repo=ROOT):
         cases.append(request_case(f"data-uri-carrier-{family}-still-inspected", 3552, LETTER, "carlos-data-uri",
                                   value, expect="inbound", signatures=signatures))
 
+    # Exclusion 1070: eForm JSON template create/update across both /ws/rs and /ws/services.
+    # Only ARGS:json.formHtml on POST/PUT to those exact routes is exempt; sibling JSON fields
+    # (formName, formSubject), other methods, non-numeric IDs, other buses, and leading RFI stay scored.
+    eform_html = "<html><body><script>alert(1)</script><img src='../images/logo.png'><form><input name='f'></form></body></html>"
+    eform_json_doc = json.dumps({"formName": "Template", "formSubject": "Routine", "formHtml": eform_html})
+    for bus in ("rs", "services"):
+        for method, route in (("POST", f"/carlos/ws/{bus}/eform/json"),
+                              ("PUT", f"/carlos/ws/{bus}/eform/42/json")):
+            cases.append(Case(f"eform-json-{bus}-{method.lower()}-allow", 6177, method, route,
+                              body=eform_json_doc, request_mime="application/json"))
+        for sibling in ("formName", "formSubject"):
+            cases.append(Case(f"eform-json-{bus}-{sibling}-xss-blocked", 6177, "POST",
+                              f"/carlos/ws/{bus}/eform/json",
+                              body=json.dumps({sibling: XSS, "formHtml": "<p>ok</p>"}),
+                              expect="inbound", signatures=("941100", "941110"),
+                              request_mime="application/json"))
+        cases.append(Case(f"eform-json-{bus}-rfi-still-inspected", 6177, "POST",
+                          f"/carlos/ws/{bus}/eform/json",
+                          body=json.dumps({"formName": "Template", "formHtml": RFI}),
+                          expect="inbound", signatures=("931100",),
+                          request_mime="application/json"))
+    cases.append(request_case("eform-json-get-query-blocked", 6177,
+                              "/carlos/ws/services/eform/json", "json.formHtml", XSS, "GET",
+                              expect="inbound", signatures=("941100", "941110")))
+    for label, method, route in (
+        ("delete-method", "DELETE", "/carlos/ws/services/eform/42/json"),
+        ("patch-method", "PATCH", "/carlos/ws/services/eform/42/json"),
+        ("non-numeric-id", "PUT", "/carlos/ws/services/eform/abc/json"),
+        ("route-suffix", "POST", "/carlos/ws/services/eform/jsonEvil"),
+        ("child-subpath", "POST", "/carlos/ws/services/eform/json/extra"),
+        ("sibling-nonjson", "PUT", "/carlos/ws/services/eform/42"),
+        ("wrong-bus", "POST", "/carlos/ws/other/eform/json"),
+    ):
+        cases.append(Case(f"eform-json-{label}-blocked", 6177, method, route,
+                          body=eform_json_doc, expect="inbound",
+                          signatures=("941100", "941110"), request_mime="application/json"))
+
     if len({case.name for case in cases}) != len(cases):
         raise ValueError("duplicate case names")
     return cases
@@ -806,7 +844,7 @@ def perform_request(port, case, token, timeout):
                "Accept": "application/json", "Connection": "close"}
     payload = None
     if case.method != "GET":
-        headers["Content-Type"] = "application/x-www-form-urlencoded"
+        headers["Content-Type"] = case.request_mime
         payload = case.body.encode("ascii")
     try:
         # http.client preserves literal /../ and percent escapes in the target.

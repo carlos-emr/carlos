@@ -40,6 +40,7 @@ import org.junit.jupiter.api.Test;
 
 import io.github.carlos_emr.carlos.commn.model.Drug;
 import io.github.carlos_emr.carlos.managers.DrugLookUpManager;
+import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.webserv.rest.conversion.DrugConverterImpl;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.DrugSearchTo1;
@@ -282,7 +283,7 @@ class DrugConverterUnitTest {
 
         @Test
         @DisplayName("should not overwrite existing strength")
-        void shouldNotOverwriteExistingStrength() {
+        void shouldNotOverwriteStrength_whenAlreadySet() {
             DrugTo1 t = new DrugTo1();
             t.setStrength(100.0f);
             Drug d = new Drug();
@@ -294,7 +295,7 @@ class DrugConverterUnitTest {
 
         @Test
         @DisplayName("should not overwrite existing strength unit")
-        void shouldNotOverwriteExistingStrengthUnit() {
+        void shouldNotOverwriteStrengthUnit_whenAlreadySet() {
             DrugTo1 t = new DrugTo1();
             t.setStrengthUnit("mg");
             Drug d = new Drug();
@@ -321,6 +322,188 @@ class DrugConverterUnitTest {
             d.setBrandName("not aspirin");
 
             assertThat(converter.populateTo1Strength(t, d)).isFalse();
+        }
+
+        @Test
+        @DisplayName("should sanitize null dosage and invalid duration values without leaking untrusted text")
+        void shouldSanitizeNullDosageAndInvalidDuration_whenConverting() {
+            Drug nullDosageDrug = new Drug();
+            nullDosageDrug.setId(99);
+            nullDosageDrug.setDemographicId(1);
+            nullDosageDrug.setDosage(null);
+
+            try (LogCapture capture = LogCapture.forLogger(DrugConverterImpl.class)) {
+                DrugTo1 converted = converter.getAsTransferObject(info, nullDosageDrug);
+                assertThat(converted.getStrength()).isNull();
+                assertThat(converted.getDuration()).isNull();
+                assertThat(capture.messages()).isEmpty();
+            }
+
+            Drug paddedDurationDrug = new Drug();
+            paddedDurationDrug.setId(98);
+            paddedDurationDrug.setDemographicId(1);
+            paddedDurationDrug.setDuration(" 28 ");
+            paddedDurationDrug.setDosage("250 mg");
+            DrugTo1 fromPaddedDuration = converter.getAsTransferObject(info, paddedDurationDrug);
+            assertThat(fromPaddedDuration.getDuration()).isEqualTo(28);
+            assertThat(fromPaddedDuration.getStrength()).isEqualTo(250.0f);
+            assertThat(fromPaddedDuration.getStrengthUnit()).isEqualTo("mg");
+
+            Drug blankDurationDrug = new Drug();
+            blankDurationDrug.setId(97);
+            blankDurationDrug.setDemographicId(1);
+            blankDurationDrug.setDuration("   ");
+            Drug invalidDurationDrug = new Drug();
+            invalidDurationDrug.setId(96);
+            invalidDurationDrug.setDemographicId(1);
+            invalidDurationDrug.setDuration("secret-duration-text");
+            try (LogCapture capture = LogCapture.forLogger(DrugConverterImpl.class)) {
+                assertThat(converter.getAsTransferObject(info, blankDurationDrug).getDuration()).isNull();
+                assertThat(converter.getAsTransferObject(info, invalidDurationDrug).getDuration()).isNull();
+                assertThat(capture.messages())
+                    .containsExactly("Duration value was not parseable as integer")
+                    .allSatisfy(msg -> assertThat(msg).doesNotContain("secret-duration-text"));
+            }
+
+            DrugTo1 nullDurationTo1 = new DrugTo1();
+            nullDurationTo1.setDemographicNo(1);
+            nullDurationTo1.setProviderNo("1");
+            nullDurationTo1.setTakeMin(1.0f);
+            nullDurationTo1.setTakeMax(2.0f);
+            nullDurationTo1.setRepeats(0);
+            nullDurationTo1.setPrn(false);
+            nullDurationTo1.setArchived(false);
+            nullDurationTo1.setLongTerm(false);
+            nullDurationTo1.setNoSubstitutions(false);
+            nullDurationTo1.setDuration(null);
+            nullDurationTo1.setStrength(0.0005f);
+            nullDurationTo1.setStrengthUnit("mg");
+            Drug microDoseDomain = converter.getAsDomainObject(info, nullDurationTo1);
+            assertThat(microDoseDomain.getDuration()).isNull();
+            DrugTo1 roundTrippedMicroDose = converter.getAsTransferObject(info, microDoseDomain);
+            assertThat(roundTrippedMicroDose.getStrength()).isEqualTo(0.0005f);
+            assertThat(roundTrippedMicroDose.getStrengthUnit()).isEqualTo("mg");
+
+            nullDurationTo1.setStrength(1.0e7f);
+            nullDurationTo1.setStrengthUnit("IU");
+            Drug highDoseDomain = converter.getAsDomainObject(info, nullDurationTo1);
+            DrugTo1 roundTrippedHighDose = converter.getAsTransferObject(info, highDoseDomain);
+            assertThat(roundTrippedHighDose.getStrength()).isEqualTo(1.0e7f);
+            assertThat(roundTrippedHighDose.getStrengthUnit()).isEqualTo("IU");
+        }
+
+        @Test
+        @DisplayName("should reject blank, zero, overflow, negative, or naked-decimal strengths while preserving valid units")
+        void shouldRejectMalformedStrengthsAndPreserveValidUnits_whenParsingDosageOrDetails() {
+            TestableDrugConverter blankUnitConverter = new TestableDrugConverter();
+            blankUnitConverter.setDrugLookUpManager(new MockDrugLookUpManager() {
+                @Override
+                public DrugSearchTo1 details(String id) {
+                    DrugSearchTo1 s = new DrugSearchTo1();
+                    DrugSearchTo1.DrugComponentTo1 c = new DrugSearchTo1.DrugComponentTo1();
+                    c.setStrength(500.0);
+                    c.setUnit("   ");
+                    s.addComponent(c);
+                    return s;
+                }
+            });
+
+            DrugTo1 target = new DrugTo1();
+            Drug byBrand = new Drug();
+            byBrand.setBrandName("aspirin");
+            assertThat(blankUnitConverter.populateTo1Strength(target, byBrand)).isFalse();
+            assertThat(target.getStrength()).isNull();
+
+            TestableDrugConverter zeroStrengthConverter = new TestableDrugConverter();
+            zeroStrengthConverter.setDrugLookUpManager(new MockDrugLookUpManager() {
+                @Override
+                public DrugSearchTo1 details(String id) {
+                    DrugSearchTo1 s = new DrugSearchTo1();
+                    DrugSearchTo1.DrugComponentTo1 c = new DrugSearchTo1.DrugComponentTo1();
+                    c.setStrength(0.0);
+                    c.setUnit("NIL");
+                    s.addComponent(c);
+                    return s;
+                }
+            });
+            assertThat(zeroStrengthConverter.populateTo1Strength(new DrugTo1(), byBrand)).isFalse();
+
+            TestableDrugConverter overflowComponentConverter = new TestableDrugConverter();
+            overflowComponentConverter.setDrugLookUpManager(new MockDrugLookUpManager() {
+                @Override
+                public DrugSearchTo1 details(String id) {
+                    DrugSearchTo1 s = new DrugSearchTo1();
+                    DrugSearchTo1.DrugComponentTo1 c = new DrugSearchTo1.DrugComponentTo1();
+                    c.setStrength(1.0e300);
+                    c.setUnit("MG");
+                    s.addComponent(c);
+                    return s;
+                }
+            });
+            assertThat(overflowComponentConverter.populateTo1Strength(new DrugTo1(), byBrand)).isFalse();
+
+            TestableDrugConverter nullSearchConverter = new TestableDrugConverter();
+            nullSearchConverter.setDrugLookUpManager(new MockDrugLookUpManager() {
+                @Override
+                public List<DrugSearchTo1> search(String name) {
+                    return null;
+                }
+            });
+            assertThat(nullSearchConverter.populateTo1Strength(new DrugTo1(), byBrand)).isFalse();
+
+            TestableDrugConverter throwingDetailsConverter = new TestableDrugConverter();
+            throwingDetailsConverter.setDrugLookUpManager(new MockDrugLookUpManager() {
+                @Override
+                public DrugSearchTo1 details(String id) {
+                    throw new IllegalStateException("backend failure");
+                }
+            });
+            assertThat(throwingDetailsConverter.populateTo1Strength(new DrugTo1(), byBrand)).isFalse();
+
+            for (String rejectedDosage : List.of(
+                    "100   200 mg",
+                    "9999999999999999999999999999999999999999 mg",
+                    "0.0 NIL",
+                    ".5 mg",
+                    ".125 mg",
+                    "-5 mg",
+                    "-0.5 mg",
+                    "5.",
+                    "25.mg",
+                    "mg only",
+                    "1".repeat(5_000))) {
+                Drug rejected = new Drug();
+                rejected.setId(100);
+                rejected.setDemographicId(1);
+                rejected.setDosage(rejectedDosage);
+                DrugTo1 converted = converter.getAsTransferObject(info, rejected);
+                assertThat(converted.getStrength()).as("dosage=%s", rejectedDosage).isNull();
+                assertThat(converted.getStrengthUnit()).as("dosage=%s", rejectedDosage).isNull();
+            }
+
+            Drug compoundDosage = new Drug();
+            compoundDosage.setId(103);
+            compoundDosage.setDemographicId(1);
+            compoundDosage.setDosage("8.0 MG / 500.0 MG");
+            DrugTo1 fromCompoundDosage = converter.getAsTransferObject(info, compoundDosage);
+            assertThat(fromCompoundDosage.getStrength()).isEqualTo(8.0f);
+            assertThat(fromCompoundDosage.getStrengthUnit()).isEqualTo("MG /");
+
+            Drug signedExpDosage = new Drug();
+            signedExpDosage.setId(104);
+            signedExpDosage.setDemographicId(1);
+            signedExpDosage.setDosage("2.5e+3 mcg");
+            DrugTo1 fromSignedExp = converter.getAsTransferObject(info, signedExpDosage);
+            assertThat(fromSignedExp.getStrength()).isEqualTo(2500.0f);
+            assertThat(fromSignedExp.getStrengthUnit()).isEqualTo("mcg");
+
+            Drug unitEDosage = new Drug();
+            unitEDosage.setId(105);
+            unitEDosage.setDemographicId(1);
+            unitEDosage.setDosage("400E-IU");
+            DrugTo1 fromUnitE = converter.getAsTransferObject(info, unitEDosage);
+            assertThat(fromUnitE.getStrength()).isEqualTo(400.0f);
+            assertThat(fromUnitE.getStrengthUnit()).isEqualTo("E-IU");
         }
     }
 

@@ -84,6 +84,7 @@ public final class OAuthScopes {
 
     private static final String READ = "read";
     private static final String WRITE = "write";
+    private static final String ROOT_RECORDUX = "recordux";
 
     /**
      * Path-root segment (the first path element under {@code /services/} in the servlet path info) → scope
@@ -121,7 +122,7 @@ public final class OAuthScopes {
         Map.entry("preventions", "prevention"),
         Map.entry("program", "program"),
         Map.entry("providerservice", "provider"),
-        Map.entry("recordux", "recordux"),
+        Map.entry(ROOT_RECORDUX, ROOT_RECORDUX),
         Map.entry("reportbytemplate", "report"),
         Map.entry("reporting", "report"),
         Map.entry("resources", "resource"),
@@ -138,7 +139,7 @@ public final class OAuthScopes {
      * on these services is a {@code POST}); a {@code PUT}/{@code DELETE} stays a write.
      */
     private static final Set<String> NONSAFE_READ_ROOTS = Set.of(
-        "recordux", "rxlookup", "patientdetailstatusservice"
+        ROOT_RECORDUX, "rxlookup", "patientdetailstatusservice"
     );
 
     /**

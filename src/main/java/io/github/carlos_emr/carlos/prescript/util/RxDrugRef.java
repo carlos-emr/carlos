@@ -262,14 +262,10 @@ public class RxDrugRef {
      * @since 2026-02-26
      */
     public Hashtable getDrug2(String pKey, Boolean boolVal) throws Exception {
-        Vector params = new Vector();
+        Vector<Object> params = new Vector<>();
         params.addElement(pKey);
         params.addElement(boolVal);
-        Vector vec = (Vector) callWebserviceLite("get_drug_2", params);
-        if (vec == null || vec.isEmpty()) {
-            return null;
-        }
-        return (Hashtable) vec.get(0);
+        return expectOptionalRecord("get_drug_2", callWebserviceLite("get_drug_2", params));
     }
 
     /**
@@ -321,13 +317,33 @@ public class RxDrugRef {
      * @since 2026-02-26
      */
     public Hashtable getGenericName(String pKey) throws Exception {
-        Vector params = new Vector();
+        Vector<Object> params = new Vector<>();
         params.addElement(pKey);
-        Vector vec = (Vector) callWebserviceLite("get_generic_name", params);
-        if (vec == null || vec.isEmpty()) {
+        return expectOptionalRecord("get_generic_name", callWebserviceLite("get_generic_name", params));
+    }
+
+    // Null is the established RxDrugRef contract for an absent DrugRef record, distinct from an empty struct.
+    @SuppressWarnings("java:S1168")
+    private static Hashtable<?, ?> expectOptionalRecord(String procedureName, Object answer) {
+        if (answer == null || "".equals(answer)) {
             return null;
         }
-        return (Hashtable) vec.get(0);
+        if (!(answer instanceof Vector<?> vec)) {
+            throw unexpectedWireShape(procedureName, "answer", answer);
+        }
+        if (vec.isEmpty()) {
+            return null;
+        }
+        Object first = vec.get(0);
+        if (!(first instanceof Hashtable<?, ?> table)) {
+            throw unexpectedWireShape(procedureName, "record", first);
+        }
+        return table;
+    }
+
+    private static IllegalStateException unexpectedWireShape(String procedureName, String part, Object value) {
+        String typeName = value == null ? "null" : value.getClass().getSimpleName();
+        return new IllegalStateException("DrugRef: unexpected " + procedureName + " " + part + " (" + typeName + ")");
     }
 
     /**
@@ -382,9 +398,9 @@ public class RxDrugRef {
      * @since 2026-02-26
      */
     public Vector list_drug_element(String searchStr) throws Exception {
-        Vector params = new Vector();
+        Vector<Object> params = new Vector<>();
         params.addElement(searchStr);
-        return (Vector) callWebserviceLite("list_search_element", params);
+        return expectSearchVector("list_search_element", callWebserviceLite("list_search_element", params));
     }
 
     /**
@@ -526,9 +542,9 @@ public class RxDrugRef {
      * @since 2026-02-26
      */
     public Vector list_drug_element2(String searchStr) throws Exception {
-        Vector params = new Vector();
+        Vector<Object> params = new Vector<>();
         params.addElement(searchStr);
-        return (Vector) callWebserviceLite("list_search_element2", params);
+        return expectSearchVector("list_search_element2", callWebserviceLite("list_search_element2", params));
     }
 
     /**
@@ -543,14 +559,10 @@ public class RxDrugRef {
      * @since 2026-02-26
      */
     public Vector list_drug_element3(String searchStr, boolean rightWildcardOnly) throws Exception {
-        Vector params = new Vector();
+        Vector<Object> params = new Vector<>();
         params.addElement(searchStr);
         String method = rightWildcardOnly ? "list_search_element3_right" : "list_search_element3";
-        Vector vec = (Vector) callWebserviceLite(method, params);
-        if (vec == null) {
-            return new Vector<>();
-        }
-        return vec;
+        return expectSearchVector(method, callWebserviceLite(method, params));
     }
 
     /**
@@ -564,10 +576,10 @@ public class RxDrugRef {
      * @since 2026-02-26
      */
     public Vector list_drug_element_route(String searchStr, String searchRoute) throws Exception {
-        Vector params = new Vector();
+        Vector<Object> params = new Vector<>();
         params.addElement(searchStr);
         params.addElement(searchRoute);
-        return (Vector) callWebserviceLite("list_search_element_route", params);
+        return expectSearchVector("list_search_element_route", callWebserviceLite("list_search_element_route", params));
     }
 
     /**
@@ -579,9 +591,19 @@ public class RxDrugRef {
      * @since 2026-02-26
      */
     public Vector list_brands_from_element(String drugRefId) throws Exception {
-        Vector params = new Vector();
+        Vector<Object> params = new Vector<>();
         params.addElement(drugRefId);
-        return (Vector) callWebserviceLite("list_brands_from_element", params);
+        return expectSearchVector("list_brands_from_element", callWebserviceLite("list_brands_from_element", params));
+    }
+
+    private static Vector<?> expectSearchVector(String procedureName, Object answer) {
+        if (answer == null) {
+            throw new IllegalStateException("DrugRef: no result (fault code 0) for '" + procedureName + "'");
+        }
+        if (!(answer instanceof Vector<?> vec)) {
+            throw unexpectedWireShape(procedureName, "answer", answer);
+        }
+        return vec;
     }
 
     /**

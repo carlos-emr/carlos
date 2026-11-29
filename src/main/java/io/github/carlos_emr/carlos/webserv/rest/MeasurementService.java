@@ -29,7 +29,6 @@
  */
 package io.github.carlos_emr.carlos.webserv.rest;
 
-import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Date;
@@ -40,6 +39,7 @@ import java.util.Set;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -53,6 +53,7 @@ import io.github.carlos_emr.carlos.commn.model.Validations;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsLegacyProjectionService;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.EctValidation;
 import io.github.carlos_emr.carlos.managers.MeasurementManager;
+import io.github.carlos_emr.carlos.managers.MeasurementManagerImpl;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.webserv.rest.conversion.EmbeddedRecordSnapshots;
@@ -142,8 +143,14 @@ public class MeasurementService extends AbstractServiceImpl {
     private CdsLegacyProjectionService projections;
     private final EctValidation ectValidation = new EctValidation();
 
-    private static final long MIN_DATETIME_MILLIS = -30610224000000L;
-    private static final long MAX_DATETIME_MILLIS = 253402300799000L;
+    /** Maximum UTF-8 JSON payload size accepted on {@code POST /measurements/{demographicNo}/new}. */
+    private static final int MAX_REQUEST_BYTES = 524_288;
+    private static final com.fasterxml.jackson.databind.ObjectReader STRICT_JSON_READER =
+            new com.fasterxml.jackson.databind.ObjectMapper()
+                    .enable(com.fasterxml.jackson.core.JsonParser.Feature.STRICT_DUPLICATE_DETECTION)
+                    .enable(com.fasterxml.jackson.databind.DeserializationFeature.FAIL_ON_READING_DUP_TREE_KEY)
+                    .enable(com.fasterxml.jackson.databind.DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
+                    .readerFor(JsonNode.class);
     /**
      * How far ahead of the server clock a dateObserved may be. Readers take the latest dateObserved as
      * the patient's current reading, so a future-dated row would stay "current" until that date passed.
@@ -152,8 +159,8 @@ public class MeasurementService extends AbstractServiceImpl {
     static final long MAX_FUTURE_SKEW_MILLIS = 5L * 60L * 1000L;
     /** The yyyy-MM-dd shape a date-only measurement validation rule accepts. */
     private static final java.util.regex.Pattern DATE_ONLY = java.util.regex.Pattern.compile("\\d{4}-\\d{2}-\\d{2}");
-    /** A plain decimal number: optional sign, digits, optional fraction; no exponent, hex or suffix. */
-    private static final java.util.regex.Pattern PLAIN_DECIMAL = java.util.regex.Pattern.compile("[-+]?(\\d+(\\.\\d*)?|\\.\\d+)");
+    /** A plain decimal number: optional sign, digits, optional fraction; no exponent, hex, suffix or dangling dot. */
+    private static final java.util.regex.Pattern PLAIN_DECIMAL = java.util.regex.Pattern.compile("[-+]?(\\d+(\\.\\d+)?|\\.\\d+)");
 
     /** Request fields accepted by {@link #addMeasurement}. */
     private static final String FIELD_TYPE = "type";
@@ -166,43 +173,95 @@ public class MeasurementService extends AbstractServiceImpl {
     private static final int TYPE_MAX_LENGTH = 50;
     /** Width of the comments and measuringInstruction columns. */
     private static final int TEXT_COLUMN_MAX_LENGTH = 255;
+    private static final int PROVIDER_NO_MAX_LENGTH = 6;
     private static final String INVALID_DATE_OBSERVED = "INVALID_DATE_OBSERVED";
+    private static final String INVALID_REQUEST = "INVALID_REQUEST";
+    private static final String MEASUREMENT_DATA_REQUIRED = "Measurement data is required";
+    private static final String INVALID_DEMOGRAPHIC_ID = "Invalid demographic identifier";
+    /** Widest lower DATETIME bound across all ZoneOffset timezones (1000-01-01 00:00:00 +18:00). */
+    private static final long GLOBAL_MIN_DATETIME_MILLIS =
+            MeasurementManagerImpl.minDatabaseDateTimeMillis(java.util.TimeZone.getTimeZone("GMT+18:00"));
+    /** Upper pre-auth DATETIME envelope (9999-12-31T23:59:59Z); anything higher is rejected as INVALID_DATE_OBSERVED. */
+    private static final long MAX_DATETIME_MILLIS = 253402300799000L;
 
     /**
      * The REST and SOAP endpoints that carry the CDS projection guard keep a public no-argument
      * constructor (CdsEndpointProjectionInjectionUnitTest pins it), so collaborators arrive through
      * the required setters below rather than through a constructor.
+     *
+     * @since 2026-11-28
      */
     public MeasurementService() {
         // Collaborators are set by Spring through the @Autowired setters.
     }
 
+    /**
+     * Sets the security manager used to authorize measurement reads, writes, and chart access.
+     *
+     * @param securityInfoManager SecurityInfoManager required security privilege service
+     * @throws NullPointerException if {@code securityInfoManager} is {@code null}
+     * @since 2026-11-28
+     */
     @Autowired
     public void setSecurityInfoManager(SecurityInfoManager securityInfoManager) {
         this.securityInfoManager = Objects.requireNonNull(securityInfoManager);
     }
 
+    /**
+     * Sets the business manager used to retrieve and persist clinical measurements.
+     *
+     * @param measurementManager MeasurementManager required measurement manager
+     * @throws NullPointerException if {@code measurementManager} is {@code null}
+     * @since 2026-11-28
+     */
     @Autowired
     public void setMeasurementManager(MeasurementManager measurementManager) {
         this.measurementManager = Objects.requireNonNull(measurementManager);
     }
 
+    /**
+     * Sets the demographic DAO used to verify patient existence on measurement writes.
+     *
+     * @param demographicDao DemographicDao required demographic repository
+     * @throws NullPointerException if {@code demographicDao} is {@code null}
+     * @since 2026-11-28
+     */
     @Autowired
     public void setDemographicDao(DemographicDao demographicDao) {
         this.demographicDao = Objects.requireNonNull(demographicDao);
     }
 
+    /**
+     * Sets the measurement type DAO used to resolve configured types and measuring instructions.
+     *
+     * @param measurementTypeDao MeasurementTypeDao required measurement-type repository
+     * @throws NullPointerException if {@code measurementTypeDao} is {@code null}
+     * @since 2026-11-28
+     */
     @Autowired
     public void setMeasurementTypeDao(MeasurementTypeDao measurementTypeDao) {
         this.measurementTypeDao = Objects.requireNonNull(measurementTypeDao);
     }
 
+    /**
+     * Sets the validations DAO used to load measurement validation rules.
+     *
+     * @param validationsDao ValidationsDao required validation-rule repository
+     * @throws NullPointerException if {@code validationsDao} is {@code null}
+     * @since 2026-11-28
+     */
     @Autowired
     public void setValidationsDao(ValidationsDao validationsDao) {
         this.validationsDao = Objects.requireNonNull(validationsDao);
     }
 
-    /** Required: every patient-scoped read and write passes the CDS projection guard. */
+    /**
+     * Sets the CDS projection guard required on every patient-scoped read and write.
+     *
+     * @param projections CdsLegacyProjectionService required CDS projection compatibility service
+     * @throws NullPointerException if {@code projections} is {@code null}
+     * @since 2026-11-28
+     */
     @Autowired
     public void setCdsLegacyProjectionService(CdsLegacyProjectionService projections) {
         this.projections = Objects.requireNonNull(projections);
@@ -245,7 +304,22 @@ public class MeasurementService extends AbstractServiceImpl {
     @Consumes(MediaType.APPLICATION_JSON)
     public MeasurementResponse getMeasurements(ObjectNode json, @PathParam("demographicNo") Integer demoId) {
         if (demoId == null || demoId <= 0) {
-            throw new BadRequestException("Invalid demographic identifier");
+            throw new BadRequestException(INVALID_DEMOGRAPHIC_ID);
+        }
+        if (json == null) {
+            throw new BadRequestException("Invalid measurement types request");
+        }
+        JsonNode rawTypes = json.get("types");
+        if (!(rawTypes instanceof ArrayNode jsonArray)) {
+            throw new BadRequestException("Invalid measurement types array");
+        }
+        List<String> typesList = new ArrayList<>(jsonArray.size());
+        for (int i = 0; i < jsonArray.size(); i++) {
+            JsonNode entry = jsonArray.get(i);
+            if (entry == null || !entry.isTextual()) {
+                throw new BadRequestException("Measurement type entries must be strings");
+            }
+            typesList.add(entry.textValue());
         }
         LoggedInInfo loggedInInfo = getLoggedInInfo();
         // The URL is client-controlled. Enforce patient-specific measurement rights
@@ -256,17 +330,12 @@ public class MeasurementService extends AbstractServiceImpl {
         }
         projections.requireRestSupported(demoId, Set.of("CareElements"));
         MeasurementResponse response = new MeasurementResponse();
-        ArrayNode jsonArray = (ArrayNode) json.get("types");
-        List<String> typesList = new ArrayList<>();
-        for (int i = 0; i < jsonArray.size(); i++) {
-            typesList.add(jsonArray.get(i).asText());
-        }
-        String[] types = typesList.toArray(new String[0]);
-        if (types.length < 1) {
+        if (typesList.isEmpty()) {
             return response;
         }
 
-        List<Measurement> measurements = measurementManager.getMeasurementByType(loggedInInfo, demoId, new ArrayList<String>(Arrays.asList(types)));
+        List<Measurement> measurements = measurementManager.getMeasurementByType(
+                loggedInInfo, demoId, new ArrayList<>(typesList));
         response.addMeasurements(measurements);
         return response;
     }
@@ -274,9 +343,10 @@ public class MeasurementService extends AbstractServiceImpl {
     /**
      * Records a new measurement for a patient without changing any existing measurement.
      *
-     * <p>{@code dataField} may be up to {@link Measurement#DATA_FIELD_MAX_LENGTH} characters, further
-     * limited by the type's configured validation rule; {@code comments} and
-     * {@code measuringInstruction} are limited to 255, the width of their columns.</p>
+     * <p>{@code type} is limited to 50 characters, {@code dataField} to
+     * {@link Measurement#DATA_FIELD_MAX_LENGTH} characters (further constrained by the type's
+     * configured validation rule), and {@code comments} and {@code measuringInstruction} to 255,
+     * the width of their columns.</p>
      *
      * <p>The type is resolved against the configured measurement types. With a
      * {@code measuringInstruction}, the type and instruction must name one configured type. Without
@@ -287,10 +357,10 @@ public class MeasurementService extends AbstractServiceImpl {
      * <p>{@code dateObserved} defaults to now, so a new reading becomes the patient's current one.
      * A value more than five minutes ahead of the server clock is refused with
      * {@code DATE_OBSERVED_IN_FUTURE}, since it would rank as the current reading until that time.
-     * It is stored to the whole second, the precision of its column. A request that repeats a
-     * reading already stored with the same patient, type, instruction, value, comments and
-     * {@code dateObserved} returns that reading instead of storing it twice, so a client that sends
-     * {@code dateObserved} can safely retry.</p>
+     * It is stored to the whole-second database {@code DATETIME} representation. A request that
+     * repeats a reading already stored with the same patient, type, instruction, case-sensitive
+     * value and comments, and whole-second {@code dateObserved} returns that reading instead of
+     * storing it twice, so a client that sends {@code dateObserved} can safely retry.</p>
      *
      * <p>An optional field sent as JSON {@code null} is treated as left out. {@code type} and
      * {@code dataField} are required and are refused when {@code null}.</p>
@@ -300,34 +370,37 @@ public class MeasurementService extends AbstractServiceImpl {
      * (patient) and 500 (invalid validation configuration) use the server's standard error response,
      * and 409 (the patient's structured care cannot be projected) a plain-text explanation.</p>
      *
-     * @param json measurement fields: required {@code type} and {@code dataField}, and optional
-     *             {@code comments}, {@code measuringInstruction}, and epoch-millisecond
-     *             {@code dateObserved}
-     * @param demoId patient identifier
-     * @return a detached snapshot of the recorded (or already stored) measurement
+     * @param json JsonNode JSON object containing measurement fields: required {@code type} and
+     *             {@code dataField}, and optional {@code comments}, {@code measuringInstruction},
+     *             and epoch-millisecond {@code dateObserved}
+     * @param demoId Integer the patient's demographic identifier
+     * @return EmbeddedMeasurementTo1 a detached snapshot of the recorded (or already stored) measurement
      * @throws BadRequestException (HTTP 400) if identifiers, request fields, type, or value are invalid
-     * @throws ForbiddenException (HTTP 403) if the caller lacks measurement write privilege, patient access, or a provider identity
+     * @throws ForbiddenException (HTTP 403) if the caller lacks measurement write privilege, patient access, or a valid provider identity
      * @throws NotFoundException (HTTP 404) if the patient does not exist
      * @throws WebApplicationException (HTTP 409) if the patient's structured care cannot be projected
      * @throws InternalServerErrorException (HTTP 500) if the type's validation configuration is invalid
+     * @since 2026-11-28
      */
-    @POST
-    @Path("/{demographicNo}/new")
-    @Produces(MediaType.APPLICATION_JSON)
-    @Consumes(MediaType.APPLICATION_JSON)
-    public EmbeddedMeasurementTo1 addMeasurement(ObjectNode json, @PathParam("demographicNo") Integer demoId) {
+    public EmbeddedMeasurementTo1 addMeasurement(JsonNode json, Integer demoId) {
         // Order matters: the request shape is refused before any privilege check or lookup, and the
-        // caller's rights are checked before the patient's existence is revealed.
-        requireWellFormedRequest(json, demoId);
-        String comments = optionalText(json, FIELD_COMMENTS, TEXT_COLUMN_MAX_LENGTH);
-        String instruction = optionalText(json, FIELD_INSTRUCTION, TEXT_COLUMN_MAX_LENGTH);
-        Long observedAt = optionalDateObserved(json);
+        // caller's rights and provider identity are checked before the patient's existence is revealed.
+        ObjectNode body = requireWellFormedRequest(json, demoId);
+        String comments = optionalText(body, FIELD_COMMENTS, TEXT_COLUMN_MAX_LENGTH, true);
+        String instruction = optionalText(body, FIELD_INSTRUCTION, TEXT_COLUMN_MAX_LENGTH, false);
+        Long observedEpochMillis = optionalDateObservedEpochMillis(body);
         LoggedInInfo loggedInInfo = getLoggedInInfo();
         String providerNo = requireWriteAccess(loggedInInfo, demoId);
         projections.requireRestSupported(demoId, Set.of("CareElements"));
-        String value = json.get(FIELD_DATA).textValue();
-        MeasurementType configured = resolveType(json.get(FIELD_TYPE).textValue(), instruction);
+        String value = body.get(FIELD_DATA).textValue();
+        MeasurementType configured = resolveType(body.get(FIELD_TYPE).textValue(), instruction);
         validateMeasurementValue(configured, value);
+
+        java.util.TimeZone databaseZone = effectiveDatabaseTimeZone();
+        Date observedAt = observedEpochMillis == null
+                ? null
+                : canonicalizeDateObserved(observedEpochMillis, databaseZone);
+        Date enteredAt = MeasurementManagerImpl.toDatabaseDateTime(System.currentTimeMillis(), databaseZone);
 
         Measurement measurement = new Measurement();
         measurement.setType(configured.getType());
@@ -337,10 +410,11 @@ public class MeasurementService extends AbstractServiceImpl {
         measurement.setComments(comments == null ? "" : comments);
         measurement.setMeasuringInstruction(configured.getMeasuringInstruction() == null
                 ? "" : configured.getMeasuringInstruction());
-        // measurements.dateObserved is DATETIME, which keeps whole seconds. Truncating via Instant
-        // makes the stored value, the echoed value and the manager's retry lookup all agree.
-        long observedMillis = observedAt == null ? System.currentTimeMillis() : observedAt;
-        measurement.setDateObserved(Date.from(Instant.ofEpochSecond(Math.floorDiv(observedMillis, 1000L))));
+        measurement.setCreateDate(enteredAt);
+        // measurements.dateObserved is DATETIME, which keeps whole seconds in the persistence wall clock.
+        // Canonicalizing through toDatabaseDateTime makes the stored value, the echoed value and the
+        // manager's retry lookup all agree across timezones and autumn DST transitions.
+        measurement.setDateObserved(observedAt == null ? enteredAt : observedAt);
         // A retry of a request whose response was lost repeats its dateObserved, so only a dated
         // request can be a repeat. The manager checks and inserts under the patient's row lock, so two
         // overlapping identical requests still store one reading.
@@ -350,41 +424,112 @@ public class MeasurementService extends AbstractServiceImpl {
         } else {
             try {
                 saved = measurementManager.addMeasurementUnlessStored(loggedInInfo, measurement);
-            } catch (IllegalArgumentException _) {
-                throw new NotFoundException("Patient not found");
+            } catch (IllegalArgumentException ex) {
+                if (MeasurementManagerImpl.PATIENT_NOT_FOUND_MESSAGE.equals(ex.getMessage())) {
+                    throw new NotFoundException("Patient not found");
+                }
+                throw ex;
             }
         }
         return EmbeddedRecordSnapshots.measurement(loggedInInfo, saved);
     }
 
-    /** Refuses a bad patient id, a non-object body, an unknown field, or a missing type or value. */
-    private static void requireWellFormedRequest(ObjectNode json, Integer demoId) {
+    /**
+     * Records a new clinical measurement for a patient via the JAX-RS HTTP stream.
+     *
+     * <p>Parses the JSON body strictly (rejecting malformed JSON, duplicate object keys, trailing
+     * tokens, and oversized payloads with HTTP 400 {@code INVALID_REQUEST}) before delegating to
+     * {@link #addMeasurement(JsonNode, Integer)}.</p>
+     *
+     * @param requestBody java.io.InputStream raw HTTP request entity stream
+     * @param demoId Integer the patient's demographic identifier from the URL path
+     * @return EmbeddedMeasurementTo1 a detached snapshot of the recorded (or already stored) measurement
+     * @throws BadRequestException (HTTP 400) if JSON syntax, duplicate keys, identifiers, request fields, type, or value are invalid
+     * @throws ForbiddenException (HTTP 403) if the caller lacks measurement write privilege, patient access, or a valid provider identity
+     * @throws NotFoundException (HTTP 404) if the patient does not exist
+     * @throws WebApplicationException (HTTP 409) if the patient's structured care cannot be projected
+     * @throws InternalServerErrorException (HTTP 500) if the type's validation configuration is invalid
+     * @since 2026-11-28
+     */
+    @POST
+    @Path("/{demographicNo}/new")
+    @Produces(MediaType.APPLICATION_JSON)
+    @Consumes(MediaType.APPLICATION_JSON)
+    public EmbeddedMeasurementTo1 addMeasurement(
+            java.io.InputStream requestBody, @PathParam("demographicNo") Integer demoId) {
         if (demoId == null || demoId <= 0) {
-            throw badRequest("INVALID_PATIENT", "Invalid demographic identifier");
+            throw badRequest("INVALID_PATIENT", INVALID_DEMOGRAPHIC_ID);
+        }
+        if (requestBody == null) {
+            throw badRequest(INVALID_REQUEST, MEASUREMENT_DATA_REQUIRED);
+        }
+        final byte[] payload = readBoundedPayload(requestBody);
+        if (payload.length == 0) {
+            throw badRequest(INVALID_REQUEST, MEASUREMENT_DATA_REQUIRED);
+        }
+        final JsonNode parsed;
+        try {
+            parsed = STRICT_JSON_READER.readValue(payload);
+        } catch (java.io.IOException _) {
+            throw badRequest(INVALID_REQUEST, "Malformed JSON request body");
+        }
+        return addMeasurement(parsed, demoId);
+    }
+
+    private java.util.TimeZone effectiveDatabaseTimeZone() {
+        java.util.TimeZone resolved = measurementManager == null ? null : measurementManager.getDatabaseTimeZone();
+        return resolved == null ? java.util.TimeZone.getDefault() : resolved;
+    }
+
+    private static byte[] readBoundedPayload(java.io.InputStream in) {
+        try {
+            byte[] data = in.readNBytes(MAX_REQUEST_BYTES + 1);
+            if (data.length > MAX_REQUEST_BYTES) {
+                throw badRequest(INVALID_REQUEST, "Request body exceeds maximum size");
+            }
+            return data;
+        } catch (java.io.IOException _) {
+            throw badRequest(INVALID_REQUEST, "Malformed JSON request body");
+        }
+    }
+
+    /** Refuses a bad patient id, a non-object body, an unknown field, or a missing/malformed type or value. */
+    private static ObjectNode requireWellFormedRequest(JsonNode json, Integer demoId) {
+        if (demoId == null || demoId <= 0) {
+            throw badRequest("INVALID_PATIENT", INVALID_DEMOGRAPHIC_ID);
         }
         if (json == null || !json.isObject()) {
-            throw badRequest("INVALID_REQUEST", "Measurement data is required");
+            throw badRequest(INVALID_REQUEST, MEASUREMENT_DATA_REQUIRED);
         }
-        for (var field = json.fieldNames(); field.hasNext();) {
+        ObjectNode body = (ObjectNode) json;
+        for (var field = body.fieldNames(); field.hasNext();) {
             if (!ACCEPTED_FIELDS.contains(field.next())) {
                 throw badRequest("UNSUPPORTED_FIELD", "Unsupported measurement field");
             }
         }
-        if (!isNonBlankText(json, FIELD_TYPE, TYPE_MAX_LENGTH)) {
+        if (!isNonBlankText(body, FIELD_TYPE, TYPE_MAX_LENGTH, false)) {
             throw badRequest("INVALID_TYPE", "A valid measurement type is required");
         }
-        if (!isNonBlankText(json, FIELD_DATA, Measurement.DATA_FIELD_MAX_LENGTH)) {
+        if (!isNonBlankText(body, FIELD_DATA, Measurement.DATA_FIELD_MAX_LENGTH, true)) {
             throw badRequest("INVALID_VALUE", "A valid measurement dataField is required");
         }
+        return body;
     }
 
-    private static boolean isNonBlankText(ObjectNode json, String field, int maxLength) {
-        return json.has(field) && json.get(field).isTextual()
-                && !json.get(field).textValue().isBlank() && json.get(field).textValue().length() <= maxLength;
+    private static boolean isNonBlankText(ObjectNode json, String field, int maxLength, boolean allowLineWhitespace) {
+        if (!json.has(field) || !json.get(field).isTextual()) {
+            return false;
+        }
+        String text = json.get(field).textValue();
+        // Check both isBlank (Unicode whitespace) and trim().isEmpty() (ASCII <= 0x20), plus control/surrogate guards.
+        return !text.isBlank()
+                && !text.trim().isEmpty()
+                && text.length() <= maxLength
+                && !MeasurementManager.containsDisallowedTextCharacters(text, allowLineWhitespace);
     }
 
-    /** The caller's dateObserved in epoch milliseconds, or {@code null} when it was left out. */
-    private static Long optionalDateObserved(ObjectNode json) {
+    /** Pre-auth validation of optional {@code dateObserved} epoch milliseconds without collaborator access. */
+    private static Long optionalDateObservedEpochMillis(ObjectNode json) {
         if (!json.hasNonNull(FIELD_DATE_OBSERVED)) {
             return null;
         }
@@ -392,34 +537,48 @@ public class MeasurementService extends AbstractServiceImpl {
             throw badRequest(INVALID_DATE_OBSERVED, "dateObserved must be epoch milliseconds");
         }
         long timestamp = json.get(FIELD_DATE_OBSERVED).longValue();
-        if (timestamp < MIN_DATETIME_MILLIS || timestamp > MAX_DATETIME_MILLIS) {
+        if (timestamp < GLOBAL_MIN_DATETIME_MILLIS || timestamp > MAX_DATETIME_MILLIS) {
             throw badRequest(INVALID_DATE_OBSERVED, "dateObserved is outside the supported database DATETIME range");
         }
         if (timestamp > System.currentTimeMillis() + MAX_FUTURE_SKEW_MILLIS) {
             throw badRequest("DATE_OBSERVED_IN_FUTURE", "dateObserved is in the future");
         }
-        return timestamp;
+        return Long.valueOf(timestamp);
+    }
+
+    /** Canonicalizes a validated {@code dateObserved} in {@code databaseZone}, rejecting zone-specific out-of-range dates. */
+    private static Date canonicalizeDateObserved(long timestamp, java.util.TimeZone databaseZone) {
+        try {
+            return MeasurementManagerImpl.toDatabaseDateTime(timestamp, databaseZone);
+        } catch (IllegalArgumentException _) {
+            throw badRequest(INVALID_DATE_OBSERVED, "dateObserved is outside the supported database DATETIME range");
+        }
     }
 
     /**
-     * Checks measurement write and patient-record access, then that the patient exists and the caller
-     * has a provider identity to file the reading under.
+     * Checks measurement write privilege, patient-record access, and caller provider identity before
+     * checking whether the patient exists.
      *
-     * @return the caller's provider number
+     * @return the caller's validated provider number
      */
     private String requireWriteAccess(LoggedInInfo loggedInInfo, Integer demoId) {
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_measurement", "w", demoId.toString())
                 || !securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, demoId)) {
             throw new ForbiddenException("Access Denied: measurement or patient-record access is restricted");
         }
-        if (demographicDao.getDemographicById(demoId) == null) {
-            throw new NotFoundException("Patient not found");
-        }
-        String providerNo = loggedInInfo.getLoggedInProviderNo();
+        String providerNo = loggedInInfo == null ? null : loggedInInfo.getLoggedInProviderNo();
         if (providerNo == null || providerNo.isBlank()) {
             throw new ForbiddenException("A provider identity is required to record a measurement");
         }
-        return providerNo;
+        String trimmedProviderNo = providerNo.trim();
+        if (trimmedProviderNo.length() > PROVIDER_NO_MAX_LENGTH
+                || MeasurementManager.containsDisallowedTextCharacters(trimmedProviderNo, false)) {
+            throw new ForbiddenException("A valid provider identity is required to record a measurement");
+        }
+        if (demographicDao.getDemographicById(demoId) == null) {
+            throw new NotFoundException("Patient not found");
+        }
+        return trimmedProviderNo;
     }
 
     /** A 400 whose JSON body names the refusal, so a client can tell its causes apart. */
@@ -430,20 +589,24 @@ public class MeasurementService extends AbstractServiceImpl {
                 .build());
     }
 
-    private static String optionalText(ObjectNode json, String field, int maxLength) {
+    private static String optionalText(ObjectNode json, String field, int maxLength, boolean allowLineWhitespace) {
         // JSON null is "not sent", as many client serializers write an unset optional field.
         if (!json.hasNonNull(field)) {
             return null;
         }
-        if (!json.get(field).isTextual() || json.get(field).textValue().length() > maxLength) {
+        if (!json.get(field).isTextual()
+                || json.get(field).textValue().length() > maxLength
+                || MeasurementManager.containsDisallowedTextCharacters(json.get(field).textValue(), allowLineWhitespace)) {
             throw badRequest("INVALID_" + field.toUpperCase(java.util.Locale.ROOT), "Invalid measurement " + field);
         }
         return json.get(field).textValue();
     }
 
     /**
-     * Finds the one configured type a request names. Rows that agree on instruction and validation
-     * rule are the same type configured twice (the seeds carry LMP twice) and count as one.
+     * Finds the one configured type a request names. Filters DAO results in Java so accent-folding
+     * or pad-space database collations (e.g. {@code utf8mb4_general_ci}) never match a different
+     * type or instruction, while duplicate seed rows sharing the same type, instruction, and
+     * validation rule collapse to one.
      */
     private MeasurementType resolveType(String type, String instruction) {
         List<MeasurementType> rows = instruction == null
@@ -452,11 +615,9 @@ public class MeasurementService extends AbstractServiceImpl {
         if (rows == null || rows.isEmpty()) {
             throw badRequest("UNKNOWN_TYPE", "Unknown measurement type or measuringInstruction");
         }
-        java.util.Map<List<String>, MeasurementType> distinct = new java.util.LinkedHashMap<>();
-        for (MeasurementType row : rows) {
-            distinct.putIfAbsent(Arrays.asList(
-                    row.getMeasuringInstruction() == null ? "" : row.getMeasuringInstruction().toLowerCase(java.util.Locale.ROOT),
-                    row.getValidation() == null ? "" : row.getValidation().trim()), row);
+        java.util.Map<List<String>, MeasurementType> distinct = collectDistinctMatchingTypes(rows, type, instruction);
+        if (distinct.isEmpty()) {
+            throw badRequest("UNKNOWN_TYPE", "Unknown measurement type or measuringInstruction");
         }
         if (distinct.size() != 1) {
             throw instruction == null
@@ -466,6 +627,27 @@ public class MeasurementService extends AbstractServiceImpl {
         return distinct.values().iterator().next();
     }
 
+    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
+    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
+    private static java.util.Map<List<String>, MeasurementType> collectDistinctMatchingTypes(
+            List<MeasurementType> rows, String type, String instruction) {
+        java.util.Map<List<String>, MeasurementType> distinct = new java.util.LinkedHashMap<>();
+        for (MeasurementType row : rows) {
+            if (row == null || row.getType() == null || !row.getType().equalsIgnoreCase(type)) {
+                continue;
+            }
+            String rowInstruction = row.getMeasuringInstruction() == null ? "" : row.getMeasuringInstruction();
+            if (instruction != null && !rowInstruction.equalsIgnoreCase(instruction)) {
+                continue;
+            }
+            distinct.putIfAbsent(Arrays.asList(
+                    row.getType().toLowerCase(java.util.Locale.ROOT),
+                    rowInstruction.toLowerCase(java.util.Locale.ROOT),
+                    row.getValidation() == null ? "" : row.getValidation().trim()), row);
+        }
+        return distinct;
+    }
+
     private void validateMeasurementValue(MeasurementType configured, String value) {
         String validationId = configured.getValidation();
 
@@ -473,48 +655,112 @@ public class MeasurementService extends AbstractServiceImpl {
         if (validationId == null || validationId.isBlank()) {
             return;
         }
+        Validations rule = loadRequiredValidationRule(validationId);
+        try {
+            if (!matchesValidationRule(configured, rule, value)) {
+                throw badRequest("VALUE_REJECTED", "Measurement value violates its configured validation rules");
+            }
+        } catch (java.util.regex.PatternSyntaxException _) {
+            throw new InternalServerErrorException("Invalid measurement validation configuration");
+        }
+    }
 
+    private Validations loadRequiredValidationRule(String validationId) {
         final int id;
         try {
             id = Integer.parseInt(validationId.trim());
         } catch (NumberFormatException _) {
             throw new InternalServerErrorException("Invalid measurement validation configuration");
         }
-
         Validations rule = validationsDao.find(id);
         if (rule == null) {
             throw new InternalServerErrorException("Measurement validation rule not found");
         }
+        return rule;
+    }
 
-        Double maxValue = rule.getMaxValue() == null ? 0.0 : rule.getMaxValue();
-        Double minValue = rule.getMinValue() == null ? 0.0 : rule.getMinValue();
-        Integer maxLength = rule.getMaxLength() == null ? 0 : rule.getMaxLength();
-        Integer minLength = rule.getMinLength() == null ? 0 : rule.getMinLength();
+    private boolean matchesValidationRule(MeasurementType configured, Validations rule, String value) {
+        Double rawMin = rule.getMinValue();
+        Double rawMax = rule.getMaxValue();
+        boolean hasBoundedRange = !((rawMin == null && rawMax == null)
+                || (rawMin != null && rawMax != null && rawMin.doubleValue() == 0.0 && rawMax.doubleValue() == 0.0));
+        Integer maxLength = Objects.requireNonNullElse(rule.getMaxLength(), 0);
+        Integer minLength = Objects.requireNonNullElse(rule.getMinLength(), 0);
         String regex = rule.getRegularExp();
         Boolean numeric = rule.isNumeric();
-        boolean requiresNumeric = Boolean.TRUE.equals(numeric) || maxValue != 0.0 || minValue != 0.0;
+        boolean requiresNumeric = Boolean.TRUE.equals(numeric) || hasBoundedRange;
         boolean dateOnly = Boolean.TRUE.equals(rule.isDate());
-        boolean bloodPressureRule = isBloodPressureValidation(configured, rule)
-                && regex != null && !regex.isEmpty();
+        boolean hasRegex = regex != null && !regex.isEmpty();
+        boolean bloodPressureRule = isBloodPressureValidation(configured, rule) && hasRegex;
 
-        try {
-            if (!ectValidation.isInRange(maxValue, minValue, value)
-                    || !ectValidation.maxLength(maxLength, value)
-                    || !ectValidation.minLength(minLength, value)
-                    || !ectValidation.matchRegExp(regex, value)
-                    || (bloodPressureRule && !ectValidation.isValidBloodPressure(regex, value))
-                    || !ectValidation.isNumeric(numeric, value)
-                    // isNumeric and isInRange use Double.valueOf, which also takes NaN, Infinity,
-                    // hex ("0x1p3") and type suffixes ("5d"). An API value must be a plain decimal number.
-                    || (requiresNumeric && !isPlainDecimal(value))
-                    // SimpleDateFormat.parse stops at the first unparsed character, so the shape is
-                    // checked too: "2026-01-01x" must not pass as a date.
-                    || (dateOnly && !(DATE_ONLY.matcher(value).matches() && ectValidation.isDate(value)))) {
-                throw badRequest("VALUE_REJECTED", "Measurement value violates its configured validation rules");
-            }
-        } catch (java.util.regex.PatternSyntaxException _) {
-            throw new InternalServerErrorException("Invalid measurement validation configuration");
+        // Evaluate Pattern.compile(regex) directly rather than ectValidation.matchRegExp, whose
+        // GenericValidator.isBlankOrNull(value) calls String.trim() and would skip control-padded text.
+        // Validate blood pressure via isValidBloodPressureReading rather than ectValidation.isValidBloodPressure,
+        // which logs clinical systolic/diastolic values (PHI / CRLF) and permits negative integers.
+        return ectValidation.maxLength(maxLength, value)
+                && ectValidation.minLength(minLength, value)
+                && (!hasRegex || java.util.regex.Pattern.compile(regex).matcher(value).matches())
+                && (!bloodPressureRule || isValidBloodPressureReading(value))
+                && ectValidation.isNumeric(numeric, value)
+                // isNumeric and isInRange use Double.valueOf, which trims whitespace and takes NaN,
+                // Infinity, hex ("0x1p3") and type suffixes ("5d"). Require an unpadded plain decimal,
+                // and evaluate one-sided or two-sided bounds without coercing null to 0.0.
+                && (!requiresNumeric || satisfiesNumericBounds(value, rawMin, rawMax, hasBoundedRange))
+                // SimpleDateFormat.parse stops at the first unparsed character, so the shape is
+                // checked too: "2026-01-01x" must not pass as a date.
+                && (!dateOnly || (DATE_ONLY.matcher(value).matches() && ectValidation.isDate(value)));
+    }
+
+    private static boolean isValidBloodPressureReading(String value) {
+        int slashIndex = value.indexOf('/');
+        if (slashIndex <= 0 || slashIndex != value.lastIndexOf('/') || slashIndex + 1 >= value.length()) {
+            return false;
         }
+        String systolicPart = value.substring(0, slashIndex);
+        String diastolicPart = value.substring(slashIndex + 1);
+        if (!isUnsignedAsciiDigits(systolicPart) || !isUnsignedAsciiDigits(diastolicPart)) {
+            return false;
+        }
+        int systolic;
+        int diastolic;
+        try {
+            systolic = Integer.parseInt(systolicPart);
+            diastolic = Integer.parseInt(diastolicPart);
+        } catch (NumberFormatException _) {
+            return false;
+        }
+        return diastolic >= 0 && systolic >= diastolic && systolic <= 300;
+    }
+
+    private static boolean isUnsignedAsciiDigits(String text) {
+        if (text.isEmpty()) {
+            return false;
+        }
+        for (int i = 0; i < text.length(); i++) {
+            char ch = text.charAt(i);
+            if (ch < '0' || ch > '9') {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static boolean satisfiesNumericBounds(
+            String value, Double rawMin, Double rawMax, boolean hasBoundedRange) {
+        if (!isPlainDecimal(value)) {
+            return false;
+        }
+        if (!hasBoundedRange) {
+            return true;
+        }
+        double parsed = Double.parseDouble(value);
+        if (rawMin != null && parsed < rawMin.doubleValue()) {
+            return false;
+        }
+        if (rawMax != null && parsed > rawMax.doubleValue()) {
+            return false;
+        }
+        return true;
     }
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
@@ -525,7 +771,6 @@ public class MeasurementService extends AbstractServiceImpl {
     }
 
     private static boolean isPlainDecimal(String value) {
-        String trimmed = value.strip();
-        return PLAIN_DECIMAL.matcher(trimmed).matches() && Double.isFinite(Double.parseDouble(trimmed));
+        return PLAIN_DECIMAL.matcher(value).matches() && Double.isFinite(Double.parseDouble(value));
     }
 }

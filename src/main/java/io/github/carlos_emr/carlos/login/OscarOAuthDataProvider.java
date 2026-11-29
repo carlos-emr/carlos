@@ -88,10 +88,11 @@ public class OscarOAuthDataProvider {
     private static final int MAX_NONCE_FIELD_LENGTH = 255;
 
     public Client getClient(String consumerKey) {
-        logger.debug("getClient({})", consumerKey);
+        logger.debug("getClient() called");
         ServiceClient sc = serviceClientDao.findByKey(consumerKey);
         if (sc != null) {
             Client client = new Client(sc.getKey(), sc.getSecret(), sc.getName(), sc.getUri());
+            client.setId(sc.getId());
             client.setCallbackUri(sc.getUri());
             return client;
         }
@@ -101,6 +102,12 @@ public class OscarOAuthDataProvider {
     public RequestToken createRequestToken(RequestTokenRegistration reg) {
         logger.debug("createRequestToken() called");
         validateCallbackAllowed(reg);
+        ServiceClient sc = reg.getClient().getId() != null
+                ? serviceClientDao.find(reg.getClient().getId())
+                : serviceClientDao.findByKey(reg.getClient().getConsumerKey());
+        if (sc == null) {
+            throw new OAuth1Exception(401, "invalid_consumer");
+        }
         String tokenId = UUID.randomUUID().toString();
         String tokenSecret = UUID.randomUUID().toString();
 
@@ -119,7 +126,7 @@ public class OscarOAuthDataProvider {
 
         ServiceRequestToken srt = new ServiceRequestToken();
         srt.setCallback(rt.getCallback());
-        srt.setClientId(serviceClientDao.findByKey(rt.getClient().getConsumerKey()).getId());
+        srt.setClientId(sc.getId());
         srt.setDateCreated(new Date());
         srt.setTokenId(rt.getTokenKey());
         srt.setTokenSecret(rt.getTokenSecret());
@@ -136,19 +143,29 @@ public class OscarOAuthDataProvider {
         // expire after 1 hour
         Calendar cal = Calendar.getInstance();
         cal.add(Calendar.HOUR, -1);
-        if (srt.getDateCreated().before(cal.getTime())) {
+        if (srt.getDateCreated() == null || srt.getDateCreated().before(cal.getTime())) {
             serviceRequestTokenDao.remove(srt);
             return null;
         }
-
+        if (srt.getClientId() == null) {
+            serviceRequestTokenDao.remove(srt);
+            return null;
+        }
         ServiceClient sc = serviceClientDao.find(srt.getClientId());
+        if (sc == null) {
+            serviceRequestTokenDao.remove(srt);
+            return null;
+        }
         Client client = new Client(sc.getKey(), sc.getSecret(), sc.getName(), sc.getUri());
+        client.setId(sc.getId());
         client.setCallbackUri(sc.getUri());
 
         RequestToken rt = new RequestToken(client, srt.getTokenId(), srt.getTokenSecret());
         List<OAuth1Permission> perms = new ArrayList<>();
-        for (String scope : srt.getScopes().split(" ")) {
-            perms.add(new OAuth1Permission(scope, scope));
+        if (srt.getScopes() != null && !srt.getScopes().isBlank()) {
+            for (String scope : srt.getScopes().trim().split("\\s+")) {
+                perms.add(new OAuth1Permission(scope, scope));
+            }
         }
         rt.setScopes(perms);
         rt.setCallback(srt.getCallback());
@@ -157,22 +174,14 @@ public class OscarOAuthDataProvider {
         return rt;
     }
 
-    // public String finalizeAuthorization(Token data) throws OAuthServiceException {
-    //     logger.debug("finalizeAuthorization() called");
-    //     RequestToken requestToken = data.getToken();
-    //     requestToken.setVerifier(UUID.randomUUID().toString());
-    //     ServiceRequestToken srt = serviceRequestTokenDao.findByTokenId(requestToken.getTokenKey());
-    //     if (srt != null) {
-    //         srt.setVerifier(requestToken.getVerifier());
-    //         serviceRequestTokenDao.merge(srt);
-    //     }
-    //     return requestToken.getVerifier();
-    // }
-
+    private static final String INVALID_REQUEST_TOKEN = "Invalid request token";
 
     public AccessToken createAccessToken(RequestToken requestToken) {
+        if (requestToken == null || requestToken.getClient() == null) {
+            throw new OAuth1Exception(401, INVALID_REQUEST_TOKEN);
+        }
         ServiceRequestToken srt = serviceRequestTokenDao.findByTokenId(requestToken.getTokenKey());
-        if (srt == null) throw new OAuth1Exception(401, "Invalid request token");
+        if (srt == null) throw new OAuth1Exception(401, INVALID_REQUEST_TOKEN);
 
         // Consume the request token atomically BEFORE minting: the bulk DELETE takes a DB row lock, so
         // two concurrent /token exchanges serialize on it — the winner removes exactly one row
@@ -184,7 +193,7 @@ public class OscarOAuthDataProvider {
         // and mints a second access token from the same request token.
         int consumed = serviceRequestTokenDao.deleteByTokenId(requestToken.getTokenKey());
         if (consumed == 0) {
-            throw new OAuth1Exception(401, "Invalid request token");
+            throw new OAuth1Exception(401, INVALID_REQUEST_TOKEN);
         }
 
         String accessTokenId = UUID.randomUUID().toString();
@@ -192,13 +201,21 @@ public class OscarOAuthDataProvider {
         long issuedAt = System.currentTimeMillis() / 1000;
 
         // The client is looked up only AFTER the atomic consume above, so a lost race never reads the client.
-        // The lifetime is computed once so the in-memory and the persisted token always agree.
-        ServiceClient sc = serviceClientDao.findByKey(requestToken.getClient().getConsumerKey());
+        // Prefer the persisted clientId primary key when present; fall back to consumerKey for unit fixtures.
+        ServiceClient sc = srt.getClientId() != null
+                ? serviceClientDao.find(srt.getClientId())
+                : serviceClientDao.findByKey(requestToken.getClient().getConsumerKey());
+        if (sc == null
+                || (sc.getKey() != null && !sc.getKey().equals(requestToken.getClient().getConsumerKey()))
+                || (requestToken.getClient().getId() != null && !requestToken.getClient().getId().equals(sc.getId()))) {
+            throw new OAuth1Exception(401, INVALID_REQUEST_TOKEN);
+        }
         long lifetime = OAuthAccessTokenLifetime.forClient(sc);
 
+        List<OAuth1Permission> grantedScopes = requestToken.getScopes() == null ? List.of() : requestToken.getScopes();
         AccessToken at = new AccessToken(requestToken.getClient(), accessTokenId, tokenSecret, lifetime, issuedAt);
         at.setSubject(new UserSubject(srt.getProviderNo(), new ArrayList<>()));
-        at.setScopes(requestToken.getScopes());
+        at.setScopes(grantedScopes);
 
         ServiceAccessToken sat = new ServiceAccessToken();
         sat.setClientId(sc.getId());
@@ -208,7 +225,7 @@ public class OscarOAuthDataProvider {
         sat.setTokenId(accessTokenId);
         sat.setTokenSecret(tokenSecret);
         sat.setProviderNo(srt.getProviderNo());
-        sat.setScopes(String.join(" ", requestToken.getScopes().stream()
+        sat.setScopes(String.join(" ", grantedScopes.stream()
             .map(OAuth1Permission::getPermission).toArray(String[]::new)));
 
         serviceAccessTokenDao.persist(sat);
@@ -274,6 +291,26 @@ public class OscarOAuthDataProvider {
     public String getRequestTokenSecret(String requestTokenId) {
         ServiceRequestToken srt = serviceRequestTokenDao.findByTokenId(requestTokenId);
         return srt != null ? srt.getTokenSecret() : null;
+    }
+
+    /**
+     * Retrieves a request-token signing secret only when the request token is unexpired and owned by
+     * an existing client matching the supplied consumer key.
+     *
+     * @param requestTokenId String the persisted request-token identifier
+     * @param consumerKey String the registered OAuth consumer key that must own the request token
+     * @return String the request-token signing secret, or {@code null} when missing, expired, orphaned, or mismatched
+     * @since 2026-11-28
+     */
+    public String getRequestTokenSecret(String requestTokenId, String consumerKey) {
+        if (consumerKey == null) {
+            return null;
+        }
+        RequestToken rt = getRequestToken(requestTokenId);
+        if (rt == null || rt.getClient() == null || !consumerKey.equals(rt.getClient().getConsumerKey())) {
+            return null;
+        }
+        return rt.getTokenSecret();
     }
 
     /**

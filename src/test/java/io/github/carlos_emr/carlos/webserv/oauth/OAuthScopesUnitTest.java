@@ -275,6 +275,14 @@ class OAuthScopesUnitTest {
         void shouldRequireWrite_whenNewMeasurementRequested() {
             assertThat(OAuthScopes.requiredScope("POST", "/services/measurements/123/new"))
                     .isEqualTo("measurement.write");
+            assertThat(OAuthScopes.requiredScope("POST", "/services/measurements/123/new.json", false))
+                    .isEqualTo("measurement.write");
+            assertThat(OAuthScopes.requiredScope("POST", "/services/measurements/123/new.json", true))
+                    .isEqualTo("measurement.write");
+            assertThat(OAuthScopes.requiredScope("GET", "/services/measurements/123"))
+                    .isEqualTo("measurement.read");
+            assertThat(OAuthScopes.requiredScope("HEAD", "/services/measurements/123"))
+                    .isEqualTo("measurement.read");
             assertThat(OAuthScopes.requiredScope("POST", "/services/measurements/123"))
                     .isEqualTo("measurement.read");
             assertThat(OAuthScopes.requiredScope("POST", "/services/measurements/123.json", false))

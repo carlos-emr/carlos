@@ -47,19 +47,23 @@ import jakarta.ws.rs.BadRequestException;
  *
  * <p>The measurement type and validation rule are the BP row as the ON and BC seeds configure it
  * ({@code BP} / {@code sitting position} / rule "Blood Pressure"). The DAOs and the measurement
- * manager are the real ones, so the write is persisted and read back through
- * {@code POST /measurements/{demographicNo}}. Only the caller's identity, the access checks and the
- * CDS projection guard are stubbed; those are covered by the endpoint and OAuth interceptor tests.</p>
+ * manager are the real ones (wrapped in an annotation-driven Spring transactional proxy), so the
+ * write is persisted, audited under the patient, and read back through
+ * {@code POST /measurements/{demographicNo}} after clearing the persistence context.</p>
+ *
+ * @since 2026-11-28
  */
 @Tag("integration")
+@Tag("rest")
 @Tag("measurement")
 @Tag("create")
 @Tag("read")
 @DisplayName("MeasurementService write then read against the database")
-@Transactional
+@Transactional(isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
 class MeasurementServiceWriteReadIntegrationTest extends CarlosTestBase {
 
     private static final String PROVIDER_NO = "999998";
+    private static final String CLIENT_IP = "198.51.100.24";
 
     @Autowired
     private MeasurementDao measurementDao;
@@ -69,15 +73,24 @@ class MeasurementServiceWriteReadIntegrationTest extends CarlosTestBase {
     private ValidationsDao validationsDao;
     @Autowired
     private DemographicDao demographicDao;
+    @Autowired
+    private io.github.carlos_emr.carlos.commn.dao.OscarLogDao oscarLogDao;
+    @Autowired
+    private org.springframework.transaction.PlatformTransactionManager transactionManager;
+    @Autowired
+    private javax.sql.DataSource dataSource;
     @PersistenceContext(unitName = "entityManagerFactory")
     private EntityManager entityManager;
 
     private final ObjectMapper mapper = new ObjectMapper();
+    private Object priorOscarLogDao;
     private MeasurementService service;
     private int patient;
 
     @BeforeEach
     void setUp() {
+        priorOscarLogDao = ReflectionTestUtils.getField(io.github.carlos_emr.carlos.log.LogAction.class, "oscarLogDao");
+        ReflectionTestUtils.setField(io.github.carlos_emr.carlos.log.LogAction.class, "oscarLogDao", oscarLogDao);
         Validations bloodPressure = new Validations();
         bloodPressure.setName("Blood Pressure");
         bloodPressure.setRegularExp("[0-9]{2,3}/{1}[0-9]{2,3}");
@@ -97,6 +110,7 @@ class MeasurementServiceWriteReadIntegrationTest extends CarlosTestBase {
         Demographic demographic = new Demographic();
         demographic.setFirstName("FAKE-Reading");
         demographic.setLastName("FAKE-Measurement6136");
+        demographic.setPrefName("");
         demographic.setSex("U");
         demographic.setProviderNo(PROVIDER_NO);
         entityManager.persist(demographic);
@@ -107,11 +121,25 @@ class MeasurementServiceWriteReadIntegrationTest extends CarlosTestBase {
         when(security.hasPrivilege(any(LoggedInInfo.class), eq("_measurement"), anyString(), anyString()))
                 .thenReturn(true);
         when(security.isAllowedAccessToPatientRecord(any(LoggedInInfo.class), eq(patient))).thenReturn(true);
-        MeasurementManagerImpl manager = new MeasurementManagerImpl();
-        ReflectionTestUtils.setField(manager, "measurementDao", measurementDao);
-        manager.setDemographicDao(demographicDao);
-        LoggedInInfo caller = mock(LoggedInInfo.class);
-        when(caller.getLoggedInProviderNo()).thenReturn(PROVIDER_NO);
+
+        MeasurementManagerImpl targetManager = new MeasurementManagerImpl();
+        ReflectionTestUtils.setField(targetManager, "measurementDao", measurementDao);
+        targetManager.setDemographicDao(demographicDao);
+        org.springframework.aop.framework.ProxyFactory proxyFactory =
+                new org.springframework.aop.framework.ProxyFactory(targetManager);
+        proxyFactory.setProxyTargetClass(true);
+        proxyFactory.addAdvice(new org.springframework.transaction.interceptor.TransactionInterceptor(
+                transactionManager,
+                new org.springframework.transaction.annotation.AnnotationTransactionAttributeSource()));
+        io.github.carlos_emr.carlos.managers.MeasurementManager proxiedManager =
+                (io.github.carlos_emr.carlos.managers.MeasurementManager) proxyFactory.getProxy();
+
+        io.github.carlos_emr.carlos.commn.model.Provider provider =
+                new io.github.carlos_emr.carlos.commn.model.Provider();
+        provider.setProviderNo(PROVIDER_NO);
+        LoggedInInfo caller = new LoggedInInfo();
+        caller.setLoggedInProvider(provider);
+        caller.setIp(CLIENT_IP);
 
         service = new MeasurementService() {
             @Override
@@ -120,29 +148,36 @@ class MeasurementServiceWriteReadIntegrationTest extends CarlosTestBase {
             }
         };
         service.setSecurityInfoManager(security);
-        service.setMeasurementManager(manager);
+        service.setMeasurementManager(proxiedManager);
         service.setDemographicDao(demographicDao);
         service.setMeasurementTypeDao(measurementTypeDao);
         service.setValidationsDao(validationsDao);
         service.setCdsLegacyProjectionService(mock(CdsLegacyProjectionService.class));
     }
 
+    @org.junit.jupiter.api.AfterEach
+    void restoreOscarLogDao() {
+        ReflectionTestUtils.setField(io.github.carlos_emr.carlos.log.LogAction.class, "oscarLogDao", priorOscarLogDao);
+    }
+
     @Test
-    @DisplayName("should persist a seeded-rule blood pressure and return it from the measurement read")
+    @DisplayName("should persist a seeded-rule blood pressure, audit it with caller provider and IP, and return wire snapshots")
     void shouldReadBackMeasurement_whenRecordedThroughWriteEndpoint() throws Exception {
         long observed = 1_770_000_000_000L;
-        EmbeddedMeasurementTo1 written = service.addMeasurement((ObjectNode) mapper.readTree(
+        EmbeddedMeasurementTo1 written = service.addMeasurement(mapper.readTree(
                 "{\"type\":\"BP\",\"dataField\":\"122/80\",\"measuringInstruction\":\"sitting position\","
                         + "\"comments\":\"FAKE reading\",\"dateObserved\":" + observed + "}"), patient);
 
         assertThat(written.getId()).isNotNull();
+        assertThat(written.getCreateDate().getTime() % 1000L).isZero();
         entityManager.flush();
         entityManager.clear();
 
         MeasurementResponse read = service.getMeasurements(
                 (ObjectNode) mapper.readTree("{\"types\":[\"BP\"]}"), patient);
-        List<Measurement> readings = read.getMeasurements().values().stream().flatMap(List::stream).toList();
-        assertThat(readings).singleElement().satisfies(reading -> {
+        List<EmbeddedMeasurementTo1> snapshots = read.getMeasurementSnapshots().values().stream()
+                .flatMap(List::stream).toList();
+        assertThat(snapshots).singleElement().satisfies(reading -> {
             assertThat(reading.getId()).isEqualTo(written.getId());
             assertThat(reading.getDemographicId()).isEqualTo(patient);
             assertThat(reading.getType()).isEqualTo("BP");
@@ -151,13 +186,22 @@ class MeasurementServiceWriteReadIntegrationTest extends CarlosTestBase {
             assertThat(reading.getComments()).isEqualTo("FAKE reading");
             assertThat(reading.getProviderNo()).isEqualTo(PROVIDER_NO);
             assertThat(reading.getDateObserved().getTime()).isEqualTo(observed);
+            assertThat(reading.getCreateDate().getTime()).isEqualTo(written.getCreateDate().getTime());
         });
+
+        org.springframework.jdbc.core.JdbcTemplate jdbc = new org.springframework.jdbc.core.JdbcTemplate(dataSource);
+        Map<String, Object> audit = jdbc.queryForMap(
+                "SELECT action, provider_no, ip, contentId FROM log WHERE demographic_no = ? AND action = ?",
+                patient, "MeasurementManager.addMeasurement");
+        assertThat(audit.get("provider_no")).isEqualTo(PROVIDER_NO);
+        assertThat(audit.get("ip")).isEqualTo(CLIENT_IP);
+        assertThat(audit.get("contentId")).isEqualTo(String.valueOf(written.getId()));
     }
 
     @Test
     @DisplayName("should resolve and store the single configured instruction when measuringInstruction is omitted")
     void shouldStoreConfiguredInstruction_whenInstructionOmittedForSingleInstructionType() throws Exception {
-        EmbeddedMeasurementTo1 written = service.addMeasurement((ObjectNode) mapper.readTree(
+        EmbeddedMeasurementTo1 written = service.addMeasurement(mapper.readTree(
                 "{\"type\":\"BP\",\"dataField\":\"120/78\",\"comments\":\"FAKE omitted instruction\"}"), patient);
 
         assertThat(written.getId()).isNotNull();
@@ -197,7 +241,7 @@ class MeasurementServiceWriteReadIntegrationTest extends CarlosTestBase {
         }
         entityManager.flush();
 
-        ObjectNode omitted = (ObjectNode) mapper.readTree("{\"type\":\"FEET\",\"dataField\":\"Yes\"}");
+        var omitted = mapper.readTree("{\"type\":\"FEET\",\"dataField\":\"Yes\"}");
         BadRequestException refused = catchThrowableOfType(() -> service.addMeasurement(omitted, patient),
                 BadRequestException.class);
         assertThat(refused).isNotNull();
@@ -206,7 +250,7 @@ class MeasurementServiceWriteReadIntegrationTest extends CarlosTestBase {
                         .isEqualTo("INSTRUCTION_REQUIRED"));
         assertThat(measurementDao.findByType(patient, List.of("FEET"))).isEmpty();
 
-        EmbeddedMeasurementTo1 written = service.addMeasurement((ObjectNode) mapper.readTree(
+        EmbeddedMeasurementTo1 written = service.addMeasurement(mapper.readTree(
                 "{\"type\":\"FEET\",\"dataField\":\"Yes\",\"measuringInstruction\":\"pulses (Yes/No)\"}"), patient);
         entityManager.flush();
         entityManager.clear();
@@ -219,45 +263,67 @@ class MeasurementServiceWriteReadIntegrationTest extends CarlosTestBase {
     }
 
     @Test
-    @DisplayName("should store a retried dated reading once")
+    @DisplayName("should store a retried dated reading once after L1 cache clear and audit the retry access")
     void shouldStoreOnce_whenDatedRequestIsRepeated() throws Exception {
         String body = "{\"type\":\"BP\",\"dataField\":\"118/76\",\"measuringInstruction\":\"sitting position\","
                 + "\"dateObserved\":1770000000000}";
-        EmbeddedMeasurementTo1 first = service.addMeasurement((ObjectNode) mapper.readTree(body), patient);
+        EmbeddedMeasurementTo1 first = service.addMeasurement(mapper.readTree(body), patient);
         entityManager.flush();
-        EmbeddedMeasurementTo1 retry = service.addMeasurement((ObjectNode) mapper.readTree(body), patient);
+        entityManager.clear();
+
+        EmbeddedMeasurementTo1 retry = service.addMeasurement(mapper.readTree(body), patient);
+        entityManager.flush();
+        entityManager.clear();
 
         assertThat(retry.getId()).isEqualTo(first.getId());
+        assertThat(retry.getDateObserved().getTime()).isEqualTo(1_770_000_000_000L);
         assertThat(measurementDao.findByType(patient, List.of("BP"))).hasSize(1);
+
+        org.springframework.jdbc.core.JdbcTemplate jdbc = new org.springframework.jdbc.core.JdbcTemplate(dataSource);
+        assertThat(jdbc.queryForObject(
+                "SELECT COUNT(*) FROM log WHERE demographic_no = ? AND action = ?",
+                Integer.class, patient, "MeasurementManager.addMeasurement")).isEqualTo(1);
+        assertThat(jdbc.queryForObject(
+                "SELECT COUNT(*) FROM log WHERE demographic_no = ? AND action = ?",
+                Integer.class, patient, "MeasurementManager.addMeasurementUnlessStored.existing")).isEqualTo(1);
     }
 
     @Test
-    @DisplayName("should keep readings distinct when comments differ only by letter case")
+    @DisplayName("should keep readings distinct when comments differ only by letter case or trailing spaces")
     void shouldStoreDistinctReadings_whenCommentsDifferOnlyByCase() throws Exception {
         String lower = "{\"type\":\"BP\",\"dataField\":\"118/76\",\"measuringInstruction\":\"sitting position\","
                 + "\"comments\":\"dose 1 mg\",\"dateObserved\":1770000000000}";
         String upper = "{\"type\":\"BP\",\"dataField\":\"118/76\",\"measuringInstruction\":\"sitting position\","
                 + "\"comments\":\"dose 1 Mg\",\"dateObserved\":1770000000000}";
+        String padded = "{\"type\":\"BP\",\"dataField\":\"118/76\",\"measuringInstruction\":\"sitting position\","
+                + "\"comments\":\"dose 1 mg \",\"dateObserved\":1770000000000}";
 
-        EmbeddedMeasurementTo1 first = service.addMeasurement((ObjectNode) mapper.readTree(lower), patient);
+        EmbeddedMeasurementTo1 first = service.addMeasurement(mapper.readTree(lower), patient);
         entityManager.flush();
-        EmbeddedMeasurementTo1 second = service.addMeasurement((ObjectNode) mapper.readTree(upper), patient);
+        entityManager.clear();
+        EmbeddedMeasurementTo1 second = service.addMeasurement(mapper.readTree(upper), patient);
         entityManager.flush();
-        EmbeddedMeasurementTo1 retrySecond = service.addMeasurement((ObjectNode) mapper.readTree(upper), patient);
+        entityManager.clear();
+        EmbeddedMeasurementTo1 third = service.addMeasurement(mapper.readTree(padded), patient);
+        entityManager.flush();
+        entityManager.clear();
+        EmbeddedMeasurementTo1 retrySecond = service.addMeasurement(mapper.readTree(upper), patient);
 
         assertThat(second.getId()).isNotEqualTo(first.getId());
+        assertThat(third.getId()).isNotIn(first.getId(), second.getId());
         assertThat(second.getComments()).isEqualTo("dose 1 Mg");
+        assertThat(third.getComments()).isEqualTo("dose 1 mg ");
         assertThat(retrySecond.getId()).isEqualTo(second.getId());
         assertThat(measurementDao.findByType(patient, List.of("BP")))
-                .hasSize(2)
+                .hasSize(3)
                 .extracting(Measurement::getComments)
-                .containsExactlyInAnyOrder("dose 1 mg", "dose 1 Mg");
+                .containsExactlyInAnyOrder("dose 1 mg", "dose 1 Mg", "dose 1 mg ");
     }
 
     @Test
     @DisplayName("should refuse a value the seeded blood pressure rule rejects and store nothing")
     void shouldStoreNothing_whenValueViolatesSeededRule() throws Exception {
-        ObjectNode body = (ObjectNode) mapper.readTree(
+        var body = mapper.readTree(
                 "{\"type\":\"BP\",\"dataField\":\"high\",\"measuringInstruction\":\"sitting position\"}");
 
         BadRequestException refused = catchThrowableOfType(() -> service.addMeasurement(body, patient),

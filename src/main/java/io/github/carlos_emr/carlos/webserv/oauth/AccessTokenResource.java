@@ -63,9 +63,15 @@ public class AccessTokenResource {
     @Produces("application/x-www-form-urlencoded")
     public Response exchange() {
         OAuth1Request oreq = parser.parseFromRequest(req);
+        java.util.Map<String, String> decoded = OAuthRequestParser.isOAuth1Request(req)
+                ? OAuthRequestParser.extractOAuthParameters(req)
+                : java.util.Map.of();
+        String consumerKey = decoded.getOrDefault("oauth_consumer_key", oreq.consumerKey);
+        String tokenKey = decoded.getOrDefault("oauth_token", oreq.token);
+        String verifierValue = decoded.getOrDefault("oauth_verifier", oreq.verifier);
 
         // 1) Load client + request token
-        Client client = provider.getClient(oreq.consumerKey);
+        Client client = provider.getClient(consumerKey);
         if (client == null) {
             // Do not log OAuth credential material (consumer keys, request tokens, verifiers,
             // issued token keys) — they are secrets / capability tokens.
@@ -73,14 +79,17 @@ public class AccessTokenResource {
             return Response.status(401).entity("invalid_consumer").build();
         }
 
-        RequestToken rt = provider.getRequestToken(oreq.token);
-        if (rt == null || rt.getClient() == null || !client.getConsumerKey().equals(rt.getClient().getConsumerKey())) {
+        RequestToken rt = provider.getRequestToken(tokenKey);
+        if (rt == null || rt.getClient() == null
+                || !client.getConsumerKey().equals(rt.getClient().getConsumerKey())
+                || (client.getId() != null && rt.getClient().getId() != null
+                        && !client.getId().equals(rt.getClient().getId()))) {
             logger.warn("Access token request failed: unrecognized request token");
             return Response.status(401).entity("invalid_request_token").build();
         }
 
         // 2) Verify oauth_verifier
-        if (oreq.verifier == null || !oreq.verifier.equals(rt.getVerifier())) {
+        if (verifierValue == null || !verifierValue.equals(rt.getVerifier())) {
             logger.warn("Access token request failed: verifier did not match the request token");
             return Response.status(401).entity("invalid_verifier").build();
         }
@@ -91,20 +100,24 @@ public class AccessTokenResource {
             cfg.setConsumerKey(client.getConsumerKey());
             cfg.setConsumerSecret(client.getSecret());
 
-            // Verifies HMAC-SHA1 and timestamp freshness
+            // Verifies HMAC-SHA1, timestamp freshness, and single-use nonce
             String tokenFromSig = verifier.verifySignature(req, cfg);
 
-            if (!oreq.token.equals(tokenFromSig)) {
+            if (!tokenKey.equals(tokenFromSig)) {
                 logger.warn("Access token request failed: request token did not match the signature");
                 return Response.status(401).entity("invalid_signature").build();
             }
-        } catch (Exception e) {
-            logger.error("Access token request failed: signature verification error", e);
+        } catch (OAuth1Exception e) {
+            logger.warn("Access token request rejected: status={} reason={}",
+                    e.getHttpCode(), io.github.carlos_emr.carlos.utility.LogSafe.sanitize(e.getMessage()));
+            return Response.status(e.getHttpCode()).entity(e.getMessage()).build();
+        } catch (IllegalArgumentException _) {
+            logger.warn("Access token request failed: invalid signature or OAuth parameter");
             return Response.status(401).entity("invalid_signature").build();
+        } catch (RuntimeException e) {
+            logger.error("Unexpected error during OAuth1 access token verification", e);
+            return Response.status(500).entity("server_error").build();
         }
-
-        // (optional) timestamp/nonce checks if you have them in provider/parser
-        // provider.checkTimestampAndNonce(oreq);
 
         // 4) Create access token (provider will handle marking request token as used)
         AccessToken at = provider.createAccessToken(rt);

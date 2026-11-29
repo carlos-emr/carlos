@@ -35,8 +35,9 @@ const fs = require('node:fs');
 const path = require('node:path');
 const {
   SkipCheck, appUrl, assert, assertNotErrorPage, assertStrictPage, createRecorder, createSqlRunner,
-  insertId, launchBrowser, login, newContext, readConfig, runCheck, wireStrictPage,
+  insertId, launchBrowser, login, newContext, readConfig, wireStrictPage, withoutQueryStrings,
 } = require('./lib/playwright-harness');
+const legacyHarness = require('./lib/legacy-check');
 const { oauthHeader, pct } = require('./lib/oauth1-signing');
 
 const API_TEST_GROUPS = new Set([
@@ -49,9 +50,35 @@ const REQUIRED_SCOPES = [
   'rx.read', 'rx.write', 'schedule.read', 'schedule.write',
 ].join(' ');
 const LIMITED_SCOPES = 'demographic.read measurement.read';
+const DEMOGRAPHIC_READONLY_LOOKUPS = Object.freeze([
+  'doctors', 'nurses', 'midwives', 'referralDoctors',
+  'waitingListNames', 'patientStatusList', 'rosterStatusList', 'provider',
+]);
 
-function getExpectedOAuthMode() {
-  return process.env.EXPECT_OAUTH_MODE || 'scoped';
+function responsePathname(rawUrl) {
+  try {
+    return new URL(String(rawUrl)).pathname;
+  } catch {
+    return '';
+  }
+}
+
+function demographicUpdatePayload(dto, overrides = {}) {
+  const copy = { ...dto, ...overrides };
+  for (const key of DEMOGRAPHIC_READONLY_LOOKUPS) delete copy[key];
+  return copy;
+}
+
+function resolveCancellation(state, cancellation) {
+  if (cancellation) return cancellation;
+  if (state && state.cancellation) return state.cancellation;
+  if (state && typeof state.throwIfCancelled === 'function') {
+    return {
+      throwIfCancelled: () => state.throwIfCancelled(),
+      isCancellation: () => false,
+    };
+  }
+  return null;
 }
 
 function getApiOnly() {
@@ -70,9 +97,21 @@ async function expectStatus(response, expected, label) {
   assert(response.status() === expected, `${label}: expected HTTP ${expected}, got ${response.status()}`);
 }
 
+/**
+ * Parses a JSON API response without allowing V8 SyntaxError messages to quote raw HTML/body text
+ * (which could carry PHI or server internals) into failure diagnostics.
+ */
+async function readJson(response, label) {
+  try {
+    return await response.json();
+  } catch {
+    throw new Error(`${label}: response was not valid JSON (HTTP ${response.status()})`);
+  }
+}
+
 async function expectSuccessJson(response, label) {
   await expectStatus(response, 200, label);
-  const json = await response.json();
+  const json = await readJson(response, label);
   assert(json && json.status === 'SUCCESS' && json.body != null, `${label}: API did not return a SUCCESS response`);
   return json.body;
 }
@@ -85,6 +124,10 @@ async function expectInsufficientScope(response, label) {
 function sqlId(value, label) {
   assert(/^[1-9]\d*$/.test(String(value)), `${label} is not a positive numeric id`);
   return String(value);
+}
+
+function safeErrorCode(value) {
+  return typeof value === 'string' && /^[A-Z0-9_]{1,64}$/.test(value) ? value : 'unexpected';
 }
 
 function printEndpointResults(results) {
@@ -125,6 +168,153 @@ function removeOwnedLabFile(state) {
   assert(ownedFiles().length === 0, 'The owned synthetic HL7 upload file was not removed');
 }
 
+function cleanOwnedLabRows(sql, state) {
+  const filePattern = state.labFilePrefix
+    ? `%${state.labRunMarker}%`
+    : null;
+  const fileUploadIds = filePattern
+    ? sql.rows(
+        'SELECT id FROM fileUploadCheck WHERE filename LIKE ?',
+        [filePattern],
+      )
+        .map(([uploadId]) => uploadId)
+        .filter((uploadId) => /^[1-9]\d*$/.test(uploadId))
+    : [];
+  const fileUploadIdPlaceholders = fileUploadIds.map(() => '?').join(',');
+  const uploadedLabIds = fileUploadIds.length
+    ? sql.rows(
+        `SELECT lab_id FROM hl7TextMessage
+          WHERE fileUploadCheck_id IN (${fileUploadIdPlaceholders})`,
+        fileUploadIds,
+      )
+        .map(([labId]) => labId)
+        .filter((labId) => /^[1-9]\d*$/.test(labId))
+    : [];
+  const labIds = [...new Set([
+    ...sql.rows(
+      'SELECT lab_no FROM hl7TextInfo WHERE accessionNum=?',
+      [state.labAccession],
+    )
+      .map(([labNo]) => labNo)
+      .filter((labNo) => /^[1-9]\d*$/.test(labNo)),
+    ...uploadedLabIds,
+  ])];
+
+  if (labIds.length) {
+    const labIdPlaceholders = labIds.map(() => '?').join(',');
+    const measurementIds = [...new Set(
+      sql.rows(
+        `SELECT measurement_id FROM measurementsExt
+          WHERE keyval='lab_no' AND val IN (${labIdPlaceholders})`,
+        labIds,
+      )
+        .map(([measurementId]) => measurementId)
+        .filter((measurementId) => /^[1-9]\d*$/.test(measurementId)),
+    )];
+
+    if (measurementIds.length) {
+      const measurementPlaceholders = measurementIds.map(() => '?').join(',');
+      sql.execute(
+        `DELETE FROM measurementsExt
+          WHERE measurement_id IN (${measurementPlaceholders})`,
+        measurementIds,
+      );
+      sql.execute(
+        `DELETE FROM measurements
+          WHERE id IN (${measurementPlaceholders})`,
+        measurementIds,
+      );
+    }
+
+    sql.execute(
+      `DELETE FROM providerLabRouting
+        WHERE lab_type='HL7' AND lab_no IN (${labIdPlaceholders})`,
+      labIds,
+    );
+    // providerLabRoutingLock is keyed by a bare lab_no shared across lab types.
+    // Remove only lock rows that did not exist in the pre-upload snapshot and that
+    // no remaining routing row of any type still uses.
+    if (state.initialLabLocks instanceof Set) {
+      const introducedLocks = labIds.filter((labNo) => !state.initialLabLocks.has(String(labNo)));
+      if (introducedLocks.length) {
+        const lockPlaceholders = introducedLocks.map(() => '?').join(',');
+        sql.execute(
+          `DELETE FROM providerLabRoutingLock
+            WHERE lab_no IN (${lockPlaceholders})
+              AND NOT EXISTS (SELECT 1 FROM providerLabRouting r
+                WHERE r.lab_no = providerLabRoutingLock.lab_no)`,
+          introducedLocks,
+        );
+        assert(
+          sql.value(
+            `SELECT COUNT(*) FROM providerLabRoutingLock WHERE lab_no IN (${lockPlaceholders})`,
+            introducedLocks,
+          ) === '0',
+          'The owned providerLabRoutingLock rows were not removed',
+        );
+      }
+    }
+    sql.execute(
+      `DELETE FROM patientLabRouting
+        WHERE lab_type='HL7' AND lab_no IN (${labIdPlaceholders})`,
+      labIds,
+    );
+    sql.execute(
+      `DELETE FROM hl7TextInfo WHERE lab_no IN (${labIdPlaceholders})`,
+      labIds,
+    );
+    sql.execute(
+      `DELETE FROM hl7TextMessage WHERE lab_id IN (${labIdPlaceholders})`,
+      labIds,
+    );
+  }
+
+  if (state.labFilePrefix) {
+    sql.execute(
+      'DELETE FROM fileUploadCheck WHERE filename LIKE ?',
+      [filePattern],
+    );
+    assert(
+      sql.value(
+        'SELECT COUNT(*) FROM fileUploadCheck WHERE filename LIKE ?',
+        [filePattern],
+      ) === '0',
+      'The owned synthetic HL7 upload bookkeeping row was not removed',
+    );
+
+    if (fileUploadIds.length) {
+      assert(
+        sql.value(
+          `SELECT COUNT(*) FROM hl7TextMessage
+            WHERE fileUploadCheck_id IN (${fileUploadIdPlaceholders})`,
+          fileUploadIds,
+        ) === '0',
+        'The owned synthetic HL7 message rows were not removed',
+      );
+
+      if (uploadedLabIds.length) {
+        const uploadedLabPlaceholders = uploadedLabIds.map(() => '?').join(',');
+        assert(
+          sql.value(
+            `SELECT COUNT(*) FROM hl7TextInfo
+              WHERE lab_no IN (${uploadedLabPlaceholders})`,
+            uploadedLabIds,
+          ) === '0',
+          'The owned synthetic HL7 lab information rows were not removed',
+        );
+      }
+    }
+  }
+
+  assert(
+    sql.value(
+      'SELECT COUNT(*) FROM hl7TextInfo WHERE accessionNum=?',
+      [state.labAccession],
+    ) === '0',
+    'The owned synthetic HL7 lab rows were not removed',
+  );
+}
+
 async function cleanup(state) {
   const { sql, consumerKey, marker, formName, providerNo } = state;
   const cleanupErrors = [];
@@ -140,177 +330,42 @@ async function cleanup(state) {
     recordCleanupError(error);
   }
   if (sql) {
+    // Clean lab DB rows in an independent phase keyed by state.labAccession / state.labFilePrefix
+    // so demographic lookup or ownership errors never strand lab rows or DOCUMENT_DIR files.
     try {
-      if (marker && providerNo) {
-        const patient = state.patientNo || sql.value(`SELECT demographic_no FROM demographic
-          WHERE last_name=? AND first_name IN ('FAKE-OAuth','FAKE-OAuth Updated')
-            AND provider_no=?`, [marker, providerNo]);
-        if (patient) {
-          const id = sqlId(patient, 'owned synthetic demographic id');
-          const ownedRows = sql.value(`SELECT COUNT(*) FROM demographic WHERE demographic_no=?
-            AND last_name=? AND first_name IN ('FAKE-OAuth','FAKE-OAuth Updated')
-            AND provider_no=?`, [id, marker, providerNo]);
+      if (state.labAccession) {
+        cleanOwnedLabRows(sql, state);
+        labRowsCleaned = true;
+      }
+    } catch (error) {
+      recordCleanupError(error);
+    }
+    try {
+      if (marker) {
+        const markerIds = sql.rows(
+          'SELECT demographic_no FROM demographic WHERE last_name=?',
+          [marker],
+        )
+          .map(([demoId]) => String(demoId))
+          .filter((demoId) => /^[1-9]\d*$/.test(demoId));
+        const candidateIds = new Set(markerIds);
+        if (state.patientNo) {
+          const id = sqlId(state.patientNo, 'owned synthetic demographic id');
+          const ownedRows = sql.value(
+            'SELECT COUNT(*) FROM demographic WHERE demographic_no=? AND last_name=?',
+            [id, marker],
+          );
           const anyRows = sql.value('SELECT COUNT(*) FROM demographic WHERE demographic_no=?', [id]);
           // Zero owned rows is the API-deleted state only when no row has this id at all. A row that
           // exists without the run's marker is someone else's patient: its dependent rows must not
           // be deleted, so cleanup stops here.
-          assert(ownedRows === '1' || (state.patientNo && ownedRows === '0' && anyRows === '0'),
+          assert(ownedRows === '1' || (ownedRows === '0' && anyRows === '0'),
             ownedRows === '0' && anyRows !== '0'
               ? 'The synthetic demographic id now names a patient without this run\'s marker; cleanup stopped'
               : 'The synthetic demographic ownership check did not match the created patient or its deleted state');
-          // A lab-cleanup failure must not leave the patient's other clinical rows behind: errors
-          // are collected and rethrown after every cleanup phase completes.
-          try {
-            if (state.labAccession) {
-              const filePattern = state.labFilePrefix
-                ? `%${state.labRunMarker}%`
-                : null;
-              const fileUploadIds = filePattern
-                ? sql.rows(
-                    'SELECT id FROM fileUploadCheck WHERE filename LIKE ?',
-                    [filePattern],
-                  )
-                    .map(([uploadId]) => uploadId)
-                    .filter((uploadId) => /^[1-9]\d*$/.test(uploadId))
-                : [];
-              const fileUploadIdPlaceholders = fileUploadIds.map(() => '?').join(',');
-              const uploadedLabIds = fileUploadIds.length
-                ? sql.rows(
-                    `SELECT lab_id FROM hl7TextMessage
-                      WHERE fileUploadCheck_id IN (${fileUploadIdPlaceholders})`,
-                    fileUploadIds,
-                  )
-                    .map(([labId]) => labId)
-                    .filter((labId) => /^[1-9]\d*$/.test(labId))
-                : [];
-              const labIds = [...new Set([
-                ...sql.rows(
-                  'SELECT lab_no FROM hl7TextInfo WHERE accessionNum=?',
-                  [state.labAccession],
-                )
-                  .map(([labNo]) => labNo)
-                  .filter((labNo) => /^[1-9]\d*$/.test(labNo)),
-                ...uploadedLabIds,
-              ])];
-
-              if (labIds.length) {
-                const labIdPlaceholders = labIds.map(() => '?').join(',');
-                const measurementIds = [...new Set(
-                  sql.rows(
-                    `SELECT measurement_id FROM measurementsExt
-                      WHERE keyval='lab_no' AND val IN (${labIdPlaceholders})`,
-                    labIds,
-                  )
-                    .map(([measurementId]) => measurementId)
-                    .filter((measurementId) => /^[1-9]\d*$/.test(measurementId)),
-                )];
-
-                if (measurementIds.length) {
-                  const measurementPlaceholders = measurementIds.map(() => '?').join(',');
-                  sql.execute(
-                    `DELETE FROM measurementsExt
-                      WHERE measurement_id IN (${measurementPlaceholders})`,
-                    measurementIds,
-                  );
-                  sql.execute(
-                    `DELETE FROM measurements
-                      WHERE id IN (${measurementPlaceholders})`,
-                    measurementIds,
-                  );
-                }
-
-                sql.execute(
-                  `DELETE FROM providerLabRouting
-                    WHERE lab_type='HL7' AND lab_no IN (${labIdPlaceholders})`,
-                  labIds,
-                );
-                // providerLabRoutingLock is keyed by a bare lab_no shared across lab types.
-                // Remove only lock rows that did not exist in the pre-upload snapshot and that
-                // no remaining routing row of any type still uses.
-                if (state.initialLabLocks instanceof Set) {
-                  const introducedLocks = labIds.filter((labNo) => !state.initialLabLocks.has(String(labNo)));
-                  if (introducedLocks.length) {
-                    const lockPlaceholders = introducedLocks.map(() => '?').join(',');
-                    sql.execute(
-                      `DELETE FROM providerLabRoutingLock
-                        WHERE lab_no IN (${lockPlaceholders})
-                          AND NOT EXISTS (SELECT 1 FROM providerLabRouting r
-                            WHERE r.lab_no = providerLabRoutingLock.lab_no)`,
-                      introducedLocks,
-                    );
-                    assert(
-                      sql.value(
-                        `SELECT COUNT(*) FROM providerLabRoutingLock WHERE lab_no IN (${lockPlaceholders})`,
-                        introducedLocks,
-                      ) === '0',
-                      'The owned providerLabRoutingLock rows were not removed',
-                    );
-                  }
-                }
-                sql.execute(
-                  `DELETE FROM patientLabRouting
-                    WHERE lab_type='HL7' AND lab_no IN (${labIdPlaceholders})`,
-                  labIds,
-                );
-                sql.execute(
-                  `DELETE FROM hl7TextInfo WHERE lab_no IN (${labIdPlaceholders})`,
-                  labIds,
-                );
-                sql.execute(
-                  `DELETE FROM hl7TextMessage WHERE lab_id IN (${labIdPlaceholders})`,
-                  labIds,
-                );
-              }
-
-              if (state.labFilePrefix) {
-                sql.execute(
-                  'DELETE FROM fileUploadCheck WHERE filename LIKE ?',
-                  [filePattern],
-                );
-                assert(
-                  sql.value(
-                    'SELECT COUNT(*) FROM fileUploadCheck WHERE filename LIKE ?',
-                    [filePattern],
-                  ) === '0',
-                  'The owned synthetic HL7 upload bookkeeping row was not removed',
-                );
-
-                if (fileUploadIds.length) {
-                  assert(
-                    sql.value(
-                      `SELECT COUNT(*) FROM hl7TextMessage
-                        WHERE fileUploadCheck_id IN (${fileUploadIdPlaceholders})`,
-                      fileUploadIds,
-                    ) === '0',
-                    'The owned synthetic HL7 message rows were not removed',
-                  );
-
-                  if (uploadedLabIds.length) {
-                    const uploadedLabPlaceholders = uploadedLabIds.map(() => '?').join(',');
-                    assert(
-                      sql.value(
-                        `SELECT COUNT(*) FROM hl7TextInfo
-                          WHERE lab_no IN (${uploadedLabPlaceholders})`,
-                        uploadedLabIds,
-                      ) === '0',
-                      'The owned synthetic HL7 lab information rows were not removed',
-                    );
-                  }
-                }
-              }
-
-              assert(
-                sql.value(
-                  'SELECT COUNT(*) FROM hl7TextInfo WHERE accessionNum=?',
-                  [state.labAccession],
-                ) === '0',
-                'The owned synthetic HL7 lab rows were not removed',
-              );
-              labRowsCleaned = true;
-            }
-          } catch (error) {
-            recordCleanupError(error);
-          }
+          candidateIds.add(id);
+        }
+        for (const id of candidateIds) {
           try {
             sql.execute('DELETE FROM drugReason WHERE demographicNo=?', [id]);
             sql.execute('DELETE FROM drugs WHERE demographic_no=?', [id]);
@@ -328,9 +383,7 @@ async function cleanup(state) {
             sql.execute('DELETE FROM admission WHERE client_id=?', [id]);
             sql.execute('DELETE FROM DemographicContact WHERE demographicNo=?', [id]);
             sql.execute('DELETE FROM demographicPharmacy WHERE demographic_no=?', [id]);
-            sql.execute(`DELETE FROM demographic WHERE demographic_no=?
-              AND last_name=? AND first_name IN ('FAKE-OAuth','FAKE-OAuth Updated')
-              AND provider_no=?`, [id, marker, providerNo]);
+            sql.execute('DELETE FROM demographic WHERE demographic_no=? AND last_name=?', [id, marker]);
 
             assert(sql.value('SELECT COUNT(*) FROM demographic WHERE demographic_no=?', [id]) === '0',
               'The owned synthetic demographic was not removed');
@@ -468,13 +521,11 @@ function createEndpointRecorder(endpointResults) {
  */
 function createAuthorizer({
   state, app, anon, sessionContext, recorder, consumerKey, consumerSecret,
-  endpointResults, endpointRecords, recordEndpoint,
+  endpointResults, endpointRecords, recordEndpoint, cancellation,
 }) {
+  const checkCancellation = resolveCancellation(state, cancellation);
   return async function authorize(scopes) {
-    if (state.throwIfCancelled) state.throwIfCancelled();
-    // Cooperative cancellation: checked before each step, so a step already sent finishes and the
-    // next one is not started once SIGINT/SIGTERM is recorded.
-    const checkCancelled = () => { if (state.throwIfCancelled) state.throwIfCancelled(); };
+    if (checkCancellation) await checkCancellation.throwIfCancelled();
     // Open a PENDING row before every handshake request so non-200 responses and transport errors
     // report their actual endpoint and HTTP status instead of a generic RUN failure.
     const sendHandshake = async (method, endpointPath, label, operation) => {
@@ -494,6 +545,7 @@ function createAuthorizer({
         }
         return response;
       } catch (error) {
+        if (checkCancellation && checkCancellation.isCancellation(error)) throw error;
         const failure = requestFailure(label, error);
         result.outcome = 'FAIL';
         result.verification = failure.message;
@@ -521,43 +573,54 @@ function createAuthorizer({
     'OAuth initiation did not return a confirmed out-of-band request token');
     recordEndpoint('POST', '/ws/oauth/initiate', response, `request token issued (${scopes})`);
 
-    checkCancelled();
+    if (checkCancellation) await checkCancellation.throwIfCancelled();
     const consent = await sessionContext.newPage();
-    wireStrictPage(consent, 'oauth-clinical-api-consent', recorder);
-    const pageResponse = await sendHandshake(
-      'GET', '/ws/oauth/authorize', 'OAuth consent page',
-      () => consent.goto(
-        app(`/ws/oauth/authorize?oauth_token=${pct(requestToken.oauth_token)}`), { waitUntil: 'load' },
-      ),
-    );
-    assert(pageResponse && pageResponse.status() === 200, 'The OAuth consent page did not load successfully');
-    await assertNotErrorPage(consent, 'OAuth clinical API consent page');
-    const consentText = await consent.locator('body').innerText();
-    for (const scope of scopes.split(' ')) {
-      assert(consentText.includes(scope), `The OAuth consent page omitted requested scope ${scope}`);
+    let verifier;
+    try {
+      wireStrictPage(consent, 'oauth-clinical-api-consent', recorder);
+      const pageResponse = await sendHandshake(
+        'GET', '/ws/oauth/authorize', 'OAuth consent page',
+        () => consent.goto(
+          app(`/ws/oauth/authorize?oauth_token=${pct(requestToken.oauth_token)}`), { waitUntil: 'load' },
+        ),
+      );
+      assert(pageResponse && pageResponse.status() === 200, 'The OAuth consent page did not load successfully');
+      try {
+        await assertNotErrorPage(consent, 'OAuth clinical API consent page');
+        const consentText = await consent.locator('body').innerText();
+        for (const scope of scopes.split(' ')) {
+          assert(consentText.includes(scope), `The OAuth consent page omitted requested scope ${scope}`);
+        }
+        assert(await consent.locator('#legacyRestrictedWarning, #fullAccessWarning').count() === 0,
+          'The test server is not using OAuth scoped mode; use a separate disposable scoped installation');
+      } catch (error) {
+        if (checkCancellation && checkCancellation.isCancellation(error)) throw error;
+        throw new Error(withoutQueryStrings(error && error.message ? error.message : 'OAuth consent page check failed'));
+      }
+      recordEndpoint('GET', '/ws/oauth/authorize', pageResponse, `consent page loaded (${scopes})`);
+      if (checkCancellation) await checkCancellation.throwIfCancelled();
+      const approval = await sendHandshake(
+        'POST', '/ws/oauth/authorize', 'OAuth consent approval',
+        async () => {
+          const settled = await Promise.allSettled([
+            consent.waitForResponse((item) => item.request().method() === 'POST'
+              && responsePathname(item.url()).endsWith('/ws/oauth/authorize'), { timeout: 30000 }),
+            consent.locator('#scopeForm button[type="submit"]').click(),
+          ]);
+          const rejected = settled.find((item) => item.status === 'rejected');
+          if (rejected) throw rejected.reason;
+          return settled[0].value;
+        },
+      );
+      await expectStatus(approval, 200, 'OAuth consent approval');
+      verifier = formFields(await approval.text()).oauth_verifier;
+      assert(verifier, 'OAuth consent did not issue a verifier');
+      recordEndpoint('POST', '/ws/oauth/authorize', approval, `consent approved (${scopes})`);
+    } finally {
+      await consent.close().catch(() => {});
     }
-    assert(await consent.locator('#legacyRestrictedWarning, #fullAccessWarning').count() === 0,
-      'The test server is not using OAuth scoped mode; use a separate disposable scoped installation');
-    recordEndpoint('GET', '/ws/oauth/authorize', pageResponse, `consent page loaded (${scopes})`);
-    checkCancelled();
-    const approval = await sendHandshake(
-      'POST', '/ws/oauth/authorize', 'OAuth consent approval',
-      async () => {
-        const [approvalResponse] = await Promise.all([
-          consent.waitForResponse((item) => item.request().method() === 'POST'
-            && new URL(item.url()).pathname.endsWith('/ws/oauth/authorize'), { timeout: 30000 }),
-          consent.locator('#scopeForm button[type="submit"]').click(),
-        ]);
-        return approvalResponse;
-      },
-    );
-    await expectStatus(approval, 200, 'OAuth consent approval');
-    const verifier = formFields(await approval.text()).oauth_verifier;
-    assert(verifier, 'OAuth consent did not issue a verifier');
-    recordEndpoint('POST', '/ws/oauth/authorize', approval, `consent approved (${scopes})`);
-    await consent.close();
 
-    checkCancelled();
+    if (checkCancellation) await checkCancellation.throwIfCancelled();
     const tokenUrl = app('/ws/oauth/token');
     response = await sendHandshake(
       'POST', '/ws/oauth/token', 'OAuth access-token exchange',
@@ -599,12 +662,13 @@ function requestFailure(label, error) {
 
 /** Returns signedRequest(method, path, token, body), which records a row for every request it sends. */
 function createSignedRequest({
-  state, app, anon, consumerKey, consumerSecret, endpointResults, endpointRecords,
+  state, app, anon, consumerKey, consumerSecret, endpointResults, endpointRecords, cancellation,
 }) {
+  const checkCancellation = resolveCancellation(state, cancellation);
   return async (method, requestPath, token, body) => {
     // Cooperative cancellation (runCheck's SIGINT/SIGTERM handling): stop before sending the next
     // request, never mid-request, so a submitted write settles before cleanup removes its rows.
-    if (state.throwIfCancelled) state.throwIfCancelled();
+    if (checkCancellation) await checkCancellation.throwIfCancelled();
     const url = app(requestPath);
     const headers = {
       Accept: 'application/json',
@@ -633,6 +697,7 @@ function createSignedRequest({
       endpointRecords.set(response, result);
       return response;
     } catch (error) {
+      if (checkCancellation && checkCancellation.isCancellation(error)) throw error;
       // Not the raw error: its call log may carry the signed Authorization header.
       const failure = requestFailure(`${method} ${result.path}`, error);
       result.outcome = 'FAIL';
@@ -648,7 +713,8 @@ function createSignedRequest({
  * tokens, and creates the owned synthetic patient and its BP fixture. Returns the run context the
  * group checks share. Everything created is recorded on `state` for cleanup.
  */
-async function setUpRun(state) {
+async function setUpRun(state, cancellation) {
+  const checkCancellation = resolveCancellation(state, cancellation);
   // The suite-wide opt-ins for exclusive fixture-heavy checks (matches appointment-cut-recovery):
   // writes clinic-wide eForm and OAuth ServiceClient rows, so refuse to run unless explicitly
   // opted into a separate disposable exclusive host before touching config or the database.
@@ -656,7 +722,10 @@ async function setUpRun(state) {
     throw new SkipCheck('Requires CARLOS_DISPOSABLE_HOST=true and EXCLUSIVE=1: this check creates '
       + 'and deletes patient, clinical, eForm and OAuth rows on a separate disposable scoped installation');
   }
-  const expectedOAuthMode = getExpectedOAuthMode();
+  if (!process.env.EXPECT_OAUTH_MODE) {
+    throw new SkipCheck('Requires EXPECT_OAUTH_MODE=scoped on a separate disposable scoped installation');
+  }
+  const expectedOAuthMode = process.env.EXPECT_OAUTH_MODE;
   const apiOnly = getApiOnly();
   assert(expectedOAuthMode === 'scoped',
     'OAuth clinical API acceptance requires EXPECT_OAUTH_MODE=scoped on a separate disposable installation');
@@ -664,6 +733,10 @@ async function setUpRun(state) {
     `Unsupported OAUTH_CLINICAL_API_ONLY=${apiOnly}; use all, demographics, measurements, `
       + 'measurements.read, measurements.write, labs, rxlookup, rx, schedule, eforms, '
       + 'or eforms.templates');
+  if (process.env.CARLOS_STRICT_RELEASE === 'true') {
+    assert(!apiOnly || apiOnly === 'all',
+      `CARLOS_STRICT_RELEASE=true requires full oauth-clinical-api coverage (OAUTH_CLINICAL_API_ONLY=all), got ${apiOnly}`);
+  }
   const config = readConfig();
   const sql = createSqlRunner(config.mysql);
   state.sql = sql;
@@ -688,6 +761,7 @@ async function setUpRun(state) {
   assert(/^[1-9]\d*$/.test(admissionProgramId),
     'The install has no program to admit the synthetic demographic to');
 
+  if (checkCancellation) await checkCancellation.throwIfCancelled();
   state.marker = marker;
   state.formName = formName;
   state.providerNo = providerNo;
@@ -713,18 +787,19 @@ async function setUpRun(state) {
 
   const authorize = createAuthorizer({
     state, app, anon, sessionContext, recorder, consumerKey, consumerSecret,
-    endpointResults, endpointRecords, recordEndpoint,
+    endpointResults, endpointRecords, recordEndpoint, cancellation: checkCancellation,
   });
   const fullToken = await authorize(REQUIRED_SCOPES);
   const limitedToken = await authorize(LIMITED_SCOPES);
   const signedRequest = createSignedRequest({
     state, app, anon, consumerKey, consumerSecret, endpointResults, endpointRecords,
+    cancellation: checkCancellation,
   });
 
   const ctx = {
     state, sql, config, recorder, endpointResults, recordEndpoint, recordFailure, signedRequest,
     fullToken, limitedToken, runMarker, marker, formName, providerNo, admissionProgramId,
-    today, isoDate, nextIsoDate,
+    today, isoDate, nextIsoDate, cancellation: checkCancellation,
   };
   await verifyTokenIdentity(ctx);
   await createPatientFixture(ctx);
@@ -734,7 +809,7 @@ async function setUpRun(state) {
 async function verifyTokenIdentity({ signedRequest, fullToken, providerNo, recordEndpoint }) {
   const infoResponse = await signedRequest('GET', '/ws/services/oauth/info', fullToken);
   await expectStatus(infoResponse, 200, 'Signed OAuth token identity check');
-  assert(String((await infoResponse.json()).login) === String(providerNo),
+  assert(String((await readJson(infoResponse, 'Signed OAuth token identity check')).login) === String(providerNo),
     'The OAuth token is not bound to the provider who approved it');
   recordEndpoint('GET', '/ws/services/oauth/info', infoResponse, 'signed token identity verified');
 }
@@ -750,7 +825,7 @@ async function createPatientFixture(ctx) {
   // The patient's first name as CARLOS currently stores it. The demographics group renames the
   // patient; later fixtures that identify the patient by name (the HL7 PID segment) read this
   // instead of assuming that rename ran, so a focused run (OAUTH_CLINICAL_API_ONLY=labs) matches too.
-  let patientFirstName = 'FAKE-OAuth';
+  const patientFirstName = 'FAKE-OAuth';
   const createDemographicResponse = await signedRequest('POST', '/ws/services/demographics/', fullToken, {
     firstName: patientFirstName,
     lastName: marker,
@@ -768,7 +843,7 @@ async function createPatientFixture(ctx) {
     previousAddress: { address: '', city: '', province: 'ON', postal: '' },
   });
   await expectStatus(createDemographicResponse, 200, 'OAuth synthetic demographic create');
-  const createdDemographic = await createDemographicResponse.json();
+  const createdDemographic = await readJson(createDemographicResponse, 'OAuth synthetic demographic create');
   const patientNo = sqlId(createdDemographic.demographicNo, 'created synthetic demographic id');
   assert(createdDemographic.firstName === 'FAKE-OAuth' && createdDemographic.lastName === marker,
     'Demographic create did not return the uniquely owned synthetic record');
@@ -800,7 +875,7 @@ async function checkDemographics(ctx) {
     'GET', '/ws/services/demographics/?offset=0&limit=2', fullToken,
   );
   await expectStatus(allDemographicsResponse, 200, 'OAuth paginated demographic list');
-  const allDemographics = await allDemographicsResponse.json();
+  const allDemographics = await readJson(allDemographicsResponse, 'OAuth paginated demographic list');
   const demographicPage = allDemographics.Item || allDemographics.content || [];
   assert(Array.isArray(demographicPage) && Number(allDemographics.total) >= 1,
     'Paginated demographic list did not return a result page');
@@ -808,20 +883,24 @@ async function checkDemographics(ctx) {
     'paginated patient-list response returned');
   // The list holds only the patients this provider may read (DemographicManager.getActiveDemographics).
   // So the synthetic patient's place in it is at most the number of active patients with a lower id,
-  // and lower when some of those are restricted. Scan pages back from that bound until it appears.
+  // and lower when some of those are restricted. Scan pages back from that bound (bounded to 20 pages
+  // so restricted-patient tables cannot exhaust the front-door /ws/ rate budget).
   const offsetBound = Number(sql.value(`SELECT COUNT(*) FROM demographic
     WHERE demographic_no < ? AND patient_status = 'AC'`, [patientNo]));
   const pageSize = 50;
+  const maxScannedPages = 20;
   let pageEnd = offsetBound;
+  let scannedPages = 0;
   let patientPageResponse;
   let found = false;
-  while (!found && pageEnd >= 0) {
+  while (!found && pageEnd >= 0 && scannedPages < maxScannedPages) {
+    scannedPages += 1;
     const pageStart = Math.max(0, pageEnd - pageSize + 1);
     patientPageResponse = await signedRequest(
       'GET', `/ws/services/demographics/?offset=${pageStart}&limit=${pageSize}`, fullToken,
     );
     await expectStatus(patientPageResponse, 200, 'OAuth demographic page scan for the synthetic patient');
-    const patientPage = await patientPageResponse.json();
+    const patientPage = await readJson(patientPageResponse, 'OAuth demographic page scan for the synthetic patient');
     const patientItems = patientPage.Item || patientPage.content || [];
     assert(Array.isArray(patientItems), 'Paginated demographic list did not return a result page');
     found = patientItems.some((item) => String(item.demographicNo) === patientNo);
@@ -837,7 +916,7 @@ async function checkDemographics(ctx) {
 
   const demographicResponse = await signedRequest('GET', demographicPath, fullToken);
   await expectStatus(demographicResponse, 200, 'OAuth demographic fetch');
-  const demographic = await demographicResponse.json();
+  const demographic = await readJson(demographicResponse, 'OAuth demographic fetch');
   assert(String(demographic.demographicNo) === patientNo && demographic.lastName === marker,
     'OAuth demographic fetch did not return the owned synthetic record');
   recordEndpoint('GET', '/ws/services/demographics/{demographicNo}', demographicResponse,
@@ -847,7 +926,7 @@ async function checkDemographics(ctx) {
     'GET', `/ws/services/demographics/basic/${patientNo}`, fullToken,
   );
   await expectStatus(basicDemographicResponse, 200, 'OAuth basic demographic fetch');
-  const basicDemographic = await basicDemographicResponse.json();
+  const basicDemographic = await readJson(basicDemographicResponse, 'OAuth basic demographic fetch');
   assert(String(basicDemographic.demographicNo) === patientNo && basicDemographic.lastName === marker,
     'Basic demographic fetch did not return the synthetic patient');
   recordEndpoint('GET', '/ws/services/demographics/basic/{dataId}', basicDemographicResponse,
@@ -857,7 +936,7 @@ async function checkDemographics(ctx) {
     'GET', `/ws/services/demographics/summary/${patientNo}`, fullToken,
   );
   await expectStatus(demographicSummaryResponse, 200, 'OAuth demographic summary fetch');
-  const demographicSummary = await demographicSummaryResponse.json();
+  const demographicSummary = await readJson(demographicSummaryResponse, 'OAuth demographic summary fetch');
   assert(String(demographicSummary.demographicNo) === patientNo
     && demographicSummary.lastName === marker,
   'Demographic summary did not return the synthetic patient');
@@ -868,7 +947,7 @@ async function checkDemographics(ctx) {
     'GET', `/ws/services/demographics/quickSearch?query=${encodeURIComponent(marker)}`, fullToken,
   );
   await expectStatus(quickSearchResponse, 200, 'OAuth demographic quick search');
-  const quickSearch = await quickSearchResponse.json();
+  const quickSearch = await readJson(quickSearchResponse, 'OAuth demographic quick search');
   assert(Array.isArray(quickSearch.content)
     && quickSearch.content.some((item) => String(item.demographicNo) === patientNo),
   'Name quick search did not return the synthetic patient');
@@ -880,23 +959,23 @@ async function checkDemographics(ctx) {
     { type: 'Name', term: marker, active: true },
   );
   await expectStatus(demographicSearchResponse, 200, 'OAuth demographic search request');
-  const demographicSearch = await demographicSearchResponse.json();
+  const demographicSearch = await readJson(demographicSearchResponse, 'OAuth demographic search request');
   assert(Array.isArray(demographicSearch.content)
     && demographicSearch.content.some((item) => String(item.demographicNo) === patientNo),
   'Structured demographic search did not return the synthetic patient');
   recordEndpoint('POST', '/ws/services/demographics/search', demographicSearchResponse,
     'structured name search finds the synthetic patient');
 
-  demographic.firstName = 'FAKE-OAuth Updated';
-  const updateResponse = await signedRequest('PUT', '/ws/services/demographics/', fullToken, demographic);
+  const updatePayload = demographicUpdatePayload(demographic, { firstName: 'FAKE-OAuth Updated' });
+  const updateResponse = await signedRequest('PUT', '/ws/services/demographics/', fullToken, updatePayload);
   await expectStatus(updateResponse, 200, 'OAuth demographic update');
-  const updated = await updateResponse.json();
+  const updated = await readJson(updateResponse, 'OAuth demographic update');
   assert(String(updated.demographicNo) === patientNo && updated.firstName === 'FAKE-OAuth Updated',
     'OAuth demographic update response did not contain the changed field');
   recordEndpoint('PUT', '/ws/services/demographics/', updateResponse, 'updated field returned');
   const demographicReload = await signedRequest('GET', demographicPath, fullToken);
   await expectStatus(demographicReload, 200, 'OAuth demographic update read-after-write');
-  const reloadedDemographic = await demographicReload.json();
+  const reloadedDemographic = await readJson(demographicReload, 'OAuth demographic update read-after-write');
   assert(reloadedDemographic.firstName === 'FAKE-OAuth Updated',
     'OAuth demographic update was not persisted');
   ctx.patientFirstName = reloadedDemographic.firstName;
@@ -904,7 +983,7 @@ async function checkDemographics(ctx) {
     'updated field persisted on read-after-write');
 
   const limitedDemographicUpdate = await signedRequest(
-    'PUT', '/ws/services/demographics/', limitedToken, reloadedDemographic,
+    'PUT', '/ws/services/demographics/', limitedToken, demographicUpdatePayload(reloadedDemographic),
   );
   await expectInsufficientScope(limitedDemographicUpdate,
     'OAuth demographic update with a token lacking demographic.write');
@@ -919,7 +998,7 @@ async function checkMeasurementRead({
     types: ['BP'],
   });
   await expectStatus(measurementsResponse, 200, 'OAuth measurement fetch');
-  const measurements = await measurementsResponse.json();
+  const measurements = await readJson(measurementsResponse, 'OAuth measurement fetch');
   const bpRows = measurements.measurements && measurements.measurements.BP;
   assert(Array.isArray(bpRows) && bpRows.some((row) =>
     row.dataField === '121/79' && row.comments === measurementComment),
@@ -933,7 +1012,7 @@ async function checkMeasurementRead({
     'POST', `/ws/services/measurements/${patientNo}`, limitedToken, { types: ['BP'] },
   );
   await expectStatus(limitedMeasurementsResponse, 200, 'OAuth measurement fetch with measurement.read only');
-  const limitedMeasurements = await limitedMeasurementsResponse.json();
+  const limitedMeasurements = await readJson(limitedMeasurementsResponse, 'OAuth measurement fetch with measurement.read only');
   const limitedBpRows = limitedMeasurements.measurements && limitedMeasurements.measurements.BP;
   assert(Array.isArray(limitedBpRows) && limitedBpRows.some((row) =>
     row.dataField === '121/79' && row.comments === measurementComment),
@@ -979,13 +1058,19 @@ function selectBpInstruction(sql, requestedInstruction = process.env.OAUTH_CLINI
   return sitting !== undefined ? sitting : unambiguous[0];
 }
 
+function deterministicObservedEpochMillis(now = new Date()) {
+  // Use Jan 15 12:00:00 UTC of the previous UTC year so the reading is always in the past
+  // (including Jan 1–15 runs) and never falls inside a spring-forward or autumn-DST overlap hour.
+  return Date.UTC(now.getUTCFullYear() - 1, 0, 15, 12, 0, 0);
+}
+
 async function checkMeasurementWrite({
   sql, signedRequest, fullToken, limitedToken, recordEndpoint, runMarker, patientNo,
   measurementComment, measurementId,
 }) {
   const bpInstruction = selectBpInstruction(sql);
-  const observedAt = Date.now();
-  const expectedObservedAt = Math.floor(observedAt / 1000) * 1000;
+  const expectedObservedAt = deterministicObservedEpochMillis();
+  const observedAt = expectedObservedAt + 345;
   const newMeasurementComment = `OAuth clinical API new measurement ${runMarker}`;
   const newMeasurementPayload = {
     type: 'BP',
@@ -1014,7 +1099,7 @@ async function checkMeasurementWrite({
     'POST', `/ws/services/measurements/${patientNo}/new`, fullToken, newMeasurementPayload,
   );
   await expectStatus(newMeasurementResponse, 200, 'OAuth new measurement create');
-  const newMeasurement = await newMeasurementResponse.json();
+  const newMeasurement = await readJson(newMeasurementResponse, 'OAuth new measurement create');
   const newMeasurementId = sqlId(newMeasurement.id, 'created new measurement id');
   assert(newMeasurementId !== measurementId
     && String(newMeasurement.demographicId) === patientNo
@@ -1022,9 +1107,8 @@ async function checkMeasurementWrite({
     && newMeasurement.dataField === newMeasurementPayload.dataField
     && newMeasurement.comments === newMeasurementComment
     && newMeasurement.measuringInstruction === bpInstruction
-    && typeof newMeasurement.dateObserved === 'number'
-    && Math.abs(newMeasurement.dateObserved - expectedObservedAt) <= 1000,
-  'OAuth new measurement did not return the saved patient reading with instruction and dateObserved');
+    && newMeasurement.dateObserved === expectedObservedAt,
+  'OAuth new measurement did not return the saved patient reading with instruction and truncated dateObserved');
   recordEndpoint('POST', '/ws/services/measurements/{demographicNo}/new', newMeasurementResponse,
     'new BP measurement recorded for the patient');
 
@@ -1034,8 +1118,13 @@ async function checkMeasurementWrite({
     'POST', `/ws/services/measurements/${patientNo}/new`, fullToken, newMeasurementPayload,
   );
   await expectStatus(retryMeasurementResponse, 200, 'OAuth dated measurement retry');
-  const retriedMeasurement = await retryMeasurementResponse.json();
+  const retriedMeasurement = await readJson(retryMeasurementResponse, 'OAuth dated measurement retry');
   assert(String(retriedMeasurement.id) === newMeasurementId
+    && retriedMeasurement.type === newMeasurementPayload.type
+    && retriedMeasurement.dataField === newMeasurementPayload.dataField
+    && retriedMeasurement.comments === newMeasurementComment
+    && retriedMeasurement.measuringInstruction === bpInstruction
+    && retriedMeasurement.dateObserved === expectedObservedAt
     && sql.value('SELECT COUNT(*) FROM measurements WHERE demographicNo=? AND type=?', [patientNo, 'BP']) === '2',
   'Retrying the same dated measurement created a duplicate or returned a different reading');
   recordEndpoint('POST', '/ws/services/measurements/{demographicNo}/new', retryMeasurementResponse,
@@ -1053,15 +1142,14 @@ async function checkMeasurementWrite({
     'POST', `/ws/services/measurements/${patientNo}`, fullToken, { types: ['BP'] },
   );
   await expectStatus(newMeasurementReadResponse, 200, 'OAuth new measurement read-after-write');
-  const newMeasurementRead = await newMeasurementReadResponse.json();
+  const newMeasurementRead = await readJson(newMeasurementReadResponse, 'OAuth new measurement read-after-write');
   const bpRowsAfterCreate = newMeasurementRead.measurements && newMeasurementRead.measurements.BP;
   assert(Array.isArray(bpRowsAfterCreate)
     && bpRowsAfterCreate.some((row) => String(row.id) === newMeasurementId
       && row.dataField === newMeasurementPayload.dataField
       && row.comments === newMeasurementComment
       && row.measuringInstruction === bpInstruction
-      && typeof row.dateObserved === 'number'
-      && Math.abs(row.dateObserved - expectedObservedAt) <= 1000)
+      && row.dateObserved === expectedObservedAt)
     && bpRowsAfterCreate.some((row) => String(row.id) === measurementId
       && row.dataField === '121/79' && row.comments === measurementComment),
   'OAuth new measurement was not persisted with instruction/dateObserved or an existing reading changed');
@@ -1076,10 +1164,10 @@ async function checkMeasurementWrite({
     },
   );
   await expectStatus(invalidMeasurementResponse, 400, 'OAuth invalid BP measurement value');
-  const invalidMeasurementBody = await invalidMeasurementResponse.json();
+  const invalidMeasurementBody = await readJson(invalidMeasurementResponse, 'OAuth invalid BP measurement value');
   assert(invalidMeasurementBody && invalidMeasurementBody.code === 'VALUE_REJECTED'
     && sql.value('SELECT COUNT(*) FROM measurements WHERE demographicNo=? AND type=?', [patientNo, 'BP']) === '2',
-  `Invalid BP measurement did not fail with VALUE_REJECTED or changed stored rows: ${JSON.stringify(invalidMeasurementBody)}`);
+  `Invalid BP measurement did not fail with VALUE_REJECTED or changed stored rows (code=${safeErrorCode(invalidMeasurementBody && invalidMeasurementBody.code)})`);
   recordEndpoint('POST', '/ws/services/measurements/{demographicNo}/new', invalidMeasurementResponse,
     'invalid BP value refused with 400 VALUE_REJECTED and nothing stored');
 
@@ -1107,7 +1195,7 @@ async function checkLabs(ctx) {
     'GET', `/ws/services/labs/hl7LabsByDemographicNo?demographicNo=${patientNo}&offset=0&limit=10`, fullToken,
   );
   await expectStatus(labReadResponse, 200, 'OAuth HL7 lab read');
-  const labRead = await labReadResponse.json();
+  const labRead = await readJson(labReadResponse, 'OAuth HL7 lab read');
   assert(labRead && Array.isArray(labRead.messages),
     'HL7 lab read did not return a message list');
   recordEndpoint('GET', '/ws/services/labs/hl7LabsByDemographicNo', labReadResponse,
@@ -1177,7 +1265,7 @@ async function checkLabs(ctx) {
       },
     );
     await expectStatus(uploadLabResponse, 200, 'OAuth synthetic HL7 lab upload');
-    const uploadedLab = await uploadLabResponse.json();
+    const uploadedLab = await readJson(uploadLabResponse, 'OAuth synthetic HL7 lab upload');
     assert(uploadedLab && uploadedLab.fileName, 'HL7 lab upload did not return its saved file name');
     const savedLabFile = String(uploadedLab.fileName);
     // Cleanup removes files by this run's prefix; a name outside it, or a file not on the configured
@@ -1199,7 +1287,7 @@ async function checkLabs(ctx) {
       fullToken,
     );
     await expectStatus(importedLabReadResponse, 200, 'OAuth synthetic HL7 lab read-after-upload');
-    const importedLabRead = await importedLabReadResponse.json();
+    const importedLabRead = await readJson(importedLabReadResponse, 'OAuth synthetic HL7 lab read-after-upload');
     assert(Array.isArray(importedLabRead.messages)
       && importedLabRead.messages.some((message) => String(message.id) === labNo),
     'The uploaded synthetic lab was not returned for the owned patient');
@@ -1208,12 +1296,12 @@ async function checkLabs(ctx) {
   }
 }
 
-async function checkRxLookup({ signedRequest, fullToken, recordEndpoint, recordFailure }) {
+async function checkRxLookup({ signedRequest, fullToken, recordEndpoint, recordFailure, cancellation }) {
   const drugLookupResponse = await signedRequest(
     'GET', `/ws/services/rxlookup/search?string=${encodeURIComponent('acetaminophen')}`, fullToken,
   );
   await expectStatus(drugLookupResponse, 200, 'OAuth drug lookup search');
-  const drugLookup = await drugLookupResponse.json();
+  const drugLookup = await readJson(drugLookupResponse, 'OAuth drug lookup search');
   assert(drugLookup.success === true && Array.isArray(drugLookup.drugs) && drugLookup.drugs.length > 0,
     'Drug lookup search did not return a medication entry');
   const detailCandidate = drugLookup.drugs.find((drug) => drug.category === 13) || drugLookup.drugs[0];
@@ -1223,14 +1311,14 @@ async function checkRxLookup({ signedRequest, fullToken, recordEndpoint, recordF
   recordEndpoint('GET', '/ws/services/rxlookup/search', drugLookupResponse,
     'drug catalog search returned an entry');
 
-  await checkDrugDetails({ signedRequest, fullToken, recordEndpoint, recordFailure }, drugCatalogId);
+  await checkDrugDetails({ signedRequest, fullToken, recordEndpoint, recordFailure, cancellation }, drugCatalogId);
 
   const parseInstructions = 'Take 1 tablet by mouth twice daily for 7 days';
   const parseDrugResponse = await signedRequest(
     'POST', `/ws/services/rxlookup/parse?input=${encodeURIComponent(parseInstructions)}`, fullToken,
   );
   await expectStatus(parseDrugResponse, 200, 'OAuth prescription instruction parsing');
-  const parsedDrug = await parseDrugResponse.json();
+  const parsedDrug = await readJson(parseDrugResponse, 'OAuth prescription instruction parsing');
   assert(parsedDrug.drug && parsedDrug.drug.duration === 7,
     'Instruction parsing did not extract the seven-day duration');
   recordEndpoint('POST', '/ws/services/rxlookup/parse', parseDrugResponse,
@@ -1239,16 +1327,18 @@ async function checkRxLookup({ signedRequest, fullToken, recordEndpoint, recordF
 
 /**
  * Loads the catalog entry's details. Isolated: a failure (often a DrugRef without get_drug_2 or
- * get_generic_name) is recorded and the run continues.
+ * get_generic_name) is recorded and the run continues, while SIGINT/SIGTERM cancellation rethrows.
  */
-async function checkDrugDetails({ signedRequest, fullToken, recordEndpoint, recordFailure }, drugCatalogId) {
+async function checkDrugDetails({
+  signedRequest, fullToken, recordEndpoint, recordFailure, cancellation,
+}, drugCatalogId) {
   let drugDetailsResponse;
   try {
     drugDetailsResponse = await signedRequest(
       'GET', `/ws/services/rxlookup/details?id=${encodeURIComponent(drugCatalogId)}`, fullToken,
     );
     await expectStatus(drugDetailsResponse, 200, 'OAuth drug lookup details');
-    const drugDetails = await drugDetailsResponse.json();
+    const drugDetails = await readJson(drugDetailsResponse, 'OAuth drug lookup details');
     const detailDrug = Array.isArray(drugDetails.drugs) ? drugDetails.drugs[0] : null;
     assert(drugDetails.success === true && Array.isArray(drugDetails.drugs)
       && drugDetails.drugs.length === 1 && typeof detailDrug?.name === 'string'
@@ -1260,12 +1350,13 @@ async function checkDrugDetails({ signedRequest, fullToken, recordEndpoint, reco
     recordEndpoint('GET', '/ws/services/rxlookup/details', drugDetailsResponse,
       'drug detail returned for the selected catalog id');
   } catch (error) {
+    if (cancellation && cancellation.isCancellation(error)) throw error;
     const verification = `details lookup failed: ${error.message || 'response validation failed'}`;
     recordFailure('GET', '/ws/services/rxlookup/details', drugDetailsResponse, error, verification);
   }
 }
 
-async function checkRxReads({ signedRequest, fullToken, recordEndpoint, recordFailure, patientNo }) {
+async function checkRxReads({ signedRequest, fullToken, recordEndpoint, recordFailure, patientNo, cancellation }) {
   const rxReadRoutes = [
     ['/rx/drugs', 'all drugs'],
     [`/rx/drugs/all/${patientNo}`, 'all-drugs view'],
@@ -1280,7 +1371,7 @@ async function checkRxReads({ signedRequest, fullToken, recordEndpoint, recordFa
     try {
       response = await signedRequest('GET', `/ws/services${requestPath}`, fullToken);
       await expectStatus(response, 200, `OAuth ${description}`);
-      const body = await response.json();
+      const body = await readJson(response, `OAuth ${description}`);
       const bodyShape = Array.isArray(body) ? 'array'
         : body && typeof body === 'object' ? `object with fields ${Object.keys(body).join(',')}`
           : typeof body;
@@ -1288,6 +1379,7 @@ async function checkRxReads({ signedRequest, fullToken, recordEndpoint, recordFa
         `${description} did not return a drug list (response shape: ${bodyShape})`);
       recordEndpoint('GET', `/ws/services${route}`, response, `${description} returned`);
     } catch (error) {
+      if (cancellation && cancellation.isCancellation(error)) throw error;
       const verification = `${description} failed: ${error.message || 'response validation failed'}`;
       recordFailure('GET', `/ws/services${route}`, response, error, verification);
     }
@@ -1328,11 +1420,12 @@ async function checkMedicationLifecycle({
     'POST', `/ws/services/rx/new?demographicNo=${patientNo}`, fullToken, medication,
   );
   await expectStatus(addDrugResponse, 200, 'OAuth synthetic medication create');
-  const addedDrugBody = await addDrugResponse.json();
+  const addedDrugBody = await readJson(addDrugResponse, 'OAuth synthetic medication create');
   assert(addedDrugBody.success === true && addedDrugBody.drug && addedDrugBody.drug.drugId,
     `Medication create did not return a saved drug (success=${addedDrugBody.success}, `
       + `fields=${Object.keys(addedDrugBody).join(',')}, `
-      + `drugIdPresent=${Boolean(addedDrugBody.drug?.drugId)}, message=${addedDrugBody.message || ''})`);
+      + `drugIdPresent=${Boolean(addedDrugBody.drug?.drugId)}, `
+      + `hasMessage=${Boolean(addedDrugBody.message)})`);
   const addedDrug = addedDrugBody.drug;
   recordEndpoint('POST', '/ws/services/rx/new', addDrugResponse,
     'synthetic medication created for the owned patient');
@@ -1341,7 +1434,7 @@ async function checkMedicationLifecycle({
     'POST', `/ws/services/rx/drug/${addedDrug.drugId}`, fullToken, {},
   );
   await expectStatus(represcribeResponse, 200, 'OAuth pre-prescribe/represcribe lookup');
-  const represcribed = await represcribeResponse.json();
+  const represcribed = await readJson(represcribeResponse, 'OAuth pre-prescribe/represcribe lookup');
   assert(represcribed.success === true && String(represcribed.drug.drugId) === String(addedDrug.drugId),
     'Pre-prescribe endpoint did not return the saved synthetic medication');
   recordEndpoint('POST', '/ws/services/rx/drug/{drugId}', represcribeResponse,
@@ -1356,7 +1449,7 @@ async function checkMedicationLifecycle({
     'POST', `/ws/services/rx/update?demographicNo=${patientNo}`, fullToken, updatedMedication,
   );
   await expectStatus(updateDrugResponse, 200, 'OAuth synthetic medication update');
-  const updatedDrugBody = await updateDrugResponse.json();
+  const updatedDrugBody = await readJson(updateDrugResponse, 'OAuth synthetic medication update');
   assert(updatedDrugBody.success === true && updatedDrugBody.drug
     && String(updatedDrugBody.drug.drugId) !== String(addedDrug.drugId),
   'Medication update did not return the replacement drug row');
@@ -1368,7 +1461,7 @@ async function checkMedicationLifecycle({
     'POST', `/ws/services/rx/prescribe?demographicNo=${patientNo}`, fullToken, [updatedMedicationRow],
   );
   await expectStatus(prescribeResponse, 200, 'OAuth prescription create');
-  const prescriptionResult = await prescribeResponse.json();
+  const prescriptionResult = await readJson(prescribeResponse, 'OAuth prescription create');
   assert(prescriptionResult.success === true && prescriptionResult.prescription
     && Array.isArray(prescriptionResult.drugs) && prescriptionResult.drugs.length === 1,
   'Prescription create did not return the prescription and its drug');
@@ -1383,7 +1476,7 @@ async function checkMedicationLifecycle({
     fullToken,
   );
   await expectStatus(discontinueResponse, 200, 'OAuth synthetic medication discontinue');
-  const discontinueResult = await discontinueResponse.json();
+  const discontinueResult = await readJson(discontinueResponse, 'OAuth synthetic medication discontinue');
   assert(discontinueResult.status === 'SUCCESS',
     'Medication discontinue did not return a success response');
   // RxManagerImpl.discontinue archives the drug row in place: archived=1, the reason and a date.
@@ -1399,7 +1492,7 @@ async function checkMedicationLifecycle({
     'GET', `/ws/services/rx/history?id=${latestDrugId}&demographicNo=${patientNo}`, fullToken,
   );
   await expectStatus(rxHistoryResponse, 200, 'OAuth prescription history');
-  assert(Array.isArray((await rxHistoryResponse.json()).drug),
+  assert(Array.isArray((await readJson(rxHistoryResponse, 'OAuth prescription history')).drug),
     'Prescription history did not return a drug list');
   recordEndpoint('GET', '/ws/services/rx/history', rxHistoryResponse,
     'patient prescription history returned');
@@ -1408,7 +1501,7 @@ async function checkMedicationLifecycle({
     'GET', `/ws/services/rx/prescriptions?demographicNo=${patientNo}`, fullToken,
   );
   await expectStatus(prescriptionsResponse, 200, 'OAuth prescriptions list');
-  const prescriptionList = await prescriptionsResponse.json();
+  const prescriptionList = await readJson(prescriptionsResponse, 'OAuth prescriptions list');
   // The owned patient has exactly the one prescription the prescribe call above created.
   const scriptNos = sql.rows('SELECT script_no FROM prescription WHERE demographic_no=?', [patientNo]);
   assert(scriptNos.length === 1, 'The prescribe call did not store exactly one prescription row');
@@ -1437,7 +1530,7 @@ async function checkSchedule({
   for (const [route, description] of scheduleRoutes) {
     const response = await signedRequest('GET', `/ws/services${route}`, fullToken);
     await expectStatus(response, 200, `OAuth ${description}`);
-    await response.json();
+    await readJson(response, `OAuth ${description}`);
     recordEndpoint('GET', `/ws/services${route}`, response, `${description} returned`);
   }
 
@@ -1445,7 +1538,7 @@ async function checkSchedule({
     'POST', `/ws/services/schedule/${patientNo}/appointmentHistory`, fullToken, {},
   );
   await expectStatus(existingAppointmentsResponse, 200, 'OAuth existing appointments for synthetic patient');
-  assert(Array.isArray((await existingAppointmentsResponse.json()).appointments),
+  assert(Array.isArray((await readJson(existingAppointmentsResponse, 'OAuth existing appointments for synthetic patient')).appointments),
     'Existing appointments response did not contain an appointment list');
   recordEndpoint('POST', '/ws/services/schedule/{demographicNo}/appointmentHistory',
     existingAppointmentsResponse, 'patient appointment history returned');
@@ -1527,7 +1620,7 @@ async function checkDemographicDelete({
     'DELETE', demographicPath, fullToken,
   );
   await expectStatus(deleteDemographicResponse, 200, 'OAuth synthetic demographic delete');
-  const deletedDemographic = await deleteDemographicResponse.json();
+  const deletedDemographic = await readJson(deleteDemographicResponse, 'OAuth synthetic demographic delete');
   assert(String(deletedDemographic.demographicNo) === patientNo
     && deletedDemographic.lastName === marker,
   'Demographic delete did not identify the owned synthetic patient');
@@ -1546,16 +1639,28 @@ function finishRun({ recorder, endpointResults }, summary) {
   const failedEndpoints = endpointResults.filter((row) => row.outcome === 'FAIL');
   assert(failedEndpoints.length === 0,
     `${failedEndpoints.length} endpoint validation(s) failed; see the endpoint results table`);
+  if (process.env.CARLOS_STRICT_RELEASE === 'true') {
+    const activeFilter = getApiOnly();
+    assert(!activeFilter || activeFilter === 'all',
+      `CARLOS_STRICT_RELEASE=true requires full oauth-clinical-api coverage (OAUTH_CLINICAL_API_ONLY=all), got ${activeFilter}`);
+  }
+  if (process.env.CARLOS_STRICT_RELEASE === 'true' || process.env.LAB_UPLOAD_DOCUMENT_STORE) {
+    const unverifiedEndpoints = endpointResults.filter((row) => row.outcome === 'UNVERIFIED');
+    assert(unverifiedEndpoints.length === 0,
+      `${unverifiedEndpoints.length} endpoint workflow(s) remained UNVERIFIED when strict/lab verification was requested`);
+  }
   return summary;
 }
 
-async function main(state = {}) {
+async function main(state = {}, cancellation) {
+  const checkCancellation = resolveCancellation(state, cancellation);
   const apiOnly = getApiOnly();
-  const ctx = await setUpRun(state);
+  const ctx = await setUpRun(state, checkCancellation);
   if (shouldRun('demographics', apiOnly)) await checkDemographics(ctx);
   if (shouldRun('measurements', apiOnly) || shouldRun('measurements.read', apiOnly)) await checkMeasurementRead(ctx);
   if (shouldRun('measurements', apiOnly) || shouldRun('measurements.write', apiOnly)) await checkMeasurementWrite(ctx);
   if (apiOnly.startsWith('measurements')) {
+    if (checkCancellation) await checkCancellation.throwIfCancelled();
     return finishRun(ctx, {
       oauthMode: 'scoped',
       selected: apiOnly,
@@ -1572,6 +1677,7 @@ async function main(state = {}) {
   if (shouldRun('eforms', apiOnly) || shouldRun('eforms.templates', apiOnly)) await checkEformTemplates(ctx);
   // Last, so every other group runs against the patient before the API deletes it.
   if (shouldRun('demographics', apiOnly)) await checkDemographicDelete(ctx);
+  if (checkCancellation) await checkCancellation.throwIfCancelled();
   return finishRun(ctx, {
     oauthMode: 'scoped',
     selected: apiOnly || 'all',
@@ -1583,31 +1689,33 @@ async function main(state = {}) {
 
 if (require.main === module) {
   const state = {};
-  runCheck({
-    name: 'oauth-clinical-api',
-    run: async ({ throwIfCancelled }) => {
-      // SIGINT/SIGTERM: runCheck keeps the process alive and runs cleanup in its finally; main()
-      // checks this before each request so an interrupted run stops early instead of finishing.
-      state.throwIfCancelled = throwIfCancelled;
-      try {
-        return await main(state);
-      } catch (error) {
-        state.failureMessage = error.message || 'check failed';
-        // A skip (missing opt-in or provider) is reported by runCheck as a skip, not as a FAIL row.
-        if (!(error instanceof SkipCheck) && !(state.endpointResults || []).some((row) =>
+  legacyHarness.runLegacyCheck('oauth-clinical-api', async ({ cancellation }) => {
+    // SIGINT/SIGTERM: runLegacyCheck arms CARLOS_INTERRUPT_AFTER_CHECKPOINT for signal-cleanup-audit.js
+    // and runs cleanup in its finally; main() awaits cancellation before each request.
+    state.cancellation = cancellation;
+    state.throwIfCancelled = cancellation.throwIfCancelled;
+    try {
+      return await main(state, cancellation);
+    } catch (error) {
+      state.failureMessage = withoutQueryStrings((error && error.message) || 'check failed');
+      // A skip or cooperative interruption is reported by runCheck directly, not as a FAIL row.
+      if (!(error instanceof SkipCheck)
+        && !(cancellation && cancellation.isCancellation(error))
+        && !(state.endpointResults || []).some((row) =>
           row.outcome === 'PENDING' || row.outcome === 'FAIL')) {
-          state.endpointResults = state.endpointResults || [];
-          state.endpointResults.push({
-            outcome: 'FAIL',
-            method: 'RUN',
-            path: 'acceptance workflow',
-            status: 'n/a',
-            verification: state.failureMessage,
-          });
-        }
-        throw error;
+        state.endpointResults = state.endpointResults || [];
+        state.endpointResults.push({
+          outcome: 'FAIL',
+          method: 'RUN',
+          path: 'acceptance workflow',
+          status: 'n/a',
+          verification: state.failureMessage,
+        });
       }
-    },
+      throw legacyHarness.sanitizedError(error, cancellation && cancellation.isCancellation);
+    }
+  }, {
+    realSignalCheckpoints: true,
     cleanup: async () => {
       try {
         await cleanup(state);
@@ -1618,9 +1726,9 @@ if (require.main === module) {
           method: 'CLEANUP',
           path: 'owned synthetic fixtures',
           status: 'n/a',
-          verification: error.message || 'cleanup failed',
+          verification: withoutQueryStrings((error && error.message) || 'cleanup failed'),
         });
-        throw error;
+        throw legacyHarness.sanitizedError(error, state.cancellation && state.cancellation.isCancellation);
       } finally {
         const results = state.endpointResults || [];
         for (const row of results) {
@@ -1639,6 +1747,8 @@ if (require.main === module) {
 }
 
 module.exports = {
-  main, cleanup, setUpRun, removeOwnedLabFile, requestFailure, shouldRun,
-  createAuthorizer, createEndpointRecorder, createSignedRequest, selectBpInstruction, checkMeasurementWrite,
+  main, cleanup, setUpRun, removeOwnedLabFile, requestFailure, readJson, shouldRun, finishRun,
+  createAuthorizer, createEndpointRecorder, createSignedRequest, selectBpInstruction,
+  checkMeasurementWrite, checkDrugDetails, checkRxReads, demographicUpdatePayload,
+  deterministicObservedEpochMillis,
 };

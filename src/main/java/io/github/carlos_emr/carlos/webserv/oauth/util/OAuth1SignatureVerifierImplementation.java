@@ -3,7 +3,7 @@
  *
  * Purpose:
  *   Provides the server-side verification of OAuth 1.0a request signatures
- *   using supported methods (HMAC-SHA1, PLAINTEXT). Ensures only requests
+ *   using HMAC-SHA1. Ensures only requests
  *   with valid signatures are accepted by the API endpoints.
  *
  * Responsibilities:
@@ -62,6 +62,8 @@ public class OAuth1SignatureVerifierImplementation implements OAuth1SignatureVer
 
     /** Media type whose body params join the OAuth1 signature base string (RFC 5849 s3.4.1.3.1). */
     private static final String FORM_URLENCODED = "application/x-www-form-urlencoded";
+    private static final String STALE_TIMESTAMP_MESSAGE = "Stale oauth_timestamp";
+    private static final String OAUTH_SEGMENT = "oauth";
 
     // FindSecBugs IMPROPER_UNICODE: case-fold in a trust path; locale-safe hardening tracked in #2496. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-fold in a trust path; locale-safe hardening tracked in #2496")
@@ -74,8 +76,16 @@ public class OAuth1SignatureVerifierImplementation implements OAuth1SignatureVer
         if (incomingSig == null) {
             throw new IllegalArgumentException("Missing OAuth signature");
         }
+        String sigMethod = oauth.get("oauth_signature_method");
+        if (!"HMAC-SHA1".equals(sigMethod)) {
+            throw new IllegalArgumentException("Unsupported oauth_signature_method");
+        }
+        String oauthVersion = oauth.get("oauth_version");
+        if (oauthVersion != null && !"1.0".equals(oauthVersion)) {
+            throw new IllegalArgumentException("Unsupported oauth_version");
+        }
 
-        // ★ NEW: timestamp freshness (± ALLOWED_SKEW_SECONDS)
+        // ★ NEW: timestamp freshness (± ALLOWED_SKEW_SECONDS, positive integer per RFC 5849 s3.3)
         String tsStr = oauth.get("oauth_timestamp");
         if (tsStr == null || tsStr.isEmpty()) {
             throw new IllegalArgumentException("Missing oauth_timestamp");
@@ -84,20 +94,42 @@ public class OAuth1SignatureVerifierImplementation implements OAuth1SignatureVer
         long ts;
         try { ts = Long.parseLong(tsStr); }
         catch (NumberFormatException nfe) { throw new IllegalArgumentException("Invalid oauth_timestamp"); }
-        if (Math.abs(now - ts) > ALLOWED_SKEW_SECONDS) {
-            throw new IllegalArgumentException("Stale oauth_timestamp");
+        if (ts <= 0L) {
+            throw new IllegalArgumentException("Invalid oauth_timestamp");
+        }
+        long skew;
+        try {
+            skew = Math.abs(Math.subtractExact(now, ts));
+            if (skew < 0L) {
+                throw new IllegalArgumentException(STALE_TIMESTAMP_MESSAGE);
+            }
+        } catch (ArithmeticException _) {
+            throw new IllegalArgumentException(STALE_TIMESTAMP_MESSAGE);
+        }
+        if (skew > ALLOWED_SKEW_SECONDS) {
+            throw new IllegalArgumentException(STALE_TIMESTAMP_MESSAGE);
         }
 
-        final String uri = (req.getRequestURI() == null ? "" : req.getRequestURI()).toLowerCase(Locale.ROOT);
-        final boolean isInitiate = uri.contains("/initiate");
-        final boolean isAccessEndpoint = uri.endsWith("/access_token") || uri.endsWith("/token");
+        final java.util.List<String> segments = oauthEndpointSegments(req);
+        final boolean isInitiate = segments.equals(java.util.List.of("ws", OAUTH_SEGMENT, "initiate"))
+                || segments.equals(java.util.List.of(OAUTH_SEGMENT, "initiate"));
+        final boolean isAccessEndpoint = segments.equals(java.util.List.of("ws", OAUTH_SEGMENT, "token"))
+                || segments.equals(java.util.List.of("ws", OAUTH_SEGMENT, "access_token"))
+                || segments.equals(java.util.List.of(OAUTH_SEGMENT, "token"))
+                || segments.equals(java.util.List.of(OAUTH_SEGMENT, "access_token"));
 
-        final boolean hasVerifier = oauth.containsKey("oauth_verifier");
-
-        String tokenSecret = "";
-        if (!isInitiate && token != null && !token.isEmpty()) {
-            if (isAccessEndpoint || hasVerifier) {
-                tokenSecret = dataProvider.getRequestTokenSecret(token);
+        final String tokenSecret;
+        if (isInitiate) {
+            if (token != null && !token.isEmpty()) {
+                throw new IllegalArgumentException("Unexpected oauth_token on initiate endpoint");
+            }
+            tokenSecret = "";
+        } else {
+            if (token == null || token.isEmpty()) {
+                throw new IllegalArgumentException("Missing oauth_token");
+            }
+            if (isAccessEndpoint) {
+                tokenSecret = dataProvider.getRequestTokenSecret(token, cfg.getConsumerKey());
             } else {
                 tokenSecret = dataProvider.getAccessTokenSecret(token, cfg.getConsumerKey());
             }
@@ -127,7 +159,10 @@ public class OAuth1SignatureVerifierImplementation implements OAuth1SignatureVer
             all.add(new NameValue(k, e.getValue()));
         }
 
-        // b) Query string
+        // b) Query string. Also count per-key entries under Servlet query decoding so
+        //    getParameterMap() (which merges query + form-urlencoded body parameters) does not
+        //    double-count query parameters on application/x-www-form-urlencoded requests.
+        final java.util.Map<String, Integer> queryParameterCounts = new java.util.HashMap<>();
         String qs = req.getQueryString();
         if (qs != null && !qs.isEmpty()) {
             for (String qp : qs.split("&")) {
@@ -135,6 +170,8 @@ public class OAuth1SignatureVerifierImplementation implements OAuth1SignatureVer
                 String[] kv = qp.split("=", 2);
                 String k = pctDecode(kv[0]);
                 String v = kv.length > 1 ? pctDecode(kv[1]) : "";
+                String servletKey = pctDecode(kv[0].replace('+', ' '));
+                queryParameterCounts.merge(servletKey, 1, Integer::sum);
                 if (!k.startsWith("oauth_")) all.add(new NameValue(k, v));
             }
         }
@@ -143,7 +180,12 @@ public class OAuth1SignatureVerifierImplementation implements OAuth1SignatureVer
         String ctype = req.getContentType();
         if (ctype != null && ctype.regionMatches(true, 0, FORM_URLENCODED, 0, FORM_URLENCODED.length())) {
             req.getParameterMap().forEach((k, vals) -> {
-                if (!k.startsWith("oauth_")) for (String v : vals) all.add(new NameValue(k, v));
+                if (!k.startsWith("oauth_") && vals != null) {
+                    int skip = queryParameterCounts.getOrDefault(k, 0);
+                    for (int i = skip; i < vals.length; i++) {
+                        all.add(new NameValue(k, vals[i]));
+                    }
+                }
             });
         }
 
@@ -273,6 +315,80 @@ public class OAuth1SignatureVerifierImplementation implements OAuth1SignatureVer
             }
         }
         return out.toString();
+    }
+
+    private static java.util.List<String> oauthEndpointSegments(HttpServletRequest req) {
+        String rawUri = req.getRequestURI();
+        if (rawUri == null || rawUri.isEmpty()) {
+            return java.util.List.of();
+        }
+        String contextPath = req.getContextPath();
+        java.util.List<String> segments = decodeNormalizedSegments(stripContextPathPrefix(rawUri, contextPath));
+        if ((contextPath == null || contextPath.isEmpty())
+                && segments.size() >= 3
+                && "ws".equals(segments.get(1))
+                && !"services".equals(segments.get(0))
+                && !OAUTH_SEGMENT.equals(segments.get(0))) {
+            segments = segments.subList(1, segments.size());
+        }
+        stripFormatExtension(segments);
+        return java.util.List.copyOf(segments);
+    }
+
+    private static String stripContextPathPrefix(String rawUri, String contextPath) {
+        if (contextPath != null && !contextPath.isEmpty()
+                && rawUri.startsWith(contextPath)
+                && (rawUri.length() == contextPath.length() || rawUri.charAt(contextPath.length()) == '/')) {
+            return rawUri.substring(contextPath.length());
+        }
+        return rawUri;
+    }
+
+    private static java.util.List<String> decodeNormalizedSegments(String path) {
+        java.util.List<String> segments = new java.util.ArrayList<>();
+        for (String rawSegment : path.split("/")) {
+            int semicolon = rawSegment.indexOf(';');
+            String withoutMatrix = semicolon >= 0 ? rawSegment.substring(0, semicolon) : rawSegment;
+            if (withoutMatrix.isEmpty()) {
+                continue;
+            }
+            String decoded = pctDecode(withoutMatrix);
+            if (".".equals(decoded) || "..".equals(decoded)
+                    || decoded.indexOf('/') >= 0 || decoded.indexOf('\\') >= 0) {
+                throw new IllegalArgumentException("Invalid OAuth request path");
+            }
+            segments.add(asciiLower(decoded));
+        }
+        return segments;
+    }
+
+    private static void stripFormatExtension(java.util.List<String> segments) {
+        if (segments.isEmpty()) {
+            return;
+        }
+        int lastIndex = segments.size() - 1;
+        String last = segments.get(lastIndex);
+        if (last.endsWith(".json") && last.length() > 5) {
+            segments.set(lastIndex, last.substring(0, last.length() - 5));
+        } else if (last.endsWith(".xml") && last.length() > 4) {
+            segments.set(lastIndex, last.substring(0, last.length() - 4));
+        }
+    }
+
+    private static String asciiLower(String value) {
+        StringBuilder out = null;
+        for (int i = 0; i < value.length(); i++) {
+            char ch = value.charAt(i);
+            if (ch >= 'A' && ch <= 'Z') {
+                if (out == null) {
+                    out = new StringBuilder(value.length()).append(value, 0, i);
+                }
+                out.append((char) (ch + ('a' - 'A')));
+            } else if (out != null) {
+                out.append(ch);
+            }
+        }
+        return out == null ? value : out.toString();
     }
 
     private static final class NameValue {

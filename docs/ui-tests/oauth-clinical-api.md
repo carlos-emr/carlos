@@ -34,34 +34,54 @@ together.
 
 The eForm endpoints manage templates, not completed patient eForm instances.
 New patient measurements use `POST /ws/services/measurements/{demographicNo}/new`
-with a measurement `type` and `dataField`, plus optional comments, instructions,
-and observation timestamp. This records a separate reading and does not edit a
-previous measurement, preserving CARLOS EMR's measurement immutability and audit
-history. `dataField` is limited to 255 characters, further limited by the
-type's configured validation rule; `comments` and `measuringInstruction` are
-also limited to 255.
-The type must be a configured measurement type. `measuringInstruction` may be
-left out only when the type is configured with one instruction; for a type
-configured with several (for example `FEET`: `pulses (Yes/No)`), send the exact
-configured instruction, or the request is refused with `INSTRUCTION_REQUIRED`.
-The reading is stored under the configured spelling of the type and instruction.
-`dateObserved` (epoch milliseconds) defaults to the time of the request and is
-stored to the second. A `dateObserved` more than five minutes ahead of the
-server clock is refused with `DATE_OBSERVED_IN_FUTURE`, because the latest
-reading is shown as the patient's current one. Repeating a request with the same
-`dateObserved` and values returns the reading already stored instead of saving a
-second one, so a client that sends `dateObserved` can retry safely. Refusals are
-HTTP 400 with a JSON body `{"code": ..., "message": ...}` (`UNKNOWN_TYPE`,
-`INSTRUCTION_REQUIRED`, `AMBIGUOUS_TYPE`, `VALUE_REJECTED`, `INVALID_*`,
-`DATE_OBSERVED_IN_FUTURE`, `UNSUPPORTED_FIELD`). A numeric rule accepts only plain decimals (no exponent,
-hex, `NaN` or `Infinity`), and a date rule only `yyyy-MM-dd`. The endpoint
-creates readings only: it does not correct or replace an existing measurement
-(see #6136), and `PUT` to the measurements service is not routed.
+with a measurement `type` (1–50 printable characters) and `dataField` (1–255
+characters), plus optional `comments` (0–255 characters),
+`measuringInstruction` (0–255 characters), and `dateObserved` (epoch
+milliseconds). Control characters (`< 0x20`, `0x7F`) and unpaired UTF-16
+surrogates are rejected (tab, CR, and LF are permitted only in `comments` and
+free-text `dataField` values whose configured validation rule allows them). Each
+successful `POST` returns HTTP 200 with an `EmbeddedMeasurementTo1` JSON object
+(`id`, `demographicId`, `type`, `providerNo`, `dataField`,
+`measuringInstruction`, `comments`, `dateObserved`, `appointmentNo`,
+`createDate`, `persistent`), recording a separate reading without modifying
+previous measurements to preserve CARLOS EMR's measurement immutability and
+audit history.
+The `type` must match a configured measurement type. `measuringInstruction` may
+be omitted only when the type is configured with a single unambiguous
+instruction; for a type configured with several (for example `FEET`:
+`pulses (Yes/No)`), send the configured instruction or the request is refused
+with `INSTRUCTION_REQUIRED`. The reading is stored under the configured
+canonical spelling of the `type` and `measuringInstruction`.
+`dateObserved` defaults to the time of the request and is truncated to whole
+seconds (`DATETIME(0)`) in the persistence timezone (`AD` years `1000..9999`). A
+`dateObserved` more than five minutes ahead of the server clock is refused with
+`DATE_OBSERVED_IN_FUTURE`, because the latest reading is shown as the patient's
+current one. Repeating a request with the same `demographicNo`, canonical
+`type`, `dataField`, canonical `measuringInstruction`, exact `comments`
+(case- and trailing-space-sensitive), and whole-second `dateObserved` returns
+the already-stored reading instead of inserting a duplicate, so a client that
+sends `dateObserved` can retry safely. Validation refusals return HTTP 400 with
+a JSON body `{"code": ..., "message": ...}` (`INVALID_PATIENT`,
+`INVALID_REQUEST`, `UNSUPPORTED_FIELD`, `INVALID_TYPE`, `INVALID_VALUE`,
+`INVALID_COMMENTS`, `INVALID_MEASURINGINSTRUCTION`, `INVALID_DATE_OBSERVED`,
+`DATE_OBSERVED_IN_FUTURE`, `UNKNOWN_TYPE`, `INSTRUCTION_REQUIRED`,
+`AMBIGUOUS_TYPE`, `VALUE_REJECTED`). Authorization and routing refusals use
+their HTTP status codes (`403` for missing `measurement.write` scope,
+`_measurement` write privilege, patient write access, or valid `1..6`-character
+`providerNo`; `404` for a missing patient; `409` plain text when structured
+patient care cannot be projected; `500` for an invalid server validation rule).
+A numeric rule accepts only plain decimals (no whitespace padding, dangling
+decimal point, exponent, hex, `NaN`, or `Infinity`), a blood pressure rule
+requires `systolic/diastolic` form, and a date rule accepts only `yyyy-MM-dd`.
+The endpoint creates readings only: it does not correct or replace an existing
+measurement (see #6136), and `PUT` to the measurements service is not routed.
 Provider availability is not routed (the implementation is commented out),
 and is reported as a capability gap. When the document-store environment
 variable is omitted, the check still verifies rejection of a malformed upload
 but marks successful HL7 import as unverified rather than leaving a stored lab
-file behind.
+file behind (`CARLOS_STRICT_RELEASE=true` — set automatically by
+`run-playwright-suite.js --strict-release` — and runs with
+`LAB_UPLOAD_DOCUMENT_STORE` set fail if any workflow remains `UNVERIFIED`).
 
 ## Prerequisites and execution
 
@@ -70,9 +90,14 @@ with synthetic data. Enable `oauth.scope.enforcement.enabled=true` for that
 installation, restart it, and do not change the mode of a shared installation.
 The OAuth mode setting is server-wide; see
 [OAuth access mode validation](oauth-access-mode-validation.md) for the modes.
-The check skips unless both `CARLOS_DISPOSABLE_HOST=true` and `EXCLUSIVE=1` are
-set, because it creates clinic-wide eForm templates and an OAuth `ServiceClient`
-and must not run concurrently with other checks.
+The check skips unless `CARLOS_DISPOSABLE_HOST=true`, `EXCLUSIVE=1`, and
+`EXPECT_OAUTH_MODE=scoped` are set (`scripts/run-playwright-suite.js` supplies
+`EXPECT_OAUTH_MODE=scoped` automatically via `envSet`; pass it explicitly when
+invoking the check script directly), because it creates clinic-wide eForm
+templates and an OAuth `ServiceClient` and must not run concurrently with other
+checks. When running back-to-back OAuth checks through the packaged nginx front
+door with `WAF_RATE_LIMIT_ENABLED=true`, wait at least 60 seconds between
+handshake bursts so the `/ws/oauth` rate-limit window (`15r/m`) resets.
 
 Set `BASE_URL` if the installation is not at
 `http://127.0.0.1:8080/carlos`. A `BASE_URL` whose host is not loopback is
@@ -92,14 +117,16 @@ From the repository root, run:
 
 ```sh
 EXCLUSIVE=1 CARLOS_DISPOSABLE_HOST=true EXPECT_OAUTH_MODE=scoped node scripts/oauth-clinical-api-playwright-checks.js
-# or: EXCLUSIVE=1 CARLOS_DISPOSABLE_HOST=true EXPECT_OAUTH_MODE=scoped npm run test:oauth-clinical-api-playwright
+# or via the suite runner (injects EXPECT_OAUTH_MODE=scoped from playwright-suite.json):
+EXCLUSIVE=1 CARLOS_DISPOSABLE_HOST=true node scripts/run-playwright-suite.js --only oauth-clinical-api --province ON --residue-audit
 ```
 
 SIGINT or SIGTERM stops the run before its next request, then the usual
 cleanup runs and the process exits 130 or 143.
 
 For focused runs, set `OAUTH_CLINICAL_API_ONLY` to one of (with
-`EXCLUSIVE=1` and `CARLOS_DISPOSABLE_HOST=true` also set):
+`EXCLUSIVE=1`, `CARLOS_DISPOSABLE_HOST=true`, and `EXPECT_OAUTH_MODE=scoped`
+also set):
 
 ```sh
 OAUTH_CLINICAL_API_ONLY=demographics EXCLUSIVE=1 CARLOS_DISPOSABLE_HOST=true EXPECT_OAUTH_MODE=scoped node scripts/oauth-clinical-api-playwright-checks.js
@@ -118,24 +145,25 @@ OAUTH_CLINICAL_API_ONLY=eforms.templates EXCLUSIVE=1 CARLOS_DISPOSABLE_HOST=true
 read and new-measurement write checks. The `.read` and `.write` selectors run only
 that operation group; the write group also verifies that a token without
 `measurement.write` is refused without writing a row, reads the saved result back (including
-`measuringInstruction` and `dateObserved`), verifies dated-request retry
+`measuringInstruction` and truncated `dateObserved`), verifies dated-request retry
 idempotency, checks the patient-scoped audit entry, verifies invalid BP
 rejection (`400 VALUE_REJECTED`), and probes the unrouted `PUT` update endpoint.
 When multiple `BP` measuring instructions are configured, the write check selects
 `sitting position` if present (or the first unambiguous configured instruction),
 and supports selecting a specific configured instruction with
 `OAUTH_CLINICAL_API_BP_INSTRUCTION`.
-`eforms` and `eforms.templates` both run the eForm template checks (note: when
-running behind the packaged nginx/ModSecurity front door, raw HTML in JSON sent
-to `POST /ws/services/eform/json` is blocked by OWASP CRS; point `BASE_URL` at
-loopback Tomcat to exercise eForm template creation). Every focused run still
-performs OAuth and creates the synthetic patient and measurement fixture used by
-the API workflows, then skips the other endpoint groups. Cleanup removes the
-temporary patient and its clinical rows.
+`eforms` and `eforms.templates` both run the eForm template checks (including
+through the packaged nginx + ModSecurity front door, where rule `1070` scopes
+CRS HTML inspection off `formHtml` on `/carlos/ws/services/eform/json` and
+`/carlos/ws/services/eform/{id}/json`). Every focused run still performs OAuth
+and creates the synthetic patient and measurement fixture used by the API
+workflows, then skips the other endpoint groups. Cleanup removes the temporary
+patient and its clinical rows.
 
 `EXPECT_OAUTH_MODE` is an assertion, not a server configuration mechanism.
-The script refuses a non-scoped expectation, and the OAuth consent page must
-not show a legacy-mode warning. A run prints an endpoint-by-endpoint table after
+The script skips when `EXPECT_OAUTH_MODE` is unset, refuses a non-scoped
+expectation, and requires the OAuth consent page to show no legacy-mode
+warning. A run prints an endpoint-by-endpoint table after
 cleanup, including HTTP status, persisted read-after-write checks, scope
 refusals, `UNVERIFIED` activities not executed, and explicit `GAP` rows for
 unsupported operations. Only Rx lookup-details and the drug-list reads are
