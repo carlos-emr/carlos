@@ -1471,11 +1471,7 @@ function renderRxStage() {
              var url=ctx + "/rx/WriteScript?parameterValue=updateProperty";
              var el=document.getElementById(elementId);
              var data="";
-             var value;
-             if(elementId.match("prnVal_")!=null || elementId.match("repeats_")!=null || elementId.startsWith("siInput_"))
-                 value=el.value;
-             else
-                 value=el.textContent;
+             var value = /^(prnVal|repeats|minimum|maximum|siInput)_/.test(elementId) ? el.value : el.textContent;
              // Only the field's latest edit decides its invalid state: a late answer to an older
              // request must not clear or set it over a newer edit, including one refused here.
              var version = (el.carlosPropertyVersion || 0) + 1;
@@ -1500,7 +1496,7 @@ function renderRxStage() {
              };
              // A Min/Max that is not a number is refused here, on the field, and the card keeps
              // its staged dose; the server refuses it too (400, never the old HTTP 500) (#5003).
-             if (/^(minimum|maximum)_/.test(elementId) && !RxInputValidation.isDoseAmount(value)) {
+             if (/^(minimum|maximum)_/.test(elementId) && !RxInputValidation.isDoseAmount(value, el.dataset.storedDose)) {
                  if (card && card._rxPendingPropertyEdits) delete card._rxPendingPropertyEdits[elementId];
                  if (card) {
                      card._rxFailedPropertyEdits = card._rxFailedPropertyEdits || {};
@@ -1549,11 +1545,16 @@ function renderRxStage() {
                      // A corrected value was accepted: the field is no longer invalid.
                      if (el.carlosPropertyVersion === version) {
                          if (parsed && typeof parsed.restoredValue === 'string') {
-                             el.textContent = parsed.restoredValue;
+                             if (/^(minimum|maximum)_/.test(elementId)) {
+                                 el.value = parsed.restoredValue;
+                             } else {
+                                 el.textContent = parsed.restoredValue;
+                             }
                              if (typeof RxInputValidation !== 'undefined' && typeof RxInputValidation.showDoseNotation === 'function') {
                                  RxInputValidation.showDoseNotation(el, 'rxDoseNotation_' + randomId);
                              }
                          }
+                         if (/^(minimum|maximum)_/.test(elementId)) el.dataset.storedDose = el.value.trim();
                          el.removeAttribute('aria-invalid');
                          if (card && card._rxFailedPropertyEdits) delete card._rxFailedPropertyEdits[propName];
                          delete el._rxInvalidMessage;
@@ -1572,7 +1573,12 @@ function renderRxStage() {
                                  && Object.prototype.hasOwnProperty.call(card._rxPendingPropertyEdits, fieldId)) {
                              return;
                          }
-                         targetEl.textContent = doseText;
+                         if (fieldName === 'minimum' || fieldName === 'maximum') {
+                             targetEl.value = doseText;
+                             targetEl.dataset.storedDose = doseText;
+                         } else {
+                             targetEl.textContent = doseText;
+                         }
                          if (typeof targetEl.removeAttribute === 'function') targetEl.removeAttribute('aria-invalid');
                          if (card && card._rxFailedPropertyEdits) delete card._rxFailedPropertyEdits[fieldName];
                          delete targetEl._rxInvalidMessage;
@@ -1723,8 +1729,8 @@ function renderRxStage() {
         if (invalid) {
             var message = invalid._rxInvalidMessage;
             if (!message) {
-                var value = /^repeats_/.test(invalid.id) ? invalid.value : invalid.textContent;
-                if (/^(minimum|maximum)_/.test(invalid.id) && !RxInputValidation.isDoseAmount(value)) {
+                var value = /^(minimum|maximum|repeats)_/.test(invalid.id) ? invalid.value : invalid.textContent;
+                if (/^(minimum|maximum)_/.test(invalid.id) && !RxInputValidation.isDoseAmount(value, invalid.dataset.storedDose)) {
                     message = RxInputValidation.format(jsMsg.doseInvalid, value);
                 } else if (/^duration_/.test(invalid.id) && !/^\d{0,9}$/.test((value || '').trim())) {
                     message = RxInputValidation.format(jsMsg.durationInvalid, value);
@@ -1749,6 +1755,12 @@ function renderRxStage() {
             }
         }
         return true;
+    }
+    function finishDoseOnEnter(event, field) {
+        if (event.key === 'Enter') {
+            event.preventDefault();
+            field.blur();
+        }
     }
     function lookNonEdittable(elementId){
         document.getElementById(elementId).className='';
@@ -3057,7 +3069,13 @@ function requestRxCalculation(element, action, deferPrice) {
                 const value = result[property];
                 const formatted = property === 'takeMin' || property === 'takeMax' ? formatPlainDose(value) : value;
                 const el = field(name);
-                el.textContent = formatted == null || String(formatted).toLowerCase() === 'null' ? '' : formatted;
+                const display = formatted == null || String(formatted).toLowerCase() === 'null' ? '' : formatted;
+                if (name === 'minimum' || name === 'maximum') {
+                    el.value = display;
+                    el.dataset.storedDose = display;
+                } else {
+                    el.textContent = display;
+                }
                 if (typeof el.removeAttribute === 'function') el.removeAttribute('aria-invalid');
                 delete el._rxInvalidMessage;
             }
@@ -3134,7 +3152,7 @@ function requestRxCalculation(element, action, deferPrice) {
 
 function validRxCalculation(result, sequence) {
     return result && result.calculationSequence === sequence
-        && Number.isFinite(result.takeMin) && Number.isFinite(result.takeMax)
+        && ['takeMin', 'takeMax'].every(key => result[key] === null || Number.isFinite(result[key]))
         && typeof result.prn === 'boolean' && typeof result.calQuantity === 'string'
         && Array.isArray(result.policyViolations)
         && result.policyViolations.every(message => typeof message === 'string')

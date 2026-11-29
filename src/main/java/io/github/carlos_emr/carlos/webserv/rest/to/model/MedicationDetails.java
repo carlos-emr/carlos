@@ -139,9 +139,25 @@ public class MedicationDetails implements Serializable {
         return projectedStrength(dosage, recordedComponents(stored));
     }
 
+    /** Projects stored components first, then uses known product form and ingredient names when available. */
+    public static DrugStrength legacyStrength(String dosage, String stored, String form, String genericName) {
+        List<Component> components = recordedComponents(stored);
+        return projectedDrugStrength(dosage, components, form, genericName);
+    }
+
     /** The legacy strength unit represented by this exact dosage and its ingredient evidence. */
     public String projectedStrengthUnit() {
         return projectedStrength(dosageText, components).unit();
+    }
+
+    /** The projection of this exact drug on the legacy wire, using the same product evidence in both directions. */
+    public DrugStrength projectedDrugStrength(String form, String genericName) {
+        return projectedDrugStrength(dosageText, components, form, genericName);
+    }
+
+    private static DrugStrength projectedDrugStrength(String dosage, List<Component> components, String form, String name) {
+        return components == null || components.isEmpty()
+                ? DrugStrength.fromDosage(dosage, form, name) : projectedStrength(dosage, components);
     }
 
     private static DrugStrength projectedStrength(String dosage, List<Component> components) {
@@ -167,7 +183,11 @@ public class MedicationDetails implements Serializable {
      * @throws IllegalArgumentException if either non-null legacy field disagrees with the leading strength projected from {@code dosageText}
      */
     public void validateStrength(Float legacyStrength, String legacyUnit) {
-        DrugStrength projected = projectedStrength(dosageText, components);
+        validateStrength(legacyStrength, legacyUnit, projectedStrength(dosageText, components));
+    }
+
+    /** Verifies an echoed strength against its original drug or favourite projection. */
+    public void validateStrength(Float legacyStrength, String legacyUnit, DrugStrength projected) {
         if ((legacyStrength != null && !legacyStrength.equals(projected.amount()))
                 || (legacyUnit != null && !legacyUnit.strip().equals(projected.unit()))) {
             throw new IllegalArgumentException("Legacy and exact medication strengths disagree");

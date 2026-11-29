@@ -5,7 +5,7 @@
   "floor": {
     "lines": 100.0,
     "instructions": 100.0,
-    "branches": 90.0,
+    "branches": 100.0,
     "sourceBlob": "d84fa9b11a65b23ed641a9d6c6fe97f4b6caa76a"
   },
   "evidenceSha256": "33592b6bfa50331e2ad154f9d3a8b6348be15ee2e27e297a1a5fc3b6fa0861d0"

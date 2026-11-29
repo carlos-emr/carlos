@@ -59,9 +59,10 @@ var RxInputValidation = (function () {
     }
 
     /** Whether an inline Min/Max value is a dose the server accepts; blank means "unchanged". */
-    function isDoseAmount(value) {
+    function isDoseAmount(value, stored) {
         var text = trimmed(value);
-        return text === '' || DOSE.test(text) && Number(text) > 0;
+        return text === '' || (DOSE.test(text) && Number(text) > 0)
+            || (text === stored && /^(?:0|[1-9]\d*)(?:\.\d+)?$/.test(text));
     }
 
     /** Advisory for newly authored instructions. The entered value is never changed. */

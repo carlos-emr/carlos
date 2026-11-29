@@ -224,6 +224,22 @@ class PDFControllerUnitTest {
     }
 
     @Test
+    void shouldPrintBothHistoricalDispensingQuantitiesForReconciliation(@TempDir Path output) throws Exception {
+        BpmhDrug row = new BpmhDrug();
+        row.setWhat("Review medicine");
+        row.setSpecial("Take as directed\nQty:2 bottles Repeats:0");
+        row.usePrescriptionDirections(null, null, null, "3", "bottles");
+        data.setDrugs(List.of(row));
+        pdfController.setContinueInstructions(true);
+        pdfController.setOutputPath(output.toString());
+        pdfController.writeDataToPDF(data, new String[]{"1"}, "FAKE-DISPENSING");
+        try (var pdf = Loader.loadPDF(Files.readAllBytes(Path.of(pdfController.getOutputPath())))) {
+            String printed = new PDFTextStripper().getText(pdf).replaceAll("\\s+", " ");
+            assertThat(printed).contains("Verify dispensing quantity.", "Written: 2 bottles", "Chart: 3 bottles");
+        }
+    }
+
+    @Test
     void shouldPrintEveryMedicationAndReason_whenRowsOverflowWithoutNotes(@TempDir Path output) throws Exception {
         byte[] bytes = renderInstructions(output, java.util.Collections.nCopies(25, null), true);
         String continued = continuationTextAndCheckGeometry(bytes);
@@ -269,6 +285,66 @@ class PDFControllerUnitTest {
                     "Notes:", "Line 6 overflow note 中文",
                     "Patient name:", "Nguyễn",
                     "Patient-reported medicine", "Patient-reported use: Takes 1 tablet with dinner");
+        }
+    }
+
+    @Test
+    void shouldKeepEmptyAndShortInstructionCellsOnPageOne_whenOnlyOtherRowFieldsOverflow(@TempDir Path output) throws Exception {
+        BpmhDrug multiReason = new BpmhDrug();
+        multiReason.setWhat("atorvastatin 20 mg tablet");
+        multiReason.setHow("Take 1 tablet daily");
+        multiReason.setWhy("Hyperlipidemia\nCoronary artery disease");
+        multiReason.setInstruction("");
+
+        BpmhDrug taperWithShortNote = new BpmhDrug();
+        taperWithShortNote.setWhat("prednisone 5 mg tablet");
+        taperWithShortNote.setHow("Take 4 tablets daily for 3 days\nThen take 2 tablets daily for 3 days");
+        taperWithShortNote.setWhy("Asthma flare");
+        taperWithShortNote.setInstruction("With food");
+
+        data.setDrugs(new ArrayList<>(List.of(multiReason, taperWithShortNote)));
+        data.setNote("FAKE preserved note");
+        pdfController.setContinueInstructions(true);
+        pdfController.setOutputPath(output.toString());
+        pdfController.writeDataToPDF(data, new String[]{"1"}, "FAKE-UNIT");
+        byte[] bytes = Files.readAllBytes(Path.of(pdfController.getOutputPath()));
+
+        try (var pdf = Loader.loadPDF(bytes)) {
+            assertThat(pdf.getNumberOfPages()).isEqualTo(2);
+            PDFTextStripper first = new PDFTextStripper();
+            first.setEndPage(1);
+            String pageOne = first.getText(pdf);
+            assertThat(pageOne).contains("See #1", "See #2", "With food")
+                    .doesNotContain("See instructions #1")
+                    .doesNotContain("See instructions #2");
+        }
+        String continued = continuationTextAndCheckGeometry(bytes);
+        assertThat(continued).contains("Hyperlipidemia", "Coronary artery disease",
+                "Take 4 tablets daily for 3 days", "Then take 2 tablets daily for 3 days", "With food");
+    }
+
+    @Test
+    void shouldFillRowNineWhyFieldOnPageOne_withoutSpuriousContinuationPage(@TempDir Path output) throws Exception {
+        List<BpmhDrug> drugs = new ArrayList<>();
+        for (int i = 0; i < 9; i++) {
+            BpmhDrug drug = new BpmhDrug();
+            drug.setWhat("Drug " + (i + 1));
+            drug.setHow("Take 1 tab daily\r\n");
+            drug.setWhy("Reason " + (i + 1));
+            drug.setInstruction(i == 0 ? "With food\n" : "");
+            drugs.add(drug);
+        }
+        data.setDrugs(drugs);
+        pdfController.setContinueInstructions(true);
+        pdfController.setOutputPath(output.toString());
+        pdfController.writeDataToPDF(data, new String[]{"1"}, "FAKE-NINE");
+        byte[] bytes = Files.readAllBytes(Path.of(pdfController.getOutputPath()));
+
+        try (var pdf = Loader.loadPDF(bytes)) {
+            assertThat(pdf.getNumberOfPages()).isEqualTo(1);
+            String pageOne = new PDFTextStripper().getText(pdf);
+            assertThat(pageOne).contains("Reason 8", "Reason 9", "With food")
+                    .doesNotContain("See #9");
         }
     }
 
@@ -333,6 +409,100 @@ class PDFControllerUnitTest {
         PDFController missingTemplateLenient = new PDFController();
         missingTemplateLenient.setContinueInstructions(false);
         missingTemplateLenient.writeDataToPDF(null, output.toString(), nullDrugsBean, new String[]{"1"}, "FAKE-MISSING-LENIENT");
+    }
+
+    @Test
+    void shouldMarkRowNineWhyOverflowWithSeeNine_whenRowNineReasonWraps(@TempDir Path output) throws Exception {
+        List<BpmhDrug> drugs = new ArrayList<>();
+        for (int i = 0; i < 9; i++) {
+            BpmhDrug drug = new BpmhDrug();
+            drug.setWhat("Drug " + (i + 1));
+            drug.setHow(i == 0 ? "Take 1 tab\rwith food" : "Take 1 tab daily");
+            drug.setWhy(i == 0 ? "" : (i == 8 ? "Hyperlipidemia\nCoronary artery disease" : "Reason " + (i + 1)));
+            drug.setInstruction("");
+            drugs.add(drug);
+        }
+        data.setDrugs(drugs);
+        pdfController.setContinueInstructions(true);
+        pdfController.setOutputPath(output.toString());
+        pdfController.writeDataToPDF(data, new String[]{"1"}, "FAKE-NINE-OVERFLOW");
+        byte[] bytes = Files.readAllBytes(Path.of(pdfController.getOutputPath()));
+
+        try (var pdf = Loader.loadPDF(bytes)) {
+            assertThat(pdf.getNumberOfPages()).isEqualTo(2);
+            PDFTextStripper first = new PDFTextStripper();
+            first.setEndPage(1);
+            assertThat(first.getText(pdf)).contains("Reason 8", "See #9")
+                    .doesNotContain("See instructions #9");
+        }
+        String continued = continuationTextAndCheckGeometry(bytes);
+        assertThat(continued).contains("Instruction #9: Drug 9", "Hyperlipidemia", "Coronary artery disease");
+    }
+
+    @Test
+    void shouldKeepParentheticalDosingAndClinicalWordsInPdf_whenRenderedFromBpmhForm2Handler(@TempDir Path output) throws Exception {
+        io.github.carlos_emr.carlos.commn.model.Drug withParenthetical = new io.github.carlos_emr.carlos.commn.model.Drug();
+        withParenthetical.setId(71);
+        withParenthetical.setCustomName("FAKE warfarin");
+        withParenthetical.setQuantity("7");
+        withParenthetical.setUnitName("tablets");
+        withParenthetical.setSpecial("Take 1 tablet daily\nQty: 7 tablets (1 daily) Repeats: 0");
+
+        io.github.carlos_emr.carlos.commn.model.Drug withHold = new io.github.carlos_emr.carlos.commn.model.Drug();
+        withHold.setId(72);
+        withHold.setCustomName("FAKE metformin");
+        withHold.setQuantity("7");
+        withHold.setUnitName("tablets");
+        withHold.setSpecial("Take 1 tablet daily\nQty: 7 hold Repeats: 0");
+
+        io.github.carlos_emr.carlos.commn.model.Drug validControl = new io.github.carlos_emr.carlos.commn.model.Drug();
+        validControl.setId(73);
+        validControl.setCustomName("FAKE amoxicillin");
+        validControl.setQuantity("1");
+        validControl.setUnitName("bottle");
+        validControl.setSpecial("Take 5 mL three times daily\nQty: 1 bottle (120 mL) Repeats: 0");
+
+        io.github.carlos_emr.carlos.commn.model.Drug french = new io.github.carlos_emr.carlos.commn.model.Drug();
+        french.setId(74);
+        french.setQuantity("1/2");
+        french.setUnitName("flacon");
+        french.setSpecialInstruction("Préparer une plaquette");
+        french.setSpecial("Prendre 5 mL une fois par jour\r\nPréparer une plaquette\r\nQté/Mitte:1/2 flacon\r\nRépétitions:0 No Subs\r\nLU Code: 123\r\n");
+
+        io.github.carlos_emr.carlos.commn.dao.DrugDao drugDao = org.mockito.Mockito.mock(
+                io.github.carlos_emr.carlos.commn.dao.DrugDao.class);
+        org.mockito.Mockito.when(drugDao.findByDemographicId(12345, false))
+                .thenReturn(List.of(withParenthetical, withHold, validControl, french));
+        io.github.carlos_emr.carlos.commn.dao.DrugReasonDao drugReasonDao = org.mockito.Mockito.mock(
+                io.github.carlos_emr.carlos.commn.dao.DrugReasonDao.class);
+        org.mockito.Mockito.when(drugReasonDao.getReasonsForDrugID(
+                        org.mockito.ArgumentMatchers.anyInt(), org.mockito.ArgumentMatchers.eq(true)))
+                .thenReturn(List.of());
+
+        io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.business.BpmhForm2Handler handler =
+                new io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.business.BpmhForm2Handler();
+        handler.setBpmhFormBean(data);
+        handler.setDrugDao(drugDao);
+        handler.setDrugReasonDao(drugReasonDao);
+        handler.setDemographicNo(12345);
+        handler.setFormBeanDrugList(null);
+        assertThat(handler.getBpmhFormBean().getDrugs()).extracting(BpmhDrug::getHow)
+                .contains("Prendre 5 mL une fois par jour");
+
+        pdfController.setContinueInstructions(true);
+        pdfController.setOutputPath(output.toString());
+        pdfController.writeDataToPDF(handler.getBpmhFormBean(), new String[]{"1"}, "FAKE-CLINICAL-FOOTER");
+        byte[] bytes = Files.readAllBytes(Path.of(pdfController.getOutputPath()));
+
+        try (var pdf = Loader.loadPDF(bytes)) {
+            String fullText = new PDFTextStripper().getText(pdf);
+            assertThat(fullText)
+                    .contains("Qty: 7 tablets (1 daily) Repeats: 0")
+                    .contains("Qty: 7 hold Repeats: 0")
+                    .contains("Take 5 mL three times daily")
+                    .contains("Prendre 5 mL une fois par jour")
+                    .doesNotContain("1 bottle (120 mL)", "Préparer une plaquette", "Qté/Mitte:", "Répétitions:", "LU Code: 123");
+        }
     }
 
     private byte[] renderInstructions(Path output, List<String> instructions, boolean continueInstructions) throws IOException {

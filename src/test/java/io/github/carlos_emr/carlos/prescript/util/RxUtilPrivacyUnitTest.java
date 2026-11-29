@@ -101,6 +101,7 @@ class RxUtilPrivacyUnitTest extends CarlosUnitTestBase {
     void shouldKeepStagedDrugsPrivate_whenLegacyDiagnosticsAreCalled() {
         RxPrescriptionData.Prescription rx = new RxPrescriptionData.Prescription(0, "000000", 0);
         rx.setSpecial(CLINICAL_TEXT);
+        assertThat(new RxPrescriptionData()).hasToString("RxPrescriptionData[protected]");
         RxSessionBean bean = mock(RxSessionBean.class);
         when(bean.getStashSize()).thenReturn(1);
         when(bean.getStashItem(0)).thenReturn(rx);

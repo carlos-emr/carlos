@@ -3,10 +3,10 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/prescript/util/RxUtil.java",
   "kind": "floor",
   "floor": {
-    "lines": 97.78481012658227,
-    "instructions": 97.480881691408,
-    "branches": 86.5934065934066,
-    "sourceBlob": "198e9c273d4ba3c5bf6e018e3e355c7b95d03561"
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "d578b8efbc3fbd1316b4b7ece395e6475881399c"
   },
-  "evidenceSha256": "33592b6bfa50331e2ad154f9d3a8b6348be15ee2e27e297a1a5fc3b6fa0861d0"
+  "evidenceSha256": "33b97349e306b18e3521e7264794aaeed01ca773b6322d4dd6df9bb4a8dc9a51"
 }

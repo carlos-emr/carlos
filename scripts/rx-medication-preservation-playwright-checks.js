@@ -173,12 +173,21 @@ async function workflow(s) {
         create_date,position,lastUpdateDate,method,takemin,takemax,unit,freqcode,route)
       VALUES (${q(provider)},${patient},CURDATE(),DATE_ADD(CURDATE(),INTERVAL 30 DAY),CURDATE(),${q(partialName)},
         ${q(partialName)},0,NOW(),2,NOW(),'Take',2,NULL,'TAB','BID','PO')`);
-    const verifyPartialRow = async page => {
+    const historicalName = `FAKE ${tag} dispensing discrepancy`;
+    sql.execute(`INSERT INTO drugs (provider_no,demographic_no,rx_date,end_date,written_date,customName,special,archived,
+        create_date,position,lastUpdateDate,quantity,unitName)
+      VALUES (${q(provider)},${patient},CURDATE(),DATE_ADD(CURDATE(),INTERVAL 30 DAY),CURDATE(),${q(historicalName)},
+        ${q('Take as directed\nQty:2 bottles Repeats:0')},0,NOW(),3,NOW(),'3','bottles')`);
+    const verifyHistoricalRows = async page => {
       const row = page.locator('#bpmhMedicationRows tr').filter({ hasText: partialName });
       const details = await row.innerText();
       h.assert(details.includes('Directions unconfirmed') && details.includes('Recorded minimum 2 TAB. Maximum unconfirmed.'),
         'BPMH lost the unconfirmed status or the recorded lower bound');
       h.assert(!details.includes('Take 2'), 'BPMH rendered an instruction from an incomplete range');
+      const discrepancy = page.locator('#bpmhMedicationRows tr').filter({ hasText: historicalName });
+      const flagged = await discrepancy.innerText();
+      h.assert(flagged.includes('Verify dispensing quantity. Written: 2 bottles. Chart: 3 bottles.')
+        && flagged.includes('Qty:2 bottles Repeats:0'), 'BPMH lost the historical dispensing discrepancy');
     };
 
     const bpmh = await context.newPage();
@@ -187,7 +196,7 @@ async function workflow(s) {
     const initialBody = await bpmh.locator('body').innerText();
     h.assert(initialBody.includes('PRN'), 'BPMH structured directions did not include PRN for PRN drug');
 
-    await verifyPartialRow(bpmh);
+    await verifyHistoricalRows(bpmh);
     const draftNote = `${marker} reconciliation draft note`;
     await bpmh.locator('#bpmhNote').fill(draftNote);
     await bpmh.locator('#bpmhAddReportedMedication').click();
@@ -249,7 +258,7 @@ async function workflow(s) {
       'Saved formBPMH row lost patient-reported medication');
 
     await bpmh.reload();
-    await verifyPartialRow(bpmh);
+    await verifyHistoricalRows(bpmh);
     // Capture CSRF token before Print navigates the tab to the inline PDF viewer
     const csrf = await bpmh.locator('input[name="CSRF-TOKEN"]').first().inputValue();
 

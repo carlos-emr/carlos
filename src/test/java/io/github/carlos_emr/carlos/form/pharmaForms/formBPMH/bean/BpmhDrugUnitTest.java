@@ -260,14 +260,14 @@ class BpmhDrugUnitTest {
         drug.setRoute("PO");
 
         drug.usePrescriptionDirections(null, null, "TAB", true);
-        assertThat(drug.getHow()).isEqualTo("Take 1 TAB BID PO PRN");
+        assertThat(drug.getHow()).isEqualTo("Take 1 TAB BID PO as needed (PRN)");
 
         drug.usePrescriptionDirections(null, null, "TAB", false);
         assertThat(drug.getHow()).isEqualTo("Take 1 TAB BID PO");
 
         drug.setFreqCode("");
         drug.usePrescriptionDirections(null, null, "TAB", true);
-        assertThat(drug.getHow()).isEqualTo("Take 1 TAB PO PRN");
+        assertThat(drug.getHow()).isEqualTo("Take 1 TAB PO as needed (PRN)");
 
         drug.setFreqCode("PRN");
         drug.usePrescriptionDirections(null, null, "TAB", true);
@@ -279,7 +279,7 @@ class BpmhDrugUnitTest {
 
         drug.setFreqCode("BID!");
         drug.usePrescriptionDirections(null, null, "TAB", true);
-        assertThat(drug.getHow()).isEqualTo("Take 1 TAB BID! PO PRN");
+        assertThat(drug.getHow()).isEqualTo("Take 1 TAB BID! PO as needed (PRN)");
 
         drug.setSpecial("Take 1 tablet for breakthrough pain");
         drug.usePrescriptionDirections(null, null, "TAB", true);
@@ -374,6 +374,42 @@ class BpmhDrugUnitTest {
     }
 
     @Test
+    void shouldExcludeMitteAndPharmacyText_whenReadingAdministrationDirections() {
+        drug.setGenericName("Synthetic");
+        drug.setSpecial("Synthetic\nSupply blister pack\nMitte:7 days Repeats:0");
+        drug.usePrescriptionDirections(null, "Supply blister pack", null);
+        assertThat(drug.getHow()).isEmpty();
+
+        drug.setSpecial("Synthetic\nTake one daily\nThen one every other day\nMitte:2 weeks Repeats:1");
+        drug.usePrescriptionDirections(null, null, null);
+        assertThat(drug.getHow()).isEqualTo("Take one daily\nThen one every other day");
+
+        drug.setSpecial("Mitte: confirm with the pharmacy");
+        drug.usePrescriptionDirections(null, null, null);
+        assertThat(drug.getHow()).isEqualTo("Mitte: confirm with the pharmacy");
+
+        drug.setSpecial("Mitte: confirm with the pharmacy Repeats: confirm with prescriber");
+        drug.usePrescriptionDirections(null, null, null);
+        assertThat(drug.getHow()).isEqualTo("Mitte: confirm with the pharmacy Repeats: confirm with prescriber");
+
+        drug.setSpecial("Mitte: confirm with the pharmacy Repeats:0");
+        drug.usePrescriptionDirections(null, null, null);
+        assertThat(drug.getHow()).isEqualTo("Mitte: confirm with the pharmacy Repeats:0");
+
+        drug.setSpecial("Mitte:7 days Repeats: confirm with prescriber");
+        drug.usePrescriptionDirections(null, null, null);
+        assertThat(drug.getHow()).isEqualTo("Mitte:7 days Repeats: confirm with prescriber");
+
+        drug.setSpecial("Mitte:7 days only if confirmed Repeats:0");
+        drug.usePrescriptionDirections(null, null, null);
+        assertThat(drug.getHow()).isEqualTo("Mitte:7 days only if confirmed Repeats:0");
+
+        drug.setSpecial("Use only as directed Repeats:0");
+        drug.usePrescriptionDirections(null, null, null);
+        assertThat(drug.getHow()).isEqualTo("Use only as directed Repeats:0");
+    }
+
+    @Test
     void shouldLeaveDirectionsMissing_whenOnlyDispensingInstructionsWereRecorded() {
         drug.setSpecial("Qty:30 Repeats:1");
         assertThat(drug.getHow()).isEmpty();
@@ -385,10 +421,172 @@ class BpmhDrugUnitTest {
 
         drug.setGenericName("Synthetic");
         drug.setDosage("10 units");
-        drug.setSpecial("Synthetic 10 units\nSupply blister pack");
+        drug.setSpecial("Synthetic 10 units\r\nSupply blister pack\r\n  ");
         drug.usePrescriptionDirections(null, "Supply blister pack", null);
         assertThat(drug.getHow()).isEmpty();
-        assertThat(drug.toString()).isEqualTo("BpmhDrug[protected]");
+        drug.setDosage("10");
+        drug.setUnit("units");
+        drug.usePrescriptionDirections(null, "Supply blister pack", null);
+        assertThat(drug.getHow()).isEmpty();
+        drug.setSpecial("Synthetic 10 units\nTake with food  \nSupply blister pack\n");
+        drug.usePrescriptionDirections(null, "Supply blister pack", null);
+        assertThat(drug.getHow()).isEqualTo("Take with food  ");
+        drug.setSpecial("Synthetic 10 units\nTake with food  \n");
+        drug.usePrescriptionDirections(null, "Supply blister pack", null);
+        assertThat(drug.getHow()).isEqualTo("Take with food  \n");
+        assertThat(drug).hasToString("BpmhDrug[protected]");
+    }
+
+    @Test
+    void shouldPreserveUnrecognizedText_whenFooterLineContainsPatientDirections() {
+        drug.setSpecial("Take one tablet daily\nQty:7 tablets. Take with food.\nRepeats:0");
+        drug.usePrescriptionDirections(null, null, null);
+        assertThat(drug.getHow()).isEqualTo("Take one tablet daily\nQty:7 tablets. Take with food.\nRepeats:0");
+
+        drug.setSpecial("Take one tablet daily\nQty:7 tablets. Take with food. Repeats:0");
+        drug.usePrescriptionDirections(null, null, null);
+        assertThat(drug.getHow()).isEqualTo("Take one tablet daily\nQty:7 tablets. Take with food. Repeats:0");
+
+        for (String malformedFooter : java.util.List.of(
+                "Take daily\nQty:30. tabs Repeats:0",
+                "Take daily\nQty:1 bottle. Take with food. Repeats:0",
+                "Take daily\nQty:1 bottle (120 mL Repeats:0",
+                "Take daily\nQty:1 bottle (large) Repeats:0",
+                "Take daily\nQty:1 bottle (120) Repeats:0",
+                "Take daily\nQty:1 bottle (120 mL.) Repeats:0")) {
+            drug.setSpecial(malformedFooter);
+            drug.usePrescriptionDirections(null, null, null);
+            assertThat(drug.getHow()).isEqualTo(malformedFooter);
+        }
+    }
+
+    @Test
+    void shouldExcludeLimitedUseAndPharmacyDetails_whenShowingNewAndRenewedDirections() {
+        String directions = "Discuss LU Code: 321";
+        String pharmacy = "Préparer une plaquette";
+        for (String text : java.util.List.of(
+                directions + "\n" + pharmacy + "\nQté/Mitte:7 comprimés\nRépétitions:0 No Subs\nLU Code: 123",
+                directions + "\nLU Code: 123\n" + pharmacy + "\nQty:7 comprimés Repeats:0")) {
+            drug.setSpecial(text);
+            drug.usePrescriptionDirections(null, pharmacy, null, "7", "comprimés");
+            assertThat(drug.getHow()).isEqualTo(directions);
+        }
+    }
+
+    @Test
+    void shouldPreserveClinicalWordsAndParentheticalDosing_whenFooterUnitIsNotRecognized() {
+        for (String clinicalFooter : java.util.List.of(
+                "Take 1 tablet daily\nQty: 7 hold Repeats: 0",
+                "Take 1 tablet daily\nQty: 7 hold (120 mL) Repeats: 0",
+                "Take 1 tablet daily\nQty: 7 tablets (1 daily) Repeats: 0",
+                "Take 1 tablet daily\nQty: 1 bottle (1 daily) Repeats: 0",
+                "Take 1 tablet daily\nQty: 7 tablets (2 tabs) Repeats: 0")) {
+            drug.setSpecial(clinicalFooter);
+            drug.usePrescriptionDirections(null, null, "tablet", "7", "tablets");
+            assertThat(drug.getHow()).isEqualTo(clinicalFooter);
+        }
+
+        drug.setSpecial("Take 1 tablet daily\nQty: 7 tablets Repeats: 0");
+        drug.usePrescriptionDirections(null, null, "tablet", "7", "tablets");
+        assertThat(drug.getHow()).isEqualTo("Take 1 tablet daily");
+
+        drug.setSpecial("Take 1 tablet daily\nQty: 7 tablets Repeats: 0");
+        drug.usePrescriptionDirections(null, null, "tablet", null, null);
+        assertThat(drug.getHow()).isEqualTo("Take 1 tablet daily");
+
+        drug.setSpecial("Take 1 tablet daily\nQty: 1 bottle (120 mL) Repeats: 0");
+        drug.usePrescriptionDirections(null, null, "tablet", "7", "tablets");
+        assertThat(drug.getHow()).isEqualTo(drug.getSpecial());
+        assertThat(drug.getConflictingWrittenQuantity()).isEqualTo("1 bottle (120 mL)");
+        assertThat(drug.getConflictingChartQuantity()).isEqualTo("7 tablets");
+
+        drug.setSpecial("Take 1 tablet daily\nQty: 1 box (30 tablets) Repeats: 0");
+        drug.usePrescriptionDirections(null, null, "tablet", null, null);
+        assertThat(drug.getHow()).isEqualTo("Take 1 tablet daily");
+    }
+
+    @Test
+    void shouldStripContainerUnitsAndPharmacyNotes_whenHeadingsOrFootersArePresent() {
+        drug.setSpecial("AMOXICILLIN\nTake 5 mL TID\nDispense oral syringe\nQty:1 bottle (120 mL) Repeats:0");
+        drug.usePrescriptionDirections("AMOXICILLIN", "Dispense oral syringe", null);
+        assertThat(drug.getHow()).isEqualTo("Take 5 mL TID");
+
+        drug.setSpecial("AMOXICILLIN\nTake 5 mL TID\nDispense oral syringe\nMitte:1 bottle (120 mL) Repeats:0");
+        drug.usePrescriptionDirections("AMOXICILLIN", "Dispense oral syringe", null);
+        assertThat(drug.getHow()).isEqualTo("Take 5 mL TID");
+
+        drug.setDosage("250mg");
+        drug.setUnit("mg");
+        drug.setSpecial("AMOXICILLIN 250 MG\nTake 1 capsule PO TID\nDispense in blister pack\nQty:21 Repeats:0");
+        drug.usePrescriptionDirections("AMOXICILLIN", "Dispense in blister pack", null);
+        assertThat(drug.getHow()).isEqualTo("Take 1 capsule PO TID");
+
+        drug.setDosage("1000iu");
+        drug.setUnit("IU");
+        drug.setSpecial("VITAMIN D 1000 IU\nTake 1 tablet daily\nFax renewal to clinic\nQty:90 Repeats:3");
+        drug.usePrescriptionDirections("VITAMIN D", "Fax renewal to clinic", null);
+        assertThat(drug.getHow()).isEqualTo("Take 1 tablet daily");
+
+        drug.setDosage("");
+        drug.setUnit("");
+        drug.setSpecial("Synthetic 5 drops daily");
+        drug.usePrescriptionDirections("Synthetic", null, null);
+        assertThat(drug.getHow()).isEqualTo("Synthetic 5 drops daily");
+
+        drug.setSpecial("Take 1 tablet daily\nDispense in blister pack\nQty:30 Repeats:0");
+        drug.usePrescriptionDirections(null, "Dispense in blister pack", null);
+        assertThat(drug.getHow()).isEqualTo("Take 1 tablet daily");
+
+        drug.setSpecial("Take with food");
+        drug.usePrescriptionDirections(null, "Take with food", null);
+        assertThat(drug.getHow()).isEqualTo("Take with food");
+
+        BpmhDrug direct = new BpmhDrug();
+        direct.setGenericName("atorvastatin 20mg tablet");
+        direct.setSpecial("LIPITOR\nTake 1 tablet daily\nDo not crush\nQty:30 Repeats:0");
+        direct.setSpecial_instruction("Do not crush");
+        assertThat(direct.getHow()).isEqualTo("LIPITOR\nTake 1 tablet daily");
+
+        drug.setSpecial("APO-METOPROLOL 50MG\nTake 1 Tabs PO BID for 30Days\nQty/Mitte:60 \nRepeats:2 No Subs\n");
+        drug.usePrescriptionDirections("APO-METOPROLOL 50MG", null, "Tabs");
+        assertThat(drug.getHow()).isEqualTo("Take 1 Tabs PO BID for 30Days");
+
+        drug.setSpecial("APO-METOPROLOL 50MG\nPrendre 1 comprime par jour\nQt\u00E9/Mitte:30 \nRepeats:1\n");
+        drug.usePrescriptionDirections("APO-METOPROLOL 50MG", null, "Tabs");
+        assertThat(drug.getHow()).isEqualTo("Prendre 1 comprime par jour");
+
+        drug.setSpecial("Take once daily\nSupply blister pack\nQty:2 prefilled syringes Repeats:0");
+        drug.usePrescriptionDirections(null, "Supply blister pack", null, "2", "prefilled syringes");
+        assertThat(drug.getHow()).isEqualTo("Take once daily");
+
+        drug.setSpecial("Take once daily\nSupply blister pack\nQty:2mL Repeats:0");
+        drug.usePrescriptionDirections(null, "Supply blister pack", null, "2", "mL");
+        assertThat(drug.getHow()).isEqualTo("Take once daily");
+
+        drug.setSpecial("Take once daily\nSupply blister pack\nQty:one bottle Repeats:0");
+        drug.usePrescriptionDirections(null, "Supply blister pack", null, "one bottle", null);
+        assertThat(drug.getHow()).isEqualTo("Take once daily");
+
+        drug.setSpecial("Take once daily\nSupply blister pack\nQty:1/2 bottle Repeats:0");
+        drug.usePrescriptionDirections(null, "Supply blister pack", null, null, null);
+        assertThat(drug.getHow()).isEqualTo("Take once daily");
+
+        drug.setSpecial("Take once daily\nQty:1/2 Repeats:0");
+        drug.usePrescriptionDirections(null, null, null, null, null);
+        assertThat(drug.getHow()).isEqualTo("Take once daily");
+
+        for (String malformedFractionFooter : java.util.List.of(
+                "Take daily\nQty:1/ Repeats:0",
+                "Take daily\nQty:1/ bottle Repeats:0",
+                "Take daily\nQty:1/a bottle Repeats:0",
+                "Take daily\nQty:1.5/2 bottle Repeats:0",
+                "Take daily\nQty:1/2/3 Repeats:0",
+                "Take daily\nQty:1/2.5 bottle Repeats:0",
+                "Take daily\nQty:one bottle Repeats:0")) {
+            drug.setSpecial(malformedFractionFooter);
+            drug.usePrescriptionDirections(null, null, null, null, null);
+            assertThat(drug.getHow()).isEqualTo(malformedFractionFooter);
+        }
     }
 
     @Test
@@ -471,7 +669,7 @@ class BpmhDrugUnitTest {
 
         edge.setPrn("PRN");
         edge.useRecordedDoseText("1%", "g");
-        assertThat(edge.getHow()).isEqualTo("Take 1% OD PRN");
+        assertThat(edge.getHow()).isEqualTo("Take 1% OD as needed (PRN)");
 
         edge.setPrn("false");
         edge.useRecordedDoseText("2", "");
@@ -533,7 +731,7 @@ class BpmhDrugUnitTest {
             drug.useRecordedDoseText("1-2", "tabs");
 
             assertThat(drug.getWhat()).isEqualTo("OTC Ibuprofen 200 mg");
-            assertThat(drug.getHow()).isEqualTo("Take 1-2 tabs TID PO PRN");
+            assertThat(drug.getHow()).isEqualTo("Take 1-2 tabs TID PO as needed (PRN)");
 
             drug.setMethod("Apply");
             drug.setFreqCode("BID");

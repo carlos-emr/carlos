@@ -647,7 +647,8 @@ class MedicationDetailsUnitTest {
         legacyTopicalDrug.setDosage("1 g/100 g");
         var legacyDrugDto = drugConverter.getAsTransferObject(loggedInInfo, legacyTopicalDrug);
         assertThat(legacyDrugDto.getStrength()).isNull();
-        assertThat(legacyDrugDto.getStrengthUnit()).isNull();
+        assertThat(legacyDrugDto.getStrengthUnit()).isEqualTo("1 g/100 g");
+        assertThat(drugConverter.getAsDomainObject(loggedInInfo, legacyDrugDto).getDosage()).isEqualTo("1 g/100 g");
     }
 
     private static ObjectMapper restMapper() {

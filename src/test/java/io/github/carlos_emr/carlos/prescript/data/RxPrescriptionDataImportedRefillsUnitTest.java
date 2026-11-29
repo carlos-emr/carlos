@@ -163,6 +163,8 @@ class RxPrescriptionDataImportedRefillsUnitTest extends CarlosUnitTestBase {
     void shouldKeepImportedTreatmentEndIndependent_whenSavingDispenseDurationAndRefills(String state, boolean unknownEnd) {
         var source = medication(state, 30, 7);
         source.setDuration("10"); source.setDurUnit("D"); source.setRepeat(2);
+        source.setQuantity("1/2");
+        source.setUnitName("month");
         var expected = unknownEnd ? null : Date.valueOf("2024-08-09"); source.setEndDate(expected);
         var dao = createAndRegisterMock(DrugDao.class);
         doAnswer(call -> { ((Drug) call.getArgument(0)).setId(28); return null; }).when(dao).persist(any(Drug.class));
@@ -171,6 +173,9 @@ class RxPrescriptionDataImportedRefillsUnitTest extends CarlosUnitTestBase {
         var written = org.mockito.ArgumentCaptor.forClass(Drug.class); verify(dao).persist(written.capture());
         assertThat(written.getValue().getEndDate()).isEqualTo(expected);
         assertThat(written.getValue().getDuration()).isEqualTo("10");
+        assertThat(written.getValue().getDurUnit()).isEqualTo("D");
+        assertThat(written.getValue().getQuantity()).isEqualTo("1/2");
+        assertThat(written.getValue().getUnitName()).isEqualTo("month");
         assertThat(written.getValue().getRepeat()).isEqualTo(2);
         assertThat(written.getValue().getCdsCurrentness()).isEqualTo(state);
     }

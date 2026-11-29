@@ -51,6 +51,7 @@ import io.github.carlos_emr.carlos.prescript.data.RxDrugData;
 import io.github.carlos_emr.carlos.prescript.data.RxDrugData.DrugMonograph.DrugComponent;
 import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
 import io.github.carlos_emr.carlos.prescript.util.DrugPriceEstimate;
+import io.github.carlos_emr.carlos.prescript.util.PrescriptionDispensingFooter;
 import io.github.carlos_emr.carlos.prescript.util.RxUtil;
 import io.github.carlos_emr.carlos.util.StringUtils;
 import io.github.carlos_emr.carlos.utility.LogSafe;
@@ -296,6 +297,12 @@ public final class RxWriteScript2Action extends ActionSupport {
                     || this.getTakeMinFloat() > this.getTakeMaxFloat() && this.getTakeMaxFloat() >= 0) {
                 return reportInvalidDose();
             }
+            LegacyCourse course = submittedLegacyCourse();
+            if (course == null) {
+                var messages = java.util.ResourceBundle.getBundle("oscarResources", request.getLocale());
+                response.sendError(HttpServletResponse.SC_BAD_REQUEST, messages.getString("WriteScript.invalidCourseDuration"));
+                return NONE;
+            }
             // Another window may have moved the shared cursor since this form was rendered.
             bean.setStashIndex(bean.getIndexFromRx((int) rx.getRandomId()));
 
@@ -316,11 +323,13 @@ public final class RxWriteScript2Action extends ActionSupport {
                 rx.setTakeMax(submittedMaximum);
             }
             rx.setFrequencyCode(this.getFrequencyCode());
-            rx.setDuration(this.getDuration());
-            rx.setDurationUnit(this.getDurationUnit());
+            rx.setDuration(Objects.toString(course.amount(), null));
+            rx.setDurationUnit(course.unit());
+            // The legacy form posts the treatment course separately from the dispense amount.
+            rx.setDurationSpecifiedByUser(course.amount() != null && course.amount() > 0);
             String submittedQuantity = this.getQuantity();
             if (!Objects.equals(submittedQuantity, rx.getQuantity())) {
-                rx.setQuantity(submittedQuantity);
+                rx.setQuantity(DoseText.ofNumericText(submittedQuantity));
             }
             rx.setRepeat(this.getRepeat());
             rx.setLastRefillDate(RxUtil.StringToDate(this.getLastRefillDate(), "yyyy-MM-dd"));
@@ -395,6 +404,29 @@ public final class RxWriteScript2Action extends ActionSupport {
         return fwd;
     }
 
+    private record LegacyCourse(Integer amount, String unit) {}
+
+    /** Keep whole units as entered, or use exact days when the legacy duration is fractional. */
+    private LegacyCourse submittedLegacyCourse() {
+        String value = getDuration();
+        String courseUnit = getDurationUnit();
+        if (value == null || value.isBlank()) return new LegacyCourse(null, courseUnit);
+        try {
+            var amount = new java.math.BigDecimal(value.trim());
+            if (amount.signum() == 0) return new LegacyCourse(0, courseUnit);
+            int daysPerUnit = (int) RxUtil.findNDays(Objects.toString(courseUnit, ""));
+            if (amount.signum() < 0 || daysPerUnit == 0) return null;
+            int days = amount.multiply(java.math.BigDecimal.valueOf(daysPerUnit)).intValueExact();
+            // The database DATE ends in year 9999. Include every authorized fill before accepting the course.
+            long available = java.time.temporal.ChronoUnit.DAYS.between(
+                    java.time.LocalDate.parse(getRxDate().trim()), java.time.LocalDate.of(9999, java.time.Month.DECEMBER, 31));
+            if (days > available / (1L + Math.max(0, getRepeat()))) return null;
+            return days % daysPerUnit == 0 ? new LegacyCourse(days / daysPerUnit, courseUnit) : new LegacyCourse(days, "D");
+        } catch (NumberFormatException | ArithmeticException _) {
+            return null;
+        }
+    }
+
     private static Date parseLegacyDate(String value, boolean required) {
         if (value == null || value.isBlank()) {
             if (required) throw new IllegalArgumentException("Prescription date is required");
@@ -416,6 +448,38 @@ public final class RxWriteScript2Action extends ActionSupport {
             throw new IllegalArgumentException("Invalid prescription date");
         }
         return date;
+    }
+
+    /**
+     * Whether an ingredient's name already states its strength ("AMOXICILLIN 250MG" and "250mg"),
+     * in which case the generic name does not repeat it. The amount and unit must match in full.
+     *
+     * @param name the ingredient's name, in lower case; a missing name states no strength
+     * @param strength the strength with its unit, as the generic name writes it, in lower case
+     * @return true when nothing needs to be added for the strength
+     */
+    static boolean namesStrength(String name, String strength) {
+        if (strength.isEmpty()) {
+            return true;
+        }
+        // The strength is written without a trailing zero; a name that says "250.0mg" states it too.
+        String stated = DoseText.withPlainNumbers(name);
+        if (stated == null) {
+            return false;
+        }
+        String expected = DoseText.withPlainNumbers(strength);
+        for (int at = stated.indexOf(expected); at >= 0; at = stated.indexOf(expected, at + 1)) {
+            int before = at == 0 ? ' ' : stated.codePointBefore(at);
+            int end = at + expected.length();
+            int after = end == stated.length() ? ' ' : stated.codePointAt(end);
+            boolean followedByFraction = after == '.' && end + 1 < stated.length()
+                    && Character.isDigit(stated.codePointAt(end + 1));
+            if (!Character.isDigit(before) && before != '.' && !Character.isLetterOrDigit(after)
+                    && after != '/' && !followedByFraction) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
@@ -522,7 +586,7 @@ public final class RxWriteScript2Action extends ActionSupport {
      *
      * POST-only (405 + {@code Allow: POST} otherwise). Renames a staged custom drug card.
      *
-     * @return the operation's view result, {@code null} when no view is needed, or {@code NONE} after an error response
+     * @return {@code NONE} after responding, or {@code null} for an unrecognized operation
      * @throws SecurityException when the caller may not write Rx for the patient
      */
     public String saveCustomName() throws IOException {
@@ -581,16 +645,10 @@ public final class RxWriteScript2Action extends ActionSupport {
     }
 
     private RxPrescriptionData.Prescription setCustomRxDurationQuantity(RxPrescriptionData.Prescription rx) {
-        String quantity = rx.getQuantity();
-        if (RxUtil.isMitte(quantity)) {
-            String duration = RxUtil.getDurationFromQuantityText(quantity);
-            String durationUnit = RxUtil.getDurationUnitFromQuantityText(quantity);
-            rx.setDuration(duration);
-            rx.setDurationUnit(durationUnit);
-            rx.setQuantity(RxUtil.getQuantityFromQuantityText(quantity));
-            rx.setUnitName(RxUtil.getUnitNameFromQuantityText(quantity)); // this is actually an indicator for Mitte prescript
-        } else rx.setDuration(RxUtil.findDuration(rx));
-
+        RxUtil.normalizeCarriedQuantity(rx, rx.getQuantity(), rx.getUnitName());
+        if (!RxUtil.applyMitteDuration(rx)) {
+            rx.setDuration(RxUtil.findDuration(rx));
+        }
         return rx;
     }
 
@@ -982,7 +1040,11 @@ public final class RxWriteScript2Action extends ActionSupport {
 
 					stringBuilder.append(drugName.trim());
 
-					if ( ! stringBuilder.toString().toLowerCase().contains(strength.toLowerCase())) {
+					// The strength is left out only when this ingredient's own name already states
+					// it. Looking for it anywhere in the text built so far dropped the strength
+					// of a later ingredient whenever an earlier one contained it: "5mg" is inside
+					// "12.5mg", and two ingredients can have the same strength (#6185).
+					if (!namesStrength(drugName.toLowerCase(), strength.toLowerCase())) {
 						stringBuilder.append( " " + strength.toLowerCase() );
 					}
 
@@ -1230,42 +1292,40 @@ public final class RxWriteScript2Action extends ActionSupport {
 
     void calculateStagedQuantity(RxPrescriptionData.Prescription rx, String submittedQuantity) {
         String normalizedQuantity = org.apache.commons.lang3.Strings.CI.equals("null", submittedQuantity) ? "" : submittedQuantity;
+        if (rx.isDurationFromMitte()) rx.setDurationSpecifiedByUser(false);
         String displayedQuantity = rx.getDispenseQuantityText();
-        if (displayedQuantity.isEmpty() || !displayedQuantity.equals(normalizedQuantity)) {
-            rx.setQuantity(RxUtil.getQuantityFromQuantityText(normalizedQuantity));
-            rx.setUnitName(RxUtil.getUnitNameFromQuantityText(normalizedQuantity));
-        }
-        if (RxUtil.isMitte(normalizedQuantity)) {
-            rx.setDuration(RxUtil.getDurationFromQuantityText(normalizedQuantity));
-            rx.setDurationUnit(RxUtil.getDurationUnitFromQuantityText(normalizedQuantity));
-            rx.setDurationSpecifiedByUser(true);
-            rx.setDurationFromMitte(true);
-            return;
-        }
-        if (rx.isDurationFromMitte()) {
-            rx.setDurationSpecifiedByUser(false);
+        boolean normalizeNewCount = !rx.hasRecordedDispenseFields() && org.apache.commons.lang3.StringUtils.isBlank(rx.getUnitName())
+                && RxUtil.isBareQuantity(normalizedQuantity);
+        if (normalizeNewCount || displayedQuantity.isEmpty() || !displayedQuantity.equals(normalizedQuantity)) {
+            RxUtil.applyQuantityText(rx, normalizedQuantity);
         }
         if (!rx.isDurationSpecifiedByUser()) {
+            String originalDuration = rx.getDuration();
+            String originalUnit = rx.getDurationUnit();
             deriveDurationFromQuantity(rx, rx.getQuantity(), rx.getUnitName());
+            // A quantity-only edit cannot replace a recorded course when the dose or frequency is unknown.
+            if (!rx.isMitte() && rx.getDuration() == null && originalDuration != null) {
+                rx.setDuration(originalDuration);
+                rx.setDurationUnit(originalUnit);
+            }
         }
     }
 
     private static void deriveDurationFromQuantity(RxPrescriptionData.Prescription rx, String quantityAmount, String unitName) {
         boolean hasUnit = unitName != null && !unitName.isBlank()
                 && !org.apache.commons.lang3.Strings.CI.equals("null", unitName.strip());
-        String mitteText = hasUnit ? quantityAmount + " " + unitName : "";
-        if (hasUnit && RxUtil.isMitte(mitteText)) {
-            rx.setDuration(RxUtil.getDurationFromQuantityText(mitteText));
-            rx.setDurationUnit(RxUtil.getDurationUnitFromQuantityText(mitteText));
-            rx.setDurationSpecifiedByUser(true);
-            rx.setDurationFromMitte(true);
+        if (RxUtil.applyMitteDuration(rx)) {
+            if (rx.getDuration() != null) {
+                rx.setDurationSpecifiedByUser(true);
+                rx.setDurationFromMitte(true);
+            }
             return;
         }
         String resolvedDurationUnit = rx.getDurationUnit();
         if (resolvedDurationUnit == null || resolvedDurationUnit.isBlank()) {
             resolvedDurationUnit = "D";
         }
-        String derivedDuration = rx.getPrn() || hasUnit ? null
+        String derivedDuration = rx.getPrn() || hasUnit || !(rx.getTakeMin() > 0 && rx.getTakeMax() >= rx.getTakeMin()) ? null
                 : RxUtil.wholeDurationUnits(quantityAmount, rx, resolvedDurationUnit);
         rx.setDuration(derivedDuration);
         rx.setDurationUnit(derivedDuration == null ? null : resolvedDurationUnit);
@@ -1423,7 +1483,7 @@ public final class RxWriteScript2Action extends ActionSupport {
                 if (trimmed.isEmpty() || trimmed.equalsIgnoreCase("null")) {
                     writeRestoredPropertyValue(current.getTakeMin() > 0f ? DoseText.of(current.getTakeMin()) : "");
                 } else {
-                    Float dose = parseDoseAmount(trimmed);
+                    Float dose = parseDoseAmount(trimmed, current.getTakeMin());
                     if (dose == null) return reportInvalidDose();
                     clinicalFieldUpdated = Float.compare(dose, current.getTakeMin()) != 0;
                     if (clinicalFieldUpdated) rx.setTakeMin(dose);
@@ -1438,7 +1498,7 @@ public final class RxWriteScript2Action extends ActionSupport {
                 if (trimmed.isEmpty() || trimmed.equalsIgnoreCase("null")) {
                     writeRestoredPropertyValue(current.getTakeMax() > 0f ? DoseText.of(current.getTakeMax()) : "");
                 } else {
-                    Float dose = parseDoseAmount(trimmed);
+                    Float dose = parseDoseAmount(trimmed, current.getTakeMax());
                     if (dose == null) return reportInvalidDose();
                     if (dose < rx.getTakeMin()) return reportInvalidDoseRange();
                     clinicalFieldUpdated = Float.compare(dose, current.getTakeMax()) != 0;
@@ -1462,6 +1522,8 @@ public final class RxWriteScript2Action extends ActionSupport {
                 } else {
                     rx.setDurationUnit(val);
                     clinicalFieldUpdated = !val.equals(org.apache.commons.lang3.StringUtils.trimToNull(current.getDurationUnit()));
+
+                    if (clinicalFieldUpdated) rx.setDurationSpecifiedByUser(true);
                 }
             } else if (elem.equals("repeats_" + num)) {
                 String trimmed = val.trim();
@@ -1753,16 +1815,6 @@ public final class RxWriteScript2Action extends ActionSupport {
                             // A textarea posts its line breaks as CRLF; store them as the "\n"
                             // the rest of the prescription text uses (#4996).
                             rx.setSpecial(val.replace("\r\n", "\n").replace('\r', '\n'));
-                        } else if (elem.equals("quantity_" + num)) {
-                            String displayedQuantity = rx.getDispenseQuantityText();
-                            if (displayedQuantity.isEmpty() || !displayedQuantity.equals(submittedValue)) {
-                                if (val.isEmpty()) {
-                                    rx.setQuantity("0");
-                                } else {
-                                    rx.setQuantity(RxUtil.getQuantityFromQuantityText(val));
-                                    rx.setUnitName(RxUtil.getUnitNameFromQuantityText(val));
-                                }
-                            }
                         } else if (elem.equals("longTerm_" + num)) {
                             if ("yes".equals(val)) {
                                 isLongTerm = true;
@@ -1879,6 +1931,10 @@ public final class RxWriteScript2Action extends ActionSupport {
 
                     }
 
+                    String submittedQuantity = request.getParameter("quantity_" + num);
+                    if (submittedQuantity != null) {
+                        calculateStagedQuantity(rx, submittedQuantity);
+                    }
                     if (!isOutsideProvider) {
                         rx.setOutsideProviderName("");
                         rx.setOutsideProviderOhip("");
@@ -1907,37 +1963,19 @@ public final class RxWriteScript2Action extends ActionSupport {
                         rx.setUnitName(null);
                         rx.setRepeat(0);
                         special = customNoteText(rx.getCustomName(), rx.getSpecial(), newline);
-                        if (rx.getSpecialInstruction() != null && !rx.getSpecialInstruction().equalsIgnoreCase("null") && rx.getSpecialInstruction().trim().length() > 0)
+                        if (rx.getSpecialInstruction() != null && !rx.getSpecialInstruction().equalsIgnoreCase("null") && !rx.getSpecialInstruction().isBlank())
                             special += newline + rx.getSpecialInstruction();
-                    } else if (rx.isCustom()) {// custom drug
-                        if (rx.getUnitName() == null) {
-                            special = rx.getCustomName() + newline + rx.getSpecial();
-                            if (rx.getSpecialInstruction() != null && !rx.getSpecialInstruction().equalsIgnoreCase("null") && rx.getSpecialInstruction().trim().length() > 0)
-                                special += newline + rx.getSpecialInstruction();
-                            special += newline + "Qty:" + rx.getQuantity() + " Repeats:" + "" + rx.getRepeat();
-                        } else {
-                            special = rx.getCustomName() + newline + rx.getSpecial();
-                            if (rx.getSpecialInstruction() != null && !rx.getSpecialInstruction().equalsIgnoreCase("null") && rx.getSpecialInstruction().trim().length() > 0)
-                                special += newline + rx.getSpecialInstruction();
-                            special += newline + "Qty:" + rx.getQuantity() + " " + rx.getUnitName() + " Repeats:" + "" + rx.getRepeat();
+                    } else {
+                        String name = rx.isCustom() ? rx.getCustomName() : rx.getBrandName();
+                        String directions = PrescriptionDispensingFooter.directionsForIssue(rx.getSpecial(), rx.getQuantity(), rx.getUnitName(), rx.getRepeat());
+                        special = name + newline + directions;
+                        if (rx.getSpecialInstruction() != null && !rx.getSpecialInstruction().equalsIgnoreCase("null")
+                                && !rx.getSpecialInstruction().isBlank()) {
+                            special += newline + rx.getSpecialInstruction();
                         }
-                    } else {// non-custom drug
-                        if (rx.getUnitName() == null) {
-                            special = rx.getBrandName() + newline + rx.getSpecial();
-                            if (rx.getSpecialInstruction() != null && !rx.getSpecialInstruction().equalsIgnoreCase("null") && rx.getSpecialInstruction().trim().length() > 0)
-                                special += newline + rx.getSpecialInstruction();
-
-                            special += newline + "Qty:" + rx.getQuantity() + " Repeats:" + "" + rx.getRepeat();
-                        } else {
-                            special = rx.getBrandName() + newline + rx.getSpecial();
-                            if (rx.getSpecialInstruction() != null && !rx.getSpecialInstruction().equalsIgnoreCase("null") && rx.getSpecialInstruction().trim().length() > 0)
-                                special += newline + rx.getSpecialInstruction();
-                            special += newline + "Qty:" + rx.getQuantity() + " " + rx.getUnitName() + " Repeats:" + "" + rx.getRepeat();
-                        }
-                    }
-
-                    if (!rx.isCustomNote() && rx.isMitte()) {
-                        special = special.replace("Qty", "Mitte");
+                        String quantityLabel = rx.isMitte() ? "Mitte:" : "Qty:";
+                        String dispense = PrescriptionDispensingFooter.quantityWithUnit(rx.getQuantity(), rx.getUnitName());
+                        special += newline + quantityLabel + dispense + " Repeats:" + rx.getRepeat();
                     }
 
                     draftInstructions.put(rx, rx.getSpecial());
@@ -1945,6 +1983,10 @@ public final class RxWriteScript2Action extends ActionSupport {
 
                     bean.setStashItem(stashIndex, rx);
                 }
+            } catch (PrescriptionDispensingFooter.ConflictingInstructionsException conflict) {
+                draftInstructions.forEach(RxPrescriptionData.Prescription::setSpecial);
+                response.sendError(HttpServletResponse.SC_CONFLICT, conflict.getMessage());
+                return NONE;
             } catch (Exception e) {
                 draftInstructions.forEach(RxPrescriptionData.Prescription::setSpecial);
                 logger.error("Prescription draft validation failed ({})", e.getClass().getSimpleName());
@@ -2216,7 +2258,11 @@ public final class RxWriteScript2Action extends ActionSupport {
      * exponents, NaN and Infinity are refused; Float.parseFloat accepted some of these and threw
      * on the rest, which surfaced as an HTTP 500 (#5003).
      *
+     * A previously stored bound can have a longer plain-decimal representation. Its exact
+     * displayed text can round-trip without extending the permitted range of new entries.
+     *
      * @param value the trimmed property value
+     * @param stored the existing bound on this staged card
      * @return the dose, or {@code null} when the value is not a dose amount
      */
     private static boolean validLegacyDose(String raw, float previous) {
@@ -2226,6 +2272,11 @@ public final class RxWriteScript2Action extends ActionSupport {
     }
 
     static Float parseDoseAmount(String value) {
+        return parseDoseAmount(value, Float.NaN);
+    }
+
+    static Float parseDoseAmount(String value, float stored) {
+        if (Float.isFinite(stored) && stored >= 0 && DoseText.of(stored).equals(value)) return stored;
         if (value == null || !value.matches("\\d{1,9}(\\.\\d{1,9})?|\\.\\d{1,9}")) {
             return null;
         }

@@ -18,7 +18,7 @@ function fixture() {
       // The page clears a refused dose's aria-invalid flag when the server recalculates it.
       const attributes = new Map();
       elements.set(id, {
-        id, value: '', textContent: '', attributes, style: {},
+        id, value: '', textContent: '', attributes, style: {}, dataset: {},
         setAttribute(name, value) { attributes.set(name, String(value)); },
         removeAttribute(name) { attributes.delete(name); },
       });
@@ -44,6 +44,22 @@ function fixture() {
     policyViolations: [], ...values,
   }) });
   return { context, elements, requests, quotes, reply, field: (prefix, card = '11') => elements.get(`${prefix}_${card}`) };
+}
+
+for (const action of ['parseIntr', 'updateQty']) {
+  test(action + ' updates the accepted dose for a subsequent unchanged blur', () => {
+    const f = fixture();
+    f.field('minimum').dataset.storedDose = '1';
+    f.context[action](f.field(action === 'parseIntr' ? 'instructions' : 'quantity'));
+    f.reply(f.requests[0], { takeMin: 0.0009765625, takeMax: null });
+    assert.equal(f.field('minimum').dataset.storedDose, '0.0009765625');
+    assert.equal(f.field('minimum').value, '0.0009765625');
+    assert.equal(f.field('maximum').dataset.storedDose, '');
+    f.context[action](f.field(action === 'parseIntr' ? 'instructions' : 'quantity'));
+    f.reply(f.requests[1], { takeMin: 1e-10 });
+    assert.equal(f.field('minimum').dataset.storedDose, '0.0000000001');
+    assert.equal(f.field('minimum').value, '0.0000000001');
+  });
 }
 
 test('a delayed staging quantity response cannot erase newer parsed directions (#5183)', () => {
@@ -144,6 +160,19 @@ test('HTTP and malformed success failures block only the affected card until ret
   assert.equal(f.field('set').attributes.has('data-calculation-blocked'), false);
 });
 
+test('an omitted or malformed dose bound blocks calculation without replacing the displayed dose', () => {
+  for (const field of ['takeMin', 'takeMax']) {
+    for (const value of [undefined, 'unknown']) {
+      const f = fixture();
+      f.field('minimum').value = '0.5';
+      f.context.updateQty(f.field('quantity'));
+      f.reply(f.requests[0], {[field]: value});
+      assert.equal(f.field('set').attributes.get('data-calculation-blocked'), 'true');
+      assert.equal(f.field('minimum').value, '0.5');
+    }
+  }
+});
+
 test('a parseIntr reply with calQuantity 0 keeps the displayed quantity and unit unchanged', () => {
   const f = fixture();
   f.field('quantity').value = '200';
@@ -163,20 +192,20 @@ test('calculated small takeMin/takeMax values format as plain decimals accepted 
   const RxInputValidation = require('../src/main/webapp/share/javascript/rx-input-validation.js');
   f.context.updateQty(f.field('quantity'));
   f.reply(f.requests[0], { takeMin: 0.0000001, takeMax: 0.00000025 });
-  assert.equal(f.field('minimum').textContent, '0.0000001');
-  assert.equal(f.field('maximum').textContent, '0.00000025');
-  assert.equal(RxInputValidation.isDoseAmount(f.field('minimum').textContent), true);
-  assert.equal(RxInputValidation.isDoseAmount(f.field('maximum').textContent), true);
+  assert.equal(f.field('minimum').value, '0.0000001');
+  assert.equal(f.field('maximum').value, '0.00000025');
+  assert.equal(RxInputValidation.isDoseAmount(f.field('minimum').value), true);
+  assert.equal(RxInputValidation.isDoseAmount(f.field('maximum').value), true);
 });
 
 test('a returning calculation does not overwrite an inline dose edited after the request started', () => {
   const f = fixture();
   f.context.updateQty(f.field('quantity'));
-  f.field('maximum').textContent = '2';
+  f.field('maximum').value = '2';
   f.field('set')._rxPropertyVersions = { maximum: 1 };
   f.field('maximum').setAttribute('aria-invalid', 'true');
   f.reply(f.requests[0], { takeMax: 1, duration: '30' });
-  assert.equal(f.field('maximum').textContent, '2');
+  assert.equal(f.field('maximum').value, '2');
   assert.equal(f.field('maximum').attributes.get('aria-invalid'), 'true');
 });
 
@@ -198,9 +227,9 @@ test('a returning calculation acknowledges its version but keeps Save blocked du
   f.context.updateQty(f.field('quantity'));
   f.field('set')._rxNeedsReconciliation = true;
   f.field('set')._rxPropertyVersions = { maximum: 1 };
-  f.field('maximum').textContent = '2';
+  f.field('maximum').value = '2';
   f.reply(f.requests[0], { takeMax: 1, duration: '30' });
-  assert.equal(f.field('maximum').textContent, '2');
+  assert.equal(f.field('maximum').value, '2');
   assert.equal(f.elements.get('calculationAck_11').value, 1);
   assert.equal(f.field('set').attributes.get('data-calculation-blocked'), 'true');
 });
@@ -233,33 +262,33 @@ test('overlapping calculations preserve queued inline edits instead of overwriti
   const ack = {value: '0'};
   f.elements.set('calculationAck_11', ack);
   f.context.updateQty(f.field('quantity'));
-  f.field('maximum').textContent = '2';
+  f.field('maximum').value = '2';
   f.field('set')._rxPropertyVersions = {maximum: 1};
   f.field('set')._rxNeedsReconciliation = true;
   const postedValues = [];
-  f.field('set')._rxPendingPropertyEdits = {maximum_11: () => postedValues.push(f.field('maximum').textContent)};
+  f.field('set')._rxPendingPropertyEdits = {maximum_11: () => postedValues.push(f.field('maximum').value)};
   // Second calculation starts while the inline edit is still queued and unsent.
   f.context.updateQty(f.field('quantity'));
   f.reply(f.requests[1], {takeMax: 1, duration: '30'});
-  assert.equal(f.field('maximum').textContent, '2');
+  assert.equal(f.field('maximum').value, '2');
   assert.deepEqual(postedValues, ['2']);
 });
 
 test('a calculation failure with a queued inline edit keeps Retry visible so reconciliation can recover', () => {
   const f = fixture();
   f.context.updateQty(f.field('quantity'));
-  f.field('maximum').textContent = '2';
+  f.field('maximum').value = '2';
   f.field('set')._rxPropertyVersions = {maximum: 1};
   f.field('set')._rxNeedsReconciliation = true;
   const resumed = [];
-  f.field('set')._rxPendingPropertyEdits = {maximum_11: () => resumed.push(f.field('maximum').textContent)};
+  f.field('set')._rxPendingPropertyEdits = {maximum_11: () => resumed.push(f.field('maximum').value)};
   f.requests[0].options.onFailure({status: 500});
   assert.equal(f.field('set').attributes.get('data-calculation-blocked'), 'true');
   assert.equal(f.elements.get('rxCalculationRetry_11').hidden, false);
   f.context.retryRxCalculation({closest: () => f.field('set')});
   assert.equal(f.elements.get('rxCalculationRetry_11').hidden, true);
   f.reply(f.requests[1], {takeMax: 1});
-  assert.equal(f.field('maximum').textContent, '2');
+  assert.equal(f.field('maximum').value, '2');
   assert.deepEqual(resumed, ['2']);
 });
 
@@ -277,14 +306,14 @@ test('server recalculation refreshes the ISMP dose-notation advisory when minimu
     document: {getElementById: id => f.elements.get(id)},
   };
   vm.runInNewContext(source, fullContext);
-  f.field('minimum').textContent = '.5';
+  f.field('minimum').value = '.5';
   global.document = {getElementById: id => f.elements.get(id)};
   try {
     RxInputValidation.showDoseNotation(f.field('minimum'), 'rxDoseNotation_11');
     assert.equal(status.textContent, 'Use leading zero');
     fullContext.updateQty(f.field('quantity'));
     f.reply(f.requests[0], {takeMin: 1, takeMax: 1});
-    assert.equal(f.field('minimum').textContent, '1');
+    assert.equal(f.field('minimum').value, '1');
     assert.equal(status.textContent, '');
   } finally {
     delete global.document;
@@ -315,18 +344,18 @@ test('failed queued inline edits stay protected with aria-invalid through update
   f.elements.set('calculationAck_11', ack);
   // Start initial calculation, mark minimum as failed (simulating HTTP 500 during drain) and let maximum trigger updateQty.
   f.context.updateQty(f.field('quantity'));
-  f.field('minimum').textContent = '0.5';
+  f.field('minimum').value = '0.5';
   f.field('minimum').attributes.set('aria-invalid', 'true');
   f.field('set')._rxFailedPropertyEdits = {minimum: true};
   f.reply(f.requests[0], {takeMin: 1, takeMax: 2});
-  assert.equal(f.field('minimum').textContent, '0.5');
+  assert.equal(f.field('minimum').value, '0.5');
   assert.equal(f.field('minimum').attributes.get('aria-invalid'), 'true');
-  assert.equal(f.field('maximum').textContent, '2');
+  assert.equal(f.field('maximum').value, '2');
 
   // Re-authoring instructions (parseIntr) explicitly discards the stale failed inline dose.
   f.context.parseIntr(f.field('instructions'));
   f.reply(f.requests[1], {takeMin: 1, takeMax: 1});
-  assert.equal(f.field('minimum').textContent, '1');
+  assert.equal(f.field('minimum').value, '1');
   assert.equal(f.field('minimum').attributes.has('aria-invalid'), false);
   assert.equal(Object.prototype.hasOwnProperty.call(f.field('set')._rxFailedPropertyEdits, 'minimum'), false);
 });

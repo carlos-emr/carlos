@@ -29,8 +29,10 @@
 
 package io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.bean;
 
-import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import io.github.carlos_emr.carlos.prescript.util.PrescriptionDispensingFooter;
 import io.github.carlos_emr.carlos.prescript.util.RxUtil;
+import java.util.Locale;
+import java.util.Set;
 import io.github.carlos_emr.carlos.utility.DoseText;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.MedicationDetails;
 import org.apache.commons.lang3.StringUtils;
@@ -52,6 +54,9 @@ import org.apache.commons.lang3.math.NumberUtils;
 public class BpmhDrug implements java.io.Serializable {
 
     private static final long serialVersionUID = 1L;
+
+    private static final Set<String> HEADING_STRENGTH_UNITS = Set.of(
+            "mg", "mcg", "g", "ml", "l", "iu", "u", "unit", "units", "%");
 
     private String id;
     private String demographicId;
@@ -87,6 +92,8 @@ public class BpmhDrug implements java.io.Serializable {
 
     private String what;
     private String how;
+    private String conflictingWrittenQuantity;
+    private String conflictingChartQuantity;
     private String recordedMinimumOnly;
     private String recordedMaximumOnly;
     private String why;
@@ -210,6 +217,19 @@ public class BpmhDrug implements java.io.Serializable {
         return how;
     }
 
+    /** Dispensing quantities that require reconciliation when the historical prescription and chart disagree. */
+    @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+    @jakarta.xml.bind.annotation.XmlTransient
+    public String getConflictingWrittenQuantity() { return conflictingWrittenQuantity; }
+
+    public void setConflictingWrittenQuantity(String value) { conflictingWrittenQuantity = value; }
+
+    @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+    @jakarta.xml.bind.annotation.XmlTransient
+    public String getConflictingChartQuantity() { return conflictingChartQuantity; }
+
+    public void setConflictingChartQuantity(String value) { conflictingChartQuantity = value; }
+
     /** Recorded lower bound shown to the reviewer when the upper bound is unknown. */
     @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
     @jakarta.xml.bind.annotation.XmlTransient
@@ -237,6 +257,10 @@ public class BpmhDrug implements java.io.Serializable {
     @jakarta.xml.bind.annotation.XmlTransient
     public String getHowForPrint() {
         String directions = getHow();
+        if (conflictingWrittenQuantity != null && conflictingChartQuantity != null) {
+            return directions + "\nVerify dispensing quantity. Written: " + conflictingWrittenQuantity
+                    + ". Chart: " + conflictingChartQuantity + ".";
+        }
         if (directions.isBlank() && (recordedMinimumOnly != null || recordedMaximumOnly != null)) {
             return "Directions unconfirmed";
         }
@@ -292,6 +316,11 @@ public class BpmhDrug implements java.io.Serializable {
      */
     public void usePrescriptionDirections(String brandName, String pharmacyInstruction, String doseUnit, boolean prn,
             String dispenseUnit) {
+        usePrescriptionDirections(brandName, pharmacyInstruction, doseUnit, prn, getQuantity(), dispenseUnit);
+    }
+
+    private void usePrescriptionDirections(String brandName, String pharmacyInstruction, String doseUnit, boolean prn,
+            String dispenseQuantity, String dispenseUnit) {
         recordedMinimumOnly = null;
         recordedMaximumOnly = null;
         String text = StringUtils.defaultString(getSpecial()).replace("\r\n", "\n").replace('\r', '\n');
@@ -302,16 +331,38 @@ public class BpmhDrug implements java.io.Serializable {
         if (hasHeading) {
             text = lineBreak < 0 ? "" : text.substring(lineBreak + 1);
         }
-        text = RxUtil.stripDispensingTrailer(text, RxUtil.recordedDispenseText(getQuantity(), dispenseUnit)).stripTrailing();
-        if (hasHeading && StringUtils.isNotBlank(pharmacyInstruction)) {
-            String pharmacy = pharmacyInstruction.replace("\r\n", "\n").replace('\r', '\n').stripTrailing();
-            text = text.equals(pharmacy) ? "" : StringUtils.removeEnd(text, "\n" + pharmacy).stripTrailing();
+        String trustedUnit = RxUtil.isDispenseUnit(dispenseUnit) ? dispenseUnit : null;
+        conflictingWrittenQuantity = PrescriptionDispensingFooter.conflictingQuantity(text, dispenseQuantity, trustedUnit);
+        conflictingChartQuantity = conflictingWrittenQuantity == null ? null : RxUtil.recordedDispenseText(dispenseQuantity, trustedUnit);
+        String body = PrescriptionDispensingFooter.beforeFooter(text, dispenseQuantity, trustedUnit);
+        boolean hasFooter = !body.equals(text);
+        if (!hasFooter) {
+            String legacyBody = RxUtil.stripDispensingTrailer(text, RxUtil.recordedDispenseText(dispenseQuantity, trustedUnit));
+            hasFooter = !legacyBody.stripTrailing().equals(text.stripTrailing());
+            if (hasFooter) body = legacyBody;
         }
+        text = hasHeading || hasFooter ? withoutPharmacyInstruction(body, pharmacyInstruction) : body;
+        if (hasFooter) text = PrescriptionDispensingFooter.removeLimitedUseCodes(text);
         if (!text.isBlank()) {
             how = text;
             return;
         }
         useStructuredBounds(doseUnit, prn);
+    }
+
+    private static String withoutPharmacyInstruction(String text, String instruction) {
+        if (StringUtils.isBlank(instruction)) return text;
+        String pharmacy = instruction.replace("\r\n", "\n").replace('\r', '\n').stripTrailing();
+        String body = text.stripTrailing();
+        if (body.equals(pharmacy)) return "";
+        String suffix = "\n" + pharmacy;
+        return body.endsWith(suffix) ? body.substring(0, body.length() - suffix.length()) : text;
+    }
+
+    /** Uses a dispensing amount provided separately from the BPMH row. */
+    public void usePrescriptionDirections(String brandName, String pharmacyInstruction, String doseUnit,
+            String dispenseQuantity, String dispenseUnit) {
+        usePrescriptionDirections(brandName, pharmacyInstruction, doseUnit, isPrnFlagged(), dispenseQuantity, dispenseUnit);
     }
 
     private void useStructuredBounds(String doseUnit, boolean prn) {
@@ -375,7 +426,7 @@ public class BpmhDrug implements java.io.Serializable {
         String frequency = getFreqCode();
         boolean appendPrn = prn && !hasPrnToken(frequency);
         how = String.join(" ", java.util.stream.Stream.of(getMethod(), amount, frequency, getRoute(),
-                        appendPrn ? "PRN" : null)
+                        appendPrn ? "as needed (PRN)" : null)
                 .filter(StringUtils::isNotBlank).toList());
     }
 
@@ -394,15 +445,23 @@ public class BpmhDrug implements java.io.Serializable {
         return false;
     }
 
-    // FindSecBugs REDOS: possessive digit runs, a single optional space, and a fixed unit vocabulary bound the heading match to linear time. See docs/static-analysis-workflows.md
-    @SuppressFBWarnings(value = "REDOS", justification = "Possessive digit runs, a single optional space and a fixed unit vocabulary bound the match to linear time.")
     private boolean isMedicationHeading(String first, String name) {
         if (StringUtils.isBlank(name)) return false;
         String heading = first.strip();
-        if (heading.equals(name)) return true;
-        if (!heading.startsWith(name + " ")) return false;
-        String suffix = heading.substring(name.length() + 1);
-        return suffix.equals(getDosage()) || suffix.matches("[0-9]++(?:\\.[0-9]++)?+ ?(?:mg|mcg|g|mL|%)");
+        String trimmedName = name.strip();
+        if (heading.equals(trimmedName)) return true;
+        if (!heading.startsWith(trimmedName + " ")) return false;
+        String suffix = heading.substring(trimmedName.length() + 1).strip();
+        String normalizedSuffix = suffix.toLowerCase(Locale.ROOT);
+        String dosageText = getDosage().strip();
+        String dosageWithUnit = (dosageText + " " + getUnit().strip()).strip();
+        if (normalizedSuffix.equals(dosageText.toLowerCase(Locale.ROOT))
+                || normalizedSuffix.equals(dosageWithUnit.toLowerCase(Locale.ROOT))) {
+            return true;
+        }
+        int numberEnd = DoseText.numberEnd(suffix, 0);
+        return numberEnd > 0
+                && HEADING_STRENGTH_UNITS.contains(suffix.substring(numberEnd).strip().toLowerCase(Locale.ROOT));
     }
 
     public void setHow(String how) {

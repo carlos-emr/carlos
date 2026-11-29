@@ -130,13 +130,22 @@ public final class DoseText {
             // Not one number: a strength with its unit, a fraction, a range, a word.
             return text;
         }
-        // long arithmetic: precision and scale are ints, and a scale near Integer.MIN_VALUE
-        // ("1E2147483647") would overflow their difference.
-        long integerDigits = (long) value.precision() - value.scale();
-        if (integerDigits > MAX_PLAIN_DIGITS || value.scale() > MAX_PLAIN_DIGITS) {
+        if (value.signum() == 0) {
+            return "0";
+        }
+        // Reject extreme positive exponents before stripTrailingZeros() so subtracting stripped
+        // zeros from a scale near Integer.MIN_VALUE cannot underflow int.
+        if (value.scale() < -MAX_PLAIN_DIGITS) {
             return text;
         }
-        return of(value);
+        BigDecimal normalized = value.stripTrailingZeros();
+        // long arithmetic: precision and scale are ints, and a scale near Integer.MIN_VALUE
+        // ("1E2147483647") would overflow their difference.
+        long integerDigits = (long) normalized.precision() - normalized.scale();
+        if (integerDigits > MAX_PLAIN_DIGITS || normalized.scale() > MAX_PLAIN_DIGITS) {
+            return text;
+        }
+        return normalized.toPlainString();
     }
 
     /**
@@ -144,15 +153,15 @@ public final class DoseText {
      * that may differ only in how a number was written.
      *
      * <p>Until #6185 the product strength was stored with DrugRef's trailing zero in the generic
-     * name and the dosage of a prescription ("amoxicillin 250.0mg capsule", "250.0mg"); since then
-     * it is stored without ("amoxicillin 250mg capsule", "250mg"). Both name the same product, and
-     * both give the same text here, as do "1.0E7unit" and "10000000unit". Different strengths stay
-     * different: "250mg", "25mg" and "2.5mg" are unchanged.
+     * name and the dosage of a prescription ("amoxicillin 250.0mg capsule", "250.0mg"), or without
+     * a leading zero (".5mg"); since then it is stored as a plain decimal ("250mg", "0.5mg"). Both
+     * name the same product, and both give the same text here, as do "1.0E7unit" and "10000000unit".
+     * Different strengths stay different: "250mg", "25mg" and "2.5mg" are unchanged.
      *
      * <p>This is for comparison. Text shown to a person is shown as it is stored.
      *
      * @param text the text, which may be {@code null}
-     * @return the text with each number that has a fraction rewritten by
+     * @return the text with each number that has a fraction or exponent rewritten by
      *     {@link #ofNumericText(String)}; {@code null} for {@code null}
      */
     public static String withPlainNumbers(String text) {
@@ -167,9 +176,15 @@ public final class DoseText {
         while (at < text.length()) {
             int end = decimalEnd(text, at);
             if (end == at) {
-                // No number with a fraction starts here. Step over this character, or over the
+                // No number with a fraction or exponent starts here. Step over this character, or over the
                 // whole run of digits, so that no number is read from the middle of a longer one.
                 at = Math.max(at + 1, digitsEnd(text, at));
+            } else if (isFractionAt(text, end)) {
+                // Multi-dot token (e.g. "1.0.5", "12.50.0", "1.5E3.20"): leave the entire dotted run alone.
+                at = end;
+                while (isFractionAt(text, at)) {
+                    at = exponentEnd(text, digitsEnd(text, at + 1));
+                }
             } else {
                 if (plain == null) {
                     plain = new StringBuilder(text.length());
@@ -183,23 +198,45 @@ public final class DoseText {
     }
 
     /**
-     * The index after the decimal number that starts at {@code index}: optional integer digits,
-     * a fraction, and an optional exponent ("250.0", ".50", "1.0E7"). It is {@code index} itself
-     * when no such number starts there: no fraction follows ("250mg", "5.", "5.x"), or a leading
-     * dot immediately follows a letter, digit, or dot ("v.5", "1.2.5", "..5").
+     * The index after a number with a fraction or exponent that starts at {@code index}
+     * ("250.0", ".5", "1.0E7", "1E7"). Returns {@code index} for text that starts with a
+     * non-number, a whole number that needs no decimal normalization, or a comma-grouped
+     * continuation ("1,000.0").
      */
     private static int decimalEnd(String text, int index) {
         int integerEnd = digitsEnd(text, index);
-        if (!isFractionAt(text, integerEnd)) {
+        if (integerEnd == index) {
+            if (isFractionAt(text, index) && canStartLeadingFraction(text, index)) {
+                return exponentEnd(text, digitsEnd(text, index + 1));
+            }
             return index;
         }
-        if (integerEnd == index && index > 0) {
-            int previous = text.codePointBefore(index);
-            if (Character.isLetterOrDigit(previous) || previous == '.') {
-                return index;
-            }
+        if (isPartOfGroupedOrDottedToken(text, index)) {
+            return index;
         }
-        return exponentEnd(text, digitsEnd(text, integerEnd + 1));
+        if (isFractionAt(text, integerEnd)) {
+            return exponentEnd(text, digitsEnd(text, integerEnd + 1));
+        }
+        int end = exponentEnd(text, integerEnd);
+        return end == integerEnd ? index : end;
+    }
+
+    /** Whether digits at {@code index} continue a multi-dot ("1.0.5") or comma-grouped ("1,000.0") number. */
+    private static boolean isPartOfGroupedOrDottedToken(String text, int index) {
+        if (index == 0) {
+            return false;
+        }
+        char previous = text.charAt(index - 1);
+        return previous == '.' || (previous == ',' && index >= 2 && isDigit(text, index - 2));
+    }
+
+    /** A leading decimal point starts a number only when not attached to a word, digit or dot. */
+    private static boolean canStartLeadingFraction(String text, int index) {
+        if (index == 0) {
+            return true;
+        }
+        int before = text.codePointBefore(index);
+        return !Character.isLetterOrDigit(before) && before != '.';
     }
 
     /**

@@ -78,12 +78,10 @@ test('the card renders directions in a textarea that keeps line breaks', () => {
   assert.match(prescribe, /jQuery\("\[id\^='instructions_'\]"\)\.autocomplete/, 'the autocomplete still binds to the directions box');
 });
 
-test('inline dose buttons focus their named plain-text editors', () => {
+test('each native dose input has an associated label and accepts decimal keyboard input', () => {
   for (const bound of ['minimum', 'maximum']) {
-    assert.ok(prescribe.includes(`<button type="button" id="${bound}Label_<%=rand%>"`));
-    assert.ok(prescribe.includes(`onclick="document.getElementById('${bound}_<%=rand%>').focus();"`));
-    assert.ok(prescribe.includes(`<span id="${bound}_<%=rand%>" contenteditable="plaintext-only" tabindex="-1" role="textbox"`));
-    assert.ok(prescribe.includes(`aria-labelledby="${bound}Label_<%=rand%>"`));
+    assert.ok(prescribe.includes(`<label for="${bound}_<%=rand%>">`));
+    assert.ok(prescribe.includes(`<input type="text" size="6" inputmode="decimal" id="${bound}_<%=rand%>"`));
   }
 });
 
@@ -117,14 +115,31 @@ function cardFields() {
   };
   vm.runInNewContext(slice(searchDrug, 'function isStaleRxCalculationConflict(', 'function requestRxCalculation('), context);
   vm.runInNewContext(source, context);
-  const element = (id, props) => (elements[id] = { id, className: '', attributes: {}, ownerDocument: context.document, setAttribute(k, v) { this.attributes[k] = v; }, ...props });
+  const element = (id, props) => (elements[id] = {
+    id, className: '', ownerDocument: context.document, dataset: {}, attributes: {},
+    setAttribute(k, v) { this.attributes[k] = v; },
+    hasAttribute(k) { return Object.hasOwn(this.attributes, k); },
+    ...props,
+  });
   return { context, requests, alerts, refused, element };
 }
+
+test('Enter finishes a dose edit without submitting the drug search form', () => {
+  const { context } = cardFields();
+  let prevented = 0;
+  let blurred = 0;
+  const field = { blur() { blurred++; } };
+  for (const key of ['Tab', '1', 'Enter']) {
+    context.finishDoseOnEnter({ key, preventDefault() { prevented++; } }, field);
+    assert.equal(prevented, key === 'Enter' ? 1 : 0);
+    assert.equal(blurred, prevented);
+  }
+});
 
 test('a non-numeric inline Min or Max is refused on the card without a request', () => {
   for (const field of ['minimum_5', 'maximum_5']) {
     const s = cardFields();
-    const el = s.element(field, { textContent: ' one ' });
+    const el = s.element(field, { value: ' one ' });
     s.context.updateProperty(field);
     assert.deepEqual(s.requests, [], `${field}: a refused dose was still sent`);
     assert.deepEqual(s.alerts, ['dose "one"']);
@@ -136,7 +151,7 @@ test('a non-numeric inline Min or Max is refused on the card without a request',
 test('a rejected dose range blocks Save and Print until the maximum is corrected', () => {
   const s = cardFields();
   const card = s.element('set_5', {});
-  const max = s.element('maximum_5', {textContent: '1', removeAttribute(name) { delete this.attributes[name]; }});
+  const max = s.element('maximum_5', {value: '1', removeAttribute(name) { delete this.attributes[name]; }});
   s.context.document.querySelector = selector =>
     selector.endsWith('[aria-invalid="true"]') && max.attributes['aria-invalid'] === 'true' ? max : null;
   s.context.document.querySelectorAll = () => [card];
@@ -146,7 +161,7 @@ test('a rejected dose range blocks Save and Print until the maximum is corrected
   assert.equal(s.alerts.at(-1), jsMsg.doseRangeInvalid);
   assert.equal(s.context.validateCardProperties(), false);
 
-  max.textContent = '2';
+  max.value = '2';
   s.context.updateProperty(max.id);
   s.requests[1].options.onSuccess({status: 200, responseJSON: {calculationSequence: 1}});
   assert.equal(s.context.validateCardProperties(), true);
@@ -154,7 +169,7 @@ test('a rejected dose range blocks Save and Print until the maximum is corrected
 
 test('a numeric inline dose is sent, and a server refusal is explained', () => {
   const s = cardFields();
-  s.element('minimum_5', { textContent: '0.5' });
+  s.element('minimum_5', { value: '0.5' });
   s.context.updateProperty('minimum_5');
   assert.equal(s.requests.length, 1);
   assert.equal(new URLSearchParams(s.requests[0].options.parameters).get('propertyValue'), '0.5');
@@ -164,11 +179,20 @@ test('a numeric inline dose is sent, and a server refusal is explained', () => {
   assert.equal(s.refused.length, 1, 'other refusals keep the generic message');
 });
 
+test('an unchanged stored dose with ten fractional digits can be revisited', () => {
+  const s = cardFields();
+  const saved = '0.0000000001';
+  s.element('minimum_5', { value: saved, dataset: { storedDose: saved } });
+  s.context.updateProperty('minimum_5');
+  assert.equal(s.requests.length, 1);
+  assert.equal(new URLSearchParams(s.requests[0].options.parameters).get('propertyValue'), saved);
+});
+
 test('a late answer for an older inline edit does not decide the field\'s invalid state', () => {
   const s = cardFields();
-  const el = s.element('minimum_5', { textContent: '0.5' });
+  const el = s.element('minimum_5', { value: '0.5' });
   s.context.updateProperty('minimum_5');
-  el.textContent = '0.25';
+  el.value = '0.25';
   s.context.updateProperty('minimum_5');
   const [older, newer] = s.requests;
   newer.options.onFailure({ status: 400, responseJSON: { error: 'INVALID_RX_DOSE' } });
@@ -182,10 +206,10 @@ test('a late answer for an older inline edit does not decide the field\'s invali
 
 test('a value refused on the card supersedes an older edit still in flight', () => {
   const s = cardFields();
-  const el = s.element('maximum_5', { textContent: '2' });
+  const el = s.element('maximum_5', { value: '2' });
   el.removeAttribute = name => { delete el.attributes[name]; };
   s.context.updateProperty('maximum_5');
-  el.textContent = 'two';
+  el.value = 'two';
   s.context.updateProperty('maximum_5');
   assert.equal(s.requests.length, 1, 'the refused value was sent');
   s.requests[0].options.onSuccess({ status: 200 });
@@ -277,7 +301,7 @@ test('the timeline form marks a submitted selection so an empty one is not a fir
 
 test('a refused inline field blocks Save until the server accepts its correction', () => {
   const s = cardFields();
-  const el = s.element('minimum_5', { textContent: 'two', focus() { this.focused = true; } });
+  const el = s.element('minimum_5', { value: 'two', focus() { this.focused = true; } });
   s.context.document.querySelector = selector =>
     selector.includes('aria-invalid') && el.attributes['aria-invalid'] === 'true' ? el : null;
   el.removeAttribute = name => { delete el.attributes[name]; };
@@ -285,7 +309,7 @@ test('a refused inline field blocks Save until the server accepts its correction
   assert.equal(s.context.validateCardProperties(), false);
   assert.equal(el.focused, true);
   assert.deepEqual(s.alerts, ['dose "two"', 'dose "two"']);
-  el.textContent = '0.5';
+  el.value = '0.5';
   s.context.updateProperty(el.id);
   assert.equal(s.requests[0].options.synchronous, true, 'the correction must finish before Save reads the staged value');
   s.requests[0].options.onSuccess({status: 200});
@@ -296,7 +320,7 @@ test('an accepted inline dose edit supersedes a pending quantity calculation', (
   const s = cardFields();
   const card = s.element('set_5', { _rxCalculationPending: true });
   const qty = s.element('quantity_5', { value: '30' });
-  const max = s.element('maximum_5', { textContent: '2', removeAttribute() {} });
+  const max = s.element('maximum_5', { value: '2', removeAttribute() {} });
   const recalculated = [];
   s.context.updateQty = el => recalculated.push(el);
   s.context.updateProperty(max.id);
@@ -371,7 +395,7 @@ test('an inline dose edit still reconciles when the prior calculation finishes b
   const card = s.element('set_5', { _rxCalculationPending: true, dataset: { calculationSequence: '1' } });
   const ack = s.element('calculationAck_5', { value: '1' });
   const qty = s.element('quantity_5', { value: '30' });
-  const max = s.element('maximum_5', { textContent: '2', removeAttribute() {} });
+  const max = s.element('maximum_5', { value: '2', removeAttribute() {} });
   const recalculated = [];
   s.context.updateQty = el => recalculated.push({ el, seq: card._rxSequence });
   s.context.updateProperty(max.id);
@@ -425,7 +449,7 @@ test('a resumed inline dose validation refusal clears reconciliation without ove
   const s = cardFields();
   const card = s.element('set_5', { _rxCalculationPending: true, _rxCalculationErrors: {} });
   const qty = s.element('quantity_5', { value: '30' });
-  const max = s.element('maximum_5', { textContent: '2', removeAttribute() {} });
+  const max = s.element('maximum_5', { value: '2', removeAttribute() {} });
   const recalculated = [];
   s.context.updateQty = el => recalculated.push(el);
   s.context.updateProperty(max.id);
@@ -444,7 +468,7 @@ test('a resumed inline dose validation refusal clears reconciliation without ove
 test('a failed inline dose submission marks _rxFailedPropertyEdits and aria-invalid until an accepted retry', () => {
   const s = cardFields();
   const card = s.element('set_5', { _rxCalculationPending: false, _rxCalculationErrors: {} });
-  const min = s.element('minimum_5', { textContent: '0.5', removeAttribute(name) { delete this.attributes[name]; } });
+  const min = s.element('minimum_5', { value: '0.5', removeAttribute(name) { delete this.attributes[name]; } });
   s.context.updateProperty(min.id);
   s.requests[0].options.onFailure({ status: 500 });
   assert.equal(min.attributes['aria-invalid'], 'true');
@@ -461,7 +485,7 @@ test('a follow-up inline edit uses observed server sequence even when reconcilin
   const card = s.element('set_5', { _rxCalculationPending: true, dataset: { calculationSequence: '1' } });
   const ack = s.element('calculationAck_5', { value: '1' });
   s.element('quantity_5', { value: '30' });
-  const max = s.element('maximum_5', { textContent: '2', removeAttribute() {} });
+  const max = s.element('maximum_5', { value: '2', removeAttribute() {} });
   s.context.updateQty = () => { /* simulate reconciling updateQty failing with HTTP 500 */ };
 
   s.context.updateProperty(max.id);
@@ -480,10 +504,10 @@ test('a follow-up inline edit uses observed server sequence even when reconcilin
 test('blank inline dose restores server staged dose and invalid duration sets aria-invalid', () => {
   const s = cardFields();
   const card = s.element('set_5', { _rxCalculationPending: false, _rxCalculationErrors: {} });
-  const min = s.element('minimum_5', { textContent: '', removeAttribute(name) { delete this.attributes[name]; } });
+  const min = s.element('minimum_5', { value: '', removeAttribute(name) { delete this.attributes[name]; } });
   s.context.updateProperty(min.id);
   s.requests[0].options.onSuccess({ status: 200, responseJSON: { restoredValue: '1.5' } });
-  assert.equal(min.textContent, '1.5');
+  assert.equal(min.value, '1.5');
   assert.equal(min.attributes['aria-invalid'], undefined);
 
   const dur = s.element('duration_5', { textContent: '2 weeks', removeAttribute(name) { delete this.attributes[name]; } });
@@ -511,7 +535,7 @@ test('inline Min edit clamping Max updates both dose fields before accepting cal
   const min = s.element('minimum_5', {
     removeAttribute(name) { delete this.attributes[name]; },
   });
-  Object.defineProperty(min, 'textContent', {
+  Object.defineProperty(min, 'value', {
     get() { return minText; },
     set(v) { events.push(['min', v]); minText = v; },
   });
@@ -521,15 +545,15 @@ test('inline Min edit clamping Max updates both dose fields before accepting cal
     _rxInvalidMessage: 'stale',
     removeAttribute(name) { delete this.attributes[name]; },
   });
-  Object.defineProperty(max, 'textContent', {
+  Object.defineProperty(max, 'value', {
     get() { return maxText; },
     set(v) { events.push(['max', v]); maxText = v; },
   });
 
   s.context.updateProperty(min.id);
   s.requests[0].options.onSuccess({ status: 200, responseText: '{"calculationSequence":2,"takeMin":"2","takeMax":"2"}' });
-  assert.equal(min.textContent, '2');
-  assert.equal(max.textContent, '2');
+  assert.equal(min.value, '2');
+  assert.equal(max.value, '2');
   assert.equal(max.attributes['aria-invalid'], undefined);
   assert.equal(max._rxInvalidMessage, undefined);
   assert.equal(Object.prototype.hasOwnProperty.call(card._rxFailedPropertyEdits, 'maximum'), false);
@@ -542,8 +566,8 @@ test('inline Min edit clamping Max updates both dose fields before accepting cal
   minText = '3';
   s.context.updateProperty(min.id);
   s.requests[1].options.onSuccess({ status: 200, responseText: '{"calculationSequence":3}' });
-  assert.equal(min.textContent, '3');
-  assert.equal(max.textContent, '4');
+  assert.equal(min.value, '3');
+  assert.equal(max.value, '4');
   assert.equal(ack.value, '3');
 
   // If a newer queued maximum_5 edit is still pending during drain, do not clobber its text.
@@ -552,7 +576,7 @@ test('inline Min edit clamping Max updates both dose fields before accepting cal
   card._rxPendingPropertyEdits = { maximum_5: () => {} };
   s.context.updateProperty(min.id);
   s.requests[2].options.onSuccess({ status: 200, responseText: '{"calculationSequence":4,"takeMin":"2","takeMax":"2"}' });
-  assert.equal(max.textContent, '5', 'a queued maximum_5 edit must not be overwritten by an earlier clamped Min response');
+  assert.equal(max.value, '5', 'a queued maximum_5 edit must not be overwritten by an earlier clamped Min response');
 });
 
 test('programmatic instruction insertion and autocomplete refresh the dose notation advisory', () => {

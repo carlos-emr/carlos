@@ -74,6 +74,12 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
         return rx;
     }
 
+    private static RxPrescriptionData.Prescription stagedDispense(String quantity) {
+        RxPrescriptionData.Prescription rx = prescriptionWithSpecial("");
+        RxUtil.applyQuantityText(rx, quantity);
+        return rx;
+    }
+
     /** Parses the directions of a custom drug and checks the dose range and the dispense quantity. */
     private static void assertParsedDose(String instructions, float minimum, float maximum, String quantity) {
         RxPrescriptionData.Prescription rx = prescriptionWithSpecial(instructions);
@@ -642,6 +648,34 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
         }
 
         /**
+         * Product strengths are staged without a trailing zero since #6185 ("500mg", "500 mg",
+         * "5 mg / 325 mg"), while prescriptions written before it keep "500.0mg". The typed strength
+         * is divided by the product strength the same way in both shapes.
+         */
+        @ParameterizedTest(name = "{0} with {1} {2} gives {3}-{4}, quantity {5}")
+        @CsvSource(delimiter = '|', value = {
+            "1000 mg po tid x 7 days | 500mg | TABLET | 2 | 2 | 42",
+            "1000 mg po tid x 7 days | 500 mg | TABLET | 2 | 2 | 42",
+            "Take 1 g po tid x 7 days | 500mg | CAPSULE | 2 | 2 | 42",
+            "Take 0.5 mg po qhs x 30 days | 1mg | TABLET | 0.5 | 0.5 | 15",
+            "Take 250 mg po daily x 30 days | 500mg | TABLET | 0.5 | 0.5 | 15",
+            "Take 20 mg po daily x 30 days | 20mg tablet | TABLET | 1 | 1 | 30",
+            "Take 2000 IU po daily x 90 days | 1000unit | TABLET | 2 | 2 | 180",
+            "Take 325 mg po q4h x 5 days | 325mg 30mg | TABLET | 1 | 1 | 30",
+            "Take 5 mg po q4h prn x 5 days | 5 mg / 325 mg | TABLET | 1 | 1 | 30",
+            "Take 250 mg po tid x 10 days | 250mg/5ml | SUSPENSION | 0 | 0 | 0",
+            "Take 5 mL po tid x 7 days | 250mg/5ml | SUSPENSION | 5 | 5 | 105",
+            "Take 25 mcg daily x 30 days | 25mcg/hr | PATCH | 0 | 0 | 0",
+            "Take 100 mcg INH BID x 30 days | 50mcg/act | METERED-DOSE AEROSOL | 2 | 2 | 120",
+            "Take 125 mg po tid x 10 days | 125 mg / 31.25 mg | SUSPENSION | 0 | 0 | 0",
+            "Apply 50 mg bid x 14 days | 50mg/1g | CREAM | 0 | 0 | 0"
+        })
+        void shouldDivideByProductStrength_whenStrengthHasNoTrailingZero(String instructions,
+                String dosage, String drugForm, float minimum, float maximum, String quantity) {
+            assertParsedDose(instructions, dosage, drugForm, minimum, maximum, quantity);
+        }
+
+        /**
          * IU taken by mouth is a strength even when no PO/SL token is parsed ("by mouth", "orally",
          * or the method Take with no other route), the vitamin D form of issue #3876. IU with no
          * route at all, or given by injection, stays the administered amount (insulin).
@@ -936,22 +970,166 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
             RxPrescriptionData.Prescription rx = prescriptionWithSpecial("Take 0.5 tab po tid");
             rx.setQuantity(quantity);
             assertThat(RxUtil.findDuration(rx)).isNull();
-            assertThat(rx.getQuantity()).isEqualTo(quantity);
+            assertThat(rx.getDispenseQuantityText()).isEqualTo(quantity);
         }
 
         @ParameterizedTest
         @ValueSource(strings = {"7 dispense weekly", "7 hold", "7 then stop", "7 tablets (1 daily)", "7 tablets (1 day)", "7 days (10 tablets)", "7 tablets (5 mg) daily"})
         void shouldKeepClinicalProseInTheRecordedQuantity(String text) {
-            assertThat(RxUtil.getQuantityFromQuantityText(text)).isEqualTo(text);
-            assertThat(RxUtil.getUnitNameFromQuantityText(text)).isNull();
+            assertThat(stagedDispense(text).getRecordedQuantity()).isEqualTo(text);
+            assertThat(stagedDispense(text).getRecordedUnitName()).isNull();
         }
 
         @Test
         void shouldSplitACompleteDecimalAndKeepThePackagingDetail() {
-            assertThat(RxUtil.getQuantityFromQuantityText("2.5 mL")).isEqualTo("2.5");
-            assertThat(RxUtil.getUnitNameFromQuantityText("2.5 mL")).isEqualTo("mL");
-            assertThat(RxUtil.getQuantityFromQuantityText("1 bottle (120 mL)")).isEqualTo("1");
-            assertThat(RxUtil.getUnitNameFromQuantityText("1 bottle (120 mL)")).isEqualTo("bottle (120 mL)");
+            assertThat(stagedDispense("2.5 mL").getRecordedQuantity()).isEqualTo("2.5");
+            assertThat(stagedDispense("2.5 mL").getRecordedUnitName()).isEqualTo("mL");
+            assertThat(stagedDispense("1 bottle (120 mL)").getRecordedQuantity()).isEqualTo("1");
+            assertThat(stagedDispense("1 bottle (120 mL)").getRecordedUnitName()).isEqualTo("bottle (120 mL)");
+        }
+
+        /**
+         * The typed quantity was split at its first run of digits, so "2.5" was read as the amount 2
+         * with the unit ".5": the duration was left unset and ".5" was saved as the quantity's unit,
+         * which printed as {@code Qty:2.5 .5} (#6185).
+         */
+        @Test
+        @DisplayName("should derive the duration from a decimal quantity without inventing a unit")
+        void shouldDeriveDuration_whenTypedQuantityIsADecimal() {
+            RxPrescriptionData.Prescription rx = prescriptionWithSpecial("Take 0.5 tab po bid");
+            rx.setQuantity("2.5");
+
+            // Half a tablet twice a day is one a day: two and a half tablets last two whole days.
+            assertThat(RxUtil.findDuration(rx)).isEqualTo("2");
+            assertThat(rx.getUnitName()).isNull();
+            assertThat(rx.getQuantity()).isEqualTo("2.5");
+        }
+
+        @ParameterizedTest
+        @CsvSource({"7.5, 75", "12.5, 125", "7.49, 74", "7.49999999, 74"})
+        void shouldFloorDurationAfterDecimalDivision_whenDoseAndQuantityAreDecimal(String quantity, String days) {
+            RxPrescriptionData.Prescription rx = prescriptionWithSpecial("Take 0.1 tab po od");
+            rx.setQuantity(quantity);
+
+            assertThat(RxUtil.findDuration(rx)).isEqualTo(days);
+            assertThat(rx.getQuantity()).isEqualTo(quantity);
+        }
+
+        @Test
+        void shouldUseExactParsedFraction_whenDerivingDurationFromQuantity() {
+            RxPrescriptionData.Prescription rx = prescriptionWithSpecial("Take 2/3 tab po daily");
+            rx.setQuantity("2");
+
+            assertThat(RxUtil.findDuration(rx)).isEqualTo("3");
+        }
+
+        @ParameterizedTest
+        @CsvSource(nullValues = "NULL", value = {
+            "NaN, OD, D", "Infinity, OD, D", "0.1, NULL, D", "0.1, OD, NULL", "0.1, PRN, D", "0, OD, D"
+        })
+        void shouldLeaveDurationUnknown_whenDoseOrScheduleCannotDetermineIt(String dose, String frequency, String unit) {
+            assertThat(RxUtil.wholeDurationUnits("7.5", Float.parseFloat(dose), frequency, unit)).isNull();
+        }
+
+        /** Without a number in the typed quantity there is nothing to divide; no unit is invented. */
+        @ParameterizedTest(name = "typed quantity \"{0}\"")
+        @ValueSource(strings = {"as directed", "one bottle"})
+        @DisplayName("should derive no duration from a quantity that states no number")
+        void shouldDeriveNoDuration_whenTypedQuantityHasNoNumber(String typed) {
+            RxPrescriptionData.Prescription rx = prescriptionWithSpecial("Take 1 tab po bid");
+            rx.setQuantity(typed);
+
+            assertThat(RxUtil.findDuration(rx)).isNull();
+            assertThat(rx.getUnitName()).isNull();
+        }
+
+        /** A quantity typed with its own unit leaves the duration incalculable; the unit is split off cleanly. */
+        @Test
+        @DisplayName("should separate the plain amount and unit when a decimal quantity is typed with a unit")
+        void shouldKeepOnlyTheUnit_whenDecimalQuantityIsTypedWithUnit() {
+            RxPrescriptionData.Prescription rx = prescriptionWithSpecial("Take 2.5 mL po bid");
+            rx.setQuantity("2.5 mL");
+
+            assertThat(RxUtil.findDuration(rx)).isNull();
+            assertThat(rx.getQuantity()).isEqualTo("2.5");
+            assertThat(rx.getUnitName()).isEqualTo("mL");
+        }
+
+        @ParameterizedTest(name = "ambiguous quantity \"{0}\"")
+        @ValueSource(strings = {"1/2", "1 to 2 bottles", "1 tab to 2 tabs"})
+        @DisplayName("should derive no duration or invented unit for bare fractional or range quantities")
+        void shouldLeaveAmbiguousQuantityUnmodified_whenDerivingDuration(String typed) {
+            RxPrescriptionData.Prescription rx = prescriptionWithSpecial("Take 1 tab po bid");
+            rx.setQuantity(typed);
+
+            assertThat(RxUtil.findDuration(rx)).isNull();
+            assertThat(rx.getQuantity()).isEqualTo(typed);
+            assertThat(rx.getUnitName()).isNull();
+        }
+
+        @Test
+        @DisplayName("should split fractional dispense quantity and unit when deriving duration")
+        void shouldSplitFractionAndUnit_whenDerivingDuration() {
+            RxPrescriptionData.Prescription rx = prescriptionWithSpecial("Take 1 tab po bid");
+            rx.setQuantity("1/2 bottle");
+
+            assertThat(RxUtil.findDuration(rx)).isNull();
+            assertThat(rx.getQuantity()).isEqualTo("1/2");
+            assertThat(rx.getUnitName()).isEqualTo("bottle");
+        }
+
+        @ParameterizedTest(name = "unitless quantity \"{0}\" -> \"{1}\" (duration {2})")
+        @CsvSource({"30.0, 30, 15", ".5, 0.5, 0"})
+        @DisplayName("should normalize unitless decimal quantity on the staged card when deriving duration")
+        void shouldNormalizeUnitlessQuantity_whenDerivingDuration(String typed, String expectedQuantity, String expectedDuration) {
+            RxPrescriptionData.Prescription rx = prescriptionWithSpecial("Take 1 tab po bid");
+            rx.setQuantity(typed);
+
+            assertThat(RxUtil.findDuration(rx)).isEqualTo(expectedDuration);
+            assertThat(rx.getQuantity()).isEqualTo(expectedQuantity);
+            assertThat(rx.getUnitName()).isNull();
+        }
+
+        @ParameterizedTest(name = "applyQuantityText(\"{0}\") -> quantity=\"{1}\", unitName={2}")
+        @CsvSource(nullValues = "NULL", value = {
+                "'', 0, NULL",
+                "'  ', 0, NULL",
+                "30.0, 30, NULL",
+                ".5, 0.5, NULL",
+                "2.5 mL, 2.5, mL",
+                "1 bottle (120 mL), 1, bottle (120 mL)",
+                "1/2 bottle, 1/2, bottle",
+                "1/2, 1/2, NULL",
+                "1/2/3, 1/2/3, NULL",
+                "1/2.5 bottle, 1/2.5 bottle, NULL",
+                "1.5/2 mL, 1.5/2 mL, NULL",
+                "1/ bottle, 1/ bottle, NULL",
+                "one bottle, one bottle, NULL",
+                "1 tab to 2 tabs, 1 tab to 2 tabs, NULL"
+        })
+        @DisplayName("should split clean dispense units and preserve ambiguous quantities unsplit")
+        void shouldApplyQuantityTextSafely_forCleanAndAmbiguousValues(String input, String expectedQuantity, String expectedUnit) {
+            RxPrescriptionData.Prescription rx = prescriptionWithSpecial("Take 1 tab po bid");
+            rx.setUnitName("oldUnit");
+
+            RxUtil.applyQuantityText(rx, input);
+
+            assertThat(rx.getQuantity()).isEqualTo(expectedQuantity);
+            assertThat(rx.getUnitName()).isEqualTo(expectedUnit);
+        }
+
+        @Test
+        @DisplayName("should strip duplicate embedded unit while keeping distinct stored unitName")
+        void shouldNormalizeCarriedQuantity_withoutDroppingDistinctUnit() {
+            RxPrescriptionData.Prescription sameUnit = prescriptionWithSpecial("Take 5 mL po bid");
+            RxUtil.normalizeCarriedQuantity(sameUnit, "100.0 mL", "mL");
+            assertThat(sameUnit.getQuantity()).isEqualTo("100");
+            assertThat(sameUnit.getUnitName()).isEqualTo("mL");
+
+            RxPrescriptionData.Prescription distinctUnit = prescriptionWithSpecial("Take 5 mL po bid");
+            RxUtil.normalizeCarriedQuantity(distinctUnit, "100 mL", "bottle");
+            assertThat(distinctUnit.getQuantity()).isEqualTo("100 mL");
+            assertThat(distinctUnit.getUnitName()).isEqualTo("bottle");
         }
 
         /** Periodic frequencies divide by their exact interval, so three doses every three months last nine months. */
@@ -1549,11 +1727,11 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
 
             assertThat(RxUtil.getQuantityFromQuantityText(null)).isNull();
             assertThat(RxUtil.getQuantityFromQuantityText("   ")).isNull();
-            assertThat(RxUtil.getQuantityFromQuantityText("as directed")).isEqualTo("as directed");
-            assertThat(RxUtil.getQuantityFromQuantityText("30 tabs) bad")).isEqualTo("30 tabs) bad");
-            assertThat(RxUtil.getQuantityFromQuantityText("30 tabs 5")).isEqualTo("30 tabs 5");
-            assertThat(RxUtil.getQuantityFromQuantityText("30 (120 mL)")).isEqualTo("30 (120 mL)");
-            assertThat(RxUtil.getQuantityFromQuantityText("30 bottles (120 mL)")).isEqualTo("30");
+            assertThat(stagedDispense("as directed").getRecordedQuantity()).isEqualTo("as directed");
+            assertThat(stagedDispense("30 tabs) bad").getRecordedQuantity()).isEqualTo("30 tabs) bad");
+            assertThat(stagedDispense("30 tabs 5").getRecordedQuantity()).isEqualTo("30 tabs 5");
+            assertThat(stagedDispense("30 (120 mL)").getRecordedQuantity()).isEqualTo("30 (120 mL)");
+            assertThat(stagedDispense("30 bottles (120 mL)").getRecordedQuantity()).isEqualTo("30");
 
             assertThat(RxUtil.wholeDurationUnits(30.0, 1.0, "OD", "D")).isEqualTo("30");
             assertThat(RxUtil.wholeDurationUnits(Double.NaN, 1.0, "OD", "D")).isNull();

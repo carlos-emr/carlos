@@ -65,3 +65,13 @@ CREATE TABLE favorites (
   custom_instructions TINYINT(1), `repeat` TINYINT
 );
 INSERT INTO favorites VALUES (1, NULL, NULL, NULL, NULL), (2, 0, 0, 0, 0), (3, .0625, 1/3, 1, 2);
+
+-- The form, administered unit, dispense unit and product strength are independent.
+INSERT INTO drugs (drugid, special, quantity, unitName, dosage, unit, drug_form, takemin, takemax)
+VALUES (113, CONCAT('Fixture', CHAR(13,10), 'Take 1/3 tablet', CHAR(13,10), 'Then hold'), '30.0', 'mL', '250.0 mg / 5 mL', 'mg', 'TAB', 1/3, 1/3);
+INSERT INTO drugs (drugid, special) VALUES (114, NULL);
+INSERT INTO expected_drug_special VALUES (114, NULL, 0);
+UPDATE drugs SET takemin=-1, takemax=0 WHERE drugid=114;
+UPDATE drugs SET takemin=1e-10, takemax=0.3333333730697632 WHERE drugid=105;
+INSERT INTO expected_drug_special VALUES
+  (113, '466978747572650D0A54616B6520312F33207461626C65740D0A5468656E20686F6C64', 0);

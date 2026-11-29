@@ -37,6 +37,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.DoseText;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
@@ -92,9 +93,8 @@ public final class RxUpdateFavorite2Action extends ActionSupport {
         fav.setTakeMin(RxUtil.StringToFloat(this.getTakeMin()));
         fav.setTakeMax(RxUtil.StringToFloat(this.getTakeMax()));
         fav.setFrequencyCode(this.getFrequencyCode());
-        fav.setDuration(this.getDuration());
-        fav.setDurationUnit(this.getDurationUnit());
-        updateDispenseQuantity(fav, this.getQuantity());
+        applyFavoriteDuration(fav, this.getDuration(), this.getDurationUnit());
+        applyFavoriteQuantity(fav, this.getQuantity(), false);
         fav.setRepeat(repeatCount);
         fav.setNosubs(this.getNosubs());
         fav.setPrn(this.getPrn());
@@ -106,21 +106,7 @@ public final class RxUpdateFavorite2Action extends ActionSupport {
         return SUCCESS;
     }
 
-    private static void updateDispenseQuantity(RxPrescriptionData.Favorite favorite, String submitted) {
-        if (submitted == null) return;
-        String quantity = favorite.getQuantity();
-        String displayed = RxUtil.recordedDispenseText(quantity, favorite.getUnitName());
-        if (submitted.equals(java.util.Objects.toString(displayed, ""))) return;
-        if (quantity != null && !quantity.isBlank() && submitted.startsWith(quantity)) {
-            String suffix = submitted.substring(quantity.length());
-            if (suffix.isEmpty() || Character.isWhitespace(suffix.charAt(0)) && RxUtil.isDispenseUnit(suffix)) {
-                favorite.setUnitName(suffix.isEmpty() ? null : suffix.strip());
-                return;
-            }
-        }
-        favorite.setQuantity(RxUtil.getQuantityFromQuantityText(submitted));
-        favorite.setUnitName(RxUtil.getUnitNameFromQuantityText(submitted));
-    }
+
 
     /**
      * The AJAX edit from EditFavorites2.jsp, with the same POST, ownership and input checks as
@@ -153,9 +139,8 @@ public final class RxUpdateFavorite2Action extends ActionSupport {
         fav.setTakeMin(RxUtil.StringToFloat(request.getParameter("takeMin")));
         fav.setTakeMax(RxUtil.StringToFloat(request.getParameter("takeMax")));
         fav.setFrequencyCode(request.getParameter("frequencyCode"));
-        fav.setDuration(request.getParameter("duration"));
-        fav.setDurationUnit(request.getParameter("durationUnit"));
-        updateDispenseQuantity(fav, request.getParameter("quantity"));
+        applyFavoriteDuration(fav, request.getParameter("duration"), request.getParameter("durationUnit"));
+        applyFavoriteQuantity(fav, request.getParameter("quantity"), "true".equals(request.getParameter("quantityIncludesUnit")));
         fav.setRepeat(repeatCount);
         fav.setNosubs("true".equalsIgnoreCase(request.getParameter("nosubs")));
         fav.setPrn("true".equalsIgnoreCase(request.getParameter("prn")));
@@ -172,6 +157,58 @@ public final class RxUpdateFavorite2Action extends ActionSupport {
         response.setStatus(HttpServletResponse.SC_NO_CONTENT);
 
         return NONE;
+    }
+
+    private static final int FAVORITE_QUANTITY_MAX_LENGTH = 20;
+    private static final int FAVORITE_UNIT_NAME_MAX_LENGTH = 10;
+
+    private static void applyFavoriteDuration(RxPrescriptionData.Favorite fav, String duration, String unit) {
+        boolean hasDuration = duration != null && !duration.isBlank();
+        fav.setDuration(hasDuration ? duration : null);
+        fav.setDurationUnit(hasDuration ? unit : null);
+    }
+
+    private static void applyFavoriteQuantity(RxPrescriptionData.Favorite fav, String rawQuantity, boolean includesUnit) {
+        if (rawQuantity == null) return;
+        String quantity = fav.getQuantity();
+        String display = RxUtil.recordedDispenseText(quantity, fav.getUnitName());
+        if (rawQuantity.isBlank()) {
+            fav.setQuantity(includesUnit ? null : rawQuantity);
+            if (includesUnit) fav.setUnitName(null);
+            return;
+        }
+        if (fav.getUnitName() != null && rawQuantity.equals(display)) return;
+        if (org.apache.commons.lang3.StringUtils.isNotBlank(quantity) && rawQuantity.startsWith(quantity)) {
+            String suffix = rawQuantity.substring(quantity.length());
+            if (suffix.isEmpty() && includesUnit && fav.getUnitName() != null || !suffix.isEmpty() && Character.isWhitespace(suffix.charAt(0))
+                    && RxUtil.isDispenseUnit(suffix) && suffix.strip().length() <= FAVORITE_UNIT_NAME_MAX_LENGTH) {
+                fav.setUnitName(suffix.isEmpty() ? null : suffix.strip());
+                return;
+            }
+        }
+        // Keep legacy fields intact on a name-only edit, including quantities with an embedded unit.
+        if (includesUnit && fav.getUnitName() != null && fav.getQuantityWithUnit().equals(rawQuantity)) return;
+        RxUtil.QuantityParts split = RxUtil.splitLeadingQuantityAndUnit(rawQuantity);
+        if (split != null
+                && split.amount().length() <= FAVORITE_QUANTITY_MAX_LENGTH
+                && split.unit().length() <= FAVORITE_UNIT_NAME_MAX_LENGTH) {
+            fav.setQuantity(split.amount());
+            fav.setUnitName(split.unit());
+            return;
+        }
+        String normalized = DoseText.ofNumericText(rawQuantity);
+        // Amount-only edits can carry the existing unit. Text describing a replacement
+        // supply, including a unit too long for the separate field, carries its own meaning.
+        if (includesUnit || (normalized != null && !normalized.isBlank() && !RxUtil.isBareQuantity(normalized))) {
+            fav.setUnitName(null);
+        }
+        if (normalized != null
+                && normalized.length() > FAVORITE_QUANTITY_MAX_LENGTH
+                && rawQuantity.length() <= FAVORITE_QUANTITY_MAX_LENGTH) {
+            fav.setQuantity(rawQuantity);
+        } else {
+            fav.setQuantity(normalized);
+        }
     }
 
     private String favoriteId = null;

@@ -49,6 +49,7 @@ import io.github.carlos_emr.carlos.managers.PrescriptionManager;
 import io.github.carlos_emr.carlos.managers.RxManager;
 import io.github.carlos_emr.carlos.managers.RxManagerImpl;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.prescript.util.PrescriptionDispensingFooter;
 import io.github.carlos_emr.carlos.prescription.util.RxUtil;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -536,10 +537,11 @@ public class RxWebService extends AbstractServiceImpl {
             throw new AccessDeniedException("_rx", "w", drug.getDemographicId());
         }
         DrugResponse resp = new DrugResponse();
-        String special = RxUtil.trimSpecial(drug);
-        drug.setSpecial(special);
+        PrescriptionDispensingFooter.requireConsistentDispensing(drug.getSpecial(), drug.getQuantity(), drug.getUnitName(), drug.getRepeat());
+        DrugTo1 renewal = transferDrug(info, drug);
+        renewal.setInstructions(RxUtil.trimSpecial(drug));
         resp.setSuccess(true);
-        resp.setDrug(transferDrug(info, drug));
+        resp.setDrug(renewal);
 
         return resp;
     }

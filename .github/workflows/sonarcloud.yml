@@ -153,6 +153,7 @@ jobs:
           PR_NUMBER: ${{ github.event.pull_request.number }}
           PR_BRANCH: ${{ github.head_ref }}
           PR_BASE: ${{ github.base_ref }}
+        # Leave memory for the hosted runner during the full test suite and incremental PR analysis.
         run: |
           docker exec \
             -e GITHUB_TOKEN="$GITHUB_TOKEN" \
@@ -170,6 +171,8 @@ jobs:
               echo '========================================='
               mvn -B verify org.sonarsource.scanner.maven:sonar-maven-plugin:5.7.0.6970:sonar \
                 -Pskip-dependency-lock \
+                -Dtest.forkCount=2 \
+                -Dsonar.scanner.javaOpts=-Xmx4g \
                 -Dmaven.test.failure.ignore=true \
                 -Dsonar.qualitygate.wait=true \
                 -Dsonar.host.url=https://sonarcloud.io \

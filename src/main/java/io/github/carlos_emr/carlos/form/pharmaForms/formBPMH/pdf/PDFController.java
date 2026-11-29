@@ -39,7 +39,6 @@ import java.lang.reflect.Modifier;
 import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.HashMap;
-import java.util.Iterator;
 import java.util.HashSet;
 import java.util.Set;
 import java.util.LinkedHashMap;
@@ -122,6 +121,8 @@ Courier New — 1.60
  * @since 2014-11 (UBC Pharmacy Clinic)
  */
 public class PDFController {
+    private static final String DRUG_FIELDS_PREFIX = "drugs#";
+    private static final String LEGACY_DRUG_FIELDS_PREFIX = "drug#";
     private static final int TEMPLATE_MEDICATION_ROWS = 17;
 
     private static final Logger _Logger = MiscUtils.getLogger();
@@ -296,55 +297,35 @@ public class PDFController {
      * <p>
      * Assuming that the pdf input path has been preset.
      */
-    @SuppressWarnings({"rawtypes", "unchecked"})
     private void addDataToPDF() {
-
-        AcroFields acroFields = getStamper().getAcroFields();
+        AcroFields fields = getStamper().getAcroFields();
         Set<String> continuedFields = new HashSet<>();
-        ContinuationPlan continuationPlan = prepareInstructionNotes(acroFields, continuedFields);
-        Map acroFieldsMap = acroFields.getAllFields();
-        Iterator<String> acroFieldsIt = acroFieldsMap.keySet().iterator();
-        String replaceWith = "";
-        String key = "";
-        String cleanKey = "";
-        int fieldType;
-
-        while (acroFieldsIt.hasNext()) {
-
-            key = acroFieldsIt.next().toString();
-            cleanKey = key.replaceAll(STRING_FILTER, "");
-            fieldType = acroFields.getFieldType(key);
+        ContinuationPlan plan = prepareInstructionNotes(fields, continuedFields);
+        for (String key : fields.getAllFields().keySet()) {
+            String canonical = canonicalDrugKey(key.replaceAll(STRING_FILTER, ""));
+            int fieldType = fields.getFieldType(key);
             _Logger.debug("Filling BPMH PDF field type={}", LogSafe.sanitizeObject(fieldType));
-
-            String displayKey = cleanKey.startsWith("drugs#") && cleanKey.endsWith(".how") ? cleanKey + "ForPrint" : cleanKey;
-            replaceWith = invokeValue(displayKey);
-            if (continuationPlan.sectionNotes().containsKey(cleanKey)) {
-                replaceWith = sectionContinuationMarker(cleanKey);
-            } else if (continuationPlan.drugNotes().containsKey(cleanKey)) {
-                replaceWith = "See instructions #" + instructionNumber(cleanKey);
-            } else if (continuedFields.contains(cleanKey)) {
-                replaceWith = "See #" + instructionNumber(cleanKey);
-            }
-
-            //count the characters and compare to limit.
-            //			if(fieldType == AcroFields.FIELD_TYPE_TEXT) {
-            //				replaceWith = contentSplicer(replaceWith, 30);
-            //			}
-
             try {
-
-                if (!acroFields.setField(key, replaceWith) && continueInstructions && fieldType == AcroFields.FIELD_TYPE_TEXT) {
+                if (!fields.setField(key, fieldValue(canonical, continuedFields, plan))
+                        && continueInstructions && fieldType == AcroFields.FIELD_TYPE_TEXT) {
                     throw new IllegalStateException("BPMH PDF text field could not be filled");
                 }
-
             } catch (IOException | DocumentException e) {
                 _Logger.log(Level.FATAL, "Unable to fill BPMH PDF field{}", LogSafe.exceptionTrace(e));
                 if (continueInstructions) throw new IllegalStateException("BPMH PDF field could not be filled");
             }
-
         }
+        appendInstructionNotes(plan);
+    }
 
-        appendInstructionNotes(continuationPlan);
+    private String fieldValue(String key, Set<String> continuedFields, ContinuationPlan plan) {
+        if (plan.sectionNotes().containsKey(key)) return sectionContinuationMarker(key);
+        if (continuedFields.contains(key)) {
+            return (key.endsWith(".instruction") ? "See instructions #" : "See #") + instructionNumber(key);
+        }
+        String displayKey = key.startsWith(DRUG_FIELDS_PREFIX) && key.endsWith(".how") ? key + "ForPrint" : key;
+        String value = invokeValue(displayKey);
+        return continueInstructions && key.startsWith(DRUG_FIELDS_PREFIX) ? stripTrailingLineBreaks(value) : value;
     }
 
     private record ContinuationPlan(Map<String, BpmhDrug> drugNotes, Map<String, String> sectionNotes) {}
@@ -380,11 +361,7 @@ public class PDFController {
             boolean templateRow = i < TEMPLATE_MEDICATION_ROWS;
             checkField(fields, font, prefix + "what", drug.getWhat(), continuedFields, templateRow);
             checkField(fields, font, prefix + "how", drug.getHowForPrint(), continuedFields, templateRow);
-            // The shipped template has no reason field on medication row 9.
-            // Its reason goes on a continuation page with the same row number when present.
-            if (i != 8 || StringUtils.isNotBlank(drug.getWhy())) {
-                checkField(fields, font, prefix + "why", drug.getWhy(), continuedFields, templateRow && i != 8);
-            }
+            checkField(fields, font, prefix + "why", drug.getWhy(), continuedFields, templateRow);
             checkField(fields, font, key, drug.getInstruction(), continuedFields, templateRow);
             if (StringUtils.isNotBlank(drug.getPatientReportedUse()) || StringUtils.isNotBlank(drug.getReportedMedication())) {
                 notes.put(key, drug);
@@ -446,19 +423,41 @@ public class PDFController {
 
     private static void checkField(AcroFields fields, BaseFont font, String key, String value,
             Set<String> continuedFields, boolean templateRow) {
-        float[] position = fields.getFieldPositions(key);
+        String templateKey = resolveTemplateFieldKey(fields, key);
+        float[] position = templateKey == null ? null : fields.getFieldPositions(templateKey);
         if (position == null) {
             if (templateRow) throw new IllegalStateException("BPMH PDF template is missing a medication field");
             continuedFields.add(key);
             return;
         }
-        fields.setFieldProperty(key, "textfont", font, null);
-        fields.setFieldProperty(key, "textsize", 7.2f, null);
-        if (value != null && (value.indexOf('\n') >= 0 || value.indexOf('\r') >= 0
-                || !value.codePoints().allMatch(font::charExists)
-                || font.getWidthPoint(value, 7.2f) > position[3] - position[1] - 4)) {
+        fields.setFieldProperty(templateKey, "textfont", font, null);
+        fields.setFieldProperty(templateKey, "textsize", 7.2f, null);
+        String trimmed = value == null ? null : stripTrailingLineBreaks(value);
+        if (trimmed != null && (trimmed.indexOf('\n') >= 0 || trimmed.indexOf('\r') >= 0
+                || !trimmed.codePoints().allMatch(font::charExists)
+                || font.getWidthPoint(trimmed, 7.2f) > position[3] - position[1] - 4)) {
             continuedFields.add(key);
         }
+    }
+
+    private static String canonicalDrugKey(String cleanKey) {
+        return cleanKey.startsWith(LEGACY_DRUG_FIELDS_PREFIX) ? DRUG_FIELDS_PREFIX + cleanKey.substring(LEGACY_DRUG_FIELDS_PREFIX.length()) : cleanKey;
+    }
+
+    private static String resolveTemplateFieldKey(AcroFields fields, String canonicalKey) {
+        if (fields.getFieldPositions(canonicalKey) != null) {
+            return canonicalKey;
+        }
+        String singular = LEGACY_DRUG_FIELDS_PREFIX + canonicalKey.substring(DRUG_FIELDS_PREFIX.length());
+        return fields.getFieldPositions(singular) != null ? singular : null;
+    }
+
+    private static String stripTrailingLineBreaks(String text) {
+        int end = text.length();
+        while (end > 0 && (text.charAt(end - 1) == '\n' || text.charAt(end - 1) == '\r')) {
+            end--;
+        }
+        return end == text.length() ? text : text.substring(0, end);
     }
 
     private static int instructionNumber(String key) {

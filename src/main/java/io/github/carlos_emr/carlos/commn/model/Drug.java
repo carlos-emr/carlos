@@ -30,11 +30,16 @@
 package io.github.carlos_emr.carlos.commn.model;
 
 import java.io.Serializable;
+import java.math.BigDecimal;
+import java.util.Objects;
+import io.github.carlos_emr.carlos.prescript.util.RxUtil;
+import io.github.carlos_emr.carlos.webserv.rest.to.model.MedicationDetails;
 import java.util.Calendar;
 import java.util.Comparator;
 import java.util.Date;
 import java.util.GregorianCalendar;
 import java.util.Locale;
+import java.util.Set;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -51,8 +56,8 @@ import jakarta.persistence.Transient;
 import org.apache.commons.lang3.StringUtils;
 
 import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
-import io.github.carlos_emr.carlos.prescript.util.RxUtil;
 import io.github.carlos_emr.carlos.util.UtilDateUtilities;
+import io.github.carlos_emr.carlos.utility.DoseText;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 @Entity
@@ -101,6 +106,13 @@ public class Drug extends AbstractModel<Integer> implements Serializable {
     private String durUnit = null;
     @Column(length = 1024)
     private String quantity = null;
+
+    @Transient
+    private Boolean restQuantitySubmitted;
+    @Transient
+    private boolean restMinimumOmitted;
+    @Transient
+    private boolean restMaximumOmitted;
     @Column(name = "`repeat`")
     private Integer repeat = 0;
     @Column(name = "last_refill_date")
@@ -184,11 +196,10 @@ public class Drug extends AbstractModel<Integer> implements Serializable {
 
     /** Compares the product identity carried by the legacy medication editor, after trimming surrounding whitespace. */
     public boolean hasSameProduct(Drug other) {
-        return java.util.Objects.equals(StringUtils.trimToNull(regionalIdentifier), StringUtils.trimToNull(other.regionalIdentifier))
-                && java.util.Objects.equals(StringUtils.trimToNull(brandName), StringUtils.trimToNull(other.brandName))
-                && java.util.Objects.equals(StringUtils.trimToNull(genericName), StringUtils.trimToNull(other.genericName))
-                && java.util.Objects.equals(StringUtils.trimToNull(customName), StringUtils.trimToNull(other.customName))
-                && java.util.Objects.equals(StringUtils.trimToNull(drugForm), StringUtils.trimToNull(other.drugForm));
+        return (restQuantitySubmitted != null || Objects.equals(gcnSeqNo, other.gcnSeqNo))
+                && sameStoredText(regionalIdentifier, other.regionalIdentifier)
+                && sameStoredText(brandName, other.brandName) && sameStoredText(genericName, other.genericName)
+                && sameStoredText(customName, other.customName) && sameStoredText(drugForm, other.drugForm);
     }
 
     /** Restores same-product detail, then reconciles the written dispensing values before saving a replacement. */
@@ -199,61 +210,6 @@ public class Drug extends AbstractModel<Integer> implements Serializable {
         }
         preserveUnchangedMedicationValues(original);
         special = io.github.carlos_emr.carlos.prescript.util.RxUtil.reconcileDispensingInstructions(original, this);
-    }
-
-    /**
-     * Preserves exact stored clinical fields and SQL {@code NULL} markers from {@code original} when a legacy REST client
-     * submits an update for the same product.
-     *
-     * <p>When the product identity fields ({@code regionalIdentifier}, {@code brandName}, {@code genericName},
-     * {@code customName}, {@code drugForm}) all match after trimming, exact stored spellings, component data, and
-     * nullable flags/dose bounds are carried forward whenever the incoming update left them unchanged or only echoed
-     * a lossy legacy projection. If any product identity field changed, this method returns immediately without modifying
-     * this instance, and {@code original} is never mutated.</p>
-     *
-     * @param original Drug the existing persisted medication row being updated
-     */
-    public void preserveUnchangedMedicationValues(Drug original) {
-        if (!hasSameProduct(original)) return;
-
-        regionalIdentifier = original.regionalIdentifier;
-        brandName = original.brandName;
-        genericName = original.genericName;
-        customName = original.customName;
-        drugForm = original.drugForm;
-        if (java.util.Objects.equals(special, StringUtils.trimToNull(original.special))) special = original.special;
-        if (java.util.Objects.equals(special_instruction, StringUtils.trimToNull(original.special_instruction))) {
-            special_instruction = original.special_instruction;
-        }
-        if (java.util.Objects.equals(route, StringUtils.trimToNull(original.route))) route = original.route;
-        if (java.util.Objects.equals(method, StringUtils.trimToNull(original.method))) method = original.method;
-        if (java.util.Objects.equals(freqCode, StringUtils.trimToNull(original.freqCode))) freqCode = original.freqCode;
-        boolean hadRecordedDoseUnit = io.github.carlos_emr.carlos.prescript.util.RxUtil.recordedDoseUnit(
-                original.unit, original.drugForm, original.dosage, original.cdsDoseText) != null;
-        if (exactMedicationDetails) {
-            if (java.util.Objects.equals(dosage, original.dosage) || hadRecordedDoseUnit) {
-                unit = original.unit;
-            } else if (unit == null) {
-                unit = io.github.carlos_emr.carlos.webserv.rest.to.model.MedicationDetails.legacyStrength(
-                        dosage, medicationComponents).unit();
-            }
-        } else {
-            Integer projected = io.github.carlos_emr.carlos.webserv.rest.to.model.MedicationDetails.wholeQuantity(original.quantity);
-            if (quantity == null || quantity.equals(java.util.Objects.toString(projected, null))) {
-                quantity = original.quantity;
-            }
-            if (unitName == null) unitName = original.unitName;
-            String projectedDosage = io.github.carlos_emr.carlos.webserv.rest.to.model.MedicationDetails.legacyStrength(
-                        original.dosage, original.medicationComponents).dosageText();
-            if (dosage == null || dosage.equals(projectedDosage)) {
-                dosage = original.dosage;
-                unit = original.unit;
-                medicationComponents = original.medicationComponents;
-            } else if (hadRecordedDoseUnit) {
-                unit = original.unit;
-            }
-        }
-        restoreNullDefaultColumns(original.nullDefaultColumnsMask());
     }
 
     /**
@@ -491,15 +447,31 @@ public class Drug extends AbstractModel<Integer> implements Serializable {
         this.hideFromDrugProfile = c;
     }
 
+    /**
+     * A stored quantity as the whole number the REST transfer objects carry.
+     *
+     * <p>{@code drugs.quantity} and {@code favorites.quantity} are text: a quantity of 2.5 (mL) is
+     * stored as "2.5", and an imported one may read "100 mL". The transfer objects type the
+     * quantity as an {@code Integer}, which cannot carry either, and rounding would report a
+     * different amount.
+     *
+     * @param stored the stored quantity text, which may be {@code null}
+     * @return the quantity when the text is a whole number ("30", "30.0"), otherwise {@code null}
+     */
+    public static Integer wholeQuantity(String stored) {
+        if (stored == null) {
+            return null;
+        }
+        try {
+            return new BigDecimal(stored.trim()).intValueExact();
+        } catch (NumberFormatException | ArithmeticException _) {
+            return null;
+        }
+    }
+
     public String getDosageDisplay() {
         if (cdsDoseText != null) return cdsDoseText;
-        String ret = "";
-        if (this.getTakeMin() != this.getTakeMax()) {
-            ret += RxUtil.FloatToString(this.getTakeMin()) + "-" + RxUtil.FloatToString(this.getTakeMax());
-        } else {
-            ret += RxUtil.FloatToString(this.getTakeMin());
-        }
-        return ret;
+        return DoseText.range(this.getTakeMin(), this.getTakeMax());
     }
 
     public boolean isDeleted() {
@@ -683,8 +655,199 @@ public class Drug extends AbstractModel<Integer> implements Serializable {
         this.customName = StringUtils.trimToNull(customName);
     }
 
+    /**
+     * Retain source values that the legacy REST medication cannot return on an unrelated edit.
+     * Assign the stored fields directly because the public setters trim newly submitted text.
+     *
+     * @param source Drug holding the original prescription before replacement
+     */
+    public void preserveUnchangedMedicationValues(Drug source) {
+        if (!hasSameProduct(source)) return;
+        gcnSeqNo = source.gcnSeqNo;
+        regionalIdentifier = source.regionalIdentifier;
+        brandName = source.brandName;
+        genericName = source.genericName;
+        customName = source.customName;
+        drugForm = source.drugForm;
+        if (sameStoredText(special_instruction, source.special_instruction)) special_instruction = source.special_instruction;
+        if (sameStoredText(route, source.route)) route = source.route;
+        if (sameStoredText(freqCode, source.freqCode)) freqCode = source.freqCode;
+        if (sameStoredText(method, source.method)) method = source.method;
+
+        if (exactMedicationDetails) {
+            if (sameStoredText(special, source.special)) special = source.special;
+        } else {
+            preserveDispensingValues(source);
+        }
+        preserveStrength(source);
+        if (restMinimumOmitted) takeMin = source.takeMin;
+        if (restMaximumOmitted) takeMax = source.takeMax;
+        restoreNullDefaultColumns(source.nullDefaultColumnsMask());
+    }
+
+    private void preserveDispensingValues(Drug source) {
+        Integer publishedQuantity = wholeQuantity(source.quantity);
+        if (source.quantity != null && (unitName == null || sameStoredText(unitName, source.unitName))
+                && (Boolean.FALSE.equals(restQuantitySubmitted) || publishedQuantity == null && quantity == null
+                    || quantity != null && Objects.equals(Objects.toString(publishedQuantity, null), quantity))) {
+            quantity = source.quantity;
+            unitName = source.unitName;
+        } else if (Boolean.TRUE.equals(restQuantitySubmitted) && quantity != null && unitName == null) {
+            // The REST client can replace the amount but has no field for the dispense unit.
+            unitName = StringUtils.getIfBlank(source.unitName,
+                    () -> publishedQuantity == null ? embeddedDispenseUnit(source.quantity) : null);
+        }
+        if (sameStoredText(special, source.special)) {
+            special = source.special;
+        }
+    }
+
+    private void preserveStrength(Drug source) {
+        boolean hasDoseUnit = RxUtil.recordedDoseUnit(source.unit, source.drugForm, source.dosage, source.cdsDoseText) != null;
+        if (exactMedicationDetails) {
+            if (Objects.equals(dosage, source.dosage) || hasDoseUnit) {
+                unit = source.unit;
+            } else if (unit == null) {
+                unit = MedicationDetails.legacyStrength(dosage, medicationComponents, drugForm, genericName).unit();
+            }
+            return;
+        }
+        String projection = MedicationDetails.legacyStrength(source.dosage, source.medicationComponents,
+                source.drugForm, source.genericName).dosageText();
+        if (dosage == null || dosage.equals(projection)) {
+            dosage = source.dosage;
+            if (source.dosage != null || unit == null) unit = source.unit;
+            medicationComponents = source.medicationComponents;
+        } else if (source.dosage != null && hasDoseUnit) {
+            unit = source.unit;
+        }
+    }
+
+    private static final int MAX_UNIT_NAME_LENGTH = 50;
+
+    private static final Set<String> QUANTITY_CONNECTIVES = Set.of(
+            "and", "to", "or", "thru", "through", "plus", "minus", "by", "x", "et", "ou", "a", "\u00E0");
+
+    private static String embeddedDispenseUnit(String storedQuantity) {
+        String text = StringUtils.stripToEmpty(storedQuantity);
+        int amountStart = text.startsWith("+") || text.startsWith("-") ? 1 : 0;
+        int amountEnd = DoseText.numberEnd(text, amountStart);
+        String suffix = text.substring(amountEnd).stripLeading();
+        if (suffix.isEmpty()) return null;
+        if (amountEnd > amountStart && isEmbeddedDispenseUnit(suffix)) return suffix;
+        throw new IllegalArgumentException("The stored dispense unit could not be determined");
+    }
+
+    /**
+     * Reports whether the text following a leading decimal quantity names a dispense unit rather than
+     * a fraction, range, compound phrase or multiplier (such as {@code "/2 bottle"}, {@code "and 1/2 tablets"},
+     * {@code "1 tab to 2 tabs"}, or {@code "x 100 mL"}), and fits the {@code drugs.unitName} column width.
+     *
+     * @param suffix String text immediately following the leading decimal amount, already stripped of leading blanks
+     * @return boolean {@code true} when {@code suffix} is a bounded dispense unit name (optionally with a parenthesized container size)
+     */
+    public static boolean isEmbeddedDispenseUnit(String suffix) {
+        if (suffix == null || suffix.isEmpty() || suffix.length() > MAX_UNIT_NAME_LENGTH) {
+            return false;
+        }
+        int index = 0;
+        int words = 0;
+        while (index < suffix.length()) {
+            int codePoint = suffix.codePointAt(index);
+            if (Character.isWhitespace(codePoint)) {
+                index += Character.charCount(codePoint);
+                continue;
+            }
+            if (codePoint == '(') {
+                return words > 0 && isParenthesizedContainerSize(suffix.substring(index).stripTrailing());
+            }
+            int wordEnd = lettersEnd(suffix, index);
+            if (wordEnd == index) {
+                return false;
+            }
+            String word = suffix.substring(index, wordEnd).toLowerCase(Locale.ROOT);
+            if (QUANTITY_CONNECTIVES.contains(word)) {
+                return false;
+            }
+            words++;
+            index = wordEnd;
+        }
+        return words > 0;
+    }
+
+    private static boolean isParenthesizedContainerSize(String rest) {
+        if (!rest.endsWith(")")) {
+            return false;
+        }
+        String container = rest.substring(1, rest.length() - 1).strip();
+        int numEnd = DoseText.numberEnd(container, 0);
+        if (numEnd == 0) {
+            return false;
+        }
+        String containerUnit = container.substring(numEnd).strip();
+        return !containerUnit.isEmpty() && lettersEnd(containerUnit, 0) == containerUnit.length();
+    }
+
+    private static int lettersEnd(String text, int start) {
+        int index = start;
+        while (index < text.length()) {
+            int codePoint = text.codePointAt(index);
+            if (!Character.isLetter(codePoint)) break;
+            index += Character.charCount(codePoint);
+        }
+        return index;
+    }
+
+    /**
+     * Records which fields the legacy REST client supplied so a same-product edit can retain omitted values.
+     *
+     * @param quantitySubmitted boolean indicating that the integer quantity member was present
+     * @param minimumSubmitted boolean indicating that the minimum dose member was present
+     * @param maximumSubmitted boolean indicating that the maximum dose member was present
+     */
+    public void recordRestFieldPresence(boolean quantitySubmitted, boolean minimumSubmitted, boolean maximumSubmitted) {
+        restQuantitySubmitted = quantitySubmitted;
+        restMinimumOmitted = !minimumSubmitted;
+        restMaximumOmitted = !maximumSubmitted;
+    }
+
+    /**
+     * Validates the final bounds of a REST medication after any omitted values have been restored.
+     * Native medication objects bypass this REST check. A zero maximum records an unspecified upper
+     * bound. Negative or nonfinite bounds are refused unless carried forward unchanged on the same product.
+     * An edit may carry forward both original bounds verbatim on the same product, including a
+     * historical range that a new prescription could not use.
+     *
+     * @param source Drug holding the prescription being replaced, or null for a new medication
+     * @throws InvalidDoseRangeException if new or changed bounds are negative, nonfinite or the minimum exceeds a positive maximum
+     */
+    public void requireValidRestDoseRange(Drug source) {
+        if (restQuantitySubmitted == null) return;
+        float minimum = getTakeMin();
+        float maximum = getTakeMax();
+        if (Float.isFinite(minimum) && Float.isFinite(maximum)
+                && minimum >= 0f && maximum >= 0f && (maximum == 0f || minimum <= maximum)) return;
+        if (source != null && hasSameProduct(source)
+                && Objects.equals(takeMin, source.takeMin) && Objects.equals(takeMax, source.takeMax)) return;
+        throw new InvalidDoseRangeException();
+    }
+
+    /**
+     * Indicates that the submitted REST dose range cannot be saved. The REST exception mapper returns a
+     * field-specific validation error without exposing the prescribed amounts.
+     *
+     * @since 2026-11-26
+     */
+    public static final class InvalidDoseRangeException extends IllegalArgumentException {
+        private static final long serialVersionUID = 1L;
+    }
+
+    private static boolean sameStoredText(String submitted, String stored) {
+        return Objects.equals(submitted, stored) || Objects.equals(submitted, StringUtils.trimToNull(stored));
+    }
+
     public float getTakeMin() {
-        return takeMin != null ? takeMin : 0f;
+        return takeMin == null ? 0f : takeMin;
     }
 
     public void setTakeMin(float takeMin) {
@@ -692,7 +855,7 @@ public class Drug extends AbstractModel<Integer> implements Serializable {
     }
 
     public float getTakeMax() {
-        return takeMax != null ? takeMax : 0f;
+        return takeMax == null ? 0f : takeMax;
     }
 
     public void setTakeMax(float takeMax) {

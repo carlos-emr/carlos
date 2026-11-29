@@ -178,7 +178,7 @@ public class Favorites extends AbstractModel<Integer> {
     }
 
     public double getTakeMin() {
-        return takeMin != null ? takeMin : 0d;
+        return takeMin == null ? 0d : takeMin;
     }
 
     public void setTakeMin(double takeMin) {
@@ -186,7 +186,7 @@ public class Favorites extends AbstractModel<Integer> {
     }
 
     public double getTakeMax() {
-        return takeMax != null ? takeMax : 0d;
+        return takeMax == null ? 0d : takeMax;
     }
 
     public void setTakeMax(double takeMax) {
@@ -226,7 +226,7 @@ public class Favorites extends AbstractModel<Integer> {
     }
 
     public int getRepeat() {
-        return repeat != null ? repeat : 0;
+        return repeat == null ? 0 : repeat;
     }
 
     public void setRepeat(int repeat) {

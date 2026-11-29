@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/prescript/util/PrescriptionDispensingFooter.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "da9a4b0ea9ac8f03c03767d9f6b931b53dac1b2d"
+  },
+  "evidenceSha256": "33b97349e306b18e3521e7264794aaeed01ca773b6322d4dd6df9bb4a8dc9a51"
+}

@@ -33,6 +33,7 @@
 
 package io.github.carlos_emr.carlos.managers;
 
+import io.github.carlos_emr.carlos.prescript.util.PrescriptionDispensingFooter;
 import org.apache.commons.lang3.time.DateUtils;
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.utility.LogSafe;
@@ -212,6 +213,10 @@ public class RxManagerImpl implements RxManager {
      */
     @Override
     public Drug addDrug(LoggedInInfo info, Drug d) {
+        return addDrug(info, d, null);
+    }
+
+    private Drug addDrug(LoggedInInfo info, Drug d, Drug source) {
 
         LogAction.addLogSynchronous(info, "RxManager.addDrug", "providerNo=" +
                 info.getLoggedInProviderNo()
@@ -220,6 +225,9 @@ public class RxManagerImpl implements RxManager {
 
         // Will throw an exception if access is denied.
         this.writeCheck(info, d.getDemographicId());
+
+        d.requireValidRestDoseRange(source);
+        PrescriptionDispensingFooter.requireConsistentDispensing(d.getSpecial(), d.getQuantity(), d.getUnitName(), d.getRepeat());
 
         // Have to set ID to null so that database
         // can auto-generate one for this drug.
@@ -308,7 +316,7 @@ public class RxManagerImpl implements RxManager {
         // Attempt to add the new drug first, if this fails
         // the don't try to update the old drug to archived.
 
-        Drug temp = this.addDrug(info, d);
+        Drug temp = this.addDrug(info, d, old);
 
         if (temp == null) {
             return null;
@@ -457,6 +465,8 @@ public class RxManagerImpl implements RxManager {
         for (Drug candidate : drugs) {
             Drug source = replacements.get(candidate.getId());
             if (source != null) candidate.prepareForReplacement(source);
+            PrescriptionDispensingFooter.requireConsistentDispensing(candidate.getSpecial(), candidate.getQuantity(),
+                    candidate.getUnitName(), candidate.getRepeat());
         }
 
         // p will contain the ID of the prescription in the DB.

@@ -83,6 +83,30 @@ class RxWebServiceUnitTest {
     }
 
     @Test
+    void shouldDropGeneratedDispenseFooter_whenPreparingRestRenewal() {
+        Drug source = new Drug();
+        source.setId(2);
+        source.setDemographicId(1);
+        source.setQuantity("1/2");
+        source.setUnitName("bottle");
+        source.setRepeat(2);
+        String directions = "Take as directed. Qty:1/2 tablet with food";
+        source.setSpecial(directions + "\nQty/Mitte:1/2 bottle\nRepeats:2");
+        service.rxManager = org.mockito.Mockito.mock(RxManager.class);
+        org.mockito.Mockito.when(service.rxManager.getDrug(null, 2)).thenReturn(source);
+
+        DrugResponse response = service.represcribe(2);
+
+        assertThat(response.getDrug().getInstructions()).isEqualTo(directions);
+        assertThat(source.getSpecial()).endsWith("Qty/Mitte:1/2 bottle\nRepeats:2");
+
+        source.setQuantity("3");
+        assertThatThrownBy(() -> service.represcribe(2))
+                .isInstanceOf(io.github.carlos_emr.carlos.prescript.util.PrescriptionDispensingFooter.ConflictingInstructionsException.class);
+        assertThat(source.getQuantity()).isEqualTo("3");
+    }
+
+    @Test
     void shouldPreserveUnicodeText_whenPrintingPrescriptionPdf() throws Exception {
         var bytes = new java.io.ByteArrayOutputStream();
         prescriptionPdf("Nguyễn Łukasz İstanbul ≥ 5 ≤ 9").write(bytes);

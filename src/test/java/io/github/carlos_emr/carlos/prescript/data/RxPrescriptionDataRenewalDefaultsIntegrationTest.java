@@ -109,6 +109,14 @@ class RxPrescriptionDataRenewalDefaultsIntegrationTest extends CarlosTestBase {
         entityManager.flush();
         entityManager.clear();
         var data = new RxPrescriptionData();
+        // The OSCAR fixture still says Qty:30. Require reconciliation before copying a recorded quantity of 1.
+        org.assertj.core.api.Assertions.assertThatThrownBy(() ->
+                data.newPrescription(PROVIDER_NO, DEMO_NO, data.getPrescription(original.getId())))
+                .isInstanceOf(io.github.carlos_emr.carlos.prescript.util.PrescriptionDispensingFooter.ConflictingInstructionsException.class);
+        source = entityManager.find(Drug.class, original.getId());
+        source.setSpecial("FAKE Synthetic ReRx 10 mg once daily\nQty:1 Repeats:0");
+        entityManager.flush();
+        entityManager.clear();
         var renewal = data.newPrescription(PROVIDER_NO, DEMO_NO, data.getPrescription(original.getId()));
         assertThat(renewal.getRecordedUnitName()).isEqualTo(expected);
         assertThat(renewal.getCdsCurrentness()).isNull();

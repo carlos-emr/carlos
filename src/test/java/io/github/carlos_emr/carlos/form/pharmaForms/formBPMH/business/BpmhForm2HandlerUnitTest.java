@@ -102,7 +102,7 @@ class BpmhForm2HandlerUnitTest {
 
         BpmhDrug row = formRowFor(drug);
 
-        assertThat(row.getHow().trim()).isEqualTo("");
+        assertThat(row.getHow().trim()).isEmpty();
     }
 
     @ParameterizedTest(name = "take {0}-{1}")
@@ -113,7 +113,7 @@ class BpmhForm2HandlerUnitTest {
 
         BpmhDrug row = formRowFor(drug);
 
-        assertThat(row.getHow().trim()).isEqualTo("");
+        assertThat(row.getHow().trim()).isEmpty();
     }
 
     @ParameterizedTest
@@ -158,6 +158,26 @@ class BpmhForm2HandlerUnitTest {
     }
 
     @Test
+    void shouldKeepAsNeededInStructuredDirections_whenThePrescriptionIsPrn() {
+        Drug drug = structuredDrug(1f, 2f);
+        drug.setPrn(true);
+        assertThat(formRowFor(drug).getHow()).isEqualTo("Take 1 to 2 TAB BID PO as needed (PRN)");
+        drug.setSpecial("Take only as directed by the clinic");
+        assertThat(formRowFor(drug).getHow()).isEqualTo("Take only as directed by the clinic");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"0, 2", "-1, 3"})
+    void shouldLeaveDirectionsMissing_whenOnlyTheUpperBoundIsRecorded(float min, float max) {
+        Drug drug = structuredDrug(min, max);
+
+        BpmhDrug row = formRowFor(drug);
+
+        assertThat(row.getTakeMin()).isEmpty();
+        assertThat(row.getHow()).isEmpty();
+    }
+
+    @Test
     void shouldUseRecordedDoseUnit_whenProductFormDiffers() {
         Drug drug = structuredDrug(5, 5);
         drug.setUnit("mg");
@@ -184,9 +204,31 @@ class BpmhForm2HandlerUnitTest {
     void shouldKeepTaperSteps_whenRecordAlsoContainsPharmacyAndDispenseLines() {
         Drug drug = structuredDrug(5, 5);
         drug.setSpecialInstruction("Supply blister pack");
-        drug.setSpecial("FAKE metoprolol\r\nTake 1 tablet for 2 days\r\nThen take half a tablet"
-                + "\r\nSupply blister pack\r\nQty:30.0 TAB Repeats:0");
+        drug.setSpecial("""
+                FAKE metoprolol
+                Take 1 tablet for 2 days
+                Then take half a tablet
+                Supply blister pack
+                Qty:30.0 TAB Repeats:0""".replace("\n", "\r\n"));
         assertThat(formRowFor(drug).getHow()).isEqualTo("Take 1 tablet for 2 days\nThen take half a tablet");
+    }
+
+    @Test
+    void shouldKeepAdministrationDirections_whenLegacyEditorWritesRepeatsOnTheirOwnLine() {
+        Drug drug = structuredDrug(5, 5);
+        drug.setSpecialInstruction("Supply blister pack");
+        drug.setSpecial("FAKE metoprolol\r\nUse once daily\r\nSupply blister pack\r\nQty:30 \r\nRepeats:2 No Subs\r\n");
+
+        assertThat(formRowFor(drug).getHow()).isEqualTo("Use once daily");
+    }
+
+    @Test
+    void shouldPreserveExtraTextOnQtyLine_whenLegacyEditorWritesRepeatsOnTheirOwnLine() {
+        Drug drug = structuredDrug(1, 1);
+        drug.setSpecial("Take one tablet daily\nQty:7 tablets. Take with food.\nRepeats:0");
+
+        assertThat(formRowFor(drug).getHow())
+                .isEqualTo("Take one tablet daily\nQty:7 tablets. Take with food.\nRepeats:0");
     }
 
     @Test
@@ -196,6 +238,114 @@ class BpmhForm2HandlerUnitTest {
         drug.setUnit("mL");
         drug.setCdsDoseText("5 mL");
         assertThat(formRowFor(drug).getHow()).isEqualTo("Take 5 mL BID PO");
+    }
+
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({
+            "0.1, mL, Take 0.1 mL BID PO",
+            "1/2, tablet, Take 1/2 tablet BID PO",
+            "5 mL, mL, Take 5 mL BID PO",
+            "5 mL, L, Take 5 mL BID PO"
+    })
+    void shouldFallbackToCdsDoseText_whenFloatDoseIsAbsent(String cdsDose, String unit, String expectedHow) {
+        Drug drug = structuredDrug(0, 0);
+        drug.setDosage("10 mg");
+        drug.setUnit(unit);
+        drug.setCdsDoseText(cdsDose);
+        assertThat(formRowFor(drug).getHow()).isEqualTo(expectedHow);
+    }
+
+    @Test
+    void shouldUseDrugUnitOnlyWhenMatchingDrugForm_forCommercialProductWithoutCdsDose() {
+        Drug matching = structuredDrug(1, 1);
+        matching.setCustomName(null);
+        matching.setBrandName("FAKE metoprolol 25 mg");
+        matching.setDrugForm("TAB");
+        matching.setUnit("TAB");
+        assertThat(formRowFor(matching).getHow()).isEqualTo("Take 1 TAB BID PO");
+
+        Drug strengthUnit = structuredDrug(1, 1);
+        strengthUnit.setCustomName(null);
+        strengthUnit.setBrandName("FAKE metoprolol 25 mg");
+        strengthUnit.setDrugForm("TAB");
+        strengthUnit.setUnit("mg");
+        assertThat(formRowFor(strengthUnit).getHow()).isEmpty();
+    }
+
+    @Test
+    void shouldStripPharmacyInstructions_forMultiwordAndFractionalDispenseFooters() {
+        Drug multiword = structuredDrug(1, 1);
+        multiword.setQuantity("2");
+        multiword.setUnitName("prefilled syringes");
+        multiword.setSpecialInstruction("Supply blister pack");
+        multiword.setSpecial("Take once daily\nSupply blister pack\nQty:2 prefilled syringes Repeats:0");
+        assertThat(formRowFor(multiword).getHow()).isEqualTo("Take once daily");
+
+        Drug fractional = structuredDrug(1, 1);
+        fractional.setQuantity("1/2");
+        fractional.setUnitName("bottle");
+        fractional.setSpecialInstruction("Supply blister pack");
+        fractional.setSpecial("Take once daily\nSupply blister pack\nQty:1/2 bottle Repeats:0");
+        assertThat(formRowFor(fractional).getHow()).isEqualTo("Take once daily");
+
+        Drug authoredOnQtyLine = structuredDrug(1, 1);
+        authoredOnQtyLine.setQuantity("2");
+        authoredOnQtyLine.setUnitName("prefilled syringes");
+        authoredOnQtyLine.setSpecialInstruction("Supply blister pack");
+        authoredOnQtyLine.setSpecial("Take once daily\nQty:2 prefilled syringes. Keep refrigerated. Repeats:0");
+        assertThat(formRowFor(authoredOnQtyLine).getHow())
+                .isEqualTo("Take once daily\nQty:2 prefilled syringes. Keep refrigerated. Repeats:0");
+    }
+
+    @Test
+    void shouldPreserveClinicalWordsAndParentheticalDosing_whenBuildingBpmhDirections() {
+        Drug withHold = structuredDrug(1, 1);
+        withHold.setQuantity("7");
+        withHold.setUnitName("tablets");
+        withHold.setSpecial("Take 1 tablet daily\nQty: 7 hold Repeats: 0");
+        assertThat(formRowFor(withHold).getHow())
+                .isEqualTo("Take 1 tablet daily\nQty: 7 hold Repeats: 0");
+
+        Drug withParentheticalDosing = structuredDrug(1, 1);
+        withParentheticalDosing.setQuantity("7");
+        withParentheticalDosing.setUnitName("tablets");
+        withParentheticalDosing.setSpecial("Take 1 tablet daily\nQty: 7 tablets (1 daily) Repeats: 0");
+        assertThat(formRowFor(withParentheticalDosing).getHow())
+                .isEqualTo("Take 1 tablet daily\nQty: 7 tablets (1 daily) Repeats: 0");
+
+        Drug validTablets = structuredDrug(1, 1);
+        validTablets.setQuantity("7");
+        validTablets.setUnitName("tablets");
+        validTablets.setSpecial("Take 1 tablet daily\nQty: 7 tablets Repeats: 0");
+        assertThat(formRowFor(validTablets).getHow()).isEqualTo("Take 1 tablet daily");
+
+        Drug validContainer = structuredDrug(1, 1);
+        validContainer.setQuantity("1");
+        validContainer.setUnitName("bottle");
+        validContainer.setSpecial("Take 5 mL daily\nQty: 1 bottle (120 mL) Repeats: 0");
+        assertThat(formRowFor(validContainer).getHow()).isEqualTo("Take 5 mL daily");
+    }
+
+    @Test
+    void shouldSaveBothQuantitiesAndFlagConflictingHistoricalDispensing() throws Exception {
+        Drug record = structuredDrug(1f, 1f);
+        record.setQuantity("3");
+        record.setUnitName("bottles");
+        record.setSpecial("Take as directed\nQty:2 bottles Repeats:0");
+        BpmhDrug row = formRowFor(record);
+        assertThat(row.getHow()).isEqualTo(record.getSpecial());
+        assertThat(row.getConflictingWrittenQuantity()).isEqualTo("2 bottles");
+        assertThat(row.getConflictingChartQuantity()).isEqualTo("3 bottles");
+        var mapper = new com.fasterxml.jackson.databind.ObjectMapper();
+        BpmhDrug reopened = mapper.readValue(mapper.writeValueAsString(row), BpmhDrug.class);
+        assertThat(reopened.getHowForPrint()).contains("Written: 2 bottles", "Chart: 3 bottles");
+        record.setSpecial(record.getSpecial() + "\nCall the pharmacy before delivery");
+        assertThat(formRowFor(record).getConflictingWrittenQuantity()).isEqualTo("2 bottles");
+        record.setSpecial("Take as directed\nQty:2 bottles Repeats:0");
+        record.setQuantity("2");
+        BpmhDrug matching = formRowFor(record);
+        assertThat(matching.getConflictingWrittenQuantity()).isNull();
+        assertThat(matching.getHow()).isEqualTo("Take as directed");
     }
 
     @Test
@@ -249,10 +399,17 @@ class BpmhForm2HandlerUnitTest {
                 reason("icd9", "001", "recorded detail"), reason("other", "001", "second detail"),
                 reason(null, null, " author's wording "), reason("ICD9", "002", null),
                 reason("ICD9", "unmapped", null), reason(null, "original", null), reason(null, null, null),
-                reason("ICD9", "003", null)));
+                reason("ICD9", "003", null), reason("\u0131CD9", "001", null)));
 
-        assertThat(handler.getDrugReason(56)).isEqualTo("First indication recorded detail\nother 001 second detail"
-                + "\n author's wording \nDictionary description\nICD9 unmapped\noriginal\nICD9 003");
+        assertThat(handler.getDrugReason(56)).isEqualTo("""
+                First indication recorded detail
+                other 001 second detail
+                 author's wording\s
+                Dictionary description
+                ICD9 unmapped
+                original
+                ICD9 003
+                \u0131CD9 001""");
         when(reasons.getReasonsForDrugID(78, true)).thenReturn(null);
         assertThat(handler.getDrugReason(78)).isEmpty();
     }
@@ -347,7 +504,7 @@ class BpmhForm2HandlerUnitTest {
         drug.setPrn(true);
         drug.setSpecial(null);
 
-        assertThat(formRowFor(drug).getHow()).isEqualTo("Take 1 TAB BID PO PRN");
+        assertThat(formRowFor(drug).getHow()).isEqualTo("Take 1 TAB BID PO as needed (PRN)");
     }
 
     @Test

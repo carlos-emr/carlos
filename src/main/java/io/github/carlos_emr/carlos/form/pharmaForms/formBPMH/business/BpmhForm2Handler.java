@@ -43,6 +43,8 @@ import io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.bean.BpmhForm2Bean;
 import io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.util.CaseNoteParser;
 import io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.util.JsonUtil;
 
+import com.google.common.base.Ascii;
+
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -499,6 +501,7 @@ public class BpmhForm2Handler {
                     // Spring's copyProperties skips Integer -> String, so the id is set here: the form posts it back
                     // to match each typed instruction to its drug (#4731).
                     bpmhDrug.setId(drugId);
+                    bpmhDrug.setPrn(Boolean.toString(drug.isPrn()));
                     bpmhDrug.useChartProduct(drug.getBrandName(), drug.getMedicationComponents());
                     // The structured dose is a float on the drug and text on the form, so it is not
                     // copied either. Without it "How I take it" read "Take TAB BID" with no amount
@@ -513,6 +516,9 @@ public class BpmhForm2Handler {
                     // cannot establish an administered dose. A CDS import records the dose unit.
                     String doseUnit = RxUtil.recordedDoseUnit(drug.getUnit(), drug.getDrugForm(),
                             drug.getDosage(), drug.getCdsDoseText());
+                    if (!drug.isCustom() && StringUtils.isBlank(drug.getCdsDoseText())
+                            && !org.apache.commons.lang3.Strings.CI.equals(StringUtils.trimToNull(drug.getUnit()),
+                                    StringUtils.trimToNull(drug.getDrugForm()))) doseUnit = null;
                     bpmhDrug.usePrescriptionDirections(drug.getBrandName(), drug.getSpecialInstruction(),
                             StringUtils.isBlank(drug.getCdsDoseText()) ? doseUnit : null, drug.isPrn(),
                             RxUtil.recordedDispenseUnit(drug.getUnitName(), drug.getUnit(), drug.getCdsCurrentness()));
@@ -548,6 +554,9 @@ public class BpmhForm2Handler {
             fields.append("|minimum=").append(StringUtils.defaultString(drug.getRecordedMinimumOnly()))
                     .append("|maximum=").append(StringUtils.defaultString(drug.getRecordedMaximumOnly()));
         }
+        if (drug.getConflictingWrittenQuantity() != null) {
+            fields.append("|dispense=").append(drug.getConflictingChartQuantity());
+        }
         return DigestUtils.sha256Hex(fields.toString());
     }
 
@@ -574,7 +583,7 @@ public class BpmhForm2Handler {
         String code = reason.getCode();
         if (StringUtils.isBlank(code)) return "";
         String system = reason.getCodingSystem();
-        if (org.apache.commons.lang3.Strings.CI.equals("icd9", system)) {
+        if (Ascii.equalsIgnoreCase("icd9", StringUtils.defaultString(system))) {
             Icd9Synonym translation = getDxCodeTranslationsDao().findPatientFriendlyTranslationFor(code);
             if (translation != null && StringUtils.isNotBlank(translation.getPatientFriendly())) {
                 return translation.getPatientFriendly();

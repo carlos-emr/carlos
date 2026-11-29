@@ -79,6 +79,10 @@ public class DrugConverterImpl extends AbstractConverter<Drug, DrugTo1> implemen
         // This is not quite a one-to-one copy, some transformation
         // is done on types.
 
+        if (t.getStrength() != null && (!Float.isFinite(t.getStrength()) || t.getStrength() < 0f)) {
+            throw new ConversionException("Invalid drug strength");
+        }
+
         try {
 
             d.setId(t.getDrugId());
@@ -122,6 +126,7 @@ public class DrugConverterImpl extends AbstractConverter<Drug, DrugTo1> implemen
             d.setRefillDuration(zeroIfNull(t.getRefillDuration()));
             d.setRefillQuantity(zeroIfNull(t.getRefillQuantity()));
 
+            d.recordRestFieldPresence(t.hasSubmittedQuantity(), t.hasSubmittedTakeMin(), t.hasSubmittedTakeMax());
             if (t.getQuantity() != null) {
                 d.setQuantity(t.getQuantity().toString());
             }
@@ -129,8 +134,9 @@ public class DrugConverterImpl extends AbstractConverter<Drug, DrugTo1> implemen
             var details = t.getMedicationDetails();
             if (details != null) {
                 details.validateQuantity(t.getQuantity());
-                details.validateStrength(t.getStrength(), t.getStrengthUnit());
-                d.setUnit(details.projectedStrengthUnit());
+                DrugStrength projected = details.projectedDrugStrength(t.getForm(), t.getGenericName());
+                details.validateStrength(t.getStrength(), t.getStrengthUnit(), projected);
+                d.setUnit(projected.unit());
                 d.setExactMedicationDetails(details.getQuantityText(), details.getDispenseUnit(),
                         details.getDosageText(), details.encodeComponents());
             } else {
@@ -249,7 +255,8 @@ public class DrugConverterImpl extends AbstractConverter<Drug, DrugTo1> implemen
         if (t.getStrength() != null || (t.getStrengthUnit() != null && !t.getStrengthUnit().isEmpty())) {
             return false;
         }
-        DrugStrength strength = MedicationDetails.legacyStrength(d.getDosage(), d.getMedicationComponents());
+        DrugStrength strength = MedicationDetails.legacyStrength(d.getDosage(), d.getMedicationComponents(),
+                d.getDrugForm(), d.getGenericName());
         t.setStrength(strength.amount());
         if (strength.unit() != null) {
             t.setStrengthUnit(strength.unit());
@@ -318,7 +325,8 @@ public class DrugConverterImpl extends AbstractConverter<Drug, DrugTo1> implemen
         boolean hasStrength = t.getStrengthUnit() != null && t.getStrength() != null;
         // A replacement with missing fields may be echoing an incomplete reading of the
         // stored strength. Let the manager reconcile it with the row it is replacing.
-        if (!hasStrength && (d.getId() != null || !populateTo1Strength(t, d))) {
+        boolean isReplacement = d.getId() != null && d.getId() > 0;
+        if (!hasStrength && (isReplacement || !populateTo1Strength(t, d))) {
             return false;
         }
         d.setDosage(new DrugStrength(t.getStrength(), t.getStrengthUnit()).dosageText());

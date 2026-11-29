@@ -57,36 +57,72 @@ test('legacy editor and stash forms are balanced siblings with distinct action/p
   });
 });
 
+function editorControl(value) {
+  return {value, defaultValue: value, setAttribute(name, state) { this[name] = state; }, focus() { this.focused = true; }};
+}
+
+function editorSubmission(quantity, duration = '7.0', unit = 'D', originalQuantity = '30') {
+  const errors = {durationError: {hidden: true}, quantityError: {hidden: true}};
+  const frm = {
+    elements: {action: {value: ''}}, action: '/carlos/rx/writeScript',
+    repeat: {value: ''}, quantity: {...editorControl(quantity), defaultValue: originalQuantity},
+    duration: {value: duration}, txtDuration: editorControl(duration), cmbDuration: editorControl('Other'),
+    durationUnit: {value: unit}, rxDate: {value: '2026-09-28'},
+    submit() { this.submission = {action: this.elements.action.value, repeat: this.repeat.value, quantity: this.quantity.value}; },
+  };
+  const context = {frm, oscarLog() {}, document: {getElementById: id => errors[id]}};
+  vm.runInNewContext(functionSource('submitForm', 'function changeDuration('), context);
+  return {submit: context.submitForm, frm, errors};
+}
+
 for (const action of ['update', 'updateAddAnother', 'updateAndPrint']) {
   test(`legacy ${action} sets its own action control before native form submission`, () => {
-    for (const qty of ['30', '7.50', '0.5', '.5']) {
-      const actionField = {value: ''};
-      let submitted;
-      const frm = {
-        action: '/carlos/rx/writeScript', // Built-in form.action is not the action control.
-        elements: {action: actionField}, quantity: {value: qty}, repeat: {value: ''},
-        submit() { submitted = {action: actionField.value, repeat: this.repeat.value}; },
-      };
-      const context = {frm, oscarLog() {}};
-      vm.runInNewContext(functionSource('submitForm', 'function changeDuration('), context);
-      context.submitForm(action);
-      assert.deepEqual(submitted, {action, repeat: 0}, `expected quantity ${qty} to submit`);
-    }
-    for (const invalidQty of ['', '   ', 'abc', '.', '1.2.3', '-5']) {
-      const actionField = {value: ''};
-      let submitted = false;
-      const frm = {
-        action: '/carlos/rx/writeScript',
-        elements: {action: actionField}, quantity: {value: invalidQty}, repeat: {value: '0'},
-        submit() { submitted = true; },
-      };
-      const context = {frm, oscarLog() {}};
-      vm.runInNewContext(functionSource('submitForm', 'function changeDuration('), context);
-      context.submitForm(action);
-      assert.equal(submitted, false, `expected invalid quantity ${JSON.stringify(invalidQty)} to be refused`);
+    for (const qty of ['2', '2.5', '.25', '30', '7.50', '0.5', '.5', '1/2', '3/04', '1e-3']) {
+      const {submit, frm, errors} = editorSubmission(qty);
+      submit(action);
+      assert.deepEqual(frm.submission, {action, repeat: 0, quantity: qty});
+      assert.equal(errors.quantityError.hidden, true);
     }
   });
 }
+
+test('legacy Save and Print identifies invalid dispense amounts inline and accepts corrections', () => {
+  assert.doesNotMatch(jsp.match(/<input type="text" name="quantity"[^>]*>/)[0], /onkeypress/);
+  assert.match(jsp, /id="quantityError" role="alert" hidden/);
+  for (const qty of ['', '   ', '.', 'abc', '-5', '1.2.3', '1/0', '1/00', '2.5.7', '1/2/3', 'two', '-2']) {
+    const {submit, frm, errors} = editorSubmission(qty);
+    submit('updateAndPrint');
+    assert.equal(frm.submission, undefined);
+    assert.equal(frm.quantity.focused, true);
+    assert.equal(frm.quantity['aria-invalid'], 'true');
+    assert.equal(errors.quantityError.hidden, false);
+    frm.quantity.value = '1/2';
+    submit('updateAndPrint');
+    assert.equal(errors.quantityError.hidden, true);
+    assert.equal(frm.submission.quantity, '1/2');
+  }
+  const halfMonth = editorSubmission('2.5', '0.50', 'M');
+  halfMonth.submit('updateAndPrint');
+  assert.equal(halfMonth.frm.submission.action, 'updateAndPrint');
+  const {submit, frm} = editorSubmission('2 to 3', '', 'D', '2 to 3');
+  submit('updateAndPrint');
+  assert.equal(frm.submission.quantity, '2 to 3');
+});
+
+test('legacy Save and Print reports unrepresentable courses before submitting the form', () => {
+  assert.match(jsp, /id="durationError" role="alert" hidden/);
+  for (const [course, unit] of [['7.5', 'D'], ['seven', 'D'], ['-7', 'D'], ['2147483648', 'D'], ['100000', 'M']]) {
+    const {submit, frm, errors} = editorSubmission('30', course, unit);
+    submit('updateAndPrint');
+    assert.equal(frm.submission, undefined);
+    assert.equal(frm.txtDuration.focused, true);
+    assert.equal(errors.durationError.hidden, false);
+    frm.duration.value = '7.00';
+    submit('updateAndPrint');
+    assert.equal(errors.durationError.hidden, true);
+    assert.equal(frm.submission.action, 'updateAndPrint');
+  }
+});
 
 test('stash edit/delete uses its separate named form and preserves the editor action', () => {
   const editorAction = {value: 'updateAndPrint'};
@@ -291,35 +327,20 @@ test('legacy redraw preserves unrecognized dispensing prose with an empty or cha
     ' Days\nQté/Mitte:2 pack (28 tabs)\nRépétitions:3');
 });
 
-test('submitForm preserves unchanged stored non-decimal quantities and alerts on invalid edits', () => {
-  const actionField = {value: ''};
-  let submitted = null;
-  const alerts = [];
-  const frm = {
-    action: '/carlos/rx/writeScript',
-    elements: {action: actionField},
-    quantity: {value: '1/2 bottle', defaultValue: '1/2 bottle'},
-    repeat: {value: '1'},
-    submit() { submitted = actionField.value; },
-  };
-  const context = {frm, oscarLog() {}, alert(msg) { alerts.push(msg); }};
-  vm.runInNewContext(functionSource('submitForm', 'function changeDuration('), context);
-
-  context.submitForm('update');
-  assert.equal(submitted, 'update');
-  assert.deepEqual(alerts, []);
-
-  submitted = null;
-  frm.quantity.value = 'invalid edit';
-  context.submitForm('update');
-  assert.equal(submitted, null);
-  assert.equal(alerts.length, 1);
-
-  submitted = null;
-  frm.quantity = {value: '   ', defaultValue: '   '};
-  context.submitForm('update');
-  assert.equal(submitted, null);
-  assert.equal(alerts.length, 2);
+test('submitForm preserves an unchanged amount with its unit and identifies invalid quantity edits', () => {
+  const {frm, errors, submit} = editorSubmission('1/2 bottle', '7', 'D', '1/2 bottle');
+  submit('update');
+  assert.equal(frm.submission.quantity, '1/2 bottle');
+  for (const amount of ['invalid edit', '   ']) {
+    frm.submission = undefined;
+    frm.quantity.value = amount;
+    if (!amount.trim()) frm.quantity.defaultValue = amount;
+    submit('update');
+    assert.equal(frm.submission, undefined);
+    assert.equal(frm.quantity.focused, true);
+    assert.equal(frm.quantity['aria-invalid'], 'true');
+    assert.equal(errors.quantityError.hidden, false);
+  }
 });
 
 test('submitForm requires reconciling prescription text after quantity change on unrecognized prose', () => {
@@ -337,7 +358,9 @@ test('submitForm requires reconciling prescription text after quantity change on
       unit: {selectedIndex: 0, options: [{text: 'Tabs'}]},
       route: {selectedIndex: 0, options: [{text: 'PO'}]},
       frequencyCode: {value: 'OD'},
-      quantity: {value: '7', defaultValue: '7'},
+      quantity: editorControl('7'),
+      duration: editorControl('7'), cmbDuration: editorControl('7'),
+      rxDate: editorControl('2026-09-28'), durationUnit: editorControl('D'),
       unitName: {value: '', defaultValue: ''},
       repeat: {value: '0', defaultValue: '0'},
       txtRepeat: {value: '0'},
@@ -345,7 +368,7 @@ test('submitForm requires reconciling prescription text after quantity change on
       submit() { submitted = actionField.value; },
     };
     const context = {
-      frm,
+      frm, document: {getElementById: () => ({hidden: true})},
       oscarLog() {},
       alert(msg) { alerts.push(msg); },
       clearWarning() { warnings.length = 0; },
@@ -415,21 +438,21 @@ test('legacy quantity redraw distinguishes grouped and comma-decimal amounts fro
 });
 
 function legacyEditorForRedraw(original) {
-  const select = value => ({value, selectedIndex: 0, options: [{text: value}]});
-  const input = value => ({value, defaultValue: value, style: {}});
+  const select = value => ({...editorControl(value), selectedIndex: 0, options: [{text: value}]});
+  const input = value => ({...editorControl(value), style: {}});
   const submissions = [];
   const frm = {
     elements: {action: input('')}, special: input(original), brandName: input('Test Drug'),
     method: select('Take'), unit: select('Tabs'), route: select('PO'), frequencyCode: select('OD'),
     take: input('1'), takeMin: input('1'), takeMax: input('1'), durationUnit: select('D'),
-    duration: input('7'), cmbDuration: select('7'), txtDuration: input('7'),
+    rxDate: input('2026-09-28'), duration: input('7'), cmbDuration: select('7'), txtDuration: input('7'),
     quantity: input('7'), unitName: input(''), sugQtyMin: input('7'), sugQtyMax: input('7'),
     cmbRepeat: select('0'), txtRepeat: input('0'), repeat: input('0'),
     prn: {checked: false}, nosubs: {checked: false}, autoQty: {checked: false}, customInstr: {checked: false},
     submit() { submissions.push(this.special.value); },
   };
   const alerts = [];
-  const context = {frm, first: true, document: {forms: {frm}}, freqMin: [1], freqMax: [1],
+  const context = {frm, first: true, document: {forms: {frm}, getElementById: () => ({hidden: true})}, freqMin: [1], freqMax: [1],
     setQuantity() {}, oscarLog() {}, clearWarning() {}, addWarning() {}, fillWarnings() {},
     alert(message) { alerts.push(message); }};
   vm.runInNewContext(functionSource('submitForm', 'function useQtyMax('), context);

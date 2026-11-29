@@ -409,6 +409,12 @@
                             </c:if>
                         </td>
                         <td>
+                            <c:if test="${not empty drugs.conflictingWrittenQuantity}">
+                                <div role="note"><strong><fmt:message key="colcamex.formBPMH.review.dispenseConflict">
+                                    <fmt:param value="${carlos:forHtml(drugs.conflictingWrittenQuantity)}"/>
+                                    <fmt:param value="${carlos:forHtml(drugs.conflictingChartQuantity)}"/>
+                                </fmt:message></strong></div>
+                            </c:if>
                             <c:choose>
                                 <c:when test="${not empty drugs.how}">
                                     <div style="white-space:pre-wrap">${carlos:forHtml(drugs.how)}</div>
