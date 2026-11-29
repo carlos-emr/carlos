@@ -139,7 +139,7 @@
                     alert('Incorrect entry in field Take Max.');
                     err = true;
                 }
-                if (duration.length < 1 || isNaN(duration)) {
+                if (duration.trim() && isNaN(duration)) {
                     alert('Incorrect entry in field Duration.');
                     err = true;
                 }
@@ -161,8 +161,9 @@
                     params.append('takeMax', takeMax);
                     params.append('frequencyCode', frequencyCode);
                     params.append('duration', duration);
-                    params.append('durationUnit', durationUnit);
+                    params.append('durationUnit', duration.trim() ? durationUnit : '');
                     params.append('quantity', quantity);
+                    params.append('quantityIncludesUnit', 'true');
                     params.append('repeat', repeat);
                     params.append('nosubs', nosubs);
                     params.append('prn', prn);
@@ -326,10 +327,10 @@
                                         <tr class=tblRow <%= style %> name="record<%= i%>Line3">
                                             <td nowrap><label for="fldTakeMin<%= i%>"><b>Take:</b></label> <input type=text
                                                                            id="fldTakeMin<%= i%>" name="fldTakeMin<%= i%>" class=tblRow size=3
-                                                                           value="<%= f.getTakeMin() %>"/>
+                                                                           value="<%= SafeEncode.forHtmlAttribute(f.getTakeMinString()) %>"/>
                                                 <span>to</span> <label class="rx-favorite-label-hidden" for="fldTakeMax<%= i%>">Maximum dose</label><input
                                                         type=text id="fldTakeMax<%= i%>" name="fldTakeMax<%= i%>" class=tblRow size=3
-                                                        value="<%= f.getTakeMax() %>"/>
+                                                        value="<%= SafeEncode.forHtmlAttribute(f.getTakeMaxString()) %>"/>
                                                 <label class="rx-favorite-label-hidden" for="fldFrequencyCode<%= i%>">Frequency</label><select
                                                         id="fldFrequencyCode<%= i%>" name="fldFrequencyCode<%= i%>" class=tblRow>
                                                     <%
@@ -386,7 +387,7 @@
                                             <td nowrap><label for="fldQuantity<%= i%>"><b>Quantity:</b></label> <input type=text
                                                                                id="fldQuantity<%= i%>" name="fldQuantity<%= i%>" class=tblRow
                                                                                size=5
-                                                                               value="<%= SafeEncode.forHtmlAttribute(f.getQuantity()) %>"/></td>
+                                                                               value="<%= SafeEncode.forHtmlAttribute(f.getQuantityWithUnit()) %>"/></td>
                                             <td></td>
                                             <td><label for="fldRepeat<%= i%>"><b>Repeats:</b></label><input type=text id="fldRepeat<%= i%>" name="fldRepeat<%= i%>"
                                                                       class=tblRow size=3 value="<%= f.getRepeat() %>"/>

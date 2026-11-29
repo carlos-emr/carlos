@@ -185,10 +185,11 @@ class PDFControllerLogPrivacyUnitTest {
         doReturn(Map.of("note", note)).when(fields).getAllFields();
         Exception problem = failure.equals("io") ? new IOException(PRIVATE) : new DocumentException(PRIVATE);
         doThrow(problem).when(fields).setField(eq("note"), anyString());
+        PdfWriter writer = mock(PdfWriter.class);
         try (var capture = LogCapture.forLogger(PDFController.class);
              var stampers = mockConstruction(PdfStamper.class, (stamper, context) -> {
                  when(stamper.getAcroFields()).thenReturn(fields);
-                 when(stamper.getWriter()).thenReturn(mock(PdfWriter.class));
+                 when(stamper.getWriter()).thenReturn(writer);
              })) {
             assertThatCode(() -> render(controller)).doesNotThrowAnyException();
             verify(fields).setField("note", PRIVATE);
@@ -196,6 +197,52 @@ class PDFControllerLogPrivacyUnitTest {
             verify(stampers.constructed().getFirst()).close();
             assertThat(capture.events()).anyMatch(event -> event.getLevel() == Level.FATAL);
             assertNoClinicalLogs(capture);
+        } finally { controller.getReader().close(); }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldFinishPrint_whenAnOptionalTemplateFieldRejectsItsValue(boolean continueInstructions) throws Exception {
+        PDFController controller = controller(template(false));
+        controller.setContinueInstructions(continueInstructions);
+        AcroFields fields = spy(controller.getReader().getAcroFields());
+        doReturn(Map.of("note", fields.getAllFields().get("note"))).when(fields).getAllFields();
+        doReturn(null).when(fields).getFieldPositions(anyString());
+        doReturn(continueInstructions ? AcroFields.FIELD_TYPE_CHECKBOX : AcroFields.FIELD_TYPE_TEXT)
+                .when(fields).getFieldType("note");
+        doReturn(false).when(fields).setField(eq("note"), anyString());
+        PdfWriter writer = mock(PdfWriter.class);
+        try (var stampers = mockConstruction(PdfStamper.class, (stamper, context) -> {
+            when(stamper.getAcroFields()).thenReturn(fields);
+            when(stamper.getWriter()).thenReturn(writer);
+        })) {
+            BpmhForm2Bean data = clinicalData();
+            data.setDrugs(List.of());
+            assertThatCode(() -> controller.writeDataToPDF(data, new String[]{"1"}, "owned")).doesNotThrowAnyException();
+            verify(fields).setField("note", PRIVATE);
+            verify(stampers.constructed().getFirst()).close();
+        } finally { controller.getReader().close(); }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"refused", "exception", "close"})
+    void shouldAbortPatientPrint_whenWritingOrFinalizingFails(String failure) throws Exception {
+        PDFController controller = controller(template(false));
+        controller.setContinueInstructions(true);
+        AcroFields fields = spy(controller.getReader().getAcroFields());
+        doReturn(Map.of("note", fields.getAllFields().get("note"))).when(fields).getAllFields();
+        doReturn(null).when(fields).getFieldPositions(anyString());
+        if (failure.equals("refused")) doReturn(false).when(fields).setField(eq("note"), anyString());
+        if (failure.equals("exception")) doThrow(new IOException(PRIVATE)).when(fields).setField(eq("note"), anyString());
+        PdfWriter writer = mock(PdfWriter.class);
+        try (var stampers = mockConstruction(PdfStamper.class, (stamper, context) -> {
+            when(stamper.getAcroFields()).thenReturn(fields);
+            when(stamper.getWriter()).thenReturn(writer);
+            if (failure.equals("close")) doThrow(new IOException(PRIVATE)).when(stamper).close();
+        })) {
+            org.assertj.core.api.Assertions.assertThatThrownBy(() -> render(controller))
+                    .isInstanceOf(IllegalStateException.class).hasMessageNotContaining(PRIVATE);
+            verify(stampers.constructed().getFirst()).close();
         } finally { controller.getReader().close(); }
     }
 

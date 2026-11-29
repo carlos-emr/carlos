@@ -196,14 +196,44 @@
                     frm.repeat.value = 0;
                 }
 
-                if (frm.quantity.value.length < 1 || frm.quantity.value.match(/\D/)) {
-                    oscarLog('<fmt:message key="WriteScript.msgQuantity"/>');
-                } else {
-                    oscarLog("else");
-                    frm.elements["action"].value = action;
-
-                    frm.submit();
+                var quantityValid = chkQty(frm.quantity.value);
+                var durationValid = validCourse();
+                var durationControl = frm.cmbDuration.value === 'Other' ? frm.txtDuration : frm.cmbDuration;
+                showEditorValidity(frm.quantity, 'quantityError', quantityValid);
+                showEditorValidity(durationControl, 'durationError', durationValid);
+                if (!durationValid || !quantityValid) {
+                    (durationValid ? frm.quantity : durationControl).focus();
+                    return;
                 }
+                frm.elements["action"].value = action;
+                frm.submit();
+            }
+
+            function showEditorValidity(field, id, valid) {
+                field.setAttribute('aria-invalid', String(!valid));
+                document.getElementById(id).hidden = valid;
+            }
+
+            function validCourse() {
+                var value = frm.duration.value.trim();
+                if (!value) return true;
+                var whole = /^(?:\d+(?:\.0*)?|\.0+)$/.test(value);
+                // Thirty-day months also represent exact days in tenths. Keep the check decimal-exact.
+                if (!whole && !(frm.durationUnit.value === 'M' && /^\d*\.\d0*$/.test(value))) return false;
+                var course = Number(value);
+                if (course === 0) return true;
+                var daysPerUnit = {D: 1, W: 7, M: 30}[frm.durationUnit.value];
+                var start = Date.parse(frm.rxDate.value.trim());
+                var availableDays = (Date.UTC(9999, 11, 31) - start) / 86400000;
+                return course * daysPerUnit * (1 + Math.max(0, Number(frm.repeat.value))) <= availableDays;
+            }
+
+            function chkQty(value) {
+                var amount = value.trim();
+                if (!amount) return false;
+                // An unchanged historical amount may contain a range or an authored quantity.
+                if (value === frm.quantity.defaultValue) return true;
+                return /^(?:(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?|\d+\/0*[1-9]\d*)$/.test(amount);
             }
 
             function changeDuration() {
@@ -708,30 +738,6 @@
                     warningDiv.style.display = '';
                 }
 
-            }
-
-            function validNum(e) {
-                var keynum;
-
-                if (window.event)
-                    keynum = e.keyCode;
-                else if (e.which)
-                    keynum = e.which;
-
-                if (keynum == undefined)
-                    return true;
-
-                var keychar = String.fromCharCode(keynum);
-                var numcheck = /(\d|\x08)/;
-
-                return numcheck.test(keychar)
-            }
-
-            function chkQty(val) {
-                if (val.match(/\D/))
-                    return false;
-
-                return true;
             }
 
             function restoreEditorSelect(select, value) {
@@ -1252,8 +1258,8 @@
 
 
                                 <tr>
-                                    <td colspan=2><fmt:message key="WriteScript.msgFor"/>:</td>
-                                    <td colspan=2><select name="cmbDuration" style="width: 72px"
+                                    <td colspan=2><label id="legacyDurationLabel" for="cmbDuration"><fmt:message key="WriteScript.msgFor"/></label>:</td>
+                                    <td colspan=2><select name="cmbDuration" id="cmbDuration" aria-describedby="durationError" style="width: 72px"
                                                           onChange="javascript:calcQty();">
                                         <%for (i = 1; i < 15; i++) {%>
                                         <option value="<%= i%>"><%= i%>
@@ -1263,7 +1269,7 @@
                                         <option value="60">60</option>
                                         <option value="90">90</option>
                                         <option value="Other">Other</option>
-                                    </select> <input type=text name="txtDuration" size="4"
+                                    </select> <input type=text name="txtDuration" aria-labelledby="legacyDurationLabel" aria-describedby="durationError" size="4"
                                                      onchange="javascript:calcQty();" style="display: none"/>
                                         <select
                                                 name="durationUnit" style="width:80px"
@@ -1272,6 +1278,7 @@
                                             <option value="W"><fmt:message key="WriteScript.msgWeeks"/></option>
                                             <option value="M"><fmt:message key="WriteScript.msgMonths"/></option>
                                         </select> <input type="hidden" name="duration" id="duration" value="<carlos:encode value='<%= thisForm.getDuration() %>' context="htmlAttribute"/>"/>
+                                        <span id="durationError" role="alert" hidden><fmt:message key="WriteScript.invalidCourseDuration"/></span>
                                         <script language=javascript>
                                             frm.txtDuration.value = frm.duration.value;
 
@@ -1288,13 +1295,12 @@
                                 </tr>
 
                                 <tr>
-                                    <td colspan=2><fmt:message key="WriteScript.quantity"/>: auto<input type="checkbox"
-                                                                                                         name="autoQty"/>
+                                    <td colspan=2><label for="legacyQuantity"><fmt:message key="WriteScript.quantity"/></label>: <label>auto<input type="checkbox"
+                                                                                                         name="autoQty"/></label>
                                     </td>
-                                    <td colspan=2 width=65%><input type="text" name="quantity"
+                                    <td colspan="2" style="width:65%"><input type="text" name="quantity" id="legacyQuantity" aria-describedby="quantityError"
                                                                        size="8"
                                                                        onchange="javascript:if( chkQty(this.value) ) {writeScriptDisplay(); customQty(this.value);}"
-                                                                       onkeypress="return validNum(event);"
                                                                        onkeyup="customQty(this.value);" value="<carlos:encode value='<%= thisForm.getQuantity() %>' context="htmlAttribute"/>"/> <input
                                             type=button
                                             value="<<" onclick=" javascript:useQtyMax();"/>
@@ -1304,6 +1310,7 @@
                                                           onchange="javascript:writeScriptDisplay();" value="<carlos:encode value='<%= thisForm.getUnitName() %>' context="htmlAttribute"/>"/> <input
                                                 type=hidden name="sugQtyMin"/> <input type=hidden
                                                                                       name="sugQtyMax"/>
+                                        <span id="quantityError" role="alert" hidden><fmt:message key="WriteScript.msgQuantity"/></span>
                                         <script language="javascript">
                                             function setQuantity() {
                                                 var path = "${carlos:forJavaScript(ctx)}";

@@ -1,0 +1,425 @@
+/*
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ * Copyright (C) 2026 CARLOS Contributors
+ */
+package io.github.carlos_emr.carlos.prescript.util;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.util.Locale;
+import java.util.ResourceBundle;
+
+import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
+
+/**
+ * A quantity typed with a unit ("2.5 mL") is split into the amount and the unit before it is saved
+ * and written into the instruction text as {@code Qty:<amount> <unit>}. The split took the first
+ * run of digits as the amount and deleted those digits from the text to find the unit, so "2.5 mL"
+ * was saved and printed as {@code Qty:2 .5 mL}: the wrong amount, followed by a decimal with no
+ * leading zero, which is on ISMP Canada's <i>Do Not Use</i> list (#6185).
+ */
+@Tag("unit")
+@Tag("prescription")
+@DisplayName("RxUtil quantity text")
+class RxUtilQuantityTextUnitTest {
+
+    @ParameterizedTest
+    @CsvSource(nullValues = "NULL", value = {
+        "NULL", "as directed", "1/0", "-0.5", "1e-120", "1E-120"
+    })
+    void shouldLeaveDurationUnspecified_whenLegacyTimeBasedQuantityCannotBeUsed(String amount) {
+        RxPrescriptionData.Prescription rx = new RxPrescriptionData.Prescription(0, "000000", 0);
+        if (amount != null) {
+            rx.setQuantity(amount);
+        }
+        rx.setUnitName("days");
+        rx.setDuration("30");
+        rx.setDurationUnit("D");
+        rx.setRepeat(1);
+
+        assertThat(RxUtil.applyMitteDuration(rx)).isTrue();
+
+        assertThat(rx.getDuration()).isNull();
+        assertThat(rx.getDurationUnit()).isNull();
+        assertThat(RxUtil.mitteEndDateDays(rx)).isZero();
+        assertThat(rx.getQuantity()).isEqualTo(amount == null ? "" : amount);
+    }
+
+    @ParameterizedTest
+    @CsvSource(nullValues = "NULL", value = {
+        "7, D, 30 days, Take as directed, 7",
+        "1, W, 7 days, Take 1 tablet daily for 1 week, 1",
+        "7, D, 7 days, Take 1 tablet daily for 7 days, 7",
+        "7, D, 1 week, Take one daily, 14",
+        "7, D, 7 days, NULL, 14",
+        "7, D, 7 days, Take 1 tablet daily for 5 days, 7",
+        "7, D, 7 tablets, Take as directed, 14",
+        "0, D, 7 days, Take one daily, 14",
+        "7, NULL, 7 days, Take one daily, 14"
+    })
+    void shouldDistinguishRecordedCourseFromDerivedSupply_whenRenewing(String duration, String unit, String supply,
+            String directions, String expected) {
+        var rx = new RxPrescriptionData.Prescription(0, "000000", 0);
+        rx.setDuration(duration);
+        rx.setDurationUnit(unit);
+        rx.setSpecial(directions);
+        RxUtil.normalizeCarriedQuantity(rx, supply, null);
+
+        RxUtil.applyQuantityText(rx, "14 days");
+
+        assertThat(rx.getDuration()).isEqualTo(expected);
+    }
+
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.NullAndEmptySource
+    @ValueSource(strings = {"  ", "Qty:7 days Repeats:0", "Qty/Mitte:7 days\r\nRepeats:0"})
+    void shouldKeepRenewalDurationDerived_whenDirectionsContainNoAuthoredCourse(String directions) {
+        var rx = new RxPrescriptionData.Prescription(0, "000000", 0);
+        rx.setDuration("7");
+        rx.setDurationUnit("D");
+        rx.setSpecial(directions);
+
+        RxUtil.normalizeCarriedQuantity(rx, "7", "days");
+
+        assertThat(rx.isDurationSpecifiedByUser()).isFalse();
+        RxUtil.applyQuantityText(rx, "14 days");
+        assertThat(rx.getDuration()).isEqualTo("14");
+        assertThat(rx.getSpecial()).isEqualTo(directions);
+    }
+
+    @Test
+    void shouldContinueUpdatingDerivedDuration_whenAnInvalidManualOverrideWasReplaced() {
+        var rx = new RxPrescriptionData.Prescription(0, "000000", 0);
+        rx.setDuration("invalid");
+        rx.setDurationUnit("W");
+        rx.setDurationSpecifiedByUser(true);
+        RxUtil.applyQuantityText(rx, "7 days");
+        RxUtil.applyQuantityText(rx, "14 days");
+        assertThat(rx.getDuration()).isEqualTo("14");
+        assertThat(rx.isDurationSpecifiedByUser()).isFalse();
+    }
+
+    @ParameterizedTest
+    @CsvSource(nullValues = "NULL", value = {
+        "NULL, bottle, ''", "2, NULL, 2", "2, bottles, 2 bottles", "2 bottles, bottles, 2 bottles",
+        "20mL, mL, 20mL", "one large bottle, bottle, one large bottle", "mL, ml, mL", "2 kg, g, 2 kg g"
+    })
+    void shouldShowDispenseUnitOnce_whenFormattingEditorQuantity(String amount, String unit, String expected) {
+        assertThat(PrescriptionDispensingFooter.quantityWithUnit(amount, unit)).isEqualTo(expected);
+    }
+
+    @Test
+    void shouldPreserveNullDirections_whenReadingOrRemovingDispensingFields() {
+        assertThat(PrescriptionDispensingFooter.removeFrom(null, "7", "mL")).isNull();
+        assertThat(PrescriptionDispensingFooter.beforeFooter(null, "7", "mL")).isNull();
+        assertThat(PrescriptionDispensingFooter.removeLimitedUseCodes(null)).isNull();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"Qty:1/2 tablet with food", "Discuss Qty:1 mL with meals Qty:as directed",
+            "Take daily. Qty:as directed Qty:1 bottle with meals", "Qty:2 to 3 mL with food"})
+    void shouldKeepAuthoredQuantityReferences_whenAnotherFooterIsVerified(String authored) {
+        String original = authored + " Qty/Mitte:7 mL\r\nRepeats:0 No Subs\r\nLU Code: 123";
+        assertThat(PrescriptionDispensingFooter.updateEchoed(original, "7", "mL", 0, "14", "mL", 1))
+                .isEqualTo(authored + " Qty/Mitte:14 mL\r\nRepeats:1 No Subs\r\nLU Code: 123");
+    }
+
+    @Test
+    void shouldReconcileClearedFields_whenRestClientLaterSetsThemAgain() {
+        String original = "Take as directed\nQty:2 tablets Repeats:1 No Subs\nLU Code: 123";
+        String cleared = PrescriptionDispensingFooter.updateEchoed(original, "2", "tablets", 1, null, null, null);
+        assertThat(cleared).isEqualTo("Take as directed\nQty: Repeats: No Subs\nLU Code: 123");
+        assertThat(PrescriptionDispensingFooter.updateEchoed(cleared, null, null, null, "3", "tablets", 2))
+                .isEqualTo("Take as directed\nQty:3 tablets Repeats:2 No Subs\nLU Code: 123");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"Take 2 mL as directed", "Take daily. Qty:1 mL with food", "Repeats:1 alone", "Discuss Repeats:as directed",
+            "Keep the next appointment\nRepeats:as directed", "Qty:1 mL"})
+    void shouldPreserveAuthoredText_whenNoDispensingFieldsArePresent(String directions) {
+        assertThat(PrescriptionDispensingFooter.updateEchoed(directions, "1", "mL", 1, "7", "mL", 2))
+                .isEqualTo(directions);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"\nCall before refill", "\r\nLU Code: 123 for review", "\rCall before refill\r",
+            " LU Code: 123\r\nCall before refill\r\n", "\n\nCall before refill\nLU Code: 123"})
+    void shouldPreserveFollowingNotesExactly_whenReplacingRecordedFields(String note) {
+        String original = "Take once daily\nQty:1 mL Repeats:1" + note;
+        assertThat(PrescriptionDispensingFooter.updateEchoed(original, "1", "mL", 1, "7", "mL", 2))
+                .isEqualTo("Take once daily\nQty:7 mL Repeats:2" + note);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"Qty:2 tablets Repeats:0", "Qty:another unit Repeats:1",
+            "Qty:1 mL Repeats:9\nCall before refill", "Qty:1 mL Repeats:1\nQty:1 mL Repeats:1",
+            "Qty:1 mL Repeats:1 Qty:1 mL Repeats:1", "Qty:1 mL\r\nRepeats:as directed\r\nCall before refill"})
+    void shouldRefuseAmbiguousOrConflictingFields_whenRestEditEchoesDirections(String directions) {
+        org.assertj.core.api.Assertions.assertThatThrownBy(
+                () -> PrescriptionDispensingFooter.updateEchoed(directions, "1", "mL", 1, "7", "mL", 2))
+                .isInstanceOf(PrescriptionDispensingFooter.ConflictingInstructionsException.class);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", " ", "\t\u00a0"})
+    void shouldLeaveSpacingIntact_whenUpdatingTheRecordedRepeatCount(String spacing) {
+        String prefix = "Take daily\nQty:2 tabs Repeats:" + spacing;
+        String suffix = " No Subs";
+        assertThat(PrescriptionDispensingFooter.updateEchoed(prefix + "3" + suffix, "2", "tabs", 3, "2", "tabs", 4))
+                .isEqualTo(prefix + "4" + suffix);
+    }
+
+    @Test
+    void shouldOmitHistoricalMissingUnitMarker_whenDisplayingStoredQuantity() {
+        assertThat(PrescriptionDispensingFooter.quantityWithUnit("2 to 3", "NULL")).isEqualTo("2 to 3");
+    }
+
+    @Test
+    void shouldUpdateOnlyDispenseUnit_whenEchoedAmountAndRepeatsMatch() {
+        assertThat(PrescriptionDispensingFooter.updateEchoed("Qty:2 bottles Repeats:1", "2", "bottles", 1, "2", "vials", 1))
+                .isEqualTo("Qty:2 vials Repeats:1");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"Qty:7 tablets Repeats:", "\nRepeats:1"})
+    void shouldKeepDirectionsContainingIncompleteDispensingFields(String text) {
+        assertThat(PrescriptionDispensingFooter.removeFrom(text, "7", "tablets")).isEqualTo(text);
+    }
+
+    @Test
+    void shouldRetainLimitedUseCodes_whenTheyAreTheOnlyTextAfterDispenseFields() {
+        assertThat(PrescriptionDispensingFooter.removeFrom("Qty:1 Repeats:2\rLU Code: 123\rLU Code: 456", "1", null))
+                .isEqualTo("LU Code: 123\nLU Code: 456");
+    }
+
+    @Test
+    void shouldUseRecordedDose_whenNoDirectionsAreAvailable() {
+        RxPrescriptionData.Prescription rx = new RxPrescriptionData.Prescription(0, "000000", 0);
+        rx.setTakeMin(0.1f);
+        rx.setTakeMax(0.1f);
+        rx.setFrequencyCode("OD");
+        rx.setQuantity("7.5");
+
+        assertThat(RxUtil.wholeDurationUnits(rx, "D")).isEqualTo("75");
+    }
+
+    @ParameterizedTest
+    @CsvSource(nullValues = "NULL", value = {"3, 2", "NaN, NULL"})
+    void shouldUseCurrentUpperDose_whenWrittenRangeDiffers(float maximum, String duration) {
+        RxPrescriptionData.Prescription rx = new RxPrescriptionData.Prescription(0, "000000", 0);
+        rx.setSpecial("Take 1-2 tabs po daily");
+        rx.setTakeMin(1);
+        rx.setTakeMax(maximum);
+        rx.setFrequencyCode("OD");
+        rx.setQuantity("8");
+
+        assertThat(RxUtil.wholeDurationUnits(rx, "D")).isEqualTo(duration);
+        assertThat(Float.compare(rx.getTakeMax(), maximum)).isZero();
+    }
+
+    @Test
+    void shouldKeepEditedQuantityAndCourse_whenCheckingStagedTaperDirections() {
+        RxPrescriptionData.Prescription rx = new RxPrescriptionData.Prescription(0, "000000", 0);
+        String taper = "Take 2 tabs BID x 5 days then 1 tab BID x 5 days";
+        rx.setSpecial(taper);
+        RxUtil.instrucParser(rx);
+        rx.setQuantity("28");
+
+        RxUtil.wholeDurationUnits(rx, "D");
+
+        assertThat(rx.getSpecial()).isEqualTo(taper);
+        assertThat(rx.getQuantity()).isEqualTo("28");
+        assertThat(rx.getDuration()).isEqualTo("10");
+        assertThat(rx.isDurationSpecifiedByUser()).isTrue();
+    }
+
+    @ParameterizedTest
+    @CsvSource(nullValues = "NULL", value = {
+        "bottle, 1/2 bottle", "NULL, 1/2", "mL, 2.5 mL", "NULL, 2.5", "bottle, 2.5"
+    })
+    void shouldPreserveAuthoredDirections_whenTrimmingGeneratedQtyFooter(String unit, String amount) {
+        RxPrescriptionData.Prescription rx = new RxPrescriptionData.Prescription(0, "000000", 0);
+        rx.setUnitName(unit);
+        String directions = "Take as directed. Qty:1/2 tablet with food";
+        rx.setSpecial(directions + "\nQty:" + amount + " Repeats:2");
+
+        assertThat(RxUtil.trimSpecial(rx)).isEqualTo(directions);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {" ", "\n", "\r\n"})
+    void shouldRemoveGeneratedFractionalFooter_whenRepeatsFollowsOnSameOrSeparateLine(String separator) {
+        RxPrescriptionData.Prescription rx = new RxPrescriptionData.Prescription(0, "000000", 0);
+        rx.setUnitName("bottle");
+        String directions = "Take as directed. Qty:1/2 tablet with food";
+        rx.setSpecial(directions + "\nQty:1/2 bottle" + separator + "Repeats:2");
+
+        assertThat(RxUtil.trimSpecial(rx)).isEqualTo(directions);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"en", "fr", "es", "pt-BR", "pl"})
+    void shouldRecognizeFooterWrittenByLegacyEditor_whenLocaleVaries(String languageTag) {
+        ResourceBundle messages = ResourceBundle.getBundle("oscarResources", Locale.forLanguageTag(languageTag));
+        String quantity = messages.getString("WriteScript.msgQtyMitte");
+        String repeats = messages.getString("WriteScript.msgRepeats");
+        String directions = "Take one tablet daily";
+        String saved = directions + "\r" + quantity + ":3 tablets\r" + repeats + ":2";
+
+        assertThat(PrescriptionDispensingFooter.removeFrom(saved, "3", "tablets")).isEqualTo(directions);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"LU Code:123LU Code:456", "LU Code:\t123\u00a0LU Code:\u2009456",
+            "LU Code:\u180E123", "LU Code:123\r\nLU Code:456"})
+    void shouldKeepAllGeneratedLimitedUseCodesWithPharmacyCopy(String codes) {
+        String directions = "Take daily";
+        String saved = directions + "\r\nQty:3 tabs Repeats:2\r\n" + codes;
+        assertThat(PrescriptionDispensingFooter.beforeFooter(saved, "3", "tabs")).isEqualTo(directions);
+        assertThat(PrescriptionDispensingFooter.removeFrom(saved, "3", "tabs"))
+                .isEqualTo(directions + "\n" + codes.replace("\r\n", "\n"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"LU Code:", "LU Code:123 LU Code: ", "LU Code:123 daily",
+            "LU Code:\u0661", "LU Code:123 LU Code:\n456"})
+    void shouldKeepAuthoredDirectionsWhenALimitedUseCodeIsIncomplete(String suffix) {
+        String saved = "Take daily\nQty:3 tabs Repeats:2\n" + suffix;
+        assertThat(PrescriptionDispensingFooter.beforeFooter(saved, "3", "tabs")).isEqualTo(saved);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"fr", "pt-BR", "pl"})
+    void shouldPreserveAuthoredText_whenGeneratedLabelsUseDecomposedAccents(String languageTag) {
+        ResourceBundle messages = ResourceBundle.getBundle("oscarResources", Locale.forLanguageTag(languageTag));
+        String footer = messages.getString("WriteScript.msgQtyMitte") + ":3 tablets "
+                + messages.getString("WriteScript.msgRepeats") + ":2";
+        String directions = "Prendre apr\u00e8s le repas.";
+        String saved = directions + "\n" + java.text.Normalizer.normalize(footer, java.text.Normalizer.Form.NFD);
+
+        assertThat(PrescriptionDispensingFooter.removeFrom(saved, "3", "tablets")).isEqualTo(directions);
+        assertThat(PrescriptionDispensingFooter.updateEchoed(saved, "3", "tablets", 2, "4", "tablets", 1))
+                .isEqualTo(saved.replace("3 tablets", "4 tablets").replace(":2", ":1"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "Qty:1/2 tablet with food",
+        "Qty:7 tablets. Take with food.\nRepeats:0",
+        "Qty:7 tablets\nRepeats:as directed",
+        "Qty:7 tablets\nRepeats:2 after review",
+        "Repeats:2",
+        "Dispense:7 tablets\nRepeats:2",
+        "Qty:7 tablets\nRepeats:2\nTake with food"
+    })
+    void shouldPreserveAuthoredInstructions_whenTextIsNotACompleteTrailingFooter(String directions) {
+        assertThat(PrescriptionDispensingFooter.removeFrom(directions, "7", "tablets")).isEqualTo(directions);
+    }
+
+    @Test
+    void shouldRemoveOnlyLastQuantityLabel_whenFooterFollowsAuthoredTextOnSameLine() {
+        String directions = "Take as directed. Qty:1/2 tablet with food";
+        assertThat(PrescriptionDispensingFooter.removeFrom(directions + " Qty:2 Repeats:2", "2", null))
+                .isEqualTo(directions);
+    }
+
+    @ParameterizedTest(name = "\"{0}\" -> amount {1}, unit {2}")
+    @CsvSource({
+        "2.5 mL, 2.5, mL",
+        "0.5 mL, 0.5, mL",
+        "0.0625 mL, 0.0625, mL",
+        "2.25 mL, 2.25, mL",
+        "1.1 mL, 1.1, mL",
+        "22.5 g, 22.5, g",
+        "3.5g, 3.5, g",
+        "500 mL, 500, mL",
+        "1 mL, 1, mL",
+        "30 tabs, 30, tabs",
+        "100g, 100, g"
+    })
+    @DisplayName("should keep the whole decimal amount and leave only the unit")
+    void shouldKeepDecimalAmount_forQuantityTypedWithUnit(String typed, String amount, String unit) {
+        assertAmountAndUnit(typed, amount, unit);
+    }
+
+    @ParameterizedTest(name = "\"{0}\" -> amount {1}, unit {2}")
+    @CsvSource({
+        ".5 mL, 0.5, mL",
+        "2.50 mL, 2.5, mL",
+        "30.0 mL, 30, mL",
+        "1.0 bottle, 1, bottle"
+    })
+    @DisplayName("should write the amount with a leading zero and no trailing zero")
+    void shouldWritePlainDecimalAmount_forDoNotUseFormsTypedWithUnit(String typed, String amount, String unit) {
+        assertAmountAndUnit(typed, amount, unit);
+    }
+
+    private static void assertAmountAndUnit(String typed, String amount, String unit) {
+        assertThat(RxUtil.getQuantityFromQuantityText(typed)).isEqualTo(amount);
+        assertThat(RxUtil.getUnitNameFromQuantityText(typed)).isEqualTo(unit);
+    }
+
+    @Test
+    @DisplayName("should remove only the amount from the unit, not the same digits later in the text")
+    void shouldRemoveOnlyTheAmount_whenUnitRepeatsItsDigits() {
+        // Deleting every "1" turned this unit into "bottle (20 mL)".
+        assertThat(RxUtil.getQuantityFromQuantityText("1 bottle (120 mL)")).isEqualTo("1");
+        assertThat(RxUtil.getUnitNameFromQuantityText("1 bottle (120 mL)")).isEqualTo("bottle (120 mL)");
+    }
+
+    @Test
+    @DisplayName("should keep text before the amount as part of the unit")
+    void shouldKeepLeadingText_whenAmountFollowsWords() {
+        assertThat(RxUtil.getQuantityFromQuantityText("tube of 15 g")).isEqualTo("15");
+        assertThat(RxUtil.getUnitNameFromQuantityText("tube of 15 g"))
+                .startsWith("tube of").endsWith("g").doesNotContain("15");
+    }
+
+    @Test
+    @DisplayName("should report no unit for a bare amount")
+    void shouldReturnNullUnit_forAmountWithoutUnit() {
+        assertThat(RxUtil.getQuantityFromQuantityText("100")).isEqualTo("100");
+        assertThat(RxUtil.getUnitNameFromQuantityText("100")).isNull();
+        assertThat(RxUtil.getQuantityFromQuantityText("2.5")).isEqualTo("2.5");
+        assertThat(RxUtil.getUnitNameFromQuantityText("2.5")).isNull();
+    }
+
+    @Test
+    @DisplayName("should report neither amount nor unit for text without a number, or no text")
+    void shouldReturnNull_forTextWithoutNumber() {
+        assertThat(RxUtil.getQuantityFromQuantityText("one bottle")).isNull();
+        assertThat(RxUtil.getUnitNameFromQuantityText("one bottle")).isNull();
+        assertThat(RxUtil.getQuantityFromQuantityText(null)).isNull();
+        assertThat(RxUtil.getUnitNameFromQuantityText(null)).isNull();
+        assertThat(RxUtil.getQuantityFromQuantityText("")).isNull();
+        assertThat(RxUtil.getUnitNameFromQuantityText("")).isNull();
+    }
+
+    @Test
+    @DisplayName("should not read a sentence's full stop as a decimal point")
+    void shouldNotTakeTrailingFullStop_asPartOfAmount() {
+        assertThat(RxUtil.getQuantityFromQuantityText("30. tabs")).isEqualTo("30");
+        assertThat(RxUtil.getUnitNameFromQuantityText("30. tabs")).isEqualTo(". tabs");
+    }
+
+    @ParameterizedTest(name = "\"{0}\" -> amount {1}, unit {2}")
+    @CsvSource(nullValues = "NULL", value = {
+        "1/2 bottle, 1/2, bottle",
+        "3/4 tube, 3/4, tube",
+        "1/2, 1/2, NULL",
+        "1.5/2 mL, 1.5, /2 mL",
+        "1/ bottle, 1, / bottle",
+        "1/2/3, 1, /2/3",
+        "1/2.5 bottle, 1, /2.5 bottle"
+    })
+    @DisplayName("should keep simple fractional amounts intact without treating malformed ratios as fractions")
+    void shouldKeepSimpleFractionAmountIntact_whenSplittingQuantityText(String typed, String amount, String unit) {
+        assertAmountAndUnit(typed, amount, unit);
+    }
+}

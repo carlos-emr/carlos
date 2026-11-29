@@ -195,7 +195,7 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
         request.setParameter("drugName_1", "SYNTHETIC DRUG");
         request.setParameter("draftRevision_1", card.getDraftRevision());
         request.setParameter("instructions_1", "1 tab PO OD");
-        try (var ignored = mockConstruction(RxPrescriptionData.class,
+        try (var _ = mockConstruction(RxPrescriptionData.class,
                 (mock, context) -> when(mock.saveScript(any(), any()))
                         .thenThrow(new IllegalStateException("Synthetic header failure")))) {
             action.updateSaveAllDrugs();
@@ -283,6 +283,31 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
             }
         }
 
+        /**
+         * A typed quantity is a number the prescription prints after "Qty:". With a unit it was
+         * split at its first run of digits ("2.5 mL" became 2 with the unit ".5 mL"); without one
+         * it was stored as typed, trailing zero and missing leading zero included (#6185).
+         */
+        @ParameterizedTest(name = "typed \"{0}\" -> quantity {1}, unit {2}")
+        @CsvSource(nullValues = "NULL", value = {
+            "42, 42, NULL", "30.0, 30, NULL", ".5, 0.5, NULL", "2.50, 2.5, NULL",
+            "2.5 mL, 2.5, mL", "30.0 mL, 30, mL", ".5 mL, 0.5, mL", "1/2 bottle, 1/2, bottle"})
+        @DisplayName("should stage a typed quantity as a plain decimal, with or without a unit")
+        void shouldStagePlainDecimalQuantity_whenQuantityIsTyped(String typed, String quantity, String unit) throws Exception {
+            card.setFrequencyCode("OD");
+            card.setDuration("30");
+            card.setDurationUnit("D");
+            request.setParameter("action", "updateQty");
+            request.setParameter("randomId", "1");
+            request.setParameter("quantity", typed);
+
+            assertThat(action.updateDrug()).isEqualTo(RxWriteScript2Action.NONE);
+
+            assertThat(response.getStatus()).isEqualTo(200);
+            assertThat(card.getQuantity()).isEqualTo(quantity);
+            assertThat(card.getUnitName()).isEqualTo(unit);
+        }
+
         @ParameterizedTest
         @ValueSource(strings = {"updateQty", "parseInstructions"})
         @DisplayName("should calculate a current card normally")
@@ -295,7 +320,7 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
             request.setParameter("quantity", "42");
             request.setParameter("instruction", "1 tab PO BID x 14 days");
 
-            assertThat(action.updateDrug()).isNull();
+            assertThat(action.updateDrug()).isEqualTo(RxWriteScript2Action.NONE);
             assertThat(response.getStatus()).isEqualTo(200);
             String expectedQuantity = "updateQty".equals(calculation) ? "42" : "28";
             assertThat(card.getQuantity()).isEqualTo(expectedQuantity);
@@ -313,9 +338,15 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
     @ParameterizedTest
     @CsvSource({
         "'30 tabs', 30, 30",
+        "'30.0 tabs', 30, 30",
         "'30 days', 30,",
-        "'12.5 tabs', 12,",
-        "'30 30 tabs', 30,",
+        "'12.5 tabs', 12.5, 12.5",
+        "'.5 tabs', 0.5, 0.5",
+        "'30 30 tabs', '30 30 tabs',",
+        "'1/2 bottle', '1/2',",
+        "'one bottle', 'one bottle',",
+        "30.0, 30, 30",
+        ".5, 0.5, 0.5",
         "12.5, 12.5, 12.5",
         "0, 0,"
     })
@@ -326,13 +357,48 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
         request.setParameter("randomId", "1");
         request.setParameter("quantity", entered);
 
-        assertThat(action.updateDrug()).isNull();
+        assertThat(action.updateDrug()).isEqualTo(RxWriteScript2Action.NONE);
         assertThat(response.getStatus()).isEqualTo(200);
         var json = new ObjectMapper().readTree(response.getContentAsString());
         assertThat(card.getQuantity()).isEqualTo(acknowledged);
         assertThat(json.path("calQuantity").asText()).isEqualTo(acknowledged);
         assertThat(json.get("priceQuantity").asText(null)).isEqualTo(priceQuantity);
         verifyNoInteractions(mockRxManager, mockDrugDao, mockPartialDateDao, mockSignatureStampService);
+    }
+
+    @Test
+    @DisplayName("should normalize a legacy trailing-zero quantity on blur even when text matches staged value")
+    void shouldNormalizeLegacyQuantityOnBlur_whenStagedQuantityHadTrailingZero() throws Exception {
+        card.setQuantity("30.0");
+        card.setUnitName(null);
+        request.setParameter("action", "updateQty");
+        request.setParameter("randomId", "1");
+        request.setParameter("quantity", "30.0");
+
+        assertThat(action.updateDrug()).isEqualTo(RxWriteScript2Action.NONE);
+        assertThat(response.getStatus()).isEqualTo(200);
+        var json = new ObjectMapper().readTree(response.getContentAsString());
+        assertThat(card.getQuantity()).isEqualTo("30");
+        assertThat(json.path("calQuantity").asText()).isEqualTo("30");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"0, 1, OD", "1, 0, OD", "1, 1,", "1, 1, ''", "1, 1, PRN"})
+    void shouldQuoteQuantityWithoutDerivingDuration_whenDoseOrFrequencyIsMissing(
+            float takeMin, float takeMax, String frequency) throws Exception {
+        card.setTakeMin(takeMin);
+        card.setTakeMax(takeMax);
+        card.setFrequencyCode(frequency);
+        card.setDuration("17");
+        request.setParameter("action", "updateQty");
+        request.setParameter("randomId", "1");
+        request.setParameter("quantity", "12.50");
+
+        assertThat(action.updateDrug()).isEqualTo(RxWriteScript2Action.NONE);
+        assertThat(response.getStatus()).isEqualTo(200);
+        var json = new ObjectMapper().readTree(response.getContentAsString());
+        assertThat(json.path("duration").asText()).isEqualTo("17");
+        assertThat(json.path("priceQuantity").asText()).isEqualTo("12.5");
     }
 
     @Nested
@@ -384,15 +450,23 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
             assertThat(card.getRepeat()).isEqualTo(2);
         }
 
+        @ParameterizedTest
+        @ValueSource(floats = {0.0000000001f, Float.MIN_VALUE, Float.MAX_VALUE})
+        void shouldAcceptExactStoredBound_whenRenderedTextExceedsNewEntryLimits(float stored) {
+            String rendered = io.github.carlos_emr.carlos.utility.DoseText.of(stored);
+            assertThat(RxWriteScript2Action.parseDoseAmount(rendered, stored)).isEqualTo(stored);
+            assertThat(RxWriteScript2Action.parseDoseAmount(rendered, 1f)).isNull();
+        }
+
         @Test
         @DisplayName("should read only plain non-negative decimals as doses")
         void shouldParseDose_forPlainDecimals() {
-            assertThat(RxWriteScript2Action.parseDoseAmount("1")).isEqualTo(1f);
-            assertThat(RxWriteScript2Action.parseDoseAmount("0.5")).isEqualTo(0.5f);
-            assertThat(RxWriteScript2Action.parseDoseAmount(".25")).isEqualTo(0.25f);
-            assertThat(RxWriteScript2Action.parseDoseAmount("0.33333334")).isEqualTo(0.33333334f);
+            assertThat(RxWriteScript2Action.parseDoseAmount("1", 0f)).isEqualTo(1f);
+            assertThat(RxWriteScript2Action.parseDoseAmount("0.5", 0f)).isEqualTo(0.5f);
+            assertThat(RxWriteScript2Action.parseDoseAmount(".25", 0f)).isEqualTo(0.25f);
+            assertThat(RxWriteScript2Action.parseDoseAmount("0.33333334", 0f)).isEqualTo(0.33333334f);
             for (String value : new String[]{null, "", "abc", "-1", "+1", "1e3", "NaN", "Infinity", "1,5", "0x10"}) {
-                assertThat(RxWriteScript2Action.parseDoseAmount(value)).as(String.valueOf(value)).isNull();
+                assertThat(RxWriteScript2Action.parseDoseAmount(value, 0f)).as(String.valueOf(value)).isNull();
             }
         }
     }
@@ -467,6 +541,56 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
             verify(action, never()).persistStash(any(), any());
         }
 
+        @ParameterizedTest(name = "typed \"{0}\" -> {1}")
+        @CsvSource(delimiter = '|', value = {
+            "30.0 | Qty:30 Repeats:2", ".5 | Qty:0.5 Repeats:2", "2.5 mL | Qty:2.5 mL Repeats:2",
+            "30.0 mL | Qty:30 mL Repeats:2", "30 | Qty:30 Repeats:2",
+            "1/2 bottle | Qty:1/2 bottle Repeats:2", "one bottle | Qty:one bottle Repeats:2",
+            "'' | Qty:0 Repeats:2"})
+        void shouldWritePlainDecimalQuantityLine_whenSaving(String typed, String quantityLine) throws Exception {
+            card.setUnitName("staleUnit");
+            request.setParameter("drugName_1", "SYNTHETIC DRUG");
+            request.setParameter("quantity_1", typed);
+            request.setParameter("draftRevision_1", card.getDraftRevision());
+            action = spy(action);
+            doReturn("9001").when(action).persistStash(mockLoggedInInfo, bean);
+
+            assertThat(action.updateSaveAllDrugs()).isEqualTo("refresh");
+
+            assertThat(card.getSpecial()).endsWith(quantityLine);
+        }
+
+        @Test
+        void shouldNormalizeLegacyExecuteQuantity_whenUpdatingSingleDrugForm() throws Exception {
+            bean.setStashIndex(0);
+            request.setParameter("randomId", "1");
+            request.setParameter("draftRevision", card.getDraftRevision());
+            action.setAction("update");
+            action.setCustomName("SYNTHETIC DRUG");
+            action.setRxDate("2026-11-28");
+            action.setWrittenDate("2026-11-28");
+            action.setQuantity("30.0");
+            action.setSpecial("Take 1 tablet daily");
+            action.setUnit("");
+            action.setDosage("");
+
+            assertThat(action.execute()).isEqualTo("refresh");
+            assertThat(bean.getStashItem(0).getQuantity()).isEqualTo("30");
+        }
+
+        @Test
+        void shouldClearStaleUnitName_whenUpdateQtyReceivesMatchingBareNumber() throws Exception {
+            card.setQuantity("30");
+            card.setUnitName("mL");
+            request.setParameter("action", "updateQty");
+            request.setParameter("randomId", "1");
+            request.setParameter("quantity", "30.0");
+
+            assertThat(action.updateDrug()).isEqualTo(RxWriteScript2Action.NONE);
+            assertThat(card.getQuantity()).isEqualTo("30");
+            assertThat(card.getUnitName()).isNull();
+        }
+
         @Test
         void shouldSavePickup_whenValidOrCleared() throws Exception {
             request.setParameter("drugName_1", "SYNTHETIC DRUG");
@@ -520,6 +644,296 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
             drug.setDemographicId(DEMOGRAPHIC_NO);
             drug.setArchived(archived);
             return drug;
+        }
+
+        @Test
+        @DisplayName("should preserve fractional quantity and unit from selection through Save and REST readback")
+        void shouldPreserveFractionalQuantityAndUnit_fromSelectionThroughSaveAndRestReadback() throws Exception {
+            io.github.carlos_emr.carlos.prescript.util.RxUtil.normalizeCarriedQuantity(card, "1/2", "bottle");
+            assertThat(card.getQuantity()).isEqualTo("1/2");
+            assertThat(card.getUnitName()).isEqualTo("bottle");
+
+            // prescribe.jsp submits quantity + unit together as "1/2 bottle".
+            request.setParameter("drugName_1", "SYNTHETIC DRUG");
+            request.setParameter("quantity_1", card.getQuantity() + " " + card.getUnitName());
+            request.setParameter("draftRevision_1", card.getDraftRevision());
+
+            java.util.List<Drug> persisted = new java.util.ArrayList<>();
+            doAnswer(invocation -> {
+                Drug saved = invocation.getArgument(0);
+                saved.setId(nextDrugIds.removeFirst());
+                persisted.add(saved);
+                return null;
+            }).when(mockDrugDao).persist(any(Drug.class));
+
+            try (var _ = mockConstruction(RxPrescriptionData.class,
+                    (mock, context) -> when(mock.saveScript(any(), any())).thenReturn("77"))) {
+                assertThat(action.updateSaveAllDrugs()).isEqualTo("refresh");
+            }
+
+            assertThat(persisted).hasSize(1);
+            Drug saved = persisted.getFirst();
+            assertThat(saved.getQuantity()).isEqualTo("1/2");
+            assertThat(saved.getUnitName()).isEqualTo("bottle");
+            assertThat(saved.getSpecial()).endsWith("Qty:1/2 bottle Repeats:2");
+
+            var converter = new io.github.carlos_emr.carlos.webserv.rest.conversion.DrugConverterImpl();
+            var dto = converter.getAsTransferObject(mockLoggedInInfo, saved);
+            assertThat(dto.getQuantity()).isNull();
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {" ", "\n", "\r\n"})
+        @DisplayName("should replace a fractional dispensing footer when a renewed prescription's quantity changes")
+        void shouldReplaceLegacyFractionalFooter_whenRenewedQuantityChanges(String separator) throws Exception {
+            String directions = "Take as directed. Qty:1/2 tablet with food";
+            card.setSpecial(directions + "\nQty:1/2 bottle" + separator + "Repeats:2");
+            // Apply the normalization and trimming used when ReRx stages the source prescription.
+            io.github.carlos_emr.carlos.prescript.util.RxUtil.normalizeCarriedQuantity(card, "1/2", "bottle");
+            card.setSpecial(io.github.carlos_emr.carlos.prescript.util.RxUtil.trimSpecial(card));
+
+            request.setParameter("drugName_1", "SYNTHETIC DRUG");
+            request.setParameter("quantity_1", "1 bottle");
+            request.setParameter("draftRevision_1", card.getDraftRevision());
+            try (var _ = mockConstruction(RxPrescriptionData.class,
+                    (mock, context) -> when(mock.saveScript(any(), any())).thenReturn("77"))) {
+                assertThat(action.updateSaveAllDrugs()).isEqualTo("refresh");
+            }
+
+            var captured = org.mockito.ArgumentCaptor.forClass(Drug.class);
+            verify(mockDrugDao).persist(captured.capture());
+            Drug saved = captured.getValue();
+            assertThat(saved.getQuantity()).isEqualTo("1");
+            assertThat(saved.getUnitName()).isEqualTo("bottle");
+            assertThat(saved.getSpecial()).contains(directions)
+                    .doesNotContain("Qty:1/2 bottle")
+                    .endsWith("Qty:1 bottle Repeats:2");
+        }
+
+        @ParameterizedTest
+        @CsvSource(delimiter = '|', nullValues = "NULL", value = {
+            "Qty | one bottle | NULL | Repeats",
+            "Qty | 1 to 2 bottles | NULL | Repeats",
+            "Mitte | 2.5 | weeks | Repeats",
+            "Qty/Mitte | 1/2 | bottle | Repeats",
+            "Qté/Mitte | 1/2 | flacon | Répétitions"
+        })
+        void shouldPersistOnlyNewDispenseAmount_whenRenewing(String label, String quantity, String unit, String repeats)
+                throws Exception {
+            String directions = "Take as directed. Qty:1/2 tablet with food";
+            String amount = unit == null ? quantity : quantity + " " + unit;
+            card.setSpecial("SYNTHETIC DRUG\n" + directions + "\r\n" + label + ":" + amount + "\r\n" + repeats + ":2 No Subs");
+            io.github.carlos_emr.carlos.prescript.util.RxUtil.normalizeCarriedQuantity(card, quantity, unit);
+            card.setSpecial(io.github.carlos_emr.carlos.prescript.util.RxUtil.trimSpecial(card));
+
+            Drug saved = saveWithQuantity("2 bottles");
+
+            assertThat(saved.getQuantity()).isEqualTo("2");
+            assertThat(saved.getUnitName()).isEqualTo("bottles");
+            assertThat(saved.getSpecial()).isEqualTo("SYNTHETIC DRUG\n" + directions + "\nQty:2 bottles Repeats:2");
+        }
+
+        @ParameterizedTest
+        @CsvSource(nullValues = "NULL", value = {
+            "7 days, 7, 7, D, true, 0, 2026-11-08",
+            "7.0 days, 7, 7, D, false, 0, 2026-11-08",
+            "0.5 months, 0.5, 15, D, true, 0, 2026-11-16",
+            "1/2 month, 1/2, 15, D, false, 0, 2026-11-16",
+            "1/2 month, 1/2, 15, D, false, 1, 2026-12-01",
+            "0.5 days, 0.5, NULL, NULL, false, 0, 2026-11-02",
+            "1.5 weeks, 1.5, NULL, NULL, true, 0, 2026-11-12",
+            "1.5 weeks, 1.5, NULL, NULL, false, 1, 2026-11-22",
+            "1/0 weeks, 1/0, NULL, NULL, false, 0, 2026-11-01",
+            "1 month, 1, 1, M, false, 0, 2026-12-01"
+        })
+        void shouldSaveStructuredDurationFromMitteQuantity_whenUpdatingAnExistingCard(String typed, String quantity,
+                String duration, String durationUnit, boolean calculateBeforeSave, int repeats, String endDate)
+                throws Exception {
+            card.setRxDate(java.sql.Date.valueOf("2026-11-01"));
+            card.setRepeat(repeats);
+            card.setDuration("30");
+            card.setDurationUnit("D");
+            card.setFrequencyCode("OD");
+            card.setSpecial("Take as directed. Qty:1/2 tablet with food");
+            if (calculateBeforeSave) {
+                request.setParameter("action", "updateQty");
+                request.setParameter("randomId", "1");
+                request.setParameter("quantity", typed);
+                assertThat(action.updateDrug()).isEqualTo(RxWriteScript2Action.NONE);
+                assertThat(response.getStatus()).isEqualTo(200);
+                assertThat(card.getDuration()).isEqualTo(duration);
+                assertThat(card.getDurationUnit()).isEqualTo(durationUnit);
+            }
+
+            Drug saved = saveWithQuantity(typed);
+
+            assertThat(saved.getDuration()).isEqualTo(duration);
+            assertThat(saved.getDurUnit()).isEqualTo(durationUnit);
+            assertThat(saved.getEndDate()).isEqualTo(java.sql.Date.valueOf(endDate));
+            assertThat(saved.getQuantity()).isEqualTo(quantity);
+            assertThat(saved.getSpecial()).contains("Qty:1/2 tablet with food")
+                    .endsWith("Mitte:" + quantity + " " + saved.getUnitName() + " Repeats:" + repeats);
+        }
+
+        @ParameterizedTest
+        @CsvSource(delimiter = '|', value = {
+            "Take 2/3 tab po daily | OD | D | 0.6666667 | 8 | 12 | true",
+            "Take 2/3 tab po daily | OD | D | 0.6666667 | 10 | 15 | true",
+            "Take 2/3 tab po daily | OD | D | 0.6666667 | 10 | 15 | false",
+            "Take 2/3 tab po weekly | Q1Week | W | 0.6666667 | 10 | 15 | true",
+            "Take 0.1 tab po daily | OD | D | 0.1 | 7.5 | 75 | true",
+            "Take 0.1 tab po daily | OD | D | 0.1 | 7.49999999 | 74 | true",
+            "Take 0.6666667 tab po daily | OD | D | 0.6666667 | 10 | 14 | true",
+            "Take 2/3 tab po daily | OD | D | 1 | 10 | 10 | true",
+            "Take as directed | OD | D | 0.6666667 | 2 | 3 | true"
+        })
+        void shouldSaveDurationFromWrittenDose_whenChangingQuantity(String directions, String frequency, String unit,
+                float dose, String quantity, String duration, boolean calculateBeforeSave) throws Exception {
+            card.setSpecial(directions);
+            card.setFrequencyCode(frequency);
+            if ("W".equals(unit)) {
+                card.setDurationUnit(unit);
+            }
+            card.setDuration("30");
+            card.setTakeMin(dose);
+            card.setTakeMax(dose);
+            if (calculateBeforeSave) {
+                request.setParameter("action", "updateQty");
+                request.setParameter("randomId", "1");
+                request.setParameter("quantity", quantity);
+
+                assertThat(action.updateDrug()).isEqualTo(RxWriteScript2Action.NONE);
+                assertThat(response.getStatus()).isEqualTo(200);
+                var json = new ObjectMapper().readTree(response.getContentAsString());
+                assertThat(json.path("duration").asText()).isEqualTo(duration);
+                assertThat(card.getSpecial()).isEqualTo(directions);
+            }
+
+            Drug saved = saveWithQuantity(quantity);
+
+            assertThat(saved.getDuration()).isEqualTo(duration);
+            assertThat(saved.getDurUnit()).isEqualTo(unit);
+            assertThat(saved.getTakeMax()).isEqualTo(dose);
+            assertThat(saved.getSpecial()).contains(directions);
+        }
+
+        @Test
+        void shouldKeepPharmacyNoteBeforeDispenseFooter_whenSavingCustomPrescription() throws Exception {
+            card.setGCN_SEQNO("0");
+            card.setCustomName("SYNTHETIC DRUG");
+            card.setSpecial("Take one tablet daily");
+            card.setSpecialInstruction("Supply blister pack");
+
+            Drug saved = saveWithQuantity("7.0 days");
+
+            assertThat(saved.getCustomName()).isEqualTo("SYNTHETIC DRUG");
+            assertThat(saved.getSpecial()).isEqualTo(
+                    "SYNTHETIC DRUG\nTake one tablet daily\nSupply blister pack\nMitte:7 days Repeats:2");
+        }
+
+        @ParameterizedTest
+        @CsvSource(nullValues = "absent", value = {
+            "true, absent, false", "true, nUlL, false", "true, whitespace, false", "true, Supply blister pack, true",
+            "false, absent, false", "false, nUlL, false", "false, whitespace, false", "false, Supply blister pack, true"
+        })
+        void shouldAppendOnlyRecordedPharmacyInstructions_whenSavingNotesAndDrugs(boolean note, String instruction,
+                                                                                  boolean append) throws Exception {
+            card.setGCN_SEQNO("0");
+            card.setCustomName("SYNTHETIC DRUG");
+            card.setCustomNote(note);
+            card.setSpecial("Take daily");
+            card.setSpecialInstruction("whitespace".equals(instruction) ? "\u2003" : instruction);
+            String expected = "SYNTHETIC DRUG\nTake daily";
+            if (append) expected += "\n" + instruction;
+            if (!note) expected += "\nMitte:7 days Repeats:2";
+
+            assertThat(saveWithQuantity("7 days").getSpecial()).isEqualTo(expected);
+        }
+
+        @ParameterizedTest
+        @CsvSource({"2.5, true", "one bottle, false"})
+        void shouldKeepStagedDuration_whenQuantityCannotDeriveIt(String quantity, boolean explicitDuration) throws Exception {
+            card.setDuration("7");
+            card.setDurationUnit("D");
+            card.setDurationSpecifiedByUser(explicitDuration);
+            card.setFrequencyCode("OD");
+            request.setParameter("action", "updateQty");
+            request.setParameter("randomId", "1");
+            request.setParameter("quantity", quantity);
+
+            assertThat(action.updateDrug()).isEqualTo(RxWriteScript2Action.NONE);
+
+            assertThat(card.getQuantity()).isEqualTo(quantity);
+            assertThat(card.getDuration()).isEqualTo("7");
+        }
+
+        @ParameterizedTest
+        @CsvSource({"0, 2026-11-08", "1, 2026-11-15"})
+        void shouldSaveWrittenCourse_whenDispenseSupplyIsLonger(int repeats, String endDate) throws Exception {
+            card.setRepeat(repeats);
+            card.setRxDate(java.sql.Date.valueOf("2026-11-01"));
+            request.setParameter("randomId", "1");
+            request.setParameter("action", "updateQty");
+            request.setParameter("quantity", "30 days");
+            action.updateDrug();
+            request.setParameter("action", "parseInstructions");
+            request.setParameter("instruction", "Take 1 tablet daily for 7 days");
+            action.updateDrug();
+            assertThat(card.getDuration()).isEqualTo("7");
+            assertThat(card.isDurationSpecifiedByUser()).isTrue();
+            // The browser retains the edited dispense quantity when the parser returns zero.
+            assertThat(card.getQuantity()).isEqualTo("0");
+
+            Drug saved = saveWithQuantity("30 days");
+
+            assertThat(saved.getDuration()).isEqualTo("7");
+            assertThat(saved.getDurUnit()).isEqualTo("D");
+            assertThat(saved.getEndDate()).isEqualTo(java.sql.Date.valueOf(endDate));
+            assertThat(saved.getSpecial()).contains("for 7 days", "Mitte:30 days");
+        }
+
+        @ParameterizedTest
+        @CsvSource({"duration_1, 3, 3, D", "durationUnit_1, W, 7, W", "duration_1, 7, 30, D",
+                "durationUnit_1, D, 30, D", "duration_1, '', 30, D", "durationUnit_1, '', 30, D",
+                "duration_1, null, 30, D", "durationUnit_1, null, 30, D"})
+        void shouldRespectManualCourse_whenAnInlineFieldChanges(String field, String value, String duration, String unit)
+                throws Exception {
+            card.setDuration("7");
+            card.setDurationUnit("D");
+            request.setParameter("elementId", field);
+            request.setParameter("propertyValue", value);
+            action.updateProperty();
+
+            Drug saved = saveWithQuantity("30 days");
+            assertThat(saved.getDuration()).isEqualTo(duration);
+            assertThat(saved.getDurUnit()).isEqualTo(unit);
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"\nLU Code: 123", "\r\nLU Code: 123LU Code: 456", " LU Code: 123"})
+        void shouldCarryLimitedUseCodeOnce_whenChangingQuantityOnRenewal(String codes) throws Exception {
+            String directions = "Take one tablet daily";
+            card.setSpecial("SYNTHETIC DRUG\n" + directions + "\r\nQty/Mitte:30 tablets\r\nRepeats:2 No Subs" + codes);
+            card.setQuantity("30");
+            card.setUnitName("tablets");
+            card.setSpecial(io.github.carlos_emr.carlos.prescript.util.RxUtil.trimSpecial(card));
+
+            Drug saved = saveWithQuantity("10 tablets");
+            assertThat(saved.getSpecial()).isEqualTo("SYNTHETIC DRUG\n" + directions + "\n" + codes.strip()
+                    + "\nQty:10 tablets Repeats:" + saved.getRepeat());
+        }
+
+        private Drug saveWithQuantity(String quantity) throws Exception {
+            request.setParameter("drugName_1", "SYNTHETIC DRUG");
+            request.setParameter("quantity_1", quantity);
+            request.setParameter("draftRevision_1", card.getDraftRevision());
+            try (var _ = mockConstruction(RxPrescriptionData.class,
+                    (mock, context) -> when(mock.saveScript(any(), any())).thenReturn("77"))) {
+                assertThat(action.updateSaveAllDrugs()).isEqualTo("refresh");
+            }
+            var captured = org.mockito.ArgumentCaptor.forClass(Drug.class);
+            verify(mockDrugDao).persist(captured.capture());
+            return captured.getValue();
         }
 
         @ParameterizedTest

@@ -37,6 +37,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.DoseText;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
@@ -92,9 +93,8 @@ public final class RxUpdateFavorite2Action extends ActionSupport {
         fav.setTakeMin(RxUtil.StringToFloat(this.getTakeMin()));
         fav.setTakeMax(RxUtil.StringToFloat(this.getTakeMax()));
         fav.setFrequencyCode(this.getFrequencyCode());
-        fav.setDuration(this.getDuration());
-        fav.setDurationUnit(this.getDurationUnit());
-        fav.setQuantity(this.getQuantity());
+        applyFavoriteDuration(fav, this.getDuration(), this.getDurationUnit());
+        applyFavoriteQuantity(fav, this.getQuantity(), false);
         fav.setRepeat(repeatCount);
         fav.setNosubs(this.getNosubs());
         fav.setPrn(this.getPrn());
@@ -137,9 +137,8 @@ public final class RxUpdateFavorite2Action extends ActionSupport {
         fav.setTakeMin(RxUtil.StringToFloat(request.getParameter("takeMin")));
         fav.setTakeMax(RxUtil.StringToFloat(request.getParameter("takeMax")));
         fav.setFrequencyCode(request.getParameter("frequencyCode"));
-        fav.setDuration(request.getParameter("duration"));
-        fav.setDurationUnit(request.getParameter("durationUnit"));
-        fav.setQuantity(request.getParameter("quantity"));
+        applyFavoriteDuration(fav, request.getParameter("duration"), request.getParameter("durationUnit"));
+        applyFavoriteQuantity(fav, request.getParameter("quantity"), "true".equals(request.getParameter("quantityIncludesUnit")));
         fav.setRepeat(repeatCount);
         fav.setNosubs("true".equalsIgnoreCase(request.getParameter("nosubs")));
         fav.setPrn("true".equalsIgnoreCase(request.getParameter("prn")));
@@ -156,6 +155,41 @@ public final class RxUpdateFavorite2Action extends ActionSupport {
         response.setStatus(HttpServletResponse.SC_NO_CONTENT);
 
         return NONE;
+    }
+
+    private static final int FAVORITE_QUANTITY_MAX_LENGTH = 20;
+    private static final int FAVORITE_UNIT_NAME_MAX_LENGTH = 10;
+
+    private static void applyFavoriteDuration(RxPrescriptionData.Favorite fav, String duration, String unit) {
+        boolean hasDuration = duration != null && !duration.isBlank();
+        fav.setDuration(hasDuration ? duration : null);
+        fav.setDurationUnit(hasDuration ? unit : null);
+    }
+
+    private static void applyFavoriteQuantity(RxPrescriptionData.Favorite fav, String rawQuantity, boolean includesUnit) {
+        // Keep legacy fields intact on a name-only edit, including quantities with an embedded unit.
+        if (includesUnit && fav.getUnitName() != null && fav.getQuantityWithUnit().equals(rawQuantity)) return;
+        RxUtil.QuantityParts split = RxUtil.splitLeadingQuantityAndUnit(rawQuantity);
+        if (split != null
+                && split.amount().length() <= FAVORITE_QUANTITY_MAX_LENGTH
+                && split.unit().length() <= FAVORITE_UNIT_NAME_MAX_LENGTH) {
+            fav.setQuantity(split.amount());
+            fav.setUnitName(split.unit());
+            return;
+        }
+        String normalized = DoseText.ofNumericText(rawQuantity);
+        // Amount-only edits can carry the existing unit. Text describing a replacement
+        // supply, including a unit too long for the separate field, carries its own meaning.
+        if (includesUnit || (normalized != null && !normalized.isBlank() && !RxUtil.isBareQuantity(normalized))) {
+            fav.setUnitName(null);
+        }
+        if (normalized != null
+                && normalized.length() > FAVORITE_QUANTITY_MAX_LENGTH
+                && rawQuantity.length() <= FAVORITE_QUANTITY_MAX_LENGTH) {
+            fav.setQuantity(rawQuantity);
+        } else {
+            fav.setQuantity(normalized);
+        }
     }
 
     private String favoriteId = null;

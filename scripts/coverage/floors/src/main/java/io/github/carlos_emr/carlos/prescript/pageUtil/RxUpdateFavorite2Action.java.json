@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxUpdateFavorite2Action.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "723d717739a5623f28662b363fa5e7e9e5997db3"
+  },
+  "evidenceSha256": "6f814e6510850197719553201f7fb166d64a058d17c649e89efab5a639dff7b8"
+}

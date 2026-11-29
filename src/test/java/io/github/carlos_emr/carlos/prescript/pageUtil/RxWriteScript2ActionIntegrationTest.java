@@ -295,6 +295,29 @@ class RxWriteScript2ActionIntegrationTest extends CarlosWebTestBase {
         assertThat(body.path("calQuantity").asText()).isEqualTo("1");
     }
 
+    @ParameterizedTest
+    @CsvSource({"7.5, 75", "12.5, 125", "7.49, 74"})
+    void shouldDeriveWholeDays_whenUpdateQtyFollowsADecimalDose(String quantity, String days) throws Exception {
+        RxSessionBean bean = stageReRxSession(1001);
+        RxPrescriptionData.Prescription rx = new RxPrescriptionData.Prescription(0, "999998", 1001);
+        rx.setRandomId(123);
+        rx.setSpecial("Take 0.1 tab po od");
+        RxUtil.instrucParser(rx);
+        bean.getStashList().add(rx);
+        addRequestParameter("demographicNo", "1001");
+        addRequestParameter("action", "updateQty");
+        addRequestParameter("randomId", "123");
+        addRequestParameter("quantity", quantity);
+
+        executeActionMethod(action, "updateDrug");
+
+        assertThat(getMockResponse().getStatus()).isEqualTo(HttpServletResponse.SC_OK);
+        JsonNode body = OBJECT_MAPPER.readTree(getMockResponse().getContentAsString());
+        assertThat(body.path("duration").asText()).isEqualTo(days);
+        assertThat(body.path("durationUnit").asText()).isEqualTo("D");
+        assertThat(body.path("calQuantity").asText()).isEqualTo(quantity);
+    }
+
     /** The quantity callback divides by the stored numeric dose, not its three-decimal text: two tablets at two thirds a day last three days. */
     @Test
     void shouldDeriveWholeDays_whenUpdateQtyFollowsAThirdsDose() throws Exception {
