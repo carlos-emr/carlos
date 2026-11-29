@@ -58,6 +58,12 @@ public class GeneralExceptionMapper implements ExceptionMapper<Exception> {
         if (exception instanceof jakarta.ws.rs.WebApplicationException responseException) {
             return sanitizeWebApplicationResponse(responseException);
         }
+        if (exception instanceof com.fasterxml.jackson.core.exc.StreamReadException
+                || exception instanceof com.fasterxml.jackson.databind.exc.MismatchedInputException) {
+            RestErrorDiagnostics.log(logger, Level.WARN, exception);
+            ErrorResponse body = ErrorResponse.of("INVALID_REQUEST", "Malformed JSON request body.");
+            return Response.status(Response.Status.BAD_REQUEST).type(MediaType.APPLICATION_JSON).entity(body).build();
+        }
         RestErrorDiagnostics.log(logger, Level.ERROR, exception);
         ErrorResponse body = ErrorResponse.of("INTERNAL_ERROR", "An unexpected error occurred while processing the request.");
         return Response.status(Response.Status.INTERNAL_SERVER_ERROR).type(MediaType.APPLICATION_JSON).entity(body).build();

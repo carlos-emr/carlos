@@ -369,6 +369,266 @@ public class MeasurementDaoImpl extends AbstractDaoImpl<Measurement> implements 
         return query.getResultList();
     }
 
+    @Override
+    @org.springframework.transaction.annotation.Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public List<Measurement> findForDeduplication(Measurement candidate) {
+        java.util.Objects.requireNonNull(candidate, "candidate must not be null");
+        assertDeduplicationTransactionIsolation();
+        jakarta.persistence.TypedQuery<Measurement> query = entityManager.createQuery(
+                buildDeduplicationJpql(candidate), Measurement.class);
+        bindDeduplicationParameters(query, candidate);
+        List<Measurement> rawResults = query.getResultList();
+        List<Measurement> verified = new ArrayList<>(rawResults.size());
+        for (Measurement existing : rawResults) {
+            Measurement resolved = verifyCandidateDemographic(existing, candidate.getDemographicId());
+            if (resolved != null) {
+                verified.add(resolved);
+            }
+        }
+        return verified;
+    }
+
+    private static final String SQL_AND = " AND ";
+
+    private static String buildDeduplicationJpql(Measurement candidate) {
+        StringBuilder jpql = new StringBuilder("SELECT m FROM Measurement m WHERE ");
+        jpql.append(candidate.getDemographicId() == null
+                ? "m.demographicId IS NULL" : "m.demographicId = :demographicNo");
+        jpql.append(SQL_AND).append(candidate.getType() == null ? "m.type IS NULL" : "m.type = :type");
+        jpql.append(SQL_AND).append(candidate.getDataField() == null
+                ? "m.dataField IS NULL" : "m.dataField = :dataField");
+        jpql.append(SQL_AND).append(candidate.getMeasuringInstruction() == null
+                ? "m.measuringInstruction IS NULL" : "m.measuringInstruction = :measuringInstrc");
+        jpql.append(SQL_AND).append(candidate.getComments() == null
+                ? "m.comments IS NULL" : "m.comments = :comments");
+        jpql.append(SQL_AND).append(candidate.getDateObserved() == null
+                ? "m.dateObserved IS NULL" : "m.dateObserved = :dateObserved");
+        jpql.append(" ORDER BY m.id ASC");
+        return jpql.toString();
+    }
+
+    private static void bindDeduplicationParameters(
+            jakarta.persistence.TypedQuery<Measurement> query, Measurement candidate) {
+        if (candidate.getDemographicId() != null) {
+            query.setParameter("demographicNo", candidate.getDemographicId());
+        }
+        if (candidate.getType() != null) {
+            query.setParameter("type", candidate.getType());
+        }
+        if (candidate.getDataField() != null) {
+            query.setParameter("dataField", candidate.getDataField());
+        }
+        if (candidate.getMeasuringInstruction() != null) {
+            query.setParameter("measuringInstrc", candidate.getMeasuringInstruction());
+        }
+        if (candidate.getComments() != null) {
+            query.setParameter("comments", candidate.getComments());
+        }
+        if (candidate.getDateObserved() != null) {
+            query.setParameter("dateObserved", candidate.getDateObserved());
+        }
+    }
+
+    private Measurement verifyCandidateDemographic(Measurement existing, Integer expectedDemographicId) {
+        if (existing == null) {
+            return null;
+        }
+        if (java.util.Objects.equals(existing.getDemographicId(), expectedDemographicId)) {
+            return existing;
+        }
+        // Evict stale 1st-level cache state (e.g. after bulk JPQL reassignLabPatient) and reload by PK.
+        // Using detach + find instead of refresh avoids EntityNotFoundException / rollbackOnly if the
+        // row was concurrently deleted, and drops the row if it was reassigned again to another patient.
+        Integer existingId = existing.getId();
+        entityManager.detach(existing);
+        Measurement reloaded = existingId == null ? null : entityManager.find(Measurement.class, existingId);
+        return (reloaded != null && java.util.Objects.equals(reloaded.getDemographicId(), expectedDemographicId))
+                ? reloaded : null;
+    }
+
+    @Override
+    @org.springframework.transaction.annotation.Transactional(readOnly = true, propagation = org.springframework.transaction.annotation.Propagation.SUPPORTS)
+    public java.util.TimeZone getDatabaseTimeZone() {
+        if (entityManager == null) {
+            return java.util.TimeZone.getDefault();
+        }
+        jakarta.persistence.EntityManagerFactory factory = entityManager.getEntityManagerFactory();
+        if (factory != null) {
+            java.util.TimeZone configured = configuredHibernateTimeZone(factory.getProperties());
+            if (configured != null) {
+                return configured;
+            }
+        }
+        if (org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive()) {
+            return entityManager.unwrap(org.hibernate.Session.class)
+                    .doReturningWork(MeasurementDaoImpl::resolveJdbcTimeZone);
+        }
+        if (factory != null) {
+            try (jakarta.persistence.EntityManager probe = factory.createEntityManager()) {
+                return probe.unwrap(org.hibernate.Session.class)
+                        .doReturningWork(MeasurementDaoImpl::resolveJdbcTimeZone);
+            }
+        }
+        return java.util.TimeZone.getDefault();
+    }
+
+    @Override
+    @org.springframework.transaction.annotation.Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public void assertDeduplicationTransactionIsolation() {
+        if (!org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive()) {
+            throw new org.springframework.transaction.IllegalTransactionStateException(
+                    "Measurement deduplication requires an active transaction");
+        }
+        if (org.springframework.transaction.support.TransactionSynchronizationManager.isCurrentTransactionReadOnly()) {
+            throw new org.springframework.transaction.IllegalTransactionStateException(
+                    "Measurement deduplication requires a read-write transaction");
+        }
+        Integer springIsolation = org.springframework.transaction.support.TransactionSynchronizationManager
+                .getCurrentTransactionIsolationLevel();
+        if (springIsolation != null
+                && springIsolation != org.springframework.transaction.TransactionDefinition.ISOLATION_DEFAULT
+                && springIsolation != org.springframework.transaction.TransactionDefinition.ISOLATION_READ_COMMITTED) {
+            throw new org.springframework.transaction.IllegalTransactionStateException(
+                    "Measurement deduplication requires READ_COMMITTED transaction isolation");
+        }
+        if (entityManager == null || !entityManager.isJoinedToTransaction()) {
+            throw new org.springframework.transaction.IllegalTransactionStateException(
+                    "Measurement deduplication requires a transaction-joined EntityManager");
+        }
+        entityManager.unwrap(org.hibernate.Session.class).doWork(connection -> {
+            if (connection.getAutoCommit()) {
+                throw new org.springframework.transaction.IllegalTransactionStateException(
+                        "Measurement deduplication requires non-autocommit JDBC execution");
+            }
+            if (connection.isReadOnly()) {
+                throw new org.springframework.transaction.IllegalTransactionStateException(
+                        "Measurement deduplication requires a read-write JDBC connection");
+            }
+            int jdbcIsolation = connection.getTransactionIsolation();
+            if (jdbcIsolation != java.sql.Connection.TRANSACTION_READ_COMMITTED) {
+                throw new org.springframework.transaction.IllegalTransactionStateException(
+                        "Measurement deduplication requires READ_COMMITTED JDBC isolation, got " + jdbcIsolation);
+            }
+        });
+    }
+
+    static java.util.TimeZone configuredHibernateTimeZone(java.util.Map<String, Object> properties) {
+        if (properties == null) {
+            return null;
+        }
+        Object raw = properties.get("hibernate.jdbc.time_zone");
+        if (raw instanceof java.util.TimeZone tz) {
+            return (java.util.TimeZone) tz.clone();
+        }
+        if (raw instanceof java.time.ZoneId zoneId) {
+            return java.util.TimeZone.getTimeZone(zoneId);
+        }
+        if (raw instanceof String text && !text.isBlank()) {
+            return java.util.TimeZone.getTimeZone(java.time.ZoneId.of(text.trim(), java.time.ZoneId.SHORT_IDS));
+        }
+        return null;
+    }
+
+    static java.util.TimeZone resolveJdbcTimeZone(java.sql.Connection connection) throws java.sql.SQLException {
+        if (connection == null) {
+            return java.util.TimeZone.getDefault();
+        }
+        if (connection.isWrapperFor(org.mariadb.jdbc.Connection.class)) {
+            org.mariadb.jdbc.Connection maria = connection.unwrap(org.mariadb.jdbc.Connection.class);
+            if (maria.getContext().getConf().preserveInstants()
+                    && maria.getContext().getConnectionTimeZone() != null) {
+                return (java.util.TimeZone) maria.getContext().getConnectionTimeZone().clone();
+            }
+            return java.util.TimeZone.getDefault();
+        }
+        // When CdsJdbcAdmissionGuard wraps the connection (cds.import.maintenanceGuardEnabled=true),
+        // isWrapperFor(org.mariadb.jdbc.Connection.class) returns false by design, while
+        // DatabaseMetaData.getURL() exposes Connector/J's Configuration.buildUrl(conf, true) string
+        // (which omits boolean options matching Connector/J defaults such as preserveInstants=false
+        // and emits IPv6 HostAddress values without RFC 2732 brackets). Re-parsing only the query/options
+        // against a synthetic loopback host preserves exact Connector/J option semantics across IPv4/IPv6.
+        java.sql.DatabaseMetaData metaData = connection.getMetaData();
+        String url = metaData == null ? null : metaData.getURL();
+        if (url != null && io.github.carlos_emr.carlos.utility.MariaDbJdbcCompatibility.isMariaDbUrl(url)) {
+            return resolveMariaDbUrlTimeZone(connection, url);
+        }
+        return java.util.TimeZone.getDefault();
+    }
+
+    private static java.util.TimeZone resolveMariaDbUrlTimeZone(java.sql.Connection connection, String url)
+            throws java.sql.SQLException {
+        org.mariadb.jdbc.Configuration conf = parseMariaDbConfiguration(url);
+        if (!conf.preserveInstants()) {
+            return java.util.TimeZone.getDefault();
+        }
+        String tzSetting = conf.connectionTimeZone();
+        if (tzSetting == null || tzSetting.isBlank() || equalsAsciiIgnoreCase("LOCAL", tzSetting.trim())) {
+            return java.util.TimeZone.getDefault();
+        }
+        if (equalsAsciiIgnoreCase("SERVER", tzSetting.trim())) {
+            return queryMariaDbSessionTimeZone(connection);
+        }
+        return parseTimeZoneId(tzSetting.trim());
+    }
+
+    private static org.mariadb.jdbc.Configuration parseMariaDbConfiguration(String url) throws java.sql.SQLException {
+        if (url.startsWith("jdbc:mysql:")) {
+            var settings = io.github.carlos_emr.carlos.utility.MariaDbJdbcCompatibility.settings(
+                    url, new java.util.Properties());
+            return org.mariadb.jdbc.Configuration.parse("jdbc:mariadb://127.0.0.1/", settings.properties());
+        }
+        int queryIndex = url.indexOf('?');
+        String syntheticUrl = "jdbc:mariadb://127.0.0.1/" + (queryIndex >= 0 ? url.substring(queryIndex) : "");
+        return org.mariadb.jdbc.Configuration.parse(syntheticUrl);
+    }
+
+    private static java.util.TimeZone queryMariaDbSessionTimeZone(java.sql.Connection connection)
+            throws java.sql.SQLException {
+        try (java.sql.PreparedStatement ps = connection.prepareStatement(
+                "SELECT @@session.time_zone, @@system_time_zone");
+             java.sql.ResultSet rs = ps.executeQuery()) {
+            if (rs.next()) {
+                String sessionTz = rs.getString(1);
+                String systemTz = rs.getString(2);
+                String candidate = (sessionTz == null || equalsAsciiIgnoreCase("SYSTEM", sessionTz.trim()))
+                        ? systemTz : sessionTz;
+                if (candidate != null && !candidate.isBlank()) {
+                    return parseTimeZoneId(candidate.trim());
+                }
+            }
+        }
+        return java.util.TimeZone.getDefault();
+    }
+
+    private static boolean equalsAsciiIgnoreCase(String expectedAscii, String candidate) {
+        if (candidate == null || expectedAscii.length() != candidate.length()) {
+            return false;
+        }
+        for (int i = 0; i < expectedAscii.length(); i++) {
+            char a = expectedAscii.charAt(i);
+            char b = candidate.charAt(i);
+            if (a >= 'A' && a <= 'Z') {
+                a = (char) (a + ('a' - 'A'));
+            }
+            if (b >= 'A' && b <= 'Z') {
+                b = (char) (b + ('a' - 'A'));
+            }
+            if (a != b) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static java.util.TimeZone parseTimeZoneId(String rawId) {
+        try {
+            return java.util.TimeZone.getTimeZone(
+                    java.time.ZoneId.of(rawId, java.time.ZoneId.SHORT_IDS).normalized());
+        } catch (java.time.DateTimeException _) {
+            return java.util.TimeZone.getDefault();
+        }
+    }
+
     /**
      * Criteria for measurement search.
      */

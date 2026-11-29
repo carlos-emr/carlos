@@ -167,6 +167,261 @@ class OAuthImportedTokenUnitTest {
                 .hasMessage("Invalid percent-encoded UTF-8");
     }
 
+    @Test
+    void shouldRejectInitiateAndTokenPathConfusionAndDotSegments_onResourceRequests() throws Exception {
+        // The interceptor always verifies resource calls on the RESOURCE leg, so a path that looks like a
+        // handshake endpoint must not let an empty token secret or a foreign consumer through.
+        // 1) Resource path containing "/initiate" signed with empty tokenSecret + foreign consumer MUST fail.
+        AppOAuth1Config foreignCfg = config("other-consumer", "other-secret");
+        for (String confusedPath : new String[]{
+                "/carlos/ws/services/schedule/initiate/day/today",
+                "/carlos/ws/oauth/initiate/../services/demographics/123",
+                "/carlos/ws/oauth/initiate/%2e%2e/services/demographics/123",
+                "/carlos/ws/services/custom/token"}) {
+            MockHttpServletRequest attack = signedAtPath(confusedPath, "other-consumer", "other-secret", "", Map.of("oauth_verifier", "smuggled"));
+            attack.setContextPath("/carlos");
+            assertThatThrownBy(() -> verifier.verifySignature(attack, foreignCfg, OAuth1Leg.RESOURCE))
+                    .as("path=%s", confusedPath)
+                    .isInstanceOf(IllegalArgumentException.class);
+        }
+
+        // 2) Legitimate resource path containing "/initiate" or "/token" still succeeds when signed with the real accessTokenSecret.
+        for (String legitimatePath : new String[]{
+                "/carlos/ws/services/schedule/initiate/day/today",
+                "/carlos/ws/services/custom/token"}) {
+            MockHttpServletRequest valid = signedAtPath(
+                    legitimatePath,
+                    "fixture-o19-consumer",
+                    "fixture-o19-consumer-secret",
+                    token.getTokenSecret(),
+                    Map.of("oauth_verifier", "ignored-on-resource"));
+            valid.setContextPath("/carlos");
+            assertThat(verifier.verifySignature(valid, config("fixture-o19-consumer", "fixture-o19-consumer-secret"),
+                    OAuth1Leg.RESOURCE))
+                    .isEqualTo(token.getTokenId());
+        }
+    }
+
+    @Test
+    void shouldRejectSignature_whenTimestampSignatureMethodOrVersionInvalid() throws Exception {
+        AppOAuth1Config cfg = config("fixture-o19-consumer", "fixture-o19-consumer-secret");
+        long now = System.currentTimeMillis() / 1000L;
+        for (String badTs : new String[]{
+                Long.toString(now + Long.MIN_VALUE),
+                "0",
+                "-1",
+                Long.toString(Long.MAX_VALUE)}) {
+            MockHttpServletRequest req = signedCustom(Map.of("oauth_timestamp", badTs), false);
+            assertThatThrownBy(() -> verifier.verifySignature(req, cfg, OAuth1Leg.RESOURCE))
+                    .as("ts=%s", badTs)
+                    .isInstanceOf(IllegalArgumentException.class);
+        }
+        MockHttpServletRequest missingMethod = signedCustom(Map.of(), true);
+        assertThatThrownBy(() -> verifier.verifySignature(missingMethod, cfg, OAuth1Leg.RESOURCE))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Unsupported oauth_signature_method");
+        for (String badMethod : new String[]{"PLAINTEXT", "NONE", "RSA-SHA1"}) {
+            MockHttpServletRequest req = signedCustom(Map.of("oauth_signature_method", badMethod), false);
+            assertThatThrownBy(() -> verifier.verifySignature(req, cfg, OAuth1Leg.RESOURCE))
+                    .as("method=%s", badMethod)
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessage("Unsupported oauth_signature_method");
+        }
+        for (String badVersion : new String[]{"", "2.0"}) {
+            MockHttpServletRequest req = signedCustom(Map.of("oauth_version", badVersion), false);
+            assertThatThrownBy(() -> verifier.verifySignature(req, cfg, OAuth1Leg.RESOURCE))
+                    .as("version=%s", badVersion)
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessage("Unsupported oauth_version");
+        }
+        MockHttpServletRequest v10 = signedCustom(Map.of("oauth_version", "1.0"), false);
+        assertThat(verifier.verifySignature(v10, cfg, OAuth1Leg.RESOURCE)).isEqualTo(token.getTokenId());
+    }
+
+    @Test
+    void shouldOmitConsumerKeyFromLogsAndFailClosed_whenRequestTokenClientDeletedOrMismatched() {
+        try (io.github.carlos_emr.carlos.test.logging.LogCapture capture =
+                io.github.carlos_emr.carlos.test.logging.LogCapture.forLogger(OscarOAuthDataProvider.class)) {
+            String untrustedKey = "bad-secret-key\r\nFORGED_LOG_ENTRY";
+            assertThat(provider.getClient(untrustedKey)).isNull();
+            assertThat(capture.messages())
+                    .isNotEmpty()
+                    .noneMatch(msg -> msg.contains("bad-secret-key") || msg.contains("FORGED_LOG_ENTRY"));
+        }
+
+        io.github.carlos_emr.carlos.commn.dao.ServiceRequestTokenDao requestTokenDao =
+                mock(io.github.carlos_emr.carlos.commn.dao.ServiceRequestTokenDao.class);
+        ServiceClientDao clientDao = mock(ServiceClientDao.class);
+        OscarOAuthDataProvider localProvider = new OscarOAuthDataProvider();
+        ReflectionTestUtils.setField(localProvider, "serviceRequestTokenDao", requestTokenDao);
+        ReflectionTestUtils.setField(localProvider, "serviceClientDao", clientDao);
+        ReflectionTestUtils.setField(localProvider, "serviceAccessTokenDao", mock(ServiceAccessTokenDao.class));
+
+        io.github.carlos_emr.carlos.commn.model.ServiceRequestToken orphaned =
+                new io.github.carlos_emr.carlos.commn.model.ServiceRequestToken();
+        orphaned.setTokenId("orphaned-rt");
+        orphaned.setTokenSecret("rt-secret");
+        orphaned.setClientId(999);
+        orphaned.setDateCreated(new java.util.Date());
+        orphaned.setScopes("measurement.read");
+        when(requestTokenDao.findByTokenId("orphaned-rt")).thenReturn(orphaned);
+        when(clientDao.find(Integer.valueOf(999))).thenReturn(null);
+
+        assertThat(localProvider.getRequestToken("orphaned-rt")).isNull();
+        verify(requestTokenDao).remove(orphaned);
+
+        ServiceClient liveClient = new ServiceClient();
+        liveClient.setId(42);
+        liveClient.setKey("fixture-o19-consumer");
+        liveClient.setSecret("fixture-o19-consumer-secret");
+        liveClient.setUri("https://clinic.example/cb");
+        liveClient.setLifetime(3600);
+        io.github.carlos_emr.carlos.commn.model.ServiceRequestToken validSrt =
+                new io.github.carlos_emr.carlos.commn.model.ServiceRequestToken();
+        validSrt.setTokenId("live-rt");
+        validSrt.setTokenSecret("live-rt-secret");
+        validSrt.setClientId(42);
+        validSrt.setDateCreated(new java.util.Date());
+        validSrt.setScopes("");
+        validSrt.setProviderNo("999998");
+        when(requestTokenDao.findByTokenId("live-rt")).thenReturn(validSrt);
+        when(requestTokenDao.findByTokenIdForUpdate("live-rt")).thenReturn(validSrt);
+        when(requestTokenDao.deleteByTokenId("live-rt")).thenReturn(1);
+        when(clientDao.find(Integer.valueOf(42))).thenReturn(liveClient);
+
+        io.github.carlos_emr.carlos.webserv.oauth.RequestToken loadedRt = localProvider.getRequestToken("live-rt");
+        assertThat(loadedRt).isNotNull();
+        assertThat(loadedRt.getClient().getId()).isEqualTo(42);
+        assertThat(loadedRt.getScopes()).isEmpty();
+
+        io.github.carlos_emr.carlos.webserv.oauth.Client mismatchedIdClient =
+                new io.github.carlos_emr.carlos.webserv.oauth.Client(
+                        "fixture-o19-consumer", "fixture-o19-consumer-secret", "Dup", "https://clinic.example/cb");
+        mismatchedIdClient.setId(777);
+        io.github.carlos_emr.carlos.webserv.oauth.RequestToken mismatchedRt =
+                new io.github.carlos_emr.carlos.webserv.oauth.RequestToken(mismatchedIdClient, "live-rt", "live-rt-secret");
+        assertThatThrownBy(() -> localProvider.createAccessToken(mismatchedRt))
+                .isInstanceOf(OAuth1Exception.class);
+    }
+
+    @Test
+    void shouldDecodePercentEncodedCredentialsAndRefuseUniformly_whenExchangingAccessToken() {
+        OscarOAuthDataProvider mockProvider = mock(OscarOAuthDataProvider.class);
+        io.github.carlos_emr.carlos.webserv.oauth.OAuth1SignatureVerifier mockVerifier =
+                mock(io.github.carlos_emr.carlos.webserv.oauth.OAuth1SignatureVerifier.class);
+        io.github.carlos_emr.carlos.webserv.oauth.AccessTokenResource resource =
+                new io.github.carlos_emr.carlos.webserv.oauth.AccessTokenResource(
+                        mockProvider, new OAuth1ParamParser(), mockVerifier);
+
+        io.github.carlos_emr.carlos.webserv.oauth.Client client =
+                new io.github.carlos_emr.carlos.webserv.oauth.Client(
+                        "clinic:portal", "secret", "Clinic Portal", "https://clinic.example");
+        client.setId(11);
+        io.github.carlos_emr.carlos.webserv.oauth.RequestToken rt =
+                new io.github.carlos_emr.carlos.webserv.oauth.RequestToken(client, "req-token", "req-secret");
+        rt.setVerifier("ver:code");
+        when(mockProvider.getClient("clinic:portal")).thenReturn(client);
+        when(mockProvider.getRequestToken("req-token")).thenReturn(rt);
+        when(mockProvider.createAccessToken(rt)).thenReturn(
+                new io.github.carlos_emr.carlos.webserv.oauth.AccessToken(client, "issued-at", "issued-sec", 3600L, 1000L));
+
+        MockHttpServletRequest encodedReq = new MockHttpServletRequest("POST", "/carlos/ws/oauth/token");
+        encodedReq.setScheme("https");
+        encodedReq.setServerName("clinic.example");
+        encodedReq.setServerPort(443);
+        encodedReq.addHeader("Authorization", "OAuth "
+                + "oauth_consumer_key=\"clinic%3Aportal\", "
+                + "oauth_token=\"req%2Dtoken\", "
+                + "oauth_verifier=\"ver%3Acode\", "
+                + "oauth_signature_method=\"HMAC-SHA1\", "
+                + "oauth_timestamp=\"1770000000\", "
+                + "oauth_nonce=\"n1\", "
+                + "oauth_signature=\"sig\"");
+        ReflectionTestUtils.setField(resource, "req", encodedReq);
+
+        when(mockVerifier.verifySignature(any(), any(), any())).thenReturn("req-token");
+        try (jakarta.ws.rs.core.Response ok = resource.exchange()) {
+            assertThat(ok.getStatus()).isEqualTo(200);
+        }
+
+        // A request token loaded for another registration of the same consumer key is refused.
+        io.github.carlos_emr.carlos.webserv.oauth.Client otherRegistration =
+                new io.github.carlos_emr.carlos.webserv.oauth.Client(
+                        "clinic:portal", "secret", "Clinic Portal", "https://clinic.example");
+        otherRegistration.setId(12);
+        io.github.carlos_emr.carlos.webserv.oauth.RequestToken foreignRt =
+                new io.github.carlos_emr.carlos.webserv.oauth.RequestToken(otherRegistration, "req-token", "req-secret");
+        foreignRt.setVerifier("ver:code");
+        when(mockProvider.getRequestToken("req-token")).thenReturn(foreignRt);
+        try (jakarta.ws.rs.core.Response mismatched = resource.exchange()) {
+            assertThat(mismatched.getStatus()).isEqualTo(401);
+            assertThat(mismatched.getEntity()).isEqualTo("token_request_rejected");
+        }
+        when(mockProvider.getRequestToken("req-token")).thenReturn(rt);
+
+        // Every verifier failure gets the same 401 body, whatever the cause.
+        for (RuntimeException failure : java.util.List.of(
+                new OAuth1Exception(400, "oauth_parameter_too_long"),
+                new IllegalArgumentException("Invalid OAuth1 signature"),
+                new IllegalStateException("database offline"))) {
+            org.mockito.Mockito.doThrow(failure).when(mockVerifier).verifySignature(any(), any(), any());
+            try (jakarta.ws.rs.core.Response refused = resource.exchange()) {
+                assertThat(refused.getStatus()).as("failure=%s", failure).isEqualTo(401);
+                assertThat(refused.getEntity()).as("failure=%s", failure).isEqualTo("token_request_rejected");
+            }
+        }
+    }
+
+    private MockHttpServletRequest signedCustom(Map<String, String> overrides, boolean omitSignatureMethod) throws Exception {
+        Map<String, String> params = new TreeMap<>();
+        params.put("oauth_consumer_key", "fixture-o19-consumer");
+        params.put("oauth_token", token.getTokenId());
+        if (!omitSignatureMethod) {
+            params.put("oauth_signature_method", "HMAC-SHA1");
+        }
+        params.put("oauth_timestamp", Long.toString(System.currentTimeMillis() / 1000));
+        params.put("oauth_nonce", UUID.randomUUID().toString());
+        params.putAll(overrides);
+        String normalized = params.entrySet().stream()
+                .map(e -> enc(e.getKey()) + "=" + enc(e.getValue()))
+                .collect(java.util.stream.Collectors.joining("&"));
+        String base = "GET&" + enc("https://clinic.example" + PATH) + "&" + enc(normalized);
+        Mac mac = Mac.getInstance("HmacSHA1");
+        String signingKey = enc("fixture-o19-consumer-secret") + '&' + enc(token.getTokenSecret());
+        mac.init(new SecretKeySpec(signingKey.getBytes(StandardCharsets.UTF_8), "HmacSHA1"));
+        params.put("oauth_signature", Base64.getEncoder().encodeToString(mac.doFinal(base.getBytes(StandardCharsets.UTF_8))));
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", PATH);
+        request.setScheme("https");
+        request.setServerName("clinic.example");
+        request.setServerPort(443);
+        params.forEach(request::addParameter);
+        return request;
+    }
+
+    private MockHttpServletRequest signedAtPath(
+            String uriPath, String consumer, String consumerSecret, String tokenSecret, Map<String, String> extraOAuth) throws Exception {
+        Map<String, String> params = new TreeMap<>(extraOAuth);
+        params.put("oauth_consumer_key", consumer);
+        params.put("oauth_token", token.getTokenId());
+        params.put("oauth_signature_method", "HMAC-SHA1");
+        params.put("oauth_timestamp", Long.toString(System.currentTimeMillis() / 1000));
+        params.put("oauth_nonce", UUID.randomUUID().toString());
+        String normalized = params.entrySet().stream()
+                .map(e -> enc(e.getKey()) + "=" + enc(e.getValue()))
+                .collect(java.util.stream.Collectors.joining("&"));
+        String base = "GET&" + enc("https://clinic.example" + uriPath) + "&" + enc(normalized);
+        Mac mac = Mac.getInstance("HmacSHA1");
+        String signingKey = enc(consumerSecret) + '&' + enc(tokenSecret);
+        mac.init(new SecretKeySpec(signingKey.getBytes(StandardCharsets.UTF_8), "HmacSHA1"));
+        params.put("oauth_signature", Base64.getEncoder().encodeToString(mac.doFinal(base.getBytes(StandardCharsets.UTF_8))));
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", uriPath);
+        request.setScheme("https");
+        request.setServerName("clinic.example");
+        request.setServerPort(443);
+        params.forEach(request::addParameter);
+        return request;
+    }
+
     private static AppOAuth1Config config(String key, String secret) {
         AppOAuth1Config config = new AppOAuth1Config();
         config.setConsumerKey(key);

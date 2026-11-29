@@ -9,9 +9,11 @@ const test = require('node:test');
 
 const { SkipCheck, appUrl } = require('./lib/playwright-harness');
 const oauth1 = require('./lib/oauth1-signing');
+const { checkpointSites } = require('./signal-cleanup-audit');
 const {
-  cleanup, removeOwnedLabFile, requestFailure, setUpRun, shouldRun,
-  createAuthorizer, createEndpointRecorder, createSignedRequest, selectBpInstruction, checkMeasurementWrite,
+  cleanup, removeOwnedLabFile, requestFailure, readJson, setUpRun, shouldRun, finishRun,
+  createAuthorizer, createEndpointRecorder, createSignedRequest, selectBpInstruction,
+  checkMeasurementWrite, checkDrugDetails, checkRxReads,
 } = require('./oauth-clinical-api-playwright-checks');
 
 test('shouldRegisterOAuthClinicalApiCheck_inManifestAndPackageJson', () => {
@@ -22,7 +24,12 @@ test('shouldRegisterOAuthClinicalApiCheck_inManifestAndPackageJson', () => {
   assert.equal(entry.manual, true);
   assert.equal(entry.assertsDatabase, true);
   assert.deepEqual(entry.envSet, { EXPECT_OAUTH_MODE: 'scoped' });
-  assert.ok(entry.mutates.includes('eform') && entry.mutates.includes('ServiceClient'));
+  assert.ok(entry.env.includes('OAUTH_CLINICAL_API_BP_INSTRUCTION'));
+  assert.deepEqual(
+    entry.mutates,
+    ['eform', 'ServiceClient', 'providerLabRoutingLock', 'file:DOCUMENT_DIR'],
+  );
+  assert.match(entry.fixtures, /oauth\.scope\.enforcement\.enabled=true/);
   assert.match(entry.fixtures, /must not run concurrently with other checks \(live wrapper: EXCLUSIVE=1\)/);
 
   const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8'));
@@ -32,23 +39,46 @@ test('shouldRegisterOAuthClinicalApiCheck_inManifestAndPackageJson', () => {
   );
 });
 
-test('shouldSkip_whenDisposableHostOrExclusiveOptInIsMissing', async () => {
+test('shouldExposeCooperativeCheckpoints_forSignalCleanupAudit', () => {
+  const source = fs.readFileSync(
+    path.join(__dirname, 'oauth-clinical-api-playwright-checks.js'),
+    'utf8',
+  );
+  assert.ok(
+    checkpointSites(source) >= 5,
+    'oauth-clinical-api-playwright-checks.js must expose checkCancellation.throwIfCancelled() sites to signal-cleanup-audit.js',
+  );
+});
+
+test('shouldSkipOrFailFast_whenOptInsOrExpectedOAuthModeAreMissingOrInvalid', async () => {
   const saved = {
     CARLOS_DISPOSABLE_HOST: process.env.CARLOS_DISPOSABLE_HOST,
     EXCLUSIVE: process.env.EXCLUSIVE,
+    EXPECT_OAUTH_MODE: process.env.EXPECT_OAUTH_MODE,
   };
   try {
     delete process.env.CARLOS_DISPOSABLE_HOST;
     delete process.env.EXCLUSIVE;
+    delete process.env.EXPECT_OAUTH_MODE;
     await assert.rejects(() => setUpRun({}), SkipCheck);
 
     process.env.CARLOS_DISPOSABLE_HOST = 'true';
     delete process.env.EXCLUSIVE;
+    process.env.EXPECT_OAUTH_MODE = 'scoped';
     await assert.rejects(() => setUpRun({}), SkipCheck);
 
     delete process.env.CARLOS_DISPOSABLE_HOST;
     process.env.EXCLUSIVE = '1';
+    process.env.EXPECT_OAUTH_MODE = 'scoped';
     await assert.rejects(() => setUpRun({}), SkipCheck);
+
+    process.env.CARLOS_DISPOSABLE_HOST = 'true';
+    process.env.EXCLUSIVE = '1';
+    delete process.env.EXPECT_OAUTH_MODE;
+    await assert.rejects(() => setUpRun({}), SkipCheck);
+
+    process.env.EXPECT_OAUTH_MODE = 'legacy-restricted';
+    await assert.rejects(() => setUpRun({}), /requires EXPECT_OAUTH_MODE=scoped/);
   } finally {
     for (const [k, v] of Object.entries(saved)) {
       if (v === undefined) delete process.env[k];
@@ -96,6 +126,21 @@ test('shouldRedactSignedCredentials_inRequestFailureMessages', () => {
   );
 });
 
+test('shouldRedactRawBodyText_whenReadJsonEncountersMalformedJson', async () => {
+  const htmlPhiResponse = {
+    status: () => 502,
+    json: async () => JSON.parse('<html>PATIENT_SURNAME_PHI</html>'),
+  };
+  await assert.rejects(
+    () => readJson(htmlPhiResponse, 'OAuth demographic fetch'),
+    (err) => {
+      assert.equal(err.message, 'OAuth demographic fetch: response was not valid JSON (HTTP 502)');
+      assert.ok(!err.message.includes('PATIENT_SURNAME_PHI'));
+      return true;
+    },
+  );
+});
+
 test('shouldDeleteOnlyIntroducedRoutingLocks_andRunDbDeletesEvenWhenLabFileRemovalFails', async () => {
   const executed = [];
   let disposed = false;
@@ -104,7 +149,7 @@ test('shouldDeleteOnlyIntroducedRoutingLocks_andRunDbDeletesEvenWhenLabFileRemov
       if (query.includes('FROM fileUploadCheck')) return [['101']];
       if (query.includes('FROM hl7TextMessage')) return [['55'], ['77']];
       if (query.includes('FROM hl7TextInfo WHERE accessionNum')) return [['55'], ['77']];
-      if (query.includes('FROM measurementsExt')) return [];
+      if (query.includes('FROM measurementsExt')) return [['901']];
       if (query.includes('FROM ServiceClient')) return [['9']];
       return [];
     },
@@ -141,7 +186,9 @@ test('shouldDeleteOnlyIntroducedRoutingLocks_andRunDbDeletesEvenWhenLabFileRemov
 
   await assert.rejects(() => cleanup(state), /ENOENT/);
 
-  // Patient, eForm, and ServiceClient DB deletes must all have run despite lab file removal error.
+  // Lab-linked measurementsExt/measurements, patient, eForm, and ServiceClient DB deletes must all have run.
+  assert.ok(executed.some((e) => e.query.startsWith('DELETE FROM measurementsExt WHERE measurement_id IN')));
+  assert.ok(executed.some((e) => e.query.startsWith('DELETE FROM measurements WHERE id IN')));
   assert.ok(executed.some((e) => e.query.startsWith('DELETE FROM demographic WHERE')));
   assert.ok(executed.some((e) => e.query.startsWith('DELETE FROM eform WHERE')));
   assert.ok(executed.some((e) => e.query.startsWith('DELETE FROM ServiceClient WHERE')));
@@ -227,16 +274,26 @@ test('shouldCollectSqlDisposeError_andStillRemoveArchiveWhenLabRowsWereCleaned',
     'Archive file must still be removed after lab DB rows were cleaned even if sql.dispose() throws');
 });
 
-test('shouldRefusePatientDependentDeletes_whenDemographicIdNoLongerMatchesRunMarker', async () => {
+test('shouldCleanLabRowsAndArchive_evenWhenDemographicOwnershipFails', async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'carlos-lab-indep-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const owned = 'LabUpload.oauth-clinical-abcd1234.xml.1700000000';
+  fs.writeFileSync(path.join(dir, owned), 'synthetic');
+
   const executed = [];
   const fakeSql = {
-    rows() { return []; },
+    rows(query) {
+      if (query.includes('FROM hl7TextInfo WHERE accessionNum')) return [['88']];
+      return [];
+    },
     value(query) {
       if (query.includes('last_name=?')) return '0';
       if (query.includes('SELECT COUNT(*) FROM demographic WHERE demographic_no=?')) return '1';
       return '0';
     },
-    execute(query, params = []) { executed.push({ query, params }); },
+    execute(query, params = []) {
+      executed.push({ query: query.replace(/\s+/g, ' ').trim(), params });
+    },
     dispose() {},
   };
 
@@ -246,16 +303,48 @@ test('shouldRefusePatientDependentDeletes_whenDemographicIdNoLongerMatchesRunMar
     providerNo: '999998',
     patientNo: '42',
     consumerKey: 'ck-test',
+    labRunMarker: 'abcd1234',
+    labAccession: 'FAKEPW-abcd1234',
+    labFilePrefix: 'LabUpload.oauth-clinical-abcd1234.xml.',
+    documentStore: dir,
   };
 
   await assert.rejects(() => cleanup(state), /without this run's marker; cleanup stopped/);
-  assert.ok(!executed.some((e) => e.query.includes('DELETE FROM measurements')));
-  assert.ok(!executed.some((e) => e.query.includes('DELETE FROM demographic')));
-  // OAuth client cleanup still runs in finally.
+  // Lab rows and archived file are cleaned because lab ownership is independent of demographic_no.
+  assert.ok(executed.some((e) => e.query.includes('DELETE FROM hl7TextInfo WHERE lab_no IN')));
+  assert.equal(fs.existsSync(path.join(dir, owned)), false);
+  // Patient-dependent rows for unrelated demographic 42 are untouched.
+  assert.ok(!executed.some((e) => e.query.includes('DELETE FROM demographic WHERE')));
   assert.ok(executed.some((e) => e.query.includes('DELETE FROM ServiceClient')));
 });
 
-test('shouldRemoveOnlyOwnedLabFiles_inDocumentStore', (t) => {
+test('shouldCleanMarkerOwnedDemographics_whenPatientNoWasNotRecordedOrFirstNameChanged', async () => {
+  const deletedPatients = [];
+  const fakeSql = {
+    rows(query) {
+      if (query.includes('SELECT demographic_no FROM demographic WHERE last_name=?')) {
+        return [['42'], ['43']];
+      }
+      return [];
+    },
+    value() { return '0'; },
+    execute(query, params = []) {
+      if (query.includes('DELETE FROM demographic WHERE')) {
+        deletedPatients.push(params[0]);
+      }
+    },
+    dispose() {},
+  };
+
+  await cleanup({
+    sql: fakeSql,
+    marker: 'FAKE-PW0123456789ab',
+  });
+
+  assert.deepEqual(deletedPatients, ['42', '43']);
+});
+
+test('shouldRemoveOnlyOwnedLabFiles_andRefuseNonRegularLabEntries', (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'carlos-lab-cleanup-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const owned = 'LabUpload.oauth-clinical-abcd1234.xml.1700000000';
@@ -267,6 +356,90 @@ test('shouldRemoveOnlyOwnedLabFiles_inDocumentStore', (t) => {
 
   assert.equal(fs.existsSync(path.join(dir, owned)), false);
   assert.equal(fs.existsSync(path.join(dir, unrelated)), true);
+
+  const dirArtifact = 'LabUpload.oauth-clinical-abcd1234.xml.1700000001';
+  fs.mkdirSync(path.join(dir, dirArtifact));
+  assert.throws(
+    () => removeOwnedLabFile({ documentStore: dir, labFilePrefix: 'LabUpload.oauth-clinical-abcd1234.xml.' }),
+    /Refusing to remove non-file lab artifact/,
+  );
+});
+
+test('shouldUpdateExistingOrFallbackRows_inEndpointRecorder', () => {
+  const results = [];
+  const { endpointRecords, recordEndpoint, recordFailure } = createEndpointRecorder(results);
+
+  const fakeResp = { status: () => 200 };
+  recordEndpoint('GET', '/ws/services/eforms/', fakeResp, 'direct fallback');
+  assert.equal(results.length, 1);
+  assert.equal(results[0].outcome, 'PASS');
+
+  const transportRecord = { outcome: 'FAIL', method: 'GET', path: '/raw', status: 'n/a', verification: 'timed out' };
+  const transportErr = Object.assign(new Error('timed out'), { endpointRecord: transportRecord });
+  results.push(transportRecord);
+  recordFailure('GET', '/ws/services/rx/drugs', undefined, transportErr, 'all drugs failed: timed out');
+  assert.equal(results.length, 2);
+  assert.equal(results[1].path, '/ws/services/rx/drugs');
+  assert.equal(results[1].verification, 'all drugs failed: timed out');
+
+  recordFailure('GET', '/ws/services/rxlookup/details', undefined, new Error('plain'), 'details failed');
+  assert.equal(results.length, 3);
+  assert.equal(results[2].status, 'n/a');
+  assert.ok(endpointRecords instanceof WeakMap);
+});
+
+test('shouldCloseConsentPageAndScrubQueryTokens_whenConsentValidationFails', async () => {
+  const endpointResults = [];
+  const { endpointRecords, recordEndpoint } = createEndpointRecorder(endpointResults);
+  let consentClosed = false;
+  const fakeConsentPage = {
+    on() {},
+    async goto() {
+      return { status: () => 200 };
+    },
+    locator() {
+      return {
+        async innerText() {
+          throw new Error('Frame failed at https://127.0.0.1/carlos/ws/oauth/authorize?oauth_token=SECRET_REQ_TOKEN');
+        },
+      };
+    },
+    async close() {
+      consentClosed = true;
+    },
+  };
+  const authorize = createAuthorizer({
+    state: {},
+    app: (appPath) => appUrl(new URL('https://127.0.0.1/carlos'), appPath),
+    anon: {
+      async post() {
+        return {
+          status: () => 200,
+          text: async () => 'oauth_token=SECRET_REQ_TOKEN&oauth_token_secret=SECRET_TS&oauth_callback_confirmed=true',
+        };
+      },
+    },
+    sessionContext: {
+      async newPage() {
+        return fakeConsentPage;
+      },
+    },
+    recorder: { dialogs: [], unexpectedDialogs: [], consoleIssues: [], pageErrors: [], badResponses: [], requestFailures: [] },
+    consumerKey: 'ck-test',
+    consumerSecret: 'cs-test',
+    endpointResults,
+    endpointRecords,
+    recordEndpoint,
+  });
+
+  await assert.rejects(
+    () => authorize('measurement.read'),
+    (err) => {
+      assert.ok(!err.message.includes('SECRET_REQ_TOKEN'), 'Consent error must strip ?oauth_token query string');
+      return true;
+    },
+  );
+  assert.equal(consentClosed, true, 'Consent page must be closed in finally when consent assertions fail');
 });
 
 test('shouldRecordFailedOAuthHandshakeStatus_andDisableRedirects', async () => {
@@ -308,13 +481,17 @@ test('shouldRecordFailedOAuthHandshakeStatus_andDisableRedirects', async () => {
   assert.equal(endpointResults[0].outcome, 'PENDING');
 });
 
-test('shouldDisableRedirects_andJoinRootUrlCleanlyInSignedRequest', async () => {
+test('shouldDisableRedirectsSerializeJsonAndRedactTransportErrors_inSignedRequest', async () => {
   const endpointResults = [];
   const { endpointRecords } = createEndpointRecorder(endpointResults);
   const fetched = [];
+  let shouldThrow = false;
   const anon = {
     async fetch(url, options) {
       fetched.push({ url, options });
+      if (shouldThrow) {
+        throw new Error('Request timed out; Authorization: OAuth oauth_token="LEAKED_TOKEN"');
+      }
       return { status: () => 200 };
     },
   };
@@ -330,18 +507,124 @@ test('shouldDisableRedirects_andJoinRootUrlCleanlyInSignedRequest', async () => 
   });
 
   const response = await signedRequest(
-    'GET', '/ws/services/schedule/statuses',
+    'POST',
+    '/ws/services/measurements/42/new',
     { oauth_token: 'tok', oauth_token_secret: 'sec' },
+    { type: 'BP', dataField: '120/80' },
   );
   assert.equal(response.status(), 200);
-  assert.equal(fetched.length, 1);
-  assert.equal(fetched[0].url, 'http://127.0.0.1:8080/ws/services/schedule/statuses');
+  assert.equal(fetched[0].url, 'http://127.0.0.1:8080/ws/services/measurements/42/new');
   assert.equal(fetched[0].options.maxRedirects, 0);
-  assert.equal(endpointResults[0].path, '/ws/services/schedule/statuses');
-  assert.equal(endpointResults[0].status, 200);
+  assert.equal(fetched[0].options.headers['Content-Type'], 'application/json');
+  assert.equal(fetched[0].options.data, '{"type":"BP","dataField":"120/80"}');
+
+  shouldThrow = true;
+  await assert.rejects(
+    () => signedRequest('GET', '/ws/services/schedule/statuses', { oauth_token: 'tok', oauth_token_secret: 'sec' }),
+    (err) => {
+      assert.equal(err.message, 'GET /ws/services/schedule/statuses: timed out');
+      assert.ok(!err.message.includes('LEAKED_TOKEN'));
+      return true;
+    },
+  );
+  assert.equal(endpointResults[1].outcome, 'FAIL');
 });
 
-test('shouldSelectValidBpInstruction_whenMultipleInstructionsAreConfigured', () => {
+test('shouldRethrowCancellationImmediately_inCheckDrugDetailsAndCheckRxReads', async () => {
+  const cancelErr = new Error('interrupted by SIGINT');
+  const cancellation = {
+    throwIfCancelled() { throw cancelErr; },
+    isCancellation(err) { return err === cancelErr; },
+  };
+  let recordedFailures = 0;
+  const recordFailure = () => { recordedFailures += 1; };
+
+  await assert.rejects(
+    () => checkDrugDetails({
+      signedRequest: async () => { throw cancelErr; },
+      fullToken: {},
+      recordEndpoint: () => {},
+      recordFailure,
+      cancellation,
+    }, 10),
+    (err) => err === cancelErr,
+  );
+
+  await assert.rejects(
+    () => checkRxReads({
+      signedRequest: async () => { throw cancelErr; },
+      fullToken: {},
+      recordEndpoint: () => {},
+      recordFailure,
+      patientNo: '42',
+      cancellation,
+    }),
+    (err) => err === cancelErr,
+  );
+  assert.equal(recordedFailures, 0);
+});
+
+test('shouldRejectUnverifiedWorkflows_whenLabDocumentStoreOrStrictReleaseIsEnabled', async () => {
+  const emptyRecorder = {
+    badResponses: [], consoleIssues: [], dialogs: [], pageErrors: [], requestFailures: [], unexpectedDialogs: [],
+  };
+  const savedStore = process.env.LAB_UPLOAD_DOCUMENT_STORE;
+  const savedStrict = process.env.CARLOS_STRICT_RELEASE;
+  const savedOnly = process.env.OAUTH_CLINICAL_API_ONLY;
+  const savedDisposable = process.env.CARLOS_DISPOSABLE_HOST;
+  const savedExclusive = process.env.EXCLUSIVE;
+  const savedMode = process.env.EXPECT_OAUTH_MODE;
+  try {
+    delete process.env.LAB_UPLOAD_DOCUMENT_STORE;
+    delete process.env.CARLOS_STRICT_RELEASE;
+    delete process.env.OAUTH_CLINICAL_API_ONLY;
+    assert.deepEqual(
+      finishRun({ recorder: emptyRecorder, endpointResults: [{ outcome: 'UNVERIFIED' }] }, { ok: true }),
+      { ok: true },
+    );
+
+    process.env.LAB_UPLOAD_DOCUMENT_STORE = '/var/lib/carlos/documents';
+    assert.throws(
+      () => finishRun({ recorder: emptyRecorder, endpointResults: [{ outcome: 'UNVERIFIED' }] }, { ok: true }),
+      /remained UNVERIFIED/,
+    );
+
+    delete process.env.LAB_UPLOAD_DOCUMENT_STORE;
+    process.env.CARLOS_STRICT_RELEASE = 'true';
+    assert.throws(
+      () => finishRun({ recorder: emptyRecorder, endpointResults: [{ outcome: 'UNVERIFIED' }] }, { ok: true }),
+      /remained UNVERIFIED/,
+    );
+
+    process.env.OAUTH_CLINICAL_API_ONLY = 'measurements';
+    assert.throws(
+      () => finishRun({ recorder: emptyRecorder, endpointResults: [] }, { ok: true }),
+      /CARLOS_STRICT_RELEASE=true requires full oauth-clinical-api coverage/,
+    );
+    process.env.CARLOS_DISPOSABLE_HOST = 'true';
+    process.env.EXCLUSIVE = '1';
+    process.env.EXPECT_OAUTH_MODE = 'scoped';
+    await assert.rejects(
+      () => setUpRun({}),
+      /CARLOS_STRICT_RELEASE=true requires full oauth-clinical-api coverage/,
+    );
+  } finally {
+    if (savedStore === undefined) delete process.env.LAB_UPLOAD_DOCUMENT_STORE;
+    else process.env.LAB_UPLOAD_DOCUMENT_STORE = savedStore;
+    if (savedStrict === undefined) delete process.env.CARLOS_STRICT_RELEASE;
+    else process.env.CARLOS_STRICT_RELEASE = savedStrict;
+    if (savedOnly === undefined) delete process.env.OAUTH_CLINICAL_API_ONLY;
+    else process.env.OAUTH_CLINICAL_API_ONLY = savedOnly;
+    if (savedDisposable === undefined) delete process.env.CARLOS_DISPOSABLE_HOST;
+    else process.env.CARLOS_DISPOSABLE_HOST = savedDisposable;
+    if (savedExclusive === undefined) delete process.env.EXCLUSIVE;
+    else process.env.EXCLUSIVE = savedExclusive;
+    if (savedMode === undefined) delete process.env.EXPECT_OAUTH_MODE;
+    else process.env.EXPECT_OAUTH_MODE = savedMode;
+  }
+});
+
+test('shouldSelectValidBpInstruction_andFailClosedWhenEmptyOrAllAmbiguous', () => {
   const multiSql = {
     rows() {
       return [
@@ -367,6 +650,15 @@ test('shouldSelectValidBpInstruction_whenMultipleInstructionsAreConfigured', () 
   };
   assert.equal(selectBpInstruction(customOnlySql, ''), 'left arm');
   assert.throws(() => selectBpInstruction(customOnlySql, 'ambiguous'), /not an unambiguous configured BP instruction/);
+
+  assert.throws(
+    () => selectBpInstruction({ rows: () => [] }, ''),
+    /Expected at least one configured BP measurement instruction/,
+  );
+  assert.throws(
+    () => selectBpInstruction({ rows: () => [[null, '6'], ['', '11']] }, ''),
+    /Expected at least one unambiguous configured BP measurement instruction/,
+  );
 });
 
 test('shouldFailImmediately_whenScopeRefusedMeasurementCreateStillWritesToDatabase', async () => {
@@ -408,7 +700,7 @@ test('shouldFailImmediately_whenScopeRefusedMeasurementCreateStillWritesToDataba
   assert.equal(requests.length, 1);
 });
 
-test('shouldSignOAuth1RequestsIndependently_viaLibOAuth1Signing', () => {
+test('shouldSignOAuth1Requests_matchingRfc5849AndServerVerifierRules', () => {
   const sig = oauth1.oauthSignature({
     method: 'GET',
     url: 'http://photos.example.net/photos?file=vacation.jpg&size=original',
@@ -419,9 +711,184 @@ test('shouldSignOAuth1RequestsIndependently_viaLibOAuth1Signing', () => {
       oauth_timestamp: '1191242096',
       oauth_nonce: 'kllo9940pd9333jh', // ggignore - RFC 5849 published test vector
       oauth_version: '1.0',
+      oauth_signature: 'ignored-existing-signature',
+      REALM: 'https://photos.example.net/',
     },
     consumerSecret: 'kd94hf93k423kf44', // ggignore - RFC 5849 published test vector
     tokenSecret: 'pfkkdhi9sl3r4s00', // ggignore - RFC 5849 published test vector
   });
   assert.equal(sig, 'tR3+Ty81lMeYAr/Fid0kMTYa/WM='); // ggignore - RFC 5849 published vector signature
+
+  // Literal '+' in a raw query string must remain '+' (%2B), never space (%20), matching
+  // OAuth1SignatureVerifierImplementation.pctDecode; oauth_* query params are ignored.
+  const baseOauth = {
+    oauth_consumer_key: 'ck',
+    oauth_nonce: 'n1',
+    oauth_signature_method: 'HMAC-SHA1',
+    oauth_timestamp: '1770000000',
+    oauth_version: '1.0',
+  };
+  const sigLiteralPlus = oauth1.oauthSignature({
+    method: 'GET',
+    url: 'https://example.org:443/carlos/ws/services/rxlookup/search?string=a+b&oauth_token=rogue',
+    oauthParams: baseOauth,
+    consumerSecret: 'cs',
+    tokenSecret: 'ts',
+  });
+  const sigPercent2B = oauth1.oauthSignature({
+    method: 'GET',
+    url: 'https://EXAMPLE.ORG/carlos/ws/services/rxlookup/search?string=a%2Bb',
+    oauthParams: baseOauth,
+    consumerSecret: 'cs',
+    tokenSecret: 'ts',
+  });
+  const sigSpace = oauth1.oauthSignature({
+    method: 'GET',
+    url: 'https://example.org/carlos/ws/services/rxlookup/search?string=a%20b',
+    oauthParams: baseOauth,
+    consumerSecret: 'cs',
+    tokenSecret: 'ts',
+  });
+  assert.equal(sigLiteralPlus, sigPercent2B);
+  assert.notEqual(sigLiteralPlus, sigSpace);
+
+  // Non-default port is preserved in signatureBaseUri while default ports 80/443 are stripped.
+  assert.equal(oauth1.signatureBaseUri('https://Example.ORG:443/carlos/ws'), 'https://example.org/carlos/ws');
+  assert.equal(oauth1.signatureBaseUri('http://Example.ORG:80/carlos/ws'), 'http://example.org/carlos/ws');
+  assert.equal(oauth1.signatureBaseUri('https://Example.ORG:8443/carlos/ws?x=1'), 'https://example.org:8443/carlos/ws');
+
+  // Form-urlencoded body parameters join the base string across object, URLSearchParams, and string inputs,
+  // while oauth_* body keys are excluded.
+  const sigFormObject = oauth1.oauthSignature({
+    method: 'POST',
+    url: 'https://example.org/carlos/ws/services/form',
+    oauthParams: baseOauth,
+    consumerSecret: 'cs',
+    tokenSecret: 'ts',
+    formParams: { tag: ['b', 'a'], note: 'one two', oauth_token: 'ignored' },
+  });
+  const sigFormEncoded = oauth1.oauthSignature({
+    method: 'POST',
+    url: 'https://example.org/carlos/ws/services/form',
+    oauthParams: baseOauth,
+    consumerSecret: 'cs',
+    tokenSecret: 'ts',
+    formParams: 'tag=a&tag=b&note=one+two&oauth_signature=ignored',
+  });
+  assert.equal(sigFormObject, sigFormEncoded);
+
+  const header = oauth1.oauthHeader({
+    method: 'POST',
+    url: 'https://example.org/carlos/ws/services/form?pct=50%25&raw=50%',
+    consumerKey: 'ck',
+    consumerSecret: 'cs',
+    token: 'tok',
+    tokenSecret: 'ts',
+    extra: { oauth_signature: 'must-be-ignored', oauth_verifier: undefined, realm: 'Example', custom_null: null },
+    formParams: new URLSearchParams({ a: '1' }),
+  });
+  assert.match(header, /^OAuth /);
+  assert.ok(!header.includes('must-be-ignored'));
+  assert.ok(!header.includes('undefined'));
+  assert.ok(!header.includes('custom_null'));
+  assert.ok(!header.toLowerCase().includes('realm='));
+
+  // Non-hex '%' in raw query strings is retained literally (matching Java pctDecode) rather than throwing URIError.
+  assert.equal(oauth1.strictPctDecode('50%'), '50%');
+  assert.equal(oauth1.strictPctDecode('%41%G0'), 'A%G0');
+  assert.equal(oauth1.strictPctDecode('%C3%A9+1'), 'é+1');
+  assert.throws(() => oauth1.strictPctDecode('%C3'), TypeError);
+
+  // Map/iterable array values flatten identically to plain object array values and omit undefined/null entries.
+  const sigFromMap = oauth1.oauthSignature({
+    method: 'POST',
+    url: 'https://example.org/carlos/ws/services/form',
+    oauthParams: { ...baseOauth, optional_undef: undefined },
+    consumerSecret: 'cs',
+    tokenSecret: 'ts',
+    formParams: new Map([['tag', ['b', 'a']], ['note', 'one two'], ['omitted', undefined]]),
+  });
+  assert.equal(sigFromMap, sigFormObject);
+});
+
+test('shouldStripReadOnlyLookupCollections_fromDemographicUpdatePayloadAndSupportOsSignalAudit', async () => {
+  const { demographicUpdatePayload } = require('./oauth-clinical-api-playwright-checks');
+  const { usesOsSignalCheckpoints } = require('./signal-cleanup-audit');
+  const { exemptArguments } = require('./lib/waf-exclusion-rules');
+  const restSurfaces = require('./oauth-rest-surfaces-playwright-checks');
+
+  const fullGetDto = {
+    demographicNo: 42,
+    firstName: 'FAKE-Original',
+    lastName: 'FAKE-PW123456',
+    sex: 'F',
+    doctors: [{ providerNo: '999998', comments: '<xml_p_specialty_code>00</xml_p_specialty_code>' }],
+    nurses: [{ providerNo: '999997' }],
+    midwives: [],
+    referralDoctors: [{ id: 1, annotation: 'select * from notes' }],
+    waitingListNames: [{ id: 1 }],
+    patientStatusList: [{ value: 'AC' }],
+    rosterStatusList: [{ value: 'RO' }],
+    provider: { providerNo: '999998' },
+  };
+  const stripped = demographicUpdatePayload(fullGetDto, { firstName: 'FAKE-OAuth Updated' });
+  assert.deepEqual(stripped, {
+    demographicNo: 42,
+    firstName: 'FAKE-OAuth Updated',
+    lastName: 'FAKE-PW123456',
+    sex: 'F',
+  });
+  assert.equal(fullGetDto.firstName, 'FAKE-Original', 'original GET DTO must not be mutated in place');
+
+  // Both OAuth Playwright checks must register realSignalCheckpoints: true for signal-cleanup-audit --delivery os.
+  const clinicalSrc = fs.readFileSync(path.join(__dirname, 'oauth-clinical-api-playwright-checks.js'), 'utf8');
+  const surfacesSrc = fs.readFileSync(path.join(__dirname, 'oauth-rest-surfaces-playwright-checks.js'), 'utf8');
+  assert.equal(usesOsSignalCheckpoints(clinicalSrc), true);
+  assert.equal(usesOsSignalCheckpoints(surfacesSrc), true);
+
+  // oauth-rest-surfaces readJson redacts invalid response bodies instead of leaking V8 SyntaxError snippets.
+  await assert.rejects(
+    () => restSurfaces.readJson({ status: () => 200, text: async () => '<html>SENSITIVE-SURNAME</html>' }, 'GET /demographics/1'),
+    (err) => err.message === 'GET /demographics/1 returned invalid JSON (HTTP 200)' && !err.message.includes('SENSITIVE'),
+  );
+
+  // WAF Rule 1070 @rx ^(?:POST|PUT)$ method scoping is parsed into {'POST', 'PUT'} by exemptArguments().
+  const beforeCrs = path.join(__dirname, '..', 'debian', 'assets', 'modsecurity', 'REQUEST-900-EXCLUSION-RULES-BEFORE-CRS.conf');
+  const rule1070 = exemptArguments(beforeCrs).get('1070');
+  assert.ok(rule1070, 'expected WAF rule 1070 in exemptArguments');
+  assert.deepEqual([...rule1070.methods].sort(), ['POST', 'PUT']);
+
+  // deterministicObservedEpochMillis must always lie strictly in the past even on Jan 1–15 UTC.
+  const { deterministicObservedEpochMillis } = require('./oauth-clinical-api-playwright-checks');
+  for (const isoNow of [
+    '2027-01-01T00:00:00.000Z',
+    '2027-01-15T11:54:59.000Z',
+    '2026-07-15T00:00:00.000Z',
+    '2026-11-01T05:30:00.000Z',
+  ]) {
+    const now = new Date(isoNow);
+    const observed = deterministicObservedEpochMillis(now);
+    assert.ok(observed < now.getTime() - 86_400_000, `expected past timestamp for ${isoNow}, got ${observed}`);
+    assert.equal(observed % 1000, 0);
+  }
+
+  // exemptArguments must reject ungrouped @rx ^POST|PUT$ and unsupported REQUEST_METHOD operators.
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'waf-exempt-test-'));
+  try {
+    const ungrouped = path.join(tmpDir, 'ungrouped.conf');
+    fs.writeFileSync(ungrouped, [
+      'SecRule REQUEST_FILENAME "@rx ^/carlos/ws/rs/eform/json(?:[;?]|$)" "id:9001,phase:2,pass,nolog,chain"',
+      '    SecRule REQUEST_METHOD "@rx ^POST|PUT$" "t:none,ctl:ruleRemoveTargetByTag=attack-xss;ARGS:json.formHtml"',
+    ].join('\n'));
+    assert.throws(() => exemptArguments(ungrouped), /unsupported REQUEST_METHOD operator/);
+
+    const unknownOp = path.join(tmpDir, 'unknown-op.conf');
+    fs.writeFileSync(unknownOp, [
+      'SecRule REQUEST_FILENAME "@rx ^/carlos/ws/rs/eform/json(?:[;?]|$)" "id:9002,phase:2,pass,nolog,chain"',
+      '    SecRule REQUEST_METHOD "@pm POST PUT" "t:none,ctl:ruleRemoveTargetByTag=attack-xss;ARGS:json.formHtml"',
+    ].join('\n'));
+    assert.throws(() => exemptArguments(unknownOp), /unsupported REQUEST_METHOD operator/);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
 });

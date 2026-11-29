@@ -6900,13 +6900,14 @@
         "MYSQL_HOST",
         "CARLOS_DISPOSABLE_HOST",
         "EXCLUSIVE",
-        "EXPECT_OAUTH_MODE"
+        "LAB_UPLOAD_DOCUMENT_STORE"
       ],
       "runtimeConstraints": {
         "node": "22",
         "npm": "10.9.9"
       },
       "timeoutSeconds": 960,
+      "reason": "Requires a separate disposable packaged Ontario installation configured with oauth.scope.enforcement.enabled=true and LAB_UPLOAD_DOCUMENT_STORE pointing at DOCUMENT_DIR so the full OAuth 1.0a clinical API workflow (including HL7 lab import and eForm JSON templates) executes and cleans up with zero residue.",
       "command": [
         "node",
         "scripts/run-playwright-suite.js",

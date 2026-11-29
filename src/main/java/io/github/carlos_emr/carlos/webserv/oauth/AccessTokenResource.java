@@ -102,7 +102,10 @@ public class AccessTokenResource {
 
         // 3) The request token must still be live and issued to this consumer.
         RequestToken rt = provider.getRequestToken(signedToken);
-        if (rt == null || rt.getClient() == null || !client.getConsumerKey().equals(rt.getClient().getConsumerKey())) {
+        if (rt == null || rt.getClient() == null
+                || !client.getConsumerKey().equals(rt.getClient().getConsumerKey())
+                || (client.getId() != null && rt.getClient().getId() != null
+                        && !client.getId().equals(rt.getClient().getId()))) {
             return refuse("unrecognized request token");
         }
 

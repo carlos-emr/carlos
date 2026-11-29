@@ -129,6 +129,54 @@ class OAuthEncodedCallbackUnitTest {
         return request;
     }
 
+    @org.junit.jupiter.api.Test
+    void shouldVerifyFormBodyAndQueryParametersOnce_whenBothArePresentOnSameRequest() throws Exception {
+        var provider = mock(OscarOAuthDataProvider.class);
+        var client = new Client("consumer", consumerSecret, "Fixture", "https://app.example");
+        client.setCallbackUri("https://app.example/callback?fixture=owned");
+        when(provider.getClient("consumer")).thenReturn(client);
+        when(provider.createRequestToken(any())).thenReturn(new RequestToken(client, "token", "token-secret"));
+        var service = new OscarRequestTokenService(provider, new OAuth1ParamParser());
+        ReflectionTestUtils.setField(service, "verifier", new OAuth1SignatureVerifierImplementation(provider));
+
+        var request = new MockHttpServletRequest("POST", "/ws/oauth/initiate");
+        request.setScheme("https");
+        request.setServerName("clinic.example");
+        request.setServerPort(443);
+        request.setContentType("application/x-www-form-urlencoded; charset=UTF-8");
+        request.setQueryString("scope=demographic.read&a+b=1");
+        // Servlet getParameterMap() merges query parameters first (decoding '+' as space) followed by form body parameters.
+        request.addParameter("scope", "demographic.read");
+        request.addParameter("a b", "1");
+        request.addParameter("body_only", "val");
+
+        var signedParams = new TreeMap<String, String>(Map.of(
+                "oauth_consumer_key", "consumer",
+                "oauth_callback", CALLBACK,
+                "oauth_signature_method", "HMAC-SHA1",
+                "oauth_nonce", "nonce-combined-qf",
+                "oauth_timestamp", Long.toString(System.currentTimeMillis() / 1000),
+                "scope", "demographic.read",
+                "a+b", "1",
+                "body_only", "val"));
+        String normalized = signedParams.entrySet().stream()
+                .map(e -> encode(e.getKey()) + "=" + encode(e.getValue()))
+                .collect(java.util.stream.Collectors.joining("&"));
+        String base = "POST&" + encode("https://clinic.example/ws/oauth/initiate") + "&" + encode(normalized);
+        var mac = Mac.getInstance("HmacSHA1");
+        mac.init(new SecretKeySpec((encode(consumerSecret) + "&").getBytes(StandardCharsets.UTF_8), "HmacSHA1"));
+        String sig = Base64.getEncoder().encodeToString(mac.doFinal(base.getBytes(StandardCharsets.UTF_8)));
+        request.addHeader("Authorization", "OAuth "
+                + "oauth_consumer_key=\"consumer\", "
+                + "oauth_callback=\"" + encode(CALLBACK) + "\", "
+                + "oauth_signature_method=\"HMAC-SHA1\", "
+                + "oauth_nonce=\"nonce-combined-qf\", "
+                + "oauth_timestamp=\"" + signedParams.get("oauth_timestamp") + "\", "
+                + "oauth_signature=\"" + encode(sig) + "\"");
+
+        assertThat(service.initiatePost(request).getStatus()).isEqualTo(200);
+    }
+
     private static String encode(String value) {
         return URLEncoder.encode(value, StandardCharsets.UTF_8).replace("+", "%20").replace("*", "%2A").replace("%7E", "~");
     }

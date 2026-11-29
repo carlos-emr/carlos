@@ -92,6 +92,8 @@ class MeasurementManagerImplTransactionIntegrationTest extends CarlosTestBase {
     @Autowired
     private DemographicDao demographicDao;
     @Autowired
+    private io.github.carlos_emr.carlos.commn.dao.OscarLogDao oscarLogDao;
+    @Autowired
     private PlatformTransactionManager transactionManager;
     @Autowired
     private DataSource dataSource;
@@ -99,15 +101,22 @@ class MeasurementManagerImplTransactionIntegrationTest extends CarlosTestBase {
     private EntityManager entityManager;
 
     private TransactionTemplate transactionTemplate;
+    private Object priorOscarLogDao;
+    private boolean isH2Database;
     private Integer patientNo;
 
     @BeforeEach
-    void setUpCommittedPatient() {
+    void setUpCommittedPatient() throws Exception {
+        priorOscarLogDao = ReflectionTestUtils.getField(io.github.carlos_emr.carlos.log.LogAction.class, "oscarLogDao");
+        ReflectionTestUtils.setField(io.github.carlos_emr.carlos.log.LogAction.class, "oscarLogDao", oscarLogDao);
+        isH2Database = applyH2LockTimeoutAcrossPool(dataSource, 10_000);
         transactionTemplate = new TransactionTemplate(transactionManager);
+        transactionTemplate.setIsolationLevel(org.springframework.transaction.TransactionDefinition.ISOLATION_READ_COMMITTED);
         patientNo = transactionTemplate.execute(status -> {
             Demographic demographic = new Demographic();
             demographic.setFirstName("FAKE-TxRetry");
             demographic.setLastName("FAKE-Measurement6177");
+            demographic.setPrefName("");
             demographic.setSex("U");
             demographic.setProviderNo(PROVIDER_NO);
             entityManager.persist(demographic);
@@ -117,16 +126,53 @@ class MeasurementManagerImplTransactionIntegrationTest extends CarlosTestBase {
     }
 
     @AfterEach
-    void cleanUpCommittedFixtures() {
-        if (patientNo == null) {
-            return;
+    void cleanUpCommittedFixtures() throws Exception {
+        try {
+            if (patientNo != null && transactionTemplate != null) {
+                transactionTemplate.executeWithoutResult(status -> {
+                    JdbcTemplate jdbc = new JdbcTemplate(dataSource);
+                    jdbc.update("DELETE FROM measurements WHERE demographicNo = ?", patientNo);
+                    jdbc.update("DELETE FROM log WHERE demographic_no = ?", patientNo);
+                    jdbc.update("DELETE FROM demographic WHERE demographic_no = ?", patientNo);
+                });
+            }
+        } finally {
+            ReflectionTestUtils.setField(io.github.carlos_emr.carlos.log.LogAction.class, "oscarLogDao", priorOscarLogDao);
+            if (isH2Database) {
+                applyH2LockTimeoutAcrossPool(dataSource, 2_000);
+            }
         }
-        transactionTemplate.executeWithoutResult(status -> {
-            JdbcTemplate jdbc = new JdbcTemplate(dataSource);
-            jdbc.update("DELETE FROM measurements WHERE demographicNo = ?", patientNo);
-            jdbc.update("DELETE FROM log WHERE demographic_no = ?", patientNo);
-            jdbc.update("DELETE FROM demographic WHERE demographic_no = ?", patientNo);
-        });
+    }
+
+    private static boolean applyH2LockTimeoutAcrossPool(DataSource ds, int timeoutMs) throws Exception {
+        java.util.List<java.sql.Connection> borrowed = new java.util.ArrayList<>();
+        try {
+            java.sql.Connection first = ds.getConnection();
+            borrowed.add(first);
+            if (!"H2".equalsIgnoreCase(first.getMetaData().getDatabaseProductName())) {
+                return false;
+            }
+            for (int i = 1; i < 5; i++) {
+                borrowed.add(ds.getConnection());
+            }
+            try (var st = first.createStatement()) {
+                st.execute("SET DEFAULT_LOCK_TIMEOUT " + timeoutMs);
+            }
+            for (java.sql.Connection conn : borrowed) {
+                try (var st = conn.createStatement()) {
+                    st.execute("SET LOCK_TIMEOUT " + timeoutMs);
+                }
+            }
+            return true;
+        } finally {
+            for (java.sql.Connection conn : borrowed) {
+                try {
+                    conn.close();
+                } catch (Exception _) {
+                    // Best-effort pool return during setup/teardown.
+                }
+            }
+        }
     }
 
     @Test
@@ -135,6 +181,7 @@ class MeasurementManagerImplTransactionIntegrationTest extends CarlosTestBase {
     void shouldStoreOneReading_whenConcurrentTransactionsRetryIdenticalDatedMeasurement() throws Exception {
         CountDownLatch firstHoldingLock = new CountDownLatch(1);
         CountDownLatch secondEnteringLock = new CountDownLatch(1);
+        CountDownLatch secondExitedLock = new CountDownLatch(1);
         CountDownLatch releaseFirst = new CountDownLatch(1);
         AtomicInteger lockCalls = new AtomicInteger();
         AtomicInteger lookupCalls = new AtomicInteger();
@@ -143,19 +190,26 @@ class MeasurementManagerImplTransactionIntegrationTest extends CarlosTestBase {
                 DemographicDao.class.getClassLoader(),
                 new Class<?>[] { DemographicDao.class },
                 (proxy, method, args) -> {
-                    if ("findForUpdate".equals(method.getName()) && lockCalls.incrementAndGet() == 2) {
+                    boolean secondCall = "lockForMerge".equals(method.getName()) && lockCalls.incrementAndGet() == 2;
+                    if (secondCall) {
                         secondEnteringLock.countDown();
                     }
-                    return invokeTarget(demographicDao, method, args);
+                    try {
+                        return invokeTarget(demographicDao, method, args);
+                    } finally {
+                        if (secondCall) {
+                            secondExitedLock.countDown();
+                        }
+                    }
                 });
 
         MeasurementDao coordinatedMeasurementDao = (MeasurementDao) Proxy.newProxyInstance(
                 MeasurementDao.class.getClassLoader(),
                 new Class<?>[] { MeasurementDao.class },
                 (proxy, method, args) -> {
-                    if ("find".equals(method.getName()) && args != null && args.length == 1
+                    if ("findForDeduplication".equals(method.getName()) && args != null && args.length == 1
                             && lookupCalls.incrementAndGet() == 1) {
-                        // Worker 1 already holds the patient row lock; hold here so Worker 2 overlaps on findForUpdate.
+                        // Worker 1 already holds the scalar patient PK lock; hold here so Worker 2 blocks on lockForMerge.
                         firstHoldingLock.countDown();
                         if (!releaseFirst.await(10, TimeUnit.SECONDS)) {
                             throw new IllegalStateException("Timed out releasing first measurement worker");
@@ -168,24 +222,29 @@ class MeasurementManagerImplTransactionIntegrationTest extends CarlosTestBase {
         assertThat(AopUtils.isAopProxy(manager)).isTrue();
 
         try (var executor = Executors.newFixedThreadPool(2)) {
-            Future<Measurement> first = executor.submit(
-                    () -> manager.addMeasurementUnlessStored(loggedInProvider(), newBpReading("dose 1 mg")));
-            assertThat(firstHoldingLock.await(10, TimeUnit.SECONDS)).isTrue();
+            try {
+                Future<Measurement> first = executor.submit(
+                        () -> manager.addMeasurementUnlessStored(loggedInProvider(), newBpReading("dose 1 mg")));
+                assertThat(firstHoldingLock.await(10, TimeUnit.SECONDS)).isTrue();
 
-            Future<Measurement> second = executor.submit(
-                    () -> manager.addMeasurementUnlessStored(loggedInProvider(), newBpReading("dose 1 mg")));
-            assertThat(secondEnteringLock.await(10, TimeUnit.SECONDS)).isTrue();
-            assertThat(second.isDone()).isFalse();
+                Future<Measurement> second = executor.submit(
+                        () -> manager.addMeasurementUnlessStored(loggedInProvider(), newBpReading("dose 1 mg")));
+                assertThat(secondEnteringLock.await(10, TimeUnit.SECONDS)).isTrue();
+                // Worker 2 must stay blocked inside lockForMerge while Worker 1 holds the patient PK lock.
+                assertThat(secondExitedLock.await(150, TimeUnit.MILLISECONDS)).isFalse();
+                assertThat(second.isDone()).isFalse();
 
-            releaseFirst.countDown();
+                releaseFirst.countDown();
 
-            Measurement firstSaved = first.get(10, TimeUnit.SECONDS);
-            Measurement secondSaved = second.get(10, TimeUnit.SECONDS);
+                Measurement firstSaved = first.get(10, TimeUnit.SECONDS);
+                Measurement secondSaved = second.get(10, TimeUnit.SECONDS);
 
-            assertThat(firstSaved.getId()).isNotNull();
-            assertThat(secondSaved.getId()).isEqualTo(firstSaved.getId());
-        } finally {
-            releaseFirst.countDown();
+                assertThat(firstSaved.getId()).isNotNull();
+                assertThat(secondSaved.getId()).isEqualTo(firstSaved.getId());
+            } finally {
+                // Release before executor.close() waits on worker threads.
+                releaseFirst.countDown();
+            }
         }
 
         List<Measurement> stored = transactionTemplate.execute(
@@ -195,6 +254,14 @@ class MeasurementManagerImplTransactionIntegrationTest extends CarlosTestBase {
             assertThat(reading.getMeasuringInstruction()).isEqualTo("sitting position");
             assertThat(reading.getComments()).isEqualTo("dose 1 mg");
         });
+
+        JdbcTemplate jdbc = new JdbcTemplate(dataSource);
+        assertThat(jdbc.queryForObject(
+                "SELECT COUNT(*) FROM log WHERE demographic_no = ? AND action = ?",
+                Integer.class, patientNo, "MeasurementManager.addMeasurement")).isEqualTo(1);
+        assertThat(jdbc.queryForObject(
+                "SELECT COUNT(*) FROM log WHERE demographic_no = ? AND action = ?",
+                Integer.class, patientNo, "MeasurementManager.addMeasurementUnlessStored.existing")).isEqualTo(1);
     }
 
     @Test
@@ -219,8 +286,9 @@ class MeasurementManagerImplTransactionIntegrationTest extends CarlosTestBase {
             Measurement secondSaved = upper.get(10, TimeUnit.SECONDS);
 
             assertThat(firstSaved.getId()).isNotNull();
-            assertThat(secondSaved.getId()).isNotNull();
-            assertThat(secondSaved.getId()).isNotEqualTo(firstSaved.getId());
+            assertThat(secondSaved.getId())
+                    .isNotNull()
+                    .isNotEqualTo(firstSaved.getId());
         }
 
         List<Measurement> stored = transactionTemplate.execute(

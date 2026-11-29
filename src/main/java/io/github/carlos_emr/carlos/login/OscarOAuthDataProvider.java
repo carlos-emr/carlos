@@ -88,10 +88,12 @@ public class OscarOAuthDataProvider {
     private static final int MAX_NONCE_FIELD_LENGTH = 255;
 
     public Client getClient(String consumerKey) {
-        logger.debug("getClient({})", consumerKey);
+        // The consumer key is not authenticated yet: do not log it.
+        logger.debug("getClient() called");
         ServiceClient sc = serviceClientDao.findByKey(consumerKey);
         if (sc != null) {
             Client client = new Client(sc.getKey(), sc.getSecret(), sc.getName(), sc.getUri());
+            client.setId(sc.getId());
             client.setCallbackUri(sc.getUri());
             return client;
         }
@@ -152,6 +154,7 @@ public class OscarOAuthDataProvider {
             return null;
         }
         Client client = new Client(sc.getKey(), sc.getSecret(), sc.getName(), sc.getUri());
+        client.setId(sc.getId());
         client.setCallbackUri(sc.getUri());
 
         RequestToken rt = new RequestToken(client, srt.getTokenId(), srt.getTokenSecret());
@@ -182,13 +185,17 @@ public class OscarOAuthDataProvider {
     //     return requestToken.getVerifier();
     // }
 
+    private static final String INVALID_REQUEST_TOKEN = "Invalid request token";
 
     public AccessToken createAccessToken(RequestToken requestToken) {
+        if (requestToken == null || requestToken.getClient() == null) {
+            throw new OAuth1Exception(401, INVALID_REQUEST_TOKEN);
+        }
         // Locking read first: a plain (snapshot) read here would let a concurrent exchange that
         // consumed the token make the DELETE below fail with MariaDB error 1020 (HTTP 500) instead
         // of the loser's 401. Locked, the loser waits for the winner and then finds no row.
         ServiceRequestToken srt = serviceRequestTokenDao.findByTokenIdForUpdate(requestToken.getTokenKey());
-        if (srt == null) throw new OAuth1Exception(401, "Invalid request token");
+        if (srt == null) throw new OAuth1Exception(401, INVALID_REQUEST_TOKEN);
 
         // Consume the request token atomically BEFORE minting: the bulk DELETE takes a DB row lock, so
         // two concurrent /token exchanges serialize on it — the winner removes exactly one row
@@ -200,7 +207,7 @@ public class OscarOAuthDataProvider {
         // and mints a second access token from the same request token.
         int consumed = serviceRequestTokenDao.deleteByTokenId(requestToken.getTokenKey());
         if (consumed == 0) {
-            throw new OAuth1Exception(401, "Invalid request token");
+            throw new OAuth1Exception(401, INVALID_REQUEST_TOKEN);
         }
 
         String accessTokenId = UUID.randomUUID().toString();
@@ -208,16 +215,25 @@ public class OscarOAuthDataProvider {
         long issuedAt = System.currentTimeMillis() / 1000;
 
         // The client is looked up only AFTER the atomic consume above, so a lost race never reads the client.
+        // The persisted clientId binds the request token to the client that obtained it; the consumer key
+        // is the fallback for fixtures without one. The client presenting the token must be that client.
         // The lifetime is computed once so the in-memory and the persisted token always agree.
-        ServiceClient sc = serviceClientDao.findByKey(requestToken.getClient().getConsumerKey());
+        ServiceClient sc = srt.getClientId() != null
+                ? serviceClientDao.find(srt.getClientId())
+                : serviceClientDao.findByKey(requestToken.getClient().getConsumerKey());
         if (sc == null) {
             throw new OAuth1Exception(401, "Invalid client");
         }
+        if ((sc.getKey() != null && !sc.getKey().equals(requestToken.getClient().getConsumerKey()))
+                || (requestToken.getClient().getId() != null && !requestToken.getClient().getId().equals(sc.getId()))) {
+            throw new OAuth1Exception(401, INVALID_REQUEST_TOKEN);
+        }
         long lifetime = OAuthAccessTokenLifetime.forClient(sc);
 
+        List<OAuth1Permission> grantedScopes = requestToken.getScopes() == null ? List.of() : requestToken.getScopes();
         AccessToken at = new AccessToken(requestToken.getClient(), accessTokenId, tokenSecret, lifetime, issuedAt);
         at.setSubject(new UserSubject(srt.getProviderNo(), new ArrayList<>()));
-        at.setScopes(requestToken.getScopes());
+        at.setScopes(grantedScopes);
 
         ServiceAccessToken sat = new ServiceAccessToken();
         sat.setClientId(sc.getId());
@@ -227,7 +243,7 @@ public class OscarOAuthDataProvider {
         sat.setTokenId(accessTokenId);
         sat.setTokenSecret(tokenSecret);
         sat.setProviderNo(srt.getProviderNo());
-        sat.setScopes(String.join(" ", requestToken.getScopes().stream()
+        sat.setScopes(String.join(" ", grantedScopes.stream()
             .map(OAuth1Permission::getPermission).toArray(String[]::new)));
 
         serviceAccessTokenDao.persist(sat);

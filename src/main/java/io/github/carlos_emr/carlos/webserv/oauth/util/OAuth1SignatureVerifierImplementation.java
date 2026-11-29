@@ -67,6 +67,7 @@ public class OAuth1SignatureVerifierImplementation implements OAuth1SignatureVer
 
     // ★ NEW: configurable clock skew (seconds)
     private static final long ALLOWED_SKEW_SECONDS = 300L;
+    private static final String STALE_TIMESTAMP_MESSAGE = "Stale oauth_timestamp";
 
     // FindSecBugs IMPROPER_UNICODE: case-fold in a trust path; locale-safe hardening tracked in #2496. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-fold in a trust path; locale-safe hardening tracked in #2496")
@@ -83,8 +84,12 @@ public class OAuth1SignatureVerifierImplementation implements OAuth1SignatureVer
             throw new IllegalArgumentException("Missing OAuth signature");
         }
         final String macAlgorithm = macAlgorithmFor(oauth.get("oauth_signature_method"));
+        String oauthVersion = oauth.get("oauth_version");
+        if (oauthVersion != null && !"1.0".equals(oauthVersion)) {
+            throw new IllegalArgumentException("Unsupported oauth_version");
+        }
 
-        // ★ NEW: timestamp freshness (± ALLOWED_SKEW_SECONDS)
+        // ★ NEW: timestamp freshness (± ALLOWED_SKEW_SECONDS, positive integer per RFC 5849 s3.3)
         String tsStr = oauth.get("oauth_timestamp");
         if (tsStr == null || tsStr.isEmpty()) {
             throw new IllegalArgumentException("Missing oauth_timestamp");
@@ -93,8 +98,18 @@ public class OAuth1SignatureVerifierImplementation implements OAuth1SignatureVer
         long ts;
         try { ts = Long.parseLong(tsStr); }
         catch (NumberFormatException nfe) { throw new IllegalArgumentException("Invalid oauth_timestamp"); }
-        if (Math.abs(now - ts) > ALLOWED_SKEW_SECONDS) {
-            throw new IllegalArgumentException("Stale oauth_timestamp");
+        if (ts <= 0L) {
+            throw new IllegalArgumentException("Invalid oauth_timestamp");
+        }
+        // subtractExact: a timestamp near Long.MIN_VALUE must not overflow into a skew that looks fresh.
+        long skew;
+        try {
+            skew = Math.abs(Math.subtractExact(now, ts));
+        } catch (ArithmeticException _) {
+            throw new IllegalArgumentException(STALE_TIMESTAMP_MESSAGE);
+        }
+        if (skew < 0L || skew > ALLOWED_SKEW_SECONDS) {
+            throw new IllegalArgumentException(STALE_TIMESTAMP_MESSAGE);
         }
 
         // --- 2) Token secret for the leg the caller serves (never inferred from the request).

@@ -21003,7 +21003,9 @@
       "timeoutSec": 900,
       "env": [
         "OAUTH_CLINICAL_API_ONLY",
+        "OAUTH_CLINICAL_API_BP_INSTRUCTION",
         "CARLOS_DISPOSABLE_HOST",
+        "CARLOS_STRICT_RELEASE",
         "EXCLUSIVE",
         "EXPECT_OAUTH_MODE",
         "LAB_UPLOAD_DOCUMENT_STORE"
@@ -21013,9 +21015,11 @@
       },
       "mutates": [
         "eform",
-        "ServiceClient"
+        "ServiceClient",
+        "providerLabRoutingLock",
+        "file:DOCUMENT_DIR"
       ],
-      "fixtures": "Needs a separate, disposable Ontario install in scoped OAuth mode (CARLOS_DISPOSABLE_HOST=true). Owns one FAKE-PW-marked synthetic patient with its measurements, medication, prescription and optional HL7 lab, one uniquely named eForm template and one temporary ServiceClient with its tokens; all removed by run marker. Adds an eForm template and an OAuth client, so it must not run concurrently with other checks (live wrapper: EXCLUSIVE=1).",
+      "fixtures": "Needs a separate, disposable Ontario install configured with oauth.scope.enforcement.enabled=true and restarted before running (CARLOS_DISPOSABLE_HOST=true). Owns one FAKE-PW-marked synthetic patient with its measurements, medication, prescription and optional HL7 lab (archived in DOCUMENT_DIR when LAB_UPLOAD_DOCUMENT_STORE is set), one uniquely named eForm template and one temporary ServiceClient with its tokens; all removed by run marker. Adds an eForm template and an OAuth client, so it must not run concurrently with other checks (live wrapper: EXCLUSIVE=1).",
       "notes": "OAuth REST acceptance for an external OAuth client such as an AI scribe: demographics, measurements (read and the measurement.write create), labs, Rx lookup and prescribing, schedule, and eForm templates, each with scope refusals and database read-after-write. Runbook: docs/ui-tests/oauth-clinical-api.md."
     }
   ]

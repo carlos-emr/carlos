@@ -23,6 +23,7 @@ package io.github.carlos_emr.carlos.webserv.rest;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
@@ -96,18 +97,6 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
     @Mock
     private DemographicDao mockDemographicDao;
 
-    @Test
-    void shouldReturnConflictInsteadOfEmptySubset_whenStructuredCareCannotBeProjected() {
-        when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class),eq("_measurement"),eq("r"),eq("123"))).thenReturn(true);
-        when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(any(LoggedInInfo.class),eq(123))).thenReturn(true);
-        doThrow(new jakarta.ws.rs.WebApplicationException(Response.status(409)
-                .type("text/plain").entity("Structured projection requires review").build()))
-                .when(projections).requireRestSupported(123,java.util.Set.of("CareElements"));
-        Response response=request().path("/measurements/123").post(Entity.json("{\"types\":[\"BP\"]}"));
-        assertThat(response.getStatus()).isEqualTo(409);
-        assertThat(response.readEntity(String.class)).contains("requires review");
-    }
-
     @Override
     protected Object getServiceBean() {
         MeasurementService service = new MeasurementService();
@@ -123,6 +112,22 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
     @Nested
     @DisplayName("POST /measurements/{demographicNo}")
     class GetMeasurements {
+
+        @Test
+        @DisplayName("should return 409 instead of an empty subset when structured care cannot be projected")
+        void shouldReturnConflictInsteadOfEmptySubset_whenStructuredCareCannotBeProjected() {
+            when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_measurement"), eq("r"), eq("123")))
+                .thenReturn(true);
+            when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(any(LoggedInInfo.class), eq(123))).thenReturn(true);
+            doThrow(new jakarta.ws.rs.WebApplicationException(Response.status(409)
+                .type("text/plain").entity("Structured projection requires review").build()))
+                .when(projections).requireRestSupported(123, java.util.Set.of("CareElements"));
+
+            Response response = request().path("/measurements/123").post(Entity.json("{\"types\":[\"BP\"]}"));
+
+            assertThat(response.getStatus()).isEqualTo(409);
+            assertThat(response.readEntity(String.class)).contains("requires review");
+        }
 
         @Test
         @DisplayName("should return 200 with measurements when types provided")
@@ -255,11 +260,34 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
             verifyNoInteractions(mockMeasurementManager);
         }
 
-        @Test
+        @ParameterizedTest(name = "demographicNo {0}")
+        @ValueSource(ints = {0, -1})
         @DisplayName("should reject nonpositive patient identifiers before querying data")
-        void shouldReturn400_whenPatientIdentifierInvalid() {
-            Response response = request().path("/measurements/0")
+        void shouldReturn400_whenPatientIdentifierInvalid(int demographicNo) {
+            Response response = request().path("/measurements/" + demographicNo)
                 .post(Entity.json("{\"types\":[\"BP\"]}"));
+
+            assertThat(response.getStatus()).isEqualTo(400);
+            verifyNoInteractions(mockSecurityInfoManager, mockMeasurementManager);
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {
+            "null",
+            "{}",
+            "{\"types\":null}",
+            "{\"types\":\"BP\"}",
+            "{\"types\":123}",
+            "{\"types\":{}}",
+            "{\"types\":[true]}",
+            "{\"types\":[null]}",
+            "{\"types\":[123]}",
+            "{\"types\":[{}]}"
+        })
+        @DisplayName("should return 400 instead of 500 or coercing types when getMeasurements JSON shape is invalid")
+        void shouldReturn400_whenGetMeasurementsPayloadShapeInvalid(String body) {
+            Response response = request().path("/measurements/123")
+                .post(Entity.json(body));
 
             assertThat(response.getStatus()).isEqualTo(400);
             verifyNoInteractions(mockSecurityInfoManager, mockMeasurementManager);
@@ -323,6 +351,7 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
                 .post(Entity.json("{\"dataField\":\"122/80\"}"));
 
             assertThat(response.getStatus()).isEqualTo(400);
+            assertThat(responseJson(response).at("/code").textValue()).isEqualTo("INVALID_TYPE");
             verifyNoInteractions(mockSecurityInfoManager, mockMeasurementManager);
         }
 
@@ -333,12 +362,14 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
                 .post(Entity.json("{\"type\":\"BP\"}"));
 
             assertThat(response.getStatus()).isEqualTo(400);
+            assertThat(responseJson(response).at("/code").textValue()).isEqualTo("INVALID_VALUE");
             verifyNoInteractions(mockSecurityInfoManager, mockMeasurementManager);
         }
 
         @ParameterizedTest(name = "{0}")
         @ValueSource(strings = {
-            "-30610224000001",       // one millisecond below the DATETIME minimum
+            "-30610224000001",       // one millisecond below the ISO DATETIME minimum
+            "-30610224000000",       // ISO 1000-01-01T00:00:00Z, which formats to year 0999 in Julian GregorianCalendar
             "253402300799001",       // one millisecond above the DATETIME maximum
             "9223372036854775808",   // Long.MAX_VALUE + 1
             "18446745843709551616",  // wraps to 1770000000000, a valid past date: only canConvertToLong refuses it
@@ -380,16 +411,21 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
             verifyNoInteractions(mockMeasurementManager);
         }
 
-        @Test
-        @DisplayName("should not accept caller-controlled measurement identity fields")
-        void shouldReturn400_whenRequestAttemptsToChangeOwnership() {
-            allowMeasurementWrite();
-
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {
+            "{\"type\":\"BP\",\"dataField\":\"122/80\",\"demographicId\":789}",
+            "{\"type\":\"BP\",\"dataField\":\"122/80\",\"providerNo\":\"999999\"}",
+            "{\"type\":\"BP\",\"dataField\":\"122/80\",\"createDate\":1770000000000}",
+            "{\"type\":\"BP\",\"dataField\":\"122/80\",\"appointmentNo\":42}",
+            "{\"type\":\"BP\",\"dataField\":\"122/80\",\"persistent\":true}"})
+        @DisplayName("should not accept caller-controlled measurement identity or metadata fields")
+        void shouldReturn400_whenRequestAttemptsToChangeOwnership(String payload) {
             Response response = request().path("/measurements/123/new")
-                .post(Entity.json("{\"type\":\"BP\",\"dataField\":\"122/80\",\"demographicId\":789}"));
+                .post(Entity.json(payload));
 
             assertThat(response.getStatus()).isEqualTo(400);
-            verifyNoInteractions(mockMeasurementManager);
+            assertThat(responseJson(response).at("/code").textValue()).isEqualTo("UNSUPPORTED_FIELD");
+            verifyNoInteractions(mockSecurityInfoManager, mockMeasurementManager);
         }
 
         @Test
@@ -432,20 +468,23 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
                 .post(Entity.json("{\"type\":\"WT\",\"dataField\":\"not-a-number\"}"));
 
             assertThat(response.getStatus()).isEqualTo(400);
+            assertThat(responseJson(response).at("/code").textValue()).isEqualTo("VALUE_REJECTED");
             verify(mockValidationsDao).find(5);
             verifyNoInteractions(mockMeasurementManager);
         }
 
         @ParameterizedTest(name = "{0}")
-        @ValueSource(strings = {"NaN", "Infinity", "-Infinity", "0x1p3", "5d", "1e3", "1e999"})
-        @DisplayName("should reject a value that is not a plain finite decimal when the type requires numeric input")
+        @ValueSource(strings = {"NaN", "Infinity", "-Infinity", "0x1p3", "5d", "1e3", "1e999", "82.", " 70 ", "\n82\n"})
+        @DisplayName("should reject a value that is not an unpadded plain finite decimal when the type requires numeric input")
         void shouldReturn400_whenNumericValueIsNotFinite(String value) {
             allowWriteToExistingPatient();
             configureSeededAlkalinePhosphatase();
+            String escaped = value.replace("\n", "\\n");
 
-            Response response = postNew("{\"type\":\"ALP\",\"dataField\":\"" + value + "\"}");
+            Response response = postNew("{\"type\":\"ALP\",\"dataField\":\"" + escaped + "\"}");
 
             assertThat(response.getStatus()).isEqualTo(400);
+            assertThat(responseJson(response).at("/code").textValue()).isEqualTo("VALUE_REJECTED");
             verifyNoInteractions(mockMeasurementManager);
         }
 
@@ -459,6 +498,7 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
             Response response = postNew("{\"type\":\"EDC\",\"dataField\":\"" + value + "\"}");
 
             assertThat(response.getStatus()).isEqualTo(400);
+            assertThat(responseJson(response).at("/code").textValue()).isEqualTo("VALUE_REJECTED");
             verifyNoInteractions(mockMeasurementManager);
         }
 
@@ -506,40 +546,73 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
         static Stream<Arguments> malformedMeasurementBodies() {
             String tooLong = "x".repeat(Measurement.DATA_FIELD_MAX_LENGTH + 1);
             return Stream.of(
-                Arguments.of("empty object", "{}"),
-                Arguments.of("blank type", "{\"type\":\"  \",\"dataField\":\"1\"}"),
+                Arguments.of("empty payload", "", "INVALID_REQUEST"),
+                Arguments.of("null literal", "null", "INVALID_REQUEST"),
+                Arguments.of("JSON array", "[]", "INVALID_REQUEST"),
+                Arguments.of("JSON number", "123", "INVALID_REQUEST"),
+                Arguments.of("JSON string", "\"BP\"", "INVALID_REQUEST"),
+                Arguments.of("JSON boolean", "true", "INVALID_REQUEST"),
+                Arguments.of("empty object", "{}", "INVALID_TYPE"),
+                Arguments.of("blank type", "{\"type\":\"  \",\"dataField\":\"1\"}", "INVALID_TYPE"),
+                Arguments.of("type with newline", "{\"type\":\"BP\\n\",\"dataField\":\"1\"}", "INVALID_TYPE"),
+                Arguments.of("type with NUL", "{\"type\":\"BP\\u0000\",\"dataField\":\"1\"}", "INVALID_TYPE"),
                 Arguments.of("type longer than 50 characters",
-                    "{\"type\":\"" + "T".repeat(51) + "\",\"dataField\":\"1\"}"),
-                Arguments.of("non-text type", "{\"type\":5,\"dataField\":\"1\"}"),
-                Arguments.of("blank dataField", "{\"type\":\"BP\",\"dataField\":\" \"}"),
+                    "{\"type\":\"" + "T".repeat(51) + "\",\"dataField\":\"1\"}", "INVALID_TYPE"),
+                Arguments.of("non-text type", "{\"type\":5,\"dataField\":\"1\"}", "INVALID_TYPE"),
+                Arguments.of("blank dataField", "{\"type\":\"BP\",\"dataField\":\" \"}", "INVALID_VALUE"),
+                Arguments.of("NUL-only dataField", "{\"type\":\"BP\",\"dataField\":\"\\u0000\"}", "INVALID_VALUE"),
+                Arguments.of("ESC control in dataField",
+                    "{\"type\":\"BP\",\"dataField\":\"122/80\\u001b\"}", "INVALID_VALUE"),
+                Arguments.of("DEL control in dataField",
+                    "{\"type\":\"BP\",\"dataField\":\"122/80\\u007f\"}", "INVALID_VALUE"),
+                Arguments.of("unpaired high surrogate in dataField",
+                    "{\"type\":\"BP\",\"dataField\":\"\\ud800\"}", "INVALID_VALUE"),
+                Arguments.of("unpaired low surrogate in dataField",
+                    "{\"type\":\"BP\",\"dataField\":\"\\udc00\"}", "INVALID_VALUE"),
                 Arguments.of("dataField longer than the column",
-                    "{\"type\":\"BP\",\"dataField\":\"" + tooLong + "\"}"),
-                Arguments.of("non-text dataField", "{\"type\":\"BP\",\"dataField\":120}"),
-                Arguments.of("null type", "{\"type\":null,\"dataField\":\"1\"}"),
-                Arguments.of("null dataField", "{\"type\":\"BP\",\"dataField\":null}"),
+                    "{\"type\":\"BP\",\"dataField\":\"" + tooLong + "\"}", "INVALID_VALUE"),
+                Arguments.of("non-text dataField", "{\"type\":\"BP\",\"dataField\":120}", "INVALID_VALUE"),
+                Arguments.of("null type", "{\"type\":null,\"dataField\":\"1\"}", "INVALID_TYPE"),
+                Arguments.of("null dataField", "{\"type\":\"BP\",\"dataField\":null}", "INVALID_VALUE"),
                 Arguments.of("comments longer than 255 characters",
-                    "{\"type\":\"BP\",\"dataField\":\"1\",\"comments\":\"" + "c".repeat(256) + "\"}"),
-                Arguments.of("non-text comments", "{\"type\":\"BP\",\"dataField\":\"1\",\"comments\":5}"),
+                    "{\"type\":\"BP\",\"dataField\":\"1\",\"comments\":\"" + "c".repeat(256) + "\"}",
+                    "INVALID_COMMENTS"),
+                Arguments.of("NUL in comments",
+                    "{\"type\":\"BP\",\"dataField\":\"1\",\"comments\":\"note\\u0000\"}",
+                    "INVALID_COMMENTS"),
+                Arguments.of("non-text comments", "{\"type\":\"BP\",\"dataField\":\"1\",\"comments\":5}",
+                    "INVALID_COMMENTS"),
                 Arguments.of("measuringInstruction longer than 255 characters",
-                    "{\"type\":\"BP\",\"dataField\":\"1\",\"measuringInstruction\":\"" + "i".repeat(256) + "\"}"),
+                    "{\"type\":\"BP\",\"dataField\":\"1\",\"measuringInstruction\":\"" + "i".repeat(256) + "\"}",
+                    "INVALID_MEASURINGINSTRUCTION"),
+                Arguments.of("newline in measuringInstruction",
+                    "{\"type\":\"BP\",\"dataField\":\"1\",\"measuringInstruction\":\"sitting\\nposition\"}",
+                    "INVALID_MEASURINGINSTRUCTION"),
                 Arguments.of("non-text measuringInstruction",
-                    "{\"type\":\"BP\",\"dataField\":\"1\",\"measuringInstruction\":true}"),
+                    "{\"type\":\"BP\",\"dataField\":\"1\",\"measuringInstruction\":true}",
+                    "INVALID_MEASURINGINSTRUCTION"),
                 Arguments.of("text dateObserved",
-                    "{\"type\":\"BP\",\"dataField\":\"1\",\"dateObserved\":\"2026-01-01\"}"),
+                    "{\"type\":\"BP\",\"dataField\":\"1\",\"dateObserved\":\"2026-01-01\"}",
+                    "INVALID_DATE_OBSERVED"),
                 Arguments.of("fractional dateObserved",
-                    "{\"type\":\"BP\",\"dataField\":\"1\",\"dateObserved\":1770000000000.5}"),
+                    "{\"type\":\"BP\",\"dataField\":\"1\",\"dateObserved\":1770000000000.5}",
+                    "INVALID_DATE_OBSERVED"),
                 Arguments.of("dateObserved before the DATETIME minimum",
-                    "{\"type\":\"BP\",\"dataField\":\"1\",\"dateObserved\":-30610224000001}"),
-                Arguments.of("unsupported server-set field", "{\"type\":\"BP\",\"dataField\":\"1\",\"id\":5}"));
+                    "{\"type\":\"BP\",\"dataField\":\"1\",\"dateObserved\":-30610224000001}",
+                    "INVALID_DATE_OBSERVED"),
+                Arguments.of("unsupported server-set field", "{\"type\":\"BP\",\"dataField\":\"1\",\"id\":5}",
+                    "UNSUPPORTED_FIELD"));
         }
 
         @ParameterizedTest(name = "{0}")
         @MethodSource("malformedMeasurementBodies")
-        @DisplayName("should reject a malformed body before any access check or save")
-        void shouldReturn400BeforeAccessCheck_whenBodyIsMalformed(String description, String body) {
+        @DisplayName("should reject a malformed body with its machine-readable code before any access check or save")
+        void shouldReturn400BeforeAccessCheck_whenBodyIsMalformed(
+                String description, String body, String expectedCode) {
             Response response = postNew(body);
 
             assertThat(response.getStatus()).as(description).isEqualTo(400);
+            assertThat(responseJson(response).at("/code").textValue()).as(description).isEqualTo(expectedCode);
             verifyNoInteractions(mockSecurityInfoManager, mockMeasurementTypeDao, mockMeasurementManager);
         }
 
@@ -551,24 +624,31 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
                 .post(Entity.json("{\"type\":\"BP\",\"dataField\":\"122/80\"}"));
 
             assertThat(response.getStatus()).isEqualTo(400);
+            assertThat(responseJson(response).at("/code").textValue()).isEqualTo("INVALID_PATIENT");
             verifyNoInteractions(mockSecurityInfoManager, mockMeasurementManager);
         }
 
         @Test
-        @DisplayName("should accept dateObserved at the lower end of the database DATETIME range")
+        @DisplayName("should accept dateObserved at the lower end of the database DATETIME range in the active timezone")
         void shouldRecordMeasurement_whenDateObservedIsAtLowerRangeBoundary() {
-            long dateObserved = -30610224000000L;
+            long minValid = io.github.carlos_emr.carlos.managers.MeasurementManagerImpl
+                .minDatabaseDateTimeMillis(java.util.TimeZone.getDefault());
             allowWriteToExistingPatient();
             allowConfiguredBloodPressure();
             when(mockMeasurementManager.addMeasurementUnlessStored(any(LoggedInInfo.class), any(Measurement.class)))
                 .thenAnswer(invocation -> invocation.getArgument(1));
 
             Response response = postNew("{\"type\":\"BP\",\"dataField\":\"122/80\","
-                + "\"measuringInstruction\":\"sitting position\",\"dateObserved\":" + dateObserved + "}");
+                + "\"measuringInstruction\":\"sitting position\",\"dateObserved\":" + minValid + "}");
 
             assertThat(response.getStatus()).isEqualTo(200);
             verify(mockMeasurementManager).addMeasurementUnlessStored(any(LoggedInInfo.class), argThat(measurement ->
-                measurement.getDateObserved().getTime() == dateObserved));
+                measurement.getDateObserved().getTime() == minValid));
+
+            Response belowBoundary = postNew("{\"type\":\"BP\",\"dataField\":\"122/80\","
+                + "\"measuringInstruction\":\"sitting position\",\"dateObserved\":" + (minValid - 1L) + "}");
+            assertThat(belowBoundary.getStatus()).isEqualTo(400);
+            assertThat(responseJson(belowBoundary).at("/code").textValue()).isEqualTo("INVALID_DATE_OBSERVED");
         }
 
         @ParameterizedTest(name = "{0}")
@@ -576,8 +656,11 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
         @DisplayName("should refuse a dateObserved in the future, which would rank as the current reading")
         void shouldReturn400_whenDateObservedIsInFuture(String description) {
             long now = System.currentTimeMillis();
+            long maxZoneMillis = Math.min(253402300799000L,
+                io.github.carlos_emr.carlos.managers.MeasurementManagerImpl
+                    .maxDatabaseDateTimeMillis(java.util.TimeZone.getDefault()));
             long dateObserved = switch (description) {
-                case "upper DATETIME bound" -> 253402300799000L;
+                case "upper DATETIME bound" -> maxZoneMillis;
                 case "one day ahead" -> now + 24L * 60L * 60L * 1000L;
                 default -> now + MeasurementService.MAX_FUTURE_SKEW_MILLIS + 60_000L;
             };
@@ -650,18 +733,26 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
             configureType("HT", "", null);
             when(mockMeasurementManager.addMeasurement(any(LoggedInInfo.class), any(Measurement.class)))
                 .thenAnswer(invocation -> invocation.getArgument(1));
-            long before = System.currentTimeMillis() - 1000;
+            java.util.TimeZone zone = java.util.TimeZone.getDefault();
+            long before = io.github.carlos_emr.carlos.managers.MeasurementManagerImpl
+                .toDatabaseDateTime(System.currentTimeMillis(), zone).getTime();
 
             Response response = postNew("{\"type\":\"HT\",\"dataField\":\"170\","
                 + "\"comments\":null,\"measuringInstruction\":null,\"dateObserved\":null}");
 
-            long after = System.currentTimeMillis();
+            long after = io.github.carlos_emr.carlos.managers.MeasurementManagerImpl
+                .toDatabaseDateTime(System.currentTimeMillis(), zone).getTime();
             assertThat(response.getStatus()).isEqualTo(200);
+            var body = responseJson(response);
+            assertThat(body.at("/dateObserved").longValue()).isBetween(before, after);
+            assertThat(body.at("/dateObserved").longValue() % 1000L).isZero();
             verify(mockMeasurementManager).addMeasurement(any(LoggedInInfo.class), argThat(measurement ->
                 measurement.getComments().isEmpty()
                     && measurement.getMeasuringInstruction().isEmpty()
                     && measurement.getDateObserved().getTime() >= before
-                    && measurement.getDateObserved().getTime() <= after));
+                    && measurement.getDateObserved().getTime() <= after
+                    && measurement.getDateObserved().getTime() % 1000 == 0
+                    && measurement.getCreateDate().getTime() % 1000 == 0));
             // A null dateObserved is a new reading at "now", not a retry of a stored one.
             verify(mockMeasurementManager, never()).addMeasurementUnlessStored(any(), any());
         }
@@ -673,12 +764,18 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
             configureType("HT", "", null);
             when(mockMeasurementManager.addMeasurement(any(LoggedInInfo.class), any(Measurement.class)))
                 .thenAnswer(invocation -> invocation.getArgument(1));
-            long before = System.currentTimeMillis() - 1000;
+            java.util.TimeZone zone = java.util.TimeZone.getDefault();
+            long before = io.github.carlos_emr.carlos.managers.MeasurementManagerImpl
+                .toDatabaseDateTime(System.currentTimeMillis(), zone).getTime();
 
             Response response = postNew("{\"type\":\"HT\",\"dataField\":\"170\"}");
 
-            long after = System.currentTimeMillis();
+            long after = io.github.carlos_emr.carlos.managers.MeasurementManagerImpl
+                .toDatabaseDateTime(System.currentTimeMillis(), zone).getTime();
             assertThat(response.getStatus()).isEqualTo(200);
+            var body = responseJson(response);
+            assertThat(body.at("/dateObserved").longValue()).isBetween(before, after);
+            assertThat(body.at("/dateObserved").longValue() % 1000L).isZero();
             // Without a date the reading would sort below every dated one and never become current.
             verify(mockMeasurementManager).addMeasurement(any(LoggedInInfo.class), argThat(measurement ->
                 measurement.getComments().isEmpty()
@@ -686,7 +783,8 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
                     && measurement.getDateObserved() != null
                     && measurement.getDateObserved().getTime() >= before
                     && measurement.getDateObserved().getTime() <= after
-                    && measurement.getDateObserved().getTime() % 1000 == 0));
+                    && measurement.getDateObserved().getTime() % 1000 == 0
+                    && measurement.getCreateDate().getTime() % 1000 == 0));
             verify(mockMeasurementManager, never()).addMeasurementUnlessStored(any(), any());
         }
 
@@ -717,6 +815,7 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
                 + "\",\"measuringInstruction\":\"sitting position\"}");
 
             assertThat(response.getStatus()).isEqualTo(400);
+            assertThat(responseJson(response).at("/code").textValue()).isEqualTo("VALUE_REJECTED");
             verifyNoInteractions(mockMeasurementManager);
         }
 
@@ -735,8 +834,8 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
         }
 
         @ParameterizedTest(name = "{0}")
-        @ValueSource(strings = {"0", "300", "82.5"})
-        @DisplayName("should accept a value at either end of the seeded 0 to 300 rule")
+        @ValueSource(strings = {"0", "300", "82.5", "+70", ".5"})
+        @DisplayName("should accept plain decimals within the seeded 0 to 300 rule")
         void shouldRecordMeasurement_whenValueIsWithinConfiguredRange(String value) {
             allowWriteToExistingPatient();
             configureSeededWeight();
@@ -751,15 +850,16 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
                     && "in kg".equals(measurement.getMeasuringInstruction())));
         }
 
-        @Test
-        @DisplayName("should accept a plain number on the seeded numeric rule that has no range")
-        void shouldRecordMeasurement_whenValueSatisfiesUnboundedNumericRule() {
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {"1250", "-5.5", "-.25"})
+        @DisplayName("should accept signed and fractional plain decimals on an unbounded numeric rule")
+        void shouldRecordMeasurement_whenValueSatisfiesUnboundedNumericRule(String value) {
             allowWriteToExistingPatient();
             configureSeededAlkalinePhosphatase();
             when(mockMeasurementManager.addMeasurement(any(LoggedInInfo.class), any(Measurement.class)))
                 .thenAnswer(invocation -> invocation.getArgument(1));
 
-            Response response = postNew("{\"type\":\"ALP\",\"dataField\":\"1250\"}");
+            Response response = postNew("{\"type\":\"ALP\",\"dataField\":\"" + value + "\"}");
 
             assertThat(response.getStatus()).isEqualTo(200);
         }
@@ -773,6 +873,7 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
             Response response = postNew("{\"type\":\"ALP\",\"dataField\":\"abc\"}");
 
             assertThat(response.getStatus()).isEqualTo(400);
+            assertThat(responseJson(response).at("/code").textValue()).isEqualTo("VALUE_REJECTED");
             verifyNoInteractions(mockMeasurementManager);
         }
 
@@ -878,7 +979,7 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
             allowWriteToExistingPatient();
             // LMP is seeded twice (ids 218 and 342) with the same instruction and rule.
             when(mockMeasurementTypeDao.findByType("LMP")).thenReturn(List.of(
-                typeRow("LMP", "date", "13"), typeRow("LMP", "date", "13")));
+                typeRow("LMP", "DATE", " 13 "), typeRow("LMP", "date", "13")));
             when(mockValidationsDao.find(13)).thenReturn(seededDateRule());
             when(mockMeasurementManager.addMeasurement(any(LoggedInInfo.class), any(Measurement.class)))
                 .thenAnswer(invocation -> invocation.getArgument(1));
@@ -944,6 +1045,238 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
         }
 
         @Test
+        @DisplayName("should floor pre-1970 sub-second dateObserved toward minus infinity")
+        void shouldFloorNegativeSubSecondDateObserved_whenBeforeUnixEpoch() {
+            allowWriteToExistingPatient();
+            allowConfiguredBloodPressure();
+            when(mockMeasurementManager.addMeasurementUnlessStored(any(LoggedInInfo.class), any(Measurement.class)))
+                .thenAnswer(invocation -> invocation.getArgument(1));
+
+            Response response = postNew("{\"type\":\"BP\",\"dataField\":\"122/80\","
+                + "\"measuringInstruction\":\"sitting position\",\"dateObserved\":-1500}");
+
+            assertThat(response.getStatus()).isEqualTo(200);
+            verify(mockMeasurementManager).addMeasurementUnlessStored(any(LoggedInInfo.class),
+                argThat(candidate -> candidate.getDateObserved().getTime() == -2000L));
+        }
+
+        @Test
+        @DisplayName("should accept exact maximum field widths and valid supplementary Unicode characters")
+        void shouldAcceptMaxColumnWidthsAndSupplementaryUnicode_whenUnconstrainedTypeUsed() {
+            String maxType = "T".repeat(50);
+            String maxValue = "v".repeat(Measurement.DATA_FIELD_MAX_LENGTH - 2) + "\uD83E\uDE7A"; // stethoscope emoji (2 UTF-16 units)
+            String maxInstruction = "i".repeat(255);
+            String maxComments = "line1\n" + "c".repeat(249);
+
+            allowWriteToExistingPatient();
+            when(mockMeasurementTypeDao.findByTypeAndMeasuringInstruction(maxType, maxInstruction))
+                .thenReturn(List.of(typeRow(maxType, maxInstruction, "   ")));
+            when(mockMeasurementManager.addMeasurement(any(LoggedInInfo.class), any(Measurement.class)))
+                .thenAnswer(invocation -> invocation.getArgument(1));
+
+            Response response = postNew("{\"type\":\"" + maxType
+                + "\",\"dataField\":\"" + maxValue
+                + "\",\"measuringInstruction\":\"" + maxInstruction
+                + "\",\"comments\":\"" + maxComments.replace("\n", "\\n") + "\"}");
+
+            assertThat(response.getStatus()).isEqualTo(200);
+            verify(mockMeasurementManager).addMeasurement(any(LoggedInInfo.class), argThat(saved ->
+                maxType.equals(saved.getType())
+                    && maxValue.equals(saved.getDataField())
+                    && maxInstruction.equals(saved.getMeasuringInstruction())
+                    && maxComments.equals(saved.getComments())));
+        }
+
+        @Test
+        @DisplayName("should treat empty-string measuringInstruction as explicit and reject when type expects non-empty instruction")
+        void shouldRejectUnknownExplicitInstruction_whenEmptyOrUnmatchedInstructionSent() {
+            allowWriteToExistingPatient();
+            when(mockMeasurementTypeDao.findByTypeAndMeasuringInstruction("WT", "")).thenReturn(null);
+
+            Response response = postNew("{\"type\":\"WT\",\"dataField\":\"82\",\"measuringInstruction\":\"\",\"comments\":\"\"}");
+
+            assertThat(response.getStatus()).isEqualTo(400);
+            assertThat(responseJson(response).at("/code").textValue()).isEqualTo("UNKNOWN_TYPE");
+            verify(mockMeasurementTypeDao).findByTypeAndMeasuringInstruction("WT", "");
+            verify(mockMeasurementTypeDao, never()).findByType(anyString());
+            verifyNoInteractions(mockMeasurementManager);
+        }
+
+        @Test
+        @DisplayName("should enforce plain decimal validation when only minValue is nonzero and allow BP type with empty regex")
+        void shouldEnforcePlainDecimalAndAllowEmptyRegexBp_whenMinOnlyOrEmptyRegexConfigured() {
+            allowWriteToExistingPatient();
+            configureType("MINONLY", null, "31");
+            Validations minOnly = new Validations();
+            minOnly.setMinValue(-10.0);
+            minOnly.setMaxValue(0.0);
+            minOnly.setNumeric(null);
+            when(mockValidationsDao.find(31)).thenReturn(minOnly);
+
+            Response badDecimal = postNew("{\"type\":\"MINONLY\",\"dataField\":\"1e0\"}");
+            assertThat(badDecimal.getStatus()).isEqualTo(400);
+            assertThat(responseJson(badDecimal).at("/code").textValue()).isEqualTo("VALUE_REJECTED");
+
+            MeasurementType nullFieldsBp = new MeasurementType();
+            org.springframework.test.util.ReflectionTestUtils.setField(nullFieldsBp, "type", "BP");
+            org.springframework.test.util.ReflectionTestUtils.setField(nullFieldsBp, "measuringInstruction", null);
+            org.springframework.test.util.ReflectionTestUtils.setField(nullFieldsBp, "validation", "32");
+            when(mockMeasurementTypeDao.findByType("BP")).thenReturn(List.of(nullFieldsBp));
+            Validations emptyRegexRule = new Validations();
+            emptyRegexRule.setName("  blood pressure  ");
+            emptyRegexRule.setRegularExp("");
+            when(mockValidationsDao.find(32)).thenReturn(emptyRegexRule);
+            when(mockMeasurementManager.addMeasurement(any(LoggedInInfo.class), any(Measurement.class)))
+                .thenAnswer(invocation -> invocation.getArgument(1));
+
+            Response allowed = postNew("{\"type\":\"BP\",\"dataField\":\"120/80\",\"comments\":\"\"}");
+            assertThat(allowed.getStatus()).isEqualTo(200);
+            assertThat(responseJson(allowed).at("/measuringInstruction").textValue()).isEmpty();
+        }
+
+        @Test
+        @DisplayName("should evaluate one-sided minValue or maxValue rules without coercing null bounds to zero")
+        void shouldEnforceOneSidedBounds_whenMinOrMaxValidationBoundIsNull() {
+            allowWriteToExistingPatient();
+            when(mockMeasurementManager.addMeasurement(any(LoggedInInfo.class), any(Measurement.class)))
+                .thenAnswer(invocation -> invocation.getArgument(1));
+
+            // 1) minValue = 10.0, maxValue = null: accepts 25, rejects 5.
+            configureType("MINBOUND", "", "41");
+            Validations minRule = new Validations();
+            minRule.setMinValue(10.0);
+            minRule.setMaxValue(null);
+            minRule.setNumeric(true);
+            when(mockValidationsDao.find(41)).thenReturn(minRule);
+
+            assertThat(postNew("{\"type\":\"MINBOUND\",\"dataField\":\"25\"}").getStatus()).isEqualTo(200);
+            Response belowMin = postNew("{\"type\":\"MINBOUND\",\"dataField\":\"5\"}");
+            assertThat(belowMin.getStatus()).isEqualTo(400);
+            assertThat(responseJson(belowMin).at("/code").textValue()).isEqualTo("VALUE_REJECTED");
+
+            // 2) minValue = null, maxValue = 50.0: accepts -2, rejects 51.
+            configureType("MAXBOUND", "", "42");
+            Validations maxRule = new Validations();
+            maxRule.setMinValue(null);
+            maxRule.setMaxValue(50.0);
+            maxRule.setNumeric(true);
+            when(mockValidationsDao.find(42)).thenReturn(maxRule);
+
+            assertThat(postNew("{\"type\":\"MAXBOUND\",\"dataField\":\"-2\"}").getStatus()).isEqualTo(200);
+            Response aboveMax = postNew("{\"type\":\"MAXBOUND\",\"dataField\":\"51\"}");
+            assertThat(aboveMax.getStatus()).isEqualTo(400);
+            assertThat(responseJson(aboveMax).at("/code").textValue()).isEqualTo("VALUE_REJECTED");
+
+            // 3) minValue = 0.0, maxValue = null: accepts 0, rejects -0.5.
+            configureType("NONNEG", "", "43");
+            Validations nonNegRule = new Validations();
+            nonNegRule.setMinValue(0.0);
+            nonNegRule.setMaxValue(null);
+            nonNegRule.setNumeric(true);
+            when(mockValidationsDao.find(43)).thenReturn(nonNegRule);
+
+            assertThat(postNew("{\"type\":\"NONNEG\",\"dataField\":\"0\"}").getStatus()).isEqualTo(200);
+            Response negative = postNew("{\"type\":\"NONNEG\",\"dataField\":\"-0.5\"}");
+            assertThat(negative.getStatus()).isEqualTo(400);
+            assertThat(responseJson(negative).at("/code").textValue()).isEqualTo("VALUE_REJECTED");
+        }
+
+        @Test
+        @DisplayName("should filter out accent-folded and pad-space DAO cross-matches in Java during resolveType")
+        void shouldFilterCollationCrossMatchesInJava_whenDaoReturnsAccentOrPaddedTypes() {
+            allowWriteToExistingPatient();
+            when(mockMeasurementManager.addMeasurement(any(LoggedInInfo.class), any(Measurement.class)))
+                .thenAnswer(invocation -> invocation.getArgument(1));
+
+            MeasurementType accentedOnly = new MeasurementType();
+            accentedOnly.setType("NÁ");
+            accentedOnly.setMeasuringInstruction("mmol/L");
+            accentedOnly.setValidation("");
+            MeasurementType paddedOnly = new MeasurementType();
+            org.springframework.test.util.ReflectionTestUtils.setField(paddedOnly, "type", "NA  ");
+            paddedOnly.setMeasuringInstruction("mmol/L");
+            paddedOnly.setValidation("");
+            when(mockMeasurementTypeDao.findByType("NA")).thenReturn(List.of(accentedOnly, paddedOnly));
+
+            Response noExactMatch = postNew("{\"type\":\"NA\",\"dataField\":\"140\"}");
+            assertThat(noExactMatch.getStatus()).isEqualTo(400);
+            assertThat(responseJson(noExactMatch).at("/code").textValue()).isEqualTo("UNKNOWN_TYPE");
+
+            MeasurementType exactNa = new MeasurementType();
+            exactNa.setType("NA");
+            exactNa.setMeasuringInstruction("mmol/L");
+            exactNa.setValidation("");
+            when(mockMeasurementTypeDao.findByType("NA")).thenReturn(List.of(accentedOnly, exactNa, paddedOnly));
+
+            Response exactMatched = postNew("{\"type\":\"NA\",\"dataField\":\"140\"}");
+            assertThat(exactMatched.getStatus()).isEqualTo(200);
+            assertThat(responseJson(exactMatched).at("/type").textValue()).isEqualTo("NA");
+        }
+
+        @Test
+        @DisplayName("should reject malformed JSON, empty bodies, duplicate keys, and trailing tokens with HTTP 400 INVALID_REQUEST")
+        void shouldRejectMalformedDuplicateKeyAndTrailingTokenJson_withHttp400InvalidRequest() {
+            for (String malformedBody : List.of(
+                    "",
+                    "{bad-json",
+                    "{\"type\":\"BP\",\"dataField\":\"120/80\",\"dataField\":\"999/999\"}",
+                    "{\"type\":\"BP\",\"dataField\":\"120/80\"} trailing",
+                    "{\"type\":\"BP\",\"dataField\":\"120/80\"}" + " ".repeat(524_288))) {
+                Response refused = postNew(malformedBody);
+                assertThat(refused.getStatus()).as("len=%d", malformedBody.length()).isEqualTo(400);
+                assertThat(responseJson(refused).at("/code").textValue())
+                    .as("len=%d", malformedBody.length())
+                    .isEqualTo("INVALID_REQUEST");
+            }
+            verifyNoInteractions(mockSecurityInfoManager, mockMeasurementManager, mockDemographicDao);
+
+            // Exactly 524,288 bytes (MAX_REQUEST_BYTES) must still be accepted by readBoundedPayload.
+            allowWriteToExistingPatient();
+            allowConfiguredBloodPressure();
+            when(mockMeasurementManager.addMeasurement(any(LoggedInInfo.class), any(Measurement.class)))
+                .thenAnswer(invocation -> invocation.getArgument(1));
+            String prefix = "{\"type\":\"BP\",\"dataField\":\"122/80\",\"measuringInstruction\":\"sitting position\"}";
+            String exactCapBody = prefix + " ".repeat(524_288 - prefix.length());
+            assertThat(exactCapBody).hasSize(524_288);
+            assertThat(postNew(exactCapBody).getStatus()).isEqualTo(200);
+        }
+
+        @Test
+        @DisplayName("should canonicalize dateObserved and createDate in MeasurementManager database TimeZone")
+        void shouldCanonicalizeObservedAndCreatedDates_inConfiguredDatabaseTimeZone() {
+            allowWriteToExistingPatient();
+            configureType("HT", "", null);
+            java.util.TimeZone vancouver = java.util.TimeZone.getTimeZone("America/Vancouver");
+            when(mockMeasurementManager.getDatabaseTimeZone()).thenReturn(vancouver);
+            when(mockMeasurementManager.addMeasurementUnlessStored(any(LoggedInInfo.class), any(Measurement.class)))
+                .thenAnswer(invocation -> invocation.getArgument(1));
+
+            // 1000-01-01 00:00:00 UTC is 0999-12-31 in America/Vancouver and must be rejected as INVALID_DATE_OBSERVED!
+            long utcYear1000Start = io.github.carlos_emr.carlos.managers.MeasurementManagerImpl
+                .minDatabaseDateTimeMillis(java.util.TimeZone.getTimeZone("UTC"));
+            long vancouverYear1000Start = io.github.carlos_emr.carlos.managers.MeasurementManagerImpl
+                .minDatabaseDateTimeMillis(vancouver);
+
+            java.util.TimeZone savedDefault = java.util.TimeZone.getDefault();
+            try {
+                java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone("UTC"));
+
+                Response rejectedInDbZone = postNew(
+                    "{\"type\":\"HT\",\"dataField\":\"170\",\"dateObserved\":" + utcYear1000Start + "}");
+                assertThat(rejectedInDbZone.getStatus()).isEqualTo(400);
+                assertThat(responseJson(rejectedInDbZone).at("/code").textValue()).isEqualTo("INVALID_DATE_OBSERVED");
+
+                Response acceptedInDbZone = postNew(
+                    "{\"type\":\"HT\",\"dataField\":\"170\",\"dateObserved\":" + vancouverYear1000Start + "}");
+                assertThat(acceptedInDbZone.getStatus()).isEqualTo(200);
+                assertThat(responseJson(acceptedInDbZone).at("/dateObserved").longValue())
+                    .isEqualTo(vancouverYear1000Start);
+            } finally {
+                java.util.TimeZone.setDefault(savedDefault);
+            }
+        }
+
+        @Test
         @DisplayName("should fail without saving when the type names a non-numeric validation id")
         void shouldReturn500WithoutSaving_whenValidationIdIsNotNumeric() {
             allowWriteToExistingPatient();
@@ -985,16 +1318,16 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
 
         @ParameterizedTest(name = "\"{0}\"")
         @NullAndEmptySource
-        @ValueSource(strings = {"   "})
-        @DisplayName("should refuse a write when the session carries no provider identity")
+        @ValueSource(strings = {"   ", "1234567", "12\u000734"})
+        @DisplayName("should refuse a write before patient lookup when the session carries no valid provider identity")
         void shouldReturn403_whenProviderIdentityIsMissing(String providerNo) {
-            allowWriteToExistingPatient();
+            allowMeasurementWrite();
             when(mockLoggedInInfo.getLoggedInProviderNo()).thenReturn(providerNo);
 
             Response response = postNew("{\"type\":\"BP\",\"dataField\":\"122/80\"}");
 
             assertThat(response.getStatus()).isEqualTo(403);
-            verifyNoInteractions(mockMeasurementTypeDao, mockMeasurementManager);
+            verifyNoInteractions(mockDemographicDao, mockMeasurementTypeDao, mockMeasurementManager);
         }
 
         @Test
@@ -1079,6 +1412,46 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
             assertThat(response.getStatus()).isEqualTo(400);
             assertThat(responseJson(response).at("/code").textValue()).isEqualTo("VALUE_REJECTED");
             verifyNoInteractions(mockMeasurementManager);
+        }
+
+        @Test
+        @DisplayName("should never log blood pressure PHI values and should reject negative, signed, CRLF, Unicode-digit, or overflowing BP values")
+        void shouldNeverLogBloodPressurePhiAndRejectMalformedBp_whenPermissiveRuleConfigured() {
+            allowWriteToExistingPatient();
+            configureType("BP", "sitting position", "6");
+            Validations permissiveBp = new Validations();
+            permissiveBp.setName("Blood Pressure");
+            permissiveBp.setRegularExp("(?s).+");
+            when(mockValidationsDao.find(6)).thenReturn(permissiveBp);
+            when(mockMeasurementManager.addMeasurement(any(LoggedInInfo.class), any(Measurement.class)))
+                .thenAnswer(invocation -> invocation.getArgument(1));
+
+            try (io.github.carlos_emr.carlos.test.logging.LogCapture ectCapture =
+                    io.github.carlos_emr.carlos.test.logging.LogCapture.forLogger(
+                        io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.EctValidation.class);
+                 io.github.carlos_emr.carlos.test.logging.LogCapture miscCapture =
+                    io.github.carlos_emr.carlos.test.logging.LogCapture.forLogger(
+                        io.github.carlos_emr.carlos.utility.MiscUtils.class)) {
+                Response ok = postNew("{\"type\":\"BP\",\"dataField\":\"148/94\",\"measuringInstruction\":\"sitting position\"}");
+                assertThat(ok.getStatus()).isEqualTo(200);
+                assertThat(ectCapture.messages()).noneMatch(msg -> msg.contains("148") || msg.contains("94"));
+                assertThat(miscCapture.messages()).noneMatch(msg -> msg.contains("148") || msg.contains("94"));
+
+                for (String rejectedBp : List.of(
+                        "-50/-100",
+                        "+120/+80",
+                        "120\\r\\nFORGED/80",
+                        "\\u0661\\u0662\\u0660/\\u0668\\u0660",
+                        "99999999999/80",
+                        "120/80/60")) {
+                    Response bad = postNew("{\"type\":\"BP\",\"dataField\":\"" + rejectedBp
+                        + "\",\"measuringInstruction\":\"sitting position\"}");
+                    assertThat(bad.getStatus()).as("bp=%s", rejectedBp).isEqualTo(400);
+                    assertThat(responseJson(bad).at("/code").textValue()).isEqualTo("VALUE_REJECTED");
+                }
+                assertThat(ectCapture.messages()).isEmpty();
+                assertThat(miscCapture.messages()).isEmpty();
+            }
         }
     }
 }
