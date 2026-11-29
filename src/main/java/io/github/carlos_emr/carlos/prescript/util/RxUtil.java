@@ -526,6 +526,20 @@ public class RxUtil {
         return COUNTED_FORMS.contains(name) || DISPENSE_UNITS.contains(name);
     }
 
+    /**
+     * Reads the separately recorded dispensing unit. The CDS importer copies the administered
+     * dose unit into the dispense column when the sender supplies no separate dispensing unit.
+     *
+     * @param unitName String stored dispense column
+     * @param unit String stored dose column
+     * @param cdsCurrentness String source status for a CDS-imported prescription, or null for a native prescription
+     * @return String recorded dispense unit, or null when the column is empty or contains the import fallback
+     */
+    public static String recordedDispenseUnit(String unitName, String unit, String cdsCurrentness) {
+        if (!hasUnitName(unitName) || (cdsCurrentness != null && unitName.equals(unit))) return null;
+        return unitName.strip();
+    }
+
     /** Combines recorded dispense fields for text exports while preserving the authored quantity. */
     public static String recordedDispenseText(String quantity, String unit) {
         if (!hasUnitName(quantity)) return null;

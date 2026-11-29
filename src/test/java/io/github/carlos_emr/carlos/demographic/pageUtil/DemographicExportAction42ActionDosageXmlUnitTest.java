@@ -29,9 +29,12 @@ import io.github.carlos_emr.carlos.utility.LegacyXmlBeans;
 class DemographicExportAction42ActionDosageXmlUnitTest extends DemographicExportExecuteUnitTestBase {
 
     @ParameterizedTest
-    @CsvSource({"1/2,bottle,1/2 bottle", "1/2 bottle,bottle,1/2 bottle", ",bottle,"})
+    @CsvSource({
+            "1/2,bottle,,1/2 bottle", "1/2 bottle,bottle,,1/2 bottle", ",bottle,,",
+            "10,tablet,,10 tablet", "10,tablet,CURRENT,10", "1/2,bottle,CURRENT,1/2 bottle"
+    })
     void shouldExportRecordedDispenseTextAndWholeDose_whenWritingPatientArchive(
-            String quantity, String unit, String expected) throws Exception {
+            String quantity, String unit, String currentness, String expected) throws Exception {
         int patientId = 101;
         chart(patientId, "FAKE-Ann");
         Drug drug = new Drug();
@@ -39,6 +42,7 @@ class DemographicExportAction42ActionDosageXmlUnitTest extends DemographicExport
         drug.setBrandName("FAKE Example");
         drug.setDosage("5 mg");
         drug.setUnit("tablet");
+        drug.setCdsCurrentness(currentness);
         drug.setQuantity(quantity);
         drug.setUnitName(unit);
         drug.setSpecial("Take as recorded\nPharmacy copy follows");

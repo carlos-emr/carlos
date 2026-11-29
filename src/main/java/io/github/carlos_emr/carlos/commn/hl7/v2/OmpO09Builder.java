@@ -174,13 +174,10 @@ public final class OmpO09Builder {
             }
         }
         boolean structuredQuantity = RxUtil.isStringToNumber(drug.getQuantity());
-        String unitName = drug.getUnitName() == null ? "" : drug.getUnitName().trim();
-        if (org.apache.commons.lang3.Strings.CI.equals("null", unitName)) {
-            unitName = "";
-        }
+        String unitName = RxUtil.recordedDispenseUnit(drug.getUnitName(), drug.getUnit(), drug.getCdsCurrentness());
         if (structuredQuantity) {
             rxo.getRequestedDispenseAmount().setValue(DoseText.of(new java.math.BigDecimal(drug.getQuantity().trim())));
-            if (!unitName.isEmpty()) {
+            if (unitName != null) {
                 rxo.getRequestedDispenseUnits().getText().setValue(unitName);
             }
         }

@@ -160,8 +160,8 @@ final class Cds4MedicationExportSupport {
             MedicationsAndTreatments medication,
             RxPrescriptionData.Prescription prescription,
             String summary) {
-        String unit = prescription.getRecordedUnitName();
-        if (prescription.getCdsCurrentness() != null && java.util.Objects.equals(unit, prescription.getUnit())) unit = null;
+        String unit = RxUtil.recordedDispenseUnit(
+                prescription.getRecordedUnitName(), prescription.getUnit(), prescription.getCdsCurrentness());
         String quantity = RxUtil.recordedDispenseText(prescription.getRecordedQuantity(), unit);
         if (StringUtils.filled(quantity)) {
             if (quantity.codePointCount(0, quantity.length()) <= 1024) {

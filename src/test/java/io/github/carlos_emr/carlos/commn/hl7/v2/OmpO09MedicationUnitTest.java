@@ -8,9 +8,42 @@ import ca.uhn.hl7v2.parser.PipeParser;
 import io.github.carlos_emr.carlos.commn.model.Drug;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 @Tag("unit")
 class OmpO09MedicationUnitTest {
+    @ParameterizedTest
+    @CsvSource({
+            "CURRENT,10,tablet,,",
+            "CURRENT,1/2,tablet,,Quantity as recorded: 1/2",
+            "CURRENT,1/2 tablet,tablet,,Quantity as recorded: 1/2 tablet",
+            "CURRENT,10,bottle,bottle,",
+            ",10,tablet,tablet,"
+    })
+    void shouldKeepImportedDoseUnitsOutOfDispenseFields_whenReadingTheWireMessage(
+            String currentness, String quantity, String unitName, String expectedUnit, String expectedNote) throws Exception {
+        Drug drug = new Drug();
+        drug.setCdsCurrentness(currentness);
+        drug.setBrandName("Example tablet");
+        drug.setCdsDoseText("1");
+        drug.setUnit("tablet");
+        drug.setQuantity(quantity);
+        drug.setUnitName(unitName);
+        OMP_O09 message = new OMP_O09();
+        message.initQuickstart("OMP", "O09", "P");
+        message.getORDER().getORC().getOrderControl().setValue("NW");
+        OmpO09Builder.fillRxo(message.getORDER().getRXO(), drug);
+
+        PipeParser parser = new PipeParser();
+        var rxo = ((OMP_O09) parser.parse(parser.encode(message))).getORDER().getRXO();
+        assertThat(rxo.getRequestedGiveUnits().getText().getValue()).isEqualTo("tablet");
+        assertThat(rxo.getRequestedDispenseAmount().getValue()).isEqualTo("10".equals(quantity) ? "10" : null);
+        assertThat(rxo.getRequestedDispenseUnits().getText().getValue()).isEqualTo(expectedUnit);
+        assertThat(rxo.getProviderSPharmacyTreatmentInstructions(1).getText().getValue()).isEqualTo("Dose as recorded: 1");
+        assertThat(rxo.getProviderSPharmacyTreatmentInstructions(2).getText().getValue()).isEqualTo(expectedNote);
+    }
+
     @Test
     void receiverCanReadDispenseAndDoseInTheirOwnFields() throws Exception {
         Drug drug = new Drug();
