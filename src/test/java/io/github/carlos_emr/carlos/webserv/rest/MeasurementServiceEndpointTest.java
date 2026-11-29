@@ -919,7 +919,14 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
         }
 
         private static MeasurementType typeRow(String code, String instruction, String validation) {
+            return typeRow(null, code, instruction, validation);
+        }
+
+        private static MeasurementType typeRow(Integer id, String code, String instruction, String validation) {
             MeasurementType type = new MeasurementType();
+            if (id != null) {
+                org.springframework.test.util.ReflectionTestUtils.setField(type, "id", id);
+            }
             type.setType(code);
             type.setMeasuringInstruction(instruction);
             type.setValidation(validation);
@@ -981,7 +988,7 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
             allowWriteToExistingPatient();
             // LMP is seeded twice (ids 218 and 342) with the same instruction and rule.
             when(mockMeasurementTypeDao.findByType("LMP")).thenReturn(List.of(
-                typeRow("LMP", "DATE", " 13 "), typeRow("LMP", "date", "13")));
+                typeRow(218, "LMP", "DATE", " 13 "), typeRow(342, "LMP", "date", "13")));
             when(mockValidationsDao.find(13)).thenReturn(seededDateRule());
             when(mockMeasurementManager.addMeasurement(any(LoggedInInfo.class), any(Measurement.class)))
                 .thenAnswer(invocation -> invocation.getArgument(1));
@@ -990,6 +997,56 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
 
             assertThat(response.getStatus()).isEqualTo(200);
             verify(mockMeasurementManager).addMeasurement(any(LoggedInInfo.class), any(Measurement.class));
+        }
+
+        @Test
+        @DisplayName("should choose the lowest-id configured spelling and return the existing reading when DAO order reverses on retry")
+        void shouldReturnExistingReading_whenEquivalentTypeRowsReverseOrderOnDatedRetry() {
+            allowWriteToExistingPatient();
+            MeasurementType lowerIdRow = typeRow(218, "LMP", "DATE", " 13 ");
+            MeasurementType higherIdRow = typeRow(342, "LMP", "date", "13");
+            when(mockMeasurementTypeDao.findByTypeAndMeasuringInstruction("LMP", "date")).thenReturn(
+                List.of(higherIdRow, lowerIdRow),
+                List.of(lowerIdRow, higherIdRow));
+            when(mockValidationsDao.find(13)).thenReturn(seededDateRule());
+
+            java.util.concurrent.atomic.AtomicReference<Measurement> stored =
+                new java.util.concurrent.atomic.AtomicReference<>();
+            java.util.concurrent.atomic.AtomicInteger persistedCount =
+                new java.util.concurrent.atomic.AtomicInteger();
+            when(mockMeasurementManager.addMeasurementUnlessStored(any(LoggedInInfo.class), any(Measurement.class)))
+                .thenAnswer(invocation -> {
+                    Measurement candidate = invocation.getArgument(1);
+                    Measurement existing = stored.get();
+                    if (existing != null
+                            && java.util.Objects.equals(existing.getDemographicId(), candidate.getDemographicId())
+                            && java.util.Objects.equals(existing.getType(), candidate.getType())
+                            && java.util.Objects.equals(existing.getDataField(), candidate.getDataField())
+                            && java.util.Objects.equals(existing.getMeasuringInstruction(), candidate.getMeasuringInstruction())
+                            && java.util.Objects.equals(existing.getComments(), candidate.getComments())
+                            && java.util.Objects.equals(existing.getDateObserved(), candidate.getDateObserved())) {
+                        return existing;
+                    }
+                    org.springframework.test.util.ReflectionTestUtils.setField(
+                        candidate, "id", 77 + persistedCount.getAndIncrement());
+                    stored.set(candidate);
+                    return candidate;
+                });
+
+            String datedBody = "{\"type\":\"LMP\",\"dataField\":\"2026-10-01\","
+                + "\"measuringInstruction\":\"date\",\"dateObserved\":1770000000000}";
+            Response first = postNew(datedBody);
+            Response retry = postNew(datedBody);
+
+            assertThat(first.getStatus()).isEqualTo(200);
+            assertThat(retry.getStatus()).isEqualTo(200);
+            var firstJson = responseJson(first);
+            var retryJson = responseJson(retry);
+            assertThat(firstJson.at("/id").intValue()).isEqualTo(77);
+            assertThat(firstJson.at("/measuringInstruction").textValue()).isEqualTo("DATE");
+            assertThat(retryJson.at("/id").intValue()).isEqualTo(77);
+            assertThat(retryJson.at("/measuringInstruction").textValue()).isEqualTo("DATE");
+            assertThat(persistedCount.get()).isEqualTo(1);
         }
 
         @Test
