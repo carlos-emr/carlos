@@ -168,6 +168,24 @@ class BpmhForm2HandlerUnitTest {
     }
 
     @Test
+    void shouldUseRecordedDispenseUnits_whenCheckingWrittenMedicationHistory() {
+        Drug drug = structuredDrug(1f, 1f);
+        drug.setQuantity("0.5");
+        drug.setUnit("mg");
+        drug.setUnitName("mg");
+        drug.setCdsCurrentness("CURRENT");
+        String directions = "Take as directed";
+        String written = directions + "\nQty:1/2 bottle Repeats:0";
+        drug.setSpecial(written);
+        assertThat(formRowFor(drug).getHow()).isEqualTo(directions);
+
+        drug.setUnitName("vial");
+        assertThat(formRowFor(drug).getHow()).isEqualTo(written);
+        drug.setUnitName("bottle");
+        assertThat(formRowFor(drug).getHow()).isEqualTo(directions);
+    }
+
+    @Test
     void shouldBuildAnEmptyMedicationList_whenTheDaoReturnsNull() {
         DrugDao drugDao = mock(DrugDao.class);
         when(drugDao.findByDemographicId(1001, false)).thenReturn(null);

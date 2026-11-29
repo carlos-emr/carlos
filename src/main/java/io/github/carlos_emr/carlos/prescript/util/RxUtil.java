@@ -1342,7 +1342,7 @@ public class RxUtil {
         ExactAmount minimumDose = ExactAmount.parse(takeMin);
         ExactAmount maximumDose = ExactAmount.parse(takeMax);
         //make sure min is smaller than max
-        if (maximumDose.isLessThan(minimumDose)) {
+        if (maximumDose.compareValueTo(minimumDose) < 0) {
             //      p("max<min");
             ExactAmount swap = minimumDose;
             minimumDose = maximumDose;
@@ -1997,7 +1997,7 @@ public class RxUtil {
     private static String[] unitsPerDose(InstructionSegment segment, RxPrescriptionData.Prescription rx) {
         ExactAmount statedMin = ExactAmount.parse(segment.productMin);
         ExactAmount statedMax = ExactAmount.parse(segment.productMax);
-        if (statedMax.isLessThan(statedMin)) {
+        if (statedMax.compareValueTo(statedMin) < 0) {
             ExactAmount lower = statedMax;
             statedMax = statedMin;
             statedMin = lower;
@@ -2875,8 +2875,8 @@ public class RxUtil {
             return numerator.signum() == 0;
         }
 
-        boolean isLessThan(ExactAmount other) {
-            return numerator.multiply(other.denominator).compareTo(other.numerator.multiply(denominator)) < 0;
+        int compareValueTo(ExactAmount other) {
+            return numerator.multiply(other.denominator).compareTo(other.numerator.multiply(denominator));
         }
 
         double doubleValue() {
@@ -3029,7 +3029,7 @@ public class RxUtil {
             String prefix = text.substring(lineStart, labelStart).strip();
             if ((!prefix.isEmpty() && !prefix.matches("(?is)(?:take|apply|rub)\\b.*"))
                     || quantity == null || newCount == null
-                    || !isValidRecordedQuantity(writtenQty) || !isValidRecordedQuantity(quantity)
+                    || FooterQuantity.parse(writtenQty, false) == null || FooterQuantity.parse(quantity, false) == null
                     || !writtenQty.equals(oldQuantity) && !writtenQty.equals(quantity)
                     || !writtenCount.equals(Objects.toString(oldCount, "")) && !writtenCount.equals(newCount.toString())) {
                 throw PrescriptionWriteException.dispensingReconciliationRequired();
@@ -3135,48 +3135,45 @@ public class RxUtil {
         if (renewal && !recorded.isEmpty()) {
             return qtyPart.equals(recorded);
         }
-        if (!recorded.isEmpty() && isValidRecordedQuantity(recorded)
-                && matchesRecordedQuantity(qtyPart, recorded)) {
-            return true;
-        }
-        int numberEnd = recordedAmountEnd(qtyPart);
-        if (numberEnd == 0) return false;
-        String amount = qtyPart.substring(0, numberEnd);
-        if (amount.contains("/") && !recorded.isEmpty()) {
-            int end = recordedAmountEnd(recorded);
-            if (end == 0) return false;
-            var written = ExactAmount.parse(amount);
-            var stored = ExactAmount.parse(recorded.substring(0, end));
-            String storedUnit = recorded.substring(end).strip();
-            if (written.isZero() || written.isLessThan(stored) || stored.isLessThan(written)
-                    || !storedUnit.isEmpty() && !org.apache.commons.lang3.Strings.CI.equals(storedUnit, qtyPart.substring(numberEnd).strip())) return false;
-        }
-        if (numberEnd == qtyPart.length()) return true;
-        if (!Character.isWhitespace(qtyPart.charAt(numberEnd))) return false;
-        return isDispenseUnit(qtyPart.substring(numberEnd).strip());
-    }
-
-    private static boolean isValidRecordedQuantity(String recorded) {
-        int amountEnd = recordedAmountEnd(recorded);
-        if (amountEnd == 0) return false;
-        if (amountEnd == recorded.length()) return true;
-        return Character.isWhitespace(recorded.charAt(amountEnd))
-                && isDispenseUnit(recorded.substring(amountEnd).strip());
+        FooterQuantity written = FooterQuantity.parse(qtyPart, true);
+        if (written == null) return false;
+        if (recorded.isEmpty()) return true;
+        FooterQuantity stored = FooterQuantity.parse(recorded, true);
+        return stored != null && (stored.unit().isEmpty() || org.apache.commons.lang3.Strings.CI.equals(stored.unit(), written.unit()))
+                && written.amount().compareValueTo(stored.amount()) == 0;
     }
 
     private static final Pattern RECORDED_QUANTITY_AMOUNT = Pattern.compile(
             "(?:(?:[0-9]++[ \\t]++)?[0-9]++/[0-9]++|[0-9]{1,3}(?:,[0-9]{3})++(?:\\.[0-9]++)?|[0-9]++(?:\\.[0-9]++)?|\\.[0-9]++)");
 
-    private static int recordedAmountEnd(String value) {
-        Matcher match = RECORDED_QUANTITY_AMOUNT.matcher(value);
-        return match.lookingAt() ? match.end() : 0;
-    }
+    /** The exact amount and recognized package in a generated dispensing footer. */
+    private record FooterQuantity(ExactAmount amount, String unit) {
+        static FooterQuantity parse(String text, boolean allowLegacyExponent) {
+            Matcher match = RECORDED_QUANTITY_AMOUNT.matcher(text);
+            int end = match.lookingAt() ? match.end() : 0;
+            if (allowLegacyExponent) end = Math.max(end, DoseText.numberEnd(text, 0));
+            if (end == 0 || end < text.length() && !Character.isWhitespace(text.charAt(end))) return null;
+            String unit = text.substring(end).strip();
+            if (!unit.isEmpty() && !isDispenseUnit(unit)) return null;
 
-    private static boolean matchesRecordedQuantity(String qtyPart, String recorded) {
-        if (qtyPart.equals(recorded)) return true;
-        return qtyPart.startsWith(recorded)
-                && Character.isWhitespace(qtyPart.charAt(recorded.length()))
-                && isDispenseUnit(qtyPart.substring(recorded.length()).strip());
+            String number = text.substring(0, end);
+            if (number.indexOf('/') >= 0) {
+                int wholeEnd = org.apache.commons.lang3.StringUtils.indexOfAny(number, ' ', '\t');
+                if (wholeEnd >= 0) {
+                    NumberToken mixed = findMixedNumberAt(number, new NumberToken(number, 0, wholeEnd));
+                    if (mixed == null) return null;
+                    number = mixed.value;
+                }
+                ExactAmount fraction = ExactAmount.parse(number);
+                return fraction.isZero() ? null : new FooterQuantity(fraction, unit);
+            }
+            try {
+                BigDecimal decimal = new BigDecimal(number.replace(",", ""));
+                return new FooterQuantity(new ExactAmount(decimal, BigDecimal.ONE), unit);
+            } catch (NumberFormatException _) {
+                return null;
+            }
+        }
     }
 
     private static boolean isPlainInteger(String value) {

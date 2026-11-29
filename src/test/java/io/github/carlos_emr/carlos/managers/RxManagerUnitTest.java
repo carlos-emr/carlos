@@ -271,6 +271,18 @@ class RxManagerUnitTest extends RxManagerImpl {
             assertThat(source.isArchived()).isFalse();
         }
 
+        @ParameterizedTest
+        @ValueSource(strings = {"1E2", "1/0"})
+        void shouldRequireExplicitReconciliation_whenReplacementQuantityIsNotAPlainValidAmount(String quantity) {
+            Drug source = writtenPrescription("Take as directed\nQty:7 mL Repeats:0");
+            var converter = new io.github.carlos_emr.carlos.webserv.rest.conversion.DrugConverterImpl();
+            var actor = new LoggedInInfo();
+            var incoming = converter.getAsDomainObject(actor, converter.getAsTransferObject(actor, source));
+            incoming.setExactMedicationDetails(quantity, "mL", null, null);
+            assertThatThrownBy(() -> updateDrug(actor, incoming)).isInstanceOf(PrescriptionWriteException.class);
+            assertThat(source.isArchived()).isFalse();
+        }
+
         @Test
         void shouldAllowAnExplicitQuantityClearOnceTheWrittenFooterIsReconciled() {
             Drug source = writtenPrescription("Take as directed\nQty:7 mL Repeats:0");

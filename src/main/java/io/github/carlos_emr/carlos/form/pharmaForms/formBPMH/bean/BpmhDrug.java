@@ -264,7 +264,7 @@ public class BpmhDrug implements java.io.Serializable {
         if (hasHeading) {
             text = lineBreak < 0 ? "" : text.substring(lineBreak + 1);
         }
-        text = RxUtil.stripDispensingTrailer(text, getQuantity()).stripTrailing();
+        text = RxUtil.stripDispensingTrailer(text, RxUtil.recordedDispenseText(getQuantity(), dispenseUnit)).stripTrailing();
         if (hasHeading && StringUtils.isNotBlank(pharmacyInstruction)) {
             String pharmacy = pharmacyInstruction.replace("\r\n", "\n").replace('\r', '\n').stripTrailing();
             text = text.equals(pharmacy) ? "" : StringUtils.removeEnd(text, "\n" + pharmacy).stripTrailing();

@@ -296,6 +296,31 @@ class BpmhDrugUnitTest {
         }
     }
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource(delimiter = '|', value = {
+            "1 1/2 bottles | 1.50 | bottles | true",
+            "1.50 bottles | 1 1/2 | bottles | true",
+            "1 bottle | 1/2 | bottle | false",
+            "1.5 boxes | 1.50 | bottles | false",
+            "2 bottles | 3 bottles | | false",
+            "30 tablets | 30 | tablets | true",
+            "1/0 bottle | | | false",
+            "1/0 bottle | 1/0 bottle | | false",
+            "1,250 tablets | 2500/2 | tablets | true",
+            "1.0E2 tablets | | | true",
+            "1e999999999999999999999 tablets | | | false",
+            "1 3/2 bottles | 2.5 | bottles | false"
+    })
+    void shouldKeepDispensingConflictsVisibleInMedicationHistory(String written, String quantity,
+            String unit, boolean generated) {
+        String directions = "Take as directed";
+        String special = directions + "\nQty:" + written + " Repeats:0";
+        drug.setQuantity(quantity);
+        drug.setSpecial(special);
+        drug.usePrescriptionDirections(null, null, null, false, unit);
+        assertThat(drug.getHow()).isEqualTo(generated ? directions : special);
+    }
+
     @Test
     void shouldStripOnlyRecognizedMitteAndDispenseUnits_whenRecordedUnitIsMissing() {
         for (String unit : java.util.List.of("day", "weeks", "months", "sachets", "spray", "suppositories")) {
