@@ -17,6 +17,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
+import cds.MedicationsAndTreatmentsDocument.MedicationsAndTreatments;
 import cds.OmdCdsDocument;
 import io.github.carlos_emr.carlos.commn.dao.DrugDao;
 import io.github.carlos_emr.carlos.commn.dao.DrugReasonDao;
@@ -35,8 +36,6 @@ class DemographicExportAction42ActionDosageXmlUnitTest extends DemographicExport
     })
     void shouldExportRecordedDispenseTextAndWholeDose_whenWritingPatientArchive(
             String quantity, String unit, String currentness, String expected) throws Exception {
-        int patientId = 101;
-        chart(patientId, "FAKE-Ann");
         Drug drug = new Drug();
         drug.setId(31);
         drug.setBrandName("FAKE Example");
@@ -50,12 +49,76 @@ class DemographicExportAction42ActionDosageXmlUnitTest extends DemographicExport
         drug.setTakeMin(1.0f);
         drug.setComment("FAKE medication note");
 
+        MedicationsAndTreatments medication = exportMedication(drug);
+        assertThat(medication.getDosage()).isEqualTo("1");
+        assertThat(medication.getDosageUnitOfMeasure()).isEqualTo("tablet");
+        assertThat(medication.getQuantity()).isEqualTo(expected);
+        assertThat(medication.isSetQuantity()).isEqualTo(expected != null);
+        assertThat(medication.getPrescriptionInstructions()).isEqualTo(drug.getSpecial());
+        assertThat(medication.getResidualInfo().getDataElementArray()).anySatisfy(element -> {
+            assertThat(element.getName()).isEqualTo("Pharmacy instructions");
+            assertThat(element.getDataType()).isEqualTo("base64Binary");
+            assertThat(new String(java.util.Base64.getDecoder().decode(element.getContent()), StandardCharsets.UTF_8))
+                    .isEqualTo(drug.getSpecialInstruction());
+        });
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "50mg / 2tablet,50/2,mg/tablet,2,w,14,Refrigerate",
+            "50mg / tablet,50/1,mg/tablet,3,M,90,",
+            "5 mg,5,mg,1,y,365,Refrigerate",
+            "5mg,5,mg,3,d,3,",
+            "5,5,unit,as needed,D,,Refrigerate"
+    })
+    void shouldPreserveStrengthCourseAndSeparatePharmacyNotes_whenPatientDirectionsAreAbsent(
+            String strength, String amount, String unit, String duration, String durationUnit,
+            String expectedDays, String pharmacyNote) throws Exception {
+        Drug drug = new Drug();
+        drug.setId(32);
+        drug.setBrandName("FAKE Example");
+        drug.setComment("FAKE medication note");
+        drug.setDosage(strength);
+        drug.setDrugForm("tablet");
+        drug.setRoute("oral");
+        drug.setFreqCode("BID");
+        drug.setNoSubs(true);
+        drug.setRepeat(2);
+        drug.setETreatmentType("ACU");
+        drug.setRxStatus("active");
+        drug.setDuration(duration);
+        drug.setDurUnit(durationUnit);
+        drug.setSpecialInstruction(pharmacyNote);
+
+        MedicationsAndTreatments medication = exportMedication(drug);
+        assertThat(medication.getStrength().getAmount()).isEqualTo(amount);
+        assertThat(medication.getStrength().getUnitOfMeasure()).isEqualTo(unit);
+        assertThat(medication.getForm()).isEqualTo("tablet");
+        assertThat(medication.getRoute()).isEqualTo("oral");
+        assertThat(medication.getFrequency()).isEqualTo("BID");
+        assertThat(medication.getSubstitutionNotAllowed()).isEqualTo("Y");
+        assertThat(medication.getNumberOfRefills()).isEqualTo("2");
+        assertThat(medication.getTreatmentType()).isEqualTo("ACU");
+        assertThat(medication.getPrescriptionStatus()).isEqualTo("active");
+        assertThat(medication.getDuration()).isEqualTo(expectedDays);
+        assertThat(medication.isSetPrescriptionInstructions()).isFalse();
+        assertThat(medication.isSetResidualInfo()).isEqualTo(pharmacyNote != null);
+        if (pharmacyNote != null) {
+            assertThat(medication.getResidualInfo().getDataElementArray()).singleElement().satisfies(note -> {
+                assertThat(note.getName()).isEqualTo("Pharmacy instructions");
+                assertThat(note.getContent()).isEqualTo(pharmacyNote);
+            });
+        }
+    }
+
+    private MedicationsAndTreatments exportMedication(Drug drug) throws Exception {
+        int patientId = 101;
+        chart(patientId, "FAKE-Ann");
         DrugDao drugs = createAndRegisterMock(DrugDao.class);
         when(drugs.findByDemographicIdOrderByPositionForExport(patientId, null)).thenReturn(List.of(drug));
         registerMock(DrugReasonDao.class, mock(DrugReasonDao.class));
         when(request.getParameter("exReportsReceived")).thenReturn(null);
         when(request.getParameter("exMedicationsAndTreatments")).thenReturn("on");
-
         assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
 
         Map<String, byte[]> archive = streamedArchive();
@@ -63,19 +126,8 @@ class DemographicExportAction42ActionDosageXmlUnitTest extends DemographicExport
         assertThat(archive).containsKey(patientFile);
         OmdCdsDocument document = LegacyXmlBeans.parse(OmdCdsDocument.class, OmdCdsDocument.type,
                 new String(archive.get(patientFile), StandardCharsets.UTF_8));
-        assertThat(document.getOmdCds().getPatientRecord().getMedicationsAndTreatmentsArray())
-                .singleElement().satisfies(medication -> {
-                    assertThat(medication.getDosage()).isEqualTo("1");
-                    assertThat(medication.getDosageUnitOfMeasure()).isEqualTo("tablet");
-                    assertThat(medication.getQuantity()).isEqualTo(expected);
-                    assertThat(medication.isSetQuantity()).isEqualTo(expected != null);
-                    assertThat(medication.getPrescriptionInstructions()).isEqualTo(drug.getSpecial());
-                    assertThat(medication.getResidualInfo().getDataElementArray()).anySatisfy(element -> {
-                        assertThat(element.getName()).isEqualTo("Pharmacy instructions");
-                        assertThat(element.getDataType()).isEqualTo("base64Binary");
-                        assertThat(new String(java.util.Base64.getDecoder().decode(element.getContent()), StandardCharsets.UTF_8))
-                                .isEqualTo(drug.getSpecialInstruction());
-                    });
-                });
+        var medications = document.getOmdCds().getPatientRecord().getMedicationsAndTreatmentsArray();
+        assertThat(medications).hasSize(1);
+        return medications[0];
     }
 }
