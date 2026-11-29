@@ -322,6 +322,7 @@ class BpmhDrugUnitTest {
             "5-ASA, 5, g, 5-ASA 5 g CAP", "Omega-3, 3, g, Omega-3 3 g CAP",
             "Product 500mgfoo, 500, mg, Product 500mgfoo 500 mg CAP",
             "Product 500mgfoo 500mg, 500, mg, Product 500mgfoo 500mg CAP",
+            "Synthetic .5mg, .5, mg, Synthetic .5mg CAP", "Synthetic 1.5mg, .5, mg, Synthetic 1.5mg .5 mg CAP",
             "Product 500 mgfoo, 500 mg, mg, Product 500 mgfoo 500 mg CAP"})
     void shouldDistinguishWholeStrengthsFromProductNameNumbers(String name, String dose, String unit, String expected) {
         var row = new BpmhDrug();

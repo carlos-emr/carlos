@@ -3149,7 +3149,7 @@ public class RxUtil {
             var stored = ExactAmount.parse(recorded.substring(0, end));
             String storedUnit = recorded.substring(end).strip();
             if (written.isZero() || written.isLessThan(stored) || stored.isLessThan(written)
-                    || !storedUnit.isEmpty() && !storedUnit.equalsIgnoreCase(qtyPart.substring(numberEnd).strip())) return false;
+                    || !storedUnit.isEmpty() && !org.apache.commons.lang3.Strings.CI.equals(storedUnit, qtyPart.substring(numberEnd).strip())) return false;
         }
         if (numberEnd == qtyPart.length()) return true;
         if (!Character.isWhitespace(qtyPart.charAt(numberEnd))) return false;
@@ -3186,10 +3186,6 @@ public class RxUtil {
             if (ch < '0' || ch > '9') return false;
         }
         return true;
-    }
-
-    private static int plainDecimalEnd(String value) {
-        return DoseText.numberEnd(value, 0);
     }
 
     /**

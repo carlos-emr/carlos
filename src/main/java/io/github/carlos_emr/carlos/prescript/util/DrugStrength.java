@@ -252,7 +252,7 @@ public record DrugStrength(Float amount, String unit) {
     private static int basisEnd(String text, int start) {
         int end = scanUnitToken(text, start);
         int next = skipHorizontalSpace(text, end);
-        if (text.substring(start, end).equalsIgnoreCase("metered") && next > end) {
+        if (Strings.CI.equals(text.substring(start, end), "metered") && next > end) {
             end = scanUnitToken(text, next);
             next = skipHorizontalSpace(text, end);
         }
@@ -262,8 +262,7 @@ public record DrugStrength(Float amount, String unit) {
         int amountEnd = DoseText.numberEnd(text, amountStart);
         if (amountEnd > amountStart && startsWithUnitChar(text, skipHorizontalSpace(text, amountEnd))) return end;
         String suffix = text.substring(next);
-        if (RxUtil.isCountedForm(suffix) || List.of("suspension", "solution", "cream", "ointment", "gel")
-                .stream().anyMatch(suffix::equalsIgnoreCase)) return end;
+        if (RxUtil.isCountedForm(suffix) || Strings.CI.equalsAny(suffix, "suspension", "solution", "cream", "ointment", "gel")) return end;
         return text.length();
     }
 

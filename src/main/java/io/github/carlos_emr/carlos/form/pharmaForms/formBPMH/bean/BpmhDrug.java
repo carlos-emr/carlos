@@ -31,6 +31,7 @@ package io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.bean;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.carlos.prescript.util.RxUtil;
+import io.github.carlos_emr.carlos.utility.DoseText;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.MedicationDetails;
 import org.apache.commons.lang3.StringUtils;
 
@@ -389,7 +390,8 @@ public class BpmhDrug implements java.io.Serializable {
         String name = StringUtils.firstNonBlank(getGenericName(), getCustomName(), brandName, "");
         StringBuilder text = new StringBuilder(StringUtils.defaultString(name));
         String dosage = getDosage();
-        if (dosage.matches("[0-9]+(?:\\.[0-9]+)?") && !containsProductField(text.toString(), dosage)) {
+        if (!dosage.isEmpty() && DoseText.numberEnd(dosage, 0) == dosage.length()
+                && !containsProductField(text.toString(), dosage)) {
             // If the product name shows a different strength, keep this recorded amount and its unit together.
             dosage = (dosage + " " + getUnit()).strip();
         }
@@ -404,7 +406,7 @@ public class BpmhDrug implements java.io.Serializable {
     }
 
     private static boolean containsProductField(String product, String field) {
-        boolean numeric = Character.isDigit(field.charAt(0));
+        boolean numeric = Character.isDigit(field.charAt(0)) || field.charAt(0) == '.';
         String before = numeric ? "[\\p{L}\\d.\\p{Pd}]" : "[\\p{L}]";
         String after = numeric ? "(?![\\d.\\p{Pd}])" : "(?![\\p{L}\\d])";
         var matcher = java.util.regex.Pattern.compile("(?<!" + before + ")" + java.util.regex.Pattern.quote(field)
