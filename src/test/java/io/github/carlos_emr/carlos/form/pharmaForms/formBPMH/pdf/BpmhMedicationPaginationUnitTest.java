@@ -86,6 +86,8 @@ class BpmhMedicationPaginationUnitTest {
         var drug = new BpmhDrug();
         drug.setWhat("Synthetic medication");
         drug.setSpecial("Take one tablet daily\nQty:7 dispense weekly Repeats:0");
+        drug.setQuantity("7");
+        drug.usePrescriptionDirections(null, null, null, false, "dispense weekly");
         bean.setDrugs(java.util.List.of(drug));
         var template = getClass().getResource("/oscar/form/prop/bpmh_template_marked.pdf");
         var pdf = new PDFController(Path.of(template.toURI()).toString());

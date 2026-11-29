@@ -539,3 +539,48 @@ test('legacy quantity-only redraw leaves a historical route verbatim', () => {
   assert.deepEqual(alerts, []);
   assert.deepEqual(submissions, [original.replace('Qty:7', 'Qty:14')]);
 });
+
+for (const wording of ['1 1/2 Tabs PO OD', '30 min before meals 1 Tabs PO OD', '1 Tabs then 2 Tabs PO OD']) {
+  test('manual reconciliation protects ambiguous dose in ' + wording, () => {
+    const original = 'Test Drug\nTake ' + wording + ' for 7 Days\nQty:7\nRepeats:0';
+    const {frm, context, submissions} = legacyEditorForRedraw(original);
+    frm._rxWrittenPrescription = context.writtenPrescription();
+    frm.take.value = frm.takeMin.value = frm.takeMax.value = '2';
+    context.writeScriptDisplay();
+    context.submitForm('updateAndPrint');
+    assert.equal(frm.special.value, original);
+    assert.equal(submissions.length, 0);
+  });
+}
+
+test('a custom prescription requires reconciliation and an appended LU code keeps a manual correction', () => {
+  const original = 'Test Drug\nUse as directed\nQty:7\nRepeats:0';
+  const {frm, context, submissions} = legacyEditorForRedraw(original);
+  vm.runInNewContext(functionSource('addLuCode', 'function clearWarning('), context);
+  frm.customInstr.checked = true;
+  frm._rxWrittenPrescription = context.writtenPrescription();
+  frm.quantity.value = '14';
+  context.writeScriptDisplay();
+  context.addLuCode('123');
+  context.submitForm('updateAndPrint');
+  assert.deepEqual(submissions, []);
+  frm.special.value = original.replace('Qty:7', 'Qty:14');
+  context.recordManualPrescriptionText(frm.special);
+  context.addLuCode('123');
+  context.submitForm('updateAndPrint');
+  assert.deepEqual(submissions, [frm.special.value]);
+});
+
+test('fractional trailers and lower-case flags redraw without changing their meaning', () => {
+  for (const quantity of ['1/2', '1 1/2']) {
+    const original = 'Test Drug\nTake 1 Tabs PO OD for 7 Days\nQty:' + quantity + ' bottle Repeats:0 no subs';
+    const {frm, context, submissions} = legacyEditorForRedraw(original);
+    frm.quantity.value = '2';
+    frm.unitName.value = 'bottle';
+    frm._rxWrittenPrescription = context.writtenPrescription();
+    frm.prn.checked = true;
+    context.writeScriptDisplay();
+    context.submitForm('updateAndPrint');
+    assert.deepEqual(submissions.map(text => text.trim()), ['Test Drug\nTake 1 Tabs PO OD PRN for 7 Days\nQty:2 bottle Repeats:0']);
+  }
+});

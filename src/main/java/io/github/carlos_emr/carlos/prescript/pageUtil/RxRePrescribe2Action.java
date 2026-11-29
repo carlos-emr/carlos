@@ -580,11 +580,6 @@ public String saveDigitalSignature() throws IOException {
             rx.setRandomId(rand);
 
             request.setAttribute("BoxNoFillFirstLoad", "true");
-            String qText = rx.getQuantity();
-            if (qText == null || !RxUtil.isStringToNumber(qText)) {
-                rx.setQuantity(RxUtil.getQuantityFromQuantityText(qText));
-                rx.setUnitName(RxUtil.getUnitNameFromQuantityText(qText));
-            }
             // trim Special
             String spec = RxUtil.trimSpecial(rx);
             rx.setSpecial(spec);
@@ -658,11 +653,6 @@ public String saveDigitalSignature() throws IOException {
             rx.setRandomId(rand);
 
             request.setAttribute("BoxNoFillFirstLoad", "true");
-            String qText = rx.getQuantity();
-            if (qText == null || !RxUtil.isStringToNumber(qText)) {
-                rx.setQuantity(RxUtil.getQuantityFromQuantityText(qText));
-                rx.setUnitName(RxUtil.getUnitNameFromQuantityText(qText));
-            }
             // trim Special
             String spec = RxUtil.trimSpecial(rx);
             rx.setSpecial(spec);
@@ -768,11 +758,6 @@ public String saveDigitalSignature() throws IOException {
 
             // give prescript a random id.
             rx.setRandomId(rand);
-            String qText = rx.getQuantity();
-            if (qText == null || !RxUtil.isStringToNumber(qText)) {
-                rx.setQuantity(RxUtil.getQuantityFromQuantityText(qText));
-                rx.setUnitName(RxUtil.getUnitNameFromQuantityText(qText));
-            }
             String spec = RxUtil.trimSpecial(rx);
             rx.setSpecial(spec);
 
@@ -879,11 +864,6 @@ public String saveDigitalSignature() throws IOException {
             Long rand = RxStashIds.nextUnique(bean, RxStashIds.DEFAULT_BOUND);
             RxPrescriptionData.Prescription rx = rxData.newPrescription(bean.getProviderNo(), bean.getDemographicNo(), oldRx);
             rx.setRandomId(rand);
-            String qText = rx.getQuantity();
-            if (qText == null || !RxUtil.isStringToNumber(qText)) {
-                rx.setQuantity(RxUtil.getQuantityFromQuantityText(qText));
-                rx.setUnitName(RxUtil.getUnitNameFromQuantityText(qText));
-            }
             String spec = RxUtil.trimSpecial(rx);
             rx.setSpecial(spec);
             stageReRxCopy(loggedInInfo, bean, rx, oldRx.getDrugId(), listReRxDrug);

@@ -290,8 +290,29 @@ class BpmhDrugUnitTest {
             String directions = "Take one tablet daily\nQty:7 " + text + " Repeats:0";
             drug.setHow(null);
             drug.setSpecial(directions);
+            drug.setQuantity("7");
+            drug.usePrescriptionDirections(null, null, null, false, text);
             assertThat(drug.getHow()).isEqualTo(directions);
         }
+    }
+
+    @Test
+    void shouldStripOnlyRecognizedMitteAndDispenseUnits_whenRecordedUnitIsMissing() {
+        for (String unit : java.util.List.of("day", "weeks", "months", "sachets", "spray", "suppositories")) {
+            drug.setSpecial("Take as directed\nMitte:30 " + unit + " Repeats:0");
+            drug.usePrescriptionDirections(null, null, null, false, null);
+            assertThat(drug.getHow()).isEqualTo("Take as directed");
+        }
+    }
+
+    @Test
+    void shouldDisplayProductIdentityAndOrderedStrengths_whenOnlyBrandAndComponentsAreAvailable() {
+        drug.setUnit("mL");
+        drug.useChartProduct("Amlodipine", "[{\"name\":\"First\",\"strength\":\"2.50\",\"unit\":\"mg\"},"
+                + "{\"name\":\"Second\",\"strength\":\"5\",\"unit\":\"mg\"}]");
+        assertThat(drug.getWhat()).isEqualTo("Amlodipine mL (First 2.50 mg + Second 5 mg)");
+        drug.useChartProduct("Amlodipine", "{");
+        assertThat(drug.getWhat()).contains("Amlodipine mL", "unavailable");
     }
 
     @Test

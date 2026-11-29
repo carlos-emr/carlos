@@ -375,6 +375,8 @@ class RxRePrescribe2ActionUnitTest extends CarlosWebTestBase {
         RxSessionBean bean = RxSessionBeanResolver.find(request.getSession(), 1);
         RxPrescriptionData.Prescription ownSource = new RxPrescriptionData.Prescription(5, "999998", 1);
         ownSource.setBrandName("SOURCE DRUG");
+        ownSource.setQuantity("1,000");
+        ownSource.setUnitName("mL");
         try (var _ = stagingData(ownSource)) {
             if ("represcribe2".equals(method)) {
                 action.represcribe2();
@@ -388,6 +390,8 @@ class RxRePrescribe2ActionUnitTest extends CarlosWebTestBase {
         }
 
         assertThat(bean.getStashSize()).isEqualTo(1);
+        assertThat(bean.getStashItem(0).getRecordedQuantity()).isEqualTo("1,000");
+        assertThat(bean.getStashItem(0).getRecordedUnitName()).isEqualTo("mL");
         assertThat(bean.getStashItem(0).getDrugReferenceId()).isEqualTo(5);
         assertThat(bean.getReRxDrugIdList()).containsExactly("5");
     }
@@ -540,14 +544,7 @@ class RxRePrescribe2ActionUnitTest extends CarlosWebTestBase {
             when(mock.getPrescriptionIfPresent(source.getDrugId())).thenReturn(source);
             when(mock.getCurrentATCCodesByPatient(org.mockito.ArgumentMatchers.anyInt())).thenReturn(new java.util.Vector<>());
             when(mock.newPrescription(anyString(), org.mockito.ArgumentMatchers.anyInt(),
-                    any(RxPrescriptionData.Prescription.class))).thenAnswer(invocation -> {
-                RxPrescriptionData.Prescription from = invocation.getArgument(2);
-                RxPrescriptionData.Prescription staged =
-                        new RxPrescriptionData.Prescription(0, invocation.getArgument(0), invocation.getArgument(1));
-                staged.setBrandName(from.getBrandName());
-                staged.setDrugReferenceId(from.getDrugId());
-                return staged;
-            });
+                    any(RxPrescriptionData.Prescription.class))).thenCallRealMethod();
         });
     }
 

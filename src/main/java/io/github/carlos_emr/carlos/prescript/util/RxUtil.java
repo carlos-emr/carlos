@@ -331,7 +331,7 @@ public class RxUtil {
         if (org.apache.commons.lang3.StringUtils.isNotBlank(explicitDose)
                 || org.apache.commons.lang3.StringUtils.isBlank(strength)
                 || org.apache.commons.lang3.Strings.CI.equals(unit.strip(), org.apache.commons.lang3.StringUtils.trimToNull(form))
-                || (org.apache.commons.lang3.StringUtils.isBlank(form) && isCountedForm(unit.strip()))) return unit;
+                || isCountedForm(unit.strip())) return unit;
         return null;
     }
 
@@ -503,29 +503,40 @@ public class RxUtil {
                 unit.isEmpty() ? null : unit, amount);
     }
 
-    private static boolean isDispenseUnit(String unit) {
-        if (!Character.isLetter(unit.codePointAt(0))) {
-            return false;
+    private static final Set<String> DISPENSE_UNITS = Set.of("ml", "l", "g", "gm", "mg", "mcg", "µg",
+            "unit", "units", "bottle", "bottles", "tube", "tubes", "syringe", "syringes", "pen", "pens",
+            "pack", "packs", "blister pack", "blister packs", "box", "boxes", "pre-filled/ml");
+    private static final Set<String> MITTE_UNITS = Set.of("day", "days", "week", "weeks", "month", "months", "d", "w", "m", "mo");
+
+    /** Recognizes a dispensing unit or package with a measured size, without consuming clinical prose. */
+    public static boolean isDispenseUnit(String unit) {
+        String name = lowerCase(unit.strip());
+        int qualifier = name.indexOf('(');
+        if (qualifier >= 0) {
+            if (!name.endsWith(")")) return false;
+            String size = name.substring(qualifier + 1, name.length() - 1).strip();
+            NumberToken amount = findDecimalAt(size, 0);
+            if (amount == null || !knownDispenseUnit(size.substring(amount.end).strip())) return false;
+            name = name.substring(0, qualifier).stripTrailing();
         }
-        int depth = 0;
-        for (int index = 0; index < unit.length();) {
-            int ch = unit.codePointAt(index);
-            index += Character.charCount(ch);
-            if (ch == '(') {
-                depth++;
-            } else if (ch == ')') {
-                if (--depth < 0) {
-                    return false;
-                }
-            } else if (depth == 0) {
-                int type = Character.getType(ch);
-                if (type == Character.DECIMAL_DIGIT_NUMBER || type == Character.LETTER_NUMBER
-                        || type == Character.OTHER_NUMBER) {
-                    return false;
-                }
-            }
+        return knownDispenseUnit(name) || qualifier < 0 && MITTE_UNITS.contains(name);
+    }
+
+    private static boolean knownDispenseUnit(String name) {
+        return COUNTED_FORMS.contains(name) || DISPENSE_UNITS.contains(name);
+    }
+
+    /** Combines recorded dispense fields for text exports while preserving the authored quantity. */
+    public static String recordedDispenseText(String quantity, String unit) {
+        if (!hasUnitName(quantity)) return null;
+        if (!hasUnitName(unit)) return quantity;
+        String amount = quantity.stripTrailing();
+        String suffix = unit.strip();
+        int start = amount.length() - suffix.length();
+        if (start >= 0 && amount.regionMatches(true, start, suffix, 0, suffix.length())) {
+            if (start == 0 || !Character.isLetter(amount.charAt(start - 1))) return quantity;
         }
-        return depth == 0;
+        return amount + " " + suffix;
     }
 
     public static boolean isMitte(String qStr) {

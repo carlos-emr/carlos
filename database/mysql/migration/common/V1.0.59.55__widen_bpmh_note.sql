@@ -1,0 +1,2 @@
+-- Retain the complete reconciliation note in form history and on subsequent prints.
+ALTER TABLE formBPMH MODIFY COLUMN note MEDIUMTEXT NULL;

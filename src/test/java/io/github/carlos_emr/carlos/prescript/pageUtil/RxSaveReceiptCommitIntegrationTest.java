@@ -410,7 +410,9 @@ class RxSaveReceiptCommitIntegrationTest extends CarlosUnitTestBase {
             var removed = saved.submission("1 tab PO OD"); removed.removeParameter("instructions_123");
             var otherPharmacy = saved.submission("1 tab PO OD"); otherPharmacy.setParameter("rxPharmacyId", "7");
 
-            for (var edited : java.util.List.of(added, removed, otherPharmacy)) {
+            var otherInstruction = saved.submission("1 tab PO OD");
+            otherInstruction.setParameter("specialInstruction_123", "Bubble pack & deliver");
+            for (var edited : java.util.List.of(added, removed, otherPharmacy, otherInstruction)) {
                 assertThat(saved.replay(edited, null).path("error").asText()).isEqualTo("RX_SAVED_EARLIER_VERSION");
             }
         }

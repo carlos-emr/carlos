@@ -931,6 +931,13 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
             assertThat(rx.getQuantity()).isEqualTo(quantity);
         }
 
+        @ParameterizedTest
+        @ValueSource(strings = {"7 dispense weekly", "7 hold", "7 then stop", "7 tablets (1 daily)", "7 tablets (1 day)", "7 days (10 tablets)", "7 tablets (5 mg) daily"})
+        void shouldKeepClinicalProseInTheRecordedQuantity(String text) {
+            assertThat(RxUtil.getQuantityFromQuantityText(text)).isEqualTo(text);
+            assertThat(RxUtil.getUnitNameFromQuantityText(text)).isNull();
+        }
+
         @Test
         void shouldSplitACompleteDecimalAndKeepThePackagingDetail() {
             assertThat(RxUtil.getQuantityFromQuantityText("2.5 mL")).isEqualTo("2.5");

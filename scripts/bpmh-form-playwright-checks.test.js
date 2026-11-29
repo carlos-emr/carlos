@@ -258,9 +258,9 @@ test('formBPMH reuses freed draft indices <= 255 and blocks submit when Struts c
       return [];
     },
     querySelector(sel) {
-      const m = /^\[name\^="form\.drugs\[(\d+)\]\."\]$/.exec(sel);
+      const m = /^\[name\^="form\.drugs\[(\d+)\]\."\]:not\(\[type="hidden"\]\):enabled$/.exec(sel);
       if (!m) return null;
-      return rowEntries.flatMap(r => r.fields).find(f => f.name.startsWith(`form.drugs[${m[1]}].`)) || null;
+      return rowEntries.flatMap(r => r.fields).find(f => f.type !== "hidden" && !f.disabled && f.name.startsWith(`form.drugs[${m[1]}].`)) || null;
     },
   };
   const template = {
@@ -290,7 +290,7 @@ test('formBPMH reuses freed draft indices <= 255 and blocks submit when Struts c
   const overflowField = { name: 'form.drugs[256].what', validity: '', attrs: {},
     setAttribute(k, v) { this.attrs[k] = v; }, removeAttribute(k) { delete this.attrs[k]; },
     setCustomValidity(m) { this.validity = m; }, reportValidity() { this.reported = true; } };
-  rowEntries.push({ fields: [overflowField] });
+  rowEntries.push({ fields: [{name: "form.drugs[256].id", type: "hidden", attrs: {}}, overflowField] });
   let prevented = false;
   formListeners.submit({ preventDefault() { prevented = true; } });
   assert.equal(prevented, true);

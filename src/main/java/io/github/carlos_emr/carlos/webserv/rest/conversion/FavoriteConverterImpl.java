@@ -101,6 +101,7 @@ public class FavoriteConverterImpl extends AbstractConverter<Favorite, FavoriteT
 
 
             if (t.getQuantity() != null) f.setQuantity(t.getQuantity().toString());
+            f.setUnit(t.getStrengthUnit());
             var details = t.getMedicationDetails();
             if (details != null) {
                 details.validateQuantity(t.getQuantity());

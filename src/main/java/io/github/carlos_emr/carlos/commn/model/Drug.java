@@ -140,7 +140,7 @@ public class Drug extends AbstractModel<Integer> implements Serializable {
     private Date createDate = new Date();
     private String dosage = null;
 
-    @Column(name = "medication_components")
+    @Column(name = "medication_components", columnDefinition = "MEDIUMTEXT")
     private String medicationComponents;
 
     /**

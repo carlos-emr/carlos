@@ -137,7 +137,7 @@
                             for (const idx of usedDrugIndices()) {
                                 if (idx > maxDrugIndex) {
                                     event.preventDefault();
-                                    const invalidField = rows.querySelector('[name^="form.drugs[' + idx + ']."]');
+                                    const invalidField = rows.querySelector('[name^="form.drugs[' + idx + ']."]:not([type="hidden"]):enabled');
                                     if (invalidField && typeof invalidField.setCustomValidity === 'function') {
                                         invalidField.setAttribute('data-bpmh-limit-invalid', 'true');
                                         invalidField.setCustomValidity('Medication row limit (256) exceeded; remove excess rows before saving.');

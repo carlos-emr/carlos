@@ -66,7 +66,9 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: cds-transfer-${{ matrix.shard }}-reports
-          path: target/cds-native-*/reports/TEST-*.xml
+          path: |
+            target/cds-native-*/reports/TEST-*.xml
+            target/cds-native-*/jacoco.exec
           if-no-files-found: warn
           retention-days: 7
 

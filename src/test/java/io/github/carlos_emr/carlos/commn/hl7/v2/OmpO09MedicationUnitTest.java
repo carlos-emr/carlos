@@ -15,7 +15,7 @@ class OmpO09MedicationUnitTest {
     void receiverCanReadDispenseAndDoseInTheirOwnFields() throws Exception {
         Drug drug = new Drug();
         drug.setRegionalIdentifier("01234567");
-        drug.setUnit("tablet");
+        drug.setUnit("tab");
         drug.setDrugForm("Tablet");
         drug.setTakeMin(.5f);
         drug.setTakeMax(.5f);
@@ -30,10 +30,21 @@ class OmpO09MedicationUnitTest {
                 .filter(segment -> segment.startsWith("RXO|")).findFirst().orElseThrow().split("\\|", -1);
         assertThat(fields[1]).startsWith("01234567^");
         assertThat(fields[2]).isEqualTo("0.5");
-        assertThat(fields[4]).contains("tablet");
+        assertThat(fields[4]).contains("tab");
         assertThat(fields[11]).isEqualTo("7.5");
         assertThat(fields[12]).contains("tablets");
         assertThat(fields[6]).contains("250.0 mg/5 mL + 31.25 mg/5 mL");
+    }
+
+    @Test
+    void shouldOmitPlaceholderQuantity_whenHistoricalFieldContainsNullText() throws Exception {
+        Drug drug = new Drug();
+        drug.setQuantity(" NuLl ");
+        drug.setUnitName("mL");
+        var segment = new OMP_O09().getORDER().getRXO();
+        OmpO09Builder.fillRxo(segment, drug);
+        assertThat(segment.getRequestedDispenseAmount().getValue()).isNull();
+        assertThat(segment.getProviderSPharmacyTreatmentInstructions(1).getText().getValue()).isNull();
     }
 
     @Test

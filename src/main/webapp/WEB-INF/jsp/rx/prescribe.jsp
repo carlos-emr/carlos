@@ -360,13 +360,11 @@ List<RxPrescriptionData.Prescription> listRxDrugs=(List)request.getAttribute("li
         </div>
         <div id="siAutoComplete_<carlos:encode value='<%= rand %>' context="htmlAttribute"/>" <%if (isSpecInstPresent) {%> style="overflow:visible;margin-top:1px;margin-bottom:10px"<%} else {%>
              style="overflow:visible;display:none;margin-top:1px;margin-bottom:10px"<%}%> >
-            <label style="float:left;width:106px;">&nbsp;&nbsp;</label><input id="siInput_<carlos:encode value='<%= rand %>' context="htmlAttribute"/>" type="text" size="60"
-                                                                         <%if(!isSpecInstPresent) {%>style="color:gray; width:auto"
-                                                                         value="${i18nEnterSpecInst}" <%} else {%>
-                                                                         style="color:black; width:auto"
-                                                                         value="<carlos:encode value='<%= specialInstruction %>' context="htmlAttribute"/>" <%}%>
-                                                                         onblur="changeText('siInput_<carlos:encode value='<%= rand %>' context="javaScriptAttribute"/>');updateSpecialInstruction('siInput_<carlos:encode value='<%= rand %>' context="javaScriptAttribute"/>');"
-                                                                         onfocus="changeText('siInput_<carlos:encode value='<%= rand %>' context="javaScriptAttribute"/>');">
+            <label for="siInput_<%=rand%>" class="visually-hidden">${i18nEnterSpecInst}</label>
+            <input id="siInput_<%=rand%>" name="specialInstruction_<%=rand%>" type="text" size="60"
+                   placeholder="${carlos:forHtmlAttribute(i18nEnterSpecInst)}" style="width:auto"
+                   value="<carlos:encode value='<%= isSpecInstPresent ? specialInstruction : "" %>' context="htmlAttribute"/>"
+                   onchange="updateProperty(this.id)"/>
             <div id="siContainer_<carlos:encode value='<%= rand %>' context="htmlAttribute"/>" style="float:right">
             </div>
             <div style="clear:both;"></div>
@@ -444,7 +442,7 @@ List<RxPrescriptionData.Prescription> listRxDrugs=(List)request.getAttribute("li
        	  &nbsp;
             <fmt:message key="WriteScript.msgPrescribedRefillDuration"/>
             <input type="text" size="6" id="refillDuration_<%=rand%>" name="refillDuration_<%=rand%>"
-                   value="<%=refillDuration%>"
+                   value="<carlos:encode value='<%= String.valueOf(refillDuration) %>' context="htmlAttribute"/>"
                    onchange="var errEl=document.getElementById('refillDurationError_<%=rand%>');if(this.value.trim()===''){errEl.classList.remove('d-none');this.focus();return false;}var v=Number(this.value);if(Number.isNaN(v)||v<0){errEl.classList.remove('d-none');this.focus();return false;}errEl.classList.add('d-none');"/><fmt:message key="WriteScript.msgPrescribedRefillDurationDays"/>
             <div id="refillDurationError_<%=rand%>" class="alert alert-danger d-none" role="alert" style="margin-top:4px;padding:6px 10px;">
                 <button type="button" class="btn-close float-end" style="font-size:0.75rem;" onclick="document.getElementById('refillDurationError_<%=rand%>').classList.add('d-none');" aria-label="${i18nClose}"></button>
@@ -452,11 +450,11 @@ List<RxPrescriptionData.Prescription> listRxDrugs=(List)request.getAttribute("li
             </div>
        	  &nbsp;       	  
             <fmt:message key="WriteScript.msgPrescribedRefillQuantity"/>
-       	  <input type="text" size="6" id="refillQuantity_<%=rand%>" name="refillQuantity_<%=rand%>" value="<%=refillQuantity%>" />
+          <input type="text" size="6" id="refillQuantity_<%=rand%>" name="refillQuantity_<%=rand%>" value="<carlos:encode value='<%= String.valueOf(refillQuantity) %>' context="htmlAttribute"/>" />
        	  </div><div> 
     	  
             <fmt:message key="WriteScript.msgPrescribedDispenseInterval"/>
-       	  <input type="text" size="6" id="dispenseInterval_<%=rand%>" name="dispenseInterval_<%=rand%>" value="<%=dispenseInterval%>" />
+          <input type="text" size="6" id="dispenseInterval_<%=rand%>" name="dispenseInterval_<%=rand%>" value="<carlos:encode value='<%= dispenseInterval %>' context="htmlAttribute"/>" />
        	  </div>
        	  
 		<div>
@@ -516,36 +514,36 @@ List<RxPrescriptionData.Prescription> listRxDrugs=(List)request.getAttribute("li
     </div><div>
 
         <label style="float:left;width:80px;">${i18nStartDate}:</label>
-           <input type="text" id="rxDate_<%=rand%>" name="rxDate_<%=rand%>" value="<%=startDate%>" <%if(startDateUnknown) {%> disabled="disabled" <%}%>/>
+           <input type="text" id="rxDate_<%=rand%>" name="rxDate_<%=rand%>" value="<carlos:encode value='<%= startDate %>' context="htmlAttribute"/>" <%if(startDateUnknown) {%> disabled="disabled" <%}%>/>
             <fmt:message key="WriteScript.msgUnknown"/>
            <input  type="checkbox" name="startDateUnknown_<%=rand%>" id="startDateUnknown_<%=rand%>" <%if(startDateUnknown) {%> checked="checked" <%}%> onclick="toggleStartDateUnknown('<%=rand%>');"/>
            
            </div><div>
 	<label style="">${i18nLastRefillDate}:</label>
-           <input type="text" id="lastRefillDate_<%=rand%>"  name="lastRefillDate_<%=rand%>" value="<%=lastRefillDate%>" />
+           <input type="text" id="lastRefillDate_<%=rand%>"  name="lastRefillDate_<%=rand%>" value="<carlos:encode value='<%= lastRefillDate %>' context="htmlAttribute"/>" />
 	</div><div>
         <label style="float:left;width:80px;">${i18nWrittenDate}:</label>
-           <input type="text" id="writtenDate_<%=rand%>"  name="writtenDate_<%=rand%>" value="<%=writtenDate%>" />
+           <input type="text" id="writtenDate_<%=rand%>"  name="writtenDate_<%=rand%>" value="<carlos:encode value='<%= writtenDate %>' context="htmlAttribute"/>" />
            <a href="javascript:void(0);" style="float:right;margin-top:0px;padding-top:0px;" onclick="addFav('<%=rand%>','<carlos:encode value='<%= drugName %>' context="javaScriptAttribute"/>');return false;">${i18nAddToFavoriteLink}</a>
        
            </div><div>
            			           
             <fmt:message key="WriteScript.msgProtocolReference"/>:
-           <input type="text" id="protocol_<%=rand%>"  name="protocol_<%=rand%>" value="<%=protocol%>" />          
+           <input type="text" id="protocol_<%=rand%>"  name="protocol_<%=rand%>" value="<carlos:encode value='<%= protocol %>' context="htmlAttribute"/>" />
 
            <%--  OMD Revalidation: field not required currently. Commented out as this may be used again in the future. 
           <label style="">Prior Rx Protocol:</label>
-           <input type="text" id="protocol_<%=rand%>"  name="priorRxProtocol_<%=rand%>" value="<%=priorRxProtocol%>" />
+           <input type="text" id="protocol_<%=rand%>"  name="priorRxProtocol_<%=rand%>" value="<carlos:encode value='<%= priorRxProtocol %>' context="htmlAttribute"/>" />
             --%>
             
            </div><div>
            
             <fmt:message key="WriteScript.msgPickUpDate"/>:
             <%-- Optional: a blank pick-up date/time is valid and saves as none (#5002). --%>
-            <input type="text" id="pickupDate_<%=rand%>" name="pickupDate_<%=rand%>" value="<%=pickupDate%>"
+            <input type="text" id="pickupDate_<%=rand%>" name="pickupDate_<%=rand%>" value="<carlos:encode value='<%= pickupDate %>' context="htmlAttribute"/>"
                    onchange="checkPickupField(this, 'date');"/>
             <fmt:message key="WriteScript.msgPickUpTime"/>:
-            <input type="text" id="pickupTime_<%=rand%>" name="pickupTime_<%=rand%>" value="<%=pickupTime%>"
+            <input type="text" id="pickupTime_<%=rand%>" name="pickupTime_<%=rand%>" value="<carlos:encode value='<%= pickupTime %>' context="htmlAttribute"/>"
                    onchange="checkPickupField(this, 'time');"/>
         </div>
         <div>
@@ -579,11 +577,11 @@ List<RxPrescriptionData.Prescription> listRxDrugs=(List)request.getAttribute("li
                 		String[] forms = rx.getDrugFormList().split(",");
                 		for(String form:forms) {
                 	%>
-                		<option value="<%=form%>" <%=form.equals(drugForm)?"selected":"" %>><%=form%></option>
+                        <option value="<carlos:encode value='<%= form %>' context="htmlAttribute"/>" <%=form.equals(drugForm)?"selected":"" %>><carlos:encode value='<%= form %>' context="html"/></option>
                 	<% } %>
                 </select>    
 				<%} else { %>
-					<%=drugForm%>
+					<carlos:encode value='<%= drugForm %>' context="html"/>
 				<% } %>
 
        			</div>
@@ -595,7 +593,7 @@ List<RxPrescriptionData.Prescription> listRxDrugs=(List)request.getAttribute("li
             </div> 
            
            <oscar:oscarPropertiesCheck property="RENAL_DOSING_DS" value="yes">
-            <script type="text/javascript">getRenalDosingInformation('renalDosing_<%=rand%>','<%=rx.getAtcCode()%>');</script>
+            <script type="text/javascript">getRenalDosingInformation('renalDosing_<%=rand%>','<carlos:encode value='<%= rx.getAtcCode() %>' context="javaScriptBlock"/>');</script>
             </oscar:oscarPropertiesCheck>
            <oscar:oscarPropertiesCheck property="billregion" value="ON" >
                <script type="text/javascript">getLUC('luc_<%=rand%>','<%=rand%>','<carlos:encode value='<%= rx.getRegionalIdentifier() %>' context="javaScriptBlock"/>');</script>
@@ -797,7 +795,7 @@ List<RxPrescriptionData.Prescription> listRxDrugs=(List)request.getAttribute("li
                 },
                 minLength: 1,
                 select: function(event, ui) {
-                    jQuery("#siInput_<%=rand%>").val(ui.item.value);
+                    jQuery("#siInput_<%=rand%>").val(ui.item.value).trigger("change");
                     return false;
                 }
             });

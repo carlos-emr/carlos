@@ -75,7 +75,7 @@
         <link rel="stylesheet" type="text/css" href="<%= request.getContextPath() %>/rx/styles.css">
         <script type="text/javascript" src="<%= request.getContextPath() %>/share/javascript/Oscar.js"></script>
         <script type="text/javascript" src="<%= request.getContextPath() %>/share/javascript/carlos-ajax.js"></script>
-        <base href="<%= request.getScheme() + "://" + request.getServerName() + ":" + request.getServerPort() + request.getContextPath() + "/" %>">
+        <base href="${pageContext.request.contextPath}/">
 
 <%-- Rx state is per patient (#3875): expose this request's bean where the page's EL expects it. --%>
 <%-- No bean for the request's patient (none named and none open, a patient whose Rx is not open,
@@ -156,29 +156,17 @@
                 if (frm.take.value == '1/4') {
                     frm.takeOther.value = 0.25;
                 }
-                var sTake = frm.takeOther.value;
-                var s = sTake.split('-');
-                var sMin;
-                var sMax;
-
-                if (s.length == 1) {
-                    sMin = sTake;
-                    sMax = sTake;
-                } else {
-                    sMin = s[0];
-                    sMax = s[1];
+                const parts = frm.takeOther.value.trim().split('-');
+                const decimal = /^(?:\d{1,9}(?:\.\d{0,9})?|\.\d{1,9})$/;
+                const valid = parts.length <= 2 && parts.every(part => decimal.test(part.trim()))
+                    && (parts.length === 1 || Number(parts[0]) <= Number(parts[1]));
+                frm.takeOther.setCustomValidity(valid ? '' : 'Enter a decimal dose or a range, such as 0.5 or 1-2.');
+                if (!valid) {
+                    frm.takeOther.reportValidity();
+                    return;
                 }
-
-                if (isNaN(parseFloat(sMin))) {
-                    sMin = '';
-                }
-                if (isNaN(parseFloat(sMax))) {
-                    sMax = sMin;
-                }
-
-                frm.takeMin.value = sMin;
-                frm.takeMax.value = sMax;
-
+                frm.takeMin.value = parts[0].trim();
+                frm.takeMax.value = parts.at(-1).trim();
                 calcQty();
             }
 
@@ -194,6 +182,7 @@
                     frm.repeat.value = 0;
                 }
 
+                if (frm.takeOther?.validity && !frm.takeOther.reportValidity()) return;
                 var quantityText = frm.quantity.value.trim();
                 var preservedStoredQuantity = typeof frm.quantity.defaultValue === 'string'
                     && frm.quantity.defaultValue.trim().length > 0
@@ -207,7 +196,9 @@
                 }
                 var unreconciled = typeof frm._rxUnreconciledSpecial === 'string';
                 var manuallyCorrected = unreconciled && frm._rxManuallyEditedSpecial === frm.special.value
-                    && frm.special.value !== frm._rxUnreconciledSpecial;
+                    && frm.special.value !== frm._rxUnreconciledSpecial
+                    && Object.entries(writtenPrescription()).every(([key, value]) =>
+                        key === 'directions' || frm._rxManuallyEditedFields?.[key] === value);
                 if (unreconciled && !manuallyCorrected
                         && JSON.stringify(frm._rxWrittenPrescription) !== JSON.stringify(writtenPrescription())) {
                     var reconcileMsg = 'Prescription text could not be updated automatically. Update the prescription text to match the edited fields before submitting.';
@@ -239,6 +230,7 @@
 
             function recordManualPrescriptionText(field) {
                 frm._rxManuallyEditedSpecial = field.value;
+                frm._rxManuallyEditedFields = writtenPrescription();
             }
 
             function changeDuration() {
@@ -402,8 +394,14 @@
                 const duration = /[ \t]+for[ \t]+(\d+(?:[.,]\d+)?(?:[ \t]*[/–-][ \t]*\d+(?:[.,]\d+)?)?)/i.exec(afterDose)
                     || /[ \t]+(\d+(?:[.,]\d+)?(?:[ \t]*[/–-][ \t]*\d+(?:[.,]\d+)?)?)(?=[ \t]*(?:Days?|Weeks?|Months?)\b)/i.exec(afterDose);
                 if (!duration) return cannotRedraw("Could not find the duration in the directions");
-                const durationEnd = doseEnd + duration.index + duration[0].length;
-                const durationStart = durationEnd - duration[1].length;
+                const durationStart = doseEnd + duration.index;
+                const durationPrefix = duration[0].slice(0, -duration[1].length);
+                const durationEnd = durationStart + duration[0].length;
+                // A mixed dose, a timing/strength number, or a taper has no single safe replacement.
+                const between = line.slice(doseEnd, durationStart).replace(/\bQ(?:\d+(?:-\d+)?H|\d+(?:Week|Month))\b/gi, '');
+                if (/\d/.test(between) || /\bthen\b/i.test(body)) {
+                    return cannotRedraw("Multiple amounts or a taper require manual direction review");
+                }
 
                 const previous = frm._rxWrittenPrescription ?? {};
                 const current = writtenPrescription();
@@ -446,7 +444,7 @@
                 const drugName = frm.brandName ? original.slice(0, nameEnd) : frm.customName.value + "\n";
                 const doseText = changed('takeMin') || changed('takeMax') ? getTakeValue() : dose[0];
                 const durationText = changed('duration') ? getDurationValue() : duration[1];
-                frm.special.value = drugName + method + doseText + doseDetails + getPRN(body) + durationText + updatedTail;
+                frm.special.value = drugName + method + doseText + doseDetails + (getPRN(body) ? ' PRN' : '') + durationPrefix + durationText + updatedTail;
                 frm._rxUnreconciledSpecial = null;
                 frm._rxWrittenPrescription = writtenPrescription();
                 fillWarnings();
@@ -478,31 +476,14 @@
                 // Replace the labeled lines or single-line trailer. A package description can contain
                 // further numbers, none of which are the repeat count.
                 function matchQuantitySpan(qtyRest) {
-                    const numMatch = /^[ \t]*(?:\d+(?:\.\d+)?|\.\d+)/.exec(qtyRest);
+                    const numMatch = /^[ \t]*(?:\d+[ \t]+\d+\/\d+|\d+\/\d+|\d+(?:\.\d+)?|\.\d+)/.exec(qtyRest);
                     if (!numMatch) return null;
                     let spanEnd = numMatch[0].length;
                     const afterNumber = qtyRest.slice(spanEnd);
                     // A comma introducing another digit can be a decimal or grouping separator.
                     if (/^[ \t]*,[ \t]*\d/.test(afterNumber)) return null;
-                    const knownUnits = Array.from(new Set([
-                        frm._rxLastWrittenUnit,
-                        frm.unitName?.defaultValue,
-                        frm.unitName?.value
-                    ].map(u => (u || '').trim()).filter(Boolean))).sort((a, b) => b.length - a.length);
-                    for (const knownUnit of knownUnits) {
-                        const ws = /^[ \t]+/.exec(afterNumber);
-                        if (ws && afterNumber.slice(ws[0].length).startsWith(knownUnit)) {
-                            const candidateEnd = spanEnd + ws[0].length + knownUnit.length;
-                            const remainder = qtyRest.slice(candidateEnd);
-                            if (!remainder.trim() || /^[ \t]*[;,]/.test(remainder)) {
-                                return candidateEnd;
-                            }
-                        }
-                    }
-                    // Free text such as "dispense weekly" or a bare parenthetical without a unit
-                    // is not evidence of a replaceable unit. Only known units/packages, or the
-                    // recorded unit above, may be replaced.
-                    const unitMatch = /^[ \t]+(?:tabs?|tablets?|caps?|capsules?|mL|L|g|gm|mg|mcg|µg|units?|drops?|patch(?:es)?|puffs?|inhalations?|bottles?|tubes?|vials?|ampoules?|syringes?|pens?|packs?|blister[ \t]+packs?|sachets?)(?=$|[ \t;,(])(?:[ \t]*\(\d+(?:\.\d+)?[ \t]*(?:mL|L|g|gm|mg|mcg|µg|units?|tabs?|tablets?|caps?|capsules?|puffs?|inhalations?|drops?|patch(?:es)?|vials?|ampoules?|syringes?|pens?|packs?|sachets?)\))?/i.exec(afterNumber);
+                    // Stored unit fields can contain historical directions. Only replace a recognized package.
+                    const unitMatch = /^[ \t]+(?:tabs?|tablets?|caps?|capsules?|mL|L|g|gm|mg|mcg|µg|units?|drops?|patch(?:es)?|puffs?|inhalations?|bottles?|tubes?|vials?|ampoules?|syringes?|pens?|packs?|blister[ \t]+packs?|sachets?|sprays?|suppositor(?:y|ies)|pre-filled\/mL|days?|weeks?|months?|mo|d|w|m)(?=$|[ \t;,(])(?:[ \t]*\(\d+(?:\.\d+)?[ \t]*(?:mL|L|g|gm|mg|mcg|µg|units?|tabs?|tablets?|caps?|capsules?|puffs?|inhalations?|drops?|patch(?:es)?|vials?|ampoules?|syringes?|pens?|packs?|sachets?)\))?/i.exec(afterNumber);
                     if (unitMatch) {
                         spanEnd += unitMatch[0].length;
                     }
@@ -534,7 +515,6 @@
                     const suffix = rest.slice(inlineRepeat.sepStart + inlineRepeat.marker.length + inlineRepeat.digitsLen);
                     lines[quantityIndex] = qtyPrefix + quantityText + qtyTrail + inlineRepeat.marker
                         + frm.txtRepeat.value + getNoSubs(tail) + suffix;
-                    frm._rxLastWrittenUnit = (frm.unitName?.value || '').trim();
                     return lines.join('\n');
                 }
                 const oldRepeats = lines[repeatsIndex];
@@ -551,14 +531,13 @@
                 lines[quantityIndex] = qtyPrefix + quantityText + qtyTrail;
                 lines[repeatsIndex] = repeatPrefix + frm.txtRepeat.value + getNoSubs(tail)
                     + oldRepeats.slice(repeatPrefix.length + repeatDetails[0].length);
-                frm._rxLastWrittenUnit = (frm.unitName?.value || '').trim();
                 return lines.join('\n');
             }
 
             function removePRNifNeeded(str) {
                 var retval = str;
                 if (frm.prn.checked == false) {
-                    retval = str.replace(/PRN /, "");
+                    retval = str.replace(/\bPRN\b[ \t]*/i, "");
                 }
                 return retval;
             }
@@ -566,7 +545,7 @@
             function removeNoSubsifNeeded(str) {
                 var retval = str;
                 if (frm.nosubs.checked == false) {
-                    retval = str.replace(/No Subs/, "");
+                    retval = str.replace(/\bNo Subs\b/i, "");
                 }
                 return retval;
             }
@@ -574,7 +553,7 @@
             function getPRN(str) {
                 var retval = "";
                 if (frm.prn.checked) {//is PRN CHECKED?
-                    var prnFindRegExp = /PRN/;
+                    var prnFindRegExp = /\bPRN\b/i;
                     var p = prnFindRegExp.exec(str);
                     if (!p) {//PRN not found
                         retval = "PRN ";
@@ -586,7 +565,7 @@
             function getNoSubs(str) {
                 var retval = "";
                 if (frm.nosubs.checked) {//is NOSUB CHECKED?
-                    var noSubFindRegExp = /No Subs/;
+                    var noSubFindRegExp = /\bNo Subs\b/i;
                     var p = noSubFindRegExp.exec(str);
                     if (!p) {//NOSUB not found
                         retval = " No Subs ";
@@ -650,6 +629,15 @@
 
                 var disabled = frm.customInstr.checked;
 
+                if (disabled && frm._rxWrittenPrescription) {
+                    const previous = frm._rxWrittenPrescription;
+                    const current = writtenPrescription();
+                    if (Object.keys(current).some(key => key !== 'directions' && current[key] !== previous[key])
+                            && frm._rxUnreconciledSpecial == null) {
+                        frm._rxUnreconciledSpecial = frm.special.value;
+                        frm._rxManuallyEditedSpecial = null;
+                    }
+                }
                 if (!disabled) {
                     if (first == false) {
 
@@ -731,8 +719,13 @@
             }
 
             function addLuCode(codeToAdd) {
-                var txt = frm.special.value;
-                frm.special.value = txt + "LU Code: " + codeToAdd;
+                appendPrescriptionText("LU Code: " + codeToAdd);
+            }
+
+            function appendPrescriptionText(text) {
+                const reconciled = frm._rxManuallyEditedSpecial === frm.special.value;
+                frm.special.value += text;
+                if (reconciled) recordManualPrescriptionText(frm.special);
             }
 
             function clearWarning() {
@@ -1121,7 +1114,7 @@
                     <tr>
                         <td>
                             <div class="DivContentSectionHead"><fmt:message key="WriteScript.section2Title"/>
-                                for <%= patient.getFirstName() %> <%= patient.getSurname() %>
+                                for <carlos:encode value='<%= patient.getFirstName() %>' context="html"/> <carlos:encode value='<%= patient.getSurname() %>' context="html"/>
                             </div>
                         </td>
                     </tr>
@@ -1142,14 +1135,14 @@
                                         </b>
                                         <%if (compString != null) {%>
                                         <a href="javascript: function myFunction() {return false; }"
-                                           title="<%=compString%>"><fmt:message key="WriteScript.msgComponents"/></a>
+                                           title="<carlos:encode value='<%= compString %>' context="htmlAttribute"/>"><fmt:message key="WriteScript.msgComponents"/></a>
                                         <%}%>
                                     </td>
                                     <td valign=top rowspan=9>
                                         <select size=20 name="selSpecial" ondblclick="javascript:cmdSpecial_click();">
                                             <%for (i = 0; i < spec.length; i++) {%>
-                                            <option value="<%= spec[i] %>">
-                                                <%= spec[i] %>
+                                            <option value="<carlos:encode value='<%= spec[i] %>' context="htmlAttribute"/>">
+                                                <carlos:encode value='<%= spec[i] %>' context="html"/>
                                             </option>
                                             <%}%>
                                         </select>
@@ -1165,9 +1158,8 @@
                                         <b title="<carlos:encode value='<%= thisForm.getRegionalIdentifier() %>' context="htmlAttribute"/>"><carlos:encode value="<%= thisForm.getBrandName() %>" context="html"/>
                                         </b>
                                         <oscar:oscarPropertiesCheck property="SHOW_ODB_LINK" value="yes">
-                                            <!--a href="javascript: function myFunction() {return false; }" onclick="javascript:popup(700,630,'http://216.176.50.202/formulary/SearchServlet?searchType=singleQuery&phrase=exact&keywords=<%=regionalIdentifier%>','ODBInfo')">ODB info</a-->
                                             <a href="javascript: function myFunction() {return false; }"
-                                               onclick="javascript:popup(725,690,'http://216.176.50.202/formulary/SearchServlet?sort=genericName&section=1&pcg=%25&manufacturerID=%25&keywords=<%=regionalIdentifier%>&searchType=drugID&Search=Search&phrase=exact','ODBInfo')">ODB
+                                               onclick="javascript:popup(725,690,'http://216.176.50.202/formulary/SearchServlet?sort=genericName&section=1&pcg=%25&manufacturerID=%25&keywords=<carlos:encode value='<%= regionalIdentifier %>' context="uriComponent"/>&searchType=drugID&Search=Search&phrase=exact','ODBInfo')">ODB
                                                 info</a>
                                         </oscar:oscarPropertiesCheck>
                                     </td>
@@ -1188,7 +1180,7 @@
                                         <div style="z-index: 0;"><select size=20 name="selSpecial"
                                                                          ondblclick="javascript:cmdSpecial_click();">
                                             <%for (i = 0; i < spec.length; i++) {%>
-                                            <option value="<%= spec[i] %>"><%= spec[i] %>
+                                            <option value="<carlos:encode value='<%= spec[i] %>' context="htmlAttribute"/>"><carlos:encode value='<%= spec[i] %>' context="html"/>
                                             </option>
                                             <%}%>
                                         </select></div>
@@ -1264,8 +1256,8 @@
                                     </select> <select name="frequencyCode" style="width:80px"
                                                                 onchange="javascript:changeDuration();calcQty();">
                                         <%for (i = 0; i < freq.length; i++) {%>
-                                        <option value="<%= freq[i].getFreqCode() %>">
-                                            <%= freq[i].getFreqCode() %>
+                                        <option value="<carlos:encode value='<%= freq[i].getFreqCode() %>' context="htmlAttribute"/>">
+                                            <carlos:encode value='<%= freq[i].getFreqCode() %>' context="html"/>
                                         </option>
                                         <%}%>
                                     </select> <input type="hidden" name="takeMin" id="takeMin" value="<carlos:encode value='<%= thisForm.getTakeMin() %>' context="htmlAttribute"/>"/>
@@ -1432,7 +1424,7 @@
                                                 if (frm.selSpecial.selectedIndex > -1) {
                                                     var s = frm.selSpecial.value;
 
-                                                    frm.special.value += s + '\n';
+                                                    appendPrescriptionText(s + '\n');
                                                 }
                                             }
                                         </script>
@@ -1450,7 +1442,7 @@
                                                     </div>
                                                     <oscar:oscarPropertiesCheck property="billregion" value="ON">
                                                         <a target="_new"
-                                                           href="https://www.healthinfo.moh.gov.on.ca/formulary/SearchServlet?searchType=drugID&keywords=<%=regionalIdentifier%>">ODB
+                                                           href="https://www.healthinfo.moh.gov.on.ca/formulary/SearchServlet?searchType=drugID&keywords=<carlos:encode value='<%= regionalIdentifier %>' context="uriComponent"/>">ODB
                                                             lookup</a>
                                                         <%
                                                             ArrayList<LimitedUseCode> luList = LimitedUseLookup.getLUInfoForDin(regionalIdentifier);
@@ -1470,7 +1462,7 @@
                                                                         href="#"><carlos:encode value='<%=limitedUseCode.getUseId()%>' context="html"/>
                                                                 </a>&nbsp;
                                                                 </td>
-                                                                <td><%=limitedUseCode.getTxt()%>
+                                                                <td><carlos:encode value='<%= limitedUseCode.getTxt() %>' context="html"/>
                                                                 </td>
                                                             </tr>
                                                             <%}%>
@@ -1705,7 +1697,7 @@
                     var dummie = "";
                     var url = "<%= request.getContextPath() %>/rx/ViewRenalDosing";
                     var ran_number = Math.round(Math.random() * 1000000);
-                    var params = "demographicNo=<%=bean.getDemographicNo()%>&atcCode=<%=atcCode%>&rand=" + ran_number;  //hack to get around ie caching the page
+                    var params = "demographicNo=<%=bean.getDemographicNo()%>&atcCode=<carlos:encode value='<%= atcCode %>' context="uriComponent"/>&rand=" + ran_number;  //hack to get around ie caching the page
                     //alert(params);
                     var panel = document.getElementById('renalDosing');
                     var sequence = (panel.renalDosingRequest || 0) + 1;
@@ -1734,7 +1726,7 @@
                 function callReplacementWebService(url, id) {
                     oscarLog("in callReplacementWebService writescript.jsp: " + url + "--" + id);
                     var ran_number = Math.round(Math.random() * 1000000);
-                    var params = "demographicNo=<%=bean.getDemographicNo()%>&atcCode=<%=atcCode%>&rand=" + ran_number;  //hack to get around ie caching the page
+                    var params = "demographicNo=<%=bean.getDemographicNo()%>&atcCode=<carlos:encode value='<%= atcCode %>' context="uriComponent"/>&rand=" + ran_number;  //hack to get around ie caching the page
                     CarlosAjax.updater(id, url, {method: 'GET', parameters: params});
                 }
 

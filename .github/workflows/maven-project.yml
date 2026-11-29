@@ -469,6 +469,7 @@ jobs:
           path: |
             ${{ runner.temp }}/mariadb-dao-test-summary.txt
             target/coverage-mariadb/**/jacoco.xml
+            target/jacoco-mariadb-*.exec
           if-no-files-found: ignore
           retention-days: 14
 

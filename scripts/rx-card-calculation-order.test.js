@@ -18,7 +18,7 @@ function fixture() {
       // The page clears a refused dose's aria-invalid flag when the server recalculates it.
       const attributes = new Map();
       elements.set(id, {
-        id, value: '', textContent: '', attributes,
+        id, value: '', textContent: '', attributes, style: {},
         setAttribute(name, value) { attributes.set(name, String(value)); },
         removeAttribute(name) { attributes.delete(name); },
       });
@@ -48,11 +48,13 @@ function fixture() {
 
 test('a delayed staging quantity response cannot erase newer parsed directions (#5183)', () => {
   const f = fixture();
+  f.field('prn').style.textDecoration = 'line-through';
   f.field('minimum').setAttribute('aria-invalid', 'true');
   f.context.updateQty(f.field('quantity'));
   f.field('instructions').value = '1 tab PO BID x 14 days';
   f.context.parseIntr(f.field('instructions'));
   f.reply(f.requests[1]);
+  assert.equal(f.field('prn').style.textDecoration, 'none');
   f.reply(f.requests[0], { frequency: '', duration: '', calQuantity: '' });
   assert.equal(f.field('frequency').textContent, 'BID');
   assert.equal(f.field('duration').textContent, '14');
@@ -113,6 +115,7 @@ test('a quantity calculation completed during a subsequent edit cannot quote the
 
 test('a response for a discarded card cannot change a replacement with the same id', () => {
   const f = fixture();
+  f.field('prn').style.textDecoration = 'line-through';
   f.field('minimum').setAttribute('aria-invalid', 'true');
   f.context.updateQty(f.field('quantity'));
   f.elements.set('set_11', {});

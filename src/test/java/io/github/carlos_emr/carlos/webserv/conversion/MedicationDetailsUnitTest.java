@@ -115,6 +115,7 @@ class MedicationDetailsUnitTest {
         var convertedLegacy = converter.getAsDomainObject(loggedInInfo, legacy);
         assertThat(convertedLegacy.isExactMedicationDetails()).isFalse();
         assertThat(convertedLegacy.getDosage()).isEqualTo("500 mg");
+        assertThat(convertedLegacy.getUnit()).isEqualTo("mg");
         assertThat(convertedLegacy.getQuantity()).isEqualTo("30");
         assertThat(convertedLegacy.getRepeat()).isEqualTo(2);
 

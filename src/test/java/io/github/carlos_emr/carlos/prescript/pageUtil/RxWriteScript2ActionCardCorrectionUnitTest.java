@@ -629,6 +629,71 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
         assertThat(card.getRecordedUnitName()).isEqualTo(expectedUnit);
     }
 
+    @ParameterizedTest
+    @CsvSource({"'',", "Enter Special Instruction,", "Take with food & water,Take with food & water"})
+    void shouldSavePostedSpecialInstructionAndKeepClinicDispensing_whenFlagIsOmitted(String entered, String expected) throws Exception {
+        card.setDispenseInternal(true);
+        card.setSpecialInstruction("Previous wording");
+        request.setParameter("specialInstruction_1", entered);
+        saveStagedQuantity("30");
+        assertThat(card.getDispenseInternal()).isTrue();
+        assertThat(card.getSpecialInstruction()).isEqualTo(expected);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"method,Take","route,PO","frequency,OD","duration,30","durationUnit,D"})
+    void shouldReturnRetainedDisplayText_whenAnInlineFieldIsCleared(String field, String retained) throws Exception {
+        card.setMethod("Take");
+        card.setRoute("PO");
+        card.setFrequencyCode("OD");
+        card.setDuration("30");
+        card.setDurationUnit("D");
+        request.setParameter("elementId", field + "_1");
+        request.setParameter("propertyValue", "");
+        action.updateProperty();
+        assertThat(new ObjectMapper().readTree(response.getContentAsString()).get("restoredValue").asText()).isEqualTo(retained);
+        assertThat(card.getCalculationSequence()).isZero();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"false,15", "true,30"})
+    void shouldRecalculateOnlyDerivedDuration_whenSettledCardFrequencyChanges(boolean prescribed, String expected) throws Exception {
+        card.setDuration("30");
+        card.setDurationUnit("D");
+        card.setDurationSpecifiedByUser(prescribed);
+        request.setParameter("elementId", "frequency_1");
+        request.setParameter("propertyValue", "BID");
+        action.updateProperty();
+        assertThat(card.getDuration()).isEqualTo(expected);
+        var payload = new ObjectMapper().readTree(response.getContentAsString());
+        assertThat(payload.has("duration")).isEqualTo(!prescribed);
+        if (!prescribed) assertThat(payload.get("duration").asText()).isEqualTo(expected);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"2/3", "1,5", "abc", "NaN", "Infinity"})
+    void shouldRefuseInvalidLegacyDoseBeforeMutatingTheCard(String dose) throws Exception {
+        request.setParameter("randomId", "1");
+        action.setAction("update");
+        action.setRxDate("2026-11-01");
+        action.setWrittenDate("2026-11-01");
+        action.setTakeMin(dose);
+        action.setTakeMax(dose);
+        assertThat(action.execute()).isEqualTo(RxWriteScript2Action.NONE);
+        assertThat(response.getStatus()).isEqualTo(400);
+        assertThat(card.getTakeMax()).isEqualTo(1f);
+    }
+
+    @Test
+    void shouldRejectSpecialInstructionEdit_whenTheStagedRevisionHasChanged() throws Exception {
+        request.setParameter("randomId", "1");
+        request.setParameter("specialInstruction", "Changed");
+        request.setParameter("draftRevision", "stale");
+        assertThat(action.updateSpecialInstruction()).isEqualTo(RxWriteScript2Action.NONE);
+        assertThat(response.getStatus()).isEqualTo(409);
+        assertThat(card.getSpecialInstruction()).isNull();
+    }
+
     private void saveStagedQuantity(String submitted) throws Exception {
         request.setParameter("drugName_1", "SYNTHETIC DRUG");
         request.setParameter("draftRevision_1", card.getDraftRevision());
@@ -1070,12 +1135,14 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
                 assertThat(card.getCalculationSequence()).as(edit[0]).isEqualTo(expectedSequence);
                 var json = new ObjectMapper().readTree(response.getContentAsString());
                 assertThat(json.path("calculationSequence").asInt()).as(edit[0]).isEqualTo(expectedSequence);
+                if ("durationUnit_1".equals(edit[0])) assertThat(card.getDurationUnit()).isEqualTo("W");
             }
             assertThat(card.getMethod()).isEqualTo("Take");
             assertThat(card.getRoute()).isEqualTo("PO");
             assertThat(card.getFrequencyCode()).isEqualTo("BID");
             assertThat(card.getTakeMin()).isEqualTo(0.5f);
-            assertThat(card.getDurationUnit()).isEqualTo("W");
+            assertThat(card.getDuration()).isNull();
+            assertThat(card.getDurationUnit()).isNull();
             assertThat(card.getPrn()).isTrue();
 
             // Refill changes advance calculationSequence and return the new sequence JSON to the editing window.

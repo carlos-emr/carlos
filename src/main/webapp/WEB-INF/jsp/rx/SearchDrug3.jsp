@@ -292,6 +292,7 @@ if (rx_enhance!=null && rx_enhance.equals("true")) {
         <fmt:message key="SearchDrug.js.pickupTimeInvalid"         var="msg_pickupTimeInvalid"/>
         <fmt:message key="SearchDrug.js.doseInvalid"               var="msg_doseInvalid"/>
         <fmt:message key="SearchDrug.js.doseRangeInvalid"          var="msg_doseRangeInvalid"/>
+        <fmt:message key="SearchDrug.js.durationInvalid" var="msg_durationInvalid"/>
         <fmt:message key="SearchDrug.js.repeatsInvalid"            var="msg_repeatsInvalid"/>
         <fmt:message key="oscarRx.Preview.EditRx"                  var="msg_editRx"/>
 
@@ -348,6 +349,7 @@ if (rx_enhance!=null && rx_enhance.equals("true")) {
                 pickupTimeInvalid: '${carlos:forJavaScript(msg_pickupTimeInvalid)}',
                 doseInvalid: '${carlos:forJavaScript(msg_doseInvalid)}',
                 doseRangeInvalid: '${carlos:forJavaScript(msg_doseRangeInvalid)}',
+                durationInvalid: '${carlos:forJavaScript(msg_durationInvalid)}',
                 repeatsInvalid: '${carlos:forJavaScript(msg_repeatsInvalid)}'
             };
 	        function saveLinks(randNumber) {
@@ -1405,7 +1407,7 @@ function renderRxStage() {
                   siEl.classList.remove('carlos-collapsed');
                 }
                 document.getElementById('siInput_'+randomId).value=content;
-                document.getElementById('siInput_'+randomId).style.color='black';
+                updateProperty('siInput_' + randomId);
    }
    function hideMedHistory(){
        mb.hide();
@@ -1468,7 +1470,7 @@ function renderRxStage() {
              var el=document.getElementById(elementId);
              var data="";
              var value;
-             if(elementId.match("prnVal_")!=null || elementId.match("repeats_")!=null)
+             if(elementId.match("prnVal_")!=null || elementId.match("repeats_")!=null || elementId.startsWith("siInput_"))
                  value=el.value;
              else
                  value=el.textContent;
@@ -1562,6 +1564,8 @@ function renderRxStage() {
                          var targetEl = document.getElementById(fieldId);
                          if (!targetEl) return;
                          if (targetEl === el && el.carlosPropertyVersion !== version) return;
+                         if (targetEl !== el && (fieldName === 'duration' || fieldName === 'durationUnit')
+                                 && card?._rxFailedPropertyEdits?.[fieldName]) return;
                          if (targetEl !== el && card && card._rxPendingPropertyEdits
                                  && Object.prototype.hasOwnProperty.call(card._rxPendingPropertyEdits, fieldId)) {
                              return;
@@ -1570,13 +1574,16 @@ function renderRxStage() {
                          if (typeof targetEl.removeAttribute === 'function') targetEl.removeAttribute('aria-invalid');
                          if (card && card._rxFailedPropertyEdits) delete card._rxFailedPropertyEdits[fieldName];
                          delete targetEl._rxInvalidMessage;
-                         if (typeof RxInputValidation !== 'undefined' && typeof RxInputValidation.showDoseNotation === 'function') {
+                         if ((fieldName === 'minimum' || fieldName === 'maximum') && typeof RxInputValidation !== 'undefined'
+                                 && typeof RxInputValidation.showDoseNotation === 'function') {
                              RxInputValidation.showDoseNotation(targetEl, 'rxDoseNotation_' + randomId);
                          }
                      };
                      if (parsed) {
                          syncDoseField('minimum', parsed.takeMin);
                          syncDoseField('maximum', parsed.takeMax);
+                         syncDoseField('duration', parsed.duration);
+                         syncDoseField('durationUnit', parsed.durationUnit);
                      }
                      var serverSequence = parsed && Number.isInteger(parsed.calculationSequence) ? parsed.calculationSequence : null;
                      if (serverSequence !== null) {
@@ -1663,6 +1670,8 @@ function renderRxStage() {
                          reportInvalidProperty(el, RxInputValidation.format(jsMsg.doseInvalid, value));
                      } else if (error === 'INVALID_RX_DOSE_RANGE') {
                          reportInvalidProperty(el, jsMsg.doseRangeInvalid);
+                     } else if (error === 'INVALID_RX_DURATION') {
+                         reportInvalidProperty(el, RxInputValidation.format(jsMsg.durationInvalid, value));
                      } else if (error === 'INVALID_RX_REPEATS') {
                          reportInvalidProperty(el, RxInputValidation.format(jsMsg.repeatsInvalid, value));
                      } else {
@@ -1715,6 +1724,8 @@ function renderRxStage() {
                 var value = /^repeats_/.test(invalid.id) ? invalid.value : invalid.textContent;
                 if (/^(minimum|maximum)_/.test(invalid.id) && !RxInputValidation.isDoseAmount(value)) {
                     message = RxInputValidation.format(jsMsg.doseInvalid, value);
+                } else if (/^duration_/.test(invalid.id) && !/^\d{0,9}$/.test((value || '').trim())) {
+                    message = RxInputValidation.format(jsMsg.durationInvalid, value);
                 } else if (/^repeats_/.test(invalid.id) && !/^\d{0,9}$/.test((value || '').trim())) {
                     message = RxInputValidation.format(jsMsg.repeatsInvalid, value);
                 } else {
@@ -1765,25 +1776,6 @@ function renderRxStage() {
 
      }
 
-     function updateSpecialInstruction(elementId){
-         var randomId=elementId.split("_")[1];
-         var url=ctx+ "/rx/WriteScript?parameterValue=updateSpecialInstruction";
-         var data="randomId="+randomId+"&specialInstruction="+encodeURIComponent(document.getElementById(elementId).value);
-         data = data + "&rand="+Math.floor(Math.random()*10001);
-         CarlosAjax.request(url, {method: 'post',parameters:data});
-     }
-
-    function changeText(elementId){
-        var el=document.getElementById(elementId);
-        if(el.value=='Enter Special Instruction'){
-            el.value="";
-            el.style.color='black';
-        }else if (el.value==''){
-            el.value='Enter Special Instruction';
-            el.style.color='gray';
-        }
-
-    }
     function updateMoreLess(elementId){
         var el=document.getElementById(elementId);
         if(el.textContent==='more')
@@ -3088,6 +3080,7 @@ function requestRxCalculation(element, action, deferPrice) {
             if (!isSuperseded('prnVal')) {
                 if (instructions && card._rxFailedPropertyEdits) delete card._rxFailedPropertyEdits['prnVal'];
                 field('prn').textContent = result.prn ? 'prn' : '';
+                field('prn').style.textDecoration = 'none';
                 const prnValEl = field('prnVal');
                 prnValEl.value = result.prn;
                 if (typeof prnValEl.removeAttribute === 'function') prnValEl.removeAttribute('aria-invalid');
@@ -3294,7 +3287,7 @@ function retryRxCalculation(button) {
 
          function validateRxDate() {
          	var x = true;
-             jQuery('input[name^="rxDate__"]').each(function(){
+             jQuery('input[name^="rxDate_"]:enabled').each(function(){
                  var str1  = jQuery(this).val();
 
                  var dt = str1.split("-");
@@ -3329,6 +3322,12 @@ function retryRxCalculation(button) {
                          x = false;
                          return;
                      }
+                 }
+                 if (dt.length === 3 && !RxInputValidation.fullDateIsReal(str1)) {
+                     jQuery(this).focus();
+                     alert(RxInputValidation.format(jsMsg.dateNotOnCalendar, str1));
+                     x = false;
+                     return;
                  }
                  var date1 = new Date(yr1, mon1, dt1);
                  var now  = new Date();

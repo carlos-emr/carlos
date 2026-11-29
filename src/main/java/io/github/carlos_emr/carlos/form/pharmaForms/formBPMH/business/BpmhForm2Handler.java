@@ -206,7 +206,9 @@ public class BpmhForm2Handler {
             getBpmhFormBean().setConfirm(Boolean.TRUE.equals(getFormHistory().getOtcReviewed()));
 
             // allergies and drugs are stored as serialized JSON
-            formBeanAllergyList = (List<Allergy>) JsonUtil.jsonToPojoList(getFormHistory().getAllergies(), Allergy.class);
+            String allergies = getFormHistory().getAllergies();
+            formBeanAllergyList = StringUtils.isBlank(allergies) ? List.of()
+                    : (List<Allergy>) JsonUtil.jsonToPojoList(allergies, Allergy.class);
             formBeanDrugList = (List<BpmhDrug>) JsonUtil.jsonToPojoList(getFormHistory().getDrugs(), BpmhDrug.class);
         }
 
@@ -495,6 +497,7 @@ public class BpmhForm2Handler {
                     // Spring's copyProperties skips Integer -> String, so the id is set here: the form posts it back
                     // to match each typed instruction to its drug (#4731).
                     bpmhDrug.setId(drugId);
+                    bpmhDrug.useChartProduct(drug.getBrandName(), drug.getMedicationComponents());
                     // The structured dose is a float on the drug and text on the form, so it is not
                     // copied either. Without it "How I take it" read "Take TAB BID" with no amount
                     // whenever the instruction text had no direction line (#6185).

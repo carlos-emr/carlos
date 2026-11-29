@@ -202,5 +202,17 @@ class DemographicExportAction42ActionDosageFormatUnitTest {
         nullQtyRx.setQuantity("30");
         assertThat(Cds4MedicationExportSupport.writeQuantity(fresh, nullQtyRx, "")).contains("30");
         assertThat(fresh.getQuantity()).isEqualTo("30");
+        nullQtyRx.setUnitName("mL");
+        Cds4MedicationExportSupport.writeQuantity(fresh, nullQtyRx, "");
+        assertThat(fresh.getQuantity()).isEqualTo("30 mL");
+        nullQtyDrug.setQuantity(" NULL ");
+        var missing = record.addNewMedicationsAndTreatments();
+        Cds4MedicationExportSupport.writeQuantity(missing, rxData.toPrescription(nullQtyDrug, 7), "");
+        assertThat(missing.isSetQuantity()).isFalse();
+        var longQuantity = record.addNewMedicationsAndTreatments();
+        nullQtyRx.setQuantity("1".repeat(1024));
+        Cds4MedicationExportSupport.writeQuantity(longQuantity, nullQtyRx, "");
+        assertThat(longQuantity.isSetQuantity()).isFalse();
+        assertThat(longQuantity.getResidualInfo().getDataElementArray(0).getContent()).isEqualTo("1".repeat(1024) + " mL");
     }
 }

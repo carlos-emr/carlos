@@ -63,11 +63,11 @@ public class FormBPMH extends AbstractModel<Integer> {
     @Temporal(TemporalType.DATE)
     @Column(name = "formEdited")
     private Date formEdited;
-    @Column(name = "note")
+    @Column(name = "note", columnDefinition = "MEDIUMTEXT")
     private String note;
     @Column(name = "allergies")
     private String allergies;
-    @Column(name = "drugs")
+    @Column(name = "drugs", columnDefinition = "MEDIUMBLOB")
     private String drugs;
     @Column(name = "otc_reviewed")
     private Boolean otcReviewed;

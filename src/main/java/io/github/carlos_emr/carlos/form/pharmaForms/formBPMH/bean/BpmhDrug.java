@@ -30,6 +30,8 @@
 package io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.bean;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import io.github.carlos_emr.carlos.prescript.util.RxUtil;
+import io.github.carlos_emr.carlos.webserv.rest.to.model.MedicationDetails;
 import org.apache.commons.lang3.StringUtils;
 
 /*
@@ -242,8 +244,8 @@ public class BpmhDrug implements java.io.Serializable {
     }
 
     /**
-     * Uses recorded directions, recognizing a dispensing trailer only by a known unit/package or
-     * the separately stored dispense unit. Unrecognized words remain part of the directions.
+     * Uses recorded directions, recognizing a dispensing trailer by a known unit or package.
+     * Historical free text in the dispense unit column cannot identify a trailer.
      *
      * @param brandName String medication heading, or null
      * @param pharmacyInstruction String separately recorded pharmacy instructions, or null
@@ -261,7 +263,7 @@ public class BpmhDrug implements java.io.Serializable {
         if (hasHeading) {
             text = lineBreak < 0 ? "" : text.substring(lineBreak + 1);
         }
-        text = stripDispensingTrailer(text, getQuantity(), dispenseUnit).stripTrailing();
+        text = stripDispensingTrailer(text, getQuantity()).stripTrailing();
         if (hasHeading && StringUtils.isNotBlank(pharmacyInstruction)) {
             String pharmacy = pharmacyInstruction.replace("\r\n", "\n").replace('\r', '\n').stripTrailing();
             text = text.equals(pharmacy) ? "" : StringUtils.removeEnd(text, "\n" + pharmacy).stripTrailing();
@@ -343,11 +345,11 @@ public class BpmhDrug implements java.io.Serializable {
     private static final java.util.List<String> REPEAT_LABELS = java.util.List.of(
             "Repeats:", "R\u00e9p\u00e9titions:", "Repite:", "ponownie:", "Repeti\u00e7\u00f5es:");
 
-    private static String stripDispensingTrailer(String text, String recordedQuantity, String dispenseUnit) {
+    private static String stripDispensingTrailer(String text, String recordedQuantity) {
         String withoutTrailingSpace = text.stripTrailing();
         int lastBreak = withoutTrailingSpace.lastIndexOf('\n');
         String last = withoutTrailingSpace.substring(lastBreak + 1);
-        if (isDispensingTrailer(last, recordedQuantity, dispenseUnit)) {
+        if (isDispensingTrailer(last, recordedQuantity)) {
             return lastBreak < 0 ? "" : text.substring(0, lastBreak);
         }
         int repeatPrefix = matchLabelPrefix(last, REPEAT_LABELS);
@@ -355,7 +357,7 @@ public class BpmhDrug implements java.io.Serializable {
             int prevBreak = withoutTrailingSpace.lastIndexOf('\n', lastBreak - 1);
             String prev = withoutTrailingSpace.substring(prevBreak + 1, lastBreak);
             int qtyPrefix = matchLabelPrefix(prev, QTY_LABELS);
-            if (qtyPrefix > 0 && isQtyClause(prev.substring(qtyPrefix).strip(), recordedQuantity, dispenseUnit)) {
+            if (qtyPrefix > 0 && isQtyClause(prev.substring(qtyPrefix).strip(), recordedQuantity)) {
                 return prevBreak < 0 ? "" : text.substring(0, prevBreak);
             }
         }
@@ -369,7 +371,7 @@ public class BpmhDrug implements java.io.Serializable {
         return 0;
     }
 
-    private static boolean isDispensingTrailer(String line, String recordedQuantity, String dispenseUnit) {
+    private static boolean isDispensingTrailer(String line, String recordedQuantity) {
         int qtyPrefix = matchLabelPrefix(line, QTY_LABELS);
         if (qtyPrefix == 0) return false;
         for (String repeatLabel : REPEAT_LABELS) {
@@ -378,7 +380,7 @@ public class BpmhDrug implements java.io.Serializable {
             if (repeatsIndex < qtyPrefix) continue;
             String qtyPart = line.substring(qtyPrefix, repeatsIndex).strip();
             String repeatsPart = line.substring(repeatsIndex + token.length()).strip();
-            if (isRepeatsClause(repeatsPart) && isQtyClause(qtyPart, recordedQuantity, dispenseUnit)) return true;
+            if (isRepeatsClause(repeatsPart) && isQtyClause(qtyPart, recordedQuantity)) return true;
         }
         return false;
     }
@@ -388,25 +390,25 @@ public class BpmhDrug implements java.io.Serializable {
         return isPlainInteger(count);
     }
 
-    private static boolean isQtyClause(String qtyPart, String recordedQuantity, String dispenseUnit) {
+    private static boolean isQtyClause(String qtyPart, String recordedQuantity) {
         String recorded = StringUtils.trimToEmpty(recordedQuantity);
-        if (!recorded.isEmpty() && isValidRecordedQuantity(recorded, dispenseUnit)
-                && matchesRecordedQuantity(qtyPart, recorded, dispenseUnit)) {
+        if (!recorded.isEmpty() && isValidRecordedQuantity(recorded)
+                && matchesRecordedQuantity(qtyPart, recorded)) {
             return true;
         }
         int numberEnd = plainDecimalEnd(qtyPart);
         if (numberEnd == 0) return false;
         if (numberEnd == qtyPart.length()) return true;
         if (!Character.isWhitespace(qtyPart.charAt(numberEnd))) return false;
-        return isDispenseUnitTrailer(qtyPart.substring(numberEnd).strip(), dispenseUnit);
+        return RxUtil.isDispenseUnit(qtyPart.substring(numberEnd).strip());
     }
 
-    private static boolean isValidRecordedQuantity(String recorded, String dispenseUnit) {
+    private static boolean isValidRecordedQuantity(String recorded) {
         int amountEnd = recordedAmountEnd(recorded);
         if (amountEnd == 0) return false;
         if (amountEnd == recorded.length()) return true;
         return Character.isWhitespace(recorded.charAt(amountEnd))
-                && isDispenseUnitTrailer(recorded.substring(amountEnd).strip(), dispenseUnit);
+                && RxUtil.isDispenseUnit(recorded.substring(amountEnd).strip());
     }
 
     private static int recordedAmountEnd(String value) {
@@ -426,11 +428,11 @@ public class BpmhDrug implements java.io.Serializable {
         return end;
     }
 
-    private static boolean matchesRecordedQuantity(String qtyPart, String recorded, String dispenseUnit) {
+    private static boolean matchesRecordedQuantity(String qtyPart, String recorded) {
         if (qtyPart.equals(recorded)) return true;
         return qtyPart.startsWith(recorded)
                 && Character.isWhitespace(qtyPart.charAt(recorded.length()))
-                && isDispenseUnitTrailer(qtyPart.substring(recorded.length()).strip(), dispenseUnit);
+                && RxUtil.isDispenseUnit(qtyPart.substring(recorded.length()).strip());
     }
 
     private static boolean isPlainInteger(String value) {
@@ -440,40 +442,6 @@ public class BpmhDrug implements java.io.Serializable {
             if (ch < '0' || ch > '9') return false;
         }
         return true;
-    }
-
-    private static final java.util.List<String> DISPENSE_UNITS = java.util.List.of(
-            "tab", "tabs", "tablet", "tablets", "cap", "caps", "capsule", "capsules",
-            "mL", "L", "g", "gm", "mg", "mcg", "µg", "unit", "units", "drop", "drops",
-            "patch", "patches", "puff", "puffs", "inhalation", "inhalations", "bottle", "bottles",
-            "tube", "tubes", "vial", "vials", "ampoule", "ampoules", "syringe", "syringes",
-            "pen", "pens", "pack", "packs", "blister pack", "blister packs");
-
-    private static boolean isDispenseUnitTrailer(String unit, String recordedUnit) {
-        if (StringUtils.isNotBlank(recordedUnit)
-                && org.apache.commons.lang3.Strings.CI.equals(unit, recordedUnit.strip())) return true;
-        int qualifier = unit.indexOf('(');
-        if (qualifier >= 0) {
-            if (!unit.endsWith(")") || !isPackageQualifier(unit.substring(qualifier + 1, unit.length() - 1))) {
-                return false;
-            }
-            unit = unit.substring(0, qualifier).stripTrailing();
-        }
-        for (String known : DISPENSE_UNITS) {
-            if (org.apache.commons.lang3.Strings.CI.equals(unit, known)) return true;
-        }
-        return false;
-    }
-
-    private static boolean isPackageQualifier(String content) {
-        String trimmed = content.strip();
-        int numberEnd = plainDecimalEnd(trimmed);
-        if (numberEnd == 0 || numberEnd == trimmed.length()) return false;
-        String measureUnit = trimmed.substring(numberEnd).stripLeading();
-        for (String known : DISPENSE_UNITS) {
-            if (org.apache.commons.lang3.Strings.CI.equals(measureUnit, known)) return true;
-        }
-        return false;
     }
 
     private static int plainDecimalEnd(String value) {
@@ -518,41 +486,43 @@ public class BpmhDrug implements java.io.Serializable {
             return this.what;
         }
 
-        StringBuilder stringBuilder = new StringBuilder("");
-        String drugName = "";
-        String unit = "";
+        return describeProduct(null);
+    }
 
-        if (!getGenericName().isEmpty()) {
-
-            stringBuilder.append(getGenericName() + " ");
-            drugName = getGenericName();
-
-        } else if (!getCustomName().isEmpty()) { // if generic is null then check for custom
-
-            stringBuilder.append(getCustomName() + " ");
-            drugName = getCustomName();
+    /** Retains the chart product and ordered ingredient strengths in the reviewed and printed summary. */
+    public void useChartProduct(String brandName, String components) {
+        what = describeProduct(brandName);
+        if (StringUtils.isBlank(components)) return;
+        java.util.List<MedicationDetails.Component> ingredients;
+        try {
+            ingredients = MedicationDetails.read(null, null, null, components).getComponents();
+        } catch (IllegalStateException invalidComponents) {
+            what = (what + " (component details unavailable)").strip();
+            return;
         }
+        if (ingredients == null) return;
+        String details = ingredients.stream().filter(java.util.Objects::nonNull)
+                .map(item -> String.join(" ", java.util.stream.Stream.of(item.getName(), item.getStrength(), item.getUnit())
+                        .filter(StringUtils::isNotBlank).toList()))
+                .filter(StringUtils::isNotBlank).collect(java.util.stream.Collectors.joining(" + "));
+        if (!details.isEmpty() && !what.equals(details)) what = what.isEmpty() ? details : what + " (" + details + ")";
+    }
 
-
-        if (!drugName.contains(getDosage())) {
-            stringBuilder.append(getDosage() + " ");
+    private String describeProduct(String brandName) {
+        String name = StringUtils.firstNonBlank(getGenericName(), getCustomName(), brandName, "");
+        StringBuilder text = new StringBuilder(StringUtils.defaultString(name));
+        for (String field : java.util.List.of(getDosage(), getUnit(), getDrugForm())) {
+            if (field.isBlank()) continue;
+            // A strength may be attached to its number (500mg); letters inside a drug name are not units.
+            String boundary = Character.isDigit(field.charAt(0)) ? "[\\p{L}\\d.]" : "[\\p{L}]";
+            var token = java.util.regex.Pattern.compile("(?<!" + boundary + ")" + java.util.regex.Pattern.quote(field)
+                    + "(?![\\p{L}\\d])", java.util.regex.Pattern.CASE_INSENSITIVE | java.util.regex.Pattern.UNICODE_CASE);
+            if (!token.matcher(text).find()) {
+                if (!text.isEmpty()) text.append(' ');
+                text.append(field);
+            }
         }
-
-        if (!getUnit().isEmpty()) {
-            unit = getUnit();
-        }
-
-        if (!stringBuilder.toString().contains(unit)) {
-            stringBuilder.append(unit + " ");
-        }
-
-        if (!getDrugForm().isEmpty()) {
-            stringBuilder.append(getDrugForm());
-        }
-
-        setWhat(stringBuilder.toString());
-
-        return what;
+        return text.toString();
     }
 
     public void setWhat(String what) {

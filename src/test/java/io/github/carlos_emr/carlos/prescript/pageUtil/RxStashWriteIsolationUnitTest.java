@@ -22,6 +22,7 @@
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
 import io.github.carlos_emr.carlos.commn.dao.DrugDao;
+import io.github.carlos_emr.carlos.commn.model.Drug;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -432,6 +433,26 @@ class RxStashWriteIsolationUnitTest extends CarlosUnitTestBase {
             logActionMock.verifyNoInteractions();
         }
 
+        @ParameterizedTest
+        @ValueSource(booleans = {true, false})
+        void shouldPreserveEarlierArchiveAndSkipDeleteAudit_whenAnotherWriterWins(boolean bulk) throws Exception {
+            namePatient();
+            Drug drug = new Drug();
+            drug.setId(77);
+            drug.setDemographicId(DEMOGRAPHIC_NO);
+            drug.archive("previous clinical reason", new java.util.Date(1234));
+            when(mockDrugDao.find(77)).thenReturn(drug);
+            request.setParameter("deleteRxId", "del_77");
+            var action = new RxDeleteRx2Action();
+            action.setDrugList("77");
+            if (bulk) action.execute();
+            else action.Delete2();
+            verify(mockDrugDao).archiveIfActive(eq(77), eq(DEMOGRAPHIC_NO), eq(Drug.DELETED), any());
+            verify(mockDrugDao, never()).merge(any());
+            logActionMock.verifyNoInteractions();
+            assertThat(drug.getArchivedReason()).isEqualTo("previous clinical reason");
+        }
+
         @Test
         @DisplayName("should archive a valid single-delete target belonging to the requested patient")
         void shouldArchiveSingleDrug_whenPatientOwnsDrug() throws Exception {
@@ -445,8 +466,7 @@ class RxStashWriteIsolationUnitTest extends CarlosUnitTestBase {
             new RxDeleteRx2Action().Delete2();
 
             assertThat(response.getStatus()).isEqualTo(200);
-            assertThat(drug.isArchived()).isTrue();
-            verify(mockDrugDao).merge(drug);
+            verify(mockDrugDao).archiveIfActive(eq(77), eq(DEMOGRAPHIC_NO), eq(Drug.DELETED), any());
         }
 
         @ParameterizedTest
@@ -460,7 +480,7 @@ class RxStashWriteIsolationUnitTest extends CarlosUnitTestBase {
             drug.setDemographicId(DEMOGRAPHIC_NO);
             when(mockDrugDao.find(77)).thenReturn(drug);
             doThrow(new IllegalStateException("Persistence unavailable"))
-                    .when(mockDrugDao).merge(drug);
+                    .when(mockDrugDao).archiveIfActive(eq(77), eq(DEMOGRAPHIC_NO), eq(Drug.DELETED), any());
 
             RxDeleteRx2Action action = new RxDeleteRx2Action();
             action.setDrugList("77");
@@ -561,6 +581,7 @@ class RxStashWriteIsolationUnitTest extends CarlosUnitTestBase {
             namePatient();
             request.setParameter("drugId", "77");
             request.setParameter("demoNo", "2002");
+            request.setParameter("drugSpecial", "Unverified browser directions");
             request.setParameter("reason", "adverse reaction");
             request.getSession().setAttribute("user", PROVIDER_NO);
             RxSessionBean otherPatient = new RxSessionBean();
@@ -569,6 +590,7 @@ class RxStashWriteIsolationUnitTest extends CarlosUnitTestBase {
             RxSessionBeanResolver.register(request.getSession(), otherPatient);
             var drug = new io.github.carlos_emr.carlos.commn.model.Drug();
             drug.setId(77);
+            drug.setSpecial("Recorded directions");
             drug.setDemographicId(DEMOGRAPHIC_NO);
             when(mockDrugDao.find(77)).thenReturn(drug);
             when(mockDrugDao.archiveIfActive(eq(77), eq(DEMOGRAPHIC_NO), anyString(), any())).thenReturn(1);
@@ -599,6 +621,7 @@ class RxStashWriteIsolationUnitTest extends CarlosUnitTestBase {
             }
             assertThat(response.getStatus()).isEqualTo(200);
             verify(mockDrugDao).archiveIfActive(eq(77), eq(DEMOGRAPHIC_NO), anyString(), any());
+            assertThat(note.getValue().getNote()).contains("Recorded directions").doesNotContain("Unverified browser directions");
             assertThat(note.getValue().getDemographic_no()).isEqualTo(String.valueOf(DEMOGRAPHIC_NO));
             assertThat(link.getValue().getTableId()).isEqualTo(77L);
             assertThat(link.getValue().getNoteId()).isEqualTo(123L);
@@ -625,10 +648,8 @@ class RxStashWriteIsolationUnitTest extends CarlosUnitTestBase {
 
             assertThat(response.getStatus()).isEqualTo(200);
             assertThat(result).isEqualTo(ActionSupport.SUCCESS);
-            assertThat(first.isArchived()).isTrue();
-            assertThat(second.isArchived()).isTrue();
-            verify(mockDrugDao).merge(first);
-            verify(mockDrugDao).merge(second);
+            verify(mockDrugDao).archiveIfActive(eq(77), eq(DEMOGRAPHIC_NO), eq(Drug.DELETED), any());
+            verify(mockDrugDao).archiveIfActive(eq(78), eq(DEMOGRAPHIC_NO), eq(Drug.DELETED), any());
         }
 
         @Test

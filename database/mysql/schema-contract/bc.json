@@ -1,6 +1,6 @@
 {
  "format": 2,
- "migration_sha256": "11d06ff3a539343200483c8d62b7c17378681d973bfe30c2e76b1ce418f65cb4",
+ "migration_sha256": "a829290c945416ff69b4018836db80da3ac13377579e5f1cca1ff1af2d7b2d3b",
  "province": "bc",
  "schema": {
   "checks": [
@@ -87975,7 +87975,7 @@
    [
     "formBPMH",
     "note",
-    "varchar(255)",
+    "mediumtext",
     "YES",
     "NULL",
     "",

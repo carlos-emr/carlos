@@ -143,13 +143,7 @@ final class Cds4MedicationExportSupport {
                 && recorded.length() <= MAX_PRESCRIPTION_INSTRUCTIONS_LENGTH) {
             medication.setPrescriptionInstructions(recorded);
         } else if (!recorded.equals(medication.getPrescriptionInstructions())) {
-            ResidualInformation residual = medication.isSetResidualInfo()
-                    ? medication.getResidualInfo()
-                    : medication.addNewResidualInfo();
-            DataElement dataElement = residual.addNewDataElement();
-            dataElement.setName("Recorded prescription directions");
-            dataElement.setDataType("string");
-            dataElement.setContent(recorded);
+            addResidualText(medication, "Recorded prescription directions", recorded);
         }
     }
 
@@ -166,12 +160,24 @@ final class Cds4MedicationExportSupport {
             MedicationsAndTreatments medication,
             RxPrescriptionData.Prescription prescription,
             String summary) {
-        String quantity = prescription.getRecordedQuantity();
+        String quantity = RxUtil.recordedDispenseText(prescription.getRecordedQuantity(), prescription.getRecordedUnitName());
         if (StringUtils.filled(quantity)) {
-            medication.setQuantity(quantity);
+            if (quantity.codePointCount(0, quantity.length()) <= 1024) {
+                medication.setQuantity(quantity);
+            } else {
+                addResidualText(medication, "Recorded dispense quantity", quantity);
+            }
             return addSummary(summary, "Quantity", quantity);
         }
         return summary;
+    }
+
+    private static void addResidualText(MedicationsAndTreatments medication, String label, String text) {
+        ResidualInformation residual = medication.isSetResidualInfo() ? medication.getResidualInfo() : medication.addNewResidualInfo();
+        DataElement element = residual.addNewDataElement();
+        element.setName(label);
+        element.setDataType("string");
+        element.setContent(text);
     }
 
     private static String addSummary(String summary, String label, String item) {

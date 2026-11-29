@@ -291,6 +291,11 @@ public final class RxWriteScript2Action extends ActionSupport {
             } catch (IllegalArgumentException e) {
                 return reportInvalidDraft();
             }
+            if (!validLegacyDose(this.getTakeMin(), rx.getTakeMin())
+                    || !validLegacyDose(this.getTakeMax(), rx.getTakeMax())
+                    || this.getTakeMinFloat() > this.getTakeMaxFloat() && this.getTakeMaxFloat() >= 0) {
+                return reportInvalidDose();
+            }
             // Another window may have moved the shared cursor since this form was rendered.
             bean.setStashIndex(bean.getIndexFromRx((int) rx.getRandomId()));
 
@@ -347,7 +352,8 @@ public final class RxWriteScript2Action extends ActionSupport {
             rx.setPatientCompliance(this.getPatientCompliance());
 
             try {
-                rx.setDrugForm(drugData.getDrugForm(String.valueOf(this.getGCN_SEQNO())));
+                String form = drugData.getDrugForm(String.valueOf(this.getGCN_SEQNO()));
+                if (org.apache.commons.lang3.StringUtils.isNotBlank(form)) rx.setDrugForm(form);
             } catch (Exception _) {
                 logger.error("Unable to get DrugForm from drugref");
             }
@@ -1329,36 +1335,19 @@ public final class RxWriteScript2Action extends ActionSupport {
             return NONE;
         }
 
-        // get special instruction from parameter
-        // get prescript from random Id
-        // prescript.setspecialisntruction
-        // Changes staged Rx state: only the explicitly named patient's bean, never the fallback (#3875).
         RxSessionBean bean = RxRequestedPatientAccess.resolveForWrite(securityInfoManager, request, "_rx", "w");
         if (bean == null) {
             response.sendError(HttpServletResponse.SC_CONFLICT);
             return NONE;
         }
         synchronized (bean) {
-            return updateSpecialInstructionLocked(bean);
+            String id = request.getParameter("randomId");
+            return updatePropertyLocked(bean, id == null ? null : "siInput_" + id, request.getParameter("specialInstruction"));
         }
     }
 
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of internal domain values")
-    private String updateSpecialInstructionLocked(RxSessionBean bean) throws IOException {
-        String randomId = request.getParameter("randomId");
-        String specialInstruction = request.getParameter("specialInstruction");
-        RxPrescriptionData.Prescription rx = stagedCard(bean, randomId);
-        if (rx == null || specialInstruction == null) {
-            response.sendError(HttpServletResponse.SC_BAD_REQUEST);
-            return NONE;
-        }
-        if (specialInstruction.trim().length() > 0 && !specialInstruction.trim().equalsIgnoreCase("Enter Special Instruction")) {
-            rx.setSpecialInstruction(specialInstruction.trim());
-        } else {
-            rx.setSpecialInstruction(null);
-        }
-
-        return null;
+    private static String specialInstructionValue(String value) {
+        return value.isBlank() || Strings.CI.equals(value, "Enter Special Instruction") ? null : value;
     }
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
@@ -1386,14 +1375,12 @@ public final class RxWriteScript2Action extends ActionSupport {
             return NONE;
         }
         synchronized (bean) {
-            return updatePropertyLocked(bean);
+            return updatePropertyLocked(bean, request.getParameter("elementId"), request.getParameter("propertyValue"));
         }
     }
 
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of internal domain values")
-    private String updatePropertyLocked(RxSessionBean bean) throws IOException {
-        String elem = request.getParameter("elementId");
-        String val = request.getParameter("propertyValue");
+    private String updatePropertyLocked(RxSessionBean bean, String elem, String val) throws IOException {
         if (elem == null || val == null) {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST);
             return NONE;
@@ -1417,17 +1404,23 @@ public final class RxWriteScript2Action extends ActionSupport {
             boolean clinicalFieldUpdated = false;
             boolean takeMaxClamped = false;
             if (elem.equals("method_" + num)) {
-                if (!val.equals("") && !Strings.CI.equals(val, "null")) {
+                if (val.isEmpty() || Strings.CI.equals(val, "null")) {
+                    writeRestoredPropertyValue(current.getMethod());
+                } else {
                     rx.setMethod(val);
                     clinicalFieldUpdated = true;
                 }
             } else if (elem.equals("route_" + num)) {
-                if (!val.equals("") && !Strings.CI.equals(val, "null")) {
+                if (val.isEmpty() || Strings.CI.equals(val, "null")) {
+                    writeRestoredPropertyValue(current.getRoute());
+                } else {
                     rx.setRoute(val);
                     clinicalFieldUpdated = true;
                 }
             } else if (elem.equals("frequency_" + num)) {
-                if (!val.equals("") && !Strings.CI.equals(val, "null")) {
+                if (val.isEmpty() || Strings.CI.equals(val, "null")) {
+                    writeRestoredPropertyValue(current.getFrequencyCode());
+                } else {
                     rx.setFrequencyCode(val);
                     clinicalFieldUpdated = true;
                 }
@@ -1460,7 +1453,9 @@ public final class RxWriteScript2Action extends ActionSupport {
                 }
             } else if (elem.equals("duration_" + num)) {
                 String trimmed = val.trim();
-                if (!trimmed.isEmpty() && !trimmed.equalsIgnoreCase("null")) {
+                if (trimmed.isEmpty() || Strings.CI.equals(trimmed, "null")) {
+                    writeRestoredPropertyValue(current.getDuration());
+                } else {
                     if (!trimmed.matches(UP_TO_NINE_DIGITS)) return reportInvalidDuration();
                     if (!trimmed.equals(current.getDuration())) {
                         rx.setDuration(trimmed);
@@ -1469,7 +1464,9 @@ public final class RxWriteScript2Action extends ActionSupport {
                     }
                 }
             } else if (elem.equals("durationUnit_" + num)) {
-                if (!val.equals("") && !Strings.CI.equals(val, "null")) {
+                if (val.isEmpty() || Strings.CI.equals(val, "null")) {
+                    writeRestoredPropertyValue(current.getDurationUnit());
+                } else {
                     rx.setDurationUnit(val);
                     clinicalFieldUpdated = true;
                 }
@@ -1486,6 +1483,12 @@ public final class RxWriteScript2Action extends ActionSupport {
                 if (updatedRepeat != current.getRepeat()) {
                     clinicalFieldUpdated = true;
                 }
+            } else if (elem.equals("siInput_" + num)) {
+                String instruction = specialInstructionValue(val);
+                if (!Objects.equals(instruction, current.getSpecialInstruction())) {
+                    rx.setSpecialInstruction(instruction);
+                    clinicalFieldUpdated = true;
+                }
             } else if (elem.equals("prnVal_" + num)) {
                 if (!val.equals("") && !val.equalsIgnoreCase("null")) {
                     if (val.equalsIgnoreCase("true")) rx.setPrn(true);
@@ -1497,6 +1500,11 @@ public final class RxWriteScript2Action extends ActionSupport {
                 int sequence = rx.advanceCalculationSequence();
                 Map<String, Object> payload = new java.util.LinkedHashMap<>();
                 payload.put("calculationSequence", sequence);
+                if (!rx.isDurationSpecifiedByUser() && Set.of("frequency", "minimum", "maximum", "durationUnit", "prnVal").contains(strArr[0])) {
+                    deriveDurationFromQuantity(rx, rx.getQuantity(), rx.getUnitName());
+                    payload.put("duration", Objects.toString(rx.getDuration(), ""));
+                    payload.put("durationUnit", Objects.toString(rx.getDurationUnit(), ""));
+                }
                 if (takeMaxClamped) {
                     payload.put("takeMin", DoseText.of(rx.getTakeMin()));
                     payload.put("takeMax", DoseText.of(rx.getTakeMax()));
@@ -1508,6 +1516,7 @@ public final class RxWriteScript2Action extends ActionSupport {
             }
             current.applyCalculation(rx, rx.getCalculationSequence());
             current.setRepeat(rx.getRepeat());
+            if (elem.equals("siInput_" + num) && clinicalFieldUpdated) current.setSpecialInstruction(rx.getSpecialInstruction());
         }
         return null;
     }
@@ -1709,7 +1718,7 @@ public final class RxWriteScript2Action extends ActionSupport {
                     Boolean isLongTerm = null;
                     boolean isShortTerm = false;
                     Boolean isPastMed = null;
-                    boolean isDispenseInternal = false;
+                    boolean isDispenseInternal = rx.getDispenseInternal();
                     boolean isStartDateUnknown = false;
                     boolean isNonAuthoritative = false;
                     boolean nosubs = false;
@@ -1749,6 +1758,8 @@ public final class RxWriteScript2Action extends ActionSupport {
                             if (val != null) {
                                 rx.setDrugReasonCode(val);
                             }
+                        } else if (elem.equals("specialInstruction_" + num)) {
+                            rx.setSpecialInstruction(specialInstructionValue(val));
                         } else if (elem.equals("instructions_" + num)) {
                             // A textarea posts its line breaks as CRLF; store them as the "\n"
                             // the rest of the prescription text uses (#4996).
@@ -2219,6 +2230,12 @@ public final class RxWriteScript2Action extends ActionSupport {
      * @param value the trimmed property value
      * @return the dose, or {@code null} when the value is not a dose amount
      */
+    private static boolean validLegacyDose(String raw, float previous) {
+        // Old cards may echo an unspecified sentinel or a dose outside the editable decimal range.
+        if (org.apache.commons.lang3.StringUtils.isBlank(raw) || DoseText.of(previous).equals(raw)) return true;
+        return parseDoseAmount(raw) != null;
+    }
+
     static Float parseDoseAmount(String value) {
         if (value == null || !value.matches("\\d{1,9}(\\.\\d{0,9})?|\\.\\d{1,9}")) {
             return null;
@@ -2260,12 +2277,12 @@ public final class RxWriteScript2Action extends ActionSupport {
         return NONE;
     }
 
-    /** Returns the retained staged dose text when a blank inline Min/Max leaves the stash unchanged. */
+    /** Returns the retained staged value when the user clears an inline field. */
     private void writeRestoredPropertyValue(String retainedValue) throws IOException {
-        byte[] body = objectMapper.writeValueAsBytes(Map.of("restoredValue", retainedValue));
+        byte[] body = objectMapper.writeValueAsBytes(Map.of("restoredValue", Objects.toString(retainedValue, "")));
         response.setContentType("application/json");
-        // Only a server-formatted numeric dose string (or empty string) is serialized with an explicit JSON content type.
-        response.getOutputStream().write(body); // nosemgrep: java.lang.security.audit.xss.no-direct-response-writer.no-direct-response-writer -- JSON restored server dose; no request text is emitted
+        // Jackson encodes the retained card value as JSON. The client restores it using textContent.
+        response.getOutputStream().write(body); // nosemgrep: java.lang.security.audit.xss.no-direct-response-writer.no-direct-response-writer -- Jackson-encoded JSON consumed as textContent
     }
 
     private String reportInvalidDraft() throws IOException {

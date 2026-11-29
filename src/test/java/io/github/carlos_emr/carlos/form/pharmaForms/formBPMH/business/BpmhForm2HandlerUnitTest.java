@@ -375,7 +375,11 @@ class BpmhForm2HandlerUnitTest {
         loader.setDrugDao(mock(DrugDao.class));
         loader.setAllergyDao(mock(io.github.carlos_emr.carlos.commn.dao.AllergyDao.class));
         loader.setFormHistory(42);
-        loader.populateFormBean();
+        for (String legacyAllergies : new String[] {saved.getAllergies(), "", null}) {
+            saved.setAllergies(legacyAllergies);
+            loader.populateFormBean();
+            assertThat(loader.getBpmhFormBean().getNote()).isEqualTo(bean.getNote());
+        }
 
         assertThat(loader.getBpmhFormBean().isConfirm()).isTrue();
     }

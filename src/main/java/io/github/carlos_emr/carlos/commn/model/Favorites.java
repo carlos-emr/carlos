@@ -78,11 +78,13 @@ public class Favorites extends AbstractModel<Integer> {
     @Column(name = "freqcode")
     private String freqCode;
 
+    @Column(length = 1024)
     private String duration;
 
     @Column(name = "durunit")
     private String durationUnit;
 
+    @Column(length = 1024)
     private String quantity;
 
     @Column(name = "`repeat`")
@@ -93,6 +95,7 @@ public class Favorites extends AbstractModel<Integer> {
 
     private boolean prn;
 
+    @Column(columnDefinition = "MEDIUMTEXT")
     private String special;
 
     @Column(name = "GN")
@@ -115,7 +118,7 @@ public class Favorites extends AbstractModel<Integer> {
 
     private String dosage;
 
-    @Column(name = "medication_components")
+    @Column(name = "medication_components", columnDefinition = "MEDIUMTEXT")
     private String medicationComponents;
 
     @Column(name = "custom_instructions")
