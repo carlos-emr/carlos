@@ -56,24 +56,30 @@
     <c:set var="ctx" value="${ pageContext.request.contextPath }" scope="page"/>
     <link rel="stylesheet" href="${ctx}/library/bootstrap/5.3.8/css/bootstrap.min.css" type="text/css"/>
     <script type="text/javascript" src="${ctx}/library/bootstrap/5.3.8/js/bootstrap.bundle.min.js"></script>
+    <%-- After Bootstrap, so the sign-in flow's shared frame wins over Bootstrap's reboot. --%>
+    <%@ include file="/WEB-INF/jspf/login-shell-head.jspf" %>
 
 </head>
-<body class="bg-light">
+<body class="login-page">
 
-<div class="container-lg d-flex justify-content-center align-items-center mt-0 mt-lg-5 py-4 py-lg-5">
-    <div class="row justify-content-center w-100">
+<div class="login-shell">
 
-        <!-- Main Container -->
-        <div class="col-xl-8 col-lg-8 col-md-9 col-sm-12 mt-0 mt-lg-5">
-            <div class="card">
+    <%@ include file="/WEB-INF/jspf/login-brand-panel.jspf" %>
+
+    <main class="form-panel">
+    <div class="login-content">
+
+        <!-- Main Container: the Bootstrap card that the included MFA views render into -->
+        <div class="login-card-frame">
+            <div class="card shadow-sm">
 
                 <!-- Card Header -->
-                <div class="card-header bg-transparent text-center">
-                    <strong><fmt:message key="mfa.handler.title"/></strong>
+                <div class="card-header bg-transparent border-0 pt-4 px-4">
+                    <h1 class="login-card-title mb-0"><fmt:message key="mfa.handler.title"/></h1>
                 </div>
 
                 <!-- Card Body -->
-                <div class="card-body">
+                <div class="card-body px-4 pb-4">
                     <c:choose>
                         <c:when test="${not empty requestScope.errMsg}">
                             <div class="alert alert-danger" role="alert">
@@ -91,7 +97,9 @@
 
             </div>
         </div>
+
     </div>
+    </main>
 </div>
 </body>
 </html>

@@ -134,6 +134,46 @@ class PasswordPolicyUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldResolveDefaults_whenRequirementsAreNotConfigured() {
+        PasswordPolicy.Requirements requirements = PasswordPolicy.requirements(properties());
+
+        assertThat(requirements.ignored()).isFalse();
+        assertThat(requirements.minLength()).isEqualTo(8);
+        assertThat(requirements.minGroups()).isEqualTo(3);
+        assertThat(requirements.lowerChars()).isEqualTo("abcdefghijklmnopqrstuvwxyz");
+        assertThat(requirements.upperChars()).isEqualTo("ABCDEFGHIJKLMNOPQRSTUVWXYZ");
+        assertThat(requirements.digitChars()).isEqualTo("0123456789");
+        assertThat(requirements.specialChars()).isEqualTo("! @#$%^&*()_+|~-=`{}[]\\:\";'<>?,./");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"0", "5", "bad"})
+    void shouldResolveSameGroupMinimumAsValidate_whenConfigurationIsInvalid(String value) {
+        CarlosProperties properties = properties();
+        when(properties.getProperty("password_min_groups")).thenReturn(value);
+
+        // The reset page's checklist reads requirements(); it must describe the rule validate() enforces.
+        assertThat(PasswordPolicy.requirements(properties).minGroups()).isEqualTo(3);
+    }
+
+    @Test
+    void shouldReportConfiguredRequirements_whenClinicOverridesThem() {
+        CarlosProperties properties = properties();
+        when(properties.getProperty("password_min_length")).thenReturn("12");
+        when(properties.getProperty("password_min_groups")).thenReturn("4");
+        when(properties.getProperty("IGNORE_PASSWORD_REQUIREMENTS")).thenReturn("true");
+        when(properties.getProperty("password_group_special", "! @#$%^&*()_+|~-=`{}[]\\:\";'<>?,./"))
+                .thenReturn("!?");
+
+        PasswordPolicy.Requirements requirements = PasswordPolicy.requirements(properties);
+
+        assertThat(requirements.ignored()).isTrue();
+        assertThat(requirements.minLength()).isEqualTo(12);
+        assertThat(requirements.minGroups()).isEqualTo(4);
+        assertThat(requirements.specialChars()).isEqualTo("!?");
+    }
+
+    @Test
     void shouldHonorConfiguredCharacters_whenWhitespaceIsExplicitlyInSpecialGroup() {
         assertThat(PasswordPolicy.countGroups("abcdefG ", "abcdef", "G", "123", "! ")).isEqualTo(3);
         assertThat(PasswordPolicy.countGroups("abcdefG ", "abcdef", "G", "123", "!")).isEqualTo(2);

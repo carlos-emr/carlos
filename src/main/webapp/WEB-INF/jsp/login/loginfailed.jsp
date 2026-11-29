@@ -28,7 +28,15 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
+<%--
+    Sign-in failure page for errors that are not a plain wrong username/password/PIN (those
+    return to /index?login=failed): expired or locked accounts and in-action security failures.
+    Uses the sign-in flow's shared frame (login-shell-head.jspf, login-brand-panel.jspf).
+--%>
+<%@ page contentType="text/html;charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
+<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<fmt:setBundle basename="oscarResources"/>
 <%
     // In-action security failures pass a request attribute; legacy redirects still pass errormsg
     // as a query parameter. Prefer the attribute so direct request state is not dropped.
@@ -39,14 +47,31 @@
     request.setAttribute("errormsg", errormsg);
 %>
 
+<!DOCTYPE html>
 <html>
     <head>
+        <meta charset="UTF-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
+        <%@ include file="/WEB-INF/jspf/login-shell-head.jspf" %>
         <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
         <title>Login Failure</title>
     </head>
-    <body>
-    <p><carlos:encode value="${errormsg}" context="html"/>
-    <p>Please correct and try again.
+    <body class="login-page">
+    <div class="login-shell">
+
+        <%@ include file="/WEB-INF/jspf/login-brand-panel.jspf" %>
+
+        <main class="form-panel">
+            <div class="login-content">
+                <div class="login-card">
+                    <h1 class="login-card-title">Login Failure</h1>
+                    <div class="login-error" role="alert"><carlos:encode value="${errormsg}" context="html"/></div>
+                    <p class="login-card-text">Please correct and try again.</p>
+                    <a class="login-button" href="${pageContext.request.contextPath}/index"><fmt:message key="loginApplication.returnToSignIn"/></a>
+                </div>
+            </div>
+        </main>
+    </div>
     </body>
 </html>
