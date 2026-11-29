@@ -504,6 +504,7 @@ class DrugConverterUnitTest {
             "500 mg/1 g | TABLET | Ingredient A, Ingredient B | 500 | mg",
             "1g/500mg | TABLET | FIRST / SECOND | 1 | g",
             "20 mcg/1 mg | TABLET | FIRST & SECOND | 20 | mcg",
+            "20 mcg/1 mg | TABLET | UNSPECIFIED | 20 | mcg",
             "20 mg/5 widgets | TABLET | FIRST + SECOND | 20 | mg"
         })
         @DisplayName("should keep only the first ingredient for multi-ingredient strengths written by mass")
