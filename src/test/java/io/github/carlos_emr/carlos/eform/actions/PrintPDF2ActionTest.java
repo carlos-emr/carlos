@@ -142,8 +142,8 @@ class PrintPDF2ActionTest extends CarlosWebTestBase {
     }
 
     @Test
-    @DisplayName("Should redirect to createpdf when submit is graph")
-    void shouldRedirectToCreatePdf_whenSubmitIsGraph() throws Exception {
+    @DisplayName("Should forward to createpdf, keeping the chart data, when submit is graph")
+    void shouldForwardToCreatePdf_whenSubmitIsGraph() throws Exception {
         Properties graphProperties = new Properties();
         graphProperties.setProperty("graphScore", "42");
         mockRequest.setContextPath("/carlos");
@@ -157,9 +157,11 @@ class PrintPDF2ActionTest extends CarlosWebTestBase {
 
             String result = action.execute();
 
+            // A redirect would drop both the posted __template/__cfgfile parameters and the plot
+            // attributes; the OSCAR 19 Rourke Baby Record eForm's graph buttons depend on them.
             assertThat(result).isEqualTo(ActionSupport.NONE);
-            assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_FOUND);
-            assertThat(mockResponse.getRedirectedUrl()).isEqualTo("/carlos/eform/createpdf");
+            assertThat(mockResponse.getForwardedUrl()).isEqualTo("/eform/createpdf");
+            assertThat(mockResponse.getRedirectedUrl()).isNull();
             assertThat(mockRequest.getAttribute("graphScore")).isEqualTo("42");
             assertThat(mockResponse.getErrorMessage()).isNull();
         }

@@ -82,6 +82,27 @@ class EFormCdnJqueryAliasUnitTest {
     }
 
     @Test
+    @DisplayName("should alias OSCAR 19's bundled jQuery 1.9.1 to the compat bundle")
+    void shouldAliasOscar19BundledJquery_toLocalBundle() {
+        // The OSCAR 19 Rourke Baby Record eForm loads ../js/jquery-1.9.1.min.js, which CARLOS
+        // does not ship; it must get the bundle carrying the compat shim, not a 404.
+        assertThat(normalized("<script type=\"text/javascript\" src=\"../js/jquery-1.9.1.min.js\"></script>"))
+                .contains(LOCAL_BUNDLE)
+                .doesNotContain("jquery-1.9.1.min.js");
+        assertThat(normalized("<script src='/carlos/js/jquery-1.9.1.min.js'></script>"))
+                .contains(LOCAL_BUNDLE)
+                .doesNotContain("jquery-1.9.1.min.js");
+    }
+
+    @Test
+    @DisplayName("should leave an unrecognised jQuery build untouched")
+    void shouldLeaveUnrecognisedJqueryBuild_untouched() {
+        String html = normalized("<script src=\"../js/jquery-1.9.0.min.js\"></script>");
+
+        assertThat(html).contains("../js/jquery-1.9.0.min.js").doesNotContain(LOCAL_BUNDLE);
+    }
+
+    @Test
     @DisplayName("should still alias the legacy relative jQuery spellings in both quoting styles")
     void shouldAliasLegacyRelativeSpellings_toLocalBundle() {
         assertThat(normalized("<script src=\"jquery-1.12.0.min.js\"></script>")).contains(LOCAL_BUNDLE);
