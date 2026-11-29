@@ -51,7 +51,7 @@ public record DrugStrength(Float amount, String unit) {
             "microgram", "micrograms", "ng", "nanogram", "nanograms");
     private static final Set<String> ACTIVITY_COMPONENT_UNITS = Set.of(
             "u", "iu", "kiu", "miu", "unit", "units", "pfu", "ffu", "cfu");
-    private static final Set<String> BASIS_WORDS = Set.of("per", "in", "of", "for", "par", "pour", "dans", "equivalent");
+    private static final Pattern BASIS_WORD = Pattern.compile("(?:per|in|of|for|par|pour|dans|equivalent)(?=\\h|$)", UNIT_FLAGS);
     private static final String COMPONENT_JOIN = " / "; // RxChooseDrug2Action.stageFromMonograph
     private static final Pattern INGREDIENT_LIST = Pattern.compile("(?:\\band\\b|,)\\s*+(\\p{L}++)", UNIT_FLAGS);
     private static final Set<String> NAME_QUALIFIERS = Set.of(
@@ -197,8 +197,7 @@ public record DrugStrength(Float amount, String unit) {
         int ingredient = firstStart + first.length() + 2;
         int secondStart = name.indexOf(" " + second + " ", ingredient);
         if (secondStart <= ingredient || !Character.isLetterOrDigit(name.codePointAt(ingredient))) return null;
-        String word = name.substring(ingredient, name.indexOf(' ', ingredient)).toLowerCase(Locale.ROOT);
-        return BASIS_WORDS.contains(word) ? null : name.substring(0, firstStart);
+        return BASIS_WORD.matcher(name).region(ingredient, secondStart).lookingAt() ? null : name.substring(0, firstStart);
     }
 
     private static Matcher primaryUnit(String text, int offset) {
@@ -248,15 +247,17 @@ public record DrugStrength(Float amount, String unit) {
             return concentration || (genericName.contains(",") && !discrete) ? DenominatorUse.AMBIGUOUS : DenominatorUse.STOP;
         }
         if (sameBulkMassUnit(baseUnit, denomUnit)) {
-            if (strength >= denomAmount) {
-                return DenominatorUse.STOP;
-            }
-            return concentration || hasFormWord(drugForm, BULK_FORMS) ? DenominatorUse.INCLUDE : DenominatorUse.AMBIGUOUS;
+            return sameUnitRatio(strength, denomAmount, concentration, drugForm);
         }
         if (discrete && isBulkMassUnit(denomUnit)) return DenominatorUse.AMBIGUOUS;
         // A different mass unit can be a concentration without a form on the legacy record,
         // for example 250 mg/5 g. Smaller denominator units need concentration context.
         return concentration || isBulkMassUnit(denomUnit) ? DenominatorUse.INCLUDE : DenominatorUse.STOP;
+    }
+
+    private static DenominatorUse sameUnitRatio(float strength, float denominator, boolean concentration, String drugForm) {
+        if (strength >= denominator) return DenominatorUse.STOP;
+        return concentration || hasFormWord(drugForm, BULK_FORMS) ? DenominatorUse.INCLUDE : DenominatorUse.AMBIGUOUS;
     }
 
     private static boolean hasFormWord(String drugForm, Set<String> forms) {

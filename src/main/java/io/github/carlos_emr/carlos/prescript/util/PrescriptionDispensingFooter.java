@@ -8,6 +8,7 @@ import io.github.carlos_emr.carlos.utility.DoseText;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.Strings;
 
+import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Set;
@@ -29,9 +30,10 @@ public final class PrescriptionDispensingFooter {
     private static final Pattern REPEAT_FIELD = Pattern.compile(REPEAT_LABEL, Pattern.CANON_EQ);
     private static final Pattern REPEATS = Pattern.compile(REPEAT_LABEL
             + "(?:\\h++(?=\\p{Nd}))?+(\\p{Nd}*+)(?:\\h++No Subs)?+\\z", Pattern.CANON_EQ);
-    private static final Pattern RANGE_OR_GROUPED_QUANTITY = Pattern.compile(
-            "(?:[0-9]{1,3}(?:,[0-9]{3})++(?:\\.[0-9]++)?+|[0-9]++(?:\\.[0-9]++)?+\\h*+(?:[-–]|to\\b)\\h*+[0-9]++(?:\\.[0-9]++)?+)",
-            Pattern.CASE_INSENSITIVE);
+    private static final String DECIMAL = "[0-9]++(?:\\.[0-9]++)?+";
+    private static final List<Pattern> COMPOUND_AMOUNTS = List.of(
+            Pattern.compile("[0-9]{1,3}(?:,[0-9]{3})++(?:\\.[0-9]++)?+"),
+            Pattern.compile(DECIMAL + "\\h*+(?:[-–]|to\\b)\\h*+" + DECIMAL, Pattern.CASE_INSENSITIVE));
     private static final String LIMITED_USE_LABEL = "LU Code:";
 
     private PrescriptionDispensingFooter() {
@@ -198,8 +200,11 @@ public final class PrescriptionDispensingFooter {
     private static boolean isQuantityField(String field, String quantity, String unit) {
         String amount = field.strip();
         if (amount.isEmpty() || isDispenseAmount(amount, quantity, unit)) return true;
-        Matcher extended = RANGE_OR_GROUPED_QUANTITY.matcher(amount);
-        return extended.lookingAt() && isDispenseUnit(amount.substring(extended.end()).strip());
+        for (Pattern pattern : COMPOUND_AMOUNTS) {
+            Matcher extended = pattern.matcher(amount);
+            if (extended.lookingAt() && isDispenseUnit(amount.substring(extended.end()).strip())) return true;
+        }
+        return false;
     }
 
     /** A quantity/repeats pair with extra text or another pair requires a prescriber to reconcile it. */
