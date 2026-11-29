@@ -200,6 +200,105 @@ class RxManagerUnitTest extends RxManagerImpl {
     @DisplayName("updateDrug")
     class UpdateDrug {
 
+        @ParameterizedTest
+        @org.junit.jupiter.params.provider.ValueSource(strings = {
+                "Qty:7 mL Repeats:0", "Qty:7 mL Repeats:0\nUse an amber bottle",
+                "Qté/Mitte: 7 mL\r\nRépétitions: 0 No Subs", "Qty:7 mL Repeats:0\nReview in 7 days"})
+        void shouldUpdateOnlyTheGeneratedDispensingValues_whenReplacingALegacyPrescription(String footer) {
+            Drug source = writtenPrescription("Take as directed\n" + footer);
+            String original = source.getSpecial();
+            var converter = new io.github.carlos_emr.carlos.webserv.rest.conversion.DrugConverterImpl();
+            var actor = new LoggedInInfo();
+            var dto = converter.getAsTransferObject(actor, source);
+            dto.setQuantity(14);
+            dto.setRepeats(2);
+            Drug replacement = updateDrug(actor, converter.getAsDomainObject(actor, dto));
+            String expected = original.replace("7 mL", "14 mL").replace(":0", ":2").replace(": 0", ": 2");
+            assertThat(replacement.getQuantity()).isEqualTo("14");
+            assertThat(replacement.getUnitName()).isEqualTo("mL");
+            assertThat(replacement.getSpecial()).isEqualTo(expected);
+            assertThat(replacement.getFullOutLine()).isEqualTo(Drug.getFullOutLine(expected));
+            assertThat(source.getSpecial()).isEqualTo(original);
+            assertThat(source.isArchived()).isTrue();
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"Qty:7 mL for pickup weekly Repeats:0", "Qty:12 mL Repeats:0",
+                "Qty:7 mL", "Qty:7 mL Repeats:0\nQty:3 mL Repeats:1", "Dispense only 7 mL per visit",
+                "Qty:7 mL Repeats:0\nDispense only 7 mL per visit", "Qty:7 mL Repeats:0 with 3 more on request",
+                "Repeats:0\nQty:7 mL", "Repeats:0", "Previous directions were Qty:7 mL Repeats:0"})
+        void shouldRequireReconciliationBeforeWriting_whenDispensingInstructionsAreAmbiguous(String text) {
+            Drug source = writtenPrescription("Take as directed\n" + text);
+            var converter = new io.github.carlos_emr.carlos.webserv.rest.conversion.DrugConverterImpl();
+            var actor = new LoggedInInfo();
+            var dto = converter.getAsTransferObject(actor, source);
+            dto.setQuantity(14);
+            assertThatThrownBy(() -> updateDrug(actor, converter.getAsDomainObject(actor, dto)))
+                    .hasMessageContaining("written dispensing instructions");
+            assertThat(source.isArchived()).isFalse();
+            assertThat(addNewDrugCallCount).isZero();
+            dto.setInstructions("Take as directed\nDispense only 14 mL per visit");
+            assertThat(updateDrug(actor, converter.getAsDomainObject(actor, dto)).getSpecial()).isEqualTo(dto.getInstructions());
+        }
+
+        @ParameterizedTest
+        @org.junit.jupiter.params.provider.CsvSource({
+                "7,bottle,3,Qty:7 bottle Repeats:3", "7,,0,Qty:7 Repeats:0", "1/2,bottle,0,Qty:1/2 bottle Repeats:0",
+                "7,mL,0,Qty:7 mL Repeats:0", "7,mL,4,Qty:7 mL Repeats:4"})
+        void shouldReconcileExactDispensingEdits(String amount, String unit, int repeats, String expectedFooter) {
+            Drug source = writtenPrescription("Take as directed\nQty:7 mL Repeats:0");
+            var converter = new io.github.carlos_emr.carlos.webserv.rest.conversion.DrugConverterImpl();
+            var actor = new LoggedInInfo();
+            var dto = converter.getAsTransferObject(actor, source);
+            var incoming = converter.getAsDomainObject(actor, dto);
+            incoming.setExactMedicationDetails(amount, unit, null, null);
+            incoming.setRepeat(repeats);
+            assertThat(updateDrug(actor, incoming).getSpecial()).isEqualTo("Take as directed\n" + expectedFooter);
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"Qty:7 mL Repeats:0", "Repeats:0", "Dispense only 7 mL"})
+        void shouldRejectOmittedDirectionsContainingDispensingInformation(String original) {
+            Drug source = writtenPrescription(original);
+            var converter = new io.github.carlos_emr.carlos.webserv.rest.conversion.DrugConverterImpl();
+            var actor = new LoggedInInfo();
+            var dto = converter.getAsTransferObject(actor, source);
+            dto.setQuantity(14);
+            dto.setInstructions(null);
+            assertThatThrownBy(() -> updateDrug(actor, converter.getAsDomainObject(actor, dto)))
+                    .isInstanceOf(PrescriptionWriteException.class);
+            assertThat(source.isArchived()).isFalse();
+        }
+
+        @Test
+        void shouldAllowAnExplicitQuantityClearOnceTheWrittenFooterIsReconciled() {
+            Drug source = writtenPrescription("Take as directed\nQty:7 mL Repeats:0");
+            var converter = new io.github.carlos_emr.carlos.webserv.rest.conversion.DrugConverterImpl();
+            var actor = new LoggedInInfo();
+            var dto = converter.getAsTransferObject(actor, source);
+            var incoming = converter.getAsDomainObject(actor, dto);
+            incoming.setExactMedicationDetails(null, null, null, null);
+            assertThatThrownBy(() -> updateDrug(actor, incoming)).isInstanceOf(PrescriptionWriteException.class);
+            assertThat(source.isArchived()).isFalse();
+            incoming.setSpecial("Take as directed");
+            Drug written = updateDrug(actor, incoming);
+            assertThat(written.getSpecial()).isEqualTo("Take as directed");
+            assertThat(written.getQuantity()).isNull();
+        }
+
+        private Drug writtenPrescription(String text) {
+            Drug source = new Drug();
+            source.setId(4);
+            source.setDemographicId(1);
+            source.setGenericName("ASA");
+            source.setQuantity("7");
+            source.setUnitName("mL");
+            source.setRepeat(0);
+            source.setSpecial(text);
+            ((MockDrugDao) drugDao).seed(source);
+            return source;
+        }
+
         @Test
         void shouldRejectStaleVersion_beforeAnyMedicationWrite() {
             Drug stored = new Drug(); stored.setId(4); stored.setDemographicId(1);

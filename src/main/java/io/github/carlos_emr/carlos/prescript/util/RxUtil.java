@@ -41,6 +41,7 @@ import java.util.regex.Pattern;
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.commn.dao.DrugDao;
 import io.github.carlos_emr.carlos.commn.model.Drug;
+import io.github.carlos_emr.carlos.managers.PrescriptionWriteException;
 import io.github.carlos_emr.carlos.utility.DoseText;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
@@ -333,6 +334,20 @@ public class RxUtil {
                 || org.apache.commons.lang3.Strings.CI.equals(unit.strip(), org.apache.commons.lang3.StringUtils.trimToNull(form))
                 || isCountedForm(unit.strip())) return unit;
         return null;
+    }
+
+    private static final Pattern DOSE_WORD_OR_PERCENT = Pattern.compile("\\p{L}++|%");
+    private static final Set<String> AMOUNT_WORDS = Set.of("to", "or", "and", "a", "one", "two", "three",
+            "four", "five", "six", "seven", "eight", "nine", "ten", "half", "halves", "quarter", "quarters");
+
+    /** Adds the recorded dose unit to a bare amount or written range. An already worded dose keeps its own units. */
+    public static String recordedDoseText(String dose, String unit) {
+        if (!hasUnitName(dose) || !hasUnitName(unit)) return dose;
+        Matcher words = DOSE_WORD_OR_PERCENT.matcher(dose);
+        while (words.find()) {
+            if (!AMOUNT_WORDS.contains(lowerCase(words.group()))) return dose;
+        }
+        return recordedDispenseText(dose, unit);
     }
 
     public static Object IIf(boolean Expression, Object TruePart, Object FalsePart) {
@@ -2964,6 +2979,81 @@ public class RxUtil {
             "Qty:", "Mitte:", "Qty/Mitte:", "Qt\u00e9/Mitte:", "Cant/Mitte:", "Ilo\u015b\u0107/Mitte:", "Qtd/Mitte:");
     private static final List<String> REPEAT_LABELS = List.of(
             "Repeats:", "R\u00e9p\u00e9titions:", "Repite:", "ponownie:", "Repeti\u00e7\u00f5es:");
+
+    private static final Pattern WRITTEN_QUANTITY = dispensingLabel(QTY_LABELS);
+    private static final Pattern WRITTEN_REPEATS = dispensingLabel(REPEAT_LABELS);
+    private static final Pattern REPEAT_VALUE = Pattern.compile("[ \\t]*+([0-9]++)(?:[ \\t]++No Subs)?[ \\t]*+(?=[\\r\\n]|\\z)",
+            Pattern.CASE_INSENSITIVE);
+    private static final Pattern DISPENSING_PROSE = Pattern.compile("\\b(?:dispens(?:e|ing)|supply|refills?|repeats?|quantity|mitte)\\b",
+            Pattern.CASE_INSENSITIVE);
+
+    private static Pattern dispensingLabel(List<String> labels) {
+        return Pattern.compile("(?<![\\p{L}\\p{N}_])(?:" + String.join("|", labels) + ")", Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+    }
+
+    /** Reconciles only the values in a generated dispensing footer, keeping directions, labels and notes verbatim. */
+    public static String reconcileDispensingInstructions(Drug original, Drug replacement) {
+        String text = replacement.getSpecial();
+        String oldQuantity = recordedDispenseText(original.getQuantity(), original.getUnitName());
+        String quantity = recordedDispenseText(replacement.getQuantity(), replacement.getUnitName());
+        if (Objects.equals(oldQuantity, quantity) && Objects.equals(original.getRepeat(), replacement.getRepeat())) return text;
+
+        String originalText = Objects.toString(original.getSpecial(), "");
+        if (text == null || text.isBlank()) {
+            if (WRITTEN_QUANTITY.matcher(originalText).find() || WRITTEN_REPEATS.matcher(originalText).find()
+                    || DISPENSING_PROSE.matcher(originalText).find()) throw PrescriptionWriteException.dispensingReconciliationRequired();
+            return text;
+        }
+        DispensingFooter footer = dispensingFooter(text);
+        String outsideFooter = footer == null ? text : text.substring(0, footer.labelStart()) + "\n" + text.substring(footer.countEnd());
+        Set<String> originalLines = new HashSet<>(originalText.lines().map(String::strip).toList());
+        if (outsideFooter.lines().map(String::strip).anyMatch(line -> originalLines.contains(line)
+                && DISPENSING_PROSE.matcher(line).find()
+                && (line.codePoints().anyMatch(Character::isDigit) || REFILL_RESTRICTION.matcher(line).find()))) {
+            throw PrescriptionWriteException.dispensingReconciliationRequired();
+        }
+        if (footer == null) return text;
+        return footer.reconcile(text, oldQuantity, quantity, original.getRepeat(), replacement.getRepeat());
+    }
+
+    private static final Pattern REFILL_RESTRICTION = Pattern.compile("(?i)\\b(?:no|zero|once|twice)\\b");
+
+    private record DispensingFooter(int labelStart, int amountStart, int amountEnd, int countStart, int countEnd) {
+        String reconcile(String text, String oldQuantity, String quantity, Integer oldCount, Integer newCount) {
+            String writtenQty = text.substring(amountStart, amountEnd);
+            String writtenCount = text.substring(countStart, countEnd);
+            if (writtenQty.equals(quantity) && writtenCount.equals(Objects.toString(newCount, ""))) return text;
+            int lineStart = Math.max(text.lastIndexOf('\n', labelStart), text.lastIndexOf('\r', labelStart)) + 1;
+            String prefix = text.substring(lineStart, labelStart).strip();
+            if ((!prefix.isEmpty() && !prefix.matches("(?is)(?:take|apply|rub)\\b.*"))
+                    || quantity == null || newCount == null
+                    || !isValidRecordedQuantity(writtenQty) || !isValidRecordedQuantity(quantity)
+                    || !writtenQty.equals(oldQuantity) && !writtenQty.equals(quantity)
+                    || !writtenCount.equals(Objects.toString(oldCount, "")) && !writtenCount.equals(newCount.toString())) {
+                throw PrescriptionWriteException.dispensingReconciliationRequired();
+            }
+            return text.substring(0, amountStart) + quantity + text.substring(amountEnd, countStart)
+                    + newCount + text.substring(countEnd);
+        }
+    }
+
+    private static DispensingFooter dispensingFooter(String text) {
+        Matcher qty = WRITTEN_QUANTITY.matcher(text);
+        Matcher repeats = WRITTEN_REPEATS.matcher(text);
+        boolean hasQuantity = qty.find();
+        boolean hasRepeats = repeats.find();
+        if (!hasQuantity && !hasRepeats) return null;
+        if (!hasQuantity || !hasRepeats || qty.end() >= repeats.start()) throw PrescriptionWriteException.dispensingReconciliationRequired();
+
+        int labelStart = qty.start();
+        String amount = text.substring(qty.end(), repeats.start()).strip();
+        int amountStart = text.indexOf(amount, qty.end());
+        Matcher count = REPEAT_VALUE.matcher(text).region(repeats.end(), text.length());
+        if (qty.find() || repeats.find() || !count.lookingAt() || amount.isEmpty()) {
+            throw PrescriptionWriteException.dispensingReconciliationRequired();
+        }
+        return new DispensingFooter(labelStart, amountStart, amountStart + amount.length(), count.start(1), count.end(1));
+    }
 
     /** Removes a complete generated one-line or two-line dispensing footer from normalized directions. */
     public static String stripDispensingTrailer(String text, String recordedQuantity) {

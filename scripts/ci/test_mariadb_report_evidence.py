@@ -112,6 +112,8 @@ RX_REQUIRED_CASES = {
     "shouldDropOnlyStartPrecision_whenStartDayChanges",
     "shouldDropOnlyWrittenPrecision_whenWrittenDayChanges",
     "shouldRollbackPhysicalState_whenCommitFailsBeforeSubmission",
+    "shouldSnapshotReconciledDispensingInHeaderAndReplacement",
+    "shouldKeepOriginalActiveAndBatchUnwritten_whenDispensingNeedsReconciliation",
 }
 
 TICKLER_REQUIRED_CASES = {

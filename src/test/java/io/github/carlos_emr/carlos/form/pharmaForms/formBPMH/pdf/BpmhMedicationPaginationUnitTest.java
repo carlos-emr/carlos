@@ -100,6 +100,28 @@ class BpmhMedicationPaginationUnitTest {
         }
     }
 
+    @ParameterizedTest
+    @CsvSource({"1 to 2, 1 to 2 mL", "1 to 2 mL, 1 to 2 mL", "1/2 TO 1, 1/2 TO 1 mL"})
+    void shouldPrintTheUnitOnceForWrittenDoseRanges(String dose, String expected, @TempDir Path output) throws Exception {
+        var drug = new BpmhDrug();
+        drug.setWhat("Synthetic suspension");
+        drug.setMethod("Take");
+        drug.setFreqCode("BID");
+        drug.useRecordedDoseText(dose, "mL", false);
+        String directions = "Take " + expected + " BID";
+        assertThat(drug.getHow()).isEqualTo(directions);
+        var bean = new BpmhForm2Bean();
+        bean.setDrugs(java.util.List.of(drug));
+        var template = getClass().getResource("/oscar/form/prop/bpmh_template_marked.pdf");
+        var pdf = new PDFController(Path.of(template.toURI()).toString());
+        pdf.setOutputPath(output.toString());
+        pdf.setContinueInstructions(true);
+        pdf.writeDataToPDF(bean, new String[]{"1"}, "synthetic");
+        try (var rendered = Loader.loadPDF(Path.of(pdf.getOutputPath()).toFile())) {
+            assertThat(new PDFTextStripper().getText(rendered)).contains(directions);
+        }
+    }
+
     @Test
     void shouldPrintAReportedProductAndMultilineNote_whenUseWasNotSupplied(@TempDir Path output) throws Exception {
         var bean = new BpmhForm2Bean();

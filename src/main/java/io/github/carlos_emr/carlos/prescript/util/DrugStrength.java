@@ -22,6 +22,7 @@ public record DrugStrength(Float amount, String unit) {
             "units", "unit", "mmol", "mcg", "meq", "mg", "kg", "µg", "μg", "ug", "ml", "iu", "g", "l", "%");
     private static final List<String> CONCENTRATION_BASES = List.of(
             "actuations", "actuation", "sprays", "spray", "drops", "drop", "doses", "dose",
+            "metered doses", "metered dose", "metered actuations", "metered actuation",
             "hours", "hour", "days", "day", "patch", "min", "ml", "dl", "hr", "l", "h", "d");
 
     /**
@@ -149,7 +150,7 @@ public record DrugStrength(Float amount, String unit) {
     /**
      * Reads the leading strength from stored dosage text. For a combination it returns the first
      * component, and for a concentration it keeps both compact ({@code mg/5mL}, {@code mg/mL}) and
-     * spaced ({@code mg / mL}, {@code mg/5 mL}) denominator units intact without merging separate
+     * spaced or worded ({@code mg / mL}, {@code mg per 5 mL}, {@code mcg/2 metered doses}) denominator units intact without merging separate
      * ingredient strengths. A leading number followed by another number before the unit is ambiguous,
      * for example {@code 1,000 mg}, {@code 1½ mg}, or {@code 5-10 mg}. A unit with no amount is kept
      * whole when it starts the text, as in {@code mg/5mL}.
@@ -197,36 +198,42 @@ public record DrugStrength(Float amount, String unit) {
         if (!startsWithUnitChar(text, unitStart)) {
             return new DrugStrength(strength, null);
         }
-        int unitEnd = scanUnitToken(text, unitStart);
-        int slashIndex = skipHorizontalSpace(text, unitEnd);
-        if (slashIndex < text.length() && text.charAt(slashIndex) == '/') {
-            int denomStart = skipHorizontalSpace(text, slashIndex + 1);
-            if (startsWithUnitChar(text, denomStart)) {
-                unitEnd = scanUnitToken(text, denomStart);
-            } else {
-                int denomNumberEnd = DoseText.numberEnd(text, denomStart);
-                if (denomNumberEnd > denomStart && !anotherNumberFollows(text, denomNumberEnd)) {
-                    int denomUnitStart = skipHorizontalSpace(text, denomNumberEnd);
-                    if (startsWithUnitChar(text, denomUnitStart)) {
-                        int denomUnitEnd = scanUnitToken(text, denomUnitStart);
-                        String numeratorUnit = text.substring(unitStart, unitEnd);
-                        String denomUnit = text.substring(denomUnitStart, denomUnitEnd);
-                        String ratioUnit = text.substring(unitStart, denomUnitEnd);
-                        if (RxUtil.isCountedForm(denomUnit)
-                                || firstComponentUnit != null && sameIdentityText(firstComponentUnit, ratioUnit)
-                                || isConcentrationBase(numeratorUnit, denomUnit, componentCount)) {
-                            unitEnd = denomUnitEnd;
-                        } else if (isMassConcentrationBase(denomUnit)
-                                && (componentCount == null || componentCount < 1
-                                    || firstComponentUnit != null && !sameIdentityText(firstComponentUnit, numeratorUnit)
-                                    || text.indexOf('+', denomUnitEnd) >= 0)) {
-                            return UNKNOWN;
-                        }
-                    }
-                }
-            }
+        String unit = leadingUnit(text.substring(unitStart), componentCount, firstComponentUnit);
+        return unit == null ? UNKNOWN : new DrugStrength(strength, unit);
+    }
+
+    private static String leadingUnit(String text, Integer componentCount, String firstComponentUnit) {
+        int unitEnd = scanUnitToken(text, 0);
+        String numerator = text.substring(0, unitEnd);
+        int separator = skipHorizontalSpace(text, unitEnd);
+        boolean per = separator > unitEnd && text.regionMatches(true, separator, "per", 0, 3)
+                && (separator + 3 == text.length() || skipHorizontalSpace(text, separator + 3) > separator + 3);
+        if (!per && (separator == text.length() || text.charAt(separator) != '/')) {
+            return numerator;
         }
-        return new DrugStrength(strength, text.substring(unitStart, unitEnd));
+
+        int denominator = skipHorizontalSpace(text, separator + (per ? 3 : 1));
+        int numberEnd = DoseText.numberEnd(text, denominator);
+        int basisStart = skipHorizontalSpace(text, numberEnd);
+        if (!startsWithUnitChar(text, basisStart)) return null;
+        int nextIngredient = text.indexOf('+', basisStart);
+        int componentEnd = nextIngredient < 0 ? text.length() : nextIngredient;
+        String ratio = text.substring(0, componentEnd).stripTrailing();
+        String basis = text.substring(basisStart, componentEnd).stripTrailing();
+        boolean hasAmount = numberEnd > denominator;
+        if (sameIdentityText(firstComponentUnit, ratio) || RxUtil.isCountedForm(basis)
+                || isConcentrationBase(numerator, basis, componentCount) || per && isMassConcentrationBase(basis)
+                || !hasAmount && basis.length() == scanUnitToken(basis, 0)) {
+            return ratio;
+        }
+        // Slashes also separate active ingredients. Only a recognized second strength can stand on its own.
+        if (per || !hasAmount) return null;
+        if (isMassConcentrationBase(basis)) {
+            boolean separateIngredient = componentCount != null && componentCount > 1 && nextIngredient < 0
+                    && (firstComponentUnit == null || sameIdentityText(firstComponentUnit, numerator));
+            return separateIngredient ? numerator : null;
+        }
+        return matchStrengthUnit(basis, 0) == basis.length() ? numerator : null;
     }
 
     private static boolean startsWithUnitChar(String text, int index) {

@@ -140,17 +140,26 @@ class OmpO09MedicationUnitTest {
                 .isEqualTo("Dose as recorded:  2.50 ");
     }
 
-    @org.junit.jupiter.params.ParameterizedTest
-    @org.junit.jupiter.params.provider.ValueSource(strings = {"1/2", "1-2"})
-    void shouldRetainDoseUnit_whenRecordedAmountIsFractionalOrRanged(String dose) throws Exception {
+    @ParameterizedTest
+    @CsvSource({"1/2, tablet, 1/2 tablet", "1-2, tablet, 1-2 tablet", "1 to 2, tablet, 1 to 2 tablet",
+            "1 to 2 tablets, tablet, 1 to 2 tablets", "1 TO 2 mL, mL, 1 TO 2 mL", "1/2 to 1, mL, 1/2 to 1 mL",
+            "one tablet as needed, tablet, one tablet as needed"})
+    void shouldRetainRecordedDoseAndItsUnitOnTheWire(String dose, String unit, String expectedNote) throws Exception {
         Drug drug = new Drug();
         drug.setCdsDoseText(dose);
-        drug.setUnit("tablet");
-        var rxo = new OMP_O09().getORDER().getRXO();
-        OmpO09Builder.fillRxo(rxo, drug);
+        drug.setUnit(unit);
+        OMP_O09 message = new OMP_O09();
+        message.initQuickstart("OMP", "O09", "P");
+        message.getORDER().getORC().getOrderControl().setValue("NW");
+        OmpO09Builder.fillRxo(message.getORDER().getRXO(), drug);
+
+        PipeParser parser = new PipeParser();
+        var rxo = ((OMP_O09) parser.parse(parser.encode(message))).getORDER().getRXO();
         assertThat(rxo.getRequestedGiveAmountMinimum().getValue()).isNull();
+        assertThat(rxo.getRequestedGiveAmountMaximum().getValue()).isNull();
+        assertThat(rxo.getRequestedGiveUnits().getText().getValue()).isEqualTo(unit);
         assertThat(rxo.getProviderSPharmacyTreatmentInstructions(1).getText().getValue())
-                .isEqualTo("Dose as recorded: " + dose + " tablet");
+                .isEqualTo("Dose as recorded: " + expectedNote);
     }
 
     @Test

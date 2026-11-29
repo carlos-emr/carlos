@@ -156,6 +156,23 @@ class RxWebServiceEndpointTest extends CarlosRestTestBase {
     }
 
     @Test
+    void shouldExplainWrittenDispensingConflictsForSingleAndBatchUpdates() throws Exception {
+        var conflict = io.github.carlos_emr.carlos.managers.PrescriptionWriteException.dispensingReconciliationRequired();
+        when(mockDrugConverter.getAsDomainObject(any(), any())).thenReturn(new Drug());
+        when(mockRxManager.updateDrug(any(), any())).thenThrow(conflict);
+        when(mockRxManager.prescribe(any(), any(), any())).thenThrow(conflict);
+        for (String route : List.of("update", "prescribe")) {
+            Object body = route.equals("update") ? aspirinTransfer() : List.of(aspirinTransfer());
+            try (Response response = request().path("/rx/" + route).query("demographicNo", "100")
+                    .post(jakarta.ws.rs.client.Entity.json(body))) {
+                var json = responseJson(response);
+                assertThat(json.at("/success").asBoolean()).isFalse();
+                assertThat(json.at("/message").asText()).contains("written dispensing instructions");
+            }
+        }
+    }
+
+    @Test
     void shouldReturnJsonFailure_whenPrescriptionWriteRollsBack() throws Exception {
         when(mockDrugConverter.getAsDomainObject(any(), any())).thenReturn(new Drug());
         when(mockRxManager.prescribe(any(), any(), any())).thenThrow(new io.github.carlos_emr.carlos.managers.PrescriptionWriteException());

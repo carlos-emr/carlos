@@ -295,7 +295,7 @@ public class RxManagerImpl implements RxManager {
         // omitted its CDS fields from the incoming object.
         CdsMedicationCompatibilityException.requireLegacyCompatible(old);
         CdsMedicationCompatibilityException.requireLegacyCompatible(d);
-        d.preserveUnchangedMedicationValues(old);
+        d.prepareForReplacement(old);
 
         // Attempt to add the new drug first, if this fails
         // the don't try to update the old drug to archived.
@@ -431,6 +431,7 @@ public class RxManagerImpl implements RxManager {
 
         // Complete every imported-source compatibility check before creating the
         // prescription or mutating any candidate. A mixed batch must not partly write.
+        List<Map.Entry<Drug, Drug>> replacements = new ArrayList<>();
         for (Drug candidate : drugs) {
             CdsMedicationCompatibilityException.requireLegacyCompatible(candidate);
             if (candidate.getId() != null) {
@@ -440,9 +441,13 @@ public class RxManagerImpl implements RxManager {
                         throw new AccessDeniedException("_rx", "w", String.valueOf(demoNo));
                     }
                     CdsMedicationCompatibilityException.requireLegacyCompatible(source);
+                    replacements.add(Map.entry(candidate, source));
                 }
             }
         }
+
+        // The header snapshots the written instructions before updateDrug archives the sources.
+        replacements.forEach(pair -> pair.getKey().prepareForReplacement(pair.getValue()));
 
         // p will contain the ID of the prescription in the DB.
         // use this ID and associate with drugs before doing updates.

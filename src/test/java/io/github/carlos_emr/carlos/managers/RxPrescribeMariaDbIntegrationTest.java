@@ -68,7 +68,8 @@ class RxPrescribeMariaDbIntegrationTest {
         // Bypass only legacy prescription text rendering; the actual header DAO joins the same transaction.
         target.prescriptionManager=mock(PrescriptionManager.class);
         when(target.prescriptionManager.createNewPrescription(any(),anyList(),eq(42))).thenAnswer(call -> {
-            var row=new Prescription();row.setDemographicId(42);row.setProviderNo("FAKE");row.setDatePrescribed(new Date());row.setTextView("Synthetic prescription");
+            var row=new Prescription();row.setDemographicId(42);row.setProviderNo("FAKE");row.setDatePrescribed(new Date());List<Drug> prescribed = call.getArgument(1);
+            row.setTextView(prescribed.stream().map(Drug::getFullOutLine).collect(java.util.stream.Collectors.joining("\n")));
             headers.persist(row);return row;
         });
         var proxy=new ProxyFactory(target);proxy.addAdvice(new TransactionInterceptor(transactions,new AnnotationTransactionAttributeSource()));
@@ -125,6 +126,46 @@ class RxPrescribeMariaDbIntegrationTest {
                 .containsExactlyInAnyOrderElementsOf(changeStart ? List.of(originalId) : List.of(originalId, replacementId));
         assertThat(jdbc.queryForList(dateOwners, Integer.class, PartialDate.DRUGS, PartialDate.DRUGS_WRITTENDATE, PartialDate.YEARONLY))
                 .containsExactlyInAnyOrderElementsOf(changeWritten ? List.of(originalId) : List.of(originalId, replacementId));
+    }
+
+    @Test void shouldSnapshotReconciledDispensingInHeaderAndReplacement() {
+        Drug source = drug("existing");
+        source.setQuantity("7");
+        source.setUnitName("mL");
+        source.setSpecial("Take as directed\nQty:7 mL Repeats:0\nUse an amber bottle");
+        new TransactionTemplate(transactions).executeWithoutResult(status -> assertThat(drugs.addNewDrug(source)).isTrue());
+        int originalId = source.getId();
+        var converter = new io.github.carlos_emr.carlos.webserv.rest.conversion.DrugConverterImpl();
+        var dto = converter.getAsTransferObject(actor, source);
+        dto.setQuantity(14);
+        dto.setRepeats(2);
+        var result = manager.prescribe(actor, List.of(converter.getAsDomainObject(actor, dto)), 42);
+
+        String expected = "Take as directed\nQty:14 mL Repeats:2\nUse an amber bottle";
+        var replacement = drugs.find(result.drugs.getFirst().getId());
+        assertThat(replacement.getQuantity()).isEqualTo("14");
+        assertThat(replacement.getUnitName()).isEqualTo("mL");
+        assertThat(replacement.getSpecial()).isEqualTo(expected);
+        assertThat(headers.find(result.prescription.getId()).getTextView()).isEqualTo(Drug.getFullOutLine(expected));
+        assertThat(drugs.find(originalId).isArchived()).isTrue();
+        assertThat(drugs.find(originalId).getSpecial()).isEqualTo(source.getSpecial());
+    }
+
+    @Test void shouldKeepOriginalActiveAndBatchUnwritten_whenDispensingNeedsReconciliation() {
+        Drug source = drug("existing");
+        source.setQuantity("7");
+        source.setUnitName("mL");
+        source.setSpecial("Take as directed\nQty:7 mL weekly until pickup Repeats:0");
+        new TransactionTemplate(transactions).executeWithoutResult(status -> assertThat(drugs.addNewDrug(source)).isTrue());
+        var converter = new io.github.carlos_emr.carlos.webserv.rest.conversion.DrugConverterImpl();
+        var dto = converter.getAsTransferObject(actor, source);
+        dto.setQuantity(14);
+        assertThatThrownBy(() -> manager.prescribe(actor, List.of(drug("first"), converter.getAsDomainObject(actor, dto)), 42))
+                .isInstanceOf(PrescriptionWriteException.class).hasMessageContaining("written dispensing instructions");
+        assertThat(count("prescription")).isZero();
+        assertThat(count("drugs")).isOne();
+        assertThat(drugs.find(source.getId()).isArchived()).isFalse();
+        assertThat(drugs.find(source.getId()).getQuantity()).isEqualTo("7");
     }
 
     private Drug drugWithVersionDetails() {

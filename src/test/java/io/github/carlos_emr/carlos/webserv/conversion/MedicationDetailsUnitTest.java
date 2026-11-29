@@ -20,6 +20,26 @@ import org.junit.jupiter.api.Test;
 
 @Tag("unit")
 class MedicationDetailsUnitTest {
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({
+            "250 mg per 5 mL, mg per 5 mL", "250 mg PER 5 mL, mg PER 5 mL",
+            "100 mcg/2 metered doses, mcg/2 metered doses", "100 mcg/metered dose, mcg/metered dose",
+            "100 mcg per metered actuation, mcg per metered actuation", "50 mg per 100 g, mg per 100 g",
+            "2 g per 100 g, g per 100 g", "10 mg per two unknown measures,",
+            "100 mcg/2 unspecified measures,", "100 mcg/2 metered,", "250 mg/5 mL extra words,",
+            "250 mg per,", "250 mg / 1/2 mL,", "250 mg per 1e+2 mL, mg per 1e+2 mL"})
+    void shouldRoundTripTheWholeConcentrationOrOmitAnAmbiguousStrength(String dosage, String expectedUnit) {
+        var source = new io.github.carlos_emr.carlos.commn.model.Favorite();
+        source.setProviderNo("999998");
+        source.setDosage(dosage);
+        var converter = new io.github.carlos_emr.carlos.webserv.rest.conversion.FavoriteConverterImpl();
+        var actor = new io.github.carlos_emr.carlos.utility.LoggedInInfo();
+        var dto = converter.getAsTransferObject(actor, source);
+        assertThat(dto.getStrengthUnit()).isEqualTo(expectedUnit);
+        if (expectedUnit == null) assertThat(dto.getStrength()).isNull();
+        assertThat(converter.getAsDomainObject(actor, dto).getDosage()).isEqualTo(expectedUnit == null ? null : dosage);
+    }
+
     @Test
     void strictLegacyShapesOmitTheOptInDetails() throws Exception {
         ObjectMapper mapper = restMapper();

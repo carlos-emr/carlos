@@ -107,8 +107,17 @@ public final class RxUpdateFavorite2Action extends ActionSupport {
     }
 
     private static void updateDispenseQuantity(RxPrescriptionData.Favorite favorite, String submitted) {
-        if (java.util.Objects.equals(submitted, RxUtil.recordedDispenseText(favorite.getQuantity(), favorite.getUnitName()))
-                || java.util.Objects.equals(submitted, favorite.getQuantity())) return;
+        if (submitted == null) return;
+        String quantity = favorite.getQuantity();
+        String displayed = RxUtil.recordedDispenseText(quantity, favorite.getUnitName());
+        if (submitted.equals(java.util.Objects.toString(displayed, ""))) return;
+        if (quantity != null && !quantity.isBlank() && submitted.startsWith(quantity)) {
+            String suffix = submitted.substring(quantity.length());
+            if (suffix.isEmpty() || Character.isWhitespace(suffix.charAt(0)) && RxUtil.isDispenseUnit(suffix)) {
+                favorite.setUnitName(suffix.isEmpty() ? null : suffix.strip());
+                return;
+            }
+        }
         favorite.setQuantity(RxUtil.getQuantityFromQuantityText(submitted));
         favorite.setUnitName(RxUtil.getUnitNameFromQuantityText(submitted));
     }

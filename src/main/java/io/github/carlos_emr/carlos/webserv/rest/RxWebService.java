@@ -464,6 +464,9 @@ public class RxWebService extends AbstractServiceImpl {
 
             }
 
+        } catch (io.github.carlos_emr.carlos.managers.PrescriptionWriteException failed) {
+            resp.setSuccess(false);
+            resp.setMessage(failed.getMessage());
         } catch (org.springframework.dao.OptimisticLockingFailureException | jakarta.persistence.OptimisticLockException stale) {
             throw new io.github.carlos_emr.carlos.managers.RxSourceVersionValidator.Conflict();
         } catch (ConversionException ce) {
@@ -607,8 +610,11 @@ public class RxWebService extends AbstractServiceImpl {
         // attempt to prescribe the drugs.
         try {
             pd = rxManager.prescribe(info, drugs, demographicNo);
-        } catch (io.github.carlos_emr.carlos.managers.PrescriptionWriteException
-                | org.springframework.transaction.UnexpectedRollbackException failed) {
+        } catch (io.github.carlos_emr.carlos.managers.PrescriptionWriteException failed) {
+            resp.setSuccess(false);
+            resp.setMessage(failed.getMessage());
+            return resp;
+        } catch (org.springframework.transaction.UnexpectedRollbackException failed) {
             // The manager's transaction has rolled back; retain the existing failure response.
             pd = null;
         } catch (org.springframework.dao.OptimisticLockingFailureException | jakarta.persistence.OptimisticLockException stale) {

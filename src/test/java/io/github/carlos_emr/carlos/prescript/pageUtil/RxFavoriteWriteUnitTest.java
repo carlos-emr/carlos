@@ -157,6 +157,25 @@ class RxFavoriteWriteUnitTest extends CarlosUnitTestBase {
         assertThat(stored.isPrn()).isTrue();
     }
 
+    @ParameterizedTest
+    @CsvSource({"7, bottle, 7, 7,", "7, bottle, 7 mL, 7, mL", "7, bottle, 8, 8,",
+            "1/2, bottle, 1/2 bottle, 1/2, bottle", "7.00, bottle, 7.00 bottle, 7.00, bottle",
+            "7, bottle, '', ,", "7, bottle, , 7, bottle", "7.00, bottle, 7.00, 7.00,",
+            "1/2, bottle, 1/2 tube, 1/2, tube", "7, bottle, 70 mL, 70, mL"})
+    void shouldSaveTheEditedDispenseFields(String quantity, String unit, String submitted,
+            String savedQuantity, String savedUnit) throws Exception {
+        stored.setQuantity(quantity);
+        stored.setUnitName(unit);
+        editParameters(String.valueOf(FAVORITE_ID), "0");
+        if (submitted != null) request.setParameter("quantity", submitted);
+
+        assertThat(ajaxEdit()).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(204);
+        verify(favoriteDao).merge(stored);
+        assertThat(stored.getQuantity()).isEqualTo(savedQuantity);
+        assertThat(stored.getUnitName()).isEqualTo(savedUnit);
+    }
+
     @Test
     @DisplayName("should answer 404 without an NPE when the favourite does not exist")
     void shouldReturnNotFound_whenFavoriteMissing() throws Exception {

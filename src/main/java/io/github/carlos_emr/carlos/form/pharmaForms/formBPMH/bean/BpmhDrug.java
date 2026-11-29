@@ -287,8 +287,7 @@ public class BpmhDrug implements java.io.Serializable {
     /**
      * Populates {@code how} from a CDS-recorded dose string when authored directions were blank.
      *
-     * <p>Appends {@code doseUnit} only when {@code doseUnit} is non-blank and {@code dose} contains no letters or
-     * percent unit symbol (meaning it does not already carry its own unit). Always replaces {@code how}.</p>
+     * <p>A bare amount or written range uses the separately recorded dose unit.</p>
      *
      * @param dose String recorded CDS dose text (must be non-null)
      * @param doseUnit String verified administered dose unit to append when {@code dose} is unitless, or {@code null}
@@ -306,10 +305,7 @@ public class BpmhDrug implements java.io.Serializable {
      * @param prn boolean {@code true} if the source prescription is marked PRN (as needed)
      */
     public void useRecordedDoseText(String dose, String doseUnit, boolean prn) {
-        String recorded = StringUtils.isNotBlank(doseUnit)
-                && dose.codePoints().noneMatch(ch -> Character.isLetter(ch) || ch == '%')
-                ? dose + " " + doseUnit : dose;
-        setStructuredDirections(recorded, prn);
+        setStructuredDirections(RxUtil.recordedDoseText(dose, doseUnit), prn);
     }
 
     private boolean isPrnFlagged() {

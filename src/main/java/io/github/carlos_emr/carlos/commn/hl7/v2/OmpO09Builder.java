@@ -161,10 +161,12 @@ public final class OmpO09Builder {
         String doseUnit = RxUtil.recordedDoseUnit(drug.getUnit(), drug.getDrugForm(), drug.getDosage(), drug.getCdsDoseText());
         if (doseUnit != null) {
             String doseText = drug.getCdsDoseText();
-            if (RxUtil.isStringToNumber(doseText)) {
-                rxo.getRequestedGiveAmountMinimum().setValue(DoseText.of(new java.math.BigDecimal(doseText.trim())));
+            if (StringUtils.isNotBlank(doseText)) {
+                if (RxUtil.isStringToNumber(doseText)) {
+                    rxo.getRequestedGiveAmountMinimum().setValue(DoseText.of(new java.math.BigDecimal(doseText.trim())));
+                }
                 rxo.getRequestedGiveUnits().getText().setValue(doseUnit);
-            } else if (StringUtils.isBlank(doseText) && Float.isFinite(drug.getTakeMin())
+            } else if (Float.isFinite(drug.getTakeMin())
                     && Float.isFinite(drug.getTakeMax()) && drug.getTakeMin() > 0 && drug.getTakeMax() >= drug.getTakeMin()) {
                 rxo.getRequestedGiveAmountMinimum().setValue(DoseText.of(drug.getTakeMin()));
                 if (drug.getTakeMax() > drug.getTakeMin()) {
@@ -190,8 +192,8 @@ public final class OmpO09Builder {
         int instruction = 1;
         if (StringUtils.isNotBlank(drug.getCdsDoseText())) {
             rxo.getProviderSPharmacyTreatmentInstructions(instruction++).getText()
-                    .setValue("Dose as recorded: " + (RxUtil.isStringToNumber(drug.getCdsDoseText()) || drug.getCdsDoseText().codePoints().anyMatch(Character::isLetter)
-                            ? drug.getCdsDoseText() : RxUtil.recordedDispenseText(drug.getCdsDoseText(), doseUnit)));
+                    .setValue("Dose as recorded: " + (RxUtil.isStringToNumber(drug.getCdsDoseText())
+                            ? drug.getCdsDoseText() : RxUtil.recordedDoseText(drug.getCdsDoseText(), doseUnit)));
         }
         String recordedQuantity = RxUtil.recordedDispenseText(drug.getQuantity(), unitName);
         if (!structuredQuantity && recordedQuantity != null) {

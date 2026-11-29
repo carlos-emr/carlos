@@ -177,6 +177,12 @@ public class Drug extends AbstractModel<Integer> implements Serializable {
         exactMedicationDetails = true;
     }
 
+    /** Restores same-product detail, then reconciles the written dispensing values before saving a replacement. */
+    public void prepareForReplacement(Drug original) {
+        preserveUnchangedMedicationValues(original);
+        special = io.github.carlos_emr.carlos.prescript.util.RxUtil.reconcileDispensingInstructions(original, this);
+    }
+
     /**
      * Preserves exact stored clinical fields and SQL {@code NULL} markers from {@code original} when a legacy REST client
      * submits an update for the same product.
