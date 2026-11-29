@@ -46,6 +46,10 @@ public final class PrescriptionDispensingFooter {
     private record Footer(int start, int amountStart, int amountEnd, int repeatStart, int repeatEnd, int end) {
     }
 
+    private enum DispensingCheck {
+        HISTORICAL_QUANTITY, HISTORICAL_REPEATS, BEFORE_ISSUE
+    }
+
     /**
      * Removes matching quantity and repeat fields for renewal, retaining notes and limited-use codes.
      *
@@ -302,20 +306,22 @@ public final class PrescriptionDispensingFooter {
     /** Returns the historical written quantity when a recognizable dispensing line disagrees with the chart. */
     public static String conflictingQuantity(String text, String quantity, String unit) {
         if (StringUtils.isBlank(quantity)) return null;
-        Footer conflict = conflictingFooter(text, quantity, unit, null, true);
+        Footer conflict = conflictingFooter(text, quantity, unit, null, DispensingCheck.HISTORICAL_QUANTITY);
         return conflict == null ? null : text.substring(conflict.amountStart(), conflict.amountEnd());
     }
 
     /** Returns an explicitly written repeat count that disagrees with the recorded chart count. */
     public static String conflictingRepeats(String text, String recordedRepeats) {
         if (!StringUtils.isNumeric(recordedRepeats)) return null;
-        Footer conflict = conflictingFooter(text, null, null, DoseText.ofNumericText(recordedRepeats), false);
+        Footer conflict = conflictingFooter(text, null, null, DoseText.ofNumericText(recordedRepeats), DispensingCheck.HISTORICAL_REPEATS);
         return conflict == null ? null : text.substring(conflict.repeatStart(), conflict.repeatEnd());
     }
 
     /** Checks the quantity and repeats before a new prescription or renewal is issued. */
     public static void requireConsistentDispensing(String text, String quantity, String unit, Integer repeats) {
-        if (conflictingFooter(text, quantity, unit, Objects.toString(repeats, null), true) != null) throw new ConflictingInstructionsException();
+        if (conflictingFooter(text, quantity, unit, Objects.toString(repeats, null), DispensingCheck.BEFORE_ISSUE) != null) {
+            throw new ConflictingInstructionsException();
+        }
     }
 
     /** A newly written pair of dispensing fields must agree with the proposed order before it is saved. */
@@ -326,7 +332,7 @@ public final class PrescriptionDispensingFooter {
         }
     }
 
-    private static Footer conflictingFooter(String text, String quantity, String unit, String repeats, boolean checkQuantity) {
+    private static Footer conflictingFooter(String text, String quantity, String unit, String repeats, DispensingCheck check) {
         if (text == null) return null;
         int end = text.length();
         while (end > 0) {
@@ -337,10 +343,11 @@ public final class PrescriptionDispensingFooter {
                 boolean knownAmount = RxUtil.matchesDispensingQuantity(written, "") || numberedPackage(written) != null
                         || !written.isEmpty() && isDispenseAmount(written, quantity, unit);
                 String writtenRepeats = text.substring(footer.repeatStart(), footer.repeatEnd());
-                if ((knownAmount || written.isEmpty()) && repeats != null
-                        && (checkQuantity || !writtenRepeats.isEmpty())
-                        && !repeats.equals(DoseText.ofNumericText(writtenRepeats))) return footer;
-                if (checkQuantity && knownAmount && (StringUtils.isBlank(quantity) || !matchesStoredDispenseAmount(written, quantity, unit)
+                // Historical review compares recorded values. Before issue, a written count also needs a structured count.
+                if (check != DispensingCheck.HISTORICAL_QUANTITY && (knownAmount || written.isEmpty())
+                        && (!writtenRepeats.isEmpty() || check == DispensingCheck.BEFORE_ISSUE && repeats != null)
+                        && !Objects.equals(repeats, DoseText.ofNumericText(writtenRepeats))) return footer;
+                if (check != DispensingCheck.HISTORICAL_REPEATS && knownAmount && (StringUtils.isBlank(quantity) || !matchesStoredDispenseAmount(written, quantity, unit)
                         && !matchesReviewQuantity(written, quantity, unit))) return footer;
                 start = lineStart(text, footer.start());
             }

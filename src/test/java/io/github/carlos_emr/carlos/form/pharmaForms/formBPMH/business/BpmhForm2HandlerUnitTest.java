@@ -328,6 +328,16 @@ class BpmhForm2HandlerUnitTest {
     }
 
     @Test
+    void shouldPrintUnconfirmedDirectionsWhenOnlyTheUpperDoseIsRecorded() {
+        Drug source = structuredDrug(0, 2);
+        source.setSpecial("");
+        BpmhDrug row = formRowFor(source);
+        assertThat(row.getHow()).isEmpty();
+        assertThat(row.getRecordedMaximumOnly()).isNotBlank();
+        assertThat(row.getHowForPrint()).isEqualTo("Directions unconfirmed");
+    }
+
+    @Test
     void shouldPreserveConflictingRecordedRepeatsWhenReviewingAndReopeningMedicationHistory() throws Exception {
         Drug source = structuredDrug(1, 1);
         source.setQuantity("7");

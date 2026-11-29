@@ -57,6 +57,39 @@ class RxUtilQuantityTextUnitTest {
         assertThat(RxUtil.reconcileDispensingInstructions(original, edited)).isEqualTo(edited.getSpecial());
     }
 
+    @Test
+    void shouldRefuseExplicitWrittenRepeatsWithoutAStructuredCountOnIssue() {
+        String written = "Take with food\nQty:7 mL Repeats:2";
+        assertThatThrownBy(() -> PrescriptionDispensingFooter.requireConsistentDispensing(written, "7", "mL", null))
+                .isInstanceOf(PrescriptionDispensingFooter.ConflictingInstructionsException.class);
+        PrescriptionDispensingFooter.requireConsistentDispensing("Take with food", "7", "mL", null);
+        PrescriptionDispensingFooter.requireConsistentDispensing("Qty:7 mL Repeats:", "7", "mL", null);
+        assertThat(PrescriptionDispensingFooter.conflictingRepeats("Qty:7 mL Repeats:", "2")).isNull();
+    }
+
+    @Test
+    void shouldRequireBothProposedDispensingFieldsAndKeepEquivalentFractionText() {
+        Drug original = medicationWithDispensing("7", 0, "Take once daily");
+        Drug edited = medicationWithDispensing(null, 1, "Take with food\nQty:1/2 mL Repeats:1");
+        assertThatThrownBy(() -> RxUtil.reconcileDispensingInstructions(original, edited))
+                .isInstanceOf(PrescriptionDispensingFooter.ConflictingInstructionsException.class);
+        edited.setQuantity("0.5");
+        edited.setRepeat(null);
+        assertThatThrownBy(() -> RxUtil.reconcileDispensingInstructions(original, edited))
+                .isInstanceOf(PrescriptionDispensingFooter.ConflictingInstructionsException.class);
+        edited.setRepeat(1);
+        assertThat(RxUtil.reconcileDispensingInstructions(original, edited)).isEqualTo(edited.getSpecial());
+    }
+
+    @Test
+    void shouldUpdateAnUnchangedLowercaseFooterWhenOnlyTheStructuredFieldsChange() {
+        String written = "Take with food\nqty:7 mL repeats:0";
+        Drug original = medicationWithDispensing("7", 0, written);
+        Drug edited = medicationWithDispensing("14", 2, written);
+        assertThat(RxUtil.reconcileDispensingInstructions(original, edited))
+                .isEqualTo("Take with food\nqty:14 mL repeats:2");
+    }
+
     private static Drug medicationWithDispensing(String quantity, int repeats, String instructions) {
         Drug drug = new Drug();
         drug.setQuantity(quantity);

@@ -175,6 +175,13 @@ class RxPrescribeMariaDbIntegrationTest {
         dto.setInstructions("Take with meals\nQty:7 mL Repeats:2");
         assertThatThrownBy(() -> manager.prescribe(actor, List.of(drug("first"), converter.getAsDomainObject(actor, dto)), 42))
                 .isInstanceOf(io.github.carlos_emr.carlos.prescript.util.PrescriptionDispensingFooter.ConflictingInstructionsException.class);
+        Drug newMedication = drug("new with unconfirmed repeats");
+        newMedication.setQuantity("7");
+        newMedication.setUnitName("mL");
+        newMedication.setRepeat(null);
+        newMedication.setSpecial("Take with meals\nQty:7 mL Repeats:2");
+        assertThatThrownBy(() -> manager.prescribe(actor, List.of(drug("first"), newMedication), 42))
+                .isInstanceOf(io.github.carlos_emr.carlos.prescript.util.PrescriptionDispensingFooter.ConflictingInstructionsException.class);
         assertThat(count("prescription")).isZero();
         assertThat(count("drugs")).isOne();
         assertThat(drugs.find(source.getId()).isArchived()).isFalse();
