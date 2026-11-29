@@ -273,7 +273,7 @@ public final class PrescriptionDispensingFooter {
                 // Only a complete, separately recorded field can be removed from the middle of authored notes.
                 if (end != last && (StringUtils.isBlank(quantity) || text.substring(0, footer.start()).isBlank()
                         || !text.substring(lineStart(text, footer.start()), footer.start()).isBlank())) return null;
-                if (isDispenseAmount(written, quantity, unit) && matchesReviewQuantity(text, footer, quantity, unit)
+                if (isDispenseAmount(written, quantity, unit) && matchesReviewQuantity(written, quantity, unit)
                         && (repeats == null || repeats.toString().equals(DoseText.ofNumericText(text.substring(footer.repeatStart(), footer.repeatEnd()))))) {
                     return footer;
                 }
@@ -284,9 +284,8 @@ public final class PrescriptionDispensingFooter {
         return null;
     }
 
-    private static boolean matchesReviewQuantity(String text, Footer footer, String quantity, String unit) {
+    private static boolean matchesReviewQuantity(String written, String quantity, String unit) {
         String recorded = Objects.toString(RxUtil.recordedDispenseText(quantity, unit), "");
-        String written = text.substring(footer.amountStart(), footer.amountEnd());
         if (RxUtil.matchesDispensingQuantity(written, recorded)) return true;
         if (RxUtil.isBareQuantity(written) && StringUtils.isNotBlank(quantity)
                 && RxUtil.matchesDispensingQuantity(written, quantity)) return true;
@@ -312,6 +311,14 @@ public final class PrescriptionDispensingFooter {
         if (conflictingFooter(text, quantity, unit, repeats) != null) throw new ConflictingInstructionsException();
     }
 
+    /** A newly written pair of dispensing fields must agree with the proposed order before it is saved. */
+    static void requireAuthoredFields(String written, String count, String quantity, String unit, Integer repeats) {
+        if (StringUtils.isBlank(quantity) || repeats == null || !repeats.toString().equals(DoseText.ofNumericText(count))
+                || !matchesStoredDispenseAmount(written, quantity, unit) && !matchesReviewQuantity(written, quantity, unit)) {
+            throw new ConflictingInstructionsException();
+        }
+    }
+
     private static Footer conflictingFooter(String text, String quantity, String unit, Integer repeats) {
         if (text == null) return null;
         int end = text.length();
@@ -326,7 +333,7 @@ public final class PrescriptionDispensingFooter {
                 if ((knownAmount || written.isEmpty()) && repeats != null
                         && !repeats.toString().equals(DoseText.ofNumericText(writtenRepeats))) return footer;
                 if (knownAmount && (StringUtils.isBlank(quantity) || !matchesStoredDispenseAmount(written, quantity, unit)
-                        && !matchesReviewQuantity(text, footer, quantity, unit))) return footer;
+                        && !matchesReviewQuantity(written, quantity, unit))) return footer;
                 start = lineStart(text, footer.start());
             }
             end = beforeLineBreak(text, start);

@@ -3290,6 +3290,12 @@ public class RxUtil {
             throw PrescriptionWriteException.dispensingReconciliationRequired();
         }
         if (footer == null) return text;
+        if (!text.equals(originalText) && !footer.wasCopiedFrom(text, originalText)) {
+            PrescriptionDispensingFooter.requireAuthoredFields(text.substring(footer.amountStart(), footer.amountEnd()),
+                    text.substring(footer.countStart(), footer.countEnd()), replacement.getQuantity(), replacement.getUnitName(),
+                    replacement.getRepeat());
+            return text;
+        }
         return footer.reconcile(text, oldQuantity, quantity, original.getRepeat(), replacement.getRepeat());
     }
 
@@ -3301,6 +3307,19 @@ public class RxUtil {
     private static final Pattern REFILL_RESTRICTION = Pattern.compile("(?i)\\b(?:no|zero|once|twice)\\b");
 
     private record DispensingFooter(int labelStart, int amountStart, int amountEnd, int countStart, int countEnd) {
+        private boolean wasCopiedFrom(String text, String originalText) {
+            DispensingFooter original;
+            try {
+                original = dispensingFooter(originalText);
+            } catch (PrescriptionWriteException ambiguousOriginal) {
+                // An incomplete historical footer cannot establish that the submitted pair was copied.
+                return false;
+            }
+            return original != null
+                    && text.substring(amountStart, amountEnd).equals(originalText.substring(original.amountStart, original.amountEnd))
+                    && text.substring(countStart, countEnd).equals(originalText.substring(original.countStart, original.countEnd));
+        }
+
         String reconcile(String text, String oldQuantity, String quantity, Integer oldCount, Integer newCount) {
             String writtenQty = text.substring(amountStart, amountEnd);
             String writtenCount = text.substring(countStart, countEnd);

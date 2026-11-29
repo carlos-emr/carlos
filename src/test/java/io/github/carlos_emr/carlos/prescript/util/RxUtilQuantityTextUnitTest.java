@@ -10,6 +10,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import java.util.Locale;
 import java.util.ResourceBundle;
 
+import io.github.carlos_emr.carlos.commn.model.Drug;
 import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -29,6 +30,41 @@ import org.junit.jupiter.params.provider.ValueSource;
 @Tag("prescription")
 @DisplayName("RxUtil quantity text")
 class RxUtilQuantityTextUnitTest {
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "Original directions only|Qty:7 mL Repeats:0",
+            "Qty:7 mL Repeats:0|Qty:7 mL Repeats:2",
+            "Qty:7 mL Repeats:0|Qty:14 mL Repeats:0",
+            "Qty:7 mL Repeats:0|qty:7 mL repeats:2"
+    })
+    void shouldRefuseNewlyWrittenFieldsThatDisagreeWithProposedDispensing(String prior, String written) {
+        Drug original = medicationWithDispensing("7", 0, prior);
+        Drug edited = medicationWithDispensing("14", 2, "Take with food\n" + written);
+        assertThatThrownBy(() -> RxUtil.reconcileDispensingInstructions(original, edited))
+                .isInstanceOf(PrescriptionDispensingFooter.ConflictingInstructionsException.class);
+    }
+
+    @Test
+    void shouldUpdateCopiedFieldsAlongsideNewDirectionsAndKeepAnExplicitCorrection() {
+        Drug original = medicationWithDispensing("7", 0, "Take once daily\nQty:7 mL Repeats:0");
+        Drug edited = medicationWithDispensing("14", 2, "Take with food\nQty:7 mL Repeats:0\nCall before delivery");
+        assertThat(RxUtil.reconcileDispensingInstructions(original, edited))
+                .isEqualTo("Take with food\nQty:14 mL Repeats:2\nCall before delivery");
+
+        original.setSpecial("Take once daily\nQty:7 mL");
+        edited.setSpecial("Take with food\nQty:14.0 mL Repeats:02");
+        assertThat(RxUtil.reconcileDispensingInstructions(original, edited)).isEqualTo(edited.getSpecial());
+    }
+
+    private static Drug medicationWithDispensing(String quantity, int repeats, String instructions) {
+        Drug drug = new Drug();
+        drug.setQuantity(quantity);
+        drug.setUnitName("mL");
+        drug.setRepeat(repeats);
+        drug.setSpecial(instructions);
+        return drug;
+    }
 
     @Test
     void shouldKeepFollowingNotesAndRejectConflictingHistoricalDispensingOnIssue() {
