@@ -195,15 +195,9 @@ List<RxPrescriptionData.Prescription> listRxDrugs=(List)request.getAttribute("li
          boolean nonAuthoritative   = rx.isNonAuthoritative();
          boolean nosubs = rx.getNosubs();
          String quantity            = rx.getQuantity();
-         String quantityText="";
+         String quantityText = rx.getDispenseQuantityText();
          String unitName=rx.getUnitName();
          String priceQuantity = DrugPriceEstimate.dispenseQuantity(quantity, unitName, drugForm);
-         if(unitName==null || unitName.equalsIgnoreCase("null") || unitName.trim().length()==0){
-             quantityText=quantity;
-         }
-         else{
-             quantityText=quantity+" "+rx.getUnitName();
-         }
          String duration        = rx.getDuration();
          String method          = rx.getMethod();
          String outsideProvName = rx.getOutsideProviderName();

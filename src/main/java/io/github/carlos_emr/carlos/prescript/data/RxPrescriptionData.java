@@ -827,7 +827,7 @@ public class RxPrescriptionData {
             copy.frequencyCode = frequencyCode;
             copy.duration = duration;
             copy.durationUnit = durationUnit;
-            copy.quantity = quantity;
+            copy.copyDispenseFieldsFrom(this);
             copy.repeat = repeat;
             copy.lastRefillDate = lastRefillDate;
             copy.nosubs = nosubs;
@@ -845,14 +845,9 @@ public class RxPrescriptionData {
             copy.regionalIdentifier = regionalIdentifier;
             copy.method = method;
             copy.unit = unit;
-            copy.unitName = unitName;
             copy.route = route;
             copy.drugForm = drugForm;
             copy.dosage = dosage;
-            copy.storedQuantity = storedQuantity;
-            copy.preserveStoredQuantity = preserveStoredQuantity;
-            copy.storedUnitName = storedUnitName;
-            copy.preserveStoredUnitName = preserveStoredUnitName;
             copy.storedDosage = storedDosage;
             copy.preserveStoredDosage = preserveStoredDosage;
             copy.medicationComponents = medicationComponents;
@@ -915,13 +910,20 @@ public class RxPrescriptionData {
             durationFromMitte = calculated.durationFromMitte;
             frequencyCode = calculated.frequencyCode;
             prn = calculated.prn;
-            quantity = calculated.quantity;
-            unitName = calculated.unitName;
-            preserveStoredQuantity = calculated.preserveStoredQuantity;
-            preserveStoredUnitName = calculated.preserveStoredUnitName;
+            copyDispenseFieldsFrom(calculated);
             policyViolations = calculated.policyViolations;
             calculationSequence = sequence;
             calculationWindow = null;
+        }
+
+        /** Copies the displayed dispense values and their original recorded values as a unit. */
+        public void copyDispenseFieldsFrom(Prescription source) {
+            quantity = source.quantity;
+            unitName = source.unitName;
+            storedQuantity = source.storedQuantity;
+            storedUnitName = source.storedUnitName;
+            preserveStoredQuantity = source.preserveStoredQuantity;
+            preserveStoredUnitName = source.preserveStoredUnitName;
         }
 
         private int sourceNullDefaultColumns;
@@ -1669,6 +1671,13 @@ public class RxPrescriptionData {
 
         public String getQuantity() {
             return quantity == null ? "" : quantity;
+        }
+
+        /** The combined quantity and unit displayed on the staged prescription card. */
+        public String getDispenseQuantityText() {
+            return unitName == null || unitName.trim().isEmpty()
+                    || org.apache.commons.lang3.Strings.CI.equals(unitName, "null")
+                    ? getQuantity() : getQuantity() + " " + unitName;
         }
 
         public void setQuantity(String RHS) {

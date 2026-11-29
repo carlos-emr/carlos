@@ -316,20 +316,29 @@ public final class RxWriteScript2Action extends ActionSupport {
             rx.setFrequencyCode(this.getFrequencyCode());
             rx.setDuration(this.getDuration());
             rx.setDurationUnit(this.getDurationUnit());
-            rx.setQuantity(this.getQuantity());
+            String submittedQuantity = this.getQuantity();
+            if (!Objects.equals(submittedQuantity, rx.getQuantity())) {
+                rx.setQuantity(submittedQuantity);
+            }
             rx.setRepeat(this.getRepeat());
             rx.setLastRefillDate(RxUtil.StringToDate(this.getLastRefillDate(), "yyyy-MM-dd"));
             rx.setNosubs(this.getNosubs());
             rx.setPrn(this.getPrn());
-            rx.setSpecial(removeExtraChars(this.getSpecial()));
+            rx.setSpecial(this.getSpecial());
             rx.setAtcCode(this.getAtcCode());
             rx.setRegionalIdentifier(this.getRegionalIdentifier());
             rx.setUnit(removeExtraChars(this.getUnit()));
-            rx.setUnitName(this.getUnitName());
+            String submittedUnitName = this.getUnitName();
+            if (!Objects.toString(submittedUnitName, "").equals(Objects.toString(rx.getUnitName(), ""))) {
+                rx.setUnitName(submittedUnitName);
+            }
             rx.setMethod(this.getMethod());
             rx.setRoute(this.getRoute());
             rx.setCustomInstr(this.getCustomInstr());
-            rx.setDosage(removeExtraChars(this.getDosage()));
+            String submittedDosage = this.getDosage();
+            if (!Objects.toString(submittedDosage, "").equals(Objects.toString(rx.getDosage(), ""))) {
+                rx.setDosage(submittedDosage);
+            }
             rx.setOutsideProviderName(this.getOutsideProviderName());
             rx.setOutsideProviderOhip(this.getOutsideProviderOhip());
             rx.setLongTerm(this.getLongTerm());
@@ -1180,8 +1189,7 @@ public final class RxWriteScript2Action extends ActionSupport {
                 calculateStagedInstructions(calculated, input);
                 reportedQuantity = calculated.getQuantity();
                 if (!calculated.isCustomNote() && "0".equals(reportedQuantity) && !previousQuantity.isEmpty()) {
-                    calculated.setQuantity(previousQuantity);
-                    calculated.setUnitName(previousUnit);
+                    calculated.copyDispenseFieldsFrom(current);
                     if (!calculated.isDurationSpecifiedByUser()) {
                         deriveDurationFromQuantity(calculated, previousQuantity, previousUnit);
                     }
@@ -1219,8 +1227,11 @@ public final class RxWriteScript2Action extends ActionSupport {
 
     void calculateStagedQuantity(RxPrescriptionData.Prescription rx, String submittedQuantity) {
         String normalizedQuantity = org.apache.commons.lang3.Strings.CI.equals("null", submittedQuantity) ? "" : submittedQuantity;
-        rx.setQuantity(RxUtil.getQuantityFromQuantityText(normalizedQuantity));
-        rx.setUnitName(RxUtil.getUnitNameFromQuantityText(normalizedQuantity));
+        String displayedQuantity = rx.getDispenseQuantityText();
+        if (displayedQuantity.isEmpty() || !displayedQuantity.equals(normalizedQuantity)) {
+            rx.setQuantity(RxUtil.getQuantityFromQuantityText(normalizedQuantity));
+            rx.setUnitName(RxUtil.getUnitNameFromQuantityText(normalizedQuantity));
+        }
         if (RxUtil.isMitte(normalizedQuantity)) {
             rx.setDuration(RxUtil.getDurationFromQuantityText(normalizedQuantity));
             rx.setDurationUnit(RxUtil.getDurationUnitFromQuantityText(normalizedQuantity));
@@ -1708,8 +1719,8 @@ public final class RxWriteScript2Action extends ActionSupport {
                     em = request.getParameterNames();
                     while (em.hasMoreElements()) {
                         String elem = (String) em.nextElement();
-                        String val = request.getParameter(elem);
-                        val = val.trim();
+                        String submittedValue = request.getParameter(elem);
+                        String val = submittedValue.trim();
                         if (elem.equals("drugName_" + num)) {
                             if (rx.isCustom()) {
                                 rx.setCustomName(val);
@@ -1743,11 +1754,14 @@ public final class RxWriteScript2Action extends ActionSupport {
                             // the rest of the prescription text uses (#4996).
                             rx.setSpecial(val.replace("\r\n", "\n").replace('\r', '\n'));
                         } else if (elem.equals("quantity_" + num)) {
-                            if (val.equals("") || val == null) {
-                                rx.setQuantity("0");
-                            } else {
-                                rx.setQuantity(RxUtil.getQuantityFromQuantityText(val));
-                                rx.setUnitName(RxUtil.getUnitNameFromQuantityText(val));
+                            String displayedQuantity = rx.getDispenseQuantityText();
+                            if (displayedQuantity.isEmpty() || !displayedQuantity.equals(submittedValue)) {
+                                if (val.isEmpty()) {
+                                    rx.setQuantity("0");
+                                } else {
+                                    rx.setQuantity(RxUtil.getQuantityFromQuantityText(val));
+                                    rx.setUnitName(RxUtil.getUnitNameFromQuantityText(val));
+                                }
                             }
                         } else if (elem.equals("longTerm_" + num)) {
                             if ("yes".equals(val)) {

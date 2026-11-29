@@ -207,10 +207,11 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
         assertThat(card.getSpecial()).doesNotContain("Qty:", "Repeats:");
     }
 
-    @Test
-    void shouldReturnZeroCalQuantityAndPreserveStagedQuantity_whenInstructionHasOnlyConcentration() throws Exception {
-        card.setQuantity("200");
-        card.setUnitName("mL");
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.NullAndEmptySource
+    @ValueSource(strings = {"200.00"})
+    void shouldReturnZeroCalQuantityAndPreserveStagedQuantity_whenInstructionHasOnlyConcentration(String quantity) throws Exception {
+        stageRecordedMedication(quantity, "mL");
         request.setParameter("action", "parseInstructions");
         request.setParameter("randomId", "1");
         request.setParameter("instruction", "20mg/ml");
@@ -220,8 +221,8 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
         assertThat(response.getStatus()).isEqualTo(200);
         var json = new ObjectMapper().readTree(response.getContentAsString());
         assertThat(json.path("calQuantity").asText()).isEqualTo("0");
-        assertThat(card.getQuantity()).isEqualTo("200");
-        assertThat(card.getUnitName()).isEqualTo("mL");
+        assertThat(card.getRecordedQuantity()).isEqualTo(quantity);
+        assertThat(card.getRecordedUnitName()).isEqualTo("mL");
     }
 
     @Nested
@@ -598,6 +599,105 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
         } else {
             assertThat(card.getTakeMaxNumerator()).isNull();
         }
+    }
+
+    private void stageRecordedMedication(String quantity, String dispenseUnit) {
+        Drug source = new Drug();
+        source.setId(12);
+        source.setProviderNo("999998");
+        source.setDemographicId(DEMOGRAPHIC_NO);
+        source.setBrandName("SYNTHETIC DRUG");
+        source.setGcnSeqNo("123");
+        source.setSpecial("Take 1 tab PO OD");
+        source.setExactMedicationDetails(quantity, dispenseUnit, null, null);
+        card = new RxPrescriptionData().toPrescription(source, DEMOGRAPHIC_NO);
+        card.setRandomId(1);
+        bean.setStashItem(0, card);
+        request.setParameter("draftRevision", card.getDraftRevision());
+    }
+
+    @ParameterizedTest
+    @CsvSource({"7.50,mL,7.50 mL,7.50,mL", "'1,000',mL,'1,000 mL','1,000',mL", ",,0,,",
+            "7.50,mL,8.50 mL,8.5,mL", "7.50,mL,'',0,mL",
+            "7.50,'',7.50,7.50,''", "7.50,null,7.50,7.50,null"})
+    void shouldRetainRecordedDispenseFields_whenTheStagedFormEchoesTheDisplayedQuantity(
+            String quantity, String unit, String submitted, String expectedQuantity, String expectedUnit) throws Exception {
+        stageRecordedMedication(quantity, unit);
+        saveStagedQuantity(submitted);
+
+        assertThat(card.getRecordedQuantity()).isEqualTo(expectedQuantity);
+        assertThat(card.getRecordedUnitName()).isEqualTo(expectedUnit);
+    }
+
+    private void saveStagedQuantity(String submitted) throws Exception {
+        request.setParameter("drugName_1", "SYNTHETIC DRUG");
+        request.setParameter("draftRevision_1", card.getDraftRevision());
+        request.setParameter("quantity_1", submitted);
+        action = spy(action);
+        doReturn("9001").when(action).persistStash(mockLoggedInInfo, bean);
+
+        assertThat(action.updateSaveAllDrugs()).isEqualTo("refresh");
+        verify(action).persistStash(mockLoggedInInfo, bean);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"7.50,mL,7.50 mL,7.50,mL", "'1,000',mL,'1,000 mL','1,000',mL", ",,0,,",
+            "7.50,mL,8.50 mL,8.5,mL"})
+    void shouldRetainRecordedDispenseFields_whenTheQuantityCalculatorReceivesTheDisplayedQuantity(
+            String quantity, String unit, String submitted, String expectedQuantity, String expectedUnit) {
+        stageRecordedMedication(quantity, unit);
+
+        action.calculateStagedQuantity(card, submitted);
+
+        assertThat(card.getRecordedQuantity()).isEqualTo(expectedQuantity);
+        assertThat(card.getRecordedUnitName()).isEqualTo(expectedUnit);
+    }
+
+    @Test
+    void shouldDefaultQuantityToZero_whenAnUnsavedBlankCardIsCalculated() {
+        var blank = new RxPrescriptionData.Prescription(0, "999998", DEMOGRAPHIC_NO);
+
+        action.calculateStagedQuantity(blank, "");
+
+        assertThat(blank.getQuantity()).isEqualTo("0");
+    }
+
+    @Test
+    void shouldDefaultQuantityToZero_whenAnUnsavedBlankCardIsSaved() throws Exception {
+        card = new RxPrescriptionData.Prescription(0, "999998", DEMOGRAPHIC_NO);
+        card.setRandomId(1);
+        card.setGCN_SEQNO("123");
+        card.setSpecial("Take 1 tab PO OD");
+        bean.setStashItem(0, card);
+
+        saveStagedQuantity("");
+
+        assertThat(card.getQuantity()).isEqualTo("0");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"0,'','',,,", "7.50,mL,10 mg,7.50,mL,10 mg"})
+    void shouldPreserveMissingMedicationFieldsAndApplyEdits_whenTheLegacyFormIsSubmitted(
+            String quantity, String unit, String dosage, String expectedQuantity, String expectedUnit, String expectedDosage)
+            throws Exception {
+        stageRecordedMedication(null, null);
+        request.setParameter("randomId", "1");
+        action.setAction("update");
+        action.setGCN_SEQNO("123");
+        action.setBrandName("SYNTHETIC DRUG");
+        action.setRxDate("2026-11-01");
+        action.setWrittenDate("2026-11-01");
+        action.setUnit("tab");
+        action.setQuantity(quantity);
+        action.setUnitName(unit);
+        action.setDosage(dosage);
+        action.setSpecial("SYNTHETIC DRUG\nNÃO SUBSTITUIR");
+
+        assertThat(action.execute()).isEqualTo("refresh");
+        assertThat(card.getRecordedQuantity()).isEqualTo(expectedQuantity);
+        assertThat(card.getRecordedUnitName()).isEqualTo(expectedUnit);
+        assertThat(card.getRecordedDosage()).isEqualTo(expectedDosage);
+        assertThat(card.getSpecial()).isEqualTo("SYNTHETIC DRUG\nNÃO SUBSTITUIR");
     }
 
     @Test
