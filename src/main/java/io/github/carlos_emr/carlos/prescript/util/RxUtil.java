@@ -318,7 +318,7 @@ public class RxUtil {
      * default locale is.
      */
     public static String FloatToString(float value) {
-        return io.github.carlos_emr.carlos.utility.DoseText.of(value);
+        return DoseText.of(value);
     }
 
     public static float StringToFloat(String value) {
