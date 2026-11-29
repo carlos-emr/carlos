@@ -179,7 +179,9 @@ class BpmhDrugUnitTest {
         drug.setHow(null);
         drug.setUnit("tablet");
         drug.setTakeMax("0");
-        assertThat(drug.getHow()).isEqualTo("1 tablet");
+        assertThat(drug.getHow()).isEmpty();
+        drug.setHow("Historical recorded instruction");
+        assertThat(drug.getHow()).isEqualTo("Historical recorded instruction");
     }
 
     @Test
@@ -459,11 +461,13 @@ class BpmhDrugUnitTest {
         edge.setTakeMax("");
         edge.setFreqCode("OD");
         edge.usePrescriptionDirections(null, null, "TAB", false);
-        assertThat(edge.getHow()).isEqualTo("Take 1 TAB OD");
+        assertThat(edge.getHow()).isEmpty();
+        assertThat(edge.getRecordedMinimumOnly()).isEqualTo("1 TAB");
 
         edge.setTakeMax("0");
         edge.usePrescriptionDirections(null, null, "TAB", false);
-        assertThat(edge.getHow()).isEqualTo("Take 1 TAB OD");
+        assertThat(edge.getHow()).isEmpty();
+        assertThat(edge.getRecordedMinimumOnly()).isEqualTo("1 TAB");
 
         edge.setPrn("PRN");
         edge.useRecordedDoseText("1%", "g");

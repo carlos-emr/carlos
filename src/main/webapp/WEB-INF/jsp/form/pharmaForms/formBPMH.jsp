@@ -413,6 +413,17 @@
                                 <c:when test="${not empty drugs.how}">
                                     <div style="white-space:pre-wrap">${carlos:forHtml(drugs.how)}</div>
                                 </c:when>
+                                <c:when test="${not empty drugs.recordedMinimumOnly or not empty drugs.recordedMaximumOnly}">
+                                    <div><fmt:message key="colcamex.formBPMH.review.directionsUnconfirmed"/></div>
+                                    <small><c:choose>
+                                        <c:when test="${not empty drugs.recordedMinimumOnly}">
+                                            <fmt:message key="colcamex.formBPMH.review.minimumOnly"><fmt:param value="${carlos:forHtml(drugs.recordedMinimumOnly)}"/></fmt:message>
+                                        </c:when>
+                                        <c:otherwise>
+                                            <fmt:message key="colcamex.formBPMH.review.maximumOnly"><fmt:param value="${carlos:forHtml(drugs.recordedMaximumOnly)}"/></fmt:message>
+                                        </c:otherwise>
+                                    </c:choose></small>
+                                </c:when>
                                 <c:when test="${empty drugs.reportedMedication and not empty drugs.id}">
                                     <fmt:message key="colcamex.formBPMH.review.unknown"/>
                                 </c:when>

@@ -316,7 +316,8 @@ public class PDFController {
             fieldType = acroFields.getFieldType(key);
             _Logger.debug("Filling BPMH PDF field type={}", LogSafe.sanitizeObject(fieldType));
 
-            replaceWith = invokeValue(cleanKey);
+            String displayKey = cleanKey.startsWith("drugs#") && cleanKey.endsWith(".how") ? cleanKey + "ForPrint" : cleanKey;
+            replaceWith = invokeValue(displayKey);
             if (continuationPlan.sectionNotes().containsKey(cleanKey)) {
                 replaceWith = sectionContinuationMarker(cleanKey);
             } else if (continuationPlan.drugNotes().containsKey(cleanKey)) {
@@ -378,7 +379,7 @@ public class PDFController {
             int previousSize = continuedFields.size();
             boolean templateRow = i < TEMPLATE_MEDICATION_ROWS;
             checkField(fields, font, prefix + "what", drug.getWhat(), continuedFields, templateRow);
-            checkField(fields, font, prefix + "how", drug.getHow(), continuedFields, templateRow);
+            checkField(fields, font, prefix + "how", drug.getHowForPrint(), continuedFields, templateRow);
             // The shipped template has no reason field on medication row 9.
             // Its reason goes on a continuation page with the same row number when present.
             if (i != 8 || StringUtils.isNotBlank(drug.getWhy())) {
@@ -494,7 +495,7 @@ public class PDFController {
                 PdfFonts.addText(paragraph, "Patient-reported medicine\n", body);
             } else {
                 PdfFonts.addText(paragraph, "Recorded directions: "
-                        + StringUtils.defaultIfBlank(drug.getHow(), "Unavailable") + "\n", body);
+                        + StringUtils.defaultIfBlank(drug.getHowForPrint(), "Unavailable") + "\n", body);
             }
             if (StringUtils.isNotBlank(drug.getPatientReportedUse())) {
                 PdfFonts.addText(paragraph, "Patient-reported use: " + drug.getPatientReportedUse() + "\n", body);

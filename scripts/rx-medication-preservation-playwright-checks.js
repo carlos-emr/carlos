@@ -168,12 +168,26 @@ async function workflow(s) {
         ${q(`FAKE ${tag} ibuprofen 200 mg`)},0,'',NOW(),1,NOW(),0,'Take',1,2,'TAB','Q6H','PO',1,'30','30','D'); SELECT LAST_INSERT_ID()`);
     h.assert(/^[1-9]\d*$/.test(prnDrugId), 'PRN drug fixture was not created');
 
+    const partialName = `FAKE ${tag} partial dose`;
+    sql.execute(`INSERT INTO drugs (provider_no,demographic_no,rx_date,end_date,written_date,customName,special,archived,
+        create_date,position,lastUpdateDate,method,takemin,takemax,unit,freqcode,route)
+      VALUES (${q(provider)},${patient},CURDATE(),DATE_ADD(CURDATE(),INTERVAL 30 DAY),CURDATE(),${q(partialName)},
+        ${q(partialName)},0,NOW(),2,NOW(),'Take',2,NULL,'TAB','BID','PO')`);
+    const verifyPartialRow = async page => {
+      const row = page.locator('#bpmhMedicationRows tr').filter({ hasText: partialName });
+      const details = await row.innerText();
+      h.assert(details.includes('Directions unconfirmed') && details.includes('Recorded minimum 2 TAB. Maximum unconfirmed.'),
+        'BPMH lost the unconfirmed status or the recorded lower bound');
+      h.assert(!details.includes('Take 2'), 'BPMH rendered an instruction from an incomplete range');
+    };
+
     const bpmh = await context.newPage();
     await h.gotoApp(bpmh, config.baseUrl, `/formBPMH?demographic_no=${patient}&formId=0`);
     await h.assertNotErrorPage(bpmh, 'BPMH draft');
     const initialBody = await bpmh.locator('body').innerText();
     h.assert(initialBody.includes('PRN'), 'BPMH structured directions did not include PRN for PRN drug');
 
+    await verifyPartialRow(bpmh);
     const draftNote = `${marker} reconciliation draft note`;
     await bpmh.locator('#bpmhNote').fill(draftNote);
     await bpmh.locator('#bpmhAddReportedMedication').click();
@@ -234,6 +248,8 @@ async function workflow(s) {
     h.assert(sql.value(`SELECT LOCATE('Vitamin D3 1000 IU', drugs) > 0 FROM formBPMH WHERE id=${savedId}`) === '1',
       'Saved formBPMH row lost patient-reported medication');
 
+    await bpmh.reload();
+    await verifyPartialRow(bpmh);
     // Capture CSRF token before Print navigates the tab to the inline PDF viewer
     const csrf = await bpmh.locator('input[name="CSRF-TOKEN"]').first().inputValue();
 

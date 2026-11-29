@@ -117,13 +117,44 @@ class BpmhForm2HandlerUnitTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"0,2", "2,0"})
-    void shouldLeaveDirectionsMissing_whenOneBoundIsUnspecified(float min, float max) {
-        Drug drug = structuredDrug(min, max);
-
-        BpmhDrug row = formRowFor(drug);
-
+    @CsvSource({"0,2,,2 TAB", "2,0,2 TAB,", "-1,0.5,,0.5 TAB", "0.5,-1,0.5 TAB,"})
+    void shouldShowOnlyTheRecordedBound_whenDirectionsNeedVerification(float min, float max,
+            String minimum, String maximum) {
+        BpmhDrug row = formRowFor(structuredDrug(min, max));
         assertThat(row.getHow()).isEmpty();
+        var snapshot = new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(row);
+        assertThat(snapshot.path("recordedMinimumOnly").asText("")).isEqualTo(minimum == null ? "" : minimum);
+        assertThat(snapshot.path("recordedMaximumOnly").asText("")).isEqualTo(maximum == null ? "" : maximum);
+    }
+
+    @Test
+    void shouldRecheckTheReviewedBound_whenOnlyItsAmountOrUnitChanges() {
+        Drug drug = structuredDrug(2, 0);
+        String original = formRowFor(drug).getReviewedVersion();
+        drug.setTakeMin(3);
+        String changed = formRowFor(drug).getReviewedVersion();
+        assertThat(changed).isNotEqualTo(original);
+        drug.setUnit("mg");
+        assertThat(formRowFor(drug).getReviewedVersion()).isNotEqualTo(changed);
+    }
+
+    @Test
+    void shouldPreferRecordedDirectionsAndKeepPatientReportsSeparate_whenAChartBoundIsMissing() {
+        Drug drug = structuredDrug(2, 0);
+        drug.setSpecial("FAKE metoprolol\nTake as directed by the clinic");
+        assertThat(formRowFor(drug).getHow()).isEqualTo("Take as directed by the clinic");
+        drug.setSpecial("FAKE metoprolol");
+        drug.setCdsDoseText("1 tablet");
+        assertThat(formRowFor(drug).getHow()).isEqualTo("Take 1 tablet BID PO");
+        drug.setCdsDoseText(null);
+        drug.setBrandName(drug.getCustomName());
+        drug.setCustomName(null);
+        drug.setDosage("25 mg");
+        drug.setUnit("mg");
+        BpmhDrug partial = formRowFor(drug);
+        assertThat(partial.getHow()).isEmpty();
+        var snapshot = new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(partial);
+        assertThat(snapshot.path("recordedMinimumOnly").asText()).isEqualTo("2");
     }
 
     @Test
@@ -363,7 +394,9 @@ class BpmhForm2HandlerUnitTest {
         bean.setFamilyDrName("Dr. Synthetic");
         bean.setFamilyDrPhone("555-0100");
         bean.setFamilyDrFax("555-0101");
-        bean.setDrugs(List.of());
+        BpmhDrug partial = formRowFor(structuredDrug(2, 0));
+        partial.setPatientReportedUse("One tablet with supper");
+        bean.setDrugs(List.of(partial));
         bean.setAllergies(List.of());
 
         BpmhForm2Handler saver = new BpmhForm2Handler();
@@ -397,6 +430,10 @@ class BpmhForm2HandlerUnitTest {
             saved.setAllergies(legacyAllergies);
             loader.populateFormBean();
             assertThat(loader.getBpmhFormBean().getNote()).isEqualTo(bean.getNote());
+            BpmhDrug reopened = loader.getBpmhFormBean().getDrugs().getFirst();
+            assertThat(reopened.getHow()).isEmpty();
+            assertThat(reopened.getPatientReportedUse()).isEqualTo("One tablet with supper");
+            assertThat(saved.getDrugs()).contains("\"recordedMinimumOnly\":\"2 TAB\"");
         }
 
         for (String drugs : new String[] {"", "  ", null, "[{\"what\":\"Synthetic archived medication\"}]"}) {

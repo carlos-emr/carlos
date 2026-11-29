@@ -507,10 +507,8 @@ public class BpmhForm2Handler {
                     // dose" and the legacy editor stores -1 for a dose it was not given.
                     float min = drug.getTakeMin();
                     float max = drug.getTakeMax();
-                    if (Float.isFinite(min) && Float.isFinite(max) && min > 0 && max >= min) {
-                        bpmhDrug.setTakeMin(DoseText.of(min));
-                        bpmhDrug.setTakeMax(DoseText.of(max));
-                    }
+                    bpmhDrug.setTakeMin(min == 0 || min == -1 ? "" : DoseText.of(min));
+                    bpmhDrug.setTakeMax(max == 0 || max == -1 ? "" : DoseText.of(max));
                     // A selected product's unit can be its strength unit. Its form alone
                     // cannot establish an administered dose. A CDS import records the dose unit.
                     String doseUnit = RxUtil.recordedDoseUnit(drug.getUnit(), drug.getDrugForm(),
@@ -545,6 +543,10 @@ public class BpmhForm2Handler {
         StringBuilder fields = new StringBuilder();
         for (String value : List.of(id, String.valueOf(rowVersion), drug.getWhat(), drug.getHow(), drug.getWhy())) {
             fields.append(value.length()).append(':').append(value);
+        }
+        if (drug.getRecordedMinimumOnly() != null || drug.getRecordedMaximumOnly() != null) {
+            fields.append("|minimum=").append(StringUtils.defaultString(drug.getRecordedMinimumOnly()))
+                    .append("|maximum=").append(StringUtils.defaultString(drug.getRecordedMaximumOnly()));
         }
         return DigestUtils.sha256Hex(fields.toString());
     }

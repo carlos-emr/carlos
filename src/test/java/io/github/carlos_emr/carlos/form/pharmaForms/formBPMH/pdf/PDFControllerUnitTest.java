@@ -203,6 +203,27 @@ class PDFControllerUnitTest {
     }
 
     @Test
+    void shouldPrintUnconfirmedDirectionsOnPageOneAndContinuation_whenOnlyOneDoseBoundWasRecorded(@TempDir Path output) throws Exception {
+        String snapshot = "[{\"what\":\"FAKE reviewed medicine\",\"how\":\"\",\"recordedMinimumOnly\":\"2 TAB\","
+                + "\"patientReportedUse\":\"One tablet with supper\"}]";
+        var row = (BpmhDrug) io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.util.JsonUtil
+                .jsonToPojoList(snapshot, BpmhDrug.class).getFirst();
+        data.setDrugs(List.of(row));
+        pdfController.setContinueInstructions(true);
+        pdfController.setOutputPath(output.toString());
+        pdfController.writeDataToPDF(data, new String[]{"1"}, "FAKE-UNCONFIRMED");
+        byte[] bytes = Files.readAllBytes(Path.of(pdfController.getOutputPath()));
+        try (var pdf = Loader.loadPDF(bytes)) {
+            PDFTextStripper first = new PDFTextStripper();
+            first.setEndPage(1);
+            assertThat(first.getText(pdf)).contains("Directions unconfirmed").doesNotContain("Take 2");
+        }
+        assertThat(continuationTextAndCheckGeometry(bytes))
+                .contains("Directions unconfirmed", "Patient-reported use: One tablet with supper")
+                .doesNotContain("Take 2");
+    }
+
+    @Test
     void shouldPrintEveryMedicationAndReason_whenRowsOverflowWithoutNotes(@TempDir Path output) throws Exception {
         byte[] bytes = renderInstructions(output, java.util.Collections.nCopies(25, null), true);
         String continued = continuationTextAndCheckGeometry(bytes);

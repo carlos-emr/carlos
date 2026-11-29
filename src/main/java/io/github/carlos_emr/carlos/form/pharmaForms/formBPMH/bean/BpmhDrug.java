@@ -34,6 +34,7 @@ import io.github.carlos_emr.carlos.prescript.util.RxUtil;
 import io.github.carlos_emr.carlos.utility.DoseText;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.MedicationDetails;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.math.NumberUtils;
 
 /*
  * Author: Dennis Warren
@@ -86,6 +87,8 @@ public class BpmhDrug implements java.io.Serializable {
 
     private String what;
     private String how;
+    private String recordedMinimumOnly;
+    private String recordedMaximumOnly;
     private String why;
     private String instruction;
     /** Patient-reported medication use recorded during BPMH review, supplementing rather than replacing chart directions. */
@@ -207,14 +210,47 @@ public class BpmhDrug implements java.io.Serializable {
         return how;
     }
 
+    /** Recorded lower bound shown to the reviewer when the upper bound is unknown. */
+    @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+    @jakarta.xml.bind.annotation.XmlTransient
+    public String getRecordedMinimumOnly() {
+        return recordedMinimumOnly;
+    }
+
+    public void setRecordedMinimumOnly(String value) {
+        recordedMinimumOnly = value;
+    }
+
+    /** Recorded upper bound shown to the reviewer when the lower bound is unknown. */
+    @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+    @jakarta.xml.bind.annotation.XmlTransient
+    public String getRecordedMaximumOnly() {
+        return recordedMaximumOnly;
+    }
+
+    public void setRecordedMaximumOnly(String value) {
+        recordedMaximumOnly = value;
+    }
+
+    /** Text for the English BPMH PDF, including its continuation pages. */
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    @jakarta.xml.bind.annotation.XmlTransient
+    public String getHowForPrint() {
+        String directions = getHow();
+        if (directions.isBlank() && (recordedMinimumOnly != null || recordedMaximumOnly != null)) {
+            return "Directions unconfirmed";
+        }
+        return directions;
+    }
+
     /**
      * Populates {@code how} from the recorded prescription directions, stripping only recognized Rx envelope lines
      * (medication heading, generated numeric {@code Qty: ... Repeats: ...} trailer, and duplicate pharmacy instruction)
      * so authored multi-line and taper steps stay intact.
      *
      * <p>When no authored direction line remains, falls back to structured dosing from {@code takeMin}, {@code takeMax},
-     * {@code method}, {@code freqCode}, and {@code route} only when both {@code takeMin} and {@code doseUnit} are
-     * non-blank; otherwise sets {@code how} to {@code ""} so the BPMH form displays its missing-information indicator
+     * {@code method}, {@code freqCode}, and {@code route} when both bounds and the administered unit are known.
+     * A partial dose remains available for review with {@code how} empty
      * (and callers with a recorded {@code cdsDoseText} may then invoke {@link #useRecordedDoseText(String, String, boolean)}).
      * Always replaces {@code how}.</p>
      *
@@ -256,6 +292,8 @@ public class BpmhDrug implements java.io.Serializable {
      */
     public void usePrescriptionDirections(String brandName, String pharmacyInstruction, String doseUnit, boolean prn,
             String dispenseUnit) {
+        recordedMinimumOnly = null;
+        recordedMaximumOnly = null;
         String text = StringUtils.defaultString(getSpecial()).replace("\r\n", "\n").replace('\r', '\n');
         int lineBreak = text.indexOf('\n');
         String first = lineBreak < 0 ? text : text.substring(0, lineBreak);
@@ -273,16 +311,33 @@ public class BpmhDrug implements java.io.Serializable {
             how = text;
             return;
         }
-        // An empty how activates the form's existing missing-information indicator.
-        if (getTakeMin().isBlank() || StringUtils.isBlank(doseUnit)) {
+        useStructuredBounds(doseUnit, prn);
+    }
+
+    private void useStructuredBounds(String doseUnit, boolean prn) {
+        double minimum = NumberUtils.toDouble(getTakeMin(), Double.NaN);
+        double maximum = NumberUtils.toDouble(getTakeMax(), Double.NaN);
+        boolean hasMinimum = Double.isFinite(minimum) && minimum > 0;
+        boolean hasMaximum = Double.isFinite(maximum) && maximum > 0;
+        if (hasMinimum && missingBound(getTakeMax(), maximum)) {
+            recordedMinimumOnly = RxUtil.recordedDoseText(getTakeMin(), doseUnit);
+        } else if (hasMaximum && missingBound(getTakeMin(), minimum)) {
+            recordedMaximumOnly = RxUtil.recordedDoseText(getTakeMax(), doseUnit);
+        }
+        if (!hasMinimum || !hasMaximum || minimum > maximum || StringUtils.isBlank(doseUnit)) {
             how = "";
             return;
         }
         String amount = getTakeMin();
-        if (!getTakeMax().isBlank() && !"0".equals(getTakeMax()) && !getTakeMax().equals(amount)) {
+        if (minimum < maximum) {
             amount += " to " + getTakeMax();
         }
         setStructuredDirections(amount + " " + doseUnit, prn);
+    }
+
+    private static boolean missingBound(String text, double value) {
+        // A null database bound reads as zero. The legacy editor also used -1 for missing.
+        return text.isBlank() || value == 0 || value == -1;
     }
 
     /**
@@ -306,6 +361,8 @@ public class BpmhDrug implements java.io.Serializable {
      * @param prn boolean {@code true} if the source prescription is marked PRN (as needed)
      */
     public void useRecordedDoseText(String dose, String doseUnit, boolean prn) {
+        recordedMinimumOnly = null;
+        recordedMaximumOnly = null;
         setStructuredDirections(RxUtil.recordedDoseText(dose, doseUnit), prn);
     }
 
