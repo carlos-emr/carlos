@@ -216,10 +216,8 @@ public class Drug extends AbstractModel<Integer> implements Serializable {
             if (java.util.Objects.equals(dosage, original.dosage) || hadRecordedDoseUnit) {
                 unit = original.unit;
             } else if (unit == null) {
-                unit = io.github.carlos_emr.carlos.prescript.util.DrugStrength.fromDosage(
-                        dosage,
-                        io.github.carlos_emr.carlos.webserv.rest.to.model.MedicationDetails.componentCount(medicationComponents)
-                ).unit();
+                unit = io.github.carlos_emr.carlos.webserv.rest.to.model.MedicationDetails.legacyStrength(
+                        dosage, medicationComponents).unit();
             }
         } else {
             Integer projected = io.github.carlos_emr.carlos.webserv.rest.to.model.MedicationDetails.wholeQuantity(original.quantity);
@@ -227,10 +225,8 @@ public class Drug extends AbstractModel<Integer> implements Serializable {
                 quantity = original.quantity;
             }
             if (unitName == null) unitName = original.unitName;
-            String projectedDosage = io.github.carlos_emr.carlos.prescript.util.DrugStrength.fromDosage(
-                    original.dosage,
-                    io.github.carlos_emr.carlos.webserv.rest.to.model.MedicationDetails.componentCount(original.medicationComponents)
-            ).dosageText();
+            String projectedDosage = io.github.carlos_emr.carlos.webserv.rest.to.model.MedicationDetails.legacyStrength(
+                        original.dosage, original.medicationComponents).dosageText();
             if (dosage == null || dosage.equals(projectedDosage)) {
                 dosage = original.dosage;
                 unit = original.unit;
@@ -497,7 +493,7 @@ public class Drug extends AbstractModel<Integer> implements Serializable {
     public boolean isDiscontinued() {
         String ar = getArchivedReason();
         if (isArchived()
-                && (UNKNOWN.equals(ar) || NOT_SELECTED.equals(ar) || DOSE_CHANGE.equals(ar) || ADVERSE_REACTION.equals(ar) || ALLERGY.equals(ar) || INEFFECTIVE_TREATMENT.equals(ar) || PRESCRIBING_ERROR.equals(ar) || NO_LONGER_NECESSARY.equals(ar) || SIMPLIFYING_TREATMENT.equals(ar) || PATIENT_REQUEST.equals(ar) || NEW_SCIENTIFIC_EVIDENCE.equals(ar) || INCREASED_RISK_BENEFIT_RATIO.equals(ar) || DISCONTINUED_BY_ANOTHER_PHYSICIAN.equals(ar) || COST.equals(ar) || DRUG_INTERACTION.equals(ar) || REPRESCRIBED.equals(ar) || OTHER.equals(ar))) {
+                && (UNKNOWN.equals(ar) || NOT_SELECTED.equals(ar) || DOSE_CHANGE.equals(ar) || ADVERSE_REACTION.equals(ar) || ALLERGY.equals(ar) || INEFFECTIVE_TREATMENT.equals(ar) || PRESCRIBING_ERROR.equals(ar) || NO_LONGER_NECESSARY.equals(ar) || SIMPLIFYING_TREATMENT.equals(ar) || PATIENT_REQUEST.equals(ar) || NEW_SCIENTIFIC_EVIDENCE.equals(ar) || INCREASED_RISK_BENEFIT_RATIO.equals(ar) || DISCONTINUED_BY_ANOTHER_PHYSICIAN.equals(ar) || COST.equals(ar) || DRUG_INTERACTION.equals(ar) || REPRESCRIBED.equals(ar) || "cds:Aborted".equals(ar) || OTHER.equals(ar))) {
             return true;
         }
         return false;

@@ -554,6 +554,23 @@ class MedicationDetailsUnitTest {
         assertThat(legacyTopicalDto.getStrength()).isNull();
         assertThat(legacyTopicalDto.getStrengthUnit()).isNull();
 
+        var combination = new MedicationDetails();
+        combination.setDosageText("1 g/100 g + 2 g/100 g");
+        combination.setComponents(List.of(new MedicationDetails.Component("A", "1", "g/100 g"),
+                new MedicationDetails.Component("B", "2", "g/100 g")));
+        singleTopicalFavorite.setDosage(combination.getDosageText());
+        singleTopicalFavorite.setMedicationComponents(combination.encodeComponents());
+        var combinationDto = favoriteConverter.getAsTransferObject(loggedInInfo, singleTopicalFavorite);
+        assertThat(combinationDto.getStrengthUnit()).isEqualTo("g/100 g");
+        combination.validateStrength(combinationDto.getStrength(), combinationDto.getStrengthUnit());
+        assertThat(favoriteConverter.getAsDomainObject(loggedInInfo, combinationDto).getDosage()).isEqualTo("1 g/100 g");
+
+        singleTopicalFavorite.setMedicationComponents(null);
+        singleTopicalFavorite.setDosage("10 mg/2 tablets");
+        var counted = favoriteConverter.getAsTransferObject(loggedInInfo, singleTopicalFavorite);
+        assertThat(counted.getStrengthUnit()).isEqualTo("mg/2 tablets");
+        assertThat(favoriteConverter.getAsDomainObject(loggedInInfo, counted).getDosage()).isEqualTo("10 mg/2 tablets");
+
         // Opt-in validateStrength accepts echoed "1.0 g/100 g" for single-ingredient topical and rejects lossy "1.0 g".
         var topicalDetails = new MedicationDetails();
         topicalDetails.setDosageText("1 g/100 g");

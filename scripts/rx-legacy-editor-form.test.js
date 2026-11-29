@@ -584,3 +584,17 @@ test('fractional trailers and lower-case flags redraw without changing their mea
     assert.deepEqual(submissions.map(text => text.trim()), ['Test Drug\nTake 1 Tabs PO OD PRN for 7 Days\nQty:2 bottle Repeats:0']);
   }
 });
+
+test('as-needed dosing changes only the dosing line and preserves the pharmacy note on save and print', () => {
+  const original = 'Test Drug\nTake 1 Tabs PO OD for 7 Days\nPharmacy: dispense a separate PRN pack.\nQty:7\nRepeats:0';
+  for (const checkPrn of [true, false]) {
+    const {frm, context, submissions} = legacyEditorForRedraw(original);
+    frm._rxWrittenPrescription = context.writtenPrescription();
+    frm.prn.checked = checkPrn;
+    frm.quantity.value = '14';
+    context.writeScriptDisplay();
+    context.submitForm('updateAndPrint');
+    const expected = original.replace('Qty:7', 'Qty:14').replace('OD for', checkPrn ? 'OD PRN for' : 'OD for');
+    assert.deepEqual(submissions, [expected]);
+  }
+});

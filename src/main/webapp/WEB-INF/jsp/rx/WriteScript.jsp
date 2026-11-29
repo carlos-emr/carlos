@@ -384,7 +384,7 @@
                 const nameEnd = original.indexOf('\n') + 1;
                 if (nameEnd === 0) return cannotRedraw("Name of Drug could not be found");
 
-                const body = removeNoSubsifNeeded(removePRNifNeeded(original.slice(nameEnd)));
+                const body = original.slice(nameEnd);
                 const line = body.split('\n', 1)[0];
                 const dose = /(?:\d+(?:[.,]\d+)?|\.\d+)(?:[ \t]*[/–-][ \t]*(?:\d+(?:[.,]\d+)?|\.\d+))*/.exec(line);
                 if (!dose) return cannotRedraw("Could not find the dose in the directions");
@@ -399,7 +399,7 @@
                 const durationEnd = durationStart + duration[0].length;
                 // A mixed dose, a timing/strength number, or a taper has no single safe replacement.
                 const between = line.slice(doseEnd, durationStart).replace(/\bQ(?:\d+(?:-\d+)?H|\d+(?:Week|Month))\b/gi, '');
-                if (/\d/.test(between) || /\bthen\b/i.test(body)) {
+                if (/\d/.test(between) || /\bthen\b/i.test(line) || /\n[ \t]*then\b/i.test(body)) {
                     return cannotRedraw("Multiple amounts or a taper require manual direction review");
                 }
 
@@ -435,6 +435,15 @@
                 doseDetails = replaceField(doseDetails, 'frequencyCode',
                     /(^|[ \t]+)(?:OD|BID|TID|QID|Q1H|Q2H|Q1-2H|Q3-4H|Q4H|Q4-6H|Q6H|Q8H|Q12H|QAM|QPM|QHS|Q1Week|Q2Week|Q1Month|Q3Month)(?=[ \t]|$)/g,
                     current.frequencyCode, 'frequency');
+                if (changed('prn') && (!/^\s*(?:take|apply|rub(?: well)? in)\b/i.test(line)
+                        || !/\b(?:OD|BID|TID|QID|Q\d+(?:-\d+)?H|QAM|QPM|QHS|Q\d+(?:Week|Month)|daily|weekly|monthly)\b/i.test(doseDetails)
+                        || /\bPRN\b/i.test(line.slice(durationEnd)))) {
+                    return cannotRedraw("Could not identify the as-needed dosing clause");
+                }
+                if (changed('prn')) {
+                    doseDetails = removePRNifNeeded(doseDetails).trimEnd();
+                    if (getPRN(doseDetails)) doseDetails += ' PRN';
+                }
                 const tail = replaceField(body.slice(durationEnd), 'durationUnit',
                     /^([ \t]*)(?:Days?|Weeks?|Months?)(?=[ \t\r\n,;.]|$)/gi, getDurationUnit(), 'duration unit');
                 if (needsManualEdit) return cannotRedraw();
@@ -444,7 +453,7 @@
                 const drugName = frm.brandName ? original.slice(0, nameEnd) : frm.customName.value + "\n";
                 const doseText = changed('takeMin') || changed('takeMax') ? getTakeValue() : dose[0];
                 const durationText = changed('duration') ? getDurationValue() : duration[1];
-                frm.special.value = drugName + method + doseText + doseDetails + (getPRN(body) ? ' PRN' : '') + durationPrefix + durationText + updatedTail;
+                frm.special.value = drugName + method + doseText + doseDetails + durationPrefix + durationText + updatedTail;
                 frm._rxUnreconciledSpecial = null;
                 frm._rxWrittenPrescription = writtenPrescription();
                 fillWarnings();
@@ -493,6 +502,11 @@
                     }
                     return null;
                 }
+                function repeatSuffix(suffix) {
+                    const flag = /^[ \t]+No Subs\b/i.exec(suffix);
+                    if (flag) return frm.nosubs?.checked ? suffix : suffix.slice(flag[0].length);
+                    return getNoSubs('') + suffix;
+                }
                 const lines = tail.split('\n');
                 const quantityLabels = ['Qty', 'Mitte', 'Qty/Mitte', 'Qté/Mitte', 'Cant/Mitte', 'Ilość/Mitte', 'Qtd/Mitte', frm.dataset?.qtyLabel];
                 const repeatLabels = ['Repeats', 'Répétitions', 'Repite', 'ponownie', 'Repetições', frm.dataset?.repeatsLabel];
@@ -514,7 +528,7 @@
                     const qtyTrail = preservedQtyNote.trim() ? preservedQtyNote : '';
                     const suffix = rest.slice(inlineRepeat.sepStart + inlineRepeat.marker.length + inlineRepeat.digitsLen);
                     lines[quantityIndex] = qtyPrefix + quantityText + qtyTrail + inlineRepeat.marker
-                        + frm.txtRepeat.value + getNoSubs(tail) + suffix;
+                        + frm.txtRepeat.value + repeatSuffix(suffix);
                     return lines.join('\n');
                 }
                 const oldRepeats = lines[repeatsIndex];
@@ -529,8 +543,8 @@
                 const preservedQtyNote = qtyRest.slice(spanEnd);
                 const qtyTrail = preservedQtyNote.trim() ? preservedQtyNote : '';
                 lines[quantityIndex] = qtyPrefix + quantityText + qtyTrail;
-                lines[repeatsIndex] = repeatPrefix + frm.txtRepeat.value + getNoSubs(tail)
-                    + oldRepeats.slice(repeatPrefix.length + repeatDetails[0].length);
+                lines[repeatsIndex] = repeatPrefix + frm.txtRepeat.value
+                    + repeatSuffix(oldRepeats.slice(repeatPrefix.length + repeatDetails[0].length));
                 return lines.join('\n');
             }
 
@@ -538,14 +552,6 @@
                 var retval = str;
                 if (frm.prn.checked == false) {
                     retval = str.replace(/\bPRN\b[ \t]*/i, "");
-                }
-                return retval;
-            }
-
-            function removeNoSubsifNeeded(str) {
-                var retval = str;
-                if (frm.nosubs.checked == false) {
-                    retval = str.replace(/\bNo Subs\b/i, "");
                 }
                 return retval;
             }

@@ -51,6 +51,9 @@ public interface DrugDao extends AbstractDao<Drug>, CdsExportPatientTableReadDao
     /** Atomically archives an active drug owned by the patient; returns one only to the winning request. */
     int archiveIfActive(int drugId, int demographicNo, String reason, Date archivedDate);
 
+    /** Copies indication rows and unchanged partial dates to a replacement prescription, in the caller's transaction. */
+    void copyVersionDetails(int sourceId, int replacementId, boolean sameWrittenDate, boolean sameStartDate);
+
     public List<Drug> findByPrescriptionId(Integer prescriptionId);
 
     public List<Drug> findByDemographicId(Integer demographicId);

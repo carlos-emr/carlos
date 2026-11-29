@@ -982,6 +982,8 @@ class CdsClinicalStorageMariaDbIntegrationTest {
         drugRow.put("unit", "");
         drugRow.put("unitName", "mL");
         drugRow.put("prn", "1");
+        String ingredients = "[{\"name\":\"A\",\"strength\":\"1\",\"unit\":\"g/100 g\"}]";
+        drugRow.put("medication_components", ingredients);
         Map<String, String> rx = new LinkedHashMap<>();
         carrier(
                 rx,
@@ -1034,12 +1036,12 @@ class CdsClinicalStorageMariaDbIntegrationTest {
                 session.flush();
                 Object[] stored =
                         session.createNativeQuery(
-                                        "select quantity, unitName, CAST(prn AS CHAR) from drugs"
+                                        "select quantity, unitName, CAST(prn AS CHAR), medication_components from drugs"
                                                 + " where drugid = :id",
                                         Object[].class)
                                 .setParameter("id", drug.getId())
                                 .getSingleResult();
-                assertThat(stored).containsExactly("100", "mL", "1");
+                assertThat(stored).containsExactly("100", "mL", "1", ingredients);
                 var preventions = new PreventionMergedDemographicDaoImpl();
                 var extensions = new PreventionExtDaoImpl();
                 var dates = new PartialDateDaoImpl();

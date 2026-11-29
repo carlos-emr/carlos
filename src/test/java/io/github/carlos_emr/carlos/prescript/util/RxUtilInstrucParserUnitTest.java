@@ -1387,6 +1387,32 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
     @DisplayName("discontinued medication matching (#6403)")
     class DiscontinuedMedicationMatching {
 
+        @ParameterizedTest
+        @ValueSource(strings = {"allergy", "cds:Aborted"})
+        void shouldShowRecentDiscontinuation_whenHigherIdCourseExpiredAndSourceLacksDin(String reason) {
+            var dao = org.mockito.Mockito.mock(io.github.carlos_emr.carlos.commn.dao.DrugDao.class);
+            var stopped = new io.github.carlos_emr.carlos.commn.model.Drug();
+            stopped.setId(100);
+            stopped.setBrandName("Synthetic brand");
+            stopped.setDrugForm("Tablet");
+            stopped.setDosage("5 mg");
+            stopped.archive(reason, new java.util.Date());
+            var expired = new io.github.carlos_emr.carlos.commn.model.Drug();
+            expired.setId(200);
+            expired.setRegionalIdentifier("01234567");
+            expired.setEndDate(RxUtil.StringToDate("2020-01-01", "yyyy-MM-dd"));
+            org.mockito.Mockito.when(dao.findByDemographicId(1001)).thenReturn(java.util.List.of(expired, stopped));
+            registerMock(io.github.carlos_emr.carlos.commn.dao.DrugDao.class, dao);
+            var rx = new RxPrescriptionData.Prescription(0, "999998", 1001);
+            rx.setRegionalIdentifier("01234567");
+            rx.setBrandName("Synthetic brand");
+            rx.setGenericName("Synthetic ingredient");
+            rx.setDrugForm("TAB");
+            rx.setDosage("5 mg");
+            assertThat(RxUtil.checkDiscontinuedBefore(rx)).isTrue();
+            assertThat(rx.getLastArchReason()).isEqualTo(reason);
+        }
+
         @Test
         @DisplayName("should match discontinued custom drugs when staged dosage and form are blank strings")
         void shouldMatchDiscontinuedCustomDrug_whenStagedDosageAndFormAreBlank() {

@@ -135,6 +135,7 @@ public class CdsMedicationPersister {
         drug.setDuration(source.duration());
         drug.setDurUnit(source.durationUnit());
         drug.setQuantity(source.quantity());
+        drug.setMedicationComponents(source.medicationComponents());
         drug.setRepeat(source.repeats());
         if (source.refillDurationDays() != null)
             drug.setRefillDuration(source.refillDurationDays());

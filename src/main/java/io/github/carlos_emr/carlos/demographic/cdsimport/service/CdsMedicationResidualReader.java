@@ -51,7 +51,7 @@ final class CdsMedicationResidualReader {
      * NULL as null). The normalizer checks them against the standard elements the exporter wrote
      * from the same row before any of them is restored.
      */
-    record SourceContext(String quantity, String unit, String unitName, String prn) {
+    record SourceContext(String quantity, String unit, String unitName, String prn, String medicationComponents) {
         /**
          * The quantity's unit, or null: on the Rx page {@code unitName} is the quantity unit, and
          * one equal to {@code unit} is the importer's copy of the dose unit, not a quantity unit
@@ -197,7 +197,7 @@ final class CdsMedicationResidualReader {
 
         /**
          * The complete native row (#6198); only a well-formed version 1 document is read. The
-         * carrier is read as a stream and may be of any size: only the four restorable columns
+         * carrier is read as a stream and may be of any size: only the restorable columns
          * are kept, every other column is skipped where it stands.
          */
         private SourceContext sourceContext(CdsFieldDto content) throws IOException {
@@ -210,7 +210,8 @@ final class CdsMedicationResidualReader {
                                                 "fields/quantity",
                                                 "fields/unit",
                                                 "fields/unitName",
-                                                "fields/prn")),
+                                                "fields/prn",
+                                                "fields/medication_components")),
                                 "fields",
                                 "quantity",
                                 "unit",
@@ -220,7 +221,8 @@ final class CdsMedicationResidualReader {
                         CdsSourceContextParser.text(row, "quantity"),
                         CdsSourceContextParser.text(row, "unit"),
                         CdsSourceContextParser.text(row, "unitName"),
-                        CdsSourceContextParser.text(row, "prn"));
+                        CdsSourceContextParser.text(row, "prn"),
+                        row.has("medication_components") ? CdsSourceContextParser.text(row, "medication_components") : null);
             } catch (IllegalArgumentException malformed) {
                 throw invalidValue();
             }

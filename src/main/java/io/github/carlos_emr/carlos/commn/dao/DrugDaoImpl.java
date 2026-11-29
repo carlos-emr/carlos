@@ -43,6 +43,8 @@ import jakarta.persistence.TypedQuery;
 import org.apache.commons.lang3.StringUtils;
 import io.github.carlos_emr.carlos.commn.NativeSql;
 import io.github.carlos_emr.carlos.commn.model.Drug;
+import io.github.carlos_emr.carlos.commn.model.DrugReason;
+import io.github.carlos_emr.carlos.commn.model.PartialDate;
 import io.github.carlos_emr.carlos.prescript.dto.DrugListItemDTO;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -130,6 +132,24 @@ public class DrugDaoImpl extends AbstractDaoImpl<Drug> implements DrugDao {
                 + " where d.id = :id and d.demographicId = :patient and d.archived = false")
                 .setParameter("reason", reason).setParameter("date", archivedDate)
                 .setParameter("id", drugId).setParameter("patient", demographicNo).executeUpdate();
+    }
+
+    @Override
+    public void copyVersionDetails(int sourceId, int replacementId, boolean sameWrittenDate, boolean sameStartDate) {
+        for (DrugReason reason : entityManager.createQuery("from DrugReason where drugId = :source and archivedFlag = false order by id", DrugReason.class)
+                .setParameter("source", sourceId).getResultList()) {
+            DrugReason copy = new DrugReason();
+            org.springframework.beans.BeanUtils.copyProperties(reason, copy, "id", "drugId");
+            copy.setDrugId(replacementId);
+            entityManager.persist(copy);
+        }
+        for (PartialDate date : entityManager.createQuery("from PartialDate where tableName = :table and tableId = :source", PartialDate.class)
+                .setParameter("table", PartialDate.DRUGS).setParameter("source", sourceId).getResultList()) {
+            if ((sameWrittenDate && PartialDate.DRUGS_WRITTENDATE.equals(date.getFieldName()))
+                    || (sameStartDate && PartialDate.DRUGS_STARTDATE.equals(date.getFieldName()))) {
+                entityManager.persist(new PartialDate(PartialDate.DRUGS, replacementId, date.getFieldName(), date.getFormat()));
+            }
+        }
     }
 
     @Override

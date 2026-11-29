@@ -77,7 +77,7 @@ final class Cds4MedicationExportSupport {
         String explicit = prescription.getCdsDoseText();
         String recordedUnit = RxUtil.recordedDoseUnit(
                 prescription.getUnit(), prescription.getDrugForm(), prescription.getDosage(), explicit);
-        String unit = recordedUnit != null && recordedUnit.length() <= MAX_DOSAGE_UNIT_LENGTH
+        String unit = recordedUnit != null && recordedUnit.codePointCount(0, recordedUnit.length()) <= MAX_DOSAGE_UNIT_LENGTH
                 ? recordedUnit
                 : null;
         if (StringUtils.filled(explicit)) {
@@ -140,7 +140,7 @@ final class Cds4MedicationExportSupport {
             return;
         }
         if (!medication.isSetPrescriptionInstructions()
-                && recorded.length() <= MAX_PRESCRIPTION_INSTRUCTIONS_LENGTH) {
+                && recorded.codePointCount(0, recorded.length()) <= MAX_PRESCRIPTION_INSTRUCTIONS_LENGTH) {
             medication.setPrescriptionInstructions(recorded);
         } else if (!recorded.equals(medication.getPrescriptionInstructions())) {
             addResidualText(medication, "Recorded prescription directions", recorded);
@@ -160,7 +160,9 @@ final class Cds4MedicationExportSupport {
             MedicationsAndTreatments medication,
             RxPrescriptionData.Prescription prescription,
             String summary) {
-        String quantity = RxUtil.recordedDispenseText(prescription.getRecordedQuantity(), prescription.getRecordedUnitName());
+        String unit = prescription.getRecordedUnitName();
+        if (prescription.getCdsCurrentness() != null && java.util.Objects.equals(unit, prescription.getUnit())) unit = null;
+        String quantity = RxUtil.recordedDispenseText(prescription.getRecordedQuantity(), unit);
         if (StringUtils.filled(quantity)) {
             if (quantity.codePointCount(0, quantity.length()) <= 1024) {
                 medication.setQuantity(quantity);
@@ -172,12 +174,23 @@ final class Cds4MedicationExportSupport {
         return summary;
     }
 
+    /** Keeps separately authored pharmacy instructions identifiable alongside patient directions. */
+    static void writePharmacyInstruction(MedicationsAndTreatments medication, String instruction) {
+        if (StringUtils.filled(instruction)) addResidualText(medication, "Pharmacy instructions", instruction);
+    }
+
     private static void addResidualText(MedicationsAndTreatments medication, String label, String text) {
         ResidualInformation residual = medication.isSetResidualInfo() ? medication.getResidualInfo() : medication.addNewResidualInfo();
         DataElement element = residual.addNewDataElement();
         element.setName(label);
-        element.setDataType("string");
-        element.setContent(text);
+        // xs:token collapses XML whitespace. Use an explicitly typed representation when a verbatim string would change.
+        if (!text.equals(org.apache.commons.lang3.StringUtils.normalizeSpace(text))) {
+            element.setDataType("base64Binary");
+            element.setContent(java.util.Base64.getEncoder().encodeToString(text.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+        } else {
+            element.setDataType("string");
+            element.setContent(text);
+        }
     }
 
     private static String addSummary(String summary, String label, String item) {

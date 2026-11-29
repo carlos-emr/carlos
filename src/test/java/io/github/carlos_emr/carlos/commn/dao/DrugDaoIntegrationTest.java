@@ -22,6 +22,8 @@
 package io.github.carlos_emr.carlos.commn.dao;
 
 import io.github.carlos_emr.carlos.commn.model.Drug;
+import io.github.carlos_emr.carlos.commn.model.DrugReason;
+import io.github.carlos_emr.carlos.commn.model.PartialDate;
 import io.github.carlos_emr.carlos.commn.model.Prescription;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 import org.junit.jupiter.api.BeforeEach;
@@ -96,6 +98,38 @@ public class DrugDaoIntegrationTest extends CarlosTestBase {
         cal.setTime(today);
         cal.add(Calendar.DAY_OF_MONTH, 7);
         nextWeek = cal.getTime();
+    }
+
+    @Test
+    void shouldCopyActiveIndicationsAndUnchangedDatePrecision_whenReplacingDrug() {
+        Drug original = createAndPersist(DEMO_NO, "Synthetic", "", false);
+        Drug replacement = createAndPersist(DEMO_NO, "Synthetic", "", false);
+        DrugReason reason = new DrugReason();
+        reason.setDrugId(original.getId());
+        reason.setDemographicNo(DEMO_NO);
+        reason.setArchivedFlag(false);
+        reason.setPrimaryReasonFlag(true);
+        reason.setCode("SYNTHETIC");
+        entityManager.persist(reason);
+        for (Integer field : List.of(PartialDate.DRUGS_WRITTENDATE, PartialDate.DRUGS_STARTDATE)) {
+            entityManager.persist(new PartialDate(PartialDate.DRUGS, original.getId(), field, PartialDate.YEARMONTH));
+        }
+        drugDao.copyVersionDetails(original.getId(), replacement.getId(), true, false);
+        entityManager.flush();
+        entityManager.clear();
+        assertThat(entityManager.createQuery("from DrugReason where drugId = :id", DrugReason.class)
+                .setParameter("id", replacement.getId()).getResultList())
+                .singleElement().satisfies(copy -> {
+                    assertThat(copy.getId()).isNotEqualTo(reason.getId());
+                    assertThat(copy.getCode()).isEqualTo("SYNTHETIC");
+                    assertThat(copy.getPrimaryReasonFlag()).isTrue();
+                });
+        assertThat(entityManager.createQuery("from PartialDate where tableName = :table and tableId = :id", PartialDate.class)
+                .setParameter("table", PartialDate.DRUGS).setParameter("id", replacement.getId()).getResultList())
+                .singleElement().satisfies(copy -> {
+                    assertThat(copy.getFieldName()).isEqualTo(PartialDate.DRUGS_WRITTENDATE);
+                    assertThat(copy.getFormat()).isEqualTo(PartialDate.YEARMONTH);
+                });
     }
 
     private Drug createDrug(int demoNo, String brandName, String atc, boolean archived) {

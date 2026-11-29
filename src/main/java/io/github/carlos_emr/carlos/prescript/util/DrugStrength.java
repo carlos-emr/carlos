@@ -173,6 +173,11 @@ public record DrugStrength(Float amount, String unit) {
      * @return DrugStrength the extracted leading amount and unit, or a {@code (null, null)} instance when unstructured or ambiguous
      */
     public static DrugStrength fromDosage(String dosage, Integer componentCount) {
+        return fromDosage(dosage, componentCount, null);
+    }
+
+    /** The recorded leading component can disambiguate the basis of a multi-ingredient concentration. */
+    public static DrugStrength fromDosage(String dosage, Integer componentCount, String firstComponentUnit) {
         if (dosage == null) {
             return UNKNOWN;
         }
@@ -206,10 +211,15 @@ public record DrugStrength(Float amount, String unit) {
                         int denomUnitEnd = scanUnitToken(text, denomUnitStart);
                         String numeratorUnit = text.substring(unitStart, unitEnd);
                         String denomUnit = text.substring(denomUnitStart, denomUnitEnd);
-                        if (isConcentrationBase(numeratorUnit, denomUnit, componentCount)) {
+                        String ratioUnit = text.substring(unitStart, denomUnitEnd);
+                        if (RxUtil.isCountedForm(denomUnit)
+                                || firstComponentUnit != null && sameIdentityText(firstComponentUnit, ratioUnit)
+                                || isConcentrationBase(numeratorUnit, denomUnit, componentCount)) {
                             unitEnd = denomUnitEnd;
                         } else if (isMassConcentrationBase(denomUnit)
-                                && (componentCount == null || componentCount < 1)) {
+                                && (componentCount == null || componentCount < 1
+                                    || firstComponentUnit != null && !sameIdentityText(firstComponentUnit, numeratorUnit)
+                                    || text.indexOf('+', denomUnitEnd) >= 0)) {
                             return UNKNOWN;
                         }
                     }

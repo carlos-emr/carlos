@@ -280,16 +280,22 @@ class RxFavoriteFailureUnitTest extends CarlosUnitTestBase {
         request.setParameter("takeMin", "1");
         request.setParameter("takeMax", "1");
         var favorite = mock(RxPrescriptionData.Favorite.class);
+        when(favorite.getQuantity()).thenReturn("100");
+        when(favorite.getUnitName()).thenReturn("mL");
+        request.setParameter("quantity", "2 bottles");
         when(favorite.getProviderNo()).thenReturn("999998");
         try (var data = mockConstruction(RxPrescriptionData.class, (mock, context) ->
                 when(mock.getFavorite(42)).thenReturn(favorite))) {
             var action = new RxUpdateFavorite2Action();
             action.setFavoriteId("42");
+            action.setQuantity("2 bottles");
             action.setRepeat("0");
             action.setTakeMin("1");
             action.setTakeMax("1");
             assertThat(ajax ? action.ajaxEditFavorite() : action.execute()).isEqualTo(ajax ? "none" : "success");
             assertThat(response.getStatus()).isEqualTo(ajax ? 204 : 200);
+            verify(favorite).setQuantity("2");
+            verify(favorite).setUnitName("bottles");
             verify(favorite).Save();
         }
     }

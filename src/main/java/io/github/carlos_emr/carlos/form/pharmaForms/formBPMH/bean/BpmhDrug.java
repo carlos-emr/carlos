@@ -263,7 +263,7 @@ public class BpmhDrug implements java.io.Serializable {
         if (hasHeading) {
             text = lineBreak < 0 ? "" : text.substring(lineBreak + 1);
         }
-        text = stripDispensingTrailer(text, getQuantity()).stripTrailing();
+        text = RxUtil.stripDispensingTrailer(text, getQuantity()).stripTrailing();
         if (hasHeading && StringUtils.isNotBlank(pharmacyInstruction)) {
             String pharmacy = pharmacyInstruction.replace("\r\n", "\n").replace('\r', '\n').stripTrailing();
             text = text.equals(pharmacy) ? "" : StringUtils.removeEnd(text, "\n" + pharmacy).stripTrailing();
@@ -338,125 +338,6 @@ public class BpmhDrug implements java.io.Serializable {
             start = end;
         }
         return false;
-    }
-
-    private static final java.util.List<String> QTY_LABELS = java.util.List.of(
-            "Qty:", "Mitte:", "Qty/Mitte:", "Qt\u00e9/Mitte:", "Cant/Mitte:", "Ilo\u015b\u0107/Mitte:", "Qtd/Mitte:");
-    private static final java.util.List<String> REPEAT_LABELS = java.util.List.of(
-            "Repeats:", "R\u00e9p\u00e9titions:", "Repite:", "ponownie:", "Repeti\u00e7\u00f5es:");
-
-    private static String stripDispensingTrailer(String text, String recordedQuantity) {
-        String withoutTrailingSpace = text.stripTrailing();
-        int lastBreak = withoutTrailingSpace.lastIndexOf('\n');
-        String last = withoutTrailingSpace.substring(lastBreak + 1);
-        if (isDispensingTrailer(last, recordedQuantity)) {
-            return lastBreak < 0 ? "" : text.substring(0, lastBreak);
-        }
-        int repeatPrefix = matchLabelPrefix(last, REPEAT_LABELS);
-        if (lastBreak >= 0 && repeatPrefix > 0 && isRepeatsClause(last.substring(repeatPrefix).strip())) {
-            int prevBreak = withoutTrailingSpace.lastIndexOf('\n', lastBreak - 1);
-            String prev = withoutTrailingSpace.substring(prevBreak + 1, lastBreak);
-            int qtyPrefix = matchLabelPrefix(prev, QTY_LABELS);
-            if (qtyPrefix > 0 && isQtyClause(prev.substring(qtyPrefix).strip(), recordedQuantity)) {
-                return prevBreak < 0 ? "" : text.substring(0, prevBreak);
-            }
-        }
-        return text;
-    }
-
-    private static int matchLabelPrefix(String line, java.util.List<String> labels) {
-        for (String label : labels) {
-            if (line.startsWith(label)) return label.length();
-        }
-        return 0;
-    }
-
-    private static boolean isDispensingTrailer(String line, String recordedQuantity) {
-        int qtyPrefix = matchLabelPrefix(line, QTY_LABELS);
-        if (qtyPrefix == 0) return false;
-        for (String repeatLabel : REPEAT_LABELS) {
-            String token = " " + repeatLabel;
-            int repeatsIndex = line.lastIndexOf(token);
-            if (repeatsIndex < qtyPrefix) continue;
-            String qtyPart = line.substring(qtyPrefix, repeatsIndex).strip();
-            String repeatsPart = line.substring(repeatsIndex + token.length()).strip();
-            if (isRepeatsClause(repeatsPart) && isQtyClause(qtyPart, recordedQuantity)) return true;
-        }
-        return false;
-    }
-
-    private static boolean isRepeatsClause(String repeatsPart) {
-        String count = org.apache.commons.lang3.Strings.CI.removeEnd(repeatsPart, " No Subs").stripTrailing();
-        return isPlainInteger(count);
-    }
-
-    private static boolean isQtyClause(String qtyPart, String recordedQuantity) {
-        String recorded = StringUtils.trimToEmpty(recordedQuantity);
-        if (!recorded.isEmpty() && isValidRecordedQuantity(recorded)
-                && matchesRecordedQuantity(qtyPart, recorded)) {
-            return true;
-        }
-        int numberEnd = plainDecimalEnd(qtyPart);
-        if (numberEnd == 0) return false;
-        if (numberEnd == qtyPart.length()) return true;
-        if (!Character.isWhitespace(qtyPart.charAt(numberEnd))) return false;
-        return RxUtil.isDispenseUnit(qtyPart.substring(numberEnd).strip());
-    }
-
-    private static boolean isValidRecordedQuantity(String recorded) {
-        int amountEnd = recordedAmountEnd(recorded);
-        if (amountEnd == 0) return false;
-        if (amountEnd == recorded.length()) return true;
-        return Character.isWhitespace(recorded.charAt(amountEnd))
-                && RxUtil.isDispenseUnit(recorded.substring(amountEnd).strip());
-    }
-
-    private static int recordedAmountEnd(String value) {
-        int end = plainDecimalEnd(value);
-        if (end > 0 && end < value.length() && value.charAt(end) == '/') {
-            int denomEnd = digitsEnd(value, end + 1);
-            return denomEnd > end + 1 ? denomEnd : 0;
-        }
-        return end;
-    }
-
-    private static int digitsEnd(String value, int start) {
-        int end = start;
-        while (end < value.length() && value.charAt(end) >= '0' && value.charAt(end) <= '9') {
-            end++;
-        }
-        return end;
-    }
-
-    private static boolean matchesRecordedQuantity(String qtyPart, String recorded) {
-        if (qtyPart.equals(recorded)) return true;
-        return qtyPart.startsWith(recorded)
-                && Character.isWhitespace(qtyPart.charAt(recorded.length()))
-                && RxUtil.isDispenseUnit(qtyPart.substring(recorded.length()).strip());
-    }
-
-    private static boolean isPlainInteger(String value) {
-        if (value.isEmpty()) return false;
-        for (int i = 0; i < value.length(); i++) {
-            char ch = value.charAt(i);
-            if (ch < '0' || ch > '9') return false;
-        }
-        return true;
-    }
-
-    private static int plainDecimalEnd(String value) {
-        int end = 0;
-        while (end < value.length() && value.charAt(end) >= '0' && value.charAt(end) <= '9') {
-            end++;
-        }
-        if (end < value.length() && value.charAt(end) == '.'
-                && end + 1 < value.length() && value.charAt(end + 1) >= '0' && value.charAt(end + 1) <= '9') {
-            end++;
-            while (end < value.length() && value.charAt(end) >= '0' && value.charAt(end) <= '9') {
-                end++;
-            }
-        }
-        return end;
     }
 
     // FindSecBugs REDOS: possessive digit runs, a single optional space, and a fixed unit vocabulary bound the heading match to linear time. See docs/static-analysis-workflows.md

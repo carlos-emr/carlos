@@ -432,6 +432,12 @@ class RxWriteScript2ActionIntegrationTest extends CarlosWebTestBase {
         drug.setDemographicId(demographicNo);
         drug.setSpecial("Take one tablet daily");
         drug.setScriptNo(scriptNo);
+        drug.setTakeMin(2f);
+        drug.setTakeMax(0f);
+        drug.setRxDate(new java.util.Date());
+        drug.setDuration("28");
+        drug.setDurUnit("D");
+        drug.setEndDate(null);
         when(mockDrugDao.find(drugId)).thenReturn(drug);
         when(mockDrugDao.getMaxPosition(demographicNo)).thenReturn(0);
         doAnswer(invocation -> {
@@ -457,6 +463,9 @@ class RxWriteScript2ActionIntegrationTest extends CarlosWebTestBase {
         verify(mockDrugDao).persist(savedDrug.capture());
         assertThat(savedDrug.getValue().getDemographicId()).isEqualTo(demographicNo);
         assertThat(savedDrug.getValue().isLongTerm()).isTrue();
+        assertThat(savedDrug.getValue().getEndDate()).isNull();
+        assertThat(savedDrug.getValue().getTakeMax()).isZero();
+        verify(mockDrugDao).copyVersionDetails(drugId, 5005, true, true);
         assertThat(savedDrug.getValue().getShortTerm()).isFalse();
         verify(mockRxManager).archiveDrug(
                 any(),

@@ -63,6 +63,7 @@ class RxManagerUnitTest extends RxManagerImpl {
 
     private Drug mergedDrug = null;
     private int addNewDrugCallCount = 0;
+    private Integer copiedFrom;
 
     @BeforeEach
     void setUp() {
@@ -71,6 +72,7 @@ class RxManagerUnitTest extends RxManagerImpl {
         this.prescriptionManager = new MockPrescriptionManager();
         this.mergedDrug = null;
         this.addNewDrugCallCount = 0;
+        this.copiedFrom = null;
     }
 
     @AfterEach
@@ -235,6 +237,7 @@ class RxManagerUnitTest extends RxManagerImpl {
 
             assertThat(result).isNotNull();
             assertThat(drug.getGenericName()).isEqualTo("ASA");
+            assertThat(copiedFrom).isEqualTo(1);
             assertThat(mergedDrug).isNotNull();
             assertThat(mergedDrug.isArchived()).isTrue();
             assertThat(mergedDrug.getArchivedReason()).isEqualTo("represcribed");
@@ -801,6 +804,11 @@ class RxManagerUnitTest extends RxManagerImpl {
      * Mock drug DAO with two test drugs: Aspirin (archived) and Tylenol (current).
      */
     private class MockDrugDao extends DrugDaoImpl {
+        @Override
+        public void copyVersionDetails(int sourceId, int replacementId, boolean sameWritten, boolean sameStart) {
+            copiedFrom = sourceId;
+        }
+
         private final List<Drug> drugs;
 
         MockDrugDao() {

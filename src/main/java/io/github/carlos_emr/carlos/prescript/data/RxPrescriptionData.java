@@ -2140,7 +2140,11 @@ public class RxPrescriptionData {
             if (this.takeMin > this.takeMax) this.setTakeMax(this.takeMin);
 
             this.calcEndDate();
+            return saveRecordedCopy(scriptId);
+        }
 
+        /** Writes the recorded row as a new version without deriving new dose bounds or an end date. */
+        public boolean saveRecordedCopy(String scriptId) {
             // Redact PHI - log only metadata (length), not prescription instructions
             String specialValue = getSpecial();
             if (specialValue == null || specialValue.length() < 6) {

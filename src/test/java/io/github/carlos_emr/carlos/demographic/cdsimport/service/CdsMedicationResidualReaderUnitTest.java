@@ -115,13 +115,15 @@ class CdsMedicationResidualReaderUnitTest {
 
     @Test
     void shouldReadTheRestorableSourceColumns_besideTheArchiveCarrier() throws Exception {
-        // #6198: only quantity, unit, unitName and prn of the complete native row are read.
+        // Read the native dispense fields and ingredient detail from the same versioned carrier.
         var row = new LinkedHashMap<String, String>();
         row.put("BN", "Synthetic  brand");
         row.put("quantity", "100");
         row.put("unit", "");
         row.put("unitName", "mL");
         row.put("prn", "1");
+        String ingredients = "[{\"name\":\"A\",\"strength\":\"1\",\"unit\":\"g/100 g\"}]";
+        row.put("medication_components", ingredients);
         String content =
                 new ObjectMapper()
                         .writeValueAsString(Map.of("version", 1, "fields", row))
@@ -147,10 +149,11 @@ class CdsMedicationResidualReaderUnitTest {
         assertThat(state.source().quantity()).isEqualTo("100");
         assertThat(state.source().quantityUnit()).isEqualTo("mL");
         assertThat(state.source().prn()).isEqualTo("1");
+        assertThat(state.source().medicationComponents()).isEqualTo(ingredients);
         assertThat(state.source().toString()).doesNotContain("mL");
         // A unitName equal to the dose unit is the importer's copy, not a quantity unit.
         assertThat(
-                        new CdsMedicationResidualReader.SourceContext("100", "mL", "mL", "0")
+                        new CdsMedicationResidualReader.SourceContext("100", "mL", "mL", "0", null)
                                 .quantityUnit())
                 .isNull();
     }

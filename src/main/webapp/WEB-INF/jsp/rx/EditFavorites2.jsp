@@ -139,7 +139,7 @@
                     alert('Incorrect entry in field Take Max.');
                     err = true;
                 }
-                if (duration.length < 1 || isNaN(duration)) {
+                if ((!prn && duration.trim().length < 1) || isNaN(duration)) {
                     alert('Incorrect entry in field Duration.');
                     err = true;
                 }
@@ -284,7 +284,7 @@
 
                                             for (i = 0; i < favorites.length; i++) {
                                                 f = favorites[i];
-                                                boolean isCustom = "0".equals(f.getGCN_SEQNO());
+                                                boolean isCustom = org.apache.commons.lang3.StringUtils.isBlank(f.getBN());
 
                                                 style = "style='background-color:#F5F5F5'";
                                         %>
@@ -386,7 +386,7 @@
                                             <td nowrap><label for="fldQuantity<%= i%>"><b>Quantity:</b></label> <input type=text
                                                                                id="fldQuantity<%= i%>" name="fldQuantity<%= i%>" class=tblRow
                                                                                size=5
-                                                                               value="<%= SafeEncode.forHtmlAttribute(f.getQuantity()) %>"/></td>
+                                                                               value="<%= SafeEncode.forHtmlAttribute(io.github.carlos_emr.carlos.prescript.util.RxUtil.recordedDispenseText(f.getQuantity(), f.getUnitName())) %>"/></td>
                                             <td></td>
                                             <td><label for="fldRepeat<%= i%>"><b>Repeats:</b></label><input type=text id="fldRepeat<%= i%>" name="fldRepeat<%= i%>"
                                                                       class=tblRow size=3 value="<%= f.getRepeat() %>"/>

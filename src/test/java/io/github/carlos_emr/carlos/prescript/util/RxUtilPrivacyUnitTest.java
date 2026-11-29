@@ -32,6 +32,23 @@ class RxUtilPrivacyUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldPreserveAuthoredDispensingNotes_whenRenewalFooterOrNamesAppearInProse() {
+        var rx = new RxPrescriptionData.Prescription(0, "000000", 0);
+        rx.setBrandName("Example");
+        rx.setQuantity("1/2");
+        rx.setUnitName("bottle");
+        rx.setRepeat(2);
+        String directions = "Do not take Example until reviewed.\nPharmacy: Qty:1/2 bottle Repeats:2";
+        rx.setSpecial("Example\n" + directions + "\nQty:1/2 bottle Repeats:2");
+        assertThat(RxUtil.trimSpecial(rx)).isEqualTo(directions);
+        for (String footer : new String[]{"Qty:1/2 bottle Repeats:3", "Qty:1/2 tablet Repeats:2",
+                "Qty:1/2 bottle; dispense weekly Repeats:2"}) {
+            rx.setSpecial(directions + "\n" + footer);
+            assertThat(RxUtil.trimSpecial(rx)).isEqualTo(directions + "\n" + footer);
+        }
+    }
+
+    @Test
     @DisplayName("should preserve parsed dosing without logging instructions when debug is enabled")
     void shouldParseInstructionsPrivately_whenParsingPrescription() {
         RxPrescriptionData.Prescription rx = new RxPrescriptionData.Prescription(0, "000000", 0);

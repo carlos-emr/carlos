@@ -365,9 +365,11 @@ class RxRePrescribe2ActionUnitTest extends CarlosWebTestBase {
     }
 
     @org.junit.jupiter.params.ParameterizedTest(name = "{0}")
-    @org.junit.jupiter.params.provider.ValueSource(strings = {"saveReRxDrugIdToStash", "represcribe2", "represcribe"})
+    @org.junit.jupiter.params.provider.CsvSource({
+            "saveReRxDrugIdToStash,1/2,bottle", "represcribe2,1/2,bottle", "represcribe,1/2,bottle",
+            "saveReRxDrugIdToStash,'1,000',mL", "represcribe2,'1,000',mL", "represcribe,'1,000',mL"})
     @DisplayName("should record the ReRx source in the same request that stages its copy")
-    void shouldRecordReRxSource_whenStagingSingleReprescription(String method) throws Exception {
+    void shouldRecordReRxSource_whenStagingSingleReprescription(String method, String quantity, String unit) throws Exception {
         // StaticScript2 used to send addToReRxDrugIdList as a separate, un-awaited request; losing
         // that race left the source unarchived after the replacement was saved (#3908).
         request.setParameter("demographicNo", "1");
@@ -375,8 +377,10 @@ class RxRePrescribe2ActionUnitTest extends CarlosWebTestBase {
         RxSessionBean bean = RxSessionBeanResolver.find(request.getSession(), 1);
         RxPrescriptionData.Prescription ownSource = new RxPrescriptionData.Prescription(5, "999998", 1);
         ownSource.setBrandName("SOURCE DRUG");
-        ownSource.setQuantity("1,000");
-        ownSource.setUnitName("mL");
+        ownSource.setQuantity(quantity);
+        ownSource.setUnitName(unit);
+        ownSource.setRepeat(2);
+        ownSource.setSpecial("SOURCE DRUG\nTake as directed\nPharmacy: dispense weekly\nQty:" + quantity + " " + unit + " Repeats:2");
         try (var _ = stagingData(ownSource)) {
             if ("represcribe2".equals(method)) {
                 action.represcribe2();
@@ -390,8 +394,11 @@ class RxRePrescribe2ActionUnitTest extends CarlosWebTestBase {
         }
 
         assertThat(bean.getStashSize()).isEqualTo(1);
-        assertThat(bean.getStashItem(0).getRecordedQuantity()).isEqualTo("1,000");
-        assertThat(bean.getStashItem(0).getRecordedUnitName()).isEqualTo("mL");
+        assertThat(bean.getStashItem(0).getRecordedQuantity()).isEqualTo(quantity);
+        assertThat(bean.getStashItem(0).getRecordedUnitName()).isEqualTo(unit);
+        // The legacy full-text editor owns the footer. The staged card rebuilds it on save.
+        assertThat(bean.getStashItem(0).getSpecial()).isEqualTo("represcribe".equals(method)
+                ? ownSource.getSpecial() : "Take as directed\nPharmacy: dispense weekly");
         assertThat(bean.getStashItem(0).getDrugReferenceId()).isEqualTo(5);
         assertThat(bean.getReRxDrugIdList()).containsExactly("5");
     }

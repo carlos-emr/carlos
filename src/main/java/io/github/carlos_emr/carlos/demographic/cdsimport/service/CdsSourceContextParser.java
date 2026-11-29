@@ -74,6 +74,11 @@ final class CdsSourceContextParser {
                                     .build())
                     .build();
 
+    private static final String INGREDIENT_PATH = "fields/medication_components";
+    private static final int MEDIUMTEXT_BYTES = 16_777_215;
+    private static final JsonFactory MEDICATION_JSON = JSON.rebuild().streamReadConstraints(
+            JSON.streamReadConstraints().rebuild().maxStringLength(MEDIUMTEXT_BYTES).build()).build();
+
     private CdsSourceContextParser() {}
 
     /** Receives each element of a requested array, reduced to its requested members. */
@@ -102,7 +107,7 @@ final class CdsSourceContextParser {
             Elements elements)
             throws IOException {
         try (Reader input = content;
-                JsonParser parser = JSON.createParser(input)) {
+                JsonParser parser = (scalars.contains(INGREDIENT_PATH) ? MEDICATION_JSON : JSON).createParser(input)) {
             if (parser.nextToken() != JsonToken.START_OBJECT) throw malformed();
             ObjectNode root = object(parser, "", scalars, arrays, elements);
             if (parser.nextToken() != null) throw malformed();
@@ -156,7 +161,7 @@ final class CdsSourceContextParser {
                 }
             } else if (wanted) {
                 if (kept.has(name)) throw malformed();
-                kept.set(name, scalar(parser, value));
+                kept.set(name, scalar(parser, value, member));
             } else if (value == null) throw malformed();
             else parser.skipChildren(); // A value of any size: skipped, never held.
         }
@@ -169,11 +174,17 @@ final class CdsSourceContextParser {
         return false;
     }
 
-    private static JsonNode scalar(JsonParser parser, JsonToken value) throws IOException {
+    private static JsonNode scalar(JsonParser parser, JsonToken value, String member) throws IOException {
         if (value == null) throw malformed();
         switch (value) {
             case VALUE_STRING:
-                return JsonNodeFactory.instance.textNode(parser.getText());
+                String text = parser.getText();
+                if (INGREDIENT_PATH.equals(member)) {
+                    if (text.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > MEDIUMTEXT_BYTES) throw malformed();
+                } else if (text.length() > RESTORABLE_UNITS) {
+                    throw malformed();
+                }
+                return JsonNodeFactory.instance.textNode(text);
             case VALUE_NULL:
                 return JsonNodeFactory.instance.nullNode();
             case VALUE_NUMBER_INT:

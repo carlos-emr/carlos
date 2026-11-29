@@ -305,6 +305,8 @@ public class RxManagerImpl implements RxManager {
             return null;
         }
 
+        drugDao.copyVersionDetails(old.getId(), temp.getId(), Objects.equals(old.getWrittenDate(), temp.getWrittenDate()),
+                Objects.equals(old.getRxDate(), temp.getRxDate()));
         // The legacy Rx UI uses this reason to identify a replaced prescription.
         old.archive(Drug.REPRESCRIBED, new Date());
 

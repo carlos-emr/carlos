@@ -1346,6 +1346,7 @@ function renderRxStage() {
 </div>
 
 <script type="text/javascript">
+        <fmt:message key="SearchDrug.js.reviewTreatmentType" var="msg_reviewTreatmentType"/>
         function changeLt(element, drugId) {
             if (confirm('<fmt:message key="oscarRx.Prescription.changeDrugLongTermConfirm"/>') === true) {
             const data = "ltDrugId=" + encodeURIComponent(drugId) + "&isLongTerm=" + element.checked + "&rand=" + Math.floor(Math.random() * 10001);
@@ -1360,6 +1361,7 @@ function renderRxStage() {
                         refreshDrugProfile();
                     } else {
                         checkboxRevertStatus(element);
+                        if (json?.error === 'TREATMENT_TYPE_REQUIRES_REVIEW') alert('${carlos:forJavaScript(msg_reviewTreatmentType)}');
                     }
                 },
                 onFailure: function () {

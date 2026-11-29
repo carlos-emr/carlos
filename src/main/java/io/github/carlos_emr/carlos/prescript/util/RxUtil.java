@@ -41,6 +41,7 @@ import java.util.regex.Pattern;
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.commn.dao.DrugDao;
 import io.github.carlos_emr.carlos.commn.model.Drug;
+import io.github.carlos_emr.carlos.utility.DoseText;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
@@ -2241,7 +2242,7 @@ public class RxUtil {
     }
 
     /** True for a dosage-form word that is counted out one by one ("tabs", "capsule", "puffs"). */
-    private static boolean isCountedForm(String word) {
+    static boolean isCountedForm(String word) {
         return COUNTED_FORMS.contains(lowerCase(word));
     }
 
@@ -2944,6 +2945,124 @@ public class RxUtil {
     }
 
 
+    private static final List<String> QTY_LABELS = List.of(
+            "Qty:", "Mitte:", "Qty/Mitte:", "Qt\u00e9/Mitte:", "Cant/Mitte:", "Ilo\u015b\u0107/Mitte:", "Qtd/Mitte:");
+    private static final List<String> REPEAT_LABELS = List.of(
+            "Repeats:", "R\u00e9p\u00e9titions:", "Repite:", "ponownie:", "Repeti\u00e7\u00f5es:");
+
+    /** Removes a complete generated one-line or two-line dispensing footer from normalized directions. */
+    public static String stripDispensingTrailer(String text, String recordedQuantity) {
+        return stripDispensingTrailer(text, recordedQuantity, null, false);
+    }
+
+    private static String stripDispensingTrailer(String text, String recordedQuantity, Integer expectedRepeats,
+            boolean renewal) {
+        String withoutTrailingSpace = text.stripTrailing();
+        int lastBreak = withoutTrailingSpace.lastIndexOf('\n');
+        String last = withoutTrailingSpace.substring(lastBreak + 1);
+        if (isDispensingTrailer(last, recordedQuantity, expectedRepeats, renewal)) {
+            return lastBreak < 0 ? "" : text.substring(0, lastBreak);
+        }
+        int repeatPrefix = matchLabelPrefix(last, REPEAT_LABELS);
+        if (lastBreak >= 0 && repeatPrefix > 0 && isRepeatsClause(last.substring(repeatPrefix).strip(), expectedRepeats)) {
+            int prevBreak = withoutTrailingSpace.lastIndexOf('\n', lastBreak - 1);
+            String prev = withoutTrailingSpace.substring(prevBreak + 1, lastBreak);
+            int qtyPrefix = matchLabelPrefix(prev, QTY_LABELS);
+            if (qtyPrefix > 0 && isQtyClause(prev.substring(qtyPrefix).strip(), recordedQuantity, renewal)) {
+                return prevBreak < 0 ? "" : text.substring(0, prevBreak);
+            }
+        }
+        // Older cards sometimes placed the generated footer at the end of the dosing line.
+        if (renewal && last.stripLeading().matches("(?is)(?:take|apply|rub)\\b.*")) {
+            for (String label : QTY_LABELS) {
+                int index = last.lastIndexOf(" " + label);
+                if (index >= 0 && isDispensingTrailer(last.substring(index + 1),
+                        recordedQuantity, expectedRepeats, true)) {
+                    return withoutTrailingSpace.substring(0, lastBreak + 1 + index);
+                }
+            }
+        }
+        return text;
+    }
+
+    private static int matchLabelPrefix(String line, List<String> labels) {
+        for (String label : labels) {
+            if (line.startsWith(label)) return label.length();
+        }
+        return 0;
+    }
+
+    private static boolean isDispensingTrailer(String line, String recordedQuantity, Integer expectedRepeats, boolean renewal) {
+        int qtyPrefix = matchLabelPrefix(line, QTY_LABELS);
+        if (qtyPrefix == 0) return false;
+        for (String repeatLabel : REPEAT_LABELS) {
+            String token = " " + repeatLabel;
+            int repeatsIndex = line.lastIndexOf(token);
+            if (repeatsIndex < qtyPrefix) continue;
+            String qtyPart = line.substring(qtyPrefix, repeatsIndex).strip();
+            String repeatsPart = line.substring(repeatsIndex + token.length()).strip();
+            if (isRepeatsClause(repeatsPart, expectedRepeats) && isQtyClause(qtyPart, recordedQuantity, renewal)) return true;
+        }
+        return false;
+    }
+
+    private static boolean isRepeatsClause(String repeatsPart, Integer expectedRepeats) {
+        String count = org.apache.commons.lang3.Strings.CI.removeEnd(repeatsPart, " No Subs").stripTrailing();
+        return expectedRepeats == null ? isPlainInteger(count) : expectedRepeats.toString().equals(count);
+    }
+
+    private static boolean isQtyClause(String qtyPart, String recordedQuantity, boolean renewal) {
+        String recorded = Objects.toString(recordedQuantity, "").strip();
+        if (renewal && !recorded.isEmpty()) {
+            return qtyPart.equals(recorded) && isValidRecordedQuantity(recorded);
+        }
+        if (!recorded.isEmpty() && isValidRecordedQuantity(recorded)
+                && matchesRecordedQuantity(qtyPart, recorded)) {
+            return true;
+        }
+        int numberEnd = plainDecimalEnd(qtyPart);
+        if (numberEnd == 0) return false;
+        if (numberEnd == qtyPart.length()) return true;
+        if (!Character.isWhitespace(qtyPart.charAt(numberEnd))) return false;
+        return isDispenseUnit(qtyPart.substring(numberEnd).strip());
+    }
+
+    private static boolean isValidRecordedQuantity(String recorded) {
+        int amountEnd = recordedAmountEnd(recorded);
+        if (amountEnd == 0) return false;
+        if (amountEnd == recorded.length()) return true;
+        return Character.isWhitespace(recorded.charAt(amountEnd))
+                && isDispenseUnit(recorded.substring(amountEnd).strip());
+    }
+
+    private static final Pattern RECORDED_QUANTITY_AMOUNT = Pattern.compile(
+            "(?:(?:[0-9]++[ \\t]++)?[0-9]++/[0-9]++|[0-9]{1,3}(?:,[0-9]{3})++(?:\\.[0-9]++)?|[0-9]++(?:\\.[0-9]++)?|\\.[0-9]++)");
+
+    private static int recordedAmountEnd(String value) {
+        Matcher match = RECORDED_QUANTITY_AMOUNT.matcher(value);
+        return match.lookingAt() ? match.end() : 0;
+    }
+
+    private static boolean matchesRecordedQuantity(String qtyPart, String recorded) {
+        if (qtyPart.equals(recorded)) return true;
+        return qtyPart.startsWith(recorded)
+                && Character.isWhitespace(qtyPart.charAt(recorded.length()))
+                && isDispenseUnit(qtyPart.substring(recorded.length()).strip());
+    }
+
+    private static boolean isPlainInteger(String value) {
+        if (value.isEmpty()) return false;
+        for (int i = 0; i < value.length(); i++) {
+            char ch = value.charAt(i);
+            if (ch < '0' || ch > '9') return false;
+        }
+        return true;
+    }
+
+    private static int plainDecimalEnd(String value) {
+        return DoseText.numberEnd(value, 0);
+    }
+
     /**
      * Removes drug names and structured prescription metadata from the free-text instructions.
      *
@@ -2953,81 +3072,43 @@ public class RxUtil {
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     public static String trimSpecial(RxPrescriptionData.Prescription rx) {
-        String special = rx.getSpecial();
-        if (special == null || special.trim().length() == 0) return "";
+        return renewalDirections(rx.getSpecial(), rx.getSpecialInstruction(), rx.getRecordedQuantity(),
+                rx.getRecordedUnitName(), rx.getRepeat(), rx.getDosage(), rx.getBrandName(), rx.getGenericName(), rx.getCustomName());
+    }
 
-        //if prescript has special instruction, remove it from special
-        if (rx.getSpecialInstruction() != null && !rx.getSpecialInstruction().equalsIgnoreCase("null") && rx.getSpecialInstruction().trim().length() > 0) {
-            special = special.replace(rx.getSpecialInstruction(), "");
+    /** Reads the directions for the REST renewal from the same recorded envelope as the staged editor. */
+    public static String renewalDirections(Drug drug) {
+        return renewalDirections(drug.getSpecial(), drug.getSpecialInstruction(), drug.getQuantity(),
+                drug.getUnitName(), drug.getRepeat(), drug.getDosage(), drug.getBrandName(), drug.getGenericName(), drug.getCustomName());
+    }
+
+    private static String renewalDirections(String special, String pharmacy, String amount, String unit, Integer repeats,
+            String dosage, String... names) {
+        if (special == null || special.isBlank()) return "";
+        special = special.replace("\r\n", "\n").replace('\r', '\n');
+        String quantity = recordedDispenseText(amount, unit);
+        special = stripDispensingTrailer(special, quantity, quantity == null ? null : repeats, true);
+        if (hasUnitName(pharmacy)) {
+            String note = pharmacy.replace("\r\n", "\n").replace('\r', '\n').stripTrailing();
+            special = org.apache.commons.lang3.StringUtils.removeEnd(special.stripTrailing(), "\n" + note);
+            if (special.equals(note)) special = "";
         }
 
-        //remove Qty:num
-        String regex1 = "Qty:\\s*[0-9]*\\.?[0-9]*\\s*";
-        String unitName = rx.getUnitName();
-        if (unitName != null && special.indexOf(unitName) != -1) {
-            regex1 += "\\Q" + unitName + "\\E";
-        }
-        Pattern p = Pattern.compile(regex1);
-        Matcher m = p.matcher(special);
-        special = m.replaceAll("");
-
-        //remove Repeats:num from special
-        String regex2 = "Repeats:\\s*[0-9]*\\.?[0-9]*\\s*";
-        p = Pattern.compile(regex2);
-        m = p.matcher(special);
-        special = m.replaceAll("");
-
-        //remove brand name
-        String regex3 = rx.getBrandName();
-        if (regex3 != null) {
-            regex3 = regex3.trim();
-            special = special.replace(regex3, "");
-        }
-
-        //remove generic name
-        String regex4 = rx.getGenericName();
-        if (regex4 != null) {
-            regex4 = regex4.trim();
-            special = special.replace(regex4, "");
-        }
-
-        //remove custom name
-        String regex5 = rx.getCustomName();
-        if (regex5 != null) {
-            regex5 = regex5.trim();
-            special = special.replace(regex5, "");
-        }
-        String regex6 = "Mitte:\\s*[0-9]+\\s*\\w+";
-        p = Pattern.compile(regex6);
-        m = p.matcher(special);
-        special = m.replaceAll("");
-        //assume drug name is before method and drug name is the first part of the instruction.
-        String rx_enhance = CarlosProperties.getInstance().getProperty("rx_enhance");
-        //rx_enhance changes the behavior by not deleting anything up to the words Take, apply..
-        if (!(rx_enhance != null && rx_enhance.equals("true"))) {
-            if (special.indexOf("Take") != -1) {
-                special = special.substring(special.indexOf("Take"));
-            } else if (special.indexOf("take") != -1) {
-                special = special.substring(special.indexOf("take"));
-            } else if (special.indexOf("TAKE") != -1) {
-                special = special.substring(special.indexOf("TAKE"));
-            } else if (special.indexOf(METHOD_APPLY) != -1) {
-                special = special.substring(special.indexOf(METHOD_APPLY));
-            } else if (special.indexOf(APPLY_WORD) != -1) {
-                special = special.substring(special.indexOf(APPLY_WORD));
-            } else if (special.indexOf("APPLY") != -1) {
-                special = special.substring(special.indexOf("APPLY"));
-            } else if (special.indexOf(METHOD_RUB_WELL_IN) != -1) {
-                special = special.substring(special.indexOf(METHOD_RUB_WELL_IN));
-            } else if (special.indexOf("rub well in") != -1) {
-                special = special.substring(special.indexOf("rub well in"));
-            } else if (special.indexOf("RUB WELL IN") != -1) {
-                special = special.substring(special.indexOf("RUB WELL IN"));
-            } else if (special.indexOf("Rub Well In") != -1) {
-                special = special.substring(special.indexOf("Rub Well In"));
+        // Match the generated product heading only. A name or a dosing verb in an authored note is clinical text.
+        String directions = special.strip();
+        int endOfLine = directions.indexOf('\n');
+        String first = endOfLine < 0 ? directions : directions.substring(0, endOfLine);
+        for (String name : names) {
+            if (name == null || name.isBlank()) continue;
+            String drugName = name.strip();
+            if (first.equals(drugName) || first.equals(drugName + " " + dosage)) {
+                return endOfLine < 0 ? "" : directions.substring(endOfLine + 1).strip();
+            }
+            if (first.startsWith(drugName + " ")) {
+                String afterName = directions.substring(drugName.length()).stripLeading();
+                if (afterName.matches("(?is)(?:take|apply|rub)\\b.*")) return afterName;
             }
         }
-
         return special.trim();
 
     }
@@ -3255,22 +3336,36 @@ public class RxUtil {
     public static boolean checkDiscontinuedBefore(RxPrescriptionData.Prescription rx) {
         DrugDao dao = SpringUtils.getBean(DrugDao.class);
         Drug lastDiscontinued = null;
-        int lastActiveId = 0;
+        Drug lastActive = null;
         for (Drug drug : dao.findByDemographicId(rx.getDemographicNo())) {
             if (!sameMedicationProduct(rx, drug)) continue;
-            int drugId = drug.getId() != null ? drug.getId() : 0;
-            if (!drug.isArchived() && (drug.getCdsCurrentness() == null || drug.isCurrent())) {
-                lastActiveId = Math.max(lastActiveId, drugId);
+            if (!drug.isArchived() && (drug.getCdsCurrentness() == null ? !drug.isExpired() : drug.isCurrent())) {
+                if (newerMedicationEvent(drug, lastActive)) lastActive = drug;
             } else if (drug.isDiscontinued() && !Drug.REPRESCRIBED.equals(drug.getArchivedReason())
-                    && (lastDiscontinued == null || (lastDiscontinued.getId() != null ? lastDiscontinued.getId() : 0) < drugId)) {
+                    && newerMedicationEvent(drug, lastDiscontinued)) {
                 lastDiscontinued = drug;
             }
         }
-        boolean show = lastDiscontinued != null
-                && (lastDiscontinued.getId() != null ? lastDiscontinued.getId() : 0) > lastActiveId;
-        rx.setLastArchDate(show ? DateToString(lastDiscontinued.getArchivedDate()) : null);
+        boolean show = lastDiscontinued != null && newerMedicationEvent(lastDiscontinued, lastActive);
+        rx.setLastArchDate(show && lastDiscontinued.getArchivedDate() != null ? DateToString(lastDiscontinued.getArchivedDate()) : null);
         rx.setLastArchReason(show ? lastDiscontinued.getArchivedReason() : null);
         return show;
+    }
+
+    private static boolean newerMedicationEvent(Drug row, Drug previous) {
+        if (previous == null) return true;
+        Date date = medicationEventDate(row);
+        Date prior = medicationEventDate(previous);
+        if (date != null && prior != null && !date.equals(prior)) return date.after(prior);
+        if (date != null && prior == null) return true;
+        if (date == null && prior != null) return false;
+        return Objects.compare(row.getId(), previous.getId(), Comparator.nullsFirst(Integer::compareTo)) > 0;
+    }
+
+    private static Date medicationEventDate(Drug row) {
+        if (row.isArchived()) return row.getArchivedDate();
+        if (row.getWrittenDate() != null) return row.getWrittenDate();
+        return row.getRxDate() != null ? row.getRxDate() : row.getCreateDate();
     }
 
     static boolean sameMedicationProduct(RxPrescriptionData.Prescription rx, Drug drug) {
@@ -3279,25 +3374,34 @@ public class RxUtil {
         if (requestedDin != null && storedDin != null) {
             return requestedDin.equals(storedDin);
         }
-        String rxCustomName = cleanIdentityValue(rx.getCustomName());
-        String drugCustomName = cleanIdentityValue(drug.getCustomName());
-        boolean rxCustom = rxCustomName != null;
-        boolean drugCustom = drugCustomName != null;
-        if (rxCustom != drugCustom) {
-            return false;
+        if (!DrugStrength.sameIdentityText(cleanIdentityValue(rx.getDosage()), cleanIdentityValue(drug.getDosage()))
+                || !Objects.equals(identityForm(rx.getDrugForm()), identityForm(drug.getDrugForm()))) return false;
+        String brand = cleanIdentityValue(rx.getBrandName()), otherBrand = cleanIdentityValue(drug.getBrandName());
+        String generic = cleanIdentityValue(rx.getGenericName()), otherGeneric = cleanIdentityValue(drug.getGenericName());
+        String custom = cleanIdentityValue(rx.getCustomName()), otherCustom = cleanIdentityValue(drug.getCustomName());
+        if (differentRecordedNames(brand, otherBrand) || differentRecordedNames(generic, otherGeneric)
+                || differentRecordedNames(custom, otherCustom)) return false;
+        for (String left : Arrays.asList(brand, generic, custom)) {
+            if (left == null) continue;
+            for (String right : Arrays.asList(otherBrand, otherGeneric, otherCustom)) {
+                if (right != null && DrugStrength.sameIdentityText(left, right)) return true;
+            }
         }
-        if (rxCustom) {
-            return DrugStrength.sameIdentityText(rxCustomName, drugCustomName)
-                    && DrugStrength.sameIdentityText(cleanIdentityValue(rx.getDosage()), cleanIdentityValue(drug.getDosage()))
-                    && DrugStrength.sameIdentityText(cleanIdentityValue(rx.getDrugForm()), cleanIdentityValue(drug.getDrugForm()));
-        }
-        String rxGeneric = cleanIdentityValue(rx.getGenericName());
-        String rxBrand = cleanIdentityValue(rx.getBrandName());
-        return (rxGeneric != null || rxBrand != null)
-                && DrugStrength.sameIdentityText(rxGeneric, cleanIdentityValue(drug.getGenericName()))
-                && DrugStrength.sameIdentityText(rxBrand, cleanIdentityValue(drug.getBrandName()))
-                && DrugStrength.sameIdentityText(cleanIdentityValue(rx.getDosage()), cleanIdentityValue(drug.getDosage()))
-                && DrugStrength.sameIdentityText(cleanIdentityValue(rx.getDrugForm()), cleanIdentityValue(drug.getDrugForm()));
+        return false;
+    }
+
+    private static boolean differentRecordedNames(String first, String second) {
+        return first != null && second != null && !DrugStrength.sameIdentityText(first, second);
+    }
+
+    private static String identityForm(String form) {
+        String value = cleanIdentityValue(form);
+        if (value == null) return null;
+        return switch (lowerCase(value)) {
+            case "tab", "tabs", "tablet", "tablets" -> "tablet";
+            case "cap", "caps", "capsule", "capsules" -> "capsule";
+            default -> lowerCase(value);
+        };
     }
 
     private static String cleanIdentityValue(String value) {

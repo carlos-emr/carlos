@@ -641,7 +641,7 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest
-    @CsvSource({"method,Take","route,PO","frequency,OD","duration,30","durationUnit,D"})
+    @CsvSource({"method,Take","frequency,OD","duration,30","durationUnit,D"})
     void shouldReturnRetainedDisplayText_whenAnInlineFieldIsCleared(String field, String retained) throws Exception {
         card.setMethod("Take");
         card.setRoute("PO");
@@ -653,6 +653,19 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
         action.updateProperty();
         assertThat(new ObjectMapper().readTree(response.getContentAsString()).get("restoredValue").asText()).isEqualTo(retained);
         assertThat(card.getCalculationSequence()).isZero();
+    }
+
+    @Test
+    void shouldAcknowledgeAndSaveClearedRoute_whenTheStagedRouteWasPopulated() throws Exception {
+        card.setRoute("PO");
+        request.setParameter("elementId", "route_1");
+        request.setParameter("propertyValue", "");
+        action.updateProperty();
+        assertThat(new ObjectMapper().readTree(response.getContentAsString()).path("calculationSequence").asInt()).isOne();
+        assertThat(card.getRoute()).isNull();
+        request.setParameter("calculationAck_1", "1");
+        saveStagedQuantity("30");
+        assertThat(card.getRoute()).isNull();
     }
 
     @ParameterizedTest
@@ -1228,6 +1241,8 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
             assertThat(RxWriteScript2Action.parseDoseAmount("1")).isEqualTo(1f);
             assertThat(RxWriteScript2Action.parseDoseAmount("0.5")).isEqualTo(0.5f);
             assertThat(RxWriteScript2Action.parseDoseAmount(".25")).isEqualTo(0.25f);
+            assertThat(RxWriteScript2Action.parseDoseAmount("0")).isNull();
+            assertThat(RxWriteScript2Action.parseDoseAmount("5.")).isNull();
             assertThat(RxWriteScript2Action.parseDoseAmount("0.33333334")).isEqualTo(0.33333334f);
             for (String value : new String[]{null, "", "abc", "-1", "+1", "1e3", "NaN", "Infinity", "1,5", "0x10"}) {
                 assertThat(RxWriteScript2Action.parseDoseAmount(value)).as(String.valueOf(value)).isNull();
@@ -1360,7 +1375,7 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
             assertThat(card.getTakeMax()).isEqualTo(3f);
             var unclampedJson = new ObjectMapper().readTree(response.getContentAsString());
             assertThat(unclampedJson.path("calculationSequence").asInt()).isEqualTo(card.getCalculationSequence());
-            assertThat(unclampedJson.has("takeMin")).isFalse();
+            assertThat(unclampedJson.path("takeMin").asText()).isEqualTo("2");
             assertThat(unclampedJson.has("takeMax")).isFalse();
 
             // Multi-segment taper preserves segment 1's exact fractional takeMax.

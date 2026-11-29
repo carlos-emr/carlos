@@ -513,11 +513,14 @@ class CdsSourceContextRestorationUnitTest {
                 .hasMessage("CDS_PREPARED_MEDICATION_DEFAULTS_INVALID");
         var strengthRow = drug("30", "tab", "tab", "0");
         strengthRow.put("dosage", "0.0mg");
+        String components = "[{\"name\":\"A\",\"strength\":\"1\",\"unit\":\"g/100 g\"}]";
+        strengthRow.put("medication_components", components);
         var withText =
                 normalization.medication(
                         medication(
                                 Map.of("Quantity", "30", "DrugDescription", "0.0mg"),
                                 medicationCarrier(strengthRow)));
+        assertThat(withText.medicationComponents()).isEqualTo(components);
         String sealedText = mapper.writeValueAsString(new CdsMedicationNativeDto(withText, null));
         assertThat(sealedText).contains("\"strengthText\":\"0.0mg\"");
         assertThat(

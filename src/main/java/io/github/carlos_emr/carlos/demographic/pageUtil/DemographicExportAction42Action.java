@@ -1872,18 +1872,11 @@ public class DemographicExportAction42Action extends ActionSupport {
 
                                 mSummary = Cds4MedicationExportSupport.writeMedicationDose(medi, arr[p], mSummary);
 
-                                if (StringUtils.filled(arr[p].getSpecialInstruction()) && medi.getDrugDescription() != null) {
-                                    String[] parts = arr[p].getSpecial().split("\n");
-                                    if (parts.length == 4) {
-                                        medi.setPrescriptionInstructions(parts[1]);
-                                        mSummary = Util.addSummary(mSummary, "Prescription Instructions", parts[1]);
-                                    }
-                                }
-                                if (StringUtils.filled(arr[p].getSpecialInstruction()) && medi.getDrugDescription() == null) {
-                                    medi.setPrescriptionInstructions(arr[p].getSpecialInstruction());
-                                    mSummary = Util.addSummary(mSummary, "Prescription Instructions", arr[p].getSpecialInstruction());
-                                }
                                 Cds4MedicationExportSupport.writeRecordedDirectionsFallback(medi, arr[p].getSpecial());
+                                Cds4MedicationExportSupport.writePharmacyInstruction(medi, arr[p].getSpecialInstruction());
+                                if (medi.isSetPrescriptionInstructions()) {
+                                    mSummary = Util.addSummary(mSummary, "Prescription Instructions", medi.getPrescriptionInstructions());
+                                }
 
                                 if (StringUtils.filled(arr[p].getRoute())) {
                                     medi.setRoute(arr[p].getRoute());

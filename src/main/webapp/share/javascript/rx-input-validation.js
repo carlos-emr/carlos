@@ -9,7 +9,7 @@
  *    means "no pick-up" (#5002). A non-blank value must be a real yyyy-mm-dd day / HH:MM time.
  *  - fullDateIsReal: a full yyyy-mm-dd written or start date must exist on the calendar; the
  *    old day-range check let 2026-02-31 through and the server rolled it to 2026-03-03 (#5003).
- *  - isDoseAmount: inline Min/Max must be a plain non-negative decimal; anything else used to
+ *  - isDoseAmount: inline Min/Max must be a plain positive decimal; anything else used to
  *    reach Float.parseFloat on the server and come back as HTTP 500 (#5003).
  */
 var RxInputValidation = (function () {
@@ -17,7 +17,7 @@ var RxInputValidation = (function () {
 
     var FULL_DATE = /^(\d{4})[-\/](\d{1,2})[-\/](\d{1,2})$/;
     var TIME = /^(\d{1,2}):(\d{2})$/;
-    var DOSE = /^(\d{1,9}(\.\d{0,9})?|\.\d{1,9})$/;
+    var DOSE = /^(\d{1,9}(\.\d{1,9})?|\.\d{1,9})$/;
 
     function trimmed(value) {
         return value == null ? '' : String(value).trim();
@@ -61,7 +61,7 @@ var RxInputValidation = (function () {
     /** Whether an inline Min/Max value is a dose the server accepts; blank means "unchanged". */
     function isDoseAmount(value) {
         var text = trimmed(value);
-        return text === '' || DOSE.test(text);
+        return text === '' || DOSE.test(text) && Number(text) > 0;
     }
 
     /** Advisory for newly authored instructions. The entered value is never changed. */

@@ -193,7 +193,8 @@ public final class OmpO09Builder {
         int instruction = 1;
         if (StringUtils.isNotBlank(drug.getCdsDoseText())) {
             rxo.getProviderSPharmacyTreatmentInstructions(instruction++).getText()
-                    .setValue("Dose as recorded: " + drug.getCdsDoseText());
+                    .setValue("Dose as recorded: " + (RxUtil.isStringToNumber(drug.getCdsDoseText()) || drug.getCdsDoseText().codePoints().anyMatch(Character::isLetter)
+                            ? drug.getCdsDoseText() : RxUtil.recordedDispenseText(drug.getCdsDoseText(), doseUnit)));
         }
         String recordedQuantity = RxUtil.recordedDispenseText(drug.getQuantity(), unitName);
         if (!structuredQuantity && recordedQuantity != null) {

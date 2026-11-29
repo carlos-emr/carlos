@@ -94,7 +94,7 @@ public final class RxUpdateFavorite2Action extends ActionSupport {
         fav.setFrequencyCode(this.getFrequencyCode());
         fav.setDuration(this.getDuration());
         fav.setDurationUnit(this.getDurationUnit());
-        fav.setQuantity(this.getQuantity());
+        updateDispenseQuantity(fav, this.getQuantity());
         fav.setRepeat(repeatCount);
         fav.setNosubs(this.getNosubs());
         fav.setPrn(this.getPrn());
@@ -104,6 +104,13 @@ public final class RxUpdateFavorite2Action extends ActionSupport {
         fav.Save();
 
         return SUCCESS;
+    }
+
+    private static void updateDispenseQuantity(RxPrescriptionData.Favorite favorite, String submitted) {
+        if (java.util.Objects.equals(submitted, RxUtil.recordedDispenseText(favorite.getQuantity(), favorite.getUnitName()))
+                || java.util.Objects.equals(submitted, favorite.getQuantity())) return;
+        favorite.setQuantity(RxUtil.getQuantityFromQuantityText(submitted));
+        favorite.setUnitName(RxUtil.getUnitNameFromQuantityText(submitted));
     }
 
     /**
@@ -139,7 +146,7 @@ public final class RxUpdateFavorite2Action extends ActionSupport {
         fav.setFrequencyCode(request.getParameter("frequencyCode"));
         fav.setDuration(request.getParameter("duration"));
         fav.setDurationUnit(request.getParameter("durationUnit"));
-        fav.setQuantity(request.getParameter("quantity"));
+        updateDispenseQuantity(fav, request.getParameter("quantity"));
         fav.setRepeat(repeatCount);
         fav.setNosubs("true".equalsIgnoreCase(request.getParameter("nosubs")));
         fav.setPrn("true".equalsIgnoreCase(request.getParameter("prn")));

@@ -258,7 +258,8 @@ public class CdsClinicalNormalizationService {
                 diagnostics,
                 quantityUnit,
                 asNeeded,
-                strengthText);
+                strengthText,
+                carried == null ? null : carried.medicationComponents());
     }
 
     /**

@@ -107,6 +107,19 @@ class OmpO09MedicationUnitTest {
                 .isEqualTo("Dose as recorded:  2.50 ");
     }
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"1/2", "1-2"})
+    void shouldRetainDoseUnit_whenRecordedAmountIsFractionalOrRanged(String dose) throws Exception {
+        Drug drug = new Drug();
+        drug.setCdsDoseText(dose);
+        drug.setUnit("tablet");
+        var rxo = new OMP_O09().getORDER().getRXO();
+        OmpO09Builder.fillRxo(rxo, drug);
+        assertThat(rxo.getRequestedGiveAmountMinimum().getValue()).isNull();
+        assertThat(rxo.getProviderSPharmacyTreatmentInstructions(1).getText().getValue())
+                .isEqualTo("Dose as recorded: " + dose + " tablet");
+    }
+
     @Test
     void shouldOmitLiteralNullUnitName_fromStructuredDispenseUnits() throws Exception {
         Drug drug = new Drug();

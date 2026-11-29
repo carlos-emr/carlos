@@ -1402,7 +1402,7 @@ public final class RxWriteScript2Action extends ActionSupport {
             }
             RxPrescriptionData.Prescription rx = current.copyForCalculation();
             boolean clinicalFieldUpdated = false;
-            boolean takeMaxClamped = false;
+            boolean maximumUpdated = false;
             if (elem.equals("method_" + num)) {
                 if (val.isEmpty() || Strings.CI.equals(val, "null")) {
                     writeRestoredPropertyValue(current.getMethod());
@@ -1411,12 +1411,8 @@ public final class RxWriteScript2Action extends ActionSupport {
                     clinicalFieldUpdated = true;
                 }
             } else if (elem.equals("route_" + num)) {
-                if (val.isEmpty() || Strings.CI.equals(val, "null")) {
-                    writeRestoredPropertyValue(current.getRoute());
-                } else {
-                    rx.setRoute(val);
-                    clinicalFieldUpdated = true;
-                }
+                rx.setRoute(val.isEmpty() || Strings.CI.equals(val, "null") ? null : val);
+                clinicalFieldUpdated = true;
             } else if (elem.equals("frequency_" + num)) {
                 if (val.isEmpty() || Strings.CI.equals(val, "null")) {
                     writeRestoredPropertyValue(current.getFrequencyCode());
@@ -1434,7 +1430,7 @@ public final class RxWriteScript2Action extends ActionSupport {
                     rx.setTakeMin(dose);
                     if (dose > rx.getTakeMax()) {
                         rx.setTakeMax(dose);
-                        takeMaxClamped = true;
+                        maximumUpdated = true;
                     }
                     clinicalFieldUpdated = true;
                 }
@@ -1505,10 +1501,8 @@ public final class RxWriteScript2Action extends ActionSupport {
                     payload.put("duration", Objects.toString(rx.getDuration(), ""));
                     payload.put("durationUnit", Objects.toString(rx.getDurationUnit(), ""));
                 }
-                if (takeMaxClamped) {
-                    payload.put("takeMin", DoseText.of(rx.getTakeMin()));
-                    payload.put("takeMax", DoseText.of(rx.getTakeMax()));
-                }
+                if ("minimum".equals(strArr[0])) payload.put("takeMin", DoseText.of(rx.getTakeMin()));
+                if (maximumUpdated || "maximum".equals(strArr[0])) payload.put("takeMax", DoseText.of(rx.getTakeMax()));
                 byte[] body = objectMapper.writeValueAsBytes(payload);
                 response.setContentType("application/json");
                 // Only server-generated numeric values are serialized, with an explicit JSON content type.
@@ -2237,10 +2231,11 @@ public final class RxWriteScript2Action extends ActionSupport {
     }
 
     static Float parseDoseAmount(String value) {
-        if (value == null || !value.matches("\\d{1,9}(\\.\\d{0,9})?|\\.\\d{1,9}")) {
+        if (value == null || !value.matches("\\d{1,9}(\\.\\d{1,9})?|\\.\\d{1,9}")) {
             return null;
         }
-        return Float.valueOf(value);
+        float parsed = Float.parseFloat(value);
+        return parsed > 0 ? parsed : null;
     }
 
     /**
@@ -2366,20 +2361,27 @@ public final class RxWriteScript2Action extends ActionSupport {
                 response.sendError(HttpServletResponse.SC_FORBIDDEN);
                 return NONE;
             }
+            String treatment = Objects.toString(oldRx.getETreatmentType(), "");
+            boolean shortTreatment = Set.of("ACU", "ONET", "PRNS", "PRN Short-term").contains(treatment);
+            boolean longTreatment = Set.of("CHRON", "PRNL", "PRN Long-term").contains(treatment);
             if (oldRx.isArchived()) {
                 hm.put("success", false);
+            } else if ((isLongTerm && shortTreatment) || (!isLongTerm && longTreatment)) {
+                hm.put("success", false);
+                hm.put("error", "TREATMENT_TYPE_REQUIRES_REVIEW");
             } else {
                 var transaction = new org.springframework.transaction.support.TransactionTemplate(
                         SpringUtils.getBean(org.springframework.transaction.PlatformTransactionManager.class));
                 boolean saveStatus = Boolean.TRUE.equals(transaction.execute(status -> {
                     oldRx.setLongTerm(isLongTerm);
-                    oldRx.setShortTerm(false);
-                    if (!oldRx.Save(oldRx.getScript_no())
+                    if (isLongTerm) oldRx.setShortTerm(false);
+                    if (!oldRx.saveRecordedCopy(oldRx.getScript_no())
                             || !this.rxManager.archiveDrug(loggedInInfo, drugId, bean.getDemographicNo(),
                                     isLongTerm ? Drug.ARCHIVED_REASON_LT_ENABLED : Drug.ARCHIVED_REASON_LT_DISABLED)) {
                         status.setRollbackOnly();
                         return false;
                     }
+                    SpringUtils.getBean(DrugDao.class).copyVersionDetails(drugId, oldRx.getDrugId(), true, true);
                     return true;
                 }));
                 hm.put("success", saveStatus);

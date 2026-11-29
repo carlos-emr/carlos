@@ -130,12 +130,25 @@ public class MedicationDetails implements Serializable {
      * @return Integer positive component count, or {@code null} when absent, empty, or unreadable
      */
     public static Integer componentCount(String stored) {
-        if (stored == null || stored.isBlank()) {
-            return null;
-        }
+        List<Component> decoded = recordedComponents(stored);
+        return decoded == null || decoded.isEmpty() ? null : decoded.size();
+    }
+
+    /** Projects a stored dosage through the same ingredient evidence used when validating an echoed DTO. */
+    public static DrugStrength legacyStrength(String dosage, String stored) {
+        return projectedStrength(dosage, recordedComponents(stored));
+    }
+
+    private static DrugStrength projectedStrength(String dosage, List<Component> components) {
+        if (components == null || components.isEmpty()) return DrugStrength.fromDosage(dosage);
+        Component first = components.getFirst();
+        return DrugStrength.fromDosage(dosage, components.size(), first == null ? null : first.getUnit());
+    }
+
+    private static List<Component> recordedComponents(String stored) {
+        if (stored == null || stored.isBlank()) return null;
         try {
-            List<Component> decoded = JSON.readValue(stored, new TypeReference<>() {});
-            return decoded == null || decoded.isEmpty() ? null : decoded.size();
+            return JSON.readValue(stored, new TypeReference<>() {});
         } catch (JsonProcessingException invalid) {
             return null;
         }
@@ -149,8 +162,7 @@ public class MedicationDetails implements Serializable {
      * @throws IllegalArgumentException if either non-null legacy field disagrees with the leading strength projected from {@code dosageText}
      */
     public void validateStrength(Float legacyStrength, String legacyUnit) {
-        Integer count = components != null && !components.isEmpty() ? components.size() : null;
-        DrugStrength projected = DrugStrength.fromDosage(dosageText, count);
+        DrugStrength projected = projectedStrength(dosageText, components);
         if ((legacyStrength != null && !legacyStrength.equals(projected.amount()))
                 || (legacyUnit != null && !legacyUnit.strip().equals(projected.unit()))) {
             throw new IllegalArgumentException("Legacy and exact medication strengths disagree");

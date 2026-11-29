@@ -51,11 +51,11 @@ test('calendar dates use 1-based months and reject impossible days', () => {
 });
 
 test('inline doses accept plain decimals and the card display of a computed dose', () => {
-  for (const dose of ['1', '0.5', '.25', '2.', '0.33333334', ' 1.5 ', '']) assert.equal(v.isDoseAmount(dose), true, dose);
+  for (const dose of ['1', '0.5', '.25', '2.0', '0.33333334', ' 1.5 ', '']) assert.equal(v.isDoseAmount(dose), true, dose);
 });
 
 test('inline doses refuse text, signs, exponents and non-finite values', () => {
-  for (const dose of ['abc', 'one', '1/2', '-1', '+1', '1e3', 'NaN', 'Infinity', '1,5', '1 tab']) {
+  for (const dose of ['abc', 'one', '1/2', '-1', '+1', '1e3', 'NaN', 'Infinity', '1,5', '1 tab', '0', '.0', '0.00', '5.']) {
     assert.equal(v.isDoseAmount(dose), false, dose);
   }
 });
