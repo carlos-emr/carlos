@@ -101,7 +101,8 @@ class BpmhMedicationPaginationUnitTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"1 to 2, 1 to 2 mL", "1 to 2 mL, 1 to 2 mL", "1/2 TO 1, 1/2 TO 1 mL"})
+    @CsvSource({"1 to 2, 1 to 2 mL", "1 to 2 mL, 1 to 2 mL", "1/2 TO 1, 1/2 TO 1 mL",
+            "up to two, up to two mL"})
     void shouldPrintTheUnitOnceForWrittenDoseRanges(String dose, String expected, @TempDir Path output) throws Exception {
         var drug = new BpmhDrug();
         drug.setWhat("Synthetic suspension");

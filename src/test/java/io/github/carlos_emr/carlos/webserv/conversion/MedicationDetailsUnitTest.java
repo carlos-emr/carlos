@@ -27,6 +27,7 @@ class MedicationDetailsUnitTest {
             "100 mcg per metered actuation, mcg per metered actuation", "50 mg per 100 g, mg per 100 g",
             "2 g per 100 g, g per 100 g", "10 mg per two unknown measures,",
             "100 mcg/2 unspecified measures,", "100 mcg/2 metered,", "250 mg/5 mL extra words,",
+            "5 international units per 2 mL, international units per 2 mL", "1 USP unit/mL, USP unit/mL",
             "250 mg per,", "250 mg / 1/2 mL,", "250 mg per 1e+2 mL, mg per 1e+2 mL"})
     void shouldRoundTripTheWholeConcentrationOrOmitAnAmbiguousStrength(String dosage, String expectedUnit) {
         var source = new io.github.carlos_emr.carlos.commn.model.Favorite();

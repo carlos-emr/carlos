@@ -202,8 +202,20 @@ public record DrugStrength(Float amount, String unit) {
         return unit == null ? UNKNOWN : new DrugStrength(strength, unit);
     }
 
+    private static int numeratorUnitEnd(String text) {
+        int firstEnd = scanUnitToken(text, 0);
+        String first = text.substring(0, firstEnd);
+        if (Strings.CI.equals(first, "international") || Strings.CI.equals(first, "USP")) {
+            int next = skipHorizontalSpace(text, firstEnd);
+            int end = scanUnitToken(text, next);
+            String second = text.substring(next, end);
+            if (Strings.CI.equals(second, "unit") || Strings.CI.equals(second, "units")) return end;
+        }
+        return firstEnd;
+    }
+
     private static String leadingUnit(String text, Integer componentCount, String firstComponentUnit) {
-        int unitEnd = scanUnitToken(text, 0);
+        int unitEnd = numeratorUnitEnd(text);
         String numerator = text.substring(0, unitEnd);
         int separator = skipHorizontalSpace(text, unitEnd);
         boolean per = separator > unitEnd && text.regionMatches(true, separator, "per", 0, 3)

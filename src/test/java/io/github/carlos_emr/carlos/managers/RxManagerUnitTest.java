@@ -226,7 +226,8 @@ class RxManagerUnitTest extends RxManagerImpl {
         @ValueSource(strings = {"Qty:7 mL for pickup weekly Repeats:0", "Qty:12 mL Repeats:0",
                 "Qty:7 mL", "Qty:7 mL Repeats:0\nQty:3 mL Repeats:1", "Dispense only 7 mL per visit",
                 "Qty:7 mL Repeats:0\nDispense only 7 mL per visit", "Qty:7 mL Repeats:0 with 3 more on request",
-                "Repeats:0\nQty:7 mL", "Repeats:0", "Previous directions were Qty:7 mL Repeats:0"})
+                "Repeats:0\nQty:7 mL", "Repeats:0", "Previous directions were Qty:7 mL Repeats:0",
+                "Qty:7 mL Repeats:8", "Qty:7 mL Repeats:0 Repeats:0", "Qty:  Repeats:0"})
         void shouldRequireReconciliationBeforeWriting_whenDispensingInstructionsAreAmbiguous(String text) {
             Drug source = writtenPrescription("Take as directed\n" + text);
             var converter = new io.github.carlos_emr.carlos.webserv.rest.conversion.DrugConverterImpl();
@@ -284,6 +285,28 @@ class RxManagerUnitTest extends RxManagerImpl {
             Drug written = updateDrug(actor, incoming);
             assertThat(written.getSpecial()).isEqualTo("Take as directed");
             assertThat(written.getQuantity()).isNull();
+        }
+
+        @Test
+        void shouldPreserveUnitlessDirectionsAndLeaveAnAbsentFooterAbsent() {
+            Drug source = writtenPrescription(null);
+            var incoming = new Drug();
+            incoming.setGenericName("ASA");
+            incoming.setId(source.getId());
+            incoming.setDemographicId(1);
+            incoming.setQuantity("14");
+            assertThat(updateDrug(new LoggedInInfo(), incoming).getSpecial()).isNull();
+        }
+
+        @Test
+        void shouldRefreshAnInlineLegacyFooterButKeepThePharmacyNote() {
+            Drug source = writtenPrescription("Take as directed Qty:7 mL Repeats:0\nDispense in an amber bottle");
+            var converter = new io.github.carlos_emr.carlos.webserv.rest.conversion.DrugConverterImpl();
+            var actor = new LoggedInInfo();
+            var dto = converter.getAsTransferObject(actor, source);
+            dto.setQuantity(14);
+            Drug written = updateDrug(actor, converter.getAsDomainObject(actor, dto));
+            assertThat(written.getSpecial()).isEqualTo("Take as directed Qty:14 mL Repeats:0\nDispense in an amber bottle");
         }
 
         private Drug writtenPrescription(String text) {

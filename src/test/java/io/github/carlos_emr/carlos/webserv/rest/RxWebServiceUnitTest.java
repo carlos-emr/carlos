@@ -412,11 +412,13 @@ class RxWebServiceUnitTest {
     @DisplayName("Prescribe")
     class Prescribe {
 
-        @Test
-        void shouldPreserveFailureResponse_afterTransactionalWriteFailure() {
+        @org.junit.jupiter.params.ParameterizedTest
+        @org.junit.jupiter.params.provider.ValueSource(booleans = {false, true})
+        void shouldPreserveFailureResponse_afterTransactionalWriteFailure(boolean nestedRollback) {
             service.rxManager = new MockRxManager(RxWebServiceUnitTest.this) {
                 @Override
                 public PrescriptionDrugs prescribe(LoggedInInfo info, List<Drug> drugs, Integer demoNo) {
+                    if (nestedRollback) throw new org.springframework.transaction.UnexpectedRollbackException("rolled back");
                     throw new io.github.carlos_emr.carlos.managers.PrescriptionWriteException();
                 }
             };

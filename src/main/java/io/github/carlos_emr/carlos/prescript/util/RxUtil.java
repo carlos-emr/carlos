@@ -337,7 +337,7 @@ public class RxUtil {
     }
 
     private static final Pattern DOSE_WORD_OR_PERCENT = Pattern.compile("\\p{L}++|%");
-    private static final Set<String> AMOUNT_WORDS = Set.of("to", "or", "and", "a", "one", "two", "three",
+    private static final Set<String> AMOUNT_WORDS = Set.of("up", "to", "or", "and", "a", "one", "two", "three",
             "four", "five", "six", "seven", "eight", "nine", "ten", "half", "halves", "quarter", "quarters");
 
     /** Adds the recorded dose unit to a bare amount or written range. An already worded dose keeps its own units. */
