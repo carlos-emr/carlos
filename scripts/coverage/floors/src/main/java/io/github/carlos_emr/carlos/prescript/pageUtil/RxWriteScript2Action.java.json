@@ -3,10 +3,10 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxWriteScript2Action.java",
   "kind": "floor",
   "floor": {
-    "lines": 93.37474120082815,
-    "instructions": 91.92418623815409,
-    "branches": 100.0,
-    "sourceBlob": "6b67c2219f58fad33524453efec1ddd53787a74f"
+    "lines": 92.3076923076923,
+    "instructions": 90.92250922509226,
+    "branches": 81.60377358490567,
+    "sourceBlob": "66b8d5bd3535cf9863f6d3de00868cba95b676e1"
   },
-  "evidenceSha256": "26b3ef5cf8db5bf8b92a127bce26bb7f8f06a524ee4870118fce75ea262a29fd"
+  "evidenceSha256": "f61c06e797cf9e47b2be58547f6e8b23f709624a96b6688d22e0812440648214"
 }

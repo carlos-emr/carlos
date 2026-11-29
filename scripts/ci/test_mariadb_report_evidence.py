@@ -212,6 +212,28 @@ HL7_CHAIN_LOCK_REQUIRED_CASES = {
 
 
 class MariaDbReportEvidenceTest(unittest.TestCase):
+    def test_billed_provider_report_requires_both_recorded_cases_on_the_generated_and_ontario_schemas(self):
+        family = 'BilledProviderReportDaoIntegrationTest'
+        root = Path(__file__).resolve().parents[2]
+        plan = json.loads((root / 'docs/testing/release-2026.08-verification.json').read_text())
+        checks = {check['id']: check for check in plan['checks']}
+        suite = MODULE.BOUND_FAMILIES[family]
+        expected = {case['name'] for case in checks['java-all']['routedSkips'][suite]['cases']}
+        self.assertEqual(MODULE.REQUIRED_CASES[family], expected)
+        self.seed()
+        for mode, check, suffix in (('generated', 'java-native-generated', ''), ('flyway', 'java-native-flyway', '-flyway')):
+            with self.subTest(mode=mode):
+                self.assertEqual(MODULE.REQUIRED[mode][family], checks[check]['requiredFamilies'][family])
+                report = self.reports / f'TEST-{suite}{suffix}.xml'
+                original = report.read_text()
+                for name in sorted(expected):
+                    with self.subTest(case=name):
+                        report.write_text(original.replace(f'name="{name}"', 'name="unrelatedCase"'))
+                        try:
+                            self.assert_refused(self.invoke(), f'Required MariaDB {mode} cases missing: {family}: {name}')
+                        finally:
+                            report.write_text(original)
+
     def test_ontario_requires_single_site_and_multisite_billing_results(self):
         family = 'BillingOnSiteVisibilityIntegrationTest'
         names = {

@@ -3,10 +3,10 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicExportAction42Action.java",
   "kind": "floor",
   "floor": {
-    "lines": 1.6528925619834711,
-    "instructions": 1.6097875080489374,
-    "branches": 100.0,
-    "sourceBlob": "ff3b06c901a8e3384ee662e32fc5d38a1c777e3f"
+    "lines": 84.84848484848484,
+    "instructions": 86.65955176093917,
+    "branches": 80.8,
+    "sourceBlob": "4a21280e6ced7e3f02d49d2d1de901fdd2e08ba4"
   },
-  "evidenceSha256": "343bc77086855e364ad8f161ce6d8d532295207097aad9ecce08df71fbadeaf5"
+  "evidenceSha256": "f61c06e797cf9e47b2be58547f6e8b23f709624a96b6688d22e0812440648214"
 }

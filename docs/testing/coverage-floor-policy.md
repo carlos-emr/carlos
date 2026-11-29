@@ -584,3 +584,28 @@ does not replace the complete same-source native-lane union for release
 qualification. Node 22.22.1 passes all 7,914 regression cases without skips,
 cancellations or source mutation; the release/coverage Python self-tests pass
 405 and 30 cases respectively.
+
+## PR #6424 medication coverage
+
+The release plan's 13 Java coverage runs at `477464cf54f6` covered
+1,963 of 2,057 executable lines (95.43%) added or revised against
+this PR's release base. The floor checker passed for all 46 changed Java
+sources across 4,665 executable lines in the fixed historical comparison.
+The independently compiled production classes matched all 7,812 fingerprints.
+The JaCoCo report reproduced GitHub's H2 line, instruction and branch counters
+for every one of the 46 sources. [Source CI](https://github.com/carlos-emr/carlos/actions/runs/46233834400)
+
+The H2 verifier checked 45,056 case identities, with zero failures and
+527 registered skips. The generated schema, Ontario Flyway and BC Flyway
+passed 3,456, 529 and 400 cases respectively. The archive tests
+exercised 545 lines of the legacy CDS export entry point in the combined
+measurement. A separate union including the packaged legacy JDBC URL passed
+the same 46 floors.
+
+The requested remeasurement replaced 31 higher historical percentages across
+16 changed sources. The immutable record includes each prior floor, source blob,
+measurement and evidence digest. It also records covered and total lines,
+instructions and branches for retained and revised code. No waivers were added.
+The wider historical release comparison has 472 unmet assertions on 263 other
+source files, including 69 unreviewed zero floors.
+[Coverage review](https://github.com/carlos-emr/carlos/pull/6424#discussion_r4729862008) · [Measured evidence](../../scripts/coverage/evidence/f61c06e797cf9e47b2be58547f6e8b23f709624a96b6688d22e0812440648214.json)

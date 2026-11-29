@@ -12,6 +12,8 @@ UNMERGE_FAMILY = "DemographicWebUnmergeIntegrationTest"
 UNMERGE_CLASS = "io.github.carlos_emr.carlos.demographic.pageUtil." + UNMERGE_FAMILY
 BOUND_FAMILIES = {
     UNMERGE_FAMILY: UNMERGE_CLASS,
+    "BilledProviderReportDaoIntegrationTest":
+        "io.github.carlos_emr.carlos.commn.dao.BilledProviderReportDaoIntegrationTest",
     "BillingOnOutputFilenamesIntegrationTest":
         "io.github.carlos_emr.carlos.billings.ca.on.service.BillingOnOutputFilenamesIntegrationTest",
     "BillingOnFileAccessServiceIntegrationTest":
@@ -34,6 +36,10 @@ CRITICAL = {
 # Surefire's default JUnit 5 names distinguish both boolean invocations. Counts
 # alone cannot prove archive-failure or demographic-audit regressions executed.
 REQUIRED_CASES = {
+    "BilledProviderReportDaoIntegrationTest": {
+        "shouldPreserveProviderDateDeletionAndDistinctCounts_forPhysicalMariaDb",
+        "shouldPreserveDuplicateRolesAndNameOrdering_forProviderReport",
+    },
     "ReportConnectionLeaseIntegrationTest": {
         "shouldRetainActiveReportConnection_untilItsQueryDeadline",
         "shouldRetireIdleAbandonedLeases_withExplicitShortTimeoutOverride",
@@ -314,6 +320,7 @@ REQUIRED_CASES = {
 # unordered page in secondary-index order, so its paging cases must execute on the physical server.
 # CaseManagementIssueDAO adds one duplicate-link case on the legacy Flyway schema only.
 REQUIRED = {"generated": {"AppointmentFieldAuditTransactionIntegrationTest": 3, "AuditLogPurgeMariaDbIntegrationTest": 7,
+                          "BilledProviderReportDaoIntegrationTest": 2,
                           "ReportConnectionLeaseIntegrationTest": 3,
                           "AppointmentUpdateDaoIntegrationTest": 19,**CRITICAL, "FixedJasperReportDaoIntegrationTest": 2, "PatientEndYearStatementIntegrationTest": 5, "PatientEndYearStatementTransactionIntegrationTest": 2, "LegacyLabUploadDaoIntegrationTest": 8, "LabRoutingLookupDaoIntegrationTest": 6, "MeasurementPatientMatchMariaDbIntegrationTest": 10,
                           "JdbcConnectorMariaDbIntegrationTest": 47,
@@ -342,6 +349,7 @@ REQUIRED = {"generated": {"AppointmentFieldAuditTransactionIntegrationTest": 3, 
                           "Growth0To36FormPersistenceIntegrationTest": 20, "EncounterFormDaoGroupedHistoryIntegrationTest": 2,
                           "RehabStudyFormDaoIntegrationTest": 69},
             "flyway": {**CRITICAL, "FixedJasperReportDaoIntegrationTest": 2, "PatientEndYearStatementIntegrationTest": 5, "PatientEndYearStatementTransactionIntegrationTest": 2, "LegacyLabUploadDaoIntegrationTest": 8, "LabRoutingLookupDaoIntegrationTest": 6,
+                       "BilledProviderReportDaoIntegrationTest": 2,
                        "LegacyLabNativeMariaDbIntegrationTest": 8, "ConsultationArchiveDaoIntegrationTest": 1,
                        "ArchiveAuditTimestampIntegrationTest": 2,
                        "CaseManagementNoteLockMariaDbIntegrationTest": 15,
