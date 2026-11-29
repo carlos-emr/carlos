@@ -1396,9 +1396,15 @@ public final class RxWriteScript2Action extends ActionSupport {
                     rx.setTakeMax(dose);
                 }
             } else if (elem.equals("duration_" + num)) {
-                if (!val.equals("") && !val.equalsIgnoreCase("null")) rx.setDuration(val);
+                if (!val.equals("") && !val.equalsIgnoreCase("null") && !val.equals(rx.getDuration())) {
+                    rx.setDuration(val);
+                    rx.setDurationSpecifiedByUser(true);
+                }
             } else if (elem.equals("durationUnit_" + num)) {
-                if (!val.equals("") && !val.equalsIgnoreCase("null")) rx.setDurationUnit(val);
+                if (!val.equals("") && !val.equalsIgnoreCase("null") && !val.equals(rx.getDurationUnit())) {
+                    rx.setDurationUnit(val);
+                    rx.setDurationSpecifiedByUser(true);
+                }
             } else if (elem.equals("repeats_" + num)) {
                 if (!val.equals("") && !val.equalsIgnoreCase("null")) {
                     if (!val.matches(UP_TO_NINE_DIGITS)) return reportInvalidRepeats();

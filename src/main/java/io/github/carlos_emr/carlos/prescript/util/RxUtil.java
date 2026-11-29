@@ -39,6 +39,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.math.NumberUtils;
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.commn.dao.DrugDao;
 import io.github.carlos_emr.carlos.commn.model.Drug;
@@ -558,6 +559,10 @@ public class RxUtil {
         if (!rx.isMitte()) {
             return false;
         }
+        if (rx.isDurationSpecifiedByUser() && courseDays(rx) > 0) {
+            return true;
+        }
+        rx.setDurationSpecifiedByUser(false);
         String unit = mitteDurationUnit(rx);
         Integer duration = Drug.wholeQuantity(rx.getQuantity());
         if (duration == null) {
@@ -590,6 +595,11 @@ public class RxUtil {
         ExactAmount days = mitteDurationInDays(rx, mitteDurationUnit(rx));
         long fills = 1L + Math.max(0, rx.getRepeat());
         return new ExactAmount(days.numerator().multiply(BigDecimal.valueOf(fills)), days.denominator()).ceilingUnits();
+    }
+
+    private static long courseDays(RxPrescriptionData.Prescription rx) {
+        int duration = NumberUtils.toInt(rx.getDuration());
+        return duration * (long) findNDays(StringUtils.defaultString(rx.getDurationUnit()));
     }
 
     private static String mitteDurationUnit(RxPrescriptionData.Prescription rx) {
@@ -768,6 +778,26 @@ public class RxUtil {
             rx.setQuantity(normalized);
         }
         rx.setUnitName(unitName);
+        // Historical rows have no explicit-course flag. A recorded course that differs from
+        // the original time-based supply must survive renewal and subsequent quantity edits.
+        long recordedDays = courseDays(rx);
+        if (recordedDays > 0 && rx.isMitte()) {
+            ExactAmount suppliedDays = mitteDurationInDays(rx, mitteDurationUnit(rx));
+            if (suppliedDays.denominator().multiply(BigDecimal.valueOf(recordedDays))
+                    .compareTo(suppliedDays.numerator()) != 0 || directionsStateCourse(rx, recordedDays)) {
+                rx.setDurationSpecifiedByUser(true);
+            }
+        }
+    }
+
+    private static boolean directionsStateCourse(RxPrescriptionData.Prescription rx, long days) {
+        String directions = PrescriptionDispensingFooter.beforeFooter(StringUtils.defaultString(rx.getSpecial()),
+                rx.getQuantity(), rx.getUnitName());
+        if (directions.isBlank()) return false;
+        RxPrescriptionData.Prescription parsed = new RxPrescriptionData.Prescription(0, null, 0);
+        parsed.setSpecial(directions);
+        instrucParser(parsed);
+        return parsed.isDurationSpecifiedByUser() && courseDays(parsed) == days;
     }
 
     /** True when the parser left no calculated quantity behind: null, empty or "0". */

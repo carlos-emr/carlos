@@ -848,6 +848,60 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
             assertThat(card.getDuration()).isEqualTo("7");
         }
 
+        @ParameterizedTest
+        @CsvSource({"0, 2026-11-08", "1, 2026-11-15"})
+        void shouldSaveWrittenCourse_whenDispenseSupplyIsLonger(int repeats, String endDate) throws Exception {
+            card.setRepeat(repeats);
+            card.setRxDate(java.sql.Date.valueOf("2026-11-01"));
+            request.setParameter("randomId", "1");
+            request.setParameter("action", "updateQty");
+            request.setParameter("quantity", "30 days");
+            action.updateDrug();
+            request.setParameter("action", "parseInstructions");
+            request.setParameter("instruction", "Take 1 tablet daily for 7 days");
+            action.updateDrug();
+            assertThat(card.getDuration()).isEqualTo("7");
+            assertThat(card.isDurationSpecifiedByUser()).isTrue();
+            // The browser retains the edited dispense quantity when the parser returns zero.
+            assertThat(card.getQuantity()).isEqualTo("0");
+
+            Drug saved = saveWithQuantity("30 days");
+
+            assertThat(saved.getDuration()).isEqualTo("7");
+            assertThat(saved.getDurUnit()).isEqualTo("D");
+            assertThat(saved.getEndDate()).isEqualTo(java.sql.Date.valueOf(endDate));
+            assertThat(saved.getSpecial()).contains("for 7 days", "Mitte:30 days");
+        }
+
+        @ParameterizedTest
+        @CsvSource({"duration_1, 3, 3, D", "durationUnit_1, W, 7, W", "duration_1, 7, 30, D", "durationUnit_1, D, 30, D"})
+        void shouldRespectManualCourse_whenAnInlineFieldChanges(String field, String value, String duration, String unit)
+                throws Exception {
+            card.setDuration("7");
+            card.setDurationUnit("D");
+            request.setParameter("elementId", field);
+            request.setParameter("propertyValue", value);
+            action.updateProperty();
+
+            Drug saved = saveWithQuantity("30 days");
+            assertThat(saved.getDuration()).isEqualTo(duration);
+            assertThat(saved.getDurUnit()).isEqualTo(unit);
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"\nLU Code: 123", "\r\nLU Code: 123LU Code: 456", " LU Code: 123"})
+        void shouldCarryLimitedUseCodeOnce_whenChangingQuantityOnRenewal(String codes) throws Exception {
+            String directions = "Take one tablet daily";
+            card.setSpecial("SYNTHETIC DRUG\n" + directions + "\r\nQty/Mitte:30 tablets\r\nRepeats:2 No Subs" + codes);
+            card.setQuantity("30");
+            card.setUnitName("tablets");
+            card.setSpecial(io.github.carlos_emr.carlos.prescript.util.RxUtil.trimSpecial(card));
+
+            Drug saved = saveWithQuantity("10 tablets");
+            assertThat(saved.getSpecial()).isEqualTo("SYNTHETIC DRUG\n" + directions + "\n" + codes.strip()
+                    + "\nQty:10 tablets Repeats:" + saved.getRepeat());
+        }
+
         private Drug saveWithQuantity(String quantity) throws Exception {
             request.setParameter("drugName_1", "SYNTHETIC DRUG");
             request.setParameter("quantity_1", quantity);

@@ -233,6 +233,40 @@ class RxFavoriteWriteUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldShowAndEditCompleteSupply_whenFavoriteIsReopened() throws Exception {
+        when(favoriteDao.findByProviderNo(PROVIDER_NO)).thenReturn(java.util.List.of(stored));
+        RxPrescriptionData data = new RxPrescriptionData();
+        stored.setQuantity("1");
+        stored.setUnitName("bottle");
+        editParameters(String.valueOf(FAVORITE_ID), "0");
+        request.setParameter("quantityIncludesUnit", "true");
+        request.setParameter("quantity", "2 bottles");
+        request.setParameter("duration", "");
+        request.setParameter("durationUnit", "D");
+
+        assertThat(ajaxEdit()).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(204);
+        var reopened = data.getFavorites(PROVIDER_NO)[0];
+        assertThat(reopened.getQuantity()).isEqualTo("2");
+        assertThat(reopened.getQuantityWithUnit()).isEqualTo("2 bottles");
+        assertThat(reopened.getDuration()).isNull();
+        assertThat(reopened.getDurationUnit()).isNull();
+
+        request.setParameter("quantity", reopened.getQuantityWithUnit());
+        request.setParameter("favoriteName", "name-only edit");
+        ajaxEdit();
+        assertThat(data.getFavorites(PROVIDER_NO)[0].getQuantityWithUnit()).isEqualTo("2 bottles");
+
+        request.setParameter("quantity", "2");
+        request.setParameter("duration", "1");
+        request.setParameter("durationUnit", "W");
+        ajaxEdit();
+        assertThat(stored.getUnitName()).isNull();
+        assertThat(stored.getDuration()).isEqualTo("1");
+        assertThat(stored.getDurationUnit()).isEqualTo("W");
+    }
+
+    @Test
     @DisplayName("should answer 404 without an NPE when the favourite does not exist")
     void shouldReturnNotFound_whenFavoriteMissing() throws Exception {
         editParameters("99", "2");

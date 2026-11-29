@@ -149,7 +149,7 @@ public class BpmhDrug {
         if (hasHeading) {
             text = lineBreak < 0 ? "" : text.substring(lineBreak + 1);
         }
-        String withoutFooter = PrescriptionDispensingFooter.removeFrom(text, dispenseQuantity, dispenseUnitName);
+        String withoutFooter = PrescriptionDispensingFooter.beforeFooter(text, dispenseQuantity, dispenseUnitName);
         boolean hasFooter = !withoutFooter.equals(text);
         text = withoutFooter;
         if ((hasHeading || hasFooter) && StringUtils.isNotBlank(pharmacyInstruction)) {
@@ -159,6 +159,7 @@ public class BpmhDrug {
             if (body.equals(pharmacy)) text = "";
             else if (body.endsWith(suffix)) text = body.substring(0, body.length() - suffix.length());
         }
+        if (hasFooter) text = PrescriptionDispensingFooter.removeLimitedUseCodes(text);
         if (!text.isBlank()) {
             how = text;
             return;

@@ -329,7 +329,7 @@ class PDFControllerUnitTest {
         french.setQuantity("1/2");
         french.setUnitName("flacon");
         french.setSpecialInstruction("Préparer une plaquette");
-        french.setSpecial("Prendre 5 mL une fois par jour\r\nPréparer une plaquette\r\nQté/Mitte:1/2 flacon\r\nRépétitions:0 No Subs\r\n");
+        french.setSpecial("Prendre 5 mL une fois par jour\r\nPréparer une plaquette\r\nQté/Mitte:1/2 flacon\r\nRépétitions:0 No Subs\r\nLU Code: 123\r\n");
 
         io.github.carlos_emr.carlos.commn.dao.DrugDao drugDao = org.mockito.Mockito.mock(
                 io.github.carlos_emr.carlos.commn.dao.DrugDao.class);
@@ -363,7 +363,7 @@ class PDFControllerUnitTest {
                     .contains("Qty: 7 hold Repeats: 0")
                     .contains("Take 5 mL three times daily")
                     .contains("Prendre 5 mL une fois par jour")
-                    .doesNotContain("1 bottle (120 mL)", "Préparer une plaquette", "Qté/Mitte:", "Répétitions:");
+                    .doesNotContain("1 bottle (120 mL)", "Préparer une plaquette", "Qté/Mitte:", "Répétitions:", "LU Code: 123");
         }
     }
 

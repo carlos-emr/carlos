@@ -320,6 +320,45 @@ class RxManagerUnitTest extends RxManagerImpl {
             assertThat(stored.isArchived()).isFalse();
         }
 
+        @ParameterizedTest
+        @CsvSource(nullValues = "NULL", value = {
+            "10, 0, false, 10 mL, 0", "10, 3, false, 10 mL, 3", "NULL, 3, false, 2.50 mL, 3",
+            "NULL, 0, false, 2.50 mL, 0", "10, 3, true, 10 mL, 3"
+        })
+        void shouldReconcileEchoedDispensingFooter_whenReplacingNativePrescription(Integer quantity, int repeats,
+                boolean editInstructions, String printedAmount, String printedRepeats) throws Exception {
+            Drug stored = new Drug();
+            stored.setId(4);
+            stored.setDemographicId(1);
+            stored.setProviderNo("999001");
+            stored.setGenericName("ASA");
+            stored.setQuantity("2.5");
+            stored.setUnitName("mL");
+            stored.setRepeat(0);
+            String body = "ASA\r\nTake as directed. Qty:2.5 mL with meals\r\n";
+            String source = body + "Qté/Mitte: 2.50 mL  \r\nRépétitions: 0 No Subs\r\nLU Code: 123";
+            String edited = "Take as directed. See note about Qty:2.5 mL";
+            stored.setSpecial(source);
+            ((MockDrugDao) drugDao).seed(stored);
+            var converter = new io.github.carlos_emr.carlos.webserv.rest.conversion.DrugConverterImpl();
+            var info = new LoggedInInfo();
+            var dto = converter.getAsTransferObject(info, stored);
+            assertThat(dto.getQuantity()).isNull();
+            dto.setQuantity(quantity);
+            dto.setRepeats(repeats);
+            if (editInstructions) dto.setInstructions(edited);
+
+            Drug replacement = updateDrug(info, converter.getAsDomainObject(info, dto));
+            assertThat(replacement.getQuantity()).isEqualTo(quantity == null ? "2.5" : quantity.toString());
+            assertThat(replacement.getUnitName()).isEqualTo("mL");
+            assertThat(stored.isArchived()).isTrue();
+            assertThat(stored.getSpecial()).isEqualTo(source);
+            String expected = editInstructions ? edited : body + "Qté/Mitte: " + printedAmount
+                    + "  \r\nRépétitions: " + printedRepeats + " No Subs\r\nLU Code: 123";
+            assertThat(replacement.getSpecial()).isEqualTo(expected);
+            assertThat(converter.getAsTransferObject(info, replacement).getInstructions()).isEqualTo(expected);
+        }
+
         @Test
         void shouldPreserveStoredUnit_whenSameProductUpdateHasNullDosage() throws Exception {
             Drug stored = new Drug();

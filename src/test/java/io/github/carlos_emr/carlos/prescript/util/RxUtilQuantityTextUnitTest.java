@@ -51,6 +51,73 @@ class RxUtilQuantityTextUnitTest {
         assertThat(rx.getQuantity()).isEqualTo(amount == null ? "" : amount);
     }
 
+    @ParameterizedTest
+    @CsvSource(nullValues = "NULL", value = {
+        "7, D, 30 days, Take as directed, 7",
+        "1, W, 7 days, Take 1 tablet daily for 1 week, 1",
+        "7, D, 7 days, Take 1 tablet daily for 7 days, 7",
+        "7, D, 1 week, Take one daily, 14",
+        "7, D, 7 days, NULL, 14",
+        "0, D, 7 days, Take one daily, 14",
+        "7, NULL, 7 days, Take one daily, 14"
+    })
+    void shouldDistinguishRecordedCourseFromDerivedSupply_whenRenewing(String duration, String unit, String supply,
+            String directions, String expected) {
+        var rx = new RxPrescriptionData.Prescription(0, "000000", 0);
+        rx.setDuration(duration);
+        rx.setDurationUnit(unit);
+        rx.setSpecial(directions);
+        RxUtil.normalizeCarriedQuantity(rx, supply, null);
+
+        RxUtil.applyQuantityText(rx, "14 days");
+
+        assertThat(rx.getDuration()).isEqualTo(expected);
+    }
+
+    @Test
+    void shouldContinueUpdatingDerivedDuration_whenAnInvalidManualOverrideWasReplaced() {
+        var rx = new RxPrescriptionData.Prescription(0, "000000", 0);
+        rx.setDuration("invalid");
+        rx.setDurationUnit("W");
+        rx.setDurationSpecifiedByUser(true);
+        RxUtil.applyQuantityText(rx, "7 days");
+        RxUtil.applyQuantityText(rx, "14 days");
+        assertThat(rx.getDuration()).isEqualTo("14");
+        assertThat(rx.isDurationSpecifiedByUser()).isFalse();
+    }
+
+    @ParameterizedTest
+    @CsvSource(nullValues = "NULL", value = {
+        "NULL, bottle, ''", "2, NULL, 2", "2, bottles, 2 bottles", "2 bottles, bottles, 2 bottles",
+        "20mL, mL, 20mL", "one large bottle, bottle, one large bottle", "mL, ml, mL", "2 kg, g, 2 kg g"
+    })
+    void shouldShowDispenseUnitOnce_whenFormattingEditorQuantity(String amount, String unit, String expected) {
+        assertThat(PrescriptionDispensingFooter.quantityWithUnit(amount, unit)).isEqualTo(expected);
+    }
+
+    @Test
+    void shouldReconcileClearedFields_whenRestClientLaterSetsThemAgain() {
+        String original = "Take as directed\nQty:2 tablets Repeats:1 No Subs\nLU Code: 123";
+        String cleared = PrescriptionDispensingFooter.updateEchoed(original, "2", "tablets", 1, null, null, null);
+        assertThat(cleared).isEqualTo("Take as directed\nQty: Repeats: No Subs\nLU Code: 123");
+        assertThat(PrescriptionDispensingFooter.updateEchoed(cleared, null, null, null, "3", "tablets", 2))
+                .isEqualTo("Take as directed\nQty:3 tablets Repeats:2 No Subs\nLU Code: 123");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"Take 2 mL as directed", "Qty:2 tablets Repeats:0", "Qty:another unit Repeats:1",
+            "Qty:1 mL Repeats:1\nLU Code: 123 for review", "Qty:1 mL Repeats:1\nCall before refill"})
+    void shouldPreserveAuthoredText_whenEchoDoesNotMatchRecordedDispensingFooter(String directions) {
+        assertThat(PrescriptionDispensingFooter.updateEchoed(directions, "1", "mL", 1, "7", "mL", 2))
+                .isEqualTo(directions);
+    }
+
+    @Test
+    void shouldRetainLimitedUseCodes_whenTheyAreTheOnlyTextAfterDispenseFields() {
+        assertThat(PrescriptionDispensingFooter.removeFrom("Qty:1 Repeats:2\rLU Code: 123\rLU Code: 456", "1", null))
+                .isEqualTo("LU Code: 123\nLU Code: 456");
+    }
+
     @Test
     void shouldUseRecordedDose_whenNoDirectionsAreAvailable() {
         RxPrescriptionData.Prescription rx = new RxPrescriptionData.Prescription(0, "000000", 0);

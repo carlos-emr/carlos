@@ -272,6 +272,19 @@ class BpmhDrugUnitTest {
     }
 
     @Test
+    void shouldExcludeLimitedUseAndPharmacyDetails_whenShowingNewAndRenewedDirections() {
+        String directions = "Discuss LU Code: 321";
+        String pharmacy = "Préparer une plaquette";
+        for (String text : java.util.List.of(
+                directions + "\n" + pharmacy + "\nQté/Mitte:7 comprimés\nRépétitions:0 No Subs\nLU Code: 123",
+                directions + "\nLU Code: 123\n" + pharmacy + "\nQty:7 comprimés Repeats:0")) {
+            drug.setSpecial(text);
+            drug.usePrescriptionDirections(null, pharmacy, null, "7", "comprimés");
+            assertThat(drug.getHow()).isEqualTo(directions);
+        }
+    }
+
+    @Test
     void shouldPreserveClinicalWordsAndParentheticalDosing_whenFooterUnitIsNotRecognized() {
         for (String clinicalFooter : java.util.List.of(
                 "Take 1 tablet daily\nQty: 7 hold Repeats: 0",

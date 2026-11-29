@@ -33,6 +33,7 @@ import java.io.Serializable;
 import java.math.BigDecimal;
 import java.util.Objects;
 import io.github.carlos_emr.carlos.prescript.util.DrugStrength;
+import io.github.carlos_emr.carlos.prescript.util.PrescriptionDispensingFooter;
 import java.util.Calendar;
 import java.util.Comparator;
 import java.util.Date;
@@ -559,7 +560,6 @@ public class Drug extends AbstractModel<Integer> implements Serializable {
         genericName = source.genericName;
         customName = source.customName;
         drugForm = source.drugForm;
-        if (sameStoredText(special, source.special)) special = source.special;
         if (sameStoredText(special_instruction, source.special_instruction)) special_instruction = source.special_instruction;
         if (sameStoredText(route, source.route)) route = source.route;
         if (sameStoredText(freqCode, source.freqCode)) freqCode = source.freqCode;
@@ -574,6 +574,10 @@ public class Drug extends AbstractModel<Integer> implements Serializable {
             // The REST client can replace the amount but has no field for the dispense unit.
             unitName = StringUtils.getIfBlank(source.unitName,
                     () -> publishedQuantity == null ? embeddedDispenseUnit(source.quantity) : null);
+        }
+        if (sameStoredText(special, source.special)) {
+            special = restQuantitySubmitted == null ? source.special : PrescriptionDispensingFooter.updateEchoed(
+                    source.special, source.quantity, source.unitName, source.repeat, quantity, unitName, repeat);
         }
         if (source.dosage != null && (dosage == null
                 || DrugStrength.fromDosage(source.dosage, source.drugForm, source.genericName).dosageText().equals(dosage))) {

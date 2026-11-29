@@ -23,50 +23,128 @@ public final class PrescriptionDispensingFooter {
             "(?:^|\\h)(?:Qty(?:/Mitte)?|Mitte|Qt\u00e9/Mitte|Cant/Mitte|Qtd/Mitte|Ilo\u015b\u0107/Mitte):");
     private static final Pattern REPEATS = Pattern.compile(
             "(?:^|\\h)(?:Repeats|R\u00e9p\u00e9titions|Repite|Repeti\u00e7\u00f5es|ponownie)"
-                    + ":\\h*+\\p{Nd}++(?:\\h++No Subs)?+\\z");
+                    + ":(?:\\h*+(?=\\p{Nd}))?+(\\p{Nd}*+)(?:\\h++No Subs)?+\\z");
+    private static final Pattern LIMITED_USE_CODES = Pattern.compile("(?:LU Code:\\h*+[0-9]++\\h*+)++");
 
     private PrescriptionDispensingFooter() {
     }
 
+    private record Footer(int start, int amountStart, int amountEnd, int repeatStart, int repeatEnd, int end) {
+    }
+
     /**
-     * Removes a complete final quantity and repeat pair, on one line or two, when its amount
-     * matches the recorded quantity or is a number with a recognized dispense unit.
+     * Removes generated quantity and repeat fields for renewal, retaining any following limited-use codes.
      *
-     * @param text stored prescription directions
-     * @param storedQuantity structured quantity, which can include its unit
+     * @param text stored directions
+     * @param storedQuantity recorded quantity
      * @param storedUnitName separate dispense unit, if present
-     * @return the directions preceding the recognized footer, or the original text if none is found
+     * @return directions and any limited-use codes, or the original text when no footer is recognized
      */
     public static String removeFrom(String text, String storedQuantity, String storedUnitName) {
-        String trimmed = text.stripTrailing().replace("\r\n", "\n").replace('\r', '\n');
-        int lastLineStart = trimmed.lastIndexOf('\n') + 1;
-        Matcher repeats = REPEATS.matcher(trimmed).region(lastLineStart, trimmed.length());
-        if (!repeats.find()) {
-            return text;
-        }
+        Footer footer = locate(text, storedQuantity, storedUnitName, false);
+        if (footer == null) return text;
+        String directions = text.substring(0, footer.start()).stripTrailing();
+        String codes = text.substring(footer.end()).strip();
+        if (!codes.isEmpty()) directions = directions.isEmpty() ? codes : directions + "\n" + codes;
+        return directions.replace("\r\n", "\n").replace('\r', '\n');
+    }
 
-        int amountStart = lastLineStart;
+    /** Returns the directions preceding a recognized footer and any trailing limited-use codes. */
+    public static String beforeFooter(String text, String storedQuantity, String storedUnitName) {
+        Footer footer = locate(text, storedQuantity, storedUnitName, false);
+        return footer == null ? text : text.substring(0, footer.start()).stripTrailing();
+    }
+
+    /**
+     * Removes trailing limited-use codes from the patient-facing portion of a recognized prescription.
+     * The pharmacy or renewal copy retains these codes.
+     *
+     * @param text directions after the dispensing fields and any recorded pharmacy instruction are removed
+     * @return directions before a trailing limited-use code, or the original text if none is present
+     */
+    public static String removeLimitedUseCodes(String text) {
+        int end = stripEnd(text, text.length());
+        int beforeCodes = endBeforeLimitedUseCodes(text, end, true);
+        return beforeCodes == end ? text : text.substring(0, beforeCodes);
+    }
+
+    /** Joins a dispense amount and its separate unit for an editable or printed quantity field. */
+    public static String quantityWithUnit(String quantity, String unitName) {
+        String amount = StringUtils.stripToEmpty(quantity);
+        String unit = StringUtils.stripToEmpty(unitName);
+        if (amount.isEmpty() || unit.isEmpty()) return amount;
+        int start = amount.length() - unit.length();
+        if (start >= 0 && amount.regionMatches(true, start, unit, 0, unit.length())
+                && (start == 0 || !Character.isLetter(amount.codePointBefore(start)))) return amount;
+        return amount + " " + unit;
+    }
+
+    /**
+     * Updates the generated fields in an echoed REST instruction, retaining the original labels,
+     * line endings, substitution instruction, limited-use codes and authored text.
+     */
+    public static String updateEchoed(String text, String storedQuantity, String storedUnit, Integer storedRepeats,
+                                      String quantity, String unit, Integer repeats) {
+        boolean amountChanged = !Objects.equals(quantity, storedQuantity) || !Objects.equals(unit, storedUnit);
+        boolean repeatsChanged = !Objects.equals(repeats, storedRepeats);
+        if (text == null || (!amountChanged && !repeatsChanged)) return text;
+        Footer footer = locate(text, storedQuantity, storedUnit, storedRepeats == null);
+        if (footer == null) return text;
+        String amount = text.substring(footer.amountStart(), footer.amountEnd());
+        if (!matchesStoredDispenseAmount(amount, storedQuantity, storedUnit)) return text;
+        String count = text.substring(footer.repeatStart(), footer.repeatEnd());
+        return text.substring(0, footer.amountStart()) + (amountChanged ? quantityWithUnit(quantity, unit) : amount)
+                + text.substring(footer.amountEnd(), footer.repeatStart()) + (repeatsChanged ? Objects.toString(repeats, "") : count)
+                + text.substring(footer.repeatEnd());
+    }
+
+    private static Footer locate(String text, String storedQuantity, String storedUnit, boolean allowEmptyRepeats) {
+        int end = endBeforeLimitedUseCodes(text, stripEnd(text, text.length()), false);
+        int lastLineStart = lineStart(text, end);
+        Matcher repeats = REPEATS.matcher(text).region(lastLineStart, end);
+        if (!repeats.find() || (repeats.start(1) == repeats.end(1) && !allowEmptyRepeats)) return null;
+
+        int amountLineStart = lastLineStart;
         int amountEnd = repeats.start();
-        if (trimmed.substring(lastLineStart, amountEnd).isBlank()) {
-            // WriteScript.jsp puts the quantity on the line immediately before the repeat count.
-            if (lastLineStart == 0) {
-                return text;
-            }
+        if (text.substring(lastLineStart, amountEnd).isBlank()) {
+            if (lastLineStart == 0) return null;
             amountEnd = lastLineStart - 1;
-            amountStart = trimmed.lastIndexOf('\n', amountEnd - 1) + 1;
+            if (text.charAt(amountEnd) == '\n' && amountEnd > 0 && text.charAt(amountEnd - 1) == '\r') amountEnd--;
+            amountLineStart = lineStart(text, amountEnd);
         }
-        // Some saved directions put the generated pair at the end of the directions line.
-        Matcher labels = QUANTITY_LABEL.matcher(trimmed).region(amountStart, amountEnd);
+        Matcher labels = QUANTITY_LABEL.matcher(text).region(amountLineStart, amountEnd);
         int footerStart = -1;
-        int labelEnd = -1;
+        int amountStart = -1;
         while (labels.find()) {
             footerStart = labels.start();
-            labelEnd = labels.end();
+            amountStart = labels.end();
         }
-        if (footerStart >= 0 && isDispenseAmount(trimmed.substring(labelEnd, amountEnd).strip(), storedQuantity, storedUnitName)) {
-            return trimmed.substring(0, footerStart).stripTrailing();
+        if (footerStart < 0) return null;
+        while (amountStart < amountEnd && Character.isWhitespace(text.charAt(amountStart))) amountStart++;
+        while (amountEnd > amountStart && Character.isWhitespace(text.charAt(amountEnd - 1))) amountEnd--;
+        if (!isDispenseAmount(text.substring(amountStart, amountEnd), storedQuantity, storedUnit)) return null;
+        return new Footer(footerStart, amountStart, amountEnd, repeats.start(1), repeats.end(1), end);
+    }
+
+    private static int endBeforeLimitedUseCodes(String text, int end, boolean standalone) {
+        while (end > 0) {
+            int start = lineStart(text, end);
+            int firstCode = text.indexOf("LU Code:", start, end);
+            if (firstCode < 0 || (standalone && !text.substring(start, firstCode).isBlank())
+                    || !LIMITED_USE_CODES.matcher(text).region(firstCode, end).matches()) break;
+            end = stripEnd(text, firstCode);
         }
-        return text;
+        return end;
+    }
+
+    private static int lineStart(String text, int end) {
+        while (end > 0 && text.charAt(end - 1) != '\n' && text.charAt(end - 1) != '\r') end--;
+        return end;
+    }
+
+    private static int stripEnd(String text, int end) {
+        while (end > 0 && Character.isWhitespace(text.charAt(end - 1))) end--;
+        return end;
     }
 
     private static boolean isDispenseAmount(String amount, String storedQuantity, String storedUnitName) {
@@ -79,7 +157,7 @@ public final class PrescriptionDispensingFooter {
 
     private static boolean matchesStoredDispenseAmount(String amount, String storedQuantity, String storedUnitName) {
         if (StringUtils.isBlank(storedQuantity)) {
-            return false;
+            return amount.isEmpty();
         }
         String actual = DoseText.withPlainNumbers(StringUtils.normalizeSpace(amount));
         String qty = DoseText.withPlainNumbers(StringUtils.normalizeSpace(storedQuantity));
@@ -87,7 +165,7 @@ public final class PrescriptionDispensingFooter {
         if (StringUtils.isEmpty(unit)) {
             return Objects.equals(actual, qty);
         }
-        return Objects.equals(actual, qty + " " + unit) || Objects.equals(actual, qty + unit);
+        return Objects.equals(actual, quantityWithUnit(qty, unit)) || Objects.equals(actual, qty + unit);
     }
 
     private static int dispenseNumberEnd(String amount) {

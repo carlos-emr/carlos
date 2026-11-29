@@ -36,7 +36,7 @@ public record DrugStrength(Float amount, String unit) {
     // while a second active ingredient such as "875mg/125mg" or "875 mg / 125 mg" stops at the first unit.
     private static final Pattern PER_DENOMINATOR = Pattern.compile("\\s*+(/|per\\b)\\s*+", UNIT_FLAGS);
     private static final Pattern DENOMINATOR_TOKEN = Pattern.compile(
-            "\\s*+(metered\\h++doses?\\b|sq\\h++cm\\b|[\\p{L}\\u00B22]++)(?!\\p{Nd})", UNIT_FLAGS);
+            "\\s*+(metered\\h++(?:doses?|sprays?)\\b|sq\\h++cm\\b|[\\p{L}\\u00B22]++)(?!\\p{Nd})", UNIT_FLAGS);
     private static final Set<String> GRAM_UNITS = Set.of("g", "gm", "gram", "grams");
     private static final Set<String> KILOGRAM_UNITS = Set.of("kg", "kilogram", "kilograms");
     private static final Set<String> SMALL_MASS_UNITS = Set.of(
@@ -57,7 +57,7 @@ public record DrugStrength(Float amount, String unit) {
             "sec", "secs", "day", "days", "wk", "wks", "week", "weeks",
             "m", "cm", "mm", "m2", "m\u00B2", "cm2", "cm\u00B2", "sq cm",
             "act", "actuation", "actuations", "dose", "doses", "metered dose", "metered doses", "puff", "puffs",
-            "spray", "sprays", "inh", "inhalation", "inhalations",
+            "spray", "sprays", "metered spray", "metered sprays", "pump", "pumps", "inh", "inhalation", "inhalations",
             "patch", "patches", "drop", "drops", "gtt",
             "tablet", "tablets", "tab", "tabs",
             "capsule", "capsules", "cap", "caps",
@@ -143,15 +143,18 @@ public record DrugStrength(Float amount, String unit) {
             int amountStart = separator.end();
             int amountEnd = DoseText.numberEnd(text, amountStart);
             Matcher denominator = DENOMINATOR_TOKEN.matcher(text).region(amountEnd, text.length());
+            boolean slash = "/".equals(separator.group(1));
             if (!denominator.lookingAt()) {
+                if (!slash) return new DrugStrength(null, text);
                 break;
             }
             String denomUnit = StringUtils.normalizeSpace(denominator.group(1)).toLowerCase(Locale.ROOT);
-            boolean slash = "/".equals(separator.group(1));
             boolean massDenominator = isMassUnit(denomUnit);
             if (!massDenominator && !DENOMINATOR_UNITS.contains(denomUnit)) {
-                if (slash && (amountEnd == amountStart
-                        || (!ACTIVITY_COMPONENT_UNITS.contains(denomUnit) && !isMultiIngredientName(genericName)))) {
+                // "per protocol" introduces an instruction after the strength.
+                if (!slash && amountEnd == amountStart && "protocol".equals(denomUnit)) break;
+                if (!slash || amountEnd == amountStart
+                        || (!ACTIVITY_COMPONENT_UNITS.contains(denomUnit) && !isMultiIngredientName(genericName))) {
                     return new DrugStrength(null, text);
                 }
                 break;

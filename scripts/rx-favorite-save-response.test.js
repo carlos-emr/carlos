@@ -76,3 +76,26 @@ test('invalid editing values hide prior saved confirmation without sending a req
   assert.equal(s.requests.length, 0);
   assert.deepEqual(s.alerts, ['Please enter a favorite name.']);
 });
+
+test('favorite editor submits a time-based supply with its unit and an empty course', async () => {
+  const s = harness(async () => ({ status: 204, redirected: false, text: async () => '' }));
+  s.form.fldDuration3.value = '';
+  s.form.fldQuantity3.value = '1.5 weeks';
+  await s.save();
+  assert.deepEqual(s.alerts, []);
+  const body = new URLSearchParams(s.requests[0].options.body);
+  assert.equal(body.get('quantity'), '1.5 weeks');
+  assert.equal(body.get('quantityIncludesUnit'), 'true');
+  assert.equal(body.get('duration'), '');
+  assert.equal(body.get('durationUnit'), '');
+  assert.equal(s.banner.style.display, 'block');
+  assert.ok(jsp.includes('value="<%= SafeEncode.forHtmlAttribute(f.getQuantityWithUnit()) %>"'));
+});
+
+test('favorite editor refuses a nonnumeric supplied course', async () => {
+  const s = harness(() => { throw new Error('must not send'); });
+  s.form.fldDuration3.value = 'several';
+  await s.save();
+  assert.deepEqual(s.alerts, ['Incorrect entry in field Duration.']);
+  assert.equal(s.requests.length, 0);
+});

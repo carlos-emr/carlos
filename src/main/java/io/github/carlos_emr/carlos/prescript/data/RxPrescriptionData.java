@@ -36,6 +36,7 @@ import io.github.carlos_emr.carlos.commn.dao.FavoriteDao;
 import io.github.carlos_emr.carlos.commn.dao.PrescriptionDao;
 import io.github.carlos_emr.carlos.commn.model.Drug;
 import io.github.carlos_emr.carlos.prescript.pageUtil.RxSessionBean;
+import io.github.carlos_emr.carlos.prescript.util.PrescriptionDispensingFooter;
 import io.github.carlos_emr.carlos.prescript.util.RxUtil;
 import io.github.carlos_emr.carlos.providers.data.ProSignatureData;
 import io.github.carlos_emr.carlos.util.ConversionUtils;
@@ -265,7 +266,6 @@ public class RxPrescriptionData {
         prescription.setFrequencyCode(favorite.getFrequencyCode());
         prescription.setDuration(favorite.getDuration());
         prescription.setDurationUnit(favorite.getDurationUnit());
-        RxUtil.normalizeCarriedQuantity(prescription, favorite.getQuantity(), favorite.getUnitName());
         prescription.setRepeat(favorite.getRepeat());
         prescription.setNosubs(favorite.getNosubs());
         prescription.setPrn(favorite.getPrn());
@@ -280,6 +280,7 @@ public class RxPrescriptionData {
         prescription.setCustomInstr(favorite.getCustomInstr());
         prescription.setDosage(favorite.getDosage());
         prescription.setDispenseInternal(Boolean.TRUE.equals(favorite.getDispenseInternal()));
+        RxUtil.normalizeCarriedQuantity(prescription, favorite.getQuantity(), favorite.getUnitName());
 
         return prescription;
     }
@@ -318,6 +319,7 @@ public class RxPrescriptionData {
         prescription.setTakeMax(rePrescribe.getTakeMax());
         prescription.setFrequencyCode(rePrescribe.getFrequencyCode());
         prescription.setDuration(rePrescribe.getDuration());
+        prescription.setDurationSpecifiedByUser(rePrescribe.isDurationSpecifiedByUser());
         prescription.setDurationUnit(rePrescribe.getDurationUnit());
         prescription.setQuantity(rePrescribe.getQuantity());
         prescription.setRepeat(rePrescribe.getRepeat());
@@ -2306,6 +2308,11 @@ public class RxPrescriptionData {
 
         public String getQuantity() {
             return this.quantity;
+        }
+
+        /** Returns the full quantity shown in the favourite editor's single supply field. */
+        public String getQuantityWithUnit() {
+            return PrescriptionDispensingFooter.quantityWithUnit(quantity, unitName);
         }
 
         public void setQuantity(String RHS) {

@@ -385,6 +385,11 @@ class DrugConverterUnitTest {
             "1000 mg/100 g | NULL | NULL | 1000 | mg/100 g",
             "1 g/g | NULL | NULL | 1 | g/g",
             "100mcg/Metered Dose | INHALER | SYNTHETIC | 100 | mcg/Metered Dose",
+            "20 mg per pump | GEL | SYNTHETIC | 20 | mg per pump",
+            "20 mg per metered spray | SPRAY | SYNTHETIC | 20 | mg per metered spray",
+            "20 mg PER 2 METERED SPRAYS | SPRAY | SYNTHETIC | 20 | mg PER 2 METERED SPRAYS",
+            "20 mg/pump | GEL | SYNTHETIC | 20 | mg/pump",
+            "20 mg per pump + 10 mg | GEL | FIRST + SECOND | 20 | mg per pump",
             "20 mg/sq cm | PATCH | SYNTHETIC | 20 | mg/sq cm",
             "35 mg/100 cm | PATCH | SYNTHETIC | 35 | mg/100 cm",
             "50 mg/KIT | INJECTION | SYNTHETIC | 50 | mg/KIT",
@@ -441,7 +446,10 @@ class DrugConverterUnitTest {
             "1 g/2 g | CREAM | BENZOYL PEROXIDE + CLINDAMYCIN",
             "500 mg/1 g | CREAM | FIRST + SECOND",
             "5 mg/2 widgets | SOLUTION | SYNTHETIC",
-            "5 mg/widget | SOLUTION | SYNTHETIC"
+            "5 mg/widget | SOLUTION | SYNTHETIC",
+            "5 mg per measured dropperful | SOLUTION | SYNTHETIC",
+            "5 mg per 2 widgets | TABLET | FIRST + SECOND",
+            "20 mg per 2 | GEL | SYNTHETIC"
         })
         @DisplayName("should keep complete text when the parser cannot disambiguate the slash")
         void shouldKeepBothAmounts_whenSlashIsAmbiguous(
