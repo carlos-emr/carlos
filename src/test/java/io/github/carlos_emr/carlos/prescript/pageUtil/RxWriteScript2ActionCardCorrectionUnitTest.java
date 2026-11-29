@@ -832,6 +832,25 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
         }
 
         @ParameterizedTest
+        @CsvSource(nullValues = "absent", value = {
+            "true, absent, false", "true, nUlL, false", "true, whitespace, false", "true, Supply blister pack, true",
+            "false, absent, false", "false, nUlL, false", "false, whitespace, false", "false, Supply blister pack, true"
+        })
+        void shouldAppendOnlyRecordedPharmacyInstructions_whenSavingNotesAndDrugs(boolean note, String instruction,
+                                                                                  boolean append) throws Exception {
+            card.setGCN_SEQNO("0");
+            card.setCustomName("SYNTHETIC DRUG");
+            card.setCustomNote(note);
+            card.setSpecial("Take daily");
+            card.setSpecialInstruction("whitespace".equals(instruction) ? "\u2003" : instruction);
+            String expected = "SYNTHETIC DRUG\nTake daily";
+            if (append) expected += "\n" + instruction;
+            if (!note) expected += "\nMitte:7 days Repeats:2";
+
+            assertThat(saveWithQuantity("7 days").getSpecial()).isEqualTo(expected);
+        }
+
+        @ParameterizedTest
         @CsvSource({"2.5, true", "one bottle, false"})
         void shouldKeepStagedDuration_whenQuantityCannotDeriveIt(String quantity, boolean explicitDuration) throws Exception {
             card.setDuration("7");

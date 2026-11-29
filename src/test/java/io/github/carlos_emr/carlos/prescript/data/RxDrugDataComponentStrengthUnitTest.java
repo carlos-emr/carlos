@@ -7,7 +7,14 @@ package io.github.carlos_emr.carlos.prescript.data;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatNullPointerException;
 
+import static org.mockito.Mockito.mockConstruction;
+import static org.mockito.Mockito.when;
+
+import io.github.carlos_emr.carlos.prescript.util.RxDrugRef;
 import java.util.Hashtable;
+import java.util.List;
+import java.util.Map;
+import java.util.Vector;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -32,6 +39,21 @@ class RxDrugDataComponentStrengthUnitTest {
         wire.put("unit", "MG");
         wire.put("strength", strength);
         return new RxDrugData().new DrugMonograph().new DrugComponent(wire);
+    }
+
+    @Test
+    @SuppressWarnings("deprecation")
+    void shouldReadTheStrengthOfEachIngredient_inBothLegacyLookupFormats() {
+        var ingredients = new Vector<>(List.of(
+                new Hashtable<>(Map.of("strength", "2.5", "strength_unit", "mg", "ingredient", "FIRST")),
+                new Hashtable<>(Map.of("strength", "10", "strength_unit", "mg", "ingredient", "SECOND"))));
+        try (var _ = mockConstruction(RxDrugRef.class,
+                (client, context) -> when(client.getStrengths("123")).thenReturn(ingredients))) {
+            var data = new RxDrugData();
+            assertThat(data.getStrengths("123")).isEqualTo(Map.of("dosage", "2.5 mg/10 mg", "dosageDef", "FIRST/SECOND"));
+            assertThat(data.getStrengthsLists("123")).isEqualTo(Map.of(
+                    "dosage", List.of("2.5 mg", "10 mg"), "dosageDef", List.of("FIRST", "SECOND")));
+        }
     }
 
     @ParameterizedTest(name = "DrugRef text \"{0}\" -> {1}")
