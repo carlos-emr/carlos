@@ -97,16 +97,18 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
     @Mock
     private DemographicDao mockDemographicDao;
 
+    private MeasurementService measurementService;
+
     @Override
     protected Object getServiceBean() {
-        MeasurementService service = new MeasurementService();
-        service.setSecurityInfoManager(mockSecurityInfoManager);
-        service.setMeasurementManager(mockMeasurementManager);
-        service.setDemographicDao(mockDemographicDao);
-        service.setMeasurementTypeDao(mockMeasurementTypeDao);
-        service.setValidationsDao(mockValidationsDao);
-        service.setCdsLegacyProjectionService(projections);
-        return service;
+        measurementService = new MeasurementService();
+        measurementService.setSecurityInfoManager(mockSecurityInfoManager);
+        measurementService.setMeasurementManager(mockMeasurementManager);
+        measurementService.setDemographicDao(mockDemographicDao);
+        measurementService.setMeasurementTypeDao(mockMeasurementTypeDao);
+        measurementService.setValidationsDao(mockValidationsDao);
+        measurementService.setCdsLegacyProjectionService(projections);
+        return measurementService;
     }
 
     @Nested
@@ -1452,6 +1454,60 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
                 assertThat(ectCapture.messages()).isEmpty();
                 assertThat(miscCapture.messages()).isEmpty();
             }
+        }
+
+        @Test
+        @DisplayName("should enforce 5-minute future bound on canonical dateObserved and preserve undated instant during DST overlap")
+        void shouldEnforceFiveMinuteFutureBoundAndPreserveUndatedInstant_duringDstOverlapAndNormalHours() {
+            allowWriteToExistingPatient();
+            allowConfiguredBloodPressure();
+            java.util.TimeZone toronto = java.util.TimeZone.getTimeZone("America/Toronto");
+            when(mockMeasurementManager.getDatabaseTimeZone()).thenReturn(toronto);
+            when(mockMeasurementManager.addMeasurement(any(LoggedInInfo.class), any(Measurement.class)))
+                .thenAnswer(invocation -> invocation.getArgument(1));
+            when(mockMeasurementManager.addMeasurementUnlessStored(any(LoggedInInfo.class), any(Measurement.class)))
+                .thenAnswer(invocation -> invocation.getArgument(1));
+
+            // First occurrence of repeated hour in America/Toronto: 2026-11-01T01:30:00.456-04:00 (EDT).
+            long firstOccurrenceWholeSec = java.time.ZonedDateTime.of(
+                    2026, 11, 1, 1, 30, 0, 0, java.time.ZoneId.of("America/Toronto"))
+                .withEarlierOffsetAtOverlap().toInstant().toEpochMilli();
+            long secondOccurrenceWholeSec = java.time.ZonedDateTime.of(
+                    2026, 11, 1, 1, 30, 0, 0, java.time.ZoneId.of("America/Toronto"))
+                .withLaterOffsetAtOverlap().toInstant().toEpochMilli();
+            assertThat(secondOccurrenceWholeSec - firstOccurrenceWholeSec).isEqualTo(3_600_000L);
+
+            measurementService.currentTimeMillis = () -> firstOccurrenceWholeSec + 456L;
+
+            // Undated request during the first occurrence must keep the exact whole-second server instant (no +1h shift).
+            Response undatedOverlap = postNew(
+                "{\"type\":\"BP\",\"dataField\":\"120/80\",\"measuringInstruction\":\"sitting position\"}");
+            assertThat(undatedOverlap.getStatus()).isEqualTo(200);
+            var undatedOverlapJson = responseJson(undatedOverlap);
+            assertThat(undatedOverlapJson.at("/dateObserved").longValue()).isEqualTo(firstOccurrenceWholeSec);
+            assertThat(undatedOverlapJson.at("/createDate").longValue()).isEqualTo(firstOccurrenceWholeSec);
+
+            // Dated request at firstOccurrenceWholeSec canonicalizes to secondOccurrenceWholeSec (+1h > now + 5m) -> 400.
+            Response foldedFuture = postNew("{\"type\":\"BP\",\"dataField\":\"120/80\","
+                + "\"measuringInstruction\":\"sitting position\",\"dateObserved\":" + firstOccurrenceWholeSec + "}");
+            assertThat(foldedFuture.getStatus()).isEqualTo(400);
+            assertThat(responseJson(foldedFuture).at("/code").textValue()).isEqualTo("DATE_OBSERVED_IN_FUTURE");
+
+            // Control: ordinary non-overlapping hour (2026-06-15T14:30:00.250-04:00) accepts both undated and dated.
+            long controlWholeSec = java.time.ZonedDateTime.of(
+                    2026, 6, 15, 14, 30, 0, 0, java.time.ZoneId.of("America/Toronto"))
+                .toInstant().toEpochMilli();
+            measurementService.currentTimeMillis = () -> controlWholeSec + 250L;
+
+            Response undatedControl = postNew(
+                "{\"type\":\"BP\",\"dataField\":\"118/76\",\"measuringInstruction\":\"sitting position\"}");
+            assertThat(undatedControl.getStatus()).isEqualTo(200);
+            assertThat(responseJson(undatedControl).at("/dateObserved").longValue()).isEqualTo(controlWholeSec);
+
+            Response datedControl = postNew("{\"type\":\"BP\",\"dataField\":\"118/76\","
+                + "\"measuringInstruction\":\"sitting position\",\"dateObserved\":" + (controlWholeSec + 240_000L) + "}");
+            assertThat(datedControl.getStatus()).isEqualTo(200);
+            assertThat(responseJson(datedControl).at("/dateObserved").longValue()).isEqualTo(controlWholeSec + 240_000L);
         }
     }
 }

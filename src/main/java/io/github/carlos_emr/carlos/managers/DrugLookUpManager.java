@@ -170,26 +170,33 @@ public class DrugLookUpManager implements DrugLookUp {
     private static List<DrugSearchTo1> mapSearchResults(List<?> rawRows) {
         List<DrugSearchTo1> drugs = new ArrayList<>();
         for (Object element : rawRows) {
-            if (!(element instanceof Map<?, ?> row)) {
-                continue;
+            DrugSearchTo1 mapped = toSearchResult(element);
+            if (mapped != null) {
+                drugs.add(mapped);
             }
-            Integer rowId = parseOptionalInteger(row.get("id"));
-            if (rowId == null || rowId <= 0) {
-                // DrugRef returns a placeholder {id="0", category="", name="None found"} row when no drugs match.
-                continue;
-            }
-            DrugSearchTo1 temp = new DrugSearchTo1();
-            if (row.get("name") instanceof String name) {
-                temp.setName(name);
-            }
-            if (row.get("isInactive") instanceof Boolean inactive) {
-                temp.setActive(!inactive);
-            }
-            temp.setId(rowId);
-            temp.setCategory(parseOptionalInteger(row.get("category")));
-            drugs.add(temp);
         }
         return drugs;
+    }
+
+    private static DrugSearchTo1 toSearchResult(Object element) {
+        if (!(element instanceof Map<?, ?> row)) {
+            return null;
+        }
+        Integer rowId = parseOptionalInteger(row.get("id"));
+        if (rowId == null || rowId <= 0) {
+            // DrugRef returns a placeholder {id="0", category="", name="None found"} row when no drugs match.
+            return null;
+        }
+        DrugSearchTo1 temp = new DrugSearchTo1();
+        if (row.get("name") instanceof String name) {
+            temp.setName(name);
+        }
+        if (row.get("isInactive") instanceof Boolean inactive) {
+            temp.setActive(!inactive);
+        }
+        temp.setId(rowId);
+        temp.setCategory(parseOptionalInteger(row.get("category")));
+        return temp;
     }
 
     private static void populateDetails(DrugSearchTo1 t, Map<?, ?> h, String id, RxDrugRef dr) throws Exception {
@@ -219,21 +226,21 @@ public class DrugLookUpManager implements DrugLookUp {
 
     private static void populateComponents(DrugSearchTo1 t, Object rawComponents) {
         // DrugRef XML-RPC serializes Float component strengths as Strings (e.g. "8.0"), while
-        // in-JVM callers/mocks may supply Number instances.
+        // in-JVM callers/mocks may supply Number instances. Preserve exact component indices when
+        // an entry is not a Map so downstream converters cannot mistake a later ingredient for index 0.
         if (!(rawComponents instanceof List<?> components)) {
             return;
         }
         for (Object element : components) {
-            if (!(element instanceof Map<?, ?> o)) {
-                continue;
-            }
             DrugSearchTo1.DrugComponentTo1 comp = new DrugSearchTo1.DrugComponentTo1();
-            if (o.get("name") instanceof String compName) {
-                comp.setName(compName);
-            }
-            comp.setStrength(parseOptionalStrength(o.get("strength")));
-            if (o.get("unit") instanceof String compUnit) {
-                comp.setUnit(compUnit);
+            if (element instanceof Map<?, ?> o) {
+                if (o.get("name") instanceof String compName) {
+                    comp.setName(compName);
+                }
+                comp.setStrength(parseOptionalStrength(o.get("strength")));
+                if (o.get("unit") instanceof String compUnit) {
+                    comp.setUnit(compUnit);
+                }
             }
             t.addComponent(comp);
         }

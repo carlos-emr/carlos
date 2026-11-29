@@ -174,15 +174,8 @@ public class OAuthInterceptor implements PhaseInterceptor<Message> {
         try {
             // 2) Pull oauth params
             Map<String, String> oauth = OAuthRequestParser.extractOAuthParameters(req);
-            consumerKey        = oauth.get("oauth_consumer_key");
-            String token       = oauth.get("oauth_token");
-
-            if (consumerKey == null || consumerKey.isEmpty()) {
-                throw new OAuth1Exception(400, "missing_consumer_key");
-            }
-            if (token == null || token.isEmpty()) {
-                throw new OAuth1Exception(400, "missing_access_token");
-            }
+            consumerKey = requireNonEmptyParam(oauth, "oauth_consumer_key", "missing_consumer_key");
+            String token = requireNonEmptyParam(oauth, "oauth_token", "missing_access_token");
 
             // 3) Load client to get consumer secret
             Client client = oauthDataProvider.getClient(consumerKey);
@@ -212,13 +205,7 @@ public class OAuthInterceptor implements PhaseInterceptor<Message> {
             // 5) Resolve provider AND scopes from a single access-token load (the token's provider and its
             //    granted scopes both come off the same ServiceAccessToken, so we avoid a second lookup that
             //    could race token expiry/revocation between the two reads).
-            ServiceAccessToken accessToken = oauthDataProvider.findUnexpiredAccessToken(token);
-            if (accessToken == null) {
-                throw new OAuth1Exception(401, "unknown_provider");
-            }
-            if (client.getId() == null || !client.getId().equals(accessToken.getClientId())) {
-                throw new OAuth1Exception(401, ERROR_INVALID_SIGNATURE);
-            }
+            ServiceAccessToken accessToken = resolveVerifiedAccessToken(token, client);
             String providerNo = accessToken.getProviderNo();
             Provider provider = providerDao.getProvider(providerNo);
             if (provider == null) {
@@ -258,6 +245,25 @@ public class OAuthInterceptor implements PhaseInterceptor<Message> {
             logger.error("Unexpected error during OAuth1 authentication", e);
             throw toFault(new OAuth1Exception(500, "oauth_processing_error"));
         }
+    }
+
+    private static String requireNonEmptyParam(Map<String, String> oauth, String key, String errorCode) {
+        String value = oauth.get(key);
+        if (value == null || value.isEmpty()) {
+            throw new OAuth1Exception(400, errorCode);
+        }
+        return value;
+    }
+
+    private ServiceAccessToken resolveVerifiedAccessToken(String token, Client client) {
+        ServiceAccessToken accessToken = oauthDataProvider.findUnexpiredAccessToken(token);
+        if (accessToken == null) {
+            throw new OAuth1Exception(401, "unknown_provider");
+        }
+        if (client.getId() == null || !client.getId().equals(accessToken.getClientId())) {
+            throw new OAuth1Exception(401, ERROR_INVALID_SIGNATURE);
+        }
+        return accessToken;
     }
 
     /**

@@ -414,6 +414,22 @@ class DrugConverterUnitTest {
             assertThat(blankUnitConverter.populateTo1Strength(target, byBrand)).isFalse();
             assertThat(target.getStrength()).isNull();
 
+            TestableDrugConverter placeholderFirstConverter = new TestableDrugConverter();
+            placeholderFirstConverter.setDrugLookUpManager(new MockDrugLookUpManager() {
+                @Override
+                public DrugSearchTo1 details(String id) {
+                    DrugSearchTo1 s = new DrugSearchTo1();
+                    s.addComponent(new DrugSearchTo1.DrugComponentTo1());
+                    DrugSearchTo1.DrugComponentTo1 second = new DrugSearchTo1.DrugComponentTo1();
+                    second.setName("INGREDIENT B");
+                    second.setStrength(500.0);
+                    second.setUnit("MG");
+                    s.addComponent(second);
+                    return s;
+                }
+            });
+            assertThat(placeholderFirstConverter.populateTo1Strength(target, byBrand)).isFalse();
+
             TestableDrugConverter zeroStrengthConverter = new TestableDrugConverter();
             zeroStrengthConverter.setDrugLookUpManager(new MockDrugLookUpManager() {
                 @Override

@@ -38,7 +38,7 @@ function signatureBaseUri(url) {
   return `${scheme}://${u.hostname.toLowerCase()}${defaultPort ? '' : `:${u.port}`}${u.pathname}`;
 }
 
-const UTF8_FATAL = new TextDecoder('utf-8', { fatal: true });
+const UTF8_FATAL = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
 
 function hexDigit(code) {
   if (code >= 0x30 && code <= 0x39) return code - 0x30;

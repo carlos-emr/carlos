@@ -796,7 +796,13 @@ test('shouldFindEveryAnchoredRoute_inTheExclusionFiles', () => {
   // And a floor just under today's 105, so that both counts collapsing to nothing cannot pass.
   assert.ok(rules.length >= 100, `expected the exclusion files to hold 100+ route rules (105 today), parsed ${rules.length}`);
   const routes = new Set(rules.map((rule) => rule.route));
-  for (const known of ['CaseManagementEntry', 'eform/addEForm', 'rx/writeScript', 'ws/(?:rs|services)/eform/(?:[0-9]+/)?json']) {
+  for (const known of [
+    'CaseManagementEntry',
+    'eform/addEForm',
+    'rx/writeScript',
+    'ws/(?:rs|services)/eform/json',
+    'ws/(?:rs|services)/eform/[0-9]+/json',
+  ]) {
     assert.ok(routes.has(known), `the parser did not find the known route "${known}"`);
   }
   assert.ok(rules.every((rule) => /^\d+$/.test(rule.id)), 'every rule must carry the id of its head rule');
@@ -906,7 +912,8 @@ test('shouldKeepClinicalRequestAndResponseExceptionsOnExactRoutes_forMilestoneFi
   // check normalization, encoded paths, methods and CRS anomaly decisions.
   const rules = allRules();
   for (const [id, routes] of [
-    ['1070', ['ws/rs/eform/json', 'ws/rs/eform/0/json', 'ws/services/eform/json', 'ws/services/eform/0/json']],
+    ['1069', ['ws/rs/eform/json', 'ws/services/eform/json']],
+    ['1070', ['ws/rs/eform/0/json', 'ws/services/eform/0/json']],
     ['1071', ['encounter/IncomingEncounter', 'tickler/ListTicklers', 'casemgmt/ViewForward', 'CaseManagementEntry']],
     ['1072', ['encounter/Measurements']], ['1073', ['tickler/ListTicklers']],
     ['1143', ['casemgmt/ViewForward']], ['1144', ['CaseManagementEntry']],

@@ -231,9 +231,15 @@ function cleanOwnedLabRows(sql, state) {
         WHERE lab_type='HL7' AND lab_no IN (${labIdPlaceholders})`,
       labIds,
     );
-    // providerLabRoutingLock is keyed by a bare lab_no shared across lab types.
-    // Remove only lock rows that did not exist in the pre-upload snapshot and that
-    // no remaining routing row of any type still uses.
+    sql.execute(
+      `DELETE FROM patientLabRouting
+        WHERE lab_type='HL7' AND lab_no IN (${labIdPlaceholders})`,
+      labIds,
+    );
+    // providerLabRoutingLock is keyed by a bare lab_no shared across lab types and
+    // serializes both providerLabRouting and patientLabRouting. Remove only lock rows
+    // that did not exist in the pre-upload snapshot and that no remaining routing row
+    // of any type still uses.
     if (state.initialLabLocks instanceof Set) {
       const introducedLocks = labIds.filter((labNo) => !state.initialLabLocks.has(String(labNo)));
       if (introducedLocks.length) {
@@ -242,23 +248,25 @@ function cleanOwnedLabRows(sql, state) {
           `DELETE FROM providerLabRoutingLock
             WHERE lab_no IN (${lockPlaceholders})
               AND NOT EXISTS (SELECT 1 FROM providerLabRouting r
-                WHERE r.lab_no = providerLabRoutingLock.lab_no)`,
+                WHERE r.lab_no = providerLabRoutingLock.lab_no)
+              AND NOT EXISTS (SELECT 1 FROM patientLabRouting p
+                WHERE p.lab_no = providerLabRoutingLock.lab_no)`,
           introducedLocks,
         );
         assert(
           sql.value(
-            `SELECT COUNT(*) FROM providerLabRoutingLock WHERE lab_no IN (${lockPlaceholders})`,
+            `SELECT COUNT(*) FROM providerLabRoutingLock
+              WHERE lab_no IN (${lockPlaceholders})
+                AND NOT EXISTS (SELECT 1 FROM providerLabRouting r
+                  WHERE r.lab_no = providerLabRoutingLock.lab_no)
+                AND NOT EXISTS (SELECT 1 FROM patientLabRouting p
+                  WHERE p.lab_no = providerLabRoutingLock.lab_no)`,
             introducedLocks,
           ) === '0',
           'The owned providerLabRoutingLock rows were not removed',
         );
       }
     }
-    sql.execute(
-      `DELETE FROM patientLabRouting
-        WHERE lab_type='HL7' AND lab_no IN (${labIdPlaceholders})`,
-      labIds,
-    );
     sql.execute(
       `DELETE FROM hl7TextInfo WHERE lab_no IN (${labIdPlaceholders})`,
       labIds,
@@ -315,6 +323,44 @@ function cleanOwnedLabRows(sql, state) {
   );
 }
 
+/**
+ * Waits for an HL7 upload whose HTTP response was lost in transport to reach a committed or
+ * discarded state before cleanup deletes lab rows or unlinks the archived upload file.
+ */
+async function settleUncertainLabUpload(sql, state) {
+  const timeoutMs = Number.isFinite(state.labUploadSettleTimeoutMs) ? state.labUploadSettleTimeoutMs : 15000;
+  const pollMs = Number.isFinite(state.labUploadSettlePollMs) ? state.labUploadSettlePollMs : 250;
+  const deadline = Date.now() + Math.max(0, timeoutMs);
+  let sawStagedArtifact = false;
+  for (;;) {
+    const labCount = Number(sql.value(
+      'SELECT COUNT(*) FROM hl7TextInfo WHERE accessionNum=?',
+      [state.labAccession],
+    ));
+    const uploadCount = state.labRunMarker
+      ? Number(sql.value('SELECT COUNT(*) FROM fileUploadCheck WHERE filename LIKE ?', [`%${state.labRunMarker}%`]))
+      : 0;
+    const stagedFiles = (state.documentStore && state.labFilePrefix && fs.existsSync(state.documentStore))
+      ? fs.readdirSync(state.documentStore).filter((name) => name.startsWith(state.labFilePrefix))
+      : [];
+    sawStagedArtifact = sawStagedArtifact || stagedFiles.length > 0 || uploadCount > 0;
+    if (labCount > 0 && (!state.labRunMarker || uploadCount > 0)) {
+      state.labUploadUncertain = false;
+      return;
+    }
+    if (sawStagedArtifact && stagedFiles.length === 0 && uploadCount === 0 && labCount === 0) {
+      state.labUploadUncertain = false;
+      return;
+    }
+    if (Date.now() >= deadline) {
+      throw new Error(
+        'Uncertain HL7 lab upload did not settle; refusing to assume accession is absent or remove archive',
+      );
+    }
+    await new Promise((resolve) => setTimeout(resolve, pollMs));
+  }
+}
+
 async function cleanup(state) {
   const { sql, consumerKey, marker, formName, providerNo } = state;
   const cleanupErrors = [];
@@ -334,6 +380,9 @@ async function cleanup(state) {
     // so demographic lookup or ownership errors never strand lab rows or DOCUMENT_DIR files.
     try {
       if (state.labAccession) {
+        if (state.labUploadUncertain) {
+          await settleUncertainLabUpload(sql, state);
+        }
         cleanOwnedLabRows(sql, state);
         labRowsCleaned = true;
       }
@@ -665,7 +714,7 @@ function createSignedRequest({
   state, app, anon, consumerKey, consumerSecret, endpointResults, endpointRecords, cancellation,
 }) {
   const checkCancellation = resolveCancellation(state, cancellation);
-  return async (method, requestPath, token, body) => {
+  return async (method, requestPath, token, body, { onBeforeSend } = {}) => {
     // Cooperative cancellation (runCheck's SIGINT/SIGTERM handling): stop before sending the next
     // request, never mid-request, so a submitted write settles before cleanup removes its rows.
     if (checkCancellation) await checkCancellation.throwIfCancelled();
@@ -692,6 +741,7 @@ function createSignedRequest({
     };
     endpointResults.push(result);
     try {
+      if (onBeforeSend) onBeforeSend();
       const response = await anon.fetch(url, options);
       result.status = response.status();
       endpointRecords.set(response, result);
@@ -881,15 +931,17 @@ async function checkDemographics(ctx) {
     'Paginated demographic list did not return a result page');
   recordEndpoint('GET', '/ws/services/demographics/', allDemographicsResponse,
     'paginated patient-list response returned');
-  // The list holds only the patients this provider may read (DemographicManager.getActiveDemographics).
-  // So the synthetic patient's place in it is at most the number of active patients with a lower id,
-  // and lower when some of those are restricted. Scan pages back from that bound (bounded to 20 pages
-  // so restricted-patient tables cannot exhaust the front-door /ws/ rate budget).
+  // The list holds only the patients this provider may read (DemographicManager.getActiveDemographics),
+  // and allDemographics.total is that provider-readable active count. Bound the starting offset by both
+  // the provider-readable count and the active lower-id count, and scan at most 20 pages so the check
+  // respects the front-door /ws/ rate budget while handling restricted lower-id rows.
   const offsetBound = Number(sql.value(`SELECT COUNT(*) FROM demographic
     WHERE demographic_no < ? AND patient_status = 'AC'`, [patientNo]));
+  const readableIndexBound = Math.max(0, Number(allDemographics.total) - 1);
+  const startOffset = Math.min(offsetBound, readableIndexBound);
   const pageSize = 50;
   const maxScannedPages = 20;
-  let pageEnd = offsetBound;
+  let pageEnd = startOffset;
   let scannedPages = 0;
   let patientPageResponse;
   let found = false;
@@ -910,7 +962,11 @@ async function checkDemographics(ctx) {
     }
     pageEnd = pageStart - 1;
   }
-  assert(found, 'Paginated demographic list did not include the synthetic patient at or below its calculated offset');
+  assert(
+    found,
+    `Paginated demographic list did not include the synthetic patient within the ${maxScannedPages}-page `
+      + `(${maxScannedPages * pageSize}-patient) rate-budget scan from offset ${startOffset}`,
+  );
   recordEndpoint('GET', '/ws/services/demographics/', patientPageResponse,
     'synthetic patient returned on a readable page at or below its calculated offset');
 
@@ -1263,7 +1319,13 @@ async function checkLabs(ctx) {
         type: 'PATHL7',
         base64EncodedeMessage: Buffer.from(hl7Xml, 'utf8').toString('base64'),
       },
+      {
+        onBeforeSend: () => {
+          state.labUploadUncertain = true;
+        },
+      },
     );
+    state.labUploadUncertain = false;
     await expectStatus(uploadLabResponse, 200, 'OAuth synthetic HL7 lab upload');
     const uploadedLab = await readJson(uploadLabResponse, 'OAuth synthetic HL7 lab upload');
     assert(uploadedLab && uploadedLab.fileName, 'HL7 lab upload did not return its saved file name');
@@ -1747,7 +1809,8 @@ if (require.main === module) {
 }
 
 module.exports = {
-  main, cleanup, setUpRun, removeOwnedLabFile, requestFailure, readJson, shouldRun, finishRun,
+  main, cleanup, setUpRun, removeOwnedLabFile, settleUncertainLabUpload,
+  requestFailure, readJson, shouldRun, finishRun,
   createAuthorizer, createEndpointRecorder, createSignedRequest, selectBpInstruction,
   checkMeasurementWrite, checkDrugDetails, checkRxReads, demographicUpdatePayload,
   deterministicObservedEpochMillis,

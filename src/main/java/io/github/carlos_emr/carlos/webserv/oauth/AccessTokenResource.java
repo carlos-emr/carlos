@@ -109,7 +109,7 @@ public class AccessTokenResource {
             }
         } catch (OAuth1Exception e) {
             logger.warn("Access token request rejected: status={} reason={}",
-                    e.getHttpCode(), io.github.carlos_emr.carlos.utility.LogSafe.sanitize(e.getMessage()));
+                    e::getHttpCode, () -> io.github.carlos_emr.carlos.utility.LogSafe.sanitize(e.getMessage()));
             return Response.status(e.getHttpCode()).entity(e.getMessage()).build();
         } catch (IllegalArgumentException _) {
             logger.warn("Access token request failed: invalid signature or OAuth parameter");

@@ -65,173 +65,198 @@ public class OAuth1SignatureVerifierImplementation implements OAuth1SignatureVer
     private static final String STALE_TIMESTAMP_MESSAGE = "Stale oauth_timestamp";
     private static final String OAUTH_SEGMENT = "oauth";
 
-    // FindSecBugs IMPROPER_UNICODE: case-fold in a trust path; locale-safe hardening tracked in #2496. See docs/static-analysis-workflows.md
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-fold in a trust path; locale-safe hardening tracked in #2496")
     @Override
     public String verifySignature(HttpServletRequest req, AppOAuth1Config cfg) {
-        // --- 1) OAuth params from Authorization header ---
         Map<String, String> oauth = OAuthRequestParser.extractOAuthParameters(req);
-        String token       = oauth.get("oauth_token");
+        String token = oauth.get("oauth_token");
+        String incomingSig = requireSupportedSignatureEnvelope(oauth);
+        long ts = parseFreshTimestamp(oauth.get("oauth_timestamp"));
+        String tokenSecret = resolveTokenSecret(req, cfg, token);
+        String baseUrl = buildBaseUrl(
+                req.getScheme(), req.getServerName(), req.getServerPort(), req.getRequestURI());
+        java.util.List<NameValue> params = collectSignatureParameters(
+                req.getQueryString(), req.getContentType(), req, oauth);
+        String normalizedParams = normalizeParameters(params);
+        String baseString = req.getMethod().toUpperCase(Locale.ROOT)
+                + '&' + pct(baseUrl) + '&' + pct(normalizedParams);
+        String signingKey = pct(cfg.getConsumerSecret()) + '&' + pct(tokenSecret);
+        String computed = base64(hmacSha1(baseString, signingKey));
+        if (!constantTimeEquals(incomingSig, computed)) {
+            throw new IllegalArgumentException("Invalid OAuth1 signature");
+        }
+        consumeVerifiedNonce(oauth, cfg, token, ts);
+        return token;
+    }
+
+    private static String requireSupportedSignatureEnvelope(Map<String, String> oauth) {
         String incomingSig = oauth.get("oauth_signature");
         if (incomingSig == null) {
             throw new IllegalArgumentException("Missing OAuth signature");
         }
-        String sigMethod = oauth.get("oauth_signature_method");
-        if (!"HMAC-SHA1".equals(sigMethod)) {
+        if (!"HMAC-SHA1".equals(oauth.get("oauth_signature_method"))) {
             throw new IllegalArgumentException("Unsupported oauth_signature_method");
         }
         String oauthVersion = oauth.get("oauth_version");
         if (oauthVersion != null && !"1.0".equals(oauthVersion)) {
             throw new IllegalArgumentException("Unsupported oauth_version");
         }
+        return incomingSig;
+    }
 
-        // ★ NEW: timestamp freshness (± ALLOWED_SKEW_SECONDS, positive integer per RFC 5849 s3.3)
-        String tsStr = oauth.get("oauth_timestamp");
+    private static long parseFreshTimestamp(String tsStr) {
         if (tsStr == null || tsStr.isEmpty()) {
             throw new IllegalArgumentException("Missing oauth_timestamp");
         }
-        long now = System.currentTimeMillis() / 1000L;
         long ts;
-        try { ts = Long.parseLong(tsStr); }
-        catch (NumberFormatException nfe) { throw new IllegalArgumentException("Invalid oauth_timestamp"); }
+        try {
+            ts = Long.parseLong(tsStr);
+        } catch (NumberFormatException _) {
+            throw new IllegalArgumentException("Invalid oauth_timestamp");
+        }
         if (ts <= 0L) {
             throw new IllegalArgumentException("Invalid oauth_timestamp");
         }
+        long now = System.currentTimeMillis() / 1000L;
         long skew;
         try {
             skew = Math.abs(Math.subtractExact(now, ts));
-            if (skew < 0L) {
-                throw new IllegalArgumentException(STALE_TIMESTAMP_MESSAGE);
-            }
         } catch (ArithmeticException _) {
             throw new IllegalArgumentException(STALE_TIMESTAMP_MESSAGE);
         }
-        if (skew > ALLOWED_SKEW_SECONDS) {
+        if (skew < 0L || skew > ALLOWED_SKEW_SECONDS) {
             throw new IllegalArgumentException(STALE_TIMESTAMP_MESSAGE);
         }
+        return ts;
+    }
 
-        final java.util.List<String> segments = oauthEndpointSegments(req);
-        final boolean isInitiate = segments.equals(java.util.List.of("ws", OAUTH_SEGMENT, "initiate"))
+    private String resolveTokenSecret(HttpServletRequest req, AppOAuth1Config cfg, String token) {
+        java.util.List<String> segments = oauthEndpointSegments(req);
+        boolean isInitiate = segments.equals(java.util.List.of("ws", OAUTH_SEGMENT, "initiate"))
                 || segments.equals(java.util.List.of(OAUTH_SEGMENT, "initiate"));
-        final boolean isAccessEndpoint = segments.equals(java.util.List.of("ws", OAUTH_SEGMENT, "token"))
-                || segments.equals(java.util.List.of("ws", OAUTH_SEGMENT, "access_token"))
-                || segments.equals(java.util.List.of(OAUTH_SEGMENT, "token"))
-                || segments.equals(java.util.List.of(OAUTH_SEGMENT, "access_token"));
-
-        final String tokenSecret;
         if (isInitiate) {
             if (token != null && !token.isEmpty()) {
                 throw new IllegalArgumentException("Unexpected oauth_token on initiate endpoint");
             }
-            tokenSecret = "";
-        } else {
-            if (token == null || token.isEmpty()) {
-                throw new IllegalArgumentException("Missing oauth_token");
-            }
-            if (isAccessEndpoint) {
-                tokenSecret = dataProvider.getRequestTokenSecret(token, cfg.getConsumerKey());
-            } else {
-                tokenSecret = dataProvider.getAccessTokenSecret(token, cfg.getConsumerKey());
-            }
+            return "";
         }
+        if (token == null || token.isEmpty()) {
+            throw new IllegalArgumentException("Missing oauth_token");
+        }
+        boolean isAccessEndpoint = segments.equals(java.util.List.of("ws", OAUTH_SEGMENT, "token"))
+                || segments.equals(java.util.List.of("ws", OAUTH_SEGMENT, "access_token"))
+                || segments.equals(java.util.List.of(OAUTH_SEGMENT, "token"))
+                || segments.equals(java.util.List.of(OAUTH_SEGMENT, "access_token"));
+        String tokenSecret = isAccessEndpoint
+                ? dataProvider.getRequestTokenSecret(token, cfg.getConsumerKey())
+                : dataProvider.getAccessTokenSecret(token, cfg.getConsumerKey());
         if (tokenSecret == null) {
             throw new IllegalArgumentException("Unknown or expired token");
         }
+        return tokenSecret;
+    }
 
-        // --- 3) Base URL
-        final String scheme = req.getScheme().toLowerCase(Locale.ROOT);
-        final String host   = req.getServerName().toLowerCase(Locale.ROOT);
-        final int    port   = req.getServerPort();
-        final boolean defaultPort =
-                ("http".equals(scheme) && port == 80) || ("https".equals(scheme) && port == 443);
-        final String path = (req.getRequestURI() == null || req.getRequestURI().isEmpty())
-                ? "/" : req.getRequestURI();
-        final String baseUrl = scheme + "://" + host + (defaultPort ? "" : ":" + port) + path;
+    // FindSecBugs IMPROPER_UNICODE: case-fold in a trust path; locale-safe hardening tracked in #2496. See docs/static-analysis-workflows.md
+    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-fold in a trust path; locale-safe hardening tracked in #2496")
+    private static String buildBaseUrl(String rawScheme, String rawServerName, int port, String requestUri) {
+        String scheme = rawScheme.toLowerCase(Locale.ROOT);
+        String host = rawServerName.toLowerCase(Locale.ROOT);
+        boolean defaultPort = ("http".equals(scheme) && port == 80)
+                || ("https".equals(scheme) && port == 443);
+        String path = (requestUri == null || requestUri.isEmpty()) ? "/" : requestUri;
+        return scheme + "://" + host + (defaultPort ? "" : ":" + port) + path;
+    }
 
-        // --- 4) Collect ALL signature params ---
-        final java.util.List<NameValue> all = new java.util.ArrayList<>();
-
+    // FindSecBugs IMPROPER_UNICODE: case-fold in a trust path; locale-safe hardening tracked in #2496. See docs/static-analysis-workflows.md
+    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-fold in a trust path; locale-safe hardening tracked in #2496")
+    private static java.util.List<NameValue> collectSignatureParameters(
+            String queryString, String contentType, HttpServletRequest req, Map<String, String> oauth) {
+        java.util.List<NameValue> all = new java.util.ArrayList<>();
         // The parser has already decoded header values; servlet parameters are decoded too.
         // Internal URI escapes (for example a callback's %26) are part of the signed value.
-        for (Map.Entry<String, String> e : oauth.entrySet()) {
-            String k = e.getKey();
-            if ("oauth_signature".equals(k) || "realm".equalsIgnoreCase(k)) continue;
-            all.add(new NameValue(k, e.getValue()));
-        }
-
-        // b) Query string. Also count per-key entries under Servlet query decoding so
-        //    getParameterMap() (which merges query + form-urlencoded body parameters) does not
-        //    double-count query parameters on application/x-www-form-urlencoded requests.
-        final java.util.Map<String, Integer> queryParameterCounts = new java.util.HashMap<>();
-        String qs = req.getQueryString();
-        if (qs != null && !qs.isEmpty()) {
-            for (String qp : qs.split("&")) {
-                if (qp.isEmpty()) continue;
-                String[] kv = qp.split("=", 2);
-                String k = pctDecode(kv[0]);
-                String v = kv.length > 1 ? pctDecode(kv[1]) : "";
-                String servletKey = pctDecode(kv[0].replace('+', ' '));
-                queryParameterCounts.merge(servletKey, 1, Integer::sum);
-                if (!k.startsWith("oauth_")) all.add(new NameValue(k, v));
+        for (Map.Entry<String, String> entry : oauth.entrySet()) {
+            String key = entry.getKey();
+            if (!"oauth_signature".equals(key) && !"realm".equalsIgnoreCase(key)) {
+                all.add(new NameValue(key, entry.getValue()));
             }
         }
+        java.util.Map<String, Integer> queryParameterCounts = collectQueryParameters(queryString, all);
+        collectFormBodyParameters(contentType, req, queryParameterCounts, all);
+        return all;
+    }
 
-        // c) Body params (x-www-form-urlencoded)
-        String ctype = req.getContentType();
-        if (ctype != null && ctype.regionMatches(true, 0, FORM_URLENCODED, 0, FORM_URLENCODED.length())) {
-            req.getParameterMap().forEach((k, vals) -> {
-                if (!k.startsWith("oauth_") && vals != null) {
-                    int skip = queryParameterCounts.getOrDefault(k, 0);
-                    for (int i = skip; i < vals.length; i++) {
-                        all.add(new NameValue(k, vals[i]));
-                    }
-                }
-            });
+    private static java.util.Map<String, Integer> collectQueryParameters(
+            String qs, java.util.List<NameValue> all) {
+        java.util.Map<String, Integer> queryParameterCounts = new java.util.HashMap<>();
+        if (qs == null || qs.isEmpty()) {
+            return queryParameterCounts;
         }
+        // Count per-key entries under Servlet query decoding so getParameterMap() (which merges
+        // query + form-urlencoded body parameters) does not double-count query parameters.
+        for (String qp : qs.split("&")) {
+            if (!qp.isEmpty()) {
+                String[] kv = qp.split("=", 2);
+                String key = pctDecode(kv[0]);
+                String value = kv.length > 1 ? pctDecode(kv[1]) : "";
+                String servletKey = pctDecode(kv[0].replace('+', ' '));
+                queryParameterCounts.merge(servletKey, 1, Integer::sum);
+                if (!key.startsWith("oauth_")) {
+                    all.add(new NameValue(key, value));
+                }
+            }
+        }
+        return queryParameterCounts;
+    }
 
-        // --- 5) Normalize parameters (encode → sort → join) ---
-        all.sort((a, b) -> {
-            int c = pct(a.name).compareTo(pct(b.name));
-            return (c != 0) ? c : pct(a.value).compareTo(pct(b.value));
+    private static void collectFormBodyParameters(
+            String ctype,
+            HttpServletRequest req,
+            java.util.Map<String, Integer> queryParameterCounts,
+            java.util.List<NameValue> all) {
+        if (ctype == null || !ctype.regionMatches(true, 0, FORM_URLENCODED, 0, FORM_URLENCODED.length())) {
+            return;
+        }
+        req.getParameterMap().forEach((key, vals) -> {
+            if (!key.startsWith("oauth_") && vals != null) {
+                int skip = queryParameterCounts.getOrDefault(key, 0);
+                for (int i = skip; i < vals.length; i++) {
+                    all.add(new NameValue(key, vals[i]));
+                }
+            }
         });
-        final StringBuilder norm = new StringBuilder();
+    }
+
+    private static String normalizeParameters(java.util.List<NameValue> all) {
+        all.sort((a, b) -> {
+            int cmp = pct(a.name).compareTo(pct(b.name));
+            return (cmp == 0) ? pct(a.value).compareTo(pct(b.value)) : cmp;
+        });
+        StringBuilder norm = new StringBuilder();
         for (int i = 0; i < all.size(); i++) {
-            if (i > 0) norm.append('&');
+            if (i > 0) {
+                norm.append('&');
+            }
             norm.append(pct(all.get(i).name)).append('=').append(pct(all.get(i).value));
         }
+        return norm.toString();
+    }
 
-        // --- 6) Base string & HMAC-SHA1 ---
-        final String baseString =
-                req.getMethod().toUpperCase(Locale.ROOT) + '&' + pct(baseUrl) + '&' + pct(norm.toString());
-        final String signingKey =
-                pct(cfg.getConsumerSecret()) + '&' + pct(tokenSecret == null ? "" : tokenSecret);
-        final String computed = base64(hmacSha1(baseString, signingKey));
-
-        // --- 7) Compare the already decoded signature.
-        if (!constantTimeEquals(incomingSig, computed)) {
-            throw new IllegalArgumentException("Invalid OAuth1 signature");
-        }
-
-        // --- 8) Anti-replay: reject a re-used nonce within the freshness window.
-        // Done only after the signature is verified so an unauthenticated caller
-        // cannot pre-seed nonces and lock out a legitimate client. The nonce key
-        // is built from the same percent-decoded values that feed the signature
-        // base string, so a replay cannot evade detection by re-encoding a
-        // parameter (e.g. "abc" vs "%61bc") into the same valid signature.
-        final String nonce = oauth.get("oauth_nonce");
+    private void consumeVerifiedNonce(
+            Map<String, String> oauth, AppOAuth1Config cfg, String token, long ts) {
+        // Done only after signature verification so an unauthenticated caller cannot pre-seed nonces,
+        // and bound to cfg.getConsumerKey() so a duplicate oauth_consumer_key parameter cannot poison
+        // another consumer's nonce namespace.
+        String nonce = oauth.get("oauth_nonce");
         if (nonce == null || nonce.isEmpty()) {
             throw new IllegalArgumentException("Missing oauth_nonce");
         }
-        final String consumerKey = oauth.get("oauth_consumer_key");
+        String consumerKey = oauth.get("oauth_consumer_key");
         if (consumerKey == null || consumerKey.isEmpty()) {
             throw new IllegalArgumentException("Missing oauth_consumer_key");
         }
-        // Always enforced (no null-guard) so replay protection cannot silently
-        // fail open if the dependency is ever unset.
-        dataProvider.consumeNonce(consumerKey, token, nonce,
-                ts, 2L * ALLOWED_SKEW_SECONDS);
-
-        return token; // unchanged contract
+        if (cfg.getConsumerKey() != null && !cfg.getConsumerKey().equals(consumerKey)) {
+            throw new IllegalArgumentException("Mismatched oauth_consumer_key");
+        }
+        dataProvider.consumeNonce(consumerKey, token, nonce, ts, 2L * ALLOWED_SKEW_SECONDS);
     }
 
     public String getProviderNo(String token) {

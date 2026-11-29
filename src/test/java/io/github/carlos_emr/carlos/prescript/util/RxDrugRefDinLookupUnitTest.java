@@ -5,7 +5,6 @@ import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.mockito.MockedConstruction;
 
 import java.util.Hashtable;
 import java.util.Vector;
@@ -29,7 +28,7 @@ class RxDrugRefDinLookupUnitTest {
     private static final String ENDPOINT = "http://localhost/drugref2/DrugrefService";
 
     private static Object lookup(Object answer) throws Exception {
-        try (MockedConstruction<SimpleXmlRpcClient> _ = mockConstruction(SimpleXmlRpcClient.class,
+        try (var _ = mockConstruction(SimpleXmlRpcClient.class,
                 (client, _) -> when(client.execute(eq("get_drug_by_DIN"), any())).thenReturn(answer))) {
             return new RxDrugRef(ENDPOINT).getDrugByDIN("00000000", Boolean.TRUE);
         }
@@ -74,7 +73,7 @@ class RxDrugRefDinLookupUnitTest {
     @DisplayName("should read empty string, null, empty array, and known records from get_drug_2 and get_generic_name")
     void shouldReturnNullOrRecord_whenGetDrug2OrGetGenericNameAnswersExpectedWireValue() throws Exception {
         for (Object emptyWire : new Object[]{"", null, new Vector<>()}) {
-            try (MockedConstruction<SimpleXmlRpcClient> _ = mockConstruction(SimpleXmlRpcClient.class,
+            try (var _ = mockConstruction(SimpleXmlRpcClient.class,
                     (client, _) -> {
                         when(client.execute(eq("get_drug_2"), any())).thenReturn(emptyWire);
                         when(client.execute(eq("get_generic_name"), any())).thenReturn(emptyWire);
@@ -89,7 +88,7 @@ class RxDrugRefDinLookupUnitTest {
         expectedRecord.put("name", "ACETAMINOPHEN");
         Vector<Hashtable<String, Object>> populatedWire = new Vector<>();
         populatedWire.add(expectedRecord);
-        try (MockedConstruction<SimpleXmlRpcClient> _ = mockConstruction(SimpleXmlRpcClient.class,
+        try (var _ = mockConstruction(SimpleXmlRpcClient.class,
                 (client, _) -> {
                     when(client.execute(eq("get_drug_2"), any())).thenReturn(populatedWire);
                     when(client.execute(eq("get_generic_name"), any())).thenReturn(populatedWire);
@@ -108,7 +107,7 @@ class RxDrugRefDinLookupUnitTest {
         Vector<Object> nullRecordList = new Vector<>();
         nullRecordList.add(null);
 
-        try (MockedConstruction<SimpleXmlRpcClient> _ = mockConstruction(SimpleXmlRpcClient.class,
+        try (var _ = mockConstruction(SimpleXmlRpcClient.class,
                 (client, _) -> {
                     when(client.execute(eq("get_drug_2"), any())).thenReturn("unexpected-scalar");
                     when(client.execute(eq("get_generic_name"), any())).thenReturn(badRecordList);
@@ -122,7 +121,7 @@ class RxDrugRefDinLookupUnitTest {
                     .hasMessageContaining("unexpected get_generic_name record (String)");
         }
 
-        try (MockedConstruction<SimpleXmlRpcClient> _ = mockConstruction(SimpleXmlRpcClient.class,
+        try (var _ = mockConstruction(SimpleXmlRpcClient.class,
                 (client, _) -> when(client.execute(eq("get_drug_2"), any())).thenReturn(nullRecordList))) {
             RxDrugRef drugRef = new RxDrugRef(ENDPOINT);
             assertThatThrownBy(() -> drugRef.getDrug2("42", Boolean.TRUE))
@@ -135,7 +134,7 @@ class RxDrugRefDinLookupUnitTest {
     @DisplayName("should fail closed when search procedures return fault-code-0 null or non-list wire shapes")
     void shouldThrow_whenSearchProceduresReturnFaultOrNonVectorWireValue() throws Exception {
         Vector<Hashtable<String, Object>> validVector = new Vector<>();
-        try (MockedConstruction<SimpleXmlRpcClient> _ = mockConstruction(SimpleXmlRpcClient.class,
+        try (var _ = mockConstruction(SimpleXmlRpcClient.class,
                 (client, _) -> {
                     when(client.execute(eq("list_search_element3"), any()))
                             .thenThrow(new XmlRpcFaultException(0, "database unavailable"));

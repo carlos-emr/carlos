@@ -36,6 +36,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -339,29 +340,39 @@ class OAuthImportedTokenUnitTest {
             assertThat(ok.getStatus()).isEqualTo(200);
         }
 
-        org.mockito.Mockito.doThrow(new OAuth1Exception(400, "oauth_parameter_too_long"))
+        doThrow(new OAuth1Exception(400, "oauth_parameter_too_long"))
                 .when(mockVerifier).verifySignature(any(), any());
         try (jakarta.ws.rs.core.Response badParam = resource.exchange()) {
             assertThat(badParam.getStatus()).isEqualTo(400);
             assertThat(badParam.getEntity()).isEqualTo("oauth_parameter_too_long");
         }
 
-        org.mockito.Mockito.doThrow(new IllegalArgumentException("Invalid OAuth1 signature"))
+        doThrow(new IllegalArgumentException("Invalid OAuth1 signature"))
                 .when(mockVerifier).verifySignature(any(), any());
         try (jakarta.ws.rs.core.Response badSig = resource.exchange()) {
             assertThat(badSig.getStatus()).isEqualTo(401);
             assertThat(badSig.getEntity()).isEqualTo("invalid_signature");
         }
 
-        org.mockito.Mockito.doThrow(new IllegalStateException("database offline"))
+        doThrow(new IllegalStateException("database offline"))
                 .when(mockVerifier).verifySignature(any(), any());
         try (jakarta.ws.rs.core.Response outage = resource.exchange()) {
             assertThat(outage.getStatus()).isEqualTo(500);
             assertThat(outage.getEntity()).isEqualTo("server_error");
         }
+
+        assertThatThrownBy(() -> provider.createRequestToken(null))
+                .isInstanceOfSatisfying(OAuth1Exception.class, e -> assertThat(e.getHttpCode()).isEqualTo(401));
+        var nullClientReg = new io.github.carlos_emr.carlos.webserv.oauth.RequestTokenRegistration(null);
+        assertThatThrownBy(() -> provider.createRequestToken(nullClientReg))
+                .isInstanceOfSatisfying(OAuth1Exception.class, e -> assertThat(e.getHttpCode()).isEqualTo(401));
     }
 
     private MockHttpServletRequest signedCustom(Map<String, String> overrides, boolean omitSignatureMethod) throws Exception {
+        ServiceClient registeredClient = provider != null
+                ? ((ServiceClientDao) ReflectionTestUtils.getField(provider, "serviceClientDao")).find(Integer.valueOf(7))
+                : null;
+        String resolvedSecret = registeredClient != null ? registeredClient.getSecret() : UUID.randomUUID().toString();
         Map<String, String> params = new TreeMap<>();
         params.put("oauth_consumer_key", "fixture-o19-consumer");
         params.put("oauth_token", token.getTokenId());
@@ -375,10 +386,7 @@ class OAuthImportedTokenUnitTest {
                 .map(e -> enc(e.getKey()) + "=" + enc(e.getValue()))
                 .collect(java.util.stream.Collectors.joining("&"));
         String base = "GET&" + enc("https://clinic.example" + PATH) + "&" + enc(normalized);
-        Mac mac = Mac.getInstance("HmacSHA1");
-        String signingKey = enc("fixture-o19-consumer-secret") + '&' + enc(token.getTokenSecret());
-        mac.init(new SecretKeySpec(signingKey.getBytes(StandardCharsets.UTF_8), "HmacSHA1"));
-        params.put("oauth_signature", Base64.getEncoder().encodeToString(mac.doFinal(base.getBytes(StandardCharsets.UTF_8))));
+        params.put("oauth_signature", signHmacSha1(base, resolvedSecret, token.getTokenSecret()));
         MockHttpServletRequest request = new MockHttpServletRequest("GET", PATH);
         request.setScheme("https");
         request.setServerName("clinic.example");
@@ -399,10 +407,7 @@ class OAuthImportedTokenUnitTest {
                 .map(e -> enc(e.getKey()) + "=" + enc(e.getValue()))
                 .collect(java.util.stream.Collectors.joining("&"));
         String base = "GET&" + enc("https://clinic.example" + uriPath) + "&" + enc(normalized);
-        Mac mac = Mac.getInstance("HmacSHA1");
-        String signingKey = enc(consumerSecret) + '&' + enc(tokenSecret);
-        mac.init(new SecretKeySpec(signingKey.getBytes(StandardCharsets.UTF_8), "HmacSHA1"));
-        params.put("oauth_signature", Base64.getEncoder().encodeToString(mac.doFinal(base.getBytes(StandardCharsets.UTF_8))));
+        params.put("oauth_signature", signHmacSha1(base, consumerSecret, tokenSecret));
         MockHttpServletRequest request = new MockHttpServletRequest("GET", uriPath);
         request.setScheme("https");
         request.setServerName("clinic.example");
@@ -433,10 +438,7 @@ class OAuthImportedTokenUnitTest {
         String normalized = params.entrySet().stream().map(e -> enc(e.getKey()) + "=" + enc(e.getValue()))
                 .collect(java.util.stream.Collectors.joining("&"));
         String base = "GET&" + enc("https://clinic.example" + PATH) + "&" + enc(normalized);
-        Mac mac = Mac.getInstance("HmacSHA1");
-        String signingKey = enc(secret) + '&' + enc(token.getTokenSecret());
-        mac.init(new SecretKeySpec(signingKey.getBytes(StandardCharsets.UTF_8), "HmacSHA1"));
-        params.put("oauth_signature", Base64.getEncoder().encodeToString(mac.doFinal(base.getBytes(StandardCharsets.UTF_8))));
+        params.put("oauth_signature", signHmacSha1(base, secret, token.getTokenSecret()));
         MockHttpServletRequest request = new MockHttpServletRequest("GET", PATH);
         request.setScheme("https");
         request.setServerName("clinic.example");
@@ -447,6 +449,13 @@ class OAuthImportedTokenUnitTest {
         }
         params.forEach(request::addParameter);
         return request;
+    }
+
+    private static String signHmacSha1(String base, String consumerSecret, String tokenSecret) throws Exception {
+        Mac mac = Mac.getInstance("HmacSHA1");
+        String signingKey = enc(consumerSecret) + '&' + enc(tokenSecret);
+        mac.init(new SecretKeySpec(signingKey.getBytes(StandardCharsets.UTF_8), "HmacSHA1"));
+        return Base64.getEncoder().encodeToString(mac.doFinal(base.getBytes(StandardCharsets.UTF_8)));
     }
 
     private static String enc(String value) {

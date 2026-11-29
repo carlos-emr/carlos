@@ -41,6 +41,7 @@ import java.util.List;
 import java.util.Vector;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -181,12 +182,15 @@ class DrugLookUpManagerUnitTest extends CarlosUnitTestBase {
         fractionalTable.put("regional_identifier", 12.5d);
         Vector<Object> mixedComponents = new Vector<>();
         mixedComponents.add("non-map-entry");
+        mixedComponents.add(component("INGREDIENT B", 500.0d, "MG"));
         fractionalTable.put("components", mixedComponents);
         manager.extractAndPopulateDetails(fractionalRegional, fractionalTable, " 77 ");
         assertThat(fractionalRegional.getName()).isEqualTo("   ");
         assertThat(fractionalRegional.getRegionalId()).isNull();
-        assertThat(fractionalRegional.getComponents()).isEmpty();
-        verify(mockRxDrugRef, org.mockito.Mockito.times(2)).getGenericName("77");
+        assertThat(fractionalRegional.getComponents()).hasSize(2);
+        assertThat(fractionalRegional.getComponents().get(0).getStrength()).isNull();
+        assertThat(fractionalRegional.getComponents().get(1).getName()).isEqualTo("INGREDIENT B");
+        verify(mockRxDrugRef, times(2)).getGenericName("77");
 
         manager.extractAndPopulateDetails(null, fractionalTable, "77");
         manager.extractAndPopulateDetails(fractionalRegional, null, "77");
