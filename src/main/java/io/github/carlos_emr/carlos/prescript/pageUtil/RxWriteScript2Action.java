@@ -53,6 +53,7 @@ import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
 import io.github.carlos_emr.carlos.prescript.util.DrugPriceEstimate;
 import io.github.carlos_emr.carlos.prescript.util.RxUtil;
 import io.github.carlos_emr.carlos.util.StringUtils;
+import org.apache.commons.lang3.math.NumberUtils;
 import io.github.carlos_emr.carlos.utility.DoseText;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -311,6 +312,8 @@ public final class RxWriteScript2Action extends ActionSupport {
             rx.setFrequencyCode(this.getFrequencyCode());
             rx.setDuration(this.getDuration());
             rx.setDurationUnit(this.getDurationUnit());
+            // The legacy form posts the treatment course separately from the dispense amount.
+            rx.setDurationSpecifiedByUser(NumberUtils.toInt(rx.getDuration()) > 0);
             rx.setQuantity(DoseText.ofNumericText(this.getQuantity()));
             rx.setRepeat(this.getRepeat());
             rx.setLastRefillDate(RxUtil.StringToDate(this.getLastRefillDate(), "yyyy-MM-dd"));

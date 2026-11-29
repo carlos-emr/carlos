@@ -1220,9 +1220,13 @@ class RxWriteScript2ActionWriteIsolationUnitTest extends CarlosUnitTestBase {
         verify(stagedCard, never()).setWrittenDate(any());
     }
 
-    @Test
-    @DisplayName("should persist required prescription dates through the real legacy drug save")
-    void shouldPersistLegacyDates_whenValidEditorFormIsSubmitted() throws Exception {
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource(nullValues = "NONE", value = {
+        "30, NONE, 30", "7, days, 7", "0, days, 30", "NONE, weeks, 210"
+    })
+    @DisplayName("should persist the submitted legacy course and end date independently of dispense quantity")
+    void shouldPersistLegacyDates_whenValidEditorFormIsSubmitted(String course, String dispenseUnit, int coveredDays)
+            throws Exception {
         bean.clearStash();
         RxPrescriptionData.Prescription card = draft(1, "original");
         bean.getStashList().add(card);
@@ -1235,9 +1239,10 @@ class RxWriteScript2ActionWriteIsolationUnitTest extends CarlosUnitTestBase {
         action.setCustomName("Custom drug");
         action.setRxDate("2026-09-28");
         action.setWrittenDate("2026-09-28");
-        action.setDuration("30");
+        action.setDuration(course);
         action.setDurationUnit("D");
         action.setQuantity("30");
+        action.setUnitName(dispenseUnit);
         action.setSpecial("take one tablet daily");
         action.setUnit("tab");
         action.setDosage("1");
@@ -1246,7 +1251,10 @@ class RxWriteScript2ActionWriteIsolationUnitTest extends CarlosUnitTestBase {
         doAnswer(invocation -> {
             io.github.carlos_emr.carlos.commn.model.Drug drug = invocation.getArgument(0);
             assertThat(drug.getRxDate()).isNotNull();
-            assertThat(drug.getEndDate()).isAfter(drug.getRxDate());
+            assertThat(drug.getEndDate()).isEqualTo(java.sql.Date.valueOf(
+                    java.time.LocalDate.of(2026, 9, 28).plusDays(coveredDays)));
+            assertThat(drug.getQuantity()).isEqualTo("30");
+            assertThat(drug.getUnitName()).isEqualTo(dispenseUnit);
             assertThat(drug.getWrittenDate()).isEqualTo(drug.getRxDate());
             drug.setId(77);
             return null;
