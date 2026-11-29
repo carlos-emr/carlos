@@ -831,19 +831,20 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
                     "SYNTHETIC DRUG\nTake one tablet daily\nSupply blister pack\nMitte:7 days Repeats:2");
         }
 
-        @Test
-        void shouldKeepExplicitDuration_whenUpdatingPlainDispenseQuantity() throws Exception {
+        @ParameterizedTest
+        @CsvSource({"2.5, true", "one bottle, false"})
+        void shouldKeepStagedDuration_whenQuantityCannotDeriveIt(String quantity, boolean explicitDuration) throws Exception {
             card.setDuration("7");
             card.setDurationUnit("D");
-            card.setDurationSpecifiedByUser(true);
+            card.setDurationSpecifiedByUser(explicitDuration);
             card.setFrequencyCode("OD");
             request.setParameter("action", "updateQty");
             request.setParameter("randomId", "1");
-            request.setParameter("quantity", "2.5");
+            request.setParameter("quantity", quantity);
 
             assertThat(action.updateDrug()).isEqualTo(RxWriteScript2Action.NONE);
 
-            assertThat(card.getQuantity()).isEqualTo("2.5");
+            assertThat(card.getQuantity()).isEqualTo(quantity);
             assertThat(card.getDuration()).isEqualTo("7");
         }
 

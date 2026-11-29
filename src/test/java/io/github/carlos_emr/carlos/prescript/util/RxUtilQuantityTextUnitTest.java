@@ -63,6 +63,36 @@ class RxUtilQuantityTextUnitTest {
     }
 
     @ParameterizedTest
+    @CsvSource(nullValues = "NULL", value = {"3, 2", "NaN, NULL"})
+    void shouldUseCurrentUpperDose_whenWrittenRangeDiffers(float maximum, String duration) {
+        RxPrescriptionData.Prescription rx = new RxPrescriptionData.Prescription(0, "000000", 0);
+        rx.setSpecial("Take 1-2 tabs po daily");
+        rx.setTakeMin(1);
+        rx.setTakeMax(maximum);
+        rx.setFrequencyCode("OD");
+        rx.setQuantity("8");
+
+        assertThat(RxUtil.wholeDurationUnits(rx, "D")).isEqualTo(duration);
+        assertThat(Float.compare(rx.getTakeMax(), maximum)).isZero();
+    }
+
+    @Test
+    void shouldKeepEditedQuantityAndCourse_whenCheckingStagedTaperDirections() {
+        RxPrescriptionData.Prescription rx = new RxPrescriptionData.Prescription(0, "000000", 0);
+        String taper = "Take 2 tabs BID x 5 days then 1 tab BID x 5 days";
+        rx.setSpecial(taper);
+        RxUtil.instrucParser(rx);
+        rx.setQuantity("28");
+
+        RxUtil.wholeDurationUnits(rx, "D");
+
+        assertThat(rx.getSpecial()).isEqualTo(taper);
+        assertThat(rx.getQuantity()).isEqualTo("28");
+        assertThat(rx.getDuration()).isEqualTo("10");
+        assertThat(rx.isDurationSpecifiedByUser()).isTrue();
+    }
+
+    @ParameterizedTest
     @CsvSource(nullValues = "NULL", value = {
         "bottle, 1/2 bottle", "NULL, 1/2", "mL, 2.5 mL", "NULL, 2.5", "bottle, 2.5"
     })

@@ -715,7 +715,9 @@ class DrugConverterUnitTest {
         }
 
         @ParameterizedTest(name = "{0} {1}")
-        @CsvSource(nullValues = "NULL", value = {"5, mg, 5 mg", "2.5, NULL, 2.5", "500, NULL, 500", "0.5, mg/mL, 0.5 mg/mL"})
+        @CsvSource(nullValues = "NULL", value = {
+            "5, mg, 5 mg", "2.5, NULL, 2.5", "500, NULL, 500", "0.5, mg/mL, 0.5 mg/mL", "5, '', 5"
+        })
         @DisplayName("should give a client back the strength it sent, with or without a unit")
         void shouldReadBackWhatWasWritten_forStrengthSentOverRest(float strength, String unit, String stored) {
             DrugTo1 sent = restDrug("not in the drug reference");
@@ -727,7 +729,7 @@ class DrugConverterUnitTest {
 
             assertThat(d.getDosage()).isEqualTo(stored);
             assertThat(read.getStrength()).isEqualTo(strength);
-            assertThat(read.getStrengthUnit()).isEqualTo(unit);
+            assertThat(read.getStrengthUnit()).isEqualTo(unit == null || unit.isEmpty() ? null : unit);
         }
 
         @Test
