@@ -94,6 +94,32 @@ class RxPrescriptionDataRenewalDefaultsIntegrationTest extends CarlosTestBase {
         return drug;
     }
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({"CURRENT, puff,", "CURRENT, inhaler, inhaler", ", puff, puff"})
+    void shouldKeepOnlyRecordedDispenseUnitsOnTheNativeRenewal(String status, String dispenseUnit, String expected) {
+        Drug original = persistSource(false);
+        var source = entityManager.find(Drug.class, original.getId());
+        source.setCdsCurrentness(status);
+        source.setCdsProjectionIncomplete(false);
+        source.setCdsDoseText("1");
+        source.setNoSubs(false);
+        source.setUnit("puff");
+        source.setUnitName(dispenseUnit);
+        source.setQuantity("1");
+        entityManager.flush();
+        entityManager.clear();
+        var data = new RxPrescriptionData();
+        var renewal = data.newPrescription(PROVIDER_NO, DEMO_NO, data.getPrescription(original.getId()));
+        assertThat(renewal.getRecordedUnitName()).isEqualTo(expected);
+        assertThat(renewal.getCdsCurrentness()).isNull();
+        assertThat(renewal.Save("5057")).isTrue();
+        var saved = reload(renewal.getDrugId());
+        assertThat(saved.getUnitName()).isEqualTo(expected);
+        assertThat(saved.getUnit()).isEqualTo("puff");
+        assertThat(saved.getQuantity()).isEqualTo("1");
+        assertThat(reload(original.getId()).getUnitName()).isEqualTo(dispenseUnit);
+    }
+
     private Drug reload(int drugId) {
         entityManager.flush();
         entityManager.clear();

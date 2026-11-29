@@ -95,9 +95,11 @@ public class Drug extends AbstractModel<Integer> implements Serializable {
     private Float takeMax = 0f;
     @Column(name = "freqcode")
     private String freqCode = null;
+    @Column(length = 1024)
     private String duration = null;
     @Column(name = "durunit")
     private String durUnit = null;
+    @Column(length = 1024)
     private String quantity = null;
     @Column(name = "`repeat`")
     private Integer repeat = 0;
@@ -107,7 +109,9 @@ public class Drug extends AbstractModel<Integer> implements Serializable {
     @Column(name = "nosubs")
     private Boolean noSubs = Boolean.FALSE;
     private boolean prn;
+    @Column(columnDefinition = "MEDIUMTEXT")
     private String special = null;
+    @Column(columnDefinition = "MEDIUMTEXT")
     private String special_instruction = null;
     private boolean archived;
     @Column(name = "archived_reason")
@@ -138,6 +142,7 @@ public class Drug extends AbstractModel<Integer> implements Serializable {
     @Column(name = "create_date")
     @Temporal(TemporalType.TIMESTAMP)
     private Date createDate = new Date();
+    @Column(columnDefinition = "MEDIUMTEXT")
     private String dosage = null;
 
     @Column(name = "medication_components", columnDefinition = "MEDIUMTEXT")
@@ -177,8 +182,21 @@ public class Drug extends AbstractModel<Integer> implements Serializable {
         exactMedicationDetails = true;
     }
 
+    /** Compares the product identity carried by the legacy medication editor, after trimming surrounding whitespace. */
+    public boolean hasSameProduct(Drug other) {
+        return java.util.Objects.equals(StringUtils.trimToNull(regionalIdentifier), StringUtils.trimToNull(other.regionalIdentifier))
+                && java.util.Objects.equals(StringUtils.trimToNull(brandName), StringUtils.trimToNull(other.brandName))
+                && java.util.Objects.equals(StringUtils.trimToNull(genericName), StringUtils.trimToNull(other.genericName))
+                && java.util.Objects.equals(StringUtils.trimToNull(customName), StringUtils.trimToNull(other.customName))
+                && java.util.Objects.equals(StringUtils.trimToNull(drugForm), StringUtils.trimToNull(other.drugForm));
+    }
+
     /** Restores same-product detail, then reconciles the written dispensing values before saving a replacement. */
     public void prepareForReplacement(Drug original) {
+        if (!hasSameProduct(original)) {
+            io.github.carlos_emr.carlos.prescript.util.RxUtil.validateWrittenDispensing(this);
+            return;
+        }
         preserveUnchangedMedicationValues(original);
         special = io.github.carlos_emr.carlos.prescript.util.RxUtil.reconcileDispensingInstructions(original, this);
     }
@@ -196,13 +214,7 @@ public class Drug extends AbstractModel<Integer> implements Serializable {
      * @param original Drug the existing persisted medication row being updated
      */
     public void preserveUnchangedMedicationValues(Drug original) {
-        if (!java.util.Objects.equals(regionalIdentifier, StringUtils.trimToNull(original.regionalIdentifier))
-                || !java.util.Objects.equals(brandName, StringUtils.trimToNull(original.brandName))
-                || !java.util.Objects.equals(genericName, StringUtils.trimToNull(original.genericName))
-                || !java.util.Objects.equals(customName, StringUtils.trimToNull(original.customName))
-                || !java.util.Objects.equals(drugForm, StringUtils.trimToNull(original.drugForm))) {
-            return;
-        }
+        if (!hasSameProduct(original)) return;
 
         regionalIdentifier = original.regionalIdentifier;
         brandName = original.brandName;
@@ -336,6 +348,7 @@ public class Drug extends AbstractModel<Integer> implements Serializable {
     private Integer position;
     @Column(name = "start_date_unknown")
     private Boolean startDateUnknown = false;
+    @Column(columnDefinition = "MEDIUMTEXT")
     private String comment;
 
     @Temporal(TemporalType.TIMESTAMP)

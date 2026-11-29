@@ -22,6 +22,9 @@ import org.junit.jupiter.api.Test;
 class MedicationDetailsUnitTest {
     @org.junit.jupiter.params.ParameterizedTest
     @org.junit.jupiter.params.provider.CsvSource({
+            "40mg/5ml 200mg/5ml, mg/5ml", "50mcg/act 250mcg/act, mcg/act",
+            "600 mg / 50 mg / 300 mg, mg", "5 mg / 160 mg / 12.5 mg, mg",
+            "250 mg/5 mL suspension, mg/5 mL", "500 mg / 125 mg tablet, mg",
             "250 mg per 5 mL, mg per 5 mL", "250 mg PER 5 mL, mg PER 5 mL",
             "100 mcg/2 metered doses, mcg/2 metered doses", "100 mcg/metered dose, mcg/metered dose",
             "100 mcg per metered actuation, mcg per metered actuation", "50 mg per 100 g, mg per 100 g",
@@ -38,7 +41,9 @@ class MedicationDetailsUnitTest {
         var dto = converter.getAsTransferObject(actor, source);
         assertThat(dto.getStrengthUnit()).isEqualTo(expectedUnit);
         if (expectedUnit == null) assertThat(dto.getStrength()).isNull();
-        assertThat(converter.getAsDomainObject(actor, dto).getDosage()).isEqualTo(expectedUnit == null ? null : dosage);
+        else assertThat(dto.getStrength()).isEqualTo(Float.valueOf(dosage.split("[^0-9.]", 2)[0]));
+        String legacy = expectedUnit == null ? null : dosage.split("[^0-9.]", 2)[0] + " " + expectedUnit;
+        assertThat(converter.getAsDomainObject(actor, dto).getDosage()).isEqualTo(legacy);
     }
 
     @Test
@@ -107,6 +112,16 @@ class MedicationDetailsUnitTest {
         assertThat(convertedOptIn.getQuantity()).isEqualTo("7.5");
         assertThat(convertedOptIn.getUnitName()).isEqualTo("mL");
         assertThat(convertedOptIn.getDosage()).isEqualTo("250 mg/5 mL");
+        assertThat(convertedOptIn.getUnit()).isEqualTo("mg/5 mL");
+        var prescriptionDto = new DrugTo1();
+        prescriptionDto.setDemographicNo(1);
+        prescriptionDto.setArchived(false);
+        prescriptionDto.setPrn(false);
+        prescriptionDto.setMedicationDetails(details);
+        var prescription = new io.github.carlos_emr.carlos.webserv.rest.conversion.DrugConverterImpl()
+                .getAsDomainObject(loggedInInfo, prescriptionDto);
+        assertThat(prescription.getUnit()).isEqualTo("mg/5 mL");
+        assertThat(prescription.getUnitName()).isEqualTo("mL");
         assertThat(convertedOptIn.getMedicationComponents()).contains("Ingredient A");
 
         var clearedComponents = new FavoriteTo1();

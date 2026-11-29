@@ -136,13 +136,19 @@ public class DrugDaoImpl extends AbstractDaoImpl<Drug> implements DrugDao {
 
     @Override
     public void copyVersionDetails(int sourceId, int replacementId, boolean sameWrittenDate, boolean sameStartDate) {
-        for (DrugReason reason : entityManager.createQuery("from DrugReason where drugId = :source and archivedFlag = false order by id", DrugReason.class)
-                .setParameter("source", sourceId).getResultList()) {
+        Drug source = find(sourceId);
+        Drug replacement = find(replacementId);
+        if (source == null || replacement == null || source.getDemographicId() == null
+                || !source.getDemographicId().equals(replacement.getDemographicId()) || !replacement.hasSameProduct(source)) return;
+        for (DrugReason reason : entityManager.createQuery(
+                "from DrugReason where drugId = :source and demographicNo = :patient and archivedFlag = false order by id", DrugReason.class)
+                .setParameter("source", sourceId).setParameter("patient", source.getDemographicId()).getResultList()) {
             DrugReason copy = new DrugReason();
             org.springframework.beans.BeanUtils.copyProperties(reason, copy, "id", "drugId");
             copy.setDrugId(replacementId);
             entityManager.persist(copy);
         }
+        if (!sameWrittenDate && !sameStartDate) return;
         for (PartialDate date : entityManager.createQuery("from PartialDate where tableName = :table and tableId = :source", PartialDate.class)
                 .setParameter("table", PartialDate.DRUGS).setParameter("source", sourceId).getResultList()) {
             if ((sameWrittenDate && PartialDate.DRUGS_WRITTENDATE.equals(date.getFieldName()))

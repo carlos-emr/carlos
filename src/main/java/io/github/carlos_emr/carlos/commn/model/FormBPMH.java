@@ -65,7 +65,7 @@ public class FormBPMH extends AbstractModel<Integer> {
     private Date formEdited;
     @Column(name = "note", columnDefinition = "MEDIUMTEXT")
     private String note;
-    @Column(name = "allergies")
+    @Column(name = "allergies", columnDefinition = "BLOB")
     private String allergies;
     @Column(name = "drugs", columnDefinition = "MEDIUMBLOB")
     private String drugs;

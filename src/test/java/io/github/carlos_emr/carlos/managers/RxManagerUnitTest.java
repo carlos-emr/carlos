@@ -359,7 +359,8 @@ class RxManagerUnitTest extends RxManagerImpl {
 
             assertThat(result).isNotNull();
             assertThat(drug.getGenericName()).isEqualTo("ASA");
-            assertThat(copiedFrom).isEqualTo(1);
+            // This replacement dropped the source brand. Its original indications belong only to the source.
+            assertThat(copiedFrom).isNull();
             assertThat(mergedDrug).isNotNull();
             assertThat(mergedDrug.isArchived()).isTrue();
             assertThat(mergedDrug.getArchivedReason()).isEqualTo("represcribed");
@@ -475,6 +476,18 @@ class RxManagerUnitTest extends RxManagerImpl {
             assertThat(pd).isNotNull();
             assertThat(pd.drugs).hasSize(1);
             assertThat(pd.prescription).isNotNull();
+        }
+
+        @Test
+        void shouldRefuseTwoVersionsOfTheSameSourceBeforeThePrescriptionHeader() {
+            var prescriptions = org.mockito.Mockito.mock(PrescriptionManager.class);
+            prescriptionManager = prescriptions;
+            java.util.List<Drug> candidates = java.util.List.of(createTestDrug(), createTestDrug());
+            candidates.forEach(candidate -> candidate.setId(2));
+            assertThatThrownBy(() -> prescribe(new LoggedInInfo(), candidates, 1))
+                    .isInstanceOf(RxSourceVersionValidator.Conflict.class);
+            org.mockito.Mockito.verifyNoInteractions(prescriptions);
+            assertThat(addNewDrugCallCount).isZero();
         }
 
         @Test

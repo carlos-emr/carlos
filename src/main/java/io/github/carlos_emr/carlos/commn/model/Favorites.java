@@ -116,6 +116,7 @@ public class Favorites extends AbstractModel<Integer> {
     @Column(name = "drug_form")
     private String drugForm;
 
+    @Column(columnDefinition = "MEDIUMTEXT")
     private String dosage;
 
     @Column(name = "medication_components", columnDefinition = "MEDIUMTEXT")

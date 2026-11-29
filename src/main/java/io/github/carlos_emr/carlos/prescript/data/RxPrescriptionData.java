@@ -337,7 +337,12 @@ public class RxPrescriptionData {
         prescription.setScript_no(rePrescribe.getScript_no());
         prescription.setRegionalIdentifier(rePrescribe.getRegionalIdentifier());
         prescription.setUnit(rePrescribe.getUnit());
-        prescription.setUnitName(rePrescribe.getUnitName());
+        // CDS imports without a separate dispense unit can echo the dose unit into unitName.
+        // The renewed native row no longer carries that import marker.
+        boolean importedDoseFallback = rePrescribe.getCdsCurrentness() != null
+                && RxUtil.recordedDispenseUnit(rePrescribe.getUnitName(), rePrescribe.getUnit(),
+                        rePrescribe.getCdsCurrentness()) == null;
+        prescription.setUnitName(importedDoseFallback ? null : rePrescribe.getUnitName());
         prescription.setMethod(rePrescribe.getMethod());
         prescription.setRoute(rePrescribe.getRoute());
         prescription.setDrugForm(rePrescribe.getDrugForm());
@@ -346,7 +351,7 @@ public class RxPrescriptionData {
         prescription.setMedicationComponents(rePrescribe.getMedicationComponents());
         prescription.recordStoredMedicationText(
                 rePrescribe.getRecordedQuantity(),
-                rePrescribe.getRecordedUnitName(),
+                importedDoseFallback ? null : rePrescribe.getRecordedUnitName(),
                 rePrescribe.getRecordedDosage());
         prescription.setLongTerm(rePrescribe.getLongTerm());
         prescription.setShortTerm(rePrescribe.getShortTerm());

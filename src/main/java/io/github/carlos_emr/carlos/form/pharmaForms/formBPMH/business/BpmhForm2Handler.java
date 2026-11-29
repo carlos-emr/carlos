@@ -209,7 +209,9 @@ public class BpmhForm2Handler {
             String allergies = getFormHistory().getAllergies();
             formBeanAllergyList = StringUtils.isBlank(allergies) ? List.of()
                     : (List<Allergy>) JsonUtil.jsonToPojoList(allergies, Allergy.class);
-            formBeanDrugList = (List<BpmhDrug>) JsonUtil.jsonToPojoList(getFormHistory().getDrugs(), BpmhDrug.class);
+            String drugs = getFormHistory().getDrugs();
+            formBeanDrugList = StringUtils.isBlank(drugs) ? List.of()
+                    : (List<BpmhDrug>) JsonUtil.jsonToPojoList(drugs, BpmhDrug.class);
         }
 
         logger.debug("Initializing BPMH form bean for demographic no " + getDemographicNo());

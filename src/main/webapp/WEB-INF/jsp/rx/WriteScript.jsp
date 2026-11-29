@@ -157,8 +157,8 @@
                     frm.takeOther.value = 0.25;
                 }
                 const parts = frm.takeOther.value.trim().split('-');
-                const decimal = /^(?:\d{1,9}(?:\.\d{0,9})?|\.\d{1,9})$/;
-                const valid = parts.length <= 2 && parts.every(part => decimal.test(part.trim()))
+                const decimal = /^(?:\d{1,9}(?:\.\d{1,9})?|\.\d{1,9})$/;
+                const valid = parts.length <= 2 && parts.every(part => decimal.test(part.trim()) && Number(part) > 0)
                     && (parts.length === 1 || Number(parts[0]) <= Number(parts[1]));
                 frm.takeOther.setCustomValidity(valid ? '' : 'Enter a decimal dose or a range, such as 0.5 or 1-2.');
                 if (!valid) {
@@ -978,7 +978,7 @@
                     thisForm.setWrittenDate(RxUtil.DateToString(RxUtil.Today(), "yyyy-MM-dd"));
 
 
-                if (!rx.isCustom()) {
+                if (org.apache.commons.lang3.StringUtils.isNotBlank(rx.getBrandName()) || !rx.isCustom()) {
                     thisForm.setGenericName(rx.getGenericName());
                     thisForm.setBrandName(rx.getBrandName());
                     thisForm.setGCN_SEQNO(rx.getGCN_SEQNO());
@@ -1027,7 +1027,7 @@
                 atcCode = rx.getAtcCode();
             }
 
-            isCustom = Objects.equals(thisForm.getGCN_SEQNO(), "0");
+            isCustom = org.apache.commons.lang3.StringUtils.isBlank(thisForm.getBrandName());
             String drugId = thisForm.getGCN_SEQNO();
         }
     %>

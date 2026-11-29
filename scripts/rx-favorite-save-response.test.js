@@ -15,6 +15,7 @@ function harness(fetchResponse) {
     TakeMin: '1', TakeMax: '1', FrequencyCode: 'OD', Duration: '7', DurationUnit: 'W',
     Quantity: '7', Repeat: '0', Nosubs: '', Prn: '', Special: 'Synthetic instructions' };
   const form = Object.fromEntries(Object.entries(values).map(([name, value]) => [`fld${name}3`, { value, checked: false }]));
+  form.fldQuantity3.dataset = {hasDispenseUnit: 'false'};
   form.customInstr3 = { checked: false };
   const banner = { style: { display: 'block' } }, requests = [], alerts = [], errors = [];
   const context = {
@@ -75,4 +76,14 @@ test('invalid editing values hide prior saved confirmation without sending a req
   assert.equal(s.banner.style.display, 'none');
   assert.equal(s.requests.length, 0);
   assert.deepEqual(s.alerts, ['Please enter a favorite name.']);
+});
+
+test('a package favourite can retain an unspecified duration for scheduled use', async () => {
+  const page = harness(async () => ({status: 204, redirected: false, text: async () => ''}));
+  page.form.fldDuration3.value = '';
+  page.form.fldQuantity3.value = '1 inhaler';
+  page.form.fldQuantity3.dataset.hasDispenseUnit = 'true';
+  await page.save();
+  assert.equal(page.requests.length, 1);
+  assert.deepEqual(page.alerts, []);
 });

@@ -533,6 +533,38 @@ class CdsExportMedicationRetainedAssemblerUnitTest {
     }
 
     @Test
+    void shouldReimportTheExactCurrentIngredientListFromTheEmittedMedication() throws Exception {
+        var mapper = new com.fasterxml.jackson.databind.ObjectMapper();
+        String original = "[{\"name\":\"Original ingredient\",\"strength\":\"5\",\"unit\":\"mg\"}]";
+        var sourceFields = CdsExportMedicationFieldReconcilerUnitTest.baseline();
+        sourceFields.put("medication_components", original);
+        String source = CdsExportScreeningMapper.tokenSafe(mapper.writeValueAsString(Map.of("version", 1, "fields", sourceFields)));
+        var markers = List.of(List.of(CdsNativeExtensionContract.MEDICATION_SOURCE_CONTEXT, "string", source));
+        var imported = CdsExportMedicationFieldReconcilerUnitTest.baseline();
+        imported.put("medication_components", original);
+        int index = 0;
+        for (String value : new String[] {original, original.replace("Original", "Edited"), "", null}) {
+            var fields = new java.util.HashMap<>(imported);
+            fields.put("medication_components", value);
+            var plan = prepare(fixture(fields, null, false, true, markers,
+                    CdsExportMedicationFieldReconcilerUnitTest.ingredientSource(original), imported));
+            String name = "ingredient-" + index++;
+            var entries = residuals(plan.content(), name);
+            assertThat(entries).containsEntry("Vendor.custom", "Vendor café 😀 content");
+            if (original.equals(value)) {
+                assertThat(entries).containsEntry(CdsNativeExtensionContract.MEDICATION_SOURCE_CONTEXT, source)
+                        .doesNotContainKey(CdsNativeExtensionContract.MEDICATION_CURRENT_SOURCE);
+            } else {
+                assertThat(entries).containsKey(CdsNativeExtensionContract.MEDICATION_CURRENT_SOURCE)
+                        .doesNotContainKey(CdsNativeExtensionContract.MEDICATION_SOURCE_CONTEXT);
+            }
+            var received = new CdsClinicalNormalizationService(new CdsFieldParser())
+                    .medication(parse(plan.content(), name + "-reimport").get(1));
+            assertThat(received.medicationComponents()).isEqualTo(value);
+        }
+    }
+
+    @Test
     void shouldRemoveASendersSourceCarrier_whenAValueRestoredFromItWasChangedInCarlos()
             throws Exception {
         // The import restored the as-needed flag from a CARLOS sender's

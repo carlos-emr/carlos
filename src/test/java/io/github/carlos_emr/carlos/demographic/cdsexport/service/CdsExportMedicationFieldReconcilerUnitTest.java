@@ -340,6 +340,37 @@ class CdsExportMedicationFieldReconcilerUnitTest {
         assertThat(edited.preparedPaths()).doesNotContain("DrugDescription");
     }
 
+    @Test
+    void shouldReuseUnchangedIngredientsAndCarryTheExactCurrentValueOnEditOrClear() throws Exception {
+        String original = "  [{\"name\":\"Original\",\"strength\":\"5\",\"unit\":\"mg\"}]  ";
+        var sourceWithComponents = ingredientSource(original);
+        var imported = baseline();
+        imported.put("medication_components", original);
+        var unchanged = reconcile(fixture(imported, numbers(), true, sourceWithComponents, imported));
+        assertThat(unchanged.currentSource()).isNull();
+        assertThat(unchanged.supersedesSenderSource()).isFalse();
+        assertThat(unchanged.mapping().fields().get(key("medication_components")).rule())
+                .isEqualTo("VERIFIED_UNCHANGED_PREPARED_FIELD_PROJECTION");
+        for (String edited : new String[] {original.replace("Original", "Changed"), "", null}) {
+            var current = new java.util.HashMap<>(imported);
+            current.put("medication_components", edited);
+            var result = reconcile(fixture(current, numbers(), true, sourceWithComponents, imported));
+            assertThat(result.mapping().nativeRowRepresentable()).isTrue();
+            assertThat(result.supersedesSenderSource()).isTrue();
+            var fields = JSON.readTree(result.currentSource().replace("\\u0020", " ")).get("fields");
+            assertThat(fields.has("medication_components")).isTrue();
+            assertThat(fields.get("medication_components").asText(null)).isEqualTo(edited);
+            assertThat(sourceWithComponents.medicationComponents()).isEqualTo(original);
+        }
+    }
+
+    static CdsMedicationDto ingredientSource(String ingredients) throws Exception {
+        var json = (com.fasterxml.jackson.databind.node.ObjectNode) JSON.valueToTree(source());
+        json.put("medicationComponents", ingredients);
+        return JSON.copy().disable(com.fasterxml.jackson.databind.DeserializationFeature.ADJUST_DATES_TO_CONTEXT_TIME_ZONE)
+                .treeToValue(json, CdsMedicationDto.class);
+    }
+
     /** {@link #source()} as imported from a CARLOS sender that wrote no Strength. */
     static CdsMedicationDto strengthTextSource() throws Exception {
         var value = (com.fasterxml.jackson.databind.node.ObjectNode) JSON.valueToTree(source());

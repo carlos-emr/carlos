@@ -113,6 +113,8 @@ RX_REQUIRED_CASES = {
     "shouldDropOnlyWrittenPrecision_whenWrittenDayChanges",
     "shouldRollbackPhysicalState_whenCommitFailsBeforeSubmission",
     "shouldSnapshotReconciledDispensingInHeaderAndReplacement",
+    "shouldRoundTripWideMedicationAndHistoryFieldsUsingTheInstalledSchema",
+    "shouldKeepProductChangeIndependentOfTheOriginalIndicationsAndDirections",
     "shouldKeepOriginalActiveAndBatchUnwritten_whenDispensingNeedsReconciliation",
 }
 

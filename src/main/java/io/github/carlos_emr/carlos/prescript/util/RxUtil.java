@@ -428,6 +428,7 @@ public class RxUtil {
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     public static double findNDays(String durationUnit) {
+        durationUnit = Objects.toString(durationUnit, "").strip();
         double nDays = 0d;
         if (durationUnit.equalsIgnoreCase("D")) {
             nDays = 1;
@@ -442,6 +443,7 @@ public class RxUtil {
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     public static Double findNPerDay(String frequency) {
+        frequency = Objects.toString(frequency, "").strip();
         double nPerDay = 0d;
         if (frequency.equalsIgnoreCase("od")) {
             nPerDay = 1;
@@ -3037,6 +3039,18 @@ public class RxUtil {
         }
     }
 
+    /** A different product must carry its own matching written footer when one is supplied. */
+    public static void validateWrittenDispensing(Drug drug) {
+        String text = drug.getSpecial();
+        if (text == null) return;
+        DispensingFooter footer = dispensingFooter(text);
+        if (footer != null && (!Objects.equals(text.substring(footer.amountStart(), footer.amountEnd()),
+                recordedDispenseText(drug.getQuantity(), drug.getUnitName()))
+                || !Objects.equals(text.substring(footer.countStart(), footer.countEnd()), Objects.toString(drug.getRepeat(), null)))) {
+            throw PrescriptionWriteException.dispensingReconciliationRequired();
+        }
+    }
+
     private static DispensingFooter dispensingFooter(String text) {
         Matcher qty = WRITTEN_QUANTITY.matcher(text);
         Matcher repeats = WRITTEN_REPEATS.matcher(text);
@@ -3119,14 +3133,24 @@ public class RxUtil {
     private static boolean isQtyClause(String qtyPart, String recordedQuantity, boolean renewal) {
         String recorded = Objects.toString(recordedQuantity, "").strip();
         if (renewal && !recorded.isEmpty()) {
-            return qtyPart.equals(recorded) && isValidRecordedQuantity(recorded);
+            return qtyPart.equals(recorded);
         }
         if (!recorded.isEmpty() && isValidRecordedQuantity(recorded)
                 && matchesRecordedQuantity(qtyPart, recorded)) {
             return true;
         }
-        int numberEnd = plainDecimalEnd(qtyPart);
+        int numberEnd = recordedAmountEnd(qtyPart);
         if (numberEnd == 0) return false;
+        String amount = qtyPart.substring(0, numberEnd);
+        if (amount.contains("/") && !recorded.isEmpty()) {
+            int end = recordedAmountEnd(recorded);
+            if (end == 0) return false;
+            var written = ExactAmount.parse(amount);
+            var stored = ExactAmount.parse(recorded.substring(0, end));
+            String storedUnit = recorded.substring(end).strip();
+            if (written.isZero() || written.isLessThan(stored) || stored.isLessThan(written)
+                    || !storedUnit.isEmpty() && !storedUnit.equalsIgnoreCase(qtyPart.substring(numberEnd).strip())) return false;
+        }
         if (numberEnd == qtyPart.length()) return true;
         if (!Character.isWhitespace(qtyPart.charAt(numberEnd))) return false;
         return isDispenseUnit(qtyPart.substring(numberEnd).strip());
@@ -3452,6 +3476,7 @@ public class RxUtil {
             }
         }
         boolean show = lastDiscontinued != null && newerMedicationEvent(lastDiscontinued, lastActive);
+        // Written/start dates order an imported discontinuation, but do not establish the date it occurred.
         rx.setLastArchDate(show && lastDiscontinued.getArchivedDate() != null ? DateToString(lastDiscontinued.getArchivedDate()) : null);
         rx.setLastArchReason(show ? lastDiscontinued.getArchivedReason() : null);
         return show;
@@ -3461,14 +3486,24 @@ public class RxUtil {
         if (previous == null) return true;
         Date date = medicationEventDate(row);
         Date prior = medicationEventDate(previous);
-        if (date != null && prior != null && !date.equals(prior)) return date.after(prior);
+        if (date != null && prior != null && date.getTime() != prior.getTime()) {
+            boolean sameDay = org.apache.commons.lang3.time.DateUtils.isSameDay(date, prior);
+            if (!sameDay || !hasCalendarDatePrecision(row) && !hasCalendarDatePrecision(previous)) {
+                return date.after(prior);
+            }
+        }
         if (date != null && prior == null) return true;
         if (date == null && prior != null) return false;
         return Objects.compare(row.getId(), previous.getId(), Comparator.nullsFirst(Integer::compareTo)) > 0;
     }
 
+    private static boolean hasCalendarDatePrecision(Drug row) {
+        return !(row.isArchived() && row.getArchivedDate() != null)
+                && (row.getWrittenDate() != null || row.getRxDate() != null);
+    }
+
     private static Date medicationEventDate(Drug row) {
-        if (row.isArchived()) return row.getArchivedDate();
+        if (row.isArchived() && row.getArchivedDate() != null) return row.getArchivedDate();
         if (row.getWrittenDate() != null) return row.getWrittenDate();
         return row.getRxDate() != null ? row.getRxDate() : row.getCreateDate();
     }

@@ -1482,6 +1482,39 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
         }
 
         @Test
+        void shouldOrderDiscontinuationsAtTheirRecordedPrecisionAndAvoidInventingAnArchiveDate() {
+            var dao = org.mockito.Mockito.mock(io.github.carlos_emr.carlos.commn.dao.DrugDao.class);
+            registerMock(io.github.carlos_emr.carlos.commn.dao.DrugDao.class, dao);
+            var rx = new RxPrescriptionData.Prescription(0, "999998", 1001);
+            rx.setRegionalIdentifier("01234567");
+            var archived = new io.github.carlos_emr.carlos.commn.model.Drug();
+            archived.setId(20);
+            archived.setRegionalIdentifier(rx.getRegionalIdentifier());
+            archived.setArchived(true);
+            archived.setArchivedReason("cds:Aborted");
+            archived.setArchivedDate(java.sql.Timestamp.valueOf("2026-11-29 09:30:00"));
+            var active = new io.github.carlos_emr.carlos.commn.model.Drug();
+            active.setRegionalIdentifier(rx.getRegionalIdentifier());
+            active.setCdsCurrentness("CURRENT");
+            active.setId(21);
+            active.setWrittenDate(java.sql.Date.valueOf("2026-11-29"));
+            org.mockito.Mockito.when(dao.findByDemographicId(1001)).thenReturn(java.util.List.of(archived, active));
+            assertThat(RxUtil.checkDiscontinuedBefore(rx)).isFalse();
+            active.setId(19);
+            assertThat(RxUtil.checkDiscontinuedBefore(rx)).isTrue();
+            active.setWrittenDate(null);
+            active.setRxDate(null);
+            active.setCreateDate(java.sql.Timestamp.valueOf("2026-11-29 10:30:00"));
+            assertThat(RxUtil.checkDiscontinuedBefore(rx)).isFalse();
+            active.setWrittenDate(java.sql.Date.valueOf("2020-05-10"));
+            archived.setArchivedDate(null);
+            archived.setWrittenDate(java.sql.Date.valueOf("2026-11-29"));
+            assertThat(RxUtil.checkDiscontinuedBefore(rx)).isTrue();
+            assertThat(rx.getLastArchReason()).isEqualTo("cds:Aborted");
+            assertThat(rx.getLastArchDate()).isNull();
+        }
+
+        @Test
         @DisplayName("should suppress discontinued warning when a newer active prescription exists for the same DIN")
         void shouldSuppressDiscontinuedWarning_whenNewerActiveOrderExists() {
             io.github.carlos_emr.carlos.commn.dao.DrugDao dao =

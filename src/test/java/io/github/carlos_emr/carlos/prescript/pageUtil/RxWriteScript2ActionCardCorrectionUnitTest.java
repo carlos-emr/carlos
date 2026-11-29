@@ -778,6 +778,44 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
         assertThat(card.getSpecial()).isEqualTo("SYNTHETIC DRUG\nNÃO SUBSTITUIR");
     }
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({"method, ' Take'", "route, ' PO'", "frequency, ' BID'",
+            "durationUnit, ' D'", "prnVal, true", "frequency, '   '", "durationUnit, '   '",
+            "minimum, ' 1'", "maximum, ' 1.0'"})
+    void shouldPreserveRenewedPackageDurationWhenVisibleFieldIsUnchanged(String field, String posted) throws Exception {
+        card.setMethod("Take");
+        card.setRoute("PO");
+        card.setFrequencyCode("BID");
+        card.setDurationUnit("D");
+        card.setDuration("14");
+        card.setPrn(true);
+        card.setUnitName("inhaler");
+        request.setParameter("elementId", field + "_1");
+        request.setParameter("propertyValue", posted);
+        assertThat(action.updateProperty()).isNull();
+        assertThat(card.getCalculationSequence()).isZero();
+        assertThat(card.getDuration()).isEqualTo("14");
+        assertThat(card.getDurationUnit()).isEqualTo("D");
+        assertThat(card.getFrequencyCode()).isEqualTo("BID");
+    }
+
+    @Test
+    void shouldKeepDatabaseBrandWhenImportedPrescriptionHasZeroGcn() throws Exception {
+        stageRecordedMedication(null, null);
+        request.setParameter("randomId", "1");
+        action.setAction("update");
+        action.setGCN_SEQNO("0");
+        action.setBrandName("SYNTHETIC DRUG");
+        action.setRxDate("2026-11-01");
+        card.setRegionalIdentifier("01234567");
+        action.setRegionalIdentifier("01234567");
+        action.setUnit("tab");
+        action.setSpecial("SYNTHETIC DRUG");
+        assertThat(action.execute()).isEqualTo("refresh");
+        assertThat(card.getBrandName()).isEqualTo("SYNTHETIC DRUG");
+        assertThat(card.getRegionalIdentifier()).isEqualTo("01234567");
+    }
+
     @Test
     void shouldRejectMaximumBelowMinimumAndAcceptCorrectedDose() throws Exception {
         card.setTakeMin(2);

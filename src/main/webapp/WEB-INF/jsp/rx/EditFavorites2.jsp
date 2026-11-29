@@ -119,7 +119,8 @@
                 var frequencyCode = eval('get.fldFrequencyCode' + rowId).value;
                 var duration = eval('get.fldDuration' + rowId).value;
                 var durationUnit = eval('get.fldDurationUnit' + rowId).value;
-                var quantity = eval('get.fldQuantity' + rowId).value;
+                var quantityField = eval('get.fldQuantity' + rowId);
+                var quantity = quantityField.value;
                 var repeat = eval('get.fldRepeat' + rowId).value;
                 var nosubs = eval('get.fldNosubs' + rowId).checked;
                 var prn = eval('get.fldPrn' + rowId).checked;
@@ -139,7 +140,7 @@
                     alert('Incorrect entry in field Take Max.');
                     err = true;
                 }
-                if ((!prn && duration.trim().length < 1) || isNaN(duration)) {
+                if ((!prn && quantityField.dataset.hasDispenseUnit !== 'true' && duration.trim().length < 1) || isNaN(duration)) {
                     alert('Incorrect entry in field Duration.');
                     err = true;
                 }
@@ -385,6 +386,7 @@
 
                                             <td nowrap><label for="fldQuantity<%= i%>"><b>Quantity:</b></label> <input type=text
                                                                                id="fldQuantity<%= i%>" name="fldQuantity<%= i%>" class=tblRow
+                                                                               data-has-dispense-unit="<%= io.github.carlos_emr.carlos.prescript.util.RxUtil.recordedDispenseUnit(f.getUnitName(), null, null) != null %>"
                                                                                size=5
                                                                                value="<%= SafeEncode.forHtmlAttribute(io.github.carlos_emr.carlos.prescript.util.RxUtil.recordedDispenseText(f.getQuantity(), f.getUnitName())) %>"/></td>
                                             <td></td>

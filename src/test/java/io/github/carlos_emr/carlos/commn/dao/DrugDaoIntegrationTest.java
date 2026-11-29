@@ -112,6 +112,13 @@ public class DrugDaoIntegrationTest extends CarlosTestBase {
         reason.setPrimaryReasonFlag(true);
         reason.setCode("SYNTHETIC");
         entityManager.persist(reason);
+        for (int patient : List.of(DEMO_NO, DEMO_NO + 1)) {
+            var excluded = new DrugReason();
+            org.springframework.beans.BeanUtils.copyProperties(reason, excluded, "id");
+            excluded.setDemographicNo(patient);
+            excluded.setArchivedFlag(patient == DEMO_NO);
+            entityManager.persist(excluded);
+        }
         for (Integer field : List.of(PartialDate.DRUGS_WRITTENDATE, PartialDate.DRUGS_STARTDATE)) {
             entityManager.persist(new PartialDate(PartialDate.DRUGS, original.getId(), field, PartialDate.YEARMONTH));
         }

@@ -949,6 +949,7 @@ class RxWriteScript2ActionIntegrationTest extends CarlosWebTestBase {
 
         assertThat(scriptId).isEqualTo("77");
         assertThat(replacement.getScript_no()).isEqualTo("77");
+        verify(mockDrugDao).copyVersionDetails(3003, replacement.getDrugId(), false, false);
         verify(mockRxManager).archiveDrug(any(), eq(3003), eq(1001), eq(Drug.REPRESCRIBED));
         verify(mockRxManager, never()).archiveDrug(any(), eq(4004), anyInt(), any(String.class));
         assertThat(bean.getReRxDrugIdList()).isEmpty();

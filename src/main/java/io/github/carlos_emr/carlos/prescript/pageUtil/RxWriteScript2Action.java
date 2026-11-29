@@ -299,16 +299,13 @@ public final class RxWriteScript2Action extends ActionSupport {
             // Another window may have moved the shared cursor since this form was rendered.
             bean.setStashIndex(bean.getIndexFromRx((int) rx.getRandomId()));
 
-			if (! this.getGCN_SEQNO().equals("0")) { // not custom
-				if (this.getBrandName().equals(rx.getBrandName()) == false) {
-					rx.setBrandName(this.getBrandName());
-                } else {
-					rx.setGCN_SEQNO(this.getGCN_SEQNO());
-                }
-            } else { // custom
+            if (org.apache.commons.lang3.StringUtils.isNotBlank(this.getBrandName())) {
+                rx.setBrandName(this.getBrandName());
+                rx.setGCN_SEQNO(this.getGCN_SEQNO());
+            } else {
                 rx.setBrandName(null);
-				rx.setGCN_SEQNO("0");
-				rx.setCustomName(this.getCustomName());
+                rx.setGCN_SEQNO("0");
+                rx.setCustomName(this.getCustomName());
             }
 
             rx.setRxDate(submittedRxDate);
@@ -1408,17 +1405,18 @@ public final class RxWriteScript2Action extends ActionSupport {
                     writeRestoredPropertyValue(current.getMethod());
                 } else {
                     rx.setMethod(val);
-                    clinicalFieldUpdated = true;
+                    clinicalFieldUpdated = !val.equals(org.apache.commons.lang3.StringUtils.trimToNull(current.getMethod()));
                 }
             } else if (elem.equals("route_" + num)) {
-                rx.setRoute(val.isEmpty() || Strings.CI.equals(val, "null") ? null : val);
-                clinicalFieldUpdated = true;
+                String route = val.isEmpty() || Strings.CI.equals(val, "null") ? null : val;
+                rx.setRoute(route);
+                clinicalFieldUpdated = !Objects.equals(route, org.apache.commons.lang3.StringUtils.trimToNull(current.getRoute()));
             } else if (elem.equals("frequency_" + num)) {
                 if (val.isEmpty() || Strings.CI.equals(val, "null")) {
                     writeRestoredPropertyValue(current.getFrequencyCode());
                 } else {
                     rx.setFrequencyCode(val);
-                    clinicalFieldUpdated = true;
+                    clinicalFieldUpdated = !val.equals(org.apache.commons.lang3.StringUtils.trimToNull(current.getFrequencyCode()));
                 }
             } else if (elem.equals("minimum_" + num)) {
                 String trimmed = val.trim();
@@ -1427,12 +1425,13 @@ public final class RxWriteScript2Action extends ActionSupport {
                 } else {
                     Float dose = parseDoseAmount(trimmed);
                     if (dose == null) return reportInvalidDose();
-                    rx.setTakeMin(dose);
+                    clinicalFieldUpdated = Float.compare(dose, current.getTakeMin()) != 0;
+                    if (clinicalFieldUpdated) rx.setTakeMin(dose);
                     if (dose > rx.getTakeMax()) {
                         rx.setTakeMax(dose);
                         maximumUpdated = true;
+                        clinicalFieldUpdated = true;
                     }
-                    clinicalFieldUpdated = true;
                 }
             } else if (elem.equals("maximum_" + num)) {
                 String trimmed = val.trim();
@@ -1442,10 +1441,8 @@ public final class RxWriteScript2Action extends ActionSupport {
                     Float dose = parseDoseAmount(trimmed);
                     if (dose == null) return reportInvalidDose();
                     if (dose < rx.getTakeMin()) return reportInvalidDoseRange();
-                    if (current.getTakeMaxNumerator() == null || Float.compare(dose, current.getTakeMax()) != 0) {
-                        rx.setTakeMax(dose);
-                    }
-                    clinicalFieldUpdated = true;
+                    clinicalFieldUpdated = Float.compare(dose, current.getTakeMax()) != 0;
+                    if (clinicalFieldUpdated) rx.setTakeMax(dose);
                 }
             } else if (elem.equals("duration_" + num)) {
                 String trimmed = val.trim();
@@ -1464,7 +1461,7 @@ public final class RxWriteScript2Action extends ActionSupport {
                     writeRestoredPropertyValue(current.getDurationUnit());
                 } else {
                     rx.setDurationUnit(val);
-                    clinicalFieldUpdated = true;
+                    clinicalFieldUpdated = !val.equals(org.apache.commons.lang3.StringUtils.trimToNull(current.getDurationUnit()));
                 }
             } else if (elem.equals("repeats_" + num)) {
                 String trimmed = val.trim();
@@ -1486,11 +1483,9 @@ public final class RxWriteScript2Action extends ActionSupport {
                     clinicalFieldUpdated = true;
                 }
             } else if (elem.equals("prnVal_" + num)) {
-                if (!val.equals("") && !val.equalsIgnoreCase("null")) {
-                    if (val.equalsIgnoreCase("true")) rx.setPrn(true);
-                    else rx.setPrn(false);
-                } else rx.setPrn(false);
-                clinicalFieldUpdated = true;
+                boolean prn = Boolean.parseBoolean(val);
+                rx.setPrn(prn);
+                clinicalFieldUpdated = prn != current.getPrn();
             }
             if (clinicalFieldUpdated) {
                 int sequence = rx.advanceCalculationSequence();
@@ -2657,6 +2652,9 @@ public final class RxWriteScript2Action extends ActionSupport {
                             "false", "", rx.getDrugReasonCode(),
                             rx.getDrugId() + "", rx.getDemographicNo() + "",
                             rx.getProviderNo(), request);
+                } else if (rx.getDrugReferenceId() > 0) {
+                    // The saved card supplies its own dates. Carry only its source's active indications.
+                    SpringUtils.getBean(DrugDao.class).copyVersionDetails(rx.getDrugReferenceId(), rx.getDrugId(), false, false);
                 }
 
                 //write partial date

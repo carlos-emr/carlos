@@ -21,7 +21,7 @@ public record DrugStrength(Float amount, String unit) {
     private static final List<String> STRENGTH_UNITS = List.of(
             "units", "unit", "mmol", "mcg", "meq", "mg", "kg", "µg", "μg", "ug", "ml", "iu", "g", "l", "%");
     private static final List<String> CONCENTRATION_BASES = List.of(
-            "actuations", "actuation", "sprays", "spray", "drops", "drop", "doses", "dose",
+            "actuations", "actuation", "act", "sprays", "spray", "drops", "drop", "doses", "dose",
             "metered doses", "metered dose", "metered actuations", "metered actuation",
             "hours", "hour", "days", "day", "patch", "min", "ml", "dl", "hr", "l", "h", "d");
 
@@ -228,8 +228,7 @@ public record DrugStrength(Float amount, String unit) {
         int numberEnd = DoseText.numberEnd(text, denominator);
         int basisStart = skipHorizontalSpace(text, numberEnd);
         if (!startsWithUnitChar(text, basisStart)) return null;
-        int nextIngredient = text.indexOf('+', basisStart);
-        int componentEnd = nextIngredient < 0 ? text.length() : nextIngredient;
+        int componentEnd = basisEnd(text, basisStart);
         String ratio = text.substring(0, componentEnd).stripTrailing();
         String basis = text.substring(basisStart, componentEnd).stripTrailing();
         boolean hasAmount = numberEnd > denominator;
@@ -241,11 +240,36 @@ public record DrugStrength(Float amount, String unit) {
         // Slashes also separate active ingredients. Only a recognized second strength can stand on its own.
         if (per || !hasAmount) return null;
         if (isMassConcentrationBase(basis)) {
-            boolean separateIngredient = componentCount != null && componentCount > 1 && nextIngredient < 0
+            boolean separateIngredient = componentCount != null && componentCount > 1
+                    && (componentEnd == text.length() || sameIdentityText(firstComponentUnit, numerator))
                     && (firstComponentUnit == null || sameIdentityText(firstComponentUnit, numerator));
             return separateIngredient ? numerator : null;
         }
         return matchStrengthUnit(basis, 0) == basis.length() ? numerator : null;
+    }
+
+    /** A second ingredient or known dosage form ends the basis; arbitrary words remain ambiguous. */
+    private static int basisEnd(String text, int start) {
+        int end = scanUnitToken(text, start);
+        int next = skipHorizontalSpace(text, end);
+        if (text.substring(start, end).equalsIgnoreCase("metered") && next > end) {
+            end = scanUnitToken(text, next);
+            next = skipHorizontalSpace(text, end);
+        }
+        if (next == text.length()) return end;
+        char separator = text.charAt(next);
+        int amountStart = separator == '+' || separator == '/' ? skipHorizontalSpace(text, next + 1) : next;
+        int amountEnd = DoseText.numberEnd(text, amountStart);
+        if (amountEnd > amountStart && startsWithUnitChar(text, skipHorizontalSpace(text, amountEnd))) return end;
+        String suffix = text.substring(next);
+        if (RxUtil.isCountedForm(suffix) || List.of("suspension", "solution", "cream", "ointment", "gel")
+                .stream().anyMatch(suffix::equalsIgnoreCase)) return end;
+        return text.length();
+    }
+
+    /** Whether the text at this offset starts with a complete recognized strength unit, e.g. mg in 500mg. */
+    public static boolean startsWithStrengthUnit(String text, int offset) {
+        return matchStrengthUnit(text, offset) > offset;
     }
 
     private static boolean startsWithUnitChar(String text, int index) {

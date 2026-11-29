@@ -139,6 +139,11 @@ public class MedicationDetails implements Serializable {
         return projectedStrength(dosage, recordedComponents(stored));
     }
 
+    /** The legacy strength unit represented by this exact dosage and its ingredient evidence. */
+    public String projectedStrengthUnit() {
+        return projectedStrength(dosageText, components).unit();
+    }
+
     private static DrugStrength projectedStrength(String dosage, List<Component> components) {
         if (components == null || components.isEmpty()) return DrugStrength.fromDosage(dosage);
         Component first = components.getFirst();

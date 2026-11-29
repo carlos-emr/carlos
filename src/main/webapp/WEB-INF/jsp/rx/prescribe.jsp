@@ -808,7 +808,7 @@ List<RxPrescriptionData.Prescription> listRxDrugs=(List)request.getAttribute("li
             var archR='<carlos:encode value='<%= archivedReason %>' context="javaScriptBlock"/>';
             if (isDiscontinuedLatest && archR !== "represcribed") {
                 var archD='<carlos:encode value='<%= archivedDate %>' context="javaScriptBlock"/>';
-                if (!confirm('This drug was discontinued on ' + archD + ' because of ' + archR
+                if (!confirm('This drug was discontinued' + (archD ? ' on ' + archD : '') + ' because of ' + archR
                         + ' are you sure you want to continue it?')) {
                     keepStagedRx = false;
                     // Keep the draft visible until its removal succeeds, just like the card X.

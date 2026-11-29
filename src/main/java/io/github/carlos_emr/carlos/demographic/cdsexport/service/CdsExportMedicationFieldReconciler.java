@@ -156,6 +156,7 @@ public final class CdsExportMedicationFieldReconciler {
                     new Group(Field.Dosage, "cds_dose_text", "takemin", "takemax"),
                     new Group(Field.DosageUnitOfMeasure, "unit", "unitName"),
                     new Group("Strength", "dosage"),
+                    new Group("medicationComponents", "medication_components"),
                     new Group(Field.Form, "drug_form"),
                     new Group(Field.Route, "route"),
                     new Group(
@@ -621,6 +622,7 @@ public final class CdsExportMedicationFieldReconciler {
         if (source.quantityUnit() != null) result.add("unitName");
         if (source.asNeeded() != null) result.add("prn");
         if (source.strengthText() != null) result.add("dosage");
+        if (source.medicationComponents() != null) result.add("medication_components");
         return result;
     }
 
@@ -666,6 +668,8 @@ public final class CdsExportMedicationFieldReconciler {
                 "unitName",
                 trim(source.quantityUnit() != null ? source.quantityUnit() : source.doseUnit()));
         values.put("cds_dose_text", source.dose());
+        // CdsMedicationPersister stores these bytes verbatim, including a recorded empty string.
+        values.put("medication_components", source.medicationComponents());
         // The persister's rule (CdsMedicationPersister.strength): a CARLOS sender's restored
         // strength text, else the placeholder of a source-only Strength, else the Strength.
         String strength =
@@ -765,6 +769,10 @@ public final class CdsExportMedicationFieldReconciler {
     private static boolean matches(CdsNativeRowState row, String column, String expected)
             throws IOException {
         // IEEE columns are checked against exact typed projection witnesses, never display text.
+        // Rows captured before V1.0.59.53 have no ingredient column. Its additive default was SQL NULL.
+        if (column.equals("medication_components") && row.columns().stream().noneMatch(col -> col.name().equals(column))) {
+            return expected == null;
+        }
         int index = column(row, column);
         if (CdsExactNumeric.codec(row.columns().get(index).type()) != null) return true;
         var cell = row.cells().get(index);

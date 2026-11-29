@@ -31,6 +31,40 @@ class RxUtilPrivacyUnitTest extends CarlosUnitTestBase {
         }
     }
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"7 dispense weekly", "1 inhaler", "1-2 bottles"})
+    void shouldRemoveOnlyTheRenewedPrescriptionFooterMatchingBothStoredFields(String quantity) {
+        var rx = new RxPrescriptionData.Prescription(0, "000000", 0);
+        rx.setQuantity(quantity);
+        rx.setRepeat(2);
+        String authored = "Use as directed\nPharmacy: Qty:" + quantity + " Repeats:2";
+        for (String separator : new String[] {" ", "\n"}) {
+            rx.setSpecial(authored + "\nQty:" + quantity + separator + "Repeats:2");
+            assertThat(RxUtil.trimSpecial(rx)).isEqualTo(authored);
+            rx.setSpecial(authored + "\nQty:" + quantity + separator + "Repeats:1");
+            assertThat(RxUtil.trimSpecial(rx)).isEqualTo(rx.getSpecial());
+        }
+    }
+
+    @Test
+    void shouldReadFractionalBpmhFootersWithOrWithoutRecordedSpelling() {
+        String directions = "Take as directed";
+        for (String recorded : new String[] {null, "", "0.5", "1/2"}) {
+            assertThat(RxUtil.stripDispensingTrailer(directions + "\nQty:1/2 bottle Repeats:0", recorded)).isEqualTo(directions);
+        }
+        assertThat(RxUtil.stripDispensingTrailer(directions + "\nQty:7 dispense weekly Repeats:0", "7"))
+                .endsWith("Qty:7 dispense weekly Repeats:0");
+        for (String stored : new String[] {"1 bottle", "0.5 box", "unknown"}) {
+            assertThat(RxUtil.stripDispensingTrailer(directions + "\nQty:1/2 bottle Repeats:0", stored))
+                    .endsWith("Qty:1/2 bottle Repeats:0");
+        }
+        assertThat(RxUtil.stripDispensingTrailer(directions + "\nQty:1/2 bottle Repeats:0", "0.50 bottle")).isEqualTo(directions);
+        assertThat(RxUtil.findNDays(" D ")).isEqualTo(1d);
+        assertThat(RxUtil.findNPerDay(" BID ")).isEqualTo(2d);
+        assertThat(RxUtil.findNDays(null)).isZero();
+        assertThat(RxUtil.findNPerDay(null)).isZero();
+    }
+
     @Test
     void shouldPreserveAuthoredDispensingNotes_whenRenewalFooterOrNamesAppearInProse() {
         var rx = new RxPrescriptionData.Prescription(0, "000000", 0);

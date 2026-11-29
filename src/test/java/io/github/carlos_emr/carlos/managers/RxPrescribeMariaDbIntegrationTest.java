@@ -5,6 +5,9 @@ import static org.mockito.Mockito.*;
 import io.github.carlos_emr.carlos.commn.dao.*;
 import io.github.carlos_emr.carlos.commn.model.Drug;
 import io.github.carlos_emr.carlos.commn.model.DrugReason;
+import io.github.carlos_emr.carlos.commn.model.Favorite;
+import io.github.carlos_emr.carlos.commn.model.Favorites;
+import io.github.carlos_emr.carlos.commn.model.FormBPMH;
 import io.github.carlos_emr.carlos.commn.model.PartialDate;
 import io.github.carlos_emr.carlos.commn.model.Prescription;
 import io.github.carlos_emr.carlos.log.LogAction;
@@ -168,6 +171,65 @@ class RxPrescribeMariaDbIntegrationTest {
         assertThat(drugs.find(source.getId()).getQuantity()).isEqualTo("7");
     }
 
+    @Test void shouldRoundTripWideMedicationAndHistoryFieldsUsingTheInstalledSchema() {
+        String text = "Médicament Ω ".repeat(110).stripTrailing();
+        String quantity = "量".repeat(1024);
+        String history = "[{\"description\":\"" + text + "\"}]";
+        new TransactionTemplate(transactions).executeWithoutResult(status -> {
+            var em = SharedEntityManagerCreator.createSharedEntityManager(factory);
+            Drug medication = drug("Synthetic");
+            medication.setDosage(text);
+            medication.setDuration(quantity);
+            medication.setQuantity(quantity);
+            medication.setSpecial(text);
+            medication.setSpecialInstruction(text);
+            medication.setComment(text);
+            em.persist(medication);
+            var favorite = new Favorite();
+            favorite.setProviderNo("FAKE");
+            favorite.setName("Synthetic history");
+            favorite.setDosage(text);
+            favorite.setSpecial("Synthetic");
+            em.persist(favorite);
+            var form = new FormBPMH();
+            form.setDemographicNo(42);
+            form.setProviderNo(42);
+            form.setFormCreated(new Date());
+            form.setFormEdited(new Date());
+            form.setAllergies(history);
+            em.persist(form);
+            em.flush();
+            em.clear();
+            var stored = em.find(Drug.class, medication.getId());
+            assertThat(List.of(stored.getDosage(), stored.getSpecial(), stored.getSpecialInstruction(), stored.getComment()))
+                    .containsExactly(text, text, text, text);
+            assertThat(List.of(stored.getDuration(), stored.getQuantity())).containsExactly(quantity, quantity);
+            assertThat(em.find(Favorite.class, favorite.getId()).getDosage()).isEqualTo(text);
+            assertThat(em.find(Favorites.class, favorite.getId()).getDosage()).isEqualTo(text);
+            assertThat(em.find(FormBPMH.class, form.getId()).getAllergies()).isEqualTo(history);
+        });
+    }
+
+    @Test void shouldKeepProductChangeIndependentOfTheOriginalIndicationsAndDirections() {
+        Drug original = drugWithVersionDetails();
+        int id = original.getId();
+        var replacement = drug("Distinct medication");
+        replacement.setId(id);
+        replacement.setQuantity("14");
+        replacement.setSpecial("Use new directions\nQty:7 Repeats:0");
+        assertThatThrownBy(() -> manager.prescribe(actor, List.of(replacement), 42))
+                .isInstanceOf(PrescriptionWriteException.class);
+        assertThat(drugs.find(id).isArchived()).isFalse();
+        assertThat(count("prescription")).isZero();
+        replacement.setSpecial("Use new directions\nQty:14 Repeats:0");
+        var result = manager.prescribe(actor, List.of(replacement), 42);
+        int newId = result.drugs.getFirst().getId();
+        assertThat(drugs.find(id).isArchived()).isTrue();
+        assertThat(drugs.find(newId).getSpecial()).isEqualTo(replacement.getSpecial());
+        assertThat(jdbc.queryForList("SELECT drugId FROM drugReason", Integer.class)).containsExactly(id);
+        assertThat(jdbc.queryForList("SELECT table_id FROM partial_date", Integer.class)).containsExactly(id, id);
+    }
+
     private Drug drugWithVersionDetails() {
         Drug source = drug("existing");
         source.setWrittenDate(new Date(1_000_000_000_000L));
@@ -219,7 +281,8 @@ class RxPrescribeMariaDbIntegrationTest {
         @Bean LocalContainerEntityManagerFactoryBean entityManagerFactory(CommitFaultDataSource source,IsolatedJpaTestDatabase database) {
             var bean=new LocalContainerEntityManagerFactoryBean();bean.setDataSource(source);
             bean.setManagedTypes(PersistenceManagedTypes.of(Drug.class.getName(), Prescription.class.getName(),
-                    DrugReason.class.getName(), PartialDate.class.getName()));
+                    DrugReason.class.getName(), PartialDate.class.getName(), Favorite.class.getName(),
+                    Favorites.class.getName(), FormBPMH.class.getName()));
             bean.setJpaVendorAdapter(new HibernateJpaVendorAdapter());bean.setJpaPropertyMap(database.jpaProperties());return bean;
         }
         @Bean PlatformTransactionManager transactionManager(EntityManagerFactory factory){return new JpaTransactionManager(factory);}

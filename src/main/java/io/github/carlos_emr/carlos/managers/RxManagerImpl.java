@@ -271,6 +271,13 @@ public class RxManagerImpl implements RxManager {
             return null;
         }
 
+        checkReplacementSource(d, old);
+        CdsMedicationCompatibilityException.requireLegacyCompatible(d);
+        d.prepareForReplacement(old);
+        return writeReplacement(info, d, old);
+    }
+
+    private static void checkReplacementSource(Drug d, Drug old) {
         // Cross-patient guard: 'old' is loaded by primary key alone, so a caller authorized for their
         // own patient could pass another patient's drugId and have that drug archived below. Reject when
         // the loaded drug does not belong to the demographic being updated — the same check discontinue()
@@ -294,8 +301,9 @@ public class RxManagerImpl implements RxManager {
         // before creating a replacement or archiving the source, even if the caller
         // omitted its CDS fields from the incoming object.
         CdsMedicationCompatibilityException.requireLegacyCompatible(old);
-        CdsMedicationCompatibilityException.requireLegacyCompatible(d);
-        d.prepareForReplacement(old);
+    }
+
+    private Drug writeReplacement(LoggedInInfo info, Drug d, Drug old) {
 
         // Attempt to add the new drug first, if this fails
         // the don't try to update the old drug to archived.
@@ -306,8 +314,10 @@ public class RxManagerImpl implements RxManager {
             return null;
         }
 
-        drugDao.copyVersionDetails(old.getId(), temp.getId(), sameMedicationDate(old.getWrittenDate(), temp.getWrittenDate()),
-                sameMedicationDate(old.getRxDate(), temp.getRxDate()));
+        if (temp.hasSameProduct(old)) {
+            drugDao.copyVersionDetails(old.getId(), temp.getId(), sameMedicationDate(old.getWrittenDate(), temp.getWrittenDate()),
+                    sameMedicationDate(old.getRxDate(), temp.getRxDate()));
+        }
         // The legacy Rx UI uses this reason to identify a replaced prescription.
         old.archive(Drug.REPRESCRIBED, new Date());
 
@@ -431,23 +441,23 @@ public class RxManagerImpl implements RxManager {
 
         // Complete every imported-source compatibility check before creating the
         // prescription or mutating any candidate. A mixed batch must not partly write.
-        List<Map.Entry<Drug, Drug>> replacements = new ArrayList<>();
+        Map<Integer, Drug> replacements = new java.util.HashMap<>();
         for (Drug candidate : drugs) {
             CdsMedicationCompatibilityException.requireLegacyCompatible(candidate);
-            if (candidate.getId() != null) {
-                Drug source = drugDao.find(candidate.getId());
-                if (source != null) {
-                    if (!Objects.equals(source.getDemographicId(), demoNo)) {
-                        throw new AccessDeniedException("_rx", "w", String.valueOf(demoNo));
-                    }
-                    CdsMedicationCompatibilityException.requireLegacyCompatible(source);
-                    replacements.add(Map.entry(candidate, source));
-                }
+            Integer id = candidate.getId();
+            if (id != null && id > 0) {
+                Drug source = drugDao.find(id);
+                if (source == null) throw new PrescriptionWriteException();
+                checkReplacementSource(candidate, source);
+                if (replacements.putIfAbsent(id, source) != null) throw new RxSourceVersionValidator.Conflict();
             }
         }
 
-        // The header snapshots the written instructions before updateDrug archives the sources.
-        replacements.forEach(pair -> pair.getKey().prepareForReplacement(pair.getValue()));
+        // The header and medication rows must snapshot the same reconciled instructions.
+        for (Drug candidate : drugs) {
+            Drug source = replacements.get(candidate.getId());
+            if (source != null) candidate.prepareForReplacement(source);
+        }
 
         // p will contain the ID of the prescription in the DB.
         // use this ID and associate with drugs before doing updates.
@@ -463,7 +473,7 @@ public class RxManagerImpl implements RxManager {
             // An existing ID represents an update intent. A failed update must never
             // be reinterpreted as permission to insert a new active medication.
             if (d.getId() != null && d.getId() <= 0) d.setId(null);
-            Drug saved = d.getId() == null ? this.addDrug(info, d) : this.updateDrug(info, d);
+            Drug saved = d.getId() == null ? this.addDrug(info, d) : writeReplacement(info, d, replacements.get(d.getId()));
             if (saved == null) {
                 throw new PrescriptionWriteException();
             }

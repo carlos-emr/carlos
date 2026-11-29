@@ -381,6 +381,16 @@ class BpmhForm2HandlerUnitTest {
             assertThat(loader.getBpmhFormBean().getNote()).isEqualTo(bean.getNote());
         }
 
+        for (String drugs : new String[] {"", "  ", null, "[{\"what\":\"Synthetic archived medication\"}]"}) {
+            saved.setDrugs(drugs);
+            loader.populateFormBean();
+            if (drugs != null && drugs.startsWith("[")) {
+                assertThat(loader.getBpmhFormBean().getDrugs()).singleElement()
+                        .satisfies(row -> assertThat(row.getWhat()).isEqualTo("Synthetic archived medication"));
+            } else {
+                assertThat(loader.getBpmhFormBean().getDrugs()).isEmpty();
+            }
+        }
         assertThat(loader.getBpmhFormBean().isConfirm()).isTrue();
     }
 }

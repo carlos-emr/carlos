@@ -315,6 +315,23 @@ class BpmhDrugUnitTest {
         assertThat(drug.getWhat()).contains("Amlodipine mL", "unavailable");
     }
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({
+            "Amoxicillin 500mg, 500, mg, Amoxicillin 500mg CAP",
+            "Amlodipine 2.5 mg, 2, mg, Amlodipine 2.5 mg 2 mg CAP",
+            "5-ASA, 5, g, 5-ASA 5 g CAP", "Omega-3, 3, g, Omega-3 3 g CAP",
+            "Product 500mgfoo, 500, mg, Product 500mgfoo 500 mg CAP",
+            "Product 500mgfoo 500mg, 500, mg, Product 500mgfoo 500mg CAP",
+            "Product 500 mgfoo, 500 mg, mg, Product 500 mgfoo 500 mg CAP"})
+    void shouldDistinguishWholeStrengthsFromProductNameNumbers(String name, String dose, String unit, String expected) {
+        var row = new BpmhDrug();
+        row.setDosage(dose);
+        row.setUnit(unit);
+        row.setDrugForm("CAP");
+        row.useChartProduct(name, null);
+        assertThat(row.getWhat()).isEqualTo(expected);
+    }
+
     @Test
     void shouldShowIngredientOrStrengthOnlyProductsWithoutDuplicatingTheirDisplayName() {
         String component = "[{\"name\":\"Example\",\"strength\":\"250\",\"unit\":\"mg per 5 mL\"}]";

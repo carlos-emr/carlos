@@ -388,18 +388,34 @@ public class BpmhDrug implements java.io.Serializable {
     private String describeProduct(String brandName) {
         String name = StringUtils.firstNonBlank(getGenericName(), getCustomName(), brandName, "");
         StringBuilder text = new StringBuilder(StringUtils.defaultString(name));
-        for (String field : java.util.List.of(getDosage(), getUnit(), getDrugForm())) {
+        String dosage = getDosage();
+        if (dosage.matches("[0-9]+(?:\\.[0-9]+)?") && !containsProductField(text.toString(), dosage)) {
+            // If the product name shows a different strength, keep this recorded amount and its unit together.
+            dosage = (dosage + " " + getUnit()).strip();
+        }
+        for (String field : java.util.List.of(dosage, getUnit(), getDrugForm())) {
             if (field.isBlank()) continue;
-            // A strength may be attached to its number (500mg); letters inside a drug name are not units.
-            String boundary = Character.isDigit(field.charAt(0)) ? "[\\p{L}\\d.]" : "[\\p{L}]";
-            var token = java.util.regex.Pattern.compile("(?<!" + boundary + ")" + java.util.regex.Pattern.quote(field)
-                    + "(?![\\p{L}\\d])", java.util.regex.Pattern.CASE_INSENSITIVE | java.util.regex.Pattern.UNICODE_CASE);
-            if (!token.matcher(text).find()) {
+            if (!containsProductField(text.toString(), field)) {
                 if (!text.isEmpty()) text.append(' ');
                 text.append(field);
             }
         }
         return text.toString();
+    }
+
+    private static boolean containsProductField(String product, String field) {
+        boolean numeric = Character.isDigit(field.charAt(0));
+        String before = numeric ? "[\\p{L}\\d.\\p{Pd}]" : "[\\p{L}]";
+        String after = numeric ? "(?![\\d.\\p{Pd}])" : "(?![\\p{L}\\d])";
+        var matcher = java.util.regex.Pattern.compile("(?<!" + before + ")" + java.util.regex.Pattern.quote(field)
+                + after, java.util.regex.Pattern.CASE_INSENSITIVE | java.util.regex.Pattern.UNICODE_CASE).matcher(product);
+        while (matcher.find()) {
+            int end = matcher.end();
+            if (end == product.length() || !Character.isLetter(product.codePointAt(end))
+                    || Character.isDigit(field.charAt(field.length() - 1))
+                    && io.github.carlos_emr.carlos.prescript.util.DrugStrength.startsWithStrengthUnit(product, end)) return true;
+        }
+        return false;
     }
 
     public void setWhat(String what) {
