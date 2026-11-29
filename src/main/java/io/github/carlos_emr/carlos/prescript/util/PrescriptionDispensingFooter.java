@@ -31,8 +31,10 @@ public final class PrescriptionDispensingFooter {
     private static final Pattern REPEATS = Pattern.compile(REPEAT_LABEL
             + "(?:\\h++(?=\\p{Nd}))?+(\\p{Nd}*+)(?:\\h++No Subs)?+\\z", Pattern.CANON_EQ);
     private static final String DECIMAL = "[0-9]++(?:\\.[0-9]++)?+";
+    // A second numeric-looking quantity needs review even if its grouping is irregular.
+    // These patterns only detect conflicting fields and never interpret the amount for prescribing.
     private static final List<Pattern> COMPOUND_AMOUNTS = List.of(
-            Pattern.compile("[0-9]{1,3}(?:,[0-9]{3})++(?:\\.[0-9]++)?+"),
+            Pattern.compile("[0-9]{1,3},[0-9][0-9,.]*+"),
             Pattern.compile(DECIMAL + "\\h*+(?:[-–]|to\\b)\\h*+" + DECIMAL, Pattern.CASE_INSENSITIVE));
     private static final String LIMITED_USE_LABEL = "LU Code:";
 
