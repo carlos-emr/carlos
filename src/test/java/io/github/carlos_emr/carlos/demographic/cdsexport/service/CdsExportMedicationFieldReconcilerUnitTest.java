@@ -57,6 +57,17 @@ class CdsExportMedicationFieldReconcilerUnitTest {
     @TempDir Path directory;
 
     @Test
+    void shouldOmitNativeEvidenceAndProtectIdentifiers_whenOnlyStandardFieldsAreExported() {
+        var result = new CdsExportMedicationFieldReconciler.Result(SOURCE, ADDRESS, null,
+                Set.of("Strength"), Set.of("Quantity"), true);
+        assertThat(result.retainedStrengthRequired()).isTrue();
+        assertThat(result.currentSource()).isNull();
+        assertThat(result.archived()).isNull();
+        assertThat(result.supersedesSenderSource()).isFalse();
+        assertThat(result.toString()).doesNotContain(SOURCE, ADDRESS);
+    }
+
+    @Test
     void
             shouldRetainVerifiedDinStrengthOriginalPrescriberIdentifiersAndClock_whileExportingEditedProviderNotes()
                     throws Exception {

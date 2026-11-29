@@ -35,7 +35,6 @@ import java.awt.Graphics2D;
 import java.awt.image.BufferedImage;
 
 import io.github.carlos_emr.carlos.commn.model.Drug;
-import io.github.carlos_emr.carlos.utility.MiscUtils;
 
 
 public class RxUtil {

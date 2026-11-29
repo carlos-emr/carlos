@@ -101,6 +101,24 @@ class BpmhMedicationPaginationUnitTest {
     }
 
     @Test
+    void shouldPrintAReportedProductAndMultilineNote_whenUseWasNotSupplied(@TempDir Path output) throws Exception {
+        var bean = new BpmhForm2Bean();
+        var drug = new BpmhDrug();
+        drug.setReportedMedication("Synthetic reported product");
+        bean.setDrugs(java.util.List.of(drug));
+        bean.setNote("First note line\rSecond note line with\ttwo words");
+        var template = getClass().getResource("/oscar/form/prop/bpmh_template_marked.pdf");
+        var pdf = new PDFController(Path.of(template.toURI()).toString());
+        pdf.setOutputPath(output.toString());
+        pdf.setContinueInstructions(true);
+        pdf.writeDataToPDF(bean, new String[]{"1"}, "synthetic");
+        try (var rendered = Loader.loadPDF(Path.of(pdf.getOutputPath()).toFile())) {
+            String printed = new PDFTextStripper().getText(rendered).replaceAll("\\s+", " ");
+            assertThat(printed).contains("Synthetic reported product", "First note line", "Second note line");
+        }
+    }
+
+    @Test
     void refusesAMissingMedicationField(@TempDir Path output) throws Exception {
         Path wrongTemplate = output.resolve("missing.pdf");
         try (var stream = Files.newOutputStream(wrongTemplate); var document = new Document()) {
