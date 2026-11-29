@@ -415,6 +415,13 @@
                                     <fmt:param value="${carlos:forHtml(drugs.conflictingChartQuantity)}"/>
                                 </fmt:message></strong></div>
                             </c:if>
+                            <c:set var="writtenRepeats" value="${drugs.conflictingWrittenRepeats}"/>
+                            <c:if test="${not empty writtenRepeats}">
+                                <div role="note"><strong><fmt:message key="colcamex.formBPMH.review.repeatConflict">
+                                    <fmt:param value="${carlos:forHtml(writtenRepeats)}"/>
+                                    <fmt:param value="${carlos:forHtml(drugs.repeat)}"/>
+                                </fmt:message></strong></div>
+                            </c:if>
                             <c:choose>
                                 <c:when test="${not empty drugs.how}">
                                     <div style="white-space:pre-wrap">${carlos:forHtml(drugs.how)}</div>

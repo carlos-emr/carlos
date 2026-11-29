@@ -217,6 +217,7 @@ class BpmhForm2HandlerUnitTest {
     void shouldKeepAdministrationDirections_whenLegacyEditorWritesRepeatsOnTheirOwnLine() {
         Drug drug = structuredDrug(5, 5);
         drug.setSpecialInstruction("Supply blister pack");
+        drug.setRepeat(2);
         drug.setSpecial("FAKE metoprolol\r\nUse once daily\r\nSupply blister pack\r\nQty:30 \r\nRepeats:2 No Subs\r\n");
 
         assertThat(formRowFor(drug).getHow()).isEqualTo("Use once daily");
@@ -324,6 +325,27 @@ class BpmhForm2HandlerUnitTest {
         validContainer.setUnitName("bottle");
         validContainer.setSpecial("Take 5 mL daily\nQty: 1 bottle (120 mL) Repeats: 0");
         assertThat(formRowFor(validContainer).getHow()).isEqualTo("Take 5 mL daily");
+    }
+
+    @Test
+    void shouldPreserveConflictingRecordedRepeatsWhenReviewingAndReopeningMedicationHistory() throws Exception {
+        Drug source = structuredDrug(1, 1);
+        source.setQuantity("7");
+        source.setUnitName("mL");
+        source.setRepeat(2);
+        source.setSpecial("Take as directed\nQty:7 mL Repeats:0");
+        BpmhDrug row = formRowFor(source);
+        assertThat(row.getHow()).contains("Qty:7 mL Repeats:0");
+        assertThat(row.getHowForPrint()).contains("Verify repeats. Written: 0. Chart: 2.");
+        var mapper = new com.fasterxml.jackson.databind.ObjectMapper();
+        BpmhDrug reopened = mapper.readValue(mapper.writeValueAsString(row), BpmhDrug.class);
+        assertThat(reopened.getHowForPrint()).contains("Verify repeats. Written: 0. Chart: 2.");
+
+        source.setRepeat(0);
+        source.setSpecial("Take as directed\nQty:7 mL Repeats:00");
+        assertThat(formRowFor(source).getHowForPrint()).isEqualTo("Take as directed");
+        source.setRepeat(null);
+        assertThat(formRowFor(source).getHowForPrint()).doesNotContain("Verify repeats");
     }
 
     @Test

@@ -252,17 +252,27 @@ public class BpmhDrug implements java.io.Serializable {
         recordedMaximumOnly = value;
     }
 
+    /** Compares only the values present in this chart row or saved snapshot. */
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    @jakarta.xml.bind.annotation.XmlTransient
+    public String getConflictingWrittenRepeats() {
+        return PrescriptionDispensingFooter.conflictingRepeats(getSpecial(), getRepeat());
+    }
+
     /** Text for the English BPMH PDF, including its continuation pages. */
     @com.fasterxml.jackson.annotation.JsonIgnore
     @jakarta.xml.bind.annotation.XmlTransient
     public String getHowForPrint() {
         String directions = getHow();
-        if (conflictingWrittenQuantity != null && conflictingChartQuantity != null) {
-            return directions + "\nVerify dispensing quantity. Written: " + conflictingWrittenQuantity
-                    + ". Chart: " + conflictingChartQuantity + ".";
-        }
         if (directions.isBlank() && (recordedMinimumOnly != null || recordedMaximumOnly != null)) {
-            return "Directions unconfirmed";
+            directions = "Directions unconfirmed";
+        }
+        if (conflictingWrittenQuantity != null && conflictingChartQuantity != null) {
+            directions += "\nVerify dispensing quantity. Written: " + conflictingWrittenQuantity + ". Chart: " + conflictingChartQuantity + ".";
+        }
+        String writtenRepeats = getConflictingWrittenRepeats();
+        if (writtenRepeats != null) {
+            directions += "\nVerify repeats. Written: " + writtenRepeats + ". Chart: " + getRepeat() + ".";
         }
         return directions;
     }
@@ -334,6 +344,10 @@ public class BpmhDrug implements java.io.Serializable {
         String trustedUnit = RxUtil.isDispenseUnit(dispenseUnit) ? dispenseUnit : null;
         conflictingWrittenQuantity = PrescriptionDispensingFooter.conflictingQuantity(text, dispenseQuantity, trustedUnit);
         conflictingChartQuantity = conflictingWrittenQuantity == null ? null : RxUtil.recordedDispenseText(dispenseQuantity, trustedUnit);
+        if (getConflictingWrittenRepeats() != null) {
+            how = text;
+            return;
+        }
         String body = PrescriptionDispensingFooter.beforeFooter(text, dispenseQuantity, trustedUnit, pharmacyInstruction);
         boolean hasFooter = !body.equals(text);
         if (!hasFooter) {

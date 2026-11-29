@@ -227,6 +227,7 @@ class PDFControllerUnitTest {
     void shouldPrintBothHistoricalDispensingQuantitiesForReconciliation(@TempDir Path output) throws Exception {
         BpmhDrug row = new BpmhDrug();
         row.setWhat("Review medicine");
+        row.setRepeat("2");
         row.setSpecial("Take as directed\nQty:2 bottles Repeats:0");
         row.usePrescriptionDirections(null, null, null, "3", "bottles");
         data.setDrugs(List.of(row));
@@ -235,7 +236,7 @@ class PDFControllerUnitTest {
         pdfController.writeDataToPDF(data, new String[]{"1"}, "FAKE-DISPENSING");
         try (var pdf = Loader.loadPDF(Files.readAllBytes(Path.of(pdfController.getOutputPath())))) {
             String printed = new PDFTextStripper().getText(pdf).replaceAll("\\s+", " ");
-            assertThat(printed).contains("Verify dispensing quantity.", "Written: 2 bottles", "Chart: 3 bottles");
+            assertThat(printed).contains("Verify dispensing quantity.", "Written: 2 bottles", "Chart: 3 bottles", "Verify repeats.", "Written: 0.", "Chart: 2.");
         }
     }
 

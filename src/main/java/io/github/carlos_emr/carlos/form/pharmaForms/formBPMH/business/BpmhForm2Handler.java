@@ -502,6 +502,7 @@ public class BpmhForm2Handler {
                     // to match each typed instruction to its drug (#4731).
                     bpmhDrug.setId(drugId);
                     bpmhDrug.setPrn(Boolean.toString(drug.isPrn()));
+                    bpmhDrug.setRepeat(java.util.Objects.toString(drug.getRepeat(), null));
                     bpmhDrug.useChartProduct(drug.getBrandName(), drug.getMedicationComponents());
                     // The structured dose is a float on the drug and text on the form, so it is not
                     // copied either. Without it "How I take it" read "Take TAB BID" with no amount
@@ -556,6 +557,9 @@ public class BpmhForm2Handler {
         }
         if (drug.getConflictingWrittenQuantity() != null) {
             fields.append("|dispense=").append(drug.getConflictingChartQuantity());
+        }
+        if (drug.getConflictingWrittenRepeats() != null) {
+            fields.append("|repeats=").append(drug.getRepeat());
         }
         return DigestUtils.sha256Hex(fields.toString());
     }

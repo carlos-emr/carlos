@@ -176,9 +176,9 @@ async function workflow(s) {
         ${q(partialName)},0,NOW(),2,NOW(),'Take',2,NULL,'TAB','BID','PO')`);
     const historicalName = `FAKE ${tag} dispensing discrepancy`;
     sql.execute(`INSERT INTO drugs (provider_no,demographic_no,rx_date,end_date,written_date,customName,special,archived,
-        create_date,position,lastUpdateDate,quantity,unitName)
+        create_date,position,lastUpdateDate,quantity,unitName,\`repeat\`)
       VALUES (${q(provider)},${patient},CURDATE(),DATE_ADD(CURDATE(),INTERVAL 30 DAY),CURDATE(),${q(historicalName)},
-        ${q('Take as directed\nQty:2 bottles Repeats:0')},0,NOW(),3,NOW(),'3','bottles')`);
+        ${q('Take as directed\nQty:2 bottles Repeats:0')},0,NOW(),3,NOW(),'3','bottles',2)`);
     const verifyHistoricalRows = async page => {
       const row = page.locator('#bpmhMedicationRows tr').filter({ hasText: partialName });
       const details = await row.innerText();
@@ -188,7 +188,8 @@ async function workflow(s) {
       const discrepancy = page.locator('#bpmhMedicationRows tr').filter({ hasText: historicalName });
       const flagged = await discrepancy.innerText();
       h.assert(flagged.includes('Verify dispensing quantity. Written: 2 bottles. Chart: 3 bottles.')
-        && flagged.includes('Qty:2 bottles Repeats:0'), 'BPMH lost the historical dispensing discrepancy');
+        && flagged.includes('Verify repeats. Written: 0. Chart: 2.')
+        && flagged.includes('Qty:2 bottles Repeats:0'), 'BPMH lost the historical quantity or repeat discrepancy');
     };
 
     const bpmh = await context.newPage();
