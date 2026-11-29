@@ -323,9 +323,31 @@ function cleanOwnedLabRows(sql, state) {
   );
 }
 
+// Timeout/disconnect 4xx statuses (408 Request Timeout, nginx 444 No Response, ALB 460 client
+// disconnect before origin finished, nginx 499 Client Closed Request), non-200 2xx responses (such
+// as 202 Accepted), and all 5xx responses (e.g. 500, 502, 503, 504, 52x) do not prove whether
+// Tomcat's synchronous hl7LabUpload handler finished or is still committing upstream. Clear the
+// uncertainty flag only on HTTP 200, 3xx redirects (createSignedRequest sets maxRedirects: 0), or
+// synchronous pre-commit 4xx rejections (including 429 from nginx limit_req / RateLimitFilter).
+const UNCERTAIN_LAB_UPLOAD_4XX_STATUSES = new Set([408, 444, 460, 499]);
+
+function applyLabUploadResponseUncertainty(state, response) {
+  const status = response && typeof response.status === 'function' ? response.status() : 0;
+  if (!Number.isInteger(status)) {
+    return;
+  }
+  const isRedirect = status >= 300 && status < 400;
+  const isSettledClientRejection = status >= 400 && status < 500
+    && !UNCERTAIN_LAB_UPLOAD_4XX_STATUSES.has(status);
+  if (status === 200 || isRedirect || isSettledClientRejection) {
+    state.labUploadUncertain = false;
+  }
+}
+
 /**
- * Waits for an HL7 upload whose HTTP response was lost in transport to reach a committed or
- * discarded state before cleanup deletes lab rows or unlinks the archived upload file.
+ * Waits for an HL7 upload whose outcome is uncertain (lost in transport or answered with an
+ * upstream/gateway error such as 502/503/504 before origin completion is known) to reach a
+ * committed or discarded state before cleanup deletes lab rows or unlinks the archived file.
  */
 async function settleUncertainLabUpload(sql, state) {
   const timeoutMs = Number.isFinite(state.labUploadSettleTimeoutMs) ? state.labUploadSettleTimeoutMs : 15000;
@@ -1325,8 +1347,9 @@ async function checkLabs(ctx) {
         },
       },
     );
-    state.labUploadUncertain = false;
+    applyLabUploadResponseUncertainty(state, uploadLabResponse);
     await expectStatus(uploadLabResponse, 200, 'OAuth synthetic HL7 lab upload');
+    state.labUploadUncertain = false;
     const uploadedLab = await readJson(uploadLabResponse, 'OAuth synthetic HL7 lab upload');
     assert(uploadedLab && uploadedLab.fileName, 'HL7 lab upload did not return its saved file name');
     const savedLabFile = String(uploadedLab.fileName);
@@ -1809,7 +1832,7 @@ if (require.main === module) {
 }
 
 module.exports = {
-  main, cleanup, setUpRun, removeOwnedLabFile, settleUncertainLabUpload,
+  main, cleanup, setUpRun, removeOwnedLabFile, settleUncertainLabUpload, applyLabUploadResponseUncertainty,
   requestFailure, readJson, shouldRun, finishRun,
   createAuthorizer, createEndpointRecorder, createSignedRequest, selectBpInstruction,
   checkMeasurementWrite, checkDrugDetails, checkRxReads, demographicUpdatePayload,

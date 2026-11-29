@@ -290,6 +290,48 @@ class MeasurementServiceWriteReadIntegrationTest extends CarlosTestBase {
     }
 
     @Test
+    @DisplayName("should deduplicate a dated retry against the real manager when equivalent configured rows return in reversed order")
+    void shouldDeduplicateDatedRetry_whenEquivalentConfiguredRowsReturnInReverseOrder() throws Exception {
+        Validations dateRule = new Validations();
+        dateRule.setName("Date");
+        dateRule.setDate(true);
+        validationsDao.persist(dateRule);
+        entityManager.flush();
+
+        MeasurementType lowerIdRow = new MeasurementType();
+        ReflectionTestUtils.setField(lowerIdRow, "id", 218);
+        lowerIdRow.setType("LMP");
+        lowerIdRow.setMeasuringInstruction("DATE");
+        lowerIdRow.setValidation(String.valueOf(dateRule.getId()));
+
+        MeasurementType higherIdRow = new MeasurementType();
+        ReflectionTestUtils.setField(higherIdRow, "id", 342);
+        higherIdRow.setType("LMP");
+        higherIdRow.setMeasuringInstruction("date");
+        higherIdRow.setValidation(" " + dateRule.getId() + " ");
+
+        MeasurementTypeDao reorderedTypeDao = mock(MeasurementTypeDao.class);
+        when(reorderedTypeDao.findByType("LMP")).thenReturn(
+                List.of(higherIdRow, lowerIdRow),
+                List.of(lowerIdRow, higherIdRow));
+        service.setMeasurementTypeDao(reorderedTypeDao);
+
+        String body = "{\"type\":\"LMP\",\"dataField\":\"2026-10-01\",\"dateObserved\":1770000000000}";
+        EmbeddedMeasurementTo1 first = service.addMeasurement(mapper.readTree(body), patient);
+        entityManager.flush();
+        entityManager.clear();
+
+        EmbeddedMeasurementTo1 retry = service.addMeasurement(mapper.readTree(body), patient);
+        entityManager.flush();
+        entityManager.clear();
+
+        assertThat(first.getMeasuringInstruction()).isEqualTo("DATE");
+        assertThat(retry.getId()).isEqualTo(first.getId());
+        assertThat(retry.getMeasuringInstruction()).isEqualTo("DATE");
+        assertThat(measurementDao.findByType(patient, List.of("LMP"))).hasSize(1);
+    }
+
+    @Test
     @DisplayName("should keep readings distinct when comments differ only by letter case or trailing spaces")
     void shouldStoreDistinctReadings_whenCommentsDifferOnlyByCase() throws Exception {
         String lower = "{\"type\":\"BP\",\"dataField\":\"118/76\",\"measuringInstruction\":\"sitting position\","

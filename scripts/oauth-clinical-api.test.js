@@ -910,7 +910,11 @@ test('shouldStripReadOnlyLookupCollections_fromDemographicUpdatePayloadAndSuppor
   assert.notEqual(sigWithLeadingFeff, sigWithoutFeff);
 
   // deterministicObservedEpochMillis must always lie strictly in the past even on Jan 1–15 UTC.
-  const { deterministicObservedEpochMillis, settleUncertainLabUpload } = require('./oauth-clinical-api-playwright-checks');
+  const {
+    deterministicObservedEpochMillis,
+    settleUncertainLabUpload,
+    applyLabUploadResponseUncertainty,
+  } = require('./oauth-clinical-api-playwright-checks');
   for (const isoNow of [
     '2027-01-01T00:00:00.000Z',
     '2027-01-15T11:54:59.000Z',
@@ -923,13 +927,79 @@ test('shouldStripReadOnlyLookupCollections_fromDemographicUpdatePayloadAndSuppor
     assert.equal(observed % 1000, 0);
   }
 
+  // Timeout/disconnect 4xx (408/444/460/499), non-200 2xx (202), and 5xx responses (500/502/503/504/524)
+  // must preserve labUploadUncertain=true so cleanup runs settleUncertainLabUpload before deleting lab
+  // rows or archives, while 200, 3xx redirects, and synchronous pre-commit 4xx rejections (including 429) clear it.
+  for (const uncertainStatus of [0, 202, 408, 444, 460, 499, 500, 502, 503, 504, 524]) {
+    const gwState = { labUploadUncertain: true };
+    applyLabUploadResponseUncertainty(gwState, { status: () => uncertainStatus });
+    assert.equal(gwState.labUploadUncertain, true, `status ${uncertainStatus} must keep labUploadUncertain=true`);
+  }
+  for (const settledStatus of [200, 301, 302, 307, 308, 400, 401, 403, 409, 413, 422, 429, 431]) {
+    const okState = { labUploadUncertain: true };
+    applyLabUploadResponseUncertainty(okState, { status: () => settledStatus });
+    assert.equal(okState.labUploadUncertain, false, `status ${settledStatus} must clear labUploadUncertain=false`);
+  }
+
+  // End-to-end 504 gateway response -> cleanup must run settleUncertainLabUpload before deleting rows/archive.
+  const gwDocDir = fs.mkdtempSync(path.join(os.tmpdir(), 'lab-gw504-'));
+  try {
+    const archivedFile = path.join(gwDocDir, 'LabUpload.oauth-clinical-a1b2504.xml.1');
+    fs.writeFileSync(archivedFile, '<messages/>');
+    let gwPolls = 0;
+    let deletedAfterSettle = false;
+    const gw504State = {
+      labAccession: 'FAKEPW-a1b2504',
+      labRunMarker: 'a1b2504',
+      labFilePrefix: 'LabUpload.oauth-clinical-a1b2504.xml.',
+      documentStore: gwDocDir,
+      labUploadUncertain: true,
+      labUploadSettleTimeoutMs: 5000,
+      labUploadSettlePollMs: 5,
+      sql: {
+        rows(query) {
+          if (query.includes('FROM hl7TextInfo')) {
+            return deletedAfterSettle ? [] : [['91']];
+          }
+          return [];
+        },
+        value(query) {
+          if (query.includes('COUNT(*) FROM hl7TextInfo')) {
+            if (deletedAfterSettle) return '0';
+            gwPolls += 1;
+            return gwPolls >= 3 ? '1' : '0';
+          }
+          if (query.includes('COUNT(*) FROM fileUploadCheck')) {
+            return deletedAfterSettle ? '0' : (gwPolls >= 3 ? '1' : '0');
+          }
+          return '0';
+        },
+        execute(query) {
+          if (query.startsWith('DELETE FROM hl7TextInfo')) {
+            assert.ok(gwPolls >= 3, 'cleanup deleted hl7TextInfo before uncertain 504 upload settled');
+            deletedAfterSettle = true;
+          }
+        },
+        dispose() {},
+      },
+    };
+    applyLabUploadResponseUncertainty(gw504State, { status: () => 504 });
+    assert.equal(gw504State.labUploadUncertain, true);
+    await cleanup(gw504State);
+    assert.ok(gwPolls >= 3);
+    assert.equal(gw504State.labUploadUncertain, false);
+    assert.equal(fs.existsSync(archivedFile), false);
+  } finally {
+    fs.rmSync(gwDocDir, { recursive: true, force: true });
+  }
+
   // settleUncertainLabUpload waits until committed rows appear and refuses when outcome remains unknown.
   let pollTurn = 0;
   const settlingState = {
     labAccession: 'FAKEPW-settle1',
     labRunMarker: 'settle1',
     labUploadUncertain: true,
-    labUploadSettleTimeoutMs: 200,
+    labUploadSettleTimeoutMs: 5000,
     labUploadSettlePollMs: 5,
   };
   await settleUncertainLabUpload({

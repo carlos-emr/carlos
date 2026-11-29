@@ -603,10 +603,26 @@ public class MeasurementService extends AbstractServiceImpl {
     }
 
     /**
+     * Total order used when collapsing duplicate {@link MeasurementType} configuration rows whose
+     * type, measuring instruction, and validation rule differ only by letter case or outer rule
+     * whitespace. Prefers the lowest database {@code id} so retries always pick the same canonical
+     * spelling regardless of un-ordered DAO query results.
+     */
+    private static final java.util.Comparator<MeasurementType> REPRESENTATIVE_TYPE_ORDER =
+            java.util.Comparator.comparing(
+                    MeasurementType::getId,
+                    java.util.Comparator.nullsLast(java.util.Comparator.naturalOrder()))
+            .thenComparing(
+                    MeasurementType::getType,
+                    java.util.Comparator.nullsFirst(java.util.Comparator.naturalOrder()))
+            .thenComparing(row -> row.getMeasuringInstruction() == null ? "" : row.getMeasuringInstruction())
+            .thenComparing(row -> row.getValidation() == null ? "" : row.getValidation().trim());
+
+    /**
      * Finds the one configured type a request names. Filters DAO results in Java so accent-folding
      * or pad-space database collations (e.g. {@code utf8mb4_general_ci}) never match a different
      * type or instruction, while duplicate seed rows sharing the same type, instruction, and
-     * validation rule collapse to one.
+     * validation rule collapse deterministically to the lowest-id row.
      */
     private MeasurementType resolveType(String type, String instruction) {
         List<MeasurementType> rows = instruction == null
@@ -630,13 +646,16 @@ public class MeasurementService extends AbstractServiceImpl {
     private static java.util.Map<List<String>, MeasurementType> collectDistinctMatchingTypes(
             List<MeasurementType> rows, String type, String instruction) {
         java.util.Map<List<String>, MeasurementType> distinct = new java.util.LinkedHashMap<>();
+        java.util.function.BinaryOperator<MeasurementType> pickRepresentative =
+                java.util.function.BinaryOperator.minBy(REPRESENTATIVE_TYPE_ORDER);
         for (MeasurementType row : rows) {
             if (matchesRequestedTypeAndInstruction(row, type, instruction)) {
                 String rowInstruction = row.getMeasuringInstruction() == null ? "" : row.getMeasuringInstruction();
-                distinct.putIfAbsent(Arrays.asList(
+                List<String> key = Arrays.asList(
                         row.getType().toLowerCase(java.util.Locale.ROOT),
                         rowInstruction.toLowerCase(java.util.Locale.ROOT),
-                        row.getValidation() == null ? "" : row.getValidation().trim()), row);
+                        row.getValidation() == null ? "" : row.getValidation().trim());
+                distinct.merge(key, row, pickRepresentative);
             }
         }
         return distinct;
