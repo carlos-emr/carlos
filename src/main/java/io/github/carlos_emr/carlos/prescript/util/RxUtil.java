@@ -510,7 +510,9 @@ public class RxUtil {
 
     /** Recognizes a dispensing unit or package with a measured size, without consuming clinical prose. */
     public static boolean isDispenseUnit(String unit) {
-        String name = lowerCase(unit.strip());
+        String name = lowerCase(unit);
+        if (name == null) return false;
+        name = name.strip();
         int qualifier = name.indexOf('(');
         if (qualifier >= 0) {
             if (!name.endsWith(")")) return false;

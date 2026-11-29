@@ -3252,6 +3252,18 @@
               "container": ""
             },
             {
+              "name": "shouldRetainRecordedPrecision_whenOnlyTimeOfDayDiffers",
+              "container": ""
+            },
+            {
+              "name": "shouldDropOnlyStartPrecision_whenStartDayChanges",
+              "container": ""
+            },
+            {
+              "name": "shouldDropOnlyWrittenPrecision_whenWrittenDayChanges",
+              "container": ""
+            },
+            {
               "name": "shouldRollbackPhysicalState_whenCommitFailsBeforeSubmission",
               "container": ""
             },
@@ -5375,7 +5387,7 @@
         "SoapTokenHousekeepingDaoIntegrationTest": 8,
         "DemographicIdentifierPreservationMariaDbIntegrationTest": 5,
         "ScheduleSyncMariaDbIntegrationTest": 9,
-        "RxPrescribeMariaDbIntegrationTest": 4,
+        "RxPrescribeMariaDbIntegrationTest": 7,
         "TicklerPatientAccessMariaDbIntegrationTest": 12,
         "ProgramAdmissionAuditMariaDbIntegrationTest": 3,
         "AppointmentUpdateDaoIntegrationTest": 19,
@@ -5459,7 +5471,7 @@
         "SoapTokenHousekeepingDaoIntegrationTest": 8,
         "DemographicIdentifierPreservationMariaDbIntegrationTest": 5,
         "ScheduleSyncMariaDbIntegrationTest": 9,
-        "RxPrescribeMariaDbIntegrationTest": 4,
+        "RxPrescribeMariaDbIntegrationTest": 7,
         "TicklerPatientAccessMariaDbIntegrationTest": 12,
         "ProgramAdmissionAuditMariaDbIntegrationTest": 3,
         "ReportingPatientListAuditMariaDbIntegrationTest": 4,
@@ -5535,7 +5547,7 @@
         "SoapTokenHousekeepingDaoIntegrationTest": 8,
         "DemographicIdentifierPreservationMariaDbIntegrationTest": 5,
         "ScheduleSyncMariaDbIntegrationTest": 9,
-        "RxPrescribeMariaDbIntegrationTest": 4,
+        "RxPrescribeMariaDbIntegrationTest": 7,
         "TicklerPatientAccessMariaDbIntegrationTest": 12,
         "ProgramAdmissionAuditMariaDbIntegrationTest": 3,
         "ReportingPatientListAuditMariaDbIntegrationTest": 4,

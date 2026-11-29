@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 import io.github.carlos_emr.carlos.commn.dao.*;
 import io.github.carlos_emr.carlos.commn.model.Drug;
+import io.github.carlos_emr.carlos.commn.model.DrugReason;
+import io.github.carlos_emr.carlos.commn.model.PartialDate;
 import io.github.carlos_emr.carlos.commn.model.Prescription;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.test.base.IsolatedJpaTestDatabase;
@@ -15,6 +17,7 @@ import java.util.Date;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 import javax.sql.DataSource;
+import org.apache.commons.lang3.time.DateUtils;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -52,7 +55,12 @@ class RxPrescribeMariaDbIntegrationTest {
     private JdbcTemplate jdbc;
     private MockedStatic<LogAction> audit;
     @BeforeEach void setup() {
-        dataSource.mode.set(0);jdbc=new JdbcTemplate(dataSource);jdbc.update("DELETE FROM drugs");jdbc.update("DELETE FROM prescription");
+        dataSource.mode.set(0);
+        jdbc = new JdbcTemplate(dataSource);
+        jdbc.update("DELETE FROM drugReason");
+        jdbc.update("DELETE FROM partial_date");
+        jdbc.update("DELETE FROM drugs");
+        jdbc.update("DELETE FROM prescription");
         var em=SharedEntityManagerCreator.createSharedEntityManager(factory);drugs=spy(new DrugDaoImpl());headers=new PrescriptionDaoImpl();
         ReflectionTestUtils.setField(drugs,"entityManager",em);ReflectionTestUtils.setField(headers,"entityManager",em);
         var target=new RxManagerImpl();target.drugDao=drugs;target.securityInfoManager=mock(SecurityInfoManager.class);
@@ -80,12 +88,63 @@ class RxPrescribeMariaDbIntegrationTest {
         assertThat(jdbc.queryForList("SELECT script_no FROM drugs",Integer.class)).containsOnly(result.prescription.getId());
     }
     @Test void shouldRollbackHeaderEarlierDrugsAndArchive_whenALaterNativeWriteFails() {
-        Drug source=drug("existing");new TransactionTemplate(transactions).executeWithoutResult(status -> assertThat(drugs.addNewDrug(source)).isTrue());
+        Drug source = drugWithVersionDetails();
         int original=source.getId();
         doAnswer(call -> {Drug row=call.getArgument(0);return "late".equals(row.getGenericName())?false:call.callRealMethod();}).when(drugs).addNewDrug(any());
         assertThatThrownBy(() -> manager.prescribe(actor,List.of(source,drug("late")),42)).isInstanceOf(PrescriptionWriteException.class);
         assertThat(count("prescription")).isZero();assertThat(count("drugs")).isEqualTo(1);
         assertThat(jdbc.queryForObject("SELECT archived FROM drugs WHERE drugid=?",Boolean.class,original)).isFalse();
+        assertThat(jdbc.queryForList("SELECT drugId FROM drugReason", Integer.class)).containsExactly(original);
+        assertThat(jdbc.queryForList("SELECT table_id FROM partial_date", Integer.class)).containsExactly(original, original);
+    }
+
+    @Test void shouldRetainRecordedPrecision_whenOnlyTimeOfDayDiffers() {
+        assertReplacementPrecision(false, false);
+    }
+
+    @Test void shouldDropOnlyStartPrecision_whenStartDayChanges() {
+        assertReplacementPrecision(true, false);
+    }
+
+    @Test void shouldDropOnlyWrittenPrecision_whenWrittenDayChanges() {
+        assertReplacementPrecision(false, true);
+    }
+
+    private void assertReplacementPrecision(boolean changeStart, boolean changeWritten) {
+        Drug original = drugWithVersionDetails();
+        int originalId = original.getId();
+        if (changeStart) original.setRxDate(DateUtils.addDays(original.getRxDate(), 1));
+        if (changeWritten) original.setWrittenDate(DateUtils.addDays(original.getWrittenDate(), 1));
+        int replacementId = manager.prescribe(actor, List.of(original), 42).drugs.get(0).getId();
+
+        assertThat(replacementId).isNotEqualTo(originalId);
+        assertThat(jdbc.queryForList("SELECT drugId FROM drugReason WHERE code = ? AND archivedFlag = 0", Integer.class, "SYNTHETIC"))
+                .containsExactlyInAnyOrder(originalId, replacementId);
+        String dateOwners = "SELECT table_id FROM partial_date WHERE table_name = ? AND field_name = ? AND format = ?";
+        assertThat(jdbc.queryForList(dateOwners, Integer.class, PartialDate.DRUGS, PartialDate.DRUGS_STARTDATE, PartialDate.YEARMONTH))
+                .containsExactlyInAnyOrderElementsOf(changeStart ? List.of(originalId) : List.of(originalId, replacementId));
+        assertThat(jdbc.queryForList(dateOwners, Integer.class, PartialDate.DRUGS, PartialDate.DRUGS_WRITTENDATE, PartialDate.YEARONLY))
+                .containsExactlyInAnyOrderElementsOf(changeWritten ? List.of(originalId) : List.of(originalId, replacementId));
+    }
+
+    private Drug drugWithVersionDetails() {
+        Drug source = drug("existing");
+        source.setWrittenDate(new Date(1_000_000_000_000L));
+        new TransactionTemplate(transactions).executeWithoutResult(status -> {
+            assertThat(drugs.addNewDrug(source)).isTrue();
+            var entityManager = SharedEntityManagerCreator.createSharedEntityManager(factory);
+            var reason = new DrugReason();
+            reason.setDrugId(source.getId());
+            reason.setDemographicNo(42);
+            reason.setProviderNo("FAKE");
+            reason.setArchivedFlag(false);
+            reason.setPrimaryReasonFlag(true);
+            reason.setCode("SYNTHETIC");
+            entityManager.persist(reason);
+            entityManager.persist(new PartialDate(PartialDate.DRUGS, source.getId(), PartialDate.DRUGS_STARTDATE, PartialDate.YEARMONTH));
+            entityManager.persist(new PartialDate(PartialDate.DRUGS, source.getId(), PartialDate.DRUGS_WRITTENDATE, PartialDate.YEARONLY));
+        });
+        return source;
     }
     @Test void shouldRollbackPhysicalState_whenCommitFailsBeforeSubmission() {
         dataSource.mode.set(1);
@@ -117,7 +176,9 @@ class RxPrescribeMariaDbIntegrationTest {
         @Bean(destroyMethod="close") IsolatedJpaTestDatabase ownedDatabase() throws Exception {return new IsolatedJpaTestDatabase("rx_prescribe");}
         @Bean CommitFaultDataSource dataSource(IsolatedJpaTestDatabase database) {return new CommitFaultDataSource(database.dataSource());}
         @Bean LocalContainerEntityManagerFactoryBean entityManagerFactory(CommitFaultDataSource source,IsolatedJpaTestDatabase database) {
-            var bean=new LocalContainerEntityManagerFactoryBean();bean.setDataSource(source);bean.setManagedTypes(PersistenceManagedTypes.of(Drug.class.getName(),Prescription.class.getName()));
+            var bean=new LocalContainerEntityManagerFactoryBean();bean.setDataSource(source);
+            bean.setManagedTypes(PersistenceManagedTypes.of(Drug.class.getName(), Prescription.class.getName(),
+                    DrugReason.class.getName(), PartialDate.class.getName()));
             bean.setJpaVendorAdapter(new HibernateJpaVendorAdapter());bean.setJpaPropertyMap(database.jpaProperties());return bean;
         }
         @Bean PlatformTransactionManager transactionManager(EntityManagerFactory factory){return new JpaTransactionManager(factory);}

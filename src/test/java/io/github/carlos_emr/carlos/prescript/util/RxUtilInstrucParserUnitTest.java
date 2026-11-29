@@ -34,6 +34,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
@@ -55,6 +56,13 @@ import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 @Tag("prescription")
 @DisplayName("RxUtil.instrucParser unit tests")
 class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = {" ", "then resume", "bottle (unknown)"})
+    void shouldRejectMissingOrUnrecognizedUnits_whenReadingRecordedDispenseText(String unit) {
+        assertThat(RxUtil.isDispenseUnit(unit)).isFalse();
+    }
+
 
     // -------------------------------------------------------------------------
     // helpers

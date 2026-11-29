@@ -107,6 +107,7 @@ public class DrugDaoIntegrationTest extends CarlosTestBase {
         DrugReason reason = new DrugReason();
         reason.setDrugId(original.getId());
         reason.setDemographicNo(DEMO_NO);
+        reason.setProviderNo("FAKE");
         reason.setArchivedFlag(false);
         reason.setPrimaryReasonFlag(true);
         reason.setCode("SYNTHETIC");

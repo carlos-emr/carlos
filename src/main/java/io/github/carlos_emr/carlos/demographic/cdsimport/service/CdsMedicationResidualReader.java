@@ -36,6 +36,8 @@ import java.util.*;
  * value stays opaque protected source.
  */
 final class CdsMedicationResidualReader {
+    private static final String COMPONENTS = "medication_components";
+    private static final String COMPONENTS_PATH = "fields/" + COMPONENTS;
     private static final Set<String> KNOWN =
             Set.of(
                     CdsNativeExtensionContract.MEDICATION_ARCHIVED,
@@ -190,10 +192,10 @@ final class CdsMedicationResidualReader {
         private String currentComponents() throws IOException {
             String original = source == null ? null : source.medicationComponents();
             if (currentSource == null) return original;
-            try {
-                var current = CdsSourceContextParser.read(fields.openToken(record, currentSource), Set.of("fields/medication_components"));
+            try (Reader token = fields.openToken(record, currentSource)) {
+                var current = CdsSourceContextParser.read(token, Set.of(COMPONENTS_PATH));
                 var row = CdsSourceContextParser.row(current, "fields");
-                return row.has("medication_components") ? CdsSourceContextParser.text(row, "medication_components") : original;
+                return row.has(COMPONENTS) ? CdsSourceContextParser.text(row, COMPONENTS) : original;
             } catch (IllegalArgumentException unsupportedShape) {
                 // An unrecognized CurrentSource cannot establish the current ingredient list.
                 return null;
@@ -216,17 +218,17 @@ final class CdsMedicationResidualReader {
          * are kept, every other column is skipped where it stands.
          */
         private SourceContext sourceContext(CdsFieldDto content) throws IOException {
-            try {
+            try (Reader token = fields.openToken(record, content)) {
                 var row =
                         CdsSourceContextParser.row(
                                 CdsSourceContextParser.read(
-                                        fields.openToken(record, content),
+                                        token,
                                         Set.of(
                                                 "fields/quantity",
                                                 "fields/unit",
                                                 "fields/unitName",
                                                 "fields/prn",
-                                                "fields/medication_components")),
+                                                COMPONENTS_PATH)),
                                 "fields",
                                 "quantity",
                                 "unit",
@@ -237,7 +239,7 @@ final class CdsMedicationResidualReader {
                         CdsSourceContextParser.text(row, "unit"),
                         CdsSourceContextParser.text(row, "unitName"),
                         CdsSourceContextParser.text(row, "prn"),
-                        row.has("medication_components") ? CdsSourceContextParser.text(row, "medication_components") : null);
+                        row.has(COMPONENTS) ? CdsSourceContextParser.text(row, COMPONENTS) : null);
             } catch (IllegalArgumentException malformed) {
                 throw invalidValue();
             }

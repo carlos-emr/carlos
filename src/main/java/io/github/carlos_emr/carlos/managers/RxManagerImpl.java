@@ -33,6 +33,7 @@
 
 package io.github.carlos_emr.carlos.managers;
 
+import org.apache.commons.lang3.time.DateUtils;
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 
@@ -305,8 +306,8 @@ public class RxManagerImpl implements RxManager {
             return null;
         }
 
-        drugDao.copyVersionDetails(old.getId(), temp.getId(), Objects.equals(old.getWrittenDate(), temp.getWrittenDate()),
-                Objects.equals(old.getRxDate(), temp.getRxDate()));
+        drugDao.copyVersionDetails(old.getId(), temp.getId(), sameMedicationDate(old.getWrittenDate(), temp.getWrittenDate()),
+                sameMedicationDate(old.getRxDate(), temp.getRxDate()));
         // The legacy Rx UI uses this reason to identify a replaced prescription.
         old.archive(Drug.REPRESCRIBED, new Date());
 
@@ -319,6 +320,12 @@ public class RxManagerImpl implements RxManager {
                 + " demographicNo=" + d.getDemographicId());
 
         return temp;
+    }
+
+    /** Native prescription dates have SQL DATE precision. REST inputs may include a time on that day. */
+    private static boolean sameMedicationDate(Date stored, Date replacement) {
+        if (stored == null || replacement == null) return stored == replacement;
+        return DateUtils.isSameDay(stored, replacement);
     }
 
     /**
