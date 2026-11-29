@@ -1,0 +1,92 @@
+{
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "baselineCommit": "df5012fc57234cb33518746ede4d6361fed4d22f",
+  "baselineLane": "Focused medication suite on Java 25 with supplemental MariaDB medication transaction checks on the generated, Ontario Flyway and BC Flyway schemas. The baseline XML uses the focused suite probes.",
+  "baselineReportSha256": "5a5dbebd50dd460044f523d55c5f86540f7febd3e51d3cdc970f0a6e7f3cda4c",
+  "baselineSourceTree": "c50a861ee72c7f5fbb83392ce780303ca4f6ea01",
+  "baselineTestSourceTree": "7993e76fb4e1ee85e892e7000f2bd871e27da431",
+  "comparisonSha256": "202457c5eac6493eeeedbaf5cdc3a47fe7ddc8a7c23c336f0b9c56408c86c639",
+  "exclusions": {},
+  "executionDataSha256": "af52ed6af2238599fbed7c0e08033f1f8059e51045847bf455c117d0f4dffb7f",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/bean/BpmhDrug.java": {
+      "branches": 97.70114942528735,
+      "instructions": 99.48078920041537,
+      "lines": 98.88268156424581,
+      "sourceBlob": "547bab8e0dc82716c352bd1464bcb75b29a62620"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/business/BpmhForm2Handler.java": {
+      "branches": 90.9090909090909,
+      "instructions": 97.19626168224299,
+      "lines": 96.90721649484536,
+      "sourceBlob": "aac4847596d4e626c085f7648494c92daba7d6d4"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/util/PrescriptionDispensingFooter.java": {
+      "branches": 95.12820512820512,
+      "instructions": 99.4533527696793,
+      "lines": 100.0,
+      "sourceBlob": "13ec718a5416db383960a1aa804255949e543eef"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/util/RxUtil.java": {
+      "branches": 85.12,
+      "instructions": 95.80706179066834,
+      "lines": 97.0,
+      "sourceBlob": "475954a5f818c7f5f4237207380cf3b0c05cf910"
+    }
+  },
+  "jacocoCliSha256": "1f2a806225623fbd9f53d1ee0e42a6975323de0adebe01c12fc464ed147d756a",
+  "prBaseCommit": "3de4b7e87c5ba3f44099ceaeb3cb4cbe31dd1f26",
+  "schemaVersion": 1,
+  "sourceTree": "c50a861ee72c7f5fbb83392ce780303ca4f6ea01",
+  "supplementalMariaDbMedicationTests": {
+    "flyway-bc": {
+      "cases": {
+        "errors": 0,
+        "failures": 0,
+        "skipped": 0,
+        "tests": 11
+      },
+      "executionDataSha256": "55642b323b7708fc021fa6bc38ba5d880bf2f079c48544d4f9ced3509c25f1db",
+      "surefireSha256": "eb8e5c2ca9ea6ee1f9c6e9ae6086f7fdf35469e5f421f14882b9f2bf87c4f9da"
+    },
+    "flyway-on": {
+      "cases": {
+        "errors": 0,
+        "failures": 0,
+        "skipped": 0,
+        "tests": 11
+      },
+      "executionDataSha256": "330c7b739bafeea7c0657d017dd69937fa94b597ddffabc95ad802d521f5914e",
+      "surefireSha256": "6364c2ef655e6c9c7e84029ed5db33256d3425b89803b1d4e18cc4cdc5c2961e"
+    },
+    "generated-on": {
+      "cases": {
+        "errors": 0,
+        "failures": 0,
+        "skipped": 0,
+        "tests": 11
+      },
+      "executionDataSha256": "e6d82975cb6ae5ca85cd9f3100a4db06013daf5330878c7e27106b6e11ac6170",
+      "surefireSha256": "5242ac7868e7c96d80adfe40b7332b419a46a5cfb6b24f5a5bb73842eb15daab"
+    }
+  },
+  "testEvidence": {
+    "result": "Passing. Surefire reports 28 skipped cases when running this selection outside the installed and physical-database release lanes.",
+    "selection": "All tracked Java test classes ending in Test whose class name contains Rx, Drug, Favorite, Medication, Bpmh, BPMH, PDFController, Omp, Prescription, Prescrib, or Dose.",
+    "surefireCaseCounts": {
+      "errors": 0,
+      "failures": 0,
+      "skipped": 28,
+      "tests": 4561
+    },
+    "surefireReportManifestSha256": "531cabc76a376507561c16837bfee97d51b2578c02005eb0359f8c98a7689c14",
+    "surefireSuiteTotals": {
+      "errors": 0,
+      "failures": 0,
+      "skipped": 28,
+      "tests": 4551
+    },
+    "surefireXmlFiles": 170
+  },
+  "zeroCoverageWaivers": {}
+}
