@@ -3261,8 +3261,14 @@ public class RxUtil {
         }
         Set<String> originalLines = new HashSet<>(originalText.lines().map(String::strip).toList());
         if (text.equals(originalText)) {
-            String echoed = PrescriptionDispensingFooter.updateEchoed(text, original.getQuantity(), original.getUnitName(),
-                    original.getRepeat(), replacement.getQuantity(), replacement.getUnitName(), replacement.getRepeat());
+            String echoed;
+            try {
+                echoed = PrescriptionDispensingFooter.updateEchoed(text, original.getQuantity(), original.getUnitName(),
+                        original.getRepeat(), replacement.getQuantity(), replacement.getUnitName(), replacement.getRepeat());
+            } catch (PrescriptionDispensingFooter.ConflictingInstructionsException historicalConflict) {
+                // The client echoed a saved instruction. Return the legacy write refusal so it can be reviewed.
+                throw PrescriptionWriteException.dispensingReconciliationRequired();
+            }
             if (!text.equals(echoed)) {
                 if (quantity == null || replacement.getRepeat() == null || FooterQuantity.parse(quantity, false) == null) {
                     throw PrescriptionWriteException.dispensingReconciliationRequired();

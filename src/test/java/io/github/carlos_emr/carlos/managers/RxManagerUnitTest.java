@@ -544,7 +544,7 @@ class RxManagerUnitTest extends RxManagerImpl {
             Drug edit = converter.getAsDomainObject(info, dto);
 
             assertThatThrownBy(() -> updateDrug(info, edit))
-                    .isInstanceOf(io.github.carlos_emr.carlos.prescript.util.PrescriptionDispensingFooter.ConflictingInstructionsException.class);
+                    .isInstanceOf(PrescriptionWriteException.class).hasMessageContaining("written dispensing instructions");
             assertThat(stored.isArchived()).isFalse();
             assertThat(stored.getQuantity()).isEqualTo("7");
             assertThat(addNewDrugCallCount).isZero();
@@ -573,7 +573,8 @@ class RxManagerUnitTest extends RxManagerImpl {
             var dto = converter.getAsTransferObject(info, stored);
             dto.setInstructions("Take daily\nQty:14 mL Repeats:0");
             Drug replacement = converter.getAsDomainObject(info, dto);
-            assertThatThrownBy(() -> updateDrug(info, replacement)).isInstanceOf(IllegalArgumentException.class);
+            assertThatThrownBy(() -> updateDrug(info, replacement))
+                    .isInstanceOf(io.github.carlos_emr.carlos.prescript.util.PrescriptionDispensingFooter.ConflictingInstructionsException.class);
             assertThat(stored.isArchived()).isFalse();
             assertThat(addNewDrugCallCount).isZero();
         }
