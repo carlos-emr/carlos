@@ -45,6 +45,84 @@ class RxUtilQuantityTextUnitTest {
                 .startsWith("Mitte:");
     }
 
+    @ParameterizedTest
+    @CsvSource(value = {
+            "Qty:30 tabs,30,NONE,Qty:45 tabs,45,NONE",
+            "Qté/Mitte:30 tabs,30,NONE,Qté/Mitte:45 tabs,45,NONE",
+            "Repeats:2,NONE,2,Repeats:0,NONE,0",
+            "Répétitions:0,NONE,0,Répétitions:2,NONE,2"
+    }, nullValues = "NONE")
+    void shouldRenewAndEditASingleRecordedDispensingField_withoutLosingDirectionsOrLimitedUseCodes(
+            String footer, String amount, Integer repeats, String updated, String nextAmount, Integer nextRepeats) {
+        var source = new io.github.carlos_emr.carlos.commn.model.Drug();
+        source.setQuantity(amount);
+        source.setUnitName("tabs");
+        source.setRepeat(repeats);
+        source.setSpecial("Take as directed\n" + footer + " No Subs\nLU Code: 123");
+        var replacement = new io.github.carlos_emr.carlos.commn.model.Drug();
+        replacement.setQuantity(nextAmount);
+        replacement.setUnitName("tabs");
+        replacement.setRepeat(nextRepeats);
+        replacement.setSpecial(source.getSpecial());
+
+        assertThat(PrescriptionDispensingFooter.removeFrom(source.getSpecial(), amount, "tabs", repeats))
+                .isEqualTo("Take as directed\nLU Code: 123");
+        assertThat(PrescriptionDispensingFooter.directionsForIssue(source.getSpecial(), amount, "tabs", repeats))
+                .isEqualTo("Take as directed\nNo Subs\nLU Code: 123");
+        assertThat(RxUtil.reconcileDispensingInstructions(source, replacement))
+                .isEqualTo("Take as directed\n" + updated + " No Subs\nLU Code: 123");
+        replacement.setSpecial("Changed directions\n" + updated + " No Subs\nLU Code: 123");
+        assertThat(RxUtil.reconcileDispensingInstructions(source, replacement)).isEqualTo(replacement.getSpecial());
+        RxUtil.validateWrittenDispensing(replacement);
+    }
+
+    @Test
+    void shouldKeepConflictingHistoricalFooterText_whenOnlyOneFieldIsRecorded() {
+        String source = "Take daily\nQty:70 mL No Subs\nLU Code: 123";
+        assertThat(PrescriptionDispensingFooter.removeFrom(source, "30", "mL", null)).isEqualTo(source);
+        assertThat(PrescriptionDispensingFooter.conflictingQuantity(source, "30", "mL")).isEqualTo("70 mL");
+        assertThatThrownBy(() -> PrescriptionDispensingFooter.directionsForIssue(source, "30", "mL", null))
+                .isInstanceOf(PrescriptionDispensingFooter.ConflictingInstructionsException.class);
+        String prose = "Take daily\nQty:30 mL as needed";
+        assertThat(PrescriptionDispensingFooter.removeFrom(prose, "30", "mL", null)).isEqualTo(prose);
+    }
+
+    @Test
+    void shouldKeepUnverifiedHistoryAndStripOnlyDocumentedSingleFieldsThroughTheRenewalAndBpmhEntryPoints() {
+        var source = new io.github.carlos_emr.carlos.commn.model.Drug();
+        source.setBrandName("Test product");
+        source.setQuantity("30");
+        source.setUnitName("tabs");
+        source.setRepeat(null);
+        source.setSpecialInstruction("Keep refrigerated");
+        source.setNoSubs(true);
+        source.setSpecial("Test product\r\nTake daily\r\nKeep refrigerated\r\nQté/Mitte:30 tabs No Subs LU Code: 123");
+        assertThat(RxUtil.renewalDirections(source)).isEqualTo("Take daily\nLU Code: 123");
+        assertThat(PrescriptionDispensingFooter.beforeFooter(source.getSpecial(), "30", "tabs", "Keep refrigerated"))
+                .isEqualTo("Test product\nTake daily");
+        assertThat(RxUtil.stripDispensingTrailer("Take daily\nQty:30 tabs", "30 tabs")).isEqualTo("Take daily");
+        assertThat(RxUtil.stripDispensingTrailer("Take daily\nQty:30 tabs No Subs\nLU Code: 123", "30 tabs"))
+                .isEqualTo("Take daily\nNo Subs\nLU Code: 123");
+        for (String text : new String[] {"Take daily\nQty:70 tabs", "Take daily\nRepeats:0",
+                "Take daily\nQty:30 tabs\nQty:30 tabs", "Take daily and record Qty:30 tabs"}) {
+            assertThat(RxUtil.stripDispensingTrailer(text, "30 tabs")).isEqualTo(text);
+        }
+        String prose = "Take daily\nQty:30 tablets as needed";
+        assertThat(PrescriptionDispensingFooter.removeFrom(prose, "30 tablets as needed", null, null)).isEqualTo(prose);
+        source.setQuantity(null);
+        source.setRepeat(0);
+        source.setSpecial("Test product\nTake daily\nRepeats:0 No Subs\nCall in two weeks");
+        assertThat(RxUtil.renewalDirections(source)).isEqualTo("Take daily\nCall in two weeks");
+        for (Boolean flag : new Boolean[] {false, null}) {
+            source.setNoSubs(flag);
+            assertThat(RxUtil.renewalDirections(source)).isEqualTo("Take daily\nNo Subs\nCall in two weeks");
+            source.setQuantity("30");
+            source.setSpecial("Test product\nTake daily\nQty:30 tabs Repeats:0 No Subs\nCall in two weeks");
+            assertThat(RxUtil.renewalDirections(source)).isEqualTo("Take daily\nNo Subs\nCall in two weeks");
+            source.setQuantity(null);
+            source.setSpecial("Test product\nTake daily\nRepeats:0 No Subs\nCall in two weeks");
+        }
+    }
 
     @Test
     void shouldCheckStandaloneDispensingFields_whenAnOrderIsIssued() {

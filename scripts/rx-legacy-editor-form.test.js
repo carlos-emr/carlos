@@ -638,7 +638,9 @@ test('fractional trailers and lower-case flags redraw without changing their mea
     const {frm, context, submissions} = legacyEditorForRedraw(original);
     frm.quantity.value = '2';
     frm.unitName.value = 'bottle';
+    frm.nosubs.checked = true;
     frm._rxWrittenPrescription = context.writtenPrescription();
+    frm.nosubs.checked = false;
     frm.prn.checked = true;
     context.writeScriptDisplay();
     context.submitForm('updateAndPrint');
@@ -674,6 +676,12 @@ test('the legacy dosing selectors have distinct labels and keep their form names
     assert.equal(jsp.split('id="' + id + '"').length - 1, 1);
     assert.ok(selects.some(select => select.includes('id="' + id + '"') && select.includes('name="' + name + '"')));
   }
+  const css = fs.readFileSync(path.join(__dirname, '../src/main/webapp/rx/styles.css'), 'utf8');
+  const hidden = /\.rx-visually-hidden\s*\{([^}]+)\}/.exec(css)?.[1];
+  assert.ok(hidden);
+  assert.match(hidden, /clip-path:\s*inset\(50%\)/);
+  assert.doesNotMatch(hidden, /display:\s*none|visibility:\s*hidden/);
+  assert.equal((jsp.match(/<label class="rx-visually-hidden" for="legacyDose/g) || []).length, controls.length);
   const bundles = path.join(__dirname, '../src/main/resources');
   for (const file of fs.readdirSync(bundles).filter(name => /^oscarResources_.*\.properties$/.test(name))) {
     const translation = fs.readFileSync(path.join(bundles, file), 'utf8');
@@ -714,5 +722,84 @@ test('custom dose editor submits only complete positive numbers and ordered rang
     assert.equal(calculated, expected !== null, value);
     assert.equal(Boolean(error), expected === null, value);
     if (expected) assert.deepEqual([frm.takeMin.value, frm.takeMax.value], expected, value);
+  }
+});
+
+test('a verified one-field dispensing line can be edited without losing the other prescription text', () => {
+  const frm = {quantity: {value: '45', defaultValue: '30'}, unitName: {value: 'tabs', defaultValue: 'tabs'},
+    repeat: {value: '', defaultValue: ''}, txtRepeat: {value: ''}, nosubs: {checked: true},
+    dataset: {qtyLabel: 'Qté/Mitte', repeatsLabel: 'Répétitions'},
+    _rxWrittenPrescription: {quantity: '30', unitName: 'tabs', repeat: ''}};
+  const context = {frm, getNoSubs: () => frm.nosubs.checked ? ' No Subs' : ''};
+  vm.runInNewContext(functionSource('findInlineRepeatClause', 'function removePRNifNeeded('), context);
+  assert.equal(context.replaceQuantityAndRepeats(' Days\nQté/Mitte:30 tabs No Subs\nLU Code: 123'),
+    ' Days\nQté/Mitte:45 tabs No Subs\nLU Code: 123');
+  assert.equal(context.replaceQuantityAndRepeats(' Days\nQté/Mitte:70 tabs No Subs'), null);
+  assert.equal(context.replaceQuantityAndRepeats(' Days\nQté/Mitte:30 tabs as needed'), null);
+  frm._rxWrittenPrescription = {quantity: '', unitName: '', repeat: '2'};
+  frm.quantity.value = '';
+  frm.txtRepeat.value = '0';
+  assert.equal(context.replaceQuantityAndRepeats(' Days\nRépétitions:2 No Subs\nLU Code: 123'),
+    ' Days\nRépétitions:0 No Subs\nLU Code: 123');
+});
+
+test('the legacy editor accepts an unchanged unrecorded quantity and rejects a newly blank amount', () => {
+  const frm = {quantity: {defaultValue: ''}};
+  const context = {frm};
+  vm.runInNewContext(functionSource('chkQty', 'function changeDuration('), context);
+  assert.equal(context.chkQty(''), true);
+  frm.quantity.defaultValue = '30';
+  assert.equal(context.chkQty(''), false);
+});
+
+test('legacy Save and Print edits a verified quantity or count without dropping limits and directions', () => {
+  for (const [line, quantity, count, newQty, newCount, expected] of [
+    ['Qty:7', '7', '', '14', '', 'Qty:14'],
+    ['Repeats:2', '', '2', '', '0', 'Repeats:0'],
+    ['Qté/Mitte:7.00', '7', '', '7', '0', 'Qté/Mitte:7.00 Répétitions:0'],
+    ['Repetições:0', '', '0', '7', '0', 'Qtd/Mitte:7 Repetições:0'],
+  ]) {
+    const original = 'Test Drug\nTake 1 Tabs PO OD for 7 Days\n' + line + ' No Subs\nLU Code: 123\nCall if the pain returns.';
+    const {frm, context, submissions} = legacyEditorForRedraw(original);
+    frm.quantity.value = frm.quantity.defaultValue = quantity;
+    frm.txtRepeat.value = frm.repeat.value = frm.repeat.defaultValue = count;
+    frm.nosubs.checked = true;
+    frm._rxWrittenPrescription = context.writtenPrescription();
+    frm.quantity.value = newQty;
+    frm.txtRepeat.value = frm.repeat.value = newCount;
+    context.writeScriptDisplay();
+    context.submitForm('updateAndPrint');
+    assert.deepEqual(submissions, [original.replace(line, expected)]);
+  }
+});
+
+test('a duplicated or unverified standalone dispensing line keeps the original document for review', () => {
+  const frm = {quantity: {value: '14'}, unitName: {value: 'mL'}, txtRepeat: {value: ''}, nosubs: {checked: false},
+    _rxWrittenPrescription: {quantity: '7', unitName: 'mL', repeat: ''}};
+  const context = {frm, getNoSubs: () => ''};
+  vm.runInNewContext(functionSource('findInlineRepeatClause', 'function removePRNifNeeded('), context);
+  for (const tail of [' Days\nQty:7 mL\nQty:7 mL', ' Days\nQty:7 mL as needed', ' Days\nRepeats:2',
+    ' Days\nQty:7 mL LU Code: call first', ' Days\nQty:7 mL LU Code: 123\nQty:2 mL']) {
+    assert.equal(context.replaceQuantityAndRepeats(tail), null);
+  }
+  assert.equal(context.replaceQuantityAndRepeats(' Days\nQty: 7 mL LU Code: 123\nNext visit in two weeks'),
+    ' Days\nQty: 14 mL LU Code: 123\nNext visit in two weeks');
+});
+
+test('an unrelated edit flags a written No Subs restriction when the saved checkbox is unchecked', () => {
+  for (const [line, count] of [['Qty:7 No Subs', ''], ['Qty:7 Repeats:0 no subs', '0']]) {
+    const original = 'Test Drug\nTake 1 Tabs PO OD for 7 Days\n' + line;
+    const {frm, context, submissions} = legacyEditorForRedraw(original);
+    frm.txtRepeat.value = frm.repeat.value = count;
+    frm._rxWrittenPrescription = context.writtenPrescription();
+    frm.quantity.value = '14';
+    context.writeScriptDisplay();
+    context.submitForm('updateAndPrint');
+    assert.deepEqual(submissions, []);
+    assert.equal(frm.special.value, original);
+    frm.nosubs.checked = true;
+    context.writeScriptDisplay();
+    context.submitForm('updateAndPrint');
+    assert.deepEqual(submissions, [original.replace('Qty:7', 'Qty:14')]);
   }
 });

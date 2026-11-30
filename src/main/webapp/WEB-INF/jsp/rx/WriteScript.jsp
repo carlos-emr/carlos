@@ -249,8 +249,8 @@
 
             function chkQty(value) {
                 var amount = value.trim();
-                if (!amount) return false;
-                // An unchanged historical amount may contain a range or an authored quantity.
+                // A missing historical amount is distinct from zero. Authored quantities can also be unchanged.
+                if (!amount) return value === '' && frm.quantity.defaultValue === '';
                 if (value === frm.quantity.defaultValue) return true;
                 return /^(?:(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?|\d+\/0*[1-9]\d*)$/.test(amount);
             }
@@ -530,31 +530,77 @@
                 }
                 function repeatSuffix(suffix) {
                     const flag = /^[ \t]+No Subs\b/i.exec(suffix);
+                    // Require a decision if an unchecked historical checkbox disagrees with the written restriction.
+                    if (flag && !frm.nosubs?.checked && frm._rxWrittenPrescription?.nosubs === false) return null;
                     if (flag) return frm.nosubs?.checked ? suffix : suffix.slice(flag[0].length);
                     return getNoSubs('') + suffix;
                 }
                 const lines = tail.split('\n');
                 const quantityLabels = ['Qty', 'Mitte', 'Qty/Mitte', 'Qté/Mitte', 'Cant/Mitte', 'Ilość/Mitte', 'Qtd/Mitte', frm.dataset?.qtyLabel];
                 const repeatLabels = ['Repeats', 'Répétitions', 'Repite', 'ponownie', 'Repetições', frm.dataset?.repeatsLabel];
-                const label = line => line.split(':', 1)[0].trim();
+                const label = line => line.split(':', 1)[0].trim().normalize('NFC');
                 const quantityIndex = lines.findIndex(line => line.includes(':') && quantityLabels.includes(label(line)));
                 const repeatsIndex = lines.findIndex(line => line.includes(':') && repeatLabels.includes(label(line)));
-                if (quantityIndex < 0 || (repeatsIndex >= 0 && repeatsIndex <= quantityIndex)) return null;
-                const quantityText = [frm.quantity.value, frm.unitName.value].filter(Boolean).join(' ');
+                function withUnit(amount, unit) {
+                    if (!amount) return '';
+                    return !unit || amount.toLowerCase().endsWith(' ' + unit.toLowerCase()) ? amount : amount + ' ' + unit;
+                }
+                const quantityText = withUnit(frm.quantity.value.trim(), frm.unitName.value.trim());
+                const repeatText = frm.txtRepeat.value.trim();
+                function replaceSingle(index, isQuantity) {
+                    const saved = frm._rxWrittenPrescription;
+                    if (!saved || (isQuantity ? Boolean(saved.repeat) : Boolean(saved.quantity))) return null;
+                    const line = lines[index];
+                    const colon = line.indexOf(':') + 1;
+                    // Leave notes and unsupported quantities for the prescriber to reconcile.
+                    const parts = /^([ \t]*)(.*?)([ \t]+No Subs)?([ \t]+LU Code:[ \t]*\d+(?:[ \t]+LU Code:[ \t]*\d+)*)?([ \t]*\r?)$/i.exec(line.slice(colon));
+                    if (!parts) return null;
+                    const [, space, written, flag = '', codes = '', trailing = ''] = parts;
+                    const original = isQuantity ? withUnit(saved.quantity, saved.unitName) : saved.repeat;
+                    if (!written || !original) return null;
+                    function comparable(value) {
+                        return value.trim().normalize('NFC').toLowerCase().replace(/[ \t]+/g, ' ')
+                            .replace(/^(\d+)\.(\d+)(?= |$)/, (_, integer, decimals) => {
+                                const fraction = decimals.replace(/0+$/, '');
+                                return integer + (fraction ? '.' + fraction : '');
+                            });
+                    }
+                    if ((isQuantity ? matchQuantitySpan(written) !== written.length : !/^\d+$/.test(written))
+                            || comparable(written) !== comparable(original)) return null;
+                    const qtyLabels = ['Qty', 'Qté/Mitte', 'Cant/Mitte', 'Ilość/Mitte', 'Qtd/Mitte'];
+                    const countLabels = ['Repeats', 'Répétitions', 'Repite', 'ponownie', 'Repetições'];
+                    const language = (isQuantity ? qtyLabels : countLabels).indexOf(label(line));
+                    const qtyLabel = qtyLabels[language] || frm.dataset?.qtyLabel || 'Qty';
+                    const countLabel = countLabels[language] || frm.dataset?.repeatsLabel || 'Repeats';
+                    const prefix = line.slice(0, colon) + space;
+                    const next = isQuantity ? quantityText : repeatText;
+                    const value = comparable(next) === comparable(original) ? written : next;
+                    const amount = isQuantity ? value && prefix + value : quantityText && qtyLabel + ':' + quantityText;
+                    const repeats = isQuantity ? repeatText && countLabel + ':' + repeatText : value && prefix + value;
+                    const restriction = repeatSuffix(flag);
+                    if (restriction === null) return null;
+                    lines[index] = [amount, repeats].filter(Boolean).join(' ') + restriction + codes + trailing;
+                    return lines.join('\n');
+                }
+                if (lines.filter(line => line.includes(':') && quantityLabels.includes(label(line))).length > 1
+                        || lines.filter(line => line.includes(':') && repeatLabels.includes(label(line))).length > 1) return null;
+                if (quantityIndex < 0) return repeatsIndex < 0 ? null : replaceSingle(repeatsIndex, false);
+                if (repeatsIndex >= 0 && repeatsIndex <= quantityIndex) return null;
                 if (repeatsIndex < 0) {
                     const qtyLine = lines[quantityIndex];
                     const qtyPrefix = qtyLine.slice(0, qtyLine.indexOf(':') + 1);
                     const rest = qtyLine.slice(qtyPrefix.length);
                     const inlineRepeat = findInlineRepeatClause(rest, repeatLabels);
-                    if (!inlineRepeat) return null;
+                    if (!inlineRepeat) return replaceSingle(quantityIndex, true);
                     const qtyRest = rest.slice(0, inlineRepeat.sepStart);
                     const spanEnd = matchQuantitySpan(qtyRest);
                     if (spanEnd === null) return null;
                     const preservedQtyNote = qtyRest.slice(spanEnd);
                     const qtyTrail = preservedQtyNote.trim() ? preservedQtyNote : '';
-                    const suffix = rest.slice(inlineRepeat.sepStart + inlineRepeat.marker.length + inlineRepeat.digitsLen);
+                    const suffix = repeatSuffix(rest.slice(inlineRepeat.sepStart + inlineRepeat.marker.length + inlineRepeat.digitsLen));
+                    if (suffix === null) return null;
                     lines[quantityIndex] = qtyPrefix + quantityText + qtyTrail + inlineRepeat.marker
-                        + frm.txtRepeat.value + repeatSuffix(suffix);
+                        + frm.txtRepeat.value + suffix;
                     return lines.join('\n');
                 }
                 const oldRepeats = lines[repeatsIndex];
@@ -569,8 +615,9 @@
                 const preservedQtyNote = qtyRest.slice(spanEnd);
                 const qtyTrail = preservedQtyNote.trim() ? preservedQtyNote : '';
                 lines[quantityIndex] = qtyPrefix + quantityText + qtyTrail;
-                lines[repeatsIndex] = repeatPrefix + frm.txtRepeat.value
-                    + repeatSuffix(oldRepeats.slice(repeatPrefix.length + repeatDetails[0].length));
+                const suffix = repeatSuffix(oldRepeats.slice(repeatPrefix.length + repeatDetails[0].length));
+                if (suffix === null) return null;
+                lines[repeatsIndex] = repeatPrefix + frm.txtRepeat.value + suffix;
                 return lines.join('\n');
             }
 

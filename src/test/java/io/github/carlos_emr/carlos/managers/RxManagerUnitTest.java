@@ -251,6 +251,36 @@ class RxManagerUnitTest extends RxManagerImpl {
     class UpdateDrug {
 
         @ParameterizedTest
+        @org.junit.jupiter.params.provider.CsvSource(nullValues = "NONE", value = {
+            "Qty:7 mL,7,NONE,14,NONE,Qty:14 mL",
+            "Repeats:2,NONE,2,NONE,0,Repeats:0",
+            "Qté/Mitte: 7.00 mL,7,NONE,7,0,Qté/Mitte: 7.00 mL Répétitions:0",
+            "Repite: 0,NONE,0,14,0,Cant/Mitte:14 mL Repite: 0",
+            "Qtd/Mitte:7 mL,7,NONE,14,1,Qtd/Mitte:14 mL Repetições:1",
+            "ponownie: 2,NONE,2,7,1,Ilość/Mitte:7 mL ponownie: 1"
+        })
+        void shouldSaveOnlyVerifiedDispensingChangesAndArchiveTheOriginal_whenOneFieldWasRecorded(
+                String footer, String amount, Integer count, String nextAmount, Integer nextCount, String updatedFooter) {
+            String prefix = "Take as directed\r\n";
+            String suffix = " No Subs\r\nLU Code: 123\r\nContact the clinic next week";
+            Drug source = writtenPrescription(prefix + footer + suffix);
+            source.setQuantity(amount);
+            source.setRepeat(count);
+            var converter = new io.github.carlos_emr.carlos.webserv.rest.conversion.DrugConverterImpl();
+            var actor = new LoggedInInfo();
+            var replacement = converter.getAsDomainObject(actor, converter.getAsTransferObject(actor, source));
+            replacement.setExactMedicationDetails(nextAmount, "mL", null, null);
+            replacement.setRepeat(nextCount);
+            Drug written = updateDrug(actor, replacement);
+            assertThat(written.getSpecial()).isEqualTo(prefix + updatedFooter + suffix);
+            assertThat(written.getFullOutLine()).isEqualTo(Drug.getFullOutLine(written.getSpecial()));
+            assertThat(written.getRepeat()).isEqualTo(nextCount);
+            assertThat(written.getQuantity()).isEqualTo(nextAmount);
+            assertThat(source.getSpecial()).isEqualTo(prefix + footer + suffix);
+            assertThat(source.isArchived()).isTrue();
+        }
+
+        @ParameterizedTest
         @org.junit.jupiter.params.provider.ValueSource(strings = {
                 "Qty:7 mL Repeats:0", "Qty:7 mL Repeats:0\nUse an amber bottle",
                 "Qté/Mitte: 7 mL\r\nRépétitions: 0 No Subs", "Qty:7 mL Repeats:0\nReview in 7 days"})

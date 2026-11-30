@@ -3238,6 +3238,25 @@ public class RxUtil {
             return text;
         }
         Set<String> originalLines = new HashSet<>(originalText.lines().map(String::strip).toList());
+        var single = PrescriptionDispensingFooter.singleField(text);
+        if (single != null) {
+            String outside = text.substring(0, single.labelStart()) + "\n" + text.substring(single.end());
+            if (outside.lines().map(String::strip).anyMatch(line -> originalLines.contains(line) && hasDispensingRestriction(line)))
+                throw PrescriptionWriteException.dispensingReconciliationRequired();
+            if (!text.equals(originalText) && single.matchesOnlyRecordedField(text, replacement.getQuantity(),
+                    replacement.getUnitName(), replacement.getRepeat())) return text;
+            var originalField = PrescriptionDispensingFooter.singleField(originalText);
+            if (originalField == null || single.quantityField() != originalField.quantityField()
+                    || !originalField.matchesOnlyRecordedField(originalText, original.getQuantity(), original.getUnitName(), original.getRepeat())
+                    || !single.matchesOnlyRecordedField(text, original.getQuantity(), original.getUnitName(), original.getRepeat())
+                    || quantity != null && FooterQuantity.parse(quantity, false) == null)
+                throw PrescriptionWriteException.dispensingReconciliationRequired();
+            try {
+                return single.replace(text, replacement.getQuantity(), replacement.getUnitName(), replacement.getRepeat());
+            } catch (PrescriptionDispensingFooter.ConflictingInstructionsException conflict) {
+                throw PrescriptionWriteException.dispensingReconciliationRequired();
+            }
+        }
         if (text.equals(originalText)) {
             String echoed;
             try {
@@ -3320,6 +3339,12 @@ public class RxUtil {
     public static void validateWrittenDispensing(Drug drug) {
         String text = drug.getSpecial();
         if (text == null) return;
+        var single = PrescriptionDispensingFooter.singleField(text);
+        if (single != null) {
+            if (!single.matchesOnlyRecordedField(text, drug.getQuantity(), drug.getUnitName(), drug.getRepeat()))
+                throw PrescriptionWriteException.dispensingReconciliationRequired();
+            return;
+        }
         DispensingFooter footer = dispensingFooter(text);
         if (footer == null) return;
         String recorded = recordedDispenseText(drug.getQuantity(), drug.getUnitName());
@@ -3354,6 +3379,9 @@ public class RxUtil {
 
     private static String stripDispensingTrailer(String text, String recordedQuantity, Integer expectedRepeats,
             boolean renewal) {
+        String withoutSingle = PrescriptionDispensingFooter.withoutSingleField(text, recordedQuantity, null, expectedRepeats,
+                null, true);
+        if (!Objects.equals(text, withoutSingle)) return withoutSingle;
         String withoutTrailingSpace = text.stripTrailing();
         int lastBreak = withoutTrailingSpace.lastIndexOf('\n');
         String last = withoutTrailingSpace.substring(lastBreak + 1);
@@ -3478,21 +3506,21 @@ public class RxUtil {
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     public static String trimSpecial(RxPrescriptionData.Prescription rx) {
         return renewalDirections(rx.getSpecial(), rx.getSpecialInstruction(), rx.getRecordedQuantity(),
-                rx.getRecordedUnitName(), rx.getRecordedRepeat(), rx.getDosage(), rx.getBrandName(), rx.getGenericName(), rx.getCustomName());
+                rx.getRecordedUnitName(), rx.getRecordedRepeat(), rx.getNosubs(), rx.getDosage(), rx.getBrandName(), rx.getGenericName(), rx.getCustomName());
     }
 
     /** Reads the directions for the REST renewal from the same recorded envelope as the staged editor. */
     public static String renewalDirections(Drug drug) {
         return renewalDirections(drug.getSpecial(), drug.getSpecialInstruction(), drug.getQuantity(),
-                drug.getUnitName(), drug.getRepeat(), drug.getDosage(), drug.getBrandName(), drug.getGenericName(), drug.getCustomName());
+                drug.getUnitName(), drug.getRepeat(), Boolean.TRUE.equals(drug.getNoSubs()), drug.getDosage(), drug.getBrandName(), drug.getGenericName(), drug.getCustomName());
     }
 
     private static String renewalDirections(String special, String pharmacy, String amount, String unit, Integer repeats,
-            String dosage, String... names) {
+            boolean substitutionRecorded, String dosage, String... names) {
         if (special == null || special.isBlank()) return "";
         special = special.replace("\r\n", "\n").replace('\r', '\n');
         String quantity = recordedDispenseText(amount, unit);
-        String withoutFooter = PrescriptionDispensingFooter.removeFrom(special, amount, unit, repeats, pharmacy);
+        String withoutFooter = PrescriptionDispensingFooter.removeFrom(special, amount, unit, repeats, pharmacy, substitutionRecorded);
         boolean removedFooter = !special.equals(withoutFooter);
         special = removedFooter ? withoutFooter : stripDispensingTrailer(special, quantity, repeats, true);
         if (!removedFooter && hasUnitName(pharmacy)) {
