@@ -1157,6 +1157,25 @@ class RxRePrescribe2ActionUnitTest extends CarlosWebTestBase {
     }
 
     @Test
+    void shouldKeepTheWholeRenewalBatchUnstaged_whenHistoricalDoseBoundsAreReversed() throws Exception {
+        request.setParameter("demographicNo", "1");
+        request.setParameter("drugIds", "5,6");
+        var valid = new RxPrescriptionData.Prescription(5, "999998", 1);
+        var reversed = new RxPrescriptionData.Prescription(6, "999998", 1);
+        reversed.setTakeMin(3f);
+        reversed.setTakeMax(2f);
+        try (var data = org.mockito.Mockito.mockConstruction(RxPrescriptionData.class, (mock, context) -> {
+            when(mock.getPrescriptionIfPresent(5)).thenReturn(valid);
+            when(mock.getPrescriptionIfPresent(6)).thenReturn(reversed);
+        })) {
+            assertThat(action.represcribeMultiple()).isEqualTo(ActionSupport.NONE);
+            assertThat(response.getStatus()).isEqualTo(409);
+            assertThat(response.getHeader("X-Carlos-Rx-Review")).isEqualTo("dose-range");
+            verify(data.constructed().getFirst(), never()).newPrescription(anyString(), anyInt(), any(RxPrescriptionData.Prescription.class));
+        }
+    }
+
+    @Test
     @DisplayName("should report a deleted history drug without changing the patient's draft")
     void shouldReturnNotFound_whenHistoryDrugWasDeleted() throws Exception {
         request.setParameter("demographicNo", "1");

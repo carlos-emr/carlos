@@ -56,6 +56,19 @@ class IllegalArgumentExceptionMapperUnitTest {
     }
 
     @Test
+    void shouldReturnAStableCapacityError_whenMedicationTextExceedsItsStorageLimit() {
+        var failure = org.assertj.core.api.Assertions.catchThrowableOfType(
+                io.github.carlos_emr.carlos.webserv.rest.to.model.MedicationDetails.FieldCapacityException.class,
+                () -> io.github.carlos_emr.carlos.webserv.rest.to.model.MedicationDetails.requireFits("private note", 4));
+        try (Response response = mapper.toResponse(failure)) {
+            assertThat(response.getStatus()).isEqualTo(400);
+            var error = (ErrorResponse) response.getEntity();
+            assertThat(error.getCode()).isEqualTo("RX_FIELD_TOO_LONG");
+            assertThat(error.getMessage()).isEqualTo("Medication text exceeds its storage capacity.");
+        }
+    }
+
+    @Test
     void shouldDescribeDispensingConflictWithoutExposingThePrescription() {
         var error = org.assertj.core.api.Assertions.catchThrowableOfType(
                 PrescriptionDispensingFooter.ConflictingInstructionsException.class,

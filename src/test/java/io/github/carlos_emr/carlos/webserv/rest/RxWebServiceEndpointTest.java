@@ -146,6 +146,17 @@ class RxWebServiceEndpointTest extends CarlosRestTestBase {
     }
 
     @Test
+    void shouldRejectAnUnidentifiedPatient_beforeConvertingOrWritingTheMedication() {
+        var transfer = aspirinTransfer();
+        transfer.setDemographicNo(null);
+        try (Response response = request().path("/rx/update").query("demographicNo", "0")
+                .post(jakarta.ws.rs.client.Entity.json(transfer))) {
+            assertThat(response.getStatus()).isEqualTo(400);
+        }
+        org.mockito.Mockito.verifyNoInteractions(mockDrugConverter, mockRxManager);
+    }
+
+    @Test
     void shouldRejectAMismatchedPatient_beforeConvertingOrWritingTheMedication() {
         var wrongPatient = aspirinTransfer();
         wrongPatient.setDemographicNo(101);

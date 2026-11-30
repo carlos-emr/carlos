@@ -28,6 +28,29 @@ import io.github.carlos_emr.carlos.webserv.rest.conversion.FavoriteConverterImpl
 @DisplayName("FavoriteConverter stored quantity")
 class FavoriteConverterQuantityUnitTest {
 
+    @ParameterizedTest
+    @CsvSource({"NaN,2", "1,Infinity", "-1,2", "3,2"})
+    void shouldRefuseUnrepresentableDoseBounds_beforeConvertingAFavorite(float minimum, float maximum) {
+        var transfer = new io.github.carlos_emr.carlos.webserv.rest.to.model.FavoriteTo1();
+        transfer.setTakeMin(minimum);
+        transfer.setTakeMax(maximum);
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() ->
+                new FavoriteConverterImpl().getAsDomainObject(new LoggedInInfo(), transfer))
+                .isInstanceOf(io.github.carlos_emr.carlos.commn.model.Drug.InvalidDoseRangeException.class);
+    }
+
+    @org.junit.jupiter.api.Test
+    void shouldKeepTheRecordedStrengthUnit_whenALegacyFavouriteOmitsTheAmount() {
+        var transfer = new io.github.carlos_emr.carlos.webserv.rest.to.model.FavoriteTo1();
+        transfer.setStrengthUnit("mg");
+
+        var favorite = new FavoriteConverterImpl().getAsDomainObject(new LoggedInInfo(), transfer);
+
+        assertThat(favorite.getDosage()).isEqualTo("mg");
+        assertThat(favorite.getUnit()).isEqualTo("mg");
+    }
+
     @org.junit.jupiter.api.Test
     void shouldValidateNameDoseAndStrength_whenWritingAFavorite() {
         var transfer = new io.github.carlos_emr.carlos.webserv.rest.to.model.FavoriteTo1();
