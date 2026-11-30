@@ -517,6 +517,8 @@ class BpmhForm2HandlerUnitTest {
         BpmhDrug postedUnknown = new BpmhDrug();
         postedUnknown.setId("99");
         postedUnknown.setWhat("not a current medication");
+        postedUnknown.setPatientReportedUse("Sometimes with lunch");
+        postedUnknown.setInstruction("Confirm the product at discharge");
         Drug removedDrug = new Drug();
         removedDrug.setId(99);
         removedDrug.setDemographicId(1001);
@@ -534,12 +536,27 @@ class BpmhForm2HandlerUnitTest {
         handler.setFormBeanDrugList(null);
 
         List<BpmhDrug> drugs = handler.getBpmhFormBean().getDrugs();
-        assertThat(drugs).extracting(BpmhDrug::getId).containsExactly("55");
+        assertThat(drugs).extracting(BpmhDrug::getId).containsExactly("55", null);
+        BpmhDrug draft = drugs.get(1);
+        assertThat(draft.getReportedMedication()).isEmpty();
+        assertThat(draft.getHow()).isEmpty();
+        assertThat(draft.getPatientReportedUse()).isEqualTo("Sometimes with lunch");
+        assertThat(draft.getInstruction()).isEqualTo("Confirm the product at discharge");
         assertThat(drugs.get(0).getInstruction()).isEqualTo("continue at discharge");
         assertThat(handler.getBpmhFormBean().getRemovedReviewRows()).singleElement()
                 .satisfies(row -> assertThat(row.getWhat()).isEqualTo("Previously reviewed chart medication"));
         assertThat(drugs.get(0).getWhat()).doesNotContain("does not take");
         assertThat(drugs.get(0).getHow()).isEqualTo("Take 1 tablet daily");
+        draft.setReportedMedication("Patient supplied a name");
+        handler.setFormBeanDrugList(null);
+        var nextReview = handler.getBpmhFormBean();
+        assertThat(nextReview.getRemovedReviewRows()).isEmpty();
+        assertThat(nextReview.getDrugs()).extracting(BpmhDrug::getId).containsExactly("55", null);
+        assertThat(nextReview.getDrugs().get(1)).satisfies(row -> {
+            assertThat(row.getReportedMedication()).isEqualTo("Patient supplied a name");
+            assertThat(row.getPatientReportedUse()).isEqualTo("Sometimes with lunch");
+            assertThat(row.getInstruction()).isEqualTo("Confirm the product at discharge");
+        });
     }
 
     @Test

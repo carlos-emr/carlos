@@ -4,6 +4,7 @@
  */
 package io.github.carlos_emr.carlos.prescript.util;
 
+import io.github.carlos_emr.carlos.managers.PrescriptionWriteException;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -42,6 +43,23 @@ class RxUtilQuantityTextUnitTest {
                 .isInstanceOf(PrescriptionDispensingFooter.ConflictingInstructionsException.class);
         assertThat(PrescriptionDispensingFooter.conflictingRepeats("Take with food\nRepeats: 2", "0")).isEqualTo("2");
         assertThat(PrescriptionDispensingFooter.conflictingQuantity("Take with food\nQty: 20 tablets", "10", "tablets")).isEqualTo("20 tablets");
+    }
+
+    @Test
+    void shouldRequireReconciliation_whenAChangedProductHasAWrittenQuantityButNoRecordedAmount() {
+        var original = new io.github.carlos_emr.carlos.commn.model.Drug();
+        original.setBrandName("First product");
+        var replacement = new io.github.carlos_emr.carlos.commn.model.Drug();
+        replacement.setBrandName("Changed product");
+        replacement.setQuantity(null);
+        replacement.setUnitName("mL");
+        replacement.setRepeat(0);
+        replacement.setSpecial("Take as directed\nQty: 10.0 mL Repeats: 0");
+        assertThatThrownBy(() -> replacement.prepareForReplacement(original))
+                .isInstanceOf(PrescriptionWriteException.class);
+        replacement.setQuantity("10");
+        replacement.prepareForReplacement(original);
+        assertThat(replacement.getSpecial()).endsWith("Qty: 10.0 mL Repeats: 0");
     }
 
     @Test
@@ -366,6 +384,8 @@ class RxUtilQuantityTextUnitTest {
         rx.setTakeMin(1);
         rx.setTakeMax(1);
         rx.setFrequencyCode(" Q3Month ");
+        assertThat(RxUtil.wholeDurationUnits("3", rx, "M")).isEqualTo("9");
+        rx.setTakeMax(java.math.BigDecimal.ONE, java.math.BigDecimal.ONE);
         assertThat(RxUtil.wholeDurationUnits("3", rx, "M")).isEqualTo("9");
     }
 

@@ -75,6 +75,7 @@
              dispatches to another action path: see the form/select note below (issue #3394). -->
         <action name="formBPMH" class="io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.web.BpmhFormRetrieve2Action">
             <result name="success">/WEB-INF/jsp/form/pharmaForms/formBPMH.jsp</result>
+            <result name="submissionRefused">/WEB-INF/jsp/common/formSubmissionRefused.jsp</result>
         </action>
         <action name="form/setupSelect" class="io.github.carlos_emr.carlos.form.pageUtil.FrmSetupSelect2Action">
             <result name="continue">/WEB-INF/jsp/form/formselect.jsp</result>

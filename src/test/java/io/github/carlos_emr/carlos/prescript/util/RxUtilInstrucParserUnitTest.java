@@ -1635,6 +1635,21 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
         }
 
         @Test
+        void shouldMatchTheRecordedIngredient_whenTheCatalogueAddsAMultiwordDosageForm() {
+            var staged = new RxPrescriptionData.Prescription(0, "999998", 1001);
+            staged.setGenericName("Test ingredient 50 mg extended release tablet");
+            staged.setDosage("50 mg");
+            staged.setDrugForm("extended release tablet");
+            var source = new io.github.carlos_emr.carlos.commn.model.Drug();
+            source.setGenericName("Test ingredient");
+            source.setDosage("50 mg");
+            source.setDrugForm("extended release tablet");
+            assertThat(RxUtil.sameMedicationProduct(staged, source)).isTrue();
+            source.setGenericName("Different ingredient");
+            assertThat(RxUtil.sameMedicationProduct(staged, source)).isFalse();
+        }
+
+        @Test
         @DisplayName("should match legacy DIN-less discontinued drug by strength and form while distinguishing different strengths")
         void shouldMatchLegacyDinlessDiscontinuedDrug_byStrengthAndFormOnlyWhenIdentical() {
             io.github.carlos_emr.carlos.commn.model.Drug legacySameStrength = new io.github.carlos_emr.carlos.commn.model.Drug();

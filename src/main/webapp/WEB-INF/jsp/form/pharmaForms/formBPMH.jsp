@@ -173,6 +173,9 @@
         <%-- BpmhFormRetrieve2Action binds its bean as "form": every posted field is form.<property>. --%>
         <input type="hidden" name="form.demographicNo" id="demographicNo" value="${carlos:forHtmlAttribute(bpmh.demographicNo)}"/>
         <input type="hidden" name="form.formId" id="formId" value="${carlos:forHtmlAttribute(bpmh.formId)}"/>
+        <c:if test="${not empty bpmhSubmissionToken}">
+            <input type="hidden" name="carlosFormSubmission" value="${carlos:forHtmlAttribute(bpmhSubmissionToken)}"/>
+        </c:if>
         <input type="hidden" name="form.reviewToken" value="${carlos:forHtmlAttribute(bpmh.reviewToken)}"/>
         <c:if test="${bpmhReviewChanged}">
             <div class="alert alert-warning" role="alert">
@@ -181,6 +184,9 @@
                     <p><fmt:message key="colcamex.formBPMH.review.removed"/> ${carlos:forHtml(removed.what)} #${carlos:forHtml(removed.id)}
                       <br/>${carlos:forHtml(removed.patientReportedUse)}
                       <br/>${carlos:forHtml(removed.instruction)}</p>
+                    <c:if test="${not empty removed.patientReportedUse or not empty removed.instruction}">
+                        <p><fmt:message key="colcamex.formBPMH.review.removedDraft"/></p>
+                    </c:if>
                 </c:forEach>
             </div>
         </c:if>

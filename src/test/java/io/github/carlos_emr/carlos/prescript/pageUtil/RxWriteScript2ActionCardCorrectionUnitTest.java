@@ -470,6 +470,27 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldRefuseARenameReplay_whenTheFirstRenameAdvancedTheCalculationSequence() throws Exception {
+        card.setCustomName("Original name");
+        card.setBrandName(null);
+        card.setGenericName(null);
+        request.setParameter("randomId", "1");
+        request.setParameter("customName", "New name");
+        request.setParameter("calculationAck", "0");
+        assertThat(action.saveCustomName()).isEqualTo("none");
+        assertThat(response.getContentType()).startsWith("application/json");
+        assertThat(new ObjectMapper().readTree(response.getContentAsString()).get("calculationSequence").intValue()).isEqualTo(1);
+        assertThat(card.getCustomName()).isEqualTo("New name");
+        response = new MockHttpServletResponse();
+        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        request.setParameter("customName", "Stale name");
+        assertThat(new RxWriteScript2Action(mockSignatureStampService).saveCustomName()).isEqualTo("none");
+        assertThat(response.getStatus()).isEqualTo(409);
+        assertThat(card.getCustomName()).isEqualTo("New name");
+        assertThat(card.getCalculationSequence()).isEqualTo(1);
+    }
+
+    @Test
     void shouldClearMedicationComponents_whenConvertingCatalogueDrugToCustom() throws Exception {
         card.setMedicationComponents("[{\"name\":\"Amoxicillin\",\"strength\":\"500\",\"unit\":\"mg\"}]");
         request.setParameter("randomId", "1");
@@ -1796,11 +1817,13 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
         void shouldPreserveBothStagedCards_whenOneDispensingEditConflicts() throws Exception {
             String previousDirections = card.getSpecial();
             String previousQuantity = card.getRecordedQuantity();
+            String firstRevision = card.getDraftRevision();
             var second = new RxPrescriptionData.Prescription(0, "999998", DEMOGRAPHIC_NO);
             second.setRandomId(2L);
             second.setBrandName("Second medicine");
             second.setSpecial("Take with meals");
             second.setQuantity("10");
+            String secondRevision = second.getDraftRevision();
             bean.getStashList().add(second);
             request.setParameter("drugName_2", "Second medicine");
             request.setParameter("instructions_2", "Take at breakfast");
@@ -1822,6 +1845,8 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
             assertThat(second.getSpecial()).isEqualTo("Take with meals");
             assertThat(second.getRecordedQuantity()).isEqualTo("10");
             assertThat(second.getCalculationSequence()).isZero();
+            assertThat(card.getDraftRevision()).isEqualTo(firstRevision);
+            assertThat(second.getDraftRevision()).isEqualTo(secondRevision);
             verify(mockDrugDao, never()).persist(any(Drug.class));
         }
 
@@ -2212,6 +2237,10 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
             }
 
             assertThat(committed).isTrue();
+            var written = org.mockito.Mockito.inOrder(mockDrugDao, reasons);
+            written.verify(mockDrugDao).copyVersionDetails(55, card.getDrugId(), false, false);
+            written.verify(reasons).addNewDrugReason(org.mockito.ArgumentMatchers.argThat(reason ->
+                    reason.getDrugId().equals(card.getDrugId()) && "401".equals(reason.getCode())));
             logActionMock.verify(() -> LogAction.addLogStrict(any(), eq(LogConst.ADD), eq(LogConst.CON_PRESCRIPTION),
                     eq("77"), any(), any(), any()));
             logActionMock.verify(() -> LogAction.addLogStrict(any(), eq(LogConst.ADD), eq(LogConst.CON_DRUGREASON),

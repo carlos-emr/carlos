@@ -85,6 +85,39 @@ class RxPrescribeMariaDbIntegrationTest {
     private int count(String table) { // Table choice is fixed by these tests, not supplied by a request.
         return jdbc.queryForObject(switch(table){case "drugs" -> "SELECT COUNT(*) FROM drugs";case "prescription" -> "SELECT COUNT(*) FROM prescription";default -> throw new IllegalArgumentException();},Integer.class);
     }
+    @Test
+    void shouldKeepOneReplacement_whenTwoTransactionsArchiveTheSameMedication() throws Exception {
+        Drug source = drug("original");
+        new TransactionTemplate(transactions).executeWithoutResult(status -> drugs.addNewDrug(source));
+        var inserted = new java.util.concurrent.CountDownLatch(2);
+        java.util.concurrent.Callable<Boolean> toggle = () -> {
+            try (var threadAudit = mockStatic(LogAction.class)) {
+                return new TransactionTemplate(transactions).execute(status -> {
+                    assertThat(drugs.addNewDrug(drug("replacement"))).isTrue();
+                    inserted.countDown();
+                    try {
+                        assertThat(inserted.await(15, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+                    } catch (InterruptedException interrupted) {
+                        Thread.currentThread().interrupt();
+                        throw new IllegalStateException(interrupted);
+                    }
+                    boolean archived = manager.archiveDrug(actor, source.getId(), 42, Drug.REPRESCRIBED);
+                    if (!archived) status.setRollbackOnly();
+                    return archived;
+                });
+            }
+        };
+        try (var executor = java.util.concurrent.Executors.newFixedThreadPool(2)) {
+            var first = executor.submit(toggle);
+            var second = executor.submit(toggle);
+            assertThat(List.of(first.get(30, java.util.concurrent.TimeUnit.SECONDS), second.get(30, java.util.concurrent.TimeUnit.SECONDS)))
+                    .containsExactlyInAnyOrder(true, false);
+        }
+        assertThat(jdbc.queryForList("SELECT GN FROM drugs WHERE archived=0", String.class)).containsExactly("replacement");
+        assertThat(jdbc.queryForList("SELECT drugid FROM drugs WHERE archived=1", Integer.class)).containsExactly(source.getId());
+        assertThat(count("drugs")).isEqualTo(2);
+    }
+
     @Test void shouldCommitPrescriptionAndDrugs_whenNativeWritesSucceed() {
         var result=manager.prescribe(actor,List.of(drug("first"),drug("last")),42);
         assertThat(result.drugs).hasSize(2);assertThat(count("prescription")).isEqualTo(1);assertThat(count("drugs")).isEqualTo(2);

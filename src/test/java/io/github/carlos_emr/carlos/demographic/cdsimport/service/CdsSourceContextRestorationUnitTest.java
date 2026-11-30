@@ -705,6 +705,21 @@ class CdsSourceContextRestorationUnitTest {
             assertThat(mismatched.diagnostics()).anyMatch(issue -> "CDS_RX_COMPONENTS_REQUIRE_REVIEW".equals(issue.code()));
             assertThat(result.diagnostics()).anyMatch(issue -> "CDS_RX_COMPONENTS_REQUIRE_REVIEW".equals(issue.code()));
         }
+        var historical = new LinkedHashMap<>(standard);
+        residual(historical, 1, CdsNativeExtensionContract.MEDICATION_SOURCE_CONTEXT, medicationCarrier(row), "string");
+        var current = (com.fasterxml.jackson.databind.node.ObjectNode) JSON.readTree(medicationCarrier(row));
+        var currentFields = (com.fasterxml.jackson.databind.node.ObjectNode) current.get("fields");
+        currentFields.putArray("medication_components").add("unexpected array");
+        residual(historical, 2, CdsNativeExtensionContract.MEDICATION_CURRENT_SOURCE, current.toString(), "string");
+        var malformed = normalization.medication(CdsClinicalFixture.record(directory, "MedicationsAndTreatments", historical));
+        assertThat(malformed.medicationComponents()).isNull();
+        assertThat(malformed.diagnostics()).anyMatch(issue -> "CDS_RX_COMPONENTS_REQUIRE_REVIEW".equals(issue.code()));
+        currentFields.putNull("medication_components");
+        residual(historical, 2, CdsNativeExtensionContract.MEDICATION_CURRENT_SOURCE, current.toString(), "string");
+        var cleared = normalization.medication(CdsClinicalFixture.record(directory, "MedicationsAndTreatments", historical));
+        assertThat(cleared.medicationComponents()).isNull();
+        assertThat(cleared.diagnostics()).noneMatch(issue -> "CDS_RX_COMPONENTS_REQUIRE_REVIEW".equals(issue.code()));
+
         var nameOnlyRow = new LinkedHashMap<>(row);
         nameOnlyRow.remove("dosage");
         nameOnlyRow.remove("regional_identifier");

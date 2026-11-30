@@ -12,6 +12,8 @@
  */
 package io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.web;
 
+import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
+import org.springframework.mock.web.MockHttpSession;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import io.github.carlos_emr.carlos.commn.model.FormBPMH;
@@ -90,6 +92,11 @@ class BpmhFormRetrieve2ActionUnitTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_form"), eq("r"), org.mockito.ArgumentMatchers.nullable(Integer.class))).thenReturn(true);
         when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_form"), eq("w"), anyInt())).thenReturn(true);
         when(handler.getBpmhFormBean()).thenReturn(filled);
+        var session = new MockHttpSession();
+        when(request.getSession()).thenReturn(session);
+        when(loggedInInfo.getLoggedInProviderNo()).thenReturn("001");
+        when(request.getParameter(FormSubmissionGuard.PARAMETER)).thenReturn(
+                FormSubmissionGuard.issue(session, FormSubmissionGuard.Scope.BPMH_REVIEW, "1001/001"));
 
         action = new BpmhFormRetrieve2Action() {
             @Override
@@ -126,6 +133,11 @@ class BpmhFormRetrieve2ActionUnitTest extends CarlosUnitTestBase {
         verify(handler, never()).setFormHistory(any());
         verify(handler).populateFormBean();
         verify(request).setAttribute("bpmh", filled);
+        var token = org.mockito.ArgumentCaptor.forClass(String.class);
+        verify(request).setAttribute(eq("bpmhSubmissionToken"), token.capture());
+        var attempt = FormSubmissionGuard.attempt(request.getSession(), token.getValue(), FormSubmissionGuard.Scope.BPMH_REVIEW, "1001/001", 0);
+        assertThat(attempt.verdict()).isEqualTo(FormSubmissionGuard.Verdict.PROCEED);
+        attempt.claim().close();
         assertThat(filled.getFormId()).as("a new form is id 0, which the page offers Save for").isEqualTo("0");
     }
 
@@ -167,6 +179,52 @@ class BpmhFormRetrieve2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(filled.getFormDate()).as("the saved copy carries the date it was prepared").isNotNull();
         assertThat(filled.getEditDate()).isNotNull();
         verify(response).sendRedirect("/carlos/formBPMH?method=fetch&demographic_no=1001&formId=42&provNo=");
+    }
+
+    @Test
+    void shouldReturnTheFirstHistory_afterALostSaveRedirect() throws Exception {
+        when(request.getMethod()).thenReturn("POST");
+        when(request.getParameter("method")).thenReturn("save");
+        when(request.getContextPath()).thenReturn("/carlos");
+        when(handler.saveFormHistory()).thenReturn(42);
+        var posted = new BpmhForm2Bean();
+        posted.setDemographicNo("1001");
+        posted.setFormId("0");
+        posted.setReviewToken("old chart");
+        filled.setReviewToken("current chart");
+        action.setForm(posted);
+        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        verify(response).setStatus(409);
+        verify(handler, never()).saveFormHistory();
+
+        posted.setReviewToken("current chart");
+        String target = "/carlos/formBPMH?method=fetch&demographic_no=1001&formId=42&provNo=";
+        org.mockito.Mockito.doThrow(new java.io.IOException("connection closed")).doNothing().when(response).sendRedirect(target);
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        verify(response).sendError(500);
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        verify(handler).saveFormHistory();
+        verify(response, org.mockito.Mockito.times(2)).sendRedirect(target);
+    }
+
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.NullSource
+    @ValueSource(strings = {"wrong token", "another-patient", "another-provider"})
+    void shouldRefuseANewSnapshot_whenTheSubmissionTokenIsMissingOrMisbound(String token) {
+        when(request.getMethod()).thenReturn("POST");
+        when(request.getParameter("method")).thenReturn("save");
+        if ("another-patient".equals(token) || "another-provider".equals(token)) {
+            token = FormSubmissionGuard.issue(request.getSession(), FormSubmissionGuard.Scope.BPMH_REVIEW,
+                    "another-patient".equals(token) ? "1002/001" : "1001/002");
+        }
+        when(request.getParameter(FormSubmissionGuard.PARAMETER)).thenReturn(token);
+        var posted = new BpmhForm2Bean();
+        posted.setDemographicNo("1001");
+        posted.setFormId("0");
+        action.setForm(posted);
+        assertThat(action.execute()).isEqualTo(FormSubmissionGuard.REFUSED_RESULT);
+        verify(response).setStatus(409);
+        verify(handler, never()).saveFormHistory();
     }
 
     @Test
@@ -441,6 +499,13 @@ class BpmhFormRetrieve2ActionUnitTest extends CarlosUnitTestBase {
         verify(handler).saveFormHistory();
         assertThat(written.toByteArray()).isEqualTo(pdfBytes);
         assertThat(java.nio.file.Files.exists(generatedPdf)).isFalse();
+
+        // A Save from the same original rendering must reuse the row committed by Print.
+        when(request.getParameter("method")).thenReturn("save");
+        when(request.getContextPath()).thenReturn("/carlos");
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        verify(response).sendRedirect("/carlos/formBPMH?method=fetch&demographic_no=1001&formId=42&provNo=");
+        verify(handler).saveFormHistory();
     }
 
     @Test

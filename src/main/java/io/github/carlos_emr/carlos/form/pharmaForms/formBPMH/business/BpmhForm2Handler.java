@@ -552,6 +552,15 @@ public class BpmhForm2Handler {
                 if (previous != null && java.util.Objects.equals(previous.getDemographicId(), demographicNo)) {
                     removed.setWhat(StringUtils.firstNonBlank(previous.getCustomName(), previous.getBrandName(), previous.getGenericName()));
                 }
+                if (StringUtils.isNotBlank(removed.getInstruction()) || StringUtils.isNotBlank(removed.getPatientReportedUse())) {
+                    // A removed chart item cannot identify a current medication. Keep the two editable
+                    // notes in a draft that requires the clinician to supply a name or remove the row.
+                    BpmhDrug draft = new BpmhDrug();
+                    draft.setReportedMedication("");
+                    draft.setInstruction(removed.getInstruction());
+                    draft.setPatientReportedUse(removed.getPatientReportedUse());
+                    reportedRows.add(draft);
+                }
             }
             getBpmhFormBean().setReviewToken(DigestUtils.sha256Hex(versions.toString()));
             getBpmhFormBean().setRemovedReviewRows(new ArrayList<>(editedChartRows.values()));

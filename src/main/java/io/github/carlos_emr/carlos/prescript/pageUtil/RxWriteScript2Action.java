@@ -59,6 +59,7 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.github.carlos_emr.carlos.utility.JsonResponseWriter;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.apache.commons.lang3.Strings;
 import org.apache.struts2.ActionSupport;
@@ -669,8 +670,7 @@ public final class RxWriteScript2Action extends ActionSupport {
             rx.advanceCalculationSequence();
             bean.setStashItem(bean.getIndexFromRx(cardId), rx);
         }
-        response.setContentType("application/json");
-        response.getWriter().write("{\"calculationSequence\":" + rx.getCalculationSequence() + "}");
+        JsonResponseWriter.write(response, Map.of("calculationSequence", rx.getCalculationSequence()));
         return NONE;
     }
 
@@ -951,31 +951,27 @@ public final class RxWriteScript2Action extends ActionSupport {
                 refuseStaleStash();
                 return NONE;
             }
-            { // Keep the card identity when changing the recorded product.
-                // forward to prescribe.jsp
-                RxPrescriptionData.Prescription customRx = normalRx;
-                customRx.setCustomName(customDrugName);
-                customRx.setRandomId(Long.parseLong(randomId));
-                customRx.setGenericName(null);
-                customRx.setBrandName(null);
-                customRx.setDrugForm("");
-                customRx.setRoute("");
-                customRx.setDosage("");
-                customRx.setUnit("");
-                customRx.setMedicationComponents(null);
-				customRx.setGCN_SEQNO("0");
-                customRx.setRegionalIdentifier("");
-                customRx.setAtcCode("");
-                customRx.advanceCalculationSequence();
-                bean.setStashItem(bean.getIndexFromRx(Integer.parseInt(randomId)), customRx);
-                List<RxPrescriptionData.Prescription> listRxDrugs = new ArrayList();
-                if (RxUtil.isRxUniqueInStash(bean, customRx)) {
-                    // p("unique");
-                    listRxDrugs.add(customRx);
-                }
-                request.setAttribute("listRxDrugs", listRxDrugs);
-                return "newRx";
+            RxPrescriptionData.Prescription customRx = normalRx;
+            customRx.setCustomName(customDrugName);
+            customRx.setRandomId(Long.parseLong(randomId));
+            customRx.setGenericName(null);
+            customRx.setBrandName(null);
+            customRx.setDrugForm("");
+            customRx.setRoute("");
+            customRx.setDosage("");
+            customRx.setUnit("");
+            customRx.setMedicationComponents(null);
+            customRx.setGCN_SEQNO("0");
+            customRx.setRegionalIdentifier("");
+            customRx.setAtcCode("");
+            customRx.advanceCalculationSequence();
+            bean.setStashItem(bean.getIndexFromRx(Integer.parseInt(randomId)), customRx);
+            List<RxPrescriptionData.Prescription> listRxDrugs = new ArrayList<>();
+            if (RxUtil.isRxUniqueInStash(bean, customRx)) {
+                listRxDrugs.add(customRx);
             }
+            request.setAttribute("listRxDrugs", listRxDrugs);
+            return "newRx";
         }
         return reportInvalidDraft();
     }

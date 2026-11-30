@@ -108,6 +108,7 @@ RX_REQUIRED_CASES = {
     "shouldCommitPrescriptionAndDrugs_whenNativeWritesSucceed",
     "shouldRequireReconciliation_whenCommitSucceedsButAcknowledgementIsLost",
     "shouldRollbackHeaderEarlierDrugsAndArchive_whenALaterNativeWriteFails",
+    "shouldKeepOneReplacement_whenTwoTransactionsArchiveTheSameMedication",
     "shouldRetainRecordedPrecision_whenOnlyTimeOfDayDiffers",
     "shouldDropOnlyStartPrecision_whenStartDayChanges",
     "shouldDropOnlyWrittenPrecision_whenWrittenDayChanges",

@@ -132,7 +132,9 @@ class DrugStrengthUnitTest {
         for (String invalid : java.util.List.of("50 mg/0 g", "50 mg/0.00 mL", "250 mg / ½ mL", "250 mg / (5 mL)")) {
             assertThat(DrugStrength.fromDosage(invalid, 1)).as(invalid).isEqualTo(new DrugStrength(null, null));
         }
-        for (String secondUnit : java.util.List.of("mg", "milligrams", "international units")) {
+        assertThat(DrugStrength.fromDosage("500 mg / 125 \u212AIU", 2)).isEqualTo(new DrugStrength(null, null));
+        assertThat(DrugStrength.fromDosage("500 mg / 125 \u212Ag", 2)).isEqualTo(new DrugStrength(null, null));
+        for (String secondUnit : java.util.List.of("mg", "milligrams", "international units", "KIU", "\u039Cg", "\u00B5g", "\u03BCg")) {
             assertThat(DrugStrength.fromDosage("500 mg / 125 " + secondUnit, 2)).as(secondUnit)
                     .isEqualTo(new DrugStrength(500f, "mg"));
         }

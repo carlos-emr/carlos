@@ -260,10 +260,11 @@ public class BpmhDrug implements java.io.Serializable {
     }
 
     /**
-     * Builds the directions shown on every page of the English BPMH printout. Includes a known
-     * one-sided dose with its missing bound marked unconfirmed, or an availability message for a
-     * chart medication with no directions. Appends recorded discrepancies in quantity or repeats.
-     * Patient-reported entries have their own use field. The underlying directions remain intact.
+     * Builds the full directions for the English BPMH printout. When {@link #getHow()} is blank,
+     * a chart medication shows a recorded one-sided dose with the other bound marked unconfirmed,
+     * or an availability message if neither bound is known. Recorded quantity and repeat conflicts
+     * follow the directions. A short page-one cell can point to the full text on a continuation
+     * page. Patient-reported entries have their own use field.
      *
      * @return String printable directions and any review messages for this row
      */

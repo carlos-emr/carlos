@@ -3330,9 +3330,10 @@ public class RxUtil {
         String text = drug.getSpecial();
         if (text == null) return;
         DispensingFooter footer = dispensingFooter(text);
-        if (footer != null && (!matchesDispensingQuantity(text.substring(footer.amountStart(), footer.amountEnd()),
-                recordedDispenseText(drug.getQuantity(), drug.getUnitName()))
-                || !Objects.equals(text.substring(footer.countStart(), footer.countEnd()), Objects.toString(drug.getRepeat(), null)))) {
+        if (footer == null) return;
+        String recorded = recordedDispenseText(drug.getQuantity(), drug.getUnitName());
+        if (recorded == null || !matchesDispensingQuantity(text.substring(footer.amountStart(), footer.amountEnd()), recorded)
+                || !Objects.equals(text.substring(footer.countStart(), footer.countEnd()), Objects.toString(drug.getRepeat(), null))) {
             throw PrescriptionWriteException.dispensingReconciliationRequired();
         }
     }

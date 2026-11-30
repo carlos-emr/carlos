@@ -118,6 +118,8 @@ class RxPrescriptionDataRenewalDefaultsIntegrationTest extends CarlosTestBase {
         entityManager.flush();
         entityManager.clear();
         var renewal = data.newPrescription(PROVIDER_NO, DEMO_NO, data.getPrescription(original.getId()));
+        assertThat(renewal.hasCarriedDirections()).isTrue();
+        assertThat(renewal.copyForCalculation().hasCarriedDirections()).isTrue();
         assertThat(renewal.getRecordedUnitName()).isEqualTo(expected);
         assertThat(renewal.getCdsCurrentness()).isNull();
         assertThat(renewal.Save("5057")).isTrue();

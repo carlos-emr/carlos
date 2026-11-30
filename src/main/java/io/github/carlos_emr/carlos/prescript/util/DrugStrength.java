@@ -4,6 +4,7 @@
  */
 package io.github.carlos_emr.carlos.prescript.util;
 
+import com.google.common.base.Ascii;
 import io.github.carlos_emr.carlos.utility.DoseText;
 
 import org.apache.commons.lang3.Strings;
@@ -328,7 +329,8 @@ public record DrugStrength(Float amount, String unit) {
         String ratio = text.substring(0, componentEnd).stripTrailing();
         String basis = text.substring(basisStart, componentEnd).stripTrailing();
         boolean hasAmount = numberEnd > denominator;
-        if (sameIdentityText(firstComponentUnit, ratio) || isDenominatorUnit(basis.toLowerCase(Locale.ROOT))
+        String basisUnit = unitKey(basis);
+        if (sameIdentityText(firstComponentUnit, ratio) || isDenominatorUnit(basisUnit)
                 || RxUtil.isCountedForm(basis)
                 || singleComponentRate(basis, componentCount)
                 || isConcentrationBase(numerator, basis, componentCount) || per && isMassConcentrationBase(basis)
@@ -343,14 +345,18 @@ public record DrugStrength(Float amount, String unit) {
                     && (firstComponentUnit == null || sameIdentityText(firstComponentUnit, numerator));
             return separateIngredient ? numerator : null;
         }
-        String normalizedBasis = basis.toLowerCase(Locale.ROOT);
-        return isMassUnit(normalizedBasis) || ACTIVITY_COMPONENT_UNITS.contains(normalizedBasis)
-                || matchStrengthUnit(basis, 0) == basis.length() ? numerator : null;
+        return isMassUnit(basisUnit) || ACTIVITY_COMPONENT_UNITS.contains(basisUnit)
+                || STRENGTH_UNITS.contains(basisUnit) ? numerator : null;
+    }
+
+    /** Recognized unit spellings are ASCII except for the micro sign and the Greek letter mu. */
+    private static String unitKey(String unit) {
+        return Ascii.toLowerCase(unit).replace('\u039C', '\u03BC');
     }
 
     private static boolean singleComponentRate(String basis, Integer componentCount) {
         if (!Integer.valueOf(1).equals(componentCount)) return false;
-        String[] parts = basis.toLowerCase(Locale.ROOT).split("/", -1);
+        String[] parts = unitKey(basis).split("/", -1);
         if (parts.length == 1) return ACTIVITY_COMPONENT_UNITS.contains(parts[0].strip());
         for (String part : parts) {
             String unit = part.strip();
@@ -404,11 +410,7 @@ public record DrugStrength(Float amount, String unit) {
     private static final List<String> MASS_CONCENTRATION_BASES = List.of("g", "gm", "gram", "grams", "kg");
 
     private static boolean isConcentrationBase(String numeratorUnit, String unitToken, Integer componentCount) {
-        for (String base : CONCENTRATION_BASES) {
-            if (Strings.CI.equals(unitToken, base)) {
-                return true;
-            }
-        }
+        if (CONCENTRATION_BASES.contains(unitKey(unitToken))) return true;
         if (!isMassConcentrationBase(unitToken)) {
             return false;
         }
@@ -419,12 +421,7 @@ public record DrugStrength(Float amount, String unit) {
     }
 
     private static boolean isMassConcentrationBase(String unitToken) {
-        for (String base : MASS_CONCENTRATION_BASES) {
-            if (Strings.CI.equals(unitToken, base)) {
-                return true;
-            }
-        }
-        return false;
+        return MASS_CONCENTRATION_BASES.contains(unitKey(unitToken));
     }
 
     /**

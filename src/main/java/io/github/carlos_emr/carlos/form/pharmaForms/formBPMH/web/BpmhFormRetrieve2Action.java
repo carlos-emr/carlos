@@ -29,6 +29,8 @@
 package io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.web;
 
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
+import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
+import io.github.carlos_emr.carlos.utility.FormSubmissionGuard.Claim;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
@@ -59,7 +61,6 @@ import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.commn.model.FormBPMH;
 
 public class BpmhFormRetrieve2Action extends ActionSupport {
     private static final Logger logger = MiscUtils.getLogger();
@@ -117,7 +118,7 @@ public class BpmhFormRetrieve2Action extends ActionSupport {
             }
             String[] stage = {"prepare"};
             try {
-                return "save".equals(method) ? save(loggedInInfo, stage) : print(loggedInInfo, stage);
+                return submitReviewedForm(loggedInInfo, "print".equals(method), stage);
             } catch (MissingHistory missing) {
                 response.setStatus(HttpServletResponse.SC_NOT_FOUND);
                 return NONE;
@@ -175,6 +176,8 @@ public class BpmhFormRetrieve2Action extends ActionSupport {
         if (formHistoryNumber == 0) {
             // A new form is id 0: the page offers Save only for formId 0, and print() parses the posted id.
             bpmhFormHandler.getBpmhFormBean().setFormId("0");
+            request.setAttribute("bpmhSubmissionToken", FormSubmissionGuard.issue(request.getSession(),
+                    FormSubmissionGuard.Scope.BPMH_REVIEW, submissionBinding(loggedInInfo, demographicNo)));
         }
         // The handler fills its own copy of the bean; formBPMH.jsp reads that copy under its Struts 1 bean name.
         request.setAttribute("bpmh", bpmhFormHandler.getBpmhFormBean());
@@ -236,58 +239,75 @@ public class BpmhFormRetrieve2Action extends ActionSupport {
         }
     }
 
-    // FindSecBugs UNVALIDATED_REDIRECT: the target is this application's own context path plus a literal
-    // and two integer ids; no request string reaches it.
-    @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT", justification = "same-application relative redirect; only integer ids are interpolated")
-    public String save(LoggedInInfo loggedInInfo) throws IOException {
-        return save(loggedInInfo, new String[]{"prepare"});
+    private static String submissionBinding(LoggedInInfo loggedInInfo, int demographicNo) {
+        return demographicNo + "/" + loggedInInfo.getLoggedInProviderNo();
     }
 
-    // FindSecBugs UNVALIDATED_REDIRECT: the target is this application's own context path plus a literal
-    // and two integer ids; no request string reaches it.
-    @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT", justification = "same-application relative redirect; only integer ids are interpolated")
-    private String save(LoggedInInfo loggedInInfo, String[] stage) throws IOException {
-        int demographicNo = Integer.parseInt(form.getDemographicNo());
-        Integer formId = inReviewTransaction(() -> {
-            stage[0] = "prepare";
-            prepareForm(loggedInInfo, demographicNo, 0);
-            stage[0] = "save";
-            return saveReviewedSnapshot();
-        });
-        if (formId == null) throw new IllegalStateException("BPMH history was not saved");
-        stage[0] = "redirect";
-        response.sendRedirect(request.getContextPath() + "/formBPMH?method=fetch&demographic_no="
-                + demographicNo + "&formId=" + formId + "&provNo=");
-        return NONE;
+    public String save(LoggedInInfo loggedInInfo) throws IOException {
+        return submitReviewedForm(loggedInInfo, false, new String[]{"prepare"});
     }
 
     public String print(LoggedInInfo loggedInInfo) throws IOException {
-        return print(loggedInInfo, new String[]{"prepare"});
+        return submitReviewedForm(loggedInInfo, true, new String[]{"prepare"});
     }
 
-    private String print(LoggedInInfo loggedInInfo, String[] stage) throws IOException {
-        int demographicNo = Integer.parseInt(form.getDemographicNo());
-        int formId = Integer.parseInt(form.getFormId());
-        if (formId < 0) {
-            response.sendError(HttpServletResponse.SC_BAD_REQUEST);
+    private String submitReviewedForm(LoggedInInfo loggedInInfo, boolean printing, String[] stage) throws IOException {
+        int patient = Integer.parseInt(form.getDemographicNo());
+        int formId = org.apache.commons.lang3.math.NumberUtils.toInt(form.getFormId(), printing ? -1 : 0);
+        if (formId < 0 || !printing && formId != 0) {
+            response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
             return NONE;
         }
-        PdfResult pdf = inReviewTransaction(() -> {
+        if (formId > 0) return submitSnapshot(loggedInInfo, patient, formId, true, null, stage);
+        requirePatientRead(loggedInInfo, patient);
+        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_form", "w", patient)) {
+            throw new SecurityException("missing required sec object (_form)");
+        }
+        String token = request.getParameter(FormSubmissionGuard.PARAMETER);
+        var attempt = FormSubmissionGuard.attempt(request.getSession(), token, FormSubmissionGuard.Scope.BPMH_REVIEW,
+                submissionBinding(loggedInInfo, patient), FormSubmissionGuard.DEFAULT_WAIT_MILLIS);
+        if (attempt.verdict() == FormSubmissionGuard.Verdict.ALREADY_SAVED) {
+            int savedId = Integer.parseInt(attempt.result());
+            return printing ? submitSnapshot(loggedInInfo, patient, savedId, true, null, stage) : redirectToHistory(patient, savedId);
+        }
+        if (attempt.verdict() != FormSubmissionGuard.Verdict.PROCEED) {
+            return FormSubmissionGuard.refuse(request, response, attempt.verdict());
+        }
+        try (Claim claim = attempt.claim()) {
+            // A chart conflict or a blank reported name re-renders this same reviewable draft.
+            request.setAttribute("bpmhSubmissionToken", token);
+            return submitSnapshot(loggedInInfo, patient, 0, printing, claim, stage);
+        }
+    }
+
+    private record Submission(int historyId, PdfResult pdf) {}
+
+    private String submitSnapshot(LoggedInInfo loggedInInfo, int patient, int formId, boolean printing, Claim claim,
+                                  String[] stage) throws IOException {
+        Submission completed = inReviewTransaction(() -> {
             stage[0] = "prepare";
-            prepareForm(loggedInInfo, demographicNo, formId);
-            try {
-                PdfResult result = renderReviewedForm(stage);
-                if (formId == 0) {
-                    stage[0] = "save";
-                    if (saveReviewedSnapshot() == null) {
-                        throw new IllegalStateException("BPMH history was not saved");
-                    }
+            prepareForm(loggedInInfo, patient, formId);
+            PdfResult pdf = null;
+            if (printing) {
+                try {
+                    pdf = renderReviewedForm(stage);
+                } catch (IOException error) {
+                    throw new UncheckedIOException(error);
                 }
-                return result;
-            } catch (IOException error) {
-                throw new UncheckedIOException(error);
             }
+            if (formId > 0) return new Submission(formId, pdf);
+            stage[0] = "save";
+            claim.storageStarted();
+            Integer savedId = saveReviewedSnapshot();
+            if (savedId == null || savedId <= 0) throw new IllegalStateException("BPMH history was not saved");
+            return new Submission(savedId, pdf);
         });
+        if (claim != null) claim.saved(Integer.toString(completed.historyId()));
+        if (!printing) {
+            stage[0] = "redirect";
+            return redirectToHistory(patient, completed.historyId());
+        }
+        PdfResult pdf = completed.pdf();
         stage[0] = "write";
         response.reset();
         response.setHeader("Cache-Control", "no-store, no-cache, must-revalidate");
@@ -298,6 +318,13 @@ public class BpmhFormRetrieve2Action extends ActionSupport {
         try (var output = response.getOutputStream()) {
             output.write(pdf.content());
         }
+        return NONE;
+    }
+
+    @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT", justification = "The target is a local application path with two integer identifiers")
+    private String redirectToHistory(int patient, int formId) throws IOException {
+        response.sendRedirect(request.getContextPath() + "/formBPMH?method=fetch&demographic_no="
+                + patient + "&formId=" + formId + "&provNo=");
         return NONE;
     }
 
@@ -313,9 +340,6 @@ public class BpmhFormRetrieve2Action extends ActionSupport {
             bpmhFormHandler.setDemographicNo(demographicNo);
         }
         requirePatientRead(loggedInInfo, demographicNo);
-        if (formId == 0 && !securityInfoManager.hasPrivilege(loggedInInfo, "_form", "w", demographicNo)) {
-            throw new SecurityException("missing required sec object (_form)");
-        }
         bpmhFormHandler.populateFormBean();
         if (formId == 0) {
             var reviewed = bpmhFormHandler.getBpmhFormBean();

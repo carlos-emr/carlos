@@ -225,6 +225,23 @@ class PDFControllerUnitTest {
             PDFTextStripper first = new PDFTextStripper();
             first.setEndPage(1);
             assertThat(first.getText(pdf)).contains("Directions unconfirmed", "Unavailable").doesNotContain("Take 2");
+            // Extract the actual flattened text at the chart, patient-reported and unused cell positions.
+            try (var template = Loader.loadPDF(pdfController.getFilePath())) {
+                var regions = new org.apache.pdfbox.text.PDFTextStripperByArea();
+                var formFields = template.getDocumentCatalog().getAcroForm();
+                float height = pdf.getPage(0).getMediaBox().getHeight();
+                for (int index = 1; index <= 3; index++) {
+                    var field = formFields.getField("drugs#" + index + ".how");
+                    if (field == null) field = formFields.getField("drug#" + index + ".how");
+                    var bounds = field.getWidgets().getFirst().getRectangle();
+                    regions.addRegion("row" + index, new java.awt.geom.Rectangle2D.Float(bounds.getLowerLeftX(),
+                            height - bounds.getUpperRightY(), bounds.getWidth(), bounds.getHeight()));
+                }
+                regions.extractRegions(pdf.getPage(0));
+                assertThat(regions.getTextForRegion("row1")).contains("Unavailable");
+                assertThat(regions.getTextForRegion("row2").replace('\u00A0', ' ')).isBlank();
+                assertThat(regions.getTextForRegion("row3").replace('\u00A0', ' ')).isBlank();
+            }
         }
         assertThat(continuationTextAndCheckGeometry(bytes))
                 .contains("Recorded minimum: 2 TAB", "Maximum unconfirmed.", "Patient-reported use: One tablet with supper")

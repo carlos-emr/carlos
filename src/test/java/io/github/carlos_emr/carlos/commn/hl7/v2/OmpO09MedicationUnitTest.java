@@ -163,6 +163,32 @@ class OmpO09MedicationUnitTest {
     }
 
     @Test
+    void shouldKeepAuthoredClinicalFieldsInTheirSegments_whenTheTextContainsLineBreaks() throws Exception {
+        var drug = new Drug();
+        drug.setBrandName("Recorded\rproduct");
+        drug.setDrugForm("Extended\nrelease");
+        drug.setRoute("Topical\rroute");
+        drug.setMethod("Use\nmethod");
+        drug.setFreqCode("Twice\ndaily");
+        drug.setDuration("2");
+        drug.setDurUnit("Day\runit");
+        var message = new OMP_O09();
+        message.initQuickstart("OMP", "O09", "P");
+        message.getORDER().getORC().getOrderControl().setValue("NW");
+        OmpO09Builder.fillRxo(message.getORDER().getRXO(), drug);
+        OmpO09Builder.fillTq1(message.getORDER(), drug);
+        var parser = new PipeParser();
+        var decoded = ((OMP_O09) parser.parse(parser.encode(message))).getORDER();
+        var rxo = decoded.getRXO();
+        assertThat(rxo.getRequestedGiveCode().getText().getValue()).isEqualTo("(Recorded\\X0D\\product)");
+        assertThat(rxo.getRequestedDosageForm().getText().getValue()).isEqualTo("Extended\\X0A\\release");
+        assertThat(rxo.getProviderSAdministrationInstructions(0).getText().getValue()).isEqualTo("Topical\\X0D\\route, Use\\X0A\\method");
+        var timing = decoded.getTIMING(0).getTQ1();
+        assertThat(timing.getRepeatPattern(0).getGeneralTimingSpecification().getValue()).isEqualTo("Twice\\X0A\\daily");
+        assertThat(timing.getServiceDuration().getUnits().getText().getValue()).isEqualTo("Day\\X0D\\unit");
+    }
+
+    @Test
     void shouldOmitLiteralNullUnitName_fromStructuredDispenseUnits() throws Exception {
         Drug drug = new Drug();
         drug.setQuantity("30");
