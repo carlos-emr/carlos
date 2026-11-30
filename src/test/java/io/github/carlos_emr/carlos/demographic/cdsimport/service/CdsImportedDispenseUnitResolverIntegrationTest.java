@@ -48,6 +48,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 @Transactional
 class CdsImportedDispenseUnitResolverIntegrationTest extends CarlosTestBase {
     @Autowired private DrugDao drugs;
+    @Autowired private javax.sql.DataSource dataSource;
 
     @PersistenceContext(unitName = "entityManagerFactory")
     private EntityManager em;
@@ -241,6 +242,33 @@ class CdsImportedDispenseUnitResolverIntegrationTest extends CarlosTestBase {
             assertThat(ledger.getTargetReferences()).isEqualTo(before.references());
             assertThat(ledger.getTargetDigest()).isEqualTo(before.targetDigest());
             assertThat(ledger.getNativeBaseline()).isEqualTo(before.baseline());
+        }
+        var term = new io.github.carlos_emr.carlos.managers.RxSourceVersionValidator(dataSource);
+        var confirmed = originals.get(2);
+        int id = confirmed.getId();
+        long version = confirmed.getRowVersion();
+        try (var audit = Mockito.mockStatic(io.github.carlos_emr.carlos.log.LogAction.class)) {
+            assertThatThrownBy(() -> term.updateImportedLongTerm("001", patient + 1, id, version, true))
+                    .isInstanceOf(io.github.carlos_emr.carlos.managers.RxSourceVersionValidator.Conflict.class);
+            term.updateImportedLongTerm("001", patient, id, version, true);
+            assertThatThrownBy(() -> term.updateImportedLongTerm("001", patient, id, version, false))
+                    .isInstanceOf(io.github.carlos_emr.carlos.managers.RxSourceVersionValidator.Conflict.class);
+            em.clear();
+            var updated = em.find(Drug.class, id);
+            assertThat(updated.getLongTerm()).isTrue();
+            assertThat(updated.getShortTerm()).isFalse();
+            assertThat(updated.getRowVersion()).isEqualTo(version + 1);
+            var evidence = CdsImportedDispenseUnitResolver.resolve(List.of(updated), dao::forEachMedicationReceipt, () -> KEYS);
+            assertThat(evidence.state(updated)).isEqualTo(CdsImportedDispenseUnitResolver.State.CONFIRMED);
+            assertThat(data.toPrescription(updated, patient, evidence).getRecordedUnitName()).isEqualTo("tablet");
+            var ledger = em.find(CdsImportUnit.class, unitIds.get(2));
+            assertThat(ledger.getTargetReferences()).isEqualTo(receipts.get(2).references());
+            assertThat(ledger.getNativeBaseline()).isEqualTo(receipts.get(2).baseline());
+            term.updateImportedLongTerm("001", patient, id, version + 1, true);
+            term.updateImportedLongTerm("001", patient, id, version + 1, false);
+            em.clear();
+            assertThat(em.find(Drug.class, id).getLongTerm()).isFalse();
+            assertThat(em.find(Drug.class, id).getRowVersion()).isEqualTo(version + 2);
         }
     }
 

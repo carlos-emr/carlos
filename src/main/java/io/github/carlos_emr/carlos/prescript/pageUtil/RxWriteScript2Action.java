@@ -2525,6 +2525,12 @@ public final class RxWriteScript2Action extends ActionSupport {
                         SpringUtils.getBean(org.springframework.transaction.PlatformTransactionManager.class));
                 try {
                     boolean saveStatus = Boolean.TRUE.equals(transaction.execute(status -> {
+                        if (oldRx.getCdsCurrentness() != null) {
+                            SpringUtils.getBean(io.github.carlos_emr.carlos.managers.RxSourceVersionValidator.class)
+                                    .updateImportedLongTerm(loggedInInfo.getLoggedInProviderNo(), bean.getDemographicNo(),
+                                            drugId, oldRx.getSourceRowVersion(), isLongTerm);
+                            return true;
+                        }
                         oldRx.setLongTerm(isLongTerm);
                         if (isLongTerm) oldRx.setShortTerm(false);
                         if (!oldRx.saveRecordedCopy(oldRx.getScript_no())
@@ -2537,7 +2543,9 @@ public final class RxWriteScript2Action extends ActionSupport {
                         return true;
                     }));
                     hm.put("success", saveStatus);
-                } catch (io.github.carlos_emr.carlos.managers.RxSourceVersionValidator.Conflict conflict) {
+                } catch (RuntimeException failure) {
+                    if (!(failure instanceof io.github.carlos_emr.carlos.managers.RxSourceVersionValidator.Conflict)
+                            && !io.github.carlos_emr.carlos.utility.DatabaseWriteConflict.isConflict(failure)) throw failure;
                     response.setStatus(HttpServletResponse.SC_CONFLICT);
                     hm.put("success", false);
                     hm.put("error", "RX_SOURCE_CHANGED");

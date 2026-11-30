@@ -249,6 +249,31 @@ class RxWriteScript2ActionIntegrationTest extends CarlosWebTestBase {
      * answered nothing and the card kept no duration.
      */
     @Test
+    void shouldRetainTheImportReceipt_whenTogglingLongTermOnAnImportedRow() throws Exception {
+        int patient = 1001, id = 3003;
+        var session = new RxSessionBean();
+        session.setDemographicNo(patient);
+        RxSessionBeanResolver.register(getMockSession(), session);
+        addRequestParameter("demographicNo", Integer.toString(patient));
+        addRequestParameter("ltDrugId", Integer.toString(id));
+        addRequestParameter("isLongTerm", "true");
+        var drug = new Drug();
+        drug.setId(id);
+        drug.setDemographicId(patient);
+        drug.setProviderNo("999998");
+        drug.setCdsCurrentness("CURRENT");
+        drug.setRowVersion(4L);
+        when(mockDrugDao.find(id)).thenReturn(drug);
+        var versions = org.mockito.Mockito.mock(io.github.carlos_emr.carlos.managers.RxSourceVersionValidator.class);
+        replaceSpringUtilsBean(io.github.carlos_emr.carlos.managers.RxSourceVersionValidator.class, versions);
+        assertThat(executeActionMethod(action, "updateLongTermStatus")).isEqualTo(ActionSupport.NONE);
+        assertThat(OBJECT_MAPPER.readTree(getMockResponse().getContentAsString()).get("success").asBoolean()).isTrue();
+        verify(versions).updateImportedLongTerm(any(), eq(patient), eq(id), eq(4L), eq(true));
+        verify(mockDrugDao, never()).persist(any(Drug.class));
+        verify(mockRxManager, never()).archiveDrug(any(), anyInt(), anyInt(), any(String.class));
+    }
+
+    @Test
     void shouldDeriveDuration_whenUpdateQtyFollowsAThousandUnitDose() throws Exception {
         RxSessionBean bean = stageReRxSession(1001);
         RxPrescriptionData.Prescription rx = new RxPrescriptionData.Prescription(0, "999998", 1001);
