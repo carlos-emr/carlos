@@ -31,6 +31,7 @@ import static org.mockito.Mockito.verify;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import io.github.carlos_emr.carlos.commn.dao.DrugDao;
 import io.github.carlos_emr.carlos.commn.dao.PartialDateDao;
@@ -55,6 +56,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -134,6 +137,93 @@ class CdsSourceContextRestorationUnitTest {
         }
         assertThatThrownBy(() -> normalization.medication(medication(Map.of("Quantity", "1 or 2 bottles"))))
                 .isInstanceOf(CdsClinicalException.class);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "ACU,BID,false", "ONET,PRN,true", "PRN Short-term,BID,true", "PRN Long-term,QID,true"
+    })
+    void shouldStoreTheSourceTreatmentAndAsNeededFlag_whenThereIsNoNativeCarrier(
+            String treatment, String frequency, boolean asNeeded) throws Exception {
+        var standard = Map.of("TreatmentType", treatment, "Frequency", frequency, "PrescriptionStatus", "Active");
+        var source = normalization.medication(medication(standard));
+        var writer = new CdsMedicationPersister(mock(DrugDao.class), mock(PartialDateDao.class), normalization);
+        var row = writer.candidate(27, source);
+
+        assertThat(row.getETreatmentType()).isEqualTo(treatment);
+        assertThat(row.getFreqCode()).isEqualTo(frequency);
+        assertThat(row.isPrn()).isEqualTo(asNeeded);
+        assertThat(row.isArchived()).isFalse();
+        assertThat(row.getArchivedReason()).isNull();
+    }
+
+    @ParameterizedTest
+    @CsvSource(value = {"absent,cds:PastMedications", "Completed,cds:Completed"}, nullValues = "absent")
+    void shouldKeepTheReasonTheImportedPrescriptionIsHistorical_whenItsPastFlagIsSet(
+            String status, String expectedReason) throws Exception {
+        var standard = new LinkedHashMap<String, String>();
+        standard.put("PastMedications/boolean", "true");
+        if (status != null) standard.put("PrescriptionStatus", status);
+        var source = normalization.medication(medication(standard));
+        var writer = new CdsMedicationPersister(mock(DrugDao.class), mock(PartialDateDao.class), normalization);
+        var row = writer.candidate(27, source);
+
+        assertThat(row.isArchived()).isTrue();
+        assertThat(row.getRxStatus()).isEqualTo(status);
+        assertThat(row.getArchivedReason()).isEqualTo(expectedReason);
+        assertThat(row.getArchivedDate()).isNull();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"quantity,1025", "dispenseUnit,51", "unconfirmedDispenseUnit,51"})
+    void shouldFlagTheArchiveForReview_whenAStoredDispensingFieldExceedsItsReceivingCapacity(
+            String field, int length) throws Exception {
+        var original = new CdsNativeExtensionContract.ArchiveRegimen("Synthetic source medicine", null, "10", null, null, null);
+        var archive = (ObjectNode) JSON.readTree(original.encode());
+        ((ObjectNode) archive.get("fields")).put(field, "x".repeat(length));
+        var record = medicationResidual(Map.of("Quantity", "10"), CdsNativeExtensionContract.MEDICATION_ARCHIVE_REGIMEN,
+                archive.toString(), "string");
+        assertThatThrownBy(() -> normalization.medication(record))
+                .isInstanceOfSatisfying(CdsClinicalException.class, error -> {
+                    assertThat(error.code()).isEqualTo("CDS_MEDICATION_NATIVE_STATE_REQUIRES_REVIEW");
+                    assertThat(error.field()).isEqualTo("ResidualInfo");
+                });
+    }
+
+    @ParameterizedTest
+    @CsvSource(value = {"mL,mL", "NULL,''"}, nullValues = "NULL")
+    void shouldRequireReview_whenAnArchiveClaimsBothUnitOriginsOrHasAnEmptyUnconfirmedUnit(
+            String confirmed, String unconfirmed) throws Exception {
+        var original = new CdsNativeExtensionContract.ArchiveRegimen("Synthetic source medicine", null, "10",
+                confirmed, null, null, unconfirmed);
+        var record = medicationResidual(Map.of("Quantity", "10"), CdsNativeExtensionContract.MEDICATION_ARCHIVE_REGIMEN,
+                original.encode(), "string");
+        assertThatThrownBy(() -> normalization.medication(record))
+                .isInstanceOfSatisfying(CdsClinicalException.class, error -> {
+                    assertThat(error.code()).isEqualTo("CDS_MEDICATION_NATIVE_STATE_REQUIRES_REVIEW");
+                    assertThat(error.field()).isEqualTo("ResidualInfo");
+                });
+    }
+
+    @ParameterizedTest
+    @CsvSource({"cds_dispense_unit_copied,2", "cds_dispense_unit_copied,1",
+            "cds_projection_incomplete,unknown"})
+    void shouldFlagContradictoryDispensingEvidence_whenAnOlderSenderIncludesOriginFlags(
+            String flag, String value) throws Exception {
+        var row = new LinkedHashMap<String, String>();
+        row.put("quantity", "10");
+        row.put("unit", "tablet");
+        row.put("unitName", "mL");
+        row.put("prn", "0");
+        row.put(flag, value);
+        var carrier = (ObjectNode) JSON.readTree(medicationCarrier(row));
+        carrier.put("quantityUnit", "mL");
+        var record = medication(Map.of("Quantity", "10 mL"), carrier.toString());
+        assertThatThrownBy(() -> normalization.medication(record))
+                .isInstanceOfSatisfying(CdsClinicalException.class, error -> {
+                    assertThat(error.code()).isEqualTo("CDS_MEDICATION_NATIVE_STATE_REQUIRES_REVIEW");
+                    assertThat(error.field()).isEqualTo("ResidualInfo");
+                });
     }
 
     @Test

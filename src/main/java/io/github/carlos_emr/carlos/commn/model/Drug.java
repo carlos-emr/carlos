@@ -738,10 +738,9 @@ public class Drug extends AbstractModel<Integer> implements Serializable {
     private void preserveStrength(Drug source) {
         boolean hasDoseUnit = RxUtil.recordedDoseUnit(source.unit, source.drugForm, source.dosage, source.cdsDoseText) != null;
         if (exactMedicationDetails) {
-            // A GET can flag malformed historical JSON but cannot echo it as an ingredient list.
-            // Preserve it on an unrelated edit unless the client explicitly clears the ingredients.
-            if (!exactComponentsSupplied && medicationComponents == null && source.medicationComponents != null
-                    && Objects.equals(dosage, source.dosage) && !MedicationDetails.hasReadableComponents(source.medicationComponents)) {
+            // An omitted ingredient list leaves the stored text intact on an unrelated edit.
+            // Explicit clears and a changed product or dosage must not restore the former list.
+            if (!exactComponentsSupplied && medicationComponents == null && Objects.equals(dosage, source.dosage)) {
                 medicationComponents = source.medicationComponents;
             }
             if (Objects.equals(dosage, source.dosage) || hasDoseUnit) {

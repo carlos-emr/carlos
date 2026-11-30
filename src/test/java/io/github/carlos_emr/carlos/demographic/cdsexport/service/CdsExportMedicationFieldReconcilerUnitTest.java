@@ -1122,6 +1122,52 @@ class CdsExportMedicationFieldReconcilerUnitTest {
                         "drugs", "51", row.recordKey(), now.digest(), now));
     }
 
+    @Test
+    void shouldKeepSourceValues_whenAnOlderCallerRestoresDispensingWithoutIngredients() {
+        var original = source();
+        var restored = legacyDispensing(original, "bottle", "5 mg", false, false);
+        assertThat(restored).usingRecursiveComparison().ignoringFields("quantityUnit", "asNeeded", "strengthText")
+                .isEqualTo(original);
+        assertThat(restored.quantityUnit()).isEqualTo("bottle");
+        assertThat(restored.asNeeded()).isFalse();
+        assertThat(restored.strengthText()).isEqualTo("5 mg");
+        assertThat(restored.medicationComponents()).isNull();
+        assertThat(restored.writtenDirections()).isNull();
+    }
+
+    @Test
+    void shouldRefuseInvalidRestoredFields_whenAnOlderCallerSuppliesConflictingStrengthOrAnEmptyUnit() {
+        var original = source();
+        assertThatThrownBy(() -> legacyDispensing(original, "", null, false, false))
+                .hasMessage("CDS_MEDICATION_QUANTITY_UNIT_INVALID");
+        assertThatThrownBy(() -> legacyDispensing(original, null, "", false, false))
+                .hasMessage("CDS_MEDICATION_STRENGTH_TEXT_INVALID");
+        assertThatThrownBy(() -> legacyDispensing(original, null, "5 mg", true, true))
+                .hasMessage("CDS_MEDICATION_STRENGTH_TEXT_INVALID");
+        assertThatThrownBy(() -> legacyDispensing(original, null, null, true, false))
+                .hasMessage("A source-only medication strength requires clinical reconciliation");
+    }
+
+    @Test
+    void shouldProtectTheOriginalDirectionText_whenAStoredMarkerIsLogged() {
+        var directions = new CdsMedicationDto.WrittenDirections("Original patient directions");
+        assertThat(directions.text()).isEqualTo("Original patient directions");
+        assertThat(directions.toString()).isEqualTo("WrittenDirections[protected]");
+    }
+
+    private static CdsMedicationDto legacyDispensing(CdsMedicationDto source, String unit, String strength,
+            boolean strengthSourceOnly, boolean requiresReconciliation) {
+        return new CdsMedicationDto(source.name(), source.din(), source.description(), source.strengthAmount(),
+                source.strengthUnit(), source.dose(), source.doseUnit(), source.form(), source.route(), source.frequency(),
+                source.duration(), source.durationUnit(), source.refillDurationDays(), source.quantity(),
+                source.refillQuantity(), source.repeats(), source.longTerm(), source.past(), source.compliance(),
+                source.substitutionNotAllowed(), source.nonAuthoritative(), source.treatmentType(), source.prescriptionStatus(),
+                source.currentness(), source.prescriberName(), source.prescriberOhip(), source.prescriberFirstName(),
+                source.prescriberLastName(), source.providerNotes(), source.pharmacyInstructions(), source.dispenseInterval(),
+                source.protocol(), source.priorPrescription(), source.prescriptionIdentifier(), source.written(), source.start(),
+                strengthSourceOnly, requiresReconciliation, source.diagnostics(), unit, false, strength);
+    }
+
     static CdsMedicationDto source() {
         return new CdsMedicationDto(
                 "Original café drug",

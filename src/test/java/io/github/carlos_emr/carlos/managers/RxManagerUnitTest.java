@@ -38,6 +38,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import io.github.carlos_emr.carlos.commn.dao.DrugDao;
 import io.github.carlos_emr.carlos.commn.dao.DrugDaoImpl;
 import io.github.carlos_emr.carlos.commn.exception.AccessDeniedException;
 import io.github.carlos_emr.carlos.commn.model.AbstractModel;
@@ -80,6 +81,38 @@ class RxManagerUnitTest extends RxManagerImpl {
     void tearDown() {
         this.drugDao = null;
         this.mergedDrug = null;
+    }
+
+    @Test
+    void shouldRequireAPatientBeforeAccessingStorage_whenAddingOrUpdatingADrug() {
+        var info = new LoggedInInfo();
+        var missingPatient = new Drug();
+        missingPatient.setDemographicId(null);
+        drugDao = org.mockito.Mockito.mock(DrugDao.class);
+        for (Drug request : java.util.Arrays.asList(null, missingPatient)) {
+            assertThatThrownBy(() -> addDrug(info, request))
+                    .isInstanceOf(IllegalArgumentException.class).hasMessage("A prescription patient is required");
+            assertThatThrownBy(() -> updateDrug(info, request))
+                    .isInstanceOf(IllegalArgumentException.class).hasMessage("A prescription patient is required");
+        }
+        org.mockito.Mockito.verifyNoInteractions(drugDao);
+    }
+
+    @Test
+    void shouldKeepTheFailureCause_whenAnArchiveFailsForReasonsOtherThanAWriteConflict() {
+        var info = new LoggedInInfo();
+        var source = createTestDrug();
+        source.setId(2);
+        source.setDemographicId(1);
+        drugDao = org.mockito.Mockito.mock(DrugDao.class);
+        org.mockito.Mockito.when(drugDao.find(2)).thenReturn(source);
+        var failure = new jakarta.persistence.PersistenceException("storage unavailable");
+        org.mockito.Mockito.when(drugDao.archiveIfActive(org.mockito.ArgumentMatchers.eq(2),
+                org.mockito.ArgumentMatchers.eq(1), org.mockito.ArgumentMatchers.eq(Drug.REPRESCRIBED),
+                org.mockito.ArgumentMatchers.any())).thenThrow(failure);
+
+        assertThatThrownBy(() -> archiveDrug(info, 2, 1, Drug.REPRESCRIBED)).isSameAs(failure);
+        assertThat(source.isArchived()).isFalse();
     }
 
     @Nested
@@ -336,6 +369,29 @@ class RxManagerUnitTest extends RxManagerImpl {
             dto.setQuantity(14);
             Drug written = updateDrug(actor, converter.getAsDomainObject(actor, dto));
             assertThat(written.getSpecial()).isEqualTo("Take as directed Qty:14 mL Repeats:0\nDispense in an amber bottle");
+        }
+
+        @Test
+        void shouldSaveTheOriginalIngredientsOnTheReplacement_whenOnlyThePharmacyNoteChanges() {
+            var original = writtenPrescription("Take as directed");
+            String ingredients = "  [{\"name\":\"Recorded ingredient\",\"strength\":\"5\",\"unit\":\"mg\"}] ";
+            original.setExactMedicationDetails("7", "mL", "5 mg", ingredients);
+            var converter = new io.github.carlos_emr.carlos.webserv.rest.conversion.DrugConverterImpl();
+            var actor = new LoggedInInfo();
+            var request = converter.getAsTransferObject(actor, original);
+            var exact = new io.github.carlos_emr.carlos.webserv.rest.to.model.MedicationDetails();
+            exact.setDosageText("5 mg");
+            exact.setQuantityText("7");
+            exact.setDispenseUnit("mL");
+            request.setMedicationDetails(exact);
+            request.setAdditionalInstructions("Changed pharmacy note");
+
+            Drug replacement = updateDrug(actor, converter.getAsDomainObject(actor, request));
+
+            assertThat(replacement.getMedicationComponents()).isEqualTo(ingredients);
+            assertThat(replacement.getSpecialInstruction()).isEqualTo("Changed pharmacy note");
+            assertThat(original.isArchived()).isTrue();
+            assertThat(original.getMedicationComponents()).isEqualTo(ingredients);
         }
 
         private Drug writtenPrescription(String text) {

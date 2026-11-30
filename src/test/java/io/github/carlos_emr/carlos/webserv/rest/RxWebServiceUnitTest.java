@@ -418,6 +418,20 @@ class RxWebServiceUnitTest {
     class DiscontinueDrug {
 
         @Test
+        void shouldPreserveStorageErrorsAndReportWriteConflicts_whenDiscontinuationFails() {
+            service.rxManager = org.mockito.Mockito.mock(RxManager.class);
+            var storageFailure = new jakarta.persistence.PersistenceException("storage unavailable");
+            var concurrentWrite = new jakarta.persistence.PersistenceException(
+                    new java.sql.SQLException("transaction rolled back", "40001", 1213));
+            org.mockito.Mockito.when(service.rxManager.discontinue(null, 2, 1, "other"))
+                    .thenThrow(storageFailure, concurrentWrite);
+
+            assertThatThrownBy(() -> service.discontinueDrug(2, "other", 1)).isSameAs(storageFailure);
+            assertThatThrownBy(() -> service.discontinueDrug(2, "other", 1))
+                    .isInstanceOf(io.github.carlos_emr.carlos.managers.RxSourceVersionValidator.Conflict.class);
+        }
+
+        @Test
         @DisplayName("should succeed with valid drug and demographic IDs")
         void shouldSucceed_withValidIds() {
             RestResponse<String> r = service.discontinueDrug(1, "deleted", 1);

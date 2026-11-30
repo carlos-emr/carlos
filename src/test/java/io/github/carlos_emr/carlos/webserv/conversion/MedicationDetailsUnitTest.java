@@ -7,6 +7,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.introspect.AnnotationIntrospectorPair;
 import com.fasterxml.jackson.databind.introspect.JacksonAnnotationIntrospector;
+import io.github.carlos_emr.carlos.commn.model.Drug;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.webserv.rest.conversion.DrugConverterImpl;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.DrugTo1;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.FavoriteTo1;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.MedicationDetails;
@@ -18,6 +21,7 @@ import java.util.List;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 @Tag("unit")
 class MedicationDetailsUnitTest {
@@ -766,6 +770,65 @@ class MedicationDetailsUnitTest {
         assertThatThrownBy(details::encodeComponents).isInstanceOf(MedicationDetails.FieldCapacityException.class);
         details.setComponents(List.of());
         assertThat(details.encodeComponents()).isNull();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"json,unchanged", "xml,unchanged", "json,newDosage", "xml,newDosage",
+            "json,newProduct", "xml,newProduct"})
+    void shouldRetainOmittedReadableIngredientsOnlyForTheSameProductAndDosage_onAnExactRestUpdate(
+            String format, String edit) throws Exception {
+        var details = new MedicationDetails();
+        details.setComponents(List.of(new MedicationDetails.Component("Recorded ingredient", "5", "mg")));
+        String original = "  " + details.encodeComponents() + " ";
+        var source = new Drug();
+        source.setCustomName("Recorded product");
+        source.setExactMedicationDetails(null, null, "5 mg", original);
+        String dosage = "newDosage".equals(edit) ? "10 mg" : "5 mg";
+        DrugTo1 request = exactIngredientUpdate(format, dosage, "", "");
+        request.setCustomName("newProduct".equals(edit) ? "Another product" : "Recorded product");
+        request.setAdditionalInstructions("Changed pharmacy note");
+        var replacement = new DrugConverterImpl().getAsDomainObject(new LoggedInInfo(), request);
+        replacement.preserveUnchangedMedicationValues(source);
+
+        assertThat(replacement.getMedicationComponents()).isEqualTo("unchanged".equals(edit) ? original : null);
+        assertThat(replacement.getSpecialInstruction()).isEqualTo("Changed pharmacy note");
+        assertThat(source.getMedicationComponents()).isEqualTo(original);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"json,null", "json,empty", "xml,nil", "xml,empty"})
+    void shouldHonorAnExplicitClearOfReadableIngredients_onASameProductUpdate(String format, String shape)
+            throws Exception {
+        var original = new MedicationDetails();
+        original.setComponents(List.of(new MedicationDetails.Component("Recorded ingredient", "5", "mg")));
+        var source = new Drug();
+        source.setExactMedicationDetails(null, null, "5 mg", original.encodeComponents());
+        String jsonList = "empty".equals(shape) ? "[]" : "null";
+        String xmlList = "empty".equals(shape) ? "<components/>"
+                : "<components xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\" xsi:nil=\"true\"/>";
+        DrugTo1 request = exactIngredientUpdate(format, "5 mg", ",\"components\":" + jsonList, xmlList);
+        var replacement = new DrugConverterImpl().getAsDomainObject(new LoggedInInfo(), request);
+        replacement.preserveUnchangedMedicationValues(source);
+
+        assertThat(replacement.getMedicationComponents()).isNull();
+        assertThat(source.getMedicationComponents()).isEqualTo(original.encodeComponents());
+    }
+
+    private static DrugTo1 exactIngredientUpdate(String format, String dosage, String jsonMember, String xmlMember)
+            throws Exception {
+        DrugTo1 request;
+        if ("json".equals(format)) {
+            String json = "{\"medicationDetails\":{\"dosageText\":\"" + dosage + "\"" + jsonMember + "}}";
+            request = restMapper().readValue(json, DrugTo1.class);
+        } else {
+            String xml = "<drugTo1><medicationDetails><dosageText>" + dosage + "</dosageText>" + xmlMember
+                    + "</medicationDetails></drugTo1>";
+            request = JAXBContext.newInstance(DrugTo1.class).createUnmarshaller()
+                    .unmarshal(new javax.xml.transform.stream.StreamSource(new StringReader(xml)), DrugTo1.class).getValue();
+        }
+        request.setArchived(false);
+        request.setPrn(false);
+        return request;
     }
 
     @Test

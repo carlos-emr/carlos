@@ -21,10 +21,11 @@ component list. The read uses the medication record and works during a
 catalogue outage.
 
 For a write with `medicationDetails`, supply the full details object. A null
-member clears that exact value. For an unreadable historical ingredient list, omit
-`components` while editing other details to preserve the original. Explicit
-`"components": null` or `"components": []` clears it. XML clients can send
-`<components/>` to clear the list. A legacy integer quantity or strength echoed
+member clears that exact value. On a same-product medication update with unchanged
+dosage text, omitting `components` preserves the original ingredient list exactly,
+including unreadable historical text. After a product or dosage change, supply the
+ingredients for the new regimen. Explicit `"components": null` or `"components": []`
+clears the list. XML clients can send `<components/>` to clear it. A legacy integer quantity or strength echoed
 alongside exact values must agree with the legacy projection. A write that
 omits the object retains the legacy contract. Clients can keep using the
 existing fields. A fractional quantity has an empty legacy integer projection. Quantity text accepts up to
