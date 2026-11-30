@@ -31,6 +31,7 @@ import java.security.NoSuchAlgorithmException;
 import java.util.HashMap;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import io.github.carlos_emr.carlos.demographic.cds.security.CdsNativeBaselineKeys;
 
@@ -360,13 +361,21 @@ public final class CdsNativeBaselineCodec {
     @edu.umd.cs.findbugs.annotations.SuppressFBWarnings(value = "UNSAFE_HASH_EQUALS", justification = "SHA-256 of an import unit's receipt reference list and of native rows, compared with the digests recorded beside them in the same ledger; integrity of stored evidence, not a secret")
     private static void verify(Document document, String references, String targetDigest)
             throws IOException {
-        if (document == null
-                || references == null
+        if (document == null || !document.targetDigest().equals(targetDigest)) invalid();
+        var expected = referenceDigests(references, targetDigest);
+        var actual = new HashMap<String, String>();
+        for (var row : document.rows())
+            if (actual.putIfAbsent(row.table() + "/" + row.id(), row.digest()) != null) invalid();
+        if (!actual.equals(expected)) invalid();
+    }
+
+    /** Verifies a stored receipt and returns its exact table/id references, including pre-baseline imports. */
+    public static Map<String, String> referenceDigests(String references, String targetDigest) throws IOException {
+        if (references == null
                 || references.isEmpty()
                 || references.length() > 65_536
                 || targetDigest == null
                 || !targetDigest.matches("[0-9a-f]{64}")
-                || !targetDigest.equals(document.targetDigest())
                 || !targetDigest.equals(sha(references))) invalid();
         JsonNode receipt = JSON.readTree(references);
         exact(receipt, Set.of("protocol", "refs"));
@@ -388,10 +397,7 @@ public final class CdsNativeBaselineCodec {
             String previous = expected.putIfAbsent(table + "/" + id, digest);
             if (previous != null && !previous.equals(digest)) invalid();
         }
-        var actual = new HashMap<String, String>();
-        for (var row : document.rows())
-            if (actual.putIfAbsent(row.table() + "/" + row.id(), row.digest()) != null) invalid();
-        if (!actual.equals(expected)) invalid();
+        return Map.copyOf(expected);
     }
 
     private static void exact(JsonNode value, Set<String> fields) {

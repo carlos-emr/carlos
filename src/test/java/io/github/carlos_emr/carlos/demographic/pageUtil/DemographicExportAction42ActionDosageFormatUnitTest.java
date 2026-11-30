@@ -4,6 +4,7 @@
  */
 package io.github.carlos_emr.carlos.demographic.pageUtil;
 
+import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsImportedDispenseUnitResolver;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import org.junit.jupiter.api.DisplayName;
@@ -36,6 +37,28 @@ class DemographicExportAction42ActionDosageFormatUnitTest {
     @DisplayName("should write a dose with no trailing zero, no exponent and a leading zero")
     void shouldWritePlainDecimal_forDose(float dose, String expected) {
         assertThat(DemographicExportAction42Action.plainDosage(dose)).isEqualTo(expected);
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.EnumSource(CdsImportedDispenseUnitResolver.State.class)
+    void shouldExportOnlyConfirmedUnitsAndKeepUnverifiedOriginalsInTheArchive(CdsImportedDispenseUnitResolver.State state) throws Exception {
+        var drug=new io.github.carlos_emr.carlos.commn.model.Drug();
+        drug.setId(16); drug.setDemographicId(7); drug.setCdsCurrentness("CURRENT");
+        drug.setQuantity("1"); drug.setUnit("puff"); drug.setUnitName("puff"); drug.setSpecial("Take as directed");
+        var resolution=org.mockito.Mockito.mock(CdsImportedDispenseUnitResolver.class);
+        org.mockito.Mockito.when(resolution.state(drug)).thenReturn(state);
+        var rx=new io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData().toPrescription(drug,7,resolution);
+        var doc=io.github.carlos_emr.carlos.utility.LegacyXmlBeans.newInstance(cds.MedicationsAndTreatmentsDocument.class,cds.MedicationsAndTreatmentsDocument.type);
+        var exported=doc.addNewMedicationsAndTreatments();
+        exported.setDrugName("Test inhaler");
+        Cds4MedicationExportSupport.writeQuantity(exported,rx,"");
+        Cds4MedicationExportSupport.writeArchiveRegimen(exported,rx);
+        assertThat(exported.getQuantity()).isEqualTo(state==CdsImportedDispenseUnitResolver.State.CONFIRMED ? "1 puff" : "1");
+        var carrier=new com.fasterxml.jackson.databind.ObjectMapper().readTree(exported.getResidualInfo().getDataElementArray(0).getContent());
+        var fields=carrier.path("fields");
+        assertThat(fields.path("dispenseUnit").asText(null)).isEqualTo(state==CdsImportedDispenseUnitResolver.State.CONFIRMED ? "puff" : null);
+        assertThat(fields.path("unconfirmedDispenseUnit").asText(null)).isEqualTo(state==CdsImportedDispenseUnitResolver.State.UNCONFIRMED ? "puff" : null);
+        assertThat(carrier.path("requiresReconciliation").asBoolean()).isEqualTo(state==CdsImportedDispenseUnitResolver.State.UNCONFIRMED);
     }
 
     @Test

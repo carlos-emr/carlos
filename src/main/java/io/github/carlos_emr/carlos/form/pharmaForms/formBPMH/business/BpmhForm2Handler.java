@@ -28,6 +28,7 @@
  */
 package io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.business;
 
+import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsImportedDispenseUnitResolver;
 import io.github.carlos_emr.carlos.commn.dao.*;
 import io.github.carlos_emr.carlos.commn.model.*;
 import io.github.carlos_emr.carlos.utility.DoseText;
@@ -533,6 +534,7 @@ public class BpmhForm2Handler {
 
             if (drugList != null) {
                 // Use the numeric source position, retaining DAO order among equal positions.
+                var dispensing = CdsImportedDispenseUnitResolver.resolve(drugList);
                 List<Drug> ordered = new ArrayList<>(drugList);
                 ordered.sort(Comparator.comparing(Drug::getPosition, Comparator.nullsLast(Comparator.naturalOrder()))
                         .thenComparing(Drug::getId));
@@ -563,9 +565,11 @@ public class BpmhForm2Handler {
                     if (!drug.isCustom() && StringUtils.isBlank(drug.getCdsDoseText())
                             && !org.apache.commons.lang3.Strings.CI.equals(StringUtils.trimToNull(drug.getUnit()),
                                     StringUtils.trimToNull(drug.getDrugForm()))) doseUnit = null;
+                    var unitState = dispensing.state(drug);
+                    bpmhDrug.setDispenseUnitUnconfirmed(unitState == CdsImportedDispenseUnitResolver.State.UNCONFIRMED);
                     bpmhDrug.usePrescriptionDirections(drug.getBrandName(), drug.getSpecialInstruction(),
                             StringUtils.isBlank(drug.getCdsDoseText()) ? doseUnit : null, drug.isPrn(),
-                            RxUtil.recordedDispenseUnit(drug.getUnitName()));
+                            RxUtil.recordedDispenseUnit(unitState.effectiveUnit(drug)));
                     if (StringUtils.isBlank(bpmhDrug.getHow()) && StringUtils.isNotBlank(drug.getCdsDoseText())) {
                         bpmhDrug.useRecordedDoseText(drug.getCdsDoseText(), doseUnit, drug.isPrn());
                     }
@@ -624,6 +628,7 @@ public class BpmhForm2Handler {
             fields.append("|minimum=").append(StringUtils.defaultString(drug.getRecordedMinimumOnly()))
                     .append("|maximum=").append(StringUtils.defaultString(drug.getRecordedMaximumOnly()));
         }
+        if (drug.isDispenseUnitUnconfirmed()) fields.append("|dispense-unit-unconfirmed");
         if (drug.getConflictingWrittenQuantity() != null) {
             fields.append("|dispense=").append(drug.getConflictingChartQuantity());
         }

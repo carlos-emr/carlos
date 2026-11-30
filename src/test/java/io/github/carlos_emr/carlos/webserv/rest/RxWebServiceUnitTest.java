@@ -26,6 +26,7 @@
  */
 package io.github.carlos_emr.carlos.webserv.rest;
 
+import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsImportedDispenseUnitResolver;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -80,6 +81,49 @@ class RxWebServiceUnitTest {
     @BeforeEach
     void setUp() {
         service = new TestableRxWebService();
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.EnumSource(CdsImportedDispenseUnitResolver.State.class)
+    void shouldReadHistoricalDispenseEvidenceAndRefuseOnlyUnconfirmedRenewals(CdsImportedDispenseUnitResolver.State state) throws Exception {
+        Drug source=new Drug();
+        source.setId(2); source.setDemographicId(1); source.setCdsCurrentness("CURRENT"); source.setCdsDoseText("1");
+        source.setCdsProjectionIncomplete(false); source.setNoSubs(false); source.setNonAuthoritative(false);
+        source.setQuantity("1"); source.setUnit("puff"); source.setUnitName("puff"); source.setSpecial("Take as directed");
+        service.rxManager=org.mockito.Mockito.mock(RxManager.class);
+        service.drugConverter=new io.github.carlos_emr.carlos.webserv.rest.conversion.DrugConverterImpl();
+        org.mockito.Mockito.when(service.rxManager.getDrug(null,2)).thenReturn(source);
+        org.mockito.Mockito.when(service.rxManager.getDrugs(null,1,RxManager.ALL)).thenReturn(java.util.List.of(source));
+        org.mockito.Mockito.when(service.legacyProjection.hasMedicationSourceFields(1)).thenReturn(true);
+        var resolution=org.mockito.Mockito.mock(CdsImportedDispenseUnitResolver.class);
+        org.mockito.Mockito.when(resolution.state(source)).thenReturn(state);
+        var message=new org.apache.cxf.message.MessageImpl();
+        var exchange=new org.apache.cxf.message.ExchangeImpl(); exchange.setInMessage(message);
+        message.put(org.apache.cxf.message.Message.QUERY_STRING,"includeMedicationDetails=true");
+        try(var resolver=org.mockito.Mockito.mockStatic(CdsImportedDispenseUnitResolver.class);
+            var chain=org.mockito.Mockito.mockStatic(org.apache.cxf.phase.PhaseInterceptorChain.class)) {
+            resolver.when(()->CdsImportedDispenseUnitResolver.resolve(java.util.List.of(source))).thenReturn(resolution);
+            chain.when(org.apache.cxf.phase.PhaseInterceptorChain::getCurrentMessage).thenReturn(message);
+            var listing=service.drugs(1,null);
+            assertThat(listing.getCdsSourceFields()).contains("demographicNo=1");
+            var details=listing.getContent().get(0).getMedicationDetails();
+            String expected=state==CdsImportedDispenseUnitResolver.State.CONFIRMED ? "puff" : null;
+            assertThat(details.getDispenseUnit()).isEqualTo(expected);
+            assertThat(details.getCdsDoseText()).isEqualTo("1");
+            assertThat(details.getRequiresReconciliation()).isEqualTo(state==CdsImportedDispenseUnitResolver.State.UNCONFIRMED);
+            if (state==CdsImportedDispenseUnitResolver.State.UNCONFIRMED) {
+                var failure=org.junit.jupiter.api.Assertions.assertThrows(
+                        io.github.carlos_emr.carlos.prescript.util.PrescriptionDispensingFooter.ConflictingInstructionsException.class,()->service.represcribe(2));
+                var response=new io.github.carlos_emr.carlos.webserv.rest.exceptionMapping.IllegalArgumentExceptionMapper().toResponse(failure);
+                assertThat(response.getStatus()).isEqualTo(409);
+                assertThat(response.getHeaderString("X-Carlos-Rx-Review")).isEqualTo("dispensing");
+            } else {
+                var renewal=service.represcribe(2).getDrug();
+                assertThat(renewal.getMedicationDetails().getDispenseUnit()).isEqualTo(expected);
+                assertThat(renewal.getInstructions()).isEqualTo("Take as directed");
+            }
+            assertThat(source.getUnitName()).isEqualTo("puff");
+        }
     }
 
     @Test

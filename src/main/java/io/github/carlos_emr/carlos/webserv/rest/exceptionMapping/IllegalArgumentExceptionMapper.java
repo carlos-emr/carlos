@@ -41,6 +41,11 @@ public class IllegalArgumentExceptionMapper implements ExceptionMapper<IllegalAr
     @Override
     public Response toResponse(IllegalArgumentException exception) {
         RestErrorDiagnostics.log(logger, Level.WARN, exception);
+        if (exception instanceof PrescriptionDispensingFooter.ConflictingInstructionsException conflict && conflict.hasUnconfirmedUnit()) {
+            return Response.status(Response.Status.CONFLICT).type(MediaType.APPLICATION_JSON)
+                    .header("X-Carlos-Rx-Review", "dispensing")
+                    .entity(ErrorResponse.of("UNCONFIRMED_RX_DISPENSE_UNIT", "Review the historical dispensing unit before renewing this prescription.")).build();
+        }
         ErrorResponse body = switch (exception) {
             case io.github.carlos_emr.carlos.webserv.rest.to.model.MedicationDetails.FieldCapacityException _ ->
                     ErrorResponse.of("RX_FIELD_TOO_LONG", "Medication text exceeds its storage capacity.");

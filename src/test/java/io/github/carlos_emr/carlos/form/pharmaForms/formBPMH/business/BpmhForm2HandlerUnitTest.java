@@ -12,6 +12,7 @@
  */
 package io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.business;
 
+import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsImportedDispenseUnitResolver;
 import java.util.List;
 
 import io.github.carlos_emr.carlos.commn.dao.DrugDao;
@@ -44,6 +45,24 @@ import static org.mockito.Mockito.when;
 @Tag("unit")
 @Tag("form")
 class BpmhForm2HandlerUnitTest {
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.EnumSource(CdsImportedDispenseUnitResolver.State.class)
+    void shouldShowOnlyTheVerifiedChartDispenseUnit_whenComparingHistoricalWrittenQuantity(CdsImportedDispenseUnitResolver.State state) {
+        Drug drug=structuredDrug(1,1);
+        drug.setCdsCurrentness("CURRENT"); drug.setUnit("puff"); drug.setUnitName("puff"); drug.setQuantity("1");
+        drug.setSpecial("Take daily\nQty:2 puff Repeats:0"); drug.setRepeat(0);
+        var result=org.mockito.Mockito.mock(CdsImportedDispenseUnitResolver.class);
+        when(result.state(drug)).thenReturn(state);
+        try(var service=org.mockito.Mockito.mockStatic(CdsImportedDispenseUnitResolver.class)) {
+            service.when(()->CdsImportedDispenseUnitResolver.resolve(List.of(drug))).thenReturn(result);
+            var row=formRowFor(drug);
+            assertThat(row.getConflictingChartQuantity()).isEqualTo(state==CdsImportedDispenseUnitResolver.State.CONFIRMED ? "1 puff" : "1");
+            assertThat(row.getConflictingWrittenQuantity()).isEqualTo("2 puff");
+            assertThat(row.isDispenseUnitUnconfirmed()).isEqualTo(state==CdsImportedDispenseUnitResolver.State.UNCONFIRMED);
+            if (row.isDispenseUnitUnconfirmed()) assertThat(row.getHowForPrint()).contains("original prescription");
+        }
+    }
 
     @Test
     void shouldUseOnlyAnUnambiguousProviderForLegacyNumericHistory() {

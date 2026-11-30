@@ -105,6 +105,23 @@ class CdsSourceContextRestorationUnitTest {
     }
 
     @Test
+    void shouldRestoreAnAuthenticatedCurrentCarrierWithNoDispenseUnit_afterTheDoseUnitChanged() throws Exception {
+        var standard = new LinkedHashMap<>(Map.of("DrugName", "Test medication", "Quantity", "10", "DosageUnitOfMeasure", "caplet"));
+        var previous = drug("10", "tablet", "tablet", "0");
+        var current = (com.fasterxml.jackson.databind.node.ObjectNode) JSON.readTree(medicationCarrier(drug("10", "caplet", "tablet", "0")));
+        current.putNull("quantityUnit");
+        residual(standard, 1, CdsNativeExtensionContract.MEDICATION_SOURCE_CONTEXT, medicationCarrier(previous), "string");
+        residual(standard, 2, CdsNativeExtensionContract.MEDICATION_CURRENT_SOURCE, current.toString(), "string");
+        var source = normalization.medication(CdsClinicalFixture.record(directory, "MedicationsAndTreatments", standard));
+        assertThat(source.doseUnit()).isEqualTo("caplet");
+        assertThat(source.quantityUnit()).isNull();
+        assertThat(source.diagnostics()).noneMatch(issue -> "CDS_MEDICATION_NATIVE_STATE_REQUIRES_REVIEW".equals(issue.code()));
+        var stored = new CdsMedicationPersister(mock(DrugDao.class), mock(PartialDateDao.class), normalization).candidate(27, source);
+        assertThat(stored.getUnit()).isEqualTo("caplet");
+        assertThat(stored.getUnitName()).isNull();
+    }
+
+    @Test
     void shouldUseTheRecordedDispenseOriginOrAnUnambiguousOlderQuantity_whenTheDoseAndDispenseUnitsMatch() throws Exception {
         var source = drug("10", "tablet", "tablet", "0");
         var standard = Map.of("Quantity", "10 tablet", "DosageUnitOfMeasure", "tablet");

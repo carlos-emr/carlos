@@ -39549,9 +39549,12 @@
           "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/Cds4MedicationExportSupport.java",
           "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsMedicationResidualReader.java",
           "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportPreparedMedicationMapper.java",
-          "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportMedicationFieldReconciler.java"
+          "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportMedicationFieldReconciler.java",
+          "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsImportedDispenseUnitResolver.java",
+          "src/main/java/io/github/carlos_emr/carlos/commn/dao/CdsImportPreparationDao.java",
+          "src/main/java/io/github/carlos_emr/carlos/demographic/cds/contract/CdsNativeBaselineCodec.java"
         ],
-        "normalization": "Initial duration accepts a whole number with optional D/W/M/Y or singular/plural day/week/month/year, case insensitive; a bare number means days. Preserve amount/unit without approximating months/years. Refill duration remains independent numeric days. No treatment end date inferred from dispense duration; int overflow requires review. CARLOS patient archives retain the original amount, including fractions, and record the dispensing unit independently of the dose unit. An explicitly authored equal unit remains an explicit dispensing unit. A new import stores the independently recorded dispensing unit or leaves it empty. A CARLOS transfer can carry a changed or explicitly cleared dispensing unit in quantityUnit. The standard Quantity must agree before a carried unit is used. Historical equal units without independent evidence retain an unknown origin and require review before renewal. A missing repeat count remains absent.",
+        "normalization": "Initial duration accepts a whole number with optional D/W/M/Y or singular/plural day/week/month/year, case insensitive; a bare number means days. Preserve amount/unit without approximating months/years. Refill duration remains independent numeric days. No treatment end date inferred from dispense duration; int overflow requires review. CARLOS patient archives retain the original amount, including fractions, and record the dispensing unit independently of the dose unit. An explicitly authored equal unit remains an explicit dispensing unit. A new import stores the independently recorded dispensing unit or leaves it empty. A CARLOS transfer can carry a changed or explicitly cleared dispensing unit in quantityUnit. The standard Quantity must agree before a carried unit is used. For equal nonblank units on a CDS-imported row, a patient-scoped lookup checks the applied medication receipt and its sealed preparation. An authenticated native baseline, when present, must belong to the same drug and patient. A confirmed independent dispensing unit is preserved. A proven historical copy of the dose unit is omitted. Unverified origin requires reconciliation before renewal and is marked separately in an eligible CDS 4 archive. The original wording, stored units and receipts are preserved. A CDS 5.2 current-source declaration can explicitly retain an absent dispensing unit after an administration-unit change. Original-source declarations remain subject to the original-unit consistency check. A missing repeat count remains absent.",
         "normativeBasis": [
           "EMR Data Migration Implementation Guide v1.1 section 10 (MedicationsAndTreatments)",
           "EMR Data Migration Requirements v1.1 DP02.01",
@@ -39579,7 +39582,12 @@
           "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicExportAction42ActionDosageXmlUnitTest.java",
           "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsSourceContextRestorationUnitTest.java",
           "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportMedicationFieldReconcilerUnitTest.java",
-          "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportMedicationRetainedAssemblerUnitTest.java#shouldSendAndReimportTheEditedDispenseUnit_whenTheDoseUnitStaysTheSame"
+          "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportMedicationRetainedAssemblerUnitTest.java#shouldSendAndReimportTheEditedDispenseUnit_whenTheDoseUnitStaysTheSame",
+          "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsImportedDispenseUnitResolverUnitTest.java",
+          "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsImportedDispenseUnitResolverIntegrationTest.java",
+          "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicExportAction42ActionDosageFormatUnitTest.java",
+          "src/test/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/business/BpmhForm2HandlerUnitTest.java",
+          "src/test/java/io/github/carlos_emr/carlos/webserv/rest/RxWebServiceUnitTest.java"
         ],
         "transaction": "All source/native units are sealed before writes. Category anchor/native child and <=32-field preservation pages have independent short owning transactions with epoch fence, strict audit, exact target receipts and source checkpoint; chart hold releases only after expected-key reconciliation. Source-only disposition is not a native clinical fact."
       },
@@ -40100,7 +40108,7 @@
       }
     },
     "scope": "Reachable leaf/attribute/choice contract of the two pinned wire XSDs, shared by explicitly selected PCON-2024-02 and OntarioMD-5.2 logical profiles; documentary review is not certification of all CDS-S logical requirements. Reviewed path groups distinguish native projections from protected generic source preservation. Native projection eligibility can be conditional, as described. On 2026-11-05, Codex independently reviewed the FrmSetupForm2Action reader update for PR #5602: the ongoing-concerns prefill changed, while the reviewed medication dose, pharmacy-instruction and timing mappings and their getDrugList/medicationLine reader behavior remain unchanged. On 2026-11-10, the shared CPP archive and authored PersonalHistory residual contract, sealed-payload defaults and receiving importer were reviewed together with native export round-trip evidence. This documents conditional CARLOS extensions, not standard receiver support for those extensions.",
-    "sha256": "257f181a40cbdd0399a515b5f28430deb2b2a29326fd6a0be5baa0927783b84d"
+    "sha256": "de69fe03b1ef6c311347cf5d5916f722124ebc63db423c10141032c182a1fde1"
   },
   "root": "cds:OmdCds",
   "schemas": [

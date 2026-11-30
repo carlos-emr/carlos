@@ -117,6 +117,16 @@ class RxPrescriptionDataRenewalDefaultsIntegrationTest extends CarlosTestBase {
         source.setSpecial("FAKE Synthetic ReRx 10 mg once daily\nQty:1 Repeats:0");
         entityManager.flush();
         entityManager.clear();
+        if ("CURRENT".equals(status) && "puff".equals(dispenseUnit)) {
+            // This fixture has no import receipt. Correcting the written quantity cannot establish the unit's origin.
+            var unconfirmed = data.getPrescription(original.getId());
+            assertThat(unconfirmed.getRecordedUnitName()).isNull();
+            assertThat(unconfirmed.getUnconfirmedDispenseUnit()).isEqualTo("puff");
+            org.assertj.core.api.Assertions.assertThatThrownBy(() -> data.newPrescription(PROVIDER_NO, DEMO_NO, unconfirmed))
+                    .isInstanceOf(io.github.carlos_emr.carlos.prescript.util.PrescriptionDispensingFooter.ConflictingInstructionsException.class);
+            assertThat(reload(original.getId()).getUnitName()).isEqualTo("puff");
+            return;
+        }
         if ("CURRENT".equals(status) && dispenseUnit == null) {
             source = entityManager.find(Drug.class, original.getId());
             source.setCdsProjectionIncomplete(true);

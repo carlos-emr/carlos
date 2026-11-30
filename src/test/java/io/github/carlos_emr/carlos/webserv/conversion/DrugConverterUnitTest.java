@@ -79,6 +79,15 @@ class DrugConverterUnitTest {
     }
 
     @Test
+    void shouldRequireAnExplicitSourceAwareImplementationForAnImportedTransfer() {
+        var legacy = org.mockito.Mockito.mock(
+                io.github.carlos_emr.carlos.webserv.rest.conversion.DrugConverter.class,
+                org.mockito.Mockito.CALLS_REAL_METHODS);
+        assertThatThrownBy(() -> legacy.getImportedMedication(new Drug()))
+                .isInstanceOf(io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsMedicationCompatibilityException.class);
+    }
+
+    @Test
     void shouldValidateTheActualStorageWidthsAndUnrepresentableCourses_forBothRestMedicationTypes() throws Exception {
         var provider = new Provider();
         provider.setProviderNo("000001");

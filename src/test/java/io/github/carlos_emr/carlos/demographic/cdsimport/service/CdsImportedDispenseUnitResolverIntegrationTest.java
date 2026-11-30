@@ -1,0 +1,222 @@
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later */
+package io.github.carlos_emr.carlos.demographic.cdsimport.service;
+
+import static io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsImportedDispenseUnitResolverUnitTest.*;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import ca.uhn.hl7v2.model.v26.message.OMP_O09;
+import ca.uhn.hl7v2.parser.PipeParser;
+
+import io.github.carlos_emr.carlos.commn.dao.CdsImportPreparationDao;
+import io.github.carlos_emr.carlos.commn.dao.CdsImportPreparationDao.MedicationReceipt;
+import io.github.carlos_emr.carlos.commn.dao.DrugDao;
+import io.github.carlos_emr.carlos.commn.hl7.v2.OmpO09Builder;
+import io.github.carlos_emr.carlos.commn.model.CdsImportPatient;
+import io.github.carlos_emr.carlos.commn.model.CdsImportPreparation;
+import io.github.carlos_emr.carlos.commn.model.CdsImportUnit;
+import io.github.carlos_emr.carlos.commn.model.Clinic;
+import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.commn.model.Drug;
+import io.github.carlos_emr.carlos.commn.model.Prescription;
+import io.github.carlos_emr.carlos.commn.model.Provider;
+import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
+import io.github.carlos_emr.carlos.prescript.util.PrescriptionDispensingFooter.ConflictingInstructionsException;
+import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
+import io.github.carlos_emr.carlos.utility.SpringUtils;
+
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
+
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Date;
+import java.util.List;
+import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
+
+@Tag("integration")
+@Tag("dao")
+@Transactional
+class CdsImportedDispenseUnitResolverIntegrationTest extends CarlosTestBase {
+    @Autowired private DrugDao drugs;
+
+    @PersistenceContext(unitName = "entityManagerFactory")
+    private EntityManager em;
+
+    @Test
+    void shouldReadEveryApplicableReceiptOncePerPatientWithoutMutatingDrugsOrTheirSeals()
+            throws Exception {
+        int patient = 7721;
+        String run = UUID.randomUUID().toString(), patientKey = hash("patient");
+        CdsImportPatient chart = new CdsImportPatient();
+        chart.setId(hash(run));
+        chart.setRunId(run);
+        chart.setPatientKey(patientKey);
+        chart.setTargetDemographicNo(patient);
+        chart.setSourcePatientId("test");
+        chart.setCopyKey(hash("copy"));
+        chart.setLineageKey(hash("lineage"));
+        chart.setSourceDigest(hash("patient source"));
+        chart.setState("APPLIED");
+        chart.setHeld(false);
+        em.persist(chart);
+        var originals = new ArrayList<Drug>();
+        var receipts = new ArrayList<MedicationReceipt>();
+        var unitIds = new ArrayList<String>();
+        for (int i = 0; i < 4; i++) {
+            String unit = i == 2 ? "tablet" : "puff";
+            Drug drug = drug(i + 1, patient, unit, unit);
+            drug.setId(null);
+            drug.setRxDate(new Date());
+            drug.setEndDate(new Date());
+            drug.setWrittenDate(new Date());
+            drug.setCreateDate(new Date());
+            drug.setArchived(false);
+            drug.setPosition(0);
+            em.persist(drug);
+            em.flush();
+            originals.add(drug);
+            var receipt = receipt(drug, unit, i == 2 ? unit : null, i == 1 || i == 2, unit);
+            receipts.add(receipt);
+            String key = hash("unit-" + i);
+            var u = new CdsImportUnit();
+            unitIds.add(key);
+            u.setId(key);
+            u.setRunId(run);
+            u.setPatientKey(patientKey);
+            u.setUnitKey(key);
+            u.setLineageKey(key);
+            u.setCategory("MedicationsAndTreatments");
+            u.setOrdinal(i + 1);
+            u.setSourceDigest(receipt.unitSource());
+            u.setSpoolLocation("synthetic");
+            u.setState("APPLIED");
+            u.setTargetReferences(receipt.references());
+            u.setTargetDigest(receipt.targetDigest());
+            u.setNativeBaseline(receipt.baseline());
+            em.persist(u);
+            if (i < 3) {
+                var prep = new CdsImportPreparation();
+                prep.setId(key);
+                prep.setRunId(run);
+                prep.setUnitKey(key);
+                prep.setSourceDigest(receipt.preparedSource());
+                prep.setOptionsDigest(receipt.options());
+                prep.setRulesetDigest(receipt.ruleset());
+                prep.setPayloadType(receipt.type());
+                prep.setPayload(receipt.payload());
+                prep.setDigest(receipt.preparationDigest());
+                em.persist(prep);
+            }
+        }
+        em.flush();
+        em.clear();
+        var dao = new CdsImportPreparationDao();
+        ReflectionTestUtils.setField(dao, "entityManager", em);
+        var count = new AtomicInteger();
+        var resolved =
+                CdsImportedDispenseUnitResolver.resolve(
+                        originals,
+                        (id, rows) -> {
+                            count.incrementAndGet();
+                            dao.forEachMedicationReceipt(id, rows);
+                        },
+                        () -> KEYS);
+        assertThat(count.get()).isOne();
+        assertThat(originals.stream().map(resolved::state))
+                .containsExactly(
+                        CdsImportedDispenseUnitResolver.State.HISTORICAL_DOSE_COPY,
+                                CdsImportedDispenseUnitResolver.State.HISTORICAL_DOSE_COPY,
+                        CdsImportedDispenseUnitResolver.State.CONFIRMED,
+                                CdsImportedDispenseUnitResolver.State.UNCONFIRMED);
+        var data = new RxPrescriptionData();
+        assertThat(
+                        originals.stream()
+                                .map(
+                                        d ->
+                                                data.toPrescription(d, patient, resolved)
+                                                        .getRecordedUnitName()))
+                .containsExactly(null, null, "tablet", null);
+        try (var spring = Mockito.mockStatic(SpringUtils.class)) {
+            spring.when(() -> SpringUtils.getBean(DrugDao.class)).thenReturn(drugs);
+            spring.when(() -> SpringUtils.getBean(CdsImportPreparationDao.class)).thenReturn(dao);
+            var configuration = Mockito.mock(CdsImportConfigurationService.class);
+            Mockito.when(configuration.nativeBaselineKeys()).thenReturn(KEYS);
+            spring.when(() -> SpringUtils.getBean(CdsImportConfigurationService.class))
+                    .thenReturn(configuration);
+            var exported = data.getPrescriptionsByPatientForExport(patient);
+            assertThat(exported).hasSize(4);
+            assertThat(
+                            Arrays.stream(exported)
+                                    .map(RxPrescriptionData.Prescription::getRecordedUnitName))
+                    .containsExactlyInAnyOrder(null, null, null, "tablet");
+            var renewalSource = data.getPrescription(originals.get(0).getId());
+            renewalSource.requireSafeImportedRenewal();
+            assertThat(renewalSource.getRecordedUnitName()).isNull();
+            var clinic = new Clinic();
+            clinic.setClinicName("Test clinic");
+            var prescriber = new Provider();
+            prescriber.setProviderNo("772");
+            var receiver = new Demographic();
+            receiver.setDemographicNo(patient);
+            receiver.setFirstName("Test");
+            receiver.setLastName("Patient");
+            receiver.setSex("F");
+            var script = new Prescription();
+            script.setDatePrescribed(new Date());
+            for (int index : List.of(0, 1, 2)) {
+                var source = data.getPrescription(originals.get(index).getId());
+                var renewal = data.newPrescription("test", patient, source);
+                assertThat(renewal.Save()).isTrue();
+                em.flush();
+                Drug issued = drugs.find(renewal.getDrugId());
+                assertThat(issued.getCdsCurrentness()).isNull();
+                assertThat(issued.getUnitName()).isEqualTo(index == 2 ? "tablet" : null);
+                var message =
+                        OmpO09Builder.makeOmpO09(
+                                clinic, prescriber, receiver, script, List.of(issued));
+                var parser = new PipeParser();
+                var received = ((OMP_O09) parser.parse(parser.encode(message))).getORDER().getRXO();
+                assertThat(received.getRequestedGiveUnits().getText().getValue())
+                        .isEqualTo(issued.getUnit());
+                assertThat(received.getRequestedDispenseAmount().getValue()).isEqualTo("1");
+                assertThat(received.getRequestedDispenseUnits().getText().getValue())
+                        .isEqualTo(issued.getUnitName());
+            }
+            var missing = data.getPrescriptionIfPresent(originals.get(3).getId());
+            assertThatThrownBy(missing::requireSafeImportedRenewal)
+                    .isInstanceOf(ConflictingInstructionsException.class);
+            missing.setLongTerm(true);
+            assertThat(missing.saveRecordedCopy(null)).isTrue();
+            em.flush();
+            var statusCopy = data.getPrescription(missing.getDrugId());
+            assertThat(statusCopy.getUnconfirmedDispenseUnit()).isEqualTo("puff");
+            assertThat(statusCopy.getRecordedUnitName()).isNull();
+            assertThatThrownBy(statusCopy::requireSafeImportedRenewal)
+                    .isInstanceOf(ConflictingInstructionsException.class);
+        }
+        em.flush();
+        em.clear();
+        for (int i = 0; i < originals.size(); i++) {
+            var original = originals.get(i);
+            var stored = em.find(Drug.class, original.getId());
+            assertThat(stored.getUnitName()).isEqualTo(original.getUnitName());
+            assertThat(stored.getUnit()).isEqualTo(original.getUnit());
+            assertThat(stored.getRowVersion()).isEqualTo(original.getRowVersion());
+            var ledger = em.find(CdsImportUnit.class, unitIds.get(i));
+            var before = receipts.get(i);
+            assertThat(ledger.getTargetReferences()).isEqualTo(before.references());
+            assertThat(ledger.getTargetDigest()).isEqualTo(before.targetDigest());
+            assertThat(ledger.getNativeBaseline()).isEqualTo(before.baseline());
+        }
+    }
+}

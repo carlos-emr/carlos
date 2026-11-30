@@ -195,6 +195,16 @@ public class DrugConverterImpl extends AbstractConverter<Drug, DrugTo1> implemen
         // This Date/float-based protocol cannot carry partial dates, source dose text,
         // unknown authority/substitution or independent imported lifecycle states.
         CdsMedicationCompatibilityException.requireLegacyCompatible(d);
+        return transfer(d, false);
+    }
+
+    /** Explicit CDS detail reads omit precision-anchored dates and retain nullable clinical flags. */
+    @Override
+    public DrugTo1 getImportedMedication(Drug d) {
+        return transfer(d, true);
+    }
+
+    private DrugTo1 transfer(Drug d, boolean imported) {
         DrugTo1 t = new DrugTo1();
 
         // Copy over the fields from the Drug to the new transfer object.
@@ -209,23 +219,29 @@ public class DrugConverterImpl extends AbstractConverter<Drug, DrugTo1> implemen
         t.setRegionalIdentifier(d.getRegionalIdentifier());
         t.setDemographicNo(d.getDemographicId());
         t.setProviderNo(d.getProviderNo());
-        t.setTakeMin(d.getTakeMin());
-        t.setTakeMax(d.getTakeMax());
-        t.setRxDate(d.getRxDate());
-        t.setEndDate(d.getEndDate());
-        t.setWrittenDate(d.getWrittenDate());
+        if (imported) {
+            var dose = io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsMedicationDose.parse(d.getCdsDoseText())
+                    .orElseThrow(CdsMedicationCompatibilityException::new);
+            t.setTakeMin(dose.minimum());
+            t.setTakeMax(dose.maximum());
+        } else {
+            t.setTakeMin(d.getTakeMin());
+            t.setTakeMax(d.getTakeMax());
+            t.setRxDate(d.getRxDate());
+            t.setEndDate(d.getEndDate());
+            t.setWrittenDate(d.getWrittenDate());
+        }
         t.setFrequency(d.getFreqCode());
         t.setDuration(Drug.legacyDuration(d.getDuration()));
         t.setDurationUnit(d.getDurUnit());
         t.setRoute(d.getRoute());
         t.setForm(d.getDrugForm());
-        t.setPrn(d.isPrn());
         t.setMethod(d.getMethod());
         t.setRepeats(d.getRepeat());
         t.setInstructions(d.getSpecial());
         t.setPrn(d.isPrn());
-        t.setNoSubstitutions(d.isNoSubs());
-        t.setLongTerm(d.isLongTerm());
+        t.setNoSubstitutions(imported ? d.getNoSubs() : Boolean.valueOf(d.isNoSubs()));
+        t.setLongTerm(imported ? d.getLongTerm() : Boolean.valueOf(d.isLongTerm()));
         t.setArchived(d.isArchived());
         t.setArchivedDate(d.getArchivedDate());
         t.setArchivedReason(d.getArchivedReason());

@@ -9425,7 +9425,8 @@
         "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalStorageMariaDbIntegrationTest.java",
         "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsMedicationResidualReaderUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsSourceContextRestorationUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicExportAction42ActionDosageXmlUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicExportAction42ActionDosageXmlUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportMedicationFieldReconcilerUnitTest.java"
       ],
       "checks": [
         "java-all",
@@ -9456,7 +9457,8 @@
     "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/Cds4MedicationExportSupport.java": {
       "reason": "Patient archive tests write and parse CDS 4 XML, including dosage, strength, directions, quantity and separately authored notes.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicExportAction42ActionDosageXmlUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicExportAction42ActionDosageXmlUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicExportAction42ActionDosageFormatUnitTest.java"
       ],
       "checks": [
         "java-all"
@@ -9681,7 +9683,9 @@
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/prescript/data/RxPrescriptionDataRenewalDefaultsIntegrationTest.java",
         "src/test/java/io/github/carlos_emr/carlos/prescript/data/RxFavoriteSaveUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/prescript/data/RxPrescriptionDataDoseDisplayUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/prescript/data/RxPrescriptionDataDoseDisplayUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsImportedDispenseUnitResolverUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsImportedDispenseUnitResolverIntegrationTest.java"
       ],
       "checks": [
         "java-all",
@@ -9853,7 +9857,8 @@
       "reason": "HTTP requests and exception mapper cases verify client-safe responses and the medication write contract.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/webserv/rest/RxWebServiceEndpointTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/webserv/rest/exceptionMapping/IllegalArgumentExceptionMapperUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/webserv/rest/exceptionMapping/IllegalArgumentExceptionMapperUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/webserv/rest/RxWebServiceUnitTest.java"
       ],
       "checks": [
         "java-all",
@@ -9868,7 +9873,8 @@
       "reason": "HTTP requests and exception mapper cases verify client-safe responses and the medication write contract.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/webserv/rest/RxWebServiceEndpointTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/webserv/rest/exceptionMapping/IllegalArgumentExceptionMapperUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/webserv/rest/exceptionMapping/IllegalArgumentExceptionMapperUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/webserv/rest/RxWebServiceUnitTest.java"
       ],
       "checks": [
         "java-all",
@@ -9948,7 +9954,8 @@
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/webserv/conversion/DrugConverterUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/webserv/conversion/MedicationDetailsUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/webserv/rest/RxWebServiceEndpointTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/webserv/rest/RxWebServiceEndpointTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/webserv/rest/RxWebServiceUnitTest.java"
       ],
       "checks": [
         "java-all",
@@ -17795,6 +17802,93 @@
       "workstreams": [
         "T13",
         "T23"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsImportedDispenseUnitResolver.java": {
+      "reason": "The resolver matrix checks native and imported prescriptions, missing and conflicting evidence, one read per affected patient, and the exact dispensing unit on a saved renewal and its pharmacy message. The H2 test verifies the original rows and receipts byte for byte.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsImportedDispenseUnitResolverUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsImportedDispenseUnitResolverIntegrationTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T04",
+        "T05",
+        "T20"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/CdsImportPreparationDao.java": {
+      "reason": "The H2 integration test reads applied import units, their matching preparation and authenticated receipt through the DAO and verifies the original chart after issuing a new order.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsImportedDispenseUnitResolverIntegrationTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T04",
+        "T20"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cds/contract/CdsNativeBaselineCodec.java": {
+      "reason": "The codec and medication tests exercise authenticated and historical receipts and reject altered references and a different patient.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cds/contract/CdsNativeBaselineCodecUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsImportedDispenseUnitResolverUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsImportedDispenseUnitResolverIntegrationTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T04",
+        "T20"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsLegacyProjectionService.java": {
+      "reason": "Legacy whole-chart exports and default REST readers retain their completeness checks. The opt-in medication list identifies the protected original medication fields available for the chart.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsLegacyProjectionServiceUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/webserv/rest/RxWebServiceUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T05",
+        "T20"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/conversion/DrugConverter.java": {
+      "reason": "The default converter refuses an imported transfer unless a source-aware implementation handles it. Detailed REST medication reads exercise the concrete converter.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/webserv/conversion/DrugConverterUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/webserv/rest/RxWebServiceUnitTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "public-api-oracle"
+      ],
+      "workstreams": [
+        "T05",
+        "T08"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/to/DrugSearchResponse.java": {
+      "reason": "An authorized detailed medication list includes a link to retained original CDS fields when present. The existing native-only response keeps its wire shape.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/webserv/rest/RxWebServiceUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/webserv/rest/RxWebServiceEndpointTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "public-api-oracle"
+      ],
+      "workstreams": [
+        "T05",
+        "T08"
       ]
     }
   },

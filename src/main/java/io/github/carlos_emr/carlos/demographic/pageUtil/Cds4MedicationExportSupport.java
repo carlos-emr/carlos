@@ -183,7 +183,8 @@ final class Cds4MedicationExportSupport {
     static void writeArchiveRegimen(MedicationsAndTreatments medication, RxPrescriptionData.Prescription prescription) {
         String recordedUnit = prescription.getRecordedUnitName();
         String unit = RxUtil.recordedDispenseUnit(recordedUnit);
-        boolean incomplete = Boolean.TRUE.equals(prescription.getCdsProjectionIncomplete());
+        String unconfirmed = prescription.getUnconfirmedDispenseUnit();
+        boolean incomplete = Boolean.TRUE.equals(prescription.getCdsProjectionIncomplete()) || unconfirmed != null;
         String dosage = prescription.getDosage();
         String published = medication.isSetStrength()
                 ? medication.getStrength().getAmount() + " " + medication.getStrength().getUnitOfMeasure() : null;
@@ -196,7 +197,7 @@ final class Cds4MedicationExportSupport {
                 && prescription.getSpecial() == null && prescription.getSpecialInstruction() == null) return;
         var regimen = new CdsNativeExtensionContract.ArchiveRegimen(medication.getDrugName(), medication.getDrugIdentificationNumber(),
                 prescription.getRecordedQuantity(), unit == null ? null : recordedUnit,
-                prescription.getSpecial(), prescription.getSpecialInstruction(), null, incomplete, exactStrength);
+                prescription.getSpecial(), prescription.getSpecialInstruction(), unconfirmed, incomplete, exactStrength);
         addResidualText(medication, CdsNativeExtensionContract.MEDICATION_ARCHIVE_REGIMEN, regimen.encode());
     }
 

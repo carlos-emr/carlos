@@ -46,7 +46,7 @@ class DemographicExportAction42ActionDosageXmlUnitTest extends DemographicExport
     @ParameterizedTest
     @CsvSource({
             "1/2,bottle,,1/2 bottle", "1/2 bottle,bottle,,1/2 bottle", ",bottle,,",
-            "10,tablet,,10 tablet", "10,tablet,CURRENT,10 tablet", "1/2,bottle,CURRENT,1/2 bottle", "10,,CURRENT,10"
+            "10,tablet,,10 tablet", "10,tablet,CURRENT,10", "1/2,bottle,CURRENT,1/2 bottle", "10,,CURRENT,10"
     })
     void shouldExportRecordedDispenseTextAndWholeDose_whenWritingPatientArchive(
             String quantity, String unit, String currentness, String expected) throws Exception {

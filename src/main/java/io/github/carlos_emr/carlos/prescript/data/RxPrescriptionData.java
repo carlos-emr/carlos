@@ -52,6 +52,7 @@ import org.apache.logging.log4j.Logger;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.GregorianCalendar;
+import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsImportedDispenseUnitResolver;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
@@ -166,6 +167,7 @@ public class RxPrescriptionData {
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     private Prescription prescriptionFromDrug(Drug drug) {
+        var dispensing = CdsImportedDispenseUnitResolver.resolve(List.of(drug)).state(drug);
         int drugId = drug.getId();
         Prescription prescription = new Prescription(drugId, drug.getProviderNo(), drug.getDemographicId());
         prescription.setSourceRowVersion(drug.getRowVersion());
@@ -195,14 +197,13 @@ public class RxPrescriptionData {
         prescription.setScript_no(drug.getScriptNo() == null ? null : drug.getScriptNo().toString());
         prescription.setRegionalIdentifier(drug.getRegionalIdentifier());
         prescription.setUnit(drug.getUnit());
-        prescription.setUnitName(drug.getUnitName());
         prescription.setMethod(drug.getMethod());
         prescription.setRoute(drug.getRoute());
         prescription.setDrugForm(drug.getDrugForm());
         prescription.setCustomInstr(drug.isCustomInstructions());
         prescription.setDosage(drug.getDosage());
         prescription.setMedicationComponents(drug.getMedicationComponents());
-        prescription.recordStoredMedicationText(drug.getQuantity(), drug.getUnitName(), drug.getDosage());
+        prescription.recordMedicationFields(drug, dispensing);
         prescription.setLongTerm(drug.getLongTerm());
         prescription.setShortTerm(drug.getShortTerm());
         prescription.setCustomNote(drug.isCustomNote());
@@ -381,30 +382,25 @@ public class RxPrescriptionData {
     }
 
     public Prescription[] getPrescriptionsByPatient(int demographicNo) {
-        List<Prescription> lst = new ArrayList<Prescription>();
-
         DrugDao dao = SpringUtils.getBean(DrugDao.class);
-        for (Drug drug : dao.findByDemographicIdOrderByPosition(demographicNo, false)) {
-            Prescription p = toPrescription(drug, demographicNo);
-            lst.add(p);
-        }
-
-        return lst.toArray(new Prescription[lst.size()]);
+        return toPatientPrescriptions(demographicNo, dao.findByDemographicIdOrderByPosition(demographicNo, false));
     }
 
     public Prescription[] getPrescriptionsByPatientForExport(int demographicNo) {
-        List<Prescription> lst = new ArrayList<Prescription>();
-
         DrugDao dao = SpringUtils.getBean(DrugDao.class);
-        for (Drug drug : dao.findByDemographicIdOrderByPositionForExport(demographicNo, null)) {
-            Prescription p = toPrescription(drug, demographicNo);
-            lst.add(p);
-        }
+        return toPatientPrescriptions(demographicNo, dao.findByDemographicIdOrderByPositionForExport(demographicNo, null));
+    }
 
-        return lst.toArray(new Prescription[lst.size()]);
+    private Prescription[] toPatientPrescriptions(int demographicNo, List<Drug> drugs) {
+        var dispensing = CdsImportedDispenseUnitResolver.resolve(drugs);
+        return drugs.stream().map(drug -> toPrescription(drug, demographicNo, dispensing)).toArray(Prescription[]::new);
     }
 
     public Prescription toPrescription(Drug drug, int demographicNo) {
+        return toPrescription(drug, demographicNo, CdsImportedDispenseUnitResolver.resolve(List.of(drug)));
+    }
+
+    public Prescription toPrescription(Drug drug, int demographicNo, CdsImportedDispenseUnitResolver dispensing) {
         Prescription p = new Prescription(drug.getId(), drug.getProviderNo(), demographicNo);
         p.setSourceRowVersion(drug.getRowVersion());
         p.setRxCreatedDate(drug.getCreateDate());
@@ -432,7 +428,6 @@ public class RxPrescriptionData {
         p.setScript_no(drug.getScriptNo() == null ? null : drug.getScriptNo().toString());
         p.setRegionalIdentifier(drug.getRegionalIdentifier());
         p.setUnit(drug.getUnit());
-        p.setUnitName(drug.getUnitName());
         p.setMethod(drug.getMethod());
         p.setRoute(drug.getRoute());
         p.setDrugForm(drug.getDrugForm());
@@ -463,7 +458,7 @@ public class RxPrescriptionData {
         if (drug.getDispenseInterval() != null) p.setDispenseInterval(drug.getDispenseInterval());
         copyRefills(drug, p);
         p.setHideCpp(drug.getHideFromCpp());
-        p.recordStoredMedicationText(drug.getQuantity(), drug.getUnitName(), drug.getDosage());
+        p.recordMedicationFields(drug, dispensing.state(drug));
         p.recordSourceNullDefaults(drug.nullDefaultColumnsMask());
         p.setPharmacyId(drug.getPharmacyId());
         if (drug.isNonAuthoritative() != null) p.setNonAuthoritative(drug.isNonAuthoritative());
@@ -484,25 +479,14 @@ public class RxPrescriptionData {
     }
 
     public Prescription[] getPrescriptionScriptsByPatientATC(int demographicNo, String atc) {
-        List<Prescription> lst = new ArrayList<Prescription>();
-
         DrugDao dao = SpringUtils.getBean(DrugDao.class);
-        for (Drug drug : dao.findByDemographicIdAndAtc(demographicNo, atc))
-            lst.add(toPrescription(drug, demographicNo));
-
-        return lst.toArray(new Prescription[lst.size()]);
+        return toPatientPrescriptions(demographicNo, dao.findByDemographicIdAndAtc(demographicNo, atc));
     }
 
     // do not return customed drugs
     public Prescription[] getPrescriptionScriptsByPatientRegionalIdentifier(int demographicNo, String regionalIdentifier) {
-        List<Prescription> lst = new ArrayList<Prescription>();
         DrugDao dao = SpringUtils.getBean(DrugDao.class);
-
-        for (Drug drug : dao.findByDemographicIdAndRegion(demographicNo, regionalIdentifier)) {
-            Prescription p = toPrescription(drug, demographicNo);
-            lst.add(p);
-        }
-        return lst.toArray(new Prescription[lst.size()]);
+        return toPatientPrescriptions(demographicNo, dao.findByDemographicIdAndRegion(demographicNo, regionalIdentifier));
     }
 
     public Prescription getLatestPrescriptionScriptByPatientDrugId(int demographicNo, String drugId) {
@@ -518,17 +502,21 @@ public class RxPrescriptionData {
     public Prescription[] getPrescriptionScriptsByPatient(int demographicNo) {
         List<Prescription> lst = new ArrayList<Prescription>();
         DrugDao dao = SpringUtils.getBean(DrugDao.class);
-        for (Object[] pair : dao.findDrugsAndPrescriptions(demographicNo)) {
+        var pairs = dao.findDrugsAndPrescriptions(demographicNo);
+        var dispensing = CdsImportedDispenseUnitResolver.resolve(pairs.stream().map(pair -> (Drug) pair[0])
+                .filter(drug -> Integer.valueOf(demographicNo).equals(drug.getDemographicId())).toList());
+        for (Object[] pair : pairs) {
             Drug drug = (Drug) pair[0];
             io.github.carlos_emr.carlos.commn.model.Prescription rx = (io.github.carlos_emr.carlos.commn.model.Prescription) pair[1];
             MiscUtils.getLogger().debug("Looking at drug " + drug + " and prescript " + rx);
-            lst.add(toPrescription(demographicNo, drug, rx));
+            lst.add(toPrescription(demographicNo, drug, rx, dispensing));
         }
         return lst.toArray(new Prescription[lst.size()]);
     }
 
-    private Prescription toPrescription(int demographicNo, Drug drug, io.github.carlos_emr.carlos.commn.model.Prescription rx) {
-        Prescription prescription = toPrescription(drug, demographicNo);
+    private Prescription toPrescription(int demographicNo, Drug drug, io.github.carlos_emr.carlos.commn.model.Prescription rx,
+                                        CdsImportedDispenseUnitResolver dispensing) {
+        Prescription prescription = toPrescription(drug, demographicNo, dispensing);
         if (!rx.isReprinted()) prescription.setNumPrints(1);
         else prescription.setNumPrints(rx.getReprintCount() + 1);
 
@@ -541,7 +529,10 @@ public class RxPrescriptionData {
     public List<Prescription> getPrescriptionsByScriptNo(int script_no, int demographicNo) {
         List<Prescription> lst = new ArrayList<Prescription>();
         DrugDao dao = SpringUtils.getBean(DrugDao.class);
-        for (Object[] pair : dao.findDrugsAndPrescriptionsByScriptNumber(script_no, demographicNo)) {
+        var pairs = dao.findDrugsAndPrescriptionsByScriptNumber(script_no, demographicNo);
+        var dispensing = CdsImportedDispenseUnitResolver.resolve(pairs.stream().map(pair -> (Drug) pair[0])
+                .filter(drug -> Integer.valueOf(demographicNo).equals(drug.getDemographicId())).toList());
+        for (Object[] pair : pairs) {
             Drug drug = (Drug) pair[0];
             io.github.carlos_emr.carlos.commn.model.Prescription rx = (io.github.carlos_emr.carlos.commn.model.Prescription) pair[1];
 
@@ -549,7 +540,7 @@ public class RxPrescriptionData {
             // owners first so a foreign or inconsistent script can never be relabelled as ours.
             if (Integer.valueOf(demographicNo).equals(drug.getDemographicId())
                     && Integer.valueOf(demographicNo).equals(rx.getDemographicId())) {
-                lst.add(toPrescription(demographicNo, drug, rx));
+                lst.add(toPrescription(demographicNo, drug, rx, dispensing));
             }
         }
         return lst;
@@ -559,9 +550,11 @@ public class RxPrescriptionData {
         List<Prescription> lst = new ArrayList<Prescription>();
         DrugDao dao = SpringUtils.getBean(DrugDao.class);
 
-        for (Drug drug : dao.findByDemographicId(demographicNo)) {
+        var drugs = dao.findByDemographicId(demographicNo);
+        var dispensing = CdsImportedDispenseUnitResolver.resolve(drugs);
+        for (Drug drug : drugs) {
             if ((drug.isCurrent() && !drug.isArchived() && !drug.isDeleted() && !drug.isDiscontinued()) || drug.isLongTerm()) {
-                lst.add(toPrescription(drug, demographicNo));
+                lst.add(toPrescription(drug, demographicNo, dispensing));
             }
         }
         return lst.toArray(new Prescription[lst.size()]);
@@ -571,8 +564,10 @@ public class RxPrescriptionData {
         List<Prescription> lst = new ArrayList<Prescription>();
         DrugDao dao = SpringUtils.getBean(DrugDao.class);
 
-        for (Drug drug : dao.findByDemographicId(demographicNo)) {
-            Prescription p = toPrescription(drug, demographicNo);
+        var drugs = dao.findByDemographicId(demographicNo);
+        var dispensing = CdsImportedDispenseUnitResolver.resolve(drugs);
+        for (Drug drug : drugs) {
+            Prescription p = toPrescription(drug, demographicNo, dispensing);
             if (!p.isArchived() && !p.isDiscontinued() && p.isCurrent()) {
                 lst.add(p);
             }
@@ -618,8 +613,10 @@ public class RxPrescriptionData {
     public Prescription[] getUniquePrescriptionsByPatient(int demographicNo) {
         DrugDao dao = SpringUtils.getBean(DrugDao.class);
         List<Prescription> result = new ArrayList<>();
-        for (Drug drug : UniqueMedicationList.select(dao.findByDemographicId(demographicNo))) {
-            Prescription prescription = toPrescription(drug, demographicNo);
+        var drugs = UniqueMedicationList.select(dao.findByDemographicId(demographicNo));
+        var dispensing = CdsImportedDispenseUnitResolver.resolve(drugs);
+        for (Drug drug : drugs) {
+            Prescription prescription = toPrescription(drug, demographicNo, dispensing);
             prescription.setPosition(drug.getPosition());
             result.add(prescription);
         }
@@ -939,6 +936,7 @@ public class RxPrescriptionData {
             unitName = source.unitName;
             storedQuantity = source.storedQuantity;
             storedUnitName = source.storedUnitName;
+            unconfirmedDispenseUnit = source.unconfirmedDispenseUnit;
             preserveStoredQuantity = source.preserveStoredQuantity;
             preserveStoredUnitName = source.preserveStoredUnitName;
         }
@@ -1049,6 +1047,17 @@ public class RxPrescriptionData {
         private String storedQuantity;
         private boolean preserveStoredQuantity;
         private String storedUnitName;
+        private String unconfirmedDispenseUnit;
+
+        /** Exact historical spelling retained solely for a source-marked archive and reconciliation. */
+        public String getUnconfirmedDispenseUnit() { return unconfirmedDispenseUnit; }
+
+        private void recordMedicationFields(Drug drug, CdsImportedDispenseUnitResolver.State state) {
+            String effective = state.effectiveUnit(drug);
+            setUnitName(effective);
+            recordStoredMedicationText(drug.getQuantity(), effective, drug.getDosage());
+            unconfirmedDispenseUnit = state == CdsImportedDispenseUnitResolver.State.UNCONFIRMED ? drug.getUnitName() : null;
+        }
         private boolean preserveStoredUnitName;
         private String storedDosage;
         private boolean preserveStoredDosage;
@@ -2009,6 +2018,7 @@ public class RxPrescriptionData {
 
         /** Imported history cannot silently resolve unknown currentness, substitution or authority. */
         public void requireSafeImportedRenewal() {
+            if (unconfirmedDispenseUnit != null) throw PrescriptionDispensingFooter.ConflictingInstructionsException.unconfirmedUnit();
             requireOrderedDose();
             PrescriptionDispensingFooter.requireConsistentDispensing(getSpecial(), getRecordedQuantity(), getRecordedUnitName(), getRecordedRepeat());
             if (cdsCurrentness != null && (!"CURRENT".equals(cdsCurrentness)
@@ -2227,7 +2237,9 @@ public class RxPrescriptionData {
             if (hasRecordedDispenseFields() || preserveStoredDosage) {
                 drug.setExactMedicationDetails(
                         hasRecordedDispenseFields() ? storedQuantity : drug.getQuantity(),
-                        hasRecordedDispenseFields() ? storedUnitName : drug.getUnitName(),
+                        // A non-prescribing status copy must keep the original unconfirmed spelling for review.
+                        unconfirmedDispenseUnit != null ? unconfirmedDispenseUnit
+                                : hasRecordedDispenseFields() ? storedUnitName : drug.getUnitName(),
                         preserveStoredDosage ? storedDosage : drug.getDosage(),
                         getMedicationComponents());
             }

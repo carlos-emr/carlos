@@ -53,6 +53,24 @@ public final class PrescriptionDispensingFooter {
     private record Footer(int start, int amountStart, int amountEnd, int repeatStart, int repeatEnd, int end) {
     }
 
+    private record LabelPair(String quantity, String repeats) {}
+
+    private static final List<LabelPair> TRANSLATED_LABELS = List.of(
+            new LabelPair("Qté/Mitte:", "Répétitions:"),
+            new LabelPair("Cant/Mitte:", "Repite:"),
+            new LabelPair("Qtd/Mitte:", "Repetições:"),
+            new LabelPair("Ilość/Mitte:", "ponownie:"));
+
+    private static String companionLabel(String prefix, boolean quantity) {
+        String label = Normalizer.normalize(prefix.strip(), Normalizer.Form.NFC);
+        for (LabelPair pair : TRANSLATED_LABELS) {
+            if (label.equalsIgnoreCase(quantity ? pair.quantity() : pair.repeats())) {
+                return quantity ? pair.repeats() : pair.quantity();
+            }
+        }
+        return quantity ? "Repeats:" : "Qty:";
+    }
+
     /** One complete, separately labelled field. All offsets refer to the original prescription. */
     record SingleField(boolean quantityField, int labelStart, int valueStart, int valueEnd, int end) {
         boolean matches(String text, String quantity, String unit, Integer repeats) {
@@ -73,18 +91,7 @@ public final class PrescriptionDispensingFooter {
             if (quantityField && amount.isEmpty() || !quantityField && repeats == null)
                 throw new ConflictingInstructionsException();
             String prefix = text.substring(labelStart, valueStart);
-            String normalizedLabel = Normalizer.normalize(prefix.strip(), Normalizer.Form.NFC).toLowerCase(Locale.ROOT);
-            String companion = switch (normalizedLabel) {
-                case "qté/mitte:" -> "Répétitions:";
-                case "répétitions:" -> "Qté/Mitte:";
-                case "cant/mitte:" -> "Repite:";
-                case "repite:" -> "Cant/Mitte:";
-                case "qtd/mitte:" -> "Repetições:";
-                case "repetições:" -> "Qtd/Mitte:";
-                case "ilość/mitte:" -> "ponownie:";
-                case "ponownie:" -> "Ilość/Mitte:";
-                default -> quantityField ? "Repeats:" : "Qty:";
-            };
+            String companion = companionLabel(prefix, quantityField);
             String value = matches(text, quantity, unit, repeats) ? text.substring(valueStart, valueEnd)
                     : quantityField ? amount : repeats.toString();
             String line = prefix + value;
@@ -281,9 +288,17 @@ public final class PrescriptionDispensingFooter {
      * @since 2026-11-29
      */
     public static final class ConflictingInstructionsException extends IllegalArgumentException {
-        private ConflictingInstructionsException() {
+        private final boolean unconfirmedUnit;
+
+        private ConflictingInstructionsException() { this(false); }
+
+        private ConflictingInstructionsException(boolean unconfirmedUnit) {
             super("Reconcile the written dispensing instructions with the recorded quantity and repeats before prescribing.");
+            this.unconfirmedUnit = unconfirmedUnit;
         }
+
+        public static ConflictingInstructionsException unconfirmedUnit() { return new ConflictingInstructionsException(true); }
+        public boolean hasUnconfirmedUnit() { return unconfirmedUnit; }
     }
 
     private static Footer echoedFooter(String text, String quantity, String unit, Integer repeats, boolean issuing) {

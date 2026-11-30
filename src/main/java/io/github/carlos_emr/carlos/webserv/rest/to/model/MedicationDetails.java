@@ -21,6 +21,24 @@ public class MedicationDetails implements Serializable {
     private static final long serialVersionUID = 1L;
     private static final ObjectMapper JSON = new ObjectMapper();
 
+    @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+    private String cdsCurrentness;
+    @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+    private String cdsDoseText;
+    @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+    private Boolean requiresReconciliation;
+
+    public String getCdsCurrentness() { return cdsCurrentness; }
+    public String getCdsDoseText() { return cdsDoseText; }
+    public Boolean getRequiresReconciliation() { return requiresReconciliation; }
+
+    /** Read-only context supplied by the service for an explicitly requested imported medication. */
+    public void recordImportContext(String currentness, String doseText, boolean needsReview) {
+        cdsCurrentness = currentness;
+        cdsDoseText = doseText;
+        requiresReconciliation = needsReview;
+    }
+
     private String quantityText;
     private String dispenseUnit;
     private String dosageText;

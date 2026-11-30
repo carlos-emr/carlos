@@ -46,6 +46,24 @@ class RxUtilQuantityTextUnitTest {
     }
 
     @ParameterizedTest
+    @CsvSource({
+            "QTE\u0301/MITTE:,30,Répétitions:,true",
+            "RE\u0301PE\u0301TITIONS:,2,Qté/Mitte:,false",
+            "İLOŚĆ/MITTE:,30,ponownie:,true",
+            "REPETIÇO\u0303ES:,2,Qtd/Mitte:,false",
+            "CANT/MITTE:,30,Repite:,true"
+    })
+    void shouldRetainTheWrittenUnicodeLabelAndChooseItsTranslatedCompanion(
+            String written, String value, String companion, boolean amountFirst) {
+        String text = "Take as directed\n" + written + value;
+        var field = PrescriptionDispensingFooter.singleField(text);
+        assertThat(field).isNotNull();
+        String updated = field.replace(text, "30", null, 2);
+        String footer = amountFirst ? written + "30 " + companion + "2" : companion + "30 " + written + "2";
+        assertThat(updated).isEqualTo("Take as directed\n" + footer);
+    }
+
+    @ParameterizedTest
     @CsvSource(value = {
             "Qty:30 tabs,30,NONE,Qty:45 tabs,45,NONE",
             "Qté/Mitte:30 tabs,30,NONE,Qté/Mitte:45 tabs,45,NONE",

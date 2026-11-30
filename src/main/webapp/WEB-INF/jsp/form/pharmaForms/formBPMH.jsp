@@ -415,6 +415,9 @@
                             </c:if>
                         </td>
                         <td>
+                            <c:if test="${drugs.dispenseUnitUnconfirmed}">
+                                <div role="note"><strong><fmt:message key="colcamex.formBPMH.review.unconfirmedDispenseUnit"/></strong></div>
+                            </c:if>
                             <c:if test="${not empty drugs.conflictingWrittenQuantity}">
                                 <div role="note"><strong><fmt:message key="colcamex.formBPMH.review.dispenseConflict">
                                     <fmt:param value="${carlos:forHtml(drugs.conflictingWrittenQuantity)}"/>

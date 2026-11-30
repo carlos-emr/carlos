@@ -272,7 +272,7 @@ final class CdsMedicationResidualReader {
                     var declaration = document.get("quantityUnit");
                     if (!declaration.isNull() && !declaration.isTextual()) throw invalidValue();
                     String declaredUnit = declaration.textValue();
-                    if (!Objects.equals(declaredUnit, unit) && !(declaredUnit == null && Objects.equals(unit, dose))) throw invalidValue();
+                    if (!Objects.equals(declaredUnit, unit) && !(declaredUnit == null && (current || Objects.equals(unit, dose)))) throw invalidValue();
                     String declaredOrigin = declaredUnit == null ? "1" : "0";
                     if (copied != null && !copied.equals(declaredOrigin)) throw invalidValue();
                     copied = declaredOrigin;

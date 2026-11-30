@@ -92,6 +92,9 @@ public class BpmhDrug implements java.io.Serializable {
 
     private String what;
     private String how;
+    private boolean dispenseUnitUnconfirmed;
+    public boolean isDispenseUnitUnconfirmed() { return dispenseUnitUnconfirmed; }
+    public void setDispenseUnitUnconfirmed(boolean value) { dispenseUnitUnconfirmed = value; }
     private String conflictingWrittenQuantity;
     private String conflictingChartQuantity;
     private String recordedMinimumOnly;
@@ -281,6 +284,7 @@ public class BpmhDrug implements java.io.Serializable {
                 directions = "Unavailable";
             }
         }
+        if (dispenseUnitUnconfirmed) directions += "\nVerify the dispensing unit against the original prescription.";
         if (conflictingWrittenQuantity != null && conflictingChartQuantity != null) {
             directions += "\nVerify dispensing quantity. Written: " + conflictingWrittenQuantity + ". Chart: " + conflictingChartQuantity + ".";
         }

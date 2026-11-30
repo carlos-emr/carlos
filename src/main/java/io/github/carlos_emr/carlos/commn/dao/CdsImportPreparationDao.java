@@ -50,6 +50,30 @@ public class CdsImportPreparationDao extends AbstractDaoImpl<CdsImportPreparatio
         return CdsExportPatientTableReadSupport.retainedChunk(entityManager, CdsExportPatientTableReadSupport.Plan.IMPORT_PREPARATIONS, patient, categories, rowId, column, offset, length);
     }
 
+    /** Only the immutable receipt and preparation fields used to interpret a medication read. */
+    public record MedicationReceipt(String references, String targetDigest, String baseline, String unitSource,
+                                    String preparedSource, String options, String ruleset, String type,
+                                    String payload, String preparationDigest) {
+        @Override public String toString() { return "MedicationReceipt[protected]"; }
+    }
+
+    /** Reads applied medication receipts in one patient-scoped query. A missing preparation remains visible. */
+    @org.springframework.transaction.annotation.Transactional(readOnly = true)
+    public void forEachMedicationReceipt(int demographicNo, java.util.function.Consumer<MedicationReceipt> consumer) {
+        var query = entityManager.createQuery("""
+                select u.targetReferences, u.targetDigest, u.nativeBaseline, u.sourceDigest,
+                       p.sourceDigest, p.optionsDigest, p.rulesetDigest, p.payloadType, p.payload, p.digest
+                from CdsImportPatient patient
+                join CdsImportUnit u on u.runId = patient.runId and u.patientKey = patient.patientKey
+                left join CdsImportPreparation p on p.runId = u.runId and p.unitKey = u.unitKey
+                where patient.targetDemographicNo = :patient and patient.held = false
+                  and u.category = 'MedicationsAndTreatments' and u.state = 'APPLIED'
+                """, MedicationReceipt.class).setParameter("patient", demographicNo);
+        try (var receipts = query.getResultStream()) {
+            receipts.forEachOrdered(consumer);
+        }
+    }
+
     public CdsImportPreparationDao(){super(CdsImportPreparation.class); }
     public CdsImportPreparation get(String id){return entityManager.find(CdsImportPreparation.class, id); }
 }

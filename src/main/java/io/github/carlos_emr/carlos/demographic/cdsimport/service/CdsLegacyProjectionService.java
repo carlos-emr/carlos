@@ -72,6 +72,12 @@ public class CdsLegacyProjectionService {
     }
 
     /** Existing REST resources use a fixed plain-text 409 rather than serializing a native subset. */
+    /** A detailed native medication list names the protected source view when it contains additional original fields. */
+    @Transactional(readOnly=true)
+    public boolean hasMedicationSourceFields(int demographicNo) {
+        return records.hasSourceFields(demographicNo, Set.of("MedicationsAndTreatments"));
+    }
+
     @Transactional(readOnly=true)
     public void requireRestSupported(int demographicNo, Set<String> categories) {
         try { requireSupported(demographicNo, categories); }

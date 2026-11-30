@@ -141,6 +141,19 @@ class CdsMedicationResidualReaderUnitTest {
     }
 
     @Test
+    void shouldRefuseAnOriginalSourceThatDeclaresAnUnrelatedRecordedUnitAbsent() throws Exception {
+        String carrier = """
+                {"version":1,"quantityUnit":null,"fields":{"quantity":"30","unit":"caplet",
+                "unitName":"tablet","prn":null}}
+                """;
+        var record = parsed("MedicationsAndTreatments", "<ResidualInfo>"
+                + element(CdsNativeExtensionContract.MEDICATION_SOURCE_CONTEXT, "string", carrier)
+                + "</ResidualInfo>");
+        assertThatThrownBy(() -> new CdsMedicationResidualReader(fields).read(record))
+                .hasMessageContaining("CDS_MEDICATION_NATIVE_STATE_REQUIRES_REVIEW");
+    }
+
+    @Test
     void shouldReadTheRestorableSourceColumns_besideTheArchiveCarrier() throws Exception {
         // Read the native dispense fields and ingredient detail from the same versioned carrier.
         var row = new LinkedHashMap<String, String>();

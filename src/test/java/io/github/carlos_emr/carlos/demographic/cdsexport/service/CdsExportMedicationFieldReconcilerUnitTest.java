@@ -353,6 +353,21 @@ class CdsExportMedicationFieldReconcilerUnitTest {
     }
 
     @Test
+    void shouldRetainACopiedDispenseUnitsAbsence_whenOnlyTheAdministrationUnitChanges() throws Exception {
+        var historical = baseline();
+        historical.put("unitName", "tablet");
+        var changed = new LinkedHashMap<>(historical);
+        changed.put("unit", "caplet");
+        var result = reconcile(fixture(changed, numbers(), true, source(), historical));
+        assertThat(result.mapping().value().fields()).containsEntry(Field.Quantity, historical.get("quantity"))
+                .containsEntry(Field.DosageUnitOfMeasure, "caplet");
+        var carrier = JSON.readTree(result.currentSource());
+        assertThat(carrier.get("quantityUnit").isNull()).isTrue();
+        assertThat(carrier.path("fields").path("unitName").asText()).isEqualTo("tablet");
+        assertThat(carrier.path("fields").path("unit").asText()).isEqualTo("caplet");
+    }
+
+    @Test
     void shouldKeepARestoredStrengthText_andExportTheCurrentOneWhenItChangesInPlace()
             throws Exception {
         // The import restored drugs.dosage from a CARLOS sender's carrier for a record with no
