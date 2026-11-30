@@ -47,6 +47,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.text.PDFTextStripper;
 import org.apache.pdfbox.text.TextPosition;
@@ -54,6 +56,7 @@ import org.openpdf.text.pdf.PdfReader;
 import org.openpdf.text.pdf.BaseFont;
 
 import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.printing.PdfFonts;
 import io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.bean.BpmhDrug;
 import io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.bean.BpmhForm2Bean;
@@ -232,9 +235,11 @@ class PDFControllerUnitTest {
         try (var pdf = Loader.loadPDF(bytes)) { assertThat(pdf.getNumberOfPages()).isEqualTo(1); }
     }
 
-    @Test
-    void shouldPrintUnconfirmedDirectionsOnPageOneAndContinuation_whenOnlyOneDoseBoundWasRecorded(@TempDir Path output) throws Exception {
-        String snapshot = "[{\"what\":\"FAKE reviewed medicine\",\"how\":\"\",\"recordedMinimumOnly\":\"2 TAB\","
+    @ParameterizedTest
+    @CsvSource({"recordedMinimumOnly,Recorded minimum,Maximum unconfirmed.", "recordedMaximumOnly,Recorded maximum,Minimum unconfirmed."})
+    void shouldPrintUnconfirmedDirectionsOnPageOneAndContinuation_whenOnlyOneDoseBoundWasRecorded(
+            String savedField, String recordedLabel, String missingBoundLabel, @TempDir Path output) throws Exception {
+        String snapshot = "[{\"what\":\"FAKE reviewed medicine\",\"how\":\"\",\"" + savedField + "\":\"2 TAB\","
                 + "\"patientReportedUse\":\"One tablet with supper\"}]";
         var row = (BpmhDrug) io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.util.JsonUtil
                 .jsonToPojoList(snapshot, BpmhDrug.class).getFirst();
@@ -274,8 +279,28 @@ class PDFControllerUnitTest {
             }
         }
         assertThat(continuationTextAndCheckGeometry(bytes))
-                .contains("Recorded minimum: 2 TAB", "Maximum unconfirmed.", "Patient-reported use: One tablet with supper")
+                .contains(recordedLabel + ": 2 TAB", missingBoundLabel, "Patient-reported use: One tablet with supper")
                 .doesNotContain("Take 2");
+    }
+
+    @Test
+    void shouldPrintBothClinicianNamesUnderTheirOwnHeadings_whenTheyOverflowTheFirstPage(@TempDir Path output) throws Exception {
+        String familyName = "Synthetic Family Physician\rSecond Family Line";
+        data.setFamilyDrName(familyName);
+        var provider = new Provider();
+        provider.setFirstName("Synthetic Prescriber");
+        provider.setLastName("Distinct " + "Long Provider Name ".repeat(6) + "End");
+        data.setProvider(provider);
+        byte[] bytes = renderInstructions(output, List.of("Take daily"), true);
+
+        try (var pdf = Loader.loadPDF(bytes)) {
+            var first = new PDFTextStripper();
+            first.setEndPage(1);
+            assertThat(first.getText(pdf)).contains("See provider notes");
+        }
+        String continued = compact(continuationTextAndCheckGeometry(bytes));
+        assertThat(continued).contains(compact("Family physician:" + familyName),
+                compact("Provider:" + provider.getFormattedName()));
     }
 
     @Test

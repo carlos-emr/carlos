@@ -37,6 +37,42 @@ class RxUtilQuantityTextUnitTest {
         assertThat(RxUtil.stripDispensingTrailer("", null)).isEmpty();
     }
 
+    @ParameterizedTest
+    @CsvSource(nullValues = "ABSENT", value = {"ABSENT", "''", "'   '"})
+    void shouldLeaveCoverageDurationUnknown_whenThereIsNoDispenseAmount(String amount) {
+        assertThat(RxUtil.wholeDurationUnits(amount, 1f, "OD", "D")).isNull();
+    }
+
+    @Test
+    void shouldUseTheRecordedDosePrecision_whenTheDispensedAmountFallsJustShortOfAFullDay() {
+        var rx = new RxPrescriptionData.Prescription(0, null, 0);
+        rx.setFrequencyCode("OD");
+        rx.setTakeMax(java.math.BigDecimal.ONE, java.math.BigDecimal.ONE);
+        assertThat(RxUtil.wholeDurationUnits("0.9999999", rx, "D")).isEqualTo("0");
+        assertThat(RxUtil.wholeDurationUnits("1", rx, "D")).isEqualTo("1");
+        // Legacy rows that retain only a float use the existing six-decimal tolerance.
+        assertThat(RxUtil.wholeDurationUnits("0.9999999", 1f, "OD", "D")).isEqualTo("1");
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "Example Take one tablet daily|Take one tablet daily", "Example Apply once daily|Apply once daily",
+            "Example Rub in gently|Rub in gently", "Example helps with symptoms|Example helps with symptoms",
+            "Mention Example when speaking to the pharmacy|Mention Example when speaking to the pharmacy",
+            "Keep refrigerated|''"})
+    void shouldKeepAuthoredDirectionsAndSeparateTheRecordedPharmacyNote_whenRenewingAnOlderOrder(
+            String firstLine, String expectedDirections) {
+        var source = new Drug();
+        source.setBrandName("Example");
+        source.setSpecialInstruction("Keep refrigerated");
+        String original = firstLine.equals("Keep refrigerated") ? firstLine : firstLine + "\r\nKeep refrigerated";
+        source.setSpecial(original);
+
+        assertThat(RxUtil.renewalDirections(source)).isEqualTo(expectedDirections);
+        assertThat(source.getSpecial()).isEqualTo(original);
+        assertThat(source.getSpecialInstruction()).isEqualTo("Keep refrigerated");
+    }
+
     @Test
     void shouldRetainTheWrittenUnicodeUnit_whenJoiningDispensingFields() {
         String decomposed = java.text.Normalizer.normalize("comprimé", java.text.Normalizer.Form.NFD);

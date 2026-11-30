@@ -23,6 +23,8 @@ package io.github.carlos_emr.carlos.demographic.cdsimport.service;
 
 import static org.assertj.core.api.Assertions.*;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import io.github.carlos_emr.carlos.commn.model.CdsClinicalException;
 import io.github.carlos_emr.carlos.demographic.cds.contract.CdsNativeExtensionContract;
 import io.github.carlos_emr.carlos.demographic.cdsimport.dto.*;
 import java.nio.charset.StandardCharsets;
@@ -76,6 +78,44 @@ class CdsMedicationResidualReaderUnitTest {
                 + "</cdsd:DataType><cdsd:Content>"
                 + content
                 + "</cdsd:Content></cdsd:DataElement>";
+    }
+
+    @ParameterizedTest
+    @CsvSource({"requiresReconciliation,1", "requiresReconciliation,\"false\"", "recordedStrength,42",
+            "recordedStrength,null", "recordedStrength,\"\""})
+    void shouldRequireReview_whenAnArchiveUsesTheWrongTypeOrAnEmptyStrength(String field, String value) throws Exception {
+        var mapper = new ObjectMapper();
+        var regimen = new CdsNativeExtensionContract.ArchiveRegimen("Synthetic", null, "10", null, null, null);
+        var archive = (ObjectNode) mapper.readTree(regimen.encode());
+        archive.set(field, mapper.readTree(value));
+        var record = parsed("MedicationsAndTreatments", "<ResidualInfo>"
+                + element(CdsNativeExtensionContract.MEDICATION_ARCHIVE_REGIMEN, "string", archive.toString())
+                + "</ResidualInfo>");
+
+        assertThatThrownBy(() -> new CdsMedicationResidualReader(fields).read(record))
+                .isInstanceOfSatisfying(CdsClinicalException.class, failure -> {
+                    assertThat(failure.code()).isEqualTo("CDS_MEDICATION_NATIVE_STATE_REQUIRES_REVIEW");
+                    assertThat(failure.field()).isEqualTo("ResidualInfo");
+                });
+    }
+
+    @ParameterizedTest
+    @CsvSource({"32768,true", "32769,false"})
+    void shouldKeepTheOriginalArchiveStrengthOnlyWithinItsCharacterCapacity(int length, boolean fits) throws Exception {
+        String strength = "x".repeat(length - 1) + "\uD835\uDF07";
+        var regimen = new CdsNativeExtensionContract.ArchiveRegimen("Synthetic", null, "10", null,
+                null, null, null, false, strength);
+        var record = parsed("MedicationsAndTreatments", "<ResidualInfo>"
+                + element(CdsNativeExtensionContract.MEDICATION_ARCHIVE_REGIMEN, "string", regimen.encode())
+                + "</ResidualInfo>");
+        var reader = new CdsMedicationResidualReader(fields);
+
+        if (fits) {
+            assertThat(reader.read(record).archiveRegimen().recordedStrength()).isEqualTo(strength);
+        } else {
+            assertThatThrownBy(() -> reader.read(record)).isInstanceOfSatisfying(CdsClinicalException.class,
+                    failure -> assertThat(failure.code()).isEqualTo("CDS_MEDICATION_NATIVE_STATE_REQUIRES_REVIEW"));
+        }
     }
 
     @Test

@@ -732,8 +732,7 @@ public class RxUtil {
         return wholeDurationUnits(rx.getQuantity(), rx, durationUnit);
     }
 
-    private static String durationCoveredBy(String quantity, ExactAmount dose, String frequency,
-            String durationUnit, boolean approximateDose) {
+    private static String durationCoveredBy(String quantity, ExactAmount dose, String frequency, String durationUnit) {
         if (frequency == null || durationUnit == null) {
             return null;
         }
@@ -742,9 +741,7 @@ public class RxUtil {
             return null;
         }
         BigDecimal available = new BigDecimal(quantity).multiply(required.denominator());
-        BigDecimal duration = approximateDose
-                ? available.divide(required.numerator(), 6, RoundingMode.HALF_UP).setScale(0, RoundingMode.FLOOR)
-                : available.divide(required.numerator(), 0, RoundingMode.FLOOR);
+        BigDecimal duration = available.divide(required.numerator(), 0, RoundingMode.FLOOR);
         return duration.min(BigDecimal.valueOf(Integer.MAX_VALUE)).toPlainString();
     }
 
@@ -936,7 +933,7 @@ public class RxUtil {
         if (parsedQuantity.unit() != null || parsedQuantity.amount() == null) return null;
         if (rx.getTakeMaxNumerator() != null && rx.getTakeMaxDenominator() != null) {
             return durationCoveredBy(parsedQuantity.text(), new ExactAmount(rx.getTakeMaxNumerator(), rx.getTakeMaxDenominator()),
-                    rx.getFrequencyCode(), durationUnit, false);
+                    rx.getFrequencyCode(), durationUnit);
         }
         if (StringUtils.isNotBlank(rx.getSpecial()) && Float.isFinite(rx.getTakeMax())) {
             RxPrescriptionData.Prescription parsed = new RxPrescriptionData.Prescription(0, null, 0);
@@ -946,7 +943,7 @@ public class RxUtil {
             parsed.setUnit(rx.getUnit());
             DirectionAmounts amounts = parseDirections(parsed);
             if (parsed.getTakeMin() == rx.getTakeMin() && parsed.getTakeMax() == rx.getTakeMax() && !amounts.maximumDose().isZero()) {
-                return durationCoveredBy(parsedQuantity.text(), amounts.maximumDose(), rx.getFrequencyCode(), durationUnit, false);
+                return durationCoveredBy(parsedQuantity.text(), amounts.maximumDose(), rx.getFrequencyCode(), durationUnit);
             }
         }
         return wholeDurationUnits(quantity, rx.getTakeMax(), rx.getFrequencyCode(), durationUnit);
@@ -956,7 +953,7 @@ public class RxUtil {
             String durationUnit) {
         DispenseQuantity parsed = parseDispenseQuantity(quantity);
         return parsed.unit() == null && parsed.amount() != null && dosePerAdministration != null
-                ? durationCoveredBy(parsed.text(), dosePerAdministration, frequency, durationUnit, false) : null;
+                ? durationCoveredBy(parsed.text(), dosePerAdministration, frequency, durationUnit) : null;
     }
 
     private static String wholeDurationUnits(BigDecimal quantity, BigDecimal doseNumerator, BigDecimal doseDenominator,

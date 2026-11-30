@@ -1242,6 +1242,42 @@ class RxManagerUnitTest extends RxManagerImpl {
         }
 
         @Test
+        void shouldLinkANewOrderAndARenewalToOneHeader_whenTheSourceHasAUnitWithoutAnAmount() {
+            var info = new LoggedInInfo();
+            Drug original = createTestDrug();
+            original.setId(24);
+            original.setQuantity(null);
+            original.setUnitName("mL");
+            ((MockDrugDao) drugDao).seed(original);
+            Drug renewal = createTestDrug();
+            renewal.setId(24);
+            renewal.setQuantity(null);
+            renewal.setUnitName("bottle");
+            Drug fresh = createTestDrug();
+            fresh.setId(-1);
+            fresh.setQuantity("7");
+            fresh.setUnitName("tablet");
+            var orders = List.of(fresh, renewal);
+            var header = org.mockito.Mockito.mock(Prescription.class);
+            org.mockito.Mockito.when(header.getId()).thenReturn(91);
+            prescriptionManager = org.mockito.Mockito.mock(PrescriptionManager.class);
+            org.mockito.Mockito.when(prescriptionManager.createNewPrescription(info, orders, 1)).thenReturn(header);
+
+            var result = prescribe(info, orders, 1);
+
+            org.mockito.Mockito.verify(prescriptionManager).createNewPrescription(info, orders, 1);
+            assertThat(result.prescription).isSameAs(header);
+            assertThat(result.drugs).extracting(Drug::getId).containsExactly(3, 4);
+            assertThat(result.drugs).extracting(Drug::getScriptNo).containsExactly(91, 91);
+            assertThat(result.drugs).extracting(Drug::getQuantity).containsExactly("7", null);
+            assertThat(result.drugs).extracting(Drug::getUnitName).containsExactly("tablet", "bottle");
+            assertThat(original.isArchived()).isTrue();
+            assertThat(original.getArchivedReason()).isEqualTo(Drug.REPRESCRIBED);
+            assertThat(original.getQuantity()).isNull();
+            assertThat(original.getUnitName()).isEqualTo("mL");
+        }
+
+        @Test
         void shouldRejectMixedPatients_beforeCreatingTheHeaderOrAnyDrug() {
             var prescriptions = org.mockito.Mockito.mock(PrescriptionManager.class);
             prescriptionManager = prescriptions;

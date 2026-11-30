@@ -230,7 +230,8 @@ class RxFavoriteWriteUnitTest extends CarlosUnitTestBase {
     @CsvSource({"7, bottle, 7, 7,", "7, bottle, 7 mL, 7, mL", "7, bottle, 8, 8,",
             "1/2, bottle, 1/2 bottle, 1/2, bottle", "7.00, bottle, 7.00 bottle, 7.00, bottle",
             "7, bottle, '', ,", "7, bottle, , 7, bottle", "7.00, bottle, 7.00, 7.00,",
-            "1/2, bottle, 1/2 tube, 1/2, tube", "7, bottle, 70 mL, 70, mL"})
+            "1/2, bottle, 1/2 tube, 1/2, tube", "7, bottle, 70 mL, 70, mL", "7,,7,7,",
+            "' 7 ', bottle, 7 bottle, ' 7 ', bottle"})
     void shouldSaveTheEditedDispenseFields(String quantity, String unit, String submitted,
             String savedQuantity, String savedUnit) throws Exception {
         stored.setQuantity(quantity);
@@ -329,6 +330,47 @@ class RxFavoriteWriteUnitTest extends CarlosUnitTestBase {
         assertThat(ajaxEdit()).isEqualTo(ActionSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(204);
         assertThat(stored.getQuantity()).isEqualTo(amount);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"50,7", "51,7", "50,8", "51,8"})
+    void shouldRetainTheCompletePackage_whenItsUnitIsAtTheStorageLimit(int unitLength, String amount) throws Exception {
+        String unit = "bottle (" + " ".repeat(unitLength - "bottle (120 mL)".length()) + "120 mL)";
+        String supply = amount + " " + unit;
+        stored.setQuantity("7");
+        stored.setUnitName("tablet");
+        editParameters(String.valueOf(FAVORITE_ID), "0");
+        request.setParameter("quantityIncludesUnit", "true");
+        request.setParameter("quantity", supply);
+
+        assertThat(ajaxEdit()).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(204);
+        verify(favoriteDao).merge(stored);
+        assertThat(stored.getQuantity()).isEqualTo(unitLength == 50 ? amount : supply);
+        assertThat(stored.getUnitName()).isEqualTo(unitLength == 50 ? unit : null);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"1024,204", "1025,400"})
+    void shouldRefuseAnOversizeAmountWithoutSavingAPartialFavorite_whenTheUnitFits(int length, int status) throws Exception {
+        String amount = "9".repeat(length);
+        stored.setQuantity("7");
+        stored.setUnitName("tablet");
+        editParameters(String.valueOf(FAVORITE_ID), "0");
+        request.setParameter("quantityIncludesUnit", "true");
+        request.setParameter("quantity", amount + " mL");
+
+        assertThat(ajaxEdit()).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(status);
+        if (status == 204) {
+            verify(favoriteDao).merge(stored);
+            assertThat(stored.getQuantity()).isEqualTo(amount);
+            assertThat(stored.getUnitName()).isEqualTo("mL");
+        } else {
+            verify(favoriteDao, never()).merge(any());
+            assertThat(stored.getQuantity()).isEqualTo("7");
+            assertThat(stored.getUnitName()).isEqualTo("tablet");
+        }
     }
 
     @Test

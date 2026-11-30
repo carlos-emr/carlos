@@ -382,6 +382,9 @@ class BpmhDrugUnitTest {
             "Product 500mgfoo, 500, mg, Product 500mgfoo 500 mg CAP",
             "Product 500mgfoo 500mg, 500, mg, Product 500mgfoo 500mg CAP",
             "Synthetic .5mg, .5, mg, Synthetic .5mg CAP", "Synthetic 1.5mg, .5, mg, Synthetic 1.5mg .5 mg CAP",
+            "Product .5, .5, '', Product .5 CAP", "Product 500mg, 500, '', Product 500mg CAP",
+            "Product 500mgfoo, 500, '', Product 500mgfoo 500 CAP",
+            "Product 500mgfoo, 500 mg, '', Product 500mgfoo 500 mg CAP",
             "Product 500 mgfoo, 500 mg, mg, Product 500 mgfoo 500 mg CAP"})
     void shouldDistinguishWholeStrengthsFromProductNameNumbers(String name, String dose, String unit, String expected) {
         var row = new BpmhDrug();
