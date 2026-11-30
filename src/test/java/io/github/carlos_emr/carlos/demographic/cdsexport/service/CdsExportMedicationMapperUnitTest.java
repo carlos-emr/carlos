@@ -458,6 +458,18 @@ class CdsExportMedicationMapperUnitTest {
                 .isEqualTo("NATIVE_UNSELECTED_TREATMENT_OPTION");
     }
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.NullAndEmptySource
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"1/2", "half a bottle"})
+    void shouldAccountForTheRecordedUnit_whenTheStandardQuantityIsAbsent(String quantity) throws Exception {
+        var fields = baseline();
+        fields.put("quantity", quantity);
+        fields.put("unitName", "bottle");
+        var result = mapper.candidate(27, medication(fields), List.of(), Map.of());
+        assertThat(result.values()).doesNotContainKey(CdsExportMedicationDto.Field.Quantity);
+        assertThat(result.assessments().get(key("unitName")).outcome()).isEqualTo(Outcome.REQUIRES_REVIEW);
+    }
+
     @Test
     void shouldReviewTheWholeDispensingQuantity_whenCombiningItWithTheUnitExceedsTheWireLimit() throws Exception {
         var fields = baseline();

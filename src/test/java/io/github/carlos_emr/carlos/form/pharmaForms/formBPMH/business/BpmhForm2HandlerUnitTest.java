@@ -660,7 +660,44 @@ class BpmhForm2HandlerUnitTest {
     }
 
     @Test
-    void shouldPersistAndRestoreOtcReviewedFlag_acrossFormHistorySnapshot() {
+    void shouldKeepTheOriginalDraft_whenAnIndicationLookupFailsMidway() {
+        var dao = mock(DrugDao.class);
+        var reasons = mock(DrugReasonDao.class);
+        var drug = structuredDrug(1, 1);
+        when(dao.findByDemographicId(1001, false)).thenReturn(List.of(drug));
+        when(reasons.getReasonsForDrugID(drug.getId(), true)).thenThrow(new jakarta.persistence.PersistenceException("read failed"));
+        var row = new BpmhDrug();
+        row.setReportedMedication("Patient's medication");
+        row.setInstruction("Exact instruction");
+        var bean = new BpmhForm2Bean();
+        bean.setNote("Exact note");
+        bean.setDrugs(List.of(row));
+        var handler = new BpmhForm2Handler();
+        handler.setBpmhFormBean(bean);
+        handler.setDemographicNo(1001);
+        handler.setDrugDao(dao);
+        handler.setDrugReasonDao(reasons);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> handler.setFormBeanDrugList(null))
+                .isInstanceOf(jakarta.persistence.PersistenceException.class);
+        assertThat(handler.getBpmhFormBean().getDrugs()).containsExactly(row);
+        assertThat(handler.getBpmhFormBean().getNote()).isEqualTo("Exact note");
+    }
+
+    @Test
+    void shouldRefuseAnUnidentifiedAuthor_beforePersistingMedicationHistory() {
+        var dao = mock(io.github.carlos_emr.carlos.commn.dao.FormBPMHDao.class);
+        var handler = new BpmhForm2Handler();
+        handler.setFormBPMHDao(dao);
+        var bean = new BpmhForm2Bean();
+        bean.setDemographicNo("1001");
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> handler.saveFormHistory(bean))
+                .isInstanceOf(BpmhForm2Handler.MissingHistoryProvider.class);
+        org.mockito.Mockito.verifyNoInteractions(dao);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"000101,101", "A001B2,-1", "7,7"})
+    void shouldPersistAndRestoreOtcReviewedFlag_acrossFormHistorySnapshot(String exactProvider, int columnValue) {
         var captured = new java.util.concurrent.atomic.AtomicReference<io.github.carlos_emr.carlos.commn.model.FormBPMH>();
         var formDao = mock(io.github.carlos_emr.carlos.commn.dao.FormBPMHDao.class);
         org.mockito.Mockito.doAnswer(invocation -> {
@@ -671,7 +708,7 @@ class BpmhForm2HandlerUnitTest {
         }).when(formDao).persist(org.mockito.ArgumentMatchers.any());
 
         var provider = new io.github.carlos_emr.carlos.commn.model.Provider();
-        provider.setProviderNo("000101");
+        provider.setProviderNo(exactProvider);
         var bean = new BpmhForm2Bean();
         bean.setDemographicNo("1001");
         bean.setProvider(provider);
@@ -692,11 +729,12 @@ class BpmhForm2HandlerUnitTest {
         var saved = captured.get();
         assertThat(saved).isNotNull();
         assertThat(saved.getOtcReviewed()).isTrue();
+        assertThat(saved.getProviderNo()).isEqualTo(columnValue);
         assertThat(saved.toString()).doesNotContain("Synthetic note");
 
         when(formDao.find(Integer.valueOf(42))).thenReturn(saved);
         var providerDao = mock(io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao.class);
-        when(providerDao.getProvider("000101")).thenReturn(provider);
+        when(providerDao.getProvider(exactProvider)).thenReturn(provider);
         when(providerDao.getProvider("101")).thenReturn(new io.github.carlos_emr.carlos.commn.model.Provider());
         var demographicDao = mock(io.github.carlos_emr.carlos.commn.dao.DemographicDao.class);
         var demographic = new io.github.carlos_emr.carlos.commn.model.Demographic();

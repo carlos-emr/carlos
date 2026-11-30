@@ -309,6 +309,7 @@ class RxFavoriteFailureUnitTest extends CarlosUnitTestBase {
         request.setParameter("takeMin", "1");
         request.setParameter("takeMax", "1");
         var favorite = mock(RxPrescriptionData.Favorite.class);
+        when(favorite.getFavoriteName()).thenReturn("Synthetic favorite");
         when(favorite.getQuantity()).thenReturn("100");
         when(favorite.getUnitName()).thenReturn("mL");
         request.setParameter("quantity", "2 bottles");
@@ -335,6 +336,7 @@ class RxFavoriteFailureUnitTest extends CarlosUnitTestBase {
     @ValueSource(strings = {"true", "false"})
     void shouldApplyExplicitDispensingFlag_whenSavingOwnFavorite(String flag) throws Exception {
         var favorite = mock(RxPrescriptionData.Favorite.class);
+        when(favorite.getFavoriteName()).thenReturn("Synthetic favorite");
         when(favorite.getProviderNo()).thenReturn("999998");
         when(bean.getProviderNo()).thenReturn("999998");
         request.setParameter("takeMin", "1");
@@ -353,9 +355,47 @@ class RxFavoriteFailureUnitTest extends CarlosUnitTestBase {
         }
     }
 
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({
+        "false, name", "true, name", "false, frequency", "true, frequency", "false, durationUnit", "true, durationUnit"
+    })
+    void shouldRefuseUnrepresentableFavoriteEdit_beforeSaving(boolean ajax, String field) throws Exception {
+        var favorite = mock(RxPrescriptionData.Favorite.class, org.mockito.Mockito.CALLS_REAL_METHODS);
+        org.mockito.Mockito.doReturn("999998").when(favorite).getProviderNo();
+        favorite.setFavoriteName("Original title");
+        var action = new RxUpdateFavorite2Action();
+        action.setFavoriteId("42");
+        action.setRepeat("0");
+        action.setTakeMin("1");
+        action.setTakeMax("1");
+        action.setDuration("7");
+        request.setParameter("repeat", "0");
+        request.setParameter("takeMin", "1");
+        request.setParameter("takeMax", "1");
+        request.setParameter("duration", "7");
+        if ("name".equals(field)) {
+            action.setFavoriteName(" ");
+            request.setParameter("favoriteName", " ");
+        } else if ("frequency".equals(field)) {
+            String tooLong = "x".repeat(121);
+            action.setFrequencyCode(tooLong);
+            request.setParameter("frequencyCode", tooLong);
+        } else {
+            action.setDurationUnit("DD");
+            request.setParameter("durationUnit", "DD");
+        }
+        try (var data = mockConstruction(RxPrescriptionData.class, (mock, context) ->
+                when(mock.getFavorite(42)).thenReturn(favorite))) {
+            assertThat(ajax ? action.ajaxEditFavorite() : action.execute()).isEqualTo("none");
+            assertThat(response.getStatus()).isEqualTo(400);
+            verify(favorite, org.mockito.Mockito.never()).Save();
+        }
+    }
+
     @Test
     void shouldNotPublishNoContent_whenFavoriteSaveFails() {
         var favorite = mock(RxPrescriptionData.Favorite.class);
+        when(favorite.getFavoriteName()).thenReturn("Synthetic favorite");
         when(favorite.getProviderNo()).thenReturn("999998");
         when(bean.getProviderNo()).thenReturn("999998");
         when(favorite.Save()).thenThrow(new IllegalStateException("fixture persistence failure"));

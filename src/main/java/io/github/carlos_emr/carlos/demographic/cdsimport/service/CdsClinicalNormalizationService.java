@@ -47,10 +47,6 @@ import org.springframework.stereotype.Service;
 /** Pure clinical interpretation of one bounded source occurrence; never performs a database write. */
 @Service
 public class CdsClinicalNormalizationService {
-    private static final Set<String> RX_STATUSES =
-            Set.of("New", "Active", "Suspended", "Aborted", "Completed", "Obsolete", "Nullified");
-    private static final Set<String> TREATMENTS =
-            Set.of("CHRON", "ACU", "ONET", "PRN Long-term", "PRN Short-term");
     private static final Pattern MEDICATION_DURATION = Pattern.compile(
             "([0-9]+)\\s*(D|DAYS?|W|WEEKS?|M|MONTHS?|Y|YEARS?)?", Pattern.CASE_INSENSITIVE);
     /** The native {@code drugs.unitName} capacity, and the exporter's DosageUnitOfMeasure bound. */
@@ -76,11 +72,11 @@ public class CdsClinicalNormalizationService {
         requireSection(record, "MedicationsAndTreatments");
         List<CdsClinicalDiagnosticDto> diagnostics = new ArrayList<>();
         String status = text(record, "PrescriptionStatus", 10);
-        if (status != null && !RX_STATUSES.contains(status)) {
+        if (status != null && !CdsNativeExtensionContract.PRESCRIPTION_STATUSES.contains(status)) {
             throw new CdsClinicalException("CDS_RX_STATUS_UNRECOGNIZED", "PrescriptionStatus");
         }
         String treatment = text(record, "TreatmentType", 50);
-        if (treatment != null && !TREATMENTS.contains(treatment)) {
+        if (treatment != null && !CdsNativeExtensionContract.MEDICATION_TREATMENTS.contains(treatment)) {
             throw new CdsClinicalException("CDS_TREATMENT_TYPE_UNRECOGNIZED", "TreatmentType");
         }
         Boolean past = indicator(record, "PastMedications", false);
@@ -121,11 +117,17 @@ public class CdsClinicalNormalizationService {
                 if (quantityUnit.codePointCount(0, quantityUnit.length()) > QUANTITY_UNIT_CAPACITY)
                     throw new CdsClinicalException("CDS_TARGET_TEXT_CAPACITY_EXCEEDED", "Quantity");
             } else {
-                quantity = quantityUnit == null ? numericText(standardQuantity, "Quantity", false)
-                        : carriedQuantity(standardQuantity, dispensing.quantity(), quantityUnit);
+                quantity = dispensing != null && (quantityUnit != null || standardQuantity == null && dispensing.quantity() != null
+                        && !fitsStandardQuantity(dispensing.quantity(), null))
+                        ? carriedQuantity(standardQuantity, dispensing.quantity(), quantityUnit)
+                        : numericText(standardQuantity, "Quantity", false);
             }
         } else {
-            if (dispensing != null || archive.unconfirmedDispenseUnit() != null && (archive.dispenseUnit() != null
+            if (carried != null || dispensing != null && (!java.util.Objects.equals(dispensing.quantity(), archive.quantity())
+                    || !java.util.Objects.equals(quantityUnit, archive.dispenseUnit())
+                    || archive.unconfirmedDispenseUnit() != null && !blank(dispensing.unitName())
+                            && !archive.unconfirmedDispenseUnit().equals(dispensing.unitName()))
+                    || archive.unconfirmedDispenseUnit() != null && (archive.dispenseUnit() != null
                     || archive.unconfirmedDispenseUnit().isBlank()
                     || archive.unconfirmedDispenseUnit().codePointCount(0, archive.unconfirmedDispenseUnit().length()) > QUANTITY_UNIT_CAPACITY)
                     || archive.dispenseUnit() != null && archive.dispenseUnit().codePointCount(0, archive.dispenseUnit().length()) > QUANTITY_UNIT_CAPACITY
@@ -135,7 +137,7 @@ public class CdsClinicalNormalizationService {
             quantity = archive.quantity();
             quantityUnit = archive.dispenseUnit();
             String printed = io.github.carlos_emr.carlos.prescript.util.RxUtil.recordedDispenseText(quantity, quantityUnit);
-            if (!java.util.Objects.equals(standardQuantity, CdsNativeExtensionContract.ArchiveRegimen.standardElement(printed, 1024))) {
+            if (!CdsNativeExtensionContract.ArchiveRegimen.matchesElement(printed, standardQuantity, 1024)) {
                 throw new CdsClinicalException("CDS_MEDICATION_NATIVE_FIELD_REQUIRES_REVIEW", "Quantity");
             }
         }
@@ -228,7 +230,7 @@ public class CdsClinicalNormalizationService {
         String pharmacyInstructions = exact.get("PrescriptionInstructions");
         CdsMedicationDto.WrittenDirections writtenDirections = null;
         if (archive != null) {
-            if (!java.util.Objects.equals(name, archive.name()) || !java.util.Objects.equals(din, archive.din())
+            if (!archiveIdentityMatches(archive.name(), name, 120) || !archiveIdentityMatches(archive.din(), din, 20)
                     || !CdsNativeExtensionContract.ArchiveRegimen.matchesDirections(
                             archive.patientDirections(), shown.get("PrescriptionInstructions"))) {
                 throw new CdsClinicalException("CDS_MEDICATION_NATIVE_FIELD_REQUIRES_REVIEW", "PrescriptionInstructions");
@@ -241,10 +243,13 @@ public class CdsClinicalNormalizationService {
                 }
                 strengthText = archive.recordedStrength();
             }
+            name = archive.name();
+            din = archive.din();
             pharmacyInstructions = archive.pharmacyInstructions();
             writtenDirections = new CdsMedicationDto.WrittenDirections(archive.patientDirections());
         }
         String ingredients = nativeState.medicationComponents();
+        if (blank(ingredients)) ingredients = null;
         boolean unprovenIngredients = nativeState.invalidCurrentComponents() || ingredients != null && (strengthSourceOnly
                 || !provenIngredients(record, nativeState, shown.get("DrugName"), din, description, strengthAmount, strengthUnit));
         if (unprovenIngredients) {
@@ -435,23 +440,33 @@ public class CdsClinicalNormalizationService {
         return java.util.regex.Pattern.compile("([0-9]++(?:\\.[0-9]++)?+)\\h++(\\S.*+)");
     }
 
-    /** Restores the carried amount only when the standard Quantity agrees with its recorded unit. */
-    private static String carriedQuantity(
-            String standard, String amount, String unit) {
-        if (unit.codePointCount(0, unit.length()) > QUANTITY_UNIT_CAPACITY)
-            throw new CdsClinicalException(
-                    "CDS_MEDICATION_NATIVE_STATE_REQUIRES_REVIEW", "ResidualInfo");
-        boolean recorded = amount != null && !amount.isEmpty();
-        if (standard == null && !recorded) return null;
-        // The exporter writes a unit holding a character XML cannot carry with U+FFFD in its
-        // place; the carried unit is the one Quantity shows by that rule.
-        if (standard == null
-                || !recorded
-                || !isUnsignedNumber(amount, false)
-                || !io.github.carlos_emr.carlos.demographic.cds.contract.CdsNativeExtensionContract
-                        .isElementTextOf(standard, amount + " " + unit.strip()))
-            throw new CdsClinicalException("CDS_MEDICATION_NATIVE_FIELD_REQUIRES_REVIEW", "Quantity");
-        return amount;
+    private static boolean archiveIdentityMatches(String recorded, String published, int capacity) {
+        return recorded == null ? published == null
+                : recorded.codePointCount(0, recorded.length()) <= capacity
+                        && CdsNativeExtensionContract.storable(recorded)
+                        && CdsNativeExtensionContract.ArchiveRegimen.matchesElement(recorded, published, capacity)
+                        && (published != null || recorded.isBlank());
+    }
+
+    private static boolean fitsStandardQuantity(String amount, String unit) {
+        if (!isUnsignedNumber(amount, false)) return false;
+        String shown = unit == null ? amount : amount + " " + unit.strip();
+        return shown.codePointCount(0, shown.length()) <= CdsNativeExtensionContract.MEDICATION_QUANTITY_MAXIMUM;
+    }
+
+    /** A missing element can carry a stored amount only when the sender could not project it. */
+    private static String carriedQuantity(String standard, String amount, String unit) {
+        if (unit != null && (unit.codePointCount(0, unit.length()) > QUANTITY_UNIT_CAPACITY
+                        || !CdsNativeExtensionContract.storable(unit))
+                || amount != null && (amount.codePointCount(0, amount.length()) > 1024 || !CdsNativeExtensionContract.storable(amount)))
+            throw new CdsClinicalException("CDS_MEDICATION_NATIVE_STATE_REQUIRES_REVIEW", "ResidualInfo");
+        if (standard == null && (amount == null || amount.isEmpty())) return null;
+        if (amount != null) {
+            if (standard == null && !fitsStandardQuantity(amount, unit)) return amount;
+            String shown = unit == null ? amount : amount + " " + unit.strip();
+            if (isUnsignedNumber(amount, false) && CdsNativeExtensionContract.isElementTextOf(standard, shown)) return amount;
+        }
+        throw new CdsClinicalException("CDS_MEDICATION_NATIVE_FIELD_REQUIRES_REVIEW", "Quantity");
     }
 
     /**
@@ -722,19 +737,13 @@ public class CdsClinicalNormalizationService {
 
     /** CT035 and PastMedications are independent; missing dates are deliberately irrelevant. */
     public static Currentness currentness(String status, Boolean past) {
-        if ("Active".equals(status)) {
-            if (Boolean.TRUE.equals(past)) {
-                throw new CdsClinicalException("CDS_MEDICATION_STATE_CONFLICT", "PastMedications");
-            }
-            return Currentness.CURRENT;
-        }
+        if (CdsNativeExtensionContract.conflictingMedicationStatus(status, past))
+            throw new CdsClinicalException("CDS_MEDICATION_STATE_CONFLICT", "PastMedications");
+        if ("Active".equals(status)) return Currentness.CURRENT;
         if ("Suspended".equals(status)) return Currentness.SUSPENDED;
         if ("New".equals(status)) return Currentness.NEW;
         if (Set.of("Aborted", "Completed", "Obsolete", "Nullified")
                 .contains(status == null ? "" : status)) {
-            if (Boolean.FALSE.equals(past)) {
-                throw new CdsClinicalException("CDS_MEDICATION_STATE_CONFLICT", "PastMedications");
-            }
             return Currentness.HISTORICAL;
         }
         return Boolean.TRUE.equals(past) ? Currentness.HISTORICAL : Currentness.UNKNOWN;

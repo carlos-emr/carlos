@@ -64,16 +64,20 @@ class RxFavoriteSaveUnitTest extends CarlosUnitTestBase {
         registerMock(FavoriteDao.class, dao);
         Favorite stored = new Favorite();
         stored.setId(42);
+        stored.setName("Synthetic favorite");
         stored.setSpecial("Synthetic instructions");
         stored.setDispenseInternal(dispenseInternal);
         when(dao.find(42)).thenReturn(stored);
         var data = new RxPrescriptionData();
         var favorite = data.getFavorite(42);
 
+        favorite.setFavoriteName(null);
         assertThat(favorite.getDispenseInternal()).isEqualTo(dispenseInternal);
         assertThat(data.newPrescription("999998", 1, favorite).isDispenseInternal()).isEqualTo(dispenseInternal);
         assertThat(favorite.Save()).isTrue();
         assertThat(stored.isDispenseInternal()).isEqualTo(dispenseInternal);
+        assertThat(stored.getName()).isEqualTo("Synthetic favorite");
+        assertThat(stored.getGcnSeqno()).isEqualTo("0");
         favorite.setDispenseInternal(!dispenseInternal);
         assertThat(favorite.Save()).isTrue();
         assertThat(stored.isDispenseInternal()).isEqualTo(!dispenseInternal);

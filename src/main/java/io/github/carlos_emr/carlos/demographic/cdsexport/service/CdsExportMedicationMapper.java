@@ -186,8 +186,8 @@ public final class CdsExportMedicationMapper {
                         Field.DosageUnitOfMeasure.maximum());
         put(values, Field.DosageUnitOfMeasure, unit);
         String dispensingUnit = source.text("unitName", Field.Quantity.name(), Field.Quantity.maximum());
-        if (values.containsKey(Field.Quantity) && source.raw("unitName") != null && !source.raw("unitName").isBlank()) {
-            String shown = dispensingUnit == null ? null : quantity + " " + dispensingUnit.strip();
+        if (source.raw("unitName") != null && !source.raw("unitName").isBlank()) {
+            String shown = !values.containsKey(Field.Quantity) || dispensingUnit == null ? null : quantity + " " + dispensingUnit.strip();
             if (CdsExportNativeFieldAssessments.legal(shown, Field.Quantity.maximum())) {
                 values.put(Field.Quantity, shown);
             } else {
@@ -240,12 +240,8 @@ public final class CdsExportMedicationMapper {
                         Field.TreatmentType.maximum());
         // prescribe.jsp stores the long- and short-term as-needed choices as PRNL and PRNS, and
         // its unselected "--" option as text; they are the CDS PRN treatment types and absence.
-        if ("PRNL".equals(treatment)) treatment = "PRN Long-term";
-        else if ("PRNS".equals(treatment)) treatment = "PRN Short-term";
-        else if ("--".equals(treatment)) {
-            treatment = null;
-            source.operational("eTreatmentType", "NATIVE_UNSELECTED_TREATMENT_OPTION");
-        }
+        if ("--".equals(treatment)) source.operational("eTreatmentType", "NATIVE_UNSELECTED_TREATMENT_OPTION");
+        treatment = io.github.carlos_emr.carlos.demographic.cds.contract.CdsNativeExtensionContract.treatmentType(treatment);
         if (treatment != null && !TREATMENTS.contains(treatment))
             source.review(
                     "eTreatmentType", Field.TreatmentType.name(), "UNRECOGNIZED_TREATMENT_TYPE");

@@ -64,6 +64,7 @@ public class FavoriteConverterImpl extends AbstractConverter<Favorite, FavoriteT
     @Override
     public Favorite getAsDomainObject(LoggedInInfo loggedInInfo, FavoriteTo1 t) throws ConversionException {
 
+        if (t == null) throw new jakarta.ws.rs.BadRequestException("A favorite is required");
         if (!Float.isFinite(t.getTakeMin()) || !Float.isFinite(t.getTakeMax())
                 || t.getTakeMin() < 0 || t.getTakeMin() > t.getTakeMax()) {
             throw new io.github.carlos_emr.carlos.commn.model.Drug.InvalidDoseRangeException();
@@ -80,7 +81,7 @@ public class FavoriteConverterImpl extends AbstractConverter<Favorite, FavoriteT
 
         try {
 
-            f.setProviderNo(loggedInInfo.getLoggedInProviderNo());
+            f.setProviderNo(MedicationDetails.requireFits(loggedInInfo.getLoggedInProviderNo(), 6));
 
             f.setName(MedicationDetails.requireFits(java.util.Objects.toString(t.getFavoriteName(), ""), 50));
             f.setBn(MedicationDetails.requireFits(t.getBrandName(), 255));
@@ -90,7 +91,7 @@ public class FavoriteConverterImpl extends AbstractConverter<Favorite, FavoriteT
             f.setAtc(MedicationDetails.requireFits(t.getAtc(), 255));
             f.setDrugForm(MedicationDetails.requireFits(t.getForm(), 120));
 
-            f.setSpecial(java.util.Objects.toString(t.getInstructions(), ""));
+            f.setSpecial(MedicationDetails.requireMediumText(java.util.Objects.toString(t.getInstructions(), "")));
             f.setMethod(MedicationDetails.requireFits(t.getMethod(), 50));
             f.setTakeMax(t.getTakeMax());
             f.setTakeMin(t.getTakeMin());
@@ -121,7 +122,7 @@ public class FavoriteConverterImpl extends AbstractConverter<Favorite, FavoriteT
                 f.setExactMedicationDetails(true);
             } else if (t.getStrength() != null || t.getStrengthUnit() != null) {
                 DrugStrength strength = new DrugStrength(t.getStrength(), t.getStrengthUnit());
-                f.setDosage(strength.dosageText());
+                f.setDosage(MedicationDetails.requireMediumText(strength.dosageText()));
                 f.setUnit(strength.storageUnit());
             }
 
@@ -156,7 +157,10 @@ public class FavoriteConverterImpl extends AbstractConverter<Favorite, FavoriteT
 
         // medication fields
         t.setId(f.getId());
-        t.setProviderNo(Integer.parseInt(f.getProviderNo()));
+        String provider = f.getProviderNo();
+        if (provider != null && provider.matches("[0-9]{1,6}")) t.setProviderNo(Integer.valueOf(provider));
+        if (provider != null && !provider.equals(java.util.Objects.toString(t.getProviderNo(), null)))
+            t.setProviderIdentifier(provider);
         t.setFavoriteName(f.getName());
         t.setBrandName(f.getBn());
         t.setGenericName(f.getGn());

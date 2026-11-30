@@ -92,13 +92,13 @@ public class DrugConverterImpl extends AbstractConverter<Drug, DrugTo1> implemen
             d.setCustomName(MedicationDetails.requireFits(t.getCustomName(), 120));
             d.setDemographicId(t.getDemographicNo());
             if (t.getProviderNo() == null) {
-                d.setProviderNo(loggedInInfo.getLoggedInProviderNo());
+                d.setProviderNo(MedicationDetails.requireFits(loggedInInfo.getLoggedInProviderNo(), 6));
             } else {
-                d.setProviderNo(t.getProviderNo()); // Cast to string.
+                d.setProviderNo(MedicationDetails.requireFits(t.getProviderNo(), 6));
             }
             d.setAtc(MedicationDetails.requireFits(t.getAtc(), 20));
             d.setRegionalIdentifier(MedicationDetails.requireFits(t.getRegionalIdentifier(), 100));
-            d.setDosage(new DrugStrength(t.getStrength(), t.getStrengthUnit()).dosageText());
+            d.setDosage(MedicationDetails.requireMediumText(new DrugStrength(t.getStrength(), t.getStrengthUnit()).dosageText()));
             d.setTakeMax(t.getTakeMax());
             d.setTakeMin(t.getTakeMin());
             d.setRxDate(t.getRxDate());
@@ -108,7 +108,7 @@ public class DrugConverterImpl extends AbstractConverter<Drug, DrugTo1> implemen
             d.setDuration(convertToStringOrNull(t.getDuration())); // Cast to string.
             d.setDurUnit(MedicationDetails.requireFits(t.getDurationUnit(), 1));
             d.setRepeat(t.getRepeats());
-            d.setSpecial(t.getInstructions());
+            d.setSpecial(MedicationDetails.requireMediumText(t.getInstructions()));
             d.setArchived(t.isArchived());
             d.setArchivedReason(MedicationDetails.requireFits(t.getArchivedReason(), 100));
             d.setArchivedDate(t.getArchivedDate());
@@ -120,9 +120,9 @@ public class DrugConverterImpl extends AbstractConverter<Drug, DrugTo1> implemen
             d.setNoSubs(t.getNoSubstitutions());
             d.setPosition(1);
             d.setOutsideProviderName(MedicationDetails.requireFits(t.getExternalProvider(), 101));
-            d.setSpecialInstruction(t.getAdditionalInstructions());
+            d.setSpecialInstruction(MedicationDetails.requireMediumText(t.getAdditionalInstructions()));
 
-            d.setDispenseInterval(t.getDispenseIntervalNumber());
+            d.setDispenseInterval(MedicationDetails.requireFits(t.getDispenseIntervalNumber(), 100));
             d.setRefillDuration(zeroIfNull(t.getRefillDuration()));
             d.setRefillQuantity(zeroIfNull(t.getRefillQuantity()));
 
@@ -338,7 +338,7 @@ public class DrugConverterImpl extends AbstractConverter<Drug, DrugTo1> implemen
         if (!hasStrength && (isReplacement || !populateTo1Strength(t, d))) {
             return false;
         }
-        d.setDosage(new DrugStrength(t.getStrength(), t.getStrengthUnit()).dosageText());
+        d.setDosage(MedicationDetails.requireMediumText(new DrugStrength(t.getStrength(), t.getStrengthUnit()).dosageText()));
         d.setUnit(new DrugStrength(t.getStrength(), t.getStrengthUnit()).storageUnit());
         return true;
     }

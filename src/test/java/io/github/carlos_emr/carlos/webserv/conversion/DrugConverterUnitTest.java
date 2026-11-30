@@ -71,6 +71,44 @@ class DrugConverterUnitTest {
     private TestableDrugConverter converter;
     private LoggedInInfo info;
 
+    @Test
+    void shouldValidateProviderAndIntervalWidths_whenAcceptingMedicationRequests() {
+        var info = new LoggedInInfo();
+        var provider = new io.github.carlos_emr.carlos.commn.model.Provider();
+        provider.setProviderNo("ABC1234");
+        info.setLoggedInProvider(provider);
+        var converter = new DrugConverterImpl();
+        var drug = new DrugTo1();
+        drug.setDemographicNo(42);
+        drug.setArchived(false);
+        drug.setPrn(false);
+        drug.setLongTerm(false);
+        drug.setNoSubstitutions(false);
+        assertThatThrownBy(() -> converter.getAsDomainObject(info, drug)).isInstanceOf(MedicationDetails.FieldCapacityException.class);
+        provider.setProviderNo("A001B2");
+        drug.setDispenseIntervalNumber("x".repeat(101));
+        assertThatThrownBy(() -> converter.getAsDomainObject(info, drug)).isInstanceOf(MedicationDetails.FieldCapacityException.class);
+        var favorites = new FavoriteConverterImpl();
+        assertThatThrownBy(() -> favorites.getAsDomainObject(info, null)).isInstanceOf(jakarta.ws.rs.BadRequestException.class);
+        for (String owner : java.util.List.of("A001B2", "001234", "123456")) {
+            var candidate = new io.github.carlos_emr.carlos.commn.model.Favorite();
+            candidate.setProviderNo(owner);
+            var transfer = favorites.getAsTransferObject(info, candidate);
+            assertThat(transfer.getProviderIdentifier()).isEqualTo(owner.equals("123456") ? null : owner);
+            assertThat(transfer.getProviderNo()).isEqualTo(owner.equals("A001B2") ? null : Integer.valueOf(owner));
+            transfer.setProviderIdentifier("UNREAL");
+            assertThat(favorites.getAsDomainObject(info, transfer).getProviderNo()).isEqualTo("A001B2");
+        }
+    }
+
+    @Test
+    void shouldApplyUtf8ByteLimits_whenValidatingMedicationText() {
+        String boundary = "🧪".repeat(4_194_303) + "abc";
+        assertThat(MedicationDetails.requireMediumText(boundary)).isSameAs(boundary);
+        assertThatThrownBy(() -> MedicationDetails.requireMediumText(boundary + "a")).isInstanceOf(MedicationDetails.FieldCapacityException.class);
+        assertThatThrownBy(() -> MedicationDetails.requireMediumText("\uD800")).isInstanceOf(IllegalArgumentException.class);
+    }
+
     @BeforeEach
     void setUp() {
         converter = new TestableDrugConverter();

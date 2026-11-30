@@ -31,6 +31,43 @@ import org.junit.jupiter.params.provider.ValueSource;
 @Tag("prescription")
 @DisplayName("RxUtil quantity text")
 class RxUtilQuantityTextUnitTest {
+    @Test
+    void shouldKeepAbsentAndEmptyInstructionsDistinct_whenRemovingADispensingFooter() {
+        assertThat(RxUtil.stripDispensingTrailer(null, "10 tablets")).isNull();
+        assertThat(RxUtil.stripDispensingTrailer("", null)).isEmpty();
+    }
+
+    @Test
+    void shouldRetainTheWrittenUnicodeUnit_whenJoiningDispensingFields() {
+        String decomposed = java.text.Normalizer.normalize("comprimé", java.text.Normalizer.Form.NFD);
+        assertThat(RxUtil.recordedDispenseText(" 1 " + decomposed + " ", "comprimé")).isEqualTo(" 1 " + decomposed + " ");
+        assertThat(PrescriptionDispensingFooter.quantityWithUnit("1 comprimé", decomposed)).isEqualTo("1 comprimé");
+        assertThat(RxUtil.recordedDispenseText("1 megatablet", "tablet")).isEqualTo("1 megatablet tablet");
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource(delimiter = '|', value = {
+            "1/2 mL|0.5|mL", "30.0 Tablets|30|tablets", "1 bottle (100 mL)|1|bottle", "1,000 mL|1000|mL"
+    })
+    void shouldUseConsistentDispensingRules_whenReissuingAnEquivalentWrittenFooter(String authored, String amount, String unit) {
+        String text = "Take daily\nQty:" + authored + " Repeats:1";
+        PrescriptionDispensingFooter.requireConsistentDispensing(text, amount, unit, 1);
+        assertThat(PrescriptionDispensingFooter.directionsForIssue(text, amount, unit, 1)).isEqualTo("Take daily");
+    }
+
+    @Test
+    void shouldKeepOnlyPatientDirections_whenTheRecordedRepeatsAloneProveTheFooter() {
+        var row = new io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.bean.BpmhDrug();
+        String text = "Take with food\nKeep refrigerated\nRepeats:2 No Subs\nLU Code: 123";
+        row.setSpecial(text);
+        row.setRepeat("2");
+        row.usePrescriptionDirections(null, "Keep refrigerated", null, false, null);
+        assertThat(row.getHow()).isEqualTo("Take with food");
+        assertThat(PrescriptionDispensingFooter.beforeFooter(text, null, null, "Keep refrigerated", 3)).isEqualTo(text);
+        assertThat(PrescriptionDispensingFooter.directionsForIssue("Take once\nQty:2 trial packs", "2", "trial packs", null))
+                .isEqualTo("Take once");
+    }
+
     @org.junit.jupiter.params.ParameterizedTest
     @org.junit.jupiter.params.provider.CsvSource(nullValues = "NONE", value = {
             "30,NONE,Qty:30 tabs", "NONE,2,Repeats:2", "NONE,0,Repeats:0",

@@ -669,7 +669,16 @@ def check_exact_special_repair(client: Client, src: str, dst: str,
                     ("drugs", entry, medication_fields, before_medications, repairs["drugs"]),
                     ("favorites", favorite_entry, favorite_fields, before_favorites, None),
                 ):
-                    effective, _ = o19etl.effective_entry(table, rule, sinfo[table], {table})
+                    # Exercise the installed profile's mapping, projected onto the fixture's columns.
+                    # A missing, renamed or transformed medication field must fail this province's check.
+                    profile = o19map_schema.TABLES.get(table, {})
+                    expected_columns = set(rule["cols"])
+                    selected = [column for column in profile.get("cols", ()) if column in expected_columns]
+                    if profile.get("class") != "copy" or set(selected) != expected_columns:
+                        failures.append("{0} manifest does not copy the fixture columns in {1}".format(province, table))
+                        continue
+                    fixture_rule = dict(profile, cols=selected)
+                    effective, _ = o19etl.effective_entry(table, fixture_rule, sinfo[table], {table})
                     client.setup(o19etl.copy_statement(table, effective, src, dst, dinfo[table], repair) + ";", dst)
                     if client.rows(fields, src) != expected or client.rows(fields, dst) != expected:
                         failures.append("{0} copy changed stored fields in {1}".format(province, table))

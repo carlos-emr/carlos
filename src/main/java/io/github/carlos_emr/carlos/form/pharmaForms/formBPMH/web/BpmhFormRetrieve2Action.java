@@ -127,6 +127,11 @@ public class BpmhFormRetrieve2Action extends ActionSupport {
                 request.setAttribute("bpmhReviewChanged", true);
                 request.setAttribute("bpmh", bpmhFormHandler.getBpmhFormBean());
                 return SUCCESS;
+            } catch (BpmhForm2Handler.MissingHistoryProvider missing) {
+                request.setAttribute("bpmhMissingProvider", true);
+                response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+                request.setAttribute("bpmh", bpmhFormHandler.getBpmhFormBean());
+                return SUCCESS;
             } catch (InvalidReportedMedication invalid) {
                 response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
                 request.setAttribute("bpmhInvalidReportedMedication", true);
@@ -136,10 +141,7 @@ public class BpmhFormRetrieve2Action extends ActionSupport {
                 if (error instanceof SecurityException denied) throw denied;
                 if (error instanceof io.github.carlos_emr.carlos.commn.exception.PatientDirectiveException denied) throw denied;
                 if (io.github.carlos_emr.carlos.utility.DatabaseWriteConflict.isConflict(error)) {
-                    response.setStatus(HttpServletResponse.SC_CONFLICT);
-                    request.setAttribute("bpmhReviewChanged", true);
-                    request.setAttribute("bpmh", bpmhFormHandler.getBpmhFormBean());
-                    return SUCCESS;
+                    return showConflict(loggedInInfo, requestedPatient);
                 }
                 Throwable cause = error instanceof UncheckedIOException wrapped && wrapped.getCause() != null
                         ? wrapped.getCause() : error;
@@ -282,6 +284,30 @@ public class BpmhFormRetrieve2Action extends ActionSupport {
             request.setAttribute("bpmhSubmissionToken", token);
             return submitSnapshot(loggedInInfo, patient, 0, printing, claim, stage);
         }
+    }
+
+    /** Read again after rollback so a failed read cannot publish a partial chart or erase the draft. */
+    private String showConflict(LoggedInInfo info, int patient) {
+        int id = org.apache.commons.lang3.math.NumberUtils.toInt(form.getFormId(), 0);
+        response.setStatus(HttpServletResponse.SC_CONFLICT);
+        request.setAttribute("bpmhReviewChanged", true);
+        try {
+            var refreshed = inReviewTransaction(() -> prepareForm(info, patient, id));
+            request.setAttribute("bpmh", refreshed.getBpmhFormBean());
+        } catch (ReviewChanged | InvalidReportedMedication reviewed) {
+            request.setAttribute("bpmh", bpmhFormHandler.getBpmhFormBean());
+        } catch (MissingHistory missing) {
+            response.setStatus(HttpServletResponse.SC_NOT_FOUND);
+            return NONE;
+        } catch (RuntimeException unavailable) {
+            if (!io.github.carlos_emr.carlos.utility.DatabaseWriteConflict.isConflict(unavailable)) throw unavailable;
+            if (id != 0) return NONE;
+            var draft = editableFields(form);
+            draft.setFormId("0");
+            request.setAttribute("bpmh", draft);
+            request.setAttribute("bpmhReviewUnavailable", true);
+        }
+        return SUCCESS;
     }
 
     private void requireFormWrite(LoggedInInfo loggedInInfo, int patient) {

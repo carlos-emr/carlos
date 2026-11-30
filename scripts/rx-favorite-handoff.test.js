@@ -38,16 +38,20 @@ function fixture() {
   return { requests, alerts, context, restore() { restored = true; } };
 }
 
-function addFavoriteFixture(name, chartContext) {
+function addFavoriteFixture(name, chartContext, drugName = 'Synthetic drug') {
   const requests = [];
+  const alerts = [];
+  let suggestion;
   const context = {
+    jsMsg: {favoriteNameTooLong: 'Name is too long'},
+    reportRefusedRequest(transport) { alerts.push(transport.status); },
     ctx: '/carlos', RxPatientContext: patientContext.create('1001', chartContext),
-    window: { prompt: () => name, location: { href: '/carlos/rx/choosePatient?demographicNo=1001&rx2=true' } },
+    window: { prompt(message, proposed) { suggestion = proposed; return name; }, alert(value) { alerts.push(value); }, location: { href: '/carlos/rx/choosePatient?demographicNo=1001&rx2=true' } },
     CarlosAjax: { request(url, options) { requests.push({ url, options }); } },
   };
   vm.runInNewContext(slice('function addFav(', 'var resHidden2'), context);
-  context.addFav('42', 'Synthetic drug');
-  return { requests, context };
+  context.addFav('42', drugName);
+  return { requests, context, suggestion, alerts };
 }
 
 test('adding a card favourite returns to the same patient prescribing page only after the save succeeds', () => {
@@ -133,4 +137,16 @@ for (const name of ['SideLinksEditFavorites2.jsp', 'SideLinksNoEditFavorites.jsp
 test('reprint display uses the action snapshot before considering a persisted reload', () => {
   const view = fs.readFileSync(path.join(jspRoot, 'ViewScript2.jsp'), 'utf8');
   assert.match(view, /previewSnapshot = \(RxPreviewSnapshot\) request\.getAttribute\(RxPreviewSnapshot\.REQUEST_ATTRIBUTE\);\s*if \(previewSnapshot == null\) \{\s*previewSnapshot = RxPreviewSnapshot\.load\(viewScriptDemographicNo, scriptIdForFax\);/);
+});
+
+test('card favourites count Unicode characters and report a refused save on the current page', () => {
+  const name = '💊'.repeat(50);
+  const overlong = addFavoriteFixture(name + 'x', null, name + ' synthetic');
+  assert.equal(overlong.suggestion, name);
+  assert.equal(overlong.requests.length, 0);
+  assert.deepEqual(overlong.alerts, ['Name is too long']);
+  const valid = addFavoriteFixture(name, null, name);
+  valid.requests[0].options.onFailure({status: 409});
+  assert.deepEqual(valid.alerts, [409]);
+  assert.match(valid.context.window.location.href, /rx2=true$/);
 });

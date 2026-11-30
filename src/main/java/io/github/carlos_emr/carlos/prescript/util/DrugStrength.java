@@ -329,13 +329,17 @@ public record DrugStrength(Float amount, String unit) {
         String ratio = text.substring(0, componentEnd).stripTrailing();
         String basis = text.substring(basisStart, componentEnd).stripTrailing();
         boolean hasAmount = numberEnd > denominator;
+        if (hasAmount) {
+            float value = Float.parseFloat(text.substring(denominator, numberEnd));
+            if (!Float.isFinite(value) || value <= 0f) return null;
+        }
         String basisUnit = unitKey(basis);
         if (sameIdentityText(firstComponentUnit, ratio) || isDenominatorUnit(basisUnit)
                 || RxUtil.isCountedForm(basis)
                 || singleComponentRate(basis, componentCount)
                 || isConcentrationBase(numerator, basis, componentCount) || per && isMassConcentrationBase(basis)
                 || !hasAmount && basis.length() == scanUnitToken(basis, 0)) {
-            return !hasAmount || hasNonzeroSignificand(text.substring(denominator, numberEnd)) ? ratio : null;
+            return ratio;
         }
         // Slashes also separate active ingredients. Only a recognized second strength can stand on its own.
         if (per || !hasAmount) return null;
@@ -528,6 +532,8 @@ public record DrugStrength(Float amount, String unit) {
     private static DenominatorUse classifyDenominator(boolean slash, Matcher token, String number, DrugStrength primary,
             boolean chained, String drugForm, String genericName) {
         if (!token.lookingAt()) return DenominatorUse.AMBIGUOUS;
+        float denominator = number.isEmpty() ? 1f : Float.parseFloat(number);
+        if (!Float.isFinite(denominator) || denominator <= 0f) return DenominatorUse.INVALID;
         String unit = StringUtils.normalizeSpace(token.group(1)).toLowerCase(Locale.ROOT);
         if (!isMassUnit(unit)) {
             if (isDenominatorUnit(unit)) return DenominatorUse.INCLUDE;
@@ -536,24 +542,20 @@ public record DrugStrength(Float amount, String unit) {
         if (!slash || number.isEmpty()) return DenominatorUse.INCLUDE;
         if (chained) return DenominatorUse.STOP;
         if (!isMassUnit(primary.unit())) return isBulkMassUnit(unit) ? DenominatorUse.INCLUDE : DenominatorUse.STOP;
-        return resolveMassSlash(primary.amount(), primary.unit(), unit, number, drugForm, genericName);
+        return resolveMassSlash(primary.amount(), primary.unit(), unit, denominator, drugForm, genericName);
     }
 
     private static DenominatorUse unknownDenominator(boolean slash, String number, String unit, String genericName) {
         // "per protocol" introduces an instruction after the strength.
         if (!slash) return number.isEmpty() && "protocol".equals(unit) ? DenominatorUse.STOP : DenominatorUse.AMBIGUOUS;
-        if (!number.isEmpty() && (ACTIVITY_COMPONENT_UNITS.contains(unit) || isMultiIngredientName(genericName, false))) {
+        if (!number.isEmpty() && (ACTIVITY_COMPONENT_UNITS.contains(unit) || STRENGTH_UNITS.contains(unit) || isMultiIngredientName(genericName, false))) {
             return DenominatorUse.STOP;
         }
         return DenominatorUse.AMBIGUOUS;
     }
 
     private static DenominatorUse resolveMassSlash(float strength, String baseUnit, String denomUnit,
-            String denomNumber, String drugForm, String genericName) {
-        float denomAmount = Float.parseFloat(denomNumber);
-        if (!Float.isFinite(denomAmount) || denomAmount == 0f) {
-            return DenominatorUse.INVALID;
-        }
+            float denomAmount, String drugForm, String genericName) {
         boolean concentration = hasFormWord(drugForm, CONCENTRATION_FORMS) || hasFormWord(genericName, CONCENTRATION_FORMS);
         boolean discrete = hasFormWord(drugForm, DISCRETE_FORMS);
         if (isMultiIngredientName(genericName, true)) {

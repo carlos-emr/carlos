@@ -272,6 +272,57 @@ class CdsSourceContextRestorationUnitTest {
     }
 
     @Test
+    void shouldRestoreArchivedDirectionsAndQuantity_whenTheCurrentCarrierOnlyChangesLifecycle() throws Exception {
+        var archive = new CdsNativeExtensionContract.ArchiveRegimen("  Test medicine ", " 01234 ", " 1/2 ", "bottle",
+                " Take once ", "For the pharmacy");
+        var values = new LinkedHashMap<>(Map.of("DrugName", "Test medicine", "DrugIdentificationNumber", "01234",
+                "Quantity", "1/2 bottle", "PrescriptionInstructions", "Take once",
+                "PrescriptionStatus", "Completed", "PastMedications/boolean", "true"));
+        residual(values, 1, CdsNativeExtensionContract.MEDICATION_ARCHIVE_REGIMEN, archive.encode(), "string");
+        var row = drug(" 1/2 ", "tablet", "bottle", "0");
+        row.put("medication_components", "");
+        var current = (ObjectNode) JSON.readTree(medicationCarrier(row));
+        current.put("quantityUnit", "bottle");
+        residual(values, 2, CdsNativeExtensionContract.MEDICATION_CURRENT_SOURCE, current.toString(), "string");
+        var result = normalization.medication(medication(values));
+        assertThat(result.name()).isEqualTo("  Test medicine ");
+        assertThat(result.din()).isEqualTo(" 01234 ");
+        assertThat(result.quantity()).isEqualTo(" 1/2 ");
+        assertThat(result.quantityUnit()).isEqualTo("bottle");
+        assertThat(result.writtenDirections().text()).isEqualTo(" Take once ");
+        assertThat(result.pharmacyInstructions()).isEqualTo("For the pharmacy");
+        assertThat(result.medicationComponents()).isNull();
+        assertThat(result.diagnostics()).extracting(diagnostic -> diagnostic.code()).doesNotContain("CDS_RX_COMPONENTS_REQUIRE_REVIEW");
+        ((ObjectNode) current.get("fields")).put("quantity", "2");
+        residual(values, 2, CdsNativeExtensionContract.MEDICATION_CURRENT_SOURCE, current.toString(), "string");
+        assertThatThrownBy(() -> normalization.medication(medication(values))).isInstanceOf(CdsClinicalException.class);
+        residual(values, 2, CdsNativeExtensionContract.MEDICATION_SOURCE_CONTEXT, medicationCarrier(row), "string");
+        assertThatThrownBy(() -> normalization.medication(medication(values))).isInstanceOf(CdsClinicalException.class);
+    }
+
+    @Test
+    void shouldRestoreOnlyUnrepresentableCarriedAmounts_whenStandardQuantityIsAbsent() throws Exception {
+        for (String amount : List.of("1/2", "Two half-bottles", "9".repeat(1000), "9".repeat(1024))) {
+            var carrier = (ObjectNode) JSON.readTree(medicationCarrier(drug(amount, "tablet", "bottle", "0")));
+            carrier.put("quantityUnit", "bottle");
+            var source = normalization.medication(medication(Map.of(), carrier.toString()));
+            assertThat(source.quantity()).isEqualTo(amount);
+            assertThat(source.quantityUnit()).isEqualTo("bottle");
+        }
+        var textual = drug("half a bottle", "tablet", null, "0");
+        var source = normalization.medication(medication(Map.of(), medicationCarrier(textual)));
+        assertThat(source.quantity()).isEqualTo("half a bottle");
+        assertThat(source.quantityUnit()).isNull();
+        for (String amount : List.of("7", "9".repeat(1025))) {
+            var carrier = medicationCarrier(drug(amount, "tablet", "bottle", "0"));
+            assertThatThrownBy(() -> normalization.medication(medication(Map.of(), carrier))).isInstanceOf(CdsClinicalException.class);
+        }
+        var fractional = medicationCarrier(drug("1/2", "tablet", "bottle", "0"));
+        assertThatThrownBy(() -> normalization.medication(medication(Map.of("Quantity", "2 bottle"), fractional)))
+                .isInstanceOf(CdsClinicalException.class);
+    }
+
+    @Test
     void shouldRestoreTheStoredStrengthText_whenTheRecordHasNoStrengthAndDrugDescriptionProvesIt()
             throws Exception {
         // A CARLOS sender writes no Strength for a custom drug, or for a database product whose

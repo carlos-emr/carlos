@@ -478,3 +478,49 @@ test('typing and clearing a custom note title waits for the initial calculation 
   assert.equal(attrs.get('aria-invalid'), 'true');
   assert.equal(f.field('calculationAck').value, '2');
 });
+
+test('renaming a medication waits for pending edits and verifies the replacement card before removing the old one', () => {
+  const start = jsp.indexOf('function changeDrugName(');
+  const end = jsp.indexOf('function clearStashDisplay(', start);
+  const requests = [];
+  const refusals = [];
+  const parent = {insertBefore(card) { card.isConnected = true; }};
+  const card = {id: 'set_11', _rxCalculationPending: true, _rxObservedSequence: 4, parentNode: parent,
+    isConnected: true, remove() { this.isConnected = false; }};
+  const input = {id: 'drugName_11', value: 'Edited name'};
+  const controls = {set_11: card, drugName_11: input, calculationAck_11: {value: '2'}, draftRevision_11: {value: 'draft'}};
+  const context = {ctx: '/carlos', jsMsg: {confirmChangeDrugName: 'Confirm'}, confirm: () => true,
+    document: {getElementById: id => controls[id]}, URLSearchParams,
+    DOMParser: class { parseFromString(raw) { const values = JSON.parse(raw); return {getElementById: id => values[id]}; }},
+    isStaleRxCalculationConflict: t => t.status === 409, showRxCalculationState() {}, renderRxStage() {},
+    reportRefusedRequest(t) { refusals.push(t.status); },
+    CarlosAjax: {updater(target, url, callbacks) { requests.push(callbacks); }}};
+  vm.runInNewContext(jsp.slice(start, end), context);
+  context.changeDrugName('11', 'Original');
+  assert.equal(requests.length, 0);
+  card._rxCalculationPending = false;
+  card._rxPendingPropertyEdits.drugName_11();
+  assert.equal(new URLSearchParams(requests[0].parameters).get('calculationAck'), '4');
+  assert.equal(requests[0].evalScripts, true);
+  assert.equal(card.inert, true);
+  requests[0].onFailure({status: 422});
+  assert.equal(card.isConnected, true);
+  assert.equal(card.inert, false);
+  assert.equal(input.value, 'Original');
+  input.value = 'Edited name';
+  context.changeDrugName('11', 'Original');
+  assert.throws(() => requests[1].onSuccess({status: 200, responseText: '{}'}), /could not be verified/);
+  assert.equal(card.isConnected, true);
+  assert.equal(card._rxCalculationConflict, true);
+  assert.deepEqual(refusals, [422, 200]);
+  card._rxCalculationConflict = false;
+  input.value = 'Edited name';
+  context.changeDrugName('11', 'Original');
+  const transport = {status: 200, responseText: JSON.stringify({
+    set_11: {}, calculationAck_11: {value: '5'}, draftRevision_11: {value: 'draft'}})};
+  requests[2].onSuccess(transport);
+  assert.equal(card.isConnected, false);
+  requests[2].onComplete({...transport, updateSucceeded: false});
+  assert.equal(card.isConnected, true);
+  assert.equal(card._rxCalculationConflict, true);
+});

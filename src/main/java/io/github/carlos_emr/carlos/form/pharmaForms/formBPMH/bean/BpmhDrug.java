@@ -362,7 +362,9 @@ public class BpmhDrug implements java.io.Serializable {
         String trustedUnit = RxUtil.isDispenseUnit(dispenseUnit) ? dispenseUnit : null;
         conflictingWrittenQuantity = PrescriptionDispensingFooter.conflictingQuantity(text, dispenseQuantity, trustedUnit);
         conflictingChartQuantity = conflictingWrittenQuantity == null ? null : RxUtil.recordedDispenseText(dispenseQuantity, trustedUnit);
-        String body = PrescriptionDispensingFooter.beforeFooter(text, dispenseQuantity, trustedUnit, pharmacyInstruction);
+        int repeats = NumberUtils.toInt(getRepeat(), -1);
+        String body = PrescriptionDispensingFooter.beforeFooter(text, dispenseQuantity, trustedUnit, pharmacyInstruction,
+                repeats < 0 ? null : repeats);
         boolean hasFooter = !body.equals(text);
         if (!hasFooter) {
             String legacyBody = RxUtil.stripDispensingTrailer(text, RxUtil.recordedDispenseText(dispenseQuantity, trustedUnit));

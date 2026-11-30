@@ -134,9 +134,7 @@ public class MedicationDetails implements Serializable {
     public void validateQuantity(Integer legacyQuantity) {
         requireFits(quantityText, 1024);
         requireFits(dispenseUnit, 50);
-        if (dosageText != null && dosageText.getBytes(StandardCharsets.UTF_8).length > 16_777_215) {
-            throw new FieldCapacityException();
-        }
+        requireMediumText(dosageText);
         if (legacyQuantity != null && !legacyQuantity.equals(wholeQuantity(quantityText))) {
             throw new IllegalArgumentException("Legacy and exact medication quantities disagree");
         }
@@ -234,6 +232,21 @@ public class MedicationDetails implements Serializable {
     /** Refuses explicit fields that cannot be represented in the installed database. */
     public static String requireFits(String text, int limit) {
         if (text != null && text.codePointCount(0, text.length()) > limit) throw new FieldCapacityException();
+        return text;
+    }
+
+    /** MEDIUMTEXT is limited to 16,777,215 UTF-8 bytes, including four-byte characters. */
+    public static String requireMediumText(String text) {
+        if (text == null) return null;
+        int bytes = 0;
+        for (int offset = 0; offset < text.length(); ) {
+            int point = text.codePointAt(offset);
+            if (point >= Character.MIN_SURROGATE && point <= Character.MAX_SURROGATE)
+                throw new IllegalArgumentException("Medication text contains invalid Unicode");
+            bytes += point < 0x80 ? 1 : point < 0x800 ? 2 : point < 0x10000 ? 3 : 4;
+            if (bytes > 16_777_215) throw new FieldCapacityException();
+            offset += Character.charCount(point);
+        }
         return text;
     }
 

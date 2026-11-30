@@ -447,6 +447,15 @@ class RxWebServiceEndpointTest extends CarlosRestTestBase {
         }
     }
 
+    @Test
+    void shouldReturnNotFound_whenReprescribingAMissingPrescription() {
+        when(mockRxManager.getDrug(any(), eq(876))).thenThrow(new io.github.carlos_emr.carlos.managers.RxManager.DrugNotFound());
+        try (Response result = request().path("/rx/drug/876").post(jakarta.ws.rs.client.Entity.json("{}"))) {
+            assertThat(result.getStatus()).isEqualTo(404);
+            org.mockito.Mockito.verify(mockRxManager).getDrug(any(), eq(876));
+        }
+    }
+
     @Nested
     @DisplayName("GET /rx/history")
     class GetDrugHistory {
@@ -462,11 +471,12 @@ class RxWebServiceEndpointTest extends CarlosRestTestBase {
                 .thenReturn(List.of(aspirinTransfer()));
 
             Response response = request().path("/rx/history")
-                .query("drugId", 1)
+                .query("id", 1)
                 .query("demographicNo", 100)
                 .get();
 
             assertThat(response.getStatus()).isEqualTo(200);
+            org.mockito.Mockito.verify(mockRxManager).getHistory(eq(1), any(LoggedInInfo.class), eq(100));
             var wireJson = responseJson(response);
             assertThat(wireJson.at("/total").intValue()).isEqualTo(0);
             assertThat(wireJson.at("/drug").isArray()).isTrue();
@@ -483,11 +493,12 @@ class RxWebServiceEndpointTest extends CarlosRestTestBase {
                 .thenReturn(Collections.emptyList());
 
             Response response = request().path("/rx/history")
-                .query("drugId", 999)
+                .query("id", 999)
                 .query("demographicNo", 100)
                 .get();
 
             assertThat(response.getStatus()).isEqualTo(200);
+            org.mockito.Mockito.verify(mockRxManager).getHistory(eq(999), any(LoggedInInfo.class), eq(100));
             var wireJson = responseJson(response);
             assertThat(wireJson.at("/total").intValue()).isEqualTo(0);
             assertThat(wireJson.at("/drug").isArray()).isTrue();

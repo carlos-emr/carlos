@@ -574,11 +574,15 @@ public class RxUtil {
         if (!hasUnitName(unit)) return quantity;
         String amount = quantity.stripTrailing();
         String suffix = unit.strip();
-        int start = amount.length() - suffix.length();
-        if (start >= 0 && amount.regionMatches(true, start, suffix, 0, suffix.length())) {
-            if (start == 0 || !Character.isLetter(amount.charAt(start - 1))) return quantity;
-        }
-        return amount + " " + suffix;
+        return hasDispensingSuffix(amount, suffix) ? quantity : amount + " " + suffix;
+    }
+
+    static boolean hasDispensingSuffix(String amount, String unit) {
+        String shown = Normalizer.normalize(amount, Normalizer.Form.NFC);
+        String suffix = Normalizer.normalize(unit, Normalizer.Form.NFC);
+        int start = shown.length() - suffix.length();
+        return start >= 0 && shown.regionMatches(true, start, suffix, 0, suffix.length())
+                && (start == 0 || !Character.isLetter(shown.codePointBefore(start)));
     }
 
     /** Extends an integer token across a simple fraction ("1/2") when no further "/" or "." follows. */
@@ -3215,7 +3219,7 @@ public class RxUtil {
             Pattern.CASE_INSENSITIVE);
 
     private static Pattern dispensingLabel(List<String> labels) {
-        return Pattern.compile("(?<![\\p{L}\\p{N}_])(?:" + String.join("|", labels) + ")", Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+        return Pattern.compile("(?<![\\p{L}\\p{N}_])(?:" + String.join("|", labels) + ")", Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE | Pattern.CANON_EQ);
     }
 
     /** Reconciles only the values in a generated dispensing footer, keeping directions, labels and notes verbatim. */
@@ -3280,7 +3284,7 @@ public class RxUtil {
         }
         // References to a quantity within newly authored prose are not dispensing fields.
         boolean hasWrittenFields = WRITTEN_REPEATS.matcher(text).find()
-                || text.lines().anyMatch(line -> matchLabelPrefix(line.stripLeading(), QTY_LABELS) > 0);
+                || text.lines().anyMatch(line -> matchLabelPrefix(line.stripLeading(), WRITTEN_QUANTITY) > 0);
         DispensingFooter footer = hasWrittenFields ? dispensingFooter(text) : null;
         String outsideFooter = footer == null ? text : text.substring(0, footer.labelStart()) + "\n" + text.substring(footer.countEnd());
         if (outsideFooter.lines().map(String::strip).anyMatch(line -> originalLines.contains(line) && hasDispensingRestriction(line))) {
@@ -3320,13 +3324,14 @@ public class RxUtil {
         String reconcile(String text, String oldQuantity, String quantity, Integer oldCount, Integer newCount) {
             String writtenQty = text.substring(amountStart, amountEnd);
             String writtenCount = text.substring(countStart, countEnd);
-            if (writtenQty.equals(quantity) && writtenCount.equals(Objects.toString(newCount, ""))) return text;
+            boolean matchesNew = quantity != null && !quantity.isEmpty() && matchesDispensingQuantity(writtenQty, quantity);
+            if (matchesNew && writtenCount.equals(Objects.toString(newCount, ""))) return text;
             int lineStart = Math.max(text.lastIndexOf('\n', labelStart), text.lastIndexOf('\r', labelStart)) + 1;
             String prefix = text.substring(lineStart, labelStart).strip();
             if ((!prefix.isEmpty() && !prefix.matches("(?is)(?:take|apply|rub)\\b.*"))
                     || quantity == null || newCount == null
                     || FooterQuantity.parse(writtenQty, false) == null || FooterQuantity.parse(quantity, false) == null
-                    || !writtenQty.equals(oldQuantity) && !writtenQty.equals(quantity)
+                    || !matchesNew && (oldQuantity == null || oldQuantity.isEmpty() || !matchesDispensingQuantity(writtenQty, oldQuantity))
                     || !writtenCount.equals(Objects.toString(oldCount, "")) && !writtenCount.equals(newCount.toString())) {
                 throw PrescriptionWriteException.dispensingReconciliationRequired();
             }
@@ -3379,6 +3384,7 @@ public class RxUtil {
 
     private static String stripDispensingTrailer(String text, String recordedQuantity, Integer expectedRepeats,
             boolean renewal) {
+        if (text == null) return null;
         String withoutSingle = PrescriptionDispensingFooter.withoutSingleField(text, recordedQuantity, null, expectedRepeats,
                 null, true);
         if (!Objects.equals(text, withoutSingle)) return withoutSingle;
@@ -3388,11 +3394,11 @@ public class RxUtil {
         if (isDispensingTrailer(last, recordedQuantity, expectedRepeats, renewal)) {
             return lastBreak < 0 ? "" : text.substring(0, lastBreak);
         }
-        int repeatPrefix = matchLabelPrefix(last, REPEAT_LABELS);
+        int repeatPrefix = matchLabelPrefix(last, WRITTEN_REPEATS);
         if (lastBreak >= 0 && repeatPrefix > 0 && isRepeatsClause(last.substring(repeatPrefix).strip(), expectedRepeats)) {
             int prevBreak = withoutTrailingSpace.lastIndexOf('\n', lastBreak - 1);
             String prev = withoutTrailingSpace.substring(prevBreak + 1, lastBreak);
-            int qtyPrefix = matchLabelPrefix(prev, QTY_LABELS);
+            int qtyPrefix = matchLabelPrefix(prev, WRITTEN_QUANTITY);
             if (qtyPrefix > 0 && isQtyClause(prev.substring(qtyPrefix).strip(), recordedQuantity, renewal)) {
                 return prevBreak < 0 ? "" : text.substring(0, prevBreak);
             }
@@ -3410,15 +3416,13 @@ public class RxUtil {
         return text;
     }
 
-    private static int matchLabelPrefix(String line, List<String> labels) {
-        for (String label : labels) {
-            if (line.startsWith(label)) return label.length();
-        }
-        return 0;
+    private static int matchLabelPrefix(String line, Pattern label) {
+        Matcher match = label.matcher(line);
+        return match.lookingAt() ? match.end() : 0;
     }
 
     private static boolean isDispensingTrailer(String line, String recordedQuantity, Integer expectedRepeats, boolean renewal) {
-        int qtyPrefix = matchLabelPrefix(line, QTY_LABELS);
+        int qtyPrefix = matchLabelPrefix(line, WRITTEN_QUANTITY);
         if (qtyPrefix == 0) return false;
         for (String repeatLabel : REPEAT_LABELS) {
             String token = " " + repeatLabel;

@@ -17892,6 +17892,33 @@
         "T05",
         "T08"
       ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/RxManager.java": {
+      "reason": "A missing prescription has a typed manager result and the dispensing API returns HTTP 404. The manager and HTTP tests exercise both boundaries.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/managers/RxManagerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/webserv/rest/RxWebServiceEndpointTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T04",
+        "T05"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/util/StringUtils.java": {
+      "reason": "XML archive export respects dictionary limits counted in Unicode characters and preserves supplementary characters. Java tests parse the exported prescription.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicExportAction42ActionDosageXmlUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/util/StringUtilsUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T20"
+      ]
     }
   },
   "lifecycleBaselineManifest": "docs/testing/release-2026.08-lifecycle-baselines.json",

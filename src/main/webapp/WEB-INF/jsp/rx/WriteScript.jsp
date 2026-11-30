@@ -189,6 +189,11 @@
                     (durationValid ? frm.quantity : durationControl).focus();
                     return;
                 }
+                if ((Number(frm.takeMin?.value) > 0) !== (Number(frm.takeMax?.value) > 0) && !frm.special?.value.trim()) {
+                    alert(frm.takeOther.placeholder);
+                    frm.takeOther.focus();
+                    return;
+                }
                 var unreconciled = typeof frm._rxUnreconciledSpecial === 'string';
                 var manuallyCorrected = unreconciled && frm._rxManuallyEditedSpecial === frm.special.value
                     && frm.special.value !== frm._rxUnreconciledSpecial
@@ -569,7 +574,8 @@
                             || comparable(written) !== comparable(original)) return null;
                     const qtyLabels = ['Qty', 'Qté/Mitte', 'Cant/Mitte', 'Ilość/Mitte', 'Qtd/Mitte'];
                     const countLabels = ['Repeats', 'Répétitions', 'Repite', 'ponownie', 'Repetições'];
-                    const language = (isQuantity ? qtyLabels : countLabels).indexOf(label(line));
+                    const englishQuantity = isQuantity && ['Qty/Mitte', 'Mitte'].includes(label(line));
+                    const language = englishQuantity ? 0 : (isQuantity ? qtyLabels : countLabels).indexOf(label(line));
                     const qtyLabel = qtyLabels[language] || frm.dataset?.qtyLabel || 'Qty';
                     const countLabel = countLabels[language] || frm.dataset?.repeatsLabel || 'Repeats';
                     const prefix = line.slice(0, colon) + space;
@@ -578,7 +584,7 @@
                     const amount = isQuantity ? value && prefix + value : quantityText && qtyLabel + ':' + quantityText;
                     const repeats = isQuantity ? repeatText && countLabel + ':' + repeatText : value && prefix + value;
                     const restriction = repeatSuffix(flag);
-                    if (restriction === null) return null;
+                    if (restriction === null || !amount && !repeats && restriction.trim()) return null;
                     lines[index] = [amount, repeats].filter(Boolean).join(' ') + restriction + codes + trailing;
                     return lines.join('\n');
                 }
@@ -722,11 +728,16 @@
 
                         var frm2 = document.forms.frm;
 
-                        var orig2 = frm.special.value;
+                        if ((Number(frm2.takeMin?.value) > 0) !== (Number(frm2.takeMax?.value) > 0)) {
+                            frm._rxUnreconciledSpecial = frm.special.value;
+                            addWarning(frm2.takeOther.placeholder);
+                            fillWarnings();
+                            return;
+                        }
                         var preStr = "";
 
                         if (frm2.brandName) {
-                            preStr = frm2.brandName.value + "\n";
+                            preStr = (frm2.brandName.value.trim() ? frm2.brandName.value : frm2.genericName?.value || "") + "\n";
                         } else {
                             preStr = frm2.customName.value + "\n";
                         }
@@ -1290,8 +1301,11 @@
                                         <option value="9">9</option>
                                         <option value="Other">Other</option>
                                     </select>
+                                            <fmt:message var="minimumOnly" key="colcamex.formBPMH.review.minimumOnly"><fmt:param value="<%= thisForm.getTakeMin() %>"/></fmt:message>
+                                            <fmt:message var="maximumOnly" key="colcamex.formBPMH.review.maximumOnly"><fmt:param value="<%= thisForm.getTakeMax() %>"/></fmt:message>
                                         <label for="legacyCustomDose" hidden><fmt:message key="WriteScript.customDose"/>
-                                            <input type="text" id="legacyCustomDose" name="takeOther" size="5" onInput="takeChg();"/>
+                                            <input type="text" id="legacyCustomDose" name="takeOther" size="5"
+                                                   data-minimum-only="${carlos:forHtmlAttribute(minimumOnly)}" data-maximum-only="${carlos:forHtmlAttribute(maximumOnly)}" onInput="takeChg();"/>
                                         </label>
                                         <label class="rx-visually-hidden" for="legacyDoseUnit"><fmt:message key="WriteScript.doseUnit"/></label>
                                         <select id="legacyDoseUnit" name="unit" style="width:80px" onchange="calcQty();">
@@ -1336,10 +1350,16 @@
                                             var frm = document.forms.frm;
 
 
-                                            if (frm.takeMin.value == frm.takeMax.value) {
-                                                frm.takeOther.value = frm.takeMin.value;
+                                            const minimum = Number(frm.takeMin.value) > 0;
+                                            const maximum = Number(frm.takeMax.value) > 0;
+                                            if (minimum && maximum) {
+                                                frm.takeOther.value = Number(frm.takeMin.value) === Number(frm.takeMax.value)
+                                                    ? frm.takeMin.value : frm.takeMin.value + '-' + frm.takeMax.value;
                                             } else {
-                                                frm.takeOther.value = (frm.takeMin.value + '-' + frm.takeMax.value);
+                                                frm.takeOther.value = '';
+                                                if (minimum || maximum) {
+                                                    frm.takeOther.placeholder = frm.takeOther.dataset[minimum ? 'minimumOnly' : 'maximumOnly'];
+                                                }
                                             }
 
                                             if (frm.takeOther.value == '0.5') {
@@ -1350,7 +1370,7 @@
                                                 frm.takeOther.value = '1/4';
                                             }
                                             frm.take.value = frm.takeOther.value;
-                                            if (frm.take.value != frm.takeOther.value) {
+                                            if (!frm.takeOther.value || frm.take.value != frm.takeOther.value) {
                                                 frm.take.value = 'Other';
                                                 frm.takeOther.parentElement.hidden = false;
                                             }
@@ -1507,7 +1527,7 @@
                                                 <td class="align-top"><textarea id="special" name="special" cols="50" oninput="recordManualPrescriptionText(this);"
                                                                          rows="5"><carlos:encode value='<%= thisForm.getSpecial() %>' context="html"/></textarea> <input type=button value="RD"
                                                                                                 title="Redraw"
-                                                                                                onclick="javascript:first = false; writeScriptDisplay(); clearWarning(); fillWarnings();"/>
+                                                                                                onclick="javascript:first = false; clearWarning(); writeScriptDisplay(); fillWarnings();"/>
                                                     <div id="warningDiv" style="display: none;">
                                                         <ul id="warningList">
                                                             <li><fmt:message key="WriteScript.msgWarning"/></li>
@@ -1703,7 +1723,7 @@
                                                     </a>
                                                 </td>
                                                 <td>
-                                                    <c:set var="drugNameForFavorite" value="${rx2.custom ? rx2.customName : rx2.brandName}"/>
+                                                    <c:set var="drugNameForFavorite" value="${rx2.prescribingName}"/>
                                                     <button type="button" class="link-button" onclick="addFavorite('${rx2.randomId}', '<carlos:encode value='<%= (String)pageContext.getAttribute("drugNameForFavorite") %>' context="javaScriptAttribute"/>');">
                                                         <fmt:message key="WriteScript.msgAddtoFavorites"/>
                                                     </button>

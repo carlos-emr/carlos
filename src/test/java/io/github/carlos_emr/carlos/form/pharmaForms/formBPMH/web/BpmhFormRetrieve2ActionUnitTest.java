@@ -382,6 +382,35 @@ class BpmhFormRetrieve2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldKeepOnlyTheEditableDraft_whenTheChartCannotBeReadAfterRollback() {
+        when(request.getMethod()).thenReturn("POST");
+        when(request.getParameter("method")).thenReturn("save");
+        var posted = new BpmhForm2Bean();
+        posted.setDemographicNo("1001");
+        posted.setFormId("0");
+        posted.setNote("Current note");
+        posted.setReviewToken("stale");
+        var reported = new BpmhDrug();
+        reported.setReportedMedication("Written medicine");
+        reported.setPatientReportedUse("Patient's words");
+        posted.setDrugs(java.util.List.of(reported));
+        var conflict = new jakarta.persistence.PersistenceException(new java.sql.SQLException("lock", "40001", 1213));
+        var locked = new BpmhFormRetrieve2Action() {
+            @Override <T> T inReviewTransaction(java.util.function.Supplier<T> work) { throw conflict; }
+        };
+        locked.setForm(posted);
+        assertThat(locked.execute()).isEqualTo(ActionSupport.SUCCESS);
+        verify(response).setStatus(409);
+        var draft = org.mockito.ArgumentCaptor.forClass(BpmhForm2Bean.class);
+        verify(request).setAttribute(eq("bpmh"), draft.capture());
+        assertThat(draft.getValue().getNote()).isEqualTo("Current note");
+        assertThat(draft.getValue().getDrugs().getFirst().getPatientReportedUse()).isEqualTo("Patient's words");
+        assertThat(draft.getValue().getReviewToken()).isNull();
+        verify(request).setAttribute("bpmhReviewUnavailable", true);
+        verify(handler, never()).saveFormHistory();
+    }
+
+    @Test
     void shouldReturnConflict_whenSavingHistoryEncountersAWrappedDatabaseLock() throws Exception {
         when(request.getMethod()).thenReturn("POST");
         when(request.getParameter("method")).thenReturn("save");

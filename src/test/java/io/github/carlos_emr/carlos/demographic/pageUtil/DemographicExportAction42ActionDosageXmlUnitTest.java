@@ -44,6 +44,45 @@ import io.github.carlos_emr.carlos.utility.LegacyXmlBeans;
 class DemographicExportAction42ActionDosageXmlUnitTest extends DemographicExportExecuteUnitTestBase {
 
     @ParameterizedTest
+    @CsvSource(value = {"PRNL,PRN Long-term", "PRNS,PRN Short-term", "--,NULL"}, nullValues = "NULL")
+    void shouldPublishTheStandardTreatment_whenExportingAnArchivedPrescription(String stored, String expected) throws Exception {
+        Drug drug = new Drug();
+        drug.setId(31);
+        drug.setBrandName("Synthetic treatment");
+        drug.setETreatmentType(stored);
+        drug.setRxStatus("Active");
+        drug.setPastMed(false);
+        drug.setArchived(true);
+        var medication = exportMedication(drug);
+        assertThat(medication.getTreatmentType()).isEqualTo(expected);
+        assertThat(medication.getPrescriptionStatus()).isEqualTo("Active");
+        assertThat(medication.getPastMedications().getBoolean()).isFalse();
+        assertThat(medication.getResidualInfo().getDataElementArray()).anySatisfy(element -> {
+            assertThat(element.getName()).isEqualTo("CARLOS.Medication.Archived.v1");
+            assertThat(element.getContent()).isEqualTo("true");
+        });
+    }
+
+    @Test
+    void shouldExposeConflictingStateWithoutIssuingAnActiveStatus_whenTheArchiveDisagrees() throws Exception {
+        Drug drug = new Drug();
+        drug.setId(31);
+        drug.setBrandName("Synthetic treatment");
+        drug.setRxStatus("Active");
+        drug.setPastMed(true);
+        var medication = exportMedication(drug);
+        assertThat(medication.isSetPrescriptionStatus()).isFalse();
+        assertThat(medication.isSetPastMedications()).isFalse();
+        assertThat(medication.getResidualInfo().getDataElementArray()).anySatisfy(element -> {
+            assertThat(element.getName()).isEqualTo("Conflicting recorded prescription status");
+            assertThat(element.getContent()).isEqualTo("Active");
+        }).anySatisfy(element -> assertThat(element.getContent()).contains("\"requiresReconciliation\":true"));
+        String text = "🧪".repeat(121);
+        assertThat(io.github.carlos_emr.carlos.util.StringUtils.maxLenString(text, 120, 99, "..."))
+                .isEqualTo("🧪".repeat(99) + "...");
+    }
+
+    @ParameterizedTest
     @CsvSource({
             "1/2,bottle,,1/2 bottle", "1/2 bottle,bottle,,1/2 bottle", ",bottle,,",
             "10,tablet,,10 tablet", "10,tablet,CURRENT,10", "1/2,bottle,CURRENT,1/2 bottle", "10,,CURRENT,10"
@@ -127,7 +166,11 @@ class DemographicExportAction42ActionDosageXmlUnitTest extends DemographicExport
         assertThat(medication.getSubstitutionNotAllowed()).isEqualTo("Y");
         assertThat(medication.getNumberOfRefills()).isEqualTo("2");
         assertThat(medication.getTreatmentType()).isEqualTo("ACU");
-        assertThat(medication.getPrescriptionStatus()).isEqualTo("active");
+        assertThat(medication.getPrescriptionStatus()).isEqualTo("Active");
+        assertThat(medication.getResidualInfo().getDataElementArray()).anySatisfy(entry -> {
+            assertThat(entry.getName()).isEqualTo("Recorded prescription status spelling");
+            assertThat(entry.getContent()).isEqualTo("active");
+        });
         assertThat(medication.getDuration()).isEqualTo(expectedDays);
         assertThat(medication.isSetPrescriptionInstructions()).isFalse();
         if (unit == null || !strength.equals(amount + " " + unit)) {

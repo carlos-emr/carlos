@@ -405,7 +405,7 @@
                                    onclick="javascript:reRxDrugSearch3('<carlos:encode value='<%= String.valueOf(drug.localDrugId) %>' context="javaScriptAttribute"/>');"/>
                             <input type="button" align="top" value="Add to Favorites" style="width: 100px"
                                    class="ControlPushButton"
-                                   onclick="javascript:addFavorite2(<carlos:encode value='<%= String.valueOf(drug.localDrugId) %>' context="javaScriptAttribute"/>, '<carlos:encode value='<%= io.github.carlos_emr.carlos.util.StringUtils.noNull((drug.customName!=null&&(!drug.customName.equalsIgnoreCase("null")))?drug.customName:drug.brandName) %>' context="javaScriptAttribute"/>');"/>
+                                   onclick="javascript:addFavorite2(<carlos:encode value='<%= String.valueOf(drug.localDrugId) %>' context="javaScriptAttribute"/>, '<carlos:encode value='<%= java.util.stream.Stream.of(drug.customName, drug.brandName, drug.genericName).filter(io.github.carlos_emr.carlos.util.StringUtils::filled).findFirst().orElse("") %>' context="javaScriptAttribute"/>');"/>
 
 
                             <%

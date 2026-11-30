@@ -77,9 +77,7 @@
                 RxPrescriptionData.Prescription rx = bean.getStashItem2(Integer.parseInt(randomId));
                 if (rx != null) {
                     renderedHistory = true;
-                    String drugName = rx.getBrandName();
-                    if (drugName == null || drugName.equalsIgnoreCase("null") || drugName.trim().length() == 0)
-                        drugName = rx.getCustomName();
+                    String drugName = rx.getPrescribingName();
                     List<HashMap<String, String>> listMedHistory = (List<HashMap<String, String>>) bean.getListMedHistory();
                     // The action always sets a list, but a null here would throw out of the
                     // loop below and be swallowed by the catch at the foot of the page --

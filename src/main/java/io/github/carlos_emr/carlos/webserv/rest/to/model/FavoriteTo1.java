@@ -54,6 +54,12 @@ public class FavoriteTo1 implements Serializable {
     private String regionalIdentifier;
 
     private Integer providerNo;
+    @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+    private String providerIdentifier;
+
+    /** Exact owner identifier when the legacy integer cannot represent its spelling. */
+    public String getProviderIdentifier() { return providerIdentifier; }
+    public void setProviderIdentifier(String providerIdentifier) { this.providerIdentifier = providerIdentifier; }
 
     private float takeMin;
 

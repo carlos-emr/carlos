@@ -6,6 +6,7 @@ DELIMITER $$
 CREATE PROCEDURE carlos_widen_favorite_field_59(
     IN field_name VARCHAR(64), IN required_type VARCHAR(32), IN required_length INT,
     INOUT alterations LONGTEXT)
+SQL SECURITY INVOKER
 BEGIN
     DECLARE old_type, old_charset, old_collation VARCHAR(64);
     DECLARE old_column_type, old_extra, old_comment TEXT;
@@ -30,6 +31,10 @@ BEGIN
         SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Unexpected favorite text column type';
     ELSEIF field_name = 'special' THEN
         SET widen = old_type NOT IN ('mediumtext','longtext');
+    ELSEIF old_type = 'tinytext' THEN
+        -- TEXT limits are bytes. Keep the existing single-byte capacity while accommodating multibyte characters.
+        SET widen = 255 < required_length * (SELECT MAXLEN FROM information_schema.CHARACTER_SETS WHERE CHARACTER_SET_NAME = old_charset);
+        IF widen THEN SET required_type = 'TEXT'; END IF;
     ELSE
         SET widen = old_length < required_length;
     END IF;
@@ -43,7 +48,10 @@ BEGIN
                 IF(field_name = 'repeat' AND old_column_type LIKE '%unsigned%', ' UNSIGNED', ''),
                 IF(field_name = 'repeat' AND old_column_type LIKE '%zerofill%', ' ZEROFILL', ''),
                 IF(nullable = 'YES', ' NULL', ' NOT NULL'),
-                IF(old_default IS NULL, '', CONCAT(' DEFAULT ', old_default)),
+                CASE WHEN old_default IS NULL THEN ''
+                     WHEN LOCATE('mariadb', LOWER(VERSION())) > 0 THEN CONCAT(' DEFAULT ', old_default)
+                     WHEN required_type IN ('TEXT','MEDIUMTEXT') THEN CONCAT(' DEFAULT (', QUOTE(old_default), ')')
+                     ELSE CONCAT(' DEFAULT ', QUOTE(old_default)) END,
                 IF(COALESCE(old_comment, '') = '', '', CONCAT(' COMMENT ', QUOTE(old_comment)))));
     END IF;
 END$$
@@ -67,3 +75,5 @@ PREPARE carlos_favorite_stmt FROM @carlos_favorite_ddl;
 EXECUTE carlos_favorite_stmt;
 DEALLOCATE PREPARE carlos_favorite_stmt;
 DROP PROCEDURE carlos_widen_favorite_field_59;
+SET @carlos_favorite_alterations = NULL;
+SET @carlos_favorite_ddl = NULL;

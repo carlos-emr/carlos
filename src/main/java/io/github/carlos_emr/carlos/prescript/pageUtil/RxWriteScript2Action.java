@@ -319,12 +319,14 @@ public final class RxWriteScript2Action extends ActionSupport {
                 rx.setGCN_SEQNO(this.getGCN_SEQNO());
             } else if (current.usesCustomNameEditor() || "0".equals(this.getGCN_SEQNO())
                     && org.apache.commons.lang3.StringUtils.isNotBlank(this.getCustomName())) {
-                if (!Objects.equals(current.getPrescribingName(), this.getCustomName())) {
+                String name = this.getCustomName() == null ? current.getCustomName() : this.getCustomName();
+                if (!validCustomName(name, current.isCustomNote())) return reportInvalidDraft();
+                if (!Objects.equals(current.getPrescribingName(), name)) {
                     rx.setMedicationComponents(null);
                 }
                 rx.setBrandName(null);
                 rx.setGCN_SEQNO("0");
-                rx.setCustomName(this.getCustomName());
+                rx.setCustomName(org.apache.commons.lang3.StringUtils.isBlank(name) ? null : name);
             }
 
             rx.setRxDate(submittedRxDate);
@@ -373,7 +375,10 @@ public final class RxWriteScript2Action extends ActionSupport {
 
             try {
                 String form = drugData.getDrugForm(rx.getGCN_SEQNO());
-                if (org.apache.commons.lang3.StringUtils.isNotBlank(form)) rx.setDrugForm(form);
+                if (org.apache.commons.lang3.StringUtils.isNotBlank(form)
+                        && (org.apache.commons.lang3.StringUtils.isBlank(rx.getDrugForm())
+                                || !Objects.equals(current.getGCN_SEQNO(), rx.getGCN_SEQNO())))
+                    rx.setDrugForm(firstDrugForm(form));
             } catch (Exception _) {
                 logger.error("Unable to get DrugForm from drugref");
             }
@@ -393,6 +398,8 @@ public final class RxWriteScript2Action extends ActionSupport {
                     for (int index = 0; index < bean.getStashSize(); index++) {
                         var other = bean.getStashItem(index);
                         if (other != current && !other.isCustomNote()) {
+                            if (org.apache.commons.lang3.StringUtils.isBlank(other.getPrescribingName())
+                                    || org.apache.commons.lang3.StringUtils.isBlank(other.getSpecial())) return reportInvalidDraft();
                             other.requireOrderedDose();
                             PrescriptionDispensingFooter.requireConsistentDispensing(other.getSpecial(), other.getRecordedQuantity(),
                                     other.getRecordedUnitName(), other.getRecordedRepeat());
@@ -437,6 +444,15 @@ public final class RxWriteScript2Action extends ActionSupport {
             }
         }
         return fwd;
+    }
+
+    private static String firstDrugForm(String forms) {
+        return forms == null ? "" : org.apache.commons.lang3.StringUtils.substringBefore(forms, ",").strip();
+    }
+
+    private static boolean validCustomName(String name, boolean note) {
+        if (org.apache.commons.lang3.StringUtils.isBlank(name)) return note;
+        return !"null".equalsIgnoreCase(name.strip()) && name.codePointCount(0, name.length()) <= 120;
     }
 
     private record LegacyCourse(Integer amount, String unit) {}
@@ -664,7 +680,7 @@ public final class RxWriteScript2Action extends ActionSupport {
             return NONE;
         }
         String customName = request.getParameter("customName");
-        if (customName == null || !rx.isCustomNote() && customName.isBlank()) return reportInvalidDraft();
+        if (customName == null || !validCustomName(customName, rx.isCustomNote())) return reportInvalidDraft();
         if (customName.isBlank()) customName = null;
         if (!Objects.equals(org.apache.commons.lang3.StringUtils.trimToNull(rx.getCustomName()),
                 org.apache.commons.lang3.StringUtils.trimToNull(customName))) {
@@ -958,7 +974,8 @@ public final class RxWriteScript2Action extends ActionSupport {
                 refuseStaleStash();
                 return NONE;
             }
-            RxPrescriptionData.Prescription customRx = normalRx;
+            if (!validCustomName(customDrugName, false)) return reportInvalidDraft();
+            RxPrescriptionData.Prescription customRx = normalRx.copyForCalculation();
             customRx.setCustomName(customDrugName);
             customRx.setRandomId(Long.parseLong(randomId));
             customRx.setGenericName(null);
@@ -971,13 +988,14 @@ public final class RxWriteScript2Action extends ActionSupport {
             customRx.setGCN_SEQNO("0");
             customRx.setRegionalIdentifier("");
             customRx.setAtcCode("");
-            customRx.advanceCalculationSequence();
-            bean.setStashItem(bean.getIndexFromRx(Integer.parseInt(randomId)), customRx);
-            List<RxPrescriptionData.Prescription> listRxDrugs = new ArrayList<>();
-            if (RxUtil.isRxUniqueInStash(bean, customRx)) {
-                listRxDrugs.add(customRx);
+            if (!RxUtil.isRxUniqueInStash(bean, customRx)) {
+                response.sendError(HttpServletResponse.SC_CONFLICT);
+                return NONE;
             }
-            request.setAttribute("listRxDrugs", listRxDrugs);
+            customRx.advanceCalculationSequence();
+            customRx.copyDraftFieldsTo(normalRx);
+            bean.setStashItem(bean.getIndexFromRx(Integer.parseInt(randomId)), normalRx);
+            request.setAttribute("listRxDrugs", List.of(normalRx));
             return "newRx";
         }
         return reportInvalidDraft();
@@ -1121,14 +1139,7 @@ public final class RxWriteScript2Action extends ActionSupport {
 
             //there's a change there's multiple forms. Select the first one by default
             //save the list in a separate variable to make a drop down in the interface.
-            if (dmono != null && dmono.drugForm != null && dmono.drugForm.indexOf(",") != -1) {
-                String[] forms = dmono.drugForm.split(",");
-                rx.setDrugForm(forms[0]);
-            } else if (dmono.drugForm != null) {
-                rx.setDrugForm(dmono.drugForm);
-            } else if (dmono.drugForm == null) {
-                rx.setDrugForm("");
-            }
+            rx.setDrugForm(firstDrugForm(dmono.drugForm));
             rx.setDrugFormList(dmono.drugForm);
 
             // TO DO: cache the most used route from the drugs table.

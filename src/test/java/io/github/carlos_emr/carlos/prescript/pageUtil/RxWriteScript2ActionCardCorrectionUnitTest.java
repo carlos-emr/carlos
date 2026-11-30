@@ -494,6 +494,9 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
         card.setGenericName("Recorded generic");
         assertThat(card.usesCustomNameEditor()).isFalse();
         assertThat(card.getPrescribingName()).isEqualTo("Recorded generic");
+        card.setBrandName(" Null ");
+        assertThat(card.getPrescribingName()).isEqualTo("Recorded generic");
+        card.setBrandName(null);
         assertThat(card.getDrugName()).isEqualTo("Recorded generic ");
         assertThat(card.getRxDisplay()).startsWith("Recorded generic ");
         card.setGenericName(null);
@@ -562,6 +565,23 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
         assertThat(card.getCustomName()).isNull();
         assertThat(card.getGCN_SEQNO()).isEqualTo("123");
         assertThat(card.getMedicationComponents()).isEqualTo("[]");
+        assertThat(card.getCalculationSequence()).isZero();
+    }
+
+    @Test
+    void shouldKeepTheOriginalCard_whenTheRequestedCustomNameAlreadyExists() throws Exception {
+        var other = card.copyForCalculation();
+        other.setRandomId(2);
+        other.setCustomName("Existing custom medication");
+        bean.getStashList().add(other);
+        card.setBrandName("Original catalogue medication");
+        request.setParameter("randomId", "1");
+        request.setParameter("customDrugName", other.getCustomName());
+        request.setParameter("calculationAck", "0");
+        assertThat(action.normalDrugSetCustom()).isEqualTo("none");
+        assertThat(response.getStatus()).isEqualTo(409);
+        assertThat(card.getBrandName()).isEqualTo("Original catalogue medication");
+        assertThat(card.getCustomName()).isNull();
         assertThat(card.getCalculationSequence()).isZero();
     }
 

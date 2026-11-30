@@ -417,6 +417,25 @@ public final class CdsNativeExtensionContract {
         }
     }
 
+    /** Data-dictionary limit used for newly projected CDS 5.2 Quantity elements. */
+    public static final int MEDICATION_QUANTITY_MAXIMUM = 1000;
+
+    public static final java.util.Set<String> MEDICATION_TREATMENTS = java.util.Set.of("CHRON", "ACU", "ONET", "PRN Long-term", "PRN Short-term");
+    public static final java.util.Set<String> PRESCRIPTION_STATUSES = java.util.Set.of("New", "Active", "Suspended", "Aborted", "Completed", "Obsolete", "Nullified");
+
+    public static String treatmentType(String stored) {
+        if ("PRNL".equals(stored)) return "PRN Long-term";
+        if ("PRNS".equals(stored)) return "PRN Short-term";
+        return "--".equals(stored) ? null : stored;
+    }
+
+    public static boolean conflictingMedicationStatus(String status, Boolean past) {
+        return "Active".equals(status) && Boolean.TRUE.equals(past)
+                || Boolean.FALSE.equals(past) && ("Aborted".equals(status) || "Completed".equals(status)
+                        || "Obsolete".equals(status) || "Nullified".equals(status));
+    }
+
+
     public record ArchiveRegimen(String name, String din, String quantity, String dispenseUnit,
                                 String patientDirections, String pharmacyInstructions, String unconfirmedDispenseUnit,
                                 @com.fasterxml.jackson.annotation.JsonIgnore boolean requiresReconciliation,
@@ -458,7 +477,11 @@ public final class CdsNativeExtensionContract {
 
         /** Accepts the XML 1.0 line endings and surrounding whitespace used by the archive writer. */
         public static boolean matchesDirections(String recorded, String published) {
-            String standard = standardElement(recorded, 32768);
+            return matchesElement(recorded, published, 32768);
+        }
+
+        public static boolean matchesElement(String recorded, String published, int capacity) {
+            String standard = standardElement(recorded, capacity);
             if (standard == null) return published == null;
             return standard.equals(published) || standard.trim().equals(published) || recorded.equals(published);
         }

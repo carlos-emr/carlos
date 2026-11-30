@@ -3,6 +3,7 @@
 DROP PROCEDURE IF EXISTS carlos_widen_prescription_method_61;
 DELIMITER $$
 CREATE PROCEDURE carlos_widen_prescription_method_61()
+SQL SECURITY INVOKER
 BEGIN
     DECLARE field_type, field_charset, field_collation, nullable VARCHAR(64);
     DECLARE field_length BIGINT;
@@ -34,3 +35,4 @@ END$$
 DELIMITER ;
 CALL carlos_widen_prescription_method_61();
 DROP PROCEDURE carlos_widen_prescription_method_61;
+SET @carlos_method_ddl = NULL;

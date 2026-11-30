@@ -720,7 +720,9 @@ public class Drug extends AbstractModel<Integer> implements Serializable {
 
     private void preserveDispensingValues(Drug source) {
         Integer publishedQuantity = wholeQuantity(source.quantity);
-        if (source.quantity != null && (unitName == null || sameStoredText(unitName, source.unitName))
+        if (source.quantity == null && quantity == null && unitName == null) {
+            unitName = source.unitName;
+        } else if (source.quantity != null && (unitName == null || sameStoredText(unitName, source.unitName))
                 && (Boolean.FALSE.equals(restQuantitySubmitted) || publishedQuantity == null && quantity == null
                     || quantity != null && Objects.equals(Objects.toString(publishedQuantity, null), quantity))) {
             quantity = source.quantity;

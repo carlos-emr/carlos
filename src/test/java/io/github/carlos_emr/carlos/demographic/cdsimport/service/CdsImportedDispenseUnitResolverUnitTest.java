@@ -122,6 +122,19 @@ class CdsImportedDispenseUnitResolverUnitTest {
                 CdsPreparationSeal.digest(type, src, options, rules, content));
     }
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"{}", "{\"source\":null}", "{\"source\":1}"})
+    void shouldRequireReview_whenASealedPreparationHasNoMedicationSource(String payload) throws Exception {
+        var row = drug(9, 151, "puff", "puff");
+        var good = receipt(row, "puff", null, true, "puff");
+        var malformed = new MedicationReceipt(good.references(), good.targetDigest(), good.baseline(), good.unitSource(),
+                good.preparedSource(), good.options(), good.ruleset(), good.type(), payload,
+                CdsPreparationSeal.digest(good.type(), good.preparedSource(), good.options(), good.ruleset(), payload));
+        var result = CdsImportedDispenseUnitResolver.resolve(List.of(row), (patient, accept) -> accept.accept(malformed), () -> KEYS);
+        assertThat(result.state(row)).isEqualTo(UNCONFIRMED);
+        assertThat(row.getUnitName()).isEqualTo("puff");
+    }
+
     @Test
     void shouldQueryOnlyAffectedPatients_whenImportedUnitsAreEqual()
             throws Exception {

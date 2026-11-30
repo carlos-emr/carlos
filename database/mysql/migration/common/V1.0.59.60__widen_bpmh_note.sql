@@ -3,6 +3,7 @@
 DROP PROCEDURE IF EXISTS carlos_widen_bpmh_note_60;
 DELIMITER $$
 CREATE PROCEDURE carlos_widen_bpmh_note_60()
+SQL SECURITY INVOKER
 BEGIN
     DECLARE original_type, old_charset, old_collation, nullable VARCHAR(64);
     DECLARE original_default, old_comment, old_extra TEXT;
@@ -31,3 +32,4 @@ END$$
 DELIMITER ;
 CALL carlos_widen_bpmh_note_60();
 DROP PROCEDURE carlos_widen_bpmh_note_60;
+SET @bpmh_widen_ddl = NULL;

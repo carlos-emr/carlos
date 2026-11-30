@@ -221,11 +221,15 @@ def verify_export_migration_reapply(repository: Path, query):
         execute("CREATE TABLE favorites (customName VARCHAR(60), freqcode VARCHAR(6), duration VARCHAR(4), "
                 "quantity VARCHAR(2048) DEFAULT 'ancien', `repeat` BIGINT UNSIGNED, special LONGTEXT, "
                 "unit VARCHAR(5) COLLATE utf8mb4_bin DEFAULT 'unité' COMMENT 'déjà', method VARCHAR(5), "
-                "route VARCHAR(5), drug_form VARCHAR(50), unitName VARCHAR(10));"
+                "route TINYTEXT CHARACTER SET utf8mb4 COLLATE utf8mb4_bin, drug_form VARCHAR(50), unitName VARCHAR(10));"
                 "INSERT INTO favorites (quantity, unit) VALUES ('2.5', NULL), (NULL, 'mL')")
         rows = "SELECT COALESCE(HEX(quantity),'NULL'),COALESCE(HEX(unit),'NULL') FROM favorites ORDER BY quantity"
+        execute("UPDATE favorites SET route=REPEAT('A', 240) WHERE quantity IS NOT NULL")
         original_rows = execute(rows)
         execute(favorite_migration.read_text())
+        execute("UPDATE favorites SET route=REPEAT(CONVERT(0xF09FA7AA USING utf8mb4), 120) WHERE quantity IS NULL")
+        if sorted(execute("SELECT CONCAT(CHAR_LENGTH(route),':',OCTET_LENGTH(route)) FROM favorites")) != ['120:480','240:240']:
+            raise RuntimeError('Favorite route lost its old byte capacity or cannot hold the required four-byte text')
         columns = ("SELECT COLUMN_NAME, COLUMN_TYPE, COALESCE(COLUMN_DEFAULT,''), COALESCE(COLLATION_NAME,''), "
                    "COLUMN_COMMENT FROM information_schema.columns WHERE TABLE_SCHEMA=DATABASE() "
                    "AND TABLE_NAME='favorites' ORDER BY ORDINAL_POSITION")

@@ -88,7 +88,7 @@ public final class RxUpdateFavorite2Action extends ActionSupport {
             return NONE;
         }
 
-        fav.setFavoriteName(this.getFavoriteName());
+        if (this.getFavoriteName() != null) fav.setFavoriteName(this.getFavoriteName());
         fav.setCustomName(this.getCustomName());
         if (!setDoseBounds(fav, getTakeMin(), getTakeMax())) return NONE;
         fav.setFrequencyCode(this.getFrequencyCode());
@@ -137,7 +137,7 @@ public final class RxUpdateFavorite2Action extends ActionSupport {
         if (fav == null) {
             return NONE;
         }
-        fav.setFavoriteName(request.getParameter("favoriteName"));
+        if (request.getParameter("favoriteName") != null) fav.setFavoriteName(request.getParameter("favoriteName"));
         fav.setCustomName(request.getParameter("customName"));
         if (!setDoseBounds(fav, request.getParameter("takeMin"), request.getParameter("takeMax"))) return NONE;
         fav.setFrequencyCode(request.getParameter("frequencyCode"));
@@ -191,6 +191,10 @@ public final class RxUpdateFavorite2Action extends ActionSupport {
 
     private static boolean fitsFavoriteText(RxPrescriptionData.Favorite favorite) {
         try {
+            if (org.apache.commons.lang3.StringUtils.isBlank(favorite.getFavoriteName())) return false;
+            io.github.carlos_emr.carlos.webserv.rest.to.model.MedicationDetails.requireFits(favorite.getFrequencyCode(), 120);
+            io.github.carlos_emr.carlos.webserv.rest.to.model.MedicationDetails.requireFits(favorite.getDurationUnit(), 1);
+            io.github.carlos_emr.carlos.webserv.rest.to.model.MedicationDetails.requireMediumText(favorite.getSpecial());
             io.github.carlos_emr.carlos.webserv.rest.to.model.MedicationDetails.requireFits(favorite.getFavoriteName(), 50);
             io.github.carlos_emr.carlos.webserv.rest.to.model.MedicationDetails.requireFits(favorite.getQuantity(), FAVORITE_QUANTITY_MAX_LENGTH);
             io.github.carlos_emr.carlos.webserv.rest.to.model.MedicationDetails.requireFits(favorite.getCustomName(), 120);

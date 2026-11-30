@@ -198,7 +198,7 @@
 
             <div id="bpmhId">
 
-                <c:if test="${empty bpmh.provider}">
+                <c:if test="${empty bpmh.provider or bpmhMissingProvider}">
                     <span class="red">
                         <fmt:message key="colcamex.formBPMH.preparedby"/>
                         <fmt:message key="colcamex.formBPMH.error.unknown"/>
@@ -206,7 +206,7 @@
                 </c:if>
 
 
-                <c:if test="${not empty bpmh.provider}">
+                <c:if test="${not empty bpmh.provider and not bpmhMissingProvider}">
 		
 				<span>	
 						<fmt:message key="colcamex.formBPMH.preparedby"/>
@@ -549,7 +549,7 @@ ${carlos:forHtml(drugs.patientReportedUse)}</div>
                             </c:when>
                         </c:choose>
                         <c:choose>
-                            <c:when test="${empty bpmh.provider}">
+                            <c:when test="${empty bpmh.provider or bpmhMissingProvider}">
                                 <c:if test="${bpmh.formId == 0}"><c:set var="controls" value="off" scope="page"/></c:if>
                                 <span class="red">
                                     <fmt:message key="colcamex.formBPMH.error.missing.provider"/>
@@ -567,6 +567,10 @@ ${carlos:forHtml(drugs.patientReportedUse)}</div>
                             <button type="submit" name="method" value="save"><fmt:message key="colcamex.formBPMH.save"/></button>
                             </c:if>
 
+                        </c:if>
+
+                        <c:if test="${bpmhReviewUnavailable and bpmh.formId == 0 and not empty bpmhSubmissionToken}">
+                            <button type="submit" name="method" value="save" formnovalidate><fmt:message key="colcamex.formBPMH.review.retry"/></button>
                         </c:if>
 
                         <c:if test="${not empty savedMessage}">

@@ -1622,13 +1622,13 @@ public class RxPrescriptionData {
          */
         /** An untitled custom note or a new blank custom drug still uses the custom name editor. */
         public boolean usesCustomNameEditor() {
-            return isCustomNote() || isCustom() || StringUtils.isAllBlank(getBrandName(), getGenericName(), getDrugPrescribed());
+            return isCustomNote() || isCustom() || getPrescribingName().isEmpty();
         }
 
         /** The identity to show and print without converting a generic-only product into a brand. */
         public String getPrescribingName() {
-            return Objects.toString(org.apache.commons.lang3.StringUtils.firstNonBlank(
-                    getCustomName(), getBrandName(), getGenericName(), getDrugPrescribed()), "");
+            return java.util.stream.Stream.of(getCustomName(), getBrandName(), getGenericName(), getDrugPrescribed())
+                    .filter(io.github.carlos_emr.carlos.util.StringUtils::filled).findFirst().orElse("");
         }
 
         public boolean isCustom() {
@@ -2786,10 +2786,12 @@ public class RxPrescriptionData {
         }
 
         private io.github.carlos_emr.carlos.commn.model.Favorite syncFavorite(io.github.carlos_emr.carlos.commn.model.Favorite f) {
+            String title = this.getFavoriteName() == null ? f.getName() : this.getFavoriteName();
+            if (StringUtils.isBlank(title)) throw new IllegalArgumentException("Favorite name is required");
+            f.setName(io.github.carlos_emr.carlos.webserv.rest.to.model.MedicationDetails.requireFits(title, 50));
             f.setProviderNo(this.getProviderNo());
-            f.setName(this.getFavoriteName());
             f.setBn(this.getBN());
-            f.setGcnSeqno(this.getGCN_SEQNO());
+            f.setGcnSeqno(StringUtils.defaultIfBlank(this.getGCN_SEQNO(), "0"));
             f.setCustomName(this.getCustomName());
             if (Float.compare(f.getTakeMin(), getTakeMin()) != 0) f.setTakeMin(getTakeMin());
             if (Float.compare(f.getTakeMax(), getTakeMax()) != 0) f.setTakeMax(getTakeMax());

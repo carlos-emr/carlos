@@ -84,6 +84,31 @@ class RxManagerUnitTest extends RxManagerImpl {
     }
 
     @Test
+    void shouldDistinguishAMissingPrescription_andRefuseToDiscontinueAnUnassignedOne() {
+        drugDao = org.mockito.Mockito.mock(DrugDao.class);
+        var info = new LoggedInInfo();
+        assertThatThrownBy(() -> getDrug(info, 999)).isInstanceOf(RxManager.DrugNotFound.class);
+        var unassigned = new Drug();
+        unassigned.setId(9);
+        org.mockito.Mockito.when(drugDao.find(9)).thenReturn(unassigned);
+        assertThat(discontinue(info, 9, 1, "allergy")).isFalse();
+    }
+
+    @Test
+    void shouldKeepAnIndependentDispensingUnit_whenBothLegacyAmountsAreAbsent() {
+        var stored = new Drug();
+        stored.setCustomName("Synthetic medicine");
+        stored.setQuantity(null);
+        stored.setUnitName("bottle");
+        var edited = new Drug();
+        edited.setCustomName("Synthetic medicine");
+        edited.setQuantity(null);
+        edited.preserveUnchangedMedicationValues(stored);
+        assertThat(edited.getQuantity()).isNull();
+        assertThat(edited.getUnitName()).isEqualTo("bottle");
+    }
+
+    @Test
     void shouldRequireAPatientBeforeAccessingStorage_whenAddingOrUpdatingADrug() {
         var info = new LoggedInInfo();
         var missingPatient = new Drug();

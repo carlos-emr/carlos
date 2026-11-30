@@ -20,6 +20,18 @@ import org.junit.jupiter.params.provider.CsvSource;
 @DisplayName("DrugStrength unit tests")
 class DrugStrengthUnitTest {
 
+    @Test
+    void shouldWithholdInvalidRatios_andRecognizeASecondElectrolyteStrength() {
+        for (String text : java.util.List.of("50 mg/0 mL", "50 mg/1e50 mL", "50 mg per 0 g", "1000 IU/0 g")) {
+            assertThat(DrugStrength.fromDosage(text)).as(text).isEqualTo(new DrugStrength(null, null));
+            assertThat(DrugStrength.fromDosage(text, "solution", "Test")).as(text).isEqualTo(new DrugStrength(null, null));
+        }
+        for (var strength : java.util.List.of(DrugStrength.fromDosage("20 mEq / 10 mmol"),
+                DrugStrength.fromDosage("20 mEq / 10 mmol", "tablet", "Test"))) {
+            assertThat(strength).isEqualTo(new DrugStrength(20f, "mEq"));
+        }
+    }
+
     @ParameterizedTest
     @CsvSource({
             "'amoxicillin 250.0mg capsule', 'amoxicillin 250mg capsule'",

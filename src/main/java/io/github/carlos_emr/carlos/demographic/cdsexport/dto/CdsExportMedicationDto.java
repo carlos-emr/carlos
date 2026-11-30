@@ -50,7 +50,7 @@ public record CdsExportMedicationDto(
         Frequency(120),
         Duration(1000, 1024),
         RefillDuration(1000, 1024),
-        Quantity(1000, 1024),
+        Quantity(io.github.carlos_emr.carlos.demographic.cds.contract.CdsNativeExtensionContract.MEDICATION_QUANTITY_MAXIMUM, 1024),
         RefillQuantity(1000, 1024),
         LongTermMedication(1),
         PastMedications(1),

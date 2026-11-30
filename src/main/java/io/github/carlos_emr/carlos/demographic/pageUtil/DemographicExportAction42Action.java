@@ -1860,10 +1860,6 @@ public class DemographicExportAction42Action extends ActionSupport {
                                 } else if (isPastMed) {
                                     pastMed = "Yes";
                                 }
-                                //TODO change the library class so that it can handle null values.
-                                if (isPastMed != null) {
-                                    medi.addNewPastMedications().setBoolean(arr[p].isPastMed());
-                                }
                                 mSummary = Util.addSummary(mSummary, "Past Medcation", pastMed);
 
                                 if (arr[p].getPatientCompliance() != null) {
@@ -3751,15 +3747,7 @@ public class DemographicExportAction42Action extends ActionSupport {
             medi.setNumberOfRefills(String.valueOf(prescription.getRepeat()));
             summary = Util.addSummary(summary, "Number of Refills", String.valueOf(prescription.getRepeat()));
         }
-        if (StringUtils.filled(prescription.getETreatmentType())) {
-            medi.setTreatmentType(prescription.getETreatmentType());
-            summary = Util.addSummary(summary, "Treatment Type", prescription.getETreatmentType());
-        }
-        if (StringUtils.filled(prescription.getRxStatus())) {
-            medi.setPrescriptionStatus(prescription.getRxStatus());
-            summary = Util.addSummary(summary, "Prescription Status", prescription.getRxStatus());
-        }
-        return summary;
+        return Cds4MedicationExportSupport.writeTreatmentAndStatus(medi, prescription, summary);
     }
 
     private static String writeMedicationStrength(MedicationsAndTreatments medi, String dosage, String form, String summary) {

@@ -4,6 +4,7 @@
 DROP PROCEDURE IF EXISTS carlos_widen_bpmh_drugs_57;
 DELIMITER $$
 CREATE PROCEDURE carlos_widen_bpmh_drugs_57()
+SQL SECURITY INVOKER
 BEGIN
     DECLARE original_type, old_charset, old_collation, nullable VARCHAR(64);
     DECLARE original_default, old_comment, old_extra TEXT;
@@ -32,3 +33,4 @@ END$$
 DELIMITER ;
 CALL carlos_widen_bpmh_drugs_57();
 DROP PROCEDURE carlos_widen_bpmh_drugs_57;
+SET @bpmh_widen_ddl = NULL;

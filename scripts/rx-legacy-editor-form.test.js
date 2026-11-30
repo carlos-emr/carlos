@@ -803,3 +803,43 @@ test('an unrelated edit flags a written No Subs restriction when the saved check
     assert.deepEqual(submissions, [original.replace('Qty:7', 'Qty:14')]);
   }
 });
+
+test('generic-only redraw uses the generic name and preserves one-sided doses for manual review', () => {
+  for (const [min, max] of [['2', '-1'], ['2', '0'], ['-1', '2']]) {
+    const {frm, context, submissions, alerts} = legacyEditorForRedraw('');
+    frm.brandName.value = ' ';
+    frm.genericName = {value: 'Synthetic generic'};
+    frm.takeMin.value = min;
+    frm.takeMax.value = max;
+    frm.takeOther = {placeholder: 'Recorded dose needs review', focus() {}};
+    context.first = false;
+    context.writeScriptDisplay();
+    assert.equal(frm.special.value, '');
+    context.submitForm('updateAndPrint');
+    assert.deepEqual(submissions, []);
+    assert.deepEqual(alerts, ['Recorded dose needs review']);
+    frm.special.value = 'Historical directions exactly as recorded';
+    context.writeScriptDisplay();
+    assert.equal(frm.special.value, 'Historical directions exactly as recorded');
+    assert.deepEqual([frm.takeMin.value, frm.takeMax.value], [min, max]);
+    frm.takeMin.value = frm.takeMax.value = frm.take.value = '2';
+    context.writeScriptDisplay();
+    assert.match(frm.special.value, /^Synthetic generic\nTake 2 Tabs PO OD/);
+  }
+});
+
+test('an English dispensing label keeps its English companion in a translated editor', () => {
+  const frm = {quantity: {value: '7'}, unitName: {value: ''}, txtRepeat: {value: '0'}, nosubs: {checked: true},
+    dataset: {qtyLabel: 'Qté/Mitte', repeatsLabel: 'Répétitions'},
+    _rxWrittenPrescription: {quantity: '7', unitName: '', repeat: ''}};
+  const context = {frm, getNoSubs: () => ' No Subs'};
+  vm.runInNewContext(functionSource('findInlineRepeatClause', 'function removePRNifNeeded('), context);
+  for (const label of ['Qty/Mitte', 'Mitte']) {
+    const line = ' Days\n' + label + ':7 No Subs\nLU Code: 123';
+    assert.equal(context.replaceQuantityAndRepeats(line), line.replace('7 No Subs', '7 Repeats:0 No Subs'));
+    frm.txtRepeat.value = frm.quantity.value = '';
+    assert.equal(context.replaceQuantityAndRepeats(line), null);
+    frm.txtRepeat.value = '0';
+    frm.quantity.value = '7';
+  }
+});

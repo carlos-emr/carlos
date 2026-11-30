@@ -159,7 +159,7 @@ public class RxManagerImpl implements RxManager {
         Drug drug = drugDao.find(drugId);
 
         if (drug == null) {
-            throw new UnsupportedOperationException("drug not found: " + drugId);
+            throw new RxManager.DrugNotFound();
         }
         //(LoggedInInfo loggedInInfo, String action, String content, String contentId, String demographicNo, String data)
         LogAction.addLog(info, "RxManager.getDrug", "drugs", "" + drugId, "" + drug.getDemographicId(), "Retrieved prescription");
@@ -366,10 +366,8 @@ public class RxManagerImpl implements RxManager {
 
             return false;
 
-        } else if (d.getDemographicId() != demographicId) { //check to make sure demographic matches drug.
-
-            logger.info("Drug demographic (" + d.getDemographicId() + ") does not match input " +
-                    "demographic (" + demographicId + "), failed to discontinue.");
+        } else if (!java.util.Objects.equals(d.getDemographicId(), demographicId)) {
+            logger.info("Discontinuation refused because the prescription does not belong to the requested patient.");
             return false;
 
         } else {

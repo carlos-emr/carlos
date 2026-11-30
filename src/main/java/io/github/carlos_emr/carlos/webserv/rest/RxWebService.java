@@ -597,7 +597,12 @@ public class RxWebService extends AbstractServiceImpl {
     public DrugResponse represcribe(@PathParam("drugId") Integer drugId) {
         LoggedInInfo info = getLoggedInInfo();
         if (drugId == null || drugId <= 0) throw new BadRequestException();
-        Drug drug = rxManager.getDrug(info, drugId);
+        Drug drug;
+        try {
+            drug = rxManager.getDrug(info, drugId);
+        } catch (RxManager.DrugNotFound missing) {
+            throw new NotFoundException();
+        }
         if (drug == null || drug.getDemographicId() == null) throw new NotFoundException();
         if (!securityInfoManager.hasPrivilege(info, "_rx", "w", drug.getDemographicId())) {
             throw new AccessDeniedException("_rx", "w", drug.getDemographicId());

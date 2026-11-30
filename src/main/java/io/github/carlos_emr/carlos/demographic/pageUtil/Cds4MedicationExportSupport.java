@@ -184,7 +184,7 @@ final class Cds4MedicationExportSupport {
         String recordedUnit = prescription.getRecordedUnitName();
         String unit = RxUtil.recordedDispenseUnit(recordedUnit);
         String unconfirmed = prescription.getUnconfirmedDispenseUnit();
-        boolean incomplete = Boolean.TRUE.equals(prescription.getCdsProjectionIncomplete()) || unconfirmed != null;
+        boolean incomplete = Boolean.TRUE.equals(prescription.getCdsProjectionIncomplete()) || unconfirmed != null || statusRequiresReview(prescription);
         String dosage = prescription.getDosage();
         String published = medication.isSetStrength()
                 ? medication.getStrength().getAmount() + " " + medication.getStrength().getUnitOfMeasure() : null;
@@ -224,6 +224,52 @@ final class Cds4MedicationExportSupport {
             safe = safe.substring(0, safe.offsetByCodePoints(0, Math.min(2000, safe.codePointCount(0, safe.length()))));
         }
         medication.setDrugDescription(safe);
+    }
+
+    private static String standardStatus(String recorded) {
+        for (String status : CdsNativeExtensionContract.PRESCRIPTION_STATUSES) {
+            if (status.equalsIgnoreCase(recorded)) return status;
+        }
+        return recorded;
+    }
+
+    private static boolean statusRequiresReview(RxPrescriptionData.Prescription prescription) {
+        String treatment = CdsNativeExtensionContract.treatmentType(prescription.getETreatmentType());
+        String status = standardStatus(prescription.getRxStatus());
+        return StringUtils.filled(treatment) && !CdsNativeExtensionContract.MEDICATION_TREATMENTS.contains(treatment)
+                || StringUtils.filled(status) && !CdsNativeExtensionContract.PRESCRIPTION_STATUSES.contains(status)
+                || CdsNativeExtensionContract.conflictingMedicationStatus(status, prescription.getPastMed());
+    }
+
+    static String writeTreatmentAndStatus(MedicationsAndTreatments medication, RxPrescriptionData.Prescription prescription, String summary) {
+        String treatment = CdsNativeExtensionContract.treatmentType(prescription.getETreatmentType());
+        if (StringUtils.filled(treatment)) {
+            if (CdsNativeExtensionContract.MEDICATION_TREATMENTS.contains(treatment)) medication.setTreatmentType(treatment);
+            else addResidualText(medication, "Recorded treatment type", treatment);
+            summary = addSummary(summary, "Treatment Type", treatment);
+        }
+        String status = standardStatus(prescription.getRxStatus());
+        Boolean past = prescription.getPastMed();
+        if (!java.util.Objects.equals(status, prescription.getRxStatus())) addResidualText(medication, "Recorded prescription status spelling", prescription.getRxStatus());
+        if (CdsNativeExtensionContract.conflictingMedicationStatus(status, past)) {
+            addResidualText(medication, "Recorded past medication flag", past.toString());
+            addResidualText(medication, "Conflicting recorded prescription status", status);
+        } else {
+            if (past != null) medication.addNewPastMedications().setBoolean(past);
+            if (CdsNativeExtensionContract.PRESCRIPTION_STATUSES.contains(status == null ? "" : status)) {
+                medication.setPrescriptionStatus(status);
+            } else if (StringUtils.filled(status)) {
+                addResidualText(medication, "Recorded prescription status", status);
+            }
+        }
+        if (prescription.isArchived()) {
+            ResidualInformation residual = medication.isSetResidualInfo() ? medication.getResidualInfo() : medication.addNewResidualInfo();
+            DataElement archived = residual.addNewDataElement();
+            archived.setName(CdsNativeExtensionContract.MEDICATION_ARCHIVED);
+            archived.setDataType("boolean");
+            archived.setContent("true");
+        }
+        return StringUtils.filled(status) ? addSummary(summary, "Prescription Status", status) : summary;
     }
 
     static void addResidualText(MedicationsAndTreatments medication, String label, String text) {

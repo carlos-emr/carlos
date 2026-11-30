@@ -72,6 +72,10 @@ local_repo/*
 .github/workflows/cds-*.yml
 
 src/main/java/io/github/carlos_emr/carlos/prescript/util/RxUtil.java
+src/main/java/io/github/carlos_emr/carlos/prescript/data/RxPrescriptionData.java
+src/main/java/io/github/carlos_emr/carlos/prescript/util/DrugStrength.java
+src/main/java/io/github/carlos_emr/carlos/prescript/util/PrescriptionDispensingFooter.java
+src/main/java/io/github/carlos_emr/carlos/webserv/rest/to/model/MedicationDetails.java
 
 # Shared harness dependencies (CDS-named helpers are already matched above).
 scripts/ci/select-cds-tests.py
