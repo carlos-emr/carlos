@@ -48,6 +48,30 @@ class CdsClinicalNormalizationServiceUnitTest {
         assertThat(value.quantityUnit()).isEqualTo("mL");
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {".5", "5.", "2.3.4", "+1", "-1", "1e2", "١٢", "1 2"})
+    void shouldFlagNonstandardQuantityTextForReview(String written) throws Exception {
+        var record = medication(Map.of("Quantity", written));
+        assertThatThrownBy(() -> service.medication(record))
+                .isInstanceOfSatisfying(CdsClinicalException.class, error -> {
+                    assertThat(error.code()).isEqualTo("CDS_NUMERIC_VALUE_REQUIRES_REVIEW");
+                    assertThat(error.field()).isEqualTo("Quantity");
+                });
+    }
+
+    @Test
+    void shouldRetainDecimalQuantityTextAndRequireWholeRefills() throws Exception {
+        var accepted = service.medication(medication(Map.of("Quantity", "00.50", "NumberOfRefills", "0")));
+        assertThat(accepted.quantity()).isEqualTo("00.50");
+        assertThat(accepted.repeats()).isZero();
+        var fractionalRefills = medication(Map.of("NumberOfRefills", "1.0"));
+        assertThatThrownBy(() -> service.medication(fractionalRefills))
+                .isInstanceOfSatisfying(CdsClinicalException.class, error -> {
+                    assertThat(error.code()).isEqualTo("CDS_NUMERIC_VALUE_REQUIRES_REVIEW");
+                    assertThat(error.field()).isEqualTo("NumberOfRefills");
+                });
+    }
+
     @Test
     void shouldRequireReview_whenAStandardQuantityHasAnUnknownUnitOrExceedsItsLimit() throws Exception {
         var unknown = medication(Map.of("Quantity", "10.50 as directed"));

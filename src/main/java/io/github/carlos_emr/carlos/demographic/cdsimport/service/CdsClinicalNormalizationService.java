@@ -447,7 +447,7 @@ public class CdsClinicalNormalizationService {
         // place; the carried unit is the one Quantity shows by that rule.
         if (standard == null
                 || !recorded
-                || !amount.matches("[0-9]+(?:\\.[0-9]+)?")
+                || !isUnsignedNumber(amount, false)
                 || !io.github.carlos_emr.carlos.demographic.cds.contract.CdsNativeExtensionContract
                         .isElementTextOf(standard, amount + " " + unit.strip()))
             throw new CdsClinicalException("CDS_MEDICATION_NATIVE_FIELD_REQUIRES_REVIEW", "Quantity");
@@ -884,9 +884,21 @@ public class CdsClinicalNormalizationService {
         }
     }
 
+    /** CDS quantities use ASCII digits. A decimal quantity may have one point between digits. */
+    private static boolean isUnsignedNumber(String value, boolean integral) {
+        boolean pointAllowed = !integral;
+        for (int i = 0; i < value.length(); i++) {
+            char ch = value.charAt(i);
+            if (ch >= '0' && ch <= '9') continue;
+            if (!pointAllowed || ch != '.' || i == 0 || i + 1 == value.length()) return false;
+            pointAllowed = false;
+        }
+        return !value.isEmpty();
+    }
+
     private static String numericText(String value, String field, boolean integral) {
         if (value == null) return null;
-        if (!value.matches(integral ? "[0-9]+" : "[0-9]+(?:\\.[0-9]+)?")) {
+        if (!isUnsignedNumber(value, integral)) {
             throw new CdsClinicalException("CDS_NUMERIC_VALUE_REQUIRES_REVIEW", field);
         }
         return value;
