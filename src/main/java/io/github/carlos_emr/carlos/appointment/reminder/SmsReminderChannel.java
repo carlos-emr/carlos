@@ -233,9 +233,12 @@ public class SmsReminderChannel implements AppointmentReminderChannel {
         Long id = reminder.getLastSmsTransactionId();
         SmsTransaction text = id == null ? null : texts.find(id);
         Integer appointment = text == null ? null : text.getAppointmentNo();
+        // A reminder with no recorded patient is for the booking's patient (see AppointmentReminder#attemptWasFor), so
+        // there is nothing to compare the text's patient with; a recorded patient must match.
+        Integer patient = reminder.getSentForDemographicNo();
         while (text != null && text.getDirection() == SmsDirection.OUTBOUND
                 && text.getMessagePurpose() == SmsMessagePurpose.APPOINTMENT_REMINDER
-                && Objects.equals(text.getDemographicNo(), reminder.getSentForDemographicNo())
+                && (patient == null || Objects.equals(text.getDemographicNo(), patient))
                 && Objects.equals(text.getAppointmentNo(), appointment)) {
             if (!SmsProviderRetirementService.QUEUE_PROVIDER_MOVED_CODE.equals(text.getErrorCode())) {
                 return deliveryStatus(text);

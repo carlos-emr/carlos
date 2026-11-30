@@ -385,6 +385,19 @@ class SmsReminderChannelUnitTest {
     }
 
     @Test
+    void shouldReadTheTextsOutcome_whenTheReminderRecordedNoPatient() {
+        // An attempt that recorded no patient counts as the booking's own (AppointmentReminder#attemptWasFor), so
+        // the text's patient is not compared; it must not stay queued for good.
+        AppointmentReminder reminder = AppointmentReminder.requested(101, ReminderChannel.SMS, "999998", new Date());
+        reminder.finish(AppointmentReminderStatus.QUEUED, null, 55L, new Date());
+        assertThat(reminder.getSentForDemographicNo()).isNull();
+        when(texts.find((Object) 55L)).thenReturn(movedText(57));
+        when(texts.find((Object) 57L)).thenReturn(text(SmsStatus.SENT, null));
+
+        assertThat(channel.currentStatus(reminder)).isEqualTo(AppointmentReminderStatus.SENT);
+    }
+
+    @Test
     void shouldFollowOnlyItsOwnAttempt_whenAProviderSwapInterleavesWithRebooking() {
         AppointmentReminder previous = AppointmentReminder.requested(101, ReminderChannel.SMS, "999998", new Date());
         previous.startSending(new Date(), PATIENT, new Date());
