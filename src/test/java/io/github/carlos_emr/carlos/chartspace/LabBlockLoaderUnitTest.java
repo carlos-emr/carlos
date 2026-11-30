@@ -113,15 +113,13 @@ class LabBlockLoaderUnitTest extends CarlosUnitTestBase {
         latest.addAll(List.of(old, recent));
         read.add("5");
 
-        LabBlockDto dto = loader.load(info, 2);
+        RowBlockDto dto = loader.load(info, 2);
 
         assertThat(dto.status()).isEqualTo(BlockStatus.OK);
-        assertThat(dto.items()).extracting(LabBlockDto.Item::name).containsExactly("FAKE CBC", "CHEM");
+        assertThat(dto.items()).extracting(RowBlockDto.Row::title).containsExactly("FAKE CBC", "CHEM");
         assertThat(dto.items().get(0).date()).isEqualTo("2025-06-01");
-        assertThat(dto.items().get(0).abnormal()).isTrue();
-        assertThat(dto.items().get(0).unread()).isTrue();
-        assertThat(dto.items().get(1).unread()).isFalse();
-        assertThat(dto.items().get(1).abnormal()).isFalse();
+        assertThat(dto.items().get(0).flags()).containsExactly(RowFlag.ABNORMAL, RowFlag.UNREAD);
+        assertThat(dto.items().get(1).flags()).isEmpty();
     }
 
     @Test

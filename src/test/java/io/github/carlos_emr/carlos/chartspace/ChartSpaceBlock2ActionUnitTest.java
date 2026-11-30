@@ -91,6 +91,8 @@ class ChartSpaceBlock2ActionUnitTest {
         when(caseManagementManager.isClientInProgramDomain("999998", "2")).thenReturn(true);
         loader = mock(AllergyBlockLoader.class);
         when(loader.blockId()).thenReturn(AllergyBlockLoader.BLOCK_ID);
+        // A mock does not run interface default methods; the endpoint calls load(context).
+        when(loader.load(any(ChartSpaceBlockContext.class))).thenCallRealMethod();
         action = new ChartSpaceBlock2Action(new ChartSpaceRequestValidator(securityInfoManager, caseManagementManager),
                 new ChartSpaceBlockResolver(List.of(loader)));
         request.setParameter("id", AllergyBlockLoader.BLOCK_ID);
@@ -158,6 +160,7 @@ class ChartSpaceBlock2ActionUnitTest {
     void shouldServeTheRequestedBlock_whenSeveralAreRegistered() throws Exception {
         MedicationBlockLoader medications = mock(MedicationBlockLoader.class);
         when(medications.blockId()).thenReturn(MedicationBlockLoader.BLOCK_ID);
+        when(medications.load(any(ChartSpaceBlockContext.class))).thenCallRealMethod();
         when(medications.load(info, 2)).thenReturn(new MedicationBlockDto(BlockStatus.OK, List.of(
                 new MedicationBlockDto.Item("FAKE BRAND", "FAKE DRUG 1 TID", true, true, false, false, false))));
         action = new ChartSpaceBlock2Action(new ChartSpaceRequestValidator(securityInfoManager, caseManagementManager),
@@ -173,6 +176,24 @@ class ChartSpaceBlock2ActionUnitTest {
         assertThat(body.get("items").get(0).get("instructions").asText()).isEqualTo("FAKE DRUG 1 TID");
         assertThat(body.get("items").get(0).get("longTerm").asBoolean()).isTrue();
         verify(loader, never()).load(any(), anyInt());
+    }
+
+    @Test
+    void shouldPassTheSessionRoleNames_asTheLegacyEchartBuildsThem() throws Exception {
+        request.getSession().setAttribute("userrole", "doctor,admin");
+        request.getSession().setAttribute("user", "999998");
+        ChartSpaceBlockLoader roleAware = mock(ChartSpaceBlockLoader.class);
+        when(roleAware.blockId()).thenReturn("roleAware");
+        when(roleAware.load(any(ChartSpaceBlockContext.class))).thenReturn(new RowBlockDto(BlockStatus.EMPTY, List.of()));
+        action = new ChartSpaceBlock2Action(new ChartSpaceRequestValidator(securityInfoManager, caseManagementManager),
+                new ChartSpaceBlockResolver(List.of(roleAware)));
+        request.setParameter("demographicNo", "2");
+        request.setParameter("id", "roleAware");
+        allowEChartRead();
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+
+        verify(roleAware).load(new ChartSpaceBlockContext(info, 2, "doctor,admin,999998"));
     }
 
     @Test

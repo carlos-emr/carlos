@@ -94,17 +94,21 @@
 .cs-prev-pending .cs-prev-symbol { color: #a000a0; }
 .cs-prev-not-documented { color: var(--bs-secondary-color); }
 
-/* Dated list rows (Documents, Labs): the name opens the legacy viewer, the date sits at the end.
-   Abnormal is red and tagged in text; an unread lab is bold, and said in visually-hidden text. */
+/* List block rows (Documents, Labs, Ticklers, Measurements, Consultations, Forms, eForms): the name
+   opens the legacy page, a short value follows, the date sits at the end. Abnormal and overdue are
+   red and tagged in text; an unread lab is bold, and said in visually-hidden text. */
 .cs-row-list { list-style: none; margin: 0; padding: 0; }
 .cs-row { display: flex; gap: .35rem; align-items: baseline; padding: .1rem 0; overflow-wrap: anywhere; }
 .cs-row > * { min-width: 0; }
 .cs-row-name { flex: 1 1 auto; }
 .cs-row-date { flex: none; color: var(--bs-secondary-color); font-variant-numeric: tabular-nums; }
-.cs-row-abnormal .cs-row-name { color: #c00000; }
+.cs-row-value { flex: none; font-weight: 600; font-variant-numeric: tabular-nums; }
+.cs-row-abnormal .cs-row-name, .cs-row-overdue .cs-row-name { color: #c00000; }
 .cs-row-unread .cs-row-name { font-weight: 700; }
 .cs-tag-abnormal { color: var(--bs-danger-text-emphasis); background: var(--bs-danger-bg-subtle); }
-.cs-tag-urgent { color: var(--bs-warning-text-emphasis); background: var(--bs-warning-bg-subtle); }
+.cs-tag-urgent, .cs-tag-high-priority { color: var(--bs-warning-text-emphasis); background: var(--bs-warning-bg-subtle); }
+.cs-tag-overdue { color: var(--bs-danger-text-emphasis); background: var(--bs-danger-bg-subtle); }
+.cs-tag-no-report { color: var(--bs-secondary-text-emphasis); background: var(--bs-secondary-bg-subtle); }
 
 #cs-hidden-toggle .cs-hidden-flag { margin-left: .35rem; font-weight: 700; }
 

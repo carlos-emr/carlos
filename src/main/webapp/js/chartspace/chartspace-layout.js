@@ -42,7 +42,8 @@
   // blocks that are not built yet are dropped by normalizeLayout.
   var PRESET = Object.freeze({
     top: Object.freeze([]),
-    left: Object.freeze(['preventions', 'documents', 'labs']),
+    left: Object.freeze(['preventions', 'ticklers', 'documents', 'labs', 'measurements', 'consultations',
+      'forms', 'eforms']),
     right: Object.freeze(['allergies', 'medications']),
     hidden: Object.freeze([])
   });

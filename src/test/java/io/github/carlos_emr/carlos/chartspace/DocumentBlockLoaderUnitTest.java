@@ -98,12 +98,14 @@ class DocumentBlockLoaderUnitTest {
         stored.add(document("12", "FAKE recent consult", "consult", "2025-06-01", "application/pdf"));
         stored.add(document("13", "FAKE eConsult", DocumentType.ECONSULT.getName(), "2025-07-01", "application/pdf"));
 
-        DocumentBlockDto dto = loader.load(info, 2);
+        RowBlockDto dto = loader.load(info, 2);
 
         assertThat(dto.status()).isEqualTo(BlockStatus.OK);
-        assertThat(dto.items()).extracting(DocumentBlockDto.Item::description)
+        assertThat(dto.items()).extracting(RowBlockDto.Row::title)
                 .containsExactly("FAKE recent consult", "FAKE old x-ray", "FAKE undated");
         assertThat(dto.items().get(0).date()).isEqualTo("2025-06-01");
+        assertThat(dto.items().get(0).hint()).as("the document type is the tooltip").isEqualTo("consult");
+        assertThat(dto.items().get(0).path()).isEqualTo("/documentManager/ViewShowDocument?inWindow=true&segmentID=12");
         assertThat(dto.items().get(2).date()).isEmpty();
     }
 
@@ -115,12 +117,10 @@ class DocumentBlockLoaderUnitTest {
         stored.add(abnormal);
         stored.add(document("12", "FAKE urgent", "lab", "2024-01-01", "application/pdf"));
 
-        List<DocumentBlockDto.Item> items = loader.load(info, 2).items();
+        List<RowBlockDto.Row> items = loader.load(info, 2).items();
 
-        assertThat(items.get(0).abnormal()).isTrue();
-        assertThat(items.get(0).urgent()).isFalse();
-        assertThat(items.get(1).urgent()).isTrue();
-        assertThat(items.get(1).abnormal()).isFalse();
+        assertThat(items.get(0).flags()).containsExactly(RowFlag.ABNORMAL);
+        assertThat(items.get(1).flags()).containsExactly(RowFlag.URGENT);
     }
 
     @Test

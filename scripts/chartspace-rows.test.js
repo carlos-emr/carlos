@@ -1,0 +1,141 @@
+/* SPDX-License-Identifier: GPL-2.0-or-later */
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const test = require('node:test');
+
+const SOURCE_PATH = path.join(__dirname, '..', 'src', 'main', 'webapp', 'js', 'chartspace', 'chartspace-rows.js');
+const rows = require(SOURCE_PATH);
+const { FakeDocument, byTag, byClass } = require('./chartspace-fake-dom.js');
+
+function withDom(fn) {
+  const doc = new FakeDocument();
+  global.window = { document: doc };
+  delete require.cache[require.resolve(SOURCE_PATH)];
+  try {
+    return fn(require(SOURCE_PATH), doc);
+  } finally {
+    delete global.window;
+    delete require.cache[require.resolve(SOURCE_PATH)];
+  }
+}
+
+const I18N = {
+  msgEmpty: 'No records',
+  msgNoAccess: 'You do not have access to this section',
+  msgError: 'This section could not be loaded',
+  flags: {
+    ABNORMAL: 'Abnormal', URGENT: 'Urgent', UNREAD: 'Unread', OVERDUE: 'Overdue',
+    HIGH_PRIORITY: 'High priority', NO_REPORT: 'No report'
+  }
+};
+
+test('every list block is registered in the browser, each loading its own id', async () => {
+  assert.deepEqual(rows.LIST_BLOCKS,
+    ['documents', 'labs', 'ticklers', 'measurements', 'consultations', 'forms', 'eforms']);
+  // Under Node the module exports itself; in the browser it registers every list block.
+  assert.match(fs.readFileSync(SOURCE_PATH, 'utf8'),
+    /LIST_BLOCKS\.forEach\(function \(id\) \{\s*root\.ChartSpace\.blocks\[id\] = rowBlock\(id\);/);
+  for (const id of rows.LIST_BLOCKS) {
+    const calls = [];
+    await rows.rowBlock(id).load('/carlos', '2', (url) => {
+      calls.push(url);
+      return Promise.resolve({ ok: true, headers: { get: () => 'application/json' }, json: async () => ({ status: 'EMPTY', items: [] }) });
+    });
+    assert.deepEqual(calls, [`/carlos/encounter/chartspace/block?id=${id}&demographicNo=2`]);
+  }
+});
+
+test('toViewModel keeps only an application-relative path as a link', () => {
+  const vm = rows.toViewModel({
+    status: 'OK',
+    items: ['/viewer?id=1', '//evil.example/x', '/\\evil.example', 'javascript:alert(1)', 'https://x', 42]
+      .map((p) => ({ title: 't', path: p }))
+  });
+  assert.deepEqual(vm.items.map((i) => i.path), ['/viewer?id=1', '', '', '', '', '']);
+});
+
+test('toViewModel keeps known flags once each and drops anything else', () => {
+  const vm = rows.toViewModel({
+    status: 'OK',
+    items: [{ title: 't', flags: ['ABNORMAL', 'ABNORMAL', 'constructor', 'WAT', 7, 'UNREAD'] }, { title: 'u', flags: 'ABNORMAL' }]
+  });
+  assert.deepEqual(vm.items[0].flags, ['ABNORMAL', 'UNREAD']);
+  assert.deepEqual(vm.items[1].flags, []);
+});
+
+test('toViewModel turns the server ERROR status and anything unexpected into ERROR', () => {
+  [{ status: 'ERROR', items: [] }, null, '<html>', { status: 'OK' }]
+    .forEach((input) => assert.equal(rows.toViewModel(input).state, 'ERROR'));
+  assert.deepEqual(rows.toViewModel({ status: 'NO_ACCESS', items: [] }), { state: 'NO_ACCESS', items: [] });
+});
+
+test('render links each title to its page under the context path, in a new window, as text', () => {
+  withDom((block, doc) => {
+    const body = doc.createElement('div');
+    block.render(body, block.toViewModel({
+      status: 'OK',
+      items: [
+        { title: '<b>FAKE x-ray</b>', date: '2025-06-01', hint: 'radiology', path: '/documentManager/ViewShowDocument?segmentID=10', flags: ['URGENT', 'ABNORMAL'] },
+        { title: 'FAKE no page', date: '', path: '' }
+      ]
+    }), I18N, { contextPath: '/carlos' });
+    const lines = byTag(body, 'li');
+    const link = byTag(lines[0], 'a')[0];
+    assert.equal(link.getAttribute('href'), '/carlos/documentManager/ViewShowDocument?segmentID=10');
+    assert.equal(link.getAttribute('target'), '_blank');
+    assert.equal(link.getAttribute('rel'), 'noopener');
+    assert.equal(link.textContent, '<b>FAKE x-ray</b>');
+    assert.equal(byTag(body, 'b').length, 0);
+    assert.equal(lines[0].getAttribute('title'), 'radiology');
+    assert.deepEqual(byClass(lines[0], 'cs-tag').map((t) => t.textContent), ['Urgent', 'Abnormal']);
+    assert.equal(byClass(lines[0], 'cs-row-date')[0].textContent, '2025-06-01');
+    assert.equal(byTag(lines[1], 'a').length, 0, 'a row without a page is plain text');
+    assert.equal(byClass(lines[1], 'cs-row-date').length, 0);
+  });
+});
+
+test('render says every marker in text: a tag, or hidden text for unread', () => {
+  withDom((block, doc) => {
+    const body = doc.createElement('div');
+    block.render(body, block.toViewModel({
+      status: 'OK',
+      items: [
+        { title: 'lab', flags: ['ABNORMAL', 'UNREAD'] },
+        { title: 'tickler', flags: ['OVERDUE', 'HIGH_PRIORITY'] },
+        { title: 'req', flags: ['NO_REPORT'] }
+      ]
+    }), I18N, { contextPath: '/carlos' });
+    const lines = byTag(body, 'li');
+    assert.ok(lines[0].className.split(' ').includes('cs-row-unread'));
+    assert.equal(byClass(lines[0], 'visually-hidden')[0].textContent, 'Unread');
+    assert.deepEqual(byClass(lines[0], 'cs-tag').map((t) => t.textContent), ['Abnormal']);
+    assert.deepEqual(byClass(lines[1], 'cs-tag').map((t) => t.className), ['cs-tag cs-tag-overdue', 'cs-tag cs-tag-high-priority']);
+    assert.ok(lines[1].className.split(' ').includes('cs-row-overdue'));
+    assert.deepEqual(byClass(lines[2], 'cs-tag').map((t) => t.textContent), ['No report']);
+  });
+});
+
+test('render shows a measurement value after its title', () => {
+  withDom((block, doc) => {
+    const body = doc.createElement('div');
+    block.render(body, block.toViewModel({ status: 'OK', items: [{ title: 'BP', value: '120/80', date: '2025-01-02' }] }), I18N, {});
+    assert.equal(byClass(body, 'cs-row-value')[0].textContent, '120/80');
+  });
+});
+
+test('render shows NO_ACCESS as text with a decorative icon', () => {
+  withDom((block, doc) => {
+    const body = doc.createElement('div');
+    block.render(body, { state: 'NO_ACCESS', items: [] }, I18N, {});
+    assert.equal(body.textContent, I18N.msgNoAccess);
+    assert.equal(byClass(body, 'cs-icon')[0].getAttribute('aria-hidden'), 'true');
+  });
+});
+
+test('render source uses no innerHTML-style sinks (secondary static check)', () => {
+  const source = fs.readFileSync(SOURCE_PATH, 'utf8');
+  ['innerHTML', 'outerHTML', 'insertAdjacentHTML', 'document.write'].forEach((sink) => {
+    assert.ok(!source.includes(sink), `source must not use ${sink}`);
+  });
+});
