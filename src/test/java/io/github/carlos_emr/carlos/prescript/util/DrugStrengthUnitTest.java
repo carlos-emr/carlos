@@ -170,13 +170,13 @@ class DrugStrengthUnitTest {
 
     @Test
     void shouldRetainQualifiedConcentrationBasesAndWithholdAmbiguousNumericDenominators() {
-        for (String text : java.util.List.of("1000 units/1,000 mL", "250 mg / 1/2 mL", "250 mg/5-10 mL", "250 mg/5")) {
+        for (String text : java.util.List.of("1000 units/1,000 mL", "250 mg / 1/2 mL", "250 mg/5-10 mL", "250 mg/5", "250 mg / ½ mL", "250 mg / (5 mL)")) {
             var parsed = DrugStrength.fromDosage(text, (String) null, null);
             assertThat(parsed.amount()).as(text).isNull();
             assertThat(parsed.unit()).as(text).isIn(null, text);
         }
         for (String sample : java.util.List.of("1 USP unit/mL", "250 mg in 5 mL", "250 mg par 5 mL",
-                "50 mcg / 24 hrs", "100 mcg / 2 puffs", "5 mg/kg/day")) {
+                "10 mg par mL", "50 mcg par dose", "50 mcg / 24 hrs", "100 mcg / 2 puffs", "5 mg/kg/day")) {
             String expected = sample.substring(sample.indexOf(' ') + 1);
             Float expectedAmount = Float.valueOf(sample.substring(0, sample.indexOf(' ')));
             for (var result : java.util.List.of(DrugStrength.fromDosage(sample, "solution", null),

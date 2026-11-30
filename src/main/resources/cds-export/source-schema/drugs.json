@@ -292,7 +292,7 @@
     },
     {
       "name": "method",
-      "type": "varchar(5)",
+      "type": "varchar(50)",
       "nullable": "YES",
       "charset": "utf8mb4",
       "collation": "utf8mb4_general_ci",
