@@ -237,13 +237,14 @@ class DemographicExportAction42ActionDosageXmlUnitTest extends DemographicExport
     }
 
     @ParameterizedTest
-    @CsvSource({",,,false", ",Take nightly,,true", ",,Keep cool,true", "tablet,,,true"})
+    @CsvSource({",,,false", ",Take nightly,,true", ",,Keep cool,true", "bottle,,,true", "tablet,,,true"})
     void shouldCarryOnlyTheAvailableRegimenFacts_whenAnArchivedDrugHasNoQuantity(
             String storedUnit, String directions, String pharmacyNote, boolean hasRegimen) {
         var prescription = mock(io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData.Prescription.class);
         when(prescription.getUnit()).thenReturn("tablet");
         when(prescription.getRecordedUnitName()).thenReturn(storedUnit);
         when(prescription.getCdsCurrentness()).thenReturn("CURRENT");
+        when(prescription.getCdsDispenseUnitCopied()).thenReturn(null);
         when(prescription.getSpecial()).thenReturn(directions);
         when(prescription.getSpecialInstruction()).thenReturn(pharmacyNote);
         var medication = LegacyXmlBeans.newInstance(cds.MedicationsAndTreatmentsDocument.class,
@@ -255,6 +256,9 @@ class DemographicExportAction42ActionDosageXmlUnitTest extends DemographicExport
         if (hasRegimen) {
             assertThat(medication.getResidualInfo().getDataElementArray()).anySatisfy(element ->
                     assertThat(element.getName()).isEqualTo(CdsNativeExtensionContract.MEDICATION_ARCHIVE_REGIMEN));
+            boolean unitNeedsReview = java.util.Arrays.stream(medication.getResidualInfo().getDataElementArray())
+                    .anyMatch(element -> "Unconfirmed recorded dispense unit".equals(element.getName()));
+            assertThat(unitNeedsReview).isEqualTo("tablet".equals(storedUnit));
         } else {
             assertThat(medication.isSetResidualInfo()).isFalse();
         }
