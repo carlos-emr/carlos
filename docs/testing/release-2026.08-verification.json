@@ -7264,7 +7264,7 @@
       },
       "requiredFamilies": {
         "CdsHrmRepairAdmissionMariaDbIntegrationTest": 11,
-        "CdsClinicalStorageMariaDbIntegrationTest": 17,
+        "CdsClinicalStorageMariaDbIntegrationTest": 18,
         "CdsHistoryVisibilityMariaDbIntegrationTest": 1,
         "CdsReviewAcceptanceMariaDbIntegrationTest": 8,
         "CdsImportCoordinatorMariaDbIntegrationTest": 14,
@@ -8190,7 +8190,7 @@
         "CdsClinicalPersisterUnitTest": 26,
         "CdsClinicalReadAccessUnitTest": 6,
         "CdsClinicalSourceServiceUnitTest": 8,
-        "CdsClinicalStorageMariaDbIntegrationTest": 17,
+        "CdsClinicalStorageMariaDbIntegrationTest": 18,
         "CdsClinicalSyntheticDatesUnitTest": 7,
         "CdsContractCorpusUnitTest": 1,
         "CdsControlPollBackoffUnitTest": 3,

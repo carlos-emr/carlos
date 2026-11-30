@@ -579,7 +579,8 @@ function rows(s, ctx) {
       await box.waitFor({ state: 'visible', timeout: 15000 });
       await box.click();
       await box.fill(text);
-      return this.ajax('rx/WriteScript', (r) => new URL(r.url()).searchParams.get('parameterValue') === 'updateSpecialInstruction',
+      return this.ajax('rx/WriteScript', (r) =>
+        new URLSearchParams(r.request().postData() || '').get('parameterValue') === 'updateSpecialInstruction',
         () => page.locator(`#quantity_${this.card}`).click());
     },
     /** Retype the staged custom drug's name in its own box: the key-up posts it to rx/WriteScript saveCustomName. */

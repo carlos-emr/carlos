@@ -101,8 +101,28 @@ async function workflow(s) {
     const decBody = await decResp.json();
     h.assert(String(decBody.calQuantity) === '7.5', `Expected canonical calQuantity 7.5, got ${JSON.stringify(decBody)}`);
 
+    const pharmacyNote = 'Supply in two packs & keep refrigerated.';
+    const pharmacyInput = rx.locator(`#siInput_${key}`);
+    if (!(await pharmacyInput.isVisible())) {
+      await rx.locator(`a[onclick*="showHideSpecInst('siAutoComplete_${key}')"]`).click();
+    }
+    await pharmacyInput.fill(pharmacyNote);
+    const [pharmacyUpdate] = await Promise.all([
+      rx.waitForResponse(response => response.request().method() === 'POST'
+        && h.pathOnly(response.url()).endsWith('/rx/WriteScript')
+        && new URLSearchParams(response.request().postData() || '').get('parameterValue') === 'updateSpecialInstruction',
+      { timeout: TIMEOUT }),
+      pharmacyInput.blur(),
+    ]);
+    const posted = new URLSearchParams(pharmacyUpdate.request().postData());
+    h.assert(pharmacyUpdate.status() === 200 && posted.get('specialInstruction') === pharmacyNote
+      && posted.get('draftRevision') && posted.has('calculationAck'), 'The staged pharmacy note was not accepted intact');
+    h.assert(await pharmacyInput.getAttribute('name') === null, 'The full-form save would repeat the staged pharmacy note');
     await saveOnly(rx);
     await rx.locator(`#set_${key}`).waitFor({ state: 'detached', timeout: TIMEOUT });
+    await expectValue(sql, `SELECT special_instruction FROM drugs
+      WHERE demographic_no=${patient} AND customName=${q(`${marker}-decimal`)}`, pharmacyNote,
+    'Save Only must preserve the complete pharmacy instructions');
     await expectValue(sql, `SELECT CONCAT(quantity, '|', COALESCE(unitName, '')) FROM drugs
       WHERE demographic_no=${patient} AND customName=${q(`${marker}-decimal`)}`,
       '7.5|', 'The saved decimal quantity must be 7.5 with the removed dispense unit cleared');
