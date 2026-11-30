@@ -143,6 +143,17 @@ class RxFavoriteWriteUnitTest extends CarlosUnitTestBase {
         request.setParameter("customInstr", "false");
     }
 
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"3", "NaN", "-1", "invalid"})
+    void shouldRefuseInvalidNewBounds_whenEditingAFavorite(String minimum) throws Exception {
+        editParameters(String.valueOf(FAVORITE_ID), "0");
+        request.setParameter("takeMin", minimum);
+        request.setParameter("takeMax", "2");
+        assertThat(ajaxEdit()).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(400);
+        verify(favoriteDao, never()).merge(any());
+    }
+
     @Test
     @DisplayName("should save an edit of the caller's own favourite")
     void shouldSaveEdit_whenFavoriteIsOwn() throws Exception {

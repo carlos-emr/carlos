@@ -90,8 +90,7 @@ public final class RxUpdateFavorite2Action extends ActionSupport {
 
         fav.setFavoriteName(this.getFavoriteName());
         fav.setCustomName(this.getCustomName());
-        fav.setTakeMin(RxUtil.StringToFloat(this.getTakeMin()));
-        fav.setTakeMax(RxUtil.StringToFloat(this.getTakeMax()));
+        if (!setDoseBounds(fav, getTakeMin(), getTakeMax())) return NONE;
         fav.setFrequencyCode(this.getFrequencyCode());
         applyFavoriteDuration(fav, this.getDuration(), this.getDurationUnit());
         applyFavoriteQuantity(fav, this.getQuantity(), false);
@@ -136,8 +135,7 @@ public final class RxUpdateFavorite2Action extends ActionSupport {
         }
         fav.setFavoriteName(request.getParameter("favoriteName"));
         fav.setCustomName(request.getParameter("customName"));
-        fav.setTakeMin(RxUtil.StringToFloat(request.getParameter("takeMin")));
-        fav.setTakeMax(RxUtil.StringToFloat(request.getParameter("takeMax")));
+        if (!setDoseBounds(fav, request.getParameter("takeMin"), request.getParameter("takeMax"))) return NONE;
         fav.setFrequencyCode(request.getParameter("frequencyCode"));
         applyFavoriteDuration(fav, request.getParameter("duration"), request.getParameter("durationUnit"));
         applyFavoriteQuantity(fav, request.getParameter("quantity"), "true".equals(request.getParameter("quantityIncludesUnit")));
@@ -157,6 +155,27 @@ public final class RxUpdateFavorite2Action extends ActionSupport {
         response.setStatus(HttpServletResponse.SC_NO_CONTENT);
 
         return NONE;
+    }
+
+    private boolean setDoseBounds(RxPrescriptionData.Favorite favorite, String minText, String maxText) throws IOException {
+        float minimum;
+        float maximum;
+        try {
+            minimum = minText == null ? favorite.getTakeMin() : Float.parseFloat(minText);
+            maximum = maxText == null ? favorite.getTakeMax() : Float.parseFloat(maxText);
+        } catch (NumberFormatException invalid) {
+            response.sendError(HttpServletResponse.SC_BAD_REQUEST);
+            return false;
+        }
+        if (Float.compare(minimum, favorite.getTakeMin()) == 0 && Float.compare(maximum, favorite.getTakeMax()) == 0) return true;
+        if (!Float.isFinite(minimum) || !Float.isFinite(maximum) || minimum < 0 || maximum < 0
+                || maximum > 0 && minimum > maximum) {
+            response.sendError(HttpServletResponse.SC_BAD_REQUEST);
+            return false;
+        }
+        favorite.setTakeMin(minimum);
+        favorite.setTakeMax(maximum);
+        return true;
     }
 
     private static final int FAVORITE_QUANTITY_MAX_LENGTH = 1024;

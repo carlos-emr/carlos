@@ -36,6 +36,26 @@ class RxFavoriteSaveUnitTest extends CarlosUnitTestBase {
                 && "Synthetic custom drug".equals(favorite.getCustomName())));
     }
 
+    @Test
+    void shouldRetainAnUnconfirmedUpperDose_whenSavingAndStagingAFavorite() {
+        FavoriteDao dao = mock(FavoriteDao.class);
+        registerMock(FavoriteDao.class, dao);
+        Favorite stored = new Favorite();
+        stored.setId(42);
+        stored.setTakeMin(2);
+        stored.setTakeMax(0);
+        stored.setSpecial("Synthetic directions");
+        when(dao.find(42)).thenReturn(stored);
+        var data = new RxPrescriptionData();
+        var favorite = data.getFavorite(42);
+        favorite.setFavoriteName("Edited favorite name");
+        assertThat(favorite.Save()).isTrue();
+        var staged = data.newPrescription("999998", 1001, data.getFavorite(42));
+        assertThat(stored.getTakeMin()).isEqualTo(2);
+        assertThat(stored.getTakeMax()).isZero();
+        assertThat(staged.getTakeMax()).isZero();
+    }
+
     @org.junit.jupiter.params.ParameterizedTest
     @org.junit.jupiter.params.provider.ValueSource(booleans = {false, true})
     void shouldPreserveDispensingFlag_whenLoadingSavingAndUsingFavorite(boolean dispenseInternal) {

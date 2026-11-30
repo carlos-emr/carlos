@@ -307,7 +307,7 @@ public final class RxRePrescribe2Action extends ActionSupport {
             for (Prescription source : reviewedSources) {
                 auditStr.append(stageLegacyCopy(loggedInInfo, beanRX, rxData, source.getDrugId(), source));
             }
-        } catch (CdsMedicationCompatibilityException | ConflictingInstructionsException review) {
+        } catch (CdsMedicationCompatibilityException | ConflictingInstructionsException | Drug.InvalidDoseRangeException review) {
             return refuseRenewalForReview(review);
         } catch (Exception e) {
             logger.error("Unexpected error occurred. ({})", e.getClass().getSimpleName());
@@ -589,7 +589,7 @@ public String saveDigitalSignature() throws IOException {
             rx.setDiscontinuedLatest(RxUtil.checkDiscontinuedBefore(rx));
             stageReRxCopy(loggedInInfo, bean, rx, drugId, new ArrayList<>());
 
-        } catch (CdsMedicationCompatibilityException | ConflictingInstructionsException review) {
+        } catch (CdsMedicationCompatibilityException | ConflictingInstructionsException | Drug.InvalidDoseRangeException review) {
             return refuseRenewalForReview(review);
         } catch (Exception e) {
             MiscUtils.getLogger().error("Error staging prescription ({})", e.getClass().getSimpleName());
@@ -668,7 +668,7 @@ public String saveDigitalSignature() throws IOException {
             // RxUtil.printStashContent(beanRX);
             request.setAttribute("rxCarriedDirections", Boolean.TRUE);
             request.setAttribute("listRxDrugs", listReRx);
-        } catch (CdsMedicationCompatibilityException | ConflictingInstructionsException review) {
+        } catch (CdsMedicationCompatibilityException | ConflictingInstructionsException | Drug.InvalidDoseRangeException review) {
             return refuseRenewalForReview(review);
         } catch (Exception e) {
             MiscUtils.getLogger().error("Error staging prescription ({})", e.getClass().getSimpleName());
@@ -739,7 +739,7 @@ public String saveDigitalSignature() throws IOException {
                 source.requireSafeImportedRenewal();
                 reviewedLongTermSources.add(source);
             }
-        } catch (CdsMedicationCompatibilityException | ConflictingInstructionsException review) {
+        } catch (CdsMedicationCompatibilityException | ConflictingInstructionsException | Drug.InvalidDoseRangeException review) {
             return refuseRenewalForReview(review);
         }
         List<RxPrescriptionData.Prescription> listLongTerm = new ArrayList<Prescription>();
@@ -851,7 +851,7 @@ public String saveDigitalSignature() throws IOException {
                     logger.warn("Skipped re-prescribe of a missing drug or one not owned by the Rx window's patient");
                 }
             }
-        } catch (CdsMedicationCompatibilityException | ConflictingInstructionsException review) {
+        } catch (CdsMedicationCompatibilityException | ConflictingInstructionsException | Drug.InvalidDoseRangeException review) {
             return refuseRenewalForReview(review);
         } catch (RuntimeException e) {
             logger.error("Unable to load the re-prescribe selection ({})", e.getClass().getSimpleName());
@@ -947,6 +947,8 @@ public String saveDigitalSignature() throws IOException {
     private String refuseRenewalForReview(RuntimeException review) throws IOException {
         if (review instanceof ConflictingInstructionsException) {
             response.setHeader("X-Carlos-Rx-Review", "dispensing");
+        } else if (review instanceof Drug.InvalidDoseRangeException) {
+            response.setHeader("X-Carlos-Rx-Review", "dose-range");
         }
         response.sendError(HttpServletResponse.SC_CONFLICT, review.getMessage());
         return NONE;

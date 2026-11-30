@@ -145,6 +145,23 @@ class RxPrescriptionDataRenewalDefaultsIntegrationTest extends CarlosTestBase {
         assertThat(reload(original.getId()).getTakeMax()).isZero();
     }
 
+    @Test
+    void shouldRequireReview_whenBothRecordedDoseBoundsAreInverted() {
+        Drug original = persistSource(false);
+        var row = entityManager.find(Drug.class, original.getId());
+        row.setTakeMin(3);
+        row.setTakeMax(2);
+        entityManager.flush();
+        entityManager.clear();
+        var data = new RxPrescriptionData();
+        var source = data.getPrescription(original.getId());
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> data.newPrescription(PROVIDER_NO, DEMO_NO, source))
+                .isInstanceOf(Drug.InvalidDoseRangeException.class);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> source.Save("5057"))
+                .isInstanceOf(Drug.InvalidDoseRangeException.class);
+        assertThat(reload(original.getId()).getTakeMax()).isEqualTo(2);
+    }
+
     private Drug reload(int drugId) {
         entityManager.flush();
         entityManager.clear();

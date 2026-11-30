@@ -2665,9 +2665,11 @@ function reportRefusedRemoval(transport) {
 }
 
 function reportRefusedRequest(transport) {
-    var dispensing = transport && transport.status === 409 && typeof transport.getResponseHeader === 'function'
-        && transport.getResponseHeader('X-Carlos-Rx-Review') === 'dispensing';
-    alert(dispensing ? jsMsg.dispensingReviewRequired : jsMsg.requestRefused);
+    const review = transport?.status === 409 && typeof transport.getResponseHeader === 'function'
+        ? transport.getResponseHeader('X-Carlos-Rx-Review') : null;
+    if (review === 'dose-range') alert(jsMsg.doseRangeInvalid);
+    else if (review === 'dispensing') alert(jsMsg.dispensingReviewRequired);
+    else alert(jsMsg.requestRefused);
 }
 
 function reportRefusedDelete() {

@@ -1974,6 +1974,7 @@ public class RxPrescriptionData {
 
         /** Imported history cannot silently resolve unknown currentness, substitution or authority. */
         public void requireSafeImportedRenewal() {
+            requireOrderedDose();
             PrescriptionDispensingFooter.requireConsistentDispensing(getSpecial(), getRecordedQuantity(), getRecordedUnitName(), getRepeat());
             if (cdsCurrentness != null && (!"CURRENT".equals(cdsCurrentness)
                     || !Boolean.FALSE.equals(cdsProjectionIncomplete)
@@ -2143,10 +2144,13 @@ public class RxPrescriptionData {
             return (position + 1);
         }
 
-        public boolean Save(String scriptId) {
-            // A zero upper bound can mean that only the minimum was recorded in OSCAR.
-            if (this.takeMax > 0 && this.takeMin > this.takeMax) this.setTakeMax(this.takeMin);
+        /** An absent historical upper bound may be zero. Two recorded bounds must agree on their order. */
+        public void requireOrderedDose() {
+            if (takeMax > 0 && takeMin > takeMax) throw new Drug.InvalidDoseRangeException();
+        }
 
+        public boolean Save(String scriptId) {
+            requireOrderedDose();
             this.calcEndDate();
             return saveRecordedCopy(scriptId);
         }
@@ -2737,10 +2741,7 @@ public class RxPrescriptionData {
 
         public boolean Save() {
 
-            // clean up fields
-            if (this.takeMin > this.takeMax) {
-                this.takeMax = this.takeMin;
-            }
+            // A favorite may carry an OSCAR minimum with an unconfirmed upper bound.
             String special = getSpecial();
             if (special == null || special.length() < 4) {
                 //if (getSpecial() == null || getSpecial().length() < 6) {

@@ -1716,6 +1716,7 @@ public final class RxWriteScript2Action extends ActionSupport {
             for (String key : randNum) {
                 RxPrescriptionData.Prescription card = stagedCard(bean, key);
                 if (card == null) continue;
+                card.requireOrderedDose();
                 String submittedName = request.getParameter("drugName_" + key);
                 String recordedName = card.isCustom() ? card.getCustomName() : card.getBrandName();
                 if (org.apache.commons.lang3.StringUtils.isNotBlank(recordedName)
@@ -1757,6 +1758,8 @@ public final class RxWriteScript2Action extends ActionSupport {
             }
             String pharmacy = request.getParameter("rxPharmacyId");
             if (pharmacy != null && !pharmacy.isBlank()) Integer.parseInt(pharmacy.trim());
+        } catch (Drug.InvalidDoseRangeException invalid) {
+            return reportInvalidDoseRange();
         } catch (NumberFormatException e) {
             return reportInvalidDraft();
         } catch (RuntimeException e) {
