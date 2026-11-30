@@ -23,10 +23,14 @@ class RxUtilPrivacyUnitTest extends CarlosUnitTestBase {
     @DisplayName("should preserve trimmed instructions without logging them when debug is enabled")
     void shouldPreserveInstructionsPrivately_whenTrimmingPrescription() {
         RxPrescriptionData.Prescription rx = new RxPrescriptionData.Prescription(0, "000000", 0);
+        rx.setQuantity("12");
+        rx.setRepeat(2);
         rx.setSpecial(CLINICAL_TEXT + " Qty: 12 Repeats: 2");
         try (LogCapture logs = LogCapture.forLogger(RxUtil.class)) {
             LogManager.getLogger(RxUtil.class).debug("privacy capture control");
             assertThat(RxUtil.trimSpecial(rx)).isEqualTo(CLINICAL_TEXT);
+            rx.setQuantity("14");
+            assertThat(RxUtil.trimSpecial(rx)).isEqualTo(rx.getSpecial());
             assertThat(logs.messages()).containsExactly("privacy capture control");
         }
     }

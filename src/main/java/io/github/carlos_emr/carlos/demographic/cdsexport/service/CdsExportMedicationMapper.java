@@ -184,18 +184,22 @@ public final class CdsExportMedicationMapper {
                         "unit",
                         Field.DosageUnitOfMeasure.name(),
                         Field.DosageUnitOfMeasure.maximum());
-        String unitName =
-                source.text(
-                        "unitName",
-                        Field.DosageUnitOfMeasure.name(),
-                        Field.DosageUnitOfMeasure.maximum());
-        if (unit != null && unitName != null && !unit.equals(unitName)) {
+        String origin = source.raw("cds_dispense_unit_copied");
+        if (origin == null || "0".equals(origin) || "1".equals(origin)) {
+            source.operational("cds_dispense_unit_copied", "DISPENSE_UNIT_ORIGIN_WITNESS");
+        } else {
+            source.review("cds_dispense_unit_copied", Field.Quantity.name(), "DISPENSE_UNIT_ORIGIN_REQUIRES_REVIEW");
+        }
+        boolean separatelyRecorded = "0".equals(origin);
+        String unitName = source.text("unitName", separatelyRecorded ? Field.Quantity.name() : Field.DosageUnitOfMeasure.name(),
+                Field.DosageUnitOfMeasure.maximum());
+        if (!separatelyRecorded && unit != null && unitName != null && !unit.equals(unitName)) {
             source.review(
                     "unit", Field.DosageUnitOfMeasure.name(), "CONFLICTING_NATIVE_DOSE_UNITS");
             source.review(
                     "unitName", Field.DosageUnitOfMeasure.name(), "CONFLICTING_NATIVE_DOSE_UNITS");
         }
-        put(values, Field.DosageUnitOfMeasure, unit == null ? unitName : unit);
+        put(values, Field.DosageUnitOfMeasure, unit == null && !separatelyRecorded ? unitName : unit);
         duration(source, values);
         for (var pair :
                 Map.of(
