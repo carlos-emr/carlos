@@ -759,10 +759,24 @@ class CdsExportMedicationCaptureMariaDbIntegrationTest {
                         throw new java.io.UncheckedIOException(invalid);
                     }
                     var reviewedColumns = CdsExportPatientTableReadSupport.Plan.DRUGS.columns();
-                    assertThat(reviewedColumns).contains("cds_dispense_unit_copied");
+                    assertThat(reviewedColumns).hasSize(69).contains("unit", "unitName");
                     assertThat(drugs.readCdsExportReceiptColumns())
                             .extracting(column -> column.name())
                             .containsExactlyInAnyOrderElementsOf(reviewedColumns);
+                    var physical = drugs.readCdsExportReceiptColumns();
+                    var empty = new io.github.carlos_emr.carlos.demographic.cds.contract.CdsNativeRowState.Cell(true, 0, null);
+                    var current = new io.github.carlos_emr.carlos.demographic.cds.contract.CdsNativeRowState("drugs", "1",
+                            physical, java.util.Collections.nCopies(physical.size(), empty));
+                    for (var absent : List.of(CdsExportMedicationProjectionEvidence.ADDED_DRUG_COLUMNS,
+                            Set.of("medication_components"), Set.<String>of())) {
+                        var previous = physical.stream().filter(column -> !absent.contains(column.name()))
+                                .map(column -> "method".equals(column.name())
+                                        ? new io.github.carlos_emr.carlos.demographic.cds.contract.CdsNativeRowDigest.Column(
+                                                "method", "VARCHAR", 5, column.scale()) : column).toList();
+                        var recorded = new io.github.carlos_emr.carlos.demographic.cds.contract.CdsNativeRowState("drugs", "1",
+                                previous, java.util.Collections.nCopies(previous.size(), empty));
+                        assertThat(CdsExportMedicationProjectionEvidence.compare(recorded, current).unchangedProjection()).isTrue();
+                    }
                     assertThat(drugs.countCdsExportRows(patient)).isEqualTo(35);
                     var first = drugs.findCdsExportRowsAfter(patient, null, 32);
                     var last = drugs.findCdsExportRowsAfter(patient, first.getLast().id(), 32);
@@ -770,8 +784,6 @@ class CdsExportMedicationCaptureMariaDbIntegrationTest {
                     assertThat(last).hasSize(3);
                     assertThat(first.getFirst().cells().keySet())
                             .containsExactlyInAnyOrderElementsOf(reviewedColumns);
-                    assertThat(first.getFirst().cells().get("cds_dispense_unit_copied").sqlNull())
-                            .isTrue();
                     assertThat(first.getFirst().cells().get("comment").sqlNull()).isTrue();
                     assertThat(first.get(1).cells().get("comment").sqlNull()).isFalse();
                     assertThat(first.get(1).cells().get("comment").bytes()).isZero();

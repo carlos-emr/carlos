@@ -148,10 +148,8 @@ public class CdsMedicationPersister {
         drug.setRoute(source.route());
         drug.setDrugForm(source.form());
         drug.setUnit(source.doseUnit());
-        // On the Rx page unitName is the quantity's unit. Only a CARLOS sender's carrier names
-        // one (#6198); otherwise the dose unit is copied, as before.
-        drug.setUnitName(source.quantityUnit() != null ? source.quantityUnit() : source.doseUnit());
-        drug.setCdsDispenseUnitCopied(source.dispenseUnitWasCopied());
+        // Dispensing and administration are independent. A source without a dispensing unit leaves it absent.
+        drug.setUnitName(source.quantityUnit());
         drug.setCdsDoseText(source.dose());
         CdsMedicationDose.parse(source.dose())
                 .ifPresent(

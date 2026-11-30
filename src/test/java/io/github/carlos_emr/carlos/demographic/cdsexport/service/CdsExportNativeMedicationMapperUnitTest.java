@@ -641,11 +641,16 @@ class CdsExportNativeMedicationMapperUnitTest {
         assertThat(mapper.map(27, prescribed(fields), List.of(), Map.of()).value().fields())
                 .containsEntry(Field.Quantity, "30 tablet");
         fields.put("cds_currentness", "CURRENT");
-        for (String copied : new String[] {null, "1", "0"}) {
-            fields.put("cds_dispense_unit_copied", copied);
-            assertThat(mapper.map(27, prescribed(fields), List.of(), Map.of()).value().fields())
-                    .containsEntry(Field.Quantity, "0".equals(copied) ? "30 tablet" : "30")
+        for (String dispense : new String[] {null, "tablet", "bottle"}) {
+            fields.put("unitName", dispense);
+            var exported = mapper.map(27, prescribed(fields), List.of(), Map.of());
+            assertThat(exported.value().fields())
+                    .containsEntry(Field.Quantity, dispense == null ? "30" : "30 " + dispense)
                     .containsEntry(Field.DosageUnitOfMeasure, "tablet");
+            var received = receive(exported);
+            assertThat(received.quantity()).isEqualTo("30");
+            assertThat(received.quantityUnit()).isEqualTo(dispense);
+            assertThat(received.doseUnit()).isEqualTo("tablet");
         }
         render(CdsCategory.MEDICATIONS_AND_TREATMENTS, xml -> mapper.write(mitte, xml));
     }

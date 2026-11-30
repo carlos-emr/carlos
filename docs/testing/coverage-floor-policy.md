@@ -620,3 +620,6 @@ passed on each of the generated, Ontario Flyway and BC Flyway schemas.
 The full release comparison has 472 unmet assertions across 263 sources outside
 this PR, including 69 unreviewed zero floors present at release base `4d2e866d7d07`.
 [Coverage review](https://github.com/carlos-emr/carlos/pull/6424#discussion_r4732161339) · [Source CI](https://github.com/carlos-emr/carlos/actions/runs/46290921029) · [Measured evidence](../../scripts/coverage/evidence/33592b6bfa50331e2ad154f9d3a8b6348be15ee2e27e297a1a5fc3b6fa0861d0.json)
+
+
+The measurements above are tied to the named commits. The November 30 comparison on release base `3de4b7e87c5` found 486 unmet assertions across 270 source files. The full numerical comparison for PR #6424 is still open. The affected favourite-loading action reached 100% of its changed lines, instructions and branches on `836164227a0`. [Measured favourite coverage](https://github.com/carlos-emr/carlos/commit/836164227a0dba54689981a1415b1d80814f4829) · [Release comparison](https://github.com/carlos-emr/carlos/pull/6424#discussion_r4732161339)

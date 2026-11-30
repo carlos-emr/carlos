@@ -105,7 +105,6 @@ class CdsExportMedicationMapperUnitTest {
                         List.of(precision(11, 51, 3, "YYYY"), precision(12, 51, 5, "YYYY-MM")));
         assertThat(mapped.nativeRowRepresentable()).isTrue();
         assertThat(mapped.fields()).hasSize(fields.size() + 2 * CdsExportPatientTableReadSupport.Plan.PARTIAL_DATE_MEDICATIONS.columns().size());
-        assertThat(mapped.fields().get(key("cds_dispense_unit_copied")).rule()).isEqualTo("DISPENSE_UNIT_ORIGIN_WITNESS");
         var patient = new LinkedHashMap<String, String>();
         CdsExportDemographicRowDto.COLUMNS.forEach(column -> patient.put(column, null));
         patient.putAll(
@@ -261,7 +260,6 @@ class CdsExportMedicationMapperUnitTest {
         for (var update :
                 List.of(
                         Map.of("BN", "Another brand"),
-                        Map.of("unitName", "mL"),
                         // A month is now written with its unit (review M9); an unknown unit
                         // and a missing one still cannot be read as days.
                         Map.of("duration", "3", "durunit", "X"),
@@ -498,8 +496,6 @@ class CdsExportMedicationMapperUnitTest {
                         "tablet"));
         fields.putAll(
                 Map.of(
-                        "unitName",
-                        "tablet",
                         "route",
                         "PO",
                         "freqcode",

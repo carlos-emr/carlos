@@ -108,15 +108,32 @@ class CdsSourceContextRestorationUnitTest {
         assertThat(normalization.medication(medication(standard, medicationCarrier(source))).quantityUnit()).isEqualTo("tablet");
         var historical = normalization.medication(medication(Map.of("Quantity", "10", "DosageUnitOfMeasure", "tablet"), medicationCarrier(source)));
         assertThat(historical.quantityUnit()).isNull();
-        assertThat(historical.dispenseUnitWasCopied()).isNull();
+        assertThat(historical.diagnostics()).extracting(diagnostic -> diagnostic.code())
+                .contains(io.github.carlos_emr.carlos.demographic.cdsimport.dto.CdsMedicationDto.UNCONFIRMED_DISPENSE_UNIT);
         assertThat(historical.sourceRequiresReconciliation()).isTrue();
         var persisted = new CdsMedicationPersister(mock(DrugDao.class), mock(PartialDateDao.class), normalization).candidate(27, historical);
-        assertThat(persisted.getUnitName()).isEqualTo("tablet");
-        assertThat(persisted.getCdsDispenseUnitCopied()).isNull();
+        assertThat(persisted.getUnit()).isEqualTo("tablet");
+        assertThat(persisted.getUnitName()).isNull();
+        assertThat(persisted.getCdsProjectionIncomplete()).isTrue();
         source.put("cds_dispense_unit_copied", "0");
         assertThat(normalization.medication(medication(standard, medicationCarrier(source))).quantityUnit()).isEqualTo("tablet");
         source.put("cds_dispense_unit_copied", "1");
         assertThat(normalization.medication(medication(Map.of("Quantity", "10"), medicationCarrier(source))).quantityUnit()).isNull();
+    }
+
+    @Test
+    void shouldPersistOnlyTheWrittenDispensingUnit_whenTheSenderUsesStandardQuantity() throws Exception {
+        var writer = new CdsMedicationPersister(mock(DrugDao.class), mock(PartialDateDao.class), normalization);
+        for (String unit : new String[] {null, "mL", "bottle"}) {
+            String quantity = unit == null ? "1" : "1 " + unit;
+            var value = normalization.medication(medication(Map.of("Quantity", quantity, "Dosage", "5", "DosageUnitOfMeasure", "mL")));
+            var row = writer.candidate(27, value);
+            assertThat(row.getUnit()).isEqualTo("mL");
+            assertThat(row.getQuantity()).isEqualTo("1");
+            assertThat(row.getUnitName()).isEqualTo(unit);
+        }
+        assertThatThrownBy(() -> normalization.medication(medication(Map.of("Quantity", "1 or 2 bottles"))))
+                .isInstanceOf(CdsClinicalException.class);
     }
 
     @Test
@@ -133,7 +150,8 @@ class CdsSourceContextRestorationUnitTest {
         var historical = normalization.medication(medicationResidual(Map.of("Quantity", "10", "DosageUnitOfMeasure", "tablet"),
                 CdsNativeExtensionContract.MEDICATION_ARCHIVE_REGIMEN, emptyDirections.encode(), "string"));
         assertThat(historical.writtenDirections().text()).isNull();
-        assertThat(historical.dispenseUnitWasCopied()).isNull();
+        assertThat(historical.diagnostics()).extracting(diagnostic -> diagnostic.code())
+                .contains(io.github.carlos_emr.carlos.demographic.cdsimport.dto.CdsMedicationDto.UNCONFIRMED_DISPENSE_UNIT);
         assertThat(historical.sourceRequiresReconciliation()).isTrue();
         var prepared = JSON.valueToTree(new CdsMedicationNativeDto(historical, null));
         assertThat(CdsPreparedMedicationDefaults.apply(prepared).path("source").path("writtenDirections").has("text")).isTrue();
@@ -242,7 +260,8 @@ class CdsSourceContextRestorationUnitTest {
                 new CdsMedicationPersister(
                                 mock(DrugDao.class), mock(PartialDateDao.class), normalization)
                         .candidate(27, value);
-        assertThat(drug.getUnitName()).isEqualTo("tablet");
+        assertThat(drug.getUnit()).isEqualTo("tablet");
+        assertThat(drug.getUnitName()).isNull();
         assertThat(drug.isPrn()).isTrue();
         // An unrelated residual element stays opaque source and restores nothing.
         var unrelated =

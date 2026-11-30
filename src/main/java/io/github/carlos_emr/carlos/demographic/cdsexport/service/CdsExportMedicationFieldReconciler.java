@@ -154,7 +154,7 @@ public final class CdsExportMedicationFieldReconciler {
                             "GCN_SEQNO",
                             "ATC"),
                     new Group(Field.Dosage, "cds_dose_text", "takemin", "takemax"),
-                    new Group(Field.DosageUnitOfMeasure, "unit", "unitName"),
+                    new Group(Field.DosageUnitOfMeasure, "unit"),
                     new Group("Strength", "dosage"),
                     new Group("medicationComponents", "medication_components"),
                     new Group(Field.Form, "drug_form"),
@@ -165,7 +165,7 @@ public final class CdsExportMedicationFieldReconciler {
                             Set.of("freqcode", "eTreatmentType", "prn", "short_term")),
                     new Group(Field.Duration, "duration", "durunit"),
                     new Group(Field.RefillDuration, "refill_duration"),
-                    new Group(Field.Quantity, "quantity"),
+                    new Group(Field.Quantity, "quantity", "unitName"),
                     new Group(Field.RefillQuantity, "refill_quantity"),
                     new Group(Field.NumberOfRefills, "repeat"),
                     new Group(Field.LongTermMedication, "long_term"),
@@ -283,7 +283,7 @@ public final class CdsExportMedicationFieldReconciler {
         var source = preparation.source();
         if (source.writtenDirections() != null && (legacyCurrent || !Collections.disjoint(difference.changedColumns(),
                 Set.of("BN", "customName", "GN", "regional_identifier", "GCN_SEQNO", "ATC", "quantity", "unitName",
-                        "cds_dispense_unit_copied", "special", "special_instruction")))) {
+                        "special", "special_instruction")))) {
             // The retained archive binds both instruction fields and dispensing to its product.
             // A clinical edit to those fields needs reconciliation before repeating the original carrier.
             review("CDS_EXPORT_ARCHIVE_REGIMEN_REQUIRES_REVIEW");
@@ -295,6 +295,22 @@ public final class CdsExportMedicationFieldReconciler {
         var selected = new EnumMap<Field, String>(Field.class);
         selected.putAll(candidate.values());
         var expected = projection(patient, witness.id(), preparation);
+        // Earlier CDS imports copied the dose unit into unitName. The original source and its
+        // authenticated baseline distinguish that copy from a unit a clinician subsequently entered.
+        String storedDispenseUnit = current.fields().get("unitName");
+        if (source.quantityUnit() == null && source.doseUnit() != null) {
+            String oldDoseUnit = trim(source.doseUnit());
+            if (legacyCurrent && oldDoseUnit != null && oldDoseUnit.equals(storedDispenseUnit)) {
+                review("CDS_EXPORT_MEDICATION_DISPENSE_UNIT_REQUIRES_REVIEW");
+            }
+            if (!legacyCurrent && oldDoseUnit != null && matches(baseline, "unitName", oldDoseUnit)) {
+                expected.put("unitName", oldDoseUnit);
+                if (!difference.changedColumns().contains("unitName")) {
+                    storedDispenseUnit = null;
+                    if (selected.containsKey(Field.Quantity)) selected.put(Field.Quantity, current.fields().get("quantity"));
+                }
+            }
+        }
         var preparedPaths = new HashSet<String>();
         var currentPaths = new HashSet<String>();
         var chosen = new HashSet<String>();
@@ -310,7 +326,7 @@ public final class CdsExportMedicationFieldReconciler {
         samePrecision &= priorPrecisionIds.equals(currentPrecisionIds);
         var restored = restoredColumns(source);
         boolean supersedesSender = false;
-        for (var group : groups(source)) {
+        for (var group : GROUPS) {
             if (legacyCurrent) {
                 currentPaths.add(group.path());
                 continue;
@@ -329,8 +345,7 @@ public final class CdsExportMedicationFieldReconciler {
             restoredChanged.retainAll(difference.changedColumns());
             if (!unchanged
                     && (!restoredChanged.isEmpty()
-                            || group.path().equals(Field.Quantity.name())
-                                    && restored.contains("unitName")))
+                            || group.path().equals(Field.Quantity.name())))
                 // The retained CARLOS.Medication.Source.v1 carrier would restate a value the
                 // import restored from it (or the quantity it was checked against) and contradict
                 // the current chart (#6198). The current value is exported, the sender's carrier
@@ -519,13 +534,14 @@ public final class CdsExportMedicationFieldReconciler {
                             selected);
         String ingredients = current.fields().get("medication_components");
         String fingerprint = null;
-        if (result != null && ingredients != null) {
-            boolean retainedAfterProductChange = Objects.equals(ingredients, source.medicationComponents())
-                    && currentPaths.stream().anyMatch(Set.of("DrugName", "DrugIdentificationNumber", "DrugDescription", "Strength")::contains);
-            fingerprint = retainedAfterProductChange ? "unconfirmed" : result.ingredientFingerprint(ingredients);
+        boolean productChanged = currentPaths.stream()
+                .anyMatch(Set.of("DrugName", "DrugIdentificationNumber", "DrugDescription", "Strength")::contains);
+        if (result != null && ingredients != null && (carried || productChanged || currentPaths.contains("medicationComponents"))) {
+            fingerprint = productChanged && Objects.equals(ingredients, source.medicationComponents())
+                    ? "unconfirmed" : result.ingredientFingerprint(ingredients);
         }
         String currentSource = !blocked && (carried || fingerprint != null)
-                ? currentSource(current, precision, fingerprint) : null;
+                ? currentSource(current, precision, fingerprint, storedDispenseUnit) : null;
         return new Result(
                 index.sourceManifestSha256(),
                 address,
@@ -545,10 +561,12 @@ public final class CdsExportMedicationFieldReconciler {
      * rows, in a fixed key order with every space escaped.
      */
     private static String currentSource(
-            CdsExportCapturedTextRowDto current, List<CdsExportCapturedTextRowDto> precision, String ingredientFingerprint)
+            CdsExportCapturedTextRowDto current, List<CdsExportCapturedTextRowDto> precision, String ingredientFingerprint,
+            String storedDispenseUnit)
             throws IOException {
         var details = new LinkedHashMap<String, Object>();
         details.put("version", 1);
+        details.put("quantityUnit", storedDispenseUnit);
         if (ingredientFingerprint != null) details.put("medicationProduct", Map.of("fingerprint", ingredientFingerprint));
         details.put("fields", new TreeMap<>(current.fields()));
         details.put("exactNumbers", new TreeMap<>(current.exactNumbers()));
@@ -612,24 +630,6 @@ public final class CdsExportMedicationFieldReconciler {
     }
 
     /**
-     * The field groups of this preparation. A quantity unit restored from a CARLOS sender's
-     * carrier (#6198) makes {@code unitName} part of Quantity (the exporter wrote "100 mL"), not
-     * of the dose unit, so a changed quantity unit cannot be exported as a dose unit.
-     */
-    private static List<Group> groups(CdsMedicationDto source) {
-        if (source.quantityUnit() == null) return GROUPS;
-        var result = new ArrayList<Group>(GROUPS.size());
-        for (var group : GROUPS)
-            result.add(
-                    group.path().equals(Field.DosageUnitOfMeasure.name())
-                            ? new Group(Field.DosageUnitOfMeasure, "unit")
-                            : group.path().equals(Field.Quantity.name())
-                                    ? new Group(Field.Quantity, "quantity", "unitName")
-                                    : group);
-        return result;
-    }
-
-    /**
      * The native columns the import restored from a CARLOS sender's source carrier (#6198), and
      * the stored strength text it restored where the record had no Strength.
      */
@@ -680,11 +680,7 @@ public final class CdsExportMedicationFieldReconciler {
         values.put("route", trim(source.route()));
         values.put("drug_form", trim(source.form()));
         values.put("unit", trim(source.doseUnit()));
-        values.put(
-                "unitName",
-                source.writtenDirections() != null && source.quantityUnit() != null ? source.quantityUnit()
-                        : trim(source.quantityUnit() != null ? source.quantityUnit() : source.doseUnit()));
-        values.put("cds_dispense_unit_copied", flag(source.dispenseUnitWasCopied()));
+        values.put("unitName", source.writtenDirections() != null ? source.quantityUnit() : trim(source.quantityUnit()));
         values.put("cds_dose_text", source.dose());
         // CdsMedicationPersister stores these bytes verbatim, including a recorded empty string.
         values.put("medication_components", source.medicationComponents());

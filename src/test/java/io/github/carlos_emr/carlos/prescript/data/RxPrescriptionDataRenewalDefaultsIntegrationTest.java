@@ -95,12 +95,11 @@ class RxPrescriptionDataRenewalDefaultsIntegrationTest extends CarlosTestBase {
     }
 
     @org.junit.jupiter.params.ParameterizedTest
-    @org.junit.jupiter.params.provider.CsvSource({"CURRENT, puff, false, puff", "CURRENT, puff, true,", "CURRENT, inhaler,, inhaler", ", puff,, puff"})
-    void shouldKeepOnlyRecordedDispenseUnits_whenRenewingANativeOrder(String status, String dispenseUnit, Boolean copied, String expected) {
+    @org.junit.jupiter.params.provider.CsvSource({"CURRENT, puff", "CURRENT,", "CURRENT, inhaler", ", puff"})
+    void shouldKeepOnlyRecordedDispenseUnits_whenRenewingANativeOrder(String status, String dispenseUnit) {
         Drug original = persistSource(false);
         var source = entityManager.find(Drug.class, original.getId());
         source.setCdsCurrentness(status);
-        source.setCdsDispenseUnitCopied(copied);
         source.setCdsProjectionIncomplete(false);
         source.setCdsDoseText("1");
         source.setNoSubs(false);
@@ -118,27 +117,27 @@ class RxPrescriptionDataRenewalDefaultsIntegrationTest extends CarlosTestBase {
         source.setSpecial("FAKE Synthetic ReRx 10 mg once daily\nQty:1 Repeats:0");
         entityManager.flush();
         entityManager.clear();
-        if ("CURRENT".equals(status) && "puff".equals(dispenseUnit) && Boolean.FALSE.equals(copied)) {
+        if ("CURRENT".equals(status) && dispenseUnit == null) {
             source = entityManager.find(Drug.class, original.getId());
-            source.setCdsDispenseUnitCopied(null);
+            source.setCdsProjectionIncomplete(true);
             entityManager.flush();
             entityManager.clear();
             org.assertj.core.api.Assertions.assertThatThrownBy(() ->
                     data.newPrescription(PROVIDER_NO, DEMO_NO, data.getPrescription(original.getId())))
                     .isInstanceOf(io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsMedicationCompatibilityException.class);
             source = entityManager.find(Drug.class, original.getId());
-            source.setCdsDispenseUnitCopied(false);
+            source.setCdsProjectionIncomplete(false);
             entityManager.flush();
             entityManager.clear();
         }
         var renewal = data.newPrescription(PROVIDER_NO, DEMO_NO, data.getPrescription(original.getId()));
         assertThat(renewal.hasCarriedDirections()).isTrue();
         assertThat(renewal.copyForCalculation().hasCarriedDirections()).isTrue();
-        assertThat(renewal.getRecordedUnitName()).isEqualTo(expected);
+        assertThat(renewal.getRecordedUnitName()).isEqualTo(dispenseUnit);
         assertThat(renewal.getCdsCurrentness()).isNull();
         assertThat(renewal.Save("5057")).isTrue();
         var saved = reload(renewal.getDrugId());
-        assertThat(saved.getUnitName()).isEqualTo(expected);
+        assertThat(saved.getUnitName()).isEqualTo(dispenseUnit);
         assertThat(saved.getUnit()).isEqualTo("puff");
         assertThat(saved.getQuantity()).isEqualTo("1");
         assertThat(reload(original.getId()).getUnitName()).isEqualTo(dispenseUnit);

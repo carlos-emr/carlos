@@ -33,14 +33,12 @@ class DemographicExportAction42ActionDosageXmlUnitTest extends DemographicExport
 
     @ParameterizedTest
     @CsvSource({
-            "1/2,bottle,,1/2 bottle,", "1/2 bottle,bottle,,1/2 bottle,", ",bottle,,,",
-            "10,tablet,,10 tablet,", "10,tablet,CURRENT,10,", "1/2,bottle,CURRENT,1/2 bottle,",
-            "10,tablet,CURRENT,10 tablet,false", "10,tablet,CURRENT,10,true", "10,,CURRENT,10,"
+            "1/2,bottle,,1/2 bottle", "1/2 bottle,bottle,,1/2 bottle", ",bottle,,",
+            "10,tablet,,10 tablet", "10,tablet,CURRENT,10 tablet", "1/2,bottle,CURRENT,1/2 bottle", "10,,CURRENT,10"
     })
     void shouldExportRecordedDispenseTextAndWholeDose_whenWritingPatientArchive(
-            String quantity, String unit, String currentness, String expected, Boolean copied) throws Exception {
+            String quantity, String unit, String currentness, String expected) throws Exception {
         Drug drug = new Drug();
-        drug.setCdsDispenseUnitCopied(copied);
         drug.setId(31);
         drug.setBrandName("FAKE Example");
         drug.setDosage("5 mg");
@@ -59,9 +57,6 @@ class DemographicExportAction42ActionDosageXmlUnitTest extends DemographicExport
         assertThat(medication.getDosageUnitOfMeasure()).isEqualTo("tablet");
         assertThat(medication.getQuantity()).isEqualTo(expected);
         assertThat(medication.isSetQuantity()).isEqualTo(expected != null);
-        boolean uncertainUnit = currentness != null && copied == null && "tablet".equals(unit);
-        assertThat(java.util.Arrays.stream(medication.getResidualInfo().getDataElementArray())
-                .anyMatch(element -> "Unconfirmed recorded dispense unit".equals(element.getName()))).isEqualTo(uncertainUnit);
         assertThat(medication.getPrescriptionInstructions()).isEqualTo(drug.getSpecial());
         assertThat(medication.getResidualInfo().getDataElementArray()).anySatisfy(element -> {
             assertThat(element.getName()).isEqualTo("Pharmacy instructions");
@@ -169,7 +164,6 @@ class DemographicExportAction42ActionDosageXmlUnitTest extends DemographicExport
         org.mockito.Mockito.verify(target).persist(saved.capture());
         assertThat(saved.getValue().getQuantity()).isEqualTo(amount);
         assertThat(saved.getValue().getUnitName()).isEqualTo(dispenseUnit);
-        assertThat(saved.getValue().getCdsDispenseUnitCopied()).isFalse();
         assertThat(saved.getValue().getSpecial()).isEqualTo(original.getSpecial());
         assertThat(saved.getValue().getSpecialInstruction()).isEqualTo(original.getSpecialInstruction());
         assertThat(saved.getValue().getRepeat()).isNull();
@@ -244,7 +238,6 @@ class DemographicExportAction42ActionDosageXmlUnitTest extends DemographicExport
         when(prescription.getUnit()).thenReturn("tablet");
         when(prescription.getRecordedUnitName()).thenReturn(storedUnit);
         when(prescription.getCdsCurrentness()).thenReturn("CURRENT");
-        when(prescription.getCdsDispenseUnitCopied()).thenReturn(null);
         when(prescription.getSpecial()).thenReturn(directions);
         when(prescription.getSpecialInstruction()).thenReturn(pharmacyNote);
         var medication = LegacyXmlBeans.newInstance(cds.MedicationsAndTreatmentsDocument.class,
@@ -256,9 +249,10 @@ class DemographicExportAction42ActionDosageXmlUnitTest extends DemographicExport
         if (hasRegimen) {
             assertThat(medication.getResidualInfo().getDataElementArray()).anySatisfy(element ->
                     assertThat(element.getName()).isEqualTo(CdsNativeExtensionContract.MEDICATION_ARCHIVE_REGIMEN));
-            boolean unitNeedsReview = java.util.Arrays.stream(medication.getResidualInfo().getDataElementArray())
-                    .anyMatch(element -> "Unconfirmed recorded dispense unit".equals(element.getName()));
-            assertThat(unitNeedsReview).isEqualTo("tablet".equals(storedUnit));
+            var carrier = java.util.Arrays.stream(medication.getResidualInfo().getDataElementArray())
+                    .filter(element -> CdsNativeExtensionContract.MEDICATION_ARCHIVE_REGIMEN.equals(element.getName()))
+                    .findFirst().orElseThrow();
+            assertThat(carrier.getContent()).contains(storedUnit == null ? "\"dispenseUnit\":null" : "\"dispenseUnit\":\"" + storedUnit + "\"");
         } else {
             assertThat(medication.isSetResidualInfo()).isFalse();
         }

@@ -387,7 +387,13 @@ public final class CdsNativeExtensionContract {
     public static final String MEDICATION_ARCHIVE_REGIMEN = "CARLOS.Medication.ArchiveRegimen.v1";
 
     public record ArchiveRegimen(String name, String din, String quantity, String dispenseUnit,
-                                String patientDirections, String pharmacyInstructions, String unconfirmedDispenseUnit) {
+                                String patientDirections, String pharmacyInstructions, String unconfirmedDispenseUnit,
+                                @com.fasterxml.jackson.annotation.JsonIgnore boolean requiresReconciliation) {
+        public ArchiveRegimen(String name, String din, String quantity, String dispenseUnit, String directions,
+                             String pharmacy, String unconfirmedDispenseUnit) {
+            this(name, din, quantity, dispenseUnit, directions, pharmacy, unconfirmedDispenseUnit, false);
+        }
+
         public ArchiveRegimen(String name, String din, String quantity, String dispenseUnit, String directions, String pharmacy) {
             this(name, din, quantity, dispenseUnit, directions, pharmacy, null);
         }
@@ -396,6 +402,7 @@ public final class CdsNativeExtensionContract {
         public String encode() {
             var document = NARRATIVE_JSON.createObjectNode().put("version", 1);
             document.set("fields", NARRATIVE_JSON.valueToTree(this));
+            if (requiresReconciliation) document.put("requiresReconciliation", true);
             try {
                 return NARRATIVE_JSON.writer().with(com.fasterxml.jackson.core.json.JsonWriteFeature.ESCAPE_NON_ASCII.mappedFeature())
                         .writeValueAsString(document).replace(" ", "\\u0020");

@@ -73,12 +73,6 @@ public record CdsMedicationDto(String name, String din, String description, Stri
 
     public static final String UNCONFIRMED_DISPENSE_UNIT = "CDS_RX_DISPENSE_UNIT_ORIGIN_UNCONFIRMED";
 
-    /** An unresolved historical origin stays SQL NULL even when the standard supplies a dose unit. */
-    public Boolean dispenseUnitWasCopied() {
-        if (diagnostics.stream().anyMatch(value -> UNCONFIRMED_DISPENSE_UNIT.equals(value.code()))) return null;
-        return quantityUnit == null && doseUnit != null;
-    }
-
     public enum Currentness { CURRENT, HISTORICAL, SUSPENDED, NEW, UNKNOWN }
     public CdsMedicationDto {
         if (strengthSourceOnly && !sourceRequiresReconciliation) {

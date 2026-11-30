@@ -563,24 +563,9 @@ public class RxUtil {
         return StringUtils.isNotBlank(unit) && PrescriptionDispensingFooter.isDispenseUnit(unit.strip());
     }
 
-    /**
-     * Reads the separately recorded dispensing unit. The CDS importer copies the administered
-     * dose unit into the dispense column when the sender supplies no separate dispensing unit.
-     *
-     * @param unitName String stored dispense column
-     * @param unit String stored dose column
-     * @param cdsCurrentness String source status for a CDS-imported prescription, or null for a native prescription
-     * @return String recorded dispense unit, or null when the column is empty or contains the import fallback
-     */
-    public static String recordedDispenseUnit(String unitName, String unit, String cdsCurrentness) {
-        return recordedDispenseUnit(unitName, unit, cdsCurrentness, null);
-    }
-
-    /** Returns the dispense unit according to the import's persisted source evidence. */
-    public static String recordedDispenseUnit(String unitName, String unit, String cdsCurrentness, Boolean copied) {
-        if (!hasUnitName(unitName) || Boolean.TRUE.equals(copied)
-                || copied == null && cdsCurrentness != null && unitName.equals(unit)) return null;
-        return unitName.strip();
+    /** Returns the dispensing unit recorded with the quantity, including an explicitly matching dose unit. */
+    public static String recordedDispenseUnit(String unitName) {
+        return hasUnitName(unitName) ? unitName.strip() : null;
     }
 
     /** Combines recorded dispense fields for text exports while preserving the authored quantity. */

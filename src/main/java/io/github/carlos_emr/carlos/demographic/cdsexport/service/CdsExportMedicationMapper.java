@@ -184,22 +184,17 @@ public final class CdsExportMedicationMapper {
                         "unit",
                         Field.DosageUnitOfMeasure.name(),
                         Field.DosageUnitOfMeasure.maximum());
-        String origin = source.raw("cds_dispense_unit_copied");
-        if (origin == null || "0".equals(origin) || "1".equals(origin)) {
-            source.operational("cds_dispense_unit_copied", "DISPENSE_UNIT_ORIGIN_WITNESS");
-        } else {
-            source.review("cds_dispense_unit_copied", Field.Quantity.name(), "DISPENSE_UNIT_ORIGIN_REQUIRES_REVIEW");
+        put(values, Field.DosageUnitOfMeasure, unit);
+        String dispensingUnit = source.text("unitName", Field.Quantity.name(), Field.Quantity.maximum());
+        if (values.containsKey(Field.Quantity) && source.raw("unitName") != null && !source.raw("unitName").isBlank()) {
+            String shown = dispensingUnit == null ? null : quantity + " " + dispensingUnit.strip();
+            if (CdsExportNativeFieldAssessments.legal(shown, Field.Quantity.maximum())) {
+                values.put(Field.Quantity, shown);
+            } else {
+                values.remove(Field.Quantity);
+                source.review("unitName", Field.Quantity.name(), "WIRE_TEXT_REQUIRES_REVIEW");
+            }
         }
-        boolean separatelyRecorded = "0".equals(origin);
-        String unitName = source.text("unitName", separatelyRecorded ? Field.Quantity.name() : Field.DosageUnitOfMeasure.name(),
-                Field.DosageUnitOfMeasure.maximum());
-        if (!separatelyRecorded && unit != null && unitName != null && !unit.equals(unitName)) {
-            source.review(
-                    "unit", Field.DosageUnitOfMeasure.name(), "CONFLICTING_NATIVE_DOSE_UNITS");
-            source.review(
-                    "unitName", Field.DosageUnitOfMeasure.name(), "CONFLICTING_NATIVE_DOSE_UNITS");
-        }
-        put(values, Field.DosageUnitOfMeasure, unit == null && !separatelyRecorded ? unitName : unit);
         duration(source, values);
         for (var pair :
                 Map.of(

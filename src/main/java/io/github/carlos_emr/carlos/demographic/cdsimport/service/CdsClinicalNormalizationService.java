@@ -107,14 +107,25 @@ public class CdsClinicalNormalizationService {
         var nativeState = new CdsMedicationResidualReader(fields).read(record);
         var carried = nativeState.source();
         String standardQuantity = text(record, "Quantity", 1024);
-        String quantityUnit = carried == null ? null : carried.quantityUnit(standardQuantity);
+        var dispensing = nativeState.dispensing();
+        String quantityUnit = dispensing == null ? null : dispensing.quantityUnit(standardQuantity);
         var archive = nativeState.archiveRegimen();
         String quantity;
         if (archive == null) {
-            quantity = quantityUnit == null ? numericText(standardQuantity, "Quantity", false)
-                    : carriedQuantity(standardQuantity, carried.quantity(), quantityUnit);
+            // Other receivers may write the dispensing unit directly in the standard Quantity.
+            // Accept only an unambiguous amount followed by a recognized dispensing unit.
+            var written = dispensing == null && standardQuantity != null ? WRITTEN_QUANTITY.matcher(standardQuantity) : null;
+            if (written != null && written.matches() && io.github.carlos_emr.carlos.prescript.util.RxUtil.isDispenseUnit(written.group(2))) {
+                quantity = written.group(1);
+                quantityUnit = written.group(2);
+                if (quantityUnit.codePointCount(0, quantityUnit.length()) > QUANTITY_UNIT_CAPACITY)
+                    throw new CdsClinicalException("CDS_TARGET_TEXT_CAPACITY_EXCEEDED", "Quantity");
+            } else {
+                quantity = quantityUnit == null ? numericText(standardQuantity, "Quantity", false)
+                        : carriedQuantity(standardQuantity, dispensing.quantity(), quantityUnit);
+            }
         } else {
-            if (carried != null || archive.unconfirmedDispenseUnit() != null && (archive.dispenseUnit() != null
+            if (dispensing != null || archive.unconfirmedDispenseUnit() != null && (archive.dispenseUnit() != null
                     || archive.unconfirmedDispenseUnit().isBlank()
                     || archive.unconfirmedDispenseUnit().codePointCount(0, archive.unconfirmedDispenseUnit().length()) > QUANTITY_UNIT_CAPACITY)
                     || archive.dispenseUnit() != null && archive.dispenseUnit().codePointCount(0, archive.dispenseUnit().length()) > QUANTITY_UNIT_CAPACITY
@@ -233,11 +244,12 @@ public class CdsClinicalNormalizationService {
             diagnostics.add(new CdsClinicalDiagnosticDto("CDS_RX_COMPONENTS_REQUIRE_REVIEW", "ResidualInfo"));
         }
         boolean unknownUnitOrigin = archive != null && archive.unconfirmedDispenseUnit() != null
-                || carried != null && carried.copied() == null && quantityUnit == null && !blank(carried.unitName())
-                        && carried.unitName().equals(carried.unit());
+                || dispensing != null && dispensing.copied() == null && quantityUnit == null && !blank(dispensing.unitName())
+                        && dispensing.unitName().equals(dispensing.unit());
         if (unknownUnitOrigin) diagnostics.add(new CdsClinicalDiagnosticDto(CdsMedicationDto.UNCONFIRMED_DISPENSE_UNIT, "Quantity"));
         boolean requiresReconciliation =
-                unknownUnitOrigin || unprovenIngredients || strengthSourceOnly
+                unknownUnitOrigin || archive != null && archive.requiresReconciliation() || dispensing != null && dispensing.incomplete()
+                        || unprovenIngredients || strengthSourceOnly
                         || otherStrengths
                         || blank(name)
                         || strengthText == null
@@ -414,6 +426,9 @@ public class CdsClinicalNormalizationService {
      */
     // FindSecBugs REDOS: Whole-value match of a digit run with one optional fraction; digits and the dot are disjoint and nothing is repeated around a group, so matching is linear.
     @edu.umd.cs.findbugs.annotations.SuppressFBWarnings(value = "REDOS", justification = "whole-value match of a digit run with one optional fraction; digits and the dot are disjoint and nothing is repeated around a group, so matching is linear")
+    private static final java.util.regex.Pattern WRITTEN_QUANTITY =
+            java.util.regex.Pattern.compile("([0-9]++(?:\\.[0-9]++)?)\\h++(\\S.*+)");
+
     private static String carriedQuantity(
             String standard, String amount, String unit) {
         if (unit.codePointCount(0, unit.length()) > QUANTITY_UNIT_CAPACITY)

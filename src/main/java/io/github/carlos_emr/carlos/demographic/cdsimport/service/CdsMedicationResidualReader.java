@@ -54,7 +54,7 @@ final class CdsMedicationResidualReader {
      * NULL as null). The normalizer checks them against the standard elements the exporter wrote
      * from the same row before any of them is restored.
      */
-    record SourceContext(String quantity, String unit, String unitName, String prn, String medicationComponents, String copied) {
+    record SourceContext(String quantity, String unit, String unitName, String prn, String medicationComponents, String copied, boolean incomplete) {
         /**
          * The separately recorded dispense unit. A historical equal pair needs independent proof
          * in the standard Quantity before its unit can be restored.
@@ -75,6 +75,7 @@ final class CdsMedicationResidualReader {
     /**
      * @param source the restorable columns of {@code CARLOS.Medication.Source.v1}, or null when
      *     the record carries none
+     * @param dispensing the most recent declared dispensing fields, with the original carrier as fallback
      * @param invalidCurrentComponents whether the current component evidence could not be read
      * @param medicationComponents exact ingredient text from the most recent recognized native row
      * @param currentRow the content of the carrier that states the prescription's current stored
@@ -84,14 +85,14 @@ final class CdsMedicationResidualReader {
      *     ({@link CdsCarriedTextResolver}); a CurrentSource element of another shape is source
      *     data, never a reason to refuse the record.
      */
-    record NativeState(boolean archived, SourceContext source, CdsFieldDto currentRow, String medicationComponents,
+    record NativeState(boolean archived, SourceContext source, SourceContext dispensing, CdsFieldDto currentRow, String medicationComponents,
             boolean invalidCurrentComponents, CdsNativeExtensionContract.ArchiveRegimen archiveRegimen) {
         NativeState(boolean archived) {
-            this(archived, null, null, null, false, null);
+            this(archived, null, null, null, null, false, null);
         }
 
         NativeState(boolean archived, SourceContext source) {
-            this(archived, source, null, source == null ? null : source.medicationComponents(), false, null);
+            this(archived, source, source, null, source == null ? null : source.medicationComponents(), false, null);
         }
     }
 
@@ -109,9 +110,11 @@ final class CdsMedicationResidualReader {
                         }
                     });
             state.finish();
+            var edited = state.currentSource == null ? null : state.sourceContext(state.currentSource, true);
             return new NativeState(
                     Boolean.TRUE.equals(state.archived),
                     state.source,
+                    edited == null ? state.source : edited,
                     state.currentSource != null ? state.currentSource : state.sourceContent,
                     state.currentComponents(), state.invalidCurrentComponents, state.archiveRegimen);
         } catch (UncheckedIOException failure) {
@@ -163,7 +166,7 @@ final class CdsMedicationResidualReader {
                 return;
             }
             if (name.equals(CdsNativeExtensionContract.MEDICATION_CURRENT_SOURCE)) {
-                // Not interpreted: read only to restore text an element shows with U+FFFD.
+                // Earlier current-row extensions may only carry source text. Read declared dispensing separately.
                 if (values.keySet().equals(Set.of("Name", "DataType", "Content"))
                         && isString(values.get("DataType")))
                     currentSource = values.get("Content");
@@ -189,20 +192,23 @@ final class CdsMedicationResidualReader {
                         };
             } else if (name.equals(CdsNativeExtensionContract.MEDICATION_ARCHIVE_REGIMEN)) {
                 try (Reader token = fields.openToken(record, values.get("Content"))) {
-                    var row = CdsSourceContextParser.row(CdsSourceContextParser.read(token,
-                            Set.of("fields/name", "fields/din", "fields/quantity", "fields/dispenseUnit", "fields/patientDirections",
-                                    "fields/pharmacyInstructions", "fields/unconfirmedDispenseUnit")), "fields", "name", "din", "quantity", "dispenseUnit",
+                    var document = CdsSourceContextParser.read(token,
+                            Set.of("requiresReconciliation", "fields/name", "fields/din", "fields/quantity", "fields/dispenseUnit", "fields/patientDirections",
+                                    "fields/pharmacyInstructions", "fields/unconfirmedDispenseUnit"));
+                    if (document.has("requiresReconciliation") && !document.get("requiresReconciliation").isBoolean()) throw invalidValue();
+                    var row = CdsSourceContextParser.row(document, "fields", "name", "din", "quantity", "dispenseUnit",
                             "patientDirections", "pharmacyInstructions");
                     archiveRegimen = new CdsNativeExtensionContract.ArchiveRegimen(CdsSourceContextParser.text(row, "name"),
                             CdsSourceContextParser.text(row, "din"), CdsSourceContextParser.text(row, "quantity"),
                             CdsSourceContextParser.text(row, "dispenseUnit"), CdsSourceContextParser.text(row, "patientDirections"),
                             CdsSourceContextParser.text(row, "pharmacyInstructions"),
-                            row.has("unconfirmedDispenseUnit") ? CdsSourceContextParser.text(row, "unconfirmedDispenseUnit") : null);
+                            row.has("unconfirmedDispenseUnit") ? CdsSourceContextParser.text(row, "unconfirmedDispenseUnit") : null,
+                            document.path("requiresReconciliation").asBoolean(false));
                 } catch (IllegalArgumentException malformed) {
                     throw invalidValue();
                 }
             } else {
-                source = sourceContext(values.get("Content"));
+                source = sourceContext(values.get("Content"), false);
                 sourceContent = values.get("Content");
             }
             values.clear();
@@ -237,32 +243,38 @@ final class CdsMedicationResidualReader {
          * carrier is read as a stream and may be of any size: only the restorable columns
          * are kept, every other column is skipped where it stands.
          */
-        private SourceContext sourceContext(CdsFieldDto content) throws IOException {
+        private SourceContext sourceContext(CdsFieldDto content, boolean current) throws IOException {
+            com.fasterxml.jackson.databind.JsonNode document;
             try (Reader token = fields.openToken(record, content)) {
-                var row =
-                        CdsSourceContextParser.row(
-                                CdsSourceContextParser.read(
-                                        token,
-                                        Set.of(
-                                                "fields/quantity",
-                                                "fields/unit",
-                                                "fields/unitName",
-                                                "fields/prn",
-                                                "fields/cds_dispense_unit_copied",
-                                                COMPONENTS_PATH)),
-                                "fields",
-                                "quantity",
-                                "unit",
-                                "unitName",
-                                "prn");
+                document = CdsSourceContextParser.read(token, Set.of("quantityUnit", "fields/quantity", "fields/unit",
+                        "fields/unitName", "fields/prn", "fields/cds_projection_incomplete",
+                        "fields/cds_dispense_unit_copied", COMPONENTS_PATH));
+            } catch (IllegalArgumentException malformed) {
+                if (current) return null; // Older CurrentSource extensions could have unrelated shapes.
+                throw invalidValue();
+            }
+            if (current && !document.has("quantityUnit")) return null;
+            try {
+                var row = CdsSourceContextParser.row(document, "fields", "quantity", "unit", "unitName", "prn");
+                String dose = CdsSourceContextParser.text(row, "unit");
+                String unit = CdsSourceContextParser.text(row, "unitName");
+                // Some earlier CARLOS transfer files included this column in their source snapshot.
                 String copied = row.has("cds_dispense_unit_copied") ? CdsSourceContextParser.text(row, "cds_dispense_unit_copied") : null;
                 if (copied != null && !"0".equals(copied) && !"1".equals(copied)) throw invalidValue();
-                return new SourceContext(
-                        CdsSourceContextParser.text(row, "quantity"),
-                        CdsSourceContextParser.text(row, "unit"),
-                        CdsSourceContextParser.text(row, "unitName"),
+                if (document.has("quantityUnit")) {
+                    var declaration = document.get("quantityUnit");
+                    if (!declaration.isNull() && !declaration.isTextual()) throw invalidValue();
+                    String declaredUnit = declaration.textValue();
+                    if (!Objects.equals(declaredUnit, unit) && !(declaredUnit == null && Objects.equals(unit, dose))) throw invalidValue();
+                    String declaredOrigin = declaredUnit == null ? "1" : "0";
+                    if (copied != null && !copied.equals(declaredOrigin)) throw invalidValue();
+                    copied = declaredOrigin;
+                }
+                String incomplete = row.has("cds_projection_incomplete") ? CdsSourceContextParser.text(row, "cds_projection_incomplete") : null;
+                if (incomplete != null && !"1".equals(incomplete) && !"0".equals(incomplete)) throw invalidValue();
+                return new SourceContext(CdsSourceContextParser.text(row, "quantity"), dose, unit,
                         CdsSourceContextParser.text(row, "prn"),
-                        row.has(COMPONENTS) ? CdsSourceContextParser.text(row, COMPONENTS) : null, copied);
+                        row.has(COMPONENTS) ? CdsSourceContextParser.text(row, COMPONENTS) : null, copied, "1".equals(incomplete));
             } catch (IllegalArgumentException malformed) {
                 throw invalidValue();
             }

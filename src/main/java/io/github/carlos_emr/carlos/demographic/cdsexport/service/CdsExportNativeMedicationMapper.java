@@ -262,28 +262,6 @@ public final class CdsExportNativeMedicationMapper {
                 doseUnit(source.get("unit"), source.get("dosage"), source.get("drug_form"));
         values.remove(Field.DosageUnitOfMeasure);
         if (doseUnit != null) values.put(Field.DosageUnitOfMeasure, doseUnit);
-        String quantityUnit = source.get("unitName");
-        if (populated(quantityUnit)
-                && !"1".equals(source.get("cds_dispense_unit_copied"))
-                && ("0".equals(source.get("cds_dispense_unit_copied")) || !quantityUnit.equals(source.get("unit"))
-                        || !populated(source.get("cds_currentness")))
-                && values.containsKey(Field.Quantity)) {
-            // On the Rx page unitName is the quantity's unit (or the Mitte duration unit), never
-            // a dose unit: "100" with unitName "mL" was authored as "100 mL", and Mitte "1" with
-            // "month" as "1 month"; a bare number would misstate the amount dispensed. The CDS
-            // importer records whether it copied the dose unit. Older imported rows with two
-            // equal units have no proof that a dispense unit was recorded separately.
-            // A unit holding a character XML cannot carry is written with U+FFFD in its place,
-            // as every other value is; the stored unitName travels exactly in the residual, and
-            // a CARLOS importer restores it once Quantity proves it.
-            String authored =
-                    CdsExportXmlText.element(values.get(Field.Quantity) + " " + quantityUnit.strip());
-            if (codePoints(authored) <= Field.Quantity.maximum())
-                values.put(Field.Quantity, authored);
-            // An amount that no longer fits with its unit is left out, never written as a bare
-            // number that would misstate the amount dispensed (residual).
-            else values.remove(Field.Quantity);
-        }
         String status = source.get("rxStatus");
         boolean knownStatus =
                 status != null
@@ -416,6 +394,8 @@ public final class CdsExportNativeMedicationMapper {
         var details = new LinkedHashMap<String, Object>();
         details.put("version", 1);
         details.put("fields", source);
+        // The declaration also preserves a recorded unit when no amount was supplied.
+        details.put("quantityUnit", source.get("unitName"));
         details.put("exactNumbers", row.exactNumbers());
         // The date-precision rows (year-only or year-month dates) behind this drug's dates.
         details.put(

@@ -27,8 +27,7 @@ import java.util.*;
 
 /**
  * Schema-evolution compatibility evidence for {@code drugs} native baselines recorded before the
- * nullable lifecycle-snapshot, medication-components and dispense-unit origin
- * columns were added.
+ * nullable lifecycle and ingredient columns were added or the method column was widened.
  *
  * <p>Callers must verify the original baseline's physical digest against the recorded import
  * receipt before comparing through this adapter. Stored receipts are never rewritten.</p>
@@ -42,8 +41,7 @@ final class CdsExportMedicationProjectionEvidence {
                     "archived_before_lifecycle",
                     "archived_date_before_lifecycle",
                     "archived_reason_before_lifecycle",
-                    "medication_components",
-                    "cds_dispense_unit_copied");
+                    "medication_components");
 
     private CdsExportMedicationProjectionEvidence() {}
 
@@ -84,7 +82,7 @@ final class CdsExportMedicationProjectionEvidence {
         int oi = 0;
         var missing = new HashSet<String>();
         for (var column : currentColumns) {
-            if (oi < originalColumns.size() && originalColumns.get(oi).equals(column)) {
+            if (oi < originalColumns.size() && compatible(originalColumns.get(oi), column)) {
                 extendedColumns.add(column);
                 extendedCells.add(original.cells().get(oi++));
             } else {
@@ -95,7 +93,7 @@ final class CdsExportMedicationProjectionEvidence {
             }
         }
         if (oi != originalColumns.size()
-                || !(missing.equals(ADDED_DRUG_COLUMNS) || missing.equals(Set.of("cds_dispense_unit_copied")))) {
+                || !(missing.equals(ADDED_DRUG_COLUMNS) || missing.equals(Set.of("medication_components")) || missing.isEmpty())) {
             return null;
         }
         return new CdsNativeRowState(
@@ -104,15 +102,17 @@ final class CdsExportMedicationProjectionEvidence {
 
     private static boolean matchesCurrentDrugsSchema(CdsNativeRowState current) {
         var expected = CdsExportPatientTableReadSupport.Plan.DRUGS.columns();
-        if (current.columns().size() != expected.size()) {
-            return false;
-        }
-        for (int i = 0; i < expected.size(); i++) {
-            if (!current.columns().get(i).name().equals(expected.get(i))) {
-                return false;
-            }
-        }
-        return true;
+        return current.columns().size() == expected.size()
+                && new HashSet<>(expected).equals(current.columns().stream()
+                        .map(CdsNativeRowDigest.Column::name).collect(java.util.stream.Collectors.toSet()));
+    }
+
+    private static boolean compatible(CdsNativeRowDigest.Column before, CdsNativeRowDigest.Column now) {
+        if (before.equals(now)) return true;
+        return "method".equals(before.name()) && before.name().equals(now.name())
+                && ("VARCHAR".equalsIgnoreCase(before.type()) || "CHAR".equalsIgnoreCase(before.type()))
+                && "VARCHAR".equalsIgnoreCase(now.type()) && before.scale() == now.scale()
+                && before.precision() > 0 && before.precision() <= now.precision() && now.precision() >= 50;
     }
 
     // FindSecBugs IMPROPER_UNICODE: Upper-cases a JDBC column type name to reject TIMESTAMP columns; a schema type keyword, not an identity or authorization decision.

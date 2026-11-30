@@ -311,6 +311,20 @@ class CdsExportMedicationFieldReconcilerUnitTest {
     }
 
     @Test
+    void shouldRetainOnlyTheRecordedDispenseUnit_whenReadingAnEarlierImportsDoseCopy() throws Exception {
+        var historical = baseline();
+        historical.put("unitName", "tablet"); // The earlier importer copied the source dose unit.
+        var current = new LinkedHashMap<>(historical);
+        current.put("quantity", "20");
+        var result = reconcile(fixture(current, numbers(), true, source(), historical));
+        assertThat(result.mapping().value().fields()).containsEntry(Field.Quantity, "20")
+                .containsEntry(Field.DosageUnitOfMeasure, "tablet");
+        assertThat(JSON.readTree(result.currentSource()).get("quantityUnit").isNull()).isTrue();
+        assertThatThrownBy(() -> reconcile(fixture(current, numbers(), false, source(), historical)))
+                .hasMessageContaining("CDS_EXPORT_MEDICATION_DISPENSE_UNIT_REQUIRES_REVIEW");
+    }
+
+    @Test
     void shouldKeepARestoredStrengthText_andExportTheCurrentOneWhenItChangesInPlace()
             throws Exception {
         // The import restored drugs.dosage from a CARLOS sender's carrier for a record with no
@@ -347,10 +361,7 @@ class CdsExportMedicationFieldReconcilerUnitTest {
         var imported = baseline();
         imported.put("medication_components", original);
         var unchanged = reconcile(fixture(imported, numbers(), true, sourceWithComponents, imported));
-        var evidence = JSON.readTree(unchanged.currentSource());
-        assertThat(evidence.path("fields").path("medication_components").asText()).isEqualTo(original);
-        assertThat(evidence.path("medicationProduct").path("fingerprint").asText())
-                .isEqualTo(unchanged.mapping().value().ingredientFingerprint(original));
+        assertThat(unchanged.currentSource()).isNull();
         assertThat(sourceWithComponents.medicationComponents()).isEqualTo(original);
         assertThat(unchanged.supersedesSenderSource()).isFalse();
         assertThat(unchanged.mapping().fields().get(key("medication_components")).rule())
@@ -378,7 +389,6 @@ class CdsExportMedicationFieldReconcilerUnitTest {
         var imported = baseline();
         imported.put("special", archive.writtenDirections().text());
         imported.put("special_instruction", archive.pharmacyInstructions());
-        imported.put("cds_dispense_unit_copied", "1");
         var result = reconcile(fixture(imported, numbers(), true, archive, imported));
         assertThat(result.mapping().nativeRowRepresentable()).isTrue();
         assertThat(result.mapping().value().fields()).containsEntry(Field.PrescriptionInstructions, "  Take daily.");
@@ -732,13 +742,13 @@ class CdsExportMedicationFieldReconcilerUnitTest {
         assertThat(untouchedResult.mapping().value().fields().get(Field.DrugIdentificationNumber))
                 .isEqualTo("00123456");
 
-        // The later snapshot already had lifecycle and ingredients. Adding the nullable origin preserves that receipt too.
-        var beforeUnitOrigin = new ArrayList<>(CdsExportPatientTableReadSupport.Plan.DRUGS.columns());
-        beforeUnitOrigin.remove("cds_dispense_unit_copied");
-        var preOrigin = reconcile(fixtureWithBaselineColumns(baseline(), numbers(), true, source(), baseline(), beforeUnitOrigin));
-        assertThat(preOrigin.mapping().nativeRowRepresentable()).isTrue();
-        assertThat(preOrigin.currentPaths()).isEmpty();
-        assertThat(preOrigin.currentSource()).isNull();
+        // The next released schema had lifecycle snapshots and lacked only the ingredient column.
+        var beforeIngredients = new ArrayList<>(CdsExportPatientTableReadSupport.Plan.DRUGS.columns());
+        beforeIngredients.remove("medication_components");
+        var preIngredients = reconcile(fixtureWithBaselineColumns(baseline(), numbers(), true, source(), baseline(), beforeIngredients));
+        assertThat(preIngredients.mapping().nativeRowRepresentable()).isTrue();
+        assertThat(preIngredients.currentPaths()).isEmpty();
+        assertThat(preIngredients.currentSource()).isNull();
 
         // A pre-upgrade receipt predates the ingredient column. It cannot prove a non-empty projection.
         var unproven = reconcile(fixtureWithBaselineColumns(baseline(), numbers(), true,
@@ -1174,8 +1184,6 @@ class CdsExportMedicationFieldReconcilerUnitTest {
         fields.putAll(
                 Map.of(
                         "unit",
-                        "tablet",
-                        "unitName",
                         "tablet",
                         "cds_dose_text",
                         "0.5-1",

@@ -724,7 +724,6 @@ class CdsClinicalStorageMariaDbIntegrationTest {
                 var stored = session.find(Drug.class, medication.getId());
                 assertThat(stored.getQuantity()).isEqualTo(regimen.quantity());
                 assertThat(stored.getUnitName()).isEqualTo(regimen.dispenseUnit());
-                assertThat(stored.getCdsDispenseUnitCopied()).isFalse();
                 assertThat(stored.getSpecial()).isEqualTo(regimen.patientDirections());
                 assertThat(stored.getSpecialInstruction()).isEqualTo(regimen.pharmacyInstructions());
                 assertThat(stored.getRepeat()).isNull();

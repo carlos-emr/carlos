@@ -389,7 +389,7 @@
 
                                             <td nowrap><label for="fldQuantity<%= i%>"><b>Quantity:</b></label> <input type=text
                                                                                id="fldQuantity<%= i%>" name="fldQuantity<%= i%>" class=tblRow
-                                                                               data-has-dispense-unit="<%= io.github.carlos_emr.carlos.prescript.util.RxUtil.recordedDispenseUnit(f.getUnitName(), null, null) != null %>"
+                                                                               data-has-dispense-unit="<%= io.github.carlos_emr.carlos.prescript.util.RxUtil.recordedDispenseUnit(f.getUnitName()) != null %>"
                                                                                size=5
                                                                                value="<%= SafeEncode.forHtmlAttribute(f.getQuantityWithUnit()) %>"/></td>
                                             <td></td>

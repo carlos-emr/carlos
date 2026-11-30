@@ -152,10 +152,10 @@ class CdsMedicationResidualReaderUnitTest {
         assertThat(state.source().medicationComponents()).isEqualTo(ingredients);
         assertThat(state.source().toString()).doesNotContain("mL");
         // On an older equal pair only the standard quantity can independently identify the dispense unit.
-        var legacy = new CdsMedicationResidualReader.SourceContext("100", "mL", "mL", "0", null, null);
+        var legacy = new CdsMedicationResidualReader.SourceContext("100", "mL", "mL", "0", null, null, false);
         assertThat(legacy.quantityUnit("100 mL")).isEqualTo("mL");
         assertThat(
-                        new CdsMedicationResidualReader.SourceContext("100", "mL", "mL", "0", null, null)
+                        new CdsMedicationResidualReader.SourceContext("100", "mL", "mL", "0", null, null, false)
                                 .quantityUnit(null))
                 .isNull();
     }
