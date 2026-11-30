@@ -634,9 +634,19 @@ public class PatientPortalService implements Closeable {
         }, requestId);
     }
 
-    /** Report an existing paid operation as the settlement job. A missing request stays pending. */
-    public long reportPaidOperation(int demographicNo, String operationId, String invoiceRef, Long requestId,
-            PortalJobAssertionSigner job) {
+    /**
+     * The portal's acknowledgement of a settlement report. {@code paid} is false when the portal
+     * answered 200 with state {@code withdrawn}: it changed nothing, so the patient is not shown a
+     * payment and the report must not be counted as one.
+     */
+    public record PaymentSettlementReceipt(long requestId, boolean paid) {}
+
+    /**
+     * Report an existing paid operation as the settlement job. A missing request stays pending.
+     * Read {@link PaymentSettlementReceipt#paid()}: a withdrawn request also answers 200.
+     */
+    public PaymentSettlementReceipt reportPaidOperation(int demographicNo, String operationId, String invoiceRef,
+            Long requestId, PortalJobAssertionSigner job) {
         if (job == null || job.job() != PortalJob.PAYMENT_SETTLEMENT) {
             throw new PortalRequestPreparationException("settlements require the payment-settlement signer");
         }
@@ -657,7 +667,7 @@ public class PatientPortalService implements Closeable {
                     || !Set.of("paid", "withdrawn").contains(PortalJson.requiredText(payload, "state"))) {
                 throw new PortalContractException("portal did not acknowledge this settlement");
             }
-            return confirmedId;
+            return new PaymentSettlementReceipt(confirmedId, "paid".equals(PortalJson.requiredText(payload, "state")));
         }, demographicNo);
     }
 

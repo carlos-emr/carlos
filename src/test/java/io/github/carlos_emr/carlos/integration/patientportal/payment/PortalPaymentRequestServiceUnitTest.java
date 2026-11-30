@@ -118,7 +118,7 @@ class PortalPaymentRequestServiceUnitTest {
         when(portal.reportPaidOperation(123, "op-ref", "inv-ref", null, job))
                 .thenThrow(PatientPortalException.ofStatus(403, "/payment-settlements", "permission denied"))
                 .thenThrow(PatientPortalException.ofTransportFailure("/payment-settlements", new java.io.IOException()))
-                .thenReturn(23L);
+                .thenReturn(new PatientPortalService.PaymentSettlementReceipt(23L, true));
 
         new PortalPaymentRetryJob(service, () -> false, () -> false).runSafely(job);
         new PortalPaymentRetryJob(service, () -> true, () -> true).runSafely(job);
@@ -150,10 +150,41 @@ class PortalPaymentRequestServiceUnitTest {
         when(portal.reportPaidOperation(123, "op-ref", "inv-ref", null, job))
                 .thenThrow(PatientPortalException.ofStatus(404, "/payment-settlements",
                         PatientPortalService.PAYMENT_REQUEST_NOT_FOUND_DETAIL));
-        when(portal.reportPaidOperation(123, "second-op", "inv-ref", 19L, job)).thenReturn(19L);
+        when(portal.reportPaidOperation(123, "second-op", "inv-ref", 19L, job))
+                .thenReturn(new PatientPortalService.PaymentSettlementReceipt(19L, true));
         new PortalPaymentRetryJob(service, () -> true, () -> false).runSafely(job);
         assertThat(missing.isPortalSynced()).isFalse();
         assertThat(found.isPortalSynced()).isTrue();
+    }
+
+    @Test
+    void shouldNotCountAPayment_whenThePortalAnswersWithdrawnForTheSettlementReport() {
+        // A withdrawn portal request answers 200 and changes nothing: it must not read as paid.
+        PortalPaymentRequest withdrawn = stored(PortalPaymentRequest.PAID);
+        var job = mock(PortalJobAssertionSigner.class);
+        when(dao.findForUpdate(2L)).thenReturn(withdrawn);
+        when(portal.reportPaidOperation(123, "op-ref", "inv-ref", null, job))
+                .thenReturn(new PatientPortalService.PaymentSettlementReceipt(31L, false));
+
+        boolean paidAtPortal = service.reportSettlement(withdrawn, job);
+
+        assertThat(paidAtPortal).isFalse();
+        // Terminal: the row stops retrying, and stays paid locally (the money was recorded here).
+        assertThat(withdrawn.isPortalSynced()).isTrue();
+        assertThat(withdrawn.getPortalRequestId()).isEqualTo(31L);
+        assertThat(withdrawn.getStatus()).isEqualTo(PortalPaymentRequest.PAID);
+    }
+
+    @Test
+    void shouldCountAPayment_whenThePortalAnswersPaidForTheSettlementReport() {
+        PortalPaymentRequest paid = stored(PortalPaymentRequest.PAID);
+        var job = mock(PortalJobAssertionSigner.class);
+        when(dao.findForUpdate(2L)).thenReturn(paid);
+        when(portal.reportPaidOperation(123, "op-ref", "inv-ref", null, job))
+                .thenReturn(new PatientPortalService.PaymentSettlementReceipt(31L, true));
+
+        assertThat(service.reportSettlement(paid, job)).isTrue();
+        assertThat(paid.isPortalSynced()).isTrue();
     }
 
     @Test
@@ -228,8 +259,10 @@ class PortalPaymentRequestServiceUnitTest {
         when(dao.paidPageAfter(0, 3, PortalPaymentRetryJob.PAGE_SIZE)).thenReturn(List.of(first, second));
         when(dao.paidPageAfter(2, 3, PortalPaymentRetryJob.PAGE_SIZE)).thenReturn(List.of(second));
         when(dao.paidPageAfter(0, 2, PortalPaymentRetryJob.PAGE_SIZE)).thenReturn(List.of(first));
-        when(portal.reportPaidOperation(123, "op-ref", "inv-ref", null, job)).thenReturn(17L);
-        when(portal.reportPaidOperation(123, "second-op", "inv-ref", null, job)).thenReturn(18L);
+        when(portal.reportPaidOperation(123, "op-ref", "inv-ref", null, job))
+                .thenReturn(new PatientPortalService.PaymentSettlementReceipt(17L, true));
+        when(portal.reportPaidOperation(123, "second-op", "inv-ref", null, job))
+                .thenReturn(new PatientPortalService.PaymentSettlementReceipt(18L, true));
         when(dao.findForUpdate(2L)).thenThrow(new IllegalStateException("FAKE unavailable")).thenReturn(first);
         when(dao.findForUpdate(3L)).thenReturn(second);
         worker.runSafely(job);

@@ -123,7 +123,11 @@ public class PortalPaymentRetryJob {
                 // must not monopolize the first slot on every tick. The durable row stays pending.
                 afterId = row.getId() == lastInPass ? 0 : row.getId();
                 try {
-                    requests.reportSettlement(row, job);
+                    if (!requests.reportSettlement(row, job)) {
+                        // The patient was never shown this payment: staff withdrew the request first.
+                        // Nothing more can be reported, so the row stops retrying; no ids are logged.
+                        LOGGER.warn("Portal payment settlement stopped; the request was withdrawn at the portal");
+                    }
                 } catch (PatientPortalException failure) {
                     LOGGER.warn("Portal payment settlement deferred; kind={}", failure.kind());
                     // A row may still be awaiting its remote create. Continue past that row,

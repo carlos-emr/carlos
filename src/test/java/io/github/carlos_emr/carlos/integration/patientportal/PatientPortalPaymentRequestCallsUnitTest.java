@@ -192,7 +192,13 @@ class PatientPortalPaymentRequestCallsUnitTest {
                 PortalSecret.of(PortalTestKeys.JOB_PRIVATE_KEY), "FAKE-settlement"));
         Exchange exchange = new Exchange().reply(200, receipt.toString());
         assertThat(service(exchange).reportPaidOperation(patient, operation, reference, null, job))
-                .isEqualTo(receipt.get("request_id").longValue());
+                .isEqualTo(new PatientPortalService.PaymentSettlementReceipt(
+                        receipt.get("request_id").longValue(), true));
+        // A withdrawn request also answers 200; it is acknowledged but is not a payment.
+        var withdrawn = (com.fasterxml.jackson.databind.node.ObjectNode) receipt.deepCopy();
+        withdrawn.put("state", "withdrawn");
+        assertThat(service(new Exchange().reply(200, withdrawn.toString()))
+                .reportPaidOperation(patient, operation, reference, null, job).paid()).isFalse();
         var sent = exchange.sent.getFirst();
         assertThat(sent.getMethod()).isEqualTo(contract.get("method").asText());
         assertThat(sent.getRequestUri()).isEqualTo(contract.get("path").asText());

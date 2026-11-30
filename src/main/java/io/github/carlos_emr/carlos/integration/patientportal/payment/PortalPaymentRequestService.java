@@ -354,10 +354,15 @@ public class PortalPaymentRequestService {
         return transactions.execute(status -> requests.paidPageAfter(afterId, throughId, limit));
     }
 
-    /** Keep the durable row pending until the portal acknowledges the same paid or withdrawn request. */
-    void reportSettlement(PortalPaymentRequest row, PortalJobAssertionSigner job) {
-        long remoteId = portal.get().reportPaidOperation(row.getDemographicNo(), row.getOperationId(),
+    /**
+     * Keep the durable row pending until the portal acknowledges the same paid or withdrawn request.
+     * A withdrawn request is a terminal answer, so the row stops retrying like the staff path does, but
+     * it is not a payment the portal shows: the result is true only when the portal state is paid.
+     */
+    boolean reportSettlement(PortalPaymentRequest row, PortalJobAssertionSigner job) {
+        var receipt = portal.get().reportPaidOperation(row.getDemographicNo(), row.getOperationId(),
                 row.getInvoiceRef(), row.getPortalRequestId(), job);
+        long remoteId = receipt.requestId();
         transactions.executeWithoutResult(status -> {
             PortalPaymentRequest current = requests.findForUpdate(row.getId());
             if (current != null && PortalPaymentRequest.PAID.equals(current.getStatus())
@@ -369,6 +374,7 @@ public class PortalPaymentRequestService {
                 current.setPortalSynced(true);
             }
         });
+        return receipt.paid();
     }
 
     private void markSynced(long id) {
