@@ -19,9 +19,12 @@ BEGIN
         IF COALESCE(field_extra, '') <> '' THEN
             SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Review extra attributes on drugs.method before widening';
         END IF;
-        SET @carlos_method_ddl = CONCAT('ALTER TABLE drugs MODIFY COLUMN method VARCHAR(50) CHARACTER SET ',
-            field_charset, ' COLLATE ', field_collation, IF(nullable = 'YES', ' NULL', ' NOT NULL'),
-            IF(field_default IS NULL, '', CONCAT(' DEFAULT ', field_default)),
+        SET @carlos_method_ddl = CONCAT('ALTER TABLE drugs MODIFY COLUMN method VARCHAR(50)',
+            IF(field_charset IS NULL, '', CONCAT(' CHARACTER SET ', field_charset, ' COLLATE ', field_collation)),
+            IF(nullable = 'YES', ' NULL', ' NOT NULL'),
+            CASE WHEN field_default IS NULL THEN ''
+                 WHEN LOCATE('mariadb', LOWER(VERSION())) > 0 THEN CONCAT(' DEFAULT ', field_default)
+                 ELSE CONCAT(' DEFAULT ', QUOTE(field_default)) END,
             IF(COALESCE(field_comment, '') = '', '', CONCAT(' COMMENT ', QUOTE(field_comment))));
         PREPARE carlos_method_stmt FROM @carlos_method_ddl;
         EXECUTE carlos_method_stmt;

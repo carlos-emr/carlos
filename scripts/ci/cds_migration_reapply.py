@@ -259,6 +259,30 @@ def verify_export_migration_reapply(repository: Path, query):
                     "REPLACE INTO drugs VALUES (3,'Rub well in')")
             if execute("SELECT method FROM drugs WHERE id=3") != ['Rub well in']:
                 raise RuntimeError('Issued prescription method was truncated')
+        medication_migrations = [next(folder.glob(f'V1.0.59.{number}__*.sql')) for number in range(56, 62)]
+        execute("CREATE TABLE formBPMH (id INT PRIMARY KEY, drugs BLOB COMMENT 'prior bytes', "
+                "note VARCHAR(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin); "
+                "INSERT INTO formBPMH VALUES (1,X'00FF01','note é'),(2,NULL,NULL); "
+                "ALTER TABLE drugs ADD COLUMN archived_before_lifecycle TINYINT(1) NULL; "
+                "UPDATE drugs SET archived_before_lifecycle=1 WHERE id=1")
+        def history_rows():
+            return execute("SELECT id,IFNULL(HEX(drugs),'-'),IFNULL(HEX(note),'-') FROM formBPMH ORDER BY id")
+        before = history_rows()
+        for width in ('medium', 'long'):
+            if width == 'long':
+                execute("ALTER TABLE formBPMH MODIFY drugs LONGBLOB COMMENT 'prior bytes', "
+                        "MODIFY note LONGTEXT CHARACTER SET utf8mb4 COLLATE utf8mb4_bin")
+            for _ in range(2):
+                for migration in medication_migrations:
+                    execute(migration.read_text())
+                types = execute("SELECT COLUMN_NAME,DATA_TYPE,IFNULL(COLLATION_NAME,'-'),COLUMN_COMMENT "
+                                "FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() "
+                                "AND TABLE_NAME='formBPMH' AND COLUMN_NAME IN ('drugs','note') ORDER BY COLUMN_NAME")
+                if types != [f'drugs\t{width}blob\t-\tprior bytes', f'note\t{width}text\tutf8mb4_bin\t'] or history_rows() != before:
+                    raise RuntimeError('BPMH replay changed history bytes, storage width or existing attributes')
+                if execute("SELECT archived_before_lifecycle FROM drugs WHERE id=1") != ['1']:
+                    raise RuntimeError('Medication replay changed existing archive history')
+        names += tuple(migration.name for migration in medication_migrations)
         return {'protocol': 1, 'status': 'PARTIAL_DDL_REPLAY_PASSED',
                 'nativeWitnessPreserved': True, 'existingAttemptPreserved': True,
                 'missingAttemptBackfilledOnce': True, 'explicitDenialPreserved': True,
