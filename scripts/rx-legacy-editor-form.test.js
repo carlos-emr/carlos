@@ -162,11 +162,13 @@ test('every persisted editor input is initialized from its model with an encoded
     const value = jsp.indexOf('value="<carlos:encode', start);
     assert.ok(start > 0 && value > start, `missing encoded value for ${field}`);
     const binding = jsp.slice(start, jsp.indexOf('context="htmlAttribute"', value));
-    const getter = field === 'repeat' ? /rx\.getRecordedRepeat\(\)/ :
+    const getter = field === 'repeat' ? /Objects\.toString\(recordedRepeat, ""\)/ :
       new RegExp('thisForm.get' + field[0].toUpperCase() + field.slice(1) + '\\(\\)');
     assert.match(binding, getter);
     assert.ok(!binding.includes('<input', 1), `value belongs to another field: ${field}`);
   }
+  assert.match(jsp, /recordedRepeat = rx\.getRecordedRepeat\(\);/);
+  assert.match(jsp, /if \(recordedRepeat == null\).*<option value="">/);
   for (const field of ['customName', 'special']) {
     assert.match(jsp, new RegExp('name="' + field + '"[^>]*><carlos:encode value=\'<%= thisForm.get'
       + field[0].toUpperCase() + field.slice(1) + '\\(\\) %>\' context="html"/>'));

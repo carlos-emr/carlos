@@ -23,6 +23,7 @@ import cds.OmdCdsDocument;
 import io.github.carlos_emr.carlos.commn.dao.DrugDao;
 import io.github.carlos_emr.carlos.commn.dao.DrugReasonDao;
 import io.github.carlos_emr.carlos.commn.model.Drug;
+import io.github.carlos_emr.carlos.demographic.cds.contract.CdsNativeExtensionContract;
 import io.github.carlos_emr.carlos.utility.LegacyXmlBeans;
 
 /** Exercises the dosage written by the legacy CDS 4.2 medication export loop. */
@@ -233,6 +234,30 @@ class DemographicExportAction42ActionDosageXmlUnitTest extends DemographicExport
             assertThat(e.getDataType()).isEqualTo("base64Binary");
             assertThat(new String(java.util.Base64.getDecoder().decode(e.getContent()), StandardCharsets.UTF_8)).isEqualTo("Before\u0001after");
         });
+    }
+
+    @ParameterizedTest
+    @CsvSource({",,,false", ",Take nightly,,true", ",,Keep cool,true", "tablet,,,true"})
+    void shouldCarryOnlyTheAvailableRegimenFacts_whenAnArchivedDrugHasNoQuantity(
+            String storedUnit, String directions, String pharmacyNote, boolean hasRegimen) {
+        var prescription = mock(io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData.Prescription.class);
+        when(prescription.getUnit()).thenReturn("tablet");
+        when(prescription.getRecordedUnitName()).thenReturn(storedUnit);
+        when(prescription.getCdsCurrentness()).thenReturn("CURRENT");
+        when(prescription.getSpecial()).thenReturn(directions);
+        when(prescription.getSpecialInstruction()).thenReturn(pharmacyNote);
+        var medication = LegacyXmlBeans.newInstance(cds.MedicationsAndTreatmentsDocument.class,
+                cds.MedicationsAndTreatmentsDocument.type).addNewMedicationsAndTreatments();
+        medication.setDrugName("Synthetic example");
+
+        Cds4MedicationExportSupport.writeArchiveRegimen(medication, prescription);
+
+        if (hasRegimen) {
+            assertThat(medication.getResidualInfo().getDataElementArray()).anySatisfy(element ->
+                    assertThat(element.getName()).isEqualTo(CdsNativeExtensionContract.MEDICATION_ARCHIVE_REGIMEN));
+        } else {
+            assertThat(medication.isSetResidualInfo()).isFalse();
+        }
     }
 
     @ParameterizedTest
