@@ -40,6 +40,7 @@ import java.time.Clock;
 import java.time.LocalDate;
 import java.util.Date;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.function.Supplier;
 import org.apache.logging.log4j.Logger;
@@ -163,7 +164,10 @@ public class PortalPaymentRequestService {
         }
         long taxCents = taxCentsOf(extensions.getAccountVal(billingNo, BillingONExtDao.KEY_GST),
                 header.getTotal(), owing, amountCents);
-        for (PortalPaymentRequest open : requests.findUnsettledForUpdate(billingNo)) {
+        // At most one unsettled request exists per invoice, so only the first is compared.
+        List<PortalPaymentRequest> unsettled = requests.findUnsettledForUpdate(billingNo);
+        if (!unsettled.isEmpty()) {
+            PortalPaymentRequest open = unsettled.getFirst();
             if (open.getAmountCents() == amountCents && open.getTaxCents() == taxCents
                     && open.getCategory().equals(category) && open.getDueOn().equals(dueOn)) {
                 return open;
@@ -284,7 +288,8 @@ public class PortalPaymentRequestService {
      * @return how many requests it closed
      */
     public int settleLocally(int billingNo) {
-        Integer settled = transactions.execute(status -> {
+        // The callback below always returns a count, so the template never hands back null.
+        Integer settled = Objects.requireNonNull(transactions.execute(status -> {
             List<PortalPaymentRequest> open = requests.findUnsettledForUpdate(billingNo);
             if (open.isEmpty()) {
                 return 0;
@@ -300,8 +305,8 @@ public class PortalPaymentRequestService {
                 row.setPortalSynced(false);
             }
             return open.size();
-        });
-        return settled == null ? 0 : settled;
+        }));
+        return settled;
     }
 
     /**
@@ -395,8 +400,8 @@ public class PortalPaymentRequestService {
         }
         settleLocally(billingNo);
         reportPaid(staff, billingNo);
-        List<PortalPaymentRequest> listed = transactions.execute(status -> requests.findByBillingNo(billingNo));
-        return listed == null ? List.of() : listed;
+        // The DAO returns a list (empty when there is none), so the template never hands back null.
+        return Objects.requireNonNull(transactions.execute(status -> requests.findByBillingNo(billingNo)));
     }
 
     /**
