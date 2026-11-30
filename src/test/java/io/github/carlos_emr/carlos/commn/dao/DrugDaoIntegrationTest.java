@@ -130,6 +130,19 @@ public class DrugDaoIntegrationTest extends CarlosTestBase {
     }
 
     @Test
+    void shouldReadOnlySelectedPatientRows_whenIdsRepeatOrSpanTwoBatches() {
+        Drug first = createAndPersist(DEMO_NO, "First", "", false);
+        Drug last = createAndPersist(DEMO_NO, "Last", "", false);
+        Drug foreign = createAndPersist(DEMO_NO_2, "Other patient", "", false);
+        var requested = new java.util.ArrayList<>(List.of(first.getId(), foreign.getId(), first.getId()));
+        for (int i = 1; i <= 500; i++) requested.add(-i);
+        requested.add(last.getId());
+        assertThat(drugDao.findSelectedForPatient(DEMO_NO, List.of())).isEmpty();
+        assertThat(drugDao.findSelectedForPatient(DEMO_NO, requested)).extracting(Drug::getId)
+                .containsExactlyInAnyOrder(first.getId(), last.getId());
+    }
+
+    @Test
     void shouldCopyActiveIndicationsAndUnchangedDatePrecision_whenReplacingDrug() {
         Drug original = createAndPersist(DEMO_NO, "Synthetic", "", false);
         Drug replacement = createAndPersist(DEMO_NO, "Synthetic", "", false);

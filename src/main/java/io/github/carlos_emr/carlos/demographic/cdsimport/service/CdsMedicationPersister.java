@@ -125,8 +125,10 @@ public class CdsMedicationPersister {
                         : null);
         drug.setOutsideProviderName(source.prescriberName());
         drug.setOutsideProviderOhip(source.prescriberOhip());
-        if (source.din() == null) drug.setCustomName(source.name());
-        else drug.setBrandName(source.name());
+        // A verified archive can restore a name up to BN's 255 characters; customName holds 120.
+        String name = source.name();
+        if (source.din() == null && (name == null || name.codePointCount(0, name.length()) <= 120)) drug.setCustomName(name);
+        else drug.setBrandName(name);
         drug.setRegionalIdentifier(source.din());
         drug.setWrittenDate(source.written().dateStorageAnchor());
         drug.setRxDate(source.start().dateStorageAnchor());

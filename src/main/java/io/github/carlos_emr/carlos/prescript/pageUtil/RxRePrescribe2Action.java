@@ -289,14 +289,18 @@ public final class RxRePrescribe2Action extends ActionSupport {
         try {
             RxPrescriptionData rxData = new RxPrescriptionData();
 
-            List<Prescription> reviewedSources = new ArrayList<>();
+            List<Integer> requestedIds = new ArrayList<>();
             for (String rawDrugId : drugList.split(",")) {
                 int drugId = parseLegacyDrugId(rawDrugId);
                 if (drugId < 0) {
                     break;
                 }
-                // get original drug
-                RxPrescriptionData.Prescription oldRx = rxData.getPrescription(drugId);
+                requestedIds.add(drugId);
+            }
+            var selection = rxData.getRenewalSelection(beanRX.getDemographicNo(), requestedIds);
+            List<Prescription> reviewedSources = new ArrayList<>();
+            for (int drugId : requestedIds) {
+                Prescription oldRx = selection.get(drugId);
                 if (isOwnedByBeanPatient(oldRx, beanRX)) {
                     oldRx.requireSafeImportedRenewal();
                     reviewedSources.add(oldRx);
@@ -729,8 +733,9 @@ public String saveDigitalSignature() throws IOException {
         RxPrescriptionData rxData = new RxPrescriptionData();
         List<Prescription> reviewedLongTermSources = new ArrayList<>();
         try {
+            var selection = rxData.getRenewalSelection(beanRX.getDemographicNo(), listLongTermMed);
             for (Integer sourceId : listLongTermMed) {
-                Prescription source = rxData.getPrescription(sourceId);
+                Prescription source = selection.get(sourceId);
                 if (!isOwnedByBeanPatient(source, beanRX)) {
                     response.sendError(HttpServletResponse.SC_FORBIDDEN);
                     return NONE;
@@ -840,8 +845,10 @@ public String saveDigitalSignature() throws IOException {
         RxPrescriptionData rxData = new RxPrescriptionData();
         List<Prescription> sources = new ArrayList<>();
         try {
-            for (String drugId : reRxDrugList) {
-                Prescription source = rxData.getPrescriptionIfPresent(Integer.parseInt(drugId));
+            var requestedIds = reRxDrugList.stream().map(Integer::valueOf).toList();
+            var selection = rxData.getRenewalSelection(bean.getDemographicNo(), requestedIds);
+            for (int drugId : requestedIds) {
+                Prescription source = selection.get(drugId);
                 if (isOwnedByBeanPatient(source, bean)) {
                     source.requireSafeImportedRenewal();
                     sources.add(source);

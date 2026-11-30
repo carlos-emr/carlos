@@ -234,27 +234,13 @@ class DemographicExportAction42ActionDosageXmlUnitTest extends DemographicExport
         assertThat(exported.isSetNumberOfRefills()).isFalse();
         var file = Files.write(directory.resolve("patient.xml"), streamedArchive().get(patientXml(101, "FAKE-Ann")));
         var record = parseArchiveMedication(file);
-        var target = mock(DrugDao.class);
-        org.mockito.Mockito.doAnswer(call -> { ((Drug) call.getArgument(0)).setId(107); return null; }).when(target).persist(org.mockito.ArgumentMatchers.any());
-        var normalization = new CdsClinicalNormalizationService(
-                new CdsFieldParser());
-        var persister = new io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsMedicationPersister(target,
-                mock(io.github.carlos_emr.carlos.commn.dao.PartialDateDao.class), normalization);
-        boolean wasActive = org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive();
-        org.springframework.transaction.support.TransactionSynchronizationManager.setActualTransactionActive(true);
-        try {
-            assertThat(persister.write(101, "999998", record)).containsEntry("drugs", "107");
-        } finally {
-            org.springframework.transaction.support.TransactionSynchronizationManager.setActualTransactionActive(wasActive);
-        }
-        var saved = org.mockito.ArgumentCaptor.forClass(Drug.class);
-        org.mockito.Mockito.verify(target).persist(saved.capture());
-        assertThat(saved.getValue().getDosage()).isEqualTo(strength);
-        assertThat(saved.getValue().getQuantity()).isEqualTo(amount);
-        assertThat(saved.getValue().getUnitName()).isEqualTo(dispenseUnit);
-        assertThat(saved.getValue().getSpecial()).isEqualTo(original.getSpecial());
-        assertThat(saved.getValue().getSpecialInstruction()).isEqualTo(original.getSpecialInstruction());
-        assertThat(saved.getValue().getRepeat()).isNull();
+        Drug saved = importMedication(record);
+        assertThat(saved.getDosage()).isEqualTo(strength);
+        assertThat(saved.getQuantity()).isEqualTo(amount);
+        assertThat(saved.getUnitName()).isEqualTo(dispenseUnit);
+        assertThat(saved.getSpecial()).isEqualTo(original.getSpecial());
+        assertThat(saved.getSpecialInstruction()).isEqualTo(original.getSpecialInstruction());
+        assertThat(saved.getRepeat()).isNull();
     }
 
     @ParameterizedTest
@@ -313,6 +299,170 @@ class DemographicExportAction42ActionDosageXmlUnitTest extends DemographicExport
         assertThat(CdsNativeExtensionContract.ArchiveStrength.from(atLimit + " ", null)).isNull();
     }
 
+    @ParameterizedTest
+    @CsvSource(nullValues = "missing", value = {
+            "missing,true,PRN", "missing,false,missing", "PRN,true,PRN", "BID PRN,true,BID PRN",
+            "BID prn,true,BID prn", "as needed,true,as needed", "PRNoxide,true,PRNoxide PRN",
+            "BID,true,BID PRN", "PRN,false,PRN", "limit,true,limit", "room,true,qualified"
+    })
+    void shouldPreserveFrequencyAndAsNeeded_whenAScheduleIsEmptyQualifiedOrAtItsLimit(
+            String recorded, boolean asNeeded, String expected, @TempDir Path directory) throws Exception {
+        if ("limit".equals(recorded)) recorded = "x".repeat(119) + "😀";
+        else if ("room".equals(recorded)) recorded = "x".repeat(116);
+        if ("limit".equals(expected)) expected = recorded;
+        else if ("qualified".equals(expected)) expected = recorded + " PRN";
+        Drug original = new Drug();
+        original.setId(94);
+        original.setBrandName("Frequency test");
+        original.setFreqCode(recorded);
+        original.setPrn(asNeeded);
+        var exported = exportMedication(original);
+        assertThat(exported.getFrequency()).isEqualTo(expected);
+        if (recorded != null && recorded.endsWith("😀")) {
+            assertThat(exported.getResidualInfo().getDataElementArray()).anyMatch(row -> "Recorded as-needed flag".equals(row.getName()));
+        }
+        var imported = new CdsClinicalNormalizationService(new CdsFieldParser()).medication(
+                parseArchiveMedication(Files.write(directory.resolve("rx.xml"), streamedArchive().get(patientXml(101, "FAKE-Ann")))));
+        assertThat(imported.frequency()).isEqualTo(recorded);
+        if (asNeeded || "PRN".equals(recorded)) assertThat(imported.asNeeded()).isEqualTo(asNeeded);
+        if (!asNeeded && "PRN".equals(recorded)) {
+            assertThat(imported.sourceRequiresReconciliation()).isTrue();
+            assertThat(exported.getResidualInfo().getDataElementArray()).anyMatch(row -> row.getContent().contains("\"requiresReconciliation\":true"));
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource(nullValues = "missing", value = {"2,D,2", "2,w,14", "2,m,60", "2,y,730", "2,H,missing",
+            "2,missing,missing","until review,W,missing", "0,D,missing"})
+    void shouldPublishDaysOnlyForRecordedCourseUnits_whenArchivingDuration(
+            String duration, String unit, String days) throws Exception {
+        Drug drug = new Drug();
+        drug.setId(95);
+        drug.setBrandName("Synthetic duration");
+        drug.setDuration(duration);
+        drug.setDurUnit(unit);
+        var medication = exportMedication(drug);
+        assertThat(medication.getDuration()).isEqualTo(days);
+        if (days == null && !"0".equals(duration)) {
+            assertThat(medication.getResidualInfo().getDataElementArray()).anySatisfy(row -> {
+                assertThat(row.getName()).isEqualTo("Recorded duration");
+                assertThat(row.getContent()).isEqualTo(unit == null ? duration : duration + " " + unit);
+            }).anyMatch(row -> row.getContent().contains("\"requiresReconciliation\":true"));
+        }
+    }
+
+    @Test
+    void shouldRetainUnsafeOrOversizedScalars_whenAnEligibleChartIsArchived() throws Exception {
+        Drug drug = new Drug();
+        drug.setId(96);
+        drug.setBrandName("Synthetic");
+        drug.setRegionalIdentifier("d".repeat(21));
+        drug.setDrugForm("t\u0007b");
+        drug.setRoute("r".repeat(121));
+        drug.setFreqCode("f\u0007q");
+        drug.setProtocol("p".repeat(21));
+        drug.setPriorRxProtocol("r\u0007x");
+        drug.setDispenseInterval("i".repeat(11));
+        drug.setComment("n".repeat(32769));
+        var med = exportMedication(drug);
+        assertThat(med.getDrugIdentificationNumber()).isNull();
+        assertThat(med.getForm()).isNull();
+        assertThat(med.getRoute()).isNull();
+        assertThat(med.getFrequency()).isNull();
+        assertThat(med.getDispenseInterval()).isNull();
+        assertThat(med.getProtocolIdentifier()).isNull();
+        assertThat(med.getPriorPrescriptionReferenceIdentifier()).isNull();
+        assertThat(med.getNotes()).isNull();
+        assertThat(med.getResidualInfo().getDataElementArray()).extracting(row -> row.getName())
+                .contains("Recorded DIN", "Recorded drug form", "Recorded route", "Recorded frequency", "Recorded dispense interval",
+                        "Recorded protocol identifier", "Recorded prior prescription reference", "Recorded notes");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"brand", "brandDin", "custom", "longCustom", "oldBrand", "unmarkedOldBrand", "missingOriginal", "staleName", "staleFrequency"})
+    void shouldBindFullMedicationIdentityAndSeparatePharmacyNotes_whenAnArchiveIsReadAgain(
+            String scenario, @TempDir Path directory) throws Exception {
+        Drug original = new Drug();
+        original.setId(97);
+        String name = switch (scenario) {
+            case "custom" -> "Compound 5 mg/mL";
+            case "longCustom" -> "x".repeat(121);
+            default -> "β".repeat(119) + "😀 XR";
+        };
+        if (scenario.equals("custom") || scenario.equals("longCustom")) original.setCustomName(name);
+        else original.setBrandName(name);
+        if ("brandDin".equals(scenario)) original.setRegionalIdentifier("12345678");
+        original.setSpecialInstruction("Max 20 mg daily");
+        original.setDosage("5 mg/mL");
+        original.setFreqCode("BID");
+        original.setPrn(true);
+        var med = exportMedication(original);
+        if ("custom".equals(scenario)) assertThat(med.getDrugDescription()).isEqualTo(name);
+        String xml = new String(streamedArchive().get(patientXml(101, "FAKE-Ann")), StandardCharsets.UTF_8);
+        var doc = LegacyXmlBeans.parse(OmdCdsDocument.class, OmdCdsDocument.type, xml);
+        med = doc.getOmdCds().getPatientRecord().getMedicationsAndTreatmentsArray(0);
+        if ("oldBrand".equals(scenario) || "unmarkedOldBrand".equals(scenario)) {
+            String old = name.substring(0,100) + "... (see residual)";
+            med.setDrugName(old);
+            for (var field : med.getResidualInfo().getDataElementArray()) {
+                if (CdsNativeExtensionContract.MEDICATION_ARCHIVE_REGIMEN.equals(field.getName()))
+                    field.setContent(new CdsNativeExtensionContract.ArchiveRegimen(old, null, null, null, null, "Max 20 mg daily").encode());
+            }
+            if ("unmarkedOldBrand".equals(scenario)) {
+                var residual = med.getResidualInfo();
+                for (int i = residual.sizeOfDataElementArray() - 1; i >= 0; i--) {
+                    if (CdsNativeExtensionContract.MEDICATION_ARCHIVE_REGIMEN.equals(residual.getDataElementArray(i).getName()))
+                        residual.removeDataElement(i);
+                }
+            }
+        } else if ("missingOriginal".equals(scenario)) {
+            var residual = med.getResidualInfo();
+            for (int i = residual.sizeOfDataElementArray() - 1; i >= 0; i--) {
+                if ("DrugName".equals(residual.getDataElementArray(i).getName())) residual.removeDataElement(i);
+            }
+        } else if ("staleName".equals(scenario)) med.setDrugName("Another product");
+        else if ("staleFrequency".equals(scenario)) med.setFrequency("TID");
+        var file = directory.resolve("returned.xml");
+        doc.save(file.toFile());
+        var record = parseArchiveMedication(file);
+        var normalizer = new CdsClinicalNormalizationService(new CdsFieldParser());
+        if (scenario.equals("missingOriginal")) {
+            assertThatThrownBy(() -> normalizer.medication(record)).isInstanceOfSatisfying(CdsClinicalException.class,
+                    e -> assertThat(e.field()).isEqualTo("ResidualInfo"));
+        } else if (scenario.equals("staleName") || scenario.equals("longCustom") || scenario.equals("unmarkedOldBrand")
+                || scenario.equals("staleFrequency")) {
+            assertThatThrownBy(() -> normalizer.medication(record)).isInstanceOfSatisfying(CdsClinicalException.class,
+                    e -> assertThat(e.field()).isEqualTo("staleFrequency".equals(scenario) ? "Frequency" : "DrugName"));
+        } else {
+            var result = normalizer.medication(record);
+            assertThat(result.name()).isEqualTo(name);
+            Drug saved = importMedication(record);
+            if ("custom".equals(scenario)) assertThat(saved.getCustomName()).isEqualTo(name);
+            else assertThat(saved.getBrandName()).isEqualTo(name);
+            assertThat(result.pharmacyInstructions()).isEqualTo("Max 20 mg daily");
+            assertThat(result.diagnostics()).noneMatch(d -> "CDS_RX_DESCRIPTION_NAMES_OTHER_STRENGTHS".equals(d.code()));
+        }
+    }
+
+    private static Drug importMedication(CdsRecordDto record) throws Exception {
+        var target = mock(DrugDao.class);
+        org.mockito.Mockito.doAnswer(call -> { ((Drug) call.getArgument(0)).setId(107); return null; }).when(target).persist(org.mockito.ArgumentMatchers.any());
+        var normalization = new CdsClinicalNormalizationService(
+                new CdsFieldParser());
+        var persister = new io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsMedicationPersister(target,
+                mock(io.github.carlos_emr.carlos.commn.dao.PartialDateDao.class), normalization);
+        boolean wasActive = org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive();
+        org.springframework.transaction.support.TransactionSynchronizationManager.setActualTransactionActive(true);
+        try {
+            assertThat(persister.write(101, "999998", record)).containsEntry("drugs", "107");
+        } finally {
+            org.springframework.transaction.support.TransactionSynchronizationManager.setActualTransactionActive(wasActive);
+        }
+        var saved = org.mockito.ArgumentCaptor.forClass(Drug.class);
+        org.mockito.Mockito.verify(target).persist(saved.capture());
+        return saved.getValue();
+    }
+
     private MedicationsAndTreatments exportMedication(Drug drug) throws Exception {
         int patientId = 101;
         chart(patientId, "FAKE-Ann");
@@ -355,17 +505,17 @@ class DemographicExportAction42ActionDosageXmlUnitTest extends DemographicExport
             assertThat(new String(java.util.Base64.getDecoder().decode(entry.getContent()), StandardCharsets.UTF_8))
                     .isEqualTo("m\u001fL");
         });
-        Cds4MedicationExportSupport.writeCustomDescription(medication, "Custom note", null);
+        Cds4MedicationExportSupport.writeCustomDescription(medication, "Custom note");
         assertThat(medication.getDrugDescription()).isEqualTo("Custom note");
         String note = "x".repeat(1997) + "😀" + "z\u0007";
-        Cds4MedicationExportSupport.writeCustomDescription(medication, "A", note);
-        assertThat(medication.getDrugDescription()).endsWith("😀");
+        Cds4MedicationExportSupport.writeCustomDescription(medication, "A");
+        Cds4MedicationExportSupport.writePharmacyInstruction(medication, note);
+        assertThat(medication.getDrugDescription()).isEqualTo("A");
         assertThat(medication.getResidualInfo().getDataElementArray()).anySatisfy(entry -> {
-            assertThat(entry.getName()).isEqualTo("Drug Description");
+            assertThat(entry.getName()).isEqualTo("Pharmacy instructions");
             assertThat(new String(java.util.Base64.getDecoder().decode(entry.getContent()), StandardCharsets.UTF_8))
-                    .isEqualTo("A " + note);
+                    .isEqualTo(note);
         });
-        assertThat(CdsNativeExtensionContract.ArchiveRegimen.matchesDirections("Take once", "Take twice")).isFalse();
     }
 
     @Test
@@ -437,7 +587,7 @@ class DemographicExportAction42ActionDosageXmlUnitTest extends DemographicExport
         var medication = LegacyXmlBeans.newInstance(cds.MedicationsAndTreatmentsDocument.class,
                 cds.MedicationsAndTreatmentsDocument.type).addNewMedicationsAndTreatments();
         String name = "x".repeat(119) + "😀" + "z";
-        Cds4MedicationExportSupport.writeCustomDescription(medication, name, "");
+        Cds4MedicationExportSupport.writeCustomDescription(medication, name);
         assertThat(medication.getDrugName()).isEqualTo("x".repeat(119) + "😀");
         assertThat(medication.getDrugDescription()).isEqualTo(name);
         assertThat(medication.getResidualInfo().getDataElementArray()).anySatisfy(element -> {

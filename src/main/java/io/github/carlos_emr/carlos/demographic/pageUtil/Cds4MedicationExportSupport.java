@@ -180,12 +180,42 @@ final class Cds4MedicationExportSupport {
         return summary;
     }
 
+    /** Publishes an entire scalar or carries the recorded text separately if the element cannot hold it. */
+    static void writeScalar(MedicationsAndTreatments medication, String label, String value,
+            int capacity, java.util.function.Consumer<String> write) {
+        if (!StringUtils.filled(value)) return;
+        String standard = CdsNativeExtensionContract.ArchiveRegimen.standardElement(value, capacity);
+        if (standard != null) write.accept(standard);
+        if (!value.equals(standard)) addResidualText(medication, label, value);
+    }
+
+    static void writeFrequency(MedicationsAndTreatments medication, RxPrescriptionData.Prescription prescription) {
+        var frequency = new CdsNativeExtensionContract.ArchiveFrequency(prescription.getFrequencyCode(), prescription.getPrn());
+        String published = frequency.standard();
+        if (published != null) medication.setFrequency(published);
+        if (StringUtils.filled(frequency.recorded()) && published == null)
+            addResidualText(medication, "Recorded frequency", frequency.recorded());
+        if (frequency.asNeeded() && (published == null || published.equals(frequency.recorded()) && !frequency.mentionsAsNeeded()))
+            addResidualText(medication, "Recorded as-needed flag", "true");
+    }
+
+    private static final java.util.Set<String> CLINICAL_REVIEW_FIELDS = java.util.Set.of(
+            "Recorded DIN", "Recorded drug form", "Recorded route", "Recorded frequency", "Recorded duration",
+            "Recorded dispense interval", "Recorded problem code", "Recorded protocol identifier",
+            "Recorded prior prescription reference", "Recorded notes");
+
+    private static boolean hasUnrepresentedFields(MedicationsAndTreatments medication) {
+        return medication.isSetResidualInfo() && java.util.Arrays.stream(medication.getResidualInfo().getDataElementArray())
+                .anyMatch(entry -> CLINICAL_REVIEW_FIELDS.contains(entry.getName()));
+    }
+
     /** Binds the roles of the two authored texts and the original dispensing fields to this medication. */
     static void writeArchiveRegimen(MedicationsAndTreatments medication, RxPrescriptionData.Prescription prescription) {
         String recordedUnit = prescription.getRecordedUnitName();
         String unit = RxUtil.recordedDispenseUnit(recordedUnit);
         String unconfirmed = prescription.getUnconfirmedDispenseUnit();
-        boolean incomplete = Boolean.TRUE.equals(prescription.getCdsProjectionIncomplete()) || unconfirmed != null || statusRequiresReview(prescription);
+        boolean incomplete = Boolean.TRUE.equals(prescription.getCdsProjectionIncomplete()) || unconfirmed != null
+                || statusRequiresReview(prescription) || hasUnrepresentedFields(medication);
         String dosage = prescription.getDosage();
         String published = medication.isSetStrength()
                 ? medication.getStrength().getAmount() + " " + medication.getStrength().getUnitOfMeasure() : null;
@@ -194,11 +224,24 @@ final class Cds4MedicationExportSupport {
             incomplete = true;
             exactStrength = null;
         }
+        String name = prescription.getBrandName();
+        boolean brand = StringUtils.filled(name);
+        if (!brand) name = prescription.getCustomName();
+        if (!StringUtils.filled(name)) name = medication.getDrugName();
+        boolean longBrand = brand && name.codePointCount(0, name.length()) > 120;
+        String din = prescription.getRegionalIdentifier();
+        if (!StringUtils.filled(din)) din = medication.getDrugIdentificationNumber();
+        var schedule = new CdsNativeExtensionContract.ArchiveFrequency(prescription.getFrequencyCode(), prescription.getPrn());
+        boolean spelledAsNeeded = schedule.mentionsAsNeeded();
+        var frequency = schedule.asNeeded() || spelledAsNeeded ? schedule : null;
+        String treatment = CdsNativeExtensionContract.treatmentType(prescription.getETreatmentType());
+        if (!schedule.asNeeded() && (spelledAsNeeded || treatment != null && treatment.startsWith("PRN "))) incomplete = true;
         if (prescription.getRecordedQuantity() == null && unit == null && !incomplete && exactStrength == null
+                && java.util.Objects.equals(name, medication.getDrugName()) && frequency == null
                 && prescription.getSpecial() == null && prescription.getSpecialInstruction() == null) return;
-        var regimen = new CdsNativeExtensionContract.ArchiveRegimen(medication.getDrugName(), medication.getDrugIdentificationNumber(),
+        var regimen = new CdsNativeExtensionContract.ArchiveRegimen(name, din,
                 prescription.getRecordedQuantity(), unit == null ? null : recordedUnit,
-                prescription.getSpecial(), prescription.getSpecialInstruction(), unconfirmed, incomplete, exactStrength);
+                prescription.getSpecial(), prescription.getSpecialInstruction(), unconfirmed, incomplete, exactStrength, longBrand, frequency);
         addResidualText(medication, CdsNativeExtensionContract.MEDICATION_ARCHIVE_REGIMEN, regimen.encode());
     }
 
@@ -211,20 +254,17 @@ final class Cds4MedicationExportSupport {
         return text.equals(io.github.carlos_emr.carlos.demographic.cds.contract.CdsNativeExtensionContract.xmlElementText(text));
     }
 
-    static void writeCustomDescription(MedicationsAndTreatments medication, String name, String instruction) {
-        String safeName = CdsNativeExtensionContract.xmlElementText(name);
-        if (!name.equals(safeName) || safeName.codePointCount(0, safeName.length()) > 120) {
-            addResidualText(medication, "DrugName", name);
-            safeName = safeName.substring(0, safeName.offsetByCodePoints(0, Math.min(120, safeName.codePointCount(0, safeName.length()))));
-        }
-        medication.setDrugName(safeName);
-        String description = instruction == null || instruction.isEmpty() ? name : name + " " + instruction;
-        String safe = CdsNativeExtensionContract.xmlElementText(description);
-        if (!description.equals(safe) || safe.codePointCount(0, safe.length()) > 2000) {
-            addResidualText(medication, "Drug Description", description);
-            safe = safe.substring(0, safe.offsetByCodePoints(0, Math.min(2000, safe.codePointCount(0, safe.length()))));
-        }
-        medication.setDrugDescription(safe);
+    static void writeName(MedicationsAndTreatments medication, String name) {
+        String shown = CdsNativeExtensionContract.ArchiveRegimen.displayedName(name, 120);
+        medication.setDrugName(shown);
+        if (!name.equals(shown)) addResidualText(medication, "DrugName", name);
+    }
+
+    static void writeCustomDescription(MedicationsAndTreatments medication, String name) {
+        writeName(medication, name);
+        String description = CdsNativeExtensionContract.ArchiveRegimen.displayedName(name, 2000);
+        medication.setDrugDescription(description);
+        if (!name.equals(description)) addResidualText(medication, "Drug Description", name);
     }
 
     private static String standardStatus(String recorded) {

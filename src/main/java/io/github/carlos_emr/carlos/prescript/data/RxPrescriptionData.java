@@ -50,6 +50,9 @@ import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.Logger;
 
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Date;
 import java.util.GregorianCalendar;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsImportedDispenseUnitResolver;
@@ -164,10 +167,25 @@ public class RxPrescriptionData {
         return drug == null ? null : prescriptionFromDrug(drug);
     }
 
+    /** Resolve the import evidence once for all selected medications on the authorized patient. */
+    public Map<Integer, Prescription> getRenewalSelection(int patient, Collection<Integer> ids) {
+        if (ids.isEmpty()) return Map.of();
+        var selected = SpringUtils.getBean(DrugDao.class).findSelectedForPatient(patient, ids);
+        var evidence = CdsImportedDispenseUnitResolver.resolve(selected);
+        var byId = new HashMap<Integer, Prescription>();
+        for (Drug drug : selected) {
+            byId.put(drug.getId(), prescriptionFromDrug(drug, evidence.state(drug)));
+        }
+        return byId;
+    }
+
+    private Prescription prescriptionFromDrug(Drug drug) {
+        return prescriptionFromDrug(drug, CdsImportedDispenseUnitResolver.resolve(List.of(drug)).state(drug));
+    }
+
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    private Prescription prescriptionFromDrug(Drug drug) {
-        var dispensing = CdsImportedDispenseUnitResolver.resolve(List.of(drug)).state(drug);
+    private Prescription prescriptionFromDrug(Drug drug, CdsImportedDispenseUnitResolver.State dispensing) {
         int drugId = drug.getId();
         Prescription prescription = new Prescription(drugId, drug.getProviderNo(), drug.getDemographicId());
         prescription.setSourceRowVersion(drug.getRowVersion());

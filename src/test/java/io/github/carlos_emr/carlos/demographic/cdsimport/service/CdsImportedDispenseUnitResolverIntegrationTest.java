@@ -146,6 +146,7 @@ class CdsImportedDispenseUnitResolverIntegrationTest extends CarlosTestBase {
         em.clear();
         var dao = new CdsImportPreparationDao();
         ReflectionTestUtils.setField(dao, "entityManager", em);
+        var receiptDao = Mockito.spy(dao);
         var count = new AtomicInteger();
         var resolved =
                 CdsImportedDispenseUnitResolver.resolve(
@@ -172,11 +173,26 @@ class CdsImportedDispenseUnitResolverIntegrationTest extends CarlosTestBase {
                 .containsExactly(null, null, "tablet", null);
         try (var spring = Mockito.mockStatic(SpringUtils.class)) {
             spring.when(() -> SpringUtils.getBean(DrugDao.class)).thenReturn(drugs);
-            spring.when(() -> SpringUtils.getBean(CdsImportPreparationDao.class)).thenReturn(dao);
+            spring.when(() -> SpringUtils.getBean(CdsImportPreparationDao.class)).thenReturn(receiptDao);
             var configuration = Mockito.mock(CdsImportConfigurationService.class);
             Mockito.when(configuration.nativeBaselineKeys()).thenReturn(KEYS);
             spring.when(() -> SpringUtils.getBean(CdsImportConfigurationService.class))
                     .thenReturn(configuration);
+            var ids = new ArrayList<>(originals.stream().map(Drug::getId).toList());
+            ids.add(ids.getFirst());
+            ids.add(-27);
+            assertThat(data.getRenewalSelection(patient, List.of())).isEmpty();
+            assertThat(data.getRenewalSelection(patient + 1, ids)).isEmpty();
+            var selected = data.getRenewalSelection(patient, ids);
+            assertThat(selected.keySet()).containsExactlyInAnyOrderElementsOf(originals.stream().map(Drug::getId).toList());
+            assertThat(selected.get(ids.get(0)).getRecordedUnitName()).isNull();
+            assertThat(selected.get(ids.get(1)).getUnconfirmedDispenseUnit()).isNull();
+            assertThat(selected.get(ids.get(2)).getRecordedUnitName()).isEqualTo("tablet");
+            assertThat(selected.get(ids.get(3)).getUnconfirmedDispenseUnit()).isEqualTo("puff");
+            Mockito.verify(receiptDao).forEachMedicationReceipt(Mockito.eq(patient), Mockito.any());
+            Mockito.verifyNoMoreInteractions(receiptDao);
+            // Only the two selected receipts with an encrypted baseline open one envelope each.
+            Mockito.verify(configuration, Mockito.times(2)).nativeBaselineKeys();
             var exported = data.getPrescriptionsByPatientForExport(patient);
             assertThat(exported).hasSize(4);
             assertThat(

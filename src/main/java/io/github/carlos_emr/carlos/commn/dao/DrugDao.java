@@ -30,6 +30,7 @@
  */
 package io.github.carlos_emr.carlos.commn.dao;
 
+import java.util.Collection;
 import java.util.Date;
 import java.util.List;
 
@@ -105,6 +106,9 @@ public interface DrugDao extends AbstractDao<Drug>, CdsExportPatientTableReadDao
     public List<Drug> findByDemographicIdAndRegion(int demographicNo, String regionalIdentifier);
 
     public List<Drug> findByDemographicIdAndDrugId(int demographicNo, Integer drugId);
+
+    /** Selected prescription rows belonging to this patient, including their archived history. */
+    List<Drug> findSelectedForPatient(int demographicNo, Collection<Integer> drugIds);
 
     public List<Object[]> findDrugsAndPrescriptions(int demographicNo);
 

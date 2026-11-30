@@ -86,13 +86,13 @@ final class CdsMedicationResidualReader {
      *     data, never a reason to refuse the record.
      */
     record NativeState(boolean archived, SourceContext source, SourceContext dispensing, CdsFieldDto currentRow, String medicationComponents,
-            boolean invalidCurrentComponents, CdsNativeExtensionContract.ArchiveRegimen archiveRegimen) {
+            boolean invalidCurrentComponents, CdsNativeExtensionContract.ArchiveRegimen archiveRegimen, boolean hasRecordedName) {
         NativeState(boolean archived) {
-            this(archived, null, null, null, null, false, null);
+            this(archived, null, null, null, null, false, null, false);
         }
 
         NativeState(boolean archived, SourceContext source) {
-            this(archived, source, source, null, source == null ? null : source.medicationComponents(), false, null);
+            this(archived, source, source, null, source == null ? null : source.medicationComponents(), false, null, false);
         }
     }
 
@@ -116,7 +116,7 @@ final class CdsMedicationResidualReader {
                     state.source,
                     edited == null ? state.source : edited,
                     state.currentSource != null ? state.currentSource : state.sourceContent,
-                    state.currentComponents(), state.invalidCurrentComponents, state.archiveRegimen);
+                    state.currentComponents(), state.invalidCurrentComponents, state.archiveWithOriginalName(), state.originalName != null || state.ambiguousName);
         } catch (UncheckedIOException failure) {
             throw failure.getCause();
         }
@@ -132,6 +132,9 @@ final class CdsMedicationResidualReader {
         private SourceContext source;
         private CdsFieldDto sourceContent;
         private CdsFieldDto currentSource;
+        private CdsFieldDto originalName;
+        private CdsFieldDto originalNameType;
+        private boolean ambiguousName;
         private CdsNativeExtensionContract.ArchiveRegimen archiveRegimen;
 
         State(CdsRecordDto record) {
@@ -165,6 +168,12 @@ final class CdsMedicationResidualReader {
                 fields.verifyLogicalValue(record, descriptor);
                 return;
             }
+            if ("DrugName".equals(name)) {
+                ambiguousName |= originalName != null || !values.keySet().equals(Set.of("Name", "DataType", "Content"));
+                originalName = values.get("Content");
+                originalNameType = values.get("DataType");
+                return;
+            }
             if (name.equals(CdsNativeExtensionContract.MEDICATION_CURRENT_SOURCE)) {
                 // Earlier current-row extensions may only carry source text. Read declared dispensing separately.
                 if (values.keySet().equals(Set.of("Name", "DataType", "Content"))
@@ -193,9 +202,17 @@ final class CdsMedicationResidualReader {
             } else if (name.equals(CdsNativeExtensionContract.MEDICATION_ARCHIVE_REGIMEN)) {
                 try (Reader token = fields.openToken(record, values.get("Content"))) {
                     var document = CdsSourceContextParser.read(token,
-                            Set.of("requiresReconciliation", "recordedStrength", "fields/name", "fields/din", "fields/quantity", "fields/dispenseUnit", "fields/patientDirections",
+                            Set.of("nameField", "frequency", "frequency/recorded", "frequency/asNeeded", "requiresReconciliation", "recordedStrength", "fields/name", "fields/din", "fields/quantity", "fields/dispenseUnit", "fields/patientDirections",
                                     "fields/pharmacyInstructions", "fields/unconfirmedDispenseUnit"));
                     if (document.has("requiresReconciliation") && !document.get("requiresReconciliation").isBoolean()) throw invalidValue();
+                    if (document.has("nameField") && !"BN".equals(document.path("nameField").asText())) throw invalidValue();
+                    CdsNativeExtensionContract.ArchiveFrequency frequency = null;
+                    if (document.has("frequency")) {
+                        var schedule = document.get("frequency");
+                        if (!schedule.isObject() || !schedule.has("recorded") || !schedule.path("asNeeded").isBoolean()) throw invalidValue();
+                        frequency = new CdsNativeExtensionContract.ArchiveFrequency(CdsSourceContextParser.text(schedule, "recorded"),
+                                schedule.get("asNeeded").booleanValue());
+                    }
                     if (document.has("recordedStrength")) {
                         var strength = document.get("recordedStrength");
                         if (!strength.isTextual() || strength.textValue().isBlank()
@@ -210,7 +227,8 @@ final class CdsMedicationResidualReader {
                             CdsSourceContextParser.text(row, "pharmacyInstructions"),
                             row.has("unconfirmedDispenseUnit") ? CdsSourceContextParser.text(row, "unconfirmedDispenseUnit") : null,
                             document.path("requiresReconciliation").asBoolean(false),
-                            document.has("recordedStrength") ? CdsSourceContextParser.text(document, "recordedStrength") : null);
+                            document.has("recordedStrength") ? CdsSourceContextParser.text(document, "recordedStrength") : null,
+                            document.has("nameField"), frequency);
                 } catch (IllegalArgumentException malformed) {
                     throw invalidValue();
                 }
@@ -219,6 +237,47 @@ final class CdsMedicationResidualReader {
                 sourceContent = values.get("Content");
             }
             values.clear();
+        }
+
+        /** Older CARLOS 4 archives stored the displayed name twice and put the complete name in a separate residual. */
+        private CdsNativeExtensionContract.ArchiveRegimen archiveWithOriginalName() throws IOException {
+            var archive = archiveRegimen;
+            if (archive == null) return null;
+            if (ambiguousName) throw invalidValue();
+            if (originalName == null) {
+                if (archive.longBrandName() || archive.name() != null
+                        && !archive.name().equals(CdsNativeExtensionContract.ArchiveRegimen.displayedName(archive.name(), 120))) throw invalidValue();
+                return archive;
+            }
+            String type = fields.readToken(record, originalNameType, 12);
+            byte[] bytes;
+            try {
+                if ("base64Binary".equals(type)) {
+                    bytes = Base64.getDecoder().decode(fields.readToken(record, originalName, 2048));
+                } else if ("string".equals(type)) {
+                    try (var stream = fields.openValue(record, originalName)) {
+                        bytes = stream.readNBytes(2049);
+                    }
+                    if (bytes.length > 2048) throw invalidValue();
+                } else throw invalidValue();
+            } catch (IllegalArgumentException malformed) {
+                throw invalidValue();
+            }
+            String original;
+            try {
+                original = java.nio.charset.StandardCharsets.UTF_8.newDecoder().decode(java.nio.ByteBuffer.wrap(bytes)).toString();
+            } catch (java.nio.charset.CharacterCodingException malformed) {
+                throw invalidValue();
+            }
+            if (original.equals(archive.name())) return archive;
+            if (!CdsNativeExtensionContract.storable(original) || original.codePointCount(0, original.length()) > 255) throw invalidValue();
+            boolean legacyBrand = original.codePointCount(0, original.length()) > 120
+                    && Objects.equals(archive.name(), io.github.carlos_emr.carlos.util.StringUtils.maxLenString(original, 120, 100, "... (see residual)"));
+            if (!legacyBrand && !Objects.equals(archive.name(), CdsNativeExtensionContract.ArchiveRegimen.displayedName(original, 120)))
+                throw invalidValue();
+            return new CdsNativeExtensionContract.ArchiveRegimen(original, archive.din(), archive.quantity(), archive.dispenseUnit(),
+                    archive.patientDirections(), archive.pharmacyInstructions(), archive.unconfirmedDispenseUnit(),
+                    archive.requiresReconciliation(), archive.recordedStrength(), legacyBrand, archive.frequency());
         }
 
         private String currentComponents() throws IOException {

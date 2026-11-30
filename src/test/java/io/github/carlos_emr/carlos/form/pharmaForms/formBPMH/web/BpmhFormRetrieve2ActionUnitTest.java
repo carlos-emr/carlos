@@ -459,7 +459,19 @@ class BpmhFormRetrieve2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"valid", "duplicate", "missing", "outOfRange", "mixed", "chartName"})
+    @ValueSource(booleans = {false, true})
+    void shouldRefuseAnInvalidHistoryId_whenSavingOrPrintingDirectly(boolean print) throws Exception {
+        var reviewed = new BpmhForm2Bean();
+        reviewed.setDemographicNo("1001");
+        reviewed.setFormId(print ? "-1" : "57");
+        action.setForm(reviewed);
+        assertThat(print ? action.print(loggedInInfo) : action.save(loggedInInfo)).isEqualTo(ActionSupport.NONE);
+        verify(response).setStatus(400);
+        verify(handler, never()).savePreparedHistory(any());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"valid", "emptyId", "unexpectedId", "duplicate", "missing", "outOfRange", "mixed", "chartName"})
     void shouldBindClinicalTextToItsReviewedRow_beforeStoringTheMedicationHistory(String shape) throws Exception {
         when(request.getMethod()).thenReturn("POST");
         when(request.getParameter("method")).thenReturn("save");
@@ -472,7 +484,12 @@ class BpmhFormRetrieve2ActionUnitTest extends CarlosUnitTestBase {
         chart.setId("55");
         chart.setReviewedVersion("chart version");
         if ("mixed".equals(shape)) chart.setInstruction("legacy field");
-        posted.setDrugs(java.util.Arrays.asList(chart, null, new BpmhDrug()));
+        if ("emptyId".equals(shape) || "unexpectedId".equals(shape)) {
+            posted.setDrugs(java.util.List.of(chart));
+            when(request.getParameter("form.drugs[2].id")).thenReturn("emptyId".equals(shape) ? "" : "57");
+        } else {
+            posted.setDrugs(java.util.Arrays.asList(chart, null, new BpmhDrug()));
+        }
         String[] indices = switch (shape) {
             case "duplicate" -> new String[]{"2", "2"};
             case "outOfRange" -> new String[]{"256", "0"};
@@ -487,7 +504,7 @@ class BpmhFormRetrieve2ActionUnitTest extends CarlosUnitTestBase {
         when(handler.savePreparedHistory(any())).thenReturn(42);
         action.setForm(posted);
         assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
-        if ("valid".equals(shape)) {
+        if ("valid".equals(shape) || "emptyId".equals(shape)) {
             assertThat(handedToHandler.getDrugs()).extracting(BpmhDrug::getId).containsExactly(null, "55");
             assertThat(handedToHandler.getDrugs().get(0).getReportedMedication()).isEqualTo("Reported supplement");
             assertThat(handedToHandler.getDrugs().get(1).getInstruction()).isEqualTo("Continue until reviewed");

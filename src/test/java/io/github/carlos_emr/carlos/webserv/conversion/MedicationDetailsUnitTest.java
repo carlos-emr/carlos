@@ -742,6 +742,18 @@ class MedicationDetailsUnitTest {
         }
     }
 
+    @Test
+    void shouldKeepIncompleteIngredientsReadable_whenStrengthOrUnitIsMissing() {
+        String stored = "[{\"name\":\"Synthetic ingredient\",\"unit\":\"mg\"}]";
+        assertThat(MedicationDetails.hasReadableComponents(stored)).isTrue();
+        var partial = MedicationDetails.read("1", null, "5 mg", stored);
+        assertThat(partial.isComponentDataComplete()).isFalse();
+        assertThat(partial.getComponents().getFirst().getStrength()).isNull();
+        assertThat(MedicationDetails.legacyStrength("5 mg", stored).unit()).isEqualTo("mg");
+        assertThat(MedicationDetails.read("1", null, null, "[{\"name\":\"Synthetic\",\"strength\":\"1\"}]")
+                .isComponentDataComplete()).isFalse();
+    }
+
     @ParameterizedTest
     @org.junit.jupiter.params.provider.ValueSource(strings = {"as labelled", "0", "-2"})
     void shouldRetainAnIngredientButMarkItIncomplete_whenItsStrengthIsNotAPositiveNumber(String strength) {

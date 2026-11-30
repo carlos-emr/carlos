@@ -33,6 +33,7 @@
 package io.github.carlos_emr.carlos.commn.dao;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Date;
 import java.util.List;
 import java.util.Set;
@@ -481,8 +482,20 @@ public class DrugDaoImpl extends AbstractDaoImpl<Drug> implements DrugDao {
         return query.getResultList();
     }
 
-    @SuppressWarnings("unchecked")
     @Override
+    public List<Drug> findSelectedForPatient(int demographicNo, Collection<Integer> drugIds) {
+        var selected = new ArrayList<>(new java.util.LinkedHashSet<>(drugIds));
+        var drugs = new ArrayList<Drug>();
+        for (var ids : com.google.common.collect.Lists.partition(selected, 500)) {
+            drugs.addAll(entityManager.createQuery(
+                    "SELECT d FROM Drug d WHERE d.demographicId = :patient AND d.id IN :ids", Drug.class)
+                    .setParameter("patient", demographicNo).setParameter("ids", ids).getResultList());
+        }
+        return drugs;
+    }
+
+    @Override
+    @SuppressWarnings("unchecked")
     public List<Drug> findByDemographicIdAndDrugId(int demographicNo, Integer drugId) {
         Query query = createQuery("d",
                 "d.demographicId = :demoId AND d.id = :drugId ORDER BY d.position, d.rxDate DESC, d.id DESC");

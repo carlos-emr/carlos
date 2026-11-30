@@ -436,10 +436,38 @@ public final class CdsNativeExtensionContract {
     }
 
 
+    /** The schedule and the separately stored as-needed box on a CDS 4 prescription. */
+    public record ArchiveFrequency(String recorded, boolean asNeeded) {
+        private static final java.util.regex.Pattern AS_NEEDED = java.util.regex.Pattern.compile(
+                "(?i)(?<![\\p{L}\\p{N}])(?:PRN|as\\h+needed)(?![\\p{L}\\p{N}])");
+
+        public boolean mentionsAsNeeded() {
+            return recorded != null && AS_NEEDED.matcher(recorded).find();
+        }
+
+        public String standard() {
+            if (!io.github.carlos_emr.carlos.util.StringUtils.filled(recorded)) return asNeeded ? "PRN" : null;
+            String base = ArchiveRegimen.standardElement(recorded, 120);
+            if (base == null || !asNeeded || mentionsAsNeeded()) return base;
+            String qualified = base.stripTrailing() + " PRN";
+            return qualified.codePointCount(0, qualified.length()) <= 120 ? qualified : base;
+        }
+
+        @Override
+        public String toString() { return "ArchiveFrequency[protected]"; }
+    }
+
     public record ArchiveRegimen(String name, String din, String quantity, String dispenseUnit,
                                 String patientDirections, String pharmacyInstructions, String unconfirmedDispenseUnit,
                                 @com.fasterxml.jackson.annotation.JsonIgnore boolean requiresReconciliation,
-                                @com.fasterxml.jackson.annotation.JsonIgnore String recordedStrength) {
+                                @com.fasterxml.jackson.annotation.JsonIgnore String recordedStrength,
+                                @com.fasterxml.jackson.annotation.JsonIgnore boolean longBrandName,
+                                @com.fasterxml.jackson.annotation.JsonIgnore ArchiveFrequency frequency) {
+        public ArchiveRegimen(String name, String din, String quantity, String dispenseUnit, String directions,
+                              String pharmacy, String unconfirmed, boolean reconcile, String strength) {
+            this(name, din, quantity, dispenseUnit, directions, pharmacy, unconfirmed, reconcile, strength, false, null);
+        }
+
         public ArchiveRegimen(String name, String din, String quantity, String dispenseUnit, String directions,
                               String pharmacy, String unconfirmedDispenseUnit, boolean requiresReconciliation) {
             this(name, din, quantity, dispenseUnit, directions, pharmacy, unconfirmedDispenseUnit, requiresReconciliation, null);
@@ -460,12 +488,24 @@ public final class CdsNativeExtensionContract {
             document.set("fields", NARRATIVE_JSON.valueToTree(this));
             if (requiresReconciliation) document.put("requiresReconciliation", true);
             if (recordedStrength != null) document.put("recordedStrength", recordedStrength);
+            if (longBrandName) document.put("nameField", "BN");
+            if (frequency != null) {
+                document.putObject("frequency").put("recorded", frequency.recorded()).put("asNeeded", frequency.asNeeded());
+            }
             try {
                 return NARRATIVE_JSON.writer().with(com.fasterxml.jackson.core.json.JsonWriteFeature.ESCAPE_NON_ASCII.mappedFeature())
                         .writeValueAsString(document).replace(" ", "\\u0020");
             } catch (com.fasterxml.jackson.core.JsonProcessingException impossible) {
                 throw new IllegalStateException("CDS_MEDICATION_ARCHIVE_ENCODING_INVALID", impossible);
             }
+        }
+
+        /** XML-safe displayed identity, limited by Unicode code points so supplementary letters stay intact. */
+        public static String displayedName(String original, int maximum) {
+            if (original == null) return null;
+            String text = xmlElementText(original);
+            return text.codePointCount(0, text.length()) <= maximum
+                    ? text : text.substring(0, text.offsetByCodePoints(0, maximum));
         }
 
         /** The archive only places verbatim, in-capacity text into a standard element. */

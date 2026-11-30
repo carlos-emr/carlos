@@ -184,20 +184,26 @@ public class BpmhFormRetrieve2Action extends ActionSupport {
             return false;
         }
         List<BpmhDrug> bound = form.getDrugs();
-        if (bound == null || bound.size() > 256) return false;
+        if (bound == null) bound = List.of();
+        if (bound.size() > 256) return false;
         var seen = new java.util.BitSet(256);
         var rows = new ArrayList<BpmhDrug>(indices.length);
         for (int i = 0; i < indices.length; i++) {
             if (indices[i] == null || !indices[i].matches("[0-9]{1,3}")) return false;
             int index = Integer.parseInt(indices[i]);
-            if (index >= bound.size() || seen.get(index)) return false;
+            if (index >= 256 || seen.get(index)) return false;
             seen.set(index);
-            BpmhDrug submitted = bound.get(index);
-            if (submitted == null || submitted.getInstruction() != null || submitted.getPatientReportedUse() != null
-                    || submitted.getReportedMedication() != null) return false;
+            BpmhDrug submitted = index < bound.size() ? bound.get(index) : null;
             BpmhDrug row = new BpmhDrug();
-            row.setId(submitted.getId());
-            row.setReviewedVersion(submitted.getReviewedVersion());
+            if (submitted == null) {
+                // Some binders omit a new patient-reported row whose sole indexed control is the empty ID.
+                if (!"".equals(request.getParameter("form.drugs[" + index + "].id")) || StringUtils.isBlank(names[i])) return false;
+            } else {
+                if (submitted.getInstruction() != null || submitted.getPatientReportedUse() != null
+                        || submitted.getReportedMedication() != null) return false;
+                row.setId(submitted.getId());
+                row.setReviewedVersion(submitted.getReviewedVersion());
+            }
             if (StringUtils.isBlank(row.getId())) row.setReportedMedication(names[i]);
             else if (StringUtils.isNotEmpty(names[i])) return false;
             row.setPatientReportedUse(uses[i]);
