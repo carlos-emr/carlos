@@ -562,6 +562,26 @@ class RxUtilQuantityTextUnitTest {
                 .isInstanceOf(PrescriptionDispensingFooter.ConflictingInstructionsException.class);
     }
 
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"gélules", "boîtes", "boîtes (30 comprimés)"})
+    void shouldReconcileCanonicalFrenchUnitsAndPreserveTheWrittenEvidence_whenAccentEncodingsDiffer(String storedUnit) {
+        String writtenUnit = java.text.Normalizer.normalize(storedUnit, java.text.Normalizer.Form.NFD);
+        String written = "2 " + writtenUnit;
+        String instructions = "Prendre selon les directives\nQty:" + written + " Repeats:3";
+
+        assertThat(RxUtil.isDispenseUnit(writtenUnit)).isTrue();
+        assertThat(RxUtil.matchesDispensingQuantity(written, "2 " + storedUnit)).isTrue();
+        PrescriptionDispensingFooter.requireConsistentDispensing(instructions, "2", storedUnit, 3);
+        assertThat(PrescriptionDispensingFooter.removeFrom(instructions, "2", storedUnit, 3)).isEqualTo("Prendre selon les directives");
+        assertThat(PrescriptionDispensingFooter.conflictingQuantity(instructions, "3", storedUnit)).isEqualTo(written);
+        var staged = new RxPrescriptionData.Prescription(0, null, 0);
+        RxUtil.normalizeCarriedQuantity(staged, written, storedUnit);
+        assertThat(staged.getQuantity()).isEqualTo("2");
+        assertThat(staged.getUnitName()).isEqualTo(storedUnit);
+        RxUtil.normalizeCarriedQuantity(staged, written, null);
+        assertThat(staged.getUnitName()).isEqualTo(writtenUnit);
+    }
+
     @Test
     void shouldFlagCompoundWrittenAmountsAndPreserveTheEarlierAuthoredPharmacyLine() {
         String range = "Take as directed\nQty:30-60 tablets Repeats:0";

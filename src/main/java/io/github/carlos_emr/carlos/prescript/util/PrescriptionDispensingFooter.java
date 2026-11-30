@@ -8,6 +8,7 @@ import io.github.carlos_emr.carlos.utility.DoseText;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.Strings;
 
+import java.text.Normalizer;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
@@ -471,15 +472,20 @@ public final class PrescriptionDispensingFooter {
         if (StringUtils.isBlank(storedQuantity)) {
             return amount.isEmpty();
         }
-        String actual = DoseText.withPlainNumbers(StringUtils.normalizeSpace(amount));
-        String qty = DoseText.withPlainNumbers(StringUtils.normalizeSpace(storedQuantity));
-        String unit = DoseText.withPlainNumbers(StringUtils.normalizeSpace(storedUnitName));
+        String actual = plainDispenseText(amount);
+        String qty = plainDispenseText(storedQuantity);
+        String unit = plainDispenseText(storedUnitName);
         String recorded = StringUtils.isEmpty(unit) ? qty : quantityWithUnit(qty, unit);
         if (Objects.equals(actual, recorded) || StringUtils.isNotEmpty(unit) && Objects.equals(actual, qty + unit)) return true;
         String writtenPackage = numberedPackage(actual);
         String recordedPackage = numberedPackage(recorded);
         return (writtenPackage != null || recordedPackage != null)
                 && Strings.CI.equals(Objects.requireNonNullElse(writtenPackage, actual), Objects.requireNonNullElse(recordedPackage, recorded));
+    }
+
+    private static String plainDispenseText(String text) {
+        if (text == null) return null;
+        return DoseText.withPlainNumbers(StringUtils.normalizeSpace(Normalizer.normalize(text, Normalizer.Form.NFC)));
     }
 
     private static int dispenseNumberEnd(String amount) {
@@ -538,9 +544,14 @@ public final class PrescriptionDispensingFooter {
         return CONTAINER_UNITS.contains(unit) || DISPENSE_UNITS.contains(unit);
     }
 
+    /** Vocabulary lookup key only. Stored units and written evidence retain their original spelling. */
+    static String dispenseUnitKey(String unit) {
+        return Normalizer.normalize(unit, Normalizer.Form.NFC).toLowerCase(Locale.ROOT);
+    }
+
     static boolean isDispenseUnit(String unit) {
         if (unit.isEmpty()) return true;
-        String normalized = unit.toLowerCase(Locale.ROOT);
+        String normalized = dispenseUnitKey(unit);
         int qualifier = normalized.indexOf('(');
         if (qualifier < 0) return isProductUnit(normalized) || SUPPLY_TIME_UNITS.contains(normalized);
         // A count followed by another count can be clinical dosing prose, e.g. "tablets (2 tabs)".

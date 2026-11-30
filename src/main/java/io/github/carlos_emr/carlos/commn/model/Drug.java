@@ -761,22 +761,23 @@ public class Drug extends AbstractModel<Integer> implements Serializable {
         if (suffix == null || suffix.isEmpty() || suffix.length() > MAX_UNIT_NAME_LENGTH) {
             return false;
         }
+        String unit = java.text.Normalizer.normalize(suffix, java.text.Normalizer.Form.NFC);
         int index = 0;
         int words = 0;
-        while (index < suffix.length()) {
-            int codePoint = suffix.codePointAt(index);
+        while (index < unit.length()) {
+            int codePoint = unit.codePointAt(index);
             if (Character.isWhitespace(codePoint)) {
                 index += Character.charCount(codePoint);
                 continue;
             }
             if (codePoint == '(') {
-                return words > 0 && isParenthesizedContainerSize(suffix.substring(index).stripTrailing());
+                return words > 0 && isParenthesizedContainerSize(unit.substring(index).stripTrailing());
             }
-            int wordEnd = lettersEnd(suffix, index);
+            int wordEnd = lettersEnd(unit, index);
             if (wordEnd == index) {
                 return false;
             }
-            String word = suffix.substring(index, wordEnd).toLowerCase(Locale.ROOT);
+            String word = unit.substring(index, wordEnd).toLowerCase(Locale.ROOT);
             if (QUANTITY_CONNECTIVES.contains(word)) {
                 return false;
             }

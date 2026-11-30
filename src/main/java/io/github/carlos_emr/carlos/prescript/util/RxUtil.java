@@ -33,6 +33,7 @@ import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.math.MathContext;
 import java.math.RoundingMode;
+import java.text.Normalizer;
 import java.text.SimpleDateFormat;
 import java.util.*;
 import java.util.regex.Matcher;
@@ -844,8 +845,6 @@ public class RxUtil {
      * @param sourceQuantity String stored quantity value, which may be {@code null}
      * @param sourceUnitName String stored dispense unit, which may be {@code null}
      */
-    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     public static void normalizeCarriedQuantity(RxPrescriptionData.Prescription rx,
                                                 String sourceQuantity,
                                                 String sourceUnitName) {
@@ -856,7 +855,8 @@ public class RxUtil {
             if (StringUtils.isBlank(unitName)) {
                 quantity = split.amount();
                 unitName = split.unit();
-            } else if (split.unit().toLowerCase(Locale.ROOT).equals(unitName.strip().toLowerCase(Locale.ROOT))) {
+            } else if (PrescriptionDispensingFooter.dispenseUnitKey(split.unit())
+                    .equals(PrescriptionDispensingFooter.dispenseUnitKey(unitName.strip()))) {
                 quantity = split.amount();
                 unitName = unitName.strip();
             }
@@ -3437,7 +3437,7 @@ public class RxUtil {
             int end = match.lookingAt() ? match.end() : 0;
             if (allowLegacyExponent) end = Math.max(end, DoseText.numberEnd(text, 0));
             if (end == 0 || end < text.length() && !Character.isWhitespace(text.charAt(end))) return null;
-            String unit = text.substring(end).strip();
+            String unit = Normalizer.normalize(text.substring(end).strip(), Normalizer.Form.NFC);
             if (!unit.isEmpty() && !isDispenseUnit(unit)) return null;
 
             String number = text.substring(0, end);
