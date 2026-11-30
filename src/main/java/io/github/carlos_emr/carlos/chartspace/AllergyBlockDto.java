@@ -35,7 +35,7 @@ import java.util.List;
  * @param items  allergy rows, in the order the manager returned them
  * @since 2026-10-08
  */
-public record AllergyBlockDto(BlockStatus status, List<Item> items) {
+public record AllergyBlockDto(BlockStatus status, List<Item> items) implements ChartSpaceBlockData {
 
     public AllergyBlockDto {
         items = status == BlockStatus.OK && items != null ? List.copyOf(items) : List.of();

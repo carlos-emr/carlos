@@ -59,7 +59,7 @@ async function startShell(json, overrides) {
       toViewModel: real.toViewModel,
       render: real.render
     }, overrides);
-    global.window.ChartSpace = { layout, allergies: block };
+    global.window.ChartSpace = { layout, blocks: { allergies: block } };
     require(SHELL_PATH);
     global.window.ChartSpace.init({ contextPath: '/carlos', demographicNo: '2', i18n: I18N });
     for (let i = 0; i < 5; i++) {

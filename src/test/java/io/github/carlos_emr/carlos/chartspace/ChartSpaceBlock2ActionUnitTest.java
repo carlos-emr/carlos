@@ -43,20 +43,23 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 /**
- * Unit tests for {@link ChartSpaceAllergies2Action}; no Spring context. The
+ * Unit tests for {@link ChartSpaceBlock2Action}; no Spring context. The
  * validator is real (built on a mock {@code SecurityInfoManager}) so the
  * check order is exercised end to end; the loader is a mock.
  *
  * @since 2026-10-09
  */
 @Tag("unit")
-class ChartSpaceAllergies2ActionUnitTest {
+class ChartSpaceBlock2ActionUnitTest {
 
     private static final String SESSION_KEY = LoggedInInfo.class.getName() + ".LOGGED_IN_INFO_KEY";
     private static final ObjectMapper JSON = new ObjectMapper();
@@ -67,7 +70,7 @@ class ChartSpaceAllergies2ActionUnitTest {
     private SecurityInfoManager securityInfoManager;
     private CaseManagementManager caseManagementManager;
     private AllergyBlockLoader loader;
-    private ChartSpaceAllergies2Action action;
+    private ChartSpaceBlock2Action action;
 
     @BeforeEach
     void setUp() {
@@ -87,7 +90,10 @@ class ChartSpaceAllergies2ActionUnitTest {
         when(securityInfoManager.isAllowedAccessToPatientRecord(any(), eq(2))).thenReturn(true);
         when(caseManagementManager.isClientInProgramDomain("999998", "2")).thenReturn(true);
         loader = mock(AllergyBlockLoader.class);
-        action = new ChartSpaceAllergies2Action(new ChartSpaceRequestValidator(securityInfoManager, caseManagementManager), loader);
+        when(loader.blockId()).thenReturn(AllergyBlockLoader.BLOCK_ID);
+        action = new ChartSpaceBlock2Action(new ChartSpaceRequestValidator(securityInfoManager, caseManagementManager),
+                new ChartSpaceBlockResolver(List.of(loader)));
+        request.setParameter("id", AllergyBlockLoader.BLOCK_ID);
     }
 
     @AfterEach
@@ -134,6 +140,63 @@ class ChartSpaceAllergies2ActionUnitTest {
         assertThat(body.get("items")).isEmpty();
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"unknown", "", "Allergies"})
+    void shouldReturn404WithoutLoading_whenBlockIdIsUnknown(String id) throws Exception {
+        request.setParameter("demographicNo", "2");
+        request.setParameter("id", id);
+        allowEChartRead();
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+
+        assertThat(response.getStatus()).isEqualTo(404);
+        assertThat(response.getErrorMessage()).as("the requested id is not echoed").isNull();
+        verify(loader, never()).load(any(), anyInt());
+    }
+
+    @Test
+    void shouldServeTheRequestedBlock_whenSeveralAreRegistered() throws Exception {
+        MedicationBlockLoader medications = mock(MedicationBlockLoader.class);
+        when(medications.blockId()).thenReturn(MedicationBlockLoader.BLOCK_ID);
+        when(medications.load(info, 2)).thenReturn(new MedicationBlockDto(BlockStatus.OK, List.of(
+                new MedicationBlockDto.Item("FAKE BRAND", "FAKE DRUG 1 TID", true, true, false, false, false))));
+        action = new ChartSpaceBlock2Action(new ChartSpaceRequestValidator(securityInfoManager, caseManagementManager),
+                new ChartSpaceBlockResolver(List.of(loader, medications)));
+        request.setParameter("demographicNo", "2");
+        request.setParameter("id", MedicationBlockLoader.BLOCK_ID);
+        allowEChartRead();
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+
+        JsonNode body = JSON.readTree(response.getContentAsString());
+        assertThat(body.get("status").asText()).isEqualTo("OK");
+        assertThat(body.get("items").get(0).get("instructions").asText()).isEqualTo("FAKE DRUG 1 TID");
+        assertThat(body.get("items").get(0).get("longTerm").asBoolean()).isTrue();
+        verify(loader, never()).load(any(), anyInt());
+    }
+
+    @Test
+    void shouldReturn404WithoutLoading_whenBlockIdIsMissing() throws Exception {
+        request.removeParameter("id");
+        request.setParameter("demographicNo", "2");
+        allowEChartRead();
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+
+        assertThat(response.getStatus()).isEqualTo(404);
+        verify(loader, never()).load(any(), anyInt());
+    }
+
+    @Test
+    void shouldRefuseBeforeLookingUpTheBlock_whenEChartReadMissing() {
+        request.setParameter("demographicNo", "2");
+        request.setParameter("id", "unknown");
+
+        assertThatThrownBy(() -> action.execute())
+                .isInstanceOf(SecurityException.class)
+                .hasMessage("missing required sec object (_eChart)");
+    }
+
     @Test
     void shouldThrowSecurityException_whenEChartReadMissing() {
         request.setParameter("demographicNo", "2");
@@ -141,7 +204,7 @@ class ChartSpaceAllergies2ActionUnitTest {
         assertThatThrownBy(() -> action.execute())
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_eChart)");
-        verifyNoInteractions(loader);
+        verify(loader, never()).load(any(), anyInt());
     }
 
     @Test
@@ -151,7 +214,8 @@ class ChartSpaceAllergies2ActionUnitTest {
         assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(400);
-        verifyNoInteractions(securityInfoManager, loader);
+        verifyNoInteractions(securityInfoManager);
+        verify(loader, never()).load(any(), anyInt());
     }
 
     @ParameterizedTest
@@ -164,7 +228,7 @@ class ChartSpaceAllergies2ActionUnitTest {
 
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("GET, HEAD");
-        verifyNoInteractions(loader);
+        verify(loader, never()).load(any(), anyInt());
     }
 
     @Test
@@ -172,10 +236,10 @@ class ChartSpaceAllergies2ActionUnitTest {
         var action = ViewChartSpace2ActionIntegrationTest.findAction(
                 ViewChartSpace2ActionIntegrationTest.parseStrutsConfig(
                         ViewChartSpace2ActionIntegrationTest.ENCOUNTER_CONFIG),
-                "encounter/chartspace/allergies");
+                "encounter/chartspace/block");
 
-        assertThat(action).as("encounter/chartspace/allergies action mapping").isNotNull();
-        assertThat(action.getAttribute("class")).isEqualTo(ChartSpaceAllergies2Action.SPRING_BEAN_NAME);
+        assertThat(action).as("encounter/chartspace/block action mapping").isNotNull();
+        assertThat(action.getAttribute("class")).isEqualTo(ChartSpaceBlock2Action.SPRING_BEAN_NAME);
         assertThat(action.getElementsByTagName("result").getLength()).isZero();
     }
 }

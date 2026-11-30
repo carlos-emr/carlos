@@ -35,54 +35,42 @@ import org.springframework.stereotype.Component;
 import java.util.Optional;
 
 /**
- * Read-only JSON endpoint of the ChartSpace Allergies block
- * ({@code encounter/chartspace/allergies}).
+ * Read-only JSON endpoint shared by every ChartSpace block
+ * ({@code encounter/chartspace/block?id=<blockId>&demographicNo=<n>}).
  *
- * <p>Response shape: {@code {"status":"OK"|"EMPTY"|"NO_ACCESS","items":[...]}}
- * (see {@link AllergyBlockDto}). The shared {@link ChartSpaceRequestValidator}
- * runs first (405, session, 400, {@code _eChart} read for the patient); the
- * {@code _allergy} privilege and the data belong to {@link AllergyBlockLoader}.</p>
+ * <p>Response shape: the block's {@link ChartSpaceBlockData} record, for example
+ * {@code {"status":"OK"|"EMPTY"|"NO_ACCESS","items":[...]}} for {@link AllergyBlockDto}. The shared
+ * {@link ChartSpaceRequestValidator} runs first (405, session, 400, {@code _eChart} read for the
+ * patient); an unknown or missing {@code id} is then a 404. The block's own privilege and its data
+ * belong to its {@link ChartSpaceBlockLoader}.</p>
  *
- * <p>GET/HEAD only: the endpoint is a pure read, so it is not a mutator and
- * needs no CSRF token. The body carries PHI, hence {@code Cache-Control:
- * no-store}. Failures before the body is written use {@code sendError} (via the
- * validator) or a {@link SecurityException}; this action always ends with
- * {@code NONE} so Struts never appends an HTML result to the JSON.</p>
+ * <p>GET/HEAD only: the endpoint is a pure read, so it is not a mutator and needs no CSRF token. The
+ * body carries PHI, hence {@code Cache-Control: no-store}. Failures before the body is written use
+ * {@code sendError} or a {@link SecurityException}; this action always ends with {@code NONE} so
+ * Struts never appends an HTML result to the JSON.</p>
  *
- * @since 2026-10-09
+ * @since 2026-10-09 (as the Allergies endpoint; shared by every block since 2026-11-30)
  */
-@Component(ChartSpaceAllergies2Action.SPRING_BEAN_NAME)
+@Component(ChartSpaceBlock2Action.SPRING_BEAN_NAME)
 @Scope(ConfigurableBeanFactory.SCOPE_PROTOTYPE)
-public class ChartSpaceAllergies2Action extends ActionSupport {
+public class ChartSpaceBlock2Action extends ActionSupport {
 
-    public static final String SPRING_BEAN_NAME = "chartSpaceAllergies2Action";
+    public static final String SPRING_BEAN_NAME = "chartSpaceBlock2Action";
 
     private static final ObjectMapper JSON = new ObjectMapper();
 
     private final transient ChartSpaceRequestValidator validator;
-    private final transient AllergyBlockLoader loader;
+    private final transient ChartSpaceBlockResolver blocks;
 
-    /**
-     * Creates the action for Struts-managed instantiation paths, resolving
-     * collaborators from the Spring context.
-     *
-     * @throws org.springframework.beans.BeansException if a required bean is unavailable
-     */
-    public ChartSpaceAllergies2Action() {
+    public ChartSpaceBlock2Action() {
         this(SpringUtils.getBean(ChartSpaceRequestValidator.class),
-                SpringUtils.getBean(AllergyBlockLoader.class));
+                SpringUtils.getBean(ChartSpaceBlockResolver.class));
     }
 
-    /**
-     * Creates the action with explicit collaborators for Spring injection and tests.
-     *
-     * @param validator shared ChartSpace request checks
-     * @param loader source of the Allergies block data
-     */
     @Autowired
-    public ChartSpaceAllergies2Action(ChartSpaceRequestValidator validator, AllergyBlockLoader loader) {
+    public ChartSpaceBlock2Action(ChartSpaceRequestValidator validator, ChartSpaceBlockResolver blocks) {
         this.validator = validator;
-        this.loader = loader;
+        this.blocks = blocks;
     }
 
     @Override
@@ -95,9 +83,16 @@ public class ChartSpaceAllergies2Action extends ActionSupport {
             return NONE;
         }
 
-        AllergyBlockDto dto = loader.load(validated.get().loggedInInfo(), validated.get().demographicNo());
+        Optional<ChartSpaceBlockLoader> loader = blocks.find(request.getParameter("id"));
+        if (loader.isEmpty()) {
+            // The requested id is not echoed: it is caller-controlled text.
+            response.sendError(HttpServletResponse.SC_NOT_FOUND);
+            return NONE;
+        }
+
+        ChartSpaceBlockData data = loader.get().load(validated.get().loggedInInfo(), validated.get().demographicNo());
         // Serialize before touching the response so a failure still yields a clean error, not half a body.
-        byte[] body = JSON.writeValueAsBytes(dto);
+        byte[] body = JSON.writeValueAsBytes(data);
 
         response.setContentType("application/json;charset=UTF-8");
         response.setHeader("Cache-Control", "no-store");

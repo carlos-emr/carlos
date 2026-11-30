@@ -48,6 +48,12 @@
 <fmt:message key="chartspace.chartSpace.btnClose" var="csBtnClose"/>
 <fmt:message key="chartspace.chartSpace.linkLegacyEchart" var="csLinkLegacyEchart"/>
 <fmt:message key="chartspace.chartSpace.titleAllergies" var="csTitleAllergies"/>
+<fmt:message key="chartspace.chartSpace.titleMedications" var="csTitleMedications"/>
+<fmt:message key="chartspace.chartSpace.medLongTerm" var="csMedLongTerm"/>
+<fmt:message key="chartspace.chartSpace.medExpiringSoon" var="csMedExpiringSoon"/>
+<fmt:message key="chartspace.chartSpace.medExpired" var="csMedExpired"/>
+<fmt:message key="chartspace.chartSpace.medDiscontinued" var="csMedDiscontinued"/>
+<fmt:message key="chartspace.chartSpace.medExternal" var="csMedExternal"/>
 <fmt:message key="chartspace.chartSpace.msgLoading" var="csMsgLoading"/>
 <fmt:message key="chartspace.chartSpace.msgEmpty" var="csMsgEmpty"/>
 <fmt:message key="chartspace.chartSpace.msgNoAccess" var="csMsgNoAccess"/>
@@ -115,7 +121,9 @@
 <div id="cs-announcer" class="visually-hidden" role="status" aria-live="polite"></div>
 
 <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-layout.js"></script>
+<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-block-fetch.js"></script>
 <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-allergies.js"></script>
+<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-medications.js"></script>
 <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace.js"></script>
 <script>
     document.addEventListener('DOMContentLoaded', function () {
@@ -133,7 +141,17 @@
                 announceEmpty: '${carlos:forJavaScript(csAnnounceEmpty)}',
                 announceNoAccess: '${carlos:forJavaScript(csAnnounceNoAccess)}',
                 announceError: '${carlos:forJavaScript(csAnnounceError)}',
-                titles: {allergies: '${carlos:forJavaScript(csTitleAllergies)}'},
+                titles: {
+                    allergies: '${carlos:forJavaScript(csTitleAllergies)}',
+                    medications: '${carlos:forJavaScript(csTitleMedications)}'
+                },
+                medication: {
+                    longTerm: '${carlos:forJavaScript(csMedLongTerm)}',
+                    expiringSoon: '${carlos:forJavaScript(csMedExpiringSoon)}',
+                    expired: '${carlos:forJavaScript(csMedExpired)}',
+                    discontinued: '${carlos:forJavaScript(csMedDiscontinued)}',
+                    external: '${carlos:forJavaScript(csMedExternal)}'
+                },
                 severity: {
                     severe: '${carlos:forJavaScript(csSevSevere)}',
                     moderate: '${carlos:forJavaScript(csSevModerate)}',

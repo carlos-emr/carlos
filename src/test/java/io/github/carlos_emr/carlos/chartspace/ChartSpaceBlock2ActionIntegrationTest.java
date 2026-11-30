@@ -46,7 +46,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 /**
- * Privilege and method contract of {@link ChartSpaceAllergies2Action} through
+ * Privilege and method contract of {@link ChartSpaceBlock2Action}, serving the Allergies block, through
  * {@link CarlosWebTestBase}, with a deny-all default.
  *
  * <p>The request validator and the loader are real, wired to the base class's
@@ -57,16 +57,16 @@ import static org.mockito.Mockito.when;
  *
  * @since 2026-10-09
  */
-@DisplayName("ChartSpaceAllergies2Action tests")
+@DisplayName("ChartSpaceBlock2Action tests")
 @Tag("integration")
 @Tag("chartspace")
-class ChartSpaceAllergies2ActionIntegrationTest extends CarlosWebTestBase {
+class ChartSpaceBlock2ActionIntegrationTest extends CarlosWebTestBase {
 
     private static final ObjectMapper JSON = new ObjectMapper();
 
     private AllergyManager allergyManager;
     private CaseManagementManager caseManagementManager;
-    private ChartSpaceAllergies2Action action;
+    private ChartSpaceBlock2Action action;
 
     @BeforeEach
     void setUpAction() {
@@ -81,20 +81,27 @@ class ChartSpaceAllergies2ActionIntegrationTest extends CarlosWebTestBase {
         when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(any(LoggedInInfo.class), any())).thenReturn(true);
         when(caseManagementManager.isClientInProgramDomain(anyString(), anyString())).thenReturn(true);
         addRequestParameter("demographicNo", "2");
+        addRequestParameter("id", AllergyBlockLoader.BLOCK_ID);
         allergyManager = mock(AllergyManager.class);
-        action = new ChartSpaceAllergies2Action(
+        action = new ChartSpaceBlock2Action(
                 new ChartSpaceRequestValidator(mockSecurityInfoManager, caseManagementManager),
-                new AllergyBlockLoader(mockSecurityInfoManager, allergyManager, mock(PartialDateDao.class)));
+                allergiesOnly());
+    }
+
+    /** A resolver holding only the real Allergies loader, wired to the deny-all security mock. */
+    private ChartSpaceBlockResolver allergiesOnly() {
+        return new ChartSpaceBlockResolver(java.util.List.of(
+                new AllergyBlockLoader(mockSecurityInfoManager, allergyManager, mock(PartialDateDao.class))));
     }
 
     @Test
     @DisplayName("should resolve collaborators from SpringUtils in the no-arg constructor")
     void shouldResolveCollaborators_whenNoArgConstructorUsed() throws Exception {
         replaceSpringUtilsBean(ChartSpaceRequestValidator.class, new ChartSpaceRequestValidator(mockSecurityInfoManager, caseManagementManager));
-        replaceSpringUtilsBean(AllergyBlockLoader.class, new AllergyBlockLoader(mockSecurityInfoManager, allergyManager, mock(PartialDateDao.class)));
+        replaceSpringUtilsBean(ChartSpaceBlockResolver.class, allergiesOnly());
         allowPrivilege("_eChart", "r");
 
-        assertThat(executeAction(new ChartSpaceAllergies2Action())).isEqualTo(ActionSupport.NONE);
+        assertThat(executeAction(new ChartSpaceBlock2Action())).isEqualTo(ActionSupport.NONE);
 
         assertThat(status()).isEqualTo("NO_ACCESS");
     }

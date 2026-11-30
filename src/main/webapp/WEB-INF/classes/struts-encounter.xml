@@ -755,7 +755,8 @@
             <result name="success">/WEB-INF/jsp/chartspace/chartSpace.jsp</result>
         </action>
 
-        <action name="encounter/chartspace/allergies" class="chartSpaceAllergies2Action"/>
+        <!-- Every ChartSpace block's read-only JSON (?id=<blockId>&demographicNo=<n>); see ChartSpaceBlockLoader. -->
+        <action name="encounter/chartspace/block" class="chartSpaceBlock2Action"/>
 
     </package>
 </struts>
