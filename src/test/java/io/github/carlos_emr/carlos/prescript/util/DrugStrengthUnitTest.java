@@ -31,6 +31,22 @@ class DrugStrengthUnitTest {
         assertThat(DrugStrength.fromDosage(recorded)).isEqualTo(new DrugStrength(amount, unit));
     }
 
+    @ParameterizedTest
+    @CsvSource(nullValues = "ABSENT", value = {
+            "1 international\u00a0units/mL,2,ABSENT,1,international\u00a0units/mL",
+            "2 USP\u2003unit per 5 mL,2,ABSENT,2,USP\u2003unit per 5 mL",
+            "5 mg/kg/day,1,ABSENT,5,mg/kg/day",
+            "5 mg/kg/unconfirmed,1,ABSENT,ABSENT,ABSENT",
+            "5 mg per 2 unconfirmed units,2,ABSENT,ABSENT,ABSENT",
+            "2 g / 1 g + 0.5 g,3,mg,ABSENT,ABSENT",
+            "2 g / 1 g + 0.5 g,3,g,2,g",
+            "2 g / 1 g,2,g / 1 g,2,g / 1 g"
+    })
+    void shouldRetainQualifiedActivitiesAndRecognizedRates_andFlagUnverifiedIngredientBases(
+            String written, Integer components, String firstUnit, Float amount, String unit) {
+        assertThat(DrugStrength.fromDosage(written, components, firstUnit)).isEqualTo(new DrugStrength(amount, unit));
+    }
+
     @Test
     void shouldWithholdInvalidRatios_andRecognizeASecondElectrolyteStrength() {
         for (String text : java.util.List.of("50 mg/0 mL", "50 mg/1e50 mL", "50 mg per 0 g", "1000 IU/0 g")) {

@@ -232,9 +232,8 @@ public final class RxUpdateFavorite2Action extends ActionSupport {
         // Keep legacy fields intact on a name-only edit, including quantities with an embedded unit.
         if (includesUnit && fav.getUnitName() != null && fav.getQuantityWithUnit().equals(rawQuantity)) return;
         RxUtil.QuantityParts split = RxUtil.splitLeadingQuantityAndUnit(rawQuantity);
-        if (split != null
-                && split.amount().length() <= FAVORITE_QUANTITY_MAX_LENGTH
-                && split.unit().length() <= FAVORITE_UNIT_NAME_MAX_LENGTH) {
+        // A successful split already limits the unit to the 50-character storage field.
+        if (split != null && split.amount().length() <= FAVORITE_QUANTITY_MAX_LENGTH) {
             fav.setQuantity(split.amount());
             fav.setUnitName(split.unit());
             return;
