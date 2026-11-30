@@ -10,7 +10,8 @@ non-null value returns HTTP `400` before writes) to medication and favourite rea
 `/rx/history` and `/rx/favorites` also support XML. The record carries `quantityText`,
 `dispenseUnit`, `dosageText` and the ordered `components` with each component's
 name, strength text and unit. `componentDataComplete` describes the stored
-component list. Older records can carry exact dosage text and an incomplete
+component list. A malformed stored list sets `componentDataInvalid` on that medication.
+The response still contains the other medications and the affected row's original dosage text. Older records can carry exact dosage text and an incomplete
 component list. The read uses the medication record and works during a
 catalogue outage.
 
@@ -18,7 +19,11 @@ For a write with `medicationDetails`, supply the full details object. A null
 member clears that exact value. A legacy integer quantity or strength echoed
 alongside exact values must agree with the legacy projection. A write that
 omits the object retains the legacy contract. Clients can keep using the
-existing fields. A fractional quantity has an empty legacy integer projection.
+existing fields. A fractional quantity has an empty legacy integer projection. Quantity text accepts up to
+1,024 characters and the dispensing unit accepts up to 50. Dosage text and the serialized
+component list must fit the database's UTF-8 `MEDIUMTEXT` capacity. Overlong input is
+refused before a write. In JSON and XML, an explicitly supplied zero repeat or dose bound
+is distinct from an omitted value on an unchanged medication.
 
 `POST /rx/prescribe?demographicNo=...` retains its existing response shape. The prescription header, earlier medication replacements and source-medication archive changes now share the manager's transaction. Every input and stored source must belong to the prescription patient. A mixed-patient batch is refused before the header is created.
 
