@@ -104,6 +104,7 @@
             Enumeration emn = pageContext.getAttributeNamesInScope(n);
             int specialStringLen = 0;
             String quan = "";
+            Integer recordedRepeat = null;
             boolean isCustom = true;
             String atcCode = null;
             String regionalIdentifier = "";
@@ -1008,6 +1009,7 @@
                 thisForm.setQuantity(quan);
 
                 thisForm.setDosage(rx.getDosage());
+                recordedRepeat = rx.getRecordedRepeat();
                 thisForm.setRepeat(rx.getRepeat());
                 thisForm.setLastRefillDate(RxUtil.DateToString(rx.getLastRefillDate(), "yyyy-MM-dd"));
                 if (isEmpty(thisForm.getLastRefillDate())) thisForm.setLastRefillDate("yyyy-mm-dd");
@@ -1391,7 +1393,7 @@
                                     <td colspan=2><fmt:message key="WriteScript.msgRepeats"/>:</td>
                                     <td colspan=2><select name="cmbRepeat" style="width: 72px"
                                                           onChange="javascript:calcQty();">
-                                        <% if (rx.getRecordedRepeat() == null) { %><option value=""></option><% } %>
+                                        <% if (recordedRepeat == null) { %><option value=""></option><% } %>
                                         <%for (i = 0; i < 9; i++) {%>
                                         <option value="<%= i%>"><%= i%>
                                         </option>
@@ -1399,7 +1401,7 @@
                                         <option value="Other"><fmt:message key="WriteScript.msgOther"/></option>
                                     </select> <input type=text name="txtRepeat" size="5"
                                                      onchange="calcQty();" style="display: none"/>
-                                        <input type="hidden" name="repeat" id="repeat" value="<carlos:encode value='<%= java.util.Objects.toString(rx.getRecordedRepeat(), "") %>' context="htmlAttribute"/>"/>
+                                        <input type="hidden" name="repeat" id="repeat" value="<carlos:encode value='<%= java.util.Objects.toString(recordedRepeat, "") %>' context="htmlAttribute"/>"/>
                                         <script language=javascript>
                                             frm.txtRepeat.value = frm.repeat.value;
 
