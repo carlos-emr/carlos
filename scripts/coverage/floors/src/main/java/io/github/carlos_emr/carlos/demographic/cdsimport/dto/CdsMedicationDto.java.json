@@ -3,8 +3,8 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/dto/CdsMedicationDto.java",
   "kind": "floor",
   "floor": {
-    "lines": 50.0,
-    "instructions": 50.87719298245614,
+    "lines": 66.66666666666667,
+    "instructions": 85.07462686567165,
     "branches": 70.0,
     "sourceBlob": "e490bffa4cd2066115ecd508a86066687558c780"
   },

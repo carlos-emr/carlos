@@ -704,7 +704,7 @@ class CdsClinicalStorageMariaDbIntegrationTest {
     }
 
     @Test
-    void shouldPersistSeparateArchiveDirectionsAndDispensingThroughTheInstalledSchema() throws Exception {
+    void shouldPersistSeparateArchiveDirectionsAndDispensing_withTheInstalledSchema() throws Exception {
         var regimen = new io.github.carlos_emr.carlos.demographic.cds.contract.CdsNativeExtensionContract.ArchiveRegimen(
                 "Synthetic archive medication", "12345678", "1/2", "bottle", "Take as directed.\nHold if directed.",
                 "Keep refrigerated.\nSupply in original packaging.");

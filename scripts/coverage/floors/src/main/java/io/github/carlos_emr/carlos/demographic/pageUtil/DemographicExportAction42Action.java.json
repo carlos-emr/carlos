@@ -3,7 +3,7 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicExportAction42Action.java",
   "kind": "floor",
   "floor": {
-    "branches": 80.8,
+    "branches": 100.0,
     "instructions": 86.65955176093917,
     "lines": 84.84848484848484,
     "sourceBlob": "8d8f915b692edac24c6e334b66e552858ac5ce9a"
