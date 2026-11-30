@@ -8969,6 +8969,1122 @@
   "knownOutcomeLedger": "docs/testing/release-2026.08-known-outcomes.json",
   "requireManualBrowserCoverage": true,
   "pathBindings": {
+    "database/mysql/migration/common/V1.0.59.56__preserve_medication_archive_history.sql": {
+      "reason": "Both provincial Flyway lanes install the archive history and ingredients columns. The export capture test reads the installed drugs table and compares its current and earlier receipt layouts.",
+      "tests": [
+        "scripts/ci/cds_migration_reapply.py",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportMedicationCaptureMariaDbIntegrationTest.java"
+      ],
+      "checks": [
+        "java-native-flyway",
+        "java-native-bc-flyway",
+        "java-cds-transfer-export"
+      ],
+      "workstreams": [
+        "T04",
+        "T20",
+        "T25"
+      ]
+    },
+    "database/mysql/migration/common/V1.0.59.58__record_medication_components.sql": {
+      "reason": "Both provincial Flyway lanes install the archive history and ingredients columns. The export capture test reads the installed drugs table and compares its current and earlier receipt layouts.",
+      "tests": [
+        "scripts/ci/cds_migration_reapply.py",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportMedicationCaptureMariaDbIntegrationTest.java"
+      ],
+      "checks": [
+        "java-native-flyway",
+        "java-native-bc-flyway",
+        "java-cds-transfer-export"
+      ],
+      "workstreams": [
+        "T04",
+        "T20",
+        "T25"
+      ]
+    },
+    "database/mysql/migration/common/V1.0.59.57__widen_bpmh_medication_history.sql": {
+      "reason": "The provincial migrations and replay exercise BPMH history storage. The form handler tests save and reopen medication history and notes.",
+      "tests": [
+        "scripts/ci/cds_migration_reapply.py",
+        "src/test/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/business/BpmhForm2HandlerUnitTest.java"
+      ],
+      "checks": [
+        "java-native-flyway",
+        "java-native-bc-flyway",
+        "java-all"
+      ],
+      "workstreams": [
+        "T04",
+        "T25",
+        "T27"
+      ]
+    },
+    "database/mysql/migration/common/V1.0.59.60__widen_bpmh_note.sql": {
+      "reason": "The provincial migrations and replay exercise BPMH history storage. The form handler tests save and reopen medication history and notes.",
+      "tests": [
+        "scripts/ci/cds_migration_reapply.py",
+        "src/test/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/business/BpmhForm2HandlerUnitTest.java"
+      ],
+      "checks": [
+        "java-native-flyway",
+        "java-native-bc-flyway",
+        "java-all"
+      ],
+      "workstreams": [
+        "T04",
+        "T25",
+        "T27"
+      ]
+    },
+    "database/mysql/migration/common/V1.0.59.59__widen_medication_favorites.sql": {
+      "reason": "Replay checks medication text widths. Database capture verifies the current method width against earlier receipts. Favourite save tests exercise the stored text.",
+      "tests": [
+        "scripts/ci/cds_migration_reapply.py",
+        "src/test/java/io/github/carlos_emr/carlos/prescript/data/RxFavoriteSaveUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportMedicationCaptureMariaDbIntegrationTest.java"
+      ],
+      "checks": [
+        "java-native-flyway",
+        "java-native-bc-flyway",
+        "java-cds-transfer-export"
+      ],
+      "workstreams": [
+        "T04",
+        "T05",
+        "T25"
+      ]
+    },
+    "database/mysql/migration/common/V1.0.59.61__widen_prescription_method.sql": {
+      "reason": "Replay checks medication text widths. Database capture verifies the current method width against earlier receipts. Favourite save tests exercise the stored text.",
+      "tests": [
+        "scripts/ci/cds_migration_reapply.py",
+        "src/test/java/io/github/carlos_emr/carlos/prescript/data/RxFavoriteSaveUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportMedicationCaptureMariaDbIntegrationTest.java"
+      ],
+      "checks": [
+        "java-native-flyway",
+        "java-native-bc-flyway",
+        "java-cds-transfer-export"
+      ],
+      "workstreams": [
+        "T04",
+        "T05",
+        "T25"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/CdsExportPatientTableReadSupport.java": {
+      "reason": "Medication capture counts and pages archived and current rows on the physical database, reads its columns and verifies the reviewed export schema.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportMedicationCaptureMariaDbIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/commn/dao/DrugDaoIntegrationTest.java",
+        "scripts/ci/test_verify_cds_export_source_catalogue.py"
+      ],
+      "checks": [
+        "java-cds-transfer-export",
+        "java-native-flyway",
+        "java-native-bc-flyway"
+      ],
+      "workstreams": [
+        "T04",
+        "T20"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/DrugDao.java": {
+      "reason": "Medication capture counts and pages archived and current rows on the physical database, reads its columns and verifies the reviewed export schema.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportMedicationCaptureMariaDbIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/commn/dao/DrugDaoIntegrationTest.java",
+        "scripts/ci/test_verify_cds_export_source_catalogue.py"
+      ],
+      "checks": [
+        "java-cds-transfer-export",
+        "java-native-flyway",
+        "java-native-bc-flyway"
+      ],
+      "workstreams": [
+        "T04",
+        "T20"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/DrugDaoImpl.java": {
+      "reason": "Medication capture counts and pages archived and current rows on the physical database, reads its columns and verifies the reviewed export schema.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportMedicationCaptureMariaDbIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/commn/dao/DrugDaoIntegrationTest.java",
+        "scripts/ci/test_verify_cds_export_source_catalogue.py"
+      ],
+      "checks": [
+        "java-cds-transfer-export",
+        "java-native-flyway",
+        "java-native-bc-flyway"
+      ],
+      "workstreams": [
+        "T04",
+        "T20"
+      ]
+    },
+    "src/main/resources/cds-export/source-schema/drugs.json": {
+      "reason": "Medication capture counts and pages archived and current rows on the physical database, reads its columns and verifies the reviewed export schema.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportMedicationCaptureMariaDbIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/commn/dao/DrugDaoIntegrationTest.java",
+        "scripts/ci/test_verify_cds_export_source_catalogue.py"
+      ],
+      "checks": [
+        "java-cds-transfer-export",
+        "java-native-flyway",
+        "java-native-bc-flyway"
+      ],
+      "workstreams": [
+        "T04",
+        "T20"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/DrugReasonDaoImpl.java": {
+      "reason": "DAO and native CDS export cases check that selected medication reasons belong to the same patient and medication.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/commn/dao/DrugReasonDaoIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportMedicationReasonReadMariaDbIntegrationTest.java"
+      ],
+      "checks": [
+        "java-native-flyway",
+        "java-cds-transfer-export"
+      ],
+      "workstreams": [
+        "T04",
+        "T20"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/FavoriteDao.java": {
+      "reason": "Favourite DAO and copy integration tests exercise provider ownership and isolated writes.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/commn/dao/FavoriteDaoIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxFavoriteCopyIntegrationTest.java"
+      ],
+      "checks": [
+        "java-native-generated",
+        "java-native-flyway"
+      ],
+      "workstreams": [
+        "T04",
+        "T05"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/FavoriteDaoImpl.java": {
+      "reason": "Favourite DAO and copy integration tests exercise provider ownership and isolated writes.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/commn/dao/FavoriteDaoIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxFavoriteCopyIntegrationTest.java"
+      ],
+      "checks": [
+        "java-native-generated",
+        "java-native-flyway"
+      ],
+      "workstreams": [
+        "T04",
+        "T05"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/hl7/v2/OmpO09Builder.java": {
+      "reason": "The HL7 OMP medication cases assert the issued dose, dispense quantity, unit and refill fields.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/commn/hl7/v2/OmpO09MedicationUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T05",
+        "T08"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/Drug.java": {
+      "reason": "Direct conversion, prescription writes and native CDS persistence test the stored medication fields, renewal guards and archived source values.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/webserv/conversion/DrugConverterUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/managers/RxPrescribeMariaDbIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalStorageMariaDbIntegrationTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "java-cds-transfer-import",
+        "java-native-flyway"
+      ],
+      "workstreams": [
+        "T04",
+        "T05"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/Favorite.java": {
+      "reason": "Favourite save and DAO tests exercise both mappings to the shared table and the persisted clinical fields.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/prescript/data/RxFavoriteSaveUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/commn/dao/FavoriteDaoIntegrationTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "java-native-flyway"
+      ],
+      "workstreams": [
+        "T04",
+        "T05"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/Favorites.java": {
+      "reason": "Favourite save and DAO tests exercise both mappings to the shared table and the persisted clinical fields.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/prescript/data/RxFavoriteSaveUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/commn/dao/FavoriteDaoIntegrationTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "java-native-flyway"
+      ],
+      "workstreams": [
+        "T04",
+        "T05"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cds/contract/CdsNativeExtensionContract.java": {
+      "reason": "Archive export and re-import, source context restoration and physical capture check the meaning of recorded quantities, directions and defaulted fields.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsSourceContextRestorationUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportMedicationCaptureMariaDbIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicExportAction42ActionDosageXmlUnitTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "java-cds-transfer-import",
+        "java-cds-transfer-export"
+      ],
+      "workstreams": [
+        "T20"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cds/contract/CdsPreparedMedicationDefaults.java": {
+      "reason": "Archive export and re-import, source context restoration and physical capture check the meaning of recorded quantities, directions and defaulted fields.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsSourceContextRestorationUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportMedicationCaptureMariaDbIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicExportAction42ActionDosageXmlUnitTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "java-cds-transfer-import",
+        "java-cds-transfer-export"
+      ],
+      "workstreams": [
+        "T20"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/dto/CdsExportMedicationDto.java": {
+      "reason": "Native and retained medication mapper tests assert the standard CDS fields, source residuals and incomplete data handling.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportMedicationMapperUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportNativeMedicationMapperUnitTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "java-cds-transfer-export"
+      ],
+      "workstreams": [
+        "T20"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportMedicationMapper.java": {
+      "reason": "Native and retained medication mapper tests assert the standard CDS fields, source residuals and incomplete data handling.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportMedicationMapperUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportNativeMedicationMapperUnitTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "java-cds-transfer-export"
+      ],
+      "workstreams": [
+        "T20"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportNativeMedicationMapper.java": {
+      "reason": "Native and retained medication mapper tests assert the standard CDS fields, source residuals and incomplete data handling.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportMedicationMapperUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportNativeMedicationMapperUnitTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "java-cds-transfer-export"
+      ],
+      "workstreams": [
+        "T20"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportPreparedMedicationMapper.java": {
+      "reason": "Prepared and edited medication tests reconcile stored receipts, including absent fields, changed dispensing units and historical database layouts.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportMedicationFieldReconcilerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportMedicationRetainedAssemblerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportMedicationCaptureMariaDbIntegrationTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "java-cds-transfer-export"
+      ],
+      "workstreams": [
+        "T04",
+        "T20"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportMedicationFieldReconciler.java": {
+      "reason": "Prepared and edited medication tests reconcile stored receipts, including absent fields, changed dispensing units and historical database layouts.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportMedicationFieldReconcilerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportMedicationRetainedAssemblerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportMedicationCaptureMariaDbIntegrationTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "java-cds-transfer-export"
+      ],
+      "workstreams": [
+        "T04",
+        "T20"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportMedicationProjectionEvidence.java": {
+      "reason": "Prepared and edited medication tests reconcile stored receipts, including absent fields, changed dispensing units and historical database layouts.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportMedicationFieldReconcilerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportMedicationRetainedAssemblerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportMedicationCaptureMariaDbIntegrationTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "java-cds-transfer-export"
+      ],
+      "workstreams": [
+        "T04",
+        "T20"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/dto/CdsMedicationDto.java": {
+      "reason": "The receiver tests parse actual archive XML and source residuals before checking the medication written to the database and the historical review flag.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalStorageMariaDbIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsMedicationResidualReaderUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsSourceContextRestorationUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicExportAction42ActionDosageXmlUnitTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "java-cds-transfer-import"
+      ],
+      "workstreams": [
+        "T04",
+        "T20"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalNormalizationService.java": {
+      "reason": "The receiver tests parse actual archive XML and source residuals before checking the medication written to the database and the historical review flag.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalStorageMariaDbIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsMedicationResidualReaderUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsSourceContextRestorationUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicExportAction42ActionDosageXmlUnitTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "java-cds-transfer-import"
+      ],
+      "workstreams": [
+        "T04",
+        "T20"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsMedicationPersister.java": {
+      "reason": "The receiver tests parse actual archive XML and source residuals before checking the medication written to the database and the historical review flag.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalStorageMariaDbIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsMedicationResidualReaderUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsSourceContextRestorationUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicExportAction42ActionDosageXmlUnitTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "java-cds-transfer-import"
+      ],
+      "workstreams": [
+        "T04",
+        "T20"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsMedicationResidualReader.java": {
+      "reason": "The receiver tests parse actual archive XML and source residuals before checking the medication written to the database and the historical review flag.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalStorageMariaDbIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsMedicationResidualReaderUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsSourceContextRestorationUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicExportAction42ActionDosageXmlUnitTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "java-cds-transfer-import"
+      ],
+      "workstreams": [
+        "T04",
+        "T20"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsSourceContextParser.java": {
+      "reason": "The receiver tests parse actual archive XML and source residuals before checking the medication written to the database and the historical review flag.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalStorageMariaDbIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsMedicationResidualReaderUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsSourceContextRestorationUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicExportAction42ActionDosageXmlUnitTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "java-cds-transfer-import"
+      ],
+      "workstreams": [
+        "T04",
+        "T20"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/Cds4MedicationExportSupport.java": {
+      "reason": "Patient archive tests write and parse CDS 4 XML, including dosage, strength, directions, quantity and separately authored notes.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicExportAction42ActionDosageXmlUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T20"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/healthtracker/HealthTrackerMeasurementPersister.java": {
+      "reason": "Measurement persistence and form action tests cover the shared duplicate-submission guard and failure recovery.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/healthtracker/HealthTrackerMeasurementPersisterUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/pageUtil/EctMeasurements2ActionUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T27",
+        "T28"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/pageUtil/EctMeasurements2Action.java": {
+      "reason": "Measurement persistence and form action tests cover the shared duplicate-submission guard and failure recovery.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/healthtracker/HealthTrackerMeasurementPersisterUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/pageUtil/EctMeasurements2ActionUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T27",
+        "T28"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/FormSubmissionGuard.java": {
+      "reason": "The shared guard and its action wiring are exercised under retry and overlapping form submissions.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/utility/FormSubmissionGuardUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/utility/FormSubmissionGuardWiringRegressionTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T05",
+        "T27"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/FormBPMH.java": {
+      "reason": "BPMH save and reopen tests exercise stored histories, patient-reported use, chart drugs, one-sided doses and missing fields.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/business/BpmhForm2HandlerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/bean/BpmhDrugUnitTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "java-native-flyway"
+      ],
+      "workstreams": [
+        "T04",
+        "T27"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/bean/BpmhDrug.java": {
+      "reason": "BPMH save and reopen tests exercise stored histories, patient-reported use, chart drugs, one-sided doses and missing fields.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/business/BpmhForm2HandlerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/bean/BpmhDrugUnitTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "java-native-flyway"
+      ],
+      "workstreams": [
+        "T04",
+        "T27"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/bean/BpmhForm2Bean.java": {
+      "reason": "BPMH save and reopen tests exercise stored histories, patient-reported use, chart drugs, one-sided doses and missing fields.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/business/BpmhForm2HandlerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/bean/BpmhDrugUnitTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "java-native-flyway"
+      ],
+      "workstreams": [
+        "T04",
+        "T27"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/business/BpmhForm2Handler.java": {
+      "reason": "BPMH save and reopen tests exercise stored histories, patient-reported use, chart drugs, one-sided doses and missing fields.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/business/BpmhForm2HandlerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/bean/BpmhDrugUnitTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "java-native-flyway"
+      ],
+      "workstreams": [
+        "T04",
+        "T27"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/pdf/PDFController.java": {
+      "reason": "PDF tests render the actual BPMH template and inspect its text, overflow pages, Unicode fields and failure privacy.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/pdf/PDFControllerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/pdf/PDFControllerLogPrivacyUnitTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "java-browser-pdf"
+      ],
+      "workstreams": [
+        "T18",
+        "T27"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/web/BpmhFormRetrieve2Action.java": {
+      "reason": "The form action and browser checks cover print and save, validation and history controls. The JSP compiler checks the rendered form source.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/web/BpmhFormRetrieve2ActionUnitTest.java",
+        "scripts/bpmh-form-playwright-checks.test.js"
+      ],
+      "checks": [
+        "java-all",
+        "jsp-compile",
+        "node-all"
+      ],
+      "workstreams": [
+        "T27",
+        "T40"
+      ]
+    },
+    "src/main/webapp/WEB-INF/classes/struts-form.xml": {
+      "reason": "The form action and browser checks cover print and save, validation and history controls. The JSP compiler checks the rendered form source.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/web/BpmhFormRetrieve2ActionUnitTest.java",
+        "scripts/bpmh-form-playwright-checks.test.js"
+      ],
+      "checks": [
+        "java-all",
+        "jsp-compile",
+        "node-all"
+      ],
+      "workstreams": [
+        "T27",
+        "T40"
+      ]
+    },
+    "src/main/webapp/WEB-INF/jsp/form/pharmaForms/formBPMH.jsp": {
+      "reason": "The form action and browser checks cover print and save, validation and history controls. The JSP compiler checks the rendered form source.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/web/BpmhFormRetrieve2ActionUnitTest.java",
+        "scripts/bpmh-form-playwright-checks.test.js"
+      ],
+      "checks": [
+        "java-all",
+        "jsp-compile",
+        "node-all"
+      ],
+      "workstreams": [
+        "T27",
+        "T40"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/DrugLookUpManager.java": {
+      "reason": "Drug lookup tests verify the medication name, strength and ingredient data exposed to prescribing.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/managers/DrugLookUpManagerMedicationUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T05"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/PrescriptionWriteException.java": {
+      "reason": "Transaction and HTTP tests exercise atomic writes, conflicts, refusal reasons and the API response under rollback.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/managers/RxPrescribeMariaDbIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/managers/RxPrescribeTransactionIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/webserv/rest/RxWebServiceEndpointTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "java-native-flyway",
+        "java-native-bc-flyway"
+      ],
+      "workstreams": [
+        "T04",
+        "T05"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/RxManagerImpl.java": {
+      "reason": "Transaction and HTTP tests exercise atomic writes, conflicts, refusal reasons and the API response under rollback.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/managers/RxPrescribeMariaDbIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/managers/RxPrescribeTransactionIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/webserv/rest/RxWebServiceEndpointTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "java-native-flyway",
+        "java-native-bc-flyway"
+      ],
+      "workstreams": [
+        "T04",
+        "T05"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/data/RxPrescriptionData.java": {
+      "reason": "Prescription tests cover staging, persisting, displaying and renewing with recorded or missing clinical values.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/prescript/data/RxPrescriptionDataRenewalDefaultsIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/prescript/data/RxFavoriteSaveUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/prescript/data/RxPrescriptionDataDoseDisplayUnitTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "java-native-flyway"
+      ],
+      "workstreams": [
+        "T04",
+        "T05"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxAddFavorite2Action.java": {
+      "reason": "Favourite action tests check both staging entry points, dose reconciliation and failures before the draft is changed.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxFavoriteWriteUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxFavoriteFailureUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/prescript/data/RxFavoriteSaveUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T05"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxUpdateFavorite2Action.java": {
+      "reason": "Favourite action tests check both staging entry points, dose reconciliation and failures before the draft is changed.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxFavoriteWriteUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxFavoriteFailureUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/prescript/data/RxFavoriteSaveUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T05"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxUseFavorite2Action.java": {
+      "reason": "Favourite action tests check both staging entry points, dose reconciliation and failures before the draft is changed.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxFavoriteWriteUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxFavoriteFailureUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/prescript/data/RxFavoriteSaveUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T05"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxDeleteRx2Action.java": {
+      "reason": "Renewal and patient-scoped write tests cover selecting a source, authorization and refusing an invalid draft.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxRePrescribe2ActionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxPatientWriteAuthorizationUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T05",
+        "T23"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxRePrescribe2Action.java": {
+      "reason": "Renewal and patient-scoped write tests cover selecting a source, authorization and refusing an invalid draft.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxRePrescribe2ActionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxPatientWriteAuthorizationUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T05",
+        "T23"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxWriteScript2Action.java": {
+      "reason": "Stash action tests exercise conflicting browser edits, sequence acknowledgements and preservation of the recorded order through persistence.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxWriteScript2ActionCardCorrectionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxWriteScript2ActionWriteIsolationUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/managers/RxPrescribeMariaDbIntegrationTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "java-native-flyway"
+      ],
+      "workstreams": [
+        "T04",
+        "T05"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/util/DrugStrength.java": {
+      "reason": "Strength parsing and transfer cases cover concentrations, multiple ingredients, recorded spelling and incomplete values.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/prescript/util/DrugStrengthUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/webserv/conversion/DrugConverterUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T05",
+        "T08"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/util/PrescriptionDispensingFooter.java": {
+      "reason": "Quantity and order-flow tests cover written and structured dispensing fields, one-sided bounds and preservation of historical text.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/prescript/util/RxUtilQuantityTextUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxWriteScript2ActionCardCorrectionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/commn/hl7/v2/OmpO09MedicationUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T05"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/util/RxUtil.java": {
+      "reason": "Quantity and order-flow tests cover written and structured dispensing fields, one-sided bounds and preservation of historical text.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/prescript/util/RxUtilQuantityTextUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxWriteScript2ActionCardCorrectionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/commn/hl7/v2/OmpO09MedicationUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T05"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescription/util/RxUtil.java": {
+      "reason": "Quantity and order-flow tests cover written and structured dispensing fields, one-sided bounds and preservation of historical text.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/prescript/util/RxUtilQuantityTextUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxWriteScript2ActionCardCorrectionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/commn/hl7/v2/OmpO09MedicationUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T05"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/DatabaseWriteConflict.java": {
+      "reason": "Database exception and HTTP tests exercise MariaDB lock conflicts through prescription and BPMH transactions.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/utility/DatabaseWriteConflictUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/webserv/rest/RxWebServiceEndpointTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/web/BpmhFormRetrieve2ActionUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T05",
+        "T27"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/RxWebService.java": {
+      "reason": "HTTP requests and exception mapper cases verify client-safe responses and the medication write contract.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/webserv/rest/RxWebServiceEndpointTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/webserv/rest/exceptionMapping/IllegalArgumentExceptionMapperUnitTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "public-api-oracle"
+      ],
+      "workstreams": [
+        "T05",
+        "T08"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/exceptionMapping/IllegalArgumentExceptionMapper.java": {
+      "reason": "HTTP requests and exception mapper cases verify client-safe responses and the medication write contract.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/webserv/rest/RxWebServiceEndpointTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/webserv/rest/exceptionMapping/IllegalArgumentExceptionMapperUnitTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "public-api-oracle"
+      ],
+      "workstreams": [
+        "T05",
+        "T08"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/conversion/DrugConverterImpl.java": {
+      "reason": "Transfer and HTTP tests check legacy and expanded medication representations, exact values, storage capacities and rejected incompatible fields.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/webserv/conversion/DrugConverterUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/webserv/conversion/MedicationDetailsUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/webserv/rest/RxWebServiceEndpointTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "public-api-oracle"
+      ],
+      "workstreams": [
+        "T05",
+        "T08"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/to/model/DrugSearchTo1.java": {
+      "reason": "Transfer and HTTP tests check legacy and expanded medication representations, exact values, storage capacities and rejected incompatible fields.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/webserv/conversion/DrugConverterUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/webserv/conversion/MedicationDetailsUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/webserv/rest/RxWebServiceEndpointTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "public-api-oracle"
+      ],
+      "workstreams": [
+        "T05",
+        "T08"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/to/model/DrugTo1.java": {
+      "reason": "Transfer and HTTP tests check legacy and expanded medication representations, exact values, storage capacities and rejected incompatible fields.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/webserv/conversion/DrugConverterUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/webserv/conversion/MedicationDetailsUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/webserv/rest/RxWebServiceEndpointTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "public-api-oracle"
+      ],
+      "workstreams": [
+        "T05",
+        "T08"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/to/model/FavoriteTo1.java": {
+      "reason": "Transfer and HTTP tests check legacy and expanded medication representations, exact values, storage capacities and rejected incompatible fields.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/webserv/conversion/DrugConverterUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/webserv/conversion/MedicationDetailsUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/webserv/rest/RxWebServiceEndpointTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "public-api-oracle"
+      ],
+      "workstreams": [
+        "T05",
+        "T08"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/to/model/MedicationDetails.java": {
+      "reason": "Transfer and HTTP tests check legacy and expanded medication representations, exact values, storage capacities and rejected incompatible fields.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/webserv/conversion/DrugConverterUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/webserv/conversion/MedicationDetailsUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/webserv/rest/RxWebServiceEndpointTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "public-api-oracle"
+      ],
+      "workstreams": [
+        "T05",
+        "T08"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/conversion/FavoriteConverterImpl.java": {
+      "reason": "Transfer and HTTP tests check legacy and expanded medication representations, exact values, storage capacities and rejected incompatible fields.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/webserv/conversion/DrugConverterUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/webserv/conversion/MedicationDetailsUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/webserv/rest/RxWebServiceEndpointTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "public-api-oracle"
+      ],
+      "workstreams": [
+        "T05",
+        "T08"
+      ]
+    },
+    "src/main/webapp/WEB-INF/jsp/rx/CopyFavorites2.jsp": {
+      "reason": "Favourite navigation and handoff tests cover the selection, copy and edit actions reachable from these JSPs.",
+      "tests": [
+        "scripts/rx-favorites-navigation.test.js",
+        "scripts/rx-favorite-handoff.test.js"
+      ],
+      "checks": [
+        "node-all",
+        "jsp-compile"
+      ],
+      "workstreams": [
+        "T05",
+        "T40"
+      ]
+    },
+    "src/main/webapp/WEB-INF/jsp/rx/EditFavorites2.jsp": {
+      "reason": "Favourite navigation and handoff tests cover the selection, copy and edit actions reachable from these JSPs.",
+      "tests": [
+        "scripts/rx-favorites-navigation.test.js",
+        "scripts/rx-favorite-handoff.test.js"
+      ],
+      "checks": [
+        "node-all",
+        "jsp-compile"
+      ],
+      "workstreams": [
+        "T05",
+        "T40"
+      ]
+    },
+    "src/main/webapp/WEB-INF/jsp/rx/StaticScript2.jsp": {
+      "reason": "The static prescription and history view checks cover display text and encoding. Compilation checks the JSP entry points.",
+      "tests": [
+        "scripts/rx-static-script.test.js",
+        "src/test/java/io/github/carlos_emr/carlos/prescript/RxDrugNameEncodingJspRegressionUnitTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "node-all",
+        "jsp-compile"
+      ],
+      "workstreams": [
+        "T05",
+        "T40"
+      ]
+    },
+    "src/main/webapp/WEB-INF/jsp/rx/displayMedHistory.jsp": {
+      "reason": "The static prescription and history view checks cover display text and encoding. Compilation checks the JSP entry points.",
+      "tests": [
+        "scripts/rx-static-script.test.js",
+        "src/test/java/io/github/carlos_emr/carlos/prescript/RxDrugNameEncodingJspRegressionUnitTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "node-all",
+        "jsp-compile"
+      ],
+      "workstreams": [
+        "T05",
+        "T40"
+      ]
+    },
+    "src/main/webapp/WEB-INF/jsp/rx/WriteScript.jsp": {
+      "reason": "Editor tests exercise the browser controls, asynchronous calculation order, unchanged legacy doses and redisplay of structured prescription edits.",
+      "tests": [
+        "scripts/rx-input-validation.test.js",
+        "scripts/rx-card-calculation-order.test.js",
+        "scripts/rx-legacy-editor-form.test.js"
+      ],
+      "checks": [
+        "node-all",
+        "jsp-compile"
+      ],
+      "workstreams": [
+        "T05",
+        "T40"
+      ]
+    },
+    "src/main/webapp/WEB-INF/jsp/rx/prescribe.jsp": {
+      "reason": "Editor tests exercise the browser controls, asynchronous calculation order, unchanged legacy doses and redisplay of structured prescription edits.",
+      "tests": [
+        "scripts/rx-input-validation.test.js",
+        "scripts/rx-card-calculation-order.test.js",
+        "scripts/rx-legacy-editor-form.test.js"
+      ],
+      "checks": [
+        "node-all",
+        "jsp-compile"
+      ],
+      "workstreams": [
+        "T05",
+        "T40"
+      ]
+    },
+    "src/main/webapp/share/javascript/rx-input-validation.js": {
+      "reason": "Editor tests exercise the browser controls, asynchronous calculation order, unchanged legacy doses and redisplay of structured prescription edits.",
+      "tests": [
+        "scripts/rx-input-validation.test.js",
+        "scripts/rx-card-calculation-order.test.js",
+        "scripts/rx-legacy-editor-form.test.js"
+      ],
+      "checks": [
+        "node-all",
+        "jsp-compile"
+      ],
+      "workstreams": [
+        "T05",
+        "T40"
+      ]
+    },
     "src/main/java/io/github/carlos_emr/carlos/utility/xml/StringMapXmlAdapter.java": {
       "reason": "Issue 5721 native-object tests validate the applicable declared date-time, required empty-map or sequence contract against immutable beta6 Glassfish schemas; the full context sweep rejects new generated-schema compilation failures. Frozen MOXy reader and both production JSON mapper checks remain required. Character-policy acceptance is separate and remains blocking.",
       "tests": [
