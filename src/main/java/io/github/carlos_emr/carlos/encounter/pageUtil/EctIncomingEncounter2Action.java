@@ -61,7 +61,9 @@ import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
 import io.github.carlos_emr.carlos.casemgmt.model.Issue;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManagerImpl;
+import io.github.carlos_emr.carlos.chartspace.ChartViewRoute;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
+import io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferenceResolver;
 import io.github.carlos_emr.carlos.commn.model.Appointment;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -124,19 +126,40 @@ public class EctIncomingEncounter2Action extends ActionSupport {
     private final transient CaseManagementManager caseManagementMgr;
     private final transient SecurityInfoManager securityInfoManager;
     private final transient OscarAppointmentDao appointmentDao;
+    private final transient EchartDisplayPreferenceResolver displayPreferences;
 
     /** Struts object-factory constructor. */
     public EctIncomingEncounter2Action() {
         this(SpringUtils.getBean(CaseManagementNoteDAO.class), SpringUtils.getBean(CaseManagementManager.class),
-                SpringUtils.getBean(SecurityInfoManager.class), SpringUtils.getBean(OscarAppointmentDao.class));
+                SpringUtils.getBean(SecurityInfoManager.class), SpringUtils.getBean(OscarAppointmentDao.class),
+                SpringUtils.getBean(EchartDisplayPreferenceResolver.class));
     }
 
     EctIncomingEncounter2Action(CaseManagementNoteDAO caseManagementNoteDao, CaseManagementManager caseManagementMgr,
-                                SecurityInfoManager securityInfoManager, OscarAppointmentDao appointmentDao) {
+                                SecurityInfoManager securityInfoManager, OscarAppointmentDao appointmentDao,
+                                EchartDisplayPreferenceResolver displayPreferences) {
         this.caseManagementNoteDao = caseManagementNoteDao;
         this.caseManagementMgr = caseManagementMgr;
         this.securityInfoManager = securityInfoManager;
         this.appointmentDao = appointmentDao;
+        this.displayPreferences = displayPreferences;
+    }
+
+    /**
+     * Whether this chart open goes to ChartSpace (#4349) instead of the legacy eChart: the provider
+     * chose it in Preferences &gt; eChart, and the request is a plain GET chart open. A note attach,
+     * an encounter opened from a message and a split chart need the legacy editor, and
+     * {@code chartView=legacy} (ChartSpace's link back) always opens the legacy eChart.
+     */
+    private boolean opensInChartSpace(HttpServletRequest request, LoggedInInfo loggedInInfo, String messageId) {
+        if (!"GET".equals(request.getMethod())
+                || ChartViewRoute.legacyRequested(request)
+                || "yes".equals(request.getParameter("PEAttach"))
+                || messageId != null
+                || request.getParameter("splitchart") != null) {
+            return false;
+        }
+        return displayPreferences.resolve(loggedInInfo.getLoggedInProviderNo()).openInChartSpace();
     }
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
@@ -175,6 +198,13 @@ public class EctIncomingEncounter2Action extends ActionSupport {
                     demoNo)) {
                 return "domain-error";
             }
+        }
+
+        // After every check above, so ChartSpace is only offered for a chart this provider may open.
+        if (opensInChartSpace(request, loggedInInfo, messageId)) {
+            response.sendRedirect(ChartViewRoute.chartSpaceUrl(request.getContextPath(),
+                    Integer.parseInt(demoNo), request));
+            return NONE;
         }
 
         EctSessionBean bean;

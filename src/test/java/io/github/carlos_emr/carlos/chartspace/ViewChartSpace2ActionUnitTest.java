@@ -172,6 +172,21 @@ class ViewChartSpace2ActionUnitTest {
     }
 
     @Test
+    void shouldLinkBackToLegacyEchart_withTheEncounterContext() throws Exception {
+        request.setContextPath("/carlos");
+        request.setParameter("demographicNo", "2");
+        request.setParameter("appointmentNo", "9001");
+        request.setParameter("reason", "FAKE <b>visit</b>");
+        when(securityInfoManager.hasPrivilege(any(), eq("_eChart"), eq("r"), eq("2"))).thenReturn(true);
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+
+        assertThat(request.getAttribute("csLegacyChartUrl")).isEqualTo(
+                "/carlos/encounter/IncomingEncounter?demographicNo=2&chartView=legacy"
+                        + "&appointmentNo=9001&reason=FAKE+%3Cb%3Evisit%3C%2Fb%3E");
+    }
+
+    @Test
     void shouldOmitPatientAge_whenAgeUnavailable() throws Exception {
         request.setParameter("demographicNo", "2");
         when(securityInfoManager.hasPrivilege(any(), eq("_eChart"), eq("r"), eq("2"))).thenReturn(true);

@@ -1167,6 +1167,11 @@
                     <span class="hint"><fmt:message key="provider.providerpreference.echart.oceanHint"/></span></div>
                 <div class="pref-value" role="radiogroup" aria-labelledby="echart_show_ocean-label"><%= echartYesNo(EchartDisplayPreference.SHOW_OCEAN, echartPrefs, echartYes, echartNo) %></div>
             </div>
+            <div class="pref-row">
+                <div class="pref-label" id="echart_open_chartspace-label"><fmt:message key="provider.providerpreference.echart.echart_open_chartspace"/>:
+                    <span class="hint"><fmt:message key="provider.providerpreference.echart.chartSpaceHint"/></span></div>
+                <div class="pref-value" role="radiogroup" aria-labelledby="echart_open_chartspace-label"><%= echartYesNo(EchartDisplayPreference.OPEN_IN_CHARTSPACE, echartPrefs, echartYes, echartNo) %></div>
+            </div>
         </div>
     </div>
 </div>

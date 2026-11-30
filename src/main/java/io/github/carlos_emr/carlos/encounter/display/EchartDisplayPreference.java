@@ -80,7 +80,14 @@ public enum EchartDisplayPreference {
      * (Administration &gt; eChart Display Settings) and the {@code cme_js=ocean} server property still
      * have to allow Ocean; this setting only opts the provider in.
      */
-    SHOW_OCEAN("echart_show_ocean", false);
+    SHOW_OCEAN("echart_show_ocean", false),
+
+    /**
+     * Open this provider's charts in ChartSpace (#4349), the configurable chart view being built to
+     * replace the eChart, instead of the legacy eChart. Off by default while ChartSpace is a
+     * read-only preview; ChartSpace always links back to the legacy eChart. Not in OSCAR 19.
+     */
+    OPEN_IN_CHARTSPACE("echart_open_chartspace", false);
 
     private static final String LABEL_KEY_PREFIX = "provider.providerpreference.echart.";
 

@@ -4,7 +4,7 @@ Each provider chooses what their own eChart shows, in **Preferences > eChart** (
 "Edit your personal setting" icon). The settings and the header bar they drive follow OSCAR 19's
 eChart Display Settings, so a clinic moving from OSCAR 19 sees the same chart. In OSCAR 19 these
 were clinic-wide (Administration > eChart > eChart Display Settings); in CARLOS they are personal.
-CARLOS adds one setting OSCAR 19 did not have: click-to-dial phone links (issue #852).
+CARLOS adds two settings OSCAR 19 did not have: click-to-dial phone links (issue #852) and opening charts in ChartSpace (issue #4349).
 
 | Setting | Default | What it changes |
 |---|---|---|
@@ -18,6 +18,7 @@ CARLOS adds one setting OSCAR 19 did not have: click-to-dial phone links (issue 
 | Display Family Doctor | Yes | A Family Doctor panel at the top of the left column: the patient's "Family Doctor" professional contact (Health Care Team), else the legacy family-doctor field. |
 | Display Referring Doctor | No | A Referring Doctor panel at the top of the left column: the master record's Referral Doctor, else a "Referring Doctor" professional contact. |
 | Display OCEAN UI | No | The Ocean toolbar placeholder. Ocean must also be enabled for the clinic: `cme_js=ocean` in `carlos.properties`, and Administration > eChart > eChart Display Settings left on. |
+| Open Charts in ChartSpace (Preview) | No | Opening a chart from the schedule, search or anywhere else that uses the legacy chart entry point (`encounter/IncomingEncounter`) opens ChartSpace instead (issue #4349), carrying the encounter context (appointment, reason, encounter type) along. ChartSpace is read-only for now and has an "Open legacy eChart" link back to the same encounter, which adds `chartView=legacy` so it is not redirected again. A note attach, a chart opened from a message and a split chart always open the legacy eChart. Not in OSCAR 19. |
 
 ## The chart window title and the header bar
 

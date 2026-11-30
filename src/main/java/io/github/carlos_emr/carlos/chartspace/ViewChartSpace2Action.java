@@ -108,6 +108,9 @@ public class ViewChartSpace2Action extends ActionSupport {
         }
 
         request.setAttribute("demographicNo", validated.get().demographicNo());
+        // The way back to the legacy eChart for the same encounter (#4349); the JSP encodes it.
+        request.setAttribute("csLegacyChartUrl", ChartViewRoute.legacyUrl(request.getContextPath(),
+                validated.get().demographicNo(), request));
         request.setAttribute("csPatientName", patient.getFullName());
         // getAgeAsOf substitutes "1900" for an empty year of birth, which would show a fabricated
         // age of ~126 years, so only ask for an age when a year of birth is actually recorded.

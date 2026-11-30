@@ -489,7 +489,10 @@ class IncomingEncounterAttachAccessUnitTest extends CarlosUnitTestBase {
         try (var servlet = mockStatic(ServletActionContext.class)) {
             servlet.when(ServletActionContext::getRequest).thenReturn(request);
             servlet.when(ServletActionContext::getResponse).thenReturn(response);
-            return new EctIncomingEncounter2Action(notes, manager, security, appointments).execute();
+            // A note attach never opens ChartSpace, so the display preferences are never read.
+            return new EctIncomingEncounter2Action(notes, manager, security, appointments,
+                    org.mockito.Mockito.mock(io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferenceResolver.class))
+                    .execute();
         }
     }
 

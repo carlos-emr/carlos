@@ -30,7 +30,8 @@
            security check.
   Request attributes: csPatientName (full name, "Last, First") and csPatientAge (localized,
            optional), both set by the gate action. Only name and age are rendered, in the
-           title and heading; no date of birth, sex, HIN or MRP.
+           title and heading; no date of birth, sex, HIN or MRP. csLegacyChartUrl is the
+           "Open legacy eChart" link for the same encounter (ChartViewRoute builds it).
   No CSRF bootstrap include: the page performs no POST (read-only JSON GET).
   @since 2026-10-09
 --%>
@@ -45,6 +46,7 @@
 <fmt:message key="chartspace.chartSpace.btnHidden" var="csBtnHidden"/>
 <fmt:message key="chartspace.chartSpace.msgHiddenHasData" var="csMsgHiddenHasData"/>
 <fmt:message key="chartspace.chartSpace.btnClose" var="csBtnClose"/>
+<fmt:message key="chartspace.chartSpace.linkLegacyEchart" var="csLinkLegacyEchart"/>
 <fmt:message key="chartspace.chartSpace.titleAllergies" var="csTitleAllergies"/>
 <fmt:message key="chartspace.chartSpace.msgLoading" var="csMsgLoading"/>
 <fmt:message key="chartspace.chartSpace.msgEmpty" var="csMsgEmpty"/>
@@ -79,6 +81,8 @@
             aria-expanded="false" aria-controls="cs-hidden-panel" data-has-data="false" disabled>
         <carlos:encode value="${csBtnHidden}"/> (0)
     </button>
+    <a id="cs-legacy-link" class="btn btn-outline-primary btn-sm ms-auto"
+       href="<carlos:encode value="${csLegacyChartUrl}" context="htmlAttribute"/>"><carlos:encode value="${csLinkLegacyEchart}"/></a>
 </header>
 
 <div class="cs-layout">

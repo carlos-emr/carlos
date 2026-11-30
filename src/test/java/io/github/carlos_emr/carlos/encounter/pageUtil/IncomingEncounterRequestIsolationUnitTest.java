@@ -12,6 +12,8 @@ import io.github.carlos_emr.carlos.commn.dao.EncounterWindowDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.commn.model.Appointment;
 import io.github.carlos_emr.carlos.commn.model.Provider;
+import io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferenceResolver;
+import io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferences;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.messenger.service.MessageEncounterService.MissingMessageException;
 import io.github.carlos_emr.carlos.prescript.data.RxPatientData;
@@ -54,6 +56,7 @@ public class IncomingEncounterRequestIsolationUnitTest extends CarlosUnitTestBas
     private EChartDao charts;
     private OscarAppointmentDao appointments;
     private EctSessionBean stale;
+    private EchartDisplayPreferenceResolver displayPreferences;
 
     @BeforeEach
     void prepareLoginAndClinicalLoaders() {
@@ -67,6 +70,9 @@ public class IncomingEncounterRequestIsolationUnitTest extends CarlosUnitTestBas
         when(appointments.find(9002)).thenReturn(appointment(9002, 202));
         createAndRegisterMock(EncounterWindowDao.class);
         createAndRegisterMock(DrugDao.class);
+        displayPreferences = createAndRegisterMock(EchartDisplayPreferenceResolver.class);
+        // Every provider here has never saved a display setting: legacy eChart.
+        when(displayPreferences.resolve(anyString())).thenReturn(EchartDisplayPreferences.fromStoredValues(java.util.Map.of()));
         login = new LoggedInInfo();
         Provider provider = new Provider();
         provider.setProviderNo("999998");
@@ -291,6 +297,105 @@ public class IncomingEncounterRequestIsolationUnitTest extends CarlosUnitTestBas
         assertThat(copy.getNote()).isEqualTo("FAKE current text");
         assertThat(copy.getHistory()).as("not the source note's earlier text").isEqualTo("FAKE current text");
         assertThat(response.getRedirectedUrl()).isEqualTo("/encounter/IncomingEncounter?demographicNo=101&appointmentNo=0");
+    }
+
+    /** Preferences &gt; eChart "Open Charts in ChartSpace" (#4349): which chart opens go to ChartSpace. */
+    @Nested
+    @DisplayName("ChartSpace preference")
+    class ChartSpacePreference {
+
+        @BeforeEach
+        void chooseChartSpace() {
+            when(displayPreferences.resolve("999998")).thenReturn(EchartDisplayPreferences.fromStoredValues(
+                    java.util.Map.of("echart_open_chartspace", "true")));
+        }
+
+        @Test
+        @DisplayName("should redirect a plain chart open to ChartSpace with the encounter context, before loading the chart")
+        void shouldRedirectToChartSpace_whenProviderChoseIt() throws Exception {
+            try (var props = mockStatic(CarlosProperties.class);
+                 var patients = mockStatic(RxPatientData.class);
+                 var beans = clinicalBeans()) {
+                props.when(CarlosProperties::getInstance).thenReturn(properties);
+                MockHttpServletRequest request = request("101", "9001");
+                request.setParameter("reason", "FAKE follow up");
+                MockHttpServletResponse response = new MockHttpServletResponse();
+
+                assertThat(execute(request, response)).isEqualTo(ActionSupport.NONE);
+
+                assertThat(response.getRedirectedUrl())
+                        .startsWith("/encounter/chartspace?demographicNo=101&")
+                        .contains("&curProviderNo=999998", "&appointmentNo=9001", "&reason=FAKE+follow+up",
+                                "&encType=telephone", "&appointmentDate=2026-10-15");
+                assertThat(beans.constructed()).as("no encounter bean is built for a redirected open").isEmpty();
+                assertThat(EncounterPatientContext.findEncounter(request, "101")).isNull();
+                patients.verifyNoInteractions();
+            }
+        }
+
+        @Test
+        @DisplayName("should open the legacy eChart when the request asks for it with chartView=legacy")
+        void shouldOpenLegacyEchart_whenChartViewIsLegacy() throws Exception {
+            try (var props = mockStatic(CarlosProperties.class);
+                 var patients = mockStatic(RxPatientData.class);
+                 var beans = clinicalBeans()) {
+                props.when(CarlosProperties::getInstance).thenReturn(properties);
+                MockHttpServletRequest request = request("101", "9001");
+                request.setParameter("chartView", "legacy");
+                MockHttpServletResponse response = new MockHttpServletResponse();
+
+                assertThat(execute(request, response)).isEqualTo("success2");
+                assertThat(response.getRedirectedUrl()).isNull();
+            }
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {"POST", "splitchart"})
+        @DisplayName("should keep the legacy eChart for a posted or split-chart open")
+        void shouldOpenLegacyEchart_whenOpenNeedsTheLegacyEditor(String scenario) throws Exception {
+            try (var props = mockStatic(CarlosProperties.class);
+                 var patients = mockStatic(RxPatientData.class);
+                 var beans = clinicalBeans()) {
+                props.when(CarlosProperties::getInstance).thenReturn(properties);
+                MockHttpServletRequest request = request("101", "9001");
+                if ("POST".equals(scenario)) {
+                    request.setMethod("POST");
+                } else {
+                    request.setParameter("splitchart", "true");
+                }
+                MockHttpServletResponse response = new MockHttpServletResponse();
+
+                assertThat(execute(request, response)).isEqualTo("success2");
+                assertThat(response.getRedirectedUrl()).isNull();
+            }
+        }
+
+        @Test
+        @DisplayName("should refuse a patient the provider may not read before offering ChartSpace")
+        void shouldDenyBeforeRedirecting_whenThePatientIsNotReadable() {
+            when(security.hasPrivilege(login, "_demographic", "r", "101")).thenReturn(false);
+            MockHttpServletRequest request = request("101", null);
+            MockHttpServletResponse response = new MockHttpServletResponse();
+
+            assertThatThrownBy(() -> execute(request, response)).isInstanceOf(SecurityException.class);
+            assertThat(response.getRedirectedUrl()).isNull();
+            verifyNoInteractions(displayPreferences);
+        }
+
+        @Test
+        @DisplayName("should answer the program-domain refusal, not a redirect, for a patient outside the domain")
+        void shouldReturnDomainError_beforeRedirecting() throws Exception {
+            try (var props = mockStatic(CarlosProperties.class)) {
+                props.when(CarlosProperties::getInstance).thenReturn(properties);
+                when(properties.getProperty("program_domain.show_echart", "false")).thenReturn("false");
+                MockHttpServletRequest request = request("101", null);
+                MockHttpServletResponse response = new MockHttpServletResponse();
+
+                assertThat(execute(request, response)).isEqualTo("domain-error");
+                assertThat(response.getRedirectedUrl()).isNull();
+                verifyNoInteractions(displayPreferences);
+            }
+        }
     }
 
     /**
