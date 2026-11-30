@@ -45,7 +45,7 @@ function pdf(lines = [note, instruction], { continuation = true, fontSize = 10, 
 function fixture({ bytes = pdf(), status = 200, type = 'application/pdf', fields, method = 'POST' } = {}) {
   const state = { clicks: 0, fetches: 0, aborts: 0, disposals: 0, removed: false, fulfilled: [] };
   const frame = {};
-  const response = { status: () => status, headers: () => ({ 'content-type': type, 'content-disposition': 'inline; filename=bpmh.pdf' }),
+  const response = { status: () => status, headers: () => ({ 'content-type': type, 'content-disposition': 'inline; filename=history_bpmh_123_bpmh_template_marked.pdf' }),
     body: async () => bytes, dispose: async () => { state.disposals++; } };
   const request = { url: () => endpoint, method: () => method, isNavigationRequest: () => true, frame: () => frame,
     postData: () => fields || new URLSearchParams({ method: 'print', 'form.demographicNo': patient, 'form.formId': saved }).toString() };
@@ -211,11 +211,18 @@ test('actual Print step accepts a native inline response and checks both saved P
     const f = fixture({ bytes }), cleanups = [];
     const directory = x.scratchDir(); cleanups.push(() => fs.rmSync(directory, { recursive: true, force: true }));
     const sandbox = { h, x, form: f.page, patient, saved, note, instruction, medicationText: [], captureBpmhPrint, assertBpmhPdf, retainBpmhPdf, require,
-      process: { env: {} }, console: { log() {} },
+      process: { env: {DOCUMENT_DIR: directory} }, console: { log() {} },
       sql: { value: () => '1' }, s: { config: { screenshotDir: directory }, step: async (_, body) => body(), cleanup: cleanup => cleanups.push(cleanup) } };
     try {
       const work = vm.runInNewContext(`(async () => { ${source.slice(start, end)} })()`, sandbox);
-      if (bytes.equals(pdf())) { await work; assert.equal(f.state.clicks, 1); assert.equal(f.state.fetches, 1); }
+      if (bytes.equals(pdf())) {
+        fs.writeFileSync(path.join(directory, 'history_bpmh_999_bpmh_template_marked.pdf'), '');
+        await work;
+        assert.equal(f.state.clicks, 1);
+        assert.equal(f.state.fetches, 1);
+        fs.writeFileSync(path.join(directory, 'history_bpmh_123_bpmh_template_marked.pdf'), '');
+        await assert.rejects(vm.runInNewContext(`(async () => { ${source.slice(start, end)} })()`, sandbox), /left its stamped PDF/);
+      }
       else {
         await assert.rejects(work, /printed PDF lost/);
         assert.deepEqual(fs.readFileSync(path.join(directory, 'bpmh-native-print.pdf')), bytes);
@@ -275,10 +282,12 @@ test('formBPMH reuses freed draft indices <= 255 and blocks submit when Struts c
   const template = {
     content: {
       cloneNode() {
-        const input = { name: '', dataset: { medicationField: 'what' }, validity: '', attrs: {},
+        const fields = ['reportedMedication', 'patientReportedUse', 'instruction'].map(medicationField => ({
+          name: '', dataset: {medicationField}, validity: '', attrs: {},
           setAttribute(k, v) { this.attrs[k] = v; }, removeAttribute(k) { delete this.attrs[k]; },
-          setCustomValidity(m) { this.validity = m; }, reportValidity() {}, focus() { this.focused = true; } };
-        return { fields: [input], querySelectorAll: () => [input], querySelector: () => input };
+          setCustomValidity(m) { this.validity = m; }, reportValidity() {}, focus() { this.focused = true; },
+        }));
+        return {fields, querySelectorAll: () => fields, querySelector: () => fields[0]};
       },
     },
   };
@@ -292,8 +301,10 @@ test('formBPMH reuses freed draft indices <= 255 and blocks submit when Struts c
   listeners['rows:click']({ target: { closest: sel => (sel === '[data-remove-reported-medication]' ? { closest: () => ({ remove() { rowEntries.splice(rowEntries.indexOf(removed), 1); } }) } : null) } });
   assert.equal(add.disabled, false);
   listeners['add:click']();
-  assert.equal(rowEntries.at(-1).fields[0].name, 'form.drugs[42].what');
+  assert.deepEqual(rowEntries.at(-1).fields.map(field => field.name),
+    ['form.drugs[42].reportedMedication', 'form.drugs[42].patientReportedUse', 'form.drugs[42].instruction']);
   assert.equal(add.disabled, true);
+  formListeners.submit({ preventDefault() { assert.fail('A full form with valid slots must submit'); } });
 
   // Server-loaded row > 255 blocks submit and preserves typed input via reportValidity
   const overflowField = { name: 'form.drugs[256].what', validity: '', attrs: {},

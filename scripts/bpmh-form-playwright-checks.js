@@ -307,9 +307,6 @@ async function workflow(s) {
 
   await s.step('Print answers a PDF of the saved form', async () => {
     const store = process.env.DOCUMENT_DIR || process.env.RX_FAX_DOCUMENT_DIR;
-    const stampedFiles = () => require('node:fs').readdirSync(store).filter(name =>
-      name.startsWith('history_bpmh_') && name.endsWith('_bpmh_template_marked.pdf'));
-    const beforePrint = new Set(store ? stampedFiles() : []);
     const pdf = await captureBpmhPrint(form, { patient, saved });
     try { assertBpmhPdf(pdf, { note, instruction, medicationText }); }
     catch (error) {
@@ -320,8 +317,16 @@ async function workflow(s) {
     h.assert(sql.value(`SELECT COUNT(*) FROM formBPMH WHERE demographic_no=${patient}`) === '1', 'Printing the saved form stored another form');
     // The PDF is stamped to a file in the document store only to be streamed; none may be left behind.
     if (store) {
-      const left = stampedFiles().filter(name => !beforePrint.has(name));
-      h.assert(left.length === 0, `Print left ${left.length} stamped PDF(s) of the patient in the document store`);
+      const match = /^inline;\s*filename=(history_bpmh_\d+_bpmh_template_marked\.pdf)$/i.exec(pdf.headers['content-disposition'] || '');
+      h.assert(match, 'Print did not identify its stamped PDF');
+      const output = require('node:path').join(store, match[1]);
+      try {
+        await require('node:fs/promises').access(output);
+      } catch (error) {
+        if (error.code === 'ENOENT') return;
+        throw error;
+      }
+      throw new Error('Print left its stamped PDF in the document store');
     } else {
       console.log('  NOTE bpmh-form: DOCUMENT_DIR is not set, so the document store was not checked for a left-over PDF');
     }

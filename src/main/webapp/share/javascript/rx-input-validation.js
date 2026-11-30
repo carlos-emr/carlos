@@ -67,7 +67,7 @@ var RxInputValidation = (function () {
 
     /** Advisory for newly authored instructions. The entered value is never changed. */
     function usesAmbiguousDoseNotation(value) {
-        return /(?:^|[^\d.,])(?:\.\d+|\d+\.0+)(?![\d.,])/.test(String(value ?? ''));
+        return /(?:^|[^\d.,])(?:\.\d+|\d+\.0+)(?![\d,]|\.(?=[\d.,]))/.test(String(value ?? ''));
     }
 
     function showDoseNotation(field, statusId) {

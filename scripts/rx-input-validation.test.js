@@ -74,6 +74,10 @@ test('messages quote the prescriber input, every placeholder', () => {
 
 test('showDoseNotation retains advisory until every field sharing the status span is unambiguous', () => {
   assert.equal(v.usesAmbiguousDoseNotation('Take .5 tab daily'), true);
+  assert.equal(v.usesAmbiguousDoseNotation('Take .5.'), true);
+  assert.equal(v.usesAmbiguousDoseNotation('Take 1.0. Then rest.'), true);
+  assert.equal(v.usesAmbiguousDoseNotation('Recorded 0.5.'), false);
+  assert.equal(v.usesAmbiguousDoseNotation('Recorded 1.0.25'), false);
   assert.equal(v.usesAmbiguousDoseNotation('Take 1.0 tab daily'), true);
   assert.equal(v.usesAmbiguousDoseNotation('Take 0.5 tab daily'), false);
   assert.equal(v.usesAmbiguousDoseNotation('Take 1.5 tab daily'), false);

@@ -176,7 +176,7 @@ public record DrugStrength(Float amount, String unit) {
     private static final Pattern INGREDIENT_SEPARATOR = Pattern.compile("([+/&])\\p{javaWhitespace}*+(\\p{L}++)");
     // A concentration, delivery-rate, or per-dosage-form denominator can have spaces around '/' or 'per',
     // while a second active ingredient such as "875mg/125mg" or "875 mg / 125 mg" stops at the first unit.
-    private static final Pattern PER_DENOMINATOR = Pattern.compile("\\s*+(/|per\\b|(?:in|par)\\b(?=\\h++[.\\d]))\\s*+", UNIT_FLAGS);
+    private static final Pattern PER_DENOMINATOR = Pattern.compile("\\s*+(/|per\\b|par\\b|in\\b(?=\\h++[.\\d\\p{No}(]))\\s*+", UNIT_FLAGS);
     private static final Pattern DENOMINATOR_TOKEN = Pattern.compile(
             "\\s*+(metered\\h++(?:doses?|sprays?)\\b|sq\\h++cm\\b|[\\p{L}\\u00B22]++)(?!\\p{Nd})", UNIT_FLAGS);
     private static final Set<String> GRAM_UNITS = Set.of("g", "gm", "gram", "grams");
@@ -185,7 +185,7 @@ public record DrugStrength(Float amount, String unit) {
             "mg", "milligram", "milligrams", "mcg", "ug", "\u00B5g", "\u03BCg",
             "microgram", "micrograms", "ng", "nanogram", "nanograms");
     private static final Set<String> ACTIVITY_COMPONENT_UNITS = Set.of(
-            "u", "iu", "kiu", "miu", "unit", "units", "pfu", "ffu", "cfu");
+            "u", "iu", "kiu", "miu", "unit", "units", "international unit", "international units", "usp unit", "usp units", "pfu", "ffu", "cfu");
     private static final Pattern BASIS_WORD = Pattern.compile("(?:per|in|of|for|par|pour|dans|equivalent)(?=\\h|$)", UNIT_FLAGS);
     private static final String COMPONENT_JOIN = " / "; // RxChooseDrug2Action.stageFromMonograph
     private static final Pattern INGREDIENT_LIST = Pattern.compile("(?:\\band\\b|,)\\s*+(\\p{L}++)", UNIT_FLAGS);
@@ -263,7 +263,17 @@ public record DrugStrength(Float amount, String unit) {
         return fromDosage(dosage, componentCount, null);
     }
 
-    /** The recorded leading component can disambiguate the basis of a multi-ingredient concentration. */
+    /**
+     * Projects a legacy strength from dosage text using recorded ingredient evidence when available.
+     * Use this overload for a row with component metadata. The form/name overload uses catalogue
+     * context when component evidence is unavailable.
+     *
+     * @param dosage String recorded strength text, possibly null
+     * @param componentCount Integer recorded ingredient count, or null when the count is unknown
+     * @param firstComponentUnit String recorded first ingredient unit, or null when its basis is unknown
+     * @return DrugStrength with the leading amount and unit when established, a unit alone when the
+     *     text begins with a unit, or two null fields when the strength is ambiguous or absent
+     */
     public static DrugStrength fromDosage(String dosage, Integer componentCount, String firstComponentUnit) {
         if (dosage == null) {
             return UNKNOWN;
@@ -321,7 +331,7 @@ public record DrugStrength(Float amount, String unit) {
                 || singleComponentRate(basis, componentCount)
                 || isConcentrationBase(numerator, basis, componentCount) || per && isMassConcentrationBase(basis)
                 || !hasAmount && basis.length() == scanUnitToken(basis, 0)) {
-            return ratio;
+            return !hasAmount || hasNonzeroSignificand(text.substring(denominator, numberEnd)) ? ratio : null;
         }
         // Slashes also separate active ingredients. Only a recognized second strength can stand on its own.
         if (per || !hasAmount) return null;
@@ -331,7 +341,9 @@ public record DrugStrength(Float amount, String unit) {
                     && (firstComponentUnit == null || sameIdentityText(firstComponentUnit, numerator));
             return separateIngredient ? numerator : null;
         }
-        return matchStrengthUnit(basis, 0) == basis.length() ? numerator : null;
+        String normalizedBasis = basis.toLowerCase(Locale.ROOT);
+        return isMassUnit(normalizedBasis) || ACTIVITY_COMPONENT_UNITS.contains(normalizedBasis)
+                || matchStrengthUnit(basis, 0) == basis.length() ? numerator : null;
     }
 
     private static boolean singleComponentRate(String basis, Integer componentCount) {
@@ -516,7 +528,7 @@ public record DrugStrength(Float amount, String unit) {
 
     private static DenominatorUse classifyDenominator(boolean slash, Matcher token, String number, DrugStrength primary,
             boolean chained, String drugForm, String genericName) {
-        if (!token.lookingAt()) return slash && number.isEmpty() ? DenominatorUse.STOP : DenominatorUse.AMBIGUOUS;
+        if (!token.lookingAt()) return DenominatorUse.AMBIGUOUS;
         String unit = StringUtils.normalizeSpace(token.group(1)).toLowerCase(Locale.ROOT);
         if (!isMassUnit(unit)) {
             if (isDenominatorUnit(unit)) return DenominatorUse.INCLUDE;
