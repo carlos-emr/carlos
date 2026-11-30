@@ -159,8 +159,7 @@ public class FavoriteConverterImpl extends AbstractConverter<Favorite, FavoriteT
         t.setId(f.getId());
         String provider = f.getProviderNo();
         if (provider != null && provider.matches("[0-9]{1,6}")) t.setProviderNo(Integer.valueOf(provider));
-        if (provider != null && !provider.equals(java.util.Objects.toString(t.getProviderNo(), null)))
-            t.setProviderIdentifier(provider);
+        t.setProviderIdentifier(provider);
         t.setFavoriteName(f.getName());
         t.setBrandName(f.getBn());
         t.setGenericName(f.getGn());

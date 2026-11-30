@@ -101,6 +101,29 @@ class DrugConverterUnitTest {
         }
     }
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"7", "000007", "A00007"})
+    void shouldExposeExactFavoriteOwnersInBothWireFormats_whenTheIntegerCannotRepresentThem(String owner) throws Exception {
+        var favorite = new io.github.carlos_emr.carlos.webserv.rest.to.model.FavoriteTo1();
+        if (!owner.startsWith("A")) favorite.setProviderNo(7);
+        favorite.setProviderIdentifier(owner);
+        var xml = jakarta.xml.bind.JAXBContext.newInstance(favorite.getClass());
+        var output = new java.io.StringWriter();
+        xml.createMarshaller().marshal(favorite, output);
+        var restored = (io.github.carlos_emr.carlos.webserv.rest.to.model.FavoriteTo1)
+            xml.createUnmarshaller().unmarshal(new java.io.StringReader(output.toString()));
+        var mapper = new com.fasterxml.jackson.databind.ObjectMapper();
+        var json = mapper.readTree(mapper.writeValueAsBytes(favorite));
+        if ("7".equals(owner)) {
+            assertThat(output.toString()).doesNotContain("providerIdentifier");
+            assertThat(json.has("providerIdentifier")).isFalse();
+            assertThat(restored.getProviderNo()).isEqualTo(7);
+        } else {
+            assertThat(restored.getProviderIdentifier()).isEqualTo(owner);
+            assertThat(json.path("providerIdentifier").textValue()).isEqualTo(owner);
+        }
+    }
+
     @Test
     void shouldApplyUtf8ByteLimits_whenValidatingMedicationText() {
         String boundary = "🧪".repeat(4_194_303) + "abc";
