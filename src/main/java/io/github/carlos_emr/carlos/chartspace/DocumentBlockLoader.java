@@ -46,9 +46,9 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
  *
  * <p>Lists what the legacy eChart's Documents box lists ({@link EctDisplayDocs2Action}): the
  * patient's active documents, eConsult documents left out, newest observation date first, with the
- * urgent and abnormal flags. Each row carries the legacy viewer that opens it. The legacy box's
- * optional inbox-manager mode ({@code inboxmnger}) and its folders by document type are not
- * reproduced yet; each row carries its type so the page can group them later.</p>
+ * urgent and abnormal flags ({@link RowFlag}). Each row carries the legacy viewer that opens it, and
+ * its document type as the tooltip. The legacy box's optional inbox-manager mode ({@code inboxmnger})
+ * and its folders by document type are not reproduced yet.</p>
  *
  * <p>Reads go through {@link EDocUtil#listDocs}, as the legacy box's do; nothing is logged here.</p>
  *
@@ -86,27 +86,32 @@ public class DocumentBlockLoader implements ChartSpaceBlockLoader {
     }
 
     @Override
-    public DocumentBlockDto load(LoggedInInfo info, int demographicNo) {
+    public RowBlockDto load(LoggedInInfo info, int demographicNo) {
         if (!securityInfoManager.hasPrivilege(info, "_edoc", "r", String.valueOf(demographicNo))) {
-            return new DocumentBlockDto(BlockStatus.NO_ACCESS, List.of());
+            return new RowBlockDto(BlockStatus.NO_ACCESS, List.of());
         }
         List<EDoc> documents = new ArrayList<>(activeDocuments.apply(info, demographicNo));
         EctDisplayDocs2Action.sortByDate(documents);
         String providerNo = info.getLoggedInProviderNo();
-        List<DocumentBlockDto.Item> items = new ArrayList<>();
+        List<RowBlockDto.Row> rows = new ArrayList<>();
         for (EDoc document : documents) {
             if (DocumentType.ECONSULT.getName().equals(document.getType())) {
                 continue;
             }
             Date date = EctDisplayDocs2Action.observationDate(document.getObservationDate());
-            items.add(new DocumentBlockDto.Item(document.getDescription(), document.getType(),
+            List<RowFlag> flags = new ArrayList<>();
+            if (urgent.test(document.getDocId())) {
+                flags.add(RowFlag.URGENT);
+            }
+            if ("true".equals(document.getAbnormal())) {
+                flags.add(RowFlag.ABNORMAL);
+            }
+            // The document type is the row's tooltip, and kept for grouping by type later.
+            rows.add(new RowBlockDto.Row(document.getDescription(), "",
                     date == null ? "" : new SimpleDateFormat("yyyy-MM-dd").format(date),
-                    urgent.test(document.getDocId()), "true".equals(document.getAbnormal()),
-                    viewerPath(document, providerNo)));
+                    document.getType(), viewerPath(document, providerNo), flags));
         }
-        return items.isEmpty()
-                ? new DocumentBlockDto(BlockStatus.EMPTY, List.of())
-                : new DocumentBlockDto(BlockStatus.OK, items);
+        return RowBlockDto.of(rows);
     }
 
     /** The legacy box's viewer: the PDF viewer for a PDF, the document display otherwise. */

@@ -76,25 +76,29 @@ public class LabBlockLoader implements ChartSpaceBlockLoader {
     }
 
     @Override
-    public LabBlockDto load(LoggedInInfo info, int demographicNo) {
+    public RowBlockDto load(LoggedInInfo info, int demographicNo) {
         if (!securityInfoManager.hasPrivilege(info, "_lab", "r", String.valueOf(demographicNo))) {
-            return new LabBlockDto(BlockStatus.NO_ACCESS, List.of());
+            return new RowBlockDto(BlockStatus.NO_ACCESS, List.of());
         }
         // The legacy box's order: the latest visible versions, in LabResultData's own order.
         List<LabResultData> labs = new ArrayList<>(reads.latestLabs(info, demographicNo));
         Collections.sort(labs);
         String providerNo = info.getLoggedInProviderNo();
-        List<LabBlockDto.Item> items = new ArrayList<>();
+        List<RowBlockDto.Row> rows = new ArrayList<>();
         for (LabResultData lab : labs) {
             Date date = reads.serviceDate(info, lab);
-            items.add(new LabBlockDto.Item(displayName(lab),
-                    date == null ? "" : new SimpleDateFormat("yyyy-MM-dd").format(date),
-                    lab.isAbnormal(), !reads.hasRead(providerNo, lab.getSegmentID()),
-                    viewerPath(lab, demographicNo, providerNo)));
+            List<RowFlag> flags = new ArrayList<>();
+            if (lab.isAbnormal()) {
+                flags.add(RowFlag.ABNORMAL);
+            }
+            if (!reads.hasRead(providerNo, lab.getSegmentID())) {
+                flags.add(RowFlag.UNREAD);
+            }
+            rows.add(new RowBlockDto.Row(displayName(lab), "",
+                    date == null ? "" : new SimpleDateFormat("yyyy-MM-dd").format(date), "",
+                    viewerPath(lab, demographicNo, providerNo), flags));
         }
-        return items.isEmpty()
-                ? new LabBlockDto(BlockStatus.EMPTY, List.of())
-                : new LabBlockDto(BlockStatus.OK, items);
+        return RowBlockDto.of(rows);
     }
 
     static String displayName(LabResultData lab) {

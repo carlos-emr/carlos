@@ -67,8 +67,9 @@ test('partition auto-hides an EMPTY block of the left column too', () => {
   assert.deepEqual(out.hidden, ['a']);
 });
 
-test('PRESET follows the legacy eChart: preventions, documents, labs on the left; allergies, medications on the right', () => {
-  assert.deepEqual(PRESET.left, ['preventions', 'documents', 'labs']);
+test('PRESET follows the legacy eChart column order: the left list blocks, then allergies and medications on the right', () => {
+  assert.deepEqual(PRESET.left, ['preventions', 'ticklers', 'documents', 'labs', 'measurements', 'consultations',
+    'forms', 'eforms']);
   assert.deepEqual(PRESET.right, ['allergies', 'medications']);
 });
 
@@ -101,8 +102,7 @@ test('chartSpace.jsp keeps the presentation contract', () => {
   // like the stylesheet links, and nothing else is loaded (the inline init block has no src).
   const scriptSrcs = Array.from(jsp.matchAll(/<script\s+src="([^"]*)"/g), (m) => m[1]);
   const SCRIPTS = ['chartspace-layout.js', 'chartspace-block-fetch.js', 'chartspace-allergies.js',
-    'chartspace-medications.js', 'chartspace-preventions.js', 'chartspace-documents.js', 'chartspace-labs.js',
-    'chartspace.js'];
+    'chartspace-medications.js', 'chartspace-preventions.js', 'chartspace-rows.js', 'chartspace.js'];
   assert.deepEqual(scriptSrcs, SCRIPTS
     .map((f) => '${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/' + f));
   // The shared block request loads before the blocks that use it, and the shell last.

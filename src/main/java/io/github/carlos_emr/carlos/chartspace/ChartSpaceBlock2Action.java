@@ -73,6 +73,19 @@ public class ChartSpaceBlock2Action extends ActionSupport {
         this.blocks = blocks;
     }
 
+    /**
+     * The role names the legacy eChart passes to its role-based checks
+     * ({@code EctDisplayAction.getRoleNames}): the session's {@code userrole}, a comma, then
+     * {@code user}. Both are set at sign-in from the authenticated account.
+     */
+    static String roleNames(HttpServletRequest request) {
+        jakarta.servlet.http.HttpSession session = request.getSession(false);
+        if (session == null) {
+            return "";
+        }
+        return session.getAttribute("userrole") + "," + session.getAttribute("user");
+    }
+
     @Override
     public String execute() throws Exception {
         HttpServletRequest request = ServletActionContext.getRequest();
@@ -90,7 +103,8 @@ public class ChartSpaceBlock2Action extends ActionSupport {
             return NONE;
         }
 
-        ChartSpaceBlockData data = loader.get().load(validated.get().loggedInInfo(), validated.get().demographicNo());
+        ChartSpaceBlockData data = loader.get().load(new ChartSpaceBlockContext(validated.get().loggedInInfo(),
+                validated.get().demographicNo(), roleNames(request)));
         // Serialize before touching the response so a failure still yields a clean error, not half a body.
         byte[] body = JSON.writeValueAsBytes(data);
 
