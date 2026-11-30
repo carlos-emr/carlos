@@ -748,17 +748,25 @@ class CdsExportMedicationCaptureMariaDbIntegrationTest {
         var drugs = context.getBean(DrugDaoImpl.class);
         read.executeWithoutResult(
                 status -> {
-                    try {
-                        new CdsExportSourceSchemaValidator()
-                                .verify(
-                                        drugs.readCdsExportSourceSchema(),
-                                        Set.copyOf(
-                                                CdsExportPatientTableReadSupport.Plan.DRUGS
-                                                        .columns()));
+                    var reviewedColumns = CdsExportPatientTableReadSupport.Plan.DRUGS.columns();
+                    var schema = drugs.readCdsExportSourceSchema();
+                    try (var input = getClass().getResourceAsStream("/cds-export/source-schema/drugs.json")) {
+                        var expected = new com.fasterxml.jackson.databind.ObjectMapper().readValue(input,
+                                io.github.carlos_emr.carlos.commn.dto.CdsExportTableSchemaDto.class);
+                        assertThat(schema.table()).isEqualTo(expected.table());
+                        assertThat(schema.engine()).isEqualTo(expected.engine());
+                        assertThat(schema.primaryKeyColumns()).isEqualTo(expected.primaryKeyColumns());
+                        assertThat(schema.columns()).extracting(column -> column.name())
+                                .containsExactlyInAnyOrderElementsOf(reviewedColumns);
+                        assertThat(schema.columns()).hasSameSizeAs(expected.columns());
+                        for (int index = 0; index < schema.columns().size(); index++) {
+                            assertThat(schema.columns().get(index)).as("physical drugs column %s", index)
+                                    .isEqualTo(expected.columns().get(index));
+                        }
+                        new CdsExportSourceSchemaValidator().verify(schema, Set.copyOf(reviewedColumns));
                     } catch (java.io.IOException invalid) {
                         throw new java.io.UncheckedIOException(invalid);
                     }
-                    var reviewedColumns = CdsExportPatientTableReadSupport.Plan.DRUGS.columns();
                     assertThat(reviewedColumns).hasSize(69).contains("unit", "unitName");
                     assertThat(drugs.readCdsExportReceiptColumns())
                             .extracting(column -> column.name())
