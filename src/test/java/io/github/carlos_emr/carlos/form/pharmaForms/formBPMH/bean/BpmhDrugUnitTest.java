@@ -429,6 +429,42 @@ class BpmhDrugUnitTest {
     }
 
     @Test
+    void shouldMarkMissingChartDirections_whenPrintingAPersistedRowOrNamedChartEntry() {
+        drug.setHow("");
+        assertThat(drug.getHowForPrint()).isEmpty();
+        drug.setWhat("Chart medication");
+        assertThat(drug.getHowForPrint()).isEqualTo("Unavailable");
+        drug.setWhat(null);
+        drug.setId("27");
+        assertThat(drug.getHowForPrint()).isEqualTo("Unavailable");
+        drug.setReportedMedication("Patient-reported medication");
+        assertThat(drug.getHowForPrint()).isEmpty();
+    }
+
+    @Test
+    void shouldPrintAQuantityConflictOnlyWhenBothValuesAreAvailable_afterAHistoryReview() {
+        drug.setHow("As directed");
+        drug.setConflictingWrittenQuantity("10 mL");
+        assertThat(drug.getHowForPrint()).isEqualTo("As directed");
+        drug.setConflictingChartQuantity("20 mL");
+        assertThat(drug.getHowForPrint()).isEqualTo("As directed\nVerify dispensing quantity. Written: 10 mL. Chart: 20 mL.");
+        drug.setConflictingWrittenQuantity(null);
+        assertThat(drug.getHowForPrint()).isEqualTo("As directed");
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({"1,NaN", "Infinity,2", "-2,1", "1,-2"})
+    void shouldLeaveMalformedBoundsUnconfirmed_withoutTurningThemIntoAPrintedDose(String minimum, String maximum) {
+        drug.setId("27");
+        drug.setTakeMin(minimum);
+        drug.setTakeMax(maximum);
+        drug.usePrescriptionDirections(null, null, "mg");
+        assertThat(drug.getRecordedMinimumOnly()).isNull();
+        assertThat(drug.getRecordedMaximumOnly()).isNull();
+        assertThat(drug.getHowForPrint()).isEqualTo("Unavailable");
+    }
+
+    @Test
     void shouldLeaveDirectionsMissing_whenOnlyDispensingInstructionsWereRecorded() {
         drug.setSpecial("Qty:30 Repeats:1");
         assertThat(drug.getHow()).isEmpty();

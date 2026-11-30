@@ -72,6 +72,20 @@ class DrugMedicationHistoryUnitTest {
     }
 
     @Test
+    void shouldRetainAlreadyAssignedReplacementIngredients_whenMergingTheOriginalPrescription() {
+        var original = new Drug();
+        original.setExactMedicationDetails(null, null, "5 mg", "[{\"name\":\"Original ingredient\"}]");
+        var replacement = new Drug();
+        replacement.setExactMedicationDetails(null, null, "5 mg", null);
+        String reviewed = "[{\"name\":\"Reviewed ingredient\"}]";
+        replacement.setMedicationComponents(reviewed);
+
+        replacement.preserveUnchangedMedicationValues(original);
+
+        assertThat(replacement.getMedicationComponents()).isEqualTo(reviewed);
+    }
+
+    @Test
     void shouldKeepTheExistingUnitAndExactInstructions_whenTheArchiveAddsNoDispensingUnit() {
         var row = new Drug();
         row.setUnit("mg");
