@@ -67,7 +67,8 @@ public class CdsImportPreparationDao extends AbstractDaoImpl<CdsImportPreparatio
                 join CdsImportUnit u on u.runId = patient.runId and u.patientKey = patient.patientKey
                 left join CdsImportPreparation p on p.runId = u.runId and p.unitKey = u.unitKey
                 where patient.targetDemographicNo = :patient and patient.held = false
-                  and u.category = 'MedicationsAndTreatments' and u.state = 'APPLIED'
+                  and patient.state in ('COMPLETE', 'COMPLETE_WITH_NONLOSSY_WARNINGS', 'ALREADY_COMPLETE')
+                  and u.category = 'MedicationsAndTreatments' and u.state in ('COMMITTED', 'ALREADY_COMPLETE')
                 """, MedicationReceipt.class).setParameter("patient", demographicNo);
         try (var receipts = query.getResultStream()) {
             receipts.forEachOrdered(consumer);

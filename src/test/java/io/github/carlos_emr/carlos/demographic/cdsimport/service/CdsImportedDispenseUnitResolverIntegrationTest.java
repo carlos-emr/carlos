@@ -66,7 +66,7 @@ class CdsImportedDispenseUnitResolverIntegrationTest extends CarlosTestBase {
         chart.setCopyKey(hash("copy"));
         chart.setLineageKey(hash("lineage"));
         chart.setSourceDigest(hash("patient source"));
-        chart.setState("APPLIED");
+        chart.setState("COMPLETE_WITH_NONLOSSY_WARNINGS");
         chart.setHeld(false);
         em.persist(chart);
         var originals = new ArrayList<Drug>();
@@ -100,11 +100,27 @@ class CdsImportedDispenseUnitResolverIntegrationTest extends CarlosTestBase {
             u.setOrdinal(i + 1);
             u.setSourceDigest(receipt.unitSource());
             u.setSpoolLocation("synthetic");
-            u.setState("APPLIED");
+            u.setState(i == 2 ? "ALREADY_COMPLETE" : "COMMITTED");
             u.setTargetReferences(receipt.references());
             u.setTargetDigest(receipt.targetDigest());
             u.setNativeBaseline(receipt.baseline());
             em.persist(u);
+            if (i == 2) {
+                // The resumed import reuses the native row of a previously abandoned attempt.
+                var abandonedRun = UUID.randomUUID().toString();
+                var abandonedPatient = new CdsImportPatient();
+                org.springframework.beans.BeanUtils.copyProperties(chart, abandonedPatient);
+                abandonedPatient.setId(hash(abandonedRun));
+                abandonedPatient.setRunId(abandonedRun);
+                abandonedPatient.setState("ABANDONED");
+                em.persist(abandonedPatient);
+                var abandonedUnit = new CdsImportUnit();
+                org.springframework.beans.BeanUtils.copyProperties(u, abandonedUnit);
+                abandonedUnit.setId(hash(abandonedRun + key));
+                abandonedUnit.setRunId(abandonedRun);
+                abandonedUnit.setState("COMMITTED");
+                em.persist(abandonedUnit);
+            }
             if (i < 3) {
                 var prep = new CdsImportPreparation();
                 prep.setId(key);
