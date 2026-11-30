@@ -46,6 +46,22 @@ import static org.mockito.Mockito.when;
 class BpmhForm2HandlerUnitTest {
 
     @Test
+    void shouldUseOnlyAnUnambiguousProviderForLegacyNumericHistory() {
+        var handler = new BpmhForm2Handler();
+        var dao = mock(io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao.class);
+        handler.setProviderDao(dao);
+        var padded = new io.github.carlos_emr.carlos.commn.model.Provider();
+        padded.setProviderNo("000101");
+        assertThat(handler.historicalProvider(101)).isNull();
+        when(dao.getProvider("000101")).thenReturn(padded);
+        assertThat(handler.historicalProvider(101)).isSameAs(padded);
+        var shortId = new io.github.carlos_emr.carlos.commn.model.Provider();
+        shortId.setProviderNo("101");
+        when(dao.getProvider("101")).thenReturn(shortId);
+        assertThat(handler.historicalProvider(101)).isNull();
+    }
+
+    @Test
     void shouldListCurrentMedications_forNewFormWithoutDrugRows() {
         Drug drug = new Drug();
         drug.setId(55);
@@ -636,7 +652,7 @@ class BpmhForm2HandlerUnitTest {
         }).when(formDao).persist(org.mockito.ArgumentMatchers.any());
 
         var provider = new io.github.carlos_emr.carlos.commn.model.Provider();
-        provider.setProviderNo("999998");
+        provider.setProviderNo("000101");
         var bean = new BpmhForm2Bean();
         bean.setDemographicNo("1001");
         bean.setProvider(provider);
@@ -661,7 +677,8 @@ class BpmhForm2HandlerUnitTest {
 
         when(formDao.find(Integer.valueOf(42))).thenReturn(saved);
         var providerDao = mock(io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao.class);
-        when(providerDao.getProvider("999998")).thenReturn(provider);
+        when(providerDao.getProvider("000101")).thenReturn(provider);
+        when(providerDao.getProvider("101")).thenReturn(new io.github.carlos_emr.carlos.commn.model.Provider());
         var demographicDao = mock(io.github.carlos_emr.carlos.commn.dao.DemographicDao.class);
         var demographic = new io.github.carlos_emr.carlos.commn.model.Demographic();
         demographic.setDemographicNo(1001);
@@ -680,6 +697,7 @@ class BpmhForm2HandlerUnitTest {
         for (String legacyAllergies : new String[] {saved.getAllergies(), "", null}) {
             saved.setAllergies(legacyAllergies);
             loader.populateFormBean();
+            assertThat(loader.getBpmhFormBean().getProvider()).isSameAs(provider);
             assertThat(loader.getBpmhFormBean().getNote()).isEqualTo(bean.getNote());
             BpmhDrug reopened = loader.getBpmhFormBean().getDrugs().getFirst();
             assertThat(reopened.getHow()).isEmpty();

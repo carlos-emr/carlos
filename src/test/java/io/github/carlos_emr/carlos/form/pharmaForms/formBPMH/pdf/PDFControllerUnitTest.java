@@ -135,6 +135,17 @@ class PDFControllerUnitTest {
         assertThat(PDFController.invokeValue("fakemethod", getterMethods, data)).isNull();
     }
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {true, false})
+    void shouldRenderUnicodeInAnOrdinaryTemplateFieldWithEitherContinuationSetting(boolean continued, @TempDir Path output)
+            throws Exception {
+        data.setFamilyDrPhone("Тест 123");
+        byte[] bytes = renderInstructions(output, List.of("Take daily"), continued);
+        try (var pdf = Loader.loadPDF(bytes)) {
+            assertThat(new PDFTextStripper().getText(pdf)).contains("Тест 123");
+        }
+    }
+
     @Test
     void shouldContinueTheActualClippedInstructionWithItsMedicationAndDirections(@TempDir Path output) throws Exception {
         String instruction = "FAKE-PW1234567890abcdef continue at discharge";

@@ -547,7 +547,7 @@ ${carlos:forHtml(drugs.patientReportedUse)}</div>
                         </c:choose>
                         <c:choose>
                             <c:when test="${empty bpmh.provider}">
-                                <c:set var="controls" value="off" scope="page"/>
+                                <c:if test="${bpmh.formId == 0}"><c:set var="controls" value="off" scope="page"/></c:if>
                                 <span class="red">
                                     <fmt:message key="colcamex.formBPMH.error.missing.provider"/>
                                 </span>

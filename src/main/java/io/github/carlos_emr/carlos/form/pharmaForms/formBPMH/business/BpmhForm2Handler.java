@@ -92,6 +92,7 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 public class BpmhForm2Handler {
 
     private static final Logger logger = MiscUtils.getLogger();
+    private static final com.fasterxml.jackson.databind.ObjectMapper HISTORY_JSON = new com.fasterxml.jackson.databind.ObjectMapper();
     private static final int MEDICATION_HISTORY_BYTES = 16_777_215;
     private static final String[] IGNORE_METHODS = new String[]{
             "handler",
@@ -198,8 +199,10 @@ public class BpmhForm2Handler {
             getBpmhFormBean().setFormDate(getFormHistory().getFormCreated());
             getBpmhFormBean().setFormId(getFormHistory().getId() + "");
             getBpmhFormBean().setEditDate(getFormHistory().getFormEdited());
-            // provider is implicitly set from form table.
-            formBeanProvider = getProviderDao().getProvider(getFormHistory().getProviderNo() + "");
+            var history = medicationHistory(getFormHistory().getDrugs(), getFormHistory().getProviderNo());
+            formBeanProvider = history.providerNo() == null ? historicalProvider(getFormHistory().getProviderNo())
+                    : getProviderDao().getProvider(history.providerNo());
+            formBeanDrugList = history.rows();
             familyDrName = getFormHistory().getFamilyDrName();
             familyDrPhone = getFormHistory().getFamilyDrPhone();
             familyDrFax = getFormHistory().getFamilyDrFax();
@@ -211,9 +214,6 @@ public class BpmhForm2Handler {
             String allergies = getFormHistory().getAllergies();
             formBeanAllergyList = StringUtils.isBlank(allergies) ? List.of()
                     : (List<Allergy>) JsonUtil.jsonToPojoList(allergies, Allergy.class);
-            String drugs = getFormHistory().getDrugs();
-            formBeanDrugList = StringUtils.isBlank(drugs) ? List.of()
-                    : (List<BpmhDrug>) JsonUtil.jsonToPojoList(drugs, BpmhDrug.class);
         }
 
         logger.debug("Initializing BPMH form bean for demographic no " + getDemographicNo());
@@ -224,7 +224,8 @@ public class BpmhForm2Handler {
         setFormBeanDemographic(formBeanDemographic);
         logger.debug("Setting Demographic");
 
-        setFormBeanProvider(formBeanProvider);
+        if (getFormHistory() == null) setFormBeanProvider(formBeanProvider);
+        else getBpmhFormBean().setProvider(formBeanProvider);
         logger.debug("Setting Provider");
 
         setFormBeanFamilyDoctor(familyDrName, familyDrPhone, familyDrFax);
@@ -233,6 +234,45 @@ public class BpmhForm2Handler {
         setFormBeanAllergyList(formBeanAllergyList);
         setFormBeanDrugList(formBeanDrugList);
 
+    }
+
+    private record MedicationHistory(String providerNo, List<BpmhDrug> rows) {}
+
+    @SuppressWarnings("unchecked")
+    private static MedicationHistory medicationHistory(String stored, int numericProvider) {
+        if (StringUtils.isBlank(stored)) return new MedicationHistory(null, List.of());
+        try {
+            var json = HISTORY_JSON.readTree(stored);
+            String provider = null;
+            if (json.isObject()) {
+                var exact = json.path("providerNo");
+                if (!json.path("version").isIntegralNumber() || json.path("version").intValue() != 1
+                        || !exact.isTextual() || !exact.textValue().matches("[0-9]{1,6}")
+                        || Integer.parseInt(exact.textValue()) != numericProvider) {
+                    throw new IllegalStateException("BPMH history provider could not be verified");
+                }
+                provider = exact.textValue();
+                json = json.path("drugs");
+            }
+            if (!json.isArray()) throw new IllegalStateException("BPMH medication history is malformed");
+            return new MedicationHistory(provider, (List<BpmhDrug>) JsonUtil.jsonToPojoList(json, BpmhDrug.class));
+        } catch (com.fasterxml.jackson.core.JsonProcessingException malformed) {
+            throw new IllegalStateException("BPMH medication history is malformed");
+        }
+    }
+
+    /** An old integer history can identify a provider only if one stored spelling matches. */
+    Provider historicalProvider(int number) {
+        Provider match = null;
+        for (String candidate = Integer.toString(number); candidate.length() <= 6; candidate = "0" + candidate) {
+            Provider found = getProviderDao().getProvider(candidate);
+            if (found != null) {
+                if (match != null) return null;
+                match = found;
+            }
+            if (number < 0) break;
+        }
+        return match;
     }
 
     public void setFormHistory(Integer formId) {
@@ -263,7 +303,9 @@ public class BpmhForm2Handler {
         formBpmh.setFormEdited(bpmhFormBean.getEditDate());
 
         formBpmh.setDemographicNo(Integer.parseInt(bpmhFormBean.getDemographicNo()));
-        formBpmh.setProviderNo(Integer.parseInt(bpmhFormBean.getProvider().getProviderNo()));
+        String exactProvider = bpmhFormBean.getProvider().getProviderNo();
+        int numericProvider = Integer.parseInt(exactProvider);
+        formBpmh.setProviderNo(numericProvider);
         formBpmh.setNote(bpmhFormBean.getNote());
         formBpmh.setOtcReviewed(bpmhFormBean.isConfirm());
         formBpmh.setFamilyDrName(bpmhFormBean.getFamilyDrName());
@@ -272,9 +314,13 @@ public class BpmhForm2Handler {
 
         if (drugList != null) {
             jsonDrugs = JsonUtil.pojoCollectionToJson(drugList, IGNORE_METHODS);
-            if (jsonDrugs.getBytes(StandardCharsets.UTF_8).length > MEDICATION_HISTORY_BYTES) {
-                throw new IllegalArgumentException("Medication history exceeds the database capacity");
-            }
+        }
+        // Six-digit numeric identifiers with no leading zero are already unambiguous in the integer column.
+        if (exactProvider.matches("[0-9]{1,6}") && (exactProvider.length() < 6 || exactProvider.startsWith("0"))) {
+            jsonDrugs = "{\"version\":1,\"providerNo\":\"" + exactProvider + "\",\"drugs\":" + (jsonDrugs.isEmpty() ? "[]" : jsonDrugs) + "}";
+        }
+        if (jsonDrugs.getBytes(StandardCharsets.UTF_8).length > MEDICATION_HISTORY_BYTES) {
+            throw new IllegalArgumentException("Medication history exceeds the database capacity");
         }
 
         if (allergyList != null) {

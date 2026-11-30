@@ -180,6 +180,8 @@ class PDFControllerLogPrivacyUnitTest {
     void shouldRetainBestEffortFieldFilling_withoutLoggingRejectedValuesOrExceptionMessages(String failure) throws Exception {
         PDFController controller = controller(template(false));
         AcroFields fields = spy(controller.getReader().getAcroFields());
+        // Production uses the writable stamper. This reader-backed test double only supplies the template.
+        doReturn(true).when(fields).setFieldProperty(anyString(), eq("textfont"), any(Object.class), isNull());
         var note = fields.getAllFields().get("note");
         assertThat(note).isNotNull();
         doReturn(Map.of("note", note)).when(fields).getAllFields();
@@ -206,6 +208,8 @@ class PDFControllerLogPrivacyUnitTest {
         PDFController controller = controller(template(false));
         controller.setContinueInstructions(continueInstructions);
         AcroFields fields = spy(controller.getReader().getAcroFields());
+        // Production uses the writable stamper. This reader-backed test double only supplies the template.
+        doReturn(true).when(fields).setFieldProperty(anyString(), eq("textfont"), any(Object.class), isNull());
         doReturn(Map.of("note", fields.getAllFields().get("note"))).when(fields).getAllFields();
         doReturn(null).when(fields).getFieldPositions(anyString());
         doReturn(continueInstructions ? AcroFields.FIELD_TYPE_CHECKBOX : AcroFields.FIELD_TYPE_TEXT)
@@ -230,6 +234,8 @@ class PDFControllerLogPrivacyUnitTest {
         PDFController controller = controller(template(false));
         controller.setContinueInstructions(true);
         AcroFields fields = spy(controller.getReader().getAcroFields());
+        // Production uses the writable stamper. This reader-backed test double only supplies the template.
+        doReturn(true).when(fields).setFieldProperty(anyString(), eq("textfont"), any(Object.class), isNull());
         doReturn(Map.of("note", fields.getAllFields().get("note"))).when(fields).getAllFields();
         doReturn(true).when(fields).setFieldProperty(anyString(), anyString(), any(), isNull());
         if (failure.equals("refused")) doReturn(false).when(fields).setField(eq("note"), anyString());

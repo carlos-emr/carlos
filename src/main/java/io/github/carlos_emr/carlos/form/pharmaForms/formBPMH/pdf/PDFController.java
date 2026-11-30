@@ -306,7 +306,11 @@ public class PDFController {
             int fieldType = fields.getFieldType(key);
             _Logger.debug("Filling BPMH PDF field type={}", LogSafe.sanitizeObject(fieldType));
             try {
-                if (!fields.setField(key, fieldValue(canonical, continuedFields, plan))
+                String value = fieldValue(canonical, continuedFields, plan);
+                if (fieldType == AcroFields.FIELD_TYPE_TEXT && value != null && value.codePoints().anyMatch(cp -> cp > 127)) {
+                    fields.setFieldProperty(key, "textfont", PdfFonts.formFieldFont(BaseFont.HELVETICA), null);
+                }
+                if (!fields.setField(key, value)
                         && continueInstructions && fieldType == AcroFields.FIELD_TYPE_TEXT) {
                     throw new IllegalStateException("BPMH PDF text field could not be filled");
                 }
