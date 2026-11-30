@@ -543,7 +543,8 @@ public final class PrescriptionDispensingFooter {
         String normalized = unit.toLowerCase(Locale.ROOT);
         int qualifier = normalized.indexOf('(');
         if (qualifier < 0) return isProductUnit(normalized) || SUPPLY_TIME_UNITS.contains(normalized);
-        if (!normalized.endsWith(")") || !isProductUnit(normalized.substring(0, qualifier).stripTrailing())) return false;
+        // A count followed by another count can be clinical dosing prose, e.g. "tablets (2 tabs)".
+        if (!normalized.endsWith(")") || !CONTAINER_UNITS.contains(normalized.substring(0, qualifier).stripTrailing())) return false;
         String size = normalized.substring(qualifier + 1, normalized.length() - 1).strip();
         int numberEnd = DoseText.numberEnd(size, 0);
         return numberEnd > 0 && isProductUnit(size.substring(numberEnd).strip());

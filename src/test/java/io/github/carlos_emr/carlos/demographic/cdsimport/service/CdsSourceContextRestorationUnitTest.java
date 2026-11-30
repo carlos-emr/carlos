@@ -671,7 +671,7 @@ class CdsSourceContextRestorationUnitTest {
     }
 
     @Test
-    void shouldRequireCurrentMatchingProductBeforeRestoringIngredientsFromAnExchange() throws Exception {
+    void shouldRequireCurrentMatchingProduct_whenRestoringIngredientsFromAnExchange() throws Exception {
         var row = drug("2", "tab", "tab", "0");
         row.put("BN", "Synthetic source medicine");
         row.put("dosage", "5 mg");

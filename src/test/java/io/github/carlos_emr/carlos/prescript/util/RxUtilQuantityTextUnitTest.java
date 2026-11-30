@@ -551,7 +551,7 @@ class RxUtilQuantityTextUnitTest {
 
     @ParameterizedTest
     @org.junit.jupiter.params.provider.ValueSource(strings = {"inhalers", "cartridges", "blister packs", "prefilled syringes", "gélules", "boîtes",
-            "puffs (120 actuations)", "bottles (30 comprimés)"})
+            "inhaler (120 actuations)", "bottles (30 comprimés)"})
     void shouldPreserveTheSameDispenseUnitAcrossIssueHistoryAndRenewal(String unit) {
         String instructions = "Take as directed\nQty:2 " + unit + " Repeats:3\nLU Code: 332";
         assertThat(RxUtil.isDispenseUnit(unit)).isTrue();
