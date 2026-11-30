@@ -1984,6 +1984,7 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
         })
         void shouldPersistOnlyNewDispenseAmount_whenRenewing(String label, String quantity, String unit, String repeats)
                 throws Exception {
+            card.setNosubs(true);
             String directions = "Take as directed. Qty:1/2 tablet with food";
             String amount = unit == null ? quantity : quantity + " " + unit;
             card.setSpecial("SYNTHETIC DRUG\n" + directions + "\r\n" + label + ":" + amount + "\r\n" + repeats + ":2 No Subs");
@@ -2188,6 +2189,7 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
         @ParameterizedTest
         @ValueSource(strings = {"\nLU Code: 123", "\r\nLU Code: 123LU Code: 456", " LU Code: 123"})
         void shouldCarryLimitedUseCodeOnce_whenChangingQuantityOnRenewal(String codes) throws Exception {
+            card.setNosubs(true);
             String directions = "Take one tablet daily";
             card.setSpecial("SYNTHETIC DRUG\n" + directions + "\r\nQty/Mitte:30 tablets\r\nRepeats:2 No Subs" + codes);
             card.setQuantity("30");
