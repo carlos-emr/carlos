@@ -4,9 +4,9 @@
   "kind": "floor",
   "floor": {
     "branches": 77.46478873239437,
-    "instructions": 87.53993610223642,
-    "lines": 88.95027624309392,
-    "sourceBlob": "3cc963c8f69f54553ead647cc2cf4231eb58e236"
+    "instructions": 89.29640718562874,
+    "lines": 89.80392156862744,
+    "sourceBlob": "7715acbb7c3c65488c2adb925b54f4e6194304a9"
   },
-  "evidenceSha256": "44ec0f87b2766bbc8c4cd295d0630cb4b84c072bb9220f1b8c5231de2667050d"
+  "evidenceSha256": "6aafc69e63ccb2f5b27112a1e94a8c68c9b3c7dec2cfa4599956611bc3c974c0"
 }
