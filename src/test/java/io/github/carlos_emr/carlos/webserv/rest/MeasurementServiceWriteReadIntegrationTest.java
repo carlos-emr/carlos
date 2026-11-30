@@ -153,6 +153,12 @@ class MeasurementServiceWriteReadIntegrationTest extends CarlosTestBase {
         });
     }
 
+    /**
+     * Both calls share this class's single rolled-back test transaction. The retry across separately
+     * committed transactions, through the Spring-managed (transaction-proxied) manager, is covered by
+     * {@link io.github.carlos_emr.carlos.managers.MeasurementManagerRetryCommitIntegrationTest}, which
+     * cannot live here because this class wraps every test in one transaction.
+     */
     @Test
     @DisplayName("should store a retried dated reading once")
     void shouldStoreOnce_whenDatedRequestIsRepeated() throws Exception {
