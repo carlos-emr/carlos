@@ -660,6 +660,27 @@ test('as-needed dosing changes only the dosing line and preserves the pharmacy n
   }
 });
 
+test('the legacy dosing selectors have distinct labels and keep their form names', () => {
+  const controls = [
+    ['legacyDoseMethod', 'method', 'method'], ['legacyDoseAmount', 'take', 'amount'],
+    ['legacyDoseUnit', 'unit', 'doseUnit'], ['legacyDoseRoute', 'route', 'route'],
+    ['legacyDoseFrequency', 'frequencyCode', 'frequency']
+  ];
+  const selects = [...jsp.matchAll(/<select\b[^>]+>/gi)].map(match => match[0]);
+  for (const [id, name, key] of controls) {
+    const label = jsp.match(new RegExp('<label[^>]*for="' + id + '"[^>]*>([\\s\\S]*?)</label>'));
+    assert.ok(label, name + ' needs an associated label');
+    assert.ok(label[1].includes('key="WriteScript.' + key + '"'), name + ' needs its own translated label');
+    assert.equal(jsp.split('id="' + id + '"').length - 1, 1);
+    assert.ok(selects.some(select => select.includes('id="' + id + '"') && select.includes('name="' + name + '"')));
+  }
+  const bundles = path.join(__dirname, '../src/main/resources');
+  for (const file of fs.readdirSync(bundles).filter(name => /^oscarResources_.*\.properties$/.test(name))) {
+    const translation = fs.readFileSync(path.join(bundles, file), 'utf8');
+    assert.match(translation, /^WriteScript\.doseUnit=\S.+$/m, file + ' needs a dispensing-independent dose unit label');
+  }
+});
+
 test('the custom dose label and input appear together for Other and for a restored custom dose', () => {
   assert.match(jsp, /<label for="legacyCustomDose" hidden><fmt:message key="WriteScript\.customDose"\/>\s*<input[^>]*id="legacyCustomDose" name="takeOther"[^>]*>\s*<\/label>/);
   assert.match(jsp, /frm\.take\.value = 'Other';\s*frm\.takeOther\.parentElement\.hidden = false;/);

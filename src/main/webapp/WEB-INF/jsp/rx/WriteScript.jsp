@@ -1215,14 +1215,16 @@
 
 
                                 <tr>
-                                    <td colspan=2><select name="method"
+                                    <td colspan=2><label class="rx-visually-hidden" for="legacyDoseMethod"><fmt:message key="WriteScript.method"/></label>
+                                        <select id="legacyDoseMethod" name="method"
                                                                style="width:90px" onchange="calcQty();">
                                         <option value="Take">Take</option>
                                         <option value="Apply">Apply</option>
                                         <option value="Rub well in">Rub well in</option>
                                         <option value=""></option>
                                     </select></td>
-                                    <td colspan=2><select name="take" style="width: 72px"
+                                    <td colspan=2><label class="rx-visually-hidden" for="legacyDoseAmount"><fmt:message key="WriteScript.amount"/></label>
+                                        <select id="legacyDoseAmount" name="take" style="width: 72px"
                                                           onChange="javascript:takeChg();">
                                         <option value="1/4">1/4</option>
                                         <option value="1/2">1/2</option>
@@ -1244,8 +1246,8 @@
                                         <label for="legacyCustomDose" hidden><fmt:message key="WriteScript.customDose"/>
                                             <input type="text" id="legacyCustomDose" name="takeOther" size="5" onInput="takeChg();"/>
                                         </label>
-                                        <select
-                                            name="unit" style="width:80px" onchange="calcQty();">
+                                        <label class="rx-visually-hidden" for="legacyDoseUnit"><fmt:message key="WriteScript.doseUnit"/></label>
+                                        <select id="legacyDoseUnit" name="unit" style="width:80px" onchange="calcQty();">
                                         <option value="tab">Tabs</option>
                                         <option value="mL">mL</option>
                                         <option value="sqrt">Squirts</option>
@@ -1258,7 +1260,8 @@
                                         <option value="units">Units</option>
                                         <option value="units">Inhalations</option>
                                         <option value=""></option>
-                                    </select> <select name="route" style="width:80px"
+                                    </select> <label class="rx-visually-hidden" for="legacyDoseRoute"><fmt:message key="WriteScript.route"/></label>
+                                        <select id="legacyDoseRoute" name="route" style="width:80px"
                                                                 onchange="calcQty();">
                                         <option value="PO">PO</option>
                                         <option value="SL">SL</option>
@@ -1272,7 +1275,8 @@
                                         <option value="O.U.">O.U.</option>
 
                                         <option value=""></option>
-                                    </select> <select name="frequencyCode" style="width:80px"
+                                    </select> <label class="rx-visually-hidden" for="legacyDoseFrequency"><fmt:message key="WriteScript.frequency"/></label>
+                                        <select id="legacyDoseFrequency" name="frequencyCode" style="width:80px"
                                                                 onchange="javascript:changeDuration();calcQty();">
                                         <%for (i = 0; i < freq.length; i++) {%>
                                         <option value="<carlos:encode value='<%= freq[i].getFreqCode() %>' context="htmlAttribute"/>">
