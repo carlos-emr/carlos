@@ -97,8 +97,18 @@ class PreventionBlockLoaderUnitTest {
             return records.getOrDefault(name, List.of());
         }
 
+        int patientReads;
+
         @Override
-        public boolean applies(LoggedInInfo info, Map<String, String> configured, int demographicNo, int count) {
+        public io.github.carlos_emr.carlos.commn.model.Demographic patient(LoggedInInfo info, int demographicNo) {
+            patientReads++;
+            return new io.github.carlos_emr.carlos.commn.model.Demographic(demographicNo, "FAKE-Given", "FAKE-Family");
+        }
+
+        @Override
+        public boolean applies(Map<String, String> configured, io.github.carlos_emr.carlos.commn.model.Demographic patient,
+                               int count) {
+            assertThat(patient.getDemographicNo()).isEqualTo(2);
             return !notApplicable.contains(configured.get("name"));
         }
 
@@ -189,6 +199,7 @@ class PreventionBlockLoaderUnitTest {
                         org.assertj.core.groups.Tuple.tuple("HPV", State.INELIGIBLE, "2022-01-01"),
                         org.assertj.core.groups.Tuple.tuple("PAP", State.PENDING, "2021-03-03"));
         assertThat(dto.items().get(1).description()).isEqualTo("Flu description");
+        assertThat(reads.patientReads).as("the patient is read once per load, not once per prevention").isEqualTo(1);
     }
 
     @Test

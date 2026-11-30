@@ -1,0 +1,139 @@
+/**
+ * Copyright (c) 2026. CARLOS EMR Project. All Rights Reserved.
+ * This software is published under the GPL GNU General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 2
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.chartspace;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+import java.util.ArrayList;
+import java.util.Date;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+
+import io.github.carlos_emr.carlos.lab.ca.on.LabResultData;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+
+/**
+ * Unit tests for {@link LabBlockLoader}: the legacy Lab Result box's rows, order, flags and viewers.
+ * The base class supplies the {@code OscarLogDao} that {@link LabResultData}'s constructor looks up.
+ *
+ * @since 2026-11-30
+ */
+@Tag("unit")
+@DisplayName("LabBlockLoader")
+class LabBlockLoaderUnitTest extends CarlosUnitTestBase {
+
+    private SecurityInfoManager security;
+    private LoggedInInfo info;
+    private final List<LabResultData> latest = new ArrayList<>();
+    private final Set<String> read = new HashSet<>();
+    private int listReads;
+    private LabBlockLoader loader;
+
+    @BeforeEach
+    void setUp() {
+        security = mock(SecurityInfoManager.class);
+        info = mock(LoggedInInfo.class);
+        when(info.getLoggedInProviderNo()).thenReturn("999998");
+        when(security.hasPrivilege(any(), eq("_lab"), eq("r"), eq("2"))).thenReturn(true);
+        loader = new LabBlockLoader(security, new LabBlockLoader.LabReads() {
+            @Override
+            public List<LabResultData> latestLabs(LoggedInInfo who, int demographicNo) {
+                listReads++;
+                return latest;
+            }
+
+            @Override
+            public Date serviceDate(LoggedInInfo who, LabResultData lab) {
+                return lab.getDateObj();
+            }
+
+            @Override
+            public boolean hasRead(String providerNo, String segmentId) {
+                assertThat(providerNo).isEqualTo("999998");
+                return read.contains(segmentId);
+            }
+        });
+    }
+
+    private static LabResultData hl7(String segmentId, String label, String discipline, String dateTime) {
+        LabResultData lab = new LabResultData(LabResultData.HL7TEXT);
+        lab.setSegmentID(segmentId);
+        lab.label = label;
+        lab.discipline = discipline;
+        lab.dateTime = dateTime;
+        lab.multiLabId = segmentId;
+        return lab;
+    }
+
+    @Test
+    @DisplayName("should answer NO_ACCESS without listing labs when _lab read is missing")
+    void shouldReturnNoAccess_whenLabReadMissing() {
+        when(security.hasPrivilege(any(), eq("_lab"), eq("r"), eq("2"))).thenReturn(false);
+
+        assertThat(loader.load(info, 2).status()).isEqualTo(BlockStatus.NO_ACCESS);
+        assertThat(listReads).isZero();
+    }
+
+    @Test
+    @DisplayName("should list newest first, name each by label else discipline, and flag unread and abnormal")
+    void shouldListNewestFirst_withFlags() {
+        LabResultData old = hl7("5", "", "CHEM", "2020-03-04 10:00:00");
+        LabResultData recent = hl7("9", "FAKE CBC", "HEM", "2025-06-01 08:30:00");
+        recent.abn = true;
+        latest.addAll(List.of(old, recent));
+        read.add("5");
+
+        LabBlockDto dto = loader.load(info, 2);
+
+        assertThat(dto.status()).isEqualTo(BlockStatus.OK);
+        assertThat(dto.items()).extracting(LabBlockDto.Item::name).containsExactly("FAKE CBC", "CHEM");
+        assertThat(dto.items().get(0).date()).isEqualTo("2025-06-01");
+        assertThat(dto.items().get(0).abnormal()).isTrue();
+        assertThat(dto.items().get(0).unread()).isTrue();
+        assertThat(dto.items().get(1).unread()).isFalse();
+        assertThat(dto.items().get(1).abnormal()).isFalse();
+    }
+
+    @Test
+    @DisplayName("should open an HL7 lab in the HL7 viewer with every parameter encoded")
+    void shouldBuildLegacyViewerPath_forHl7() {
+        assertThat(LabBlockLoader.viewerPath(hl7("7&x", "", "", null), 2, "999998"))
+                .isEqualTo("/lab/CA/ALL/ViewLabDisplay?demographicId=2&providerNo=999998&segmentID=7%26x&multiID=7%26x");
+    }
+
+    @Test
+    @DisplayName("should answer EMPTY when the patient has no labs")
+    void shouldReturnEmpty_whenNoLabs() {
+        assertThat(loader.load(info, 2).status()).isEqualTo(BlockStatus.EMPTY);
+    }
+}

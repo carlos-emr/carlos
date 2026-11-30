@@ -160,7 +160,7 @@
       var block = blocks[id];
       block.load(options.contextPath, options.demographicNo).then(function (json) {
         var vm = block.toViewModel(json);
-        block.render(bodies[id], vm, i18n);
+        block.render(bodies[id], vm, i18n, { contextPath: options.contextPath });
         settle(id, vm.state, vm.items.length);
       }).catch(function () {
         // A failed load, view-model or render must never leave the card in LOADING.
