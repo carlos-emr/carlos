@@ -193,9 +193,15 @@ final class CdsMedicationResidualReader {
             } else if (name.equals(CdsNativeExtensionContract.MEDICATION_ARCHIVE_REGIMEN)) {
                 try (Reader token = fields.openToken(record, values.get("Content"))) {
                     var document = CdsSourceContextParser.read(token,
-                            Set.of("requiresReconciliation", "fields/name", "fields/din", "fields/quantity", "fields/dispenseUnit", "fields/patientDirections",
+                            Set.of("requiresReconciliation", "recordedStrength", "fields/name", "fields/din", "fields/quantity", "fields/dispenseUnit", "fields/patientDirections",
                                     "fields/pharmacyInstructions", "fields/unconfirmedDispenseUnit"));
                     if (document.has("requiresReconciliation") && !document.get("requiresReconciliation").isBoolean()) throw invalidValue();
+                    if (document.has("recordedStrength")) {
+                        var strength = document.get("recordedStrength");
+                        if (!strength.isTextual() || strength.textValue().isBlank()
+                                || strength.textValue().codePointCount(0, strength.textValue().length()) > 32768)
+                            throw invalidValue();
+                    }
                     var row = CdsSourceContextParser.row(document, "fields", "name", "din", "quantity", "dispenseUnit",
                             "patientDirections", "pharmacyInstructions");
                     archiveRegimen = new CdsNativeExtensionContract.ArchiveRegimen(CdsSourceContextParser.text(row, "name"),
@@ -203,7 +209,8 @@ final class CdsMedicationResidualReader {
                             CdsSourceContextParser.text(row, "dispenseUnit"), CdsSourceContextParser.text(row, "patientDirections"),
                             CdsSourceContextParser.text(row, "pharmacyInstructions"),
                             row.has("unconfirmedDispenseUnit") ? CdsSourceContextParser.text(row, "unconfirmedDispenseUnit") : null,
-                            document.path("requiresReconciliation").asBoolean(false));
+                            document.path("requiresReconciliation").asBoolean(false),
+                            document.has("recordedStrength") ? CdsSourceContextParser.text(document, "recordedStrength") : null);
                 } catch (IllegalArgumentException malformed) {
                     throw invalidValue();
                 }

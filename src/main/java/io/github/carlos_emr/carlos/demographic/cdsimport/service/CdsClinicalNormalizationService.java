@@ -229,9 +229,17 @@ public class CdsClinicalNormalizationService {
         CdsMedicationDto.WrittenDirections writtenDirections = null;
         if (archive != null) {
             if (!java.util.Objects.equals(name, archive.name()) || !java.util.Objects.equals(din, archive.din())
-                    || !java.util.Objects.equals(shown.get("PrescriptionInstructions"),
-                            CdsNativeExtensionContract.ArchiveRegimen.standardElement(archive.patientDirections(), 32768))) {
+                    || !CdsNativeExtensionContract.ArchiveRegimen.matchesDirections(
+                            archive.patientDirections(), shown.get("PrescriptionInstructions"))) {
                 throw new CdsClinicalException("CDS_MEDICATION_NATIVE_FIELD_REQUIRES_REVIEW", "PrescriptionInstructions");
+            }
+            if (archive.recordedStrength() != null) {
+                var projection = CdsNativeExtensionContract.ArchiveStrength.from(archive.recordedStrength(), form);
+                if (strengthSourceOnly || !java.util.Objects.equals(strengthAmount, projection == null ? null : projection.amount())
+                        || !java.util.Objects.equals(strengthUnit, projection == null ? null : projection.unit())) {
+                    throw new CdsClinicalException("CDS_MEDICATION_NATIVE_FIELD_REQUIRES_REVIEW", "Strength");
+                }
+                strengthText = archive.recordedStrength();
             }
             pharmacyInstructions = archive.pharmacyInstructions();
             writtenDirections = new CdsMedicationDto.WrittenDirections(archive.patientDirections());
@@ -249,6 +257,7 @@ public class CdsClinicalNormalizationService {
         if (unknownUnitOrigin) diagnostics.add(new CdsClinicalDiagnosticDto(CdsMedicationDto.UNCONFIRMED_DISPENSE_UNIT, "Quantity"));
         boolean requiresReconciliation =
                 unknownUnitOrigin || archive != null && archive.requiresReconciliation() || dispensing != null && dispensing.incomplete()
+                        || archive != null && archive.recordedStrength() != null && strengthAmount == null
                         || unprovenIngredients || strengthSourceOnly
                         || otherStrengths
                         || blank(name)

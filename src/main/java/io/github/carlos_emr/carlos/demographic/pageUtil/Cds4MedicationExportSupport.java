@@ -78,11 +78,15 @@ final class Cds4MedicationExportSupport {
         String explicit = prescription.getCdsDoseText();
         String recordedUnit = RxUtil.recordedDoseUnit(
                 prescription.getUnit(), prescription.getDrugForm(), prescription.getDosage(), explicit);
-        String unit = recordedUnit != null && recordedUnit.codePointCount(0, recordedUnit.length()) <= MAX_DOSAGE_UNIT_LENGTH
-                ? recordedUnit
-                : null;
+        String unit = CdsNativeExtensionContract.ArchiveRegimen.standardElement(recordedUnit, MAX_DOSAGE_UNIT_LENGTH);
+        if (StringUtils.filled(recordedUnit) && !java.util.Objects.equals(recordedUnit, unit)) {
+            addResidualText(medication, "Recorded dose unit", recordedUnit);
+        }
         if (StringUtils.filled(explicit)) {
-            medication.setDosage(explicit);
+            String standard = CdsNativeExtensionContract.ArchiveRegimen.standardElement(explicit, 120);
+            if (!java.util.Objects.equals(explicit, standard)) addResidualText(medication, "Recorded administered dose", explicit);
+            if (standard == null) return;
+            medication.setDosage(standard);
         } else {
             float min = prescription.getTakeMin();
             float max = prescription.getTakeMax();
@@ -142,11 +146,9 @@ final class Cds4MedicationExportSupport {
         if (!StringUtils.filled(recorded)) {
             return;
         }
-        if (!medication.isSetPrescriptionInstructions()
-                && recorded.codePointCount(0, recorded.length()) <= MAX_PRESCRIPTION_INSTRUCTIONS_LENGTH
-                && xmlTextIsVerbatim(recorded)) {
-            medication.setPrescriptionInstructions(recorded);
-        } else if (!recorded.equals(medication.getPrescriptionInstructions())) {
+        String published = CdsNativeExtensionContract.ArchiveRegimen.standardElement(recorded, MAX_PRESCRIPTION_INSTRUCTIONS_LENGTH);
+        if (!medication.isSetPrescriptionInstructions() && published != null) medication.setPrescriptionInstructions(published);
+        if (!recorded.equals(medication.getPrescriptionInstructions())) {
             addResidualText(medication, "Recorded prescription directions", recorded);
         }
     }
@@ -182,11 +184,19 @@ final class Cds4MedicationExportSupport {
         String recordedUnit = prescription.getRecordedUnitName();
         String unit = RxUtil.recordedDispenseUnit(recordedUnit);
         boolean incomplete = Boolean.TRUE.equals(prescription.getCdsProjectionIncomplete());
-        if (prescription.getRecordedQuantity() == null && unit == null && !incomplete
+        String dosage = prescription.getDosage();
+        String published = medication.isSetStrength()
+                ? medication.getStrength().getAmount() + " " + medication.getStrength().getUnitOfMeasure() : null;
+        String exactStrength = StringUtils.filled(dosage) && !dosage.equals(published) ? dosage : null;
+        if (exactStrength != null && exactStrength.codePointCount(0, exactStrength.length()) > 32768) {
+            incomplete = true;
+            exactStrength = null;
+        }
+        if (prescription.getRecordedQuantity() == null && unit == null && !incomplete && exactStrength == null
                 && prescription.getSpecial() == null && prescription.getSpecialInstruction() == null) return;
         var regimen = new CdsNativeExtensionContract.ArchiveRegimen(medication.getDrugName(), medication.getDrugIdentificationNumber(),
                 prescription.getRecordedQuantity(), unit == null ? null : recordedUnit,
-                prescription.getSpecial(), prescription.getSpecialInstruction(), null, incomplete);
+                prescription.getSpecial(), prescription.getSpecialInstruction(), null, incomplete, exactStrength);
         addResidualText(medication, CdsNativeExtensionContract.MEDICATION_ARCHIVE_REGIMEN, regimen.encode());
     }
 
@@ -197,6 +207,22 @@ final class Cds4MedicationExportSupport {
 
     private static boolean xmlTextIsVerbatim(String text) {
         return text.equals(io.github.carlos_emr.carlos.demographic.cds.contract.CdsNativeExtensionContract.xmlElementText(text));
+    }
+
+    static void writeCustomDescription(MedicationsAndTreatments medication, String name, String instruction) {
+        String safeName = CdsNativeExtensionContract.xmlElementText(name);
+        if (!name.equals(safeName) || safeName.codePointCount(0, safeName.length()) > 120) {
+            addResidualText(medication, "DrugName", name);
+            safeName = safeName.substring(0, safeName.offsetByCodePoints(0, Math.min(120, safeName.codePointCount(0, safeName.length()))));
+        }
+        medication.setDrugName(safeName);
+        String description = instruction == null || instruction.isEmpty() ? name : name + " " + instruction;
+        String safe = CdsNativeExtensionContract.xmlElementText(description);
+        if (!description.equals(safe) || safe.codePointCount(0, safe.length()) > 2000) {
+            addResidualText(medication, "Drug Description", description);
+            safe = safe.substring(0, safe.offsetByCodePoints(0, Math.min(2000, safe.codePointCount(0, safe.length()))));
+        }
+        medication.setDrugDescription(safe);
     }
 
     static void addResidualText(MedicationsAndTreatments medication, String label, String text) {

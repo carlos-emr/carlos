@@ -24,6 +24,7 @@ import io.github.carlos_emr.carlos.commn.dao.DrugDao;
 import io.github.carlos_emr.carlos.commn.dao.DrugReasonDao;
 import io.github.carlos_emr.carlos.commn.model.Drug;
 import io.github.carlos_emr.carlos.demographic.cds.contract.CdsNativeExtensionContract;
+import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
 import io.github.carlos_emr.carlos.utility.LegacyXmlBeans;
 
 /** Exercises the dosage written by the legacy CDS 4.2 medication export loop. */
@@ -73,7 +74,11 @@ class DemographicExportAction42ActionDosageXmlUnitTest extends DemographicExport
             "5 mg,5,mg,1,y,365,Refrigerate",
             "5mg,5,mg,3,d,3,",
             "5,,,as needed,D,,Refrigerate",
-            "250 / 5 mL,,,as needed,D,,Refrigerate"
+            "250 / 5 mL,,,as needed,D,,Refrigerate",
+            "875 mg / 125 mg,,,7,D,7,",
+            "100 mcg / 6 mcg,,,7,D,7,",
+            "0 mg,,,7,D,7,", "0/2 mg,,,7,D,7,", "1/0 mg,,,7,D,7,",
+            "100 mg / 5 mL,100/5,mg/mL,7,D,7,"
     })
     void shouldPreserveStrengthCourseAndSeparatePharmacyNotes_whenPatientDirectionsAreAbsent(
             String strength, String amount, String unit, String duration, String durationUnit,
@@ -114,7 +119,12 @@ class DemographicExportAction42ActionDosageXmlUnitTest extends DemographicExport
         assertThat(medication.getPrescriptionStatus()).isEqualTo("active");
         assertThat(medication.getDuration()).isEqualTo(expectedDays);
         assertThat(medication.isSetPrescriptionInstructions()).isFalse();
-        assertThat(medication.isSetResidualInfo()).isEqualTo(pharmacyNote != null);
+        if (unit == null || !strength.equals(amount + " " + unit)) {
+            assertThat(medication.getResidualInfo().getDataElementArray()).anySatisfy(entry -> {
+                assertThat(entry.getName()).isEqualTo("Recorded product strength");
+                assertThat(entry.getContent()).isEqualTo(strength);
+            });
+        }
         if (pharmacyNote != null) {
             assertThat(medication.getResidualInfo().getDataElementArray()).anySatisfy(note -> {
                 assertThat(note.getName()).isEqualTo("Pharmacy instructions");
@@ -124,9 +134,9 @@ class DemographicExportAction42ActionDosageXmlUnitTest extends DemographicExport
     }
 
     @ParameterizedTest
-    @CsvSource({"10,tablet", "1/2,bottle"})
+    @CsvSource({"10,tablet,875 mg / 125 mg", "1/2,bottle,100 mg / 5 mL", "7,tablet,5mg"})
     void shouldRestoreTheOriginalDispensingAndSeparateInstructions_whenImportingThePatientArchive(
-            String amount, String dispenseUnit, @org.junit.jupiter.api.io.TempDir java.nio.file.Path directory) throws Exception {
+            String amount, String dispenseUnit, String strength, @org.junit.jupiter.api.io.TempDir java.nio.file.Path directory) throws Exception {
         var original = new Drug();
         original.setId(92);
         original.setBrandName("Synthetic archive medication");
@@ -138,8 +148,9 @@ class DemographicExportAction42ActionDosageXmlUnitTest extends DemographicExport
         original.setQuantity(amount);
         original.setUnitName(dispenseUnit);
         original.setRepeat(null);
-        original.setSpecial("Take one tablet daily.\nHold if directed.");
-        original.setSpecialInstruction("Keep refrigerated.\nSupply in original packaging.");
+        original.setDosage(strength);
+        original.setSpecial("  Take one tablet daily.\r\nHold if directed.  ");
+        original.setSpecialInstruction(" Keep refrigerated.\r\nSupply in original packaging. ");
         var exported = exportMedication(original);
         assertThat(exported.isSetNumberOfRefills()).isFalse();
         var file = java.nio.file.Files.write(directory.resolve("patient.xml"), streamedArchive().get(patientXml(101, "FAKE-Ann")));
@@ -162,6 +173,7 @@ class DemographicExportAction42ActionDosageXmlUnitTest extends DemographicExport
         }
         var saved = org.mockito.ArgumentCaptor.forClass(Drug.class);
         org.mockito.Mockito.verify(target).persist(saved.capture());
+        assertThat(saved.getValue().getDosage()).isEqualTo(strength);
         assertThat(saved.getValue().getQuantity()).isEqualTo(amount);
         assertThat(saved.getValue().getUnitName()).isEqualTo(dispenseUnit);
         assertThat(saved.getValue().getSpecial()).isEqualTo(original.getSpecial());
@@ -187,6 +199,41 @@ class DemographicExportAction42ActionDosageXmlUnitTest extends DemographicExport
         var medications = document.getOmdCds().getPatientRecord().getMedicationsAndTreatmentsArray();
         assertThat(medications).hasSize(1);
         return medications[0];
+    }
+
+    @Test
+    void shouldKeepInvalidXmlDoseAndUnitInTypedResidualsAndAvoidNullOrSplitCharactersInCustomNotes() {
+        var rx = mock(RxPrescriptionData.Prescription.class);
+        when(rx.getCdsDoseText()).thenReturn("1\u0007daily");
+        when(rx.getUnit()).thenReturn("m\u001fL");
+        var medication = LegacyXmlBeans.newInstance(cds.MedicationsAndTreatmentsDocument.class,
+                cds.MedicationsAndTreatmentsDocument.type).addNewMedicationsAndTreatments();
+        Cds4MedicationExportSupport.writeMedicationDose(medication, rx);
+        assertThat(medication.isSetDosage()).isFalse();
+        assertThat(medication.isSetDosageUnitOfMeasure()).isFalse();
+        assertThat(medication.getResidualInfo().getDataElementArray()).anySatisfy(entry -> {
+            assertThat(entry.getName()).isEqualTo("Recorded administered dose");
+            assertThat(entry.getDataType()).isEqualTo("base64Binary");
+            assertThat(new String(java.util.Base64.getDecoder().decode(entry.getContent()), StandardCharsets.UTF_8))
+                    .isEqualTo("1\u0007daily");
+        });
+        assertThat(medication.getResidualInfo().getDataElementArray()).anySatisfy(entry -> {
+            assertThat(entry.getName()).isEqualTo("Recorded dose unit");
+            assertThat(entry.getDataType()).isEqualTo("base64Binary");
+            assertThat(new String(java.util.Base64.getDecoder().decode(entry.getContent()), StandardCharsets.UTF_8))
+                    .isEqualTo("m\u001fL");
+        });
+        Cds4MedicationExportSupport.writeCustomDescription(medication, "Custom note", null);
+        assertThat(medication.getDrugDescription()).isEqualTo("Custom note");
+        String note = "x".repeat(1997) + "😀" + "z\u0007";
+        Cds4MedicationExportSupport.writeCustomDescription(medication, "A", note);
+        assertThat(medication.getDrugDescription()).endsWith("😀");
+        assertThat(medication.getResidualInfo().getDataElementArray()).anySatisfy(entry -> {
+            assertThat(entry.getName()).isEqualTo("Drug Description");
+            assertThat(new String(java.util.Base64.getDecoder().decode(entry.getContent()), StandardCharsets.UTF_8))
+                    .isEqualTo("A " + note);
+        });
+        assertThat(CdsNativeExtensionContract.ArchiveRegimen.matchesDirections("Take once", "Take twice")).isFalse();
     }
 
     @Test

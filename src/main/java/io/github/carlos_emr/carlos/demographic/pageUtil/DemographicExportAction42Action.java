@@ -1813,19 +1813,7 @@ public class DemographicExportAction42Action extends ActionSupport {
                                 } else {
                                     drugName = arr[p].getCustomName();
                                     if (StringUtils.filled(drugName)) {
-                                        medi.setDrugName(drugName);
-                                        String description = arr[p].getCustomName() + " " + arr[p].getSpecialInstruction();
-                                        if (description.length() > 2000) {
-                                            medi.setDrugDescription(new String(arr[p].getCustomName() + " (see residuals) " + arr[p].getSpecialInstruction()).substring(0, 2000));
-                                            //set residual
-                                            ResidualInformation ri = medi.addNewResidualInfo();
-                                            DataElement de = ri.addNewDataElement();
-                                            de.setName("Drug Description");
-                                            de.setDataType("string");
-                                            de.setContent(description);
-                                        } else {
-                                            medi.setDrugDescription(description);
-                                        }
+                                        Cds4MedicationExportSupport.writeCustomDescription(medi, drugName, arr[p].getSpecialInstruction());
                                         mSummary = Util.addSummary(mSummary, "Drug Description", drugName);
                                     } else {
                                         exportError.add("Error! No medication name for Patient " + demoNo + " (" + (p + 1) + ")");
@@ -3728,7 +3716,7 @@ public class DemographicExportAction42Action extends ActionSupport {
     /** Writes the CDS 4 administration and dispensing fields in their existing summary order. */
     private static String writeMedicationRegimen(MedicationsAndTreatments medi,
             RxPrescriptionData.Prescription prescription, String summary) {
-        summary = writeMedicationStrength(medi, prescription.getDosage(), summary);
+        summary = writeMedicationStrength(medi, prescription.getDosage(), prescription.getDrugForm(), summary);
         String drugForm = prescription.getDrugForm();
         if (StringUtils.filled(drugForm)) {
             medi.setForm(drugForm);
@@ -3774,34 +3762,17 @@ public class DemographicExportAction42Action extends ActionSupport {
         return summary;
     }
 
-    /** Writes the product strength as recorded, including the legacy compact numerator/denominator form. */
-    private static final java.util.regex.Pattern CDS4_STRENGTH = java.util.regex.Pattern.compile(
-            "([0-9]++(?:\\.[0-9]++)?(?:/[0-9]++)?)\\s*+([\\p{L}%]++)"
-                    + "(?:\\s*+/\\s*+([0-9]++(?:\\.[0-9]++)?)?\\s*+([\\p{L}%]++))?");
-
-    private static String writeMedicationStrength(MedicationsAndTreatments medi, String dosage, String summary) {
-        if (!StringUtils.filled(dosage)) {
-            return summary;
-        }
-        String value = dosage.strip();
-        var strength = CDS4_STRENGTH.matcher(value);
-        if (!strength.matches()) {
+    private static String writeMedicationStrength(MedicationsAndTreatments medi, String dosage, String form, String summary) {
+        if (!StringUtils.filled(dosage)) return summary;
+        var strength = io.github.carlos_emr.carlos.demographic.cds.contract.CdsNativeExtensionContract.ArchiveStrength.from(dosage, form);
+        if (strength == null || !dosage.equals(strength.amount() + " " + strength.unit())) {
             Cds4MedicationExportSupport.addResidualText(medi, "Recorded product strength", dosage);
-            return summary;
         }
+        if (strength == null) return summary;
         cdsDt.DrugMeasure measure = medi.addNewStrength();
-        String amount = strength.group(1);
-        String unit = strength.group(2);
-        if (strength.group(4) != null) {
-            amount += "/" + java.util.Objects.toString(strength.group(3), "1");
-            unit += "/" + strength.group(4);
-        }
-        measure.setAmount(amount);
-        measure.setUnitOfMeasure(unit);
-        if (!dosage.equals(org.apache.commons.lang3.StringUtils.normalizeSpace(dosage))) {
-            Cds4MedicationExportSupport.addResidualText(medi, "Recorded product strength", dosage);
-        }
-        return Util.addSummary(summary, "Strength", measure.getAmount() + " " + measure.getUnitOfMeasure());
+        measure.setAmount(strength.amount());
+        measure.setUnitOfMeasure(strength.unit());
+        return Util.addSummary(summary, "Strength", strength.amount() + " " + strength.unit());
     }
 
     /** Converts a recorded numeric course to the day count used by the CDS 4 summary and XML. */

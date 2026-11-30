@@ -386,9 +386,40 @@ public final class CdsNativeExtensionContract {
     /** The amount, dispensing unit, patient directions and pharmacy note in a CARLOS CDS 4 archive. */
     public static final String MEDICATION_ARCHIVE_REGIMEN = "CARLOS.Medication.ArchiveRegimen.v1";
 
+    private static final java.util.regex.Pattern CDS4_STRENGTH = java.util.regex.Pattern.compile(
+            "([0-9]++(?:\\.[0-9]++)?(?:/[0-9]++)?)\\s*+([\\p{L}%]++)"
+                    + "(?:\\s*+/\\s*+([0-9]++(?:\\.[0-9]++)?)?\\s*+([\\p{L}%]++))?");
+
+    /** A standard CDS 4 product strength. An ambiguous or nonpositive strength has no projection. */
+    public record ArchiveStrength(String amount, String unit) {
+        public static ArchiveStrength from(String recorded, String form) {
+            if (recorded == null || recorded.length() > 1024) return null;
+            var match = CDS4_STRENGTH.matcher(recorded.strip());
+            if (!match.matches()) return null;
+            String amount = match.group(1);
+            for (String part : amount.split("/")) if (new java.math.BigDecimal(part).signum() == 0) return null;
+            String unit = match.group(2);
+            if (match.group(4) != null) {
+                var strength = io.github.carlos_emr.carlos.prescript.util.DrugStrength.fromDosage(recorded, form, null);
+                if (strength.amount() == null || strength.unit() == null || !strength.unit().contains("/")) return null;
+                String denominator = java.util.Objects.toString(match.group(3), "1");
+                if (new java.math.BigDecimal(denominator).signum() == 0) return null;
+                amount += "/" + denominator;
+                unit += "/" + match.group(4);
+            }
+            return new ArchiveStrength(amount, unit);
+        }
+    }
+
     public record ArchiveRegimen(String name, String din, String quantity, String dispenseUnit,
                                 String patientDirections, String pharmacyInstructions, String unconfirmedDispenseUnit,
-                                @com.fasterxml.jackson.annotation.JsonIgnore boolean requiresReconciliation) {
+                                @com.fasterxml.jackson.annotation.JsonIgnore boolean requiresReconciliation,
+                                @com.fasterxml.jackson.annotation.JsonIgnore String recordedStrength) {
+        public ArchiveRegimen(String name, String din, String quantity, String dispenseUnit, String directions,
+                              String pharmacy, String unconfirmedDispenseUnit, boolean requiresReconciliation) {
+            this(name, din, quantity, dispenseUnit, directions, pharmacy, unconfirmedDispenseUnit, requiresReconciliation, null);
+        }
+
         public ArchiveRegimen(String name, String din, String quantity, String dispenseUnit, String directions,
                              String pharmacy, String unconfirmedDispenseUnit) {
             this(name, din, quantity, dispenseUnit, directions, pharmacy, unconfirmedDispenseUnit, false);
@@ -403,6 +434,7 @@ public final class CdsNativeExtensionContract {
             var document = NARRATIVE_JSON.createObjectNode().put("version", 1);
             document.set("fields", NARRATIVE_JSON.valueToTree(this));
             if (requiresReconciliation) document.put("requiresReconciliation", true);
+            if (recordedStrength != null) document.put("recordedStrength", recordedStrength);
             try {
                 return NARRATIVE_JSON.writer().with(com.fasterxml.jackson.core.json.JsonWriteFeature.ESCAPE_NON_ASCII.mappedFeature())
                         .writeValueAsString(document).replace(" ", "\\u0020");
@@ -415,7 +447,14 @@ public final class CdsNativeExtensionContract {
         public static String standardElement(String value, int capacity) {
             return io.github.carlos_emr.carlos.util.StringUtils.filled(value)
                     && value.codePointCount(0, value.length()) <= capacity && value.equals(xmlElementText(value))
-                    ? value : null;
+                    ? value.replace("\r\n", "\n").replace('\r', '\n') : null;
+        }
+
+        /** Accepts the XML 1.0 line endings and surrounding whitespace used by the archive writer. */
+        public static boolean matchesDirections(String recorded, String published) {
+            String standard = standardElement(recorded, 32768);
+            if (standard == null) return published == null;
+            return standard.equals(published) || standard.trim().equals(published) || recorded.equals(published);
         }
 
         @Override
