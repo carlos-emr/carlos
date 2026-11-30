@@ -25,6 +25,7 @@ const ECHART_DISPLAY_SETTINGS = Object.freeze([
   { name: 'echart_show_fam_doc_widget', defaultValue: true },
   { name: 'echart_show_ref_doc_widget', defaultValue: false },
   { name: 'echart_show_ocean', defaultValue: false },
+  { name: 'echart_open_chartspace', defaultValue: false },
 ]);
 
 const NAME = /^[A-Za-z0-9_]+$/;

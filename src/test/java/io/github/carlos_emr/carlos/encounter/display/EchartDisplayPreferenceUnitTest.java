@@ -58,16 +58,18 @@ class EchartDisplayPreferenceUnitTest extends CarlosUnitTestBase {
             assertThat(Arrays.stream(EchartDisplayPreference.values()).map(EchartDisplayPreference::propertyName))
                     .containsExactly("echart_show_timer", "echart_show_group_document_by_type", "echart_show_DOB",
                             "echart_show_cell", "echart_phone_tel_links", "echart_show_HIN", "echart_email_indicator",
-                            "echart_show_fam_doc_widget", "echart_show_ref_doc_widget", "echart_show_ocean");
+                            "echart_show_fam_doc_widget", "echart_show_ref_doc_widget", "echart_show_ocean",
+                            "echart_open_chartspace");
         }
 
         @Test
-        @DisplayName("should default to on except for click-to-dial phone links, the Referring Doctor panel and Ocean")
-        void shouldDefaultToOn_exceptTelLinksReferringDoctorAndOcean() {
+        @DisplayName("should default to on except for click-to-dial phone links, the Referring Doctor panel, Ocean and ChartSpace")
+        void shouldDefaultToOn_exceptTelLinksReferringDoctorOceanAndChartSpace() {
             for (EchartDisplayPreference preference : EchartDisplayPreference.values()) {
                 boolean expected = preference != EchartDisplayPreference.PHONE_TEL_LINKS
                         && preference != EchartDisplayPreference.SHOW_REFERRING_DOCTOR
-                        && preference != EchartDisplayPreference.SHOW_OCEAN;
+                        && preference != EchartDisplayPreference.SHOW_OCEAN
+                        && preference != EchartDisplayPreference.OPEN_IN_CHARTSPACE;
                 assertThat(preference.defaultValue()).as(preference.name()).isEqualTo(expected);
             }
         }

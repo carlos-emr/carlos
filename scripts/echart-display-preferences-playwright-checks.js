@@ -264,6 +264,18 @@ async function workflow(s) {
       `The Ocean placeholder does not follow the provider's choice (clinic switch ${clinicAllowsOcean ? 'on' : 'off'})`);
   });
 
+  await s.step('with ChartSpace chosen, a plain chart open goes to ChartSpace and its link back does not', async () => {
+    const entry = `${s.config.baseUrl}/encounter/IncomingEncounter?demographicNo=${patient}&providerNo=${provider}&reason=FAKE%20visit`;
+    const plain = await s.context.request.get(entry, { maxRedirects: 0, failOnStatusCode: false });
+    const location = plain.headers().location || '';
+    h.assert(plain.status() === 302 && location.includes(`/encounter/chartspace?demographicNo=${patient}`),
+      `A chart open with ChartSpace chosen answered ${plain.status()} ${location}, expected a redirect to ChartSpace`);
+    h.assert(location.includes('reason=FAKE+visit'), 'The redirect to ChartSpace dropped the encounter reason');
+    const legacy = await s.context.request.get(`${entry}&chartView=legacy`, { maxRedirects: 0, failOnStatusCode: false });
+    h.assert(!(legacy.headers().location || '').includes('/encounter/chartspace'),
+      'chartView=legacy was still redirected to ChartSpace');
+  });
+
   await s.step('reopening Preferences shows the saved choices', async () => {
     const prefs = await openPreferences(s);
     const radios = await readRadios(prefs);

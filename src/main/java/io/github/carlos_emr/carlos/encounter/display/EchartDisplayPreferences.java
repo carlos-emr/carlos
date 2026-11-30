@@ -106,4 +106,9 @@ public final class EchartDisplayPreferences {
     public boolean showOcean() {
         return isEnabled(EchartDisplayPreference.SHOW_OCEAN);
     }
+
+    /** @return whether this provider's charts open in ChartSpace rather than the legacy eChart */
+    public boolean openInChartSpace() {
+        return isEnabled(EchartDisplayPreference.OPEN_IN_CHARTSPACE);
+    }
 }

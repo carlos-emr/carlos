@@ -1,0 +1,88 @@
+/**
+ * Copyright (c) 2026. CARLOS EMR Project. All Rights Reserved.
+ * This software is published under the GPL GNU General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 2
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.chartspace;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.springframework.mock.web.MockHttpServletRequest;
+
+/**
+ * Unit tests for {@link ChartViewRoute}, the links between the legacy eChart and ChartSpace.
+ *
+ * @since 2026-11-30
+ */
+@Tag("unit")
+@DisplayName("ChartViewRoute")
+class ChartViewRouteUnitTest {
+
+    @Test
+    @DisplayName("should carry the encounter context to ChartSpace, encoded")
+    void shouldCarryEncounterContext_toChartSpace() {
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/carlos/encounter/IncomingEncounter");
+        request.setParameter("demographicNo", "7");
+        request.setParameter("appointmentNo", "12");
+        request.setParameter("reason", "FAKE a&b=c");
+        request.setParameter("encType", "telephone");
+
+        assertThat(ChartViewRoute.chartSpaceUrl("/carlos", 7, request))
+                .isEqualTo("/carlos/encounter/chartspace?demographicNo=7&appointmentNo=12"
+                        + "&reason=FAKE+a%26b%3Dc&encType=telephone");
+    }
+
+    @Test
+    @DisplayName("should mark the legacy link so the legacy entry point does not redirect it")
+    void shouldMarkLegacyLink_withChartViewLegacy() {
+        MockHttpServletRequest request = new MockHttpServletRequest();
+
+        assertThat(ChartViewRoute.legacyUrl("", 7, request))
+                .isEqualTo("/encounter/IncomingEncounter?demographicNo=7&chartView=legacy");
+    }
+
+    @Test
+    @DisplayName("should drop parameters outside the encounter context, empty values and values over 255 characters")
+    void shouldDropUnknownEmptyAndOversizedParameters_fromTheContext() {
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.setParameter("demographicNo", "99");
+        request.setParameter("msgId", "5");
+        request.setParameter("reason", "");
+        request.setParameter("encType", "x".repeat(256));
+        request.setParameter("status", "T");
+
+        assertThat(ChartViewRoute.chartSpaceUrl("", 7, request))
+                .isEqualTo("/encounter/chartspace?demographicNo=7&status=T");
+    }
+
+    @Test
+    @DisplayName("should recognise only chartView=legacy as a legacy request")
+    void shouldRecogniseLegacyRequest_onlyForTheExactValue() {
+        MockHttpServletRequest legacy = new MockHttpServletRequest();
+        legacy.setParameter("chartView", "legacy");
+        MockHttpServletRequest other = new MockHttpServletRequest();
+        other.setParameter("chartView", "LEGACY");
+
+        assertThat(ChartViewRoute.legacyRequested(legacy)).isTrue();
+        assertThat(ChartViewRoute.legacyRequested(other)).isFalse();
+        assertThat(ChartViewRoute.legacyRequested(new MockHttpServletRequest())).isFalse();
+    }
+}
