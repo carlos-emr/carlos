@@ -283,7 +283,7 @@ public final class CdsExportMedicationFieldReconciler {
         var source = preparation.source();
         if (source.writtenDirections() != null && (legacyCurrent || !Collections.disjoint(difference.changedColumns(),
                 Set.of("BN", "customName", "GN", "regional_identifier", "GCN_SEQNO", "ATC", "quantity", "unitName",
-                        "special", "special_instruction")))) {
+                        "special", "special_instruction", "dosage", "drug_form")))) {
             // The retained archive binds both instruction fields and dispensing to its product.
             // A clinical edit to those fields needs reconciliation before repeating the original carrier.
             review("CDS_EXPORT_ARCHIVE_REGIMEN_REQUIRES_REVIEW");
@@ -298,11 +298,12 @@ public final class CdsExportMedicationFieldReconciler {
         // Earlier CDS imports copied the dose unit into unitName. The original source and its
         // authenticated baseline distinguish that copy from a unit a clinician subsequently entered.
         String storedDispenseUnit = current.fields().get("unitName");
+        if (legacyCurrent && storedDispenseUnit != null && !storedDispenseUnit.isBlank()
+                && !storedDispenseUnit.strip().equals(source.quantityUnit())) {
+            review("CDS_EXPORT_MEDICATION_DISPENSE_UNIT_REQUIRES_REVIEW");
+        }
         if (source.quantityUnit() == null && source.doseUnit() != null) {
             String oldDoseUnit = trim(source.doseUnit());
-            if (legacyCurrent && oldDoseUnit != null && oldDoseUnit.equals(storedDispenseUnit)) {
-                review("CDS_EXPORT_MEDICATION_DISPENSE_UNIT_REQUIRES_REVIEW");
-            }
             if (!legacyCurrent && oldDoseUnit != null && matches(baseline, "unitName", oldDoseUnit)) {
                 expected.put("unitName", oldDoseUnit);
                 if (!difference.changedColumns().contains("unitName")) {
@@ -425,11 +426,9 @@ public final class CdsExportMedicationFieldReconciler {
         // These standard source fields have no native prescription column. The retained assembler
         // separately requires their unchanged, applied field pages and preserves unknown siblings.
         for (var field : List.of(Field.DrugDescription, Field.PrescriptionIdentifier)) {
-            if (field == Field.DrugDescription
-                    && source.strengthText() != null
-                    && currentPaths.contains("Strength")) {
-                // A CARLOS sender's DrugDescription is its stored strength text, which the import
-                // restored; changed since, the description is the current text by the native rule
+            if (field == Field.DrugDescription && currentPaths.contains("Strength")) {
+                // The description verifies the current stored strength text on the next import,
+                // including when the sender originally used a structured Strength element
                 // (left out when longer than DrugDescription), so a further CARLOS import proves
                 // the current row's text against it.
                 String dosage = current.fields().get("dosage");
@@ -636,7 +635,7 @@ public final class CdsExportMedicationFieldReconciler {
     private static Set<String> restoredColumns(CdsMedicationDto source) {
         var result = new HashSet<String>();
         if (source.quantityUnit() != null) result.add("unitName");
-        if (source.asNeeded() != null) result.add("prn");
+        if (source.asNeeded() != null) result.addAll(Set.of("prn", "freqcode", "eTreatmentType"));
         if (source.strengthText() != null) result.add("dosage");
         if (source.medicationComponents() != null) result.add("medication_components");
         return result;

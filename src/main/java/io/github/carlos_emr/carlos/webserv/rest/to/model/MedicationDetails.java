@@ -224,7 +224,7 @@ public class MedicationDetails implements Serializable {
     /** Verifies an echoed strength against its original drug or favourite projection. */
     public void validateStrength(Float legacyStrength, String legacyUnit, DrugStrength projected) {
         if ((legacyStrength != null && !legacyStrength.equals(projected.amount()))
-                || (legacyUnit != null && !legacyUnit.strip().equals(projected.unit()))) {
+                || (legacyUnit != null && !legacyUnit.isBlank() && !legacyUnit.strip().equals(projected.unit()))) {
             throw new IllegalArgumentException("Legacy and exact medication strengths disagree");
         }
     }

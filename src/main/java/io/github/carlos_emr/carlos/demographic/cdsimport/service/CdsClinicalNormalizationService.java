@@ -181,7 +181,16 @@ public class CdsClinicalNormalizationService {
                 route = text(record, "Route", 120),
                 frequency = text(record, "Frequency", 120);
         Integer repeats = integer(text(record, "NumberOfRefills", 100), "NumberOfRefills");
-        Boolean asNeeded = carried == null ? null : carriedAsNeeded(carried, frequency, treatment);
+        Boolean asNeeded = dispensing == null ? null : carriedAsNeeded(dispensing);
+        boolean conflictingPrn = Boolean.TRUE.equals(asNeeded)
+                && !(frequency != null && Ascii.toUpperCase(frequency).contains("PRN")
+                        || treatment != null && treatment.startsWith("PRN "));
+        if (conflictingPrn) {
+            if (dispensing == carried) {
+                throw new CdsClinicalException("CDS_MEDICATION_NATIVE_FIELD_REQUIRES_REVIEW", "Frequency");
+            }
+            diagnostics.add(new CdsClinicalDiagnosticDto("CDS_MEDICATION_NATIVE_FIELD_REQUIRES_REVIEW", "Frequency"));
+        }
         String description = text(record, "DrugDescription", 2000);
         // M6: the native strength column holds only the standard Strength. A description naming
         // other strengths (a combination product such as "875 mg / 125 mg", where Strength is
@@ -261,7 +270,7 @@ public class CdsClinicalNormalizationService {
                         && dispensing.unitName().equals(dispensing.unit());
         if (unknownUnitOrigin) diagnostics.add(new CdsClinicalDiagnosticDto(CdsMedicationDto.UNCONFIRMED_DISPENSE_UNIT, "Quantity"));
         boolean requiresReconciliation =
-                unknownUnitOrigin || archive != null && archive.requiresReconciliation() || dispensing != null && dispensing.incomplete()
+                conflictingPrn || unknownUnitOrigin || archive != null && archive.requiresReconciliation() || dispensing != null && dispensing.incomplete()
                         || archive != null && archive.recordedStrength() != null && strengthAmount == null
                         || unprovenIngredients || strengthSourceOnly
                         || otherStrengths
@@ -476,23 +485,15 @@ public class CdsClinicalNormalizationService {
      * flag beside a PRN frequency is an ordinary saved prescription (the box left unticked) and
      * is restored as recorded. A captured SQL NULL restores nothing.
      */
-    private static Boolean carriedAsNeeded(
-            CdsMedicationResidualReader.SourceContext carried, String frequency, String treatment) {
+    private static Boolean carriedAsNeeded(CdsMedicationResidualReader.SourceContext carried) {
         if (carried.prn() == null) return null;
-        boolean flagged =
-                switch (carried.prn()) {
+        return switch (carried.prn()) {
                     case "1" -> true;
                     case "0" -> false;
                     default ->
                             throw new CdsClinicalException(
                                     "CDS_MEDICATION_NATIVE_STATE_REQUIRES_REVIEW", "ResidualInfo");
                 };
-        boolean named =
-                frequency != null && Ascii.toUpperCase(frequency).contains("PRN")
-                        || treatment != null && treatment.startsWith("PRN ");
-        if (flagged && !named)
-            throw new CdsClinicalException("CDS_MEDICATION_NATIVE_FIELD_REQUIRES_REVIEW", "Frequency");
-        return flagged;
     }
 
     private static boolean blank(String value) {

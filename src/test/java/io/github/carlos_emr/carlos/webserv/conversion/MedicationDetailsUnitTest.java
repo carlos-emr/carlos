@@ -763,6 +763,23 @@ class MedicationDetailsUnitTest {
         assertThatThrownBy(() -> details.validateQuantity(null)).isInstanceOf(MedicationDetails.FieldCapacityException.class);
     }
 
+    @ParameterizedTest
+    @CsvSource({"'<strengthUnit/>',true", "'<strengthUnit>   </strengthUnit>',true",
+            "'<strengthUnit>mg</strengthUnit>',false"})
+    void shouldRecognizeAnAbsentXmlStrengthUnit_whenExactDosageIsUnitless(String unit, boolean accepted)
+            throws Exception {
+        String xml = "<drug><providerNo>999998</providerNo><demographicNo>1</demographicNo><archived>false</archived><prn>false</prn>" + unit
+                + "<medicationDetails><dosageText>5</dosageText></medicationDetails></drug>";
+        var request = JAXBContext.newInstance(DrugTo1.class).createUnmarshaller().unmarshal(
+                new javax.xml.transform.stream.StreamSource(new java.io.StringReader(xml)), DrugTo1.class).getValue();
+        var converter = new io.github.carlos_emr.carlos.webserv.rest.conversion.DrugConverterImpl();
+        if (accepted) {
+            assertThat(converter.getAsDomainObject(null, request).getDosage()).isEqualTo("5");
+        } else {
+            assertThatThrownBy(() -> converter.getAsDomainObject(null, request)).isInstanceOf(IllegalArgumentException.class);
+        }
+    }
+
     @Test
     void shouldReportTheStorageLimit_whenIngredientsExceedTheEncodedByteCapacity() {
         var details = new MedicationDetails();

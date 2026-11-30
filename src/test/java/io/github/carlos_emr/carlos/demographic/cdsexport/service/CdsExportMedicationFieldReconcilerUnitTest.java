@@ -299,6 +299,8 @@ class CdsExportMedicationFieldReconcilerUnitTest {
                 List.of(
                         Map.entry("unitName", "L"),
                         Map.entry("quantity", "20"),
+                        Map.entry("freqcode", "QID"),
+                        Map.entry("eTreatmentType", "ACU"),
                         Map.entry("prn", "0"))) {
             var current = restoredBaseline();
             current.put(change.getKey(), change.getValue());
@@ -397,6 +399,45 @@ class CdsExportMedicationFieldReconcilerUnitTest {
         assertThat(edited.preparedPaths()).doesNotContain("DrugDescription");
     }
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {true, false})
+    void shouldPublishEditedStructuredStrength_forVerificationOnTheNextImport(boolean withBaseline) throws Exception {
+        var changed = baseline();
+        changed.put("dosage", "500 mg / 125 mg");
+        var result = reconcile(fixture(changed, numbers(), withBaseline));
+        assertThat(result.mapping().value().strengthAmount()).isNull();
+        assertThat(result.mapping().value().fields()).containsEntry(Field.DrugDescription, "500 mg / 125 mg");
+        var current = JSON.readTree(result.currentSource());
+        assertThat(current.at("/fields/dosage").textValue()).isEqualTo("500 mg / 125 mg");
+        assertThat(result.currentPaths()).contains("Strength", "DrugDescription");
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource(nullValues = "absent", value = {"tablet,tablet", "tablet,bottle", "absent,bottle"})
+    void shouldHoldAnUnprovenStoredDispenseUnit_whenTheImportedRowHasNoBaseline(String doseUnit, String unit)
+            throws Exception {
+        var json = (com.fasterxml.jackson.databind.node.ObjectNode) JSON.valueToTree(source());
+        json.put("doseUnit", doseUnit);
+        var source = JSON.copy().disable(com.fasterxml.jackson.databind.DeserializationFeature.ADJUST_DATES_TO_CONTEXT_TIME_ZONE)
+                .treeToValue(json, CdsMedicationDto.class);
+        var changed = baseline();
+        changed.put("unit", doseUnit);
+        changed.put("unitName", unit);
+        assertThatThrownBy(() -> reconcile(fixture(changed, numbers(), false, source, baseline())))
+                .hasMessage("CDS_EXPORT_MEDICATION_DISPENSE_UNIT_REQUIRES_REVIEW");
+    }
+
+    @Test
+    void shouldRequireTheOriginalDispenseUnit_forAChangedPreBaselineMedication() throws Exception {
+        var changed = restoredBaseline();
+        changed.put("quantity", "20");
+        var verified = reconcile(fixture(changed, numbers(), false, restoredSource(), restoredBaseline()));
+        assertThat(JSON.readTree(verified.currentSource()).get("quantityUnit").textValue()).isEqualTo("mL");
+        changed.put("unitName", "bottle");
+        assertThatThrownBy(() -> reconcile(fixture(changed, numbers(), false, restoredSource(), restoredBaseline())))
+                .hasMessage("CDS_EXPORT_MEDICATION_DISPENSE_UNIT_REQUIRES_REVIEW");
+    }
+
     @Test
     void shouldReuseUnchangedIngredientsAndCarryTheExactCurrentValueOnEditOrClear() throws Exception {
         String original = "  [{\"name\":\"Original\",\"strength\":\"5\",\"unit\":\"mg\"}]  ";
@@ -451,7 +492,7 @@ class CdsExportMedicationFieldReconcilerUnitTest {
         assertThat(result.mapping().nativeRowRepresentable()).isTrue();
         assertThat(result.mapping().value().fields()).containsEntry(Field.PrescriptionInstructions, "  Take daily.");
         assertThat(result.currentPaths()).isEmpty();
-        for (String column : List.of("quantity", "special", "special_instruction", "BN")) {
+        for (String column : List.of("quantity", "special", "special_instruction", "BN", "dosage", "drug_form")) {
             var edited = new java.util.HashMap<>(imported);
             edited.put(column, "Changed");
             assertThatThrownBy(() -> reconcile(fixture(edited, numbers(), true, archive, imported)))

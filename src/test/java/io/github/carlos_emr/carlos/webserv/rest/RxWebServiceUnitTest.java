@@ -657,6 +657,35 @@ class RxWebServiceUnitTest {
         }
 
         @Test
+        void shouldReturnTheProtectedSourceLink_forDetailedHistoryEvenWhenEmpty() {
+            org.mockito.Mockito.when(service.legacyProjection.hasMedicationSourceFields(1)).thenReturn(true);
+            var message = new org.apache.cxf.message.MessageImpl();
+            var exchange = new org.apache.cxf.message.ExchangeImpl();
+            exchange.setInMessage(message);
+            message.put(org.apache.cxf.message.Message.QUERY_STRING, "includeMedicationDetails=true");
+            try (var chain = org.mockito.Mockito.mockStatic(org.apache.cxf.phase.PhaseInterceptorChain.class)) {
+                chain.when(org.apache.cxf.phase.PhaseInterceptorChain::getCurrentMessage).thenReturn(message);
+                var history = service.history(6, 1);
+                assertThat(history.getContent()).isEmpty();
+                assertThat(history.getCdsSourceFields()).isEqualTo(
+                        "/demographic/cdsSourceFields?demographicNo=1&category=MedicationsAndTreatments");
+            }
+        }
+
+        @Test
+        void shouldRefuseLegacyHistory_beforeLookingUpDrugsWithRetainedSourceFields() {
+            service.rxManager = org.mockito.Mockito.mock(RxManager.class);
+            org.mockito.Mockito.doThrow(new jakarta.ws.rs.WebApplicationException(409)).when(service.legacyProjection)
+                    .requireRestSupported(1, java.util.Set.of("MedicationsAndTreatments"));
+            assertThatThrownBy(() -> service.history(6, 1)).isInstanceOfSatisfying(
+                    jakarta.ws.rs.WebApplicationException.class, ex -> assertThat(ex.getResponse().getStatus()).isEqualTo(409));
+            org.mockito.Mockito.verifyNoInteractions(service.rxManager);
+            org.mockito.Mockito.verify(service.legacyProjection).requireRestSupported(1, java.util.Set.of("MedicationsAndTreatments"));
+            assertThatThrownBy(() -> service.history(6, 6)).isInstanceOf(AccessDeniedException.class);
+            org.mockito.Mockito.verifyNoMoreInteractions(service.legacyProjection);
+        }
+
+        @Test
         @DisplayName("should return empty history for unknown drug ID")
         void shouldReturnEmptyHistory_forUnknownDrugId() {
             DrugSearchResponse resp = service.history(6, 1);

@@ -101,7 +101,7 @@ class CdsMedicationResidualReaderUnitTest {
 
     @ParameterizedTest
     @CsvSource({"32768,true", "32769,false"})
-    void shouldKeepTheOriginalArchiveStrengthOnlyWithinItsCharacterCapacity(int length, boolean fits) throws Exception {
+    void shouldKeepTheOriginalArchiveStrength_withinItsCharacterCapacity(int length, boolean fits) throws Exception {
         String strength = "x".repeat(length - 1) + "\uD835\uDF07";
         var regimen = new CdsNativeExtensionContract.ArchiveRegimen("Synthetic", null, "10", null,
                 null, null, null, false, strength);
@@ -238,6 +238,29 @@ class CdsMedicationResidualReaderUnitTest {
                         new CdsMedicationResidualReader.SourceContext("100", "mL", "mL", "0", null, null, false)
                                 .quantityUnit(null))
                 .isNull();
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(ints = {0, 0xd800, 0xdc00, 0x1f48a})
+    void shouldPreserveOnlyStorableIngredientText_whenReadingBothCarrierGenerations(int character) throws Exception {
+        String value = new String(Character.toChars(character));
+        var escaped = new StringBuilder();
+        for (char unit : value.toCharArray()) escaped.append(String.format("\\u%04x", (int) unit));
+        String carrier = "{\"version\":1,\"quantityUnit\":null,\"fields\":{\"quantity\":\"2\",\"unit\":null,"
+                + "\"unitName\":null,\"prn\":null,\"medication_components\":\"" + escaped + "\"}}";
+        for (String name : List.of(CdsNativeExtensionContract.MEDICATION_SOURCE_CONTEXT, CdsNativeExtensionContract.MEDICATION_CURRENT_SOURCE)) {
+            var record = parsed("MedicationsAndTreatments", "<ResidualInfo>" + element(name, "string", carrier) + "</ResidualInfo>");
+            var reader = new CdsMedicationResidualReader(fields);
+            if (character == 0x1f48a) {
+                assertThat(reader.read(record).medicationComponents()).isEqualTo(value);
+            } else if (name.equals(CdsNativeExtensionContract.MEDICATION_SOURCE_CONTEXT)) {
+                assertThatThrownBy(() -> reader.read(record)).isInstanceOf(CdsClinicalException.class);
+            } else {
+                var state = reader.read(record);
+                assertThat(state.medicationComponents()).isNull();
+                assertThat(state.invalidCurrentComponents()).isTrue();
+            }
+        }
     }
 
     @Test

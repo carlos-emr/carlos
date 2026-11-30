@@ -104,6 +104,23 @@ class CdsSourceContextRestorationUnitTest {
         assertThat(drug.getFreqCode()).isEqualTo("BID PRN");
     }
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({"BID PRN,1,false", "QID,1,true", "QID,0,false"})
+    void shouldPreserveTheCurrentAsNeededFlag_whenImportingEditedRegimens(String frequency, String prn, boolean conflict)
+            throws Exception {
+        var standard = new LinkedHashMap<>(Map.of("DrugName", "Recorded product", "Frequency", frequency, "Quantity", "20"));
+        var current = (com.fasterxml.jackson.databind.node.ObjectNode) JSON.readTree(medicationCarrier(drug("20", null, null, prn)));
+        current.putNull("quantityUnit");
+        residual(standard, 1, CdsNativeExtensionContract.MEDICATION_CURRENT_SOURCE, current.toString(), "string");
+        var parsed = normalization.medication(CdsClinicalFixture.record(directory, "MedicationsAndTreatments", standard));
+        var stored = new CdsMedicationPersister(mock(DrugDao.class), mock(PartialDateDao.class), normalization).candidate(27, parsed);
+        assertThat(stored.isPrn()).isEqualTo("1".equals(prn));
+        assertThat(stored.getFreqCode()).isEqualTo(frequency);
+        assertThat(parsed.diagnostics().stream().anyMatch(d -> "CDS_MEDICATION_NATIVE_FIELD_REQUIRES_REVIEW".equals(d.code())
+                && "Frequency".equals(d.field()))).isEqualTo(conflict);
+        if (conflict) assertThat(stored.getCdsProjectionIncomplete()).isTrue();
+    }
+
     @Test
     void shouldRestoreAnAuthenticatedCurrentCarrierWithNoDispenseUnit_afterTheDoseUnitChanged() throws Exception {
         var standard = new LinkedHashMap<>(Map.of("DrugName", "Test medication", "Quantity", "10", "DosageUnitOfMeasure", "caplet"));

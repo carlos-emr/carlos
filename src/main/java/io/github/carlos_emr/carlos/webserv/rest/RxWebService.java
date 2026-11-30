@@ -755,12 +755,9 @@ public class RxWebService extends AbstractServiceImpl {
 
         LoggedInInfo info = getLoggedInInfo();
 
-        // Determine if the user has privileges to view this data.
-        if (!securityInfoManager.hasPrivilege(info, "_rx", "r", demographicNo)) {
-            throw new AccessDeniedException("_rx", "r", demographicNo);
-        }
-
+        String source = medicationListSource(demographicNo);
         DrugSearchResponse resp = new DrugSearchResponse();
+        resp.setCdsSourceFields(source);
 
         List<Drug> drugs = rxManager.getHistory(id, info, demographicNo);
         resp.setContent(transferDrugs(info, drugs));

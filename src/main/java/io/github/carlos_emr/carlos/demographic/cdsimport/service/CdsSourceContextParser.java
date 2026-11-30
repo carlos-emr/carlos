@@ -28,6 +28,7 @@ import com.fasterxml.jackson.core.StreamReadConstraints;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import io.github.carlos_emr.carlos.demographic.cds.contract.CdsNativeExtensionContract;
 import java.io.IOException;
 import java.io.Reader;
 import java.util.Iterator;
@@ -180,7 +181,8 @@ final class CdsSourceContextParser {
             case VALUE_STRING:
                 String text = parser.getText();
                 if (INGREDIENT_PATH.equals(member)) {
-                    if (text.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > MEDIUMTEXT_BYTES) throw malformed();
+                    if (!CdsNativeExtensionContract.storable(text) || text.indexOf('\0') >= 0
+                            || text.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > MEDIUMTEXT_BYTES) throw malformed();
                 } else if (text.length() > RESTORABLE_UNITS) {
                     throw malformed();
                 }
