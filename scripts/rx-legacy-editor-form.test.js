@@ -644,6 +644,23 @@ test('as-needed dosing changes only the dosing line and preserves the pharmacy n
   }
 });
 
+test('the custom dose label and input appear together for Other and for a restored custom dose', () => {
+  assert.match(jsp, /<label for="legacyCustomDose" hidden><fmt:message key="WriteScript\.customDose"\/>\s*<input[^>]*id="legacyCustomDose" name="takeOther"[^>]*>\s*<\/label>/);
+  assert.match(jsp, /frm\.take\.value = 'Other';\s*frm\.takeOther\.parentElement\.hidden = false;/);
+  const label = {hidden: true};
+  const frm = {take: {value: 'Other'}, takeOther: {value: '1.25', parentElement: label, setCustomValidity() {}},
+    takeMin: {}, takeMax: {}};
+  const context = {frm, calcQty() {}};
+  vm.runInNewContext(functionSource('takeChg', 'function brandChg'), context);
+  context.takeChg();
+  assert.equal(label.hidden, false);
+  assert.equal(frm.takeOther.value, '1.25');
+  frm.take.value = '2';
+  context.takeChg();
+  assert.equal(label.hidden, true);
+  assert.equal(frm.takeOther.value, '2');
+});
+
 test('custom dose editor submits only complete positive numbers and ordered ranges', () => {
   for (const [value, expected] of [
     ['0', null], ['0.0', null], ['0-1', null], ['5.', null], ['1-0', null], ['2-1', null],
@@ -652,7 +669,7 @@ test('custom dose editor submits only complete positive numbers and ordered rang
     ['.5-1', ['.5', '1']], ['.5', ['.5', '.5']], ['0.123456789-2', ['0.123456789', '2']], ['0.1234567890', null],
   ]) {
     let error = '', calculated = false;
-    const frm = {take: {value: 'Other'}, takeOther: {value, style: {}, setCustomValidity(message) { error = message; },
+    const frm = {take: {value: 'Other'}, takeOther: {value, parentElement: {hidden: true}, setCustomValidity(message) { error = message; },
       reportValidity() {}}, takeMin: {value: ''}, takeMax: {value: ''}};
     const context = {frm, calcQty() { calculated = true; }};
     vm.runInNewContext(functionSource('takeChg', 'function brandChg'), context);

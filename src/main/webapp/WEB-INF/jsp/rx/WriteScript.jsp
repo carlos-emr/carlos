@@ -142,11 +142,10 @@
             var warningArray = new Array();
 
             function takeChg() {
-                if (frm.take.value != 'Other') {
-                    frm.takeOther.style.display = 'none';
+                const customDose = frm.take.value === 'Other';
+                frm.takeOther.parentElement.hidden = !customDose;
+                if (!customDose) {
                     frm.takeOther.value = frm.take.value;
-                } else {
-                    frm.takeOther.style.display = '';
                 }
 
 
@@ -1241,8 +1240,11 @@
                                         <option value="8">8</option>
                                         <option value="9">9</option>
                                         <option value="Other">Other</option>
-                                    </select> <input type=text name="takeOther" style="display: none" size="5"
-                                                     onInput="takeChg();"/> <select
+                                    </select>
+                                        <label for="legacyCustomDose" hidden><fmt:message key="WriteScript.customDose"/>
+                                            <input type="text" id="legacyCustomDose" name="takeOther" size="5" onInput="takeChg();"/>
+                                        </label>
+                                        <select
                                             name="unit" style="width:80px" onchange="calcQty();">
                                         <option value="tab">Tabs</option>
                                         <option value="mL">mL</option>
@@ -1299,7 +1301,7 @@
                                             frm.take.value = frm.takeOther.value;
                                             if (frm.take.value != frm.takeOther.value) {
                                                 frm.take.value = 'Other';
-                                                frm.takeOther.style.display = '';
+                                                frm.takeOther.parentElement.hidden = false;
                                             }
                                         </script>
                                         <label for="prn"><fmt:message key="WriteScript.prn"/></label>
