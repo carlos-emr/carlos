@@ -125,6 +125,11 @@ class BpmhForm2HandlerUnitTest {
         var snapshot = new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(row);
         assertThat(snapshot.path("recordedMinimumOnly").asText("")).isEqualTo(minimum == null ? "" : minimum);
         assertThat(snapshot.path("recordedMaximumOnly").asText("")).isEqualTo(maximum == null ? "" : maximum);
+        var reopened = (BpmhDrug) io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.util.JsonUtil
+                .jsonToPojoList("[" + snapshot + "]", BpmhDrug.class).getFirst();
+        assertThat(reopened.getRecordedMinimumOnly()).isEqualTo(minimum);
+        assertThat(reopened.getRecordedMaximumOnly()).isEqualTo(maximum);
+        assertThat(reopened.getHowForPrint()).isEqualTo(row.getHowForPrint());
     }
 
     @Test
