@@ -17811,7 +17811,8 @@
         "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsImportedDispenseUnitResolverIntegrationTest.java"
       ],
       "checks": [
-        "java-all"
+        "java-all",
+        "java-cds-transfer-import"
       ],
       "workstreams": [
         "T04",
@@ -17825,7 +17826,8 @@
         "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsImportedDispenseUnitResolverIntegrationTest.java"
       ],
       "checks": [
-        "java-all"
+        "java-all",
+        "java-cds-transfer-import"
       ],
       "workstreams": [
         "T04",
