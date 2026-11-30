@@ -421,7 +421,7 @@ function classifyResult(check, raw) {
 function strictReleaseSelectorNarrowing(check, options) {
   const selector = check.strictReleaseSelector;
   if (!options.strictRelease || !selector || !selector.name) return null;
-  const env = { ...(options.env || process.env), ...(check.envSet || {}) };
+  const env = { ...(options.env || process.env), ...check.envSet };
   const value = env[selector.name];
   if (value === undefined || value === '' || value === selector.full) return null;
   return `strict release: ${selector.name}=${value} runs only part of this check; unset it or set ${selector.full}`;
@@ -477,7 +477,7 @@ function runOne(check, options, run = spawnSync) {
       // SURFACE happened to be exported, i.e. the same surface ten times.
       env: {
         ...(options.env || process.env),
-        ...(check.envSet || {}),
+        ...check.envSet,
         ...(resultPath ? { RESULT_JSON: resultPath } : {}),
       },
     });
