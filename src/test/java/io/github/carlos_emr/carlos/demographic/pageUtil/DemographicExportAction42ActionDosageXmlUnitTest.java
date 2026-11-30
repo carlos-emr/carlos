@@ -32,12 +32,14 @@ class DemographicExportAction42ActionDosageXmlUnitTest extends DemographicExport
 
     @ParameterizedTest
     @CsvSource({
-            "1/2,bottle,,1/2 bottle", "1/2 bottle,bottle,,1/2 bottle", ",bottle,,",
-            "10,tablet,,10 tablet", "10,tablet,CURRENT,10", "1/2,bottle,CURRENT,1/2 bottle"
+            "1/2,bottle,,1/2 bottle,", "1/2 bottle,bottle,,1/2 bottle,", ",bottle,,,",
+            "10,tablet,,10 tablet,", "10,tablet,CURRENT,10,", "1/2,bottle,CURRENT,1/2 bottle,",
+            "10,tablet,CURRENT,10 tablet,false", "10,tablet,CURRENT,10,true", "10,,CURRENT,10,"
     })
     void shouldExportRecordedDispenseTextAndWholeDose_whenWritingPatientArchive(
-            String quantity, String unit, String currentness, String expected) throws Exception {
+            String quantity, String unit, String currentness, String expected, Boolean copied) throws Exception {
         Drug drug = new Drug();
+        drug.setCdsDispenseUnitCopied(copied);
         drug.setId(31);
         drug.setBrandName("FAKE Example");
         drug.setDosage("5 mg");
@@ -56,6 +58,9 @@ class DemographicExportAction42ActionDosageXmlUnitTest extends DemographicExport
         assertThat(medication.getDosageUnitOfMeasure()).isEqualTo("tablet");
         assertThat(medication.getQuantity()).isEqualTo(expected);
         assertThat(medication.isSetQuantity()).isEqualTo(expected != null);
+        boolean uncertainUnit = currentness != null && copied == null && "tablet".equals(unit);
+        assertThat(java.util.Arrays.stream(medication.getResidualInfo().getDataElementArray())
+                .anyMatch(element -> "Unconfirmed recorded dispense unit".equals(element.getName()))).isEqualTo(uncertainUnit);
         assertThat(medication.getPrescriptionInstructions()).isEqualTo(drug.getSpecial());
         assertThat(medication.getResidualInfo().getDataElementArray()).anySatisfy(element -> {
             assertThat(element.getName()).isEqualTo("Pharmacy instructions");
@@ -228,6 +233,21 @@ class DemographicExportAction42ActionDosageXmlUnitTest extends DemographicExport
             assertThat(e.getDataType()).isEqualTo("base64Binary");
             assertThat(new String(java.util.Base64.getDecoder().decode(e.getContent()), StandardCharsets.UTF_8)).isEqualTo("Before\u0001after");
         });
+    }
+
+    @ParameterizedTest
+    @CsvSource({"2,1", "0,0", "-2,-3"})
+    void shouldLeaveStructuredDosageAbsent_whenHistoricalBoundsAreReversedOrNonpositive(float minimum, float maximum) {
+        var prescription = new io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData.Prescription(0, "999998", 101);
+        prescription.setUnit("mL");
+        prescription.setTakeMin(minimum);
+        prescription.setTakeMax(maximum);
+        var medication = LegacyXmlBeans.newInstance(cds.MedicationsAndTreatmentsDocument.class,
+                cds.MedicationsAndTreatmentsDocument.type).addNewMedicationsAndTreatments();
+
+        Cds4MedicationExportSupport.writeMedicationDose(medication, prescription);
+
+        assertThat(medication.isSetDosage()).isFalse();
     }
 
     @Test

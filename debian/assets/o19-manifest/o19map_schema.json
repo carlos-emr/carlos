@@ -14499,7 +14499,8 @@
    "archived_before_lifecycle",
    "archived_date_before_lifecycle",
    "archived_reason_before_lifecycle",
-   "medication_components"
+   "medication_components",
+   "cds_dispense_unit_copied"
   ],
   "dsGuidelineProviderMap": [
    "mapid",
@@ -44512,7 +44513,8 @@
      "archived_before_lifecycle",
      "archived_date_before_lifecycle",
      "archived_reason_before_lifecycle",
-     "medication_components"
+     "medication_components",
+     "cds_dispense_unit_copied"
     ],
     "dsGuidelineProviderMap": [
      "mapid",

@@ -720,12 +720,12 @@ NOT_RENAMES = {
     ("drugs", "dispensingUnits"): (
         "curated B3 drop; CARLOS's demographic_contact_id/protocol/"
         "priorRxProtocol/pharmacyId and CDS currentness, exact dose text and "
-        "projection-completeness metadata, the native optimistic-lock counter, prior archive state and ingredients "
-        "are additions, not dispensing units",
+        "projection-completeness metadata, the native optimistic-lock counter, prior archive state, ingredients "
+        "and the indicator for a copied dosage unit have independent meanings. The existing dispensingUnits ruling stands",
         ("demographic_contact_id", "protocol", "priorRxProtocol",
          "pharmacyId", "cds_currentness", "cds_dose_text", "cds_projection_incomplete", "row_version",
          "archived_before_lifecycle", "archived_date_before_lifecycle", "archived_reason_before_lifecycle",
-         "medication_components")),
+         "medication_components", "cds_dispense_unit_copied")),
     ("favorites", "dispensingUnits"): (
         "the ingredient snapshot records product components; dispensing units retain their own source field",
         ("medication_components",)),

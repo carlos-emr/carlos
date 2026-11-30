@@ -672,6 +672,31 @@ class RxStashWriteIsolationUnitTest extends CarlosUnitTestBase {
     @DisplayName("RxAddFavorite2Action")
     class AddFavorite {
 
+        @org.junit.jupiter.params.ParameterizedTest
+        @org.junit.jupiter.params.provider.CsvSource({"true,50", "false,50", "true,51", "false,51"})
+        void shouldEnforceTheFavouriteNameCapacity_whenEitherCardEndpointSavesUnicode(boolean ajax, int length) throws Exception {
+            namePatient();
+            String name = "💊".repeat(length);
+            var action = new RxAddFavorite2Action();
+            request.setParameter("randomId", "111111");
+            if (ajax) {
+                request.setParameter("parameterValue", "addFav2");
+                request.setParameter("favoriteName", name);
+            } else {
+                action.setFavoriteName(name);
+            }
+
+            action.execute();
+
+            if (length == 50) {
+                assertThat(response.getStatus()).isEqualTo(200);
+                verify(stagedCard).AddToFavorites(PROVIDER_NO, name);
+            } else {
+                assertThat(response.getStatus()).isEqualTo(400);
+                verify(stagedCard, never()).AddToFavorites(anyString(), anyString());
+            }
+        }
+
         @Test
         @DisplayName("should not favourite a staged card when the request names no patient")
         void shouldNotFavouriteStagedCard_whenRequestNamesNoPatient() throws Exception {
