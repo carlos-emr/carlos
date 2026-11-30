@@ -65,10 +65,15 @@ class CdsImportedDispenseUnitResolverUnitTest {
     static MedicationReceipt receipt(
             Drug d, String dose, String dispense, boolean withBaseline, String baselineUnit)
             throws Exception {
+        return receipt(d, dose, dispense, withBaseline, baselineUnit, "unitName");
+    }
+
+    private static MedicationReceipt receipt(Drug d, String dose, String dispense, boolean withBaseline,
+            String baselineUnit, String baselineUnitColumn) throws Exception {
         var payload = JSON.createObjectNode();
         var source = payload.putObject("source").putNull("durationDays").put("doseUnit", dose);
         if (dispense != null) source.put("quantityUnit", dispense);
-        var names = List.of("demographic_no", "drugid", "unitName");
+        var names = List.of("demographic_no", "drugid", baselineUnitColumn);
         var columns =
                 names.stream()
                         .map(n -> new CdsNativeRowDigest.Column(n, "VARCHAR", 255, 0))
@@ -218,6 +223,44 @@ class CdsImportedDispenseUnitResolverUnitTest {
                         List.of(row), (id, rows) -> rows.accept(record), () -> KEYS);
         assertThat(resolved.state(row)).isEqualTo(state);
         assertThat(row.getUnitName()).isEqualTo(current);
+    }
+
+    @Test
+    void shouldRequireReview_whenTheAuthenticatedBaselineContainsOnlyTheDoseUnit() throws Exception {
+        Drug row = drug(7, 23, "mg", "tablet");
+        var oldSchema = receipt(row, "tablet", null, true, "tablet", "unit");
+        var resolved = CdsImportedDispenseUnitResolver.resolve(
+                List.of(row), (patient, rows) -> rows.accept(oldSchema), () -> KEYS);
+        assertThat(resolved.state(row)).isEqualTo(UNCONFIRMED);
+        assertThat(resolved.state(row).effectiveUnit(row)).isNull();
+        assertThat(row.getUnitName()).isEqualTo("tablet");
+    }
+
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {
+            "type", "payload", "unitSource", "preparedSource", "options", "ruleset", "preparationDigest"
+    })
+    void shouldLeaveTheUnitUnconfirmed_whenARequiredReceiptFieldIsMissing(String field) throws Exception {
+        Drug row = drug(7, 23, "mg", "tablet");
+        var fields = JSON.valueToTree(receipt(row, "mg", "tablet", true, "tablet"));
+        ((com.fasterxml.jackson.databind.node.ObjectNode) fields).remove(field);
+        var damaged = JSON.treeToValue(fields, MedicationReceipt.class);
+        var resolved = CdsImportedDispenseUnitResolver.resolve(List.of(row),
+                (patient, rows) -> rows.accept(damaged), () -> { throw new AssertionError("Unexpected key read"); });
+        assertThat(resolved.state(row)).isEqualTo(UNCONFIRMED);
+        assertThat(row.getUnitName()).isEqualTo("tablet");
+    }
+
+    @Test
+    void shouldRequireReviewWithoutAChartLookup_whenAnImportedRowLacksItsIdentity() {
+        Drug missingMedication = drug(7, 23, "mg", "tablet");
+        missingMedication.setId(null);
+        Drug missingPatient = drug(8, 23, "mg", "tablet");
+        missingPatient.setDemographicId(null);
+        var resolved = CdsImportedDispenseUnitResolver.resolve(List.of(missingMedication, missingPatient),
+                (patient, rows) -> fail("Unexpected ledger read"), () -> { throw new AssertionError("Unexpected key read"); });
+        assertThat(resolved.state(missingMedication)).isEqualTo(UNCONFIRMED);
+        assertThat(resolved.state(missingPatient)).isEqualTo(UNCONFIRMED);
     }
 
     @Test

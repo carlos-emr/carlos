@@ -126,6 +126,42 @@ class RxWebServiceUnitTest {
         }
     }
 
+    @ParameterizedTest
+    @CsvSource(nullValues = "missing", value = {
+            "CURRENT,false,false,false,false", "HISTORICAL,false,false,false,true",
+            "CURRENT,true,false,false,true", "CURRENT,missing,false,false,true",
+            "CURRENT,false,missing,false,true", "CURRENT,false,true,false,false",
+            "CURRENT,false,false,true,true", "CURRENT,false,false,missing,true"
+    })
+    void shouldShowEveryReasonForReview_whenReadingAnImportedMedicationList(String currentness,
+            Boolean incomplete, Boolean noSubstitutions, Boolean nonAuthoritative, boolean review) throws Exception {
+        var drug = new Drug();
+        drug.setId(2);
+        drug.setDemographicId(1);
+        drug.setCdsCurrentness(currentness);
+        drug.setCdsDoseText("1");
+        drug.setCdsProjectionIncomplete(incomplete);
+        drug.setNoSubs(noSubstitutions);
+        drug.setNonAuthoritative(nonAuthoritative);
+        drug.setUnit("tablet");
+        service.rxManager = org.mockito.Mockito.mock(RxManager.class);
+        service.drugConverter = new DrugConverterImpl();
+        org.mockito.Mockito.when(service.rxManager.getDrugs(null, 1, RxManager.ALL)).thenReturn(java.util.List.of(drug));
+        org.mockito.Mockito.when(service.legacyProjection.hasMedicationSourceFields(1)).thenReturn(true);
+        var message = new org.apache.cxf.message.MessageImpl();
+        new org.apache.cxf.message.ExchangeImpl().setInMessage(message);
+        message.put(org.apache.cxf.message.Message.QUERY_STRING, "includeMedicationDetails=true");
+        try (var chain = org.mockito.Mockito.mockStatic(org.apache.cxf.phase.PhaseInterceptorChain.class)) {
+            chain.when(org.apache.cxf.phase.PhaseInterceptorChain::getCurrentMessage).thenReturn(message);
+            var listing = service.drugs(1);
+            assertThat(listing.getCdsSourceFields()).contains("demographicNo=1");
+            var details = listing.getContent().getFirst().getMedicationDetails();
+            assertThat(details.getCdsCurrentness()).isEqualTo(currentness);
+            assertThat(details.getDispenseUnit()).isNull();
+            assertThat(details.getRequiresReconciliation()).isEqualTo(review);
+        }
+    }
+
     @Test
     void shouldDropGeneratedDispenseFooter_whenPreparingRestRenewal() {
         Drug source = new Drug();

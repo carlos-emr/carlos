@@ -20,6 +20,17 @@ import org.junit.jupiter.params.provider.CsvSource;
 @DisplayName("DrugStrength unit tests")
 class DrugStrengthUnitTest {
 
+    @ParameterizedTest
+    @CsvSource(nullValues = "ABSENT", value = {
+            "1e50 mg,ABSENT,ABSENT", "1e-60 mg,ABSENT,ABSENT", "0e-60 mg,0,mg",
+            "12.5,12.5,ABSENT", "1 international unit/mL,1,international unit/mL",
+            "2 USP units/mL,2,USP units/mL"
+    })
+    void shouldKeepOnlyRepresentableStrengthsAndTheirRecordedBasis_whenProjectingLegacyFields(
+            String recorded, Float amount, String unit) {
+        assertThat(DrugStrength.fromDosage(recorded)).isEqualTo(new DrugStrength(amount, unit));
+    }
+
     @Test
     void shouldWithholdInvalidRatios_andRecognizeASecondElectrolyteStrength() {
         for (String text : java.util.List.of("50 mg/0 mL", "50 mg/1e50 mL", "50 mg per 0 g", "1000 IU/0 g")) {

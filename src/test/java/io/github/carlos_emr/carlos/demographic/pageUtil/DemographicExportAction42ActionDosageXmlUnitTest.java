@@ -409,6 +409,43 @@ class DemographicExportAction42ActionDosageXmlUnitTest extends DemographicExport
         });
     }
 
+    @Test
+    void shouldPreserveUnrecognizedTreatmentAndOverlongStrength_whenWritingThePatientArchive() throws Exception {
+        var drug = new Drug();
+        drug.setId(92);
+        drug.setBrandName("Synthetic archive medication");
+        String strength = "x".repeat(32769);
+        drug.setDosage(strength);
+        drug.setETreatmentType("Local treatment");
+        var medication = exportMedication(drug);
+        assertThat(medication.isSetTreatmentType()).isFalse();
+        assertThat(medication.isSetStrength()).isFalse();
+        assertThat(medication.getResidualInfo().getDataElementArray()).anySatisfy(element -> {
+            assertThat(element.getName()).isEqualTo("Recorded treatment type");
+            assertThat(element.getContent()).isEqualTo("Local treatment");
+        }).anySatisfy(element -> {
+            assertThat(element.getName()).isEqualTo("Recorded product strength");
+            assertThat(element.getContent()).isEqualTo(strength);
+        }).anySatisfy(element -> {
+            assertThat(element.getName()).isEqualTo(CdsNativeExtensionContract.MEDICATION_ARCHIVE_REGIMEN);
+            assertThat(element.getContent()).contains("\"requiresReconciliation\":true").doesNotContain("recordedStrength");
+        });
+    }
+
+    @Test
+    void shouldRetainTheCompleteCustomName_whenTheStandardArchiveNameReachesItsCharacterLimit() {
+        var medication = LegacyXmlBeans.newInstance(cds.MedicationsAndTreatmentsDocument.class,
+                cds.MedicationsAndTreatmentsDocument.type).addNewMedicationsAndTreatments();
+        String name = "x".repeat(119) + "😀" + "z";
+        Cds4MedicationExportSupport.writeCustomDescription(medication, name, "");
+        assertThat(medication.getDrugName()).isEqualTo("x".repeat(119) + "😀");
+        assertThat(medication.getDrugDescription()).isEqualTo(name);
+        assertThat(medication.getResidualInfo().getDataElementArray()).anySatisfy(element -> {
+            assertThat(element.getName()).isEqualTo("DrugName");
+            assertThat(element.getContent()).isEqualTo(name);
+        });
+    }
+
     @ParameterizedTest
     @CsvSource({",,,false", ",Take nightly,,true", ",,Keep cool,true", "bottle,,,true", "tablet,,,true"})
     void shouldCarryOnlyTheAvailableRegimenFacts_whenAnArchivedDrugHasNoQuantity(

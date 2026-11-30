@@ -30,6 +30,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 /**
  * Unit tests for {@link BpmhDrug}.
@@ -388,6 +390,19 @@ class BpmhDrugUnitTest {
         row.setDrugForm("CAP");
         row.useChartProduct(name, null);
         assertThat(row.getWhat()).isEqualTo(expected);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"-1,true", "-2,false", "invalid,false"})
+    void shouldDistinguishTheMissingLegacyUpperBoundFromADamagedBound_whenShowingRecordedDoseFacts(
+            String upper, boolean minimumOnly) {
+        var row = new BpmhDrug();
+        row.setTakeMin("1");
+        row.setTakeMax(upper);
+        row.usePrescriptionDirections(null, null, "tablet", false);
+        assertThat(row.getHow()).isEmpty();
+        assertThat(row.getRecordedMinimumOnly()).isEqualTo(minimumOnly ? "1 tablet" : null);
+        assertThat(row.getRecordedMaximumOnly()).isNull();
     }
 
     @Test

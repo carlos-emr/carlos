@@ -45,6 +45,7 @@ class RxUtilQuantityTextUnitTest {
         assertThat(RxUtil.recordedDispenseText("1 megatablet", "tablet")).isEqualTo("1 megatablet tablet");
         assertThat(RxUtil.recordedDispenseText("1 COMPRIMÉ", decomposed)).isEqualTo("1 COMPRIMÉ");
         assertThat(RxUtil.recordedDispenseText("1 µg", "μg")).isEqualTo("1 µg");
+        assertThat(PrescriptionDispensingFooter.quantityWithUnit("1 μL", "µL")).isEqualTo("1 μL");
         assertThat(RxUtil.recordedDispenseText("1 µg", "mg")).isEqualTo("1 µg mg");
         assertThat(PrescriptionDispensingFooter.quantityWithUnit("1 ıu", "iu")).isEqualTo("1 ıu iu");
         assertThat(RxUtil.recordedDispenseText("1 capſule", "capsule")).isEqualTo("1 capſule capsule");
@@ -137,6 +138,40 @@ class RxUtilQuantityTextUnitTest {
         replacement.setSpecial("Changed directions\n" + updated + " No Subs\nLU Code: 123");
         assertThat(RxUtil.reconcileDispensingInstructions(source, replacement)).isEqualTo(replacement.getSpecial());
         RxUtil.validateWrittenDispensing(replacement);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldRequireReconciliation_whenAnEditRemovesTheOnlyWrittenDispensingField(boolean quantityField) {
+        String text = "Take with food\n" + (quantityField ? "Qty:7 mL" : "Repeats:2");
+        Drug original = medicationWithDispensing(quantityField ? "7" : null, 2, text);
+        if (quantityField) original.setRepeat(null);
+        Drug replacement = medicationWithDispensing(null, 0, text);
+        replacement.setRepeat(null);
+        assertThatThrownBy(() -> RxUtil.reconcileDispensingInstructions(original, replacement))
+                .isInstanceOf(PrescriptionWriteException.class);
+        assertThat(original.getSpecial()).isEqualTo(text);
+    }
+
+    @Test
+    void shouldKeepAnIndependentWrittenSupplyRestriction_whenAnEditChangesTheQuantity() {
+        String text = "Take with food\nDispense once weekly\nQty:7 mL";
+        Drug original = medicationWithDispensing("7", 0, text);
+        Drug replacement = medicationWithDispensing("14", 0, text);
+        original.setRepeat(null);
+        replacement.setRepeat(null);
+        assertThatThrownBy(() -> RxUtil.reconcileDispensingInstructions(original, replacement))
+                .isInstanceOf(PrescriptionWriteException.class);
+        assertThat(replacement.getSpecial()).isEqualTo(text);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"Qty:7 mL Qty:8 mL Repeats:2", "Qty:7 mL Repeats:2 Repeats:1",
+            "Qty:7 mL Repeats:pending", "Qty: Repeats:2", "Repeats:2"})
+    void shouldRefuseConflictingOrIncompleteWrittenFields_whenValidatingANewProduct(String footer) {
+        var replacement = medicationWithDispensing("7", 2, "Take with food\n" + footer);
+        assertThatThrownBy(() -> RxUtil.validateWrittenDispensing(replacement))
+                .isInstanceOf(PrescriptionWriteException.class);
     }
 
     @Test

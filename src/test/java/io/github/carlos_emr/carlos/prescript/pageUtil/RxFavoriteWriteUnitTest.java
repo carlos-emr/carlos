@@ -174,6 +174,44 @@ class RxFavoriteWriteUnitTest extends CarlosUnitTestBase {
         verify(favoriteDao, never()).merge(any());
     }
 
+    @ParameterizedTest
+    @CsvSource(nullValues = "OMITTED", value = {
+            "OMITTED,OMITTED,1,3", "OMITTED,4,1,4", "2,OMITTED,2,3", "1,2,1,2"
+    })
+    void shouldPreserveOmittedDoseBounds_whenEditingAFavoriteThroughTheForm(
+            String minimum, String maximum, float expectedMinimum, float expectedMaximum) throws Exception {
+        stored.setTakeMin(1);
+        stored.setTakeMax(3);
+        var action = new RxUpdateFavorite2Action();
+        action.setFavoriteId(String.valueOf(FAVORITE_ID));
+        action.setFavoriteName("renamed");
+        action.setRepeat("0");
+        action.setTakeMin(minimum);
+        action.setTakeMax(maximum);
+        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        verify(favoriteDao).merge(stored);
+        assertThat(stored.getTakeMin()).isEqualTo(expectedMinimum);
+        assertThat(stored.getTakeMax()).isEqualTo(expectedMaximum);
+    }
+
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"Infinity", "NaN", "-1", "invalid"})
+    void shouldRefuseInvalidUpperBoundsWithoutChangingTheSavedFavorite_whenTheFormUpdatesIt(String maximum) throws Exception {
+        stored.setTakeMin(1);
+        stored.setTakeMax(3);
+        var action = new RxUpdateFavorite2Action();
+        action.setFavoriteId(String.valueOf(FAVORITE_ID));
+        action.setFavoriteName("renamed");
+        action.setRepeat("0");
+        action.setTakeMin("1");
+        action.setTakeMax(maximum);
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(400);
+        verify(favoriteDao, never()).merge(any());
+        assertThat(stored.getTakeMin()).isEqualTo(1);
+        assertThat(stored.getTakeMax()).isEqualTo(3);
+    }
+
     @Test
     @DisplayName("should save an edit of the caller's own favourite")
     void shouldSaveEdit_whenFavoriteIsOwn() throws Exception {
