@@ -79,7 +79,7 @@ class DrugConverterUnitTest {
     }
 
     @Test
-    void shouldRequireAnExplicitSourceAwareImplementationForAnImportedTransfer() {
+    void shouldRequireASourceAwareConverter_forAnImportedTransfer() {
         var legacy = org.mockito.Mockito.mock(
                 io.github.carlos_emr.carlos.webserv.rest.conversion.DrugConverter.class,
                 org.mockito.Mockito.CALLS_REAL_METHODS);

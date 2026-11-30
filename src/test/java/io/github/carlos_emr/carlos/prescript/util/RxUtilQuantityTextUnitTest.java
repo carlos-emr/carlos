@@ -54,7 +54,7 @@ class RxUtilQuantityTextUnitTest {
             "REPETIÇO\u0303ES:,2,Qtd/Mitte:,false",
             "CANT/MITTE:,30,Repite:,true"
     })
-    void shouldRetainTheWrittenUnicodeLabelAndChooseItsTranslatedCompanion(
+    void shouldRetainTheWrittenUnicodeLabel_whenAddingItsTranslatedCompanion(
             String written, String value, String companion, boolean amountFirst) {
         String text = "Take as directed\n" + written + value;
         var field = PrescriptionDispensingFooter.singleField(text);

@@ -53,7 +53,7 @@ class CdsImportedDispenseUnitResolverIntegrationTest extends CarlosTestBase {
     private EntityManager em;
 
     @Test
-    void shouldReadEveryApplicableReceiptOncePerPatientWithoutMutatingDrugsOrTheirSeals()
+    void shouldReadReceiptsOncePerPatient_withoutMutatingOriginalDrugsOrSeals()
             throws Exception {
         int patient = 7721;
         String run = UUID.randomUUID().toString(), patientKey = hash("patient");

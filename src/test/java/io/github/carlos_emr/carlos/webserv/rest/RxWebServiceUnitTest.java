@@ -85,7 +85,7 @@ class RxWebServiceUnitTest {
 
     @org.junit.jupiter.params.ParameterizedTest
     @org.junit.jupiter.params.provider.EnumSource(CdsImportedDispenseUnitResolver.State.class)
-    void shouldReadHistoricalDispenseEvidenceAndRefuseOnlyUnconfirmedRenewals(CdsImportedDispenseUnitResolver.State state) throws Exception {
+    void shouldReadHistoricalDispenseEvidence_andRefuseUnconfirmedRenewals(CdsImportedDispenseUnitResolver.State state) throws Exception {
         Drug source=new Drug();
         source.setId(2); source.setDemographicId(1); source.setCdsCurrentness("CURRENT"); source.setCdsDoseText("1");
         source.setCdsProjectionIncomplete(false); source.setNoSubs(false); source.setNonAuthoritative(false);

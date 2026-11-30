@@ -123,7 +123,7 @@ class CdsImportedDispenseUnitResolverUnitTest {
     }
 
     @Test
-    void shouldAvoidAllLedgerReadsForNativeAbsentOrUnequalUnitsAndBatchCandidatesByTheirOwnPatient()
+    void shouldQueryOnlyAffectedPatients_whenImportedUnitsAreEqual()
             throws Exception {
         Drug nativeDrug = drug(1, 17, "tablet", "tablet");
         nativeDrug.setCdsCurrentness(null);
@@ -186,7 +186,7 @@ class CdsImportedDispenseUnitResolverUnitTest {
                 "puff,NULL,' puff ',' puff ',HISTORICAL_DOSE_COPY",
                 "puff,NULL,puff,' puff ',HISTORICAL_DOSE_COPY"
             })
-    void shouldUseTheAuthenticatedBaselineWhenItExists(
+    void shouldUseTheAuthenticatedBaseline_whenOneExists(
             String dose,
             String explicit,
             String baseline,
@@ -206,7 +206,7 @@ class CdsImportedDispenseUnitResolverUnitTest {
     }
 
     @Test
-    void shouldRequireReviewWhenThePreparationOrDecryptionKeyCannotSupportTheStoredUnit()
+    void shouldRequireReview_whenThePreparationOrKeyCannotConfirmTheUnit()
             throws Exception {
         Drug row = drug(9, 23, "puff", "puff");
         var explicitOther = receipt(row, "puff", "canister", false, null);
@@ -224,7 +224,7 @@ class CdsImportedDispenseUnitResolverUnitTest {
     }
 
     @Test
-    void shouldLeaveMissingDamagedDuplicatedAndForeignReceiptsUnconfirmed() throws Exception {
+    void shouldLeaveTheDispensingUnitUnconfirmed_whenReceiptsAreMissingDamagedDuplicatedOrForeign() throws Exception {
         Drug row = drug(9, 23, "puff", "puff");
         var good = receipt(row, "puff", null, true, "puff");
         var wrong = receipt(drug(9, 151, "puff", "puff"), "puff", null, true, "puff");

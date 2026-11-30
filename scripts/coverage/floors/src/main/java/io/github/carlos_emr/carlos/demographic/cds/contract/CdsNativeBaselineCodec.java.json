@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cds/contract/CdsNativeBaselineCodec.java",
+  "kind": "floor",
+  "floor": {
+    "branches": 66.91176470588235,
+    "instructions": 94.64285714285714,
+    "lines": 96.7741935483871,
+    "sourceBlob": "847eae68459e0887ed7a0c749c6d4487c82e92c4"
+  },
+  "evidenceSha256": "4f3b960f02a8fa1a6448ae65c3ec6d1e218584b211cceb59ab8f2bf138f11cb8"
+}

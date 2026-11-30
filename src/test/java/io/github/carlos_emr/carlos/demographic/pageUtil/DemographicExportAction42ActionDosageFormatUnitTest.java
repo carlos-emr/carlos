@@ -41,7 +41,7 @@ class DemographicExportAction42ActionDosageFormatUnitTest {
 
     @org.junit.jupiter.params.ParameterizedTest
     @org.junit.jupiter.params.provider.EnumSource(CdsImportedDispenseUnitResolver.State.class)
-    void shouldExportOnlyConfirmedUnitsAndKeepUnverifiedOriginalsInTheArchive(CdsImportedDispenseUnitResolver.State state) throws Exception {
+    void shouldExportOnlyConfirmedUnits_whileRetainingUnverifiedOriginalsInTheArchive(CdsImportedDispenseUnitResolver.State state) throws Exception {
         var drug=new io.github.carlos_emr.carlos.commn.model.Drug();
         drug.setId(16); drug.setDemographicId(7); drug.setCdsCurrentness("CURRENT");
         drug.setQuantity("1"); drug.setUnit("puff"); drug.setUnitName("puff"); drug.setSpecial("Take as directed");

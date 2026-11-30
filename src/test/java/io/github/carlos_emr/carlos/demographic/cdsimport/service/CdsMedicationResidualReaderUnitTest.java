@@ -141,7 +141,7 @@ class CdsMedicationResidualReaderUnitTest {
     }
 
     @Test
-    void shouldRefuseAnOriginalSourceThatDeclaresAnUnrelatedRecordedUnitAbsent() throws Exception {
+    void shouldRefuseAnOriginalSource_whenItDeclaresAnUnrelatedUnitAbsent() throws Exception {
         String carrier = """
                 {"version":1,"quantityUnit":null,"fields":{"quantity":"30","unit":"caplet",
                 "unitName":"tablet","prn":null}}

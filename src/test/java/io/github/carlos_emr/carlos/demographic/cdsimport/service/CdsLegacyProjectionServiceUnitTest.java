@@ -36,7 +36,7 @@ class CdsLegacyProjectionServiceUnitTest {
     private final CdsLegacyProjectionService service=new CdsLegacyProjectionService(records);
 
     @Test
-    void shouldIdentifyRetainedMedicationFieldsOnlyForTheRequestedPatientAndCategory() {
+    void shouldIdentifyRetainedMedicationFields_forTheRequestedPatientAndCategory() {
         var category = Set.of("MedicationsAndTreatments");
         when(records.hasSourceFields(51, category)).thenReturn(true);
         assertThat(service.hasMedicationSourceFields(51)).isTrue();
