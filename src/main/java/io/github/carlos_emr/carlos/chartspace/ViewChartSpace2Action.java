@@ -65,6 +65,9 @@ public class ViewChartSpace2Action extends ActionSupport {
 
     private final transient ChartSpaceRequestValidator validator;
     private final transient DemographicManager demographicManager;
+    private final transient ChartSpaceLayoutService layoutService;
+
+    private static final com.fasterxml.jackson.databind.ObjectMapper JSON = new com.fasterxml.jackson.databind.ObjectMapper();
 
     /**
      * Creates the action for Struts-managed instantiation paths, resolving
@@ -73,7 +76,8 @@ public class ViewChartSpace2Action extends ActionSupport {
      * @throws org.springframework.beans.BeansException if a required bean is unavailable
      */
     public ViewChartSpace2Action() {
-        this(SpringUtils.getBean(ChartSpaceRequestValidator.class), SpringUtils.getBean(DemographicManager.class));
+        this(SpringUtils.getBean(ChartSpaceRequestValidator.class), SpringUtils.getBean(DemographicManager.class),
+                SpringUtils.getBean(ChartSpaceLayoutService.class));
     }
 
     /**
@@ -81,11 +85,14 @@ public class ViewChartSpace2Action extends ActionSupport {
      *
      * @param validator shared ChartSpace request checks
      * @param demographicManager privilege-aware patient lookup for the page header
+     * @param layoutService the layout the provider sees: theirs, the clinic default or the built-in one
      */
     @Autowired
-    public ViewChartSpace2Action(ChartSpaceRequestValidator validator, DemographicManager demographicManager) {
+    public ViewChartSpace2Action(ChartSpaceRequestValidator validator, DemographicManager demographicManager,
+                                 ChartSpaceLayoutService layoutService) {
         this.validator = validator;
         this.demographicManager = demographicManager;
+        this.layoutService = layoutService;
     }
 
     @Override
@@ -108,6 +115,12 @@ public class ViewChartSpace2Action extends ActionSupport {
         }
 
         request.setAttribute("demographicNo", validated.get().demographicNo());
+        // The layout this provider sees (#4349): their choice, else the clinic default, else the
+        // built-in default. The page receives it as JSON and re-validates it.
+        ChartSpaceLayoutService.Resolved layout = layoutService.resolve(validated.get().loggedInInfo().getLoggedInProviderNo());
+        request.setAttribute("csLayoutJson", JSON.writeValueAsString(layout.preset().layout()));
+        request.setAttribute("csLayoutLabelKey", layout.preset().labelKey());
+        request.setAttribute("csLayoutSource", layout.source().name());
         // The way back to the legacy eChart for the same encounter (#4349); the JSP encodes it.
         request.setAttribute("csLegacyChartUrl", ChartViewRoute.legacyUrl(request.getContextPath(),
                 validated.get().demographicNo(), request));

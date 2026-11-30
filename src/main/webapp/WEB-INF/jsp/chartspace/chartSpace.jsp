@@ -32,6 +32,8 @@
            optional), both set by the gate action. Only name and age are rendered, in the
            title and heading; no date of birth, sex, HIN or MRP. csLegacyChartUrl is the
            "Open legacy eChart" link for the same encounter (ChartViewRoute builds it).
+           csLayoutJson, csLayoutLabelKey and csLayoutSource are the provider's resolved layout
+           (ChartSpaceLayoutService), its name's bundle key and who chose it.
   No CSRF bootstrap include: the page performs no POST (read-only JSON GET).
   @since 2026-10-09
 --%>
@@ -109,11 +111,14 @@
             aria-expanded="false" aria-controls="cs-hidden-panel" data-has-data="false" disabled>
         <carlos:encode value="${csBtnHidden}"/> (0)
     </button>
+    <fmt:message key="chartspace.layout.label" var="csLayoutLabel"/>
+    <fmt:message key="${csLayoutLabelKey}" var="csLayoutName"/>
+    <span id="cs-layout-name" class="cs-layout-name"><carlos:encode value="${csLayoutLabel}"/> <carlos:encode value="${csLayoutName}"/></span>
     <a id="cs-legacy-link" class="btn btn-outline-primary btn-sm ms-auto"
        href="<carlos:encode value="${csLegacyChartUrl}" context="htmlAttribute"/>"><carlos:encode value="${csLinkLegacyEchart}"/></a>
 </header>
 
-<div class="cs-layout">
+<div class="cs-layout" id="cs-layout" data-empty-left="false" data-empty-right="false">
     <aside class="cs-side cs-side-left">
         <section id="cs-left" class="cs-left" aria-labelledby="cs-left-title">
             <h2 id="cs-left-title" class="visually-hidden"><carlos:encode value="${csSectionLeft}"/></h2>
@@ -159,6 +164,8 @@
         window.ChartSpace.init({
             contextPath: '${carlos:forJavaScript(pageContext.request.contextPath)}',
             demographicNo: '${carlos:forJavaScript(demographicNo)}',
+            // The provider's layout as JSON (ChartSpaceLayout), JavaScript-string encoded.
+            layout: JSON.parse('${carlos:forJavaScript(csLayoutJson)}'),
             i18n: {
                 btnHidden: '${carlos:forJavaScript(csBtnHidden)}',
                 msgHiddenHasData: '${carlos:forJavaScript(csMsgHiddenHasData)}',

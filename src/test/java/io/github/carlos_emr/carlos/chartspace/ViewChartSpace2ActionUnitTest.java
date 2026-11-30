@@ -67,6 +67,7 @@ class ViewChartSpace2ActionUnitTest {
     private CaseManagementManager caseManagementManager;
     private DemographicManager demographicManager;
     private ViewChartSpace2Action action;
+    private ChartSpaceLayoutService layoutService;
 
     @BeforeEach
     void setUp() {
@@ -87,8 +88,11 @@ class ViewChartSpace2ActionUnitTest {
         when(caseManagementManager.isClientInProgramDomain("999998", "2")).thenReturn(true);
         demographicManager = mock(DemographicManager.class);
         when(demographicManager.getDemographic(any(), eq(2))).thenReturn(fakePatient());
+        layoutService = mock(ChartSpaceLayoutService.class);
+        when(layoutService.resolve("999998")).thenReturn(new ChartSpaceLayoutService.Resolved(
+                ChartSpacePreset.EYE_CARE, ChartSpaceLayoutService.Source.PROVIDER));
         action = new ViewChartSpace2Action(new ChartSpaceRequestValidator(securityInfoManager, caseManagementManager),
-                demographicManager);
+                demographicManager, layoutService);
     }
 
     private static Demographic fakePatient() {
@@ -169,6 +173,31 @@ class ViewChartSpace2ActionUnitTest {
         assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
         assertThat(request.getAttribute("csPatientName")).isEqualTo("FAKE-Family, FAKE-Given");
         assertThat((String) request.getAttribute("csPatientAge")).isNotBlank();
+    }
+
+    @Test
+    void shouldSendTheProvidersResolvedLayout_asJsonWithItsName() throws Exception {
+        request.setParameter("demographicNo", "2");
+        when(securityInfoManager.hasPrivilege(any(), eq("_eChart"), eq("r"), eq("2"))).thenReturn(true);
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+
+        var layout = new com.fasterxml.jackson.databind.ObjectMapper()
+                .readTree((String) request.getAttribute("csLayoutJson"));
+        assertThat(layout.get("version").asInt()).isEqualTo(ChartSpaceLayout.CURRENT_VERSION);
+        assertThat(layout.get("left")).isEmpty();
+        assertThat(layout.get("right").get(0).asText()).isEqualTo("allergies");
+        assertThat(layout.get("hidden").get(0).asText()).isEqualTo("preventions");
+        assertThat(request.getAttribute("csLayoutLabelKey")).isEqualTo("chartspace.layout.eyeCare");
+        assertThat(request.getAttribute("csLayoutSource")).isEqualTo("PROVIDER");
+    }
+
+    @Test
+    void shouldResolveNoLayout_whenThePatientCheckFails() {
+        request.setParameter("demographicNo", "2");
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> action.execute()).isInstanceOf(SecurityException.class);
+        org.mockito.Mockito.verifyNoInteractions(layoutService);
     }
 
     @Test

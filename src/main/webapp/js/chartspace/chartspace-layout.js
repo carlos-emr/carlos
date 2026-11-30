@@ -25,8 +25,9 @@
  * regions a block lands in once its load status is known. No DOM access, so it
  * can be tested with node --test.
  *
- * The preset is fixed in PR1; persisting a per-user layout (UserProperty) is a
- * later PR.
+ * The layout itself comes from the server (ChartSpaceLayoutService: the
+ * provider's choice, else the clinic default, else Family practice); this file
+ * only validates it and places blocks by their load status.
  */
 (function (root) {
   'use strict';
@@ -37,16 +38,6 @@
   var REGIONS = ['top', 'left', 'right', 'hidden'];
   // The regions blocks are shown in; an EMPTY block in one moves to hidden.
   var VISIBLE = ['top', 'left', 'right'];
-
-  // The Family practice default, in the legacy eChart's column order. Ids of
-  // blocks that are not built yet are dropped by normalizeLayout.
-  var PRESET = Object.freeze({
-    top: Object.freeze([]),
-    left: Object.freeze(['preventions', 'ticklers', 'documents', 'labs', 'measurements', 'consultations',
-      'forms', 'eforms']),
-    right: Object.freeze(['allergies', 'medications']),
-    hidden: Object.freeze([])
-  });
 
   function asArray(value) {
     return Array.isArray(value) ? value : [];
@@ -108,7 +99,6 @@
   }
 
   var api = {
-    PRESET: PRESET,
     TOP_MAX: TOP_MAX,
     normalizeLayout: normalizeLayout,
     partition: partition

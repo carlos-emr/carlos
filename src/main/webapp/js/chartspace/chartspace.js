@@ -64,7 +64,9 @@
     // window.ChartSpace.blocks. Only the blocks the layout places are built and
     // loaded, so a registered block the layout leaves out costs no request.
     var blocks = cs.blocks || {};
-    var layout = cs.layout.normalizeLayout(cs.layout.PRESET, Object.keys(blocks));
+    // The provider's layout, sent by the server; validated here against the blocks this page has.
+    var layout = cs.layout.normalizeLayout(options.layout, Object.keys(blocks));
+    var layoutEl = doc.getElementById('cs-layout');
     var ids = layout.top.concat(layout.left, layout.right, layout.hidden);
 
     var regions = {
@@ -137,6 +139,11 @@
         });
       });
       updateToggle(parts);
+      // A side column with nothing shown gives its width to the main area.
+      if (layoutEl) {
+        layoutEl.setAttribute('data-empty-left', parts.left.length ? 'false' : 'true');
+        layoutEl.setAttribute('data-empty-right', parts.right.length ? 'false' : 'true');
+      }
       if (focusWasInPanel && !panel.contains(doc.activeElement)) {
         toggle.focus();
       }
