@@ -373,6 +373,23 @@ class BpmhFormRetrieve2ActionUnitTest extends CarlosUnitTestBase {
         verify(handler, never()).saveFormHistory();
     }
 
+    @Test
+    void shouldReturnConflict_whenSavingHistoryEncountersAWrappedDatabaseLock() throws Exception {
+        when(request.getMethod()).thenReturn("POST");
+        when(request.getParameter("method")).thenReturn("save");
+        var posted = new BpmhForm2Bean();
+        posted.setDemographicNo("1001");
+        posted.setFormId("0");
+        posted.setReviewToken("reviewed");
+        filled.setReviewToken("reviewed");
+        action.setForm(posted);
+        when(handler.saveFormHistory()).thenThrow(new jakarta.persistence.PersistenceException(
+                new java.sql.SQLException("synthetic lock timeout", "HY000", 1205)));
+        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        verify(response).setStatus(409);
+        verify(request).setAttribute("bpmhReviewChanged", true);
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"save", "print"})
     void shouldRequireFormWritePrivilege_whenCreatingNewSnapshot(String method) {

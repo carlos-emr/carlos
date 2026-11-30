@@ -79,6 +79,59 @@ class DrugConverterUnitTest {
     }
 
     @Test
+    void shouldValidateTheActualStorageWidthsAndUnrepresentableCourses_forBothRestMedicationTypes() throws Exception {
+        var provider = new Provider();
+        provider.setProviderNo("000001");
+        info.setLoggedInProvider(provider);
+        var drug = new DrugTo1();
+        drug.setDemographicNo(42);
+        drug.setArchived(false);
+        drug.setPrn(false);
+        drug.setLongTerm(false);
+        drug.setNoSubstitutions(false);
+        var favorite = new FavoriteTo1();
+        var favorites = new FavoriteConverterImpl();
+        for (var field : java.util.Map.of("BrandName", 255, "GenericName", 255, "RegionalIdentifier", 100,
+                "Form", 120, "Route", 120, "Frequency", 120, "DurationUnit", 1).entrySet()) {
+            for (var data : List.of(drug, favorite)) {
+                var setter = data.getClass().getMethod("set" + field.getKey(), String.class);
+                setter.invoke(data, "x".repeat(field.getValue() + 1));
+                assertThatThrownBy(() -> {
+                    if (data == drug) converter.getAsDomainObject(info, drug);
+                    else favorites.getAsDomainObject(info, favorite);
+                }).as(field.getKey()).isInstanceOf(MedicationDetails.FieldCapacityException.class);
+                setter.invoke(data, (Object) null);
+            }
+        }
+        String atc = "x".repeat(21);
+        drug.setAtc(atc);
+        favorite.setAtc(atc);
+        assertThatThrownBy(() -> converter.getAsDomainObject(info, drug)).isInstanceOf(MedicationDetails.FieldCapacityException.class);
+        assertThat(favorites.getAsDomainObject(info, favorite).getAtc()).isEqualTo(atc);
+        drug.setAtc(null);
+        for (String course : List.of("7.5", "2-3", "until finished", "007")) {
+            Drug original = converter.getAsDomainObject(info, drug);
+            original.setDuration(course);
+            drug.setDuration(Drug.legacyDuration(course));
+            var same = converter.getAsDomainObject(info, drug);
+            same.preserveUnchangedMedicationValues(original);
+            assertThat(same.getDuration()).isEqualTo(course);
+            drug.setDuration(9);
+            var changed = converter.getAsDomainObject(info, drug);
+            changed.preserveUnchangedMedicationValues(original);
+            assertThat(changed.getDuration()).isEqualTo("9");
+        }
+        var invalid = new MedicationDetails();
+        invalid.setQuantityText("2.5");
+        drug.setQuantity(3);
+        favorite.setQuantity(3);
+        drug.setMedicationDetails(invalid);
+        favorite.setMedicationDetails(invalid);
+        assertThatThrownBy(() -> converter.getAsDomainObject(info, drug)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> favorites.getAsDomainObject(info, favorite)).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
     void shouldEnforceTheSameMethodCapacity_whenWritingMedicationsAndFavorites() {
         var provider = new Provider();
         provider.setProviderNo("000001");
@@ -990,8 +1043,8 @@ class DrugConverterUnitTest {
             t.setStrengthUnit("mg");
 
             org.assertj.core.api.Assertions.assertThatThrownBy(() -> converter.getAsDomainObject(info, t))
-                    .isInstanceOf(io.github.carlos_emr.carlos.webserv.rest.conversion.ConversionException.class)
-                    .hasMessage("Invalid drug strength");
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessage("Invalid medication strength");
         }
 
         @Test

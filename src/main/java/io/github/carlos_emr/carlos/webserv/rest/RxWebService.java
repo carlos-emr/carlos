@@ -405,6 +405,9 @@ public class RxWebService extends AbstractServiceImpl {
             resp.setMessage("Could not convert provided JSON to Drug domain object, addDrug request rejected.");
             resp.setSuccess(false);
 
+        } catch (RuntimeException failed) {
+            requireNoWriteConflict(failed);
+            throw failed;
         }
 
         return resp;
@@ -468,10 +471,9 @@ public class RxWebService extends AbstractServiceImpl {
             }
 
         } catch (io.github.carlos_emr.carlos.managers.PrescriptionWriteException failed) {
+            requireNoWriteConflict(failed);
             resp.setSuccess(false);
             resp.setMessage(failed.getMessage());
-        } catch (org.springframework.dao.OptimisticLockingFailureException | jakarta.persistence.OptimisticLockException stale) {
-            throw new io.github.carlos_emr.carlos.managers.RxSourceVersionValidator.Conflict();
         } catch (ConversionException ce) {
             logger.info("Failed to convert from transfer object to domain object: " + ce.getMessage());
             logger.error(ce);
@@ -479,6 +481,9 @@ public class RxWebService extends AbstractServiceImpl {
             resp.setDrug(null);
             resp.setSuccess(false);
 
+        } catch (RuntimeException failed) {
+            requireNoWriteConflict(failed);
+            throw failed;
         }
 
         return resp;
@@ -518,10 +523,16 @@ public class RxWebService extends AbstractServiceImpl {
                 return RestResponse.successResponse("Successfully discontinued drug.");
             }
             return RestResponse.errorResponse("Failed to discontinue drug.");
-        } catch (org.springframework.dao.OptimisticLockingFailureException | jakarta.persistence.OptimisticLockException stale) {
-            throw new io.github.carlos_emr.carlos.managers.RxSourceVersionValidator.Conflict();
+        } catch (RuntimeException failed) {
+            requireNoWriteConflict(failed);
+            throw failed;
         }
 
+    }
+
+    private static void requireNoWriteConflict(RuntimeException failure) {
+        if (io.github.carlos_emr.carlos.utility.DatabaseWriteConflict.isConflict(failure))
+            throw new io.github.carlos_emr.carlos.managers.RxSourceVersionValidator.Conflict();
     }
 
     private static void requireRequestPatient(DrugTo1 transfer, int patient) {
@@ -628,14 +639,17 @@ public class RxWebService extends AbstractServiceImpl {
         try {
             pd = rxManager.prescribe(info, drugs, demographicNo);
         } catch (io.github.carlos_emr.carlos.managers.PrescriptionWriteException failed) {
+            requireNoWriteConflict(failed);
             resp.setSuccess(false);
             resp.setMessage(failed.getMessage());
             return resp;
         } catch (org.springframework.transaction.UnexpectedRollbackException failed) {
+            requireNoWriteConflict(failed);
             // The manager's transaction has rolled back; retain the existing failure response.
             pd = null;
-        } catch (org.springframework.dao.OptimisticLockingFailureException | jakarta.persistence.OptimisticLockException stale) {
-            throw new io.github.carlos_emr.carlos.managers.RxSourceVersionValidator.Conflict();
+        } catch (RuntimeException failed) {
+            requireNoWriteConflict(failed);
+            throw failed;
         }
 
         if (pd != null) {
@@ -792,6 +806,9 @@ public class RxWebService extends AbstractServiceImpl {
         } catch (ConversionException e) {
             logger.error("Failed to add favorite", e);
             return RestResponse.errorResponse("Failed to add favorite.");
+        } catch (RuntimeException failed) {
+            requireNoWriteConflict(failed);
+            throw failed;
         }
 
     }

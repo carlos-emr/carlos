@@ -200,6 +200,7 @@ class RxFavoriteFailureUnitTest extends CarlosUnitTestBase {
             assertThat(useFavorite(ajax, "42")).isEqualTo(ajax ? "useFav2" : "success");
             assertThat(response.getStatus()).isEqualTo(200);
             assertThat(data.constructed()).hasSize(2);
+            verify(prescription).setSpecial("Synthetic instructions");
             verify(bean).addStashItem(login, prescription);
             verify(bean).setStashIndex(3);
             if (ajax) verify(prescription).setRandomId(77L);

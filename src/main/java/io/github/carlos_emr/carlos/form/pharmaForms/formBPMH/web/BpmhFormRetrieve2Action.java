@@ -135,6 +135,12 @@ public class BpmhFormRetrieve2Action extends ActionSupport {
             } catch (IOException | RuntimeException error) {
                 if (error instanceof SecurityException denied) throw denied;
                 if (error instanceof io.github.carlos_emr.carlos.commn.exception.PatientDirectiveException denied) throw denied;
+                if (io.github.carlos_emr.carlos.utility.DatabaseWriteConflict.isConflict(error)) {
+                    response.setStatus(HttpServletResponse.SC_CONFLICT);
+                    request.setAttribute("bpmhReviewChanged", true);
+                    request.setAttribute("bpmh", bpmhFormHandler.getBpmhFormBean());
+                    return SUCCESS;
+                }
                 Throwable cause = error instanceof UncheckedIOException wrapped && wrapped.getCause() != null
                         ? wrapped.getCause() : error;
                 logger.error("BPMH {} failed at stage {} ({})",

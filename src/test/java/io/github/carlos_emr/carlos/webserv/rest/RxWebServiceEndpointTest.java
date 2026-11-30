@@ -97,7 +97,29 @@ class RxWebServiceEndpointTest extends CarlosRestTestBase {
 
     @Override
     protected List<Object> additionalProviders() {
-        return List.of(new AccessDeniedExceptionMapper(), new io.github.carlos_emr.carlos.webserv.rest.util.RxConcurrencyExceptionMapper());
+        return List.of(new AccessDeniedExceptionMapper(),
+                new io.github.carlos_emr.carlos.webserv.rest.exceptionMapping.IllegalArgumentExceptionMapper(),
+                new io.github.carlos_emr.carlos.webserv.rest.util.RxConcurrencyExceptionMapper());
+    }
+
+    @Test
+    void shouldReturnClientSafeValidationErrorsBeforeWritingDrugsOrFavorites() throws Exception {
+        var oversized = new io.github.carlos_emr.carlos.webserv.rest.to.model.MedicationDetails.FieldCapacityException();
+        when(mockDrugConverter.getAsDomainObject(any(), any())).thenThrow(oversized);
+        when(mockFavoriteConverter.getAsDomainObject(any(), any()))
+                .thenThrow(new IllegalArgumentException("unpublished conflicting medication text"));
+        try (Response drug = request().path("/rx/new").query("demographicNo", "100")
+                .post(jakarta.ws.rs.client.Entity.json(aspirinTransfer()));
+             Response favorite = request().path("/rx/favorites").post(jakarta.ws.rs.client.Entity.json(
+                     new io.github.carlos_emr.carlos.webserv.rest.to.model.FavoriteTo1()))) {
+            assertThat(drug.getStatus()).isEqualTo(400);
+            assertThat(responseJson(drug).at("/code").asText()).isEqualTo("RX_FIELD_TOO_LONG");
+            assertThat(favorite.getStatus()).isEqualTo(400);
+            var error = responseJson(favorite);
+            assertThat(error.at("/code").asText()).isEqualTo("VALIDATION_ERROR");
+            assertThat(error.toString()).doesNotContain("unpublished");
+        }
+        org.mockito.Mockito.verifyNoInteractions(mockRxManager);
     }
 
     @Test
@@ -199,6 +221,25 @@ class RxWebServiceEndpointTest extends CarlosRestTestBase {
                 .post(jakarta.ws.rs.client.Entity.json(aspirinTransfer()))) {
             assertThat(response.getStatus()).isEqualTo(409);
             assertThat(responseJson(response).at("/error").asText()).isEqualTo("RX_SOURCE_CHANGED");
+        }
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(ints = {1020, 1205, 1213})
+    void shouldReturnConflict_whenTheDatabaseConflictIsWrappedByRollback(int code) throws Exception {
+        var rolledBack = new org.springframework.transaction.UnexpectedRollbackException("transaction rolled back",
+                new jakarta.persistence.PersistenceException(new java.sql.SQLException("concurrent write", "HY000", code)));
+        when(mockDrugConverter.getAsDomainObject(any(), any())).thenReturn(new Drug());
+        when(mockRxManager.prescribe(any(), any(), any())).thenThrow(rolledBack);
+        when(mockRxManager.updateDrug(any(), any())).thenThrow(rolledBack);
+        try (Response update = request().path("/rx/update").query("demographicNo", "100")
+                .post(jakarta.ws.rs.client.Entity.json(aspirinTransfer()));
+             Response batch = request().path("/rx/prescribe").query("demographicNo", "100")
+                .post(jakarta.ws.rs.client.Entity.json(List.of(aspirinTransfer())))) {
+            for (var response : List.of(update, batch)) {
+                assertThat(response.getStatus()).isEqualTo(409);
+                assertThat(responseJson(response).at("/error").asText()).isEqualTo("RX_SOURCE_CHANGED");
+            }
         }
     }
 

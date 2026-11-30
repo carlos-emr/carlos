@@ -460,6 +460,19 @@ public class Drug extends AbstractModel<Integer> implements Serializable {
     }
 
     /**
+     * @param stored String original course duration
+     * @return Integer duration representable in the legacy REST field, or null
+     */
+    public static Integer legacyDuration(String stored) {
+        if (stored == null) return null;
+        try {
+            return Integer.valueOf(stored);
+        } catch (NumberFormatException textDuration) {
+            return null;
+        }
+    }
+
+    /**
      * A stored quantity as the whole number the REST transfer objects carry.
      *
      * <p>{@code drugs.quantity} and {@code favorites.quantity} are text: a quantity of 2.5 (mL) is
@@ -692,6 +705,11 @@ public class Drug extends AbstractModel<Integer> implements Serializable {
             preserveDispensingValues(source);
         }
         preserveStrength(source);
+        if (restQuantitySubmitted != null && source.duration != null) {
+            // The legacy API sends an integer. Preserve textual courses and the spelling of an echoed whole number.
+            Integer published = legacyDuration(source.duration);
+            if (Objects.equals(duration, Objects.toString(published, null))) duration = source.duration;
+        }
         if (restMinimumOmitted) takeMin = source.takeMin;
         if (restMaximumOmitted) takeMax = source.takeMax;
         if (restRepeatsOmitted) repeat = source.repeat;

@@ -83,24 +83,24 @@ public class FavoriteConverterImpl extends AbstractConverter<Favorite, FavoriteT
             f.setProviderNo(loggedInInfo.getLoggedInProviderNo());
 
             f.setName(MedicationDetails.requireFits(java.util.Objects.toString(t.getFavoriteName(), ""), 50));
-            f.setBn(t.getBrandName());
+            f.setBn(MedicationDetails.requireFits(t.getBrandName(), 255));
             f.setGcnSeqno("0");
-            f.setGn(t.getGenericName());
-            f.setRegionalIdentifier(t.getRegionalIdentifier());
-            f.setAtc(t.getAtc());
-            f.setDrugForm(t.getForm());
+            f.setGn(MedicationDetails.requireFits(t.getGenericName(), 255));
+            f.setRegionalIdentifier(MedicationDetails.requireFits(t.getRegionalIdentifier(), 100));
+            f.setAtc(MedicationDetails.requireFits(t.getAtc(), 255));
+            f.setDrugForm(MedicationDetails.requireFits(t.getForm(), 120));
 
             f.setSpecial(java.util.Objects.toString(t.getInstructions(), ""));
             f.setMethod(MedicationDetails.requireFits(t.getMethod(), 50));
             f.setTakeMax(t.getTakeMax());
             f.setTakeMin(t.getTakeMin());
-            f.setRoute(t.getRoute());
-            f.setFrequencyCode(t.getFrequency());
+            f.setRoute(MedicationDetails.requireFits(t.getRoute(), 120));
+            f.setFrequencyCode(MedicationDetails.requireFits(t.getFrequency(), 120));
             f.setPrn(Boolean.TRUE.equals(t.getPrn()));
             f.setNosubs(Boolean.TRUE.equals(t.getNoSubstitutions()));
 
             f.setDuration(java.util.Objects.toString(t.getDuration(), null));
-            f.setDurationUnit(t.getDurationUnit());
+            f.setDurationUnit(MedicationDetails.requireFits(t.getDurationUnit(), 1));
 
             if (t.getRepeats() != null) {
                 f.setRepeat(t.getRepeats());
@@ -125,7 +125,7 @@ public class FavoriteConverterImpl extends AbstractConverter<Favorite, FavoriteT
                 f.setUnit(strength.storageUnit());
             }
 
-        } catch (MedicationDetails.FieldCapacityException invalid) {
+        } catch (IllegalArgumentException invalid) {
             throw invalid;
         } catch (RuntimeException re) {
 

@@ -181,9 +181,6 @@ public final class RxUseFavorite2Action extends ActionSupport {
                 // The page names the card's key; it must be unused in this stash (#3908).
                 rx.setRandomId(RxStashIds.acceptOrNext(bean, randomId, RxStashIds.DEFAULT_BOUND));
 
-                String spec = RxUtil.trimSpecial(rx);
-                rx.setSpecial(spec);
-
                 List<RxPrescriptionData.Prescription> listRxDrugs = new ArrayList();
                 if (RxUtil.isRxUniqueInStash(bean, rx)) {
                     int rxStashIndex = bean.addStashItem(loggedInInfo, rx);
@@ -216,6 +213,7 @@ public final class RxUseFavorite2Action extends ActionSupport {
         try {
             var prescription = new RxPrescriptionData().newPrescription(bean.getProviderNo(), bean.getDemographicNo(), favorite);
             prescription.requireSafeImportedRenewal();
+            prescription.setSpecial(RxUtil.trimSpecial(prescription));
             return prescription;
         } catch (Drug.InvalidDoseRangeException invalid) {
             response.setHeader("X-Carlos-Rx-Review", "dose-range");

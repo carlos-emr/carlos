@@ -80,46 +80,46 @@ public class DrugConverterImpl extends AbstractConverter<Drug, DrugTo1> implemen
         // is done on types.
 
         if (t.getStrength() != null && (!Float.isFinite(t.getStrength()) || t.getStrength() < 0f)) {
-            throw new ConversionException("Invalid drug strength");
+            throw new IllegalArgumentException("Invalid medication strength");
         }
 
         try {
 
             d.setId(t.getDrugId());
             d.setRowVersion(t.getRowVersion());
-            d.setBrandName(t.getBrandName());
-            d.setGenericName(t.getGenericName());
-            d.setCustomName(t.getCustomName());
+            d.setBrandName(MedicationDetails.requireFits(t.getBrandName(), 255));
+            d.setGenericName(MedicationDetails.requireFits(t.getGenericName(), 255));
+            d.setCustomName(MedicationDetails.requireFits(t.getCustomName(), 120));
             d.setDemographicId(t.getDemographicNo());
             if (t.getProviderNo() == null) {
                 d.setProviderNo(loggedInInfo.getLoggedInProviderNo());
             } else {
                 d.setProviderNo(t.getProviderNo()); // Cast to string.
             }
-            d.setAtc(t.getAtc());
-            d.setRegionalIdentifier(t.getRegionalIdentifier());
+            d.setAtc(MedicationDetails.requireFits(t.getAtc(), 20));
+            d.setRegionalIdentifier(MedicationDetails.requireFits(t.getRegionalIdentifier(), 100));
             d.setDosage(new DrugStrength(t.getStrength(), t.getStrengthUnit()).dosageText());
             d.setTakeMax(t.getTakeMax());
             d.setTakeMin(t.getTakeMin());
             d.setRxDate(t.getRxDate());
             d.setEndDate(t.getEndDate());
             d.setWrittenDate(t.getWrittenDate());
-            d.setFreqCode(t.getFrequency());
+            d.setFreqCode(MedicationDetails.requireFits(t.getFrequency(), 120));
             d.setDuration(convertToStringOrNull(t.getDuration())); // Cast to string.
-            d.setDurUnit(t.getDurationUnit());
+            d.setDurUnit(MedicationDetails.requireFits(t.getDurationUnit(), 1));
             d.setRepeat(t.getRepeats());
             d.setSpecial(t.getInstructions());
             d.setArchived(t.isArchived());
-            d.setArchivedReason(t.getArchivedReason());
+            d.setArchivedReason(MedicationDetails.requireFits(t.getArchivedReason(), 100));
             d.setArchivedDate(t.getArchivedDate());
-            d.setRoute(t.getRoute());
-            d.setDrugForm(t.getForm());
+            d.setRoute(MedicationDetails.requireFits(t.getRoute(), 120));
+            d.setDrugForm(MedicationDetails.requireFits(t.getForm(), 120));
             d.setMethod(MedicationDetails.requireFits(t.getMethod(), 50));
             d.setPrn(t.isPrn());
             d.setLongTerm(t.getLongTerm());
             d.setNoSubs(t.getNoSubstitutions());
             d.setPosition(1);
-            d.setOutsideProviderName(t.getExternalProvider());
+            d.setOutsideProviderName(MedicationDetails.requireFits(t.getExternalProvider(), 101));
             d.setSpecialInstruction(t.getAdditionalInstructions());
 
             d.setDispenseInterval(t.getDispenseIntervalNumber());
@@ -144,7 +144,7 @@ public class DrugConverterImpl extends AbstractConverter<Drug, DrugTo1> implemen
                 populateDrugStrength(d, t);
             }
 
-        } catch (MedicationDetails.FieldCapacityException invalid) {
+        } catch (IllegalArgumentException invalid) {
             throw invalid;
         } catch (RuntimeException re) {
             logger.error("Runtime EX", re);
@@ -159,16 +159,6 @@ public class DrugConverterImpl extends AbstractConverter<Drug, DrugTo1> implemen
     private String convertToStringOrNull(Integer integer) {
         try {
             String ret = integer.toString();
-            return ret;
-        } catch (Exception e) {
-            logger.debug("value was not parseable " + integer);
-        }
-        return null;
-    }
-
-    private Integer convertToIntegerOrNull(String integer) {
-        try {
-            Integer ret = Integer.parseInt(integer);
             return ret;
         } catch (Exception e) {
             logger.debug("value was not parseable " + integer);
@@ -225,7 +215,7 @@ public class DrugConverterImpl extends AbstractConverter<Drug, DrugTo1> implemen
         t.setEndDate(d.getEndDate());
         t.setWrittenDate(d.getWrittenDate());
         t.setFrequency(d.getFreqCode());
-        t.setDuration(convertToIntegerOrNull(d.getDuration())); // Parse the duration string to an int.
+        t.setDuration(Drug.legacyDuration(d.getDuration()));
         t.setDurationUnit(d.getDurUnit());
         t.setRoute(d.getRoute());
         t.setForm(d.getDrugForm());

@@ -58,7 +58,7 @@ public class Favorites extends AbstractModel<Integer> {
     @Column(name = "provider_no")
     private String providerNo;
 
-    @Column(name = "favoritename")
+    @Column(name = "favoritename", length = 50, nullable = false)
     private String favoriteName;
 
     @Column(name = "BN", length = 255)
@@ -109,6 +109,7 @@ public class Favorites extends AbstractModel<Integer> {
 
     private String unit;
 
+    @Column(length = 50)
     private String method;
 
     private String route;
