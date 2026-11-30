@@ -86,8 +86,12 @@ public final class AiDocumentSummary2Action extends ActionSupport {
             return NONE;
         }
         var document = authorizedDocument(user, documentId);
-        ClinicalSummaryTextExtractor.Extract extract = extract(document.filename(), document.contentType());
+        DocumentSummaryMessages.prepare(request);
+        String contentUnavailable = DocumentSummaryMessages.text(request, "documentSummary.contentUnavailable");
+        ClinicalSummaryTextExtractor.Extract extract = extract(document.filename(), document.contentType(), contentUnavailable);
         request.setAttribute("documentSummaryId", documentId);
+        request.setAttribute("documentSummaryReviewAvailable",
+                io.github.carlos_emr.carlos.clinical.summary.DocumentSummaryReviewContext.enabled());
         // Same three flags as the eChart header, layout and document report, plus readable text.
         request.setAttribute("chartUpdatesEnabled",
                 ChartUpdateContext.enabled() && extract.complete() && !extract.text().isBlank());
@@ -95,25 +99,27 @@ public final class AiDocumentSummary2Action extends ActionSupport {
         request.setAttribute("documentSummaryExtraction", extract.reason());
         request.setAttribute("documentSummaryAllowed", !extract.text().isBlank());
         if (generate && !extract.text().isBlank()) {
-            LogAction.addLogSynchronous(user, "DocumentSummary.generate", "documentId=" + documentId);
+            LogAction.addLogSynchronous(user, "DocumentSummary.generate", AiReviewedDocumentSummary2Action.AUDIT_CONTENT,
+                    Integer.toString(documentId), document.patientId(), "documentId=" + documentId);
             try {
                 var summary = summarizer.summarize(extract.text());
                 if (!security.hasPrivilege(user, "_edoc", "r", null)) {
                     throw new SecurityException("missing required sec object (_edoc)");
                 }
                 var fresh = authorizedDocument(user, documentId);
-                var freshExtract = extract(fresh.filename(), fresh.contentType());
+                var freshExtract = extract(fresh.filename(), fresh.contentType(), contentUnavailable);
                 if (!document.equals(fresh)
                         || !extract.text().equals(freshExtract.text())) {
                     throw new ClinicalSummaryGenerationException(
-                            "The document changed during generation. The draft was discarded; reopen the document and try again.");
+                            DocumentSummaryMessages.text(request, "documentSummary.changedDuringGeneration"));
                 }
                 request.setAttribute("documentSummaryOverview", summary.overview());
                 request.setAttribute("documentSummaryPoints", summary.points());
                 request.setAttribute("documentSummaryGenerated", true);
             } catch (ClinicalSummaryGenerationException rejected) {
                 request.setAttribute("documentSummaryError", rejected.getMessage());
-                LogAction.addLogSynchronous(user, "DocumentSummary.generateRejected", "documentId=" + documentId);
+                LogAction.addLogSynchronous(user, "DocumentSummary.generateRejected", AiReviewedDocumentSummary2Action.AUDIT_CONTENT,
+                        Integer.toString(documentId), document.patientId(), "documentId=" + documentId);
             }
         }
         return SUCCESS;
@@ -150,14 +156,13 @@ public final class AiDocumentSummary2Action extends ActionSupport {
                 document.getDocdesc(), document.getUpdatedatetime() == null ? null : document.getUpdatedatetime().getTime());
     }
 
-    private static ClinicalSummaryTextExtractor.Extract extract(String filename, String contentType) {
+    private static ClinicalSummaryTextExtractor.Extract extract(String filename, String contentType, String unavailableReason) {
         try {
             return ClinicalSummaryTextExtractor.document(filename, contentType);
         } catch (IOException | IllegalArgumentException | FileValidationException unavailable) {
             // A stored filename that is not one path component, or resolves outside DOCUMENT_DIR, makes only the text
             // unavailable; authorization failures are other SecurityExceptions and still reach the 403 handler.
-            return new ClinicalSummaryTextExtractor.Extract("", false,
-                    "Document content is unavailable or unreadable; review the original.");
+            return new ClinicalSummaryTextExtractor.Extract("", false, unavailableReason);
         }
     }
 
