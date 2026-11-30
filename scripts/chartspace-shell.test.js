@@ -32,6 +32,7 @@ function buildPage() {
   const b = doc.body;
   make(doc, b, 'button', { id: 'cs-hidden-toggle', 'aria-expanded': 'false', 'data-has-data': 'false', disabled: true });
   make(doc, b, 'section', { id: 'cs-top' });
+  make(doc, b, 'section', { id: 'cs-left' });
   make(doc, b, 'section', { id: 'cs-right' });
   const panel = make(doc, b, 'section', { id: 'cs-hidden-panel', hidden: true });
   make(doc, panel, 'h2', { id: 'cs-hidden-title', tabindex: '-1' });

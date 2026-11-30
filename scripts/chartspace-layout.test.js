@@ -7,7 +7,7 @@ const { PRESET, TOP_MAX, normalizeLayout, partition } =
 
 test('normalizeLayout drops unknown ids and duplicates, first region wins', () => {
   const out = normalizeLayout({ top: ['a', 'x'], right: ['a', 'b'], hidden: ['b'] }, ['a', 'b']);
-  assert.deepEqual(out, { top: ['a'], right: ['b'], hidden: [] });
+  assert.deepEqual(out, { top: ['a'], left: [], right: ['b'], hidden: [] });
 });
 
 test('normalizeLayout caps top at 4 and moves the overflow to the start of right', () => {
@@ -20,8 +20,8 @@ test('normalizeLayout caps top at 4 and moves the overflow to the start of right
 });
 
 test('normalizeLayout tolerates missing or non-array regions', () => {
-  assert.deepEqual(normalizeLayout(null, ['a']), { top: [], right: [], hidden: [] });
-  assert.deepEqual(normalizeLayout({ top: 'a', right: 7 }, ['a']), { top: [], right: [], hidden: [] });
+  assert.deepEqual(normalizeLayout(null, ['a']), { top: [], left: [], right: [], hidden: [] });
+  assert.deepEqual(normalizeLayout({ top: 'a', left: {}, right: 7 }, ['a']), { top: [], left: [], right: [], hidden: [] });
 });
 
 test('normalizeLayout returns a fresh object and never mutates PRESET', () => {
@@ -29,7 +29,7 @@ test('normalizeLayout returns a fresh object and never mutates PRESET', () => {
   assert.notEqual(out, PRESET);
   assert.notEqual(out.right, PRESET.right);
   assert.ok(Object.isFrozen(PRESET));
-  assert.deepEqual(out, { top: [], right: ['allergies'], hidden: [] });
+  assert.deepEqual(out, { top: [], left: [], right: ['allergies'], hidden: [] });
   out.right.push('zzz');
   assert.deepEqual(PRESET.right, ['allergies', 'medications']);
 });
@@ -53,7 +53,23 @@ test('normalizeLayout keeps ids that collide with Object.prototype members', () 
   const out = normalizeLayout(
     { top: ['constructor', 'toString'], right: ['a'], hidden: [] },
     ['constructor', 'toString', 'a']);
-  assert.deepEqual(out, { top: ['constructor', 'toString'], right: ['a'], hidden: [] });
+  assert.deepEqual(out, { top: ['constructor', 'toString'], left: [], right: ['a'], hidden: [] });
+});
+
+test('normalizeLayout keeps the left column, in order, between top and right', () => {
+  const out = normalizeLayout({ top: ['t'], left: ['b', 'a', 't'], right: ['a', 'r'], hidden: [] }, ['t', 'a', 'b', 'r']);
+  assert.deepEqual(out, { top: ['t'], left: ['b', 'a'], right: ['r'], hidden: [] });
+});
+
+test('partition auto-hides an EMPTY block of the left column too', () => {
+  const out = partition({ top: [], left: ['a', 'b'], right: [], hidden: [] }, { a: 'EMPTY', b: 'OK' });
+  assert.deepEqual(out.left, ['b']);
+  assert.deepEqual(out.hidden, ['a']);
+});
+
+test('PRESET follows the legacy eChart: preventions on the left, allergies then medications on the right', () => {
+  assert.deepEqual(PRESET.left, ['preventions']);
+  assert.deepEqual(PRESET.right, ['allergies', 'medications']);
 });
 
 test('chartSpace.jsp keeps the presentation contract', () => {
@@ -85,13 +101,13 @@ test('chartSpace.jsp keeps the presentation contract', () => {
   // like the stylesheet links, and nothing else is loaded (the inline init block has no src).
   const scriptSrcs = Array.from(jsp.matchAll(/<script\s+src="([^"]*)"/g), (m) => m[1]);
   const SCRIPTS = ['chartspace-layout.js', 'chartspace-block-fetch.js', 'chartspace-allergies.js',
-    'chartspace-medications.js', 'chartspace.js'];
+    'chartspace-medications.js', 'chartspace-preventions.js', 'chartspace.js'];
   assert.deepEqual(scriptSrcs, SCRIPTS
     .map((f) => '${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/' + f));
   // The shared block request loads before the blocks that use it, and the shell last.
   const order = SCRIPTS.map((f) => jsp.indexOf('/js/chartspace/' + f));
   assert.ok(order.every((at, i) => at > -1 && (i === 0 || order[i - 1] < at)), String(order));
-  ['cs-top', 'cs-right', 'cs-hidden-toggle', 'cs-hidden-panel', 'cs-announcer']
+  ['cs-top', 'cs-left', 'cs-right', 'cs-hidden-toggle', 'cs-hidden-panel', 'cs-announcer']
     .forEach((id) => assert.ok(jsp.includes('id="' + id + '"'), id));
   assert.ok(jsp.includes('<html lang="${pageContext.request.locale.language}">'));
 });
