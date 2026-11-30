@@ -32,6 +32,9 @@ import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.FormBPMHDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.FormBPMH;
+import io.github.carlos_emr.carlos.commn.model.Allergy;
+import io.github.carlos_emr.carlos.commn.model.Provider;
+import java.nio.charset.StandardCharsets;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -777,6 +780,51 @@ class BpmhForm2HandlerUnitTest {
     }
 
     @ParameterizedTest
+    @CsvSource({"medications,16777215", "allergies,65535"})
+    void shouldSaveTheCompleteHistoryAtItsUtf8Capacity_andRefuseOneExtraByte(String section, int byteLimit) {
+        var drug = new BpmhDrug();
+        var allergy = new Allergy();
+        allergy.setDemographicNo(1001);
+        allergy.setDescription("Synthetic allergen");
+        allergy.setTypeCode(1);
+        var provider = new Provider();
+        provider.setProviderNo("000101");
+        var bean = new BpmhForm2Bean();
+        bean.setDemographicNo("1001");
+        bean.setProvider(provider);
+        bean.setDrugs(List.of(drug));
+        bean.setAllergies(List.of(allergy));
+
+        java.util.function.Consumer<String> setPayload = "medications".equals(section) ? drug::setCode : allergy::setRegionalIdentifier;
+        java.util.function.Function<FormBPMH, String> savedSection = "medications".equals(section) ? FormBPMH::getDrugs : FormBPMH::getAllergies;
+        var stored = new java.util.concurrent.atomic.AtomicReference<FormBPMH>();
+        var dao = mock(FormBPMHDao.class);
+        org.mockito.Mockito.doAnswer(call -> {
+            FormBPMH snapshot = call.getArgument(0);
+            snapshot.setId(42);
+            stored.set(snapshot);
+            return null;
+        }).when(dao).persist(org.mockito.ArgumentMatchers.any());
+        var saver = new BpmhForm2Handler();
+        saver.setFormBPMHDao(dao);
+
+        setPayload.accept("");
+        assertThat(saver.saveFormHistory(bean)).isEqualTo(42);
+        int available = byteLimit - savedSection.apply(stored.get()).getBytes(StandardCharsets.UTF_8).length;
+        String payload = "薬".repeat(available / 3) + "x".repeat(available % 3);
+        setPayload.accept(payload);
+        assertThat(saver.saveFormHistory(bean)).isEqualTo(42);
+        var complete = stored.get();
+        assertThat(savedSection.apply(complete).getBytes(StandardCharsets.UTF_8).length).isEqualTo(byteLimit);
+
+        setPayload.accept(payload + "x");
+        assertThatThrownBy(() -> saver.saveFormHistory(bean)).isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("history exceeds the database capacity");
+        assertThat(stored.get()).isSameAs(complete);
+        verify(dao, org.mockito.Mockito.times(2)).persist(org.mockito.ArgumentMatchers.any());
+    }
+
+    @ParameterizedTest
     @CsvSource({"000101,101", "A001B2,-1", "7,7"})
     void shouldPersistAndRestoreOtcReviewedFlag_acrossFormHistorySnapshot(String exactProvider, int columnValue) {
         var captured = new java.util.concurrent.atomic.AtomicReference<io.github.carlos_emr.carlos.commn.model.FormBPMH>();
@@ -837,7 +885,7 @@ class BpmhForm2HandlerUnitTest {
                 + "{\"description\":\"Second archived allergen\"}]  ";
         saved.setAllergies(archivedAllergies);
         loader.populateFormBean();
-        assertThat(loader.getBpmhFormBean().getAllergies()).extracting(io.github.carlos_emr.carlos.commn.model.Allergy::getDescription)
+        assertThat(loader.getBpmhFormBean().getAllergies()).extracting(Allergy::getDescription)
                 .containsExactly("First archived allergen", "Second archived allergen");
         assertThat(saved.getAllergies()).isEqualTo(archivedAllergies);
 
