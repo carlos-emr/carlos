@@ -33,7 +33,6 @@ import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.math.MathContext;
 import java.math.RoundingMode;
-import java.text.Normalizer;
 import java.text.SimpleDateFormat;
 import java.util.*;
 import java.util.regex.Matcher;
@@ -578,10 +577,10 @@ public class RxUtil {
     }
 
     static boolean hasDispensingSuffix(String amount, String unit) {
-        String shown = Normalizer.normalize(amount, Normalizer.Form.NFC);
-        String suffix = Normalizer.normalize(unit, Normalizer.Form.NFC);
+        String shown = PrescriptionDispensingFooter.dispenseUnitKey(amount);
+        String suffix = PrescriptionDispensingFooter.dispenseUnitKey(unit);
         int start = shown.length() - suffix.length();
-        return start >= 0 && shown.regionMatches(true, start, suffix, 0, suffix.length())
+        return shown.endsWith(suffix)
                 && (start == 0 || !Character.isLetter(shown.codePointBefore(start)));
     }
 
@@ -3454,7 +3453,7 @@ public class RxUtil {
         if (written == null) return false;
         if (recorded.isEmpty()) return true;
         FooterQuantity stored = FooterQuantity.parse(recorded, true);
-        return stored != null && org.apache.commons.lang3.Strings.CI.equals(stored.unit(), written.unit())
+        return stored != null && stored.unit().equals(written.unit())
                 && written.amount().compareValueTo(stored.amount()) == 0;
     }
 
@@ -3468,7 +3467,7 @@ public class RxUtil {
             int end = match.lookingAt() ? match.end() : 0;
             if (allowLegacyExponent) end = Math.max(end, DoseText.numberEnd(text, 0));
             if (end == 0 || end < text.length() && !Character.isWhitespace(text.charAt(end))) return null;
-            String unit = Normalizer.normalize(text.substring(end).strip(), Normalizer.Form.NFC);
+            String unit = PrescriptionDispensingFooter.dispenseUnitKey(text.substring(end).strip());
             if (!unit.isEmpty() && !isDispenseUnit(unit)) return null;
 
             String number = text.substring(0, end);

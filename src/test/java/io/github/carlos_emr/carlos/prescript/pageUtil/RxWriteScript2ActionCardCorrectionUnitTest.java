@@ -524,6 +524,22 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
         assertThat(card.getCalculationSequence()).isEqualTo(note ? 1 : 0);
     }
 
+    @ParameterizedTest
+    @CsvSource({"' NuLL ',400", "ｎｕｌｌ,200", "Préparation composée,200"})
+    void shouldRecognizeTheAsciiPlaceholder_whenRenamingACustomMedication(String name, int status) throws Exception {
+        card.setCustomName("Original");
+        card.setBrandName(null);
+        card.setGenericName(null);
+        request.setParameter("randomId", "1");
+        request.setParameter("customName", name);
+        request.setParameter("calculationAck", "0");
+
+        action.saveCustomName();
+
+        assertThat(response.getStatus()).isEqualTo(status);
+        assertThat(card.getCustomName()).isEqualTo(status == 200 ? name : "Original");
+    }
+
     @Test
     void shouldRefuseARenameReplay_whenTheFirstRenameAdvancedTheCalculationSequence() throws Exception {
         card.setCustomName("Original name");

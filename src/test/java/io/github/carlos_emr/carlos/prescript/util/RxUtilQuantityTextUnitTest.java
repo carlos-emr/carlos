@@ -43,6 +43,13 @@ class RxUtilQuantityTextUnitTest {
         assertThat(RxUtil.recordedDispenseText(" 1 " + decomposed + " ", "comprimé")).isEqualTo(" 1 " + decomposed + " ");
         assertThat(PrescriptionDispensingFooter.quantityWithUnit("1 comprimé", decomposed)).isEqualTo("1 comprimé");
         assertThat(RxUtil.recordedDispenseText("1 megatablet", "tablet")).isEqualTo("1 megatablet tablet");
+        assertThat(RxUtil.recordedDispenseText("1 COMPRIMÉ", decomposed)).isEqualTo("1 COMPRIMÉ");
+        assertThat(RxUtil.recordedDispenseText("1 µg", "μg")).isEqualTo("1 µg");
+        assertThat(RxUtil.recordedDispenseText("1 µg", "mg")).isEqualTo("1 µg mg");
+        assertThat(PrescriptionDispensingFooter.quantityWithUnit("1 ıu", "iu")).isEqualTo("1 ıu iu");
+        assertThat(RxUtil.recordedDispenseText("1 capſule", "capsule")).isEqualTo("1 capſule capsule");
+        assertThat(RxUtil.matchesDispensingQuantity("2 μg", "2 µg")).isTrue();
+        assertThat(RxUtil.matchesDispensingQuantity("2 ıu", "2 iu")).isFalse();
     }
 
     @org.junit.jupiter.params.ParameterizedTest

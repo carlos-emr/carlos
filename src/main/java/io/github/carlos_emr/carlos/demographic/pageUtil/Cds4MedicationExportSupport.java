@@ -24,6 +24,7 @@ package io.github.carlos_emr.carlos.demographic.pageUtil;
 import cds.MedicationsAndTreatmentsDocument.MedicationsAndTreatments;
 import cdsDt.ResidualInformation;
 import cdsDt.ResidualInformation.DataElement;
+import com.google.common.base.Ascii;
 import io.github.carlos_emr.carlos.demographic.cds.contract.CdsNativeExtensionContract;
 import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
 import io.github.carlos_emr.carlos.prescript.util.RxUtil;
@@ -227,8 +228,9 @@ final class Cds4MedicationExportSupport {
     }
 
     private static String standardStatus(String recorded) {
+        if (recorded == null) return null;
         for (String status : CdsNativeExtensionContract.PRESCRIPTION_STATUSES) {
-            if (status.equalsIgnoreCase(recorded)) return status;
+            if (Ascii.equalsIgnoreCase(status, recorded)) return status;
         }
         return recorded;
     }

@@ -59,6 +59,7 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.google.common.base.Ascii;
 import io.github.carlos_emr.carlos.utility.JsonResponseWriter;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.apache.commons.lang3.Strings;
@@ -452,7 +453,7 @@ public final class RxWriteScript2Action extends ActionSupport {
 
     private static boolean validCustomName(String name, boolean note) {
         if (org.apache.commons.lang3.StringUtils.isBlank(name)) return note;
-        return !"null".equalsIgnoreCase(name.strip()) && name.codePointCount(0, name.length()) <= 120;
+        return !Ascii.equalsIgnoreCase("null", name.strip()) && name.codePointCount(0, name.length()) <= 120;
     }
 
     private record LegacyCourse(Integer amount, String unit) {}

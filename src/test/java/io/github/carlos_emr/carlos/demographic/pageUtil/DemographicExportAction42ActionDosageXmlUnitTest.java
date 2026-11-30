@@ -22,6 +22,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import cds.MedicationsAndTreatmentsDocument.MedicationsAndTreatments;
 import cds.OmdCdsDocument;
@@ -60,6 +61,24 @@ class DemographicExportAction42ActionDosageXmlUnitTest extends DemographicExport
         assertThat(medication.getResidualInfo().getDataElementArray()).anySatisfy(element -> {
             assertThat(element.getName()).isEqualTo("CARLOS.Medication.Archived.v1");
             assertThat(element.getContent()).isEqualTo("true");
+        });
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"Actıve", "ſuspended"})
+    void shouldRetainUnrecognizedStatusForReview_whenItResemblesAStandardStatus(String recorded) throws Exception {
+        var drug = new Drug();
+        drug.setId(31);
+        drug.setBrandName("Synthetic archive medication");
+        drug.setRxStatus(recorded);
+        var medication = exportMedication(drug);
+        assertThat(medication.isSetPrescriptionStatus()).isFalse();
+        assertThat(medication.getResidualInfo().getDataElementArray()).anySatisfy(element -> {
+            assertThat(element.getName()).isEqualTo("Recorded prescription status");
+            assertThat(element.getContent()).isEqualTo(recorded);
+        }).anySatisfy(element -> {
+            assertThat(element.getName()).isEqualTo(CdsNativeExtensionContract.MEDICATION_ARCHIVE_REGIMEN);
+            assertThat(element.getContent()).contains("\"requiresReconciliation\":true");
         });
     }
 

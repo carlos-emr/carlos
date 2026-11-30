@@ -4,6 +4,7 @@
  */
 package io.github.carlos_emr.carlos.prescript.util;
 
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.carlos.utility.DoseText;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.Strings;
@@ -694,8 +695,8 @@ public final class PrescriptionDispensingFooter {
             "dose", "doses", "drop", "drops", "gtt", "gtts",
             "pad", "pads", "wipe", "wipes", "swab", "swabs", "stick", "sticks", "scoop", "scoops",
             "unit", "units", "iu", "u", "each", "ea", "pc", "pcs", "piece", "pieces",
-            "ml", "l", "dl", "mcl", "ul", "\u00B5l", "\u03BCl", "cc",
-            "g", "gm", "gram", "grams", "mg", "mcg", "µg", "μg", "kg", "oz", "tsp", "tbsp",
+            "ml", "l", "dl", "mcl", "ul", "\u03BCl", "cc",
+            "g", "gm", "gram", "grams", "mg", "mcg", "μg", "kg", "oz", "tsp", "tbsp",
             "comprime", "comprimes", "comprim\u00E9", "comprim\u00E9s",
             "gelule", "gelules", "g\u00E9lule", "g\u00E9lules");
 
@@ -708,8 +709,10 @@ public final class PrescriptionDispensingFooter {
     }
 
     /** Vocabulary lookup key only. Stored units and written evidence retain their original spelling. */
+    // FindSecBugs IMPROPER_UNICODE: compare the written unit using canonical accents and the two accepted micro signs.
+    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "NFC and root-locale casing are used only for comparison; the authored prescription text is preserved")
     static String dispenseUnitKey(String unit) {
-        return Normalizer.normalize(unit, Normalizer.Form.NFC).toLowerCase(Locale.ROOT);
+        return Normalizer.normalize(unit, Normalizer.Form.NFC).toLowerCase(Locale.ROOT).replace('µ', 'μ');
     }
 
     static boolean isDispenseUnit(String unit) {
