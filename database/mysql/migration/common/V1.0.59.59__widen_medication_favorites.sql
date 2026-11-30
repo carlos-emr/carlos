@@ -1,0 +1,69 @@
+-- SPDX-License-Identifier: GPL-2.0-or-later
+-- Older OSCAR installations can already have wider columns. Collect only required
+-- changes before rebuilding the table, preserving its defaults and existing values.
+DROP PROCEDURE IF EXISTS carlos_widen_favorite_field_59;
+DELIMITER $$
+CREATE PROCEDURE carlos_widen_favorite_field_59(
+    IN field_name VARCHAR(64), IN required_type VARCHAR(32), IN required_length INT,
+    INOUT alterations LONGTEXT)
+BEGIN
+    DECLARE old_type, old_charset, old_collation VARCHAR(64);
+    DECLARE old_column_type, old_extra, old_comment TEXT;
+    DECLARE old_default LONGTEXT;
+    DECLARE nullable VARCHAR(3);
+    DECLARE old_length BIGINT;
+    DECLARE widen BOOLEAN DEFAULT FALSE;
+    SELECT DATA_TYPE, COLUMN_TYPE, CHARACTER_MAXIMUM_LENGTH, CHARACTER_SET_NAME, COLLATION_NAME,
+           IS_NULLABLE, COLUMN_DEFAULT, EXTRA, COLUMN_COMMENT
+      INTO old_type, old_column_type, old_length, old_charset, old_collation,
+           nullable, old_default, old_extra, old_comment
+      FROM information_schema.COLUMNS
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'favorites' AND COLUMN_NAME = field_name;
+    IF old_type IS NULL THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Missing medication favorite column';
+    ELSEIF field_name = 'repeat' THEN
+        IF old_type NOT IN ('tinyint','smallint','mediumint','int','bigint') THEN
+            SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Unexpected favorite repeat type';
+        END IF;
+        SET widen = old_type IN ('tinyint','smallint','mediumint');
+    ELSEIF old_type NOT IN ('char','varchar','tinytext','text','mediumtext','longtext') THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Unexpected favorite text column type';
+    ELSEIF field_name = 'special' THEN
+        SET widen = old_type NOT IN ('mediumtext','longtext');
+    ELSE
+        SET widen = old_length < required_length;
+    END IF;
+    IF widen THEN
+        IF COALESCE(old_extra, '') <> '' THEN
+            SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Review extra attributes on favorite column before widening';
+        END IF;
+        SET alterations = CONCAT_WS(', ', NULLIF(alterations, ''),
+            CONCAT('MODIFY COLUMN ', CHAR(96), field_name, CHAR(96), ' ', required_type,
+                IF(old_charset IS NULL, '', CONCAT(' CHARACTER SET ', old_charset, ' COLLATE ', old_collation)),
+                IF(field_name = 'repeat' AND old_column_type LIKE '%unsigned%', ' UNSIGNED', ''),
+                IF(field_name = 'repeat' AND old_column_type LIKE '%zerofill%', ' ZEROFILL', ''),
+                IF(nullable = 'YES', ' NULL', ' NOT NULL'),
+                IF(old_default IS NULL, '', CONCAT(' DEFAULT ', old_default)),
+                IF(COALESCE(old_comment, '') = '', '', CONCAT(' COMMENT ', QUOTE(old_comment)))));
+    END IF;
+END$$
+DELIMITER ;
+
+SET @carlos_favorite_alterations = '';
+CALL carlos_widen_favorite_field_59('customName', 'VARCHAR(120)', 120, @carlos_favorite_alterations);
+CALL carlos_widen_favorite_field_59('freqcode', 'VARCHAR(120)', 120, @carlos_favorite_alterations);
+CALL carlos_widen_favorite_field_59('duration', 'VARCHAR(1024)', 1024, @carlos_favorite_alterations);
+CALL carlos_widen_favorite_field_59('quantity', 'VARCHAR(1024)', 1024, @carlos_favorite_alterations);
+CALL carlos_widen_favorite_field_59('repeat', 'INT', 0, @carlos_favorite_alterations);
+CALL carlos_widen_favorite_field_59('special', 'MEDIUMTEXT', 0, @carlos_favorite_alterations);
+CALL carlos_widen_favorite_field_59('unit', 'VARCHAR(50)', 50, @carlos_favorite_alterations);
+CALL carlos_widen_favorite_field_59('method', 'VARCHAR(50)', 50, @carlos_favorite_alterations);
+CALL carlos_widen_favorite_field_59('route', 'VARCHAR(120)', 120, @carlos_favorite_alterations);
+CALL carlos_widen_favorite_field_59('drug_form', 'VARCHAR(120)', 120, @carlos_favorite_alterations);
+CALL carlos_widen_favorite_field_59('unitName', 'VARCHAR(50)', 50, @carlos_favorite_alterations);
+SET @carlos_favorite_ddl = IF(@carlos_favorite_alterations = '', 'DO 0',
+    CONCAT('ALTER TABLE favorites ', @carlos_favorite_alterations));
+PREPARE carlos_favorite_stmt FROM @carlos_favorite_ddl;
+EXECUTE carlos_favorite_stmt;
+DEALLOCATE PREPARE carlos_favorite_stmt;
+DROP PROCEDURE carlos_widen_favorite_field_59;

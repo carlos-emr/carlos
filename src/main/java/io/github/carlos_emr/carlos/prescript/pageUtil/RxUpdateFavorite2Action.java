@@ -159,8 +159,8 @@ public final class RxUpdateFavorite2Action extends ActionSupport {
         return NONE;
     }
 
-    private static final int FAVORITE_QUANTITY_MAX_LENGTH = 20;
-    private static final int FAVORITE_UNIT_NAME_MAX_LENGTH = 10;
+    private static final int FAVORITE_QUANTITY_MAX_LENGTH = 1024;
+    private static final int FAVORITE_UNIT_NAME_MAX_LENGTH = 50;
 
     private static void applyFavoriteDuration(RxPrescriptionData.Favorite fav, String duration, String unit) {
         boolean hasDuration = duration != null && !duration.isBlank();

@@ -27,7 +27,7 @@ import java.util.*;
 
 /**
  * Schema-evolution compatibility evidence for {@code drugs} native baselines recorded before the
- * nullable lifecycle-snapshot ({@code V1.0.59.51}) and medication-components ({@code V1.0.59.53})
+ * nullable lifecycle-snapshot ({@code V1.0.59.56}) and medication-components ({@code V1.0.59.58})
  * columns were added.
  *
  * <p>Callers must verify the original baseline's physical digest against the recorded import
@@ -36,7 +36,7 @@ import java.util.*;
  * @since 2026-11-28
  */
 final class CdsExportMedicationProjectionEvidence {
-    /** Nullable {@code drugs} columns added by V1.0.59.51 and V1.0.59.53 after 2026.08.0-beta9. */
+    /** Nullable {@code drugs} columns added by V1.0.59.56 and V1.0.59.58 after 2026.08.0-beta9. */
     static final Set<String> ADDED_DRUG_COLUMNS =
             Set.of(
                     "archived_before_lifecycle",

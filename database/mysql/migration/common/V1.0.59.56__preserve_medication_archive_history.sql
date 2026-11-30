@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: GPL-2.0-or-later
 -- Medication lifecycle writes capture the previous state in the same transaction.
 -- A NULL flag means no transition has been captured for this row.
 ALTER TABLE drugs

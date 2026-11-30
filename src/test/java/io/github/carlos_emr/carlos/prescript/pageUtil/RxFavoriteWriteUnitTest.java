@@ -188,16 +188,16 @@ class RxFavoriteWriteUnitTest extends CarlosUnitTestBase {
             "mL, '', '', mL, false",
             "mL, .5 mL, 0.5, mL, true",
             "mL, 2 bottles, 2, bottles, true",
-            "mL, 1 prefilled syringe, 1 prefilled syringe, NULL, false",
-            "mL, 1 bottle (120 mL), 1 bottle (120 mL), NULL, false",
+            "mL, 1 prefilled syringe, 1, prefilled syringe, false",
+            "mL, 1 bottle (120 mL), 1, bottle (120 mL), false",
             "mL, one bottle, one bottle, NULL, false",
             "NULL, 30.0 mL, 30, mL, false",
             "NULL, .5, 0.5, NULL, false",
-            "NULL, 1e25, 1e25, NULL, false",
-            "NULL, 1e25 mL, 1e25 mL, NULL, false",
+            "NULL, 1e25, 10000000000000000000000000, NULL, false",
+            "NULL, 1e25 mL, 10000000000000000000000000, mL, false",
             "NULL, 1/2 bottle, 1/2, bottle, false",
             "NULL, 100000000000000000000.00, 100000000000000000000, NULL, false",
-            "NULL, 1 bottle (120 mL), 1 bottle (120 mL), NULL, false",
+            "NULL, 1 bottle (120 mL), 1, bottle (120 mL), false",
             "NULL, NULL, NULL, NULL, false"
     })
     @DisplayName("should write plain decimals and split bounded dispense units for favourite quantities in both edit paths")

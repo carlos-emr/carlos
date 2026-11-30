@@ -711,7 +711,7 @@ class CdsExportMedicationFieldReconcilerUnitTest {
         assertThat(unproven.mapping().fields().get(key("medication_components")).rule())
                 .isEqualTo("PREPARED_NATIVE_PROJECTION_NOT_PROVEN");
 
-        // 2. Discontinued/archived after upgrade: V1.0.59.51 lifecycle columns become non-NULL.
+        // 2. Discontinued/archived after upgrade: V1.0.59.56 lifecycle columns become non-NULL.
         var archivedCurrent = baseline();
         archivedCurrent.put("archived", "1");
         archivedCurrent.put("archived_reason", "allergy");
