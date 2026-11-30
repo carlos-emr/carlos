@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/dto/CdsExportMedicationDto.java",
+  "kind": "floor",
+  "floor": {
+    "branches": 80.0,
+    "instructions": 96.59442724458205,
+    "lines": 94.0,
+    "sourceBlob": "8261ecc5e3f389e7b47827e31d3fea8b677324c6"
+  },
+  "evidenceSha256": "3705bd83f6f73bcfaaa71f0b30cf02959c668c7b8f6afdc96591e47499edff37"
+}

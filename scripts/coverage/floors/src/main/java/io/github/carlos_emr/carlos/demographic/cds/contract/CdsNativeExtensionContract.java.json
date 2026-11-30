@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cds/contract/CdsNativeExtensionContract.java",
+  "kind": "floor",
+  "floor": {
+    "branches": 72.80701754385964,
+    "instructions": 95.23809523809524,
+    "lines": 100.0,
+    "sourceBlob": "4c624e257fe7d2b4484f94c925839a5db805f0a2"
+  },
+  "evidenceSha256": "3705bd83f6f73bcfaaa71f0b30cf02959c668c7b8f6afdc96591e47499edff37"
+}
