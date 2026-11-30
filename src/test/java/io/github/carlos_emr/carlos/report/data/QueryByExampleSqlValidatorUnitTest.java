@@ -83,6 +83,7 @@ class QueryByExampleSqlValidatorUnitTest {
             "pagemonitor",
             "patient_portal_invite_delivery",
             "portal_booking_offer",
+            "portal_payment_request",
             "professionalspecialists",
             "property",
             "publickeys",
