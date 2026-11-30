@@ -3256,6 +3256,10 @@
               "container": ""
             },
             {
+              "name": "shouldKeepOneReplacement_whenTwoTransactionsArchiveTheSameMedication",
+              "container": ""
+            },
+            {
               "name": "shouldRoundTripWideMedicationAndHistoryFields_withTheInstalledSchema",
               "container": ""
             },
