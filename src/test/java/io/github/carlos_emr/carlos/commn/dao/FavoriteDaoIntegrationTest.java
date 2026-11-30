@@ -132,7 +132,7 @@ public class FavoriteDaoIntegrationTest extends CarlosTestBase {
 
     @ParameterizedTest
     @CsvSource(value = {"NULL,2", "2,NULL"}, nullValues = "NULL")
-    void shouldKeepMissingAndRecordedFavoriteQuantitiesDistinct(String firstAmount, String secondAmount) {
+    void shouldDistinguishMissingAndRecordedQuantities_whenFavoritesAreSavedInEitherOrder(String firstAmount, String secondAmount) {
         Favorite first = new Favorite();
         first.setProviderNo("FAVFIX");
         first.setName("Quantity review");

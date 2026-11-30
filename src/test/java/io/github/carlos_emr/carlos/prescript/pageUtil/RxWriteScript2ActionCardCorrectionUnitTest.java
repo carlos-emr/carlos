@@ -911,6 +911,16 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
         assertThat(card.getSpecialInstruction()).isNull();
     }
 
+    @ParameterizedTest
+    @CsvSource({"'',0", "4,4"})
+    void shouldSaveThePostedRefillCount_whenAStagedPrescriptionAlreadyHasRefills(
+            String submitted, int expected) throws Exception {
+        card.setRepeat(2);
+        request.setParameter("repeats_1", submitted);
+        saveStagedQuantity("30");
+        assertThat(card.getRecordedRepeat()).isEqualTo(expected);
+    }
+
     private void saveStagedQuantity(String submitted) throws Exception {
         request.setParameter("drugName_1", "SYNTHETIC DRUG");
         request.setParameter("draftRevision_1", card.getDraftRevision());

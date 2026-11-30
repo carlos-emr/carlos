@@ -233,7 +233,7 @@ class DemographicExportAction42ActionDosageXmlUnitTest extends DemographicExport
     }
 
     @Test
-    void shouldProjectOnlyCompletePositiveStrengthsWithinTheArchiveLimit() {
+    void shouldProjectOnlyCompletePositiveStrengths_whenTheArchiveTextFitsItsLimit() {
         var fraction = new CdsNativeExtensionContract.ArchiveStrength("1/2", "mg");
         assertThat(CdsNativeExtensionContract.ArchiveStrength.from("1/2 mg", null)).isEqualTo(fraction);
         var concentration = new CdsNativeExtensionContract.ArchiveStrength("10/1", "mg/mL");

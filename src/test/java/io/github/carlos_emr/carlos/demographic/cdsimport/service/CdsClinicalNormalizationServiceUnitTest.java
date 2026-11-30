@@ -50,7 +50,7 @@ class CdsClinicalNormalizationServiceUnitTest {
 
     @ParameterizedTest
     @ValueSource(strings = {".5", "5.", "2.3.4", "+1", "-1", "1e2", "١٢", "1 2"})
-    void shouldFlagNonstandardQuantityTextForReview(String written) throws Exception {
+    void shouldFlagQuantityForReview_whenItsTextHasNonstandardNumberSyntax(String written) throws Exception {
         var record = medication(Map.of("Quantity", written));
         assertThatThrownBy(() -> service.medication(record))
                 .isInstanceOfSatisfying(CdsClinicalException.class, error -> {
@@ -60,7 +60,7 @@ class CdsClinicalNormalizationServiceUnitTest {
     }
 
     @Test
-    void shouldRetainDecimalQuantityTextAndRequireWholeRefills() throws Exception {
+    void shouldPreserveDecimalQuantityText_whenCheckingForWholeRefills() throws Exception {
         var accepted = service.medication(medication(Map.of("Quantity", "00.50", "NumberOfRefills", "0")));
         assertThat(accepted.quantity()).isEqualTo("00.50");
         assertThat(accepted.repeats()).isZero();

@@ -30,6 +30,8 @@ import java.nio.file.*;
 import java.util.*;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 @Tag("unit")
 class CdsMedicationResidualReaderUnitTest {
@@ -111,6 +113,31 @@ class CdsMedicationResidualReaderUnitTest {
                                                         + "</ResidualInfo>"))
                                 .archived())
                 .isFalse();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"Original,5,mg,5 mg,true", "Substitute,5,mg,5 mg,false",
+            "Original,10,mg,5 mg,false", "Original,5,g,5 mg,false", "Original,5,mg,10 mg,false"})
+    void shouldRestoreLegacyIngredientsOnlyForTheSameProduct_whenThereIsNoProductFingerprint(
+            String name, String amount, String unit, String description, boolean matches) throws Exception {
+        String ingredients = "[{\"name\":\"Synthetic component\",\"strength\":\"5\",\"unit\":\"mg\"}]";
+        var row = new LinkedHashMap<String, String>();
+        row.put("BN", "Original");
+        row.put("dosage", "5 mg");
+        row.put("medication_components", ingredients);
+        for (String field : List.of("quantity", "unit", "unitName", "prn")) row.put(field, null);
+        String carrier = new ObjectMapper().writeValueAsString(Map.of("version", 1, "fields", row))
+                .replace(" ", "\\u0020");
+        String standard = "<DrugName>" + name + "</DrugName><Strength><cdsd:Amount>" + amount
+                + "</cdsd:Amount><cdsd:UnitOfMeasure>" + unit + "</cdsd:UnitOfMeasure></Strength>"
+                + "<DrugDescription>" + description + "</DrugDescription>";
+        var record = parsed("MedicationsAndTreatments", "<ResidualInfo>"
+                + element(CdsNativeExtensionContract.MEDICATION_SOURCE_CONTEXT, "string", carrier)
+                + "</ResidualInfo>" + standard);
+        var result = new CdsClinicalNormalizationService(fields).medication(record);
+        assertThat(result.medicationComponents()).isEqualTo(matches ? ingredients : null);
+        var diagnostics = result.diagnostics().stream().map(item -> item.code()).toList();
+        assertThat(diagnostics.contains("CDS_RX_COMPONENTS_REQUIRE_REVIEW")).isEqualTo(!matches);
     }
 
     @Test

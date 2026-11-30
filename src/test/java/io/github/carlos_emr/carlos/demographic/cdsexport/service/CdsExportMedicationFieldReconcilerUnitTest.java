@@ -168,6 +168,32 @@ class CdsExportMedicationFieldReconcilerUnitTest {
         }
     }
 
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.NullSource
+    @org.junit.jupiter.params.provider.ValueSource(strings = "Completed")
+    void shouldKeepTheOriginalHistoricalStatus_whenReexportingAnImportedPastMedication(String status)
+            throws Exception {
+        var original = (com.fasterxml.jackson.databind.node.ObjectNode) JSON.valueToTree(source());
+        original.put("currentness", "HISTORICAL");
+        original.put("past", true);
+        original.put("prescriptionStatus", status);
+        var imported = JSON.copy().disable(DeserializationFeature.ADJUST_DATES_TO_CONTEXT_TIME_ZONE)
+                .treeToValue(original, CdsMedicationDto.class);
+        var stored = baseline();
+        stored.put("cds_currentness", "HISTORICAL");
+        stored.put("past_med", "1");
+        stored.put("rxStatus", status);
+        stored.put("archived", "1");
+        stored.put("archived_reason", status == null ? "cds:PastMedications" : "cds:" + status);
+
+        var result = reconcile(fixture(stored, numbers(), true, imported, stored));
+        var written = result.mapping().value().fields();
+        assertThat(written).containsEntry(Field.PastMedications, "Y");
+        if (status == null) assertThat(written).doesNotContainKey(Field.PrescriptionStatus);
+        else assertThat(written).containsEntry(Field.PrescriptionStatus, status);
+        assertThat(result.currentPaths()).doesNotContain("PrescriptionStatus/PastMedications");
+    }
+
     @Test
     void shouldExportAnImportedPrescriptionArchivedInCarlos_asNoLongerCurrent() throws Exception {
         // RxDeleteRx2Action.setDrugDelete and Discontinue, RxManagerImpl.discontinue/archiveDrug:
