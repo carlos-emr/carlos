@@ -17731,6 +17731,20 @@
         "T17"
       ]
     },
+    "src/main/webapp/rx/styles.css": {
+      "reason": "The legacy editor tests verify that this stylesheet keeps the five dosing labels accessible and that the JSP associates each label with its selector.",
+      "tests": [
+        "scripts/rx-legacy-editor-form.test.js"
+      ],
+      "checks": [
+        "node-all",
+        "jsp-compile"
+      ],
+      "workstreams": [
+        "T05",
+        "T40"
+      ]
+    },
     "src/main/webapp/share/javascript/carlos-ajax.js": {
       "reason": "Pins that the real CarlosAjax transport exposes case-insensitive response headers (X-Carlos-Note-Lock-Lost) to onFailure and onComplete, even after onFailure aborts the XHR, so chart draft recovery after lock loss can detect the refusal (#6279).",
       "tests": [
