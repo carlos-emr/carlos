@@ -249,6 +249,7 @@ var CarlosAjax = (function () {
             xhr.send(body);
         } catch (e) {
             var errorTransport = makeTransport(0, 'Network error: ' + e.message);
+            errorTransport.networkError = true;
             if (options.onFailure) options.onFailure(errorTransport);
             if (options.onComplete) options.onComplete(errorTransport);
             return errorTransport;
@@ -346,6 +347,7 @@ var CarlosAjax = (function () {
         xhr.onerror = function () {
             // Network errors (DNS, connection refused, etc.)
             var transport = makeTransport(0, 'Network error');
+            transport.networkError = true;
             if (options.onFailure) {
                 try { options.onFailure(transport); } catch (e) {
                     console.error('CarlosAjax onFailure error:', e);
@@ -413,12 +415,16 @@ var CarlosAjax = (function () {
         }
 
         updaterOptions.onSuccess = function (transport) {
+            // A 2xx transport can still fail its callback or DOM installation.
+            // Consumers that must wait for rendered state can check this in onComplete.
+            transport.updateSucceeded = false;
             // 1. Fire original onSuccess first
             if (origOnSuccess) origOnSuccess(transport);
 
             // 2. Update DOM (between onSuccess and onComplete)
             if (successContainer && transport.responseText != null) {
                 insertContent(successContainer, transport.responseText, insertion, evalScripts);
+                transport.updateSucceeded = true;
             }
         };
 
