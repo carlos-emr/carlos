@@ -266,9 +266,7 @@ public class BpmhFormRetrieve2Action extends ActionSupport {
         }
         if (formId > 0) return submitSnapshot(loggedInInfo, patient, formId, true, null, stage);
         requirePatientRead(loggedInInfo, patient);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_form", "w", patient)) {
-            throw new SecurityException("missing required sec object (_form)");
-        }
+        requireFormWrite(loggedInInfo, patient);
         String token = request.getParameter(FormSubmissionGuard.PARAMETER);
         var attempt = FormSubmissionGuard.attempt(request.getSession(), token, FormSubmissionGuard.Scope.BPMH_REVIEW,
                 submissionBinding(loggedInInfo, patient), FormSubmissionGuard.DEFAULT_WAIT_MILLIS);
@@ -286,34 +284,40 @@ public class BpmhFormRetrieve2Action extends ActionSupport {
         }
     }
 
-    private record Submission(int historyId, PdfResult pdf) {}
+    private void requireFormWrite(LoggedInInfo loggedInInfo, int patient) {
+        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_form", "w", patient)) {
+            throw new SecurityException("missing required sec object (_form)");
+        }
+    }
 
     private String submitSnapshot(LoggedInInfo loggedInInfo, int patient, int formId, boolean printing, Claim claim,
                                   String[] stage) throws IOException {
-        Submission completed = inReviewTransaction(() -> {
+        BpmhForm2Handler captured = printing
+                ? inReviewTransaction(() -> prepareForm(loggedInInfo, patient, formId)) : null;
+        PdfResult pdf = captured == null ? null : renderReviewedForm(captured.getBpmhFormBean(), stage);
+        int historyId = inReviewTransaction(() -> {
             stage[0] = "prepare";
-            prepareForm(loggedInInfo, patient, formId);
-            PdfResult pdf = null;
-            if (printing) {
-                try {
-                    pdf = renderReviewedForm(stage);
-                } catch (IOException error) {
-                    throw new UncheckedIOException(error);
-                }
+            if (formId > 0) {
+                // Saved histories are immutable. Recheck ownership and authorization before delivering their bytes.
+                bpmhFormHandler.setFormHistory(formId);
+                if (!historyBelongsTo(patient)) throw new MissingHistory();
+                requirePatientRead(loggedInInfo, patient);
+                return formId;
             }
-            if (formId > 0) return new Submission(formId, pdf);
+            // Re-read the chart under the write transaction. On print, persist exactly what was rendered.
+            BpmhForm2Handler current = prepareForm(loggedInInfo, patient, 0);
+            requireFormWrite(loggedInInfo, patient);
             stage[0] = "save";
             claim.storageStarted();
-            Integer savedId = saveReviewedSnapshot();
+            Integer savedId = (captured == null ? current : captured).saveFormHistory();
             if (savedId == null || savedId <= 0) throw new IllegalStateException("BPMH history was not saved");
-            return new Submission(savedId, pdf);
+            return savedId;
         });
-        if (claim != null) claim.saved(Integer.toString(completed.historyId()));
-        if (!printing) {
+        if (claim != null) claim.saved(Integer.toString(historyId));
+        if (pdf == null) {
             stage[0] = "redirect";
-            return redirectToHistory(patient, completed.historyId());
+            return redirectToHistory(patient, historyId);
         }
-        PdfResult pdf = completed.pdf();
         stage[0] = "write";
         response.reset();
         response.setHeader("Cache-Control", "no-store, no-cache, must-revalidate");
@@ -334,7 +338,7 @@ public class BpmhFormRetrieve2Action extends ActionSupport {
         return NONE;
     }
 
-    private void prepareForm(LoggedInInfo loggedInInfo, int demographicNo, int formId) {
+    private BpmhForm2Handler prepareForm(LoggedInInfo loggedInInfo, int demographicNo, int formId) {
         if (formId < 0) {
             throw new IllegalArgumentException("BPMH formId must not be negative");
         }
@@ -360,6 +364,7 @@ public class BpmhFormRetrieve2Action extends ActionSupport {
             reviewed.setFormDate(now);
             reviewed.setEditDate(now);
         }
+        return bpmhFormHandler;
     }
 
     private static boolean hasBlankReportedMedication(BpmhForm2Bean bean) {
@@ -370,10 +375,6 @@ public class BpmhFormRetrieve2Action extends ActionSupport {
             }
         }
         return false;
-    }
-
-    private Integer saveReviewedSnapshot() {
-        return bpmhFormHandler.saveFormHistory();
     }
 
     <T> T inReviewTransaction(Supplier<T> action) {
@@ -415,8 +416,7 @@ public class BpmhFormRetrieve2Action extends ActionSupport {
     // FindSecBugs PATH_TRAVERSAL_IN: Paths come from the configured DOCUMENT_DIR and the shipped PDF template. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "PATH_TRAVERSAL_IN",
             justification = "Paths come from the configured directory and the shipped PDF template")
-    private PdfResult renderReviewedForm(String[] stage) throws IOException {
-        var reviewed = bpmhFormHandler.getBpmhFormBean();
+    private PdfResult renderReviewedForm(BpmhForm2Bean reviewed, String[] stage) throws IOException {
         stage[0] = "render";
         PDFController controller = new PDFController(ServletActionContext.getServletContext().getRealPath(BPMH_PDF_TEMPLATE));
         controller.setContinueInstructions(true);
