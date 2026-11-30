@@ -347,7 +347,10 @@ class CdsExportMedicationFieldReconcilerUnitTest {
         var imported = baseline();
         imported.put("medication_components", original);
         var unchanged = reconcile(fixture(imported, numbers(), true, sourceWithComponents, imported));
-        assertThat(unchanged.currentSource()).isNull();
+        var evidence = JSON.readTree(unchanged.currentSource());
+        assertThat(evidence.path("fields").path("medication_components").asText()).isEqualTo(original);
+        assertThat(evidence.path("medicationProduct").path("fingerprint").asText())
+                .isEqualTo(unchanged.mapping().value().ingredientFingerprint(original));
         assertThat(sourceWithComponents.medicationComponents()).isEqualTo(original);
         assertThat(unchanged.supersedesSenderSource()).isFalse();
         assertThat(unchanged.mapping().fields().get(key("medication_components")).rule())
@@ -362,6 +365,29 @@ class CdsExportMedicationFieldReconcilerUnitTest {
             assertThat(fields.has("medication_components")).isTrue();
             assertThat(fields.get("medication_components").asText(null)).isEqualTo(edited);
             assertThat(sourceWithComponents.medicationComponents()).isEqualTo(original);
+        }
+    }
+
+    @Test
+    void shouldKeepTheHistoricalArchiveTextAndFlagConflicts_whenReexportingAnImportedRegimen() throws Exception {
+        var document = (com.fasterxml.jackson.databind.node.ObjectNode) JSON.valueToTree(source());
+        document.putObject("writtenDirections").put("text", "  Take daily.");
+        document.put("pharmacyInstructions", " Keep cold. ");
+        var archive = JSON.copy().disable(com.fasterxml.jackson.databind.DeserializationFeature.ADJUST_DATES_TO_CONTEXT_TIME_ZONE)
+                .treeToValue(document, CdsMedicationDto.class);
+        var imported = baseline();
+        imported.put("special", archive.writtenDirections().text());
+        imported.put("special_instruction", archive.pharmacyInstructions());
+        imported.put("cds_dispense_unit_copied", "1");
+        var result = reconcile(fixture(imported, numbers(), true, archive, imported));
+        assertThat(result.mapping().nativeRowRepresentable()).isTrue();
+        assertThat(result.mapping().value().fields()).containsEntry(Field.PrescriptionInstructions, "  Take daily.");
+        assertThat(result.currentPaths()).isEmpty();
+        for (String column : List.of("quantity", "special", "special_instruction", "BN")) {
+            var edited = new java.util.HashMap<>(imported);
+            edited.put(column, "Changed");
+            assertThatThrownBy(() -> reconcile(fixture(edited, numbers(), true, archive, imported)))
+                    .hasMessageContaining("CDS_EXPORT_ARCHIVE_REGIMEN_REQUIRES_REVIEW");
         }
     }
 
@@ -705,6 +731,14 @@ class CdsExportMedicationFieldReconcilerUnitTest {
         assertThat(untouchedResult.currentSource()).isNull();
         assertThat(untouchedResult.mapping().value().fields().get(Field.DrugIdentificationNumber))
                 .isEqualTo("00123456");
+
+        // The later snapshot already had lifecycle and ingredients. Adding the nullable origin preserves that receipt too.
+        var beforeUnitOrigin = new ArrayList<>(CdsExportPatientTableReadSupport.Plan.DRUGS.columns());
+        beforeUnitOrigin.remove("cds_dispense_unit_copied");
+        var preOrigin = reconcile(fixtureWithBaselineColumns(baseline(), numbers(), true, source(), baseline(), beforeUnitOrigin));
+        assertThat(preOrigin.mapping().nativeRowRepresentable()).isTrue();
+        assertThat(preOrigin.currentPaths()).isEmpty();
+        assertThat(preOrigin.currentSource()).isNull();
 
         // A pre-upgrade receipt predates the ingredient column. It cannot prove a non-empty projection.
         var unproven = reconcile(fixtureWithBaselineColumns(baseline(), numbers(), true,

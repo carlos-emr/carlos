@@ -295,6 +295,10 @@ public class Drug extends AbstractModel<Integer> implements Serializable {
     @Column(name = "cds_currentness", length = 16)
     private String cdsCurrentness;
 
+    /** True for an import's dose-unit copy, false for a separately recorded dispense unit. */
+    @Column(name = "cds_dispense_unit_copied")
+    private Boolean cdsDispenseUnitCopied;
+
     /** Exact imported dose text, including fractions/ranges that cannot be represented by float. */
     @Column(name = "cds_dose_text", length = 120)
     private String cdsDoseText;
@@ -380,6 +384,7 @@ public class Drug extends AbstractModel<Integer> implements Serializable {
         this.special = drug.getSpecial();
         this.special_instruction = drug.getSpecialInstruction();
         this.cdsCurrentness = drug.getCdsCurrentness();
+        this.cdsDispenseUnitCopied = drug.getCdsDispenseUnitCopied();
         this.cdsDoseText = drug.getCdsDoseText();
         this.cdsProjectionIncomplete = drug.getCdsProjectionIncomplete();
         this.archived = drug.isArchived();
@@ -511,6 +516,10 @@ public class Drug extends AbstractModel<Integer> implements Serializable {
     public Boolean getNonAuthoritative() { return nonAuthoritative; }
 
     public String getCdsCurrentness() { return cdsCurrentness; }
+
+    public Boolean getCdsDispenseUnitCopied() { return cdsDispenseUnitCopied; }
+
+    public void setCdsDispenseUnitCopied(Boolean copied) { this.cdsDispenseUnitCopied = copied; }
 
     public void setCdsCurrentness(String currentness) {
         if (currentness != null && !java.util.Set.of("CURRENT", "HISTORICAL", "SUSPENDED", "NEW", "UNKNOWN").contains(currentness)) {
@@ -692,6 +701,15 @@ public class Drug extends AbstractModel<Integer> implements Serializable {
             preserveDispensingValues(source);
         }
         preserveStrength(source);
+        if (source.cdsCurrentness != null || source.cdsDispenseUnitCopied != null) {
+            boolean sameUnit = sameStoredText(unitName, source.unitName);
+            cdsDispenseUnitCopied = sameUnit ? source.cdsDispenseUnitCopied : Boolean.FALSE;
+            if (sameUnit && (Boolean.TRUE.equals(cdsDispenseUnitCopied)
+                    || cdsDispenseUnitCopied == null && Objects.equals(source.unitName, source.unit))) {
+                // The replacement is native. A copied or unproven imported unit cannot become a dispense unit.
+                if (unitName != null && !exactMedicationDetails) unitName = null;
+            }
+        }
         if (restMinimumOmitted) takeMin = source.takeMin;
         if (restMaximumOmitted) takeMax = source.takeMax;
         if (restRepeatsOmitted) repeat = source.repeat;
@@ -974,6 +992,14 @@ public class Drug extends AbstractModel<Integer> implements Serializable {
 
     public void setSpecial(String special) {
         this.special = StringUtils.trimToNull(special);
+    }
+
+    /** Restores the separate, verified archive texts exactly, including leading spaces and SQL NULLs. */
+    public void setImportedArchiveRegimen(String quantity, String dispenseUnit, String written, String pharmacy) {
+        this.quantity = quantity;
+        if (dispenseUnit != null) this.unitName = dispenseUnit;
+        this.special = written;
+        this.special_instruction = pharmacy;
     }
 
     public String getSpecialInstruction() {

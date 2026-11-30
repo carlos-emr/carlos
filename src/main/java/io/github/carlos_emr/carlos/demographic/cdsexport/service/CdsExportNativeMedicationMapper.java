@@ -264,13 +264,15 @@ public final class CdsExportNativeMedicationMapper {
         if (doseUnit != null) values.put(Field.DosageUnitOfMeasure, doseUnit);
         String quantityUnit = source.get("unitName");
         if (populated(quantityUnit)
-                && !quantityUnit.equals(source.get("unit"))
+                && !"1".equals(source.get("cds_dispense_unit_copied"))
+                && ("0".equals(source.get("cds_dispense_unit_copied")) || !quantityUnit.equals(source.get("unit"))
+                        || !populated(source.get("cds_currentness")))
                 && values.containsKey(Field.Quantity)) {
             // On the Rx page unitName is the quantity's unit (or the Mitte duration unit), never
             // a dose unit: "100" with unitName "mL" was authored as "100 mL", and Mitte "1" with
             // "month" as "1 month"; a bare number would misstate the amount dispensed. The CDS
-            // importer copies the dose unit into both unit and unitName, so an equal pair is
-            // that copy (kept by re-prescribing an imported drug), not a quantity unit.
+            // importer records whether it copied the dose unit. Older imported rows with two
+            // equal units have no proof that a dispense unit was recorded separately.
             // A unit holding a character XML cannot carry is written with U+FFFD in its place,
             // as every other value is; the stored unitName travels exactly in the residual, and
             // a CARLOS importer restores it once Quantity proves it.

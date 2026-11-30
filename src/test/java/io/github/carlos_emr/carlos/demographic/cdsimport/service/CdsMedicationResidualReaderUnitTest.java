@@ -147,14 +147,16 @@ class CdsMedicationResidualReaderUnitTest {
                                                 + "</ResidualInfo>"));
         assertThat(state.archived()).isTrue();
         assertThat(state.source().quantity()).isEqualTo("100");
-        assertThat(state.source().quantityUnit()).isEqualTo("mL");
+        assertThat(state.source().quantityUnit(null)).isEqualTo("mL");
         assertThat(state.source().prn()).isEqualTo("1");
         assertThat(state.source().medicationComponents()).isEqualTo(ingredients);
         assertThat(state.source().toString()).doesNotContain("mL");
-        // A unitName equal to the dose unit is the importer's copy, not a quantity unit.
+        // On an older equal pair only the standard quantity can independently identify the dispense unit.
+        var legacy = new CdsMedicationResidualReader.SourceContext("100", "mL", "mL", "0", null, null);
+        assertThat(legacy.quantityUnit("100 mL")).isEqualTo("mL");
         assertThat(
-                        new CdsMedicationResidualReader.SourceContext("100", "mL", "mL", "0", null)
-                                .quantityUnit())
+                        new CdsMedicationResidualReader.SourceContext("100", "mL", "mL", "0", null, null)
+                                .quantityUnit(null))
                 .isNull();
     }
 
@@ -219,7 +221,7 @@ class CdsMedicationResidualReaderUnitTest {
                 records.stream().filter(r -> r.section().equals(category)).findFirst().orElseThrow();
         var state = new CdsMedicationResidualReader(fields).read(record);
         assertThat(state.source().quantity()).isEqualTo("100");
-        assertThat(state.source().quantityUnit()).isEqualTo("mL");
+        assertThat(state.source().quantityUnit(null)).isEqualTo("mL");
         assertThat(state.source().prn()).isEqualTo("1");
     }
 

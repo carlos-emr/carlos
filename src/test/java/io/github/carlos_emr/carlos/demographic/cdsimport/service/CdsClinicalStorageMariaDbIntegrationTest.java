@@ -704,6 +704,37 @@ class CdsClinicalStorageMariaDbIntegrationTest {
     }
 
     @Test
+    void shouldPersistSeparateArchiveDirectionsAndDispensingThroughTheInstalledSchema() throws Exception {
+        var regimen = new io.github.carlos_emr.carlos.demographic.cds.contract.CdsNativeExtensionContract.ArchiveRegimen(
+                "Synthetic archive medication", "12345678", "1/2", "bottle", "Take as directed.\nHold if directed.",
+                "Keep refrigerated.\nSupply in original packaging.");
+        var source = Map.of("DrugName", regimen.name(), "DrugIdentificationNumber", regimen.din(),
+                "Quantity", "1/2 bottle", "PrescriptionInstructions", regimen.patientDirections(),
+                "ResidualInfo/DataElement/Name", io.github.carlos_emr.carlos.demographic.cds.contract.CdsNativeExtensionContract.MEDICATION_ARCHIVE_REGIMEN,
+                "ResidualInfo/DataElement/DataType", "string", "ResidualInfo/DataElement/Content", regimen.encode());
+        var normalized = normalization.medication(CdsClinicalFixture.record(directory, "MedicationsAndTreatments", source));
+        var medication = new CdsMedicationPersister(mock(DrugDao.class), mock(PartialDateDao.class), normalization).candidate(42, normalized);
+        try (Session session = factory.openSession()) {
+            var transaction = session.beginTransaction();
+            try {
+                strict(session);
+                session.persist(medication);
+                session.flush();
+                session.clear();
+                var stored = session.find(Drug.class, medication.getId());
+                assertThat(stored.getQuantity()).isEqualTo(regimen.quantity());
+                assertThat(stored.getUnitName()).isEqualTo(regimen.dispenseUnit());
+                assertThat(stored.getCdsDispenseUnitCopied()).isFalse();
+                assertThat(stored.getSpecial()).isEqualTo(regimen.patientDirections());
+                assertThat(stored.getSpecialInstruction()).isEqualTo(regimen.pharmacyInstructions());
+                assertThat(stored.getRepeat()).isNull();
+            } finally {
+                transaction.rollback();
+            }
+        }
+    }
+
+    @Test
     void shouldRoundTripCompleteMedicationStrengthAndSourceAuthor_withoutTruncationOrInventedDates()
             throws Exception {
         Map<String, String> source = new LinkedHashMap<>();

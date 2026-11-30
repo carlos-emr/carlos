@@ -63,7 +63,22 @@ public record CdsMedicationDto(String name, String din, String description, Stri
                 String strengthText,
         @com.fasterxml.jackson.annotation.JsonInclude(
                         com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
-                String medicationComponents) {
+                String medicationComponents,
+        @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+                WrittenDirections writtenDirections) {
+    /** A marked archive distinguishes an originally absent patient direction from an absent carrier. */
+    public record WrittenDirections(@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.ALWAYS) String text) {
+        @Override public String toString() { return "WrittenDirections[protected]"; }
+    }
+
+    public static final String UNCONFIRMED_DISPENSE_UNIT = "CDS_RX_DISPENSE_UNIT_ORIGIN_UNCONFIRMED";
+
+    /** An unresolved historical origin stays SQL NULL even when the standard supplies a dose unit. */
+    public Boolean dispenseUnitWasCopied() {
+        if (diagnostics.stream().anyMatch(value -> UNCONFIRMED_DISPENSE_UNIT.equals(value.code()))) return null;
+        return quantityUnit == null && doseUnit != null;
+    }
+
     public enum Currentness { CURRENT, HISTORICAL, SUSPENDED, NEW, UNKNOWN }
     public CdsMedicationDto {
         if (strengthSourceOnly && !sourceRequiresReconciliation) {
@@ -120,5 +135,28 @@ public record CdsMedicationDto(String name, String din, String description, Stri
                 dispenseInterval, protocol, priorPrescription, prescriptionIdentifier, written,
                 start, strengthSourceOnly, sourceRequiresReconciliation, diagnostics, quantityUnit, asNeeded,
                 strengthText, null);
+    }
+
+    /** Compatibility constructor for callers that restore native dispense fields and ingredient metadata. */
+    public CdsMedicationDto(String name, String din, String description, String strengthAmount,
+            String strengthUnit, String dose, String doseUnit, String form, String route,
+            String frequency, String duration, String durationUnit, Integer refillDurationDays,
+            String quantity, Integer refillQuantity, Integer repeats, Boolean longTerm, Boolean past,
+            Boolean compliance, Boolean substitutionNotAllowed, Boolean nonAuthoritative,
+            String treatmentType, String prescriptionStatus, Currentness currentness,
+            String prescriberName, String prescriberOhip, String prescriberFirstName,
+            String prescriberLastName, String providerNotes, String pharmacyInstructions,
+            String dispenseInterval, String protocol, String priorPrescription,
+            String prescriptionIdentifier, CdsTemporalDto written, CdsTemporalDto start,
+            boolean strengthSourceOnly, boolean sourceRequiresReconciliation,
+            List<CdsClinicalDiagnosticDto> diagnostics, String quantityUnit, Boolean asNeeded, String strengthText, String medicationComponents) {
+        this(name, din, description, strengthAmount, strengthUnit, dose, doseUnit, form, route,
+                frequency, duration, durationUnit, refillDurationDays, quantity, refillQuantity,
+                repeats, longTerm, past, compliance, substitutionNotAllowed, nonAuthoritative,
+                treatmentType, prescriptionStatus, currentness, prescriberName, prescriberOhip,
+                prescriberFirstName, prescriberLastName, providerNotes, pharmacyInstructions,
+                dispenseInterval, protocol, priorPrescription, prescriptionIdentifier, written,
+                start, strengthSourceOnly, sourceRequiresReconciliation, diagnostics, quantityUnit, asNeeded,
+                strengthText, medicationComponents, null);
     }
 }

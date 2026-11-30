@@ -573,7 +573,13 @@ public class RxUtil {
      * @return String recorded dispense unit, or null when the column is empty or contains the import fallback
      */
     public static String recordedDispenseUnit(String unitName, String unit, String cdsCurrentness) {
-        if (!hasUnitName(unitName) || (cdsCurrentness != null && unitName.equals(unit))) return null;
+        return recordedDispenseUnit(unitName, unit, cdsCurrentness, null);
+    }
+
+    /** Returns the dispense unit according to the import's persisted source evidence. */
+    public static String recordedDispenseUnit(String unitName, String unit, String cdsCurrentness, Boolean copied) {
+        if (!hasUnitName(unitName) || Boolean.TRUE.equals(copied)
+                || copied == null && cdsCurrentness != null && unitName.equals(unit)) return null;
         return unitName.strip();
     }
 

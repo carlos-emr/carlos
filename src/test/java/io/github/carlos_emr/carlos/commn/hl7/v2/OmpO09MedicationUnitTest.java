@@ -15,16 +15,19 @@ import org.junit.jupiter.params.provider.CsvSource;
 class OmpO09MedicationUnitTest {
     @ParameterizedTest
     @CsvSource({
-            "CURRENT,10,tablet,,",
-            "CURRENT,1/2,tablet,,Quantity as recorded: 1/2",
-            "CURRENT,1/2 tablet,tablet,,Quantity as recorded: 1/2 tablet",
-            "CURRENT,10,bottle,bottle,",
-            ",10,tablet,tablet,"
+            "CURRENT,10,tablet,,,",
+            "CURRENT,1/2,tablet,,Quantity as recorded: 1/2,",
+            "CURRENT,1/2 tablet,tablet,,Quantity as recorded: 1/2 tablet,",
+            "CURRENT,10,bottle,bottle,,",
+            ",10,tablet,tablet,,",
+            "CURRENT,10,tablet,tablet,,false",
+            "CURRENT,10,tablet,,,true"
     })
     void shouldKeepImportedDoseUnitsOutOfDispenseFields_whenReadingTheWireMessage(
-            String currentness, String quantity, String unitName, String expectedUnit, String expectedNote) throws Exception {
+            String currentness, String quantity, String unitName, String expectedUnit, String expectedNote, Boolean copied) throws Exception {
         Drug drug = new Drug();
         drug.setCdsCurrentness(currentness);
+        drug.setCdsDispenseUnitCopied(copied);
         drug.setBrandName("Example tablet");
         drug.setCdsDoseText("1");
         drug.setUnit("tablet");

@@ -221,6 +221,7 @@ public class RxPrescriptionData {
         prescription.setETreatmentType(drug.getETreatmentType());
         prescription.setRxStatus(drug.getRxStatus());
         prescription.setCdsCurrentness(drug.getCdsCurrentness());
+        prescription.setCdsDispenseUnitCopied(drug.getCdsDispenseUnitCopied());
         prescription.setCdsDoseText(drug.getCdsDoseText());
         prescription.setCdsProjectionIncomplete(drug.getCdsProjectionIncomplete());
         prescription.setCdsSubstitutionNotAllowed(drug.getNoSubs());
@@ -343,9 +344,7 @@ public class RxPrescriptionData {
         prescription.setUnit(rePrescribe.getUnit());
         // CDS imports without a separate dispense unit can echo the dose unit into unitName.
         // The renewed native row no longer carries that import marker.
-        boolean importedDoseFallback = rePrescribe.getCdsCurrentness() != null
-                && RxUtil.recordedDispenseUnit(rePrescribe.getUnitName(), rePrescribe.getUnit(),
-                        rePrescribe.getCdsCurrentness()) == null;
+        boolean importedDoseFallback = Boolean.TRUE.equals(rePrescribe.getCdsDispenseUnitCopied());
         prescription.setUnitName(importedDoseFallback ? null : rePrescribe.getUnitName());
         prescription.setMethod(rePrescribe.getMethod());
         prescription.setRoute(rePrescribe.getRoute());
@@ -459,6 +458,7 @@ public class RxPrescriptionData {
         p.setETreatmentType(drug.getETreatmentType());
         p.setRxStatus(drug.getRxStatus());
         p.setCdsCurrentness(drug.getCdsCurrentness());
+        p.setCdsDispenseUnitCopied(drug.getCdsDispenseUnitCopied());
         p.setCdsDoseText(drug.getCdsDoseText());
         p.setCdsProjectionIncomplete(drug.getCdsProjectionIncomplete());
         p.setCdsSubstitutionNotAllowed(drug.getNoSubs());
@@ -832,6 +832,7 @@ public class RxPrescriptionData {
             copy.writtenDateFormat = writtenDateFormat;
             copy.rxDateFormat = rxDateFormat;
             copy.cdsCurrentness = cdsCurrentness;
+            copy.cdsDispenseUnitCopied = cdsDispenseUnitCopied;
             copy.cdsDoseText = cdsDoseText;
             copy.cdsProjectionIncomplete = cdsProjectionIncomplete;
             copy.cdsSubstitutionNotAllowed = cdsSubstitutionNotAllowed;
@@ -1008,6 +1009,7 @@ public class RxPrescriptionData {
         String writtenDateFormat = null;
         String rxDateFormat = null;
         private String cdsCurrentness;
+        private Boolean cdsDispenseUnitCopied;
         private String cdsDoseText;
         private Boolean cdsProjectionIncomplete;
         private Boolean cdsSubstitutionNotAllowed;
@@ -1988,6 +1990,9 @@ public class RxPrescriptionData {
 
         public String getCdsCurrentness() { return cdsCurrentness; }
 
+        public Boolean getCdsDispenseUnitCopied() { return cdsDispenseUnitCopied; }
+        public void setCdsDispenseUnitCopied(Boolean copied) { this.cdsDispenseUnitCopied = copied; }
+
         public void setCdsCurrentness(String value) { this.cdsCurrentness = value; }
 
         public String getCdsDoseText() { return cdsDoseText; }
@@ -2011,6 +2016,8 @@ public class RxPrescriptionData {
             requireOrderedDose();
             PrescriptionDispensingFooter.requireConsistentDispensing(getSpecial(), getRecordedQuantity(), getRecordedUnitName(), getRecordedRepeat());
             if (cdsCurrentness != null && (!"CURRENT".equals(cdsCurrentness)
+                    || cdsDispenseUnitCopied == null && StringUtils.isNotBlank(getRecordedUnitName())
+                            && getRecordedUnitName().equals(getUnit())
                     || !Boolean.FALSE.equals(cdsProjectionIncomplete)
                     || cdsSubstitutionNotAllowed == null || cdsNonAuthoritative == null
                     || Boolean.TRUE.equals(cdsNonAuthoritative)
@@ -2267,6 +2274,7 @@ public class RxPrescriptionData {
             drug.setETreatmentType(getETreatmentType());
             drug.setRxStatus(getRxStatus());
             drug.setCdsCurrentness(getCdsCurrentness());
+            drug.setCdsDispenseUnitCopied(getCdsDispenseUnitCopied());
             drug.setCdsDoseText(getCdsDoseText());
             drug.setCdsProjectionIncomplete(getCdsProjectionIncomplete());
             drug.setDispenseInterval(getDispenseInterval());

@@ -3753,6 +3753,7 @@ public class DemographicExportAction42Action extends ActionSupport {
         }
         summary = writeMedicationDuration(medi, prescription, summary);
         summary = Cds4MedicationExportSupport.writeQuantity(medi, prescription, summary);
+        Cds4MedicationExportSupport.writeArchiveRegimen(medi, prescription);
 
         boolean noSubstitutions = prescription.getNosubs();
         medi.setSubstitutionNotAllowed(noSubstitutions ? "Y" : "N");

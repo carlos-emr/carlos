@@ -24,6 +24,7 @@ package io.github.carlos_emr.carlos.demographic.pageUtil;
 import cds.MedicationsAndTreatmentsDocument.MedicationsAndTreatments;
 import cdsDt.ResidualInformation;
 import cdsDt.ResidualInformation.DataElement;
+import io.github.carlos_emr.carlos.demographic.cds.contract.CdsNativeExtensionContract;
 import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
 import io.github.carlos_emr.carlos.prescript.util.RxUtil;
 import io.github.carlos_emr.carlos.util.StringUtils;
@@ -164,7 +165,7 @@ final class Cds4MedicationExportSupport {
             RxPrescriptionData.Prescription prescription,
             String summary) {
         String unit = RxUtil.recordedDispenseUnit(
-                prescription.getRecordedUnitName(), prescription.getUnit(), prescription.getCdsCurrentness());
+                prescription.getRecordedUnitName(), prescription.getUnit(), prescription.getCdsCurrentness(), prescription.getCdsDispenseUnitCopied());
         String quantity = RxUtil.recordedDispenseText(prescription.getRecordedQuantity(), unit);
         if (StringUtils.filled(quantity)) {
             if (quantity.codePointCount(0, quantity.length()) <= 1024 && xmlTextIsVerbatim(quantity)) {
@@ -175,6 +176,23 @@ final class Cds4MedicationExportSupport {
             return addSummary(summary, "Quantity", quantity);
         }
         return summary;
+    }
+
+    /** Binds the roles of the two authored texts and the original dispensing fields to this medication. */
+    static void writeArchiveRegimen(MedicationsAndTreatments medication, RxPrescriptionData.Prescription prescription) {
+        String unit = RxUtil.recordedDispenseUnit(prescription.getRecordedUnitName(), prescription.getUnit(),
+                prescription.getCdsCurrentness(), prescription.getCdsDispenseUnitCopied());
+        String recordedUnit = prescription.getRecordedUnitName();
+        String unconfirmed = prescription.getCdsCurrentness() != null && prescription.getCdsDispenseUnitCopied() == null
+                && org.apache.commons.lang3.StringUtils.isNotBlank(recordedUnit) && recordedUnit.equals(prescription.getUnit())
+                ? recordedUnit : null;
+        if (unconfirmed != null) addResidualText(medication, "Unconfirmed recorded dispense unit", unconfirmed);
+        if (prescription.getRecordedQuantity() == null && unit == null && unconfirmed == null
+                && prescription.getSpecial() == null && prescription.getSpecialInstruction() == null) return;
+        var regimen = new CdsNativeExtensionContract.ArchiveRegimen(medication.getDrugName(), medication.getDrugIdentificationNumber(),
+                prescription.getRecordedQuantity(), unit == null ? null : recordedUnit,
+                prescription.getSpecial(), prescription.getSpecialInstruction(), unconfirmed);
+        addResidualText(medication, CdsNativeExtensionContract.MEDICATION_ARCHIVE_REGIMEN, regimen.encode());
     }
 
     /** Keeps separately authored pharmacy instructions identifiable alongside patient directions. */

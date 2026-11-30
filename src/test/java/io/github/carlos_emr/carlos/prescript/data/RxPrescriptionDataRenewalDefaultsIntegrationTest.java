@@ -95,11 +95,12 @@ class RxPrescriptionDataRenewalDefaultsIntegrationTest extends CarlosTestBase {
     }
 
     @org.junit.jupiter.params.ParameterizedTest
-    @org.junit.jupiter.params.provider.CsvSource({"CURRENT, puff,", "CURRENT, inhaler, inhaler", ", puff, puff"})
-    void shouldKeepOnlyRecordedDispenseUnits_whenRenewingANativeOrder(String status, String dispenseUnit, String expected) {
+    @org.junit.jupiter.params.provider.CsvSource({"CURRENT, puff, false, puff", "CURRENT, puff, true,", "CURRENT, inhaler,, inhaler", ", puff,, puff"})
+    void shouldKeepOnlyRecordedDispenseUnits_whenRenewingANativeOrder(String status, String dispenseUnit, Boolean copied, String expected) {
         Drug original = persistSource(false);
         var source = entityManager.find(Drug.class, original.getId());
         source.setCdsCurrentness(status);
+        source.setCdsDispenseUnitCopied(copied);
         source.setCdsProjectionIncomplete(false);
         source.setCdsDoseText("1");
         source.setNoSubs(false);
@@ -117,6 +118,19 @@ class RxPrescriptionDataRenewalDefaultsIntegrationTest extends CarlosTestBase {
         source.setSpecial("FAKE Synthetic ReRx 10 mg once daily\nQty:1 Repeats:0");
         entityManager.flush();
         entityManager.clear();
+        if ("CURRENT".equals(status) && "puff".equals(dispenseUnit) && Boolean.FALSE.equals(copied)) {
+            source = entityManager.find(Drug.class, original.getId());
+            source.setCdsDispenseUnitCopied(null);
+            entityManager.flush();
+            entityManager.clear();
+            org.assertj.core.api.Assertions.assertThatThrownBy(() ->
+                    data.newPrescription(PROVIDER_NO, DEMO_NO, data.getPrescription(original.getId())))
+                    .isInstanceOf(io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsMedicationCompatibilityException.class);
+            source = entityManager.find(Drug.class, original.getId());
+            source.setCdsDispenseUnitCopied(false);
+            entityManager.flush();
+            entityManager.clear();
+        }
         var renewal = data.newPrescription(PROVIDER_NO, DEMO_NO, data.getPrescription(original.getId()));
         assertThat(renewal.hasCarriedDirections()).isTrue();
         assertThat(renewal.copyForCalculation().hasCarriedDirections()).isTrue();

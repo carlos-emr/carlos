@@ -107,11 +107,27 @@ public class CdsClinicalNormalizationService {
         var nativeState = new CdsMedicationResidualReader(fields).read(record);
         var carried = nativeState.source();
         String standardQuantity = text(record, "Quantity", 1024);
-        String quantity, quantityUnit = null;
-        if (carried != null && carried.quantityUnit() != null) {
-            quantityUnit = carried.quantityUnit();
-            quantity = carriedQuantity(standardQuantity, carried);
-        } else quantity = numericText(standardQuantity, "Quantity", false);
+        String quantityUnit = carried == null ? null : carried.quantityUnit(standardQuantity);
+        var archive = nativeState.archiveRegimen();
+        String quantity;
+        if (archive == null) {
+            quantity = quantityUnit == null ? numericText(standardQuantity, "Quantity", false)
+                    : carriedQuantity(standardQuantity, carried.quantity(), quantityUnit);
+        } else {
+            if (carried != null || archive.unconfirmedDispenseUnit() != null && (archive.dispenseUnit() != null
+                    || archive.unconfirmedDispenseUnit().isBlank()
+                    || archive.unconfirmedDispenseUnit().codePointCount(0, archive.unconfirmedDispenseUnit().length()) > QUANTITY_UNIT_CAPACITY)
+                    || archive.dispenseUnit() != null && archive.dispenseUnit().codePointCount(0, archive.dispenseUnit().length()) > QUANTITY_UNIT_CAPACITY
+                    || archive.quantity() != null && archive.quantity().codePointCount(0, archive.quantity().length()) > 1024) {
+                throw new CdsClinicalException("CDS_MEDICATION_NATIVE_STATE_REQUIRES_REVIEW", "ResidualInfo");
+            }
+            quantity = archive.quantity();
+            quantityUnit = archive.dispenseUnit();
+            String printed = io.github.carlos_emr.carlos.prescript.util.RxUtil.recordedDispenseText(quantity, quantityUnit);
+            if (!java.util.Objects.equals(standardQuantity, CdsNativeExtensionContract.ArchiveRegimen.standardElement(printed, 1024))) {
+                throw new CdsClinicalException("CDS_MEDICATION_NATIVE_FIELD_REQUIRES_REVIEW", "Quantity");
+            }
+        }
         String dose = text(record, "Dosage", 120);
         if (dose != null && CdsMedicationDose.parse(dose).isEmpty()) {
             diagnostics.add(new CdsClinicalDiagnosticDto("CDS_DOSE_PRESERVED_AS_TEXT", "Dosage"));
@@ -198,6 +214,17 @@ public class CdsClinicalNormalizationService {
         form = exact.get("Form");
         route = exact.get("Route");
         frequency = exact.get("Frequency");
+        String pharmacyInstructions = exact.get("PrescriptionInstructions");
+        CdsMedicationDto.WrittenDirections writtenDirections = null;
+        if (archive != null) {
+            if (!java.util.Objects.equals(name, archive.name()) || !java.util.Objects.equals(din, archive.din())
+                    || !java.util.Objects.equals(shown.get("PrescriptionInstructions"),
+                            CdsNativeExtensionContract.ArchiveRegimen.standardElement(archive.patientDirections(), 32768))) {
+                throw new CdsClinicalException("CDS_MEDICATION_NATIVE_FIELD_REQUIRES_REVIEW", "PrescriptionInstructions");
+            }
+            pharmacyInstructions = archive.pharmacyInstructions();
+            writtenDirections = new CdsMedicationDto.WrittenDirections(archive.patientDirections());
+        }
         String ingredients = nativeState.medicationComponents();
         boolean unprovenIngredients = nativeState.invalidCurrentComponents() || ingredients != null && (strengthSourceOnly
                 || !provenIngredients(record, nativeState, shown.get("DrugName"), din, description, strengthAmount, strengthUnit));
@@ -205,8 +232,12 @@ public class CdsClinicalNormalizationService {
             ingredients = null;
             diagnostics.add(new CdsClinicalDiagnosticDto("CDS_RX_COMPONENTS_REQUIRE_REVIEW", "ResidualInfo"));
         }
+        boolean unknownUnitOrigin = archive != null && archive.unconfirmedDispenseUnit() != null
+                || carried != null && carried.copied() == null && quantityUnit == null && !blank(carried.unitName())
+                        && carried.unitName().equals(carried.unit());
+        if (unknownUnitOrigin) diagnostics.add(new CdsClinicalDiagnosticDto(CdsMedicationDto.UNCONFIRMED_DISPENSE_UNIT, "Quantity"));
         boolean requiresReconciliation =
-                unprovenIngredients || strengthSourceOnly
+                unknownUnitOrigin || unprovenIngredients || strengthSourceOnly
                         || otherStrengths
                         || blank(name)
                         || strengthText == null
@@ -253,7 +284,7 @@ public class CdsClinicalNormalizationService {
                 first,
                 last,
                 exact.get("Notes"),
-                exact.get("PrescriptionInstructions"),
+                pharmacyInstructions,
                 exact.get("DispenseInterval"),
                 exact.get("ProtocolIdentifier"),
                 exact.get("PriorPrescriptionReferenceIdentifier"),
@@ -266,7 +297,8 @@ public class CdsClinicalNormalizationService {
                 quantityUnit,
                 asNeeded,
                 strengthText,
-                ingredients);
+                ingredients,
+                writtenDirections);
     }
 
     /** Attach ingredients to a native row only when the standard medication still identifies the carried product. */
@@ -383,8 +415,7 @@ public class CdsClinicalNormalizationService {
     // FindSecBugs REDOS: Whole-value match of a digit run with one optional fraction; digits and the dot are disjoint and nothing is repeated around a group, so matching is linear.
     @edu.umd.cs.findbugs.annotations.SuppressFBWarnings(value = "REDOS", justification = "whole-value match of a digit run with one optional fraction; digits and the dot are disjoint and nothing is repeated around a group, so matching is linear")
     private static String carriedQuantity(
-            String standard, CdsMedicationResidualReader.SourceContext carried) {
-        String amount = carried.quantity(), unit = carried.quantityUnit();
+            String standard, String amount, String unit) {
         if (unit.codePointCount(0, unit.length()) > QUANTITY_UNIT_CAPACITY)
             throw new CdsClinicalException(
                     "CDS_MEDICATION_NATIVE_STATE_REQUIRES_REVIEW", "ResidualInfo");

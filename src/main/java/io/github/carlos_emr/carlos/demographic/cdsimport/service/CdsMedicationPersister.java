@@ -150,8 +150,8 @@ public class CdsMedicationPersister {
         drug.setUnit(source.doseUnit());
         // On the Rx page unitName is the quantity's unit. Only a CARLOS sender's carrier names
         // one (#6198); otherwise the dose unit is copied, as before.
-        drug.setUnitName(
-                source.quantityUnit() != null ? source.quantityUnit() : source.doseUnit());
+        drug.setUnitName(source.quantityUnit() != null ? source.quantityUnit() : source.doseUnit());
+        drug.setCdsDispenseUnitCopied(source.dispenseUnitWasCopied());
         drug.setCdsDoseText(source.dose());
         CdsMedicationDose.parse(source.dose())
                 .ifPresent(
@@ -201,8 +201,13 @@ public class CdsMedicationPersister {
         drug.setProtocol(source.protocol());
         drug.setPriorRxProtocol(source.priorPrescription());
         drug.setImportedProviderNotes(source.providerNotes()); // Never the printed SIG.
-        drug.setSpecial(instructions(source));
-        drug.setSpecialInstruction(source.pharmacyInstructions());
+        if (source.writtenDirections() != null) {
+            drug.setImportedArchiveRegimen(source.quantity(), source.quantityUnit(), source.writtenDirections().text(),
+                    source.pharmacyInstructions());
+        } else {
+            drug.setSpecial(instructions(source));
+            drug.setSpecialInstruction(source.pharmacyInstructions());
+        }
         drug.setCustomInstructions(true);
         drug.setCustomNote(false);
         drug.setScriptNo(

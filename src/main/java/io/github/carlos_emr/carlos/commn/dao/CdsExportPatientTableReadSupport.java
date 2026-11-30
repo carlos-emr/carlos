@@ -719,6 +719,7 @@ public final class CdsExportPatientTableReadSupport {
                         "archived_reason",
                         "archived_reason_before_lifecycle",
                         "cds_currentness",
+                        "cds_dispense_unit_copied",
                         "cds_dose_text",
                         "cds_projection_incomplete",
                         "comment",

@@ -738,6 +738,27 @@ class MedicationDetailsUnitTest {
         }
     }
 
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"as labelled", "0", "-2"})
+    void shouldRetainAnIngredientButMarkItIncomplete_whenItsStrengthIsNotAPositiveNumber(String strength) {
+        String stored = "[{\"name\":\"Synthetic ingredient\",\"strength\":\"" + strength + "\",\"unit\":\"mg\"}]";
+        var details = MedicationDetails.read("4", "tablet", "5 mg", stored);
+
+        assertThat(details.isComponentDataComplete()).isFalse();
+        assertThat(details.isComponentDataInvalid()).isFalse();
+        assertThat(details.getComponents().getFirst().getStrength()).isEqualTo(strength);
+        assertThat(details.projectedStrengthUnit()).isEqualTo("mg");
+    }
+
+    @Test
+    void shouldRejectAnEmptyIngredientAndOversizeDosage_beforeSerializingAReplacement() {
+        var details = new MedicationDetails();
+        details.setComponents(List.of(new MedicationDetails.Component()));
+        assertThatThrownBy(details::encodeComponents).isInstanceOf(IllegalArgumentException.class);
+        details.setDosageText("é".repeat(8_388_608));
+        assertThatThrownBy(() -> details.validateQuantity(null)).isInstanceOf(MedicationDetails.FieldCapacityException.class);
+    }
+
     @Test
     void shouldReportTheStorageLimit_whenIngredientsExceedTheEncodedByteCapacity() {
         var details = new MedicationDetails();

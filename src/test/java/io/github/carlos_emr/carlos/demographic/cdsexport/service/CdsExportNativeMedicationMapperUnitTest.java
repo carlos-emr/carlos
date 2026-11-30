@@ -634,13 +634,19 @@ class CdsExportNativeMedicationMapperUnitTest {
         assertThat(mitte.value().fields())
                 .containsEntry(Field.Quantity, "1 month")
                 .doesNotContainKey(Field.DosageUnitOfMeasure);
-        // An importer-shaped (or re-prescribed imported) row repeats the dose unit in unitName.
+        // A native order may explicitly prescribe the same dispense and administration unit.
         fields.put("unit", "tablet");
         fields.put("unitName", "tablet");
         fields.put("quantity", "30");
         assertThat(mapper.map(27, prescribed(fields), List.of(), Map.of()).value().fields())
-                .containsEntry(Field.Quantity, "30")
-                .containsEntry(Field.DosageUnitOfMeasure, "tablet");
+                .containsEntry(Field.Quantity, "30 tablet");
+        fields.put("cds_currentness", "CURRENT");
+        for (String copied : new String[] {null, "1", "0"}) {
+            fields.put("cds_dispense_unit_copied", copied);
+            assertThat(mapper.map(27, prescribed(fields), List.of(), Map.of()).value().fields())
+                    .containsEntry(Field.Quantity, "0".equals(copied) ? "30 tablet" : "30")
+                    .containsEntry(Field.DosageUnitOfMeasure, "tablet");
+        }
         render(CdsCategory.MEDICATIONS_AND_TREATMENTS, xml -> mapper.write(mitte, xml));
     }
 

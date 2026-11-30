@@ -122,6 +122,53 @@ class DemographicExportAction42ActionDosageXmlUnitTest extends DemographicExport
         }
     }
 
+    @ParameterizedTest
+    @CsvSource({"10,tablet", "1/2,bottle"})
+    void shouldRestoreTheOriginalDispensingAndSeparateInstructions_whenImportingThePatientArchive(
+            String amount, String dispenseUnit, @org.junit.jupiter.api.io.TempDir java.nio.file.Path directory) throws Exception {
+        var original = new Drug();
+        original.setId(92);
+        original.setBrandName("Synthetic archive medication");
+        original.setRegionalIdentifier("12345678");
+        original.setUnit("tablet");
+        original.setDrugForm("tablet");
+        original.setTakeMin(1);
+        original.setTakeMax(1);
+        original.setQuantity(amount);
+        original.setUnitName(dispenseUnit);
+        original.setRepeat(null);
+        original.setSpecial("Take one tablet daily.\nHold if directed.");
+        original.setSpecialInstruction("Keep refrigerated.\nSupply in original packaging.");
+        var exported = exportMedication(original);
+        assertThat(exported.isSetNumberOfRefills()).isFalse();
+        var file = java.nio.file.Files.write(directory.resolve("patient.xml"), streamedArchive().get(patientXml(101, "FAKE-Ann")));
+        var records = new java.util.ArrayList<io.github.carlos_emr.carlos.demographic.cdsimport.dto.CdsRecordDto>();
+        new io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsXmlParser().parse(file, directory.resolve("parsed"),
+                io.github.carlos_emr.carlos.demographic.cdsimport.dto.CdsInputLimitsDto.defaults(), () -> false, records::add);
+        var record = records.stream().filter(entry -> entry.section().equals("MedicationsAndTreatments")).findFirst().orElseThrow();
+        var target = mock(DrugDao.class);
+        org.mockito.Mockito.doAnswer(call -> { ((Drug) call.getArgument(0)).setId(107); return null; }).when(target).persist(org.mockito.ArgumentMatchers.any());
+        var normalization = new io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsClinicalNormalizationService(
+                new io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsFieldParser());
+        var persister = new io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsMedicationPersister(target,
+                mock(io.github.carlos_emr.carlos.commn.dao.PartialDateDao.class), normalization);
+        boolean wasActive = org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive();
+        org.springframework.transaction.support.TransactionSynchronizationManager.setActualTransactionActive(true);
+        try {
+            assertThat(persister.write(101, "999998", record)).containsEntry("drugs", "107");
+        } finally {
+            org.springframework.transaction.support.TransactionSynchronizationManager.setActualTransactionActive(wasActive);
+        }
+        var saved = org.mockito.ArgumentCaptor.forClass(Drug.class);
+        org.mockito.Mockito.verify(target).persist(saved.capture());
+        assertThat(saved.getValue().getQuantity()).isEqualTo(amount);
+        assertThat(saved.getValue().getUnitName()).isEqualTo(dispenseUnit);
+        assertThat(saved.getValue().getCdsDispenseUnitCopied()).isFalse();
+        assertThat(saved.getValue().getSpecial()).isEqualTo(original.getSpecial());
+        assertThat(saved.getValue().getSpecialInstruction()).isEqualTo(original.getSpecialInstruction());
+        assertThat(saved.getValue().getRepeat()).isNull();
+    }
+
     private MedicationsAndTreatments exportMedication(Drug drug) throws Exception {
         int patientId = 101;
         chart(patientId, "FAKE-Ann");
@@ -181,6 +228,32 @@ class DemographicExportAction42ActionDosageXmlUnitTest extends DemographicExport
             assertThat(e.getDataType()).isEqualTo("base64Binary");
             assertThat(new String(java.util.Base64.getDecoder().decode(e.getContent()), StandardCharsets.UTF_8)).isEqualTo("Before\u0001after");
         });
+    }
+
+    @Test
+    void shouldKeepXmlWellFormedAndPreserveOriginalText_whenDirectionsAndQuantityContainControlCharacters() throws Exception {
+        var drug = new Drug();
+        drug.setId(93);
+        drug.setBrandName("Synthetic control character test");
+        drug.setSpecial("Take\u0001daily");
+        drug.setQuantity("10\u000ctablets");
+        drug.setRepeat(null);
+
+        var medication = exportMedication(drug);
+
+        assertThat(medication.isSetPrescriptionInstructions()).isFalse();
+        assertThat(medication.isSetQuantity()).isFalse();
+        assertThat(medication.isSetNumberOfRefills()).isFalse();
+        var expected = Map.of("Recorded prescription directions", drug.getSpecial(),
+                "Recorded dispense quantity", drug.getQuantity());
+        for (var entry : expected.entrySet()) {
+            assertThat(medication.getResidualInfo().getDataElementArray()).anySatisfy(element -> {
+                assertThat(element.getName()).isEqualTo(entry.getKey());
+                assertThat(element.getDataType()).isEqualTo("base64Binary");
+                assertThat(new String(java.util.Base64.getDecoder().decode(element.getContent()), StandardCharsets.UTF_8))
+                        .isEqualTo(entry.getValue());
+            });
+        }
     }
 
     @ParameterizedTest

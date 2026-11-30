@@ -281,6 +281,13 @@ public final class CdsExportMedicationFieldReconciler {
                 && (difference.schemaChanged() || !difference.unqualifiedColumns().isEmpty()))
             review("CDS_EXPORT_MEDICATION_FIELD_CODEC_REQUIRES_REVIEW");
         var source = preparation.source();
+        if (source.writtenDirections() != null && (legacyCurrent || !Collections.disjoint(difference.changedColumns(),
+                Set.of("BN", "customName", "GN", "regional_identifier", "GCN_SEQNO", "ATC", "quantity", "unitName",
+                        "cds_dispense_unit_copied", "special", "special_instruction")))) {
+            // The retained archive binds both instruction fields and dispensing to its product.
+            // A clinical edit to those fields needs reconciliation before repeating the original carrier.
+            review("CDS_EXPORT_ARCHIVE_REGIMEN_REQUIRES_REVIEW");
+        }
         var old = new CdsExportPreparedMedicationMapper().forRetainedReconciliation(source);
         var candidate =
                 new CdsExportMedicationMapper().candidate(patient, current, precision, providers);
@@ -512,7 +519,7 @@ public final class CdsExportMedicationFieldReconciler {
                             selected);
         String ingredients = current.fields().get("medication_components");
         String fingerprint = null;
-        if (result != null && ingredients != null && (carried || !difference.changedColumns().isEmpty())) {
+        if (result != null && ingredients != null) {
             boolean retainedAfterProductChange = Objects.equals(ingredients, source.medicationComponents())
                     && currentPaths.stream().anyMatch(Set.of("DrugName", "DrugIdentificationNumber", "DrugDescription", "Strength")::contains);
             fingerprint = retainedAfterProductChange ? "unconfirmed" : result.ingredientFingerprint(ingredients);
@@ -665,7 +672,7 @@ public final class CdsExportMedicationFieldReconciler {
         values.put("start_date_unknown", source.start().exactCalendarDate() ? "0" : "1");
         values.put("duration", trim(source.duration()));
         values.put("durunit", source.duration() == null ? null : source.durationUnit());
-        values.put("quantity", trim(source.quantity()));
+        values.put("quantity", source.writtenDirections() == null ? trim(source.quantity()) : source.quantity());
         values.put("repeat", number(source.repeats()));
         values.put("refill_duration", number(source.refillDurationDays()));
         values.put("refill_quantity", number(source.refillQuantity()));
@@ -675,7 +682,9 @@ public final class CdsExportMedicationFieldReconciler {
         values.put("unit", trim(source.doseUnit()));
         values.put(
                 "unitName",
-                trim(source.quantityUnit() != null ? source.quantityUnit() : source.doseUnit()));
+                source.writtenDirections() != null && source.quantityUnit() != null ? source.quantityUnit()
+                        : trim(source.quantityUnit() != null ? source.quantityUnit() : source.doseUnit()));
+        values.put("cds_dispense_unit_copied", flag(source.dispenseUnitWasCopied()));
         values.put("cds_dose_text", source.dose());
         // CdsMedicationPersister stores these bytes verbatim, including a recorded empty string.
         values.put("medication_components", source.medicationComponents());
@@ -736,7 +745,8 @@ public final class CdsExportMedicationFieldReconciler {
         values.put("protocol", source.protocol());
         values.put("priorRxProtocol", source.priorPrescription());
         values.put("comment", source.providerNotes());
-        values.put("special_instruction", trim(source.pharmacyInstructions()));
+        values.put("special_instruction", source.writtenDirections() == null
+                ? trim(source.pharmacyInstructions()) : source.pharmacyInstructions());
         var instructions = new StringBuilder();
         append(
                 instructions,
@@ -749,7 +759,7 @@ public final class CdsExportMedicationFieldReconciler {
         append(instructions, source.doseUnit());
         append(instructions, source.route());
         append(instructions, source.frequency());
-        values.put("special", trim(instructions.toString()));
+        values.put("special", source.writtenDirections() == null ? trim(instructions.toString()) : source.writtenDirections().text());
         values.put("custom_instructions", "1");
         values.put("custom_note", "0");
         return values;

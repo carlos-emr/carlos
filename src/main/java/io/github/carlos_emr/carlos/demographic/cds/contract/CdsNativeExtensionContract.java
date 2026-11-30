@@ -383,6 +383,38 @@ public final class CdsNativeExtensionContract {
      */
     public static final String MEDICATION_SOURCE_CONTEXT = "CARLOS.Medication.Source.v1";
 
+    /** The amount, dispensing unit, patient directions and pharmacy note in a CARLOS CDS 4 archive. */
+    public static final String MEDICATION_ARCHIVE_REGIMEN = "CARLOS.Medication.ArchiveRegimen.v1";
+
+    public record ArchiveRegimen(String name, String din, String quantity, String dispenseUnit,
+                                String patientDirections, String pharmacyInstructions, String unconfirmedDispenseUnit) {
+        public ArchiveRegimen(String name, String din, String quantity, String dispenseUnit, String directions, String pharmacy) {
+            this(name, din, quantity, dispenseUnit, directions, pharmacy, null);
+        }
+
+        /** Encodes the original fields without exposing whitespace to xs:token normalization. */
+        public String encode() {
+            var document = NARRATIVE_JSON.createObjectNode().put("version", 1);
+            document.set("fields", NARRATIVE_JSON.valueToTree(this));
+            try {
+                return NARRATIVE_JSON.writer().with(com.fasterxml.jackson.core.json.JsonWriteFeature.ESCAPE_NON_ASCII.mappedFeature())
+                        .writeValueAsString(document).replace(" ", "\\u0020");
+            } catch (com.fasterxml.jackson.core.JsonProcessingException impossible) {
+                throw new IllegalStateException("CDS_MEDICATION_ARCHIVE_ENCODING_INVALID", impossible);
+            }
+        }
+
+        /** The archive only places verbatim, in-capacity text into a standard element. */
+        public static String standardElement(String value, int capacity) {
+            return io.github.carlos_emr.carlos.util.StringUtils.filled(value)
+                    && value.codePointCount(0, value.length()) <= capacity && value.equals(xmlElementText(value))
+                    ? value : null;
+        }
+
+        @Override
+        public String toString() { return "ArchiveRegimen[protected]"; }
+    }
+
     /** Binds the exact ingredient list to the product elements actually emitted by this sender. */
     public static String ingredientFingerprint(String name, String din, String description, String amount, String unit, String ingredients) {
         var digest = org.apache.commons.codec.digest.DigestUtils.getSha256Digest();

@@ -102,6 +102,51 @@ class CdsSourceContextRestorationUnitTest {
     }
 
     @Test
+    void shouldUseTheRecordedDispenseOriginOrAnUnambiguousOlderQuantity_whenTheDoseAndDispenseUnitsMatch() throws Exception {
+        var source = drug("10", "tablet", "tablet", "0");
+        var standard = Map.of("Quantity", "10 tablet", "DosageUnitOfMeasure", "tablet");
+        assertThat(normalization.medication(medication(standard, medicationCarrier(source))).quantityUnit()).isEqualTo("tablet");
+        var historical = normalization.medication(medication(Map.of("Quantity", "10", "DosageUnitOfMeasure", "tablet"), medicationCarrier(source)));
+        assertThat(historical.quantityUnit()).isNull();
+        assertThat(historical.dispenseUnitWasCopied()).isNull();
+        assertThat(historical.sourceRequiresReconciliation()).isTrue();
+        var persisted = new CdsMedicationPersister(mock(DrugDao.class), mock(PartialDateDao.class), normalization).candidate(27, historical);
+        assertThat(persisted.getUnitName()).isEqualTo("tablet");
+        assertThat(persisted.getCdsDispenseUnitCopied()).isNull();
+        source.put("cds_dispense_unit_copied", "0");
+        assertThat(normalization.medication(medication(standard, medicationCarrier(source))).quantityUnit()).isEqualTo("tablet");
+        source.put("cds_dispense_unit_copied", "1");
+        assertThat(normalization.medication(medication(Map.of("Quantity", "10"), medicationCarrier(source))).quantityUnit()).isNull();
+    }
+
+    @Test
+    void shouldRequireMatchingProductQuantityAndDirections_beforeRestoringAnArchiveRegimen() throws Exception {
+        var regimen = new CdsNativeExtensionContract.ArchiveRegimen("Synthetic source medicine", null, "1/2", "bottle",
+                "Take as directed", "Keep refrigerated");
+        var supplied = Map.of("Quantity", "1/2 bottle", "PrescriptionInstructions", "Take as directed");
+        var value = normalization.medication(medicationResidual(supplied, CdsNativeExtensionContract.MEDICATION_ARCHIVE_REGIMEN,
+                regimen.encode(), "string"));
+        assertThat(value.pharmacyInstructions()).isEqualTo("Keep refrigerated");
+        assertThat(value.writtenDirections().text()).isEqualTo("Take as directed");
+        var emptyDirections = new CdsNativeExtensionContract.ArchiveRegimen("Synthetic source medicine", null, "10", null,
+                null, "For the pharmacy", "tablet");
+        var historical = normalization.medication(medicationResidual(Map.of("Quantity", "10", "DosageUnitOfMeasure", "tablet"),
+                CdsNativeExtensionContract.MEDICATION_ARCHIVE_REGIMEN, emptyDirections.encode(), "string"));
+        assertThat(historical.writtenDirections().text()).isNull();
+        assertThat(historical.dispenseUnitWasCopied()).isNull();
+        assertThat(historical.sourceRequiresReconciliation()).isTrue();
+        var prepared = JSON.valueToTree(new CdsMedicationNativeDto(historical, null));
+        assertThat(CdsPreparedMedicationDefaults.apply(prepared).path("source").path("writtenDirections").has("text")).isTrue();
+        for (var changed : List.of(Map.of("Quantity", "2 bottles"), Map.of("DrugName", "Another medication"),
+                Map.of("PrescriptionInstructions", "Different directions"))) {
+            var altered = new LinkedHashMap<>(supplied);
+            altered.putAll(changed);
+            var record = medicationResidual(altered, CdsNativeExtensionContract.MEDICATION_ARCHIVE_REGIMEN, regimen.encode(), "string");
+            assertThatThrownBy(() -> normalization.medication(record)).isInstanceOf(CdsClinicalException.class);
+        }
+    }
+
+    @Test
     void shouldRestoreTheStoredStrengthText_whenTheRecordHasNoStrengthAndDrugDescriptionProvesIt()
             throws Exception {
         // A CARLOS sender writes no Strength for a custom drug, or for a database product whose

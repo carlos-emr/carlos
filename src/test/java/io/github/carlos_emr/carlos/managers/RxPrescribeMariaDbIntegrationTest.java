@@ -247,6 +247,7 @@ class RxPrescribeMariaDbIntegrationTest {
             medication.setDuration(quantity);
             medication.setMethod("Rub well in");
             medication.setQuantity(quantity);
+            medication.setCdsDispenseUnitCopied(false);
             medication.setSpecial(text);
             medication.setSpecialInstruction(text);
             medication.setComment(text);
@@ -273,6 +274,7 @@ class RxPrescribeMariaDbIntegrationTest {
             assertThat(List.of(stored.getDuration(), stored.getQuantity())).containsExactly(quantity, quantity);
             var storedFavorite = em.find(Favorite.class, favorite.getId());
             assertThat(storedFavorite.getDosage()).isEqualTo(text);
+            assertThat(stored.getCdsDispenseUnitCopied()).isFalse();
             assertThat(stored.getMethod()).isEqualTo("Rub well in");
             assertThat(storedFavorite.getMethod()).isEqualTo(stored.getMethod());
             assertThat(em.find(Favorites.class, favorite.getId()).getDosage()).isEqualTo(text);

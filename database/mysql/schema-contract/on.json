@@ -1,6 +1,6 @@
 {
  "format": 2,
- "migration_sha256": "3b19328eb84b6a0ebf6296142d96fc979228782d823d867378cea85e60e55eb7",
+ "migration_sha256": "f8f7065bb2a4f21bb5226c3cb4733a70670f7c479f63ae3df303c6dfe4a9403b",
  "province": "on",
  "schema": {
   "checks": [
@@ -24335,6 +24335,18 @@
     "utf8mb4_general_ci",
     null,
     62
+   ],
+   [
+    "drugs",
+    "cds_dispense_unit_copied",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    70
    ],
    [
     "drugs",

@@ -27,7 +27,7 @@ import java.util.*;
 
 /**
  * Schema-evolution compatibility evidence for {@code drugs} native baselines recorded before the
- * nullable lifecycle-snapshot ({@code V1.0.59.56}) and medication-components ({@code V1.0.59.58})
+ * nullable lifecycle-snapshot, medication-components and dispense-unit origin
  * columns were added.
  *
  * <p>Callers must verify the original baseline's physical digest against the recorded import
@@ -36,21 +36,22 @@ import java.util.*;
  * @since 2026-11-28
  */
 final class CdsExportMedicationProjectionEvidence {
-    /** Nullable {@code drugs} columns added by V1.0.59.56 and V1.0.59.58 after 2026.08.0-beta9. */
+    /** Nullable drugs columns introduced by the reviewed migrations after beta9. */
     static final Set<String> ADDED_DRUG_COLUMNS =
             Set.of(
                     "archived_before_lifecycle",
                     "archived_date_before_lifecycle",
                     "archived_reason_before_lifecycle",
-                    "medication_components");
+                    "medication_components",
+                    "cds_dispense_unit_copied");
 
     private CdsExportMedicationProjectionEvidence() {}
 
     /**
      * Compares an import baseline with the current {@code drugs} row state. When {@code original}
-     * is an exact pre-upgrade 65-column {@code drugs} baseline missing only
+     * is an exact earlier released {@code drugs} baseline missing only
      * {@link #ADDED_DRUG_COLUMNS}, extends {@code original} in memory with SQL {@code NULL} cells
-     * for those four columns so untouched rows remain unchanged and post-upgrade lifecycle or
+     * for the absent columns so untouched rows remain unchanged and post-upgrade lifecycle or
      * component updates are reported as changed columns rather than a schema mismatch.
      *
      * @param original CdsNativeRowState the verified recorded baseline
@@ -81,27 +82,20 @@ final class CdsExportMedicationProjectionEvidence {
         var extendedColumns = new ArrayList<CdsNativeRowDigest.Column>(currentColumns.size());
         var extendedCells = new ArrayList<CdsNativeRowState.Cell>(currentColumns.size());
         int oi = 0;
-        int added = 0;
+        var missing = new HashSet<String>();
         for (var column : currentColumns) {
-            if (ADDED_DRUG_COLUMNS.contains(column.name())) {
-                if (isUnsupportedAddedType(column)
-                        || (oi < originalColumns.size()
-                                && originalColumns.get(oi).name().equals(column.name()))) {
-                    return null;
-                }
+            if (oi < originalColumns.size() && originalColumns.get(oi).equals(column)) {
+                extendedColumns.add(column);
+                extendedCells.add(original.cells().get(oi++));
+            } else {
+                if (!ADDED_DRUG_COLUMNS.contains(column.name()) || isUnsupportedAddedType(column)) return null;
+                missing.add(column.name());
                 extendedColumns.add(column);
                 extendedCells.add(new CdsNativeRowState.Cell(true, 0, null));
-                added++;
-            } else {
-                if (oi >= originalColumns.size() || !originalColumns.get(oi).equals(column)) {
-                    return null;
-                }
-                extendedColumns.add(column);
-                extendedCells.add(original.cells().get(oi));
-                oi++;
             }
         }
-        if (oi != originalColumns.size() || added != ADDED_DRUG_COLUMNS.size()) {
+        if (oi != originalColumns.size()
+                || !(missing.equals(ADDED_DRUG_COLUMNS) || missing.equals(Set.of("cds_dispense_unit_copied")))) {
             return null;
         }
         return new CdsNativeRowState(

@@ -519,7 +519,7 @@ public class BpmhForm2Handler {
                                     StringUtils.trimToNull(drug.getDrugForm()))) doseUnit = null;
                     bpmhDrug.usePrescriptionDirections(drug.getBrandName(), drug.getSpecialInstruction(),
                             StringUtils.isBlank(drug.getCdsDoseText()) ? doseUnit : null, drug.isPrn(),
-                            RxUtil.recordedDispenseUnit(drug.getUnitName(), drug.getUnit(), drug.getCdsCurrentness()));
+                            RxUtil.recordedDispenseUnit(drug.getUnitName(), drug.getUnit(), drug.getCdsCurrentness(), drug.getCdsDispenseUnitCopied()));
                     if (StringUtils.isBlank(bpmhDrug.getHow()) && StringUtils.isNotBlank(drug.getCdsDoseText())) {
                         bpmhDrug.useRecordedDoseText(drug.getCdsDoseText(), doseUnit, drug.isPrn());
                     }
