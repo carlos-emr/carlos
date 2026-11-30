@@ -208,6 +208,10 @@ class OmpO09MedicationUnitTest {
             assertThat(rxo.getRequestedGiveAmountMinimum().getValue()).isNull();
             assertThat(rxo.getProviderSPharmacyTreatmentInstructions(1).getText().getValue())
                     .isEqualTo("Quantity as recorded: 1/2 bottle");
+            if (bounds[0] == 0) {
+                assertThat(rxo.getProviderSPharmacyTreatmentInstructions(2).getText().getValue())
+                        .isEqualTo("Recorded maximum only: 1 tab. Lower dose unconfirmed.");
+            }
 
             Drug branded = new Drug();
             branded.setGenericName("ibuprofen");
@@ -260,12 +264,14 @@ class OmpO09MedicationUnitTest {
         assertThat(built.getORDER(0).getNTE(0).getComment(0).getValue()).isNotBlank();
     }
 
-    @Test
-    void shouldTransmitAnUnconfirmedMinimumAsTextAndKeepNewlinesWithinTheSegment() throws Exception {
+    @ParameterizedTest
+    @CsvSource({"2,0,minimum,Upper", "0,2,maximum,Lower", "2,-1,minimum,Upper", "-1,2,maximum,Lower"})
+    void shouldTransmitAnUnconfirmedBoundAsTextAndKeepNewlinesWithinTheSegment(
+            float minimum, float maximum, String recorded, String missing) throws Exception {
         Drug drug = new Drug();
         drug.setUnit("tablet");
-        drug.setTakeMin(2f);
-        drug.setTakeMax(0f);
+        drug.setTakeMin(minimum);
+        drug.setTakeMax(maximum);
         drug.setDuration("0");
         drug.setDurUnit("D");
         drug.setSpecialInstruction("First line\r\nSecond line\nThird line");
@@ -279,8 +285,10 @@ class OmpO09MedicationUnitTest {
         assertThat(wire).contains("First line\\X0D\\\\X0A\\Second line\\X0A\\Third line").doesNotContain("\n");
         var order = ((OMP_O09) parser.parse(wire)).getORDER();
         assertThat(order.getRXO().getRequestedGiveAmountMinimum().getValue()).isNull();
+        assertThat(order.getRXO().getRequestedGiveAmountMaximum().getValue()).isNull();
+        assertThat(order.getRXO().getRequestedGiveUnits().getText().getValue()).isNull();
         assertThat(order.getRXO().getProviderSPharmacyTreatmentInstructions(1).getText().getValue())
-                .contains("Recorded minimum only", "2 tablet", "unconfirmed");
+                .contains("Recorded " + recorded + " only", "2 tablet", missing + " dose unconfirmed");
         assertThat(order.getTIMING(0).getTQ1().getServiceDuration().getQuantity().getValue()).isNull();
     }
 

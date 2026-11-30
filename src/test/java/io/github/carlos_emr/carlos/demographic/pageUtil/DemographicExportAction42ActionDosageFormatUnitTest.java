@@ -72,12 +72,15 @@ class DemographicExportAction42ActionDosageFormatUnitTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"2, 2", "0.5, 0.5"})
-    void shouldPreserveTheMinimumAsResidual_untilBothDoseBoundsConfirmTheAmount(float minimum, String expected) throws Exception {
+    @CsvSource({"2,0,minimum,2", "0.5,0,minimum,0.5", "0,2,maximum,2", "0,0.5,maximum,0.5",
+            "2,-1,minimum,2", "-1,2,maximum,2"})
+    void shouldPreserveTheRecordedBoundAsResidual_untilBothBoundsConfirmTheDose(
+            float minimum, float maximum, String recorded, String expected) throws Exception {
         var prescription = new io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData.Prescription(0, "1", 7);
         prescription.setUnit("tablet");
         prescription.setDosage("250 mg");
         prescription.setTakeMin(minimum);
+        prescription.setTakeMax(maximum);
         var record = io.github.carlos_emr.carlos.utility.LegacyXmlBeans.newInstance(
                 cds.MedicationsAndTreatmentsDocument.class, cds.MedicationsAndTreatmentsDocument.type);
         var medication = record.addNewMedicationsAndTreatments();
@@ -86,11 +89,13 @@ class DemographicExportAction42ActionDosageFormatUnitTest {
         assertThat(medication.isSetDosageUnitOfMeasure()).isFalse();
         assertThat(summary).isEqualTo("Existing summary");
         assertThat(medication.getResidualInfo().getDataElementArray()).singleElement().satisfies(element -> {
-            assertThat(element.getName()).isEqualTo("Recorded minimum dose only");
+            assertThat(element.getName()).isEqualTo("Recorded " + recorded + " dose only");
             assertThat(element.getContent()).isEqualTo(expected + " tablet");
         });
 
-        prescription.setTakeMax(minimum);
+        float confirmedDose = Math.max(minimum, maximum);
+        prescription.setTakeMin(confirmedDose);
+        prescription.setTakeMax(confirmedDose);
         var confirmed = record.addNewMedicationsAndTreatments();
         String confirmedSummary = Cds4MedicationExportSupport.writeMedicationDose(confirmed, prescription, "");
         assertThat(confirmed.getDosage()).isEqualTo(expected);

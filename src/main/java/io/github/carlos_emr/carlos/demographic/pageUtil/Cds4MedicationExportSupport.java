@@ -88,8 +88,11 @@ final class Cds4MedicationExportSupport {
             if (!Float.isFinite(min) || !Float.isFinite(max)) {
                 return;
             }
-            if (min > 0 && max == 0) {
-                addResidualText(medication, "Recorded minimum dose only", RxUtil.recordedDoseText(plainDosage(min), unit));
+            boolean minimumOnly = RxUtil.isOnlyRecordedDoseBound(min, max);
+            if (minimumOnly || RxUtil.isOnlyRecordedDoseBound(max, min)) {
+                String label = minimumOnly ? "Recorded minimum dose only" : "Recorded maximum dose only";
+                String amount = plainDosage(minimumOnly ? min : max);
+                addResidualText(medication, label, RxUtil.recordedDoseText(amount, unit));
                 return;
             }
             if (unit == null || min <= 0 || max < min) {

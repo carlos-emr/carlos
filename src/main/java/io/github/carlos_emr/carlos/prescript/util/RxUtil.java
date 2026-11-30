@@ -333,6 +333,11 @@ public class RxUtil {
         return Float.parseFloat(value);
     }
 
+    /** Legacy records use zero or -1 for an unknown dose bound. A positive opposite bound is evidence on its own. */
+    public static boolean isOnlyRecordedDoseBound(float bound, float oppositeBound) {
+        return Float.isFinite(bound) && bound > 0 && (oppositeBound == 0 || oppositeBound == -1);
+    }
+
     /** A recorded dose unit when the record distinguishes it from the product and the dispense unit. */
     public static String recordedDoseUnit(String unit, String form, String strength, String explicitDose) {
         if (org.apache.commons.lang3.StringUtils.isBlank(unit)

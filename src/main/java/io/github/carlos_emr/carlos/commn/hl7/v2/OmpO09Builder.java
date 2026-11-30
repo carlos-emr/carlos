@@ -159,6 +159,8 @@ public final class OmpO09Builder {
             drugType.getNameOfCodingSystem().setValue("DIN");
         }
         String doseUnit = RxUtil.recordedDoseUnit(drug.getUnit(), drug.getDrugForm(), drug.getDosage(), drug.getCdsDoseText());
+        float minimum = drug.getTakeMin();
+        float maximum = drug.getTakeMax();
         if (doseUnit != null) {
             String doseText = drug.getCdsDoseText();
             if (StringUtils.isNotBlank(doseText)) {
@@ -166,11 +168,10 @@ public final class OmpO09Builder {
                     rxo.getRequestedGiveAmountMinimum().setValue(DoseText.of(new java.math.BigDecimal(doseText.trim())));
                 }
                 rxo.getRequestedGiveUnits().getText().setValue(doseUnit);
-            } else if (Float.isFinite(drug.getTakeMin())
-                    && Float.isFinite(drug.getTakeMax()) && drug.getTakeMin() > 0 && drug.getTakeMax() >= drug.getTakeMin()) {
-                rxo.getRequestedGiveAmountMinimum().setValue(DoseText.of(drug.getTakeMin()));
-                if (drug.getTakeMax() > drug.getTakeMin()) {
-                    rxo.getRequestedGiveAmountMaximum().setValue(DoseText.of(drug.getTakeMax()));
+            } else if (Float.isFinite(minimum) && Float.isFinite(maximum) && minimum > 0 && maximum >= minimum) {
+                rxo.getRequestedGiveAmountMinimum().setValue(DoseText.of(minimum));
+                if (maximum > minimum) {
+                    rxo.getRequestedGiveAmountMaximum().setValue(DoseText.of(maximum));
                 }
                 rxo.getRequestedGiveUnits().getText().setValue(doseUnit);
             }
@@ -190,13 +191,6 @@ public final class OmpO09Builder {
         CWE specialInstructions = rxo.getProviderSPharmacyTreatmentInstructions(0);
         specialInstructions.getText().setValue(wireText(drug.getSpecialInstruction()));
         int instruction = 1;
-        // RXO-2 on its own may be interpreted as a fixed dose. Keep an unconfirmed bound in RXO-6.2.
-        if (StringUtils.isBlank(drug.getCdsDoseText()) && drug.getTakeMin() > 0 && Float.isFinite(drug.getTakeMin())
-                && drug.getTakeMax() == 0) {
-            rxo.getProviderSPharmacyTreatmentInstructions(instruction++).getText().setValue(wireText(
-                    "Recorded minimum only: " + RxUtil.recordedDoseText(DoseText.of(drug.getTakeMin()), doseUnit)
-                    + ". Upper dose unconfirmed."));
-        }
         if (StringUtils.isNotBlank(drug.getCdsDoseText())) {
             rxo.getProviderSPharmacyTreatmentInstructions(instruction++).getText()
                     .setValue(wireText("Dose as recorded: " + (RxUtil.isStringToNumber(drug.getCdsDoseText())
@@ -208,8 +202,16 @@ public final class OmpO09Builder {
                     .setValue(wireText("Quantity as recorded: " + recordedQuantity));
         }
         if (StringUtils.isNotBlank(drug.getDosage())) {
-            rxo.getProviderSPharmacyTreatmentInstructions(instruction).getText()
+            rxo.getProviderSPharmacyTreatmentInstructions(instruction++).getText()
                     .setValue(wireText("Product strength as recorded: " + drug.getDosage()));
+        }
+        // RXO-2 on its own may be interpreted as a fixed dose. Keep an unconfirmed bound in RXO-6.2.
+        boolean minimumOnly = RxUtil.isOnlyRecordedDoseBound(minimum, maximum);
+        if (StringUtils.isBlank(drug.getCdsDoseText()) && (minimumOnly || RxUtil.isOnlyRecordedDoseBound(maximum, minimum))) {
+            String amount = RxUtil.recordedDoseText(DoseText.of(minimumOnly ? minimum : maximum), doseUnit);
+            String notice = minimumOnly ? "Recorded minimum only: " + amount + ". Upper dose unconfirmed."
+                    : "Recorded maximum only: " + amount + ". Lower dose unconfirmed.";
+            rxo.getProviderSPharmacyTreatmentInstructions(instruction).getText().setValue(wireText(notice));
         }
 
         CWE administraionRouteMethod = rxo.getProviderSAdministrationInstructions(0);
