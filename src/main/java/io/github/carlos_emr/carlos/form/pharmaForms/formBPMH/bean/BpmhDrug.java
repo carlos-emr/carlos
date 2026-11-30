@@ -93,8 +93,6 @@ public class BpmhDrug implements java.io.Serializable {
     private String what;
     private String how;
     private boolean dispenseUnitUnconfirmed;
-    public boolean isDispenseUnitUnconfirmed() { return dispenseUnitUnconfirmed; }
-    public void setDispenseUnitUnconfirmed(boolean value) { dispenseUnitUnconfirmed = value; }
     private String conflictingWrittenQuantity;
     private String conflictingChartQuantity;
     private String recordedMinimumOnly;
@@ -112,6 +110,16 @@ public class BpmhDrug implements java.io.Serializable {
 
     /** Display flag indicating the underlying chart row changed during review; does not replace {@link #reviewedVersion}. */
     private boolean reviewChanged;
+
+    /** The review flag is retained in local history and used to display dispensing uncertainty. */
+    @jakarta.xml.bind.annotation.XmlTransient
+    public boolean isDispenseUnitUnconfirmed() {
+        return dispenseUnitUnconfirmed;
+    }
+
+    public void setDispenseUnitUnconfirmed(boolean value) {
+        dispenseUnitUnconfirmed = value;
+    }
 
     /**
      * Returns the patient-reported medication use recorded during BPMH reconciliation.

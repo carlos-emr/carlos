@@ -23,6 +23,8 @@ package io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.bean;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.util.JsonUtil;
+import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -47,6 +49,15 @@ class BpmhDrugUnitTest {
     @BeforeEach
     void setUp() {
         drug = new BpmhDrug();
+    }
+
+    @Test
+    void shouldPreserveTheReviewFlag_whenReopeningLocalJsonHistory() {
+        drug.setDispenseUnitUnconfirmed(true);
+        String saved = JsonUtil.pojoCollectionToJson(List.of(drug));
+        BpmhDrug reopened = (BpmhDrug) JsonUtil.jsonToPojoList(saved, BpmhDrug.class).getFirst();
+        assertThat(reopened.isDispenseUnitUnconfirmed()).isTrue();
+        assertThat(reopened.getHowForPrint()).contains("Verify the dispensing unit");
     }
 
     @Nested
