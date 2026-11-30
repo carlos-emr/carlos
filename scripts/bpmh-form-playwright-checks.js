@@ -259,7 +259,7 @@ async function workflow(s) {
 
   let saved;
   await s.step('Save stores the form with the note and the drug\'s instruction, and shows the saved form', async () => {
-    await form.locator('textarea[name="form.drugs[0].instruction"]').fill(instruction);
+    await form.locator('#drugInstruction0').fill(instruction);
     await form.locator('textarea[name="form.note"]').fill(note);
     await form.locator('#confirm').check();
     const [response] = await Promise.all([

@@ -71,6 +71,34 @@ class BpmhSavedHistoryJspIntegrationTest {
     }
 
     @Test
+    void shouldKeepTextAndReviewedIdentifiersAligned_whenRenderingChartAndReportedMedications() throws Exception {
+        var html = server.render(PAGE, request -> {
+            openSavedForm(request);
+            var draft = (BpmhForm2Bean) request.getAttribute("bpmh");
+            draft.setFormId("0");
+            var chart = new io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.bean.BpmhDrug();
+            chart.setId("42");
+            chart.setReviewedVersion("original-version");
+            chart.setWhat("Chart product");
+            var reported = new io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.bean.BpmhDrug();
+            reported.setReportedMedication("Patient-reported product");
+            draft.setDrugs(java.util.List.of(chart, reported));
+        }).assertOk().document();
+        var rows = html.select("#bpmhMedicationRows tr");
+        assertThat(rows).hasSize(2);
+        for (int i = 0; i < rows.size(); i++) {
+            var row = rows.get(i);
+            for (String field : java.util.List.of("bpmhRowIndex", "bpmhReportedMedication", "bpmhReportedUse", "bpmhInstruction")) {
+                assertThat(row.select("[name=" + field + "]")).hasSize(1);
+            }
+            assertThat(row.selectFirst("[name=bpmhRowIndex]").val()).isEqualTo(Integer.toString(i));
+        }
+        assertThat(rows.get(0).selectFirst("[name=bpmhReportedMedication]").val()).isEmpty();
+        assertThat(rows.get(1).selectFirst("[name=bpmhReportedMedication]").val()).isEqualTo("Patient-reported product");
+        assertThat(rows.get(0).selectFirst("input[name$='.reviewedVersion']").val()).isEqualTo("original-version");
+    }
+
+    @Test
     void shouldOfferPrintingAndShowTheOriginalNote_whenTheSavedHistoryIsReadable() throws Exception {
         var html = server.render(PAGE, BpmhSavedHistoryJspIntegrationTest::openSavedForm).assertOk().document();
         assertThat(html.select("form button[name=method][value=print]")).hasSize(1);

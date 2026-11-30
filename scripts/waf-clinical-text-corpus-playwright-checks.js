@@ -744,6 +744,65 @@ function rows(s, ctx) {
     },
   });
 
+  all['bpmh-medication-history'] = () => {
+    const fact = FACTS['bpmh-medication-history'];
+    const saved = new Set();
+    let lastId;
+    async function submit(values) {
+      lastId = null;
+      const page = await s.context.newPage();
+      try {
+        await h.gotoApp(page, baseUrl, '/formBPMH?demographic_no=' + patient + '&formId=0');
+        await page.locator('#bpmhAddReportedMedication').click();
+        const row = page.locator('#bpmhMedicationRows tr').last();
+        await row.locator('[name="bpmhReportedMedication"]').fill(values.bpmhReportedMedication);
+        await row.locator('[name="bpmhReportedUse"]').fill(values.bpmhReportedUse);
+        await row.locator('[name="bpmhInstruction"]').fill(values.bpmhInstruction);
+        await page.locator('#bpmhNote').fill(values['form.note']);
+        const [answer] = await Promise.all([
+          page.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname === pathOf('formBPMH')),
+          page.locator('button[name="method"][value="save"]').click(),
+        ]);
+        const location = answer.headers().location;
+        if (answer.status() === 302 && location) {
+          const id = new URL(location, answer.url()).searchParams.get('formId');
+          if (id && /^[1-9][0-9]*$/.test(id)) { lastId = id; saved.add(id); }
+        }
+        const body = await answer.text().catch(() => '');
+        return {status: () => answer.status(), headers: () => answer.headers(), text: async () => body};
+      } finally {
+        await page.close();
+      }
+    }
+    function stored(values) {
+      if (!lastId) return 'the form did not return a saved history identifier';
+      const record = s.sql.rows('SELECT HEX(note), HEX(drugs) FROM formBPMH WHERE demographic_no='
+        + patient + ' AND id=' + lastId);
+      if (record.length !== 1) return 'the saved history could not be read back';
+      if (Buffer.from(record[0][0], 'hex').toString('utf8') !== values['form.note']) return 'the saved note changed';
+      const history = JSON.parse(Buffer.from(record[0][1], 'hex').toString('utf8'));
+      const rows = Array.isArray(history) ? history : history.drugs;
+      return rows.some(row => row.reportedMedication === values.bpmhReportedMedication
+        && row.patientReportedUse === values.bpmhReportedUse && row.instruction === values.bpmhInstruction)
+        ? null : 'the stored medication, patient wording or instructions changed';
+    }
+    return {
+      key: 'bpmh-medication-history', ...fact, drive: 'typed into a new patient-reported medication and saved',
+      fields: fact.args.map(name => name === 'bpmhReportedMedication' ? {name, joiner: ' '} : {name}),
+      prepare() {
+        s.cleanup(() => {
+          for (const id of saved) s.sql.execute('DELETE FROM formBPMH WHERE demographic_no=' + patient + ' AND id=' + id);
+        });
+      },
+      async control() {
+        const values = Object.fromEntries(fact.args.map(name => [name, 'Synthetic history control']));
+        const answer = await submit(values);
+        h.assert(answer.status() === 302 && stored(values) === null, 'The medication history control did not save correctly');
+      },
+      watermark() {}, send: submit, landed: async values => stored(values),
+    };
+  };
+
   all['incoming-encounter-reason'] = () => {
     const { route } = FACTS['incoming-encounter-reason'];
     let captured;

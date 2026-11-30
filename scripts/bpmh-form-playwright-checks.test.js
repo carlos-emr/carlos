@@ -274,20 +274,19 @@ test('formBPMH reuses freed draft indices <= 255 and blocks submit when Struts c
       return [];
     },
     querySelector(sel) {
-      const m = /^\[name\^="form\.drugs\[(\d+)\]\."\]:not\(\[type="hidden"\]\):enabled$/.exec(sel);
-      if (!m) return null;
-      return rowEntries.flatMap(r => r.fields).find(f => f.type !== "hidden" && !f.disabled && f.name.startsWith(`form.drugs[${m[1]}].`)) || null;
+      const entry = rowEntries.find(r => r.fields.some(f => '[name="' + f.name + '"]' === sel));
+      return entry ? {closest: () => ({querySelector: () => entry.fields.find(f => f.type !== 'hidden')})} : null;
     },
   };
   const template = {
     content: {
       cloneNode() {
-        const fields = ['reportedMedication', 'patientReportedUse', 'instruction'].map(medicationField => ({
-          name: '', dataset: {medicationField}, validity: '', attrs: {},
-          setAttribute(k, v) { this.attrs[k] = v; }, removeAttribute(k) { delete this.attrs[k]; },
-          setCustomValidity(m) { this.validity = m; }, reportValidity() {}, focus() { this.focused = true; },
-        }));
-        return {fields, querySelectorAll: () => fields, querySelector: () => fields[0]};
+        const id = {name: '', type: 'hidden', dataset: {medicationField: 'id'}, attrs: {}};
+        const index = {name: 'bpmhRowIndex', type: 'hidden', attrs: {}};
+        const name = {name: 'bpmhReportedMedication', attrs: {}, focus() { this.focused = true; }};
+        const fields = [id, index, name, {name: 'bpmhReportedUse', attrs: {}}, {name: 'bpmhInstruction', attrs: {}}];
+        return {fields, querySelectorAll: () => [id],
+          querySelector: sel => fields.find(f => '[name="' + f.name + '"]' === sel)};
       },
     },
   };
@@ -302,12 +301,13 @@ test('formBPMH reuses freed draft indices <= 255 and blocks submit when Struts c
   assert.equal(add.disabled, false);
   listeners['add:click']();
   assert.deepEqual(rowEntries.at(-1).fields.map(field => field.name),
-    ['form.drugs[42].reportedMedication', 'form.drugs[42].patientReportedUse', 'form.drugs[42].instruction']);
+    ['form.drugs[42].id', 'bpmhRowIndex', 'bpmhReportedMedication', 'bpmhReportedUse', 'bpmhInstruction']);
+  assert.equal(rowEntries.at(-1).fields[1].value, 42);
   assert.equal(add.disabled, true);
   formListeners.submit({ preventDefault() { assert.fail('A full form with valid slots must submit'); } });
 
   // Server-loaded row > 255 blocks submit and preserves typed input via reportValidity
-  const overflowField = { name: 'form.drugs[256].what', validity: '', attrs: {},
+  const overflowField = { name: 'bpmhInstruction', validity: '', attrs: {},
     setAttribute(k, v) { this.attrs[k] = v; }, removeAttribute(k) { delete this.attrs[k]; },
     setCustomValidity(m) { this.validity = m; }, reportValidity() { this.reported = true; } };
   rowEntries.push({ fields: [{name: "form.drugs[256].id", type: "hidden", attrs: {}}, overflowField] });

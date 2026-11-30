@@ -64,6 +64,12 @@ const FACTS = {
     outcome: 'echoed', response: true, responseRules: ['1073'],
     rules: [], route: 'tickler/ListTicklers', method: 'GET', args: ['message'],
   },
+  'bpmh-medication-history': {
+    title: 'Best Possible Medication History',
+    corpusStep: 'Best Possible Medication History: the clinical corpus saves through /formBPMH and lands exactly',
+    rules: ['1146'], route: 'formBPMH', method: 'POST',
+    args: ['form.note', 'bpmhReportedMedication', 'bpmhReportedUse', 'bpmhInstruction'],
+  },
   'rx-special-instruction': {
     title: 'Rx special instruction (staged, then Save Only)',
     corpusStep: 'Rx special instruction (staged, then Save Only): the clinical corpus saves through /rx/WriteScript and lands exactly',
@@ -180,7 +186,7 @@ const FACTS = {
 
 /** The order the rows run in and report in: the plan's route list. */
 const ROW_ORDER = [
-  'tickler-add', 'tickler-edit', 'tickler-list', 'tickler-list-response', 'rx-special-instruction', 'rx-custom-drug-name',
+  'tickler-add', 'tickler-edit', 'tickler-list', 'tickler-list-response', 'bpmh-medication-history', 'rx-special-instruction', 'rx-custom-drug-name',
   'rx-custom-drug-save', 'rx-update-script', 'rx-comment-save', 'incoming-encounter-reason', 'allergy-add',
   'measurement-data', 'measurement-comment', 'prevention-add', 'manage-document', 'lab-status', 'messenger-send',
   'appointment-add', 'appointment-update', 'chart-note', 'eform-letter', 'billing-on-save', 'billing-on-correction',

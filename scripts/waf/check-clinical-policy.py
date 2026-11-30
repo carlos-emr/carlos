@@ -180,6 +180,14 @@ def signature_png(size=96 * 1024):
 
 def build_cases(phrases, corpus, repo=ROOT):
     cases = []
+    for route, fields in (
+        ("/carlos/formBPMH", ("form.note", "bpmhReportedMedication", "bpmhReportedUse", "bpmhInstruction")),
+        ("/carlos/rx/addFavorite2", ("favoriteName",)),
+        ("/carlos/rx/addFavoriteWriteScript", ("favoriteName",)),
+        ("/carlos/rx/updateFavorite2", ("favoriteName", "quantity")),
+    ):
+        for field in fields:
+            cases.append(request_case(f"medication-prose-{route.split('/')[-1]}-{field}", 6424, route, field, corpus))
     rourke = "/carlos/form/formname"
     identity = (("form_class", "Rourke2020"),)
     cases.append(request_case("rourke-prose", 5400, rourke, "c_birthRemarks", corpus, extra=identity))

@@ -458,6 +458,47 @@ class BpmhFormRetrieve2ActionUnitTest extends CarlosUnitTestBase {
         verify(response, never()).getOutputStream();
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"valid", "duplicate", "missing", "outOfRange", "mixed", "chartName"})
+    void shouldBindClinicalTextToItsReviewedRow_beforeStoringTheMedicationHistory(String shape) throws Exception {
+        when(request.getMethod()).thenReturn("POST");
+        when(request.getParameter("method")).thenReturn("save");
+        var posted = new BpmhForm2Bean();
+        posted.setDemographicNo("1001");
+        posted.setFormId("0");
+        posted.setReviewToken("reviewed");
+        filled.setReviewToken("reviewed");
+        var chart = new BpmhDrug();
+        chart.setId("55");
+        chart.setReviewedVersion("chart version");
+        if ("mixed".equals(shape)) chart.setInstruction("legacy field");
+        posted.setDrugs(java.util.Arrays.asList(chart, null, new BpmhDrug()));
+        String[] indices = switch (shape) {
+            case "duplicate" -> new String[]{"2", "2"};
+            case "outOfRange" -> new String[]{"256", "0"};
+            default -> new String[]{"2", "0"};
+        };
+        when(request.getParameterValues("bpmhRowIndex")).thenReturn(indices);
+        when(request.getParameterValues("bpmhReportedMedication")).thenReturn(
+                new String[]{"Reported supplement", "chartName".equals(shape) ? "Unreviewed name" : ""});
+        when(request.getParameterValues("bpmhReportedUse")).thenReturn(new String[]{"With meals", "As needed"});
+        when(request.getParameterValues("bpmhInstruction")).thenReturn("missing".equals(shape)
+                ? new String[]{"Only one"} : new String[]{"Verify on Monday", "Continue until reviewed"});
+        when(handler.savePreparedHistory(any())).thenReturn(42);
+        action.setForm(posted);
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        if ("valid".equals(shape)) {
+            assertThat(handedToHandler.getDrugs()).extracting(BpmhDrug::getId).containsExactly(null, "55");
+            assertThat(handedToHandler.getDrugs().get(0).getReportedMedication()).isEqualTo("Reported supplement");
+            assertThat(handedToHandler.getDrugs().get(1).getInstruction()).isEqualTo("Continue until reviewed");
+            assertThat(handedToHandler.getDrugs().get(1).getReviewedVersion()).isEqualTo("chart version");
+            verify(handler).savePreparedHistory(any());
+        } else {
+            verify(response).setStatus(400);
+            verify(handler, never()).savePreparedHistory(any());
+        }
+    }
+
     @Test
     void shouldKeepOnlyTheEditableDraft_whenTheChartCannotBeReadAfterRollback() {
         when(request.getMethod()).thenReturn("POST");

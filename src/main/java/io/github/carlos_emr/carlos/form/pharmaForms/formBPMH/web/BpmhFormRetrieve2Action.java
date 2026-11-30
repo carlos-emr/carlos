@@ -121,6 +121,10 @@ public class BpmhFormRetrieve2Action extends ActionSupport {
                 response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
                 return NONE;
             }
+            if ("0".equals(form.getFormId()) && !readSubmittedRowText()) {
+                response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+                return NONE;
+            }
             String[] stage = {"prepare"};
             try {
                 return submitReviewedForm(loggedInInfo, "print".equals(method), stage);
@@ -166,6 +170,45 @@ public class BpmhFormRetrieve2Action extends ActionSupport {
             }
         }
         return fetch(loggedInInfo);
+    }
+
+    /** Match the form's repeated text controls to the chart identifiers bound by Struts. */
+    private boolean readSubmittedRowText() {
+        String[] indices = request.getParameterValues("bpmhRowIndex");
+        String[] names = request.getParameterValues("bpmhReportedMedication");
+        String[] uses = request.getParameterValues("bpmhReportedUse");
+        String[] instructions = request.getParameterValues("bpmhInstruction");
+        if (indices == null) return names == null && uses == null && instructions == null;
+        if (indices.length > 256 || names == null || uses == null || instructions == null
+                || names.length != indices.length || uses.length != indices.length || instructions.length != indices.length) {
+            return false;
+        }
+        List<BpmhDrug> bound = form.getDrugs();
+        if (bound == null || bound.size() > 256) return false;
+        var seen = new java.util.BitSet(256);
+        var rows = new ArrayList<BpmhDrug>(indices.length);
+        for (int i = 0; i < indices.length; i++) {
+            if (indices[i] == null || !indices[i].matches("[0-9]{1,3}")) return false;
+            int index = Integer.parseInt(indices[i]);
+            if (index >= bound.size() || seen.get(index)) return false;
+            seen.set(index);
+            BpmhDrug submitted = bound.get(index);
+            if (submitted == null || submitted.getInstruction() != null || submitted.getPatientReportedUse() != null
+                    || submitted.getReportedMedication() != null) return false;
+            BpmhDrug row = new BpmhDrug();
+            row.setId(submitted.getId());
+            row.setReviewedVersion(submitted.getReviewedVersion());
+            if (StringUtils.isBlank(row.getId())) row.setReportedMedication(names[i]);
+            else if (StringUtils.isNotEmpty(names[i])) return false;
+            row.setPatientReportedUse(uses[i]);
+            row.setInstruction(instructions[i]);
+            rows.add(row);
+        }
+        for (int index = 0; index < bound.size(); index++) {
+            if (!seen.get(index) && bound.get(index) != null && StringUtils.isNotBlank(bound.get(index).getId())) return false;
+        }
+        form.setDrugs(rows);
+        return true;
     }
 
     public String fetch(LoggedInInfo loggedInInfo) {

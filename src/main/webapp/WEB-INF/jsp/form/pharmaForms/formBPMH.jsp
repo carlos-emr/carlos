@@ -125,7 +125,8 @@
                         for (const field of row.querySelectorAll('[data-medication-field]')) {
                             field.name = 'form.drugs[' + index + '].' + field.dataset.medicationField;
                         }
-                        const name = row.querySelector('input');
+                        row.querySelector('[name="bpmhRowIndex"]').value = index;
+                        const name = row.querySelector('[name="bpmhReportedMedication"]');
                         rows.append(row);
                         syncAddAvailability();
                         name.focus();
@@ -137,7 +138,8 @@
                             for (const idx of usedDrugIndices()) {
                                 if (idx > maxDrugIndex) {
                                     event.preventDefault();
-                                    const invalidField = rows.querySelector('[name^="form.drugs[' + idx + ']."]:not([type="hidden"]):enabled');
+                                    const idField = rows.querySelector('[name="form.drugs[' + idx + '].id"]');
+                                    const invalidField = idField?.closest('tr')?.querySelector('textarea:enabled, input:not([type="hidden"]):enabled');
                                     if (invalidField && typeof invalidField.setCustomValidity === 'function') {
                                         invalidField.setAttribute('data-bpmh-limit-invalid', 'true');
                                         invalidField.setCustomValidity('Medication row limit (256) exceeded; remove excess rows before saving.');
@@ -401,10 +403,14 @@
                 <c:forEach var="drugs" items="${bpmh.drugs}" varStatus="status">
                     <tr>
                         <td id="drugWhat${status.index}">
+                            <c:if test="${bpmh.formId == 0}">
+                                <input type="hidden" name="bpmhRowIndex" value="${status.index}"/>
+                                <input type="hidden" name="form.drugs[${status.index}].id" value="${carlos:forHtmlAttribute(drugs.id)}"/>
+                            </c:if>
                             <c:choose>
                                 <c:when test="${bpmh.formId == 0 and empty drugs.id}">
                                     <label><fmt:message key="colcamex.formBPMH.reported.medication"/>
-                                        <input name="form.drugs[${status.index}].reportedMedication"
+                                        <input name="bpmhReportedMedication"
                                                value="${carlos:forHtmlAttribute(drugs.reportedMedication)}"
                                                required pattern=".*\S.*"/>
                                     </label>
@@ -418,7 +424,7 @@
                                         <small><fmt:message key="colcamex.formBPMH.reported.medication"/></small>
                                     </c:if>
                                     <c:if test="${bpmh.formId == 0}">
-                                        <input type="hidden" name="form.drugs[${status.index}].id" value="${carlos:forHtmlAttribute(drugs.id)}"/>
+                                        <input type="hidden" name="bpmhReportedMedication" value=""/>
                                         <input type="hidden" name="form.drugs[${status.index}].reviewedVersion"
                                                value="${carlos:forHtmlAttribute(drugs.reviewedVersion)}"/>
                                     </c:if>
@@ -467,7 +473,7 @@
                             <c:choose>
                                 <c:when test="${bpmh.formId == 0}">
                                     <label><fmt:message key="colcamex.formBPMH.reported.use"/>
-                                        <textarea name="form.drugs[${status.index}].patientReportedUse"
+                                        <textarea name="bpmhReportedUse"
                                                   rows="2">${carlos:forHtml(drugs.patientReportedUse)}</textarea>
                                     </label>
                                 </c:when>
@@ -491,7 +497,7 @@ ${carlos:forHtml(drugs.patientReportedUse)}</div>
                         <td>
                             <c:choose>
                                 <c:when test="${bpmh.formId == 0}">
-                                    <textarea name="form.drugs[${status.index}].instruction" id="drugInstruction${status.index}"
+                                    <textarea name="bpmhInstruction" id="drugInstruction${status.index}"
                                               aria-labelledby="drugInstructionsHeader drugWhat${status.index}" rows="2">${carlos:forHtml(drugs.instruction)}</textarea>
                                 </c:when>
                                 <c:otherwise><div style="white-space:pre-wrap">${carlos:forHtml(drugs.instruction)}</div></c:otherwise>
@@ -506,14 +512,16 @@ ${carlos:forHtml(drugs.patientReportedUse)}</div>
                 <template id="bpmhReportedMedicationTemplate">
                     <tr>
                         <td><label><fmt:message key="colcamex.formBPMH.reported.medication"/>
-                            <input data-medication-field="reportedMedication" required pattern=".*\S.*"/>
+                            <input type="hidden" name="bpmhRowIndex"/>
+                            <input type="hidden" data-medication-field="id"/>
+                            <input name="bpmhReportedMedication" required pattern=".*\S.*"/>
                         </label></td>
                         <td><label><fmt:message key="colcamex.formBPMH.reported.use"/>
-                            <textarea data-medication-field="patientReportedUse" rows="2"></textarea>
+                            <textarea name="bpmhReportedUse" rows="2"></textarea>
                         </label></td>
                         <td><button type="button" data-remove-reported-medication><fmt:message key="colcamex.formBPMH.reported.remove"/></button></td>
                         <td><label><fmt:message key="colcamex.formBPMH.drugs.instructions"/>
-                            <textarea data-medication-field="instruction" rows="2"></textarea>
+                            <textarea name="bpmhInstruction" rows="2"></textarea>
                         </label></td>
                     </tr>
                 </template>
