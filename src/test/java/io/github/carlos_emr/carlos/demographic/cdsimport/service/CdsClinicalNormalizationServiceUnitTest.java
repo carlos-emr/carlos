@@ -110,6 +110,63 @@ class CdsClinicalNormalizationServiceUnitTest {
                 .hasMessageContaining("CDS_MEDICATION_STATE_CONFLICT");
     }
 
+    @ParameterizedTest
+    @CsvSource({"PrescriptionStatus,Pending,CDS_RX_STATUS_UNRECOGNIZED",
+            "TreatmentType,Intermittent,CDS_TREATMENT_TYPE_UNRECOGNIZED"})
+    void shouldFlagTheSuppliedField_whenMedicationClassificationIsUnrecognized(
+            String field, String value, String code) throws Exception {
+        var source = medication(Map.of(field, value));
+        assertThatThrownBy(() -> service.medication(source))
+                .isInstanceOfSatisfying(CdsClinicalException.class, error -> {
+                    assertThat(error.code()).isEqualTo(code);
+                    assertThat(error.field()).isEqualTo(field);
+                });
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"Aborted", "Completed", "Obsolete", "Nullified"})
+    void shouldFlagConflictingHistory_whenAHistoricalStatusExplicitlyDeniesPastUse(String status) throws Exception {
+        var source = medication(Map.of("PrescriptionStatus", status, "PastMedications/boolean", "false"));
+        assertThatThrownBy(() -> service.medication(source))
+                .isInstanceOfSatisfying(CdsClinicalException.class, error -> {
+                    assertThat(error.code()).isEqualTo("CDS_MEDICATION_STATE_CONFLICT");
+                    assertThat(error.field()).isEqualTo("PastMedications");
+                });
+    }
+
+    @Test
+    void shouldRequireAnIdentity_whenMedicationNameAndIdentifierAreBothMissing() throws Exception {
+        var missing = CdsClinicalFixture.record(directory, "MedicationsAndTreatments", Map.of("Quantity", "3"));
+        assertThatThrownBy(() -> service.medication(missing))
+                .isInstanceOfSatisfying(CdsClinicalException.class, error -> {
+                    assertThat(error.code()).isEqualTo("CDS_RX_IDENTITY_REQUIRES_REVIEW");
+                    assertThat(error.field()).isEqualTo("DrugName");
+                });
+        var identified = CdsClinicalFixture.record(directory, "MedicationsAndTreatments",
+                Map.of("DrugIdentificationNumber", "01234567"));
+        assertThat(service.medication(identified).din()).isEqualTo("01234567");
+    }
+
+    @Test
+    void shouldFlagConflictingRepresentations_whenPastUseHasBothIndicatorChoices() throws Exception {
+        var source = medication(Map.of("PastMedications/ynIndicatorsimple", "Y", "PastMedications/boolean", "false"));
+        assertThatThrownBy(() -> service.medication(source))
+                .isInstanceOfSatisfying(CdsClinicalException.class, error -> {
+                    assertThat(error.code()).isEqualTo("CDS_INDICATOR_CHOICE_CONFLICT");
+                    assertThat(error.field()).isEqualTo("PastMedications");
+                });
+    }
+
+    @Test
+    void shouldRejectAnUnrecognizedBoolean_whenPastUseHasAnExplicitValue() throws Exception {
+        var source = medication(Map.of("PastMedications/boolean", "maybe"));
+        assertThatThrownBy(() -> service.medication(source))
+                .isInstanceOfSatisfying(CdsClinicalException.class, error -> {
+                    assertThat(error.code()).isEqualTo("CDS_INDICATOR_INVALID");
+                    assertThat(error.field()).isEqualTo("PastMedications");
+                });
+    }
+
     @Test
     void shouldPreserveIndependentMedicationDimensions_whenSeveralIndicatorsAreSupplied() throws Exception {
         var value = service.medication(medication(Map.of("PrescriptionStatus", "Active",
