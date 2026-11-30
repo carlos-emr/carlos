@@ -347,6 +347,9 @@ public class PDFController {
         }
         String fullName = form.getDemographic() == null ? null : form.getDemographic().getFullName();
         checkSectionField(fields, font, "demographic.fullName", fullName, false, sectionNotes);
+        checkSectionField(fields, font, "familyDrName", form.getFamilyDrName(), false, sectionNotes);
+        checkSectionField(fields, font, "provider.formattedName",
+                form.getProvider() == null ? null : form.getProvider().getFormattedName(), false, sectionNotes);
         checkSectionField(fields, font, "allergiesString", form.getAllergiesString(), false, sectionNotes);
         checkSectionField(fields, font, "note", form.getNote(), true, sectionNotes);
         if (form.getDrugs() == null) {
@@ -364,6 +367,7 @@ public class PDFController {
             checkField(fields, font, prefix + "why", drug.getWhy(), continuedFields, templateRow);
             checkField(fields, font, key, drug.getInstruction(), continuedFields, templateRow);
             if (StringUtils.isNotBlank(drug.getPatientReportedUse()) || StringUtils.isNotBlank(drug.getReportedMedication())) {
+                if (templateRow) continuedFields.add(key);
                 notes.put(key, drug);
             }
             if (continuedFields.size() > previousSize) {
@@ -412,12 +416,15 @@ public class PDFController {
     private static String sectionContinuationMarker(String key) {
         if ("allergiesString".equals(key)) return "See allergies (continued)";
         if ("note".equals(key)) return "See notes (continued)";
+        if ("familyDrName".equals(key) || "provider.formattedName".equals(key)) return "See provider notes";
         return "See patient details (continued)";
     }
 
     private static String sectionContinuationHeading(String key) {
         if ("allergiesString".equals(key)) return "Allergies:\n";
         if ("note".equals(key)) return "Notes:\n";
+        if ("familyDrName".equals(key)) return "Family physician:\n";
+        if ("provider.formattedName".equals(key)) return "Provider:\n";
         return "Patient name:\n";
     }
 
@@ -507,6 +514,7 @@ public class PDFController {
         }
         String patientName = continuationPatientName();
         int page = getReader().getNumberOfPages();
+        int firstContinuation = page + 1;
         try {
             int status;
             do {
@@ -531,6 +539,10 @@ public class PDFController {
                 status = column.go();
                 ensureContinuationMadeProgress(status, column.getLinesWritten());
             } while (ColumnText.hasMoreText(status));
+            Phrase notice = new Phrase();
+            PdfFonts.addText(notice, "Page 1 of " + page + ". Medication notes continue on page " + firstContinuation + ".",
+                    PdfFonts.getFont(BaseFont.HELVETICA_BOLD, 8));
+            ColumnText.showTextAligned(getStamper().getOverContent(1), 0, notice, 36, 10, 0);
         } catch (DocumentException error) {
             throw new IllegalStateException("BPMH instruction continuation could not be rendered", error);
         }

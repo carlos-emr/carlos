@@ -135,6 +135,10 @@ public class CdsMedicationPersister {
         drug.setDuration(source.duration());
         drug.setDurUnit(source.durationUnit());
         drug.setQuantity(source.quantity());
+        if (source.medicationComponents() != null
+                && !io.github.carlos_emr.carlos.webserv.rest.to.model.MedicationDetails.hasReadableComponents(source.medicationComponents())) {
+            throw new io.github.carlos_emr.carlos.commn.model.CdsClinicalException("CDS_RX_COMPONENTS_REQUIRE_REVIEW", "ResidualInfo");
+        }
         drug.setMedicationComponents(source.medicationComponents());
         drug.setRepeat(source.repeats());
         if (source.refillDurationDays() != null)

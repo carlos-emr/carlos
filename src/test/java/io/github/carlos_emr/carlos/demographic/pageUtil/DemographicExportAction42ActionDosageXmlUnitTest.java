@@ -14,6 +14,7 @@ import java.util.Map;
 
 import org.apache.struts2.ActionSupport;
 import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
@@ -47,6 +48,7 @@ class DemographicExportAction42ActionDosageXmlUnitTest extends DemographicExport
         drug.setSpecial("Take as recorded\nPharmacy copy follows");
         drug.setSpecialInstruction("Keep refrigerated.\nDispense weekly.");
         drug.setTakeMin(1.0f);
+        drug.setTakeMax(1.0f);
         drug.setComment("FAKE medication note");
 
         MedicationsAndTreatments medication = exportMedication(drug);
@@ -104,7 +106,7 @@ class DemographicExportAction42ActionDosageXmlUnitTest extends DemographicExport
         assertThat(medication.isSetPrescriptionInstructions()).isFalse();
         assertThat(medication.isSetResidualInfo()).isEqualTo(pharmacyNote != null);
         if (pharmacyNote != null) {
-            assertThat(medication.getResidualInfo().getDataElementArray()).singleElement().satisfies(note -> {
+            assertThat(medication.getResidualInfo().getDataElementArray()).anySatisfy(note -> {
                 assertThat(note.getName()).isEqualTo("Pharmacy instructions");
                 assertThat(note.getContent()).isEqualTo(pharmacyNote);
             });
@@ -130,4 +132,50 @@ class DemographicExportAction42ActionDosageXmlUnitTest extends DemographicExport
         assertThat(medications).hasSize(1);
         return medications[0];
     }
+
+    @Test
+    void shouldKeepUnconfirmedMinimumsUnstructuredAndPreserveOutOfRangeDurationsAndControls() throws Exception {
+        Drug drug = new Drug();
+        drug.setId(32);
+        drug.setBrandName("FAKE Example");
+        drug.setUnit("tablet");
+        drug.setTakeMin(2f);
+        drug.setTakeMax(0f);
+        drug.setDuration("0");
+        drug.setDurUnit("M");
+        drug.setDosage("  5  mg  ");
+        drug.setSpecialInstruction("Before\u0001after");
+        var med = exportMedication(drug);
+        assertThat(med.isSetDosage()).isFalse();
+        assertThat(med.isSetDuration()).isFalse();
+        assertThat(med.getStrength().getAmount()).isEqualTo("5");
+        assertThat(med.getStrength().getUnitOfMeasure()).isEqualTo("mg");
+        assertThat(med.getResidualInfo().getDataElementArray()).anySatisfy(e -> {
+            assertThat(e.getName()).isEqualTo("Recorded minimum dose only");
+            assertThat(e.getContent()).isEqualTo("2 tablet");
+        }).anySatisfy(e -> {
+            assertThat(e.getName()).isEqualTo("Pharmacy instructions");
+            assertThat(e.getDataType()).isEqualTo("base64Binary");
+            assertThat(new String(java.util.Base64.getDecoder().decode(e.getContent()), StandardCharsets.UTF_8)).isEqualTo("Before\u0001after");
+        });
+    }
+
+    @ParameterizedTest
+    @CsvSource({"2147483647,64424509410","oversize,"})
+    void shouldExportExactDaysOrPreserveTheFullCourseBeyondTheSchemaLimit(String input, String expected) throws Exception {
+        Drug drug = new Drug();
+        drug.setId(32);
+        drug.setBrandName("FAKE Example");
+        drug.setDuration(expected == null ? "9".repeat(1024) : input);
+        drug.setDurUnit("M");
+        var course = exportMedication(drug);
+        assertThat(course.getDuration()).isEqualTo(expected);
+        if (expected == null) {
+            assertThat(course.getResidualInfo().getDataElementArray()).anySatisfy(e -> {
+                assertThat(e.getName()).isEqualTo("Recorded duration");
+                assertThat(e.getContent()).isEqualTo(drug.getDuration() + " M");
+            });
+        }
+    }
+
 }

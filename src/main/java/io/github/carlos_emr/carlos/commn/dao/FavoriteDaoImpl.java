@@ -164,7 +164,6 @@ public class FavoriteDaoImpl extends AbstractDaoImpl<Favorite> implements Favori
         fields.put("frequencyCode", candidate.getFrequencyCode());
         fields.put("duration", candidate.getDuration());
         fields.put("durationUnit", candidate.getDurationUnit());
-        fields.put("quantity", candidate.getQuantity());
         fields.put("repeat", candidate.getRepeat());
         fields.put("nosubs", candidate.isNosubs());
         fields.put("prn", candidate.isPrn());
@@ -198,14 +197,18 @@ public class FavoriteDaoImpl extends AbstractDaoImpl<Favorite> implements Favori
             boolean sameDosage = candidate.isExactMedicationDetails()
                     ? Objects.equals(existing.getDosage(), candidate.getDosage())
                     : DrugStrength.sameIdentityText(existing.getDosage(), candidate.getDosage());
-            boolean sameQuantityAndUnit = !candidate.isExactMedicationDetails()
-                    || (Objects.equals(existing.getQuantity(), candidate.getQuantity())
-                            && Objects.equals(existing.getUnitName(), candidate.getUnitName()));
+            boolean sameQuantityAndUnit = Objects.equals(existing.getQuantity(), candidate.getQuantity())
+                    || (!candidate.isExactMedicationDetails() && existing.getQuantity() != null && candidate.getQuantity() != null
+                        && io.github.carlos_emr.carlos.utility.DoseText.ofNumericText(existing.getQuantity())
+                            .equals(io.github.carlos_emr.carlos.utility.DoseText.ofNumericText(candidate.getQuantity())));
+            if (candidate.isExactMedicationDetails()) {
+                sameQuantityAndUnit &= Objects.equals(existing.getUnitName(), candidate.getUnitName());
+            }
             if (Objects.equals(existing.getSpecial(), candidate.getSpecial())
                     && DrugStrength.sameIdentityText(existing.getGn(), candidate.getGn())
                     && sameDosage
                     && sameQuantityAndUnit
-                    && ((!candidate.isExactMedicationDetails() && candidate.getMedicationComponents() == null)
+                    && ((!candidate.hasKnownComponents() && candidate.getMedicationComponents() == null)
                         || Objects.equals(existing.getMedicationComponents(), candidate.getMedicationComponents()))) {
                 return existing;
             }

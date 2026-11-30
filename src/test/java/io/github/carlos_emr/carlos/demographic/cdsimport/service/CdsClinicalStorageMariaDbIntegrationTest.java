@@ -983,6 +983,7 @@ class CdsClinicalStorageMariaDbIntegrationTest {
         drugRow.put("unitName", "mL");
         drugRow.put("prn", "1");
         String ingredients = "[{\"name\":\"A\",\"strength\":\"1\",\"unit\":\"g/100 g\"}]";
+        drugRow.put("BN", "Synthetic liquid");
         drugRow.put("medication_components", ingredients);
         Map<String, String> rx = new LinkedHashMap<>();
         carrier(

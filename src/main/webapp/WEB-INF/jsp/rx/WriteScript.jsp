@@ -161,10 +161,7 @@
                 const valid = parts.length <= 2 && parts.every(part => decimal.test(part.trim()) && Number(part) > 0)
                     && (parts.length === 1 || Number(parts[0]) <= Number(parts[1]));
                 frm.takeOther.setCustomValidity(valid ? '' : 'Enter a decimal dose or a range, such as 0.5 or 1-2.');
-                if (!valid) {
-                    frm.takeOther.reportValidity();
-                    return;
-                }
+                if (!valid) return;
                 frm.takeMin.value = parts[0].trim();
                 frm.takeMax.value = parts.at(-1).trim();
                 calcQty();
@@ -448,7 +445,7 @@
                 };
 
                 const method = replaceField(body.slice(0, dose.index), 'method',
-                    /^([ \t]*)(?:Take|Apply|Rub(?: card card-body bg-body-tertiary)? in)(?=[ \t]*$)/g,
+                    /^([ \t]*)(?:Take|Apply|Rub(?: well)? in)(?=[ \t]*$)/g,
                     current.methodText, 'method');
                 let doseDetails = body.slice(doseEnd, durationStart);
                 doseDetails = replaceField(doseDetails, 'unit',
@@ -1217,7 +1214,7 @@
                                                                style="width:90px" onchange="calcQty();">
                                         <option value="Take">Take</option>
                                         <option value="Apply">Apply</option>
-                                        <option value="Rub">Rub card card-body bg-body-tertiary in</option>
+                                        <option value="Rub">Rub well in</option>
                                         <option value=""></option>
                                     </select></td>
                                     <td colspan=2><select name="take" style="width: 72px"
@@ -1239,7 +1236,7 @@
                                         <option value="9">9</option>
                                         <option value="Other">Other</option>
                                     </select> <input type=text name="takeOther" style="display: none" size="5"
-                                                     onChange="takeChg();"/> <select
+                                                     onInput="takeChg();"/> <select
                                             name="unit" style="width:80px" onchange="calcQty();">
                                         <option value="tab">Tabs</option>
                                         <option value="mL">mL</option>

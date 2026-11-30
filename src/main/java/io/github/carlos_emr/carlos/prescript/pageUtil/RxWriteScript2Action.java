@@ -294,7 +294,9 @@ public final class RxWriteScript2Action extends ActionSupport {
             }
             if (!validLegacyDose(this.getTakeMin(), rx.getTakeMin())
                     || !validLegacyDose(this.getTakeMax(), rx.getTakeMax())
-                    || this.getTakeMinFloat() > this.getTakeMaxFloat() && this.getTakeMaxFloat() >= 0) {
+                    || this.getTakeMinFloat() > this.getTakeMaxFloat() && this.getTakeMaxFloat() >= 0
+                        && !(rx.getTakeMax() == 0f && this.getTakeMaxFloat() == 0f
+                             && this.getTakeMinFloat() == rx.getTakeMin())) {
                 return reportInvalidDose();
             }
             LegacyCourse course = submittedLegacyCourse();
@@ -606,24 +608,27 @@ public final class RxWriteScript2Action extends ActionSupport {
         }
     }
 
-    private String saveCustomNameLocked(RxSessionBean bean) {
+    private String saveCustomNameLocked(RxSessionBean bean) throws IOException {
+        int cardId;
         try {
-            String randomId = request.getParameter("randomId");
-            String customName = request.getParameter("customName");
-            RxPrescriptionData.Prescription rx = bean.getStashItem2(Integer.parseInt(randomId));
-            if (rx == null) {
-                logger.error("prescript is null", new NullPointerException());
-                return null;
-            }
-            rx.setCustomName(customName);
-            rx.setBrandName(null);
-            rx.setGenericName(null);
-            bean.setStashItem(bean.getIndexFromRx(Integer.parseInt(randomId)), rx);
-
-        } catch (Exception e) {
-            logger.error("Error ({})", e.getClass().getSimpleName());
+            cardId = Integer.parseInt(request.getParameter("randomId"));
+        } catch (NumberFormatException invalid) {
+            return reportInvalidDraft();
         }
-
+        RxPrescriptionData.Prescription rx = bean.getStashItem2(cardId);
+        if (rx == null || org.apache.commons.lang3.StringUtils.isNotBlank(rx.getBrandName()) && !rx.isCustom()) {
+            response.sendError(HttpServletResponse.SC_CONFLICT);
+            return NONE;
+        }
+        String customName = request.getParameter("customName");
+        if (org.apache.commons.lang3.StringUtils.isBlank(customName)) return reportInvalidDraft();
+        if (!Objects.equals(org.apache.commons.lang3.StringUtils.trimToNull(rx.getCustomName()), customName.trim())) {
+            rx.setMedicationComponents(null);
+        }
+        rx.setCustomName(customName);
+        rx.setBrandName(null);
+        rx.setGenericName(null);
+        bean.setStashItem(bean.getIndexFromRx(cardId), rx);
         return null;
     }
 
@@ -1711,6 +1716,12 @@ public final class RxWriteScript2Action extends ActionSupport {
             for (String key : randNum) {
                 RxPrescriptionData.Prescription card = stagedCard(bean, key);
                 if (card == null) continue;
+                String submittedName = request.getParameter("drugName_" + key);
+                String recordedName = card.isCustom() ? card.getCustomName() : card.getBrandName();
+                if (org.apache.commons.lang3.StringUtils.isNotBlank(recordedName)
+                        && org.apache.commons.lang3.StringUtils.isBlank(submittedName)) {
+                    return reportInvalidDraft();
+                }
                 for (String field : List.of("repeats_", "refillDuration_", "refillQuantity_")) {
                     String value = request.getParameter(field + key);
                     if (value != null && !value.isBlank()
@@ -1789,6 +1800,11 @@ public final class RxWriteScript2Action extends ActionSupport {
                         String submittedValue = request.getParameter(elem);
                         String val = submittedValue.trim();
                         if (elem.equals("drugName_" + num)) {
+                            String oldName = rx.isCustom() ? rx.getCustomName() : rx.getBrandName();
+                            if (!Objects.equals(org.apache.commons.lang3.StringUtils.trimToNull(oldName),
+                                    org.apache.commons.lang3.StringUtils.trimToNull(val))) {
+                                rx.setMedicationComponents(null);
+                            }
                             if (rx.isCustom()) {
                                 rx.setCustomName(val);
                                 rx.setBrandName(null);
@@ -1974,14 +1990,15 @@ public final class RxWriteScript2Action extends ActionSupport {
                             special += newline + rx.getSpecialInstruction();
                     } else {
                         String name = rx.isCustom() ? rx.getCustomName() : rx.getBrandName();
-                        String directions = PrescriptionDispensingFooter.directionsForIssue(rx.getSpecial(), rx.getQuantity(), rx.getUnitName(), rx.getRepeat());
+                        String dispenseAmount = org.apache.commons.lang3.StringUtils.isBlank(rx.getRecordedQuantity()) ? null : rx.getQuantity();
+                        String directions = PrescriptionDispensingFooter.directionsForIssue(rx.getSpecial(), dispenseAmount, rx.getUnitName(), rx.getRepeat());
                         special = name + newline + directions;
                         if (rx.getSpecialInstruction() != null && !rx.getSpecialInstruction().equalsIgnoreCase("null")
                                 && !rx.getSpecialInstruction().isBlank()) {
                             special += newline + rx.getSpecialInstruction();
                         }
                         String quantityLabel = rx.isMitte() ? "Mitte:" : "Qty:";
-                        String dispense = PrescriptionDispensingFooter.quantityWithUnit(rx.getQuantity(), rx.getUnitName());
+                        String dispense = PrescriptionDispensingFooter.quantityWithUnit(dispenseAmount, rx.getUnitName());
                         special += newline + quantityLabel + dispense + " Repeats:" + rx.getRepeat();
                     }
 

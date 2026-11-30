@@ -243,6 +243,11 @@ class PDFControllerUnitTest {
     @Test
     void shouldPrintEveryMedicationAndReason_whenRowsOverflowWithoutNotes(@TempDir Path output) throws Exception {
         byte[] bytes = renderInstructions(output, java.util.Collections.nCopies(25, null), true);
+        try (var pdf = Loader.loadPDF(bytes)) {
+            PDFTextStripper first = new PDFTextStripper();
+            first.setEndPage(1);
+            assertThat(first.getText(pdf)).contains("Page 1 of " + pdf.getNumberOfPages(), "Medication notes continue on page");
+        }
         String continued = continuationTextAndCheckGeometry(bytes);
         for (int i = 18; i <= 25; i++) {
             assertThat(continued).contains("FAKE medication " + i + " 20 mg", "Reason: reason " + i);
@@ -276,7 +281,7 @@ class PDFControllerUnitTest {
             PDFTextStripper first = new PDFTextStripper();
             first.setEndPage(1);
             String page1 = first.getText(pdf);
-            assertThat(page1).contains("See allergies (continued)", "See notes (continued)", "See patient details (continued)");
+            assertThat(page1).contains("See instructions #1", "Page 1 of " + pdf.getNumberOfPages(), "See allergies (continued)", "See notes (continued)", "See patient details (continued)");
             PDFTextStripper rest = new PDFTextStripper();
             rest.setStartPage(2);
             String continuation = rest.getText(pdf);

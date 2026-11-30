@@ -1782,4 +1782,23 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
             assertThat(RxUtil.sameMedicationProduct(customRx, nonCustom)).isFalse();
         }
     }
+
+    @Test
+    void shouldRecognizeTheDrugRefIngredientInAnOtherwiseMatchingLegacyDiscontinuation() {
+        var staged = new RxPrescriptionData.Prescription(0, null, 0);
+        staged.setGenericName("amoxicillin 500mg capsule");
+        staged.setDosage("500 mg");
+        staged.setDrugForm("capsule");
+        var legacy = new io.github.carlos_emr.carlos.commn.model.Drug();
+        legacy.setCustomName("Amoxicillin");
+        legacy.setDosage("500mg");
+        legacy.setDrugForm("CAP");
+        assertThat(RxUtil.sameMedicationProduct(staged, legacy)).isTrue();
+        legacy.setCustomName("Amoxicillin / clavulanate");
+        assertThat(RxUtil.sameMedicationProduct(staged, legacy)).isFalse();
+        legacy.setCustomName("Amoxicillin");
+        legacy.setDosage("250mg");
+        assertThat(RxUtil.sameMedicationProduct(staged, legacy)).isFalse();
+    }
+
 }

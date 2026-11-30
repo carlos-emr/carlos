@@ -230,11 +230,8 @@ public class BpmhForm2Handler {
         setFormBeanFamilyDoctor(familyDrName, familyDrPhone, familyDrFax);
         logger.debug("Setting Family Doctor");
 
-        setFormBeanDrugList(formBeanDrugList);
-        logger.debug("Setting Drug List");
-
         setFormBeanAllergyList(formBeanAllergyList);
-        logger.debug("Setting Allergy List");
+        setFormBeanDrugList(formBeanDrugList);
 
     }
 
@@ -537,6 +534,23 @@ public class BpmhForm2Handler {
                     }
                     bpmhDrug.setReviewChanged(postedRows != null
                             && (edited == null || !version.equals(edited.getReviewedVersion())));
+                }
+            }
+            var allergies = getBpmhFormBean().getAllergies();
+            if (allergies != null) allergies.stream().map(allergy -> {
+                StringBuilder entry = new StringBuilder();
+                for (Object value : java.util.Arrays.asList(allergy.getId(), allergy.getDescription(), allergy.getReaction(),
+                        allergy.getSeverityOfReaction(), allergy.getTypeCode(), allergy.getReactionType())) {
+                    String text = java.util.Objects.toString(value, "");
+                    entry.append(text.length()).append(':').append(text);
+                }
+                return DigestUtils.sha256Hex(entry.toString());
+            }).sorted().forEach(versions::append);
+            for (BpmhDrug removed : editedChartRows.values()) {
+                int id = org.apache.commons.lang3.math.NumberUtils.toInt(removed.getId(), 0);
+                Drug previous = id > 0 ? getDrugDao().find(id) : null;
+                if (previous != null && java.util.Objects.equals(previous.getDemographicId(), demographicNo)) {
+                    removed.setWhat(StringUtils.firstNonBlank(previous.getCustomName(), previous.getBrandName(), previous.getGenericName()));
                 }
             }
             getBpmhFormBean().setReviewToken(DigestUtils.sha256Hex(versions.toString()));

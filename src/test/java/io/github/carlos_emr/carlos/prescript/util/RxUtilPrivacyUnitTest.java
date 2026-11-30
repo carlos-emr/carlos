@@ -49,12 +49,12 @@ class RxUtilPrivacyUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldReadFractionalBpmhFootersWithOrWithoutRecordedSpelling() {
         String directions = "Take as directed";
-        for (String recorded : new String[] {null, "", "0.5", "1/2"}) {
+        for (String recorded : new String[] {null, ""}) {
             assertThat(RxUtil.stripDispensingTrailer(directions + "\nQty:1/2 bottle Repeats:0", recorded)).isEqualTo(directions);
         }
         assertThat(RxUtil.stripDispensingTrailer(directions + "\nQty:7 dispense weekly Repeats:0", "7"))
                 .endsWith("Qty:7 dispense weekly Repeats:0");
-        for (String stored : new String[] {"1 bottle", "0.5 box", "unknown"}) {
+        for (String stored : new String[] {"0.5", "1/2", "1 bottle", "0.5 box", "unknown"}) {
             assertThat(RxUtil.stripDispensingTrailer(directions + "\nQty:1/2 bottle Repeats:0", stored))
                     .endsWith("Qty:1/2 bottle Repeats:0");
         }

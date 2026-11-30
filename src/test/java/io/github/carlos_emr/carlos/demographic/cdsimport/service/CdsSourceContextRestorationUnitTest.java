@@ -512,6 +512,7 @@ class CdsSourceContextRestorationUnitTest {
         assertThatThrownBy(() -> CdsPreparedMedicationDefaults.apply(wrongType))
                 .hasMessage("CDS_PREPARED_MEDICATION_DEFAULTS_INVALID");
         var strengthRow = drug("30", "tab", "tab", "0");
+        strengthRow.put("BN", "Synthetic source medicine");
         strengthRow.put("dosage", "0.0mg");
         String components = "[{\"name\":\"A\",\"strength\":\"1\",\"unit\":\"g/100 g\"}]";
         strengthRow.put("medication_components", components);
@@ -668,4 +669,44 @@ class CdsSourceContextRestorationUnitTest {
                 1,
                 true);
     }
+
+    @Test
+    void shouldRequireCurrentMatchingProductBeforeRestoringIngredientsFromAnExchange() throws Exception {
+        var row = drug("2", "tab", "tab", "0");
+        row.put("BN", "Synthetic source medicine");
+        row.put("dosage", "5 mg");
+        row.put("regional_identifier", "09876543");
+        row.put("medication_components", "[{\"name\":\"Example\",\"strength\":\"5\",\"unit\":\"mg\"}]");
+        var standard = new LinkedHashMap<String, String>();
+        standard.put("DrugName", "Synthetic source medicine");
+        standard.put("DrugIdentificationNumber", "09876543");
+        standard.put("DrugDescription", "5 mg");
+        standard.put("Strength/Amount", "5");
+        standard.put("Strength/UnitOfMeasure", "mg");
+        assertThat(normalization.medication(medication(standard, medicationCarrier(row))).medicationComponents()).isNotNull();
+        var bound = (com.fasterxml.jackson.databind.node.ObjectNode) JSON.readTree(medicationCarrier(row));
+        String fingerprint = CdsNativeExtensionContract.ingredientFingerprint(
+                standard.get("DrugName"), standard.get("DrugIdentificationNumber"), standard.get("DrugDescription"),
+                standard.get("Strength/Amount"), standard.get("Strength/UnitOfMeasure"), row.get("medication_components"));
+        bound.putObject("medicationProduct").put("fingerprint", fingerprint);
+        String carrier = JSON.writeValueAsString(bound).replace(" ", ESCAPED_SPACE);
+        assertThat(normalization.medication(medication(standard, carrier)).medicationComponents()).isEqualTo(row.get("medication_components"));
+        for (String changed : List.of("DrugName", "DrugIdentificationNumber", "DrugDescription", "Strength/Amount", "Strength/UnitOfMeasure")) {
+            var edited = new LinkedHashMap<>(standard);
+            edited.put(changed, switch (changed) {
+                case "DrugIdentificationNumber" -> "12345678";
+                case "Strength/Amount" -> "10";
+                default -> "Changed";
+            });
+            var result = normalization.medication(medication(edited, medicationCarrier(row)));
+            assertThat(result.medicationComponents()).as(changed).isNull();
+            var mismatched = normalization.medication(medication(edited, carrier));
+            assertThat(mismatched.medicationComponents()).as(changed).isNull();
+            assertThat(mismatched.diagnostics()).anyMatch(issue -> "CDS_RX_COMPONENTS_REQUIRE_REVIEW".equals(issue.code()));
+            assertThat(result.diagnostics()).anyMatch(issue -> "CDS_RX_COMPONENTS_REQUIRE_REVIEW".equals(issue.code()));
+        }
+        row.put("medication_components", "not JSON");
+        assertThat(normalization.medication(medication(standard, medicationCarrier(row))).medicationComponents()).isNull();
+    }
+
 }

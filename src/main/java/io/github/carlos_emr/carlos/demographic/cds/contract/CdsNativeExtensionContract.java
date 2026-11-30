@@ -383,6 +383,22 @@ public final class CdsNativeExtensionContract {
      */
     public static final String MEDICATION_SOURCE_CONTEXT = "CARLOS.Medication.Source.v1";
 
+    /** Binds the exact ingredient list to the product elements actually emitted by this sender. */
+    public static String ingredientFingerprint(String name, String din, String description, String amount, String unit, String ingredients) {
+        var digest = org.apache.commons.codec.digest.DigestUtils.getSha256Digest();
+        for (String value : new String[] {name, din, description, amount, unit, ingredients}) {
+            if (value == null) {
+                digest.update((byte) 0);
+            } else {
+                byte[] bytes = value.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                digest.update((byte) 1);
+                digest.update(java.nio.ByteBuffer.allocate(Integer.BYTES).putInt(bytes.length).array());
+                digest.update(bytes);
+            }
+        }
+        return java.util.HexFormat.of().formatHex(digest.digest());
+    }
+
     /**
      * The complete current native row of an imported prescription that was changed in CARLOS after
      * its import and whose change CDS 5.2 has no element for (deleted or discontinued with its

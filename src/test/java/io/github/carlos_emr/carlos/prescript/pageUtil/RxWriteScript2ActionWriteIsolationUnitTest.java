@@ -412,12 +412,38 @@ class RxWriteScript2ActionWriteIsolationUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldKeepANamedProductWhenABlankSaveOrStaleCustomRenameArrives() throws Exception {
+        var card = draft(1, "Recorded brand");
+        card.setGCN_SEQNO("0");
+        card.setMedicationComponents("[{\"name\":\"recorded ingredient\"}]");
+        bean.clearStash();
+        bean.getStashList().add(card);
+        request.setParameter("demographicNo", String.valueOf(DEMOGRAPHIC_NO));
+        request.setParameter("drugName_1", "  ");
+        submitDraftRevision("1");
+        action = spy(action);
+        action.updateSaveAllDrugs();
+        assertThat(response.getStatus()).isEqualTo(400);
+        verify(action, never()).persistStash(any(), any());
+        response.reset();
+        request.setParameter("randomId", "1");
+        request.setParameter("customName", "other product");
+        action.saveCustomName();
+        assertThat(response.getStatus()).isEqualTo(409);
+        assertThat(card.getBrandName()).isEqualTo("Recorded brand");
+        assertThat(card.getMedicationComponents()).contains("recorded ingredient");
+    }
+
+    @Test
     @DisplayName("a concurrent close cannot make a custom-name edit overwrite another card")
     void shouldEditOnlyNamedCard_whenPrecedingCardCloses() throws Exception {
         try (ConcurrentRxStashClose concurrentBean = new ConcurrentRxStashClose(1)) {
             concurrentBean.setDemographicNo(DEMOGRAPHIC_NO);
             RxPrescriptionData.Prescription first = draft(1, "first");
             RxPrescriptionData.Prescription edited = draft(2, "second");
+            edited.setBrandName(null);
+            edited.setCustomName("second");
+            edited.setMedicationComponents("[{\"name\":\"old ingredient\"}]");
             RxPrescriptionData.Prescription other = draft(3, "third");
             concurrentBean.getStashList().addAll(java.util.List.of(first, edited, other));
             RxSessionBeanResolver.register(request.getSession(), concurrentBean);
@@ -430,6 +456,7 @@ class RxWriteScript2ActionWriteIsolationUnitTest extends CarlosUnitTestBase {
 
             assertThat(concurrentBean.getStash()).containsExactly(edited, other);
             assertThat(edited.getCustomName()).isEqualTo("Updated medication");
+            assertThat(edited.getMedicationComponents()).isNull();
             assertThat(other.getBrandName()).isEqualTo("third");
         }
     }

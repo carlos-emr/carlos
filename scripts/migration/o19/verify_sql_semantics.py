@@ -510,6 +510,9 @@ def check_medication_dump(client: Client, src: str, dst: str, fields: str) -> Li
         if set(o19sources.inventory(staged.name)) != {"drugs", "favorites"}:
             raise ValueError("the medication dump failed the production staging inventory")
     expected = client.rows(fields, src)
+    favorite_types = {"favoriteid": "int", "takemin": "float", "takemax": "float"}
+    favorite_columns = list(favorite_types)
+    expected_favorites = client.rows(o19_preflight.digest_sql(src, "favorites", favorite_columns, favorite_types), src)
     restore = [client.cmd] + client.args + ["--default-character-set=utf8mb4", dst]
     subprocess.run(restore, input=stock, check=True, stdout=subprocess.DEVNULL)
     columns = ["drugid", "takemin", "takemax"]
@@ -522,7 +525,8 @@ def check_medication_dump(client: Client, src: str, dst: str, fields: str) -> Li
         failures.append("the source transfer verifier accepted rounded medication floats")
     subprocess.run(restore, input=exact, check=True, stdout=subprocess.DEVNULL)
     matches = (client.rows(fields, dst) == expected and client.rows(fields, src) == expected
-               and client.rows(target_query, dst) == source_hash)
+               and client.rows(target_query, dst) == source_hash
+               and client.rows(o19digest.digest_sql(dst, "favorites", favorite_columns, favorite_types), dst) == expected_favorites)
     client.setup("DELETE FROM drugs; DELETE FROM favorites", dst)
     for schema in (src, dst):
         client.setup("ALTER TABLE drugs DROP COLUMN recorded", schema)

@@ -390,7 +390,8 @@ class BpmhForm2HandlerUnitTest {
         String directions = "Take as directed";
         String written = directions + "\nQty:1/2 bottle Repeats:0";
         drug.setSpecial(written);
-        assertThat(formRowFor(drug).getHow()).isEqualTo(directions);
+        assertThat(formRowFor(drug).getHow()).isEqualTo(written);
+        assertThat(formRowFor(drug).getConflictingWrittenQuantity()).isEqualTo("1/2 bottle");
 
         drug.setUnitName("vial");
         assertThat(formRowFor(drug).getHow()).isEqualTo(written);
@@ -507,6 +508,11 @@ class BpmhForm2HandlerUnitTest {
         BpmhDrug postedUnknown = new BpmhDrug();
         postedUnknown.setId("99");
         postedUnknown.setWhat("not a current medication");
+        Drug removedDrug = new Drug();
+        removedDrug.setId(99);
+        removedDrug.setDemographicId(1001);
+        removedDrug.setBrandName("Previously reviewed chart medication");
+        when(drugDao.find(99)).thenReturn(removedDrug);
         BpmhForm2Bean posted = new BpmhForm2Bean();
         posted.setDrugs(new java.util.ArrayList<>(List.of(postedMatch, postedUnknown)));
 
@@ -521,8 +527,33 @@ class BpmhForm2HandlerUnitTest {
         List<BpmhDrug> drugs = handler.getBpmhFormBean().getDrugs();
         assertThat(drugs).extracting(BpmhDrug::getId).containsExactly("55");
         assertThat(drugs.get(0).getInstruction()).isEqualTo("continue at discharge");
+        assertThat(handler.getBpmhFormBean().getRemovedReviewRows()).singleElement()
+                .satisfies(row -> assertThat(row.getWhat()).isEqualTo("Previously reviewed chart medication"));
         assertThat(drugs.get(0).getWhat()).doesNotContain("does not take");
         assertThat(drugs.get(0).getHow()).isEqualTo("Take 1 tablet daily");
+    }
+
+    @Test
+    void shouldDetectChangedAllergiesDuringAChartReviewWithoutDependingOnListOrder() {
+        var handler = new BpmhForm2Handler();
+        handler.setBpmhFormBean(new BpmhForm2Bean());
+        var bean = handler.getBpmhFormBean();
+        handler.setDemographicNo(1001);
+        handler.setDrugDao(mock(DrugDao.class));
+        var first = new io.github.carlos_emr.carlos.commn.model.Allergy();
+        first.setId(1);
+        first.setReaction("recorded rash");
+        var second = new io.github.carlos_emr.carlos.commn.model.Allergy();
+        second.setId(2);
+        bean.setAllergies(List.of(first, second));
+        handler.setFormBeanDrugList(null);
+        String before = bean.getReviewToken();
+        bean.setAllergies(List.of(second, first));
+        handler.setFormBeanDrugList(null);
+        assertThat(bean.getReviewToken()).isEqualTo(before);
+        first.setReaction("recorded swelling");
+        handler.setFormBeanDrugList(null);
+        assertThat(bean.getReviewToken()).isNotEqualTo(before);
     }
 
     @Test

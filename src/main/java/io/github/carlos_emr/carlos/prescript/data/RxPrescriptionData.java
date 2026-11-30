@@ -54,6 +54,7 @@ import java.util.Date;
 import java.util.GregorianCalendar;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.StringJoiner;
 import java.util.Vector;
 import java.util.stream.Collectors;
@@ -960,7 +961,7 @@ public class RxPrescriptionData {
          * @return String exact quantity text, or {@code null} when none was recorded
          */
         public String getRecordedQuantity() {
-            return preserveStoredQuantity ? storedQuantity : quantity;
+            return hasRecordedDispenseFields() ? storedQuantity : quantity;
         }
 
         /**
@@ -969,7 +970,7 @@ public class RxPrescriptionData {
          * @return String exact dispense unit text, or {@code null} when none was recorded
          */
         public String getRecordedUnitName() {
-            return preserveStoredUnitName ? storedUnitName : getUnitName();
+            return hasRecordedDispenseFields() ? storedUnitName : getUnitName();
         }
 
         /**
@@ -1230,9 +1231,9 @@ public class RxPrescriptionData {
         // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
         @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
         public boolean isMitte() {
-            if (unitName != null && (unitName.equalsIgnoreCase("D") || unitName.equalsIgnoreCase("W") || unitName.equalsIgnoreCase("M") || unitName.equalsIgnoreCase("day") || unitName.equalsIgnoreCase("week") || unitName.equalsIgnoreCase("month") || unitName.equalsIgnoreCase("days") || unitName.equalsIgnoreCase("weeks") || unitName.equalsIgnoreCase("months") || unitName.equalsIgnoreCase("mo")))
-                return true;
-            else return false;
+            return org.apache.commons.lang3.Strings.CI.equalsAny(unitName,
+                    "d", "day", "days", "w", "wk", "wks", "week", "weeks",
+                    "m", "mo", "mos", "month", "months");
         }
 
         public boolean isDurationSpecifiedByUser() {
@@ -1551,7 +1552,7 @@ public class RxPrescriptionData {
                 }
                 this.endDate = cal.getTime();
             } catch (Exception e) {
-                MiscUtils.getLogger().error("Error", e);
+                MiscUtils.getLogger().warn("Prescription end date could not be calculated ({})", e.getClass().getSimpleName());
             }
             //     p("endDate", RxUtil.DateToString(this.endDate));
         }
@@ -1699,12 +1700,15 @@ public class RxPrescriptionData {
         }
 
         public void setQuantity(String RHS) {
+            if (!Objects.equals(this.quantity, RHS)) {
+                preserveStoredQuantity = false;
+                preserveStoredUnitName = false;
+            }
             if (RHS == null || RHS.equals("null") || RHS.length() < 1) {
                 this.quantity = "0";
             } else {
                 this.quantity = RHS;
             }
-            this.preserveStoredQuantity = false;
         }
 
         public int getRepeat() {
@@ -2140,8 +2144,8 @@ public class RxPrescriptionData {
         }
 
         public boolean Save(String scriptId) {
-            // clean up fields before computing endDate so exact fractions stay aligned with takeMax
-            if (this.takeMin > this.takeMax) this.setTakeMax(this.takeMin);
+            // A zero upper bound can mean that only the minimum was recorded in OSCAR.
+            if (this.takeMax > 0 && this.takeMin > this.takeMax) this.setTakeMax(this.takeMin);
 
             this.calcEndDate();
             return saveRecordedCopy(scriptId);
@@ -2204,10 +2208,10 @@ public class RxPrescriptionData {
             drug.setDosage(getDosage());
             drug.setMedicationComponents(getMedicationComponents());
             drug.setUnitName(getUnitName());
-            if (preserveStoredQuantity || preserveStoredUnitName || preserveStoredDosage) {
+            if (hasRecordedDispenseFields() || preserveStoredDosage) {
                 drug.setExactMedicationDetails(
-                        preserveStoredQuantity ? storedQuantity : drug.getQuantity(),
-                        preserveStoredUnitName ? storedUnitName : drug.getUnitName(),
+                        hasRecordedDispenseFields() ? storedQuantity : drug.getQuantity(),
+                        hasRecordedDispenseFields() ? storedUnitName : drug.getUnitName(),
                         preserveStoredDosage ? storedDosage : drug.getDosage(),
                         getMedicationComponents());
             }
@@ -2351,8 +2355,11 @@ public class RxPrescriptionData {
          * @param unitName New value of property unitName.
          */
         public void setUnitName(java.lang.String unitName) {
+            if (!Objects.equals(this.unitName, unitName)) {
+                preserveStoredQuantity = false;
+                preserveStoredUnitName = false;
+            }
             this.unitName = unitName;
-            this.preserveStoredUnitName = false;
         }
 
         /**
@@ -2741,7 +2748,9 @@ public class RxPrescriptionData {
             }
             FavoriteDao dao = SpringUtils.getBean(FavoriteDao.class);
             if (getFavoriteId() == 0) {
-                var favorite = dao.createOrFind(syncFavorite(new io.github.carlos_emr.carlos.commn.model.Favorite()));
+                var candidate = syncFavorite(new io.github.carlos_emr.carlos.commn.model.Favorite());
+                candidate.markRecordedComponentsKnown();
+                var favorite = dao.createOrFind(candidate);
                 favoriteId = favorite.getId();
             } else {
                 var favorite = dao.find(getFavoriteId());

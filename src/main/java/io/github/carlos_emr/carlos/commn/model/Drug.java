@@ -113,6 +113,8 @@ public class Drug extends AbstractModel<Integer> implements Serializable {
     private boolean restMinimumOmitted;
     @Transient
     private boolean restMaximumOmitted;
+    @Transient
+    private boolean restRepeatsOmitted;
     @Column(name = "`repeat`")
     private Integer repeat = 0;
     @Column(name = "last_refill_date")
@@ -682,7 +684,10 @@ public class Drug extends AbstractModel<Integer> implements Serializable {
         preserveStrength(source);
         if (restMinimumOmitted) takeMin = source.takeMin;
         if (restMaximumOmitted) takeMax = source.takeMax;
-        restoreNullDefaultColumns(source.nullDefaultColumnsMask());
+        if (restRepeatsOmitted) repeat = source.repeat;
+        // REST setters distinguish an explicit zero from an omitted bound or refill count.
+        int nulls = source.nullDefaultColumnsMask();
+        restoreNullDefaultColumns(restQuantitySubmitted == null ? nulls : nulls & ~7);
     }
 
     private void preserveDispensingValues(Drug source) {
@@ -705,10 +710,16 @@ public class Drug extends AbstractModel<Integer> implements Serializable {
     private void preserveStrength(Drug source) {
         boolean hasDoseUnit = RxUtil.recordedDoseUnit(source.unit, source.drugForm, source.dosage, source.cdsDoseText) != null;
         if (exactMedicationDetails) {
+            // A GET can flag malformed historical JSON but cannot echo it as an ingredient list.
+            // Preserve it on an unrelated edit. An explicitly supplied empty list can clear it.
+            if (medicationComponents == null && source.medicationComponents != null
+                    && Objects.equals(dosage, source.dosage) && !MedicationDetails.hasReadableComponents(source.medicationComponents)) {
+                medicationComponents = source.medicationComponents;
+            }
             if (Objects.equals(dosage, source.dosage) || hasDoseUnit) {
                 unit = source.unit;
             } else if (unit == null) {
-                unit = MedicationDetails.legacyStrength(dosage, medicationComponents, drugForm, genericName).unit();
+                unit = MedicationDetails.legacyStrength(dosage, medicationComponents, drugForm, genericName).storageUnit();
             }
             return;
         }
@@ -806,6 +817,13 @@ public class Drug extends AbstractModel<Integer> implements Serializable {
      * @param maximumSubmitted boolean indicating that the maximum dose member was present
      */
     public void recordRestFieldPresence(boolean quantitySubmitted, boolean minimumSubmitted, boolean maximumSubmitted) {
+        recordRestFieldPresence(quantitySubmitted, minimumSubmitted, maximumSubmitted, true);
+    }
+
+    /** Records omission separately for each prescription field accepted by REST. */
+    public void recordRestFieldPresence(boolean quantitySubmitted, boolean minimumSubmitted, boolean maximumSubmitted,
+            boolean repeatsSubmitted) {
+        restRepeatsOmitted = !repeatsSubmitted;
         restQuantitySubmitted = quantitySubmitted;
         restMinimumOmitted = !minimumSubmitted;
         restMaximumOmitted = !maximumSubmitted;

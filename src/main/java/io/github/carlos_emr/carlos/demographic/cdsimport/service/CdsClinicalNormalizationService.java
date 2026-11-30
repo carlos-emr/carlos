@@ -198,8 +198,15 @@ public class CdsClinicalNormalizationService {
         form = exact.get("Form");
         route = exact.get("Route");
         frequency = exact.get("Frequency");
+        String ingredients = nativeState.medicationComponents();
+        boolean unprovenIngredients = ingredients != null && (strengthSourceOnly
+                || !provenIngredients(record, nativeState, shown.get("DrugName"), din, description, strengthAmount, strengthUnit));
+        if (unprovenIngredients) {
+            ingredients = null;
+            diagnostics.add(new CdsClinicalDiagnosticDto("CDS_RX_COMPONENTS_REQUIRE_REVIEW", "ResidualInfo"));
+        }
         boolean requiresReconciliation =
-                strengthSourceOnly
+                unprovenIngredients || strengthSourceOnly
                         || otherStrengths
                         || blank(name)
                         || strengthText == null
@@ -259,7 +266,47 @@ public class CdsClinicalNormalizationService {
                 quantityUnit,
                 asNeeded,
                 strengthText,
-                nativeState.medicationComponents());
+                ingredients);
+    }
+
+    /** Attach ingredients to a native row only when the standard medication still identifies the carried product. */
+    private boolean provenIngredients(CdsRecordDto record, CdsMedicationResidualReader.NativeState nativeState,
+            String name, String din, String description, String amount, String unit) throws IOException {
+        var ingredients = io.github.carlos_emr.carlos.webserv.rest.to.model.MedicationDetails.read(
+                null, null, null, nativeState.medicationComponents());
+        if (nativeState.currentRow() == null || ingredients.isComponentDataInvalid()) return false;
+        CdsCarriedValuesReader.Values source;
+        try {
+            source = CdsCarriedValuesReader.read(() -> fields.openToken(record, nativeState.currentRow()),
+                    java.util.Map.of("fields/customName", 2048, "fields/BN", 2048, "fields/regional_identifier", 100,
+                            "fields/dosage", 2 * STRENGTH_TEXT_BUDGET, "reference/regional_identifier", 100,
+                            "medicationProduct/fingerprint", 64), 0);
+        } catch (IllegalArgumentException malformed) {
+            return false;
+        }
+        var row = source.values();
+        String fingerprint = row.get("medicationProduct/fingerprint");
+        if (source.longer().contains("medicationProduct/fingerprint")) return false;
+        if (fingerprint != null) return fingerprint.equals(CdsNativeExtensionContract.ingredientFingerprint(
+                name, din, description, amount, unit, nativeState.medicationComponents()));
+        String carriedName = org.apache.commons.lang3.StringUtils.firstNonBlank(row.get("fields/customName"), row.get("fields/BN"));
+        if (name == null && din == null
+                || name != null && !java.util.Objects.equals(name, carriedName)
+                    && !CdsNativeExtensionContract.isElementTextOf(name, carriedName)
+                || din != null && !din.equals(row.get("fields/regional_identifier"))
+                || din == null && row.get("reference/regional_identifier") != null) return false;
+        String dosage = row.get("fields/dosage");
+        if (description != null) {
+            if (!CdsNativeExtensionContract.isElementTextOf(description, dosage)) return false;
+        } else if (dosage != null && !dosage.isEmpty() && dosage.codePointCount(0, dosage.length()) <= DRUG_DESCRIPTION_LENGTH) {
+            return false;
+        }
+        if (amount == null && unit == null) return row.get("reference/regional_identifier") == null;
+        if (ingredients.getComponents().isEmpty()) return false;
+        var first = ingredients.getComponents().getFirst();
+        return amount != null && unit != null
+                && CdsNativeExtensionContract.isElementTextOf(amount, first.getStrength())
+                && CdsNativeExtensionContract.isElementTextOf(unit, first.getUnit());
     }
 
     /**

@@ -87,8 +87,8 @@ class BpmhFormRetrieve2ActionUnitTest extends CarlosUnitTestBase {
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class))).thenReturn(loggedInInfo);
         when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_demographic"), eq("r"), isNull())).thenReturn(true);
         when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_demographic"), eq("r"), anyInt())).thenReturn(true);
-        when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_form"), eq("r"), isNull())).thenReturn(true);
-        when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_form"), eq("w"), isNull())).thenReturn(true);
+        when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_form"), eq("r"), org.mockito.ArgumentMatchers.nullable(Integer.class))).thenReturn(true);
+        when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_form"), eq("w"), anyInt())).thenReturn(true);
         when(handler.getBpmhFormBean()).thenReturn(filled);
 
         action = new BpmhFormRetrieve2Action() {
@@ -316,7 +316,7 @@ class BpmhFormRetrieve2ActionUnitTest extends CarlosUnitTestBase {
     void shouldRequireFormWritePrivilege_whenCreatingNewSnapshot(String method) {
         when(request.getMethod()).thenReturn("POST");
         when(request.getParameter("method")).thenReturn(method);
-        when(securityInfoManager.hasPrivilege(loggedInInfo, "_form", "w", null)).thenReturn(false);
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_form", "w", 1001)).thenReturn(false);
         BpmhForm2Bean posted = new BpmhForm2Bean();
         posted.setDemographicNo("1001");
         posted.setFormId("0");
@@ -336,7 +336,7 @@ class BpmhFormRetrieve2ActionUnitTest extends CarlosUnitTestBase {
     void shouldAllowSavedHistoryPrint_withoutFormWritePrivilege() throws Exception {
         when(request.getMethod()).thenReturn("POST");
         when(request.getParameter("method")).thenReturn("print");
-        when(securityInfoManager.hasPrivilege(loggedInInfo, "_form", "w", null)).thenReturn(false);
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_form", "w", 1001)).thenReturn(false);
         FormBPMH saved = new FormBPMH();
         saved.setDemographicNo(1001);
         when(handler.getFormHistory()).thenReturn(saved);
@@ -440,8 +440,25 @@ class BpmhFormRetrieve2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldRejectAFormRequestWithoutAPatientBeforeReadingTheChart() {
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        verify(response).setStatus(400);
+        org.mockito.Mockito.verifyNoInteractions(handler);
+    }
+
+    @Test
+    void shouldReturnForbiddenWhenThePatientsDirectiveDeniesTheForm() {
+        when(request.getParameter("demographic_no")).thenReturn("1001");
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_form", "r", 1001))
+                .thenThrow(new io.github.carlos_emr.carlos.commn.exception.PatientDirectiveException());
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        verify(response).setStatus(403);
+        org.mockito.Mockito.verifyNoInteractions(handler);
+    }
+
+    @Test
     void shouldDenyAccess_whenFormReadPrivilegeMissingOnFetchOrSavedPrint() {
-        when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_form"), eq("r"), isNull())).thenReturn(false);
+        when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_form"), eq("r"), org.mockito.ArgumentMatchers.nullable(Integer.class))).thenReturn(false);
         when(request.getParameter("demographic_no")).thenReturn("1001");
         when(request.getParameter("formId")).thenReturn("0");
 

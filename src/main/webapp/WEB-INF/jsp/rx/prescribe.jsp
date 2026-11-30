@@ -92,6 +92,7 @@
 	}
 %>
     <%
+boolean carriedDirections = Boolean.TRUE.equals(request.getAttribute("rxCarriedDirections"));
 List<RxPrescriptionData.Prescription> listRxDrugs=(List)request.getAttribute("listRxDrugs");
 
         if(listRxDrugs!=null){
@@ -105,7 +106,7 @@ List<RxPrescriptionData.Prescription> listRxDrugs=(List)request.getAttribute("li
          String startDate       = RxUtil.DateToString(rx.getRxDate(), "yyyy-MM-dd");
          String writtenDate     = RxUtil.DateToString(rx.getWrittenDate(), "yyyy-MM-dd");
          String lastRefillDate  = RxUtil.DateToString(rx.getLastRefillDate(), "yyyy-MM-dd");
-         String gcnCode         = rx.getGCN_SEQNO();//if gcn is 0, rx is customed drug.
+         boolean customDrug = rx.isCustom();
          String customName      = rx.getCustomName();
          Boolean patientCompliance  = rx.getPatientCompliance();
          String frequency       = rx.getFrequencyCode();
@@ -172,7 +173,7 @@ List<RxPrescriptionData.Prescription> listRxDrugs=(List)request.getAttribute("li
              ATC="ATC: "+ATC;
          String drugName;
 
-         if("0".equals(gcnCode)){//it's a custom drug
+         if (customDrug) {
              drugName=customName;
          }else if ( drugPrescribed != null && ! drugPrescribed.isEmpty() ){
              drugName = drugPrescribed;
@@ -286,7 +287,7 @@ List<RxPrescriptionData.Prescription> listRxDrugs=(List)request.getAttribute("li
         <input type="hidden" name="atcCode" value="<carlos:encode value='<%= ATCcode %>' context="htmlAttribute"/>" />
         <input type="hidden" id="draftRevision_<%=rand%>" name="draftRevision_<%=rand%>" value="<carlos:encode value='<%= rx.getDraftRevision() %>' context="htmlAttribute"/>"/>
         <input type="hidden" id="calculationAck_<%=rand%>" name="calculationAck_<%=rand%>" value="<%=rx.getCalculationSequence()%>"/>
-        <input tabindex="-1" type="text" id="drugName_<%=rand%>"  name="drugName_<%=rand%>"  size="30" <%if("0".equals(gcnCode)){%> onkeyup="saveCustomName(this);" value="<carlos:encode value='<%= drugName %>' context="htmlAttribute"/>"<%} else{%> value="<carlos:encode value='<%= drugName %>' context="htmlAttribute"/>"  onchange="changeDrugName('<%=rand%>','<carlos:encode value='<%= drugName %>' context="javaScriptAttribute"/>');" <%}%> TITLE="<carlos:encode value='<%= drugName %>' context="htmlAttribute"/>"/>&nbsp;<span id="inactive_<%=rand%>" style="color:red;"></span>
+        <input tabindex="-1" type="text" id="drugName_<%=rand%>"  name="drugName_<%=rand%>"  size="30" <%if(customDrug){%> onkeyup="saveCustomName(this);" value="<carlos:encode value='<%= drugName %>' context="htmlAttribute"/>"<%} else{%> value="<carlos:encode value='<%= drugName %>' context="htmlAttribute"/>"  onchange="changeDrugName('<%=rand%>','<carlos:encode value='<%= drugName %>' context="javaScriptAttribute"/>');" <%}%> TITLE="<carlos:encode value='<%= drugName %>' context="htmlAttribute"/>"/>&nbsp;<span id="inactive_<%=rand%>" style="color:red;"></span>
     </div>
 
     <div>
@@ -748,7 +749,7 @@ List<RxPrescriptionData.Prescription> listRxDrugs=(List)request.getAttribute("li
 
         <script type="text/javascript">
             document.getElementById('drugName_'+'<%=rand%>').value='<carlos:encode value='<%= drugName %>' context="javaScriptBlock"/>';
-            calculateRxData('<%=rand%>', '<carlos:encode value='<%= priceQuantity %>' context="javaScriptBlock"/>');
+            calculateRxData('<%=rand%>', '<carlos:encode value='<%= priceQuantity %>' context="javaScriptBlock"/>', <%=carriedDirections%>);
             handleEnter=function handleEnter(inField, ev){
                 var charCode;
                 if(ev && ev.which)
@@ -819,9 +820,8 @@ List<RxPrescriptionData.Prescription> listRxDrugs=(List)request.getAttribute("li
             //oscarLog("listRxDrugsSize="+listRxDrugSize);
             counterRx++;
             //oscarLog("counterRx="+counterRx);
-           var gcn_val="<carlos:encode value='<%= gcnCode %>' context="javaScriptBlock"/>";
            if (keepStagedRx) {
-               var focusInput = gcn_val === "0" ? document.getElementById('drugName_<%=rand%>')
+               var focusInput = <%=customDrug%> ? document.getElementById('drugName_<%=rand%>')
                        : counterRx === listRxDrugSize ? document.getElementById('instructions_<%=rand%>') : null;
                if (focusInput) focusInput.focus();
            }
@@ -830,9 +830,6 @@ List<RxPrescriptionData.Prescription> listRxDrugs=(List)request.getAttribute("li
 <script type="text/javascript">
 counterRx=0;
 
-if(skipParseInstr) {
-	skipParseInstr = false;
-}
 </script>
 <%}%>
 <%-- Fail-loud staging feedback: createNewRx sets rxStageErrorKey, the bundle key of a notice, when the

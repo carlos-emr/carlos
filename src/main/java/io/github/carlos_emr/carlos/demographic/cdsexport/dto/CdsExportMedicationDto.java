@@ -32,6 +32,13 @@ public record CdsExportMedicationDto(
         String strengthUnit,
         CdsExportPublicProviderDto prescriber,
         Map<Field, String> fields) {
+    /** The native ingredient list belongs to these standard product elements, including each absent field. */
+    public String ingredientFingerprint(String ingredients) {
+        return io.github.carlos_emr.carlos.demographic.cds.contract.CdsNativeExtensionContract.ingredientFingerprint(
+                fields.get(Field.DrugName), fields.get(Field.DrugIdentificationNumber), fields.get(Field.DrugDescription),
+                strengthAmount, strengthUnit, ingredients);
+    }
+
     public enum Field {
         DrugIdentificationNumber(20),
         DrugName(120),

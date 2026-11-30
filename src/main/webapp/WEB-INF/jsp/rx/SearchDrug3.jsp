@@ -1908,22 +1908,13 @@ function renderRxStage() {
         }, onFailure: reportRefusedRemoval});
     }
 
-    skipParseInstr = false;
     function useFav2(favoriteId){
         var randomId=Math.round(Math.random()*1000000);
         var data="favoriteId="+favoriteId+"&randomId="+randomId;
         var url= ctx + "/rx/useFavorite";
         data += "&parameterValue=useFav2";
-        // The favourite already carries its dosing, PRN and quantity. The card's own script calls
-        // calculateRxData while CarlosAjax inserts it, before onComplete, so the flag must be set
-        // before the request: set afterwards, the directions were re-parsed into the card and a
-        // saved PRN flag was cleared because the directions text does not say "prn" (#4996).
-        // The cards' scripts have all run by onComplete, so the flag is cleared there whatever the
-        // answer, and a later staged drug parses its directions as usual.
-        skipParseInstr = true;
         CarlosAjax.updater({success: 'rxText'},url, {method:'post',parameters:data,evalScripts:true,insertion: 'bottom',
             onComplete: function(transport) {
-                skipParseInstr = false;
                 if (transport.status >= 200 && transport.status < 300) {
                     renderRxStage();
                 }
@@ -1932,8 +1923,8 @@ function renderRxStage() {
         });
     }
 
-    function calculateRxData(randomId, initialPriceQuantity){
-	    if(skipParseInstr){
+    function calculateRxData(randomId, initialPriceQuantity, carriedDirections){
+	    if (carriedDirections) {
             refreshDrugPrice(randomId, initialPriceQuantity);
 		    return false;
 	    }
@@ -2151,18 +2142,12 @@ function customWarning2(){
     }
 
 }
-function saveCustomName(element){
-    var elemId=element.id;
-    var ar=elemId.split("_");
-    var rand=ar[1];
-    var url=ctx+"/rx/WriteScript";
-    var data="parameterValue=saveCustomName&customName="+encodeURIComponent(element.value)+"&randomId="+rand;
-    var instruction="instructions_"+rand;
-    var quantity="quantity_"+rand;
-    var repeat="repeats_"+rand;
-    CarlosAjax.request(url, {method: 'post',parameters:data, onSuccess:function(transport){
-
-            }});
+function saveCustomName(element) {
+    if (!element.value.trim()) return;
+    const cardId = element.id.substring('drugName_'.length);
+    const data = 'parameterValue=saveCustomName&customName=' + encodeURIComponent(element.value)
+        + '&randomId=' + encodeURIComponent(cardId);
+    CarlosAjax.request(ctx + '/rx/WriteScript', {method: 'post', parameters: data, onFailure: reportRefusedRequest});
 }
 function openSavedPrescriptionPreview(transport) {
     var saved;
@@ -2692,7 +2677,6 @@ function reportRefusedDelete() {
 //represcribe a drug
 function represcribe(element, toArchive){
 
-    skipParseInstr=true;
     var elemId=element.id;
     var ar=elemId.split("_");
     var drugId=ar[1];
@@ -2792,7 +2776,6 @@ function updateReRxStatusForPrescribedDrug(element, drugId) {
  * @param drugId The ID of the drug to add.
  */
 function addDrugToReRxList(uiRefId, drugId) {
-    skipParseInstr = true;
 
     addDrugToReRxListInSession(uiRefId, drugId);
 }
@@ -3006,6 +2989,7 @@ function requestRxCalculation(element, action, deferPrice) {
         value => value.toString(16).padStart(2, '0')).join('');
     const sequence = (card._rxSequence ?? Number(card.dataset?.calculationSequence || 0)) + 1;
     const submittedValue = element.value;
+    const quantityAtSubmit = card.querySelector?.('#quantity_' + rand)?.value;
     const calculation = {};
     const propertyVersions = Object.assign({}, card._rxPropertyVersions);
     card._rxSequence = sequence;
@@ -3053,7 +3037,6 @@ function requestRxCalculation(element, action, deferPrice) {
             const acknowledgement = document.getElementById('calculationAck_' + rand);
             if (acknowledgement) acknowledgement.value = sequence;
             card._rxPolicy = result.policyViolations;
-            showRxCalculationState(card, rand);
             const field = name => document.getElementById(name + '_' + rand);
             const hasPendingEdit = name => Boolean(card._rxPendingPropertyEdits
                 && (Object.prototype.hasOwnProperty.call(card._rxPendingPropertyEdits, name + '_' + rand)
@@ -3063,7 +3046,8 @@ function requestRxCalculation(element, action, deferPrice) {
             const isSuperseded = name => hasPendingEdit(name)
                 || hasFailedEdit(name)
                 || (card._rxPropertyVersions?.[name] || 0) !== (propertyVersions[name] || 0);
-            const updateQuantity = !instructions || !['', '0'].includes(result.calQuantity);
+            const updateQuantity = !instructions || (!['', '0'].includes(result.calQuantity)
+                && (quantityAtSubmit === undefined || field('quantity')?.value === quantityAtSubmit) && !isSuperseded('quantity'));
             for (const [property, name] of Object.entries({
                 method: 'method', route: 'route', frequency: 'frequency', takeMin: 'minimum', takeMax: 'maximum',
                 duration: 'duration', durationUnit: 'durationUnit'
@@ -3111,8 +3095,10 @@ function requestRxCalculation(element, action, deferPrice) {
                 delete prnValEl._rxInvalidMessage;
             }
             if (instructions && updateQuantity) {
+                delete card._rxCalculationErrors.updateQty;
                 field('quantity').value = [result.calQuantity, field('unitName').textContent].filter(Boolean).join(' ');
             }
+            showRxCalculationState(card, rand);
             if (!deferPrice && (instructions ? updateQuantity : element.value === submittedValue)) {
                 refreshDrugPrice(rand, result.priceQuantity);
             }

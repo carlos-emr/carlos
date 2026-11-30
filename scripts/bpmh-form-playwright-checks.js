@@ -306,6 +306,10 @@ async function workflow(s) {
   });
 
   await s.step('Print answers a PDF of the saved form', async () => {
+    const store = process.env.DOCUMENT_DIR || process.env.RX_FAX_DOCUMENT_DIR;
+    const stampedFiles = () => require('node:fs').readdirSync(store).filter(name =>
+      name.startsWith('history_bpmh_') && name.endsWith('_bpmh_template_marked.pdf'));
+    const beforePrint = new Set(store ? stampedFiles() : []);
     const pdf = await captureBpmhPrint(form, { patient, saved });
     try { assertBpmhPdf(pdf, { note, instruction, medicationText }); }
     catch (error) {
@@ -315,9 +319,8 @@ async function workflow(s) {
     }
     h.assert(sql.value(`SELECT COUNT(*) FROM formBPMH WHERE demographic_no=${patient}`) === '1', 'Printing the saved form stored another form');
     // The PDF is stamped to a file in the document store only to be streamed; none may be left behind.
-    const store = process.env.DOCUMENT_DIR || process.env.RX_FAX_DOCUMENT_DIR;
     if (store) {
-      const left = require('node:fs').readdirSync(store).filter(name => name.startsWith(`${patient}_`) && name.endsWith('_bpmh_template_marked.pdf'));
+      const left = stampedFiles().filter(name => !beforePrint.has(name));
       h.assert(left.length === 0, `Print left ${left.length} stamped PDF(s) of the patient in the document store`);
     } else {
       console.log('  NOTE bpmh-form: DOCUMENT_DIR is not set, so the document store was not checked for a left-over PDF');
@@ -350,9 +353,14 @@ async function workflow(s) {
     try {
       await h.gotoApp(page, s.config.baseUrl, `/formBPMH?demographic_no=${patient}&formId=0`);
       const row = page.locator('tr').filter({has: page.locator(`input[name$="].id"][value="${missing}"]`)});
-      h.assert(await row.count() === 1 && !(await row.locator('td').nth(1).innerText()).trim(),
-        'A missing dose acquired directions');
-      h.assert(await page.locator('button[name="method"][value="save"]').count() === 0, 'An incomplete BPMH offered Save');
+      h.assert(await row.count() === 1, 'The medication with missing directions was not listed');
+      const how = row.locator('td').nth(1);
+      const written = await how.evaluate(cell => Array.from(cell.childNodes)
+        .filter(node => node.nodeType === Node.TEXT_NODE).map(node => node.textContent.trim()).filter(Boolean).join(' '));
+      h.assert(written === 'Unavailable', 'Missing directions must be shown as unavailable');
+      const reportedUse = how.getByRole('textbox', { name: 'Patient-reported use' });
+      h.assert(await reportedUse.isVisible() && await reportedUse.inputValue() === '', 'Missing directions acquired reported use');
+      h.assert(await page.locator('button[name="method"][value="save"]').isEnabled(), 'Missing directions alone blocked saving the review');
       h.assert(sourceRows() === before, 'Reading a missing dose changed the source row');
     } finally { await page.close(); }
   });

@@ -345,7 +345,7 @@ public final class PrescriptionDispensingFooter {
             if (footer != null) {
                 String written = text.substring(footer.amountStart(), footer.amountEnd());
                 boolean knownAmount = RxUtil.matchesDispensingQuantity(written, "") || numberedPackage(written) != null
-                        || !written.isEmpty() && isDispenseAmount(written, quantity, unit);
+                        || !written.isEmpty() && isQuantityField(written, quantity, unit);
                 String writtenRepeats = text.substring(footer.repeatStart(), footer.repeatEnd());
                 // An empty repeat field makes no claim about refills. Its written quantity still needs checking.
                 if (check != DispensingCheck.HISTORICAL_QUANTITY && (knownAmount || written.isEmpty())
@@ -505,7 +505,8 @@ public final class PrescriptionDispensingFooter {
             "inhaler", "inhalers", "sachet", "sachets", "packet", "packets",
             "pkg", "pkgs", "pack", "packs", "package", "packages",
             "box", "boxes", "jar", "jars", "can", "cans", "canister", "canisters",
-            "bag", "bags", "pouch", "pouches", "blister", "blisters",
+            "bag", "bags", "pouch", "pouches", "blister", "blisters", "blister pack", "blister packs",
+            "prefilled syringe", "prefilled syringes", "pre-filled/ml",
             "kit", "kits", "tray", "trays", "carton", "cartons",
             "applicator", "applicators", "dropper", "droppers", "pump", "pumps",
             "flacon", "flacons", "boite", "boites", "bo\u00EEte", "bo\u00EEtes");
@@ -521,51 +522,30 @@ public final class PrescriptionDispensingFooter {
             "insert", "inserts", "implant", "implants", "ring", "rings", "disk", "disks", "sponge", "sponges",
             "puff", "puffs", "spray", "sprays",
             "act", "actuation", "actuations", "inh", "inhalation", "inhalations",
-            "dose", "doses", "drop", "drops", "gtt",
+            "dose", "doses", "drop", "drops", "gtt", "gtts",
             "pad", "pads", "wipe", "wipes", "swab", "swabs", "stick", "sticks", "scoop", "scoops",
             "unit", "units", "iu", "u", "each", "ea", "pc", "pcs", "piece", "pieces",
             "ml", "l", "dl", "mcl", "ul", "\u00B5l", "\u03BCl", "cc",
-            "g", "gm", "gram", "grams", "mg", "mcg", "kg", "oz", "tsp", "tbsp",
-            "d", "day", "days", "w", "wk", "wks", "week", "weeks", "m", "mo", "mos", "month", "months",
+            "g", "gm", "gram", "grams", "mg", "mcg", "µg", "μg", "kg", "oz", "tsp", "tbsp",
             "comprime", "comprimes", "comprim\u00E9", "comprim\u00E9s",
-            "gelule", "gelules", "g\u00E9lule", "g\u00E9lules",
+            "gelule", "gelules", "g\u00E9lule", "g\u00E9lules");
+
+    private static final Set<String> SUPPLY_TIME_UNITS = Set.of(
+            "d", "day", "days", "w", "wk", "wks", "week", "weeks", "m", "mo", "mos", "month", "months",
             "jour", "jours", "semaine", "semaines", "mois");
 
-    private static final Set<String> CONTAINER_SIZE_UNITS = Set.of(
-            "ml", "l", "dl", "mcl", "ul", "\u00B5l", "\u03BCl", "cc", "oz",
-            "g", "gm", "gram", "grams", "mg", "mcg", "kg",
-            "tab", "tabs", "tablet", "tablets", "cap", "caps", "capsule", "capsules",
-            "caplet", "caplets", "puff", "puffs", "dose", "doses", "spray", "sprays",
-            "act", "actuation", "actuations", "inh", "inhalation", "inhalations",
-            "patch", "patches", "drop", "drops", "gtt", "vial", "vials",
-            "amp", "amps", "ampoule", "ampoules", "ampule", "ampules",
-            "syringe", "syringes", "sachet", "sachets", "packet", "packets",
-            "strip", "strips", "unit", "units", "iu", "u");
-
-    private static boolean isDispenseUnit(String unit) {
-        if (unit.isEmpty()) return true;
-        int wordEnd = lettersEnd(unit);
-        if (wordEnd == 0) return false;
-        String leadUnit = unit.substring(0, wordEnd).toLowerCase(Locale.ROOT);
-        if (wordEnd == unit.length()) {
-            return CONTAINER_UNITS.contains(leadUnit) || DISPENSE_UNITS.contains(leadUnit);
-        }
-        if (!CONTAINER_UNITS.contains(leadUnit)) return false;
-        String rest = unit.substring(wordEnd).stripLeading();
-        if (!rest.startsWith("(") || !rest.endsWith(")")) return false;
-        String container = rest.substring(1, rest.length() - 1).strip();
-        int numberEnd = DoseText.numberEnd(container, 0);
-        if (numberEnd == 0) return false;
-        return CONTAINER_SIZE_UNITS.contains(container.substring(numberEnd).strip().toLowerCase(Locale.ROOT));
+    private static boolean isProductUnit(String unit) {
+        return CONTAINER_UNITS.contains(unit) || DISPENSE_UNITS.contains(unit);
     }
 
-    private static int lettersEnd(String text) {
-        int index = 0;
-        while (index < text.length()) {
-            int codePoint = text.codePointAt(index);
-            if (!Character.isLetter(codePoint)) break;
-            index += Character.charCount(codePoint);
-        }
-        return index;
+    static boolean isDispenseUnit(String unit) {
+        if (unit.isEmpty()) return true;
+        String normalized = unit.toLowerCase(Locale.ROOT);
+        int qualifier = normalized.indexOf('(');
+        if (qualifier < 0) return isProductUnit(normalized) || SUPPLY_TIME_UNITS.contains(normalized);
+        if (!normalized.endsWith(")") || !isProductUnit(normalized.substring(0, qualifier).stripTrailing())) return false;
+        String size = normalized.substring(qualifier + 1, normalized.length() - 1).strip();
+        int numberEnd = DoseText.numberEnd(size, 0);
+        return numberEnd > 0 && isProductUnit(size.substring(numberEnd).strip());
     }
 }

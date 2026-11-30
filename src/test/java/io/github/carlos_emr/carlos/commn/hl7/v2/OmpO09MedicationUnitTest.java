@@ -259,4 +259,29 @@ class OmpO09MedicationUnitTest {
                 .isEqualTo("Compounded Hydrocortisone 1%");
         assertThat(built.getORDER(0).getNTE(0).getComment(0).getValue()).isNotBlank();
     }
+
+    @Test
+    void shouldTransmitAnUnconfirmedMinimumAsTextAndKeepNewlinesWithinTheSegment() throws Exception {
+        Drug drug = new Drug();
+        drug.setUnit("tablet");
+        drug.setTakeMin(2f);
+        drug.setTakeMax(0f);
+        drug.setDuration("0");
+        drug.setDurUnit("D");
+        drug.setSpecialInstruction("First line\r\nSecond line\nThird line");
+        var message = new OMP_O09();
+        message.initQuickstart("OMP", "O09", "P");
+        message.getORDER().getORC().getOrderControl().setValue("NW");
+        OmpO09Builder.fillRxo(message.getORDER().getRXO(), drug);
+        OmpO09Builder.fillTq1(message.getORDER(), drug);
+        var parser = new PipeParser();
+        String wire = parser.encode(message);
+        assertThat(wire).contains("First line\\X0D\\\\X0A\\Second line\\X0A\\Third line").doesNotContain("\n");
+        var order = ((OMP_O09) parser.parse(wire)).getORDER();
+        assertThat(order.getRXO().getRequestedGiveAmountMinimum().getValue()).isNull();
+        assertThat(order.getRXO().getProviderSPharmacyTreatmentInstructions(1).getText().getValue())
+                .contains("Recorded minimum only", "2 tablet", "unconfirmed");
+        assertThat(order.getTIMING(0).getTQ1().getServiceDuration().getQuantity().getValue()).isNull();
+    }
+
 }

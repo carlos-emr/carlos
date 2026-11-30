@@ -500,16 +500,13 @@ public class BpmhDrug implements java.io.Serializable {
     /** Retains the chart product and ordered ingredient strengths in the reviewed and printed summary. */
     public void useChartProduct(String brandName, String components) {
         what = describeProduct(brandName);
-        if (StringUtils.isBlank(components)) return;
-        java.util.List<MedicationDetails.Component> ingredients;
-        try {
-            ingredients = MedicationDetails.read(null, null, null, components).getComponents();
-        } catch (IllegalStateException invalidComponents) {
+        if (components == null) return;
+        MedicationDetails recorded = MedicationDetails.read(null, null, null, components);
+        if (recorded.isComponentDataInvalid()) {
             what = (what + " (component details unavailable)").strip();
             return;
         }
-        if (ingredients == null) return;
-        String details = ingredients.stream().filter(java.util.Objects::nonNull)
+        String details = recorded.getComponents().stream().filter(java.util.Objects::nonNull)
                 .map(item -> String.join(" ", java.util.stream.Stream.of(item.getName(), item.getStrength(), item.getUnit())
                         .filter(StringUtils::isNotBlank).toList()))
                 .filter(StringUtils::isNotBlank).collect(java.util.stream.Collectors.joining(" + "));
@@ -520,14 +517,15 @@ public class BpmhDrug implements java.io.Serializable {
         String name = StringUtils.firstNonBlank(getGenericName(), getCustomName(), brandName, "");
         StringBuilder text = new StringBuilder(StringUtils.defaultString(name));
         String dosage = getDosage();
-        if (!dosage.isEmpty() && DoseText.numberEnd(dosage, 0) == dosage.length()
-                && !containsProductField(text.toString(), dosage)) {
+        if (!dosage.isEmpty() && (DoseText.numberEnd(dosage, 0) == dosage.length() || dosage.matches("[0-9]+/[0-9]+"))
+                && !getUnit().isBlank()) {
             // If the product name shows a different strength, keep this recorded amount and its unit together.
             dosage = (dosage + " " + getUnit()).strip();
         }
         for (String field : java.util.List.of(dosage, getUnit(), getDrugForm())) {
             if (field.isBlank()) continue;
-            if (!containsProductField(text.toString(), field)) {
+            if (!containsProductField(io.github.carlos_emr.carlos.prescript.util.DrugStrength.identityText(text.toString()),
+                    io.github.carlos_emr.carlos.prescript.util.DrugStrength.identityText(field))) {
                 if (!text.isEmpty()) text.append(' ');
                 text.append(field);
             }

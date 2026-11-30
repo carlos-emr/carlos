@@ -666,6 +666,7 @@ public String saveDigitalSignature() throws IOException {
             auditStr.append(rx.getAuditString() + "\n");
 
             // RxUtil.printStashContent(beanRX);
+            request.setAttribute("rxCarriedDirections", Boolean.TRUE);
             request.setAttribute("listRxDrugs", listReRx);
         } catch (CdsMedicationCompatibilityException | ConflictingInstructionsException review) {
             return refuseRenewalForReview(review);
@@ -767,6 +768,7 @@ public String saveDigitalSignature() throws IOException {
 
         }
         // RxUtil.printStashContent(beanRX);
+        request.setAttribute("rxCarriedDirections", Boolean.TRUE);
         request.setAttribute("listRxDrugs", listLongTerm);
 
         return "repcbLongTerm";
@@ -872,6 +874,7 @@ public String saveDigitalSignature() throws IOException {
         }
         // Counts only: drug ids and prescriptions correlate to the patient's chart.
         logger.debug("represcribeMultiple: {} requested, {} staged", reRxDrugList.size(), staged);
+        request.setAttribute("rxCarriedDirections", Boolean.TRUE);
         request.setAttribute("listRxDrugs", listReRxDrug);
         return "represcribe";
     }

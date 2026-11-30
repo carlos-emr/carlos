@@ -103,7 +103,10 @@ public class DrugTo1 implements Serializable {
 
     private Boolean prn;
 
+    @XmlTransient
     private Integer repeats;
+    @XmlTransient
+    private Boolean repeatsSubmitted = false;
 
     @XmlTransient
     private Integer quantity;
@@ -336,12 +339,19 @@ public class DrugTo1 implements Serializable {
         this.durationUnit = durationUnit;
     }
 
+    @XmlElement
     public Integer getRepeats() {
         return repeats;
     }
 
     public void setRepeats(Integer repeats) {
         this.repeats = repeats;
+        repeatsSubmitted = true;
+    }
+
+    /** Whether the refill count was present on this REST request. */
+    public boolean hasSubmittedRepeats() {
+        return !Boolean.FALSE.equals(repeatsSubmitted);
     }
 
     public String getInstructions() {

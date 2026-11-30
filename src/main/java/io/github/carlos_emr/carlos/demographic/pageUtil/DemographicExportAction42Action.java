@@ -3774,26 +3774,31 @@ public class DemographicExportAction42Action extends ActionSupport {
     }
 
     /** Writes the product strength as recorded, including the legacy compact numerator/denominator form. */
+    private static final java.util.regex.Pattern CDS4_STRENGTH = java.util.regex.Pattern.compile(
+            "([0-9]++(?:\\.[0-9]++)?(?:/[0-9]++)?)\\s*+([\\p{L}%]++)?"
+                    + "(?:\\s*+/\\s*+([0-9]++(?:\\.[0-9]++)?)?\\s*+([\\p{L}%]++))?");
+
     private static String writeMedicationStrength(MedicationsAndTreatments medi, String dosage, String summary) {
         if (!StringUtils.filled(dosage)) {
             return summary;
         }
-        String[] strength = dosage.split(" ");
+        String value = dosage.strip();
+        var strength = CDS4_STRENGTH.matcher(value);
+        if (!strength.matches()) {
+            Cds4MedicationExportSupport.addResidualText(medi, "Recorded product strength", dosage);
+            return summary;
+        }
         cdsDt.DrugMeasure measure = medi.addNewStrength();
-        String amount = Util.leadingNumWithFraction(strength[0]);
-        if (amount.equals(strength[0])) {
-            measure.setAmount(amount);
-            measure.setUnitOfMeasure(strength.length > 1 ? strength[1] : "unit");
-        } else if (strength.length > 1 && "/".equals(strength[1])) {
-            if (strength.length > 2) {
-                String denominator = Util.leadingNumWithFraction(strength[2]);
-                String denominatorUnit = Util.trailingTxt(strength[2]);
-                measure.setAmount(amount + "/" + (denominator.isEmpty() ? "1" : denominator));
-                measure.setUnitOfMeasure(Util.trailingTxt(strength[0]) + "/" + (denominatorUnit.isEmpty() ? "unit" : denominatorUnit));
-            }
-        } else {
-            measure.setAmount(amount);
-            measure.setUnitOfMeasure(Util.trailingTxt(strength[0]));
+        String amount = strength.group(1);
+        String unit = java.util.Objects.toString(strength.group(2), "unit");
+        if (strength.group(4) != null) {
+            amount += "/" + java.util.Objects.toString(strength.group(3), "1");
+            unit += "/" + strength.group(4);
+        }
+        measure.setAmount(amount);
+        measure.setUnitOfMeasure(unit);
+        if (!dosage.equals(org.apache.commons.lang3.StringUtils.normalizeSpace(dosage))) {
+            Cds4MedicationExportSupport.addResidualText(medi, "Recorded product strength", dosage);
         }
         return Util.addSummary(summary, "Strength", measure.getAmount() + " " + measure.getUnitOfMeasure());
     }
@@ -3803,6 +3808,7 @@ public class DemographicExportAction42Action extends ActionSupport {
             RxPrescriptionData.Prescription prescription, String summary) {
         String duration = prescription.getDuration();
         if (!NumberUtils.isDigits(duration)) {
+            if (StringUtils.filled(duration)) Cds4MedicationExportSupport.addResidualText(medi, "Recorded duration", duration);
             return summary;
         }
         int daysPerUnit = switch (StringUtils.noNull(prescription.getDurationUnit())) {
@@ -3811,7 +3817,14 @@ public class DemographicExportAction42Action extends ActionSupport {
             case "Y", "y" -> 365;
             default -> 1;
         };
-        String days = String.valueOf(Integer.parseInt(duration) * daysPerUnit);
+        java.math.BigInteger amount = new java.math.BigInteger(duration);
+        if (amount.signum() == 0) return summary;
+        String days = amount.multiply(java.math.BigInteger.valueOf(daysPerUnit)).toString();
+        if (days.length() > 1024) {
+            Cds4MedicationExportSupport.addResidualText(medi, "Recorded duration",
+                    io.github.carlos_emr.carlos.prescript.util.RxUtil.recordedDispenseText(duration, prescription.getDurationUnit()));
+            return summary;
+        }
         medi.setDuration(days);
         return Util.addSummary(summary, "Duration", days + " Day(s)");
     }

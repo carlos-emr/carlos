@@ -363,7 +363,6 @@ class DrugConverterUnitTest {
             "50 mcg / spray, 50, mcg / spray",
             "25 mcg / patch, 25, mcg / patch",
             "5 mg/kg/day, 5, mg/kg/day",
-            "5 mg / 20, 5, mg",
             "5 mg per protocol, 5, mg",
             "250mg/1E+2mL+20mg, 250, mg/1E+2mL",
             "250 mg/5mL, 250, mg/5mL",

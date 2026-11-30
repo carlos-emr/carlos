@@ -31,7 +31,7 @@ const jsMsg = {
 };
 
 test('choosing a favourite skips the directions re-parse while its card scripts run', () => {
-  const source = slice(searchDrug, '    skipParseInstr = false;\n    function useFav2', '   function Delete2(');
+  const source = slice(searchDrug, '    function useFav2', '   function Delete2(');
   const parsed = [];
   const priced = [];
   let cardScript = null;
@@ -49,17 +49,17 @@ test('choosing a favourite skips the directions re-parse while its card scripts 
     },
   };
   vm.runInNewContext(source, context);
-  cardScript = () => { context.calculateRxData('777', '42'); context.skipParseInstr = false; };
+  cardScript = () => { context.calculateRxData('777', '42', true); };
   context.useFav2('9');
   assert.deepEqual(parsed, [], 'the favourite card re-parsed its directions and could clear its PRN flag');
   assert.deepEqual(priced, [{ card: '777', quantity: '42' }], 'the favourite quotes its stored count');
-  assert.equal(context.skipParseInstr, false, 'the flag must not stay set for the next staged drug');
+  assert.match(prescribe, /calculateRxData\([^\n]+<%=carriedDirections%>/);
   context.calculateRxData('778');
   assert.deepEqual(parsed, ['instructions_778'], 'an ordinary card still parses its directions');
 });
 
 test('a refused favourite request does not leave parsing switched off', () => {
-  const source = slice(searchDrug, '    skipParseInstr = false;\n    function useFav2', '   function Delete2(');
+  const source = slice(searchDrug, '    function useFav2', '   function Delete2(');
   const context = {
     Math, ctx: '/carlos', renderRxStage() {}, reportRefusedRequest() {}, parseIntr() { return false; },
     document: { getElementById: id => ({ id }) },
@@ -67,7 +67,8 @@ test('a refused favourite request does not leave parsing switched off', () => {
   };
   vm.runInNewContext(source, context);
   context.useFav2('9');
-  assert.equal(context.skipParseInstr, false);
+  context.calculateRxData('779', null, false);
+  assert.equal(context.skipParseInstr, undefined);
 });
 
 test('the card renders directions in a textarea that keeps line breaks', () => {

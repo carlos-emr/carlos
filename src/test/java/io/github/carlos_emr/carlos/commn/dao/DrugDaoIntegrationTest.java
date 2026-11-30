@@ -878,4 +878,17 @@ public class DrugDaoIntegrationTest extends CarlosTestBase {
             assertThat(result).contains(DEMO_NO);
         }
     }
+
+    @Test
+    void shouldRefreshTheManagedRowAndTrimTheReasonWhenArchiving() {
+        Drug managed = createAndPersist(DEMO_NO, "Synthetic managed", "", false);
+        Integer id = managed.getId();
+        managed = entityManager.find(Drug.class, id);
+        assertThat(drugDao.archiveIfActive(id, DEMO_NO, "  clinical review  ", new Date())).isOne();
+        assertThat(managed.isArchived()).isTrue();
+        assertThat(managed.getArchivedReason()).isEqualTo("clinical review");
+        assertThat(drugDao.archiveIfActive(id, DEMO_NO, "next", new Date())).isZero();
+        assertThat(managed.getArchivedReason()).isEqualTo("clinical review");
+    }
+
 }

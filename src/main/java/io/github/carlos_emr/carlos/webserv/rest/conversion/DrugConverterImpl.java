@@ -126,7 +126,8 @@ public class DrugConverterImpl extends AbstractConverter<Drug, DrugTo1> implemen
             d.setRefillDuration(zeroIfNull(t.getRefillDuration()));
             d.setRefillQuantity(zeroIfNull(t.getRefillQuantity()));
 
-            d.recordRestFieldPresence(t.hasSubmittedQuantity(), t.hasSubmittedTakeMin(), t.hasSubmittedTakeMax());
+            d.recordRestFieldPresence(t.hasSubmittedQuantity(), t.hasSubmittedTakeMin(), t.hasSubmittedTakeMax(),
+                    t.hasSubmittedRepeats());
             if (t.getQuantity() != null) {
                 d.setQuantity(t.getQuantity().toString());
             }
@@ -136,13 +137,15 @@ public class DrugConverterImpl extends AbstractConverter<Drug, DrugTo1> implemen
                 details.validateQuantity(t.getQuantity());
                 DrugStrength projected = details.projectedDrugStrength(t.getForm(), t.getGenericName());
                 details.validateStrength(t.getStrength(), t.getStrengthUnit(), projected);
-                d.setUnit(projected.unit());
+                d.setUnit(projected.storageUnit());
                 d.setExactMedicationDetails(details.getQuantityText(), details.getDispenseUnit(),
                         details.getDosageText(), details.encodeComponents());
             } else {
                 populateDrugStrength(d, t);
             }
 
+        } catch (MedicationDetails.FieldCapacityException invalid) {
+            throw invalid;
         } catch (RuntimeException re) {
             logger.error("Runtime EX", re);
             throw new ConversionException();
@@ -330,7 +333,7 @@ public class DrugConverterImpl extends AbstractConverter<Drug, DrugTo1> implemen
             return false;
         }
         d.setDosage(new DrugStrength(t.getStrength(), t.getStrengthUnit()).dosageText());
-        d.setUnit(t.getStrengthUnit());
+        d.setUnit(new DrugStrength(t.getStrength(), t.getStrengthUnit()).storageUnit());
         return true;
     }
 

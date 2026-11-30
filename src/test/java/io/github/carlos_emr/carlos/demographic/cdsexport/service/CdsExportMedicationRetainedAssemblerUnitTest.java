@@ -553,14 +553,14 @@ class CdsExportMedicationRetainedAssemblerUnitTest {
             assertThat(entries).containsEntry("Vendor.custom", "Vendor café 😀 content");
             if (original.equals(value)) {
                 assertThat(entries).containsEntry(CdsNativeExtensionContract.MEDICATION_SOURCE_CONTEXT, source)
-                        .doesNotContainKey(CdsNativeExtensionContract.MEDICATION_CURRENT_SOURCE);
+                        .containsKey(CdsNativeExtensionContract.MEDICATION_CURRENT_SOURCE);
             } else {
                 assertThat(entries).containsKey(CdsNativeExtensionContract.MEDICATION_CURRENT_SOURCE)
                         .doesNotContainKey(CdsNativeExtensionContract.MEDICATION_SOURCE_CONTEXT);
             }
             var received = new CdsClinicalNormalizationService(new CdsFieldParser())
                     .medication(parse(plan.content(), name + "-reimport").get(1));
-            assertThat(received.medicationComponents()).isEqualTo(value);
+            assertThat(received.medicationComponents()).isEqualTo(value == null || value.isBlank() ? null : value);
         }
     }
 

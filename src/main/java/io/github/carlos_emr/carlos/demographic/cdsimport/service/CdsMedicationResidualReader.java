@@ -195,7 +195,7 @@ final class CdsMedicationResidualReader {
             try (Reader token = fields.openToken(record, currentSource)) {
                 var current = CdsSourceContextParser.read(token, Set.of(COMPONENTS_PATH));
                 var row = CdsSourceContextParser.row(current, "fields");
-                return row.has(COMPONENTS) ? CdsSourceContextParser.text(row, COMPONENTS) : original;
+                return row.has(COMPONENTS) ? CdsSourceContextParser.text(row, COMPONENTS) : null;
             } catch (IllegalArgumentException unsupportedShape) {
                 // An unrecognized CurrentSource cannot establish the current ingredient list.
                 return null;

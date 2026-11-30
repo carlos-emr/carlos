@@ -64,7 +64,8 @@ CREATE TABLE favorites (
   favoriteid INT PRIMARY KEY, takemin FLOAT, takemax FLOAT,
   custom_instructions TINYINT(1), `repeat` TINYINT
 );
-INSERT INTO favorites VALUES (1, NULL, NULL, NULL, NULL), (2, 0, 0, 0, 0), (3, .0625, 1/3, 1, 2);
+INSERT INTO favorites VALUES (1, NULL, NULL, NULL, NULL), (2, 0, 0, 0, 0), (3, .0625, 1/3, 1, 2),
+ (4, 1e-10, 0.3333333730697632, NULL, 1);
 
 -- The form, administered unit, dispense unit and product strength are independent.
 INSERT INTO drugs (drugid, special, quantity, unitName, dosage, unit, drug_form, takemin, takemax)

@@ -102,19 +102,24 @@ public class FavoriteConverterImpl extends AbstractConverter<Favorite, FavoriteT
 
             if (t.getQuantity() != null) f.setQuantity(t.getQuantity().toString());
             var details = t.getMedicationDetails();
-            f.setUnit(details == null ? t.getStrengthUnit() : details.projectedStrengthUnit());
             if (details != null) {
                 details.validateQuantity(t.getQuantity());
-                details.validateStrength(t.getStrength(), t.getStrengthUnit());
+                DrugStrength projected = details.projectedFavoriteStrength(t.getForm(), t.getGenericName());
+                details.validateStrength(t.getStrength(), t.getStrengthUnit(), projected);
+                f.setUnit(projected.storageUnit());
                 f.setQuantity(details.getQuantityText());
                 f.setUnitName(details.getDispenseUnit());
                 f.setDosage(details.getDosageText());
                 f.setMedicationComponents(details.encodeComponents());
                 f.setExactMedicationDetails(true);
             } else if (t.getStrength() != null || t.getStrengthUnit() != null) {
-                f.setDosage(new DrugStrength(t.getStrength(), t.getStrengthUnit()).dosageText());
+                DrugStrength strength = new DrugStrength(t.getStrength(), t.getStrengthUnit());
+                f.setDosage(strength.dosageText());
+                f.setUnit(strength.storageUnit());
             }
 
+        } catch (MedicationDetails.FieldCapacityException invalid) {
+            throw invalid;
         } catch (RuntimeException re) {
 
             throw new ConversionException();
@@ -169,7 +174,8 @@ public class FavoriteConverterImpl extends AbstractConverter<Favorite, FavoriteT
         t.setRepeats(f.getRepeat());
 
         t.setQuantity(MedicationDetails.wholeQuantity(f.getQuantity()));
-        DrugStrength strength = MedicationDetails.legacyStrength(f.getDosage(), f.getMedicationComponents());
+        DrugStrength strength = MedicationDetails.read(null, null, f.getDosage(), f.getMedicationComponents())
+                .projectedFavoriteStrength(f.getDrugForm(), f.getGn());
         t.setStrength(strength.amount());
         t.setStrengthUnit(strength.unit());
 

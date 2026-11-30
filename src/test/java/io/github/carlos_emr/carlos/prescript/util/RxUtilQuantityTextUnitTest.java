@@ -548,4 +548,48 @@ class RxUtilQuantityTextUnitTest {
     void shouldKeepSimpleFractionAmountIntact_whenSplittingQuantityText(String typed, String amount, String unit) {
         assertAmountAndUnit(typed, amount, unit);
     }
+
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"inhalers", "cartridges", "blister packs", "prefilled syringes", "gélules", "boîtes",
+            "puffs (120 actuations)", "bottles (30 comprimés)"})
+    void shouldPreserveTheSameDispenseUnitAcrossIssueHistoryAndRenewal(String unit) {
+        String instructions = "Take as directed\nQty:2 " + unit + " Repeats:3\nLU Code: 332";
+        assertThat(RxUtil.isDispenseUnit(unit)).isTrue();
+        PrescriptionDispensingFooter.requireConsistentDispensing(instructions, "2", unit, 3);
+        assertThat(PrescriptionDispensingFooter.conflictingQuantity(instructions, "2", unit)).isNull();
+        assertThat(PrescriptionDispensingFooter.conflictingQuantity(instructions, "2", null)).isEqualTo("2 " + unit);
+        assertThatThrownBy(() -> PrescriptionDispensingFooter.requireConsistentDispensing(instructions, "2", null, 3))
+                .isInstanceOf(PrescriptionDispensingFooter.ConflictingInstructionsException.class);
+    }
+
+    @Test
+    void shouldFlagCompoundWrittenAmountsAndPreserveTheEarlierAuthoredPharmacyLine() {
+        String range = "Take as directed\nQty:30-60 tablets Repeats:0";
+        assertThat(PrescriptionDispensingFooter.conflictingQuantity(range, "90", "tablets")).isEqualTo("30-60 tablets");
+        assertThatThrownBy(() -> PrescriptionDispensingFooter.requireConsistentDispensing(range, "90", "tablets", 5))
+                .isInstanceOf(PrescriptionDispensingFooter.ConflictingInstructionsException.class);
+        Drug drug = new Drug();
+        drug.setBrandName("Example");
+        drug.setDosage("  5 mg");
+        drug.setQuantity("2");
+        drug.setUnitName("inhalers");
+        drug.setRepeat(3);
+        drug.setSpecialInstruction("Keep cool");
+        drug.setSpecial("Example   5 mg\nTake as directed\nKeep cool\nQty:2 inhalers Repeats:3\nKeep cool");
+        assertThat(RxUtil.renewalDirections(drug)).isEqualTo("Take as directed\nKeep cool");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"5,mL,5,mL","2.5,bottles,2.5,bottles","2.5,mL,2.5 mL,"})
+    void shouldKeepRecordedAmountAndUnitTogetherWhenEitherDisplayFieldChanges(
+            String amount, String unit, String expectedAmount, String expectedUnit) {
+        var staged = new RxPrescriptionData.Prescription(0, null, 0);
+        org.springframework.test.util.ReflectionTestUtils.invokeMethod(staged, "recordStoredMedicationText", "2.5 mL", null, null);
+        RxUtil.normalizeCarriedQuantity(staged, "2.5 mL", null);
+        staged.setQuantity(amount);
+        staged.setUnitName(unit);
+        assertThat(staged.getRecordedQuantity()).isEqualTo(expectedAmount);
+        assertThat(staged.getRecordedUnitName()).isEqualTo(expectedUnit);
+    }
+
 }

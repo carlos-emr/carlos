@@ -491,7 +491,6 @@ public final class CdsExportMedicationFieldReconciler {
         boolean blocked =
                 decisions.values().stream()
                         .anyMatch(field -> field.outcome() == Outcome.REQUIRES_REVIEW);
-        String currentSource = carried && !blocked ? currentSource(current, precision) : null;
         CdsExportMedicationDto result = null;
         if (!blocked)
             result =
@@ -511,6 +510,15 @@ public final class CdsExportMedicationFieldReconciler {
                                     ? old.prescriber()
                                     : outsidePrescriber ? null : candidate.prescriber(),
                             selected);
+        String ingredients = current.fields().get("medication_components");
+        String fingerprint = null;
+        if (result != null && ingredients != null) {
+            boolean retainedAfterProductChange = Objects.equals(ingredients, source.medicationComponents())
+                    && currentPaths.stream().anyMatch(Set.of("DrugName", "DrugIdentificationNumber", "DrugDescription", "Strength")::contains);
+            fingerprint = retainedAfterProductChange ? "unconfirmed" : result.ingredientFingerprint(ingredients);
+        }
+        String currentSource = !blocked && (carried || fingerprint != null)
+                ? currentSource(current, precision, fingerprint) : null;
         return new Result(
                 index.sourceManifestSha256(),
                 address,
@@ -530,10 +538,11 @@ public final class CdsExportMedicationFieldReconciler {
      * rows, in a fixed key order with every space escaped.
      */
     private static String currentSource(
-            CdsExportCapturedTextRowDto current, List<CdsExportCapturedTextRowDto> precision)
+            CdsExportCapturedTextRowDto current, List<CdsExportCapturedTextRowDto> precision, String ingredientFingerprint)
             throws IOException {
         var details = new LinkedHashMap<String, Object>();
         details.put("version", 1);
+        if (ingredientFingerprint != null) details.put("medicationProduct", Map.of("fingerprint", ingredientFingerprint));
         details.put("fields", new TreeMap<>(current.fields()));
         details.put("exactNumbers", new TreeMap<>(current.exactNumbers()));
         details.put(
@@ -769,7 +778,7 @@ public final class CdsExportMedicationFieldReconciler {
     private static boolean matches(CdsNativeRowState row, String column, String expected)
             throws IOException {
         // IEEE columns are checked against exact typed projection witnesses, never display text.
-        // Rows captured before V1.0.59.53 have no ingredient column. Its additive default was SQL NULL.
+        // Rows captured before V1.0.59.58 have no ingredient column. Its additive default was SQL NULL.
         if (column.equals("medication_components") && row.columns().stream().noneMatch(col -> col.name().equals(column))) {
             return expected == null;
         }

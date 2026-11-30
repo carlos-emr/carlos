@@ -151,6 +151,11 @@ public record DrugStrength(Float amount, String unit) {
         return Strings.CI.equals(identityText(a), identityText(b));
     }
 
+    /** The optional short unit column is a projection. The original dosage text is held separately. */
+    public String storageUnit() {
+        return unit != null && unit.codePointCount(0, unit.length()) <= 50 ? unit : null;
+    }
+
     private static final DrugStrength UNKNOWN = new DrugStrength(null, null);
 
     private static final int UNIT_FLAGS = Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CHARACTER_CLASS;
@@ -163,7 +168,7 @@ public record DrugStrength(Float amount, String unit) {
             Pattern.compile("(?:thousand|million|billion)\\h++" + ACTIVITY_UNIT, UNIT_FLAGS),
             Pattern.compile("log10\\h++" + TITRE_UNIT, UNIT_FLAGS),
             Pattern.compile("(?:ccid|tcid)50\\b", UNIT_FLAGS),
-            Pattern.compile("international\\h++units?\\b", UNIT_FLAGS),
+            Pattern.compile("(?:international|USP)\\h++units?\\b", UNIT_FLAGS),
             Pattern.compile("%(?:\\h*+[wv]\\h*+/\\h*+[wv]\\b)?+", UNIT_FLAGS),
             // The next component starts with an ASCII number, optionally after Unicode whitespace.
             Pattern.compile("\\p{L}++\\+(?!\\p{IsWhite_Space}*+\\.?\\d)"),
@@ -171,7 +176,7 @@ public record DrugStrength(Float amount, String unit) {
     private static final Pattern INGREDIENT_SEPARATOR = Pattern.compile("([+/&])\\p{javaWhitespace}*+(\\p{L}++)");
     // A concentration, delivery-rate, or per-dosage-form denominator can have spaces around '/' or 'per',
     // while a second active ingredient such as "875mg/125mg" or "875 mg / 125 mg" stops at the first unit.
-    private static final Pattern PER_DENOMINATOR = Pattern.compile("\\s*+(/|per\\b)\\s*+", UNIT_FLAGS);
+    private static final Pattern PER_DENOMINATOR = Pattern.compile("\\s*+(/|per\\b|(?:in|par)\\b(?=\\h++[.\\d]))\\s*+", UNIT_FLAGS);
     private static final Pattern DENOMINATOR_TOKEN = Pattern.compile(
             "\\s*+(metered\\h++(?:doses?|sprays?)\\b|sq\\h++cm\\b|[\\p{L}\\u00B22]++)(?!\\p{Nd})", UNIT_FLAGS);
     private static final Set<String> GRAM_UNITS = Set.of("g", "gm", "gram", "grams");
@@ -300,14 +305,10 @@ public record DrugStrength(Float amount, String unit) {
     private static String leadingUnit(String text, Integer componentCount, String firstComponentUnit) {
         int unitEnd = numeratorUnitEnd(text);
         String numerator = text.substring(0, unitEnd);
-        int separator = skipHorizontalSpace(text, unitEnd);
-        boolean per = separator > unitEnd && text.regionMatches(true, separator, "per", 0, 3)
-                && (separator + 3 == text.length() || skipHorizontalSpace(text, separator + 3) > separator + 3);
-        if (!per && (separator == text.length() || text.charAt(separator) != '/')) {
-            return numerator;
-        }
-
-        int denominator = skipHorizontalSpace(text, separator + (per ? 3 : 1));
+        Matcher separator = PER_DENOMINATOR.matcher(text).region(unitEnd, text.length());
+        if (!separator.lookingAt()) return numerator;
+        boolean per = !"/".equals(separator.group(1));
+        int denominator = separator.end();
         int numberEnd = DoseText.numberEnd(text, denominator);
         int basisStart = skipHorizontalSpace(text, numberEnd);
         if (!startsWithUnitChar(text, basisStart)) return null;
@@ -315,7 +316,9 @@ public record DrugStrength(Float amount, String unit) {
         String ratio = text.substring(0, componentEnd).stripTrailing();
         String basis = text.substring(basisStart, componentEnd).stripTrailing();
         boolean hasAmount = numberEnd > denominator;
-        if (sameIdentityText(firstComponentUnit, ratio) || RxUtil.isCountedForm(basis)
+        if (sameIdentityText(firstComponentUnit, ratio) || isDenominatorUnit(basis.toLowerCase(Locale.ROOT))
+                || RxUtil.isCountedForm(basis)
+                || singleComponentRate(basis, componentCount)
                 || isConcentrationBase(numerator, basis, componentCount) || per && isMassConcentrationBase(basis)
                 || !hasAmount && basis.length() == scanUnitToken(basis, 0)) {
             return ratio;
@@ -329,6 +332,17 @@ public record DrugStrength(Float amount, String unit) {
             return separateIngredient ? numerator : null;
         }
         return matchStrengthUnit(basis, 0) == basis.length() ? numerator : null;
+    }
+
+    private static boolean singleComponentRate(String basis, Integer componentCount) {
+        if (!Integer.valueOf(1).equals(componentCount)) return false;
+        String[] parts = basis.toLowerCase(Locale.ROOT).split("/", -1);
+        if (parts.length == 1) return ACTIVITY_COMPONENT_UNITS.contains(parts[0].strip());
+        for (String part : parts) {
+            String unit = part.strip();
+            if (!isMassUnit(unit) && !isDenominatorUnit(unit)) return false;
+        }
+        return true;
     }
 
     /** A second ingredient or known dosage form ends the basis; arbitrary words remain ambiguous. */
@@ -502,7 +516,7 @@ public record DrugStrength(Float amount, String unit) {
 
     private static DenominatorUse classifyDenominator(boolean slash, Matcher token, String number, DrugStrength primary,
             boolean chained, String drugForm, String genericName) {
-        if (!token.lookingAt()) return slash ? DenominatorUse.STOP : DenominatorUse.AMBIGUOUS;
+        if (!token.lookingAt()) return slash && number.isEmpty() ? DenominatorUse.STOP : DenominatorUse.AMBIGUOUS;
         String unit = StringUtils.normalizeSpace(token.group(1)).toLowerCase(Locale.ROOT);
         if (!isMassUnit(unit)) {
             if (isDenominatorUnit(unit)) return DenominatorUse.INCLUDE;

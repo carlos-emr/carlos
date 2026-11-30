@@ -96,7 +96,7 @@ public class Favorites extends AbstractModel<Integer> {
     private boolean prn;
 
     @Column(columnDefinition = "MEDIUMTEXT")
-    private String special;
+    private String special = "";
 
     @Column(name = "GN")
     private String gn;
@@ -254,7 +254,7 @@ public class Favorites extends AbstractModel<Integer> {
     }
 
     public void setSpecial(String special) {
-        this.special = special;
+        this.special = java.util.Objects.toString(special, "");
     }
 
     public String getGn() {

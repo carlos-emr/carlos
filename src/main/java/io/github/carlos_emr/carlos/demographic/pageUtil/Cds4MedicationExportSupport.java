@@ -85,15 +85,14 @@ final class Cds4MedicationExportSupport {
         } else {
             float min = prescription.getTakeMin();
             float max = prescription.getTakeMax();
-            if (unit == null || !Float.isFinite(min) || !Float.isFinite(max)) {
+            if (!Float.isFinite(min) || !Float.isFinite(max)) {
                 return;
             }
-            // Retain the legacy CDS 4 whole dose recorded in takemin when takemax
-            // holds the zero default and the unit is known.
-            if (max == 0 && min == Math.rint(min)) {
-                max = min;
+            if (min > 0 && max == 0) {
+                addResidualText(medication, "Recorded minimum dose only", RxUtil.recordedDoseText(plainDosage(min), unit));
+                return;
             }
-            if (min <= 0 || max < min) {
+            if (unit == null || min <= 0 || max < min) {
                 return;
             }
             medication.setDosage(
@@ -179,12 +178,13 @@ final class Cds4MedicationExportSupport {
         if (StringUtils.filled(instruction)) addResidualText(medication, "Pharmacy instructions", instruction);
     }
 
-    private static void addResidualText(MedicationsAndTreatments medication, String label, String text) {
+    static void addResidualText(MedicationsAndTreatments medication, String label, String text) {
         ResidualInformation residual = medication.isSetResidualInfo() ? medication.getResidualInfo() : medication.addNewResidualInfo();
         DataElement element = residual.addNewDataElement();
         element.setName(label);
         // xs:token collapses XML whitespace. Use an explicitly typed representation when a verbatim string would change.
-        if (!text.equals(org.apache.commons.lang3.StringUtils.normalizeSpace(text))) {
+        if (!text.equals(org.apache.commons.lang3.StringUtils.normalizeSpace(text))
+                || !text.equals(io.github.carlos_emr.carlos.demographic.cds.contract.CdsNativeExtensionContract.xmlElementText(text))) {
             element.setDataType("base64Binary");
             element.setContent(java.util.Base64.getEncoder().encodeToString(text.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
         } else {

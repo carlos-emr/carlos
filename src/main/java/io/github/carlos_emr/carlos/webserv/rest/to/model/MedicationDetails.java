@@ -13,7 +13,6 @@ import java.io.Serializable;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
-import java.util.Objects;
 import io.github.carlos_emr.carlos.prescript.util.DrugStrength;
 
 /** Opt-in REST representation. Text retains exactly what the medication record stores. */
@@ -30,6 +29,8 @@ public class MedicationDetails implements Serializable {
     @XmlElement(name = "component")
     private List<Component> components;
     private boolean componentDataComplete;
+    @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_DEFAULT)
+    private boolean componentDataInvalid;
 
     /**
      * Constructs a {@link MedicationDetails} transfer object from stored exact medication fields and optional JSON components.
@@ -42,18 +43,15 @@ public class MedicationDetails implements Serializable {
      * @param dosage String exact stored dosage or strength text, or {@code null}
      * @param stored String JSON-encoded component array from storage, or {@code null} when no components are stored
      * @return MedicationDetails populated details object with {@code componentDataComplete} evaluated
-     * @throws IllegalStateException if {@code stored} is non-null but cannot be parsed as a JSON list of components
+     * A malformed historical ingredient list is signalled independently of other rows in the response.
      */
     public static MedicationDetails read(String quantity, String dispenseUnit, String dosage, String stored) {
         var details = new MedicationDetails();
         details.quantityText = quantity;
         details.dispenseUnit = dispenseUnit;
         details.dosageText = dosage;
-        try {
-            details.components = stored == null ? null : JSON.readValue(stored, new TypeReference<>() {});
-        } catch (JsonProcessingException error) {
-            throw new IllegalStateException("Stored medication components are invalid", error);
-        }
+        details.components = recordedComponents(stored);
+        details.componentDataInvalid = stored != null && details.components == null;
         details.componentDataComplete = details.components != null && !details.components.isEmpty()
                 && details.components.stream().allMatch(component -> component != null
                     && component.name != null && !component.name.isBlank()
@@ -80,7 +78,7 @@ public class MedicationDetails implements Serializable {
      */
     public String encodeComponents() {
         if (components == null) return null;
-        if (components.stream().anyMatch(Objects::isNull)) {
+        if (!readableEntries(components)) {
             throw new IllegalArgumentException("An empty medication component was supplied");
         }
         try {
@@ -117,9 +115,23 @@ public class MedicationDetails implements Serializable {
      * @throws IllegalArgumentException if {@code legacyQuantity} is non-null and disagrees with {@link #wholeQuantity(String)}
      */
     public void validateQuantity(Integer legacyQuantity) {
+        requireFits(quantityText, 1024);
+        requireFits(dispenseUnit, 50);
+        if (dosageText != null && dosageText.getBytes(StandardCharsets.UTF_8).length > 16_777_215) {
+            throw new FieldCapacityException();
+        }
         if (legacyQuantity != null && !legacyQuantity.equals(wholeQuantity(quantityText))) {
             throw new IllegalArgumentException("Legacy and exact medication quantities disagree");
         }
+    }
+
+    public static boolean hasReadableComponents(String stored) {
+        return recordedComponents(stored) != null;
+    }
+
+    private static boolean readableEntries(List<Component> entries) {
+        return entries.stream().allMatch(entry -> entry != null
+                && !org.apache.commons.lang3.StringUtils.isAllBlank(entry.name, entry.strength, entry.unit));
     }
 
     /**
@@ -155,6 +167,12 @@ public class MedicationDetails implements Serializable {
         return projectedDrugStrength(dosageText, components, form, genericName);
     }
 
+    /** Older favorites without product context have always omitted ambiguous legacy strength fields. */
+    public DrugStrength projectedFavoriteStrength(String form, String name) {
+        return org.apache.commons.lang3.StringUtils.isAllBlank(form, name)
+                ? projectedStrength(dosageText, components) : projectedDrugStrength(form, name);
+    }
+
     private static DrugStrength projectedDrugStrength(String dosage, List<Component> components, String form, String name) {
         return components == null || components.isEmpty()
                 ? DrugStrength.fromDosage(dosage, form, name) : projectedStrength(dosage, components);
@@ -169,7 +187,9 @@ public class MedicationDetails implements Serializable {
     private static List<Component> recordedComponents(String stored) {
         if (stored == null || stored.isBlank()) return null;
         try {
-            return JSON.readValue(stored, new TypeReference<>() {});
+            List<Component> decoded = JSON.readerFor(new TypeReference<List<Component>>() {})
+                    .with(com.fasterxml.jackson.databind.DeserializationFeature.FAIL_ON_TRAILING_TOKENS).readValue(stored);
+            return decoded != null && readableEntries(decoded) ? decoded : null;
         } catch (JsonProcessingException invalid) {
             return null;
         }
@@ -194,6 +214,18 @@ public class MedicationDetails implements Serializable {
         }
     }
 
+    /** Refuses explicit fields that cannot be represented in the installed database. */
+    public static String requireFits(String text, int limit) {
+        if (text != null && text.codePointCount(0, text.length()) > limit) throw new FieldCapacityException();
+        return text;
+    }
+
+    /** A clinical field exceeds its storage capacity. No submitted value is included in the error. */
+    public static final class FieldCapacityException extends IllegalArgumentException {
+        private static final long serialVersionUID = 1L;
+        public FieldCapacityException() { super("Medication text exceeds its storage capacity"); }
+    }
+
     public String getQuantityText() { return quantityText; }
     public void setQuantityText(String quantityText) { this.quantityText = quantityText; }
     public String getDispenseUnit() { return dispenseUnit; }
@@ -202,6 +234,7 @@ public class MedicationDetails implements Serializable {
     public void setDosageText(String dosageText) { this.dosageText = dosageText; }
     public List<Component> getComponents() { return components; }
     public void setComponents(List<Component> components) { this.components = components; }
+    public boolean isComponentDataInvalid() { return componentDataInvalid; }
     public boolean isComponentDataComplete() { return componentDataComplete; }
 
     /**

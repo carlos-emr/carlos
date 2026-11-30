@@ -313,4 +313,35 @@ class RxPrescribeMariaDbIntegrationTest {
         }
         @Bean PlatformTransactionManager transactionManager(EntityManagerFactory factory){return new JpaTransactionManager(factory);}
     }
+
+    @Test
+    void shouldStoreExplicitZerosAndRefuseUnrecordedUnitsBeforeWritingAnOrder() {
+        var original = drug("Synthetic ingredient");
+        original.restoreNullDefaultColumns(7);
+        original.setQuantity("2");
+        original.setUnitName("inhalers");
+        original.setSpecial("Use as directed");
+        new TransactionTemplate(transactions).executeWithoutResult(status -> drugs.addNewDrug(original));
+        var converter = new io.github.carlos_emr.carlos.webserv.rest.conversion.DrugConverterImpl();
+        var request = converter.getAsTransferObject(actor, original);
+        request.setRepeats(0);
+        request.setTakeMin(0f);
+        request.setTakeMax(0f);
+        request.setInstructions("Use as directed\nQty:2 inhalers Repeats:0");
+        var issued = manager.prescribe(actor, List.of(converter.getAsDomainObject(actor, request)), 42);
+        int replacement = issued.drugs.getFirst().getId();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM drugs WHERE drugid=? AND takemin=0 AND takemax=0 AND " +
+                "`repeat`=0 AND unitName='inhalers'", Integer.class, replacement)).isOne();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM drugs WHERE drugid=? AND takemin IS NULL AND takemax IS NULL AND " +
+                "`repeat` IS NULL", Integer.class, original.getId())).isOne();
+        var contradictory = drug("Another");
+        contradictory.setQuantity("2");
+        contradictory.setUnitName(null);
+        contradictory.setSpecial("Use as directed\nQty:2 bottles Repeats:0");
+        assertThatThrownBy(() -> manager.prescribe(actor, List.of(drug("first"), contradictory), 42))
+                .isInstanceOf(io.github.carlos_emr.carlos.prescript.util.PrescriptionDispensingFooter.ConflictingInstructionsException.class);
+        assertThat(count("drugs")).isEqualTo(2);
+        assertThat(count("prescription")).isOne();
+    }
+
 }

@@ -102,6 +102,22 @@ test('retry keeps the last observed sequence and requires reopening on a stale r
   assert.equal(f.field('calculationAck').value, '0');
 });
 
+test('a confirmed parsed quantity clears a failed quantity edit only while that edit is current', () => {
+  for (const [returned, edit, accepted] of [['30', null, true], ['0', null, false], ['', null, false], ['30', '42', false]]) {
+    const f = fixture();
+    const quantity = f.field('quantity');
+    f.field('set').querySelector = selector => selector === '#quantity_11' ? quantity : null;
+    quantity.value = '24';
+    f.context.updateQty(quantity);
+    f.requests[0].options.onFailure({status: 503});
+    f.context.parseIntr(f.field('instructions'));
+    if (edit !== null) quantity.value = edit;
+    f.reply(f.requests[1], {calQuantity: returned, unitName: 'tablets'});
+    assert.equal(f.field('set').attributes.has('data-calculation-blocked'), !accepted);
+    assert.equal(quantity.value, accepted ? '30 tablets' : (edit || '24'));
+  }
+});
+
 test('the latest quantity calculation updates its card and does not invalidate another card', () => {
   const f = fixture();
   f.context.updateQty(f.field('quantity'));

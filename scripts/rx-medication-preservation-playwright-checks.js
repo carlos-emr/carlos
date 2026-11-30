@@ -344,6 +344,26 @@ async function workflow(s) {
       FROM favorites WHERE provider_no=${q(provider)} AND favoritename=${q(favName)}`)[0];
     h.assert(JSON.stringify(counts) === JSON.stringify(['2', '1', '1']),
       `Expected 2 distinct favorites (1 with components, 1 null), got ${JSON.stringify(counts)}`);
+    const editor = await openRx(s, patient);
+    const link = editor.locator('button[title="' + favName + '"][onclick*="useFav2"]').first();
+    const existing = new Set(await editor.locator('#rxText input[id^="drugName_"]').evaluateAll(nodes => nodes.map(n => n.id)));
+    const [staged] = await Promise.all([
+      editor.waitForResponse(r => r.request().method() === 'POST' && h.pathOnly(r.url()).endsWith('/rx/useFavorite')),
+      link.click(),
+    ]);
+    h.assert(staged.status() === 200, 'Brand-name favorite could not be staged');
+    await editor.waitForFunction(prior => Array.from(document.querySelectorAll('#rxText input[id^="drugName_"]'))
+      .some(input => !prior.includes(input.id)), [...existing]);
+    const card = await editor.locator('#rxText input[id^="drugName_"]').evaluateAll((nodes, prior) => {
+      const input = nodes.find(node => !prior.includes(node.id));
+      return { name: input.value, savesCustom: (input.getAttribute('onkeyup') || '').includes('saveCustomName') };
+    }, [...existing]);
+    h.assert(card.name === basePayload.brandName && !card.savesCustom, 'Zero-GCN favorite lost its brand name or selected the custom-name handler');
+    await saveOnly(editor);
+    await expectValue(sql, 'SELECT COUNT(*) FROM drugs WHERE demographic_no=' + patient
+      + ' AND GCN_SEQNO=0 AND BN=' + q(basePayload.brandName) + ' AND (customName IS NULL OR customName=' + q('') + ')',
+      '1', 'Issued zero-GCN prescription did not retain the brand name from the favorite');
+    await editor.close();
   });
 }
 

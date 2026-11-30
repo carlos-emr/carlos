@@ -441,7 +441,6 @@ public final class CdsExportNativeMedicationMapper {
         // No length bound and no character refused: write() carries this JSON through
         // CdsExportResidualJson, where a character XML cannot carry (a control character, U+FFFE,
         // U+FFFF) is its JSON escape and decodes to the stored value exactly.
-        String metadata = JsonMapper.builder().build().writeValueAsString(details);
         var reasons = new CdsExportMedicationReasonMapper().map(patient, row, reasonRows);
         if (reasons.problemCode() != null)
             values.put(Field.ProblemCode, reasons.problemCode());
@@ -461,6 +460,11 @@ public final class CdsExportNativeMedicationMapper {
                         firstIngredient == null ? null : firstIngredient.unit(),
                         outsidePrescriber ? null : candidate.prescriber(),
                         values);
+        String ingredients = source.get("medication_components");
+        if (ingredients != null) {
+            details.put("medicationProduct", Map.of("fingerprint", value.ingredientFingerprint(ingredients)));
+        }
+        String metadata = JsonMapper.builder().build().writeValueAsString(details);
         try {
             CdsExportMedicationXmlWriter.validate(value);
         } catch (io.github.carlos_emr.carlos.demographic.cdsexport.support

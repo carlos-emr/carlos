@@ -42,6 +42,8 @@ public class IllegalArgumentExceptionMapper implements ExceptionMapper<IllegalAr
     public Response toResponse(IllegalArgumentException exception) {
         RestErrorDiagnostics.log(logger, Level.WARN, exception);
         ErrorResponse body = switch (exception) {
+            case io.github.carlos_emr.carlos.webserv.rest.to.model.MedicationDetails.FieldCapacityException _ ->
+                    ErrorResponse.of("RX_FIELD_TOO_LONG", "Medication text exceeds its storage capacity.");
             case Drug.InvalidDoseRangeException _ -> ErrorResponse.of("INVALID_RX_DOSE_RANGE",
                     "Dose bounds must be finite, and a minimum dose cannot exceed a recorded maximum.");
             case PrescriptionDispensingFooter.ConflictingInstructionsException _ -> ErrorResponse.of("CONFLICTING_RX_DISPENSING_FIELDS",

@@ -17,6 +17,7 @@ import java.io.StringWriter;
 import java.util.List;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
 
 @Tag("unit")
 class MedicationDetailsUnitTest {
@@ -668,4 +669,83 @@ class MedicationDetailsUnitTest {
         assertThat(details.getComponents()).extracting(MedicationDetails.Component::getUnit)
                 .containsOnly("mg/5 mL");
     }
+
+    @Test
+    void shouldPreserveLongStrengthAndRefuseExactTextExceedingInstalledCapacity() {
+        var actor = new io.github.carlos_emr.carlos.utility.LoggedInInfo();
+        var provider = new io.github.carlos_emr.carlos.commn.model.Provider();
+        provider.setProviderNo("999998");
+        actor.setLoggedInProvider(provider);
+        String freeText = "Compounded Hydrocortisone 1% / Clotrimazole 1% in Glaxal Base";
+        var details = new MedicationDetails();
+        details.setDosageText(freeText);
+        details.setQuantityText("量".repeat(1024));
+        details.setDispenseUnit("💊".repeat(50));
+        var drug = new io.github.carlos_emr.carlos.webserv.rest.to.model.DrugTo1();
+        drug.setArchived(false);
+        drug.setPrn(false);
+        drug.setMedicationDetails(details);
+        var favorite = new io.github.carlos_emr.carlos.webserv.rest.to.model.FavoriteTo1();
+        favorite.setMedicationDetails(details);
+        var drugs = new io.github.carlos_emr.carlos.webserv.rest.conversion.DrugConverterImpl();
+        var favorites = new io.github.carlos_emr.carlos.webserv.rest.conversion.FavoriteConverterImpl();
+        assertThat(drugs.getAsDomainObject(actor, drug).getDosage()).isEqualTo(freeText);
+        assertThat(drugs.getAsDomainObject(actor, drug).getUnit()).isNull();
+        var stored = favorites.getAsDomainObject(actor, favorite);
+        assertThat(stored.getDosage()).isEqualTo(freeText);
+        assertThat(stored.getUnit()).isNull();
+        assertThat(stored.getSpecial()).isEmpty();
+        details.setDispenseUnit("💊".repeat(51));
+        assertThatThrownBy(() -> drugs.getAsDomainObject(actor, drug)).isInstanceOf(MedicationDetails.FieldCapacityException.class);
+        details.setDispenseUnit("g");
+        details.setQuantityText("7".repeat(1025));
+        assertThatThrownBy(() -> favorites.getAsDomainObject(actor, favorite)).isInstanceOf(MedicationDetails.FieldCapacityException.class);
+    }
+
+    @Test
+    void shouldDistinguishOmittedAndExplicitZerosOnTheActualJsonAndXmlBindings() throws Exception {
+        var mapper = restMapper();
+        var type = io.github.carlos_emr.carlos.webserv.rest.to.model.DrugTo1.class;
+        var adapter = jakarta.xml.bind.JAXBContext.newInstance(type).createUnmarshaller();
+        String root = "drugTo1";
+        for (boolean submitted : List.of(false, true)) {
+            var json = mapper.readValue(submitted ? "{\"repeats\":0,\"takeMin\":0,\"takeMax\":0}" : "{}", type);
+            var xml = adapter.unmarshal(new javax.xml.transform.stream.StreamSource(new java.io.StringReader(
+                    "<" + root + ">" + (submitted ? "<repeats>0</repeats><takeMin>0</takeMin><takeMax>0</takeMax>" : "")
+                    + "</" + root + ">")), type).getValue();
+            for (var dto : List.of(json, xml)) {
+                assertThat(dto.hasSubmittedRepeats()).isEqualTo(submitted);
+                assertThat(dto.hasSubmittedTakeMin()).isEqualTo(submitted);
+                assertThat(dto.hasSubmittedTakeMax()).isEqualTo(submitted);
+                var source = new io.github.carlos_emr.carlos.commn.model.Drug();
+                source.restoreNullDefaultColumns(7);
+                var replacement = new io.github.carlos_emr.carlos.commn.model.Drug();
+                replacement.recordRestFieldPresence(false, dto.hasSubmittedTakeMin(), dto.hasSubmittedTakeMax(), dto.hasSubmittedRepeats());
+                replacement.setRepeat(dto.getRepeats());
+                replacement.setTakeMin(dto.getTakeMin());
+                replacement.setTakeMax(dto.getTakeMax());
+                replacement.preserveUnchangedMedicationValues(source);
+                assertThat(replacement.nullDefaultColumnsMask() & 7).isEqualTo(submitted ? 0 : 7);
+            }
+        }
+    }
+
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {" ", "{", "null", "{}", "[null]", "[{}]", "[] trailing"})
+    void shouldFlagMalformedHistoricalIngredientsAndRetainThemOnAnUnrelatedEdit(String historical) {
+        var details = MedicationDetails.read("2", "packs", "5 mg", historical);
+        assertThat(details.isComponentDataInvalid()).isTrue();
+        assertThat(details.isComponentDataComplete()).isFalse();
+        assertThat(details.getQuantityText()).isEqualTo("2");
+        var original = new io.github.carlos_emr.carlos.commn.model.Drug();
+        original.setExactMedicationDetails("2", "packs", "5 mg", historical);
+        var echo = new io.github.carlos_emr.carlos.commn.model.Drug();
+        echo.setExactMedicationDetails("2", "packs", "5 mg", null);
+        echo.preserveUnchangedMedicationValues(original);
+        assertThat(echo.getMedicationComponents()).isEqualTo(historical);
+        echo.setExactMedicationDetails("2", "packs", "5 mg", "[]");
+        echo.preserveUnchangedMedicationValues(original);
+        assertThat(echo.getMedicationComponents()).isEqualTo("[]");
+    }
+
 }

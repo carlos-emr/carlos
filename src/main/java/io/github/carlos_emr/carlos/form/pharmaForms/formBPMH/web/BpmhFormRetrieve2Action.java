@@ -73,11 +73,27 @@ public class BpmhFormRetrieve2Action extends ActionSupport {
     private BpmhForm2Handler bpmhFormHandler;
 
     public String execute() {
+        try {
+            return executeForPatient();
+        } catch (io.github.carlos_emr.carlos.commn.exception.PatientDirectiveException denied) {
+            response.setStatus(HttpServletResponse.SC_FORBIDDEN);
+            return NONE;
+        }
+    }
+
+    private String executeForPatient() {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "r", null)) {
+        String patientText = org.apache.commons.lang3.StringUtils.firstNonBlank(request.getParameter("demographic_no"),
+                form == null ? null : form.getDemographicNo());
+        Integer requestedPatient = patientText == null ? null : org.apache.commons.lang3.math.NumberUtils.toInt(patientText, 0);
+        if (requestedPatient == null || requestedPatient <= 0) {
+            response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+            return NONE;
+        }
+        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "r", requestedPatient)) {
             throw new SecurityException("missing required sec object (_demographic)");
         }
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_form", "r", null)) {
+        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_form", "r", requestedPatient)) {
             throw new SecurityException("missing required sec object (_form)");
         }
 
@@ -109,6 +125,7 @@ public class BpmhFormRetrieve2Action extends ActionSupport {
                 return SUCCESS;
             } catch (IOException | RuntimeException error) {
                 if (error instanceof SecurityException denied) throw denied;
+                if (error instanceof io.github.carlos_emr.carlos.commn.exception.PatientDirectiveException denied) throw denied;
                 Throwable cause = error instanceof UncheckedIOException wrapped && wrapped.getCause() != null
                         ? wrapped.getCause() : error;
                 logger.error("BPMH {} failed at stage {} ({})",
@@ -203,7 +220,8 @@ public class BpmhFormRetrieve2Action extends ActionSupport {
     private void requirePatientRead(LoggedInInfo loggedInInfo, Integer requestedDemographicNo) {
         FormBPMH saved = bpmhFormHandler.getFormHistory();
         int patient = saved != null ? saved.getDemographicNo() : requestedDemographicNo;
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "r", patient)) {
+        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "r", patient)
+                || !securityInfoManager.hasPrivilege(loggedInInfo, "_form", "r", patient)) {
             throw new SecurityException("missing required sec object (_demographic)");
         }
     }
@@ -285,7 +303,7 @@ public class BpmhFormRetrieve2Action extends ActionSupport {
             bpmhFormHandler.setDemographicNo(demographicNo);
         }
         requirePatientRead(loggedInInfo, demographicNo);
-        if (formId == 0 && !securityInfoManager.hasPrivilege(loggedInInfo, "_form", "w", null)) {
+        if (formId == 0 && !securityInfoManager.hasPrivilege(loggedInInfo, "_form", "w", demographicNo)) {
             throw new SecurityException("missing required sec object (_form)");
         }
         bpmhFormHandler.populateFormBean();

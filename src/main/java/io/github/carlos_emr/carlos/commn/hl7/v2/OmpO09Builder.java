@@ -188,21 +188,28 @@ public final class OmpO09Builder {
         dosageForm.getText().setValue(drug.getDrugForm());
 
         CWE specialInstructions = rxo.getProviderSPharmacyTreatmentInstructions(0);
-        specialInstructions.getText().setValue(drug.getSpecialInstruction());
+        specialInstructions.getText().setValue(wireText(drug.getSpecialInstruction()));
         int instruction = 1;
+        // RXO-2 on its own may be interpreted as a fixed dose. Keep an unconfirmed bound in RXO-6.2.
+        if (StringUtils.isBlank(drug.getCdsDoseText()) && drug.getTakeMin() > 0 && Float.isFinite(drug.getTakeMin())
+                && drug.getTakeMax() == 0) {
+            rxo.getProviderSPharmacyTreatmentInstructions(instruction++).getText().setValue(wireText(
+                    "Recorded minimum only: " + RxUtil.recordedDoseText(DoseText.of(drug.getTakeMin()), doseUnit)
+                    + ". Upper dose unconfirmed."));
+        }
         if (StringUtils.isNotBlank(drug.getCdsDoseText())) {
             rxo.getProviderSPharmacyTreatmentInstructions(instruction++).getText()
-                    .setValue("Dose as recorded: " + (RxUtil.isStringToNumber(drug.getCdsDoseText())
-                            ? drug.getCdsDoseText() : RxUtil.recordedDoseText(drug.getCdsDoseText(), doseUnit)));
+                    .setValue(wireText("Dose as recorded: " + (RxUtil.isStringToNumber(drug.getCdsDoseText())
+                            ? drug.getCdsDoseText() : RxUtil.recordedDoseText(drug.getCdsDoseText(), doseUnit))));
         }
         String recordedQuantity = RxUtil.recordedDispenseText(drug.getQuantity(), unitName);
         if (!structuredQuantity && recordedQuantity != null) {
             rxo.getProviderSPharmacyTreatmentInstructions(instruction++).getText()
-                    .setValue("Quantity as recorded: " + recordedQuantity);
+                    .setValue(wireText("Quantity as recorded: " + recordedQuantity));
         }
         if (StringUtils.isNotBlank(drug.getDosage())) {
             rxo.getProviderSPharmacyTreatmentInstructions(instruction).getText()
-                    .setValue("Product strength as recorded: " + drug.getDosage());
+                    .setValue(wireText("Product strength as recorded: " + drug.getDosage()));
         }
 
         CWE administraionRouteMethod = rxo.getProviderSAdministrationInstructions(0);
@@ -212,9 +219,14 @@ public final class OmpO09Builder {
             if (routeMethodSb.length() > 0) routeMethodSb.append(", ");
             routeMethodSb.append(drug.getMethod());
         }
-        administraionRouteMethod.getText().setValue(routeMethodSb.toString());
+        administraionRouteMethod.getText().setValue(wireText(routeMethodSb.toString()));
 
         rxo.getAllowSubstitutions().setValue(String.valueOf(!drug.isNoSubs()));
+    }
+
+    /** CWE text must stay within one ER7 segment, including authored CR, LF and CRLF. */
+    private static String wireText(String value) {
+        return value == null ? null : value.replace("\r", "\\X0D\\").replace("\n", "\\X0A\\");
     }
 
     static void fillTq1(OMP_O09_ORDER order, Drug drug) throws HL7Exception {
@@ -226,8 +238,11 @@ public final class OmpO09Builder {
 
         CQ serviceDuration = tq1.getServiceDuration();
         if (RxUtil.isStringToNumber(drug.getDuration())) {
-            serviceDuration.getQuantity().setValue(DoseText.of(new java.math.BigDecimal(drug.getDuration().trim())));
-            serviceDuration.getUnits().getText().setValue(drug.getDurUnit());
+            var duration = new java.math.BigDecimal(drug.getDuration().trim());
+            if (duration.signum() > 0) {
+                serviceDuration.getQuantity().setValue(DoseText.of(duration));
+                serviceDuration.getUnits().getText().setValue(drug.getDurUnit());
+            }
         }
 
         tq1.getStartDateTime().setValue(getAsHl7FormattedString(drug.getRxDate()));

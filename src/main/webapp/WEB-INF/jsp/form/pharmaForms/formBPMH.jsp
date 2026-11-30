@@ -178,7 +178,7 @@
             <div class="alert alert-warning" role="alert">
                 <p><fmt:message key="colcamex.formBPMH.review.changed"/></p>
                 <c:forEach var="removed" items="${bpmh.removedReviewRows}">
-                    <p><fmt:message key="colcamex.formBPMH.review.removed"/> #${carlos:forHtml(removed.id)}
+                    <p><fmt:message key="colcamex.formBPMH.review.removed"/> ${carlos:forHtml(removed.what)} #${carlos:forHtml(removed.id)}
                       <br/>${carlos:forHtml(removed.patientReportedUse)}
                       <br/>${carlos:forHtml(removed.instruction)}</p>
                 </c:forEach>

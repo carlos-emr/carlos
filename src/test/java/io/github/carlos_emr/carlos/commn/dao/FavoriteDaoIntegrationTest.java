@@ -471,4 +471,27 @@ public class FavoriteDaoIntegrationTest extends CarlosTestBase {
             assertThat(createdExact.getDosage()).isEqualTo(" 250mg ");
         }
     }
+
+    @Test
+    void shouldMatchOnlyRecordedFavoriteIngredientsInEitherCreationOrderAndPreserveDecimalEquivalence() {
+        String ingredients = "[{\"name\":\"Synthetic\",\"strength\":\"5\",\"unit\":\"mg\"}]";
+        for (boolean detailedFirst : List.of(false, true)) {
+            String name = "Components " + detailedFirst;
+            var first = favoriteForSave(name);
+            first.setMedicationComponents(detailedFirst ? ingredients : null);
+            first.setQuantity("30.0");
+            first.Save();
+            var other = favoriteForSave(name);
+            other.setMedicationComponents(detailedFirst ? null : ingredients);
+            other.setQuantity("30");
+            other.Save();
+            assertThat(other.getFavoriteId()).isNotEqualTo(first.getFavoriteId());
+            var same = favoriteForSave(name);
+            same.setMedicationComponents(detailedFirst ? ingredients : null);
+            same.setQuantity("30");
+            same.Save();
+            assertThat(same.getFavoriteId()).isEqualTo(first.getFavoriteId());
+        }
+    }
+
 }

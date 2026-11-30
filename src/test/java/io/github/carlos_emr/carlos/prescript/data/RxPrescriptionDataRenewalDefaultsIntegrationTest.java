@@ -128,6 +128,23 @@ class RxPrescriptionDataRenewalDefaultsIntegrationTest extends CarlosTestBase {
         assertThat(reload(original.getId()).getUnitName()).isEqualTo(dispenseUnit);
     }
 
+    @Test
+    void shouldPreserveAnUnconfirmedUpperDoseOnSavingAnOscarRenewal() {
+        Drug original = persistSource(false);
+        var row = entityManager.find(Drug.class, original.getId());
+        row.setTakeMin(2);
+        row.setTakeMax(0);
+        entityManager.flush();
+        entityManager.clear();
+        var data = new RxPrescriptionData();
+        var renewed = data.newPrescription(PROVIDER_NO, DEMO_NO, data.getPrescription(original.getId()));
+        assertThat(renewed.Save("5057")).isTrue();
+        var saved = reload(renewed.getDrugId());
+        assertThat(saved.getTakeMin()).isEqualTo(2);
+        assertThat(saved.getTakeMax()).isZero();
+        assertThat(reload(original.getId()).getTakeMax()).isZero();
+    }
+
     private Drug reload(int drugId) {
         entityManager.flush();
         entityManager.clear();
@@ -185,4 +202,33 @@ class RxPrescriptionDataRenewalDefaultsIntegrationTest extends CarlosTestBase {
         assertThat(saved.isNonAuthoritative()).isTrue();
         assertThat(saved.getComment()).isEqualTo(COMMENT);
     }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({"5,mL,5,mL","2.5,bottles,2.5,bottles","2.5,mL,2.5 mL,"})
+    void shouldSaveCarriedEmbeddedUnitsTogetherAndKeepTheOriginalPrescription(
+            String amount, String unit, String savedAmount, String savedUnit) {
+        Drug previous = persistSource(false);
+        var original = entityManager.find(Drug.class, previous.getId());
+        original.setCustomName(null);
+        original.setQuantity("2.5 mL");
+        original.setUnitName(null);
+        original.setSpecial("Take as directed");
+        entityManager.flush();
+        entityManager.clear();
+        var data = new RxPrescriptionData();
+        var renewal = data.newPrescription(PROVIDER_NO, DEMO_NO, data.getPrescription(previous.getId()));
+        assertThat(renewal.isCustom()).isFalse();
+        assertThat(renewal.getBrandName()).isEqualTo("FAKE Synthetic ReRx");
+        io.github.carlos_emr.carlos.prescript.util.RxUtil.normalizeCarriedQuantity(
+                renewal, renewal.getQuantity(), renewal.getUnitName());
+        assertThat(renewal.getRecordedQuantity()).isEqualTo("2.5 mL");
+        renewal.setQuantity(amount);
+        renewal.setUnitName(unit);
+        assertThat(renewal.Save("5057")).isTrue();
+        var saved = reload(renewal.getDrugId());
+        assertThat(saved.getQuantity()).isEqualTo(savedAmount);
+        assertThat(saved.getUnitName()).isEqualTo(savedUnit);
+        assertThat(reload(previous.getId()).getQuantity()).isEqualTo("2.5 mL");
+    }
+
 }

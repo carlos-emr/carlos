@@ -552,30 +552,9 @@ public class RxUtil {
                 unit.isEmpty() ? null : unit, amount);
     }
 
-    private static final Set<String> DISPENSE_UNITS = Set.of("ml", "l", "g", "gm", "mg", "mcg", "µg",
-            "unit", "units", "bottle", "bottles", "tube", "tubes", "syringe", "syringes", "pen", "pens",
-            "pack", "packs", "blister pack", "blister packs", "box", "boxes", "pre-filled/ml",
-            "prefilled syringe", "prefilled syringes", "flacon", "flacons", "comprimé", "comprimés");
-    private static final Set<String> MITTE_UNITS = Set.of("day", "days", "week", "weeks", "month", "months", "d", "w", "m", "mo");
-
-    /** Recognizes a dispensing unit or package with a measured size, without consuming clinical prose. */
+    /** Recognizes a complete dispensing unit or measured package without interpreting free-text directions. */
     public static boolean isDispenseUnit(String unit) {
-        String name = lowerCase(unit);
-        if (name == null) return false;
-        name = name.strip();
-        int qualifier = name.indexOf('(');
-        if (qualifier >= 0) {
-            if (!name.endsWith(")")) return false;
-            String size = name.substring(qualifier + 1, name.length() - 1).strip();
-            NumberToken amount = findDecimalAt(size, 0);
-            if (amount == null || !knownDispenseUnit(size.substring(amount.end).strip())) return false;
-            name = name.substring(0, qualifier).stripTrailing();
-        }
-        return knownDispenseUnit(name) || qualifier < 0 && MITTE_UNITS.contains(name);
-    }
-
-    private static boolean knownDispenseUnit(String name) {
-        return COUNTED_FORMS.contains(name) || DISPENSE_UNITS.contains(name);
+        return StringUtils.isNotBlank(unit) && PrescriptionDispensingFooter.isDispenseUnit(unit.strip());
     }
 
     /**
@@ -658,6 +637,7 @@ public class RxUtil {
                 }
             }
         }
+        if (duration != null && duration <= 0) duration = null;
         rx.setDuration(Objects.toString(duration, null));
         rx.setDurationUnit(duration == null ? null : unit);
         return true;
@@ -896,7 +876,7 @@ public class RxUtil {
     }
 
     private static boolean directionsStateCourse(RxPrescriptionData.Prescription rx) {
-        String directions = PrescriptionDispensingFooter.beforeFooter(rx.getSpecial(), rx.getQuantity(), rx.getUnitName());
+        String directions = trimSpecial(rx);
         if (StringUtils.isBlank(directions)) return false;
         RxPrescriptionData.Prescription parsed = new RxPrescriptionData.Prescription(0, null, 0);
         parsed.setSpecial(directions);
@@ -3443,7 +3423,7 @@ public class RxUtil {
         if (written == null) return false;
         if (recorded.isEmpty()) return true;
         FooterQuantity stored = FooterQuantity.parse(recorded, true);
-        return stored != null && (stored.unit().isEmpty() || org.apache.commons.lang3.Strings.CI.equals(stored.unit(), written.unit()))
+        return stored != null && org.apache.commons.lang3.Strings.CI.equals(stored.unit(), written.unit())
                 && written.amount().compareValueTo(stored.amount()) == 0;
     }
 
@@ -3514,9 +3494,9 @@ public class RxUtil {
         special = special.replace("\r\n", "\n").replace('\r', '\n');
         String quantity = recordedDispenseText(amount, unit);
         String withoutFooter = PrescriptionDispensingFooter.removeFrom(special, amount, unit, repeats, pharmacy);
-        special = special.equals(withoutFooter)
-                ? stripDispensingTrailer(special, quantity, quantity == null ? null : repeats, true) : withoutFooter;
-        if (hasUnitName(pharmacy)) {
+        boolean removedFooter = !special.equals(withoutFooter);
+        special = removedFooter ? withoutFooter : stripDispensingTrailer(special, quantity, quantity == null ? null : repeats, true);
+        if (!removedFooter && hasUnitName(pharmacy)) {
             String note = pharmacy.replace("\r\n", "\n").replace('\r', '\n').stripTrailing();
             special = org.apache.commons.lang3.StringUtils.removeEnd(special.stripTrailing(), "\n" + note);
             if (special.equals(note)) special = "";
@@ -3529,7 +3509,8 @@ public class RxUtil {
         for (String name : names) {
             if (name == null || name.isBlank()) continue;
             String drugName = name.strip();
-            if (first.equals(drugName) || first.equals(drugName + " " + dosage)) {
+            if (first.equals(drugName) || first.startsWith(drugName + " ") && dosage != null
+                    && first.substring(drugName.length()).strip().equals(dosage.strip())) {
                 return endOfLine < 0 ? "" : directions.substring(endOfLine + 1).strip();
             }
             if (first.startsWith(drugName + " ")) {
@@ -3767,7 +3748,7 @@ public class RxUtil {
         Drug lastActive = null;
         for (Drug drug : dao.findByDemographicId(rx.getDemographicNo())) {
             if (!sameMedicationProduct(rx, drug)) continue;
-            if (!drug.isArchived() && (drug.getCdsCurrentness() == null ? !drug.isExpired() : drug.isCurrent())) {
+            if (!drug.isArchived() && (drug.getCdsCurrentness() == null ? (!drug.isExpired() || drug.isLongTerm()) : drug.isCurrent())) {
                 if (newerMedicationEvent(drug, lastActive)) lastActive = drug;
             } else if (drug.isDiscontinued() && !Drug.REPRESCRIBED.equals(drug.getArchivedReason())
                     && newerMedicationEvent(drug, lastDiscontinued)) {
@@ -3816,7 +3797,8 @@ public class RxUtil {
         if (!DrugStrength.sameIdentityText(cleanIdentityValue(rx.getDosage()), cleanIdentityValue(drug.getDosage()))
                 || !Objects.equals(identityForm(rx.getDrugForm()), identityForm(drug.getDrugForm()))) return false;
         String brand = cleanIdentityValue(rx.getBrandName()), otherBrand = cleanIdentityValue(drug.getBrandName());
-        String generic = cleanIdentityValue(rx.getGenericName()), otherGeneric = cleanIdentityValue(drug.getGenericName());
+        String generic = ingredientName(rx.getGenericName(), rx.getDosage(), rx.getDrugForm());
+        String otherGeneric = ingredientName(drug.getGenericName(), drug.getDosage(), drug.getDrugForm());
         String custom = cleanIdentityValue(rx.getCustomName()), otherCustom = cleanIdentityValue(drug.getCustomName());
         if (differentRecordedNames(brand, otherBrand) || differentRecordedNames(generic, otherGeneric)
                 || differentRecordedNames(custom, otherCustom)) return false;
@@ -3827,6 +3809,21 @@ public class RxUtil {
             }
         }
         return false;
+    }
+
+    /** DrugRef includes recorded strength and form after the generic ingredient on staged cards. */
+    private static String ingredientName(String name, String dosage, String form) {
+        String value = DrugStrength.identityText(cleanIdentityValue(name));
+        if (value == null) return null;
+        int lastSpace = value.lastIndexOf(' ');
+        if (lastSpace > 0 && form != null && Objects.equals(identityForm(value.substring(lastSpace + 1)), identityForm(form))) {
+            value = value.substring(0, lastSpace).stripTrailing();
+        }
+        String strength = DrugStrength.identityText(cleanIdentityValue(dosage));
+        if (strength != null && org.apache.commons.lang3.Strings.CI.endsWith(value, " " + strength)) {
+            value = value.substring(0, value.length() - strength.length()).stripTrailing();
+        }
+        return value;
     }
 
     private static boolean differentRecordedNames(String first, String second) {
