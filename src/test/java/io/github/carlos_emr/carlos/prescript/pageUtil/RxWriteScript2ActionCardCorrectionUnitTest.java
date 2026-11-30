@@ -542,6 +542,29 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
         assertThat(card.getCalculationSequence()).isEqualTo(1);
     }
 
+    @ParameterizedTest
+    @CsvSource({"not-an-id,400", "1,409"})
+    void shouldPreserveACatalogueMedication_whenTheCustomNameEndpointIsCalled(String requestedId, int status)
+            throws Exception {
+        card.setCustomName(null);
+        card.setBrandName("Recorded catalogue product");
+        card.setGenericName("Recorded ingredient");
+        card.setGCN_SEQNO("123");
+        card.setMedicationComponents("[]");
+        request.setParameter("randomId", requestedId);
+        request.setParameter("customName", "Replacement");
+        request.setParameter("calculationAck", "0");
+
+        assertThat(action.saveCustomName()).isEqualTo("none");
+        assertThat(response.getStatus()).isEqualTo(status);
+        assertThat(card.getBrandName()).isEqualTo("Recorded catalogue product");
+        assertThat(card.getGenericName()).isEqualTo("Recorded ingredient");
+        assertThat(card.getCustomName()).isNull();
+        assertThat(card.getGCN_SEQNO()).isEqualTo("123");
+        assertThat(card.getMedicationComponents()).isEqualTo("[]");
+        assertThat(card.getCalculationSequence()).isZero();
+    }
+
     @Test
     void shouldClearMedicationComponents_whenConvertingCatalogueDrugToCustom() throws Exception {
         card.setMedicationComponents("[{\"name\":\"Amoxicillin\",\"strength\":\"500\",\"unit\":\"mg\"}]");

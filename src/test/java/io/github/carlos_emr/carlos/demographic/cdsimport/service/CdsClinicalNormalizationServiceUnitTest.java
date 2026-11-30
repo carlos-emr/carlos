@@ -41,6 +41,23 @@ class CdsClinicalNormalizationServiceUnitTest {
     private final CdsClinicalNormalizationService service = new CdsClinicalNormalizationService(new CdsFieldParser());
 
     @ParameterizedTest
+    @ValueSource(strings = {"10.50 mL", "10.50\tmL", "10.50\u00a0mL"})
+    void shouldKeepTheRecordedDecimalAndUnit_whenTheStandardQuantityNamesAKnownUnit(String written) throws Exception {
+        var value = service.medication(medication(Map.of("Quantity", written)));
+        assertThat(value.quantity()).isEqualTo("10.50");
+        assertThat(value.quantityUnit()).isEqualTo("mL");
+    }
+
+    @Test
+    void shouldRequireReview_whenAStandardQuantityHasAnUnknownUnitOrExceedsItsLimit() throws Exception {
+        var unknown = medication(Map.of("Quantity", "10.50 as directed"));
+        assertThatThrownBy(() -> service.medication(unknown))
+                .isInstanceOf(CdsClinicalException.class).hasMessageContaining("CDS_NUMERIC_VALUE_REQUIRES_REVIEW");
+        var oversized = medication(Map.of("Quantity", "x".repeat(1025)));
+        assertThatThrownBy(() -> service.medication(oversized)).hasMessageContaining("CDS_TARGET_TEXT_CAPACITY_EXCEEDED");
+    }
+
+    @ParameterizedTest
     @CsvSource({"New,NEW", "Active,CURRENT", "Suspended,SUSPENDED", "Aborted,HISTORICAL",
             "Completed,HISTORICAL", "Obsolete,HISTORICAL", "Nullified,HISTORICAL"})
     void shouldRetainEachLifecycleMeaning_whenStatusIsSupplied(String status, Currentness expected) throws Exception {

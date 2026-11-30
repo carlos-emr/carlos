@@ -386,9 +386,15 @@ public final class CdsNativeExtensionContract {
     /** The amount, dispensing unit, patient directions and pharmacy note in a CARLOS CDS 4 archive. */
     public static final String MEDICATION_ARCHIVE_REGIMEN = "CARLOS.Medication.ArchiveRegimen.v1";
 
-    private static final java.util.regex.Pattern CDS4_STRENGTH = java.util.regex.Pattern.compile(
-            "([0-9]++(?:\\.[0-9]++)?(?:/[0-9]++)?)\\s*+([\\p{L}%]++)"
-                    + "(?:\\s*+/\\s*+([0-9]++(?:\\.[0-9]++)?)?\\s*+([\\p{L}%]++))?");
+    private static final java.util.regex.Pattern CDS4_STRENGTH = archiveStrengthPattern();
+
+    @edu.umd.cs.findbugs.annotations.SuppressFBWarnings(value = "REDOS",
+            justification = "Full match limited to 1024 characters. Digits, unit letters and separators consume disjoint tokens without backtracking.")
+    private static java.util.regex.Pattern archiveStrengthPattern() {
+        return java.util.regex.Pattern.compile(
+                "([0-9]++(?:\\.[0-9]++)?+(?:/[0-9]++)?+)\\s*+([\\p{L}%]++)"
+                        + "(?:\\s*+/\\s*+(?:([0-9]++(?:\\.[0-9]++)?+)\\s*+)?+([\\p{L}%]++))?+");
+    }
 
     /** A standard CDS 4 product strength. An ambiguous or nonpositive strength has no projection. */
     public record ArchiveStrength(String amount, String unit) {

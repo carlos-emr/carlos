@@ -21,6 +21,8 @@
  */
 package io.github.carlos_emr.carlos.demographic.cdsexport.service;
 
+import com.google.common.base.Ascii;
+import com.google.common.base.CharMatcher;
 import io.github.carlos_emr.carlos.commn.dao.CdsExportPatientTableReadSupport;
 import io.github.carlos_emr.carlos.demographic.cds.contract.*;
 import java.util.*;
@@ -110,18 +112,13 @@ final class CdsExportMedicationProjectionEvidence {
     private static boolean compatible(CdsNativeRowDigest.Column before, CdsNativeRowDigest.Column now) {
         if (before.equals(now)) return true;
         return "method".equals(before.name()) && before.name().equals(now.name())
-                && ("VARCHAR".equalsIgnoreCase(before.type()) || "CHAR".equalsIgnoreCase(before.type()))
-                && "VARCHAR".equalsIgnoreCase(now.type()) && before.scale() == now.scale()
+                && (Ascii.equalsIgnoreCase("VARCHAR", before.type()) || Ascii.equalsIgnoreCase("CHAR", before.type()))
+                && Ascii.equalsIgnoreCase("VARCHAR", now.type()) && before.scale() == now.scale()
                 && before.precision() > 0 && before.precision() <= now.precision() && now.precision() >= 50;
     }
 
-    // FindSecBugs IMPROPER_UNICODE: Upper-cases a JDBC column type name to reject TIMESTAMP columns; a schema type keyword, not an identity or authorization decision.
-    @edu.umd.cs.findbugs.annotations.SuppressFBWarnings(
-            value = "IMPROPER_UNICODE",
-            justification =
-                    "upper-cases a JDBC column type name to reject TIMESTAMP columns; a schema type keyword, not an identity or authorization decision")
     private static boolean isUnsupportedAddedType(CdsNativeRowDigest.Column column) {
-        return CdsExactNumeric.codec(column.type()) != null
-                || column.type().toUpperCase(Locale.ROOT).startsWith("TIMESTAMP");
+        return !CharMatcher.ascii().matchesAllOf(column.type()) || CdsExactNumeric.codec(column.type()) != null
+                || Ascii.toUpperCase(column.type()).startsWith("TIMESTAMP");
     }
 }

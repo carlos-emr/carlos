@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
+import org.junit.jupiter.params.provider.CsvSource;
 import io.github.carlos_emr.carlos.commn.dao.PartialDateDao;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
@@ -898,6 +899,34 @@ class RxWriteScript2ActionWriteIsolationUnitTest extends CarlosUnitTestBase {
         assertThat(card.getPrescribingName()).isEqualTo("Recorded generic");
         assertThat(card.getCustomName()).isNull();
         assertThat(card.hasCarriedDirections()).isTrue();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"0,2,0,INVALID_RX_DOSE_RANGE", "1,2,1,INVALID_RX_DOSE_RANGE", "1,2,0,INVALID_RX_DOSE"})
+    void shouldKeepTheOriginalDraft_whenTheLegacyEditorSubmitsAnInvalidNewRange(
+            float originalMaximum, String minimum, String maximum, String expectedError)
+            throws Exception {
+        bean.clearStash();
+        var card = draft(1, "Recorded medication");
+        card.setTakeMin(1);
+        card.setTakeMax(originalMaximum);
+        bean.getStashList().add(card);
+        request.setParameter("demographicNo", String.valueOf(DEMOGRAPHIC_NO));
+        request.setParameter("randomId", "1");
+        request.setParameter("draftRevision", card.getDraftRevision());
+        action.setAction("update");
+        action.setRxDate("2026-09-28");
+        action.setWrittenDate("2026-09-28");
+        action.setTakeMin(minimum);
+        action.setTakeMax(maximum);
+
+        assertThat(action.execute()).isEqualTo(RxWriteScript2Action.NONE);
+        assertThat(response.getStatus()).isEqualTo(400);
+        assertThat(new com.fasterxml.jackson.databind.ObjectMapper().readTree(response.getContentAsString()).get("error").asText())
+                .isEqualTo(expectedError);
+        assertThat(card.getTakeMin()).isEqualTo(1);
+        assertThat(card.getTakeMax()).isEqualTo(originalMaximum);
+        verifyNoInteractions(mockRxManager);
     }
 
     @Test

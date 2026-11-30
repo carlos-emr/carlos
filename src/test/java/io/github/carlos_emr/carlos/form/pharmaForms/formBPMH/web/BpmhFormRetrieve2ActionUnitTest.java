@@ -12,6 +12,7 @@
  */
 package io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.web;
 
+import org.junit.jupiter.params.provider.NullSource;
 import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
 import org.springframework.mock.web.MockHttpSession;
 import jakarta.servlet.http.HttpServletRequest;
@@ -428,6 +429,30 @@ class BpmhFormRetrieve2ActionUnitTest extends CarlosUnitTestBase {
         verify(handler).setFormHistory(7);
         verify(handler).populateFormBean();
         verify(handler, never()).saveFormHistory();
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(ints = 2002)
+    void shouldReturnNotFoundWithoutPrinting_whenSavedHistoryIsMissingOrBelongsToAnotherPatient(
+            Integer savedPatient) throws Exception {
+        when(request.getMethod()).thenReturn("POST");
+        when(request.getParameter("method")).thenReturn("print");
+        if (savedPatient != null) {
+            FormBPMH saved = new FormBPMH();
+            saved.setDemographicNo(savedPatient);
+            when(handler.getFormHistory()).thenReturn(saved);
+        }
+        BpmhForm2Bean posted = new BpmhForm2Bean();
+        posted.setDemographicNo("1001");
+        posted.setFormId("7");
+        action.setForm(posted);
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        verify(response).setStatus(HttpServletResponse.SC_NOT_FOUND);
+        verify(handler, never()).populateFormBean();
+        verify(handler, never()).saveFormHistory();
+        verify(response, never()).getOutputStream();
     }
 
     @Test

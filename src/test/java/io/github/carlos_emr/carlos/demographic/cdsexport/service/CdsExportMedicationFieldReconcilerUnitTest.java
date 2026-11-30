@@ -21,6 +21,8 @@
  */
 package io.github.carlos_emr.carlos.demographic.cdsexport.service;
 
+import org.junit.jupiter.params.provider.NullAndEmptySource;
+import org.junit.jupiter.params.ParameterizedTest;
 import static org.assertj.core.api.Assertions.*;
 import com.fasterxml.jackson.databind.*;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
@@ -377,6 +379,21 @@ class CdsExportMedicationFieldReconcilerUnitTest {
             assertThat(fields.get("medication_components").asText(null)).isEqualTo(edited);
             assertThat(sourceWithComponents.medicationComponents()).isEqualTo(original);
         }
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    void shouldRemoveTheOldDrugDescription_whenTheRestoredStrengthIsCleared(String cleared) throws Exception {
+        var stored = strengthTextBaseline();
+        var current = new LinkedHashMap<>(stored);
+        current.put("dosage", cleared);
+
+        var result = reconcile(fixture(current, numbers(), true, strengthTextSource(), stored));
+
+        assertThat(result.mapping().value().fields()).doesNotContainKey(Field.DrugDescription);
+        assertThat(result.currentPaths()).contains("Strength", "DrugDescription");
+        assertThat(result.preparedPaths()).doesNotContain("DrugDescription");
+        assertThat(result.supersedesSenderSource()).isTrue();
     }
 
     @Test
@@ -854,7 +871,7 @@ class CdsExportMedicationFieldReconcilerUnitTest {
         assertThat(CdsExportMedicationProjectionEvidence.compare(preUpgrade, renamedCurrent).schemaChanged()).isTrue();
 
         // Unsupported added column types (exact numeric or TIMESTAMP) refuse extension.
-        for (String badType : List.of("FLOAT", "TIMESTAMP")) {
+        for (String badType : List.of("FLOAT", "TIMESTAMP", "tImEsTaMp", "TİMESTAMP")) {
             var badCols = new ArrayList<>(current.columns());
             int idx = CdsExportPatientTableReadSupport.Plan.DRUGS.columns().indexOf("medication_components");
             badCols.set(idx, new CdsNativeRowDigest.Column("medication_components", badType, 128, 0));
@@ -886,6 +903,25 @@ class CdsExportMedicationFieldReconcilerUnitTest {
         return CdsExportPatientTableReadSupport.Plan.DRUGS.columns().stream()
                 .filter(c -> !CdsExportMedicationProjectionEvidence.ADDED_DRUG_COLUMNS.contains(c))
                 .toList();
+    }
+
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({
+            "cHaR,vArChAr,false", "vArChAr,VARCHAR,false", "VARCHAR,CHAR,true",
+            "VARCHＡR,VARCHAR,true", "CHAR,VARCHＡR,true"
+    })
+    void shouldRecognizeOnlyAsciiSqlTypeNames_whenReconcilingAWidenedMethod(
+            String previousType, String installedType, boolean requiresReview) {
+        var oldRow = state(baseline(), numbers(), preUpgradeDrugsColumns());
+        var installedRow = state(baseline(), numbers());
+        var oldColumns = new ArrayList<>(oldRow.columns());
+        var installedColumns = new ArrayList<>(installedRow.columns());
+        oldColumns.set(preUpgradeDrugsColumns().indexOf("method"), new CdsNativeRowDigest.Column("method", previousType, 5, 0));
+        installedColumns.set(CdsExportPatientTableReadSupport.Plan.DRUGS.columns().indexOf("method"),
+                new CdsNativeRowDigest.Column("method", installedType, 50, 0));
+        var before = new CdsNativeRowState("drugs", "51", oldColumns, oldRow.cells());
+        var now = new CdsNativeRowState("drugs", "51", installedColumns, installedRow.cells());
+        assertThat(CdsExportMedicationProjectionEvidence.compare(before, now).schemaChanged()).isEqualTo(requiresReview);
     }
 
     static CdsExportMedicationFieldReconciler.Result reconcile(Fixture f) throws Exception {

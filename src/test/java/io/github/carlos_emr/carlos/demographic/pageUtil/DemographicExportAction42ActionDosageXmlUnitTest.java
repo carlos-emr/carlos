@@ -5,16 +5,21 @@
 package io.github.carlos_emr.carlos.demographic.pageUtil;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
 import org.apache.struts2.ActionSupport;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
@@ -22,8 +27,14 @@ import cds.MedicationsAndTreatmentsDocument.MedicationsAndTreatments;
 import cds.OmdCdsDocument;
 import io.github.carlos_emr.carlos.commn.dao.DrugDao;
 import io.github.carlos_emr.carlos.commn.dao.DrugReasonDao;
+import io.github.carlos_emr.carlos.commn.model.CdsClinicalException;
 import io.github.carlos_emr.carlos.commn.model.Drug;
 import io.github.carlos_emr.carlos.demographic.cds.contract.CdsNativeExtensionContract;
+import io.github.carlos_emr.carlos.demographic.cdsimport.dto.CdsInputLimitsDto;
+import io.github.carlos_emr.carlos.demographic.cdsimport.dto.CdsRecordDto;
+import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsClinicalNormalizationService;
+import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsFieldParser;
+import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsXmlParser;
 import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
 import io.github.carlos_emr.carlos.utility.LegacyXmlBeans;
 
@@ -136,7 +147,7 @@ class DemographicExportAction42ActionDosageXmlUnitTest extends DemographicExport
     @ParameterizedTest
     @CsvSource({"10,tablet,875 mg / 125 mg", "1/2,bottle,100 mg / 5 mL", "7,tablet,5mg"})
     void shouldRestoreTheOriginalDispensingAndSeparateInstructions_whenImportingThePatientArchive(
-            String amount, String dispenseUnit, String strength, @org.junit.jupiter.api.io.TempDir java.nio.file.Path directory) throws Exception {
+            String amount, String dispenseUnit, String strength, @TempDir Path directory) throws Exception {
         var original = new Drug();
         original.setId(92);
         original.setBrandName("Synthetic archive medication");
@@ -153,15 +164,12 @@ class DemographicExportAction42ActionDosageXmlUnitTest extends DemographicExport
         original.setSpecialInstruction(" Keep refrigerated.\r\nSupply in original packaging. ");
         var exported = exportMedication(original);
         assertThat(exported.isSetNumberOfRefills()).isFalse();
-        var file = java.nio.file.Files.write(directory.resolve("patient.xml"), streamedArchive().get(patientXml(101, "FAKE-Ann")));
-        var records = new java.util.ArrayList<io.github.carlos_emr.carlos.demographic.cdsimport.dto.CdsRecordDto>();
-        new io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsXmlParser().parse(file, directory.resolve("parsed"),
-                io.github.carlos_emr.carlos.demographic.cdsimport.dto.CdsInputLimitsDto.defaults(), () -> false, records::add);
-        var record = records.stream().filter(entry -> entry.section().equals("MedicationsAndTreatments")).findFirst().orElseThrow();
+        var file = Files.write(directory.resolve("patient.xml"), streamedArchive().get(patientXml(101, "FAKE-Ann")));
+        var record = parseArchiveMedication(file);
         var target = mock(DrugDao.class);
         org.mockito.Mockito.doAnswer(call -> { ((Drug) call.getArgument(0)).setId(107); return null; }).when(target).persist(org.mockito.ArgumentMatchers.any());
-        var normalization = new io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsClinicalNormalizationService(
-                new io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsFieldParser());
+        var normalization = new CdsClinicalNormalizationService(
+                new CdsFieldParser());
         var persister = new io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsMedicationPersister(target,
                 mock(io.github.carlos_emr.carlos.commn.dao.PartialDateDao.class), normalization);
         boolean wasActive = org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive();
@@ -179,6 +187,62 @@ class DemographicExportAction42ActionDosageXmlUnitTest extends DemographicExport
         assertThat(saved.getValue().getSpecial()).isEqualTo(original.getSpecial());
         assertThat(saved.getValue().getSpecialInstruction()).isEqualTo(original.getSpecialInstruction());
         assertThat(saved.getValue().getRepeat()).isNull();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"amount,Strength", "unit,Strength", "directions,PrescriptionInstructions"})
+    void shouldRequireReview_whenArchivedInstructionsOrStrengthDisagreeWithTheStandardField(
+            String changedField, String diagnosticField, @TempDir Path directory)
+            throws Exception {
+        Drug original = new Drug();
+        original.setId(92);
+        original.setBrandName("Synthetic archive prescription");
+        original.setRegionalIdentifier("12345678");
+        original.setDrugForm("tablet");
+        original.setQuantity("10");
+        original.setDosage("5mg");
+        original.setSpecial("Take one tablet each morning.");
+        exportMedication(original);
+        var xml = new String(streamedArchive().get(patientXml(101, "FAKE-Ann")), StandardCharsets.UTF_8);
+        var document = LegacyXmlBeans.parse(OmdCdsDocument.class, OmdCdsDocument.type, xml);
+        var medication = document.getOmdCds().getPatientRecord().getMedicationsAndTreatmentsArray(0);
+        switch (changedField) {
+            case "amount" -> medication.getStrength().setAmount("10");
+            case "unit" -> medication.getStrength().setUnitOfMeasure("g");
+            case "directions" -> medication.setPrescriptionInstructions("Take two tablets each evening.");
+            default -> throw new AssertionError(changedField);
+        }
+        var file = directory.resolve("changed.xml");
+        document.save(file.toFile());
+        var record = parseArchiveMedication(file);
+        var normalizer = new CdsClinicalNormalizationService(
+                new CdsFieldParser());
+        assertThatThrownBy(() -> normalizer.medication(record))
+                .isInstanceOfSatisfying(CdsClinicalException.class, error -> {
+                    assertThat(error.code()).isEqualTo("CDS_MEDICATION_NATIVE_FIELD_REQUIRES_REVIEW");
+                    assertThat(error.field()).isEqualTo(diagnosticField);
+                });
+    }
+
+    private static CdsRecordDto parseArchiveMedication(
+            Path file) throws Exception {
+        var records = new ArrayList<CdsRecordDto>();
+        new CdsXmlParser().parse(file, file.resolveSibling("parsed"),
+                CdsInputLimitsDto.defaults(), () -> false, records::add);
+        return records.stream().filter(entry -> entry.section().equals("MedicationsAndTreatments")).findFirst().orElseThrow();
+    }
+
+    @Test
+    void shouldProjectOnlyCompletePositiveStrengthsWithinTheArchiveLimit() {
+        var fraction = new CdsNativeExtensionContract.ArchiveStrength("1/2", "mg");
+        assertThat(CdsNativeExtensionContract.ArchiveStrength.from("1/2 mg", null)).isEqualTo(fraction);
+        var concentration = new CdsNativeExtensionContract.ArchiveStrength("10/1", "mg/mL");
+        assertThat(CdsNativeExtensionContract.ArchiveStrength.from("10 mg / mL", null)).isEqualTo(concentration);
+        assertThat(CdsNativeExtensionContract.ArchiveStrength.from("875 mg / 125 mg", null)).isNull();
+        assertThat(CdsNativeExtensionContract.ArchiveStrength.from("0 mg", null)).isNull();
+        String atLimit = "1/2 mg" + " ".repeat(1018);
+        assertThat(CdsNativeExtensionContract.ArchiveStrength.from(atLimit, null)).isEqualTo(fraction);
+        assertThat(CdsNativeExtensionContract.ArchiveStrength.from(atLimit + " ", null)).isNull();
     }
 
     private MedicationsAndTreatments exportMedication(Drug drug) throws Exception {

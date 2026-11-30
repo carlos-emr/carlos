@@ -427,17 +427,15 @@ public class CdsClinicalNormalizationService {
     /** DrugDescription's length as the CARLOS exporter keeps it. */
     private static final int DRUG_DESCRIPTION_LENGTH = 2000;
 
-    /**
-     * The native quantity behind a standard Quantity that the CARLOS exporter wrote as the amount
-     * followed by the carried quantity unit ("100 mL"). The carrier and the standard element must
-     * agree exactly: a bare amount, another amount or unit, or a Quantity without the carried
-     * amount (or the reverse) is contradictory and requires review, never a guess.
-     */
-    // FindSecBugs REDOS: Whole-value match of a digit run with one optional fraction; digits and the dot are disjoint and nothing is repeated around a group, so matching is linear.
-    @edu.umd.cs.findbugs.annotations.SuppressFBWarnings(value = "REDOS", justification = "whole-value match of a digit run with one optional fraction; digits and the dot are disjoint and nothing is repeated around a group, so matching is linear")
-    private static final java.util.regex.Pattern WRITTEN_QUANTITY =
-            java.util.regex.Pattern.compile("([0-9]++(?:\\.[0-9]++)?)\\h++(\\S.*+)");
+    private static final java.util.regex.Pattern WRITTEN_QUANTITY = writtenQuantityPattern();
 
+    @edu.umd.cs.findbugs.annotations.SuppressFBWarnings(value = "REDOS",
+            justification = "Full match on a capacity-checked Quantity. Decimal digits, the optional decimal point and horizontal separator are disjoint and possessive.")
+    private static java.util.regex.Pattern writtenQuantityPattern() {
+        return java.util.regex.Pattern.compile("([0-9]++(?:\\.[0-9]++)?+)\\h++(\\S.*+)");
+    }
+
+    /** Restores the carried amount only when the standard Quantity agrees with its recorded unit. */
     private static String carriedQuantity(
             String standard, String amount, String unit) {
         if (unit.codePointCount(0, unit.length()) > QUANTITY_UNIT_CAPACITY)

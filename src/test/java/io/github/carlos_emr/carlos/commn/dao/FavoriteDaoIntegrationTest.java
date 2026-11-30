@@ -21,6 +21,10 @@
  */
 package io.github.carlos_emr.carlos.commn.dao;
 
+import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.ParameterizedTest;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 import io.github.carlos_emr.carlos.test.builders.ProviderTestBuilder;
 import io.github.carlos_emr.carlos.commn.model.Favorite;
@@ -109,6 +113,44 @@ public class FavoriteDaoIntegrationTest extends CarlosTestBase {
         assertThat(duplicate.Save()).isTrue();
         assertThat(duplicate.getFavoriteId()).isEqualTo(favorite.getFavoriteId());
         assertThat(dao.findByProviderNo("FAVFIX")).hasSize(1);
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = "NOFAV")
+    void shouldRefuseCreation_whenTheFavoriteHasNoExistingProvider(String providerNo) {
+        Favorite candidate = new Favorite();
+        candidate.setProviderNo(providerNo);
+        candidate.setName("Unowned favorite");
+
+        assertThatThrownBy(() -> dao.createOrFind(candidate))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Favorite provider is unavailable");
+        assertThat(candidate.getId()).isNull();
+        assertThat(dao.findByProviderNo("FAVFIX")).isEmpty();
+    }
+
+    @ParameterizedTest
+    @CsvSource(value = {"NULL,2", "2,NULL"}, nullValues = "NULL")
+    void shouldKeepMissingAndRecordedFavoriteQuantitiesDistinct(String firstAmount, String secondAmount) {
+        Favorite first = new Favorite();
+        first.setProviderNo("FAVFIX");
+        first.setName("Quantity review");
+        first.setQuantity(firstAmount);
+        Favorite saved = dao.createOrFind(first);
+        Favorite second = new Favorite();
+        second.setProviderNo("FAVFIX");
+        second.setName("Quantity review");
+        second.setQuantity(secondAmount);
+
+        Favorite distinct = dao.createOrFind(second);
+        hibernateTemplate.flush();
+        hibernateTemplate.clear();
+
+        assertThat(distinct.getId()).isNotEqualTo(saved.getId());
+        assertThat(dao.find(saved.getId()).getQuantity()).isEqualTo(firstAmount);
+        assertThat(dao.find(distinct.getId()).getQuantity()).isEqualTo(secondAmount);
+        assertThat(dao.findByProviderNo("FAVFIX")).hasSize(2);
     }
 
     @Test

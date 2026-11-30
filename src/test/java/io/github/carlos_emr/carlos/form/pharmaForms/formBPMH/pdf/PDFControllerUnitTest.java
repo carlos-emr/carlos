@@ -28,6 +28,8 @@
 package io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.pdf;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mockStatic;
 
 import java.lang.reflect.Method;
 import java.net.URL;
@@ -49,8 +51,10 @@ import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.text.PDFTextStripper;
 import org.apache.pdfbox.text.TextPosition;
 import org.openpdf.text.pdf.PdfReader;
+import org.openpdf.text.pdf.BaseFont;
 
 import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.commn.printing.PdfFonts;
 import io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.bean.BpmhDrug;
 import io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.bean.BpmhForm2Bean;
 
@@ -111,6 +115,21 @@ class PDFControllerUnitTest {
     @DisplayName("should return configured output path")
     void shouldReturnOutputPath_whenSet() {
         assertThat(pdfController.getOutputPath()).isEqualTo("/var/lib/CarlosDocument");
+    }
+
+    @Test
+    void shouldRemoveIncompleteMedicationHistoryPdf_whenTheFormFontCannotBeLoaded(@TempDir Path output) {
+        pdfController.setContinueInstructions(true);
+        pdfController.setOutputPath(output.toString());
+        try (var fonts = mockStatic(PdfFonts.class)) {
+            fonts.when(() -> PdfFonts.formFieldFont(BaseFont.HELVETICA))
+                    .thenThrow(new IOException("Font unavailable"));
+
+            assertThatThrownBy(() -> pdfController.writeDataToPDF(data, new String[]{"1"}, "SYNTHETIC"))
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessage("BPMH form field font could not be loaded");
+        }
+        assertThat(output).isEmptyDirectory();
     }
 
     @Test

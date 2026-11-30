@@ -4221,7 +4221,8 @@
     "PR #6424 verifies ingredient provenance on native and retained medication export, the versioned source carriers, normalization, storage and re-import. A changed or unconfirmed product cannot inherit ingredients. The medication readers preserve one-sided dose bounds, exact quantities and the original OSCAR row.",
     "PR #6424 verifies composed and decomposed French accents in an embedded dispensing unit. The Drug model checks the unit using canonical Unicode composition and retains the original spelling in the clinical record and exchange fields.",
     "PR #6424 verified the medication supply, native residual and staged renewal mappings after the dispensing review. Nullable recorded quantity and repeats stay distinct from zero. Unchanged source evidence is retained. An unverified product reference or malformed current ingredient field cannot restore an old ingredient list.",
-    "PR #6424 verified the two existing unit fields, current dispensing-unit edits and clears, and archive strength and direction text after export and re-import. Historic OSCAR data keeps its source wording when the dispensing unit cannot be established."
+    "PR #6424 verified the two existing unit fields, current dispensing-unit edits and clears, and archive strength and direction text after export and re-import. Historic OSCAR data keeps its source wording when the dispensing unit cannot be established.",
+    "The archive strength and standard Quantity grammars were rechecked against the bounded fields. The original clinical text and recognized unit rules are preserved."
   ],
   "reviewedImplementationSha256": {
     "src/main/java/io/github/carlos_emr/carlos/casemgmt/dao/CaseManagementIssueDAO.java": "aba5e610d774d19fe4f87e3025539f9b1eb235303bf6d6ac66f598812171c352",
@@ -4242,7 +4243,7 @@
     "src/main/java/io/github/carlos_emr/carlos/demographic/cds/contract/CdsCppExtensionProjection.java": "d285d7639b3b0f35ce3f9157e349b990abd3e604fc857d36e960bb110fd196e4",
     "src/main/java/io/github/carlos_emr/carlos/demographic/cds/contract/CdsDemographicCarrierContract.java": "1089d17c94b69259458b0c5ef1c2714b9b5d4854ebe30019b6469f04b1cc88e4",
     "src/main/java/io/github/carlos_emr/carlos/demographic/cds/contract/CdsMergedChartContract.java": "9f3cb68e43be6baf1e47c635b40c15044b96c22a56b7ee7f99dd0837b5163cde",
-    "src/main/java/io/github/carlos_emr/carlos/demographic/cds/contract/CdsNativeExtensionContract.java": "95d9adff713bb491ebc135024920413d8f0c850ed05c4fb87db41e4eb1f562f9",
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cds/contract/CdsNativeExtensionContract.java": "fcb51ea3142eedcb9602417d85f6a7dca557a71f734dcccc543afb57cdeed32f",
     "src/main/java/io/github/carlos_emr/carlos/demographic/cds/contract/CdsPatientStatusLabels.java": "72b2b720de7a371ac3a05a1754288f552b58080a9dc6856965a5e049c4766701",
     "src/main/java/io/github/carlos_emr/carlos/demographic/cds/contract/CdsPreparedAllergyDefaults.java": "bcd4768cc2f6d342d625e78c1d33b3e0d05827cabddd0378d8e013c6947db632",
     "src/main/java/io/github/carlos_emr/carlos/demographic/cds/contract/CdsPreparedHistoryDefaults.java": "8a70e8a839689f5a34f104920ab39fde1fa069f743483e64b26feefe44919407",
@@ -4282,7 +4283,7 @@
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsCareImportService.java": "fad8087d3ce68ca7ebfc1852896661f6b429f9bd85fb298e3a1c533b61501f59",
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsCareNormalizationService.java": "4251401737cbbbc54d03e3e42bb50bb9c24ddcf28a42e869ee714f1a2c78d553",
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsCarePersister.java": "c97d6be4687059ebdd5f6b35aeee052d2bfc7fcde333b493e3806a0d134e043e",
-    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalNormalizationService.java": "184764d2784e927345d2b63716118faf43c2c197387b22d0d0ff342694911a62",
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalNormalizationService.java": "4db42ea1267054360ba0fd4db5a4ec6241c70d8683e82c548fca324f6ab96773",
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalSourceService.java": "aa527babeb9462f58a441f2a8af3d875466cd7c8fcf43d55e69087a3026d08a1",
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsContactImportService.java": "34a7d9f04c6cda1a9d1a6b2cf4d38c6af59152707648a5c4bfa223ef0f8b3419",
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsContactNormalizationService.java": "13890e8b60d63df2511a167a298e6ef5cd81575699dd2c637470a4df00a42e15",

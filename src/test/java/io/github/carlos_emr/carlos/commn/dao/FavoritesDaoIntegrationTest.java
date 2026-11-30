@@ -80,7 +80,9 @@ public class FavoritesDaoIntegrationTest extends CarlosTestBase {
         entityManager.flush();
         entityManager.clear();
         Favorites otherMapping = favoritesDao.find(id);
+        assertThat(otherMapping.getTakeMin()).isZero();
         assertThat(otherMapping.getTakeMax()).isZero();
+        assertThat(otherMapping.getRepeat()).isZero();
         assertThat(otherMapping.isCustomInstructions()).isFalse();
         otherMapping.setFavoriteName("Renamed again");
         entityManager.flush();
