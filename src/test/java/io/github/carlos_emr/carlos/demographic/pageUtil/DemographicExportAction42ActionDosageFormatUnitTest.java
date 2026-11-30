@@ -71,19 +71,32 @@ class DemographicExportAction42ActionDosageFormatUnitTest {
         assertThat(xml.getElementsByTagNameNS("*", "DosageUnitOfMeasure").item(0).getTextContent()).isEqualTo("tablet");
     }
 
-    @Test
-    void shouldRetainTheLegacyWholeDose_whenOneBoundIsDefaultedAndTheCountUnitIsRecorded() throws Exception {
+    @ParameterizedTest
+    @CsvSource({"2, 2", "0.5, 0.5"})
+    void shouldPreserveTheMinimumAsResidual_untilBothDoseBoundsConfirmTheAmount(float minimum, String expected) throws Exception {
         var prescription = new io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData.Prescription(0, "1", 7);
         prescription.setUnit("tablet");
         prescription.setDosage("250 mg");
-        prescription.setTakeMin(2);
+        prescription.setTakeMin(minimum);
         var record = io.github.carlos_emr.carlos.utility.LegacyXmlBeans.newInstance(
                 cds.MedicationsAndTreatmentsDocument.class, cds.MedicationsAndTreatmentsDocument.type);
         var medication = record.addNewMedicationsAndTreatments();
-        String summary = Cds4MedicationExportSupport.writeMedicationDose(medication, prescription, "");
-        assertThat(medication.getDosage()).isEqualTo("2");
-        assertThat(medication.getDosageUnitOfMeasure()).isEqualTo("tablet");
-        assertThat(summary).contains("2 tablet");
+        String summary = Cds4MedicationExportSupport.writeMedicationDose(medication, prescription, "Existing summary");
+        assertThat(medication.isSetDosage()).isFalse();
+        assertThat(medication.isSetDosageUnitOfMeasure()).isFalse();
+        assertThat(summary).isEqualTo("Existing summary");
+        assertThat(medication.getResidualInfo().getDataElementArray()).singleElement().satisfies(element -> {
+            assertThat(element.getName()).isEqualTo("Recorded minimum dose only");
+            assertThat(element.getContent()).isEqualTo(expected + " tablet");
+        });
+
+        prescription.setTakeMax(minimum);
+        var confirmed = record.addNewMedicationsAndTreatments();
+        String confirmedSummary = Cds4MedicationExportSupport.writeMedicationDose(confirmed, prescription, "");
+        assertThat(confirmed.getDosage()).isEqualTo(expected);
+        assertThat(confirmed.getDosageUnitOfMeasure()).isEqualTo("tablet");
+        assertThat(confirmed.isSetResidualInfo()).isFalse();
+        assertThat(confirmedSummary).contains(expected + " tablet");
     }
 
     @Test
