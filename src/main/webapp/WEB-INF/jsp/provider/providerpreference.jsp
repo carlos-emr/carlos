@@ -144,6 +144,15 @@
     // the same resolver the chart uses so a provider with duplicate legacy rows sees what the chart
     // applies (the bulk map above keeps an arbitrary duplicate).
     EchartDisplayPreferences echartPrefs = SpringUtils.getBean(EchartDisplayPreferenceResolver.class).resolve(providerNo);
+    // ChartSpace layout (#4349): the provider's own choice (blank: the clinic default) and the
+    // clinic default it falls back to, named in the "Clinic default" option.
+    io.github.carlos_emr.carlos.chartspace.ChartSpaceLayoutService chartSpaceLayouts =
+            SpringUtils.getBean(io.github.carlos_emr.carlos.chartspace.ChartSpaceLayoutService.class);
+    String chartSpaceLayoutChoice = chartSpaceLayouts.providerChoice(providerNo)
+            .map(io.github.carlos_emr.carlos.chartspace.ChartSpacePreset::id).orElse("");
+    pageContext.setAttribute("csLayoutChoice", chartSpaceLayoutChoice);
+    pageContext.setAttribute("csLayoutPresets", io.github.carlos_emr.carlos.chartspace.ChartSpacePreset.values());
+    pageContext.setAttribute("csClinicLayoutKey", chartSpaceLayouts.clinicDefault().preset().labelKey());
 
     // Prescription preferences
     String rxPageSize = props.getOrDefault(UserProperty.RX_PAGE_SIZE, "");
@@ -1171,6 +1180,20 @@
                 <div class="pref-label" id="echart_open_chartspace-label"><fmt:message key="provider.providerpreference.echart.echart_open_chartspace"/>:
                     <span class="hint"><fmt:message key="provider.providerpreference.echart.chartSpaceHint"/></span></div>
                 <div class="pref-value" role="radiogroup" aria-labelledby="echart_open_chartspace-label"><%= echartYesNo(EchartDisplayPreference.OPEN_IN_CHARTSPACE, echartPrefs, echartYes, echartNo) %></div>
+            </div>
+            <div class="pref-row">
+                <div class="pref-label"><label for="chartspace_layout"><fmt:message key="provider.providerpreference.echart.chartspace_layout"/>:</label></div>
+                <div class="pref-value">
+                    <fmt:message key="${csClinicLayoutKey}" var="csClinicLayoutName"/>
+                    <fmt:message key="provider.providerpreference.echart.chartspaceLayoutClinicDefault" var="csClinicDefaultLabel"/>
+                    <select id="chartspace_layout" name="chartspace_layout" class="pref-input form-select-sm">
+                        <option value=""${empty csLayoutChoice ? ' selected' : ''}><carlos:encode value="${csClinicDefaultLabel}"/> (<carlos:encode value="${csClinicLayoutName}"/>)</option>
+                        <c:forEach var="preset" items="${csLayoutPresets}">
+                            <fmt:message key="${preset.labelKey()}" var="csPresetLabel"/>
+                            <option value="<carlos:encode value="${preset.id()}" context="htmlAttribute"/>"${preset.id() == csLayoutChoice ? ' selected' : ''}><carlos:encode value="${csPresetLabel}"/></option>
+                        </c:forEach>
+                    </select>
+                </div>
             </div>
         </div>
     </div>

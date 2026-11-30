@@ -2,7 +2,7 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
 
-const { PRESET, TOP_MAX, normalizeLayout, partition } =
+const { TOP_MAX, normalizeLayout, partition } =
   require('../src/main/webapp/js/chartspace/chartspace-layout.js');
 
 test('normalizeLayout drops unknown ids and duplicates, first region wins', () => {
@@ -24,14 +24,13 @@ test('normalizeLayout tolerates missing or non-array regions', () => {
   assert.deepEqual(normalizeLayout({ top: 'a', left: {}, right: 7 }, ['a']), { top: [], left: [], right: [], hidden: [] });
 });
 
-test('normalizeLayout returns a fresh object and never mutates PRESET', () => {
-  const out = normalizeLayout(PRESET, ['allergies']);
-  assert.notEqual(out, PRESET);
-  assert.notEqual(out.right, PRESET.right);
-  assert.ok(Object.isFrozen(PRESET));
-  assert.deepEqual(out, { top: [], left: [], right: ['allergies'], hidden: [] });
+test('normalizeLayout returns a fresh object and never mutates the server layout', () => {
+  const server = Object.freeze({ version: 1, top: [], left: [], right: Object.freeze(['allergies', 'medications']), hidden: [] });
+  const out = normalizeLayout(server, ['allergies']);
+  assert.notEqual(out.right, server.right);
+  assert.deepEqual(out, { top: [], left: [], right: ['allergies'], hidden: [] }, 'the version field is not a region');
   out.right.push('zzz');
-  assert.deepEqual(PRESET.right, ['allergies', 'medications']);
+  assert.deepEqual(server.right, ['allergies', 'medications']);
 });
 
 test('partition auto-hides EMPTY blocks but never NO_ACCESS, ERROR or LOADING', () => {
@@ -67,10 +66,9 @@ test('partition auto-hides an EMPTY block of the left column too', () => {
   assert.deepEqual(out.hidden, ['a']);
 });
 
-test('PRESET follows the legacy eChart column order: the left list blocks, then allergies and medications on the right', () => {
-  assert.deepEqual(PRESET.left, ['preventions', 'ticklers', 'documents', 'labs', 'measurements', 'consultations',
-    'forms', 'eforms']);
-  assert.deepEqual(PRESET.right, ['allergies', 'medications']);
+test('the layout module keeps no preset of its own: the server sends the layout', () => {
+  assert.equal(require('../src/main/webapp/js/chartspace/chartspace-layout.js').PRESET, undefined);
+  assert.deepEqual(normalizeLayout(undefined, ['allergies']), { top: [], left: [], right: [], hidden: [] });
 });
 
 test('chartSpace.jsp keeps the presentation contract', () => {
@@ -111,6 +109,10 @@ test('chartSpace.jsp keeps the presentation contract', () => {
   ['cs-top', 'cs-left', 'cs-right', 'cs-hidden-toggle', 'cs-hidden-panel', 'cs-announcer']
     .forEach((id) => assert.ok(jsp.includes('id="' + id + '"'), id));
   assert.ok(jsp.includes('<html lang="${pageContext.request.locale.language}">'));
+  // The provider's layout reaches the page as a JavaScript-encoded JSON string, never as raw script.
+  assert.ok(jsp.includes("layout: JSON.parse('${carlos:forJavaScript(csLayoutJson)}'),"), 'layout passed encoded');
+  assert.ok(jsp.includes('id="cs-layout"'), 'the layout element can collapse an empty side column');
+  assert.ok(jsp.includes('<fmt:message key="${csLayoutLabelKey}" var="csLayoutName"/>'), 'layout name from the bundle');
 });
 
 function readJsp() {

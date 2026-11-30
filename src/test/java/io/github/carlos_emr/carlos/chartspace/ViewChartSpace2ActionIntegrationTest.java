@@ -93,6 +93,10 @@ class ViewChartSpace2ActionIntegrationTest extends CarlosWebTestBase {
         when(demographicManager.getDemographic(any(LoggedInInfo.class), anyInt()))
                 .thenReturn(new Demographic(2, "FAKE-Given", "FAKE-Family"));
         replaceSpringUtilsBean(DemographicManager.class, demographicManager);
+        ChartSpaceLayoutService layouts = mock(ChartSpaceLayoutService.class);
+        when(layouts.resolve(anyString())).thenReturn(new ChartSpaceLayoutService.Resolved(
+                ChartSpacePreset.DEFAULT, ChartSpaceLayoutService.Source.BUILT_IN));
+        replaceSpringUtilsBean(ChartSpaceLayoutService.class, layouts);
     }
 
     @Test

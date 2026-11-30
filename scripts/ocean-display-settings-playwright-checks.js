@@ -44,6 +44,10 @@ const PREF_COUNT = `SELECT COUNT(*) FROM SystemPreferences WHERE name='${PREF}'`
 // carry an IS NULL flag: the mysql client prints SQL NULL and the string 'NULL' identically.
 const PREF_ROWS = `SELECT id, \`value\`, IF(\`value\` IS NULL,1,0), updateDate, IF(updateDate IS NULL,1,0)`
   + ` FROM SystemPreferences WHERE name='${PREF}' ORDER BY id`;
+// The same page also saves the ChartSpace default layout (#4349) with every Save, so its rows are
+// snapshotted and restored the same way.
+const LAYOUT_PREF = 'chartspace_default_layout';
+const LAYOUT_ROWS = PREF_ROWS.replace(`'${PREF}'`, `'${LAYOUT_PREF}'`);
 
 // The calculator switches the same Save writes. LEFT(), not LIKE: "_" is a LIKE wildcard.
 const CALCULATOR_ROWS = `SELECT id, \`value\`, IF(\`value\` IS NULL,1,0), updateDate, IF(updateDate IS NULL,1,0)`
@@ -120,6 +124,18 @@ async function workflow(s) {
     h.assert(JSON.stringify(s.sql.rows(PREF_ROWS)) === JSON.stringify(originalRows), 'Ocean preference restore failed');
     h.assert(JSON.stringify(s.sql.rows(CALCULATOR_ROWS)) === JSON.stringify(originalCalculatorRows),
       'Calculator switch restore failed');
+  });
+  const originalLayoutRows = s.sql.rows(LAYOUT_ROWS);
+  s.cleanup(() => {
+    const ids = originalLayoutRows.map((row) => row[0]);
+    h.assert(ids.every((id) => /^[1-9]\d*$/.test(id)), 'Invalid SystemPreferences fixture identity');
+    s.sql.execute(`DELETE FROM SystemPreferences WHERE name='${LAYOUT_PREF}'${ids.length ? ` AND id NOT IN(${ids.join(',')})` : ''}`);
+    for (const [id, value, valueIsNull, updateDate, updateDateIsNull] of originalLayoutRows) {
+      s.sql.execute(`UPDATE SystemPreferences SET \`value\`=${valueIsNull === '1' ? 'NULL' : h.sqlString(value)},`
+        + ` updateDate=${updateDateIsNull === '1' ? 'NULL' : h.sqlString(updateDate)} WHERE id=${id}`);
+    }
+    h.assert(JSON.stringify(s.sql.rows(LAYOUT_ROWS)) === JSON.stringify(originalLayoutRows),
+      'ChartSpace default layout restore failed');
   });
 
   // The provider's own opt-in, so the clinic switch below is what decides.

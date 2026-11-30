@@ -26,6 +26,7 @@
 .cs-header { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; margin-bottom: 1rem; }
 .cs-title { font-size: 1.25rem; margin: 0; min-width: 0; overflow-wrap: anywhere; }
 .cs-patient-age { font-weight: 400; color: inherit; margin-left: .25rem; }
+.cs-layout-name { color: var(--bs-secondary-color); font-size: .875rem; }
 
 .cs-layout { display: grid; grid-template-columns: 260px minmax(0, 1fr) 300px; grid-template-areas: "left main right"; gap: 1rem; }
 .cs-layout > * { min-width: 0; }
@@ -33,6 +34,19 @@
 .cs-main { grid-area: main; }
 .cs-side-right { grid-area: right; }
 @media (min-width: 1460px) { .cs-layout { grid-template-columns: 300px minmax(0, 1fr) 360px; } }
+/* A layout with nothing shown in a side column (Eye care has one sidebar) gives its width to main. */
+@media (min-width: 1200px) {
+  .cs-layout[data-empty-left="true"] { grid-template-columns: minmax(0, 1fr) 300px; grid-template-areas: "main right"; }
+  .cs-layout[data-empty-left="true"] .cs-side-left { display: none; }
+  .cs-layout[data-empty-right="true"] { grid-template-columns: 260px minmax(0, 1fr); grid-template-areas: "left main"; }
+  .cs-layout[data-empty-right="true"] .cs-side-right { display: none; }
+  .cs-layout[data-empty-left="true"][data-empty-right="true"] { grid-template-columns: minmax(0, 1fr); grid-template-areas: "main"; }
+}
+@media (min-width: 1460px) {
+  .cs-layout[data-empty-left="true"] { grid-template-columns: minmax(0, 1fr) 360px; }
+  .cs-layout[data-empty-right="true"] { grid-template-columns: 300px minmax(0, 1fr); }
+  .cs-layout[data-empty-left="true"][data-empty-right="true"] { grid-template-columns: minmax(0, 1fr); }
+}
 /* Narrower: the left column drops under the main area. Phones: one column, the right column
    (Allergies, Medications) before the left, so allergies are never pushed below the fold. */
 @media (max-width: 1199.98px) { .cs-layout { grid-template-columns: minmax(0, 1fr) 300px; grid-template-areas: "main right" "left right"; } }

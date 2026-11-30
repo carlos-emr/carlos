@@ -184,6 +184,10 @@ public class ProviderPropertyAction {
 
         // eChart display settings (Yes/No radios; an absent or malformed value leaves the stored one)
         SpringUtils.getBean(EchartDisplayPreferencePersister.class).persist(providerNo, request::getParameter);
+        // ChartSpace layout (#4349): a preset id, or blank for the clinic default; an unknown id is ignored.
+        SpringUtils.getBean(io.github.carlos_emr.carlos.chartspace.ChartSpaceLayoutService.class)
+                .saveProviderChoice(providerNo, request.getParameter(
+                        io.github.carlos_emr.carlos.chartspace.ChartSpaceLayoutService.PROVIDER_PROPERTY));
 
         // Contact info (use saveAllowEmpty so users can clear previously set values)
         saveAllowEmpty(request, propertyDAO, providerNo, "rxAddress", "rxAddress");
