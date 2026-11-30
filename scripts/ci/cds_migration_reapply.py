@@ -286,6 +286,7 @@ def verify_export_migration_reapply(repository: Path, query):
                     raise RuntimeError('BPMH replay changed history bytes, storage width or existing attributes')
                 if execute("SELECT archived_before_lifecycle FROM drugs WHERE id=1") != ['1']:
                     raise RuntimeError('Medication replay changed existing archive history')
+        verify_medication_default_expressions(folder, execute)
         names += tuple(migration.name for migration in medication_migrations)
         return {'protocol': 1, 'status': 'PARTIAL_DDL_REPLAY_PASSED',
                 'nativeWitnessPreserved': True, 'existingAttemptPreserved': True,
@@ -299,3 +300,23 @@ def verify_export_migration_reapply(repository: Path, query):
                 'migrations': {name: hashlib.sha256(folder.joinpath(name).read_bytes()).hexdigest() for name in names}}
     finally:
         query('DROP DATABASE ' + database)
+
+
+def verify_medication_default_expressions(folder: Path, execute):
+    """Widen synthetic columns and exercise their defaults on new rows after each replay."""
+    execute("ALTER TABLE formBPMH MODIFY drugs BLOB DEFAULT (UNHEX('00FF01')), "
+            "MODIFY note VARCHAR(40) DEFAULT (CONCAT('O''Neil ', 'as written', CHAR(92), 'dose')); "
+            "ALTER TABLE favorites MODIFY special VARCHAR(40) DEFAULT (CONCAT('Use ', 'as recorded')), "
+            "MODIFY quantity VARCHAR(5) DEFAULT (CONCAT('2', '.5')); "
+            "ALTER TABLE drugs MODIFY method VARCHAR(40) DEFAULT (LOWER('TAKE'))")
+    for key in (901, 902):
+        for version in (57, 59, 60, 61):
+            execute(next(folder.glob(f'V1.0.59.{version}__*.sql')).read_text())
+        execute(f"INSERT INTO formBPMH (id) VALUES ({key}); INSERT INTO drugs (id) VALUES ({key}); "
+                f"INSERT INTO favorites (customName) VALUES ('default-{key}')")
+        if execute(f"SELECT HEX(drugs), note FROM formBPMH WHERE id={key}") != ['00FF01' + chr(9) + "O'Neil as written" + chr(92) + 'dose']:
+            raise RuntimeError('The widened medication-history binary or text default changed')
+        if execute(f"SELECT special, quantity FROM favorites WHERE customName='default-{key}'") != ['Use as recorded\t2.5']:
+            raise RuntimeError('The widened favourite fields changed an expression default')
+        if execute(f"SELECT method FROM drugs WHERE id={key}") != ['take']:
+            raise RuntimeError('The widened prescription method changed an expression default')

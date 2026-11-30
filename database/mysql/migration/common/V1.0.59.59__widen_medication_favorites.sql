@@ -14,6 +14,9 @@ BEGIN
     DECLARE nullable VARCHAR(3);
     DECLARE old_length BIGINT;
     DECLARE widen BOOLEAN DEFAULT FALSE;
+    DECLARE expression_sql TEXT DEFAULT '';
+    DECLARE cursor_pos, escape_pos INT DEFAULT 1;
+    DECLARE escaped_char CHAR(1);
     SELECT DATA_TYPE, COLUMN_TYPE, CHARACTER_MAXIMUM_LENGTH, CHARACTER_SET_NAME, COLLATION_NAME,
            IS_NULLABLE, COLUMN_DEFAULT, EXTRA, COLUMN_COMMENT
       INTO old_type, old_column_type, old_length, old_charset, old_collation,
@@ -39,8 +42,27 @@ BEGIN
         SET widen = old_length < required_length;
     END IF;
     IF widen THEN
-        IF COALESCE(old_extra, '') <> '' THEN
+        -- MySQL marks an expression default in EXTRA and returns its SQL in COLUMN_DEFAULT.
+        IF COALESCE(old_extra, '') <> '' AND
+                (LOCATE('mariadb', LOWER(VERSION())) > 0 OR old_extra <> 'DEFAULT_GENERATED') THEN
             SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Review extra attributes on favorite column before widening';
+        END IF;
+        IF old_extra = 'DEFAULT_GENERATED' THEN
+            -- MySQL escapes the SQL expression once in INFORMATION_SCHEMA. Decode that layer
+            -- without evaluating the default, including embedded quotes and literal backslashes.
+            decode_expression: LOOP
+                SET escape_pos = LOCATE(CHAR(92), old_default, cursor_pos);
+                IF escape_pos = 0 THEN
+                    SET old_default = CONCAT(expression_sql, SUBSTRING(old_default, cursor_pos));
+                    LEAVE decode_expression;
+                END IF;
+                SET escaped_char = SUBSTRING(old_default, escape_pos + 1, 1);
+                SET expression_sql = CONCAT(expression_sql, SUBSTRING(old_default, cursor_pos, escape_pos - cursor_pos),
+                    CASE BINARY escaped_char WHEN '0' THEN CHAR(0) WHEN 'n' THEN CHAR(10)
+                         WHEN 'r' THEN CHAR(13) WHEN 'Z' THEN CHAR(26) WHEN 'b' THEN CHAR(8)
+                         WHEN 't' THEN CHAR(9) ELSE escaped_char END);
+                SET cursor_pos = escape_pos + 2;
+            END LOOP;
         END IF;
         SET alterations = CONCAT_WS(', ', NULLIF(alterations, ''),
             CONCAT('MODIFY COLUMN ', CHAR(96), field_name, CHAR(96), ' ', required_type,
@@ -50,6 +72,7 @@ BEGIN
                 IF(nullable = 'YES', ' NULL', ' NOT NULL'),
                 CASE WHEN old_default IS NULL THEN ''
                      WHEN LOCATE('mariadb', LOWER(VERSION())) > 0 THEN CONCAT(' DEFAULT ', old_default)
+                     WHEN old_extra = 'DEFAULT_GENERATED' THEN CONCAT(' DEFAULT (', old_default, ')')
                      WHEN required_type IN ('TEXT','MEDIUMTEXT') THEN CONCAT(' DEFAULT (', QUOTE(old_default), ')')
                      ELSE CONCAT(' DEFAULT ', QUOTE(old_default)) END,
                 IF(COALESCE(old_comment, '') = '', '', CONCAT(' COMMENT ', QUOTE(old_comment)))));
