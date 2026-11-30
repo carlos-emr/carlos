@@ -136,6 +136,12 @@ public class Hl7textResultsData {
      * audited, and does not undo the upload. Called with no transaction it files at once and
      * throws.</p>
      *
+     * <p>The patient number is trimmed and must be a positive integer. Anything else (null, blank,
+     * not a number, zero, negative, out of range) is no patient at all: nothing is read, archived or
+     * filed, because a measurement needs a patient (its column is {@code NOT NULL}) and a stand-in
+     * such as 0 would put another patient's, or no patient's, results on a chart. The report stays as it
+     * was, ready to file once a real match is made.</p>
+     *
      * @param lab_no the report to file: at upload, the report just received
      * @param demographic_no the patient the report was matched to
      * @throws IllegalStateException if the report cannot be read or stored; with no transaction
@@ -143,6 +149,11 @@ public class Hl7textResultsData {
      *                               Nothing has been archived when it is thrown
      */
     public static void populateMeasurementsTable(String lab_no, String demographic_no) {
+        Integer patient = patientNumber(demographic_no);
+        if (patient == null) {
+            skipUnmatchedFiling(lab_no);
+            return;
+        }
         String labNo = lab_no.trim();
         MessageHandler h = Factory.getHandler(labNo);
         if (h == null) {
@@ -161,18 +172,26 @@ public class Hl7textResultsData {
         // the chain's row locks (#6391), after the upload that called this has committed.
         LabMeasurementFilingDto filing = new LabMeasurementFilingDto(
                 labNo,
-                patientNumber(demographic_no),
+                patient,
                 h instanceof io.github.carlos_emr.carlos.lab.ca.all.parsers.CMLHandler,
                 own.getAccessionNumber(),
                 own.getFillerOrderNum(),
-                buildFiledMeasurements(h, labNo, demographic_no));
+                buildFiledMeasurements(h, labNo, patient));
         // Looked up here, in the method, never held in a static field: a static field would resolve at
         // class load, before the Spring context exists in tests and with more than one context.
         SpringUtils.getBean(LabMeasurementFilingService.class).fileAfterCommit(filing);
     }
 
-    /** The matched patient's number, or {@code null} when the caller supplied none that can be compared. */
-    private static Integer patientNumber(String demographicNo) {
+    /** A filing with no usable patient changes nothing. The lab number is a PHI-correlating id, so it is sanitized. */
+    private static void skipUnmatchedFiling(String labNo) {
+        logger.warn("Lab " + LogSafe.sanitize(labNo) + " has no usable patient number; its measurements were not filed");
+    }
+
+    /**
+     * The matched patient's number: the trimmed value when it is a positive {@code int}, otherwise
+     * {@code null} (null, blank, not a number, zero, negative or out of range).
+     */
+    static Integer patientNumber(String demographicNo) {
         try {
             int number = Integer.parseInt(demographicNo == null ? "" : demographicNo.trim());
             return number > 0 ? number : null;
@@ -222,15 +241,16 @@ public class Hl7textResultsData {
      * here, by the same rule as at upload, not by the caller's position in the display order.
      *
      * @param lab_no any version of the report
-     * @param demographic_no the patient the report was matched to
+     * @param demographic_no the patient the report was matched to; with no usable patient (see
+     *                       {@link #populateMeasurementsTable(String, String)}) nothing is changed
      * @throws IllegalStateException if the report cannot be read; nothing has been archived
      */
     public static void populateCurrentVersionMeasurements(String lab_no, String demographic_no) {
         Integer patient = patientNumber(demographic_no);
         if (patient == null) {
-            // A shared accession alone cannot identify another version as this patient's. Keep the named
-            // lab as the filing target. The locked filing service still checks whether it is current.
-            populateMeasurementsTable(lab_no, demographic_no);
+            // A shared accession alone cannot identify another version as this patient's, and with no
+            // patient there is nothing to file the results under: leave every version as it is.
+            skipUnmatchedFiling(lab_no);
             return;
         }
         MessageHandler named = Factory.getHandler(lab_no);
@@ -282,7 +302,7 @@ public class Hl7textResultsData {
      * Builds every viewable result of one report as a measurement to file, with its extension
      * values. Reads the report and the measurement map only; nothing is stored here.
      */
-    static List<FiledMeasurementDto> buildFiledMeasurements(MessageHandler h, String lab_no, String demographic_no) {
+    static List<FiledMeasurementDto> buildFiledMeasurements(MessageHandler h, String lab_no, Integer patient) {
         SimpleDateFormat simpleDateFormat = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss");
         Calendar calender = Calendar.getInstance();
         String day = Integer.toString(calender.get(Calendar.DAY_OF_MONTH));
@@ -392,7 +412,7 @@ public class Hl7textResultsData {
                 if (value != null) {
                     Measurement m = new Measurement();
                     m.setType(measType);
-                    m.setDemographicId(Integer.parseInt(demographic_no));
+                    m.setDemographicId(patient);
                     m.setProviderNo("0");
                     m.setDataField(value);
                     m.setMeasuringInstruction(measInst);

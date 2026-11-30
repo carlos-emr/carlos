@@ -406,19 +406,34 @@ class Hl7textResultsDataUnitTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest
-    @org.junit.jupiter.params.provider.NullSource
-    @ValueSource(strings = {"abc", "0", "-3", " "})
-    @DisplayName("should replace only the report's own values, when the patient number is not usable")
-    void shouldReplaceOnlyTheReportsOwnValues_whenThePatientNumberIsNotUsable(String patient) {
-        MessageHandler handler = mock(MessageHandler.class);
-        try (MockedStatic<Factory> factory = mockStatic(Factory.class);
-             var versions = mockStatic(Hl7textResultsData.class, CALLS_REAL_METHODS)) {
-            factory.when(() -> Factory.getHandler("4616")).thenReturn(handler);
-            versions.when(() -> Hl7textResultsData.getMatchingLabs("4616", null)).thenReturn("4616");
+    @NullAndEmptySource
+    @ValueSource(strings = {"abc", "0", "-3", " ", "2147483648"})
+    @DisplayName("should file nothing, when the patient matched later is not a usable number")
+    void shouldFileNothing_whenThePatientMatchedLaterIsNotUsable(String patient) {
+        // A report with a result, so that an attempt to file it would reach the measurement's patient.
+        Measurement filed = fileResult(MessageHandler.class, "6.1", ".*", "2026-03-10 12:00:00",
+                LocalDateTime.parse("2026-03-10T14:00:00"),
+                () -> Hl7textResultsData.populateCurrentVersionMeasurements("4616", patient));
 
-            Hl7textResultsData.populateCurrentVersionMeasurements("4616", patient);
+        assertThat(filed).isNull();
+        verify(measurementDao, never()).persist(any(Measurement.class));
+        verifyNoInteractions(measurementDao, mockedBeans.get(MeasurementsDeletedDao.class),
+                mockedBeans.get(MeasurementsExtDao.class));
+    }
+
+    @Test
+    @DisplayName("should file for the trimmed patient number, when the patient matched later has spaces around it")
+    void shouldFileForTheTrimmedPatient_whenThePatientMatchedLaterHasSurroundingSpaces() {
+        Measurement filed;
+        try (var versions = mockStatic(Hl7textResultsData.class, CALLS_REAL_METHODS)) {
+            versions.when(() -> Hl7textResultsData.getMatchingLabs("4616", 42)).thenReturn("4616");
+            filed = fileResult(MessageHandler.class, "6.1", ".*", "2026-03-10 12:00:00",
+                    LocalDateTime.parse("2026-03-10T14:00:00"),
+                    () -> Hl7textResultsData.populateCurrentVersionMeasurements("4616", " 42 "));
         }
-        verify(measurementDao).findByValue("lab_no", "4616");
+
+        assertThat(filed).isNotNull();
+        assertThat(filed.getDemographicId()).isEqualTo(42);
     }
 
     @Test
@@ -584,21 +599,33 @@ class Hl7textResultsDataUnitTest extends CarlosUnitTestBase {
 
     @ParameterizedTest
     @NullAndEmptySource
-    @ValueSource(strings = {"0", "-42", "invalid", " 42 ", "2147483648"})
-    void shouldPreserveOtherPatientsRows_whenReplacingOwnUnattributedRow(String demographicNo) {
-        MessageHandler handler = mock(MessageHandler.class);
+    @ValueSource(strings = {"0", "-42", "invalid", "abc", " ", "2147483648"})
+    @DisplayName("should file nothing and archive nothing, when the patient number is not usable")
+    void shouldFileNothing_whenThePatientNumberIsNotUsable(String demographicNo) {
+        // The report has a result and another version is on file, so filing that went on would reach the
+        // measurement's patient and archive values. A measurement needs a real patient: never 0, never a guess.
         accessionShared(2222);
-        Measurement previous = new Measurement();
-        previous.setDemographicId(4711);
         Measurement own = new Measurement();
-        when(measurementDao.findByValue("lab_no", "2222")).thenReturn(List.of(previous));
         when(measurementDao.findByValue("lab_no", "4616")).thenReturn(List.of(own));
-        try (var factory = mockStatic(Factory.class)) {
-            factory.when(() -> Factory.getHandler("4616")).thenReturn(handler);
-            Hl7textResultsData.populateMeasurementsTable("4616", demographicNo);
-        }
-        verify(measurementDao).batchRemoveAtomically(org.mockito.ArgumentMatchers.argThat(
-                removed -> removed.size() == 1 && removed.get(0) == own));
+
+        Measurement filed = fileResult(MessageHandler.class, "6.1", ".*", "2026-03-10 12:00:00",
+                LocalDateTime.parse("2026-03-10T14:00:00"),
+                () -> Hl7textResultsData.populateMeasurementsTable("4616", demographicNo));
+
+        assertThat(filed).isNull();
+        verifyNoInteractions(measurementDao, mockedBeans.get(MeasurementsDeletedDao.class),
+                mockedBeans.get(MeasurementsExtDao.class));
+    }
+
+    @Test
+    @DisplayName("should file for the trimmed patient number, when it has spaces around it")
+    void shouldFileForTheTrimmedPatient_whenTheNumberHasSurroundingSpaces() {
+        Measurement filed = fileResult(MessageHandler.class, "6.1", ".*", "2026-03-10 12:00:00",
+                LocalDateTime.parse("2026-03-10T14:00:00"),
+                () -> Hl7textResultsData.populateMeasurementsTable("4616", " 42 "));
+
+        assertThat(filed).isNotNull();
+        assertThat(filed.getDemographicId()).isEqualTo(42);
     }
 
     @ParameterizedTest
@@ -732,17 +759,16 @@ class Hl7textResultsDataUnitTest extends CarlosUnitTestBase {
     void shouldKeepAnotherPatientsLaterLabUntouched_whenTheLateMatchHasNoUsablePatient(String patient) {
         accessionShared(5000);
         routedTo(5000, 4711);
-        MessageHandler handler = mock(MessageHandler.class);
-        try (var factory = mockStatic(Factory.class)) {
-            factory.when(() -> Factory.getHandler("4616")).thenReturn(handler);
-            factory.when(() -> Factory.getHandler("5000")).thenReturn(handler);
 
-            Hl7textResultsData.populateCurrentVersionMeasurements("4616", patient);
+        Measurement filed = fileResult(MessageHandler.class, "6.1", ".*", "2026-03-10 12:00:00",
+                LocalDateTime.parse("2026-03-10T14:00:00"),
+                () -> Hl7textResultsData.populateCurrentVersionMeasurements("4616", patient));
 
-            factory.verify(() -> Factory.getHandler("5000"), org.mockito.Mockito.never());
-        }
-        // The named lab is historical. Neither lab's measurements should be archived or replaced.
-        verifyNoInteractions(measurementDao, mockedBeans.get(MeasurementsDeletedDao.class));
+        // With a result to file, an unusable patient still changes nothing: neither lab's measurements are
+        // archived or replaced, and nothing is filed under patient 0.
+        assertThat(filed).isNull();
+        verifyNoInteractions(measurementDao, mockedBeans.get(MeasurementsDeletedDao.class),
+                mockedBeans.get(MeasurementsExtDao.class));
     }
 
     @Test
