@@ -237,7 +237,7 @@ class PortalPaymentRequestServiceUnitTest {
         withNewArrivals.addAll(rows.subList(size * 2, size * 3 - 1));
         when(reports.paidPageAfter(0, size * 3L, size)).thenReturn(withNewArrivals);
         org.mockito.Mockito.doThrow(PatientPortalException.ofStatus(404, "/payment-settlements",
-                        PatientPortalService.PAYMENT_REQUEST_NOT_FOUND_DETAIL)).doNothing()
+                        PatientPortalService.PAYMENT_REQUEST_NOT_FOUND_DETAIL)).doReturn(true)
                 .when(reports).reportSettlement(rows.getFirst(), job);
         worker.runSafely(job);
         worker.runSafely(job);
