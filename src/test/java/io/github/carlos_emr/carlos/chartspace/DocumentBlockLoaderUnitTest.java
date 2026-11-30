@@ -1,0 +1,142 @@
+/**
+ * Copyright (c) 2026. CARLOS EMR Project. All Rights Reserved.
+ * This software is published under the GPL GNU General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 2
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.chartspace;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+
+import io.github.carlos_emr.carlos.commn.dao.DocumentDao.DocumentType;
+import io.github.carlos_emr.carlos.documentManager.EDoc;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+
+/**
+ * Unit tests for {@link DocumentBlockLoader}: the legacy Documents box's rows, order and viewers.
+ *
+ * @since 2026-11-30
+ */
+@Tag("unit")
+@DisplayName("DocumentBlockLoader")
+class DocumentBlockLoaderUnitTest {
+
+    private SecurityInfoManager security;
+    private LoggedInInfo info;
+    private List<EDoc> stored;
+    private AtomicInteger reads;
+    private DocumentBlockLoader loader;
+
+    @BeforeEach
+    void setUp() {
+        security = mock(SecurityInfoManager.class);
+        info = mock(LoggedInInfo.class);
+        when(info.getLoggedInProviderNo()).thenReturn("999998");
+        stored = new ArrayList<>();
+        reads = new AtomicInteger();
+        loader = new DocumentBlockLoader(security, (who, demographicNo) -> {
+            reads.incrementAndGet();
+            assertThat(demographicNo).isEqualTo(2);
+            return stored;
+        }, Set.of("12")::contains);
+        when(security.hasPrivilege(any(), eq("_edoc"), eq("r"), eq("2"))).thenReturn(true);
+    }
+
+    private static EDoc document(String id, String description, String type, String date, String contentType) {
+        EDoc document = new EDoc();
+        document.setDocId(id);
+        document.setDescription(description);
+        document.setType(type);
+        document.setObservationDate(date);
+        document.setContentType(contentType);
+        return document;
+    }
+
+    @Test
+    @DisplayName("should answer NO_ACCESS without listing documents when _edoc read is missing")
+    void shouldReturnNoAccess_whenEdocReadMissing() {
+        when(security.hasPrivilege(any(), eq("_edoc"), eq("r"), eq("2"))).thenReturn(false);
+
+        assertThat(loader.load(info, 2).status()).isEqualTo(BlockStatus.NO_ACCESS);
+        assertThat(reads).hasValue(0);
+    }
+
+    @Test
+    @DisplayName("should list newest first, undated last, and leave eConsult documents out")
+    void shouldListNewestFirst_withoutEconsults() {
+        stored.add(document("10", "FAKE old x-ray", "radiology", "2020-01-01", "application/pdf"));
+        stored.add(document("11", "FAKE undated", "", "", "text/html"));
+        stored.add(document("12", "FAKE recent consult", "consult", "2025-06-01", "application/pdf"));
+        stored.add(document("13", "FAKE eConsult", DocumentType.ECONSULT.getName(), "2025-07-01", "application/pdf"));
+
+        DocumentBlockDto dto = loader.load(info, 2);
+
+        assertThat(dto.status()).isEqualTo(BlockStatus.OK);
+        assertThat(dto.items()).extracting(DocumentBlockDto.Item::description)
+                .containsExactly("FAKE recent consult", "FAKE old x-ray", "FAKE undated");
+        assertThat(dto.items().get(0).date()).isEqualTo("2025-06-01");
+        assertThat(dto.items().get(2).date()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("should carry the urgent and abnormal flags")
+    void shouldCarryUrgentAndAbnormalFlags() {
+        EDoc abnormal = document("10", "FAKE abnormal", "lab", "2025-01-01", "application/pdf");
+        abnormal.setAbnormal("true");
+        stored.add(abnormal);
+        stored.add(document("12", "FAKE urgent", "lab", "2024-01-01", "application/pdf"));
+
+        List<DocumentBlockDto.Item> items = loader.load(info, 2).items();
+
+        assertThat(items.get(0).abnormal()).isTrue();
+        assertThat(items.get(0).urgent()).isFalse();
+        assertThat(items.get(1).urgent()).isTrue();
+        assertThat(items.get(1).abnormal()).isFalse();
+    }
+
+    @Test
+    @DisplayName("should open a PDF in the PDF viewer and anything else in the document display, ids encoded")
+    void shouldBuildLegacyViewerPaths() {
+        assertThat(DocumentBlockLoader.viewerPath(document("10", "d", "", "", "application/pdf"), "999998"))
+                .isEqualTo("/documentManager/ViewShowDocument?inWindow=true&segmentID=10");
+        assertThat(DocumentBlockLoader.viewerPath(document("1&x=2", "d", "", "", "text/html"), "999998"))
+                .isEqualTo("/documentManager/ManageDocument?method=display&doc_no=1%26x%3D2&providerNo=999998");
+    }
+
+    @Test
+    @DisplayName("should answer EMPTY when only eConsult documents are on file")
+    void shouldReturnEmpty_whenOnlyEconsults() {
+        stored.add(document("13", "FAKE eConsult", DocumentType.ECONSULT.getName(), "2025-07-01", "application/pdf"));
+
+        assertThat(loader.load(info, 2).status()).isEqualTo(BlockStatus.EMPTY);
+    }
+}

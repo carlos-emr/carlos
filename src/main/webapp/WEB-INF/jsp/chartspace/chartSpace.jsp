@@ -63,6 +63,12 @@
 <fmt:message key="chartspace.chartSpace.prevIneligible" var="csPrevIneligible"/>
 <fmt:message key="chartspace.chartSpace.prevPending" var="csPrevPending"/>
 <fmt:message key="chartspace.chartSpace.prevNotDocumented" var="csPrevNotDocumented"/>
+<fmt:message key="chartspace.chartSpace.titleDocuments" var="csTitleDocuments"/>
+<fmt:message key="chartspace.chartSpace.titleLabs" var="csTitleLabs"/>
+<fmt:message key="chartspace.chartSpace.docUrgent" var="csDocUrgent"/>
+<fmt:message key="chartspace.chartSpace.docAbnormal" var="csDocAbnormal"/>
+<fmt:message key="chartspace.chartSpace.labUnread" var="csLabUnread"/>
+<fmt:message key="chartspace.chartSpace.labAbnormal" var="csLabAbnormal"/>
 <fmt:message key="chartspace.chartSpace.msgLoading" var="csMsgLoading"/>
 <fmt:message key="chartspace.chartSpace.msgEmpty" var="csMsgEmpty"/>
 <fmt:message key="chartspace.chartSpace.msgNoAccess" var="csMsgNoAccess"/>
@@ -139,6 +145,8 @@
 <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-allergies.js"></script>
 <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-medications.js"></script>
 <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-preventions.js"></script>
+<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-documents.js"></script>
+<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-labs.js"></script>
 <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace.js"></script>
 <script>
     document.addEventListener('DOMContentLoaded', function () {
@@ -159,7 +167,17 @@
                 titles: {
                     allergies: '${carlos:forJavaScript(csTitleAllergies)}',
                     medications: '${carlos:forJavaScript(csTitleMedications)}',
-                    preventions: '${carlos:forJavaScript(csTitlePreventions)}'
+                    preventions: '${carlos:forJavaScript(csTitlePreventions)}',
+                    documents: '${carlos:forJavaScript(csTitleDocuments)}',
+                    labs: '${carlos:forJavaScript(csTitleLabs)}'
+                },
+                document: {
+                    urgent: '${carlos:forJavaScript(csDocUrgent)}',
+                    abnormal: '${carlos:forJavaScript(csDocAbnormal)}'
+                },
+                lab: {
+                    unread: '${carlos:forJavaScript(csLabUnread)}',
+                    abnormal: '${carlos:forJavaScript(csLabAbnormal)}'
                 },
                 prevention: {
                     DUE: '${carlos:forJavaScript(csPrevDue)}',

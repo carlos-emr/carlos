@@ -94,6 +94,18 @@
 .cs-prev-pending .cs-prev-symbol { color: #a000a0; }
 .cs-prev-not-documented { color: var(--bs-secondary-color); }
 
+/* Dated list rows (Documents, Labs): the name opens the legacy viewer, the date sits at the end.
+   Abnormal is red and tagged in text; an unread lab is bold, and said in visually-hidden text. */
+.cs-row-list { list-style: none; margin: 0; padding: 0; }
+.cs-row { display: flex; gap: .35rem; align-items: baseline; padding: .1rem 0; overflow-wrap: anywhere; }
+.cs-row > * { min-width: 0; }
+.cs-row-name { flex: 1 1 auto; }
+.cs-row-date { flex: none; color: var(--bs-secondary-color); font-variant-numeric: tabular-nums; }
+.cs-row-abnormal .cs-row-name { color: #c00000; }
+.cs-row-unread .cs-row-name { font-weight: 700; }
+.cs-tag-abnormal { color: var(--bs-danger-text-emphasis); background: var(--bs-danger-bg-subtle); }
+.cs-tag-urgent { color: var(--bs-warning-text-emphasis); background: var(--bs-warning-bg-subtle); }
+
 #cs-hidden-toggle .cs-hidden-flag { margin-left: .35rem; font-weight: 700; }
 
 /* Bootstrap's .btn:focus-visible sets outline:0 (specificity 0,2,0) and would hide

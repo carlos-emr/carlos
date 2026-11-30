@@ -31,7 +31,9 @@ import java.util.Map;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
+import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayPrevention2Action;
+import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.prevention.Prevention;
 import io.github.carlos_emr.carlos.prevention.PreventionDS;
@@ -76,8 +78,9 @@ public class PreventionBlockLoader implements ChartSpaceBlockLoader {
     private final PreventionReads reads;
 
     @Autowired
-    public PreventionBlockLoader(SecurityInfoManager securityInfoManager, PreventionDS decisionSupport) {
-        this(securityInfoManager, new LegacyPreventionReads(decisionSupport));
+    public PreventionBlockLoader(SecurityInfoManager securityInfoManager, DemographicManager demographicManager,
+                                 PreventionDS decisionSupport) {
+        this(securityInfoManager, new LegacyPreventionReads(demographicManager, decisionSupport));
     }
 
     /** Test seam: {@code reads} replaces the prevention reads. */
@@ -101,13 +104,15 @@ public class PreventionBlockLoader implements ChartSpaceBlockLoader {
             reads.applyDecisionSupport(prevention);
             @SuppressWarnings("unchecked")
             Map<String, ?> warnings = prevention.getWarningMsgs();
+            // Read once for this load (the legacy box reads the patient again for every prevention type).
+            Demographic patient = reads.patient(info, demographicNo);
 
             List<PreventionBlockDto.Item> due = new ArrayList<>();
             List<Dated> others = new ArrayList<>();
             for (Map<String, String> configured : reads.configuredPreventions()) {
                 String name = configured.get("name");
                 List<Map<String, Object>> records = reads.records(info, name, demographicNo);
-                if (!reads.applies(info, configured, demographicNo, records.size())) {
+                if (!reads.applies(configured, patient, records.size())) {
                     continue;
                 }
                 boolean timingReview = EctDisplayPrevention2Action.hasUncertainTiming(records);
@@ -179,7 +184,10 @@ public class PreventionBlockLoader implements ChartSpaceBlockLoader {
 
         List<Map<String, Object>> records(LoggedInInfo info, String preventionName, int demographicNo);
 
-        boolean applies(LoggedInInfo info, Map<String, String> configured, int demographicNo, int recordCount);
+        /** The patient the display rules are checked against; looked up through the privilege-checking manager. */
+        Demographic patient(LoggedInInfo info, int demographicNo);
+
+        boolean applies(Map<String, String> configured, Demographic patient, int recordCount);
 
         Map<String, String> recordExtras(String recordId);
 
@@ -193,10 +201,17 @@ public class PreventionBlockLoader implements ChartSpaceBlockLoader {
      */
     static final class LegacyPreventionReads implements PreventionReads {
 
+        private final DemographicManager demographicManager;
         private final PreventionDS decisionSupport;
 
-        LegacyPreventionReads(PreventionDS decisionSupport) {
+        LegacyPreventionReads(DemographicManager demographicManager, PreventionDS decisionSupport) {
+            this.demographicManager = demographicManager;
             this.decisionSupport = decisionSupport;
+        }
+
+        @Override
+        public Demographic patient(LoggedInInfo info, int demographicNo) {
+            return demographicManager.getDemographic(info, demographicNo);
         }
 
         @Override
@@ -224,10 +239,9 @@ public class PreventionBlockLoader implements ChartSpaceBlockLoader {
         }
 
         @Override
-        public boolean applies(LoggedInInfo info, Map<String, String> configured, int demographicNo, int recordCount) {
-            // The legacy box's call, which reads the patient for each prevention.
-            return PreventionDisplayConfig.getInstance().display(info, configured, String.valueOf(demographicNo),
-                    recordCount);
+        public boolean applies(Map<String, String> configured, Demographic patient, int recordCount) {
+            // The same display rule as the legacy box, for the patient already read for this load.
+            return PreventionDisplayConfig.getInstance().display(configured, patient, recordCount);
         }
 
         @Override
