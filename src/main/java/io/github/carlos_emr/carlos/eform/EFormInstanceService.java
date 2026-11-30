@@ -70,7 +70,8 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
  * from the deleted-eForms list.</p>
  *
  * <p><b>Content comes from values, not markup.</b> Callers send field values. The HTML is built
- * the same way {@code AddEForm2Action} builds it ({@link EForm#setValues}, {@link EForm#setAction()},
+ * the same way {@code AddEForm2Action} builds it (the {@link EForm#setValues} writers, reached through
+ * {@link EForm#setValuesByControlName} so controls are found as they are validated, {@link EForm#setAction()},
  * {@link EForm#setNowDateTime()}). Values are written through jsoup attribute and text setters, so
  * caller text is escaped and cannot add markup to the stored record. Only values the renderer
  * actually writes are accepted: each name must be a text, hidden, date, checkbox or radio input,
@@ -80,7 +81,8 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
  * renderer would fill by inserting text into its markup) is refused rather than stored as a value
  * the form never shows. The one exception is a revision: a value the template cannot show that is
  * exactly what the revised row stored (a browser save keeps such values too) is carried forward as
- * a value row, sent back or omitted, so a read can always be sent back. A blank value clears the template default in the rendered form (a checkbox included) but
+ * a value row, sent back or omitted, so a read can always be sent back. A blank value clears the template default in the rendered form (a checkbox included;
+ * a single-line select only when it has an option submitting that value, since it cannot show no choice) but
  * gets no {@code eform_values} row. That is the same nonblank-only contract the browser save keeps
  * for downstream readers; a read reports such a clear as {@code ""} so it survives a round trip.</p>
  *
@@ -127,6 +129,20 @@ public class EFormInstanceService {
     private final ConsultDocsDao consultDocsDao;
     private final EctProgramManager ectProgramManager;
 
+    /**
+     * Creates the service with the collaborators each operation uses; Spring supplies them.
+     *
+     * @param securityInfoManager checks the {@code _eform}, role and patient-record rights
+     * @param eformDataManager stores the {@code eform_data} row and writes its ADD audit row
+     * @param eFormDao reads the template an instance is built from
+     * @param eFormDataDao reads, locks and retires saved instances
+     * @param eFormValueDao reads and stores an instance's {@code eform_values}
+     * @param demographicDao confirms the patient of a create exists, and locks the patient row
+     *                       that serializes saves of a latest-only template
+     * @param eFormDocsDao copies a revised instance's attachments and re-points eForms attaching it
+     * @param consultDocsDao re-points consultation packets attaching a revised instance
+     * @param ectProgramManager resolves the provider's program for the template's chart writes
+     */
     @Autowired
     public EFormInstanceService(SecurityInfoManager securityInfoManager, EformDataManager eformDataManager,
                                 EFormDao eFormDao, EFormDataDao eFormDataDao, EFormValueDao eFormValueDao,
@@ -254,7 +270,9 @@ public class EFormInstanceService {
      *
      * <p>For a template that shows only its latest form ({@code showLatestFormOnly}), a revision of
      * a row that is no longer the newest one for the patient is refused: the chart would then show
-     * the revision and hide the newer form a clinician saved in the browser.</p>
+     * the revision and hide the newer form a clinician saved in the browser. The check and the
+     * insert are serialized with every other save of the patient's latest-only forms by a lock on
+     * the patient row, held until commit.</p>
      *
      * @param loggedInInfo the caller, recorded as the revision's provider
      * @param fdid the instance to replace; it must still be current
@@ -301,8 +319,15 @@ public class EFormInstanceService {
         // to this caller: refuse plainly ("Access Denied") rather than answer "not found" to a caller
         // who can GET and DELETE the same fdid.
         requireRoleTypeAccess(loggedInInfo, template.getRoleType());
-        if (template.isShowLatestFormOnly() && hasNewerCurrentForm(previous)) {
-            throw new EFormInstanceException(EFormInstanceException.Reason.SUPERSEDED);
+        if (template.isShowLatestFormOnly()) {
+            // Locking the old row cannot stop a new row being inserted. Every save of a latest-only
+            // template (this one, create and the browser save, through
+            // EformDataManager.saveEformData) first locks the patient row, so a concurrent save either
+            // committed before this check or waits until this revision commits.
+            demographicDao.findForUpdate(previous.getDemographicId());
+            if (hasNewerCurrentForm(previous)) {
+                throw new EFormInstanceException(EFormInstanceException.Reason.SUPERSEDED);
+            }
         }
 
         String effectiveSubject = subject != null ? subject : previous.getSubject();
@@ -322,10 +347,12 @@ public class EFormInstanceService {
     /**
      * Whether the patient has a current form of the same template saved after this one. A browser
      * re-save stores a new row and leaves the opened one current, so this is the only sign of it.
+     * A locking read: under repeatable read a plain query would miss a row committed after this
+     * transaction's first read, even once the patient lock is held.
      */
     private boolean hasNewerCurrentForm(EFormData previous) {
-        List<EFormData> current = eFormDataDao.findByDemographicIdAndFormId(previous.getDemographicId(),
-                previous.getFormId());
+        List<EFormData> current = eFormDataDao.findCurrentByDemographicIdAndFormIdForUpdate(
+                previous.getDemographicId(), previous.getFormId());
         return current != null && current.stream()
                 .anyMatch(row -> row.getId() != null && row.getId() > previous.getId());
     }
@@ -449,9 +476,15 @@ public class EFormInstanceService {
         }
 
         // Carried values that still have a control, sent back or left out, are rendered like any value.
+        // A carried value is exactly what the revised row stored, so a multiple select also gets back
+        // the row's other choices; those the template still offers are selected again.
         for (String name : plan.rendered()) {
             names.add(name);
             fieldValues.add(plan.carried().get(name));
+            List<String> selections = inputs.multipleSelections().get(name);
+            if (selections != null) {
+                submittedSelections.put(name, selections);
+            }
         }
 
         // The new-form page fills oscarDB= fields before the clinician submits, so the browser save
@@ -459,7 +492,9 @@ public class EFormInstanceService {
         Map<String, String> prefilled = inputs.prefill() ? applyDatabasePrefill(form, values) : Map.of();
 
         // Rendering sees explicit clears; value rows keep the browser save's nonblank-only contract.
-        form.setValues(names, fieldValues, submittedSelections);
+        // Written through the same parse planValues validated against, so every accepted value
+        // reaches its control (setValues' markup scan reads some names differently).
+        form.setValuesByControlName(names, fieldValues, submittedSelections);
         for (String name : checkboxClears) {
             form.uncheckCheckboxes(name);
         }
@@ -655,7 +690,16 @@ public class EFormInstanceService {
                     continue;
                 }
                 String type = template == null ? null : settableType(template, name);
-                if (type != null && applies(template, name, type, value, checkboxClears)) {
+                boolean shown = type != null && applies(template, name, type, value, checkboxClears);
+                if (name.length() > FIELD_NAME_MAX_LENGTH) {
+                    // Only an empty clear passes requireValidFieldNames with such a name. It is
+                    // rendered and gets no value row, but only for a control the template has.
+                    if (!shown) {
+                        throw new EFormInstanceException(EFormInstanceException.Reason.INVALID_FIELD_NAME);
+                    }
+                    continue;
+                }
+                if (shown) {
                     continue;
                 }
                 if (value.equals(previousValues.get(name))) {
@@ -708,10 +752,28 @@ public class EFormInstanceService {
             }
             case "radio" -> blank || namedControls(template, name).stream()
                     .anyMatch(radio -> value.equals(radio.attr("value")));
-            case "select" -> blank || namedControls(template, name).select("option").stream()
-                    .anyMatch(option -> value.equals(optionValue(option)));
+            case "select" -> {
+                // The renderer fills the first select of the name. A blank value selects only an
+                // option submitting exactly that value; with none, a list box shows nothing chosen,
+                // but a single-line select shows its first option, so the clear could not be seen.
+                Element select = namedControls(template, name).first();
+                boolean matches = select.select("option").stream().anyMatch(option -> value.equals(optionValue(option)));
+                yield matches || (blank && isListBox(select));
+            }
             default -> true;
         };
+    }
+
+    /** Whether the select shows as a list box ({@code multiple}, or a {@code size} above one), which can show no choice. */
+    private static boolean isListBox(Element select) {
+        if (select.hasAttr("multiple")) {
+            return true;
+        }
+        try {
+            return Integer.parseInt(select.attr("size").trim()) > 1;
+        } catch (NumberFormatException notANumber) {
+            return false;
+        }
     }
 
     /** The value a browser submits for a checked box: its {@code value}, or {@code "on"} without one. */
@@ -815,13 +877,18 @@ public class EFormInstanceService {
     /**
      * Field names must fit {@code eform_values.var_name}: a longer one fails the save on a strict
      * server, and is cut on others, so its value could not be read back by name or sent back.
+     * The one exception is an empty value: a read reports a cleared template default as
+     * {@code ""} whatever its name's length, and sending it back stores no value row, only clears
+     * the control. {@link #planValues} then requires the name to be a control on the template.
      */
     private static void requireValidFieldNames(Map<String, String> values) {
         if (values == null) {
             return;
         }
-        for (String name : values.keySet()) {
-            if (StringUtils.isBlank(name) || name.length() > FIELD_NAME_MAX_LENGTH) {
+        for (Map.Entry<String, String> entry : values.entrySet()) {
+            String name = entry.getKey();
+            boolean renderOnlyClear = "".equals(entry.getValue());
+            if (StringUtils.isBlank(name) || (name.length() > FIELD_NAME_MAX_LENGTH && !renderOnlyClear)) {
                 throw new EFormInstanceException(EFormInstanceException.Reason.INVALID_FIELD_NAME);
             }
         }
@@ -844,6 +911,13 @@ public class EFormInstanceService {
 
         private static final long serialVersionUID = 1L;
 
+        /**
+         * Creates the refusal.
+         *
+         * @param message the internal denial message, naming the security object or restriction
+         *                that refused; for logs and tests only. Callers must not show it: they answer
+         *                with {@link EFormInstanceException.Reason#NOT_FOUND}'s public message instead.
+         */
         public InstanceAccessDeniedException(String message) {
             super(message);
         }
@@ -891,6 +965,12 @@ public class EFormInstanceService {
                 this.message = message;
             }
 
+            /**
+             * The public message for this reason. It never carries patient data or the internal
+             * denial detail of an {@link InstanceAccessDeniedException}, so a caller may show it.
+             *
+             * @return the fixed message text
+             */
             public String message() {
                 return message;
             }
@@ -898,11 +978,22 @@ public class EFormInstanceService {
 
         private final Reason reason;
 
+        /**
+         * Creates the refusal. Its exception message is the reason's public {@link Reason#message()}.
+         *
+         * @param reason why the operation was refused; must not be {@code null}
+         * @throws NullPointerException when {@code reason} is {@code null}
+         */
         public EFormInstanceException(Reason reason) {
-            super(reason.message());
+            super(java.util.Objects.requireNonNull(reason, "reason").message());
             this.reason = reason;
         }
 
+        /**
+         * The reason for the refusal, which callers map to a response.
+         *
+         * @return the non-null reason given at construction
+         */
         public Reason getReason() {
             return reason;
         }

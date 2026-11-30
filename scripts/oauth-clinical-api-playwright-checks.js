@@ -38,8 +38,8 @@ const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 const {
-  SkipCheck, assert, assertNotErrorPage, assertStrictPage, createRecorder, createSqlRunner, insertId,
-  gotoApp, launchBrowser, login, newContext, readConfig, runCheck, wirePage, wireStrictPage,
+  SkipCheck, appUrl, assert, assertNotErrorPage, assertStrictPage, createRecorder, createSqlRunner, insertId,
+  gotoApp, launchBrowser, login, newContext, readConfig, runCheck, wireStrictPage,
 } = require('./lib/playwright-harness');
 const { releaseChartLocks } = require('./lib/chart-lock-cleanup');
 const { waitForNavbars } = require('./echart-navbar-modules-playwright-checks');
@@ -595,7 +595,9 @@ function createSignedRequest({
         token: token.oauth_token, tokenSecret: token.oauth_token_secret,
       }),
     };
-    const options = { method, headers };
+    // A signed request must not follow a redirect: Playwright would resend the body to the new
+    // location. A 3xx is reported as the status instead.
+    const options = { method, headers, maxRedirects: 0 };
     if (body !== undefined) {
       headers['Content-Type'] = 'application/json';
       options.data = JSON.stringify(body);
@@ -645,7 +647,8 @@ async function setUpRun(state) {
   const config = readConfig();
   const sql = createSqlRunner(config.mysql);
   state.sql = sql;
-  const app = (appPath) => `${config.baseUrl}${appPath}`;
+  // The harness builder joins root-relative paths onto root-context and nested deployments alike.
+  const app = (appPath) => appUrl(config.baseUrl, appPath);
   const runMarker = crypto.randomUUID().replace(/-/g, '');
   const marker = `PWAI${runMarker.slice(0, 12)}`;
   const today = new Date();
@@ -940,6 +943,18 @@ async function checkMeasurementWrite({
     'OAuth new measurement without measurement.write');
   recordEndpoint('POST', '/ws/services/measurements/{demographicNo}/new', limitedMeasurementCreate,
     'missing measurement.write refused with insufficient_scope');
+  // The refusal must not have stored the reading: read back before the full-token request does.
+  const afterRefusalResponse = await signedRequest(
+    'POST', `/ws/services/measurements/${patientNo}`, fullToken, { types: ['BP'] },
+  );
+  await expectStatus(afterRefusalResponse, 200, 'OAuth measurement read after insufficient_scope refusal');
+  const afterRefusal = await afterRefusalResponse.json();
+  const bpRowsAfterRefusal = afterRefusal.measurements && afterRefusal.measurements.BP;
+  assert(Array.isArray(bpRowsAfterRefusal)
+    && !bpRowsAfterRefusal.some((row) => row.comments === newMeasurementComment),
+  'The measurement.write refusal stored the reading anyway');
+  recordEndpoint('POST', '/ws/services/measurements/{demographicNo}', afterRefusalResponse,
+    'no reading stored by the refused measurement.write request');
 
   const newMeasurementResponse = await signedRequest(
     'POST', `/ws/services/measurements/${patientNo}/new`, fullToken, newMeasurementPayload,
@@ -1028,6 +1043,9 @@ async function checkMeasurementWrite({
   recordEndpoint('POST', '/ws/services/measurements/{demographicNo}/new', freeTextCreateResponse,
     '4,000-character free-text measurement recorded without truncation');
 
+  const freeTextRowCount = () => sql.value(
+    'SELECT COUNT(*) FROM measurements WHERE demographicNo=? AND type=?', [patientNo, freeTextType]);
+
   const freeTextRetryResponse = await signedRequest(
     'POST', `/ws/services/measurements/${patientNo}/new`, fullToken, freeTextPayload,
   );
@@ -1035,6 +1053,8 @@ async function checkMeasurementWrite({
   const freeTextRetried = await freeTextRetryResponse.json();
   assert(String(freeTextRetried.id) === freeTextId,
     'Retrying an identical free-text measurement created a duplicate row');
+  assert(freeTextRowCount() === '1',
+    `Expected one stored free-text row after the identical retry, found ${freeTextRowCount()}`);
   recordEndpoint('POST', '/ws/services/measurements/{demographicNo}/new', freeTextRetryResponse,
     'identical retry returned the already-stored free-text measurement');
 
@@ -1048,6 +1068,8 @@ async function checkMeasurementWrite({
   const freeTextVariantId = sqlId(freeTextVariant.id, 'case-variant free-text measurement id');
   assert(freeTextVariantId !== freeTextId && freeTextVariant.dataField === freeTextCaseVariant,
     'Case-variant free-text reading collapsed onto the earlier row under case-insensitive collation');
+  assert(freeTextRowCount() === '2',
+    `Expected two stored free-text rows after the case variant, found ${freeTextRowCount()}`);
   recordEndpoint('POST', '/ws/services/measurements/{demographicNo}/new', freeTextVariantResponse,
     'case-variant reading at the same timestamp stored as a distinct row');
 
@@ -1059,6 +1081,9 @@ async function checkMeasurementWrite({
   const overCeilingBody = await overCeilingResponse.json();
   assert(overCeilingBody && overCeilingBody.code === 'INVALID_VALUE',
     '4,001-character measurement was not refused with INVALID_VALUE');
+  // Counted after the 400, so a row inserted before the refusal is caught too.
+  assert(freeTextRowCount() === '2',
+    `The refused 4,001-character request changed the stored free-text rows (found ${freeTextRowCount()})`);
   recordEndpoint('POST', '/ws/services/measurements/{demographicNo}/new', overCeilingResponse,
     '4,001-character dataField refused with HTTP 400 INVALID_VALUE');
 
@@ -1452,22 +1477,30 @@ async function checkMedicationLifecycle({
 async function checkSchedule({
   signedRequest, fullToken, recordEndpoint, providerNo, patientNo, today, isoDate,
 }) {
+  // Each route's parsed body must have the shape its ScheduleService method returns before the
+  // route counts as passed: an empty list is fine, null or another shape is not.
+  const isObject = (body) => body !== null && typeof body === 'object' && !Array.isArray(body);
+  const isArrayBody = (body) => Array.isArray(body);
+  const isSearchResponse = (body) => isObject(body) && Array.isArray(body.content);
   const scheduleRoutes = [
-    ['/schedule/day/today', 'daily appointment list'],
-    ['/schedule/statuses', 'appointment statuses'],
+    ['/schedule/day/today', 'daily appointment list', isArrayBody, 'an array'],
+    ['/schedule/statuses', 'appointment statuses', isSearchResponse, 'a search response with a content array'],
   ];
   const year = today.getFullYear();
   const month = today.getMonth() + 1;
   scheduleRoutes.push(
-    [`/schedule/fetchMonthly/${providerNo}/${year}/${month}`, 'monthly appointment list'],
-    [`/schedule/fetchProviderAppts/${providerNo}/${isoDate}/${isoDate}`, 'provider appointment list for period'],
-    [`/schedule/fetchDays/${isoDate}/${isoDate}/${providerNo}`, 'appointments by period and provider'],
+    [`/schedule/fetchMonthly/${providerNo}/${year}/${month}`, 'monthly appointment list', isObject, 'an object'],
+    [`/schedule/fetchProviderAppts/${providerNo}/${isoDate}/${isoDate}`, 'provider appointment list for period',
+      isObject, 'an object'],
+    [`/schedule/fetchDays/${isoDate}/${isoDate}/${providerNo}`, 'appointments by period and provider',
+      isObject, 'an object'],
   );
-  for (const [route, description] of scheduleRoutes) {
+  for (const [route, description, hasExpectedShape, shapeName] of scheduleRoutes) {
     const response = await signedRequest('GET', `/ws/services${route}`, fullToken);
     await expectStatus(response, 200, `OAuth ${description}`);
-    await response.json();
-    recordEndpoint('GET', `/ws/services${route}`, response, `${description} returned`);
+    const body = await response.json();
+    assert(hasExpectedShape(body), `OAuth ${description} did not return ${shapeName}`);
+    recordEndpoint('GET', `/ws/services${route}`, response, `${description} returned as ${shapeName}`);
   }
 
   const existingAppointmentsResponse = await signedRequest(
@@ -1614,7 +1647,8 @@ function createProviderPageOpener({ state = {}, config, recorder, sessionContext
     if (state.throwIfCancelled) state.throwIfCancelled();
     const page = await sessionContext.newPage();
     try {
-      wirePage(page, label, recorder);
+      // Strict, like the consent page: an unexpected dialog is recorded as a finding.
+      wireStrictPage(page, label, recorder);
       if (state.throwIfCancelled) state.throwIfCancelled();
       const response = await gotoApp(page, config.baseUrl, appPath, 'load');
       assert(response && response.status() === 200,

@@ -136,10 +136,13 @@ public class EFormDocsDaoImpl extends AbstractDaoImpl<EFormDocs> implements EFor
                 || !source.getDemographicId().equals(target.getDemographicId())) {
             throw new IllegalArgumentException("Revision attachment copy requires two eForm instances for the same patient");
         }
+        // Locked as findByFdidIdDocTypeForUpdate locks them, so a concurrent attachment change or
+        // revision of the same source waits for this copy and the copy reads committed rows.
         List<EFormDocs> attachments = entityManager.createQuery(
                         "select x from EFormDocs x where x.fdid = :fdid and x.deleted is null order by x.id",
                         EFormDocs.class)
                 .setParameter("fdid", sourceFdid)
+                .setLockMode(LockModeType.PESSIMISTIC_WRITE)
                 .getResultList();
         for (EFormDocs attached : attachments) {
             EFormDocs copy = new EFormDocs(targetFdid, attached.getDocumentNo(), attached.getDocType(),

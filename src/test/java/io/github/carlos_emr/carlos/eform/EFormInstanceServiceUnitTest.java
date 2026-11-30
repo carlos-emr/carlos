@@ -512,7 +512,8 @@ class EFormInstanceServiceUnitTest extends CarlosUnitTestBase {
                 // Only propagation is shown here: the service is built directly and persistence is
                 // mocked. The rollback itself is @Transactional's, on the Spring-managed bean.
                 assertThatThrownBy(() -> service.create(loggedInInfo, FID, DEMOGRAPHIC_NO, null, Map.of("bp", "1"), CONTEXT))
-                        .isInstanceOf(IllegalStateException.class);
+                        .isInstanceOf(IllegalStateException.class)
+                        .hasMessage("note save failed");
             }
         }
     }
@@ -739,8 +740,8 @@ class EFormInstanceServiceUnitTest extends CarlosUnitTestBase {
             EFormData previous = instance(5, true);
             when(eFormDataDao.lockForAttachmentSync(5)).thenReturn(previous);
             // A clinician re-saved the form in the browser: a newer row, and the opened one still current.
-            when(eFormDataDao.findByDemographicIdAndFormId(DEMOGRAPHIC_NO, FID))
-                    .thenReturn(List.of(instance(9, true), previous));
+            when(eFormDataDao.findCurrentByDemographicIdAndFormIdForUpdate(DEMOGRAPHIC_NO, FID))
+                    .thenReturn(List.of(previous, instance(9, true)));
 
             assertThatThrownBy(() -> service.revise(loggedInInfo, 5, null, Map.of("bp", "1"), CONTEXT))
                     .isInstanceOf(EFormInstanceException.class)
@@ -758,10 +759,31 @@ class EFormInstanceServiceUnitTest extends CarlosUnitTestBase {
             when(eFormDao.findById(FID)).thenReturn(template);
             EFormData previous = instance(5, true);
             when(eFormDataDao.lockForAttachmentSync(5)).thenReturn(previous);
-            when(eFormDataDao.findByDemographicIdAndFormId(DEMOGRAPHIC_NO, FID))
+            when(eFormDataDao.findCurrentByDemographicIdAndFormIdForUpdate(DEMOGRAPHIC_NO, FID))
                     .thenReturn(List.of(instance(3, true), previous));
 
             assertThat(service.revise(loggedInInfo, 5, null, Map.of("bp", "1"), CONTEXT).getId()).isEqualTo(SAVED_FDID);
+        }
+
+        @Test
+        @DisplayName("should lock the patient row before looking for newer forms of a latest-only template")
+        void shouldLockPatientBeforeNewerFormCheck_forLatestOnlyTemplate() {
+            EForm template = template(true, null);
+            template.setShowLatestFormOnly(true);
+            when(eFormDao.findById(FID)).thenReturn(template);
+            EFormData previous = instance(5, true);
+            when(eFormDataDao.lockForAttachmentSync(5)).thenReturn(previous);
+            when(eFormDataDao.findCurrentByDemographicIdAndFormIdForUpdate(DEMOGRAPHIC_NO, FID))
+                    .thenReturn(List.of(previous));
+
+            service.revise(loggedInInfo, 5, null, Map.of("bp", "1"), CONTEXT);
+
+            // The same lock every latest-only save takes, so no newer row can be inserted between
+            // the check and this revision's commit.
+            org.mockito.InOrder order = org.mockito.Mockito.inOrder(demographicDao, eFormDataDao, eformDataManager);
+            order.verify(demographicDao).findForUpdate(DEMOGRAPHIC_NO);
+            order.verify(eFormDataDao).findCurrentByDemographicIdAndFormIdForUpdate(DEMOGRAPHIC_NO, FID);
+            order.verify(eformDataManager).saveEformData(any(), any());
         }
 
         @Test
@@ -771,7 +793,8 @@ class EFormInstanceServiceUnitTest extends CarlosUnitTestBase {
 
             service.revise(loggedInInfo, 5, null, Map.of("bp", "1"), CONTEXT);
 
-            verify(eFormDataDao, never()).findByDemographicIdAndFormId(anyInt(), anyInt());
+            verify(eFormDataDao, never()).findCurrentByDemographicIdAndFormIdForUpdate(anyInt(), anyInt());
+            verify(demographicDao, never()).findForUpdate(anyInt());
         }
 
         @Test
@@ -993,6 +1016,115 @@ class EFormInstanceServiceUnitTest extends CarlosUnitTestBase {
                     .containsExactly(
                             org.assertj.core.groups.Tuple.tuple("Risk", "high"),
                             org.assertj.core.groups.Tuple.tuple("risk", "low"));
+        }
+
+        @Test
+        @DisplayName("should write a value into a control the markup scan misses but validation accepts")
+        void shouldWriteValue_whenControlTagIsUpperCase() {
+            String templateHtml = "<html><body><form>"
+                    + "<INPUT type=\"text\" name=\"loud\" value=\"\">"
+                    + "<TEXTAREA name=\"memo\">default</TEXTAREA>"
+                    + "</form></body></html>";
+            EForm template = template(true, null);
+            template.setFormHtml(templateHtml);
+            when(eFormDao.findById(FID)).thenReturn(template);
+            when(eFormDataDao.lockForAttachmentSync(5)).thenAnswer(call -> instance(5, true));
+
+            EFormData revision = service.revise(loggedInInfo, 5, null, Map.of("loud", "120/80", "memo", "typed"), CONTEXT);
+
+            var html = Jsoup.parse(revision.getFormData());
+            assertThat(html.selectFirst("input").attr("value")).isEqualTo("120/80");
+            assertThat(html.selectFirst("textarea").wholeText()).isEqualTo("typed");
+        }
+
+        @Test
+        @DisplayName("should refuse a blank single-line select value only when no option submits it")
+        void shouldRefuseBlankSelect_whenNoEmptyOption() {
+            String templateHtml = "<html><body><form>"
+                    + "<select name=\"route\"><option value=\"po\">PO</option><option value=\"iv\" selected>IV</option></select>"
+                    + "<select name=\"dose\"><option value=\"\">Choose</option><option value=\"1\" selected>1</option></select>"
+                    + "<select name=\"sites\" multiple><option value=\"a\" selected>A</option></select>"
+                    + "</form></body></html>";
+            EForm template = template(true, null);
+            template.setFormHtml(templateHtml);
+            when(eFormDao.findById(FID)).thenReturn(template);
+            when(eFormDataDao.lockForAttachmentSync(5)).thenAnswer(call -> instance(5, true));
+
+            // A single-line select with nothing selected shows its first option, so it cannot show the clear.
+            assertThatThrownBy(() -> service.revise(loggedInInfo, 5, null, Map.of("route", ""), CONTEXT))
+                    .isInstanceOf(EFormInstanceException.class)
+                    .extracting(e -> ((EFormInstanceException) e).getReason())
+                    .isEqualTo(Reason.UNSUPPORTED_FIELD);
+            verify(eformDataManager, never()).saveEformData(any(), any());
+
+            EFormData revision = service.revise(loggedInInfo, 5, null, Map.of("dose", "", "sites", ""), CONTEXT);
+
+            var html = Jsoup.parse(revision.getFormData());
+            assertThat(html.select("select[name=dose] option[selected]"))
+                    .extracting(option -> option.attr("value")).containsExactly("");
+            assertThat(html.select("select[name=sites] option[selected]")).isEmpty();
+            assertThat(persistedValues()).isEmpty();
+        }
+
+        @Test
+        @DisplayName("should render an empty value for a control name longer than the value column without storing a row")
+        void shouldRenderClearWithoutValueRow_whenControlNameTooLongAndValueEmpty() {
+            String longName = "f".repeat(EFormInstanceService.FIELD_NAME_MAX_LENGTH + 5);
+            String templateHtml = "<html><body><form>"
+                    + "<input type=\"text\" name=\"" + longName + "\" value=\"template default\">"
+                    + "<input type=\"text\" name=\"bp\" value=\"\">"
+                    + "</form></body></html>";
+            EForm template = template(true, null);
+            template.setFormHtml(templateHtml);
+            when(eFormDao.findById(FID)).thenReturn(template);
+            when(eFormDataDao.lockForAttachmentSync(5)).thenAnswer(call -> instance(5, true));
+
+            EFormData revision = service.revise(loggedInInfo, 5, null, Map.of(longName, "", "bp", "1"), CONTEXT);
+
+            assertThat(Jsoup.parse(revision.getFormData()).select("input").stream()
+                    .filter(input -> input.attr("name").equals(longName)).findFirst().orElseThrow().attr("value"))
+                    .isEmpty();
+            assertThat(persistedValues()).extracting(EFormValue::getVarName).containsExactly("bp");
+
+            for (Map<String, String> refused : List.of(Map.of(longName, "x"), Map.of("g".repeat(40), ""))) {
+                assertThatThrownBy(() -> service.revise(loggedInInfo, 5, null, refused, CONTEXT))
+                        .isInstanceOf(EFormInstanceException.class)
+                        .extracting(e -> ((EFormInstanceException) e).getReason())
+                        .isEqualTo(Reason.INVALID_FIELD_NAME);
+            }
+        }
+
+        @Test
+        @DisplayName("should restore a multiple select's other choices when its carried legacy value is sent back")
+        void shouldRestoreOtherSelections_whenCarriedLegacyValueSentBack() {
+            // The template dropped choice "x" after the row stored sites=x (first choice) with b selected too.
+            String templateHtml = "<html><body><form><select name=\"sites\" multiple>"
+                    + "<option value=\"a\">A</option><option value=\"b\">B</option>"
+                    + "</select></form></body></html>";
+            EForm template = template(true, null);
+            template.setFormHtml(templateHtml);
+            when(eFormDao.findById(FID)).thenReturn(template);
+            when(eFormDataDao.lockForAttachmentSync(5)).thenAnswer(call -> {
+                EFormData data = instance(5, true);
+                data.setFormData("<html><body><form><select name=\"sites\" multiple>"
+                        + "<option value=\"x\" selected>X</option><option value=\"a\">A</option>"
+                        + "<option value=\"b\" selected>B</option></select></form></body></html>");
+                return data;
+            });
+            EFormValue stored = new EFormValue();
+            stored.setVarName("sites");
+            stored.setVarValue("x");
+            when(eFormValueDao.findByFormDataId(5)).thenReturn(List.of(stored));
+
+            EFormData unchanged = service.revise(loggedInInfo, 5, null, Map.of("sites", "x"), CONTEXT);
+            assertThat(Jsoup.parse(unchanged.getFormData()).select("select[name=sites] option[selected]"))
+                    .extracting(option -> option.attr("value")).containsExactly("b");
+            assertThat(persistedValues()).extracting(EFormValue::getVarName, EFormValue::getVarValue)
+                    .containsExactly(org.assertj.core.groups.Tuple.tuple("sites", "x"));
+
+            EFormData changed = service.revise(loggedInInfo, 5, null, Map.of("sites", "a"), CONTEXT);
+            assertThat(Jsoup.parse(changed.getFormData()).select("select[name=sites] option[selected]"))
+                    .extracting(option -> option.attr("value")).containsExactly("a");
         }
 
     }

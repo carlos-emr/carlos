@@ -19688,6 +19688,10 @@
       "envSet": {
         "EXPECT_OAUTH_MODE": "scoped"
       },
+      "strictReleaseSelector": {
+        "name": "OAUTH_CLINICAL_API_ONLY",
+        "full": "all"
+      },
       "mutates": [
         "eform",
         "measurementType",

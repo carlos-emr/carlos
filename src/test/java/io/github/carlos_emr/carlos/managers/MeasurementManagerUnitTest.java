@@ -689,6 +689,66 @@ public class MeasurementManagerUnitTest extends MeasurementUnitTestBase {
     }
 
     /**
+     * Tests for {@link MeasurementManagerImpl#recordMeasurement}: the REST insert whose audit must
+     * succeed in the same transaction.
+     */
+    @Nested
+    @DisplayName("recordMeasurement")
+    @Tag("create")
+    class RecordMeasurement {
+
+        @Test
+        @DisplayName("should persist and write the patient audit with the propagating variant")
+        void shouldAuditWithOrThrow_whenRecording() {
+            Measurement measurement = createTestMeasurement();
+            measurement.setDemographicId(4321);
+
+            Measurement result = measurementManager.recordMeasurement(mockLoggedInInfo, measurement);
+
+            assertThat(result).isSameAs(measurement);
+            verify(mockMeasurementDao).persist(measurement);
+            logActionMock.verify(() -> io.github.carlos_emr.carlos.log.LogAction.addLogSynchronousOrThrow(
+                    org.mockito.ArgumentMatchers.eq(mockLoggedInInfo),
+                    org.mockito.ArgumentMatchers.eq("MeasurementManager.addMeasurement"),
+                    org.mockito.ArgumentMatchers.eq("measurement"),
+                    org.mockito.ArgumentMatchers.anyString(),
+                    org.mockito.ArgumentMatchers.eq(Integer.valueOf(4321)),
+                    org.mockito.ArgumentMatchers.anyString()));
+            logActionMock.verify(() -> io.github.carlos_emr.carlos.log.LogAction.addLogSynchronous(
+                    any(), any(), any(), any(), any(Integer.class), any()), never());
+        }
+
+        @Test
+        @DisplayName("should propagate an audit failure so the transaction rolls the insert back")
+        void shouldPropagateAuditFailure_whenAuditCannotBeWritten() {
+            Measurement measurement = createTestMeasurement();
+            measurement.setDemographicId(4321);
+            logActionMock.when(() -> io.github.carlos_emr.carlos.log.LogAction.addLogSynchronousOrThrow(
+                    any(), any(), any(), any(), any(), any()))
+                    .thenThrow(new IllegalStateException("synthetic audit failure"));
+
+            assertThatThrownBy(() -> measurementManager.recordMeasurement(mockLoggedInInfo, measurement))
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessage("synthetic audit failure");
+        }
+
+        @Test
+        @DisplayName("should use the propagating audit when a dated retry inserts a new reading")
+        void shouldAuditWithOrThrow_whenUnlessStoredInserts() {
+            Measurement measurement = createTestMeasurement();
+            measurement.setDemographicId(4321);
+            when(mockDemographicDao.findForUpdate(4321)).thenReturn(new io.github.carlos_emr.carlos.commn.model.Demographic());
+            when(mockMeasurementDao.find(any(io.github.carlos_emr.carlos.commn.dao.MeasurementDaoImpl.SearchCriteria.class)))
+                    .thenReturn(List.of());
+
+            measurementManager.addMeasurementUnlessStored(mockLoggedInInfo, measurement);
+
+            logActionMock.verify(() -> io.github.carlos_emr.carlos.log.LogAction.addLogSynchronousOrThrow(
+                    any(), any(), any(), any(), any(), any()));
+        }
+    }
+
+    /**
      * Tests for {@link MeasurementManagerImpl#addMeasurement(io.github.carlos_emr.carlos.utility.LoggedInInfo, Measurement)}.
      *
      * <p>Verifies measurement persistence and audit logging on add.</p>

@@ -1885,7 +1885,7 @@
 					}
 				},
 				"url": {
-					"raw": "{{baseUrl}}/ws/services/measurements/1/new",
+					"raw": "{{baseUrl}}/ws/services/measurements/{{testDemographicNo}}/new",
 					"host": [
 						"{{baseUrl}}"
 					],
@@ -1893,11 +1893,11 @@
 						"ws",
 						"services",
 						"measurements",
-						"1",
+						"{{testDemographicNo}}",
 						"new"
 					]
 				},
-				"description": "Creates a new reading; existing readings are never changed. measuringInstruction is required when the type is configured with several (for example BP: \"sitting position\"). dateObserved (epoch ms) defaults to now; repeating a request with the same dateObserved returns the stored reading. A validation refusal is 400 with {\"code\",\"message\"}; other refusals use the server's standard error response: 403 for missing measurement write, patient-record access or provider identity, 404 for a missing patient, 409 (plain text) when the patient's structured care cannot be projected, and 500 for an invalid validation configuration. Tokens that already held measurement.write can call this without re-consent."
+				"description": "Creates a new reading; existing readings are never changed. Before sending, set the {{testDemographicNo}} variable (deliberately left unset) to a synthetic test patient, never a real one, and replace ECG_TEXT in the body with a free-text measurement type configured in your test environment. measuringInstruction is required when the type is configured with several (for example BP: \"sitting position\"). dateObserved (epoch ms) defaults to now; repeating a request with the same dateObserved returns the stored reading. A validation refusal is 400 with {\"code\",\"message\"}; other refusals use the server's standard error response: 403 for missing measurement write, patient-record access or provider identity, 404 for a missing patient, 409 (plain text) when the patient's structured care cannot be projected, and 500 for an invalid validation configuration. Tokens that already held measurement.write can call this without re-consent."
 			},
 			"response": []
 		},

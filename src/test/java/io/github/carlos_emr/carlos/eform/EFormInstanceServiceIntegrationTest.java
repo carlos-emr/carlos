@@ -162,6 +162,7 @@ class EFormInstanceServiceIntegrationTest extends CarlosTestBase {
 
         EformDataManagerImpl eformDataManager = new EformDataManagerImpl(security, mock(EFormBrowserPdfService.class));
         ReflectionTestUtils.setField(eformDataManager, "eFormDataDao", eFormDataDao);
+        ReflectionTestUtils.setField(eformDataManager, "demographicDao", demographicDao);
 
         EctProgramManager ectProgramManager = mock(EctProgramManager.class);
         when(ectProgramManager.getProgramBeans(anyString(), nullable(Integer.class))).thenReturn(List.of());

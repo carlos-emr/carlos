@@ -157,6 +157,16 @@ public class MeasurementManagerImpl implements MeasurementManager {
 
     @Override
     @Transactional
+    public Measurement recordMeasurement(LoggedInInfo loggedInInfo, Measurement measurement) {
+        measurementDao.persist(measurement);
+        // The OrThrow variant joins this transaction, so an audit failure rolls the insert back.
+        LogAction.addLogSynchronousOrThrow(loggedInInfo, "MeasurementManager.addMeasurement", "measurement",
+                String.valueOf(measurement.getId()), measurement.getDemographicId(), "id=" + measurement.getId());
+        return measurement;
+    }
+
+    @Override
+    @Transactional
     public Measurement addMeasurementUnlessStored(LoggedInInfo loggedInInfo, Measurement measurement) {
         // The patient row is the lock: two identical requests serialize here, and the second finds the
         // first one's reading below instead of inserting its own. No unique key is needed, so readings
@@ -181,7 +191,7 @@ public class MeasurementManagerImpl implements MeasurementManager {
                 }
             }
         }
-        return addMeasurement(loggedInInfo, measurement);
+        return recordMeasurement(loggedInInfo, measurement);
     }
 
     private static boolean isExactRetryMatch(Measurement requested, Measurement candidate) {

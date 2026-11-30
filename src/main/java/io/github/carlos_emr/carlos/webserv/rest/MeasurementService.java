@@ -37,6 +37,8 @@ import java.util.Objects;
 import java.util.Set;
 
 import org.springframework.beans.factory.annotation.Autowired;
+
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import org.springframework.stereotype.Component;
 
 import com.fasterxml.jackson.databind.node.ArrayNode;
@@ -336,7 +338,7 @@ public class MeasurementService extends AbstractServiceImpl {
         // request can be a repeat. The manager checks and inserts under the patient's row lock, so two
         // overlapping identical requests still store one reading.
         Measurement saved = observedAt == null
-                ? measurementManager.addMeasurement(loggedInInfo, measurement)
+                ? measurementManager.recordMeasurement(loggedInInfo, measurement)
                 : measurementManager.addMeasurementUnlessStored(loggedInInfo, measurement);
         return EmbeddedRecordSnapshots.measurement(loggedInInfo, saved);
     }
@@ -364,7 +366,15 @@ public class MeasurementService extends AbstractServiceImpl {
 
     private static boolean isNonBlankText(ObjectNode json, String field, int maxLength) {
         return json.has(field) && json.get(field).isTextual()
-                && !json.get(field).textValue().isBlank() && json.get(field).textValue().length() <= maxLength;
+                && !json.get(field).textValue().isBlank() && characterCount(json.get(field).textValue()) <= maxLength;
+    }
+
+    /**
+     * Length in Unicode characters (code points), as the utf8mb4 columns and the documented limits
+     * count it: a supplementary character such as an emoji is one character, not two UTF-16 units.
+     */
+    private static int characterCount(String text) {
+        return text.codePointCount(0, text.length());
     }
 
     /** The caller's dateObserved in epoch milliseconds, or {@code null} when it was left out. */
@@ -423,7 +433,7 @@ public class MeasurementService extends AbstractServiceImpl {
         if (!json.hasNonNull(field)) {
             return null;
         }
-        if (!json.get(field).isTextual() || json.get(field).textValue().length() > maxLength) {
+        if (!json.get(field).isTextual() || characterCount(json.get(field).textValue()) > maxLength) {
             throw badRequest("INVALID_" + field.toUpperCase(java.util.Locale.ROOT), "Invalid measurement " + field);
         }
         return json.get(field).textValue();
@@ -487,7 +497,9 @@ public class MeasurementService extends AbstractServiceImpl {
                     || !ectValidation.maxLength(maxLength, value)
                     || !ectValidation.minLength(minLength, value)
                     || !ectValidation.matchRegExp(regex, value)
-                    || !ectValidation.isValidBloodPressure(regex, value)
+                    // The systolic/diastolic check reads any value with a "/" as a pressure, so it
+                    // applies only to a blood-pressure rule; a free-text report may contain "1/2".
+                    || (isBloodPressureRule(configured, rule) && !ectValidation.isValidBloodPressure(regex, value))
                     || !ectValidation.isNumeric(numeric, value)
                     // isNumeric is Double.valueOf, which also takes NaN, Infinity, hex ("0x1p3") and
                     // type suffixes ("5d"). An API value must be a plain decimal number.
@@ -500,6 +512,17 @@ public class MeasurementService extends AbstractServiceImpl {
         } catch (java.util.regex.PatternSyntaxException _) {
             throw new InternalServerErrorException("Invalid measurement validation configuration");
         }
+    }
+
+    /**
+     * Whether the configured type is validated as a blood pressure: the BP type (as the form save
+     * path decides it) or any type using the seeded "Blood Pressure" rule.
+     */
+    // FindSecBugs IMPROPER_UNICODE: case-insensitive match of a configured type code and rule name; not a security or authorization decision. See docs/static-analysis-workflows.md
+    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive match of a configured type code and rule name; not a security or authorization decision")
+    private static boolean isBloodPressureRule(MeasurementType configured, Validations rule) {
+        return "BP".equalsIgnoreCase(configured.getType())
+                || (rule.getName() != null && "Blood Pressure".equalsIgnoreCase(rule.getName().strip()));
     }
 
     private static boolean isPlainDecimal(String value) {

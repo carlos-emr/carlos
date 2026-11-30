@@ -158,6 +158,18 @@ public interface MeasurementManager {
     public Measurement addMeasurement(LoggedInInfo loggedInInfo, Measurement measurement);
 
     /**
+     * Adds a new measurement and its patient audit entry in one transaction. Unlike
+     * {@link #addMeasurement(LoggedInInfo, Measurement)}, a failure to write the audit entry is not
+     * swallowed: it rolls the insert back and propagates, so no reading is stored without its audit.
+     *
+     * @param loggedInInfo the caller, for the audit row
+     * @param measurement the reading to add
+     * @return the persisted measurement
+     * @throws RuntimeException if the insert or its audit entry cannot be written
+     */
+    public Measurement recordMeasurement(LoggedInInfo loggedInInfo, Measurement measurement);
+
+    /**
      * Adds the measurement unless the patient already has an identical reading: the same type,
      * measuring instruction, value, comments and {@code dateObserved}. Then it returns that stored
      * reading and adds nothing. The lookup and the insert run in one transaction under the patient's

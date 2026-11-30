@@ -137,4 +137,16 @@ public interface EFormDataDao extends AbstractDao<EFormData> {
 
     EFormData lockForAttachmentSync(Integer id);
 
+    /**
+     * The patient's current rows of one template, read and locked ({@code PESSIMISTIC_WRITE}) in id
+     * order. A locking read sees rows committed after the transaction's first plain read, which a
+     * check made after taking a serializing lock needs. Requires an active transaction.
+     *
+     * @param demographicNo the patient
+     * @param fid the template id
+     * @return the current rows, ordered by id; never {@code null}
+     * @since 2026-11-30
+     */
+    List<EFormData> findCurrentByDemographicIdAndFormIdForUpdate(Integer demographicNo, Integer fid);
+
 }

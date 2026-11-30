@@ -38,6 +38,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.EFormDataDao;
 import io.github.carlos_emr.carlos.commn.model.EFormData;
 import io.github.carlos_emr.carlos.commn.model.enumerator.DocumentType;
@@ -72,6 +73,9 @@ public class EformDataManagerImpl implements EformDataManager {
 
     @Autowired
     EFormDataDao eFormDataDao;
+
+    @Autowired
+    DemographicDao demographicDao;
 
     @Autowired
     DocumentManager documentManager;
@@ -109,6 +113,12 @@ public class EformDataManagerImpl implements EformDataManager {
         }
 
         EFormData eFormData = EFormUtil.toEFormData(eform);
+        if (eFormData.isShowLatestFormOnly()) {
+            // Serializes saves of the patient's latest-only forms with EFormInstanceService.revise,
+            // which takes the same lock before refusing a revision a newer form has superseded.
+            // Callers save inside a transaction, so the lock is held until their commit.
+            demographicDao.findForUpdate(eFormData.getDemographicId());
+        }
         eFormDataDao.persist(eFormData);
         formid = eFormData.getId();
 

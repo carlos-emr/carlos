@@ -143,6 +143,11 @@ patient and measurement fixture used by the API workflows, then skips the
 other endpoint groups. Cleanup removes the temporary patient and its clinical
 rows.
 
+A focused run is for development only. Under
+`node scripts/run-playwright-suite.js --strict-release`, the runner fails the
+`oauth-clinical-api` check without starting it when `OAUTH_CLINICAL_API_ONLY`
+is set to anything but `all`. A partial run cannot count as release coverage.
+
 `EXPECT_OAUTH_MODE` is an assertion, not a server configuration mechanism.
 The script refuses a non-scoped expectation, and the OAuth consent page must
 not show a legacy-mode warning. A run prints an endpoint-by-endpoint table after

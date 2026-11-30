@@ -375,6 +375,43 @@ public class EForm extends EFormBase {
     }
 
     /**
+     * Writes values into the controls named exactly as given, found in the parsed document rather
+     * than by {@link #setValues}'s scan of the raw markup. For callers that validate values against
+     * the same parse, such as the REST API: the markup scan reads names trimmed and undecoded and
+     * misses upper-case tags, so a control the parse finds could otherwise be accepted and never
+     * written. Each value is written as {@link #setValues} writes it (the first control of the
+     * name, or every radio of it); a name with no input, textarea or select is skipped.
+     *
+     * @param names field names, matched case-sensitively
+     * @param values the value of each name, in the same order
+     * @param submittedValues every submitted value by field name, for {@code <select multiple>}
+     */
+    public void setValuesByControlName(List<String> names, List<String> values, Map<String, List<String>> submittedValues) {
+        if (names.size() != values.size()) return;
+        this.submittedSelectValues = submittedValues == null ? Map.of() : submittedValues;
+        try {
+            for (int i = 0; i < names.size(); i++) {
+                Element control = firstControlNamed(getDocument(), names.get(i));
+                if (control == null) continue;
+                String type = switch (control.normalName()) {
+                    case "textarea", "select" -> control.normalName();
+                    // A missing type is a text input, as getFieldType reads it; a present one is verbatim.
+                    case INPUT_TAG -> control.hasAttr("type") ? control.attr("type") : "text";
+                    default -> null;
+                };
+                if (type != null) {
+                    writeValue(names.get(i), type, values.get(i));
+                }
+            }
+        } finally {
+            this.submittedSelectValues = Map.of();
+        }
+        // Flush the edited DOM to formHtml now, as uncheckCheckboxes does: the later string-level
+        // steps (setAction, setNowDateTime) read the field directly.
+        getFormHtml();
+    }
+
+    /**
      * Unchecks every checkbox with this name. For callers that send an explicit clear, such as
      * the REST API: {@link #setValues} checks a box for any submitted value, because a browser
      * leaves an unchecked box out of its submission and so never needs to clear one.
@@ -1137,8 +1174,14 @@ public class EForm extends EFormBase {
     }
 
     private StringBuilder putValueUsingDocument(String fieldName, String type, String value) {
+        writeValue(fieldName, type, value);
+		return new StringBuilder(getFormHtml());
+    }
+
+    /** Writes one value into the cached document, without serializing it back to {@code formHtml}. */
+    private void writeValue(String fieldName, String type, String value) {
         Element field = firstControlNamed(getDocument(), fieldName);
-        if (field == null) return new StringBuilder(getFormHtml());
+        if (field == null) return;
         switch (type) {
             case "text":
             case HIDDEN_INPUT_TYPE:
@@ -1170,8 +1213,6 @@ public class EForm extends EFormBase {
             default:
                 // Do nothing for unknown types
         }
-
-		return new StringBuilder(getFormHtml());
     }
 
     /**
