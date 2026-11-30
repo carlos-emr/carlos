@@ -316,6 +316,10 @@ public final class RxWriteScript2Action extends ActionSupport {
             rx = current.copyForCalculation();
 
             if (org.apache.commons.lang3.StringUtils.isNotBlank(this.getBrandName())) {
+                if (!Objects.equals(current.getBrandName(), this.getBrandName())
+                        || !Objects.equals(current.getGCN_SEQNO(), this.getGCN_SEQNO())) {
+                    rx.setMedicationComponents(null);
+                }
                 rx.setBrandName(this.getBrandName());
                 rx.setGCN_SEQNO(this.getGCN_SEQNO());
             } else if (current.usesCustomNameEditor() || "0".equals(this.getGCN_SEQNO())
@@ -366,6 +370,7 @@ public final class RxWriteScript2Action extends ActionSupport {
             String submittedDosage = this.getDosage();
             if (!Objects.toString(submittedDosage, "").equals(Objects.toString(rx.getDosage(), ""))) {
                 rx.setDosage(submittedDosage);
+                rx.setMedicationComponents(null);
             }
             rx.setOutsideProviderName(this.getOutsideProviderName());
             rx.setOutsideProviderOhip(this.getOutsideProviderOhip());
@@ -681,7 +686,8 @@ public final class RxWriteScript2Action extends ActionSupport {
             return NONE;
         }
         String customName = request.getParameter("customName");
-        if (customName == null || !validCustomName(customName, rx.isCustomNote())) return reportInvalidDraft();
+        // Clearing a name is a valid draft edit. Issuing a custom medication still requires a name.
+        if (customName == null || !validCustomName(customName, true)) return reportInvalidDraft();
         if (customName.isBlank()) customName = null;
         if (!Objects.equals(org.apache.commons.lang3.StringUtils.trimToNull(rx.getCustomName()),
                 org.apache.commons.lang3.StringUtils.trimToNull(customName))) {
@@ -1333,6 +1339,8 @@ public final class RxWriteScript2Action extends ActionSupport {
             response.setContentType("application/json");
             response.getOutputStream().write(result);
             current.applyWindowCalculation(calculated, sequence, acknowledged, calculationWindow);
+            // Re-rendering a staged card must preserve the acknowledged quantity and directions.
+            current.retainStructuredDirections();
             return null;
         } catch (RuntimeException | IOException failure) {
             logger.error("Staged prescription calculation failed ({})", failure.getClass().getSimpleName());
@@ -1359,7 +1367,7 @@ public final class RxWriteScript2Action extends ActionSupport {
         boolean carriedDispensing = rx.hasRecordedDispenseFields();
         boolean normalizeNewCount = !carriedDispensing && org.apache.commons.lang3.StringUtils.isBlank(rx.getUnitName())
                 && RxUtil.isBareQuantity(normalizedQuantity);
-        if (normalizeNewCount || displayedQuantity.isEmpty() || !displayedQuantity.equals(normalizedQuantity)) {
+        if (normalizeNewCount || !carriedDispensing && displayedQuantity.isEmpty() || !displayedQuantity.equals(normalizedQuantity)) {
             RxUtil.applyQuantityText(rx, normalizedQuantity);
         }
         if (!rx.isDurationSpecifiedByUser()) deriveDurationKeepingRecordedCourse(rx, carriedDispensing);

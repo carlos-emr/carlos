@@ -103,10 +103,7 @@ public class FavoriteConverterImpl extends AbstractConverter<Favorite, FavoriteT
             f.setDuration(java.util.Objects.toString(t.getDuration(), null));
             f.setDurationUnit(MedicationDetails.requireFits(t.getDurationUnit(), 1));
 
-            if (t.getRepeats() != null) {
-                f.setRepeat(t.getRepeats());
-            }
-
+            f.setRecordedRepeat(t.getRepeats());
 
             if (t.getQuantity() != null) f.setQuantity(t.getQuantity().toString());
             var details = t.getMedicationDetails();
@@ -181,7 +178,7 @@ public class FavoriteConverterImpl extends AbstractConverter<Favorite, FavoriteT
         String duration = f.getDuration();
         t.setDuration(MedicationDetails.wholeQuantity(duration));
         t.setDurationUnit(f.getDurationUnit());
-        t.setRepeats(f.getRepeat());
+        t.setRepeats(f.getRecordedRepeat());
 
         t.setQuantity(MedicationDetails.wholeQuantity(f.getQuantity()));
         DrugStrength strength = MedicationDetails.read(null, null, f.getDosage(), f.getMedicationComponents())

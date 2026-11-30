@@ -38,11 +38,14 @@ function fixture() {
   return { requests, alerts, context, restore() { restored = true; } };
 }
 
-function addFavoriteFixture(name, chartContext, drugName = 'Synthetic drug') {
+function addFavoriteFixture(name, chartContext, drugName = 'Synthetic drug', cardName) {
   const requests = [];
   const alerts = [];
   let suggestion;
   const context = {
+    document: {getElementById(id) {
+      return id === 'drugName_42' && cardName !== undefined ? {dataset: {}, value: cardName} : null;
+    }},
     jsMsg: {favoriteNameTooLong: 'Name is too long'},
     reportRefusedRequest(transport) { alerts.push(transport.status); },
     ctx: '/carlos', RxPatientContext: patientContext.create('1001', chartContext),
@@ -137,6 +140,13 @@ for (const name of ['SideLinksEditFavorites2.jsp', 'SideLinksNoEditFavorites.jsp
 test('reprint display uses the action snapshot before considering a persisted reload', () => {
   const view = fs.readFileSync(path.join(jspRoot, 'ViewScript2.jsp'), 'utf8');
   assert.match(view, /previewSnapshot = \(RxPreviewSnapshot\) request\.getAttribute\(RxPreviewSnapshot\.REQUEST_ATTRIBUTE\);\s*if \(previewSnapshot == null\) \{\s*previewSnapshot = RxPreviewSnapshot\.load\(viewScriptDemographicNo, scriptIdForFax\);/);
+});
+
+test('the favourite prompt uses the current card name after it has been edited', () => {
+  const current = '💊'.repeat(50);
+  const f = addFavoriteFixture(current, null, 'Old card name', current + ' more');
+  assert.equal(f.suggestion, current);
+  assert.equal(new URLSearchParams(f.requests[0].options.parameters).get('favoriteName'), current);
 });
 
 test('card favourites count Unicode characters and report a refused save on the current page', () => {

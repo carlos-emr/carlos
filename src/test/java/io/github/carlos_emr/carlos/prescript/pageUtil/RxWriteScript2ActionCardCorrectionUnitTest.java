@@ -344,6 +344,10 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
             assertThat(response.getStatus()).isEqualTo(200);
             assertThat(card.getQuantity()).isEqualTo(quantity);
             assertThat(card.getUnitName()).isEqualTo(unit);
+            assertThat(card.hasCarriedDirections()).isTrue();
+            var redrawn = card.copyForCalculation();
+            assertThat(redrawn.hasCarriedDirections()).isTrue();
+            assertThat(redrawn.getRecordedQuantity()).isEqualTo(quantity);
         }
 
         @ParameterizedTest
@@ -509,8 +513,8 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest
-    @CsvSource({"true,200", "false,400"})
-    void shouldClearOnlyACustomNoteTitle(boolean note, int expectedStatus) throws Exception {
+    @ValueSource(booleans = {true, false})
+    void shouldClearTheStagedTitle_whenACustomDrugOrNoteIsStillBeingEdited(boolean note) throws Exception {
         card.setCustomName("Title");
         card.setBrandName(null);
         card.setGenericName(null);
@@ -519,9 +523,9 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
         request.setParameter("customName", " ");
         request.setParameter("calculationAck", "0");
         action.saveCustomName();
-        assertThat(response.getStatus()).isEqualTo(expectedStatus);
-        assertThat(card.getCustomName()).isEqualTo(note ? null : "Title");
-        assertThat(card.getCalculationSequence()).isEqualTo(note ? 1 : 0);
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(card.getCustomName()).isNull();
+        assertThat(card.getCalculationSequence()).isEqualTo(1);
     }
 
     @ParameterizedTest
@@ -855,7 +859,7 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest
-    @CsvSource({"7.50,mL,7.50 mL,7.50,mL", "'1,000',mL,'1,000 mL','1,000',mL", ",,0,,",
+    @CsvSource({"7.50,mL,7.50 mL,7.50,mL", "'1,000',mL,'1,000 mL','1,000',mL", ",,'',,", ",,0,0,", ",,0.0,0,",
             "7.50,mL,8.50 mL,8.5,mL", "7.50,mL,'',0,",
             "7.50,'',7.50,7.50,''", "7.50,null,7.50,7.50,null"})
     void shouldRetainRecordedDispenseFields_whenTheStagedFormEchoesTheDisplayedQuantity(
@@ -969,9 +973,9 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest
-    @CsvSource({"7.50,mL,7.50 mL,7.50,mL", "'1,000',mL,'1,000 mL','1,000',mL", ",,0,,",
+    @CsvSource({"7.50,mL,7.50 mL,7.50,mL", "'1,000',mL,'1,000 mL','1,000',mL", ",,'',,", ",,0,0,", ",,0.0,0,",
             "7.50,mL,8.50 mL,8.5,mL"})
-    void shouldRetainRecordedDispenseFields_whenTheQuantityCalculatorReceivesTheDisplayedQuantity(
+    void shouldPreserveAnAbsentAmountOrSaveAnExplicitZero_whenTheQuantityCalculatorReceivesTheEditedAmount(
             String quantity, String unit, String submitted, String expectedQuantity, String expectedUnit) {
         stageRecordedMedication(quantity, unit);
 
@@ -1004,7 +1008,7 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest
-    @CsvSource({"0,'','',,,", "7.50,mL,10 mg,7.5,mL,10 mg"})
+    @CsvSource({"'','','',,,", "0,'','',0,,", "7.50,mL,10 mg,7.5,mL,10 mg"})
     void shouldPreserveMissingMedicationFieldsAndApplyEdits_whenTheLegacyFormIsSubmitted(
             String quantity, String unit, String dosage, String expectedQuantity, String expectedUnit, String expectedDosage)
             throws Exception {

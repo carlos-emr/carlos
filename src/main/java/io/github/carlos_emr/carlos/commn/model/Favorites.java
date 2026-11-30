@@ -67,6 +67,7 @@ public class Favorites extends AbstractModel<Integer> {
     @Column(name = "GCN_SEQNO")
     private double gcnSeqNo;
 
+    @Column(length = 120)
     private String customName;
 
     @Column(name = "takemin")
@@ -75,7 +76,7 @@ public class Favorites extends AbstractModel<Integer> {
     @Column(name = "takemax")
     private Double takeMax = 0d;
 
-    @Column(name = "freqcode")
+    @Column(name = "freqcode", length = 120)
     private String freqCode;
 
     @Column(length = 1024)
@@ -107,14 +108,16 @@ public class Favorites extends AbstractModel<Integer> {
     @Column(name = "regional_identifier")
     private String regionalIdentifier;
 
+    @Column(length = 50)
     private String unit;
 
     @Column(length = 50)
     private String method;
 
+    @Column(length = 120)
     private String route;
 
-    @Column(name = "drug_form")
+    @Column(name = "drug_form", length = 120)
     private String drugForm;
 
     @Column(columnDefinition = "MEDIUMTEXT")
@@ -126,6 +129,7 @@ public class Favorites extends AbstractModel<Integer> {
     @Column(name = "custom_instructions")
     private Boolean customInstructions = false;
 
+    @Column(length = 50)
     private String unitName;
 
     private boolean dispenseInternal = false;

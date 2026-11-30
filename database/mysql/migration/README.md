@@ -90,6 +90,15 @@ migration/
            V1.0.59.47__index_cds_laboratory_result_native_lab.sql
            V1.0.59.48__index_cds_import_unit_patient_id.sql
            V1.0.59.49__cds_export_attempt_checkpoint.sql
+           V1.0.59.50__cds_preparation_payload_capacity.sql
+           V1.0.59.50.1__index_historical_roster_provider_period.sql
+           V1.0.59.50.2__ensure_historical_roster_lookup.sql
+           V1.0.59.56__preserve_medication_archive_history.sql
+           V1.0.59.57__widen_bpmh_medication_history.sql
+           V1.0.59.58__record_medication_components.sql
+           V1.0.59.59__widen_medication_favorites.sql
+           V1.0.59.60__widen_bpmh_note.sql
+           V1.0.59.61__widen_prescription_method.sql
   on/      V1.0.1__on_schema.sql            # Ontario-only tables (structure)
            V1.0.2__on_data.sql              # Ontario reference data (rows)
            V1.0.4__on_performance_indexes.sql
@@ -112,7 +121,7 @@ migration/
 
 The **genesis baseline** is `V1` + the province `V1.0.1`/`V1.0.2` files (frozen). Everything from
 `V1.0.3` onward is a forward delta. The highest migration in this branch is `common/V1.0.59.61`.
-PR #6291 reserves `V1.0.59.51` for MCEDT credentials and PR #6264 reserves `V1.0.59.54` for patient alerts. `develop` already uses
+PR #6291 proposes `V1.0.59.51` for MCEDT credentials and #6264 proposes `V1.0.59.54` for patient alerts. If this PR merges first, each still-open PR must rebase and renumber its unpublished migration above the latest merged version, starting at `V1.0.59.62`. The second PR to merge must take the next free version. Installations apply migrations in merge order. `develop` already uses
 `V1.0.60` and above, so this release line stays below its floor (`scripts/flyway-released-migrations.txt`):
 `common/V1.0.59.2` is #5089's, the two BC migrations of #5062 and #5051 are `V1.0.59.3` and `V1.0.59.4`,
 #5067's appointment-name migration follows them at `common/V1.0.59.5`,

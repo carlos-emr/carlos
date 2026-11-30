@@ -34,6 +34,7 @@ import java.math.BigDecimal;
 import java.util.Objects;
 import io.github.carlos_emr.carlos.prescript.util.RxUtil;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.MedicationDetails;
+import io.github.carlos_emr.carlos.prescript.util.DrugStrength;
 import java.util.Calendar;
 import java.util.Comparator;
 import java.util.Date;
@@ -138,7 +139,7 @@ public class Drug extends AbstractModel<Integer> implements Serializable {
     @Column(name = "archived_date_before_lifecycle")
     @Temporal(TemporalType.TIMESTAMP)
     private Date archivedDateBeforeLifecycle;
-    @Column(name = "archived_reason_before_lifecycle")
+    @Column(name = "archived_reason_before_lifecycle", length = 100)
     private String archivedReasonBeforeLifecycle;
     @Column(name = "GN")
     private String genericName = null;
@@ -181,6 +182,24 @@ public class Drug extends AbstractModel<Integer> implements Serializable {
     private boolean exactMedicationDetails;
     @Transient
     private boolean exactComponentsSupplied;
+    @Transient
+    private DrugStrength pendingStrengthEcho;
+
+    /** True only for an explicitly detailed REST order converted from a submitted request. */
+    public boolean hasDetailedRestOrder() { return restQuantitySubmitted != null && exactMedicationDetails; }
+
+    /** A replacement can omit the source ingredients used by the legacy read projection. */
+    public void deferRestStrengthEcho(Float amount, String strengthUnit) {
+        pendingStrengthEcho = new DrugStrength(amount, strengthUnit);
+    }
+
+    /** Verify after identifying the actual source product, and before writing a new order. */
+    public void validateRestStrengthEcho() {
+        if (pendingStrengthEcho != null) {
+            MedicationDetails.legacyStrength(dosage, medicationComponents, drugForm, genericName)
+                    .requireMatchingEcho(pendingStrengthEcho.amount(), pendingStrengthEcho.unit());
+        }
+    }
 
     /**
      * Applies exact opt-in REST medication fields verbatim, preserving significant spaces and explicit {@code null} values,
@@ -208,19 +227,26 @@ public class Drug extends AbstractModel<Integer> implements Serializable {
 
     /** Compares the product identity carried by the legacy medication editor, after trimming surrounding whitespace. */
     public boolean hasSameProduct(Drug other) {
-        return (restQuantitySubmitted != null || Objects.equals(gcnSeqNo, other.gcnSeqNo))
+        boolean sameCatalogueId = StringUtils.defaultIfBlank(gcnSeqNo, "0").equals(StringUtils.defaultIfBlank(other.gcnSeqNo, "0"));
+        boolean knownProduct = sameCatalogueId && StringUtils.isNotBlank(gcnSeqNo) && !"0".equals(gcnSeqNo)
+                || StringUtils.isNotBlank(regionalIdentifier) && sameStoredText(regionalIdentifier, other.regionalIdentifier);
+        boolean sameForm = Objects.equals(StringUtils.trimToNull(drugForm), StringUtils.trimToNull(other.drugForm))
+                || knownProduct && StringUtils.isBlank(other.drugForm);
+        return (restQuantitySubmitted != null || sameCatalogueId)
                 && sameStoredText(regionalIdentifier, other.regionalIdentifier)
                 && sameStoredText(brandName, other.brandName) && sameStoredText(genericName, other.genericName)
-                && sameStoredText(customName, other.customName) && sameStoredText(drugForm, other.drugForm);
+                && sameStoredText(customName, other.customName) && sameForm;
     }
 
     /** Restores same-product detail, then reconciles the written dispensing values before saving a replacement. */
     public void prepareForReplacement(Drug original) {
         if (!hasSameProduct(original)) {
+            validateRestStrengthEcho();
             io.github.carlos_emr.carlos.prescript.util.RxUtil.validateWrittenDispensing(this);
             return;
         }
         preserveUnchangedMedicationValues(original);
+        validateRestStrengthEcho();
         special = io.github.carlos_emr.carlos.prescript.util.RxUtil.reconcileDispensingInstructions(original, this);
     }
 
@@ -693,7 +719,7 @@ public class Drug extends AbstractModel<Integer> implements Serializable {
         brandName = source.brandName;
         genericName = source.genericName;
         customName = source.customName;
-        drugForm = source.drugForm;
+        if (sameStoredText(drugForm, source.drugForm) || StringUtils.isAllBlank(drugForm, source.drugForm)) drugForm = source.drugForm;
         if (sameStoredText(special_instruction, source.special_instruction)) special_instruction = source.special_instruction;
         if (sameStoredText(route, source.route)) route = source.route;
         if (sameStoredText(freqCode, source.freqCode)) freqCode = source.freqCode;

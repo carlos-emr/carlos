@@ -843,3 +843,32 @@ test('an English dispensing label keeps its English companion in a translated ed
     frm.quantity.value = '7';
   }
 });
+
+test('an unconfirmed one-sided dose preserves an empty quantity on unrelated changes', () => {
+  for (const [min, max] of [['2', '0'], ['2', '-1'], ['-1', '2']]) {
+    const {context, frm} = legacyEditorForRedraw('Take as directed');
+    frm.takeMin.value = min;
+    frm.takeMax.value = max;
+    frm.takeOther = {value: '', placeholder: 'Recorded bound'};
+    frm.quantity.value = '';
+    frm.autoQty.checked = true;
+    context.alert = () => assert.fail('An unchanged historical bound must not generate a dose alert');
+    context.calcQty();
+    assert.equal(frm.quantity.value, '');
+    assert.equal(frm.autoQty.checked, false);
+  }
+});
+
+test('clearing a repeat removes its label from both footer layouts while retaining the restrictions', () => {
+  const frm = {quantity: {value: '30 tablets'}, unitName: {value: 'tablets'}, txtRepeat: {value: ''},
+    nosubs: {checked: true}, _rxWrittenPrescription: {quantity: '30 tablets', unitName: 'tablets', repeat: '1'}};
+  const context = {frm, getNoSubs: () => ' No Subs'};
+  vm.runInNewContext(functionSource('findInlineRepeatClause', 'function removePRNifNeeded('), context);
+  assert.equal(context.withUnit('30 tablets', 'tablets'), '30 tablets');
+  for (const separator of ['\n', ' ']) {
+    const updated = context.replaceQuantityAndRepeats(' Days\nQty:30 tablets' + separator + 'Repeats:1 No Subs\nLU Code: 123');
+    assert.ok(updated.includes('Qty:30 tablets'));
+    assert.ok(updated.includes('No Subs\nLU Code: 123'));
+    assert.ok(!updated.includes('Repeats:'));
+  }
+});

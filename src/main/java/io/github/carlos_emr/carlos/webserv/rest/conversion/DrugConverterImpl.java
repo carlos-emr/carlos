@@ -136,7 +136,11 @@ public class DrugConverterImpl extends AbstractConverter<Drug, DrugTo1> implemen
             if (details != null) {
                 details.validateQuantity(t.getQuantity());
                 DrugStrength projected = details.projectedDrugStrength(t.getForm(), t.getGenericName());
-                details.validateStrength(t.getStrength(), t.getStrengthUnit(), projected);
+                if (d.getId() != null && d.getId() > 0 && !details.componentsWereSupplied()) {
+                    d.deferRestStrengthEcho(t.getStrength(), t.getStrengthUnit());
+                } else {
+                    details.validateStrength(t.getStrength(), t.getStrengthUnit(), projected);
+                }
                 d.setUnit(projected.storageUnit());
                 d.setExactMedicationDetails(details.getQuantityText(), details.getDispenseUnit(),
                         details.getDosageText(), details.encodeComponents(), details.componentsWereSupplied());

@@ -844,7 +844,7 @@ public class RxUtil {
     public static void normalizeCarriedQuantity(RxPrescriptionData.Prescription rx,
                                                 String sourceQuantity,
                                                 String sourceUnitName) {
-        String unitName = sourceUnitName;
+        String unitName = sourceUnitName == null ? null : sourceUnitName.strip();
         String quantity = sourceQuantity;
         QuantityParts split = splitLeadingQuantityAndUnit(quantity);
         if (split != null) {
@@ -3209,7 +3209,7 @@ public class RxUtil {
 
     private static final Pattern WRITTEN_QUANTITY = dispensingLabel(QTY_LABELS);
     private static final Pattern WRITTEN_REPEATS = dispensingLabel(REPEAT_LABELS);
-    private static final Pattern REPEAT_VALUE = Pattern.compile("[ \\t]*+([0-9]++)(?:[ \\t]++No Subs)?[ \\t]*+(?=[\\r\\n]|\\z)",
+    private static final Pattern REPEAT_VALUE = Pattern.compile("[ \\t]*+([0-9]++)(?:[ \\t]++No Subs)?[ \\t]*+(?=[\\r\\n]|\\z|(?<=[ \\t])LU Code:)",
             Pattern.CASE_INSENSITIVE);
     private static final Pattern DISPENSING_PROSE = Pattern.compile("\\b(?:dispens(?:e|ing)|supply|refills?|repeats?|quantity|mitte)\\b",
             Pattern.CASE_INSENSITIVE);
@@ -3460,6 +3460,7 @@ public class RxUtil {
     /** The exact amount and recognized package in a generated dispensing footer. */
     private record FooterQuantity(ExactAmount amount, String unit) {
         static FooterQuantity parse(String text, boolean allowLegacyExponent) {
+            text = text.stripLeading();
             Matcher match = RECORDED_QUANTITY_AMOUNT.matcher(text);
             int end = match.lookingAt() ? match.end() : 0;
             if (allowLegacyExponent) end = Math.max(end, DoseText.numberEnd(text, 0));

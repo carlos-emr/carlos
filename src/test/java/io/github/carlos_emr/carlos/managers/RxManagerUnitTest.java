@@ -112,6 +112,62 @@ class RxManagerUnitTest extends RxManagerImpl {
         }
     }
 
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({"update,true,true", "prescribe,true,true", "update,false,false",
+            "prescribe,false,false", "update,true,false", "prescribe,true,false"})
+    void shouldRecheckTheImportedSourceBeforeArchiving_itWhenADetailedOrderIsSubmitted(
+            String operation, boolean details, boolean safe) {
+        var source = createTestDrug();
+        source.setId(7);
+        source.setCdsCurrentness("CURRENT");
+        source.setCdsDoseText("1");
+        source.setCdsProjectionIncomplete(!safe);
+        source.setNoSubs(false);
+        source.setNonAuthoritative(false);
+        source.setUnit("tablet");
+        source.setQuantity("20");
+        source.setSpecial("Take one tablet");
+        var converter = new io.github.carlos_emr.carlos.webserv.rest.conversion.DrugConverterImpl();
+        var wire = converter.getImportedMedication(source);
+        wire.setRxDate(new Date(1_800_000_000_000L));
+        wire.setWrittenDate(wire.getRxDate());
+        // The batch issue contract requires the clinician's intended end date.
+        wire.setEndDate(new Date(1_801_000_000_000L));
+        if (details) {
+            wire.setMedicationDetails(io.github.carlos_emr.carlos.webserv.rest.to.model.MedicationDetails.read(
+                    "20", null, source.getDosage(), source.getMedicationComponents()));
+        }
+        var info = org.mockito.Mockito.mock(LoggedInInfo.class);
+        org.mockito.Mockito.when(info.getLoggedInProviderNo()).thenReturn("12345");
+        var replacement = converter.getAsDomainObject(info, wire);
+        drugDao = org.mockito.Mockito.mock(DrugDao.class);
+        org.mockito.Mockito.when(drugDao.find((Object) Integer.valueOf(7))).thenReturn(source);
+        org.mockito.Mockito.when(drugDao.addNewDrug(replacement)).thenAnswer(invocation -> {
+            replacement.setId(90);
+            return true;
+        });
+        try (var audit = org.mockito.Mockito.mockStatic(io.github.carlos_emr.carlos.log.LogAction.class)) {
+            Runnable write = () -> {
+                if ("update".equals(operation)) updateDrug(info, replacement);
+                else prescribe(info, java.util.List.of(replacement), 1);
+            };
+            if (details && safe) {
+                write.run();
+                assertThat(source.isArchived()).isTrue();
+                assertThat(source.getCdsCurrentness()).isEqualTo("CURRENT");
+                assertThat(source.getSpecial()).isEqualTo("Take one tablet");
+                assertThat(replacement.getId()).isEqualTo(90);
+                assertThat(replacement.getCdsCurrentness()).isNull();
+                assertThat(replacement.getUnitName()).isNull();
+            } else {
+                assertThatThrownBy(write::run).isInstanceOf(
+                        io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsMedicationCompatibilityException.class);
+                assertThat(source.isArchived()).isFalse();
+                org.mockito.Mockito.verify(drugDao, org.mockito.Mockito.never()).addNewDrug(org.mockito.ArgumentMatchers.any());
+            }
+        }
+    }
+
     @Test
     void shouldDistinguishAMissingPrescription_andRefuseToDiscontinueAnUnassignedOne() {
         drugDao = org.mockito.Mockito.mock(DrugDao.class);
@@ -432,6 +488,19 @@ class RxManagerUnitTest extends RxManagerImpl {
             incoming.setExactMedicationDetails(quantity, "mL", null, null);
             assertThatThrownBy(() -> updateDrug(actor, incoming)).isInstanceOf(PrescriptionWriteException.class);
             assertThat(source.isArchived()).isFalse();
+        }
+
+        @Test
+        void shouldKeepTheLimitedUseCode_whenEditingAStoredFractionWithLeadingSpace() {
+            var original = writtenPrescription("Take once\nQty:1/2 bottle Repeats:0 LU Code: 123");
+            original.setExactMedicationDetails(" 1/2", "bottle", original.getDosage(), null);
+            original.setRepeat(0);
+            var replacement = writtenPrescription(original.getSpecial());
+            replacement.setExactMedicationDetails("3/4", "bottle", null, null);
+            replacement.setRepeat(1);
+            replacement.prepareForReplacement(original);
+            assertThat(replacement.getSpecial()).isEqualTo("Take once\nQty:3/4 bottle Repeats:1 LU Code: 123");
+            assertThat(original.getQuantity()).isEqualTo(" 1/2");
         }
 
         @Test

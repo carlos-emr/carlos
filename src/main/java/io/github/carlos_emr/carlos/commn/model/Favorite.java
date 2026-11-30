@@ -58,6 +58,7 @@ public class Favorite extends AbstractModel<Integer> {
     @Column(name = "GCN_SEQNO")
     private String gcnSeqno = "0";
 
+    @Column(length = 120)
     private String customName;
 
     @Column(name = "takemin")
@@ -66,7 +67,7 @@ public class Favorite extends AbstractModel<Integer> {
     @Column(name = "takemax")
     private Float takeMax = 0f;
 
-    @Column(name = "freqcode")
+    @Column(name = "freqcode", length = 120)
     private String frequencyCode;
 
     @Column(length = 1024)
@@ -97,14 +98,16 @@ public class Favorite extends AbstractModel<Integer> {
     @Column(name = "regional_identifier")
     private String regionalIdentifier;
 
+    @Column(length = 50)
     private String unit;
 
     @Column(length = 50)
     private String method;
 
+    @Column(length = 120)
     private String route;
 
-    @Column(name = "drug_form")
+    @Column(name = "drug_form", length = 120)
     private String drugForm;
 
     @Column(columnDefinition = "MEDIUMTEXT")
@@ -153,6 +156,7 @@ public class Favorite extends AbstractModel<Integer> {
     @Column(name = "custom_instructions")
     private Boolean customInstructions = false;
 
+    @Column(length = 50)
     private String unitName;
 
     private boolean dispenseInternal = false;
@@ -255,6 +259,15 @@ public class Favorite extends AbstractModel<Integer> {
 
     public int getRepeat() {
         return repeat == null ? 0 : repeat;
+    }
+
+    /** Exact refill count, including an unrecorded legacy value. */
+    public Integer getRecordedRepeat() {
+        return repeat;
+    }
+
+    public void setRecordedRepeat(Integer repeat) {
+        this.repeat = repeat;
     }
 
     public void setRepeat(int repeat) {

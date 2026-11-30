@@ -608,6 +608,10 @@ public class RxWebService extends AbstractServiceImpl {
             throw new AccessDeniedException("_rx", "w", drug.getDemographicId());
         }
         if (drug.isArchived()) throw new io.github.carlos_emr.carlos.managers.RxSourceVersionValidator.Conflict();
+        boolean includeDetails = includeMedicationDetails();
+        if (drug.getCdsCurrentness() != null && !includeDetails) {
+            throw new io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsMedicationCompatibilityException();
+        }
         DrugResponse resp = new DrugResponse();
         Drug.requireOrderableDose(drug.getTakeMin(), drug.getTakeMax());
         var dispensing = CdsImportedDispenseUnitResolver.resolve(List.of(drug));
@@ -620,9 +624,13 @@ public class RxWebService extends AbstractServiceImpl {
             card.requireSafeImportedRenewal();
             renewal = transferDrug(info, drug, state, true);
             renewal.setInstructions(io.github.carlos_emr.carlos.prescript.util.RxUtil.trimSpecial(card));
+            // A new prescription starts today. Source calendar anchors may represent a partial date.
+            var today = io.github.carlos_emr.carlos.prescript.util.RxUtil.Today();
+            renewal.setRxDate(today);
+            renewal.setWrittenDate(today);
         } else {
             PrescriptionDispensingFooter.requireConsistentDispensing(drug.getSpecial(), drug.getQuantity(), drug.getUnitName(), drug.getRepeat());
-            renewal = transferDrug(info, drug, state, includeMedicationDetails());
+            renewal = transferDrug(info, drug, state, includeDetails);
             renewal.setInstructions(RxUtil.trimSpecial(drug));
         }
         resp.setSuccess(true);

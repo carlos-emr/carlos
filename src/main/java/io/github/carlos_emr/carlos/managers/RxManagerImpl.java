@@ -43,7 +43,9 @@ import io.github.carlos_emr.carlos.commn.dao.DrugDao;
 import io.github.carlos_emr.carlos.commn.dao.FavoriteDao;
 import io.github.carlos_emr.carlos.commn.exception.AccessDeniedException;
 import io.github.carlos_emr.carlos.commn.model.Drug;
+import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsImportedDispenseUnitResolver;
 import io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsMedicationCompatibilityException;
+import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
 import io.github.carlos_emr.carlos.commn.model.Favorite;
 import io.github.carlos_emr.carlos.commn.model.Prescription;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -222,6 +224,7 @@ public class RxManagerImpl implements RxManager {
         if (d == null || d.getDemographicId() == null) throw new IllegalArgumentException("A prescription patient is required");
         this.writeCheck(info, d.getDemographicId());
 
+        if (source == null) d.validateRestStrengthEcho();
         d.requireValidRestDoseRange(source);
         PrescriptionDispensingFooter.requireConsistentDispensing(d.getSpecial(), d.getQuantity(), d.getUnitName(), d.getRepeat());
 
@@ -269,6 +272,7 @@ public class RxManagerImpl implements RxManager {
 
         checkReplacementSource(d, old);
         CdsMedicationCompatibilityException.requireLegacyCompatible(d);
+        if (old.getCdsCurrentness() != null) requireRenewableImport(old, CdsImportedDispenseUnitResolver.resolve(List.of(old)));
         d.prepareForReplacement(old);
         return writeReplacement(info, d, old);
     }
@@ -293,10 +297,12 @@ public class RxManagerImpl implements RxManager {
             throw new RxSourceVersionValidator.Conflict();
         }
 
-        // The legacy replacement DTO omits imported uncertainty and authority. Refuse
-        // before creating a replacement or archiving the source, even if the caller
-        // omitted its CDS fields from the incoming object.
-        CdsMedicationCompatibilityException.requireLegacyCompatible(old);
+        // Re-read the chart's uncertainty and authority on every detailed replacement.
+        if (!d.hasDetailedRestOrder()) CdsMedicationCompatibilityException.requireLegacyCompatible(old);
+    }
+
+    private static void requireRenewableImport(Drug source, CdsImportedDispenseUnitResolver dispensing) {
+        new RxPrescriptionData().toPrescription(source, source.getDemographicId(), dispensing).requireSafeImportedRenewal();
     }
 
     private Drug writeReplacement(LoggedInInfo info, Drug d, Drug old) {
@@ -447,10 +453,17 @@ public class RxManagerImpl implements RxManager {
             }
         }
 
+        var imported = replacements.values().stream().filter(row -> row.getCdsCurrentness() != null).toList();
+        if (!imported.isEmpty()) {
+            var dispensing = CdsImportedDispenseUnitResolver.resolve(imported);
+            for (Drug source : imported) requireRenewableImport(source, dispensing);
+        }
+
         // The header and medication rows must snapshot the same reconciled instructions.
         for (Drug candidate : drugs) {
             Drug source = replacements.get(candidate.getId());
             if (source != null) candidate.prepareForReplacement(source);
+            else candidate.validateRestStrengthEcho();
             PrescriptionDispensingFooter.requireConsistentDispensing(candidate.getSpecial(), candidate.getQuantity(),
                     candidate.getUnitName(), candidate.getRepeat());
         }

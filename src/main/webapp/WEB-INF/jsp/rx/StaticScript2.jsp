@@ -148,6 +148,7 @@
         <script type="text/javascript" src="<%= request.getContextPath() %>/share/javascript/carlos-ajax.js"></script>
         <script type="text/javascript" src="${carlos:forHtmlAttribute(ctx)}/share/javascript/Oscar.js"></script>
 
+        <fmt:message key="oscarRx.favoriteNameLength" var="favoriteNameLength"/>
         <fmt:message var="staticScriptRequestError" key="global.msgSomethingWrong"/>
         <fmt:message key="StaticScript.js.reRxRefused" var="msg_reRxRefused"/>
         <fmt:message key="SearchDrug.js.doseRangeInvalid" var="msg_staticDoseRange"/>
@@ -179,9 +180,13 @@
             var staticScriptDemographicNo = encodeURIComponent('<carlos:encode value='<%= String.valueOf(currentDemographicNo) %>' context="javaScriptBlock"/>');
 
             async function addFavorite2(drugId, brandName) {
-                var favoriteName = window.prompt('Please enter a name for the Favorite:', brandName);
-
-                if (favoriteName !== null && favoriteName.length > 0) {
+                const suggested = Array.from(brandName || '').slice(0, 50).join('');
+                var favoriteName = window.prompt('Please enter a name for the Favorite:', suggested);
+                if (favoriteName != null && Array.from(favoriteName).length > 50) {
+                    window.alert('${carlos:forJavaScript(favoriteNameLength)}');
+                    return;
+                }
+                if (favoriteName != null && favoriteName.trim()) {
                     var url = '<%=request.getContextPath()%>' + "/rx/addFavorite2?parameterValue=addFav2";
                     oscarLog(url);
                     favoriteName = encodeURIComponent(favoriteName);

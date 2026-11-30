@@ -169,7 +169,7 @@ class BpmhFormRetrieve2ActionUnitTest extends CarlosUnitTestBase {
         verify(response).setStatus(HttpServletResponse.SC_CONFLICT);
         verify(request).setAttribute("bpmhUnreadableHistory", true);
         verify(request, never()).setAttribute(eq("bpmh"), any());
-        verify(handler, never()).saveFormHistory();
+        verify(handler, never()).savePreparedHistory(org.mockito.ArgumentMatchers.any());
         verify(response, never()).getOutputStream();
     }
 
@@ -194,7 +194,7 @@ class BpmhFormRetrieve2ActionUnitTest extends CarlosUnitTestBase {
         when(request.getMethod()).thenReturn("POST");
         when(request.getParameter("method")).thenReturn("save");
         when(request.getContextPath()).thenReturn("/carlos");
-        when(handler.saveFormHistory()).thenReturn(42);
+        when(handler.savePreparedHistory(org.mockito.ArgumentMatchers.any())).thenReturn(42);
         BpmhForm2Bean posted = new BpmhForm2Bean();
         posted.setDemographicNo("1001");
         posted.setReviewToken("reviewed");
@@ -207,7 +207,7 @@ class BpmhFormRetrieve2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(handedToHandler).isNotSameAs(posted);
         assertThat(handedToHandler.getDemographicNo()).isEqualTo("1001");
         verify(handler).setDemographicNo(1001);
-        verify(handler).saveFormHistory();
+        verify(handler).savePreparedHistory(org.mockito.ArgumentMatchers.any());
         assertThat(filled.getFormDate()).as("the saved copy carries the date it was prepared").isNotNull();
         assertThat(filled.getEditDate()).isNotNull();
         verify(response).sendRedirect("/carlos/formBPMH?method=fetch&demographic_no=1001&formId=42&provNo=");
@@ -218,7 +218,7 @@ class BpmhFormRetrieve2ActionUnitTest extends CarlosUnitTestBase {
         when(request.getMethod()).thenReturn("POST");
         when(request.getParameter("method")).thenReturn("save");
         when(request.getContextPath()).thenReturn("/carlos");
-        when(handler.saveFormHistory()).thenReturn(42);
+        when(handler.savePreparedHistory(org.mockito.ArgumentMatchers.any())).thenReturn(42);
         var posted = new BpmhForm2Bean();
         posted.setDemographicNo("1001");
         posted.setFormId("0");
@@ -227,7 +227,7 @@ class BpmhFormRetrieve2ActionUnitTest extends CarlosUnitTestBase {
         action.setForm(posted);
         assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
         verify(response).setStatus(409);
-        verify(handler, never()).saveFormHistory();
+        verify(handler, never()).savePreparedHistory(org.mockito.ArgumentMatchers.any());
 
         posted.setReviewToken("current chart");
         String target = "/carlos/formBPMH?method=fetch&demographic_no=1001&formId=42&provNo=";
@@ -235,7 +235,7 @@ class BpmhFormRetrieve2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
         verify(response).sendError(500);
         assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
-        verify(handler).saveFormHistory();
+        verify(handler).savePreparedHistory(org.mockito.ArgumentMatchers.any());
         verify(response, org.mockito.Mockito.times(2)).sendRedirect(target);
     }
 
@@ -256,7 +256,7 @@ class BpmhFormRetrieve2ActionUnitTest extends CarlosUnitTestBase {
         action.setForm(posted);
         assertThat(action.execute()).isEqualTo(FormSubmissionGuard.REFUSED_RESULT);
         verify(response).setStatus(409);
-        verify(handler, never()).saveFormHistory();
+        verify(handler, never()).savePreparedHistory(org.mockito.ArgumentMatchers.any());
     }
 
     @Test
@@ -332,7 +332,7 @@ class BpmhFormRetrieve2ActionUnitTest extends CarlosUnitTestBase {
 
         assertThatThrownBy(() -> action.execute()).isInstanceOf(SecurityException.class);
 
-        verify(handler, never()).saveFormHistory();
+        verify(handler, never()).savePreparedHistory(org.mockito.ArgumentMatchers.any());
     }
 
     @ParameterizedTest
@@ -351,7 +351,7 @@ class BpmhFormRetrieve2ActionUnitTest extends CarlosUnitTestBase {
         verify(response).setHeader("Allow", "POST");
         verify(response).sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         assertThat(handedToHandler).as("no handler is built, so nothing is loaded or stored").isNull();
-        verify(handler, never()).saveFormHistory();
+        verify(handler, never()).savePreparedHistory(org.mockito.ArgumentMatchers.any());
     }
 
     @Test
@@ -402,7 +402,60 @@ class BpmhFormRetrieve2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
         verify(response).setStatus(409);
         verify(request).setAttribute("bpmhReviewChanged", true);
-        verify(handler, never()).saveFormHistory();
+        verify(handler, never()).savePreparedHistory(org.mockito.ArgumentMatchers.any());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"save", "print"})
+    void shouldKeepTheDraftAndAllowCorrection_whenTheSnapshotExceedsDatabaseCapacity(String method) throws Exception {
+        when(request.getMethod()).thenReturn("POST");
+        when(request.getParameter("method")).thenReturn(method);
+        var posted = new BpmhForm2Bean();
+        posted.setDemographicNo("1001");
+        posted.setFormId("0");
+        posted.setReviewToken("reviewed");
+        filled.setReviewToken("reviewed");
+        action.setForm(posted);
+        var snapshot = new FormBPMH();
+        when(handler.prepareHistory()).thenThrow(new BpmhForm2Handler.HistoryCapacityExceeded()).thenReturn(snapshot);
+
+        try (var controllers = org.mockito.Mockito.mockConstruction(
+                io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.pdf.PDFController.class)) {
+            assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(controllers.constructed()).isEmpty();
+        }
+        verify(response).setStatus(400);
+        verify(request).setAttribute("bpmh", filled);
+        verify(request).setAttribute("bpmhHistoryTooLarge", true);
+        verify(handler, never()).savePreparedHistory(any());
+        verify(response, never()).getOutputStream();
+
+        when(request.getParameter("method")).thenReturn("save");
+        when(handler.savePreparedHistory(snapshot)).thenReturn(42);
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        verify(handler).savePreparedHistory(snapshot);
+        assertThat(handedToHandler.getDrugs()).as("an empty submitted chart is a reviewed medication list").isEmpty();
+    }
+
+    @Test
+    void shouldShowAReadOnlyNotice_whenASavedHistoryRemainsLockedOnRetry() throws Exception {
+        when(request.getMethod()).thenReturn("POST");
+        when(request.getParameter("method")).thenReturn("print");
+        var posted = new BpmhForm2Bean();
+        posted.setDemographicNo("1001");
+        posted.setFormId("42");
+        var conflict = new jakarta.persistence.PersistenceException(new java.sql.SQLException("lock", "40001", 1213));
+        var locked = new BpmhFormRetrieve2Action() {
+            @Override <T> T inReviewTransaction(java.util.function.Supplier<T> work) { throw conflict; }
+        };
+        locked.setForm(posted);
+        assertThat(locked.execute()).isEqualTo(ActionSupport.SUCCESS);
+        verify(response).setStatus(409);
+        verify(request).setAttribute("bpmhHistoryBusy", true);
+        verify(request).setAttribute("bpmhHistoryUnavailable", true);
+        verify(request, never()).setAttribute(eq("bpmhReviewChanged"), any());
+        verify(request, never()).setAttribute(eq("bpmh"), any());
+        verify(response, never()).getOutputStream();
     }
 
     @Test
@@ -431,7 +484,7 @@ class BpmhFormRetrieve2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(draft.getValue().getDrugs().getFirst().getPatientReportedUse()).isEqualTo("Patient's words");
         assertThat(draft.getValue().getReviewToken()).isNull();
         verify(request).setAttribute("bpmhReviewUnavailable", true);
-        verify(handler, never()).saveFormHistory();
+        verify(handler, never()).savePreparedHistory(org.mockito.ArgumentMatchers.any());
     }
 
     @Test
@@ -444,7 +497,7 @@ class BpmhFormRetrieve2ActionUnitTest extends CarlosUnitTestBase {
         posted.setReviewToken("reviewed");
         filled.setReviewToken("reviewed");
         action.setForm(posted);
-        when(handler.saveFormHistory()).thenThrow(new jakarta.persistence.PersistenceException(
+        when(handler.savePreparedHistory(org.mockito.ArgumentMatchers.any())).thenThrow(new jakarta.persistence.PersistenceException(
                 new java.sql.SQLException("synthetic lock timeout", "HY000", 1205)));
         assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
         verify(response).setStatus(409);
@@ -469,7 +522,7 @@ class BpmhFormRetrieve2ActionUnitTest extends CarlosUnitTestBase {
                 .hasMessage("missing required sec object (_form)");
 
         verify(handler, never()).populateFormBean();
-        verify(handler, never()).saveFormHistory();
+        verify(handler, never()).savePreparedHistory(org.mockito.ArgumentMatchers.any());
     }
 
     @ParameterizedTest
@@ -511,7 +564,7 @@ class BpmhFormRetrieve2ActionUnitTest extends CarlosUnitTestBase {
         }
         verify(handler, org.mockito.Mockito.times(2)).setFormHistory(7);
         verify(handler).populateFormBean();
-        verify(handler, never()).saveFormHistory();
+        verify(handler, never()).savePreparedHistory(org.mockito.ArgumentMatchers.any());
         assertThat(pdf).doesNotExist();
     }
 
@@ -535,7 +588,7 @@ class BpmhFormRetrieve2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
         verify(response).setStatus(HttpServletResponse.SC_NOT_FOUND);
         verify(handler, never()).populateFormBean();
-        verify(handler, never()).saveFormHistory();
+        verify(handler, never()).savePreparedHistory(org.mockito.ArgumentMatchers.any());
         verify(response, never()).getOutputStream();
     }
 
@@ -577,7 +630,7 @@ class BpmhFormRetrieve2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(handedToHandler.getDrugs()).hasSize(1);
         assertThat(handedToHandler.getDrugs().get(0).getPatientReportedUse()).isEqualTo("Takes at bedtime");
         assertThat(handedToHandler.getDrugs().get(0).getInstruction()).isEqualTo("Clarify product name");
-        verify(handler, never()).saveFormHistory();
+        verify(handler, never()).savePreparedHistory(org.mockito.ArgumentMatchers.any());
     }
 
     @Test
@@ -599,7 +652,7 @@ class BpmhFormRetrieve2ActionUnitTest extends CarlosUnitTestBase {
 
         when(request.getMethod()).thenReturn("POST");
         when(request.getParameter("method")).thenReturn("print");
-        when(handler.saveFormHistory()).thenAnswer(call -> {
+        when(handler.savePreparedHistory(org.mockito.ArgumentMatchers.any())).thenAnswer(call -> {
             assertThat(reviewTransactionActive).isTrue();
             return 42;
         });
@@ -635,9 +688,9 @@ class BpmhFormRetrieve2ActionUnitTest extends CarlosUnitTestBase {
         verify(response).setHeader("Pragma", "no-cache");
         verify(response).setContentType("application/pdf");
         verify(response).setContentLength(pdfBytes.length);
-        verify(handler).saveFormHistory();
+        verify(handler).savePreparedHistory(org.mockito.ArgumentMatchers.any());
         verify(rechecked).populateFormBean();
-        verify(rechecked, never()).saveFormHistory();
+        verify(rechecked, never()).savePreparedHistory(org.mockito.ArgumentMatchers.any());
         assertThat(written.toByteArray()).isEqualTo(pdfBytes);
         assertThat(java.nio.file.Files.exists(generatedPdf)).isFalse();
 
@@ -646,7 +699,7 @@ class BpmhFormRetrieve2ActionUnitTest extends CarlosUnitTestBase {
         when(request.getContextPath()).thenReturn("/carlos");
         assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
         verify(response).sendRedirect("/carlos/formBPMH?method=fetch&demographic_no=1001&formId=42&provNo=");
-        verify(handler).saveFormHistory();
+        verify(handler).savePreparedHistory(org.mockito.ArgumentMatchers.any());
     }
 
     @ParameterizedTest
@@ -687,7 +740,7 @@ class BpmhFormRetrieve2ActionUnitTest extends CarlosUnitTestBase {
         }
         verify(response).setStatus(expectedStatus);
         if ("chart".equals(change)) verify(request).setAttribute("bpmhReviewChanged", true);
-        verify(handler, never()).saveFormHistory();
+        verify(handler, never()).savePreparedHistory(org.mockito.ArgumentMatchers.any());
         verify(response, never()).getOutputStream();
         assertThat(java.nio.file.Files.exists(pdf)).isFalse();
     }

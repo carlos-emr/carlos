@@ -164,7 +164,7 @@ public class FavoriteDaoImpl extends AbstractDaoImpl<Favorite> implements Favori
         fields.put("frequencyCode", candidate.getFrequencyCode());
         fields.put("duration", candidate.getDuration());
         fields.put("durationUnit", candidate.getDurationUnit());
-        fields.put("repeat", candidate.getRepeat());
+        fields.put("repeat", candidate.getRecordedRepeat());
         fields.put("nosubs", candidate.isNosubs());
         fields.put("prn", candidate.isPrn());
         fields.put("special", candidate.getSpecial());

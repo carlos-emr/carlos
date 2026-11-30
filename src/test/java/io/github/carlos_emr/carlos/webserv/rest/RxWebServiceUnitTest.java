@@ -121,8 +121,16 @@ class RxWebServiceUnitTest {
                 var renewal=service.represcribe(2).getDrug();
                 assertThat(renewal.getMedicationDetails().getDispenseUnit()).isEqualTo(expected);
                 assertThat(renewal.getInstructions()).isEqualTo("Take as directed");
+                assertThat(renewal.getDrugId()).isEqualTo(2);
+                assertThat(renewal.getRxDate()).isEqualTo(renewal.getWrittenDate()).isNotNull();
+                assertThat(renewal.getEndDate()).isNull();
             }
             assertThat(source.getUnitName()).isEqualTo("puff");
+            for (String preference : java.util.List.of("", "includeMedicationDetails=false")) {
+                message.put(org.apache.cxf.message.Message.QUERY_STRING, preference);
+                assertThatThrownBy(() -> service.represcribe(2)).isInstanceOf(
+                        io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsMedicationCompatibilityException.class);
+            }
         }
     }
 

@@ -78,8 +78,9 @@ public final class RxUpdateFavorite2Action extends ActionSupport {
             return ajaxEditFavorite();
         }
 
-        Integer repeatCount = RxFavoriteAccess.parseRepeat(this.getRepeat());
-        if (repeatCount == null) {
+        String repeatText = this.getRepeat();
+        Integer repeatCount = RxFavoriteAccess.parseRepeat(repeatText);
+        if (repeatCount == null && !"".equals(repeatText)) {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST);
             return NONE;
         }
@@ -89,22 +90,21 @@ public final class RxUpdateFavorite2Action extends ActionSupport {
         }
 
         if (this.getFavoriteName() != null) fav.setFavoriteName(this.getFavoriteName());
-        fav.setCustomName(this.getCustomName());
+        if (!prepareFavoriteEdit(fav, this.getCustomName(), this.getSpecial(), repeatCount)) return NONE;
         if (!setDoseBounds(fav, getTakeMin(), getTakeMax())) return NONE;
         fav.setFrequencyCode(this.getFrequencyCode());
         applyFavoriteDuration(fav, this.getDuration(), this.getDurationUnit());
         applyFavoriteQuantity(fav, this.getQuantity(), false);
-        fav.setRepeat(repeatCount);
+        fav.setRecordedRepeat(repeatCount);
         fav.setNosubs(this.getNosubs());
         fav.setPrn(this.getPrn());
-        fav.setSpecial(this.getSpecial());
         fav.setCustomInstr(this.getCustomInstr());
 
         if (!fitsFavoriteText(fav)) {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST);
             return NONE;
         }
-        fav.Save();
+        if (!saveConsistentFavorite(fav)) return NONE;
 
         return SUCCESS;
     }
@@ -128,8 +128,9 @@ public final class RxUpdateFavorite2Action extends ActionSupport {
             return NONE;
         }
 
-        Integer repeatCount = RxFavoriteAccess.parseRepeat(request.getParameter("repeat"));
-        if (repeatCount == null) {
+        String repeatText = request.getParameter("repeat");
+        Integer repeatCount = RxFavoriteAccess.parseRepeat(repeatText);
+        if (repeatCount == null && !"".equals(repeatText)) {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST);
             return NONE;
         }
@@ -138,15 +139,14 @@ public final class RxUpdateFavorite2Action extends ActionSupport {
             return NONE;
         }
         if (request.getParameter("favoriteName") != null) fav.setFavoriteName(request.getParameter("favoriteName"));
-        fav.setCustomName(request.getParameter("customName"));
+        if (!prepareFavoriteEdit(fav, request.getParameter("customName"), request.getParameter("special"), repeatCount)) return NONE;
         if (!setDoseBounds(fav, request.getParameter("takeMin"), request.getParameter("takeMax"))) return NONE;
         fav.setFrequencyCode(request.getParameter("frequencyCode"));
         applyFavoriteDuration(fav, request.getParameter("duration"), request.getParameter("durationUnit"));
         applyFavoriteQuantity(fav, request.getParameter("quantity"), "true".equals(request.getParameter("quantityIncludesUnit")));
-        fav.setRepeat(repeatCount);
+        fav.setRecordedRepeat(repeatCount);
         fav.setNosubs("true".equalsIgnoreCase(request.getParameter("nosubs")));
         fav.setPrn("true".equalsIgnoreCase(request.getParameter("prn")));
-        fav.setSpecial(request.getParameter("special"));
         fav.setCustomInstr("true".equalsIgnoreCase(request.getParameter("customInstr")));
 
         // The editor has no dispensing control. Omission preserves the saved flag;
@@ -159,10 +159,43 @@ public final class RxUpdateFavorite2Action extends ActionSupport {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST);
             return NONE;
         }
-        fav.Save();
+        if (!saveConsistentFavorite(fav)) return NONE;
         response.setStatus(HttpServletResponse.SC_NO_CONTENT);
 
         return NONE;
+    }
+
+    private boolean prepareFavoriteEdit(RxPrescriptionData.Favorite favorite, String customName, String directions,
+            Integer repeatCount) throws IOException {
+        if (repeatCount == null && favorite.getRecordedRepeat() != null) {
+            response.sendError(HttpServletResponse.SC_BAD_REQUEST);
+            return false;
+        }
+        if (customName != null) {
+            String name = org.apache.commons.lang3.StringUtils.isBlank(customName) ? null : customName;
+            if (name != null && com.google.common.base.Ascii.equalsIgnoreCase(name.strip(), "null")) {
+                response.sendError(HttpServletResponse.SC_BAD_REQUEST);
+                return false;
+            }
+            if (!java.util.Objects.equals(name, favorite.getCustomName())) favorite.setMedicationComponents(null);
+            favorite.setCustomName(name);
+        }
+        if (directions != null) favorite.setSpecial(directions);
+        favorite.removeGeneratedDispensingFooter();
+        return true;
+    }
+
+    private boolean saveConsistentFavorite(RxPrescriptionData.Favorite favorite) throws IOException {
+        try {
+            io.github.carlos_emr.carlos.prescript.util.PrescriptionDispensingFooter.requireConsistentDispensing(
+                    favorite.getSpecial(), favorite.getQuantity(), favorite.getUnitName(), favorite.getRecordedRepeat());
+        } catch (io.github.carlos_emr.carlos.prescript.util.PrescriptionDispensingFooter.ConflictingInstructionsException conflict) {
+            response.setHeader("X-Carlos-Rx-Review", "dispensing");
+            response.sendError(HttpServletResponse.SC_CONFLICT);
+            return false;
+        }
+        favorite.Save();
+        return true;
     }
 
     private boolean setDoseBounds(RxPrescriptionData.Favorite favorite, String minText, String maxText) throws IOException {

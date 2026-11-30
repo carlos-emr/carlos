@@ -171,6 +171,9 @@
     <c:when test="${bpmhUnreadableHistory}">
         <p class="alert alert-warning" role="alert"><fmt:message key="colcamex.formBPMH.review.unreadableHistory"/></p>
     </c:when>
+    <c:when test="${bpmhHistoryUnavailable}">
+        <p class="alert alert-warning" role="alert"><fmt:message key="colcamex.formBPMH.history.busy"/></p>
+    </c:when>
     <c:otherwise>
     <!--  HEADING  -->
     <!-- FORM BEGIN -->
@@ -182,6 +185,12 @@
             <input type="hidden" name="carlosFormSubmission" value="${carlos:forHtmlAttribute(bpmhSubmissionToken)}"/>
         </c:if>
         <input type="hidden" name="form.reviewToken" value="${carlos:forHtmlAttribute(bpmh.reviewToken)}"/>
+        <c:if test="${bpmhHistoryTooLarge}">
+            <div class="alert alert-warning" role="alert"><fmt:message key="colcamex.formBPMH.history.tooLarge"/></div>
+        </c:if>
+        <c:if test="${bpmhHistoryBusy}">
+            <div class="alert alert-warning" role="alert"><fmt:message key="colcamex.formBPMH.history.busy"/></div>
+        </c:if>
         <c:if test="${bpmhReviewChanged}">
             <div class="alert alert-warning" role="alert">
                 <p><fmt:message key="colcamex.formBPMH.review.changed"/></p>

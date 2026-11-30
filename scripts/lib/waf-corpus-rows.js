@@ -69,7 +69,7 @@ const FACTS = {
     corpusStep: 'Rx special instruction (staged, then Save Only): the clinical corpus saves through /rx/WriteScript and lands exactly',
     rules: ['1108'], route: 'rx/WriteScript', method: 'POST', args: ['specialInstruction'],
   },
-  // The rename key-up posts customName to rx/WriteScript?parameterValue=saveCustomName (the staged copy only, nothing is
+  // Leaving the name field posts customName to rx/WriteScript?parameterValue=saveCustomName (the staged copy only, nothing is
   // stored yet). Rule 1108 covers both the staging `name` and the uppercase route's `customName` key-up.
   'rx-custom-drug-name': {
     title: 'Rx custom drug name (renamed in its own box)',

@@ -780,6 +780,42 @@ class MedicationDetailsUnitTest {
         }
     }
 
+    @ParameterizedTest
+    @CsvSource(nullValues = "missing", value = {"1 g/100 g,missing,1,g/100 g,1",
+            "500 mg/1 g,CREAM,500,mg,2"})
+    void shouldUseOriginalIngredientEvidence_forAnEchoedStrengthWithOmittedComponents(
+            String dosage, String form, float amount, String unit, int count) {
+        var original = new Drug();
+        original.setId(5);
+        original.setProviderNo("12345");
+        original.setDrugForm(form);
+        original.setGenericName("Synthetic product");
+        var ingredients = new MedicationDetails();
+        var first = new MedicationDetails.Component("First", Float.toString(amount), unit);
+        ingredients.setComponents(count == 1 ? List.of(first) : List.of(first, new MedicationDetails.Component("Second", "1", "g")));
+        original.setExactMedicationDetails(null, null, dosage, ingredients.encodeComponents());
+        var converter = new io.github.carlos_emr.carlos.webserv.rest.conversion.DrugConverterImpl();
+        var wire = converter.getAsTransferObject(null, original);
+        assertThat(wire.getStrength()).isEqualTo(amount);
+        assertThat(wire.getStrengthUnit()).isEqualTo(unit);
+        var omitted = new MedicationDetails();
+        omitted.setDosageText(dosage);
+        wire.setMedicationDetails(omitted);
+        var edit = converter.getAsDomainObject(null, wire);
+        edit.prepareForReplacement(original);
+        assertThat(edit.getMedicationComponents()).isEqualTo(original.getMedicationComponents());
+
+        wire.setStrength(amount + 1);
+        assertThatThrownBy(() -> converter.getAsDomainObject(null, wire).prepareForReplacement(original))
+                .isInstanceOf(IllegalArgumentException.class);
+        wire.setStrength(amount);
+        wire.setGenericName("Replacement product");
+        assertThatThrownBy(() -> converter.getAsDomainObject(null, wire).prepareForReplacement(original))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> converter.getAsDomainObject(null, wire).validateRestStrengthEcho())
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
     @Test
     void shouldReportTheStorageLimit_whenIngredientsExceedTheEncodedByteCapacity() {
         var details = new MedicationDetails();

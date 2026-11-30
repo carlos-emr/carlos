@@ -95,6 +95,22 @@ class FavoriteConverterQuantityUnitTest {
         assertThat(converter.getAsTransferObject(info, copy).getStrengthUnit()).isEqualTo(unit);
     }
 
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.NullSource
+    @ValueSource(ints = {0, 2})
+    void shouldKeepTheRecordedRefills_whenCopyingAFavouriteThroughRest(Integer repeats) throws Exception {
+        Favorite source = favoriteWithQuantity("30");
+        source.setRecordedRepeat(repeats);
+        var info = new LoggedInInfo();
+        var provider = new io.github.carlos_emr.carlos.commn.model.Provider();
+        provider.setProviderNo("999998");
+        info.setLoggedInProvider(provider);
+        var converter = new FavoriteConverterImpl();
+        var dto = converter.getAsTransferObject(info, source);
+        assertThat(dto.getRepeats()).isEqualTo(repeats);
+        assertThat(converter.getAsDomainObject(info, dto).getRecordedRepeat()).isEqualTo(repeats);
+    }
+
     private static Favorite favoriteWithQuantity(String quantity) {
         Favorite favorite = new Favorite();
         favorite.setProviderNo("999998");

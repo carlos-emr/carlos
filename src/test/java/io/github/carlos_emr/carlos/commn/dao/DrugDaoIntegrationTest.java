@@ -103,6 +103,32 @@ public class DrugDaoIntegrationTest extends CarlosTestBase {
         nextWeek = cal.getTime();
     }
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource(nullValues = "missing", value = {
+            "missing,0,missing,'',missing,true", "missing,0,missing,TABLET,12345,true",
+            "72,72,missing,TABLET,missing,true", "missing,0,missing,TABLET,missing,false",
+            "72,72,CAPSULE,TABLET,12345,false", "72,99,missing,missing,missing,false"
+    })
+    void shouldCopyTheIndicationOnlyForTheSameProduct_whenSourceDefaultsAreMissing(
+            String oldGcn, String newGcn, String oldForm, String newForm, String din, boolean copy) {
+        Drug source = createAndPersist(DEMO_NO, "Recorded product", "", false);
+        Drug renewal = createAndPersist(DEMO_NO, "Recorded product", "", false);
+        source.setGcnSeqNo(oldGcn); source.setDrugForm(oldForm); source.setRegionalIdentifier(din);
+        renewal.setGcnSeqNo(newGcn); renewal.setDrugForm(newForm); renewal.setRegionalIdentifier(din);
+        DrugReason reason = new DrugReason();
+        reason.setDrugId(source.getId());
+        reason.setDemographicNo(DEMO_NO);
+        reason.setProviderNo("FAKE");
+        reason.setArchivedFlag(false);
+        reason.setCode("SYNTHETIC");
+        entityManager.persist(reason);
+        drugDao.copyVersionDetails(source.getId(), renewal.getId(), false, false);
+        entityManager.flush();
+        var copies = entityManager.createQuery("from DrugReason where drugId = :id", DrugReason.class)
+                .setParameter("id", renewal.getId()).getResultList();
+        assertThat(copies).hasSize(copy ? 1 : 0);
+    }
+
     @Test
     void shouldCopyActiveIndicationsAndUnchangedDatePrecision_whenReplacingDrug() {
         Drug original = createAndPersist(DEMO_NO, "Synthetic", "", false);

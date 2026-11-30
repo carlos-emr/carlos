@@ -780,7 +780,7 @@ class BpmhForm2HandlerUnitTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"medications,16777215", "allergies,65535"})
+    @CsvSource({"medications,16777215", "allergies,65535", "note,16777215"})
     void shouldSaveTheCompleteHistoryAtItsUtf8Capacity_andRefuseOneExtraByte(String section, int byteLimit) {
         var drug = new BpmhDrug();
         var allergy = new Allergy();
@@ -795,8 +795,16 @@ class BpmhForm2HandlerUnitTest {
         bean.setDrugs(List.of(drug));
         bean.setAllergies(List.of(allergy));
 
-        java.util.function.Consumer<String> setPayload = "medications".equals(section) ? drug::setCode : allergy::setRegionalIdentifier;
-        java.util.function.Function<FormBPMH, String> savedSection = "medications".equals(section) ? FormBPMH::getDrugs : FormBPMH::getAllergies;
+        java.util.function.Consumer<String> setPayload = switch (section) {
+            case "medications" -> drug::setCode;
+            case "allergies" -> allergy::setRegionalIdentifier;
+            default -> bean::setNote;
+        };
+        java.util.function.Function<FormBPMH, String> savedSection = switch (section) {
+            case "medications" -> FormBPMH::getDrugs;
+            case "allergies" -> FormBPMH::getAllergies;
+            default -> FormBPMH::getNote;
+        };
         var stored = new java.util.concurrent.atomic.AtomicReference<FormBPMH>();
         var dao = mock(FormBPMHDao.class);
         org.mockito.Mockito.doAnswer(call -> {
@@ -818,7 +826,7 @@ class BpmhForm2HandlerUnitTest {
         assertThat(savedSection.apply(complete).getBytes(StandardCharsets.UTF_8).length).isEqualTo(byteLimit);
 
         setPayload.accept(payload + "x");
-        assertThatThrownBy(() -> saver.saveFormHistory(bean)).isInstanceOf(IllegalArgumentException.class)
+        assertThatThrownBy(() -> saver.saveFormHistory(bean)).isInstanceOf(BpmhForm2Handler.HistoryCapacityExceeded.class)
                 .hasMessageContaining("history exceeds the database capacity");
         assertThat(stored.get()).isSameAs(complete);
         verify(dao, org.mockito.Mockito.times(2)).persist(org.mockito.ArgumentMatchers.any());

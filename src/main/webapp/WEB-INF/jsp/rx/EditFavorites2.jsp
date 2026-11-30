@@ -148,7 +148,7 @@
                     alert('Incorrect entry in field Quantity.');
                     err = true;
                 }
-                if (repeat.length < 1 || isNaN(repeat)) {
+                if (repeat.length > 0 && !/^\d{1,4}$/.test(repeat)) {
                     alert('Incorrect entry in field Repeat.');
                     err = true;
                 }
@@ -394,7 +394,7 @@
                                                                                value="<%= SafeEncode.forHtmlAttribute(f.getQuantityWithUnit()) %>"/></td>
                                             <td></td>
                                             <td><label for="fldRepeat<%= i%>"><b>Repeats:</b></label><input type=text id="fldRepeat<%= i%>" name="fldRepeat<%= i%>"
-                                                                      class=tblRow size=3 value="<%= f.getRepeat() %>"/>
+                                                                      class=tblRow size=3 value="<%= java.util.Objects.toString(f.getRecordedRepeat(), "") %>"/>
                                             </td>
 
                                             <td><label for="fldNosubs<%= i%>"><b>No Subs:</b></label><input type=checkbox

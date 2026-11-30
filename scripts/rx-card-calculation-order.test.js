@@ -524,3 +524,21 @@ test('renaming a medication waits for pending edits and verifies the replacement
   assert.equal(card.isConnected, true);
   assert.equal(card._rxCalculationConflict, true);
 });
+
+test('custom drug names validate locally as they are typed and can be cleared on commit', () => {
+  const f = fixture();
+  const attrs = new Map();
+  const element = {id: 'drugName_11', dataset: {customNote: 'false'}, value: 'Null',
+    setAttribute: (name, value) => attrs.set(name, value), removeAttribute: name => attrs.delete(name)};
+  vm.runInNewContext(jsp.slice(jsp.indexOf('function saveCustomName('), jsp.indexOf('function openSavedPrescriptionPreview(')), f.context);
+  assert.equal(f.context.validateCustomName(element), false);
+  assert.equal(attrs.get('aria-invalid'), 'true');
+  element.value = 'Nulliparous';
+  assert.equal(f.context.validateCustomName(element), true);
+  element.value = '💊'.repeat(121);
+  assert.equal(f.context.validateCustomName(element), false);
+  assert.equal(f.requests.length, 0);
+  element.value = '';
+  f.context.saveCustomName(element);
+  assert.equal(new URLSearchParams(f.requests[0].options.parameters).get('customName'), '');
+});

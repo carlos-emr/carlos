@@ -865,6 +865,13 @@ class RxUtilQuantityTextUnitTest {
                 .isInstanceOf(PrescriptionDispensingFooter.ConflictingInstructionsException.class);
     }
 
+    @Test
+    void shouldKeepTheKelvinSignDistinct_fromTheKilogramDispenseUnit() {
+        assertThat(PrescriptionDispensingFooter.dispenseUnitKey("Kg"))
+                .isNotEqualTo(PrescriptionDispensingFooter.dispenseUnitKey("kg"));
+        assertThat(RxUtil.isDispenseUnit("Kg")).isFalse();
+    }
+
     @ParameterizedTest
     @org.junit.jupiter.params.provider.ValueSource(strings = {"gélules", "boîtes", "boîtes (30 comprimés)"})
     void shouldReconcileCanonicalFrenchUnitsAndPreserveTheWrittenEvidence_whenAccentEncodingsDiffer(String storedUnit) {

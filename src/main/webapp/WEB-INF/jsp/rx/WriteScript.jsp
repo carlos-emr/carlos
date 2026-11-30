@@ -111,6 +111,9 @@
             LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         %>
         <fmt:message key="WriteScript.msgQtyMitte" var="msgQtyMitte"/>
+        <fmt:message key="oscarRx.favoriteNameLength" var="favoriteNameLength"/>
+        <fmt:message key="SearchDrug.js.requestRefused" var="favoriteRequestRefused"/>
+        <fmt:message key="oscarrx.editfavorites.msgchangessaved" var="favoriteSaved"/>
         <fmt:message key="WriteScript.msgRepeats" var="msgRepeats"/>
         <script language=javascript>
 
@@ -340,6 +343,10 @@
                     frm.duration.value, frm.frequencyCode.value, frm.durationUnit.value);
             }
 
+            function hasUnconfirmedDoseBound() {
+                return frm.takeOther?.value === '' && Boolean(frm.takeOther.placeholder);
+            }
+
             function calcQty() {
                 var takeMin = frm.takeMin.value;
                 var takeMax = frm.takeMax.value;
@@ -360,7 +367,11 @@
                 var minQty = ceilDispenseQuantity(takeMin, dailyMin, frm.duration.value, frm.frequencyCode.value, frm.durationUnit.value);
                 var maxQty = ceilDispenseQuantity(takeMax, dailyMax, frm.duration.value, frm.frequencyCode.value, frm.durationUnit.value);
 
-                if (!Number.isFinite(minQty) || !Number.isFinite(maxQty)) {
+                if (hasUnconfirmedDoseBound()) {
+                    frm.autoQty.checked = false;
+                    frm.sugQtyMin.value = '';
+                    frm.sugQtyMax.value = '';
+                } else if (!Number.isFinite(minQty) || !Number.isFinite(maxQty)) {
                     alert('The value entered is invalid.');
                 } else {
 
@@ -512,6 +523,11 @@
                 return best;
             }
 
+            function withUnit(amount, unit) {
+                if (!amount) return '';
+                return !unit || amount.toLowerCase().endsWith(' ' + unit.toLowerCase()) ? amount : amount + ' ' + unit;
+            }
+
             function replaceQuantityAndRepeats(tail) {
                 // Replace the labeled lines or single-line trailer. A package description can contain
                 // further numbers, none of which are the repeat count.
@@ -546,10 +562,6 @@
                 const label = line => line.split(':', 1)[0].trim().normalize('NFC');
                 const quantityIndex = lines.findIndex(line => line.includes(':') && quantityLabels.includes(label(line)));
                 const repeatsIndex = lines.findIndex(line => line.includes(':') && repeatLabels.includes(label(line)));
-                function withUnit(amount, unit) {
-                    if (!amount) return '';
-                    return !unit || amount.toLowerCase().endsWith(' ' + unit.toLowerCase()) ? amount : amount + ' ' + unit;
-                }
                 const quantityText = withUnit(frm.quantity.value.trim(), frm.unitName.value.trim());
                 const repeatText = frm.txtRepeat.value.trim();
                 function replaceSingle(index, isQuantity) {
@@ -605,8 +617,8 @@
                     const qtyTrail = preservedQtyNote.trim() ? preservedQtyNote : '';
                     const suffix = repeatSuffix(rest.slice(inlineRepeat.sepStart + inlineRepeat.marker.length + inlineRepeat.digitsLen));
                     if (suffix === null) return null;
-                    lines[quantityIndex] = qtyPrefix + quantityText + qtyTrail + inlineRepeat.marker
-                        + frm.txtRepeat.value + suffix;
+                    lines[quantityIndex] = qtyPrefix + quantityText + qtyTrail
+                        + (repeatText ? inlineRepeat.marker + repeatText : '') + suffix;
                     return lines.join('\n');
                 }
                 const oldRepeats = lines[repeatsIndex];
@@ -623,7 +635,9 @@
                 lines[quantityIndex] = qtyPrefix + quantityText + qtyTrail;
                 const suffix = repeatSuffix(oldRepeats.slice(repeatPrefix.length + repeatDetails[0].length));
                 if (suffix === null) return null;
-                lines[repeatsIndex] = repeatPrefix + frm.txtRepeat.value + suffix;
+                if (repeatText) lines[repeatsIndex] = repeatPrefix + repeatText + suffix;
+                else if (suffix.trim()) lines[repeatsIndex] = suffix.trimStart();
+                else lines.splice(repeatsIndex, 1);
                 return lines.join('\n');
             }
 
@@ -787,13 +801,13 @@
                         preStr = preStr + getDurationUnit();
 
                         if (frm2.quantity.value.trim()) {
-                            preStr += "\n" + "${msgQtyMitte}:" + [frm2.quantity.value, frm2.unitName.value].filter(Boolean).join(" ");
+                            preStr += "\n" + "${carlos:forJavaScript(msgQtyMitte)}:" + withUnit(frm2.quantity.value.trim(), frm2.unitName.value.trim());
                         }
                         if (frm2.txtRepeat.value.trim()) {
-                            preStr += "\n" + "${msgRepeats}:" + frm2.txtRepeat.value;
+                            preStr += "\n" + "${carlos:forJavaScript(msgRepeats)}:" + frm2.txtRepeat.value;
                         }
                         if (frm2.nosubs.checked) {
-                            preStr = preStr + " No Subs";
+                            preStr += (frm2.quantity.value.trim() || frm2.txtRepeat.value.trim() ? " " : "\n") + "No Subs";
                         }
 
                         preStr = preStr + "\n";
@@ -1676,15 +1690,22 @@
                                 }
 
                                 function addFavorite(randomId, brandName) {
-                                    var favoriteName = window.prompt('Please enter a name for the Favorite:',
-                                        brandName);
-
-                                    if (favoriteName !== null && favoriteName.length > 0) {
-                                        var form = document.getElementById('addFavoriteWriteScriptForm');
-                                        form.elements['randomId'].value = randomId;
-                                        form.elements['favoriteName'].value = favoriteName;
-                                        form.submit();
+                                    const suggested = Array.from(brandName || '').slice(0, 50).join('');
+                                    const favoriteName = window.prompt('Please enter a name for the Favorite:', suggested);
+                                    if (favoriteName == null || !favoriteName.trim()) return;
+                                    if (Array.from(favoriteName).length > 50) {
+                                        window.alert('${carlos:forJavaScript(favoriteNameLength)}');
+                                        return;
                                     }
+                                    const form = document.getElementById('addFavoriteWriteScriptForm');
+                                    const values = new URLSearchParams(new FormData(form));
+                                    values.set('parameterValue', 'addFav2');
+                                    values.set('randomId', randomId);
+                                    values.set('favoriteName', favoriteName);
+                                    CarlosAjax.request(form.action, {method: 'post', parameters: values.toString(),
+                                        onSuccess() { window.alert('${carlos:forJavaScript(favoriteSaved)}'); },
+                                        onFailure() { window.alert('${carlos:forJavaScript(favoriteRequestRefused)}'); }
+                                    });
                                 }
                             </script>
                             <table width="100%">
@@ -1768,11 +1789,9 @@
                 <% } %>
 
                 function customQty(quan) {
-                    if (calcQuantity() == quan || quan == null) {
-                        document.forms.frm.autoQty.checked = true;
-                    } else {
-                        document.forms.frm.autoQty.checked = false;
-                    }
+                    const suggested = calcQuantity();
+                    document.forms.frm.autoQty.checked = !hasUnconfirmedDoseBound() && Number.isFinite(suggested)
+                        && quan != null && quan !== '' && String(suggested) === quan;
                 }
 
                 // Preserve stored values, including historical options no longer in current lists.

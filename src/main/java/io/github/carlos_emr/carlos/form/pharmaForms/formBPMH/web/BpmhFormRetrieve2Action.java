@@ -132,6 +132,11 @@ public class BpmhFormRetrieve2Action extends ActionSupport {
                 request.setAttribute("bpmhReviewChanged", true);
                 request.setAttribute("bpmh", bpmhFormHandler.getBpmhFormBean());
                 return SUCCESS;
+            } catch (BpmhForm2Handler.HistoryCapacityExceeded oversized) {
+                response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+                request.setAttribute("bpmhHistoryTooLarge", true);
+                request.setAttribute("bpmh", bpmhFormHandler.getBpmhFormBean());
+                return SUCCESS;
             } catch (BpmhForm2Handler.MissingHistoryProvider missing) {
                 request.setAttribute("bpmhMissingProvider", true);
                 response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
@@ -212,8 +217,9 @@ public class BpmhFormRetrieve2Action extends ActionSupport {
         editable.setFormId(posted.getFormId());
         editable.setNote(posted.getNote());
         editable.setConfirm(posted.isConfirm());
+        List<BpmhDrug> rows = new ArrayList<>();
+        editable.setDrugs(rows);
         if (posted.getDrugs() != null) {
-            List<BpmhDrug> rows = new ArrayList<>();
             for (BpmhDrug postedRow : posted.getDrugs()) {
                 if (postedRow == null) continue;
                 BpmhDrug row = new BpmhDrug();
@@ -231,7 +237,6 @@ public class BpmhFormRetrieve2Action extends ActionSupport {
                 }
                 rows.add(row);
             }
-            editable.setDrugs(rows);
         }
         return editable;
     }
@@ -295,7 +300,7 @@ public class BpmhFormRetrieve2Action extends ActionSupport {
     private String showConflict(LoggedInInfo info, int patient) {
         int id = org.apache.commons.lang3.math.NumberUtils.toInt(form.getFormId(), 0);
         response.setStatus(HttpServletResponse.SC_CONFLICT);
-        request.setAttribute("bpmhReviewChanged", true);
+        request.setAttribute(id == 0 ? "bpmhReviewChanged" : "bpmhHistoryBusy", true);
         try {
             var refreshed = inReviewTransaction(() -> prepareForm(info, patient, id));
             request.setAttribute("bpmh", refreshed.getBpmhFormBean());
@@ -306,7 +311,10 @@ public class BpmhFormRetrieve2Action extends ActionSupport {
             return NONE;
         } catch (RuntimeException unavailable) {
             if (!io.github.carlos_emr.carlos.utility.DatabaseWriteConflict.isConflict(unavailable)) throw unavailable;
-            if (id != 0) return NONE;
+            if (id != 0) {
+                request.setAttribute("bpmhHistoryUnavailable", true);
+                return SUCCESS;
+            }
             var draft = editableFields(form);
             draft.setFormId("0");
             request.setAttribute("bpmh", draft);
@@ -325,6 +333,7 @@ public class BpmhFormRetrieve2Action extends ActionSupport {
                                   String[] stage) throws IOException {
         BpmhForm2Handler captured = printing
                 ? inReviewTransaction(() -> prepareForm(loggedInInfo, patient, formId)) : null;
+        var printHistory = captured != null && formId == 0 ? captured.prepareHistory() : null;
         PdfResult pdf = captured == null ? null : renderReviewedForm(captured.getBpmhFormBean(), stage);
         int historyId = inReviewTransaction(() -> {
             stage[0] = "prepare";
@@ -338,9 +347,11 @@ public class BpmhFormRetrieve2Action extends ActionSupport {
             // Re-read the chart under the write transaction. On print, persist exactly what was rendered.
             BpmhForm2Handler current = prepareForm(loggedInInfo, patient, 0);
             requireFormWrite(loggedInInfo, patient);
+            var writer = captured == null ? current : captured;
+            var snapshot = captured == null ? current.prepareHistory() : printHistory;
             stage[0] = "save";
             claim.storageStarted();
-            Integer savedId = (captured == null ? current : captured).saveFormHistory();
+            Integer savedId = writer.savePreparedHistory(snapshot);
             if (savedId == null || savedId <= 0) throw new IllegalStateException("BPMH history was not saved");
             return savedId;
         });

@@ -274,6 +274,7 @@ public class RxPrescriptionData {
         prescription.setDuration(favorite.getDuration());
         prescription.setDurationUnit(favorite.getDurationUnit());
         prescription.setRepeat(favorite.getRepeat());
+        if (favorite.getRecordedRepeat() == null) prescription.recordSourceNullDefaults(4);
         prescription.setNosubs(favorite.getNosubs());
         prescription.setPrn(favorite.getPrn());
         prescription.setSpecial(favorite.getSpecial());
@@ -636,6 +637,7 @@ public class RxPrescriptionData {
 
     private Favorite toFavorite(io.github.carlos_emr.carlos.commn.model.Favorite f) {
         Favorite favorite = new Favorite(f.getId(), f.getProviderNo(), f.getName(), f.getBn(), f.getGcnSeqno(), f.getCustomName(), f.getTakeMin(), f.getTakeMax(), f.getFrequencyCode(), f.getDuration(), f.getDurationUnit(), f.getQuantity(), f.getRepeat(), f.isNosubs(), f.isPrn(), f.getSpecial(), f.getGn(), f.getAtc(), f.getRegionalIdentifier(), f.getUnit(), f.getUnitName(), f.getMethod(), f.getRoute(), f.getDrugForm(), f.isCustomInstructions(), f.getDosage());
+        favorite.setRecordedRepeat(f.getRecordedRepeat());
         favorite.setDispenseInternal(f.isDispenseInternal());
         favorite.medicationComponents = f.getMedicationComponents();
         return favorite;
@@ -1727,6 +1729,7 @@ public class RxPrescriptionData {
 
         /** The combined quantity and unit displayed on the staged prescription card. */
         public String getDispenseQuantityText() {
+            if (preserveStoredQuantity && storedQuantity == null) return "";
             return PrescriptionDispensingFooter.quantityWithUnit(getQuantity(), unitName);
         }
 
@@ -1737,7 +1740,8 @@ public class RxPrescriptionData {
         }
 
         public void setQuantity(String RHS) {
-            if (!Objects.equals(this.quantity, RHS)) {
+            if (!Objects.equals(this.quantity, RHS)
+                    || preserveStoredQuantity && storedQuantity == null && "0".equals(RHS)) {
                 preserveStoredQuantity = false;
                 preserveStoredUnitName = false;
             }
@@ -2280,6 +2284,8 @@ public class RxPrescriptionData {
         public boolean AddToFavorites(String providerNo, String favoriteName) {
             Favorite fav = new Favorite(0, providerNo, favoriteName, this.getBrandName(), this.getGCN_SEQNO(), this.getCustomName(), this.getTakeMin(), this.getTakeMax(), this.getFrequencyCode(), this.getDuration(), this.getDurationUnit(), this.getRecordedQuantity(), this.getRepeat(), this.getNosubsInt(), this.getPrnInt(), this.getSpecial(), this.getGenericName(), this.getAtcCode(), this.getRegionalIdentifier(), this.getUnit(), this.getRecordedUnitName(), this.getMethod(), this.getRoute(), this.getDrugForm(),
                     this.getCustomInstr(), this.getRecordedDosage());
+            fav.setRecordedRepeat(this.getRecordedRepeat());
+            fav.removeGeneratedDispensingFooter();
             fav.setDispenseInternal(this.getDispenseInternal());
             fav.setMedicationComponents(getMedicationComponents());
 
@@ -2506,7 +2512,7 @@ public class RxPrescriptionData {
         String duration;
         String durationUnit;
         String quantity;
-        int repeat;
+        private Integer repeat;
         boolean nosubs;
         boolean prn;
         boolean customInstr;
@@ -2690,11 +2696,20 @@ public class RxPrescriptionData {
         }
 
         public int getRepeat() {
-            return this.repeat;
+            return repeat == null ? 0 : repeat;
         }
+
+        public Integer getRecordedRepeat() { return repeat; }
+
+        public void setRecordedRepeat(Integer value) { repeat = value; }
 
         public void setRepeat(int RHS) {
             this.repeat = RHS;
+        }
+
+        /** Drops a verified generated footer before editing the separate dispensing fields. */
+        public void removeGeneratedDispensingFooter() {
+            special = PrescriptionDispensingFooter.removeFrom(special, quantity, unitName, repeat, null, nosubs);
         }
 
         public boolean getNosubs() {
@@ -2799,7 +2814,7 @@ public class RxPrescriptionData {
             f.setDuration(this.getDuration());
             f.setDurationUnit(this.getDurationUnit());
             f.setQuantity(this.getQuantity());
-            if (f.getRepeat() != getRepeat()) f.setRepeat(getRepeat());
+            f.setRecordedRepeat(getRecordedRepeat());
             f.setNosubs(this.getNosubsInt() != 0);
             f.setPrn(this.getPrnInt() != 0);
             // A newly staged custom drug may have no instructions yet. The favorites
@@ -2959,6 +2974,8 @@ public class RxPrescriptionData {
     public static boolean addToFavorites(String providerNo, String favoriteName, Drug drug) {
         Favorite fav = new Favorite(0, providerNo, favoriteName, drug.getBrandName(), drug.getGcnSeqNo(), drug.getCustomName(), drug.getTakeMin(), drug.getTakeMax(), drug.getFreqCode(), drug.getDuration(), drug.getDurUnit(), drug.getQuantity(), drug.getRepeat() == null ? 0 : drug.getRepeat(), drug.isNoSubs(), drug.isPrn(), drug.getSpecial(), drug.getGenericName(), drug.getAtc(), drug.getRegionalIdentifier(), drug.getUnit(), drug.getUnitName(), drug.getMethod(), drug.getRoute(), drug.getDrugForm(), drug.isCustomInstructions(),
                 drug.getDosage());
+        fav.setRecordedRepeat(drug.getRepeat());
+        fav.removeGeneratedDispensingFooter();
         fav.setMedicationComponents(drug.getMedicationComponents());
         fav.setDispenseInternal(drug.getDispenseInternal());
         return fav.Save();

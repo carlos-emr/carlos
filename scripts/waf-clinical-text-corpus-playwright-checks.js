@@ -583,11 +583,11 @@ function rows(s, ctx) {
         new URLSearchParams(r.request().postData() || '').get('parameterValue') === 'updateSpecialInstruction',
         () => page.locator(`#quantity_${this.card}`).click());
     },
-    /** Retype the staged custom drug's name in its own box: the key-up posts it to rx/WriteScript saveCustomName. */
+    /** Retype the staged custom drug's name in its own box: leaving the field posts it to rx/WriteScript saveCustomName. */
     async rename(text) {
       const box = this.page.locator(`#drugName_${this.card}`);
       await box.fill(text);
-      return this.ajax('rx/WriteScript', (r) => /parameterValue=saveCustomName/.test(r.request().postData() || ''), () => box.press('End'));
+      return this.ajax('rx/WriteScript', (r) => /parameterValue=saveCustomName/.test(r.request().postData() || ''), () => box.blur());
     },
     /** Reveal the card's More panel and type its comment, which Save Only posts as rxComment_<n>. */
     async comment(text) {
@@ -694,7 +694,7 @@ function rows(s, ctx) {
     key: 'rx-custom-drug-name', ...FACTS['rx-custom-drug-name'],
     drive: 'typed: real UI (Rx ▸ custom drug staged from the search box, then renamed in its own box; the key-up post is the row)',
     // A single-line box over drugs.customName, which is 60 characters wide. The rename is posted to the session stash
-    // only (saveCustomName); what Save Only then stores is the next row's business, so this one stops at the key-up.
+    // only (saveCustomName); what Save Only then stores is the next row's business, so this one stops after the name is saved.
     fields: [{ name: 'name', limit: 60, joiner: ' ' }],
     async drive_(values, ui) {
       await ui.stage(values.name, '1 tab PO BID x 14 days');

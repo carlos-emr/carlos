@@ -401,6 +401,87 @@ class RxFavoriteWriteUnitTest extends CarlosUnitTestBase {
         assertThat(stored.getUnitName()).isEqualTo("bottles");
     }
 
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({"true,0,2", "false,0,2", "true,missing,missing", "false,missing,missing"})
+    void shouldStageTheEditedQuantityAndExactRepeat_whenTheFullFavoriteFormEchoesTheOldFooter(
+            boolean ajax, String oldCount, String newCount) throws Exception {
+        Integer oldRepeat = "missing".equals(oldCount) ? null : Integer.valueOf(oldCount);
+        Integer newRepeat = "missing".equals(newCount) ? null : Integer.valueOf(newCount);
+        stored.setRecordedRepeat(oldRepeat);
+        stored.setQuantity("21");
+        stored.setUnitName("cap");
+        stored.setCustomName(null);
+        String directions = "Recorded product\nTake one capsule daily";
+        String original = directions + "\nQty:21 cap" + (oldRepeat == null ? "" : " Repeats:" + oldRepeat);
+        stored.setSpecial(original);
+        if (ajax) {
+            editParameters(String.valueOf(FAVORITE_ID), java.util.Objects.toString(newRepeat, ""));
+            request.setParameter("special", original);
+            request.setParameter("customName", "");
+            request.setParameter("quantity", "30 cap");
+            request.setParameter("quantityIncludesUnit", "true");
+            assertThat(ajaxEdit()).isEqualTo(ActionSupport.NONE);
+            assertThat(response.getStatus()).isEqualTo(204);
+        } else {
+            var action = new RxUpdateFavorite2Action();
+            action.setFavoriteId(String.valueOf(FAVORITE_ID));
+            action.setFavoriteName("Edited");
+            action.setRepeat(java.util.Objects.toString(newRepeat, ""));
+            action.setQuantity("30 cap");
+            action.setCustomName("");
+            action.setSpecial(original);
+            assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        }
+        assertThat(stored.getSpecial()).isEqualTo(directions);
+        assertThat(stored.getRecordedRepeat()).isEqualTo(newRepeat);
+        assertThat(stored.getCustomName()).isNull();
+        var data = new RxPrescriptionData();
+        var card = data.newPrescription(PROVIDER_NO, 42, data.getFavorite(FAVORITE_ID));
+        card.requireSafeImportedRenewal();
+        assertThat(card.getRecordedQuantity()).isEqualTo("30");
+        assertThat(card.getRecordedRepeat()).isEqualTo(newRepeat);
+        assertThat(card.getRecordedUnitName()).isEqualTo("cap");
+    }
+
+    @Test
+    void shouldRefuseUnreconciledFavoriteDirections_withoutChangingStoredData() throws Exception {
+        stored.setSpecial("Take once");
+        stored.setQuantity("21");
+        stored.setUnitName("cap");
+        editParameters(String.valueOf(FAVORITE_ID), "2");
+        request.setParameter("quantity", "30 cap");
+        request.setParameter("special", "Take once\nQty:99 cap Repeats:8");
+        ajaxEdit();
+        assertThat(response.getStatus()).isEqualTo(409);
+        assertThat(response.getHeader("X-Carlos-Rx-Review")).isEqualTo("dispensing");
+        assertThat(stored.getQuantity()).isEqualTo("21");
+        assertThat(stored.getSpecial()).isEqualTo("Take once");
+    }
+
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({"Rename,204", "NuLl,400"})
+    void shouldClearIngredientsOnlyOnAValidProductRename_whenEditingACustomFavorite(String name, int status)
+            throws Exception {
+        stored.setName("Custom favorite");
+        stored.setCustomName("Original");
+        stored.setMedicationComponents("recorded ingredients");
+        editParameters(String.valueOf(FAVORITE_ID), "0");
+        request.setParameter("customName", name);
+        ajaxEdit();
+        assertThat(response.getStatus()).isEqualTo(status);
+        assertThat(stored.getCustomName()).isEqualTo(status == 204 ? name : "Original");
+        assertThat(stored.getMedicationComponents()).isEqualTo(status == 204 ? null : "recorded ingredients");
+    }
+
+    @Test
+    void shouldRejectAnEmptyRepeat_whenTheFavoriteAlreadyHasACount() throws Exception {
+        stored.setRepeat(1);
+        editParameters(String.valueOf(FAVORITE_ID), "");
+        ajaxEdit();
+        assertThat(response.getStatus()).isEqualTo(400);
+        assertThat(stored.getRecordedRepeat()).isEqualTo(1);
+    }
+
     @Test
     void shouldShowAndEditCompleteSupply_whenFavoriteIsReopened() throws Exception {
         when(favoriteDao.findByProviderNo(PROVIDER_NO)).thenReturn(java.util.List.of(stored));
@@ -472,7 +553,7 @@ class RxFavoriteWriteUnitTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest(name = "repeat=\"{0}\"")
-    @ValueSource(strings = {"", "two", "-1"})
+    @ValueSource(strings = {"two", "-1"})
     @DisplayName("should answer 400 for a malformed repeat count")
     void shouldReturnBadRequest_whenRepeatMalformed(String repeat) throws Exception {
         editParameters(String.valueOf(FAVORITE_ID), repeat);

@@ -320,7 +320,24 @@ public class BpmhForm2Handler {
     }
 
     public Integer saveFormHistory(BpmhForm2Bean bpmhFormBean) {
+        return savePreparedHistory(prepareHistory(bpmhFormBean));
+    }
 
+    /** Prepare and validate the exact snapshot before a PDF is rendered or a storage claim begins. */
+    public FormBPMH prepareHistory() {
+        return prepareHistory(getBpmhFormBean());
+    }
+
+    public static final class HistoryCapacityExceeded extends IllegalArgumentException {
+        private static final long serialVersionUID = 1L;
+        public HistoryCapacityExceeded() { super("The medication history exceeds the database capacity"); }
+    }
+
+    private static void requireHistoryCapacity(String value, int bytes) {
+        if (value != null && value.getBytes(StandardCharsets.UTF_8).length > bytes) throw new HistoryCapacityExceeded();
+    }
+
+    private FormBPMH prepareHistory(BpmhForm2Bean bpmhFormBean) {
         FormBPMH formBpmh = new FormBPMH(); // BPMH form JPA model bean
 
         // Init JSON strings
@@ -338,6 +355,7 @@ public class BpmhForm2Handler {
         String exactProvider = bpmhFormBean.getProvider() == null ? null : bpmhFormBean.getProvider().getProviderNo();
         int numericProvider = providerNumber(exactProvider);
         formBpmh.setProviderNo(numericProvider);
+        requireHistoryCapacity(bpmhFormBean.getNote(), MEDICATION_HISTORY_BYTES);
         formBpmh.setNote(bpmhFormBean.getNote());
         formBpmh.setOtcReviewed(bpmhFormBean.isConfirm());
         formBpmh.setFamilyDrName(bpmhFormBean.getFamilyDrName());
@@ -357,24 +375,22 @@ public class BpmhForm2Handler {
                 throw new IllegalStateException("BPMH medication history could not be stored", malformed);
             }
         }
-        if (jsonDrugs.getBytes(StandardCharsets.UTF_8).length > MEDICATION_HISTORY_BYTES) {
-            throw new IllegalArgumentException("Medication history exceeds the database capacity");
-        }
+        requireHistoryCapacity(jsonDrugs, MEDICATION_HISTORY_BYTES);
 
         if (allergyList != null) {
             jsonAllergies = JsonUtil.pojoCollectionToJson(allergyList, IGNORE_METHODS);
-            if (jsonAllergies.getBytes(StandardCharsets.UTF_8).length > 65_535) {
-                throw new IllegalArgumentException("Allergy history exceeds the database capacity");
-            }
+            requireHistoryCapacity(jsonAllergies, 65_535);
         }
 
         formBpmh.setAllergies(jsonAllergies);
         formBpmh.setDrugs(jsonDrugs);
+        return formBpmh;
+    }
 
+    /** Persist the already validated snapshot, including the exact data used for a new print. */
+    public Integer savePreparedHistory(FormBPMH formBpmh) {
         getFormBPMHDao().persist(formBpmh);
-
         return formBpmh.getId();
-
     }
 
     public void setFormBeanDemographic(Demographic demographic) {

@@ -1737,6 +1737,9 @@ function renderRxStage() {
             if (typeof input.defaultValue === 'string' && input.value !== input.defaultValue
                     && input.getAttribute('aria-invalid') !== 'true') updateProperty(input.id);
         }
+        for (const input of document.querySelectorAll('#drugForm input[data-custom-note]')) {
+            if (input.value !== (input._rxAcceptedName ?? input.defaultValue)) saveCustomName(input);
+        }
         var calculating = document.querySelector('#drugForm [data-calculation-blocked]');
         if (calculating) {
             var status = calculating.querySelector('[data-calculation-status]');
@@ -2197,6 +2200,7 @@ function customWarning2(){
 
 }
 function saveCustomName(element) {
+    if (!validateCustomName(element)) return;
     const cardId = element.id.substring('drugName_'.length);
     const card = document.getElementById('set_' + cardId);
     if (!card || card._rxCalculationConflict) return;
@@ -2205,7 +2209,7 @@ function saveCustomName(element) {
         card._rxPendingPropertyEdits[element.id] = () => saveCustomName(element);
         return;
     }
-    if (element._rxAcceptedName === element.value || !element.value.trim() && element.dataset.customNote !== 'true') return;
+    if (element._rxAcceptedName === element.value) return;
     const acknowledgement = document.getElementById('calculationAck_' + cardId);
     const observed = Number.isInteger(card._rxObservedSequence) ? card._rxObservedSequence : -1;
     const sequence = Math.max(observed, Number(acknowledgement.value));
@@ -2242,6 +2246,13 @@ function saveCustomName(element) {
             acknowledgement.value = String(accepted);
         }});
 }
+function validateCustomName(element) {
+    const valid = Array.from(element.value).length <= 120 && !/^[Nn][Uu][Ll][Ll]$/.test(element.value.trim());
+    if (valid) element.removeAttribute('aria-invalid');
+    else element.setAttribute('aria-invalid', 'true');
+    return valid;
+}
+
 function openSavedPrescriptionPreview(transport) {
     var saved;
     try {
@@ -2598,7 +2609,9 @@ function popForm2(scriptId, saveAndPrint){
 			})
 
 function addFav(randomId, brandName) {
-    const suggested = Array.from(brandName || '').slice(0, 50).join('');
+    const field = document.getElementById('drugName_' + randomId);
+    if (field?.dataset.customNote !== undefined && !validateCustomName(field)) return;
+    const suggested = Array.from(field?.value ?? brandName ?? '').slice(0, 50).join('');
     const name = window.prompt('Please enter a name for the Favorite:', suggested);
     if (name == null || !name.trim()) return;
     if (Array.from(name).length > 50) {

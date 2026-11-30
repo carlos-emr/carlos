@@ -25,6 +25,14 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  * @since 2026-11-26
  */
 public record DrugStrength(Float amount, String unit) {
+    /** Verifies each supplied legacy strength field against the product evidence used on read. */
+    public void requireMatchingEcho(Float legacyStrength, String legacyUnit) {
+        if (legacyStrength != null && !legacyStrength.equals(amount)
+                || legacyUnit != null && !legacyUnit.isBlank() && !legacyUnit.strip().equals(unit)) {
+            throw new IllegalArgumentException("Legacy and exact medication strengths disagree");
+        }
+    }
+
     private static final List<String> STRENGTH_UNITS = List.of(
             "units", "unit", "mmol", "mcg", "meq", "mg", "kg", "µg", "μg", "ug", "ml", "iu", "g", "l", "%");
     private static final List<String> CONCENTRATION_BASES = List.of(

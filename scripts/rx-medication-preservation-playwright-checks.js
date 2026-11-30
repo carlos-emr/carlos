@@ -73,6 +73,10 @@ async function workflow(s) {
   const rx = await openRx(s, patient);
   await s.step('unit-qualified quantity skips count-based duration and decimal quantity saves cleanly', async () => {
     const key = await stageCustomDrugSettled(rx, `${marker}-decimal`);
+    const customName = rx.locator('#drugName_' + key);
+    h.assert((await customName.getAttribute('oninput')).includes('validateCustomName')
+      && (await customName.getAttribute('onchange')).includes('saveCustomName'),
+    'A custom medication must validate while typing and commit its name on change');
     await rx.locator(`#instructions_${key}`).fill('Take 1 tab po daily');
     const [parsed] = await Promise.all([
       rx.waitForResponse(r => isRxActionPost(r, '/rx/UpdateScript', 'parseInstructions'), { timeout: TIMEOUT }),
@@ -100,6 +104,15 @@ async function workflow(s) {
     h.assert(decResp.status() === 200, `updateQty(7.50) answered HTTP ${decResp.status()}`);
     const decBody = await decResp.json();
     h.assert(String(decBody.calQuantity) === '7.5', `Expected canonical calQuantity 7.5, got ${JSON.stringify(decBody)}`);
+
+    const [restored] = await Promise.all([
+      rx.waitForResponse(r => isRxActionPost(r, '/rx/WriteScript', 'iterateStash'), {timeout: TIMEOUT}),
+      rx.reload(),
+    ]);
+    h.assert(restored.ok(), 'The saved draft could not be reloaded');
+    await qty.waitFor({state: 'visible', timeout: TIMEOUT});
+    h.assert(['7.5', '7.50'].includes(await qty.inputValue()),
+      'Restoring the staged draft replaced the manually entered quantity');
 
     const pharmacyNote = 'Supply in two packs & keep refrigerated.';
     const pharmacyInput = rx.locator(`#siInput_${key}`);
@@ -376,7 +389,8 @@ async function workflow(s) {
       .some(input => !prior.includes(input.id)), [...existing]);
     const card = await editor.locator('#rxText input[id^="drugName_"]').evaluateAll((nodes, prior) => {
       const input = nodes.find(node => !prior.includes(node.id));
-      return { name: input.value, savesCustom: (input.getAttribute('onkeyup') || '').includes('saveCustomName') };
+      return { name: input.value, savesCustom: (input.getAttribute('oninput') || '').includes('validateCustomName')
+        || (input.getAttribute('onchange') || '').includes('saveCustomName') };
     }, [...existing]);
     h.assert(card.name === basePayload.brandName && !card.savesCustom, 'Zero-GCN favorite lost its brand name or selected the custom-name handler');
     await saveOnly(editor);

@@ -160,7 +160,7 @@ public final class PrescriptionDispensingFooter {
     }
 
     /** Keeps directions and notes surrounding the source dispensing line when preparing a renewal. */
-    static String removeFrom(String text, String storedQuantity, String storedUnitName, Integer repeats,
+    public static String removeFrom(String text, String storedQuantity, String storedUnitName, Integer repeats,
                              String pharmacy, boolean substitutionRecorded) {
         Footer footer = reviewedFooter(text, storedQuantity, storedUnitName, repeats);
         String directions;
@@ -712,6 +712,8 @@ public final class PrescriptionDispensingFooter {
     // FindSecBugs IMPROPER_UNICODE: compare the written unit using canonical accents and the two accepted micro signs.
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "NFC and root-locale casing are used only for comparison; the authored prescription text is preserved")
     static String dispenseUnitKey(String unit) {
+        // NFC maps the Kelvin sign to K. Keep that distinct from a prescribed kilogram.
+        if (unit.indexOf('\u212A') >= 0) return unit;
         return Normalizer.normalize(unit, Normalizer.Form.NFC).toLowerCase(Locale.ROOT).replace('µ', 'μ');
     }
 

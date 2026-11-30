@@ -258,7 +258,12 @@ class RxPrescribeMariaDbIntegrationTest {
             favorite.setName("Synthetic history");
             favorite.setMethod("Rub well in");
             favorite.setDosage(text);
-            favorite.setSpecial("Synthetic");
+            favorite.setSpecial(text);
+            favorite.setQuantity(quantity);
+            favorite.setDuration(quantity);
+            favorite.setRepeat(200);
+            String components = "[{\"name\":\"Recorded ingredient\",\"strength\":\"5\",\"unit\":\"mg\"}]";
+            favorite.setMedicationComponents(components);
             em.persist(favorite);
             var form = new FormBPMH();
             form.setDemographicNo(42);
@@ -266,6 +271,10 @@ class RxPrescribeMariaDbIntegrationTest {
             form.setFormCreated(new Date());
             form.setFormEdited(new Date());
             form.setAllergies(history);
+            String medicationHistory = "[{\"instruction\":\"" + "💊".repeat(17_000) + "\"}]";
+            form.setDrugs(medicationHistory);
+            form.setNote(text);
+            form.setOtcReviewed(true);
             em.persist(form);
             em.flush();
             em.clear();
@@ -280,7 +289,16 @@ class RxPrescribeMariaDbIntegrationTest {
             assertThat(stored.getMethod()).isEqualTo("Rub well in");
             assertThat(storedFavorite.getMethod()).isEqualTo(stored.getMethod());
             assertThat(em.find(Favorites.class, favorite.getId()).getDosage()).isEqualTo(text);
-            assertThat(em.find(FormBPMH.class, form.getId()).getAllergies()).isEqualTo(history);
+            assertThat(storedFavorite.getSpecial()).isEqualTo(text);
+            assertThat(storedFavorite.getQuantity()).isEqualTo(quantity);
+            assertThat(storedFavorite.getDuration()).isEqualTo(quantity);
+            assertThat(storedFavorite.getRecordedRepeat()).isEqualTo(200);
+            assertThat(storedFavorite.getMedicationComponents()).isEqualTo(components);
+            var restored = em.find(FormBPMH.class, form.getId());
+            assertThat(restored.getAllergies()).isEqualTo(history);
+            assertThat(restored.getDrugs()).isEqualTo(medicationHistory);
+            assertThat(restored.getNote()).isEqualTo(text);
+            assertThat(restored.getOtcReviewed()).isTrue();
         });
     }
 
