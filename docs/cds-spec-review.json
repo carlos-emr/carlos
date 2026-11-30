@@ -3063,14 +3063,14 @@
       "transaction": "All source/native units are sealed before writes. Category anchor/native child and <=32-field preservation pages have independent short owning transactions with epoch fence, strict audit, exact target receipts and source checkpoint; chart hold releases only after expected-key reconciliation. Source-only disposition is not a native clinical fact."
     },
     "medication-dose": {
-      "destination": "Drug.cdsDoseText/unit/unitName; legacy takeMin/takeMax only if completely representable.",
+      "destination": "Drug.cdsDoseText and Drug.unit. Drug.takeMin and Drug.takeMax hold representable dose bounds.",
       "disposition": "native-and-source",
       "errorPolicy": "Pinned-XSD invalidity and unsupported semantic/capacity cases block preflight/sealing. Documented complete-source fallbacks carry durable source-path warnings or clinical-review blockers, never silent truncation or invented dates/authorship. Native/field failures roll back their unit, retain holds and require reconciliation/resume; a clinical review blocker is not clean completion.",
       "implementation": [
         "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalNormalizationService.java",
         "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsMedicationPersister.java"
       ],
-      "normalization": "Fractions/ranges/text remain exact; no leading-number truncation or zero-dose invention.",
+      "normalization": "Fractions/ranges/text remain exact; no leading-number truncation or zero-dose invention. The administration unit is independent of the dispensing unit in Drug.unitName. A dose unit alone leaves the dispensing unit empty.",
       "normativeBasis": [
         "EMR Data Migration Implementation Guide v1.1 section 10 (MedicationsAndTreatments)",
         "EMR Data Migration Requirements v1.1 DP02.01",
@@ -3234,7 +3234,7 @@
       "transaction": "All source/native units are sealed before writes. Category anchor/native child and <=32-field preservation pages have independent short owning transactions with epoch fence, strict audit, exact target receipts and source checkpoint; chart hold releases only after expected-key reconciliation. Source-only disposition is not a native clinical fact."
     },
     "medication-native-residual-extensions": {
-      "destination": "The exact CARLOS.Medication.Archived.v1 boolean carrier preserves native Drug.archived independently of clinical PrescriptionStatus/currentness. Complete native prescription context and all unknown residual names remain protected source values. A prescription's drugReason rows the chart shows (archivedFlag 0) are exported whole in the CARLOS.Medication.Reasons.v1 string carrier (token-safe JSON, SQL NULL and empty distinct); the indication's ICD-9 code (the one active primary reason, else the only active reason) is ProblemCode when it is one to ten printable characters without spaces. On an imported medication the sender's ProblemCode is never replaced or repeated: CARLOS reasons are added beside it, and their ProblemCode only when the source occurrence has none. From a CARLOS sender's CARLOS.Medication.Source.v1 (the token-safe JSON of the complete native drugs row) the importer restores drugs.unitName as the quantity unit when the native unitName differed from the dose unit and the standard Quantity is exactly the native amount followed by that unit, and drugs.prn as the exact native as-needed flag (#6198). A native duration, quantity, flag or date the element cannot state is left out of its element and stays exact in CARLOS.Medication.Source.v1. An imported prescription changed in CARLOS (archived, hidden from the CPP) is exported with the status its archive reason gives, a corrected or added CARLOS.Medication.Archived.v1 and its complete current row in CARLOS.Medication.CurrentSource.v1, which an importer keeps as opaque source.",
+      "destination": "The exact CARLOS.Medication.Archived.v1 boolean carrier preserves native Drug.archived independently of clinical PrescriptionStatus/currentness. Complete native prescription context and all unknown residual names remain protected source values. A prescription's drugReason rows the chart shows (archivedFlag 0) are exported whole in the CARLOS.Medication.Reasons.v1 string carrier (token-safe JSON, SQL NULL and empty distinct); the indication's ICD-9 code (the one active primary reason, else the only active reason) is ProblemCode when it is one to ten printable characters without spaces. On an imported medication the sender's ProblemCode is never replaced or repeated: CARLOS reasons are added beside it, and their ProblemCode only when the source occurrence has none. For a CARLOS sender, the importer checks the carried dispensing unit against the standard Quantity. An explicit current quantityUnit carries an edit or a removal independently of the administration unit. Older exports use the recorded row and any available evidence about a copied unit. Uncertain historical equality is flagged and the original values stay available. The native as-needed flag comes from drugs.prn (#6198). A native duration, quantity, flag or date the element cannot state is left out of its element and stays exact in CARLOS.Medication.Source.v1. An imported prescription changed in CARLOS (archived, hidden from the CPP) is exported with the status its archive reason gives, a corrected or added CARLOS.Medication.Archived.v1 and its complete current row in CARLOS.Medication.CurrentSource.v1, which an importer keeps as opaque source.",
       "disposition": "native-and-source",
       "errorPolicy": "Pinned-XSD invalidity and unsupported semantic/capacity cases block preflight/sealing. Documented complete-source fallbacks carry durable source-path warnings or clinical-review blockers, never silent truncation or invented dates/authorship. Native/field failures roll back their unit, retain holds and require reconciliation/resume; a clinical review blocker is not clean completion.",
       "implementation": [
@@ -3290,7 +3290,8 @@
         "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsSourceContextRestorationUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportMedicationFieldReconcilerUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportMedicationRetainedAssemblerUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicExportAction42ActionDosageXmlUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicExportAction42ActionDosageXmlUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportMedicationRetainedAssemblerUnitTest.java#shouldSendAndReimportTheEditedDispenseUnit_whenTheDoseUnitStaysTheSame"
       ],
       "transaction": "All source/native units are sealed before writes. Category anchor/native child and <=32-field preservation pages have independent short owning transactions with epoch fence, strict audit, exact target receipts and source checkpoint; chart hold releases only after expected-key reconciliation. Source-only disposition is not a native clinical fact."
     },
@@ -3338,7 +3339,8 @@
         "src/test/java/io/github/carlos_emr/carlos/webserv/rest/DemographicServiceUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicExportAction42ActionDosageXmlUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsSourceContextRestorationUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportMedicationFieldReconcilerUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportMedicationFieldReconcilerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicExportAction42ActionDosageXmlUnitTest.java#shouldRestoreTheOriginalDispensingAndSeparateInstructions_whenImportingThePatientArchive"
       ],
       "transaction": "All source/native units are sealed before writes. Category anchor/native child and <=32-field preservation pages have independent short owning transactions with epoch fence, strict audit, exact target receipts and source checkpoint; chart hold releases only after expected-key reconciliation. Source-only disposition is not a native clinical fact."
     },
@@ -3430,7 +3432,7 @@
         "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalNormalizationService.java",
         "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsMedicationPersister.java"
       ],
-      "normalization": "Each component has a 32768-codepoint preparation budget; oversized component uses visible full-source reference and reconciliation flag, not a prefix. A DrugDescription naming another strength than the standard Strength (a combination product, or a concentration such as 250 mg/5 mL beside Strength 250 mg) also sets the reconciliation flag, because Drug.dosage holds only the standard Strength; the same amount and unit restated per one dosage unit (500 mg/capsule, 500mg / tab, 500 mg per tablet) is not another strength. Native export qualifies database-selected DINs using a frozen configured DrugRef unique-DIN lookup, outside any clinical transaction and bound to unchanged scalar patient drug identities/code/catalogue keys. Representative DINs may differ from authored names and native strength text (guide10.1); those source values are never replaced. Guide10.5 requires the amount of the first database ingredient, including combination products; the entire ordered ingredient reference and original native strength remain source context. Unqualified custom identifiers never become DINs. A catalogue selection whose stored identifier is not an eight-digit DIN, or whose DIN the reference answers with no product, has no public reference and is exported without a DIN, its stored identifiers exact and unqualified in the source residual; a malformed or mismatched reference answer requires review. Strength is written only when the first ingredient's amount is a positive decimal of at most 10 characters and its unit a non-empty token of at most 20 (CdsExportNativeMedicationMapper.strengthElement); a zero, blank, range or text amount, or a longer amount or unit, leaves the optional Strength out (no number is invented) with the DIN, DrugDescription (drugs.dosage) and the exact reference in CARLOS.Medication.Source.v1, and no longer holds the patient. A record with no Strength from a CARLOS sender restores the carried row's dosage to Drug.dosage exactly when DrugDescription is its element text (isElementTextOf) or is absent for a text longer than 2,000 characters (CdsMedicationDto.strengthText, omitted when null; CdsPreparedMedicationDefaults); another text is CDS_MEDICATION_EXACT_TEXT_NOT_APPLIED on DrugDescription. An imported Strength kept unchanged is held to the schema alone; transport/protocol outages are distinct I/O failures. Native OD maps to CT-024 QD; original codes remain exact source context.",
+      "normalization": "Each component has a 32768-codepoint preparation budget; oversized component uses visible full-source reference and reconciliation flag, not a prefix. A DrugDescription naming another strength than the standard Strength (a combination product, or a concentration such as 250 mg/5 mL beside Strength 250 mg) also sets the reconciliation flag, because Drug.dosage holds only the standard Strength; the same amount and unit restated per one dosage unit (500 mg/capsule, 500mg / tab, 500 mg per tablet) is not another strength. Native export qualifies database-selected DINs using a frozen configured DrugRef unique-DIN lookup, outside any clinical transaction and bound to unchanged scalar patient drug identities/code/catalogue keys. Representative DINs may differ from authored names and native strength text (guide10.1); those source values are never replaced. Guide10.5 requires the amount of the first database ingredient, including combination products; the entire ordered ingredient reference and original native strength remain source context. Unqualified custom identifiers never become DINs. A catalogue selection whose stored identifier is not an eight-digit DIN, or whose DIN the reference answers with no product, has no public reference and is exported without a DIN, its stored identifiers exact and unqualified in the source residual; a malformed or mismatched reference answer requires review. Strength is written only when the first ingredient's amount is a positive decimal of at most 10 characters and its unit a non-empty token of at most 20 (CdsExportNativeMedicationMapper.strengthElement); a zero, blank, range or text amount, or a longer amount or unit, leaves the optional Strength out (no number is invented) with the DIN, DrugDescription (drugs.dosage) and the exact reference in CARLOS.Medication.Source.v1, and no longer holds the patient. A record with no Strength from a CARLOS sender restores the carried row's dosage to Drug.dosage exactly when DrugDescription is its element text (isElementTextOf) or is absent for a text longer than 2,000 characters (CdsMedicationDto.strengthText, omitted when null; CdsPreparedMedicationDefaults); another text is CDS_MEDICATION_EXACT_TEXT_NOT_APPLIED on DrugDescription. An imported Strength kept unchanged is held to the schema alone; transport/protocol outages are distinct I/O failures. Native OD maps to CT-024 QD; original codes remain exact source context. A marked CARLOS patient archive can carry the exact original strength separately. The importer restores it only when its projected strength agrees with the archived standard fields. Multi-ingredient, unitless and concentration text stays available in its original form.",
       "normativeBasis": [
         "EMR Data Migration Implementation Guide v1.1 section 10 (MedicationsAndTreatments)",
         "EMR Data Migration Requirements v1.1 DP02.01",
@@ -3459,12 +3461,13 @@
         "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsCategoryProjectionBoundaryUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalNormalizationServiceUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalStorageMariaDbIntegrationTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/webserv/rest/DemographicServiceUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/webserv/rest/DemographicServiceUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicExportAction42ActionDosageXmlUnitTest.java#shouldRestoreTheOriginalDispensingAndSeparateInstructions_whenImportingThePatientArchive"
       ],
       "transaction": "All source/native units are sealed before writes. Category anchor/native child and <=32-field preservation pages have independent short owning transactions with epoch fence, strict audit, exact target receipts and source checkpoint; chart hold releases only after expected-key reconciliation. Source-only disposition is not a native clinical fact."
     },
     "medication-supply": {
-      "destination": "Drug duration/refillDuration/quantity/refillQuantity/repeat.",
+      "destination": "Drug duration, refillDuration, quantity, unitName, refillQuantity and repeat.",
       "disposition": "native-and-source",
       "errorPolicy": "Pinned-XSD invalidity and unsupported semantic/capacity cases block preflight/sealing. Documented complete-source fallbacks carry durable source-path warnings or clinical-review blockers, never silent truncation or invented dates/authorship. Native/field failures roll back their unit, retain holds and require reconciliation/resume; a clinical review blocker is not clean completion.",
       "implementation": [
@@ -3476,7 +3479,7 @@
         "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportPreparedMedicationMapper.java",
         "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportMedicationFieldReconciler.java"
       ],
-      "normalization": "Initial duration accepts a whole number with optional D/W/M/Y or singular/plural day/week/month/year, case insensitive; a bare number means days. Preserve amount/unit without approximating months/years. Refill duration remains independent numeric days. No treatment end date inferred from dispense duration; int overflow requires review. CARLOS patient archives retain the original amount, including fractions, and record the dispensing unit independently of the dose unit. An explicitly authored equal unit remains an explicit dispensing unit. Newly imported dose-unit fallbacks are marked. Historical equal units without independent evidence retain an unknown origin and require review before renewal. A missing repeat count remains absent.",
+      "normalization": "Initial duration accepts a whole number with optional D/W/M/Y or singular/plural day/week/month/year, case insensitive; a bare number means days. Preserve amount/unit without approximating months/years. Refill duration remains independent numeric days. No treatment end date inferred from dispense duration; int overflow requires review. CARLOS patient archives retain the original amount, including fractions, and record the dispensing unit independently of the dose unit. An explicitly authored equal unit remains an explicit dispensing unit. A new import stores the independently recorded dispensing unit or leaves it empty. A CARLOS transfer can carry a changed or explicitly cleared dispensing unit in quantityUnit. The standard Quantity must agree before a carried unit is used. Historical equal units without independent evidence retain an unknown origin and require review before renewal. A missing repeat count remains absent.",
       "normativeBasis": [
         "EMR Data Migration Implementation Guide v1.1 section 10 (MedicationsAndTreatments)",
         "EMR Data Migration Requirements v1.1 DP02.01",
@@ -3510,7 +3513,8 @@
         "src/test/java/io/github/carlos_emr/carlos/webserv/rest/DemographicServiceUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicExportAction42ActionDosageXmlUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsSourceContextRestorationUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportMedicationFieldReconcilerUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportMedicationFieldReconcilerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportMedicationRetainedAssemblerUnitTest.java#shouldSendAndReimportTheEditedDispenseUnit_whenTheDoseUnitStaysTheSame"
       ],
       "transaction": "All source/native units are sealed before writes. Category anchor/native child and <=32-field preservation pages have independent short owning transactions with epoch fence, strict audit, exact target receipts and source checkpoint; chart hold releases only after expected-key reconciliation. Source-only disposition is not a native clinical fact."
     },
@@ -4216,7 +4220,8 @@
     "Review for #6185 same-mass concentration context: Drug.preserveUnchangedMedicationValues passes source.drugForm and source.genericName to DrugStrength.fromDosage so same-product REST echoes preserve stored same-mass concentrations consistently with DrugConverterImpl. No mapped JPA column, getter/setter, or CDS reader/exporter projection changed; refreshed only Drug.java's reviewed hash.",
     "PR #6424 verifies ingredient provenance on native and retained medication export, the versioned source carriers, normalization, storage and re-import. A changed or unconfirmed product cannot inherit ingredients. The medication readers preserve one-sided dose bounds, exact quantities and the original OSCAR row.",
     "PR #6424 verifies composed and decomposed French accents in an embedded dispensing unit. The Drug model checks the unit using canonical Unicode composition and retains the original spelling in the clinical record and exchange fields.",
-    "PR #6424 verified the medication supply, native residual and staged renewal mappings after the dispensing review. Nullable recorded quantity and repeats stay distinct from zero. Unchanged source evidence is retained. An unverified product reference or malformed current ingredient field cannot restore an old ingredient list."
+    "PR #6424 verified the medication supply, native residual and staged renewal mappings after the dispensing review. Nullable recorded quantity and repeats stay distinct from zero. Unchanged source evidence is retained. An unverified product reference or malformed current ingredient field cannot restore an old ingredient list.",
+    "PR #6424 verified the two existing unit fields, current dispensing-unit edits and clears, and archive strength and direction text after export and re-import. Historic OSCAR data keeps its source wording when the dispensing unit cannot be established."
   ],
   "reviewedImplementationSha256": {
     "src/main/java/io/github/carlos_emr/carlos/casemgmt/dao/CaseManagementIssueDAO.java": "aba5e610d774d19fe4f87e3025539f9b1eb235303bf6d6ac66f598812171c352",
@@ -4230,14 +4235,14 @@
     "src/main/java/io/github/carlos_emr/carlos/commn/model/Contact.java": "d99fcad3390fc32ccc49a5bd6b834ef68ab22ee87c2b2dc665fc340aa18cc1ad",
     "src/main/java/io/github/carlos_emr/carlos/commn/model/Demographic.java": "51e9d8e4027521c18575b5f76e2a452b63ad2fbbd94e045fd2665de4ffc8a399",
     "src/main/java/io/github/carlos_emr/carlos/commn/model/Document.java": "d5f4136f10342873ab4a36513e67c22d10e2e449d4c4ab68bc2d0fea69bf26d5",
-    "src/main/java/io/github/carlos_emr/carlos/commn/model/Drug.java": "96153a6fd31e6ab764bc58799a9ac8ef4f99710935b842c77334febee4094854",
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/Drug.java": "f0c8f6d30c75b4807b68881658d1b3c87707903f6bbb3cf6b97712590d877e33",
     "src/main/java/io/github/carlos_emr/carlos/commn/model/PharmacyInfo.java": "de6f091818d30531a93ec6d08e97c84dab5860619c45c10d6986db9440f16bc5",
     "src/main/java/io/github/carlos_emr/carlos/commn/model/ProfessionalContact.java": "f20b8173073ba12f3da1b9dc2bc63708d5a2a9c2d45adf71c04396b85de8c5f1",
     "src/main/java/io/github/carlos_emr/carlos/demographic/cds/contract/CdsAppointmentSourceContract.java": "ae72ee89e45114234a1ac7e5ee7a71f9af745b7eba75692794fef0f73c84c1ae",
     "src/main/java/io/github/carlos_emr/carlos/demographic/cds/contract/CdsCppExtensionProjection.java": "d285d7639b3b0f35ce3f9157e349b990abd3e604fc857d36e960bb110fd196e4",
     "src/main/java/io/github/carlos_emr/carlos/demographic/cds/contract/CdsDemographicCarrierContract.java": "1089d17c94b69259458b0c5ef1c2714b9b5d4854ebe30019b6469f04b1cc88e4",
     "src/main/java/io/github/carlos_emr/carlos/demographic/cds/contract/CdsMergedChartContract.java": "9f3cb68e43be6baf1e47c635b40c15044b96c22a56b7ee7f99dd0837b5163cde",
-    "src/main/java/io/github/carlos_emr/carlos/demographic/cds/contract/CdsNativeExtensionContract.java": "a6883b49e0e894f232d573601d3e41334dee7db2004efbd5db31e3e2c4c58f54",
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cds/contract/CdsNativeExtensionContract.java": "95d9adff713bb491ebc135024920413d8f0c850ed05c4fb87db41e4eb1f562f9",
     "src/main/java/io/github/carlos_emr/carlos/demographic/cds/contract/CdsPatientStatusLabels.java": "72b2b720de7a371ac3a05a1754288f552b58080a9dc6856965a5e049c4766701",
     "src/main/java/io/github/carlos_emr/carlos/demographic/cds/contract/CdsPreparedAllergyDefaults.java": "bcd4768cc2f6d342d625e78c1d33b3e0d05827cabddd0378d8e013c6947db632",
     "src/main/java/io/github/carlos_emr/carlos/demographic/cds/contract/CdsPreparedHistoryDefaults.java": "8a70e8a839689f5a34f104920ab39fde1fa069f743483e64b26feefe44919407",
@@ -4250,14 +4255,14 @@
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportImmunizationFieldReconciler.java": "7b211d6655671a347d02baedd7741a631f3f564053a57a5db34b2777c3f89083",
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportImmunizationProjectionEvidence.java": "ee2761b396ac7cf5e4c846356420cf40efe35e88acafcc1f5104c7ba732d1ef2",
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportIssueMarkerMapper.java": "9d6589cdae9995ac0aa65a59f60cc4c598833eae98704e553805847876bf9249",
-    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportMedicationFieldReconciler.java": "abd7e0ab7aba9258c20053cd56587b84472a2f9688750253bb7c6333617e3b47",
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportMedicationFieldReconciler.java": "ba985b7d41432ac4c3323ec65c166cc522a81602b43f937302bbcfb55264c09f",
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportMedicationReasonMapper.java": "c4a45d66de4528dc882ded9636d233e4b4101227fe799f93eb7a0fa00e120f7d",
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportMergeGroupPlanner.java": "1be04f5b499552df41c099c87bbec3e583e325019131372137e287fd0ebe1cc7",
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportMergePrivilegeSourceReader.java": "149cc5e446dc8585e1a675060abc9b541cac2227684ac21bb754bfb1289320f7",
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportMergedChartComposer.java": "44629c2ed4e4c3c302ea0a017072641e4c8e2345bb80e0602d68f4cb7499804e",
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportMergedChartMapper.java": "efbaaec1bd41679d8918a270b7d58611bfd0910a6d4ff03b80835e1ace1c8dc9",
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportMergedChartReadMe.java": "886d68925e23dbe79f865ac262a6293d2c37fc4fdc05b69b074fa937f25af927",
-    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportNativeMedicationMapper.java": "2d0370d2c352b661329bf0e0b36194f5e384276aed2c2cc4f0aa7d24c13cd19c",
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportNativeMedicationMapper.java": "87525b4593fa76623b926fdc8725fb93c727ab734219caf0baa1025b4183779e",
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportPreparedMedicationMapper.java": "71a0a6a46d0940232181e3767179336844ca2d5d1f27c18dec8cebd48d6135b5",
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportRetainedMergedChartRecords.java": "ab91d5882bef3add33f74b8919d27fbafea16f250d80d1d05bc3cccf927e186f",
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportRetainedPreparationReader.java": "d10fa546247f215744151c9446d5853362bfed45bd073083062e9de16f422aee",
@@ -4266,7 +4271,7 @@
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/dto/CdsHistoryExtensionNativeDto.java": "50dbeee01499f06a770e8230e293ca021d61901290ed900601b873190412dad6",
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/dto/CdsHistoryNativeDto.java": "89d1d834f73730a6fe798ad1f57fb781ef45bd0c06b9f34f8903ad45b46eb088",
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/dto/CdsImmunizationDto.java": "88b671d8b3bfc82edc35fdea06233068b12f8409c2bdca3cc83ec43e7612e90c",
-    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/dto/CdsMedicationDto.java": "387fd7db1fb8001128f6f4b4999461e46431d051de2d52b90f8b8a4790637f58",
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/dto/CdsMedicationDto.java": "150da9e769db79366eb8607e382cf31154af519d4916b4f2f6244807c966a1b2",
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/dto/CdsMedicationNativeDto.java": "38bf6d26dc4880e5dca515bdebf8e2c347782e59ed2d1242ed126b6e5c4382a4",
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/dto/CdsNativeIssuesDto.java": "4d61841b23e0cd2c8ed92fde2ae194b0d43b078217035677346970d1ccd9973f",
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/dto/CdsTemporalDto.java": "dd9962f4871fac91c36dd829bbeef83c70cde778b1eafb9ed390a327bfe72c3b",
@@ -4277,7 +4282,7 @@
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsCareImportService.java": "fad8087d3ce68ca7ebfc1852896661f6b429f9bd85fb298e3a1c533b61501f59",
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsCareNormalizationService.java": "4251401737cbbbc54d03e3e42bb50bb9c24ddcf28a42e869ee714f1a2c78d553",
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsCarePersister.java": "c97d6be4687059ebdd5f6b35aeee052d2bfc7fcde333b493e3806a0d134e043e",
-    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalNormalizationService.java": "19dec00c771fc4148c8756ac2e76dc866c397dd3d9e9d5f8f43dc121d85fe309",
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalNormalizationService.java": "184764d2784e927345d2b63716118faf43c2c197387b22d0d0ff342694911a62",
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalSourceService.java": "aa527babeb9462f58a441f2a8af3d875466cd7c8fcf43d55e69087a3026d08a1",
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsContactImportService.java": "34a7d9f04c6cda1a9d1a6b2cf4d38c6af59152707648a5c4bfa223ef0f8b3419",
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsContactNormalizationService.java": "13890e8b60d63df2511a167a298e6ef5cd81575699dd2c637470a4df00a42e15",
@@ -4302,8 +4307,8 @@
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsImportPlanningService.java": "2ab461094513db7100a777c591bd8cb068fb99d4bafa09bd4e19a44ea82f78f2",
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsLaboratoryImportService.java": "30b5b490ad5ccd73e292f9468e93e4c4ddbdb29c394c3d11097cdebe1ec67694",
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsLaboratoryReadService.java": "fbb895c9131095cbe85c7a4b065e130a38dc17e178e01483843a0e163260a458",
-    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsMedicationPersister.java": "e4283a64826a20ab14768642ec8f7917c750c4dcce34f81af2d807bea0f8b0e6",
-    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsMedicationResidualReader.java": "62cd2519c32567a105679349ce2f8c571edc71b7603cfdd802c63707dd8b8171",
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsMedicationPersister.java": "8e9e06053a54b1c268798cb39f16e998c516ae09281068fb61852bfb49e32f62",
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsMedicationResidualReader.java": "4a2d948db6120d8fb160420dc67f5e6913eeb55b0428fd6d4456c00ad03ca564",
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsMergedChartReader.java": "bcd0f786e61cce3fa4ad1f074891a7ee93750c0981dcd63dd4655a2de9bf7c71",
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsMergedChartStreamReader.java": "14af6262a83daf9d4f810516837f9ab4b7a70d5fbd533e2ada75d5f6f69a0731",
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsNativeChildSpool.java": "76684cb3ebcb756e1dd120fdb1fb90613def57852f814d18b8b0c854f8fe23e9",
@@ -4321,12 +4326,12 @@
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsTargetReceiptService.java": "e9dbf76e0ca84df97db2c8deae9525620e8acd3e5a95aa597d2353234436464f",
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsTemporalReadService.java": "b7dc0470ec69fa63a5c53cdd44316cba82fde12878329ff1f1ea22eedbb2caeb",
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFields2Action.java": "5cc8bb39e7e37e897ecddd6117736e5d142b3f1bf565ee91d374d6c78f43228c",
-    "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/Cds4MedicationExportSupport.java": "6ad9bddf1f3acebac47f3e14ea1adb2604e87d4994ab9e8d17462d00a1129f63",
+    "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/Cds4MedicationExportSupport.java": "e9918f61a1057de6346192c37906056e16b4e4e6f51d000e842a4706b92166f2",
     "src/main/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/MeasurementInfo.java": "839f44b1d5a7ff853d1c9aa434810b8c873ab635f49a350b7acc593d1bd1bc7b",
     "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayRx2Action.java": "4e6b1ce3e46d4b89b614fa0b36c350c22c07cd4d650d964bc355ed72d12763d4",
     "src/main/java/io/github/carlos_emr/carlos/form/pageUtil/FrmSetupForm2Action.java": "387827d927a2daa2d34531984fe4e785e8b7c85bf106144f799148c3e6ec49c7",
     "src/main/java/io/github/carlos_emr/carlos/managers/AllergyManagerImpl.java": "6d2103aa328451900b4cbacd04c37e74686e2af6d33e6c78198259afd4102bbf",
-    "src/main/java/io/github/carlos_emr/carlos/prescript/data/RxPrescriptionData.java": "3308d4affab4ca8e005e1a702b721351b31943602a1388d720aa60c74a14c595",
+    "src/main/java/io/github/carlos_emr/carlos/prescript/data/RxPrescriptionData.java": "3154e09e2cb46279450c0c96cca4e90106d521478eeb4ce652b34c715f0df6d4",
     "src/main/java/io/github/carlos_emr/carlos/prevention/PreventionDateService.java": "18b51f8d5979549d64bb99860bb7de63abb38026f94ee0ddd9a753332bbe92c5",
     "src/main/java/io/github/carlos_emr/carlos/webserv/rest/DemographicService.java": "018128bcf9bdff95e22c61ffc61e0fd9fb7c746da72227d28406809ab3b05b47",
     "src/main/java/io/github/carlos_emr/carlos/webserv/rest/conversion/summary/RxSummary.java": "12edfb82b90fad9f53ecee01c6c101744425c74d802b79caf49ecff6c7b58c0c",
