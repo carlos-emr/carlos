@@ -459,6 +459,52 @@ class CdsExportMedicationMapperUnitTest {
     }
 
     @Test
+    void shouldReviewTheWholeDispensingQuantity_whenCombiningItWithTheUnitExceedsTheWireLimit() throws Exception {
+        var fields = baseline();
+        String amount = "1".repeat(CdsExportMedicationDto.Field.Quantity.maximum() - " mL".length());
+        fields.put("quantity", amount);
+        fields.put("unitName", "mL");
+
+        var exact = mapper.map(27, medication(fields), List.of());
+        assertThat(exact.nativeRowRepresentable()).isTrue();
+        assertThat(exact.value().fields()).containsEntry(CdsExportMedicationDto.Field.Quantity, amount + " mL");
+
+        fields.put("quantity", amount + "0");
+        var oversized = mapper.map(27, medication(fields), List.of());
+        assertThat(oversized.nativeRowRepresentable()).isFalse();
+        var assessment = oversized.fields().get(key("unitName"));
+        assertThat(assessment.outcome()).isEqualTo(Outcome.REQUIRES_REVIEW);
+        assertThat(assessment.rule()).isEqualTo("WIRE_TEXT_REQUIRES_REVIEW");
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({
+            "0,CURRENT,MEDICATION_CURRENTNESS_NOT_ESTABLISHED", "1,HISTORICAL,UNRECOGNIZED_PRESCRIPTION_STATUS"
+    })
+    void shouldFlagAnUnrecognizedStatus_whenTheSourceCannotSupplyAStandardStatus(
+            String past, String currentness, String expectedRule) throws Exception {
+        var fields = baseline();
+        fields.put("rxStatus", "Unclear");
+        fields.put("past_med", past);
+        fields.put("cds_currentness", currentness);
+        var result = mapper.map(27, medication(fields), List.of());
+        assertThat(result.nativeRowRepresentable()).isFalse();
+        var status = result.fields().get(key("rxStatus"));
+        assertThat(status.outcome()).isEqualTo(Outcome.REQUIRES_REVIEW);
+        assertThat(status.rule()).isEqualTo(expectedRule);
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"not-a-row", "2147483648", "051"})
+    void shouldRejectAnUnverifiablePrescriptionIdentity_beforeExportingMedicationData(String id) {
+        var fields = baseline();
+        fields.put("drugid", id);
+        var row = medication(fields);
+        assertThatThrownBy(() -> mapper.map(27, row, List.of()))
+                .isInstanceOf(java.io.IOException.class).hasMessage("CDS_EXPORT_MEDICATION_CAPTURE_SCOPE_INVALID");
+    }
+
+    @Test
     void shouldRequireAuthorityEvidenceForARegionalIdentifier_evenWhenItHasEightDigits()
             throws Exception {
         var fields = baseline();
