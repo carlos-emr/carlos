@@ -218,9 +218,11 @@ test('a returning calculation does not overwrite an inline dose edited after the
   const f = fixture();
   f.context.updateQty(f.field('quantity'));
   f.field('maximum').value = '2';
-  f.field('set')._rxPropertyVersions = { maximum: 1 };
+  f.context.RxInputValidation = {showDoseNotation() {}};
+  f.context.markRxDoseInput(f.field('maximum'));
   f.field('maximum').setAttribute('aria-invalid', 'true');
-  f.reply(f.requests[0], { takeMax: 1, duration: '30' });
+  f.reply(f.requests[0], { takeMin: 0.5, takeMax: 1, duration: '30' });
+  assert.equal(f.field('minimum').value, '0.5');
   assert.equal(f.field('maximum').value, '2');
   assert.equal(f.field('maximum').attributes.get('aria-invalid'), 'true');
 });

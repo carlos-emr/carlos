@@ -71,7 +71,8 @@ class DemographicExportAction42ActionDosageXmlUnitTest extends DemographicExport
             "50mg / tablet,50/1,mg/tablet,3,M,90,",
             "5 mg,5,mg,1,y,365,Refrigerate",
             "5mg,5,mg,3,d,3,",
-            "5,5,unit,as needed,D,,Refrigerate"
+            "5,,,as needed,D,,Refrigerate",
+            "250 / 5 mL,,,as needed,D,,Refrigerate"
     })
     void shouldPreserveStrengthCourseAndSeparatePharmacyNotes_whenPatientDirectionsAreAbsent(
             String strength, String amount, String unit, String duration, String durationUnit,
@@ -93,8 +94,16 @@ class DemographicExportAction42ActionDosageXmlUnitTest extends DemographicExport
         drug.setSpecialInstruction(pharmacyNote);
 
         MedicationsAndTreatments medication = exportMedication(drug);
-        assertThat(medication.getStrength().getAmount()).isEqualTo(amount);
-        assertThat(medication.getStrength().getUnitOfMeasure()).isEqualTo(unit);
+        if (unit == null) {
+            assertThat(medication.isSetStrength()).isFalse();
+            assertThat(medication.getResidualInfo().getDataElementArray()).anySatisfy(note -> {
+                assertThat(note.getName()).isEqualTo("Recorded product strength");
+                assertThat(note.getContent()).isEqualTo(strength);
+            });
+        } else {
+            assertThat(medication.getStrength().getAmount()).isEqualTo(amount);
+            assertThat(medication.getStrength().getUnitOfMeasure()).isEqualTo(unit);
+        }
         assertThat(medication.getForm()).isEqualTo("tablet");
         assertThat(medication.getRoute()).isEqualTo("oral");
         assertThat(medication.getFrequency()).isEqualTo("BID");
@@ -146,6 +155,20 @@ class DemographicExportAction42ActionDosageXmlUnitTest extends DemographicExport
         drug.setDosage("  5  mg  ");
         drug.setSpecialInstruction("Before\u0001after");
         var med = exportMedication(drug);
+        String longUnit = "recorded administration unit ".repeat(3).trim();
+        var partial = new io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData.Prescription(0, "999998", 101);
+        partial.setDrugForm(longUnit);
+        partial.setUnit(longUnit);
+        partial.setTakeMin(2);
+        partial.setTakeMax(0);
+        var overLimit = io.github.carlos_emr.carlos.utility.LegacyXmlBeans.newInstance(
+                cds.MedicationsAndTreatmentsDocument.class, cds.MedicationsAndTreatmentsDocument.type).addNewMedicationsAndTreatments();
+        Cds4MedicationExportSupport.writeMedicationDose(overLimit, partial);
+        assertThat(overLimit.isSetDosageUnitOfMeasure()).isFalse();
+        assertThat(overLimit.getResidualInfo().getDataElementArray()).anySatisfy(element -> {
+            assertThat(element.getName()).isEqualTo("Recorded minimum dose only");
+            assertThat(element.getContent()).isEqualTo("2 " + longUnit);
+        });
         assertThat(med.isSetDosage()).isFalse();
         assertThat(med.isSetDuration()).isFalse();
         assertThat(med.getStrength().getAmount()).isEqualTo("5");

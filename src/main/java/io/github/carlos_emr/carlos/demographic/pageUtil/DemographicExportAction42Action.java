@@ -3758,7 +3758,7 @@ public class DemographicExportAction42Action extends ActionSupport {
         medi.setSubstitutionNotAllowed(noSubstitutions ? "Y" : "N");
         summary = Util.addSummary(summary, "Substitution not Allowed", noSubstitutions ? "Yes" : "No");
 
-        if (StringUtils.filled(medi.getDrugName()) || StringUtils.filled(medi.getDrugIdentificationNumber())) {
+        if (prescription.getRecordedRepeat() != null && (StringUtils.filled(medi.getDrugName()) || StringUtils.filled(medi.getDrugIdentificationNumber()))) {
             medi.setNumberOfRefills(String.valueOf(prescription.getRepeat()));
             summary = Util.addSummary(summary, "Number of Refills", String.valueOf(prescription.getRepeat()));
         }
@@ -3775,7 +3775,7 @@ public class DemographicExportAction42Action extends ActionSupport {
 
     /** Writes the product strength as recorded, including the legacy compact numerator/denominator form. */
     private static final java.util.regex.Pattern CDS4_STRENGTH = java.util.regex.Pattern.compile(
-            "([0-9]++(?:\\.[0-9]++)?(?:/[0-9]++)?)\\s*+([\\p{L}%]++)?"
+            "([0-9]++(?:\\.[0-9]++)?(?:/[0-9]++)?)\\s*+([\\p{L}%]++)"
                     + "(?:\\s*+/\\s*+([0-9]++(?:\\.[0-9]++)?)?\\s*+([\\p{L}%]++))?");
 
     private static String writeMedicationStrength(MedicationsAndTreatments medi, String dosage, String summary) {
@@ -3790,7 +3790,7 @@ public class DemographicExportAction42Action extends ActionSupport {
         }
         cdsDt.DrugMeasure measure = medi.addNewStrength();
         String amount = strength.group(1);
-        String unit = java.util.Objects.toString(strength.group(2), "unit");
+        String unit = strength.group(2);
         if (strength.group(4) != null) {
             amount += "/" + java.util.Objects.toString(strength.group(3), "1");
             unit += "/" + strength.group(4);

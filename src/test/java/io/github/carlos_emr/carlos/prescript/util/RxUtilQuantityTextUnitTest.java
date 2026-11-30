@@ -31,6 +31,35 @@ import org.junit.jupiter.params.provider.ValueSource;
 @DisplayName("RxUtil quantity text")
 class RxUtilQuantityTextUnitTest {
 
+    @Test
+    void shouldCheckStandaloneDispensingFields_whenAnOrderIsIssued() {
+        PrescriptionDispensingFooter.requireConsistentDispensing("Take with food\nRepeats: 2", "10", "tablets", 2);
+        PrescriptionDispensingFooter.requireConsistentDispensing("Take with food\nQty: 10.0 tablets", "10", "tablets", 0);
+        PrescriptionDispensingFooter.requireConsistentDispensing("Tell the clinic if pain repeats: twice a day", null, null, null);
+        assertThatThrownBy(() -> PrescriptionDispensingFooter.requireConsistentDispensing("Take with food\nRepeats: 2", "10", "tablets", 0))
+                .isInstanceOf(PrescriptionDispensingFooter.ConflictingInstructionsException.class);
+        assertThatThrownBy(() -> PrescriptionDispensingFooter.requireConsistentDispensing("Take with food\nQty: 20 tablets", "10", "tablets", 0))
+                .isInstanceOf(PrescriptionDispensingFooter.ConflictingInstructionsException.class);
+        assertThat(PrescriptionDispensingFooter.conflictingRepeats("Take with food\nRepeats: 2", "0")).isEqualTo("2");
+        assertThat(PrescriptionDispensingFooter.conflictingQuantity("Take with food\nQty: 20 tablets", "10", "tablets")).isEqualTo("20 tablets");
+    }
+
+    @Test
+    void shouldKeepAuthoredText_whenRemovingVerifiedDispensingAndAdjacentPharmacyNotes() {
+        assertThat(PrescriptionDispensingFooter.directionsForIssue("Take daily\nqty: 30 tablets repeats:0", "30", "tablets", 0))
+                .isEqualTo("Take daily");
+        String source = "Take daily\r\nQty:30 tablets Repeats:0\r\nPharmacy only\r\nTake with food";
+        assertThat(PrescriptionDispensingFooter.beforeFooter(source, "30", "tablets", "Pharmacy only"))
+                .isEqualTo("Take daily\nTake with food");
+        assertThat(PrescriptionDispensingFooter.beforeFooter(source, "30", "tablets", "Different note"))
+                .contains("Pharmacy only", "Take with food");
+        var rx = new RxPrescriptionData.Prescription(0, "999998", 42);
+        rx.setRepeat(0);
+        rx.setSpecial("Take with food\nQty:1/2 bottle Repeats:2");
+        assertThat(RxUtil.trimSpecial(rx)).isEqualTo(rx.getSpecial());
+    }
+
+
     @ParameterizedTest
     @CsvSource(delimiter = '|', value = {
             "Original directions only|Qty:7 mL Repeats:0",
@@ -92,7 +121,7 @@ class RxUtilQuantityTextUnitTest {
     @Test
     void shouldPreserveSubstitutionInstructions_whenDispensingLabelsAreLowercase() {
         String written = "Take with food\nqty:7 mL repeats:2 no subs";
-        assertThat(PrescriptionDispensingFooter.directionsForIssue(written, "7", "mL", 2)).isEqualTo(written);
+        assertThat(PrescriptionDispensingFooter.directionsForIssue(written, "7", "mL", 2)).isEqualTo("Take with food\nno subs");
         assertThatThrownBy(() -> PrescriptionDispensingFooter.directionsForIssue(written, "14", "mL", 2))
                 .isInstanceOf(PrescriptionDispensingFooter.ConflictingInstructionsException.class);
     }
@@ -333,6 +362,11 @@ class RxUtilQuantityTextUnitTest {
         rx.setQuantity("7.5");
 
         assertThat(RxUtil.wholeDurationUnits(rx, "D")).isEqualTo("75");
+        rx.setSpecial(null);
+        rx.setTakeMin(1);
+        rx.setTakeMax(1);
+        rx.setFrequencyCode(" Q3Month ");
+        assertThat(RxUtil.wholeDurationUnits("3", rx, "M")).isEqualTo("9");
     }
 
     @ParameterizedTest
@@ -372,6 +406,7 @@ class RxUtilQuantityTextUnitTest {
     void shouldPreserveAuthoredDirections_whenTrimmingGeneratedQtyFooter(String unit, String amount) {
         RxPrescriptionData.Prescription rx = new RxPrescriptionData.Prescription(0, "000000", 0);
         rx.setUnitName(unit);
+        rx.setRepeat(2);
         String directions = "Take as directed. Qty:1/2 tablet with food";
         rx.setSpecial(directions + "\nQty:" + amount + " Repeats:2");
 
@@ -383,6 +418,7 @@ class RxUtilQuantityTextUnitTest {
     void shouldRemoveGeneratedFractionalFooter_whenRepeatsFollowsOnSameOrSeparateLine(String separator) {
         RxPrescriptionData.Prescription rx = new RxPrescriptionData.Prescription(0, "000000", 0);
         rx.setUnitName("bottle");
+        rx.setRepeat(2);
         String directions = "Take as directed. Qty:1/2 tablet with food";
         rx.setSpecial(directions + "\nQty:1/2 bottle" + separator + "Repeats:2");
 

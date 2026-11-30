@@ -334,7 +334,7 @@ class BpmhForm2HandlerUnitTest {
         BpmhDrug row = formRowFor(source);
         assertThat(row.getHow()).isEmpty();
         assertThat(row.getRecordedMaximumOnly()).isNotBlank();
-        assertThat(row.getHowForPrint()).isEqualTo("Directions unconfirmed");
+        assertThat(row.getHowForPrint()).contains("Recorded maximum: " + row.getRecordedMaximumOnly(), "Minimum unconfirmed.");
     }
 
     @Test
@@ -345,12 +345,21 @@ class BpmhForm2HandlerUnitTest {
         source.setRepeat(2);
         source.setSpecial("Take as directed\nQty:7 mL Repeats:0");
         BpmhDrug row = formRowFor(source);
-        assertThat(row.getHow()).contains("Qty:7 mL Repeats:0");
+        assertThat(row.getHow()).isEqualTo("Take as directed");
+        assertThat(row.getSpecial()).isEqualTo(source.getSpecial());
         assertThat(row.getHowForPrint()).contains("Verify repeats. Written: 0. Chart: 2.");
         var mapper = new com.fasterxml.jackson.databind.ObjectMapper();
         BpmhDrug reopened = mapper.readValue(mapper.writeValueAsString(row), BpmhDrug.class);
         assertThat(reopened.getHowForPrint()).contains("Verify repeats. Written: 0. Chart: 2.");
 
+        source.setSpecial("Supply blister pack\nQty:7 mL Repeats:0");
+        source.setSpecialInstruction("Supply blister pack");
+        source.setTakeMin(0);
+        source.setTakeMax(0);
+        BpmhDrug missing = formRowFor(source);
+        assertThat(missing.getHow()).isEmpty();
+        assertThat(missing.getHowForPrint()).contains("Unavailable", "Verify repeats. Written: 0. Chart: 2.")
+                .doesNotContain("blister", "Qty:");
         source.setRepeat(0);
         source.setSpecial("Take as directed\nQty:7 mL Repeats:00");
         assertThat(formRowFor(source).getHowForPrint()).isEqualTo("Take as directed");

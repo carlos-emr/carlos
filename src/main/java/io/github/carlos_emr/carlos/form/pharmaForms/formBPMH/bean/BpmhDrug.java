@@ -259,13 +259,26 @@ public class BpmhDrug implements java.io.Serializable {
         return PrescriptionDispensingFooter.conflictingRepeats(getSpecial(), getRepeat());
     }
 
-    /** Text for the English BPMH PDF, including its continuation pages. */
+    /**
+     * Builds the directions shown on every page of the English BPMH printout. Includes a known
+     * one-sided dose with its missing bound marked unconfirmed, or an availability message for a
+     * chart medication with no directions. Appends recorded discrepancies in quantity or repeats.
+     * Patient-reported entries have their own use field. The underlying directions remain intact.
+     *
+     * @return String printable directions and any review messages for this row
+     */
     @com.fasterxml.jackson.annotation.JsonIgnore
     @jakarta.xml.bind.annotation.XmlTransient
     public String getHowForPrint() {
         String directions = getHow();
-        if (directions.isBlank() && (recordedMinimumOnly != null || recordedMaximumOnly != null)) {
-            directions = "Directions unconfirmed";
+        if (directions.isBlank()) {
+            if (StringUtils.isNotBlank(recordedMinimumOnly)) {
+                directions = "Directions unconfirmed. Recorded minimum: " + recordedMinimumOnly + ". Maximum unconfirmed.";
+            } else if (StringUtils.isNotBlank(recordedMaximumOnly)) {
+                directions = "Directions unconfirmed. Recorded maximum: " + recordedMaximumOnly + ". Minimum unconfirmed.";
+            } else if (StringUtils.isBlank(reportedMedication) && (StringUtils.isNotBlank(id) || StringUtils.isNotBlank(what))) {
+                directions = "Unavailable";
+            }
         }
         if (conflictingWrittenQuantity != null && conflictingChartQuantity != null) {
             directions += "\nVerify dispensing quantity. Written: " + conflictingWrittenQuantity + ". Chart: " + conflictingChartQuantity + ".";
@@ -344,10 +357,6 @@ public class BpmhDrug implements java.io.Serializable {
         String trustedUnit = RxUtil.isDispenseUnit(dispenseUnit) ? dispenseUnit : null;
         conflictingWrittenQuantity = PrescriptionDispensingFooter.conflictingQuantity(text, dispenseQuantity, trustedUnit);
         conflictingChartQuantity = conflictingWrittenQuantity == null ? null : RxUtil.recordedDispenseText(dispenseQuantity, trustedUnit);
-        if (getConflictingWrittenRepeats() != null) {
-            how = text;
-            return;
-        }
         String body = PrescriptionDispensingFooter.beforeFooter(text, dispenseQuantity, trustedUnit, pharmacyInstruction);
         boolean hasFooter = !body.equals(text);
         if (!hasFooter) {
@@ -516,8 +525,8 @@ public class BpmhDrug implements java.io.Serializable {
     private String describeProduct(String brandName) {
         String name = StringUtils.firstNonBlank(getGenericName(), getCustomName(), brandName, "");
         StringBuilder text = new StringBuilder(StringUtils.defaultString(name));
-        String dosage = getDosage();
-        if (!dosage.isEmpty() && (DoseText.numberEnd(dosage, 0) == dosage.length() || dosage.matches("[0-9]+/[0-9]+"))
+        String dosage = getDosage().strip();
+        if (!dosage.isEmpty() && (DoseText.numberEnd(dosage, 0) == dosage.length() || dosage.matches("\\d++(?:\\h++\\d++/\\d++|/\\d++|\\h*+[-–]\\h*+\\d++(?:/\\d++)?+)"))
                 && !getUnit().isBlank()) {
             // If the product name shows a different strength, keep this recorded amount and its unit together.
             dosage = (dosage + " " + getUnit()).strip();
@@ -535,7 +544,7 @@ public class BpmhDrug implements java.io.Serializable {
 
     private static boolean containsProductField(String product, String field) {
         boolean numeric = Character.isDigit(field.charAt(0)) || field.charAt(0) == '.';
-        String before = numeric ? "[\\p{L}\\d.\\p{Pd}]" : "[\\p{L}]";
+        String before = numeric ? "[#\\p{L}\\d.\\p{Pd}]" : "[\\p{L}]";
         String after = numeric ? "(?![\\d.\\p{Pd}])" : "(?![\\p{L}\\d])";
         var matcher = java.util.regex.Pattern.compile("(?<!" + before + ")" + java.util.regex.Pattern.quote(field)
                 + after, java.util.regex.Pattern.CASE_INSENSITIVE | java.util.regex.Pattern.UNICODE_CASE).matcher(product);

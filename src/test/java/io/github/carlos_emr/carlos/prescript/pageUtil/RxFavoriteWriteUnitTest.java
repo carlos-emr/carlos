@@ -144,6 +144,26 @@ class RxFavoriteWriteUnitTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({"customName,121", "quantity,1025", "favoriteName,51", "duration,1025"})
+    void shouldRefuseOversizedFields_whenEditingAFavorite(String field, int size) throws Exception {
+        editParameters(String.valueOf(FAVORITE_ID), "0");
+        request.setParameter(field, "a".repeat(size));
+        assertThat(ajaxEdit()).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(400);
+        verify(favoriteDao, never()).merge(any());
+    }
+
+    @Test
+    void shouldRefuseANewMissingUpperBound_whenEditingAConfirmedFavorite() throws Exception {
+        editParameters(String.valueOf(FAVORITE_ID), "0");
+        request.setParameter("takeMin", "2");
+        request.setParameter("takeMax", "0");
+        assertThat(ajaxEdit()).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(400);
+        verify(favoriteDao, never()).merge(any());
+    }
+
+    @ParameterizedTest
     @org.junit.jupiter.params.provider.ValueSource(strings = {"3", "NaN", "-1", "invalid"})
     void shouldRefuseInvalidNewBounds_whenEditingAFavorite(String minimum) throws Exception {
         editParameters(String.valueOf(FAVORITE_ID), "0");

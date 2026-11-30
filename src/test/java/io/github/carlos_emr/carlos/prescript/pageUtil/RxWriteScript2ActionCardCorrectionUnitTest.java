@@ -426,16 +426,66 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldPreserveTheUnknownUpperDose_whenTabbingAcrossAnUnchangedMinimum() throws Exception {
+        card.setTakeMin(2);
+        card.setTakeMax(0);
+        request.setParameter("elementId", "minimum_1");
+        request.setParameter("propertyValue", "2.0");
+        action.updateProperty();
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(card.getTakeMax()).isZero();
+        assertThat(card.getCalculationSequence()).isZero();
+    }
+
+    @Test
+    void shouldKeepTheRecordedCourse_whenAnInlineFrequencyChangesWithMeasuredDispensing() throws Exception {
+        stageRecordedMedication("100", "mL");
+        card.setDuration("7");
+        card.setDurationUnit("D");
+        card.setDurationSpecifiedByUser(false);
+        card.setFrequencyCode("OD");
+        request.setParameter("elementId", "frequency_1");
+        request.setParameter("propertyValue", "BID");
+        action.updateProperty();
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(card.getDuration()).isEqualTo("7");
+        assertThat(card.getDurationUnit()).isEqualTo("D");
+        assertThat(card.isDurationSpecifiedByUser()).isTrue();
+    }
+
+    @Test
+    void shouldUseTheRecordedName_whenStagingCustomAndGenericMedications() {
+        card.setDrugPrescribed(null);
+        card.setBrandName(null);
+        card.setCustomName(null);
+        card.setGenericName("Recorded generic");
+        assertThat(card.usesCustomNameEditor()).isFalse();
+        assertThat(card.getPrescribingName()).isEqualTo("Recorded generic");
+        card.setGenericName(null);
+        assertThat(card.usesCustomNameEditor()).isTrue();
+        assertThat(card.getPrescribingName()).isEmpty();
+        card.setCustomNote(true);
+        card.setCustomName("Personal note title");
+        assertThat(card.getPrescribingName()).isEqualTo("Personal note title");
+    }
+
+    @Test
     void shouldClearMedicationComponents_whenConvertingCatalogueDrugToCustom() throws Exception {
         card.setMedicationComponents("[{\"name\":\"Amoxicillin\",\"strength\":\"500\",\"unit\":\"mg\"}]");
         request.setParameter("randomId", "1");
         request.setParameter("customDrugName", "Compounded suspension");
+        request.setParameter("calculationAck", "0");
 
         String result = action.normalDrugSetCustom();
 
         assertThat(result).isEqualTo("newRx");
         assertThat(card.getCustomName()).isEqualTo("Compounded suspension");
+        assertThat(card.getCalculationSequence()).isEqualTo(1);
         assertThat(card.getMedicationComponents()).isNull();
+        request.setParameter("customName", "Different window");
+        assertThat(action.saveCustomName()).isEqualTo("none");
+        assertThat(response.getStatus()).isEqualTo(409);
+        assertThat(card.getCustomName()).isEqualTo("Compounded suspension");
     }
 
     @Test
@@ -1743,7 +1793,20 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
         }
 
         @Test
-        void shouldFlagConflictingWrittenDispensingAndKeepTheDraftBeforePersisting() throws Exception {
+        void shouldPreserveBothStagedCards_whenOneDispensingEditConflicts() throws Exception {
+            String previousDirections = card.getSpecial();
+            String previousQuantity = card.getRecordedQuantity();
+            var second = new RxPrescriptionData.Prescription(0, "999998", DEMOGRAPHIC_NO);
+            second.setRandomId(2L);
+            second.setBrandName("Second medicine");
+            second.setSpecial("Take with meals");
+            second.setQuantity("10");
+            bean.getStashList().add(second);
+            request.setParameter("drugName_2", "Second medicine");
+            request.setParameter("instructions_2", "Take at breakfast");
+            request.setParameter("quantity_2", "20");
+            request.setParameter("draftRevision_2", second.getDraftRevision());
+            request.setParameter("calculationAck_2", "0");
             String directions = "Take as directed\nQty:2 bottles Repeats:2";
             request.setParameter("drugName_1", "SYNTHETIC DRUG");
             request.setParameter("instructions_1", directions);
@@ -1753,7 +1816,12 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
             assertThat(action.updateSaveAllDrugs()).isEqualTo(ActionSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(409);
             assertThat(response.getHeader("X-Carlos-Rx-Review")).isEqualTo("dispensing");
-            assertThat(card.getSpecial()).isEqualTo(directions);
+            assertThat(card.getSpecial()).isEqualTo(previousDirections);
+            assertThat(card.getRecordedQuantity()).isEqualTo(previousQuantity);
+            assertThat(card.getCalculationSequence()).isZero();
+            assertThat(second.getSpecial()).isEqualTo("Take with meals");
+            assertThat(second.getRecordedQuantity()).isEqualTo("10");
+            assertThat(second.getCalculationSequence()).isZero();
             verify(mockDrugDao, never()).persist(any(Drug.class));
         }
 

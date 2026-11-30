@@ -40,7 +40,7 @@ public final class PrescriptionDispensingFooter {
     // These patterns only detect conflicting fields and never interpret the amount for prescribing.
     private static final List<Pattern> COMPOUND_AMOUNTS = List.of(
             Pattern.compile("\\d{1,3},\\d[\\d,.]*+"),
-            Pattern.compile(DECIMAL + "\\h*+(?:[-–]|to\\b)\\h*+" + DECIMAL, Pattern.CASE_INSENSITIVE));
+            Pattern.compile(DECIMAL + "(?:/\\d++)?+\\h*+(?:[-–×]|x|to\\b|or\\b)\\h*+" + DECIMAL + "(?:/\\d++)?+", Pattern.CASE_INSENSITIVE));
     private static final List<String> QUANTITY_WORDS = List.of(
             "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten");
     private static final String LIMITED_USE_LABEL = "LU Code:";
@@ -101,13 +101,18 @@ public final class PrescriptionDispensingFooter {
 
     private static String withoutFields(String text, Footer footer, String pharmacy, boolean retainCodes) {
         String before = text.substring(0, footer.start()).stripTrailing();
+        String after = text.substring(footer.end()).strip();
         if (StringUtils.isNotBlank(pharmacy)) {
             String normalized = before.replace("\r\n", "\n").replace('\r', '\n');
             String note = pharmacy.replace("\r\n", "\n").replace('\r', '\n').stripTrailing();
             if (normalized.equals(note)) before = "";
             else if (normalized.endsWith("\n" + note)) before = normalized.substring(0, normalized.length() - note.length() - 1).stripTrailing();
+            else {
+                String following = after.replace("\r\n", "\n").replace('\r', '\n');
+                if (following.equals(note)) after = "";
+                else if (following.startsWith(note + "\n")) after = following.substring(note.length() + 1).stripLeading();
+            }
         }
-        String after = text.substring(footer.end()).strip();
         if (!retainCodes && after.contains(LIMITED_USE_LABEL)) {
             after = after.lines().filter(line -> {
                 String field = line.strip();
@@ -170,7 +175,7 @@ public final class PrescriptionDispensingFooter {
         boolean amountChanged = !Objects.equals(quantity, storedQuantity) || !Objects.equals(unit, storedUnit);
         boolean repeatsChanged = !Objects.equals(repeats, storedRepeats);
         if (text == null || (!amountChanged && !repeatsChanged)) return text;
-        Footer footer = echoedFooter(text, storedQuantity, storedUnit, storedRepeats);
+        Footer footer = echoedFooter(text, storedQuantity, storedUnit, storedRepeats, false);
         if (footer == null) return text;
         String amount = text.substring(footer.amountStart(), footer.amountEnd());
         String count = text.substring(footer.repeatStart(), footer.repeatEnd());
@@ -190,14 +195,15 @@ public final class PrescriptionDispensingFooter {
         }
     }
 
-    private static Footer echoedFooter(String text, String quantity, String unit, Integer repeats) {
+    private static Footer echoedFooter(String text, String quantity, String unit, Integer repeats, boolean issuing) {
         Footer matched = null;
         boolean additionalField = false;
         int end = text.length();
         while (end > 0) {
             int start = lineStart(text, end);
             int contentEnd = echoedContentEnd(text, start, end);
-            Footer candidate = footerOnLine(text, start, contentEnd, true);
+            Footer candidate = footerOnLine(text, start, contentEnd, true,
+                    issuing ? WRITTEN_QUANTITY_LABEL : QUANTITY_LABEL, issuing ? WRITTEN_REPEATS : REPEATS);
             int prefixEnd = candidate == null ? contentEnd : candidate.start();
             int prefixStart = lineStart(text, prefixEnd);
             if (hasUnreconciledFields(text, prefixStart, prefixEnd)) throw new ConflictingInstructionsException();
@@ -342,7 +348,8 @@ public final class PrescriptionDispensingFooter {
         int end = text.length();
         while (end > 0) {
             int start = lineStart(text, end);
-            Footer footer = footerOnLine(text, start, echoedContentEnd(text, start, end), true, WRITTEN_QUANTITY_LABEL, WRITTEN_REPEATS);
+            int contentEnd = echoedContentEnd(text, start, end);
+            Footer footer = footerOnLine(text, start, contentEnd, true, WRITTEN_QUANTITY_LABEL, WRITTEN_REPEATS);
             if (footer != null) {
                 String written = text.substring(footer.amountStart(), footer.amountEnd());
                 boolean knownAmount = RxUtil.matchesDispensingQuantity(written, "") || numberedPackage(written) != null
@@ -355,8 +362,33 @@ public final class PrescriptionDispensingFooter {
                 if (check != DispensingCheck.HISTORICAL_REPEATS && knownAmount && (StringUtils.isBlank(quantity) || !matchesStoredDispenseAmount(written, quantity, unit)
                         && !matchesReviewQuantity(written, quantity, unit))) return footer;
                 start = lineStart(text, footer.start());
+            } else {
+                Footer conflict = standaloneConflict(text, start, contentEnd, quantity, unit, repeats, check);
+                if (conflict != null) return conflict;
             }
             end = beforeLineBreak(text, start);
+        }
+        return null;
+    }
+
+    /** A label at the beginning of its own line can record just one dispensing field. */
+    private static Footer standaloneConflict(String text, int start, int end, String quantity, String unit,
+            String repeats, DispensingCheck check) {
+        int label = skipHorizontalSpace(text, start, end);
+        Matcher count = WRITTEN_REPEATS.matcher(text).region(label, end);
+        if (check != DispensingCheck.HISTORICAL_QUANTITY && count.matches() && !count.group(1).isEmpty()
+                && !Objects.equals(repeats, DoseText.ofNumericText(count.group(1)))) {
+            return new Footer(label, end, end, count.start(1), count.end(1), end);
+        }
+        Matcher amount = WRITTEN_QUANTITY_LABEL.matcher(text).region(label, end);
+        if (check != DispensingCheck.HISTORICAL_REPEATS && amount.lookingAt()) {
+            int valueStart = skipHorizontalSpace(text, amount.end(), end);
+            String written = text.substring(valueStart, end);
+            if (!written.isEmpty() && isQuantityField(written, quantity, unit)
+                    && (StringUtils.isBlank(quantity) || !matchesStoredDispenseAmount(written, quantity, unit)
+                            && !matchesReviewQuantity(written, quantity, unit))) {
+                return new Footer(label, valueStart, end, end, end, end);
+            }
         }
         return null;
     }
@@ -365,10 +397,10 @@ public final class PrescriptionDispensingFooter {
     public static String directionsForIssue(String text, String quantity, String unit, Integer repeats) {
         requireConsistentDispensing(text, quantity, unit, repeats);
         if (text == null) return "";
-        Footer footer = echoedFooter(text, quantity, unit, repeats);
+        Footer footer = echoedFooter(text, quantity, unit, repeats, true);
         if (footer == null) return text;
         String directions = text.substring(0, footer.start()).stripTrailing();
-        String after = text.substring(footer.end()).strip();
+        String after = text.substring(footer.repeatEnd()).strip();
         return after.isEmpty() ? directions : directions.isEmpty() ? after : directions + "\n" + after;
     }
 

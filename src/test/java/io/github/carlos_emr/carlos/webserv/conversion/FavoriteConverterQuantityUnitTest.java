@@ -28,6 +28,29 @@ import io.github.carlos_emr.carlos.webserv.rest.conversion.FavoriteConverterImpl
 @DisplayName("FavoriteConverter stored quantity")
 class FavoriteConverterQuantityUnitTest {
 
+    @org.junit.jupiter.api.Test
+    void shouldValidateNameDoseAndStrength_whenWritingAFavorite() {
+        var transfer = new io.github.carlos_emr.carlos.webserv.rest.to.model.FavoriteTo1();
+        var converter = new FavoriteConverterImpl();
+        var actor = new LoggedInInfo();
+        transfer.setFavoriteName("💊".repeat(50));
+        assertThat(converter.getAsDomainObject(actor, transfer).getName()).isEqualTo(transfer.getFavoriteName());
+        transfer.setFavoriteName("💊".repeat(51));
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> converter.getAsDomainObject(actor, transfer))
+                .isInstanceOf(io.github.carlos_emr.carlos.webserv.rest.to.model.MedicationDetails.FieldCapacityException.class);
+        transfer.setFavoriteName("Synthetic");
+        transfer.setTakeMin(2);
+        transfer.setTakeMax(0);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> converter.getAsDomainObject(actor, transfer))
+                .isInstanceOf(io.github.carlos_emr.carlos.commn.model.Drug.InvalidDoseRangeException.class);
+        transfer.setTakeMax(2);
+        for (float invalid : new float[]{-1, Float.NaN, Float.POSITIVE_INFINITY}) {
+            transfer.setStrength(invalid);
+            org.assertj.core.api.Assertions.assertThatThrownBy(() -> converter.getAsDomainObject(actor, transfer))
+                    .isInstanceOf(jakarta.ws.rs.BadRequestException.class);
+        }
+    }
+
     @ParameterizedTest
     @org.junit.jupiter.params.provider.CsvSource(delimiter = '|', value = {
             "5 million units/mL | 5 | million units/mL | 5 million units/mL",

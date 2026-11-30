@@ -24,13 +24,12 @@ public class MedicationDetails implements Serializable {
     private String quantityText;
     private String dispenseUnit;
     private String dosageText;
-    @JsonProperty("components")
-    @XmlElementWrapper(name = "components")
-    @XmlElement(name = "component")
+    @jakarta.xml.bind.annotation.XmlTransient
     private List<Component> components;
+    private transient boolean componentsSupplied;
     private boolean componentDataComplete;
     @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_DEFAULT)
-    private boolean componentDataInvalid;
+    private Boolean componentDataInvalid;
 
     /**
      * Constructs a {@link MedicationDetails} transfer object from stored exact medication fields and optional JSON components.
@@ -51,7 +50,7 @@ public class MedicationDetails implements Serializable {
         details.dispenseUnit = dispenseUnit;
         details.dosageText = dosage;
         details.components = recordedComponents(stored);
-        details.componentDataInvalid = stored != null && details.components == null;
+        details.componentDataInvalid = stored != null && details.components == null ? Boolean.TRUE : null;
         details.componentDataComplete = details.components != null && !details.components.isEmpty()
                 && details.components.stream().allMatch(component -> component != null
                     && component.name != null && !component.name.isBlank()
@@ -77,14 +76,14 @@ public class MedicationDetails implements Serializable {
      *     or cannot be serialized to JSON
      */
     public String encodeComponents() {
-        if (components == null) return null;
+        if (components == null || components.isEmpty()) return null;
         if (!readableEntries(components)) {
             throw new IllegalArgumentException("An empty medication component was supplied");
         }
         try {
             String encoded = JSON.writeValueAsString(components);
             if (encoded.getBytes(StandardCharsets.UTF_8).length > 16_777_215) {
-                throw new IllegalArgumentException("Medication components exceed the database capacity");
+                throw new FieldCapacityException();
             }
             return encoded;
         } catch (JsonProcessingException error) {
@@ -232,9 +231,19 @@ public class MedicationDetails implements Serializable {
     public void setDispenseUnit(String dispenseUnit) { this.dispenseUnit = dispenseUnit; }
     public String getDosageText() { return dosageText; }
     public void setDosageText(String dosageText) { this.dosageText = dosageText; }
+    @JsonProperty("components")
+    @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+    @XmlElementWrapper(name = "components")
+    @XmlElement(name = "component")
     public List<Component> getComponents() { return components; }
-    public void setComponents(List<Component> components) { this.components = components; }
-    public boolean isComponentDataInvalid() { return componentDataInvalid; }
+    @com.fasterxml.jackson.annotation.JsonSetter("components")
+    public void setComponents(List<Component> components) {
+        this.components = components;
+        componentsSupplied = true;
+    }
+    /** Whether this request explicitly supplied an ingredient list or clear. */
+    public boolean componentsWereSupplied() { return componentsSupplied || components != null; }
+    public boolean isComponentDataInvalid() { return Boolean.TRUE.equals(componentDataInvalid); }
     public boolean isComponentDataComplete() { return componentDataComplete; }
 
     /**

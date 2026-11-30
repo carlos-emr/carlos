@@ -57,6 +57,7 @@ const refusedSave = slice('var RX_SAVE_PRE_WRITE_ERRORS', 'function setPharmacyI
 const refusedMessages = {
     alreadySaved: 'already saved; review the profile', staleDraft: 'review the current draft', saveRefused: 'reopen the session',
     dispensingReviewRequired: 'check the written quantity and repeats against the chart',
+    doseRangeInvalid: 'review dose range', invalidDraft: 'review the entered medication fields',
     saveIncomplete: 'review the chart before retrying', saveUncertain: 'it may be saved; check the profile',
 };
 
@@ -133,7 +134,6 @@ for (const transport of [
     { status: 403, responseJSON: null, responseText: 'CSRF validation failed' },
     { status: 405, responseJSON: null, responseText: '' },
     { status: 413, responseJSON: null, responseText: '<html>Request Entity Too Large</html>' },
-    { status: 400, responseJSON: { error: 'INVALID_RX_DRAFT' } },
     { status: 500, responseJSON: { error: 'RX_DRAFT_VALIDATION_FAILED' } },
 ]) {
     test(`a definite refusal still says the prescription was not saved: ${JSON.stringify(transport)}`, () => {
@@ -298,6 +298,8 @@ test('a later login, CSRF, empty or stale refusal cannot erase an earlier uncert
     const alerts=[]; let refreshes=0;
     const context={jsMsg: refusedMessages, alert: message=>alerts.push(message), refreshDrugProfile:()=>refreshes++};
     vm.runInNewContext(refusedSave, context);
+    assert.deepEqual(reportRefused({status: 400, responseJSON: {error: 'INVALID_RX_DOSE_RANGE'}}).alerts, ['review dose range']);
+    assert.deepEqual(reportRefused({status: 400, responseJSON: {error: 'INVALID_RX_DRAFT'}}).alerts, ['review the entered medication fields']);
     context.reportRefusedSave({status:504});
     for (const status of [400,403,409]) context.reportRefusedSave({status,responseJSON:{error:'STALE_RX_STASH'}});
     assert.equal(alerts.length,4);

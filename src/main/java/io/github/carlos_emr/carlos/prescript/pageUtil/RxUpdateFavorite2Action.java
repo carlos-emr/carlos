@@ -100,6 +100,10 @@ public final class RxUpdateFavorite2Action extends ActionSupport {
         fav.setSpecial(this.getSpecial());
         fav.setCustomInstr(this.getCustomInstr());
 
+        if (!fitsFavoriteText(fav)) {
+            response.sendError(HttpServletResponse.SC_BAD_REQUEST);
+            return NONE;
+        }
         fav.Save();
 
         return SUCCESS;
@@ -151,6 +155,10 @@ public final class RxUpdateFavorite2Action extends ActionSupport {
             fav.setDispenseInternal("true".equalsIgnoreCase(request.getParameter("dispenseInternal")));
         }
 
+        if (!fitsFavoriteText(fav)) {
+            response.sendError(HttpServletResponse.SC_BAD_REQUEST);
+            return NONE;
+        }
         fav.Save();
         response.setStatus(HttpServletResponse.SC_NO_CONTENT);
 
@@ -169,7 +177,7 @@ public final class RxUpdateFavorite2Action extends ActionSupport {
         }
         if (Float.compare(minimum, favorite.getTakeMin()) == 0 && Float.compare(maximum, favorite.getTakeMax()) == 0) return true;
         if (!Float.isFinite(minimum) || !Float.isFinite(maximum) || minimum < 0 || maximum < 0
-                || maximum > 0 && minimum > maximum) {
+                || minimum > maximum) {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST);
             return false;
         }
@@ -180,6 +188,18 @@ public final class RxUpdateFavorite2Action extends ActionSupport {
 
     private static final int FAVORITE_QUANTITY_MAX_LENGTH = 1024;
     private static final int FAVORITE_UNIT_NAME_MAX_LENGTH = 50;
+
+    private static boolean fitsFavoriteText(RxPrescriptionData.Favorite favorite) {
+        try {
+            io.github.carlos_emr.carlos.webserv.rest.to.model.MedicationDetails.requireFits(favorite.getFavoriteName(), 50);
+            io.github.carlos_emr.carlos.webserv.rest.to.model.MedicationDetails.requireFits(favorite.getQuantity(), FAVORITE_QUANTITY_MAX_LENGTH);
+            io.github.carlos_emr.carlos.webserv.rest.to.model.MedicationDetails.requireFits(favorite.getCustomName(), 120);
+            io.github.carlos_emr.carlos.webserv.rest.to.model.MedicationDetails.requireFits(favorite.getDuration(), 1024);
+            return true;
+        } catch (io.github.carlos_emr.carlos.webserv.rest.to.model.MedicationDetails.FieldCapacityException tooLong) {
+            return false;
+        }
+    }
 
     private static void applyFavoriteDuration(RxPrescriptionData.Favorite fav, String duration, String unit) {
         boolean hasDuration = duration != null && !duration.isBlank();

@@ -347,9 +347,8 @@ class CdsExportMedicationFieldReconcilerUnitTest {
         var imported = baseline();
         imported.put("medication_components", original);
         var unchanged = reconcile(fixture(imported, numbers(), true, sourceWithComponents, imported));
-        var unchangedCarrier = JSON.readTree(unchanged.currentSource());
-        assertThat(unchangedCarrier.path("medicationProduct").path("fingerprint").asText()).matches("[a-f0-9]{64}");
-        assertThat(unchangedCarrier.path("fields").path("medication_components").asText()).isEqualTo(original);
+        assertThat(unchanged.currentSource()).isNull();
+        assertThat(sourceWithComponents.medicationComponents()).isEqualTo(original);
         assertThat(unchanged.supersedesSenderSource()).isFalse();
         assertThat(unchanged.mapping().fields().get(key("medication_components")).rule())
                 .isEqualTo("VERIFIED_UNCHANGED_PREPARED_FIELD_PROJECTION");

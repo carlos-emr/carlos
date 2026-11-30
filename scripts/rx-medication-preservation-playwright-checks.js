@@ -14,7 +14,7 @@
  *      conflict, saves `otc_reviewed=1` and reported rows cleanly, prints with `Cache-Control:
  *      no-store`, and rejects negative `formId` with HTTP 400.
  *   5. REST POST `/ws/rs/rx/favorites` with explicit `medicationDetails: { components: null }`
- *      creates a distinct favorite rather than wildcard-matching a multi-component favorite.
+ *      creates a distinct favorite. Staging and issuing the zero-reference brand keeps its name in the saved prescription.
  *
  * Fixtures: owned synthetic FAKE-PW patient, owned allergy, prescriptions/drugs, formBPMH rows,
  * and provider favorites keyed by `marker`. Cleanup removes every created row and asserts none

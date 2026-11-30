@@ -199,7 +199,6 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
             "Take 5 mL tid x 7 days | 5 | 5 | 105",
             "1/2mL po tid x 8 days | 0.5 | 0.5 | 12",
             "5-10mL po tid x 7 days | 5 | 10 | 210",
-            "10-5mL po tid x 7 days | 5 | 10 | 210",
             "20 units po tid x 7 days | 20 | 20 | 420",
             "20units po tid x 7 days | 20 | 20 | 420",
             "Apply 2 g BID x 7 days | 2 | 2 | 28",
@@ -211,7 +210,6 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
             "Apply 0.5g BID x 7 days | 0.5 | 0.5 | 7",
             "Apply 1/2g BID x 7 days | 0.5 | 0.5 | 7",
             "Apply 2-5g BID x 7 days | 2 | 5 | 70",
-            "Apply 5-2g BID x 7 days | 2 | 5 | 70",
             "Apply 5mg BID x 7 days | 1 | 1 | 14",
             "2 g TOP. BID x 7 days | 2 | 2 | 28",
             "2g top. BID x 7 days | 2 | 2 | 28",
@@ -245,7 +243,6 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
             "0.5IU SC BID x 8 days | 0.5 | 0.5 | 8",
             "1/2IU SC BID x 8 days | 0.5 | 0.5 | 8",
             "10-20IU SC BID x 7 days | 10 | 20 | 280",
-            "20-10IU IM BID x 7 days | 10 | 20 | 280",
             "0IU SC BID x 7 days | 0 | 0 | 0",
             "100IU/mL SC 2 tid x 7 days | 2 | 2 | 42",
             "20IU/dose SC BID x 7 days | 20 | 20 | 280",
@@ -310,6 +307,19 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
         void shouldPreserveDoseCounts_whenInstructionsSpecifyAdministeredAmounts(String instructions,
                 float minimum, float maximum, String quantity) {
             assertParsedDose(instructions, minimum, maximum, quantity);
+        }
+
+        @ParameterizedTest
+        @CsvSource(delimiter = '|', value = {"10-5mL po tid x 7 days | 10 | 5", "Apply 5-2g BID x 7 days | 5 | 2",
+                "20-10IU IM BID x 7 days | 20 | 10", "Take 2-1 tab | 2 | 1"})
+        void shouldKeepTheWrittenRangeForReview_whenTheUpperDoseIsSmaller(String instructions, float lower, float upper) {
+            var rx = prescriptionWithSpecial(instructions);
+            RxUtil.instrucParser(rx);
+            assertThat(rx.getSpecial()).isEqualTo(instructions);
+            assertThat(rx.getTakeMin()).isEqualTo(lower);
+            assertThat(rx.getTakeMax()).isEqualTo(upper);
+            assertThat(rx.getPolicyViolations()).anyMatch(issue -> issue.contains("below the minimum"));
+            org.assertj.core.api.Assertions.assertThatThrownBy(rx::requireOrderedDose).isInstanceOf(IllegalArgumentException.class);
         }
 
         /**
@@ -1690,6 +1700,35 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
             assertThat(RxUtil.checkDiscontinuedBefore(rx)).isTrue();
             assertThat(rx.getLastArchReason()).isEqualTo("cds:Aborted");
             assertThat(rx.getLastArchDate()).isNull();
+        }
+
+        @Test
+        void shouldChooseTheSameDiscontinuation_whenEventsHaveMixedDatePrecision() {
+            var dao = org.mockito.Mockito.mock(io.github.carlos_emr.carlos.commn.dao.DrugDao.class);
+            registerMock(io.github.carlos_emr.carlos.commn.dao.DrugDao.class, dao);
+            var rx = new RxPrescriptionData.Prescription(0, "999998", 1001);
+            rx.setRegionalIdentifier("01234567");
+            var rows = new java.util.ArrayList<io.github.carlos_emr.carlos.commn.model.Drug>();
+            for (int id : new int[]{30, 10, 20}) {
+                var row = new io.github.carlos_emr.carlos.commn.model.Drug();
+                row.setId(id);
+                row.setRegionalIdentifier(rx.getRegionalIdentifier());
+                row.setArchived(true);
+                row.setArchivedReason(id == 30 ? io.github.carlos_emr.carlos.commn.model.Drug.ALLERGY : id == 10
+                        ? io.github.carlos_emr.carlos.commn.model.Drug.COST : "cds:Aborted");
+                row.setWrittenDate(java.sql.Date.valueOf("2026-11-29"));
+                if (id != 20) row.setArchivedDate(java.sql.Timestamp.valueOf(id == 30 ? "2026-11-29 09:00:00" : "2026-11-29 17:00:00"));
+                rows.add(row);
+            }
+            org.mockito.Mockito.when(dao.findByDemographicId(1001)).thenReturn(rows);
+            for (int order = 0; order < 6; order++) {
+                java.util.Collections.swap(rows, order % 2, order % 2 + 1);
+                assertThat(RxUtil.checkDiscontinuedBefore(rx)).isTrue();
+                assertThat(rx.getLastArchReason()).isEqualTo(io.github.carlos_emr.carlos.commn.model.Drug.ALLERGY);
+            }
+            rows.removeIf(row -> row.getId() == 20);
+            assertThat(RxUtil.checkDiscontinuedBefore(rx)).isTrue();
+            assertThat(rx.getLastArchReason()).isEqualTo(io.github.carlos_emr.carlos.commn.model.Drug.COST);
         }
 
         @Test

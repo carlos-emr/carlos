@@ -110,9 +110,17 @@ public class BpmhFormRetrieve2Action extends ActionSupport {
             return NONE;
         }
         if ("save".equals(method) || "print".equals(method)) {
+            if (form == null || org.apache.commons.lang3.math.NumberUtils.toInt(form.getDemographicNo(), -1) != requestedPatient
+                    || "print".equals(method) && org.apache.commons.lang3.math.NumberUtils.toInt(form.getFormId(), -1) < 0) {
+                response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+                return NONE;
+            }
             String[] stage = {"prepare"};
             try {
                 return "save".equals(method) ? save(loggedInInfo, stage) : print(loggedInInfo, stage);
+            } catch (MissingHistory missing) {
+                response.setStatus(HttpServletResponse.SC_NOT_FOUND);
+                return NONE;
             } catch (ReviewChanged changed) {
                 response.setStatus(HttpServletResponse.SC_CONFLICT);
                 request.setAttribute("bpmhReviewChanged", true);
@@ -146,18 +154,25 @@ public class BpmhFormRetrieve2Action extends ActionSupport {
         // opening any BPMH form, new or saved, threw NullPointerException (#4731). Opening takes no
         // posted fields: everything shown comes from the patient's record or the saved form.
         bpmhFormHandler = newHandler(new BpmhForm2Bean());
-        Integer demographicNo = Integer.parseInt(request.getParameter("demographic_no"));
-        Integer formHistoryNumber = Integer.parseInt(request.getParameter("formId"));
-
-        if (formHistoryNumber != null && formHistoryNumber > 0) {
+        int demographicNo = org.apache.commons.lang3.math.NumberUtils.toInt(request.getParameter("demographic_no"), -1);
+        int formHistoryNumber = org.apache.commons.lang3.math.NumberUtils.toInt(request.getParameter("formId"), -1);
+        if (demographicNo <= 0 || formHistoryNumber < 0) {
+            response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+            return NONE;
+        }
+        if (formHistoryNumber > 0) {
             bpmhFormHandler.setFormHistory(formHistoryNumber);
-        } else if (demographicNo != null) {
+            if (!historyBelongsTo(demographicNo)) {
+                response.setStatus(HttpServletResponse.SC_NOT_FOUND);
+                return NONE;
+            }
+        } else {
             bpmhFormHandler.setDemographicNo(demographicNo);
         }
 
         requirePatientRead(loggedInInfo, demographicNo);
         bpmhFormHandler.populateFormBean();
-        if (formHistoryNumber == null || formHistoryNumber <= 0) {
+        if (formHistoryNumber == 0) {
             // A new form is id 0: the page offers Save only for formId 0, and print() parses the posted id.
             bpmhFormHandler.getBpmhFormBean().setFormId("0");
         }
@@ -211,15 +226,10 @@ public class BpmhFormRetrieve2Action extends ActionSupport {
     }
 
     /**
-     * Patient-scoped read check on the patient whose data the handler is about to load. The general
-     * {@code _demographic} gate in {@link #execute()} passes no patient, so it cannot see a
-     * patient-specific restriction ({@code _demographic$<demographicNo>}). A saved form carries its own
-     * patient, which wins over the requested one when the handler loads it, so that is the patient
-     * checked here.
+     * Checks both read privileges on the requested patient after a saved history has been matched to that patient.
      */
     private void requirePatientRead(LoggedInInfo loggedInInfo, Integer requestedDemographicNo) {
-        FormBPMH saved = bpmhFormHandler.getFormHistory();
-        int patient = saved != null ? saved.getDemographicNo() : requestedDemographicNo;
+        int patient = requestedDemographicNo;
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "r", patient)
                 || !securityInfoManager.hasPrivilege(loggedInInfo, "_form", "r", patient)) {
             throw new SecurityException("missing required sec object (_demographic)");
@@ -298,7 +308,7 @@ public class BpmhFormRetrieve2Action extends ActionSupport {
         bpmhFormHandler = newHandler(editableFields(form));
         if (formId > 0) {
             bpmhFormHandler.setFormHistory(formId);
-            if (bpmhFormHandler.getFormHistory() == null) throw new IllegalArgumentException("BPMH history is missing");
+            if (!historyBelongsTo(demographicNo)) throw new MissingHistory();
         } else {
             bpmhFormHandler.setDemographicNo(demographicNo);
         }
@@ -362,6 +372,12 @@ public class BpmhFormRetrieve2Action extends ActionSupport {
         }
     }
 
+    private boolean historyBelongsTo(int patient) {
+        var saved = bpmhFormHandler.getFormHistory();
+        return saved != null && Objects.equals(saved.getDemographicNo(), patient);
+    }
+
+    private static class MissingHistory extends RuntimeException {}
     private static class ReviewChanged extends RuntimeException {}
 
     private static class InvalidReportedMedication extends RuntimeException {}

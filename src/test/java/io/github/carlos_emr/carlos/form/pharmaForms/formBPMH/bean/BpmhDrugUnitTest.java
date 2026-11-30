@@ -363,6 +363,8 @@ class BpmhDrugUnitTest {
             "Amoxicillin 500mg, 500, mg, Amoxicillin 500mg CAP",
             "Amlodipine 2.5 mg, 2, mg, Amlodipine 2.5 mg 2 mg CAP",
             "Omega 3, 3, g, Omega 3 3 g CAP", "Tylenol #3, 3, mg, Tylenol #3 3 mg CAP",
+            "Penicillin G, 1 1/2, g, Penicillin G 1 1/2 g CAP", "Penicillin G, 1-2, g, Penicillin G 1-2 g CAP",
+            "Omega 3, '3 ', g, Omega 3 3 g CAP", "Tylenol #3, 3, '', Tylenol #3 3 CAP",
             "Penicillin G, 1/2, g, Penicillin G 1/2 g CAP", "5-ASA, 5, g, 5-ASA 5 g CAP", "Omega-3, 3, g, Omega-3 3 g CAP",
             "Product 500mgfoo, 500, mg, Product 500mgfoo 500 mg CAP",
             "Product 500mgfoo 500mg, 500, mg, Product 500mgfoo 500mg CAP",

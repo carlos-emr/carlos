@@ -331,6 +331,7 @@ public class RxPrescriptionData {
         prescription.setDurationUnit(rePrescribe.getDurationUnit());
         prescription.setQuantity(rePrescribe.getQuantity());
         prescription.setRepeat(rePrescribe.getRepeat());
+        prescription.recordSourceNullDefaults(rePrescribe.sourceNullDefaultColumns & 7);
         prescription.setLastRefillDate(rePrescribe.getLastRefillDate());
         prescription.setNosubs(rePrescribe.getNosubs());
         prescription.setPrn(rePrescribe.getPrn());
@@ -804,12 +805,24 @@ public class RxPrescriptionData {
         /** The parser replaces scalar fields and creates a fresh policy result. */
         public Prescription copyForCalculation() {
             Prescription copy = new Prescription(drugId, providerNo, demographicNo);
+            copyDraftFieldsTo(copy);
+            return copy;
+        }
+
+        /**
+         * Publishes the fields of this validated draft to another instance of the same card.
+         * The caller holds the patient's workspace lock while publishing the whole submission.
+         *
+         * @param copy Prescription card with the same patient, provider and prescription identity
+         */
+        public void copyDraftFieldsTo(Prescription copy) {
             copy.randomId = randomId;
             copy.pendingSubmission = pendingSubmission;
             copy.sourceRowVersion = sourceRowVersion;
             copy.draftRevision = draftRevision;
             copy.calculationSequence = calculationSequence;
             copy.sourceNullDefaultColumns = sourceNullDefaultColumns;
+            copy.carriedDirections = carriedDirections;
             copy.rxCreatedDate = rxCreatedDate;
             copy.rxDate = rxDate;
             copy.endDate = endDate;
@@ -892,7 +905,6 @@ public class RxPrescriptionData {
             copy.priorRxProtocol = priorRxProtocol;
             copy.pharmacyId = pharmacyId;
             copy.digitalSignatureId = digitalSignatureId;
-            return copy;
         }
 
         /**
@@ -934,13 +946,18 @@ public class RxPrescriptionData {
             preserveStoredUnitName = source.preserveStoredUnitName;
         }
 
+        private boolean carriedDirections;
         private int sourceNullDefaultColumns;
+
+        /** A previously recorded order or favorite keeps its directions when the card is rendered again. */
+        public boolean hasCarriedDirections() { return carriedDirections; }
 
         void recordSourceNullDefaults(int mask) {
             this.sourceNullDefaultColumns = mask;
         }
 
         void recordStoredMedicationText(String quantityText, String dispenseUnit, String dosageText) {
+            this.carriedDirections = true;
             this.storedQuantity = quantityText;
             this.preserveStoredQuantity = true;
             this.storedUnitName = dispenseUnit;
@@ -1594,6 +1611,17 @@ public class RxPrescriptionData {
          *
          * return gcn; }
          */
+        /** An untitled custom note or a new blank custom drug still uses the custom name editor. */
+        public boolean usesCustomNameEditor() {
+            return isCustomNote() || isCustom() || StringUtils.isAllBlank(getBrandName(), getGenericName(), getDrugPrescribed());
+        }
+
+        /** The identity to show and print without converting a generic-only product into a brand. */
+        public String getPrescribingName() {
+            return Objects.toString(org.apache.commons.lang3.StringUtils.firstNonBlank(
+                    getCustomName(), getBrandName(), getGenericName(), getDrugPrescribed()), "");
+        }
+
         public boolean isCustom() {
 			return this.customName != null;
         }
@@ -1715,7 +1743,13 @@ public class RxPrescriptionData {
             return this.repeat;
         }
 
+        /** SQL NULL means the refill count has never been recorded. */
+        public Integer getRecordedRepeat() {
+            return (sourceNullDefaultColumns & 4) != 0 && repeat == 0 ? null : repeat;
+        }
+
         public void setRepeat(int RHS) {
+            sourceNullDefaultColumns &= ~4;
             this.repeat = RHS;
         }
 
@@ -1975,7 +2009,7 @@ public class RxPrescriptionData {
         /** Imported history cannot silently resolve unknown currentness, substitution or authority. */
         public void requireSafeImportedRenewal() {
             requireOrderedDose();
-            PrescriptionDispensingFooter.requireConsistentDispensing(getSpecial(), getRecordedQuantity(), getRecordedUnitName(), getRepeat());
+            PrescriptionDispensingFooter.requireConsistentDispensing(getSpecial(), getRecordedQuantity(), getRecordedUnitName(), getRecordedRepeat());
             if (cdsCurrentness != null && (!"CURRENT".equals(cdsCurrentness)
                     || !Boolean.FALSE.equals(cdsProjectionIncomplete)
                     || cdsSubstitutionNotAllowed == null || cdsNonAuthoritative == null
@@ -2146,11 +2180,13 @@ public class RxPrescriptionData {
 
         /** An absent historical upper bound may be zero. Two recorded bounds must agree on their order. */
         public void requireOrderedDose() {
-            if (takeMax > 0 && takeMin > takeMax) throw new Drug.InvalidDoseRangeException();
+            Drug.requireOrderableDose(takeMin, takeMax);
         }
 
         public boolean Save(String scriptId) {
             requireOrderedDose();
+            PrescriptionDispensingFooter.requireConsistentDispensing(getSpecial(), getRecordedQuantity(),
+                    getRecordedUnitName(), getRecordedRepeat());
             this.calcEndDate();
             return saveRecordedCopy(scriptId);
         }

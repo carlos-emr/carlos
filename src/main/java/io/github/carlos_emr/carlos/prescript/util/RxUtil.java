@@ -996,7 +996,7 @@ public class RxUtil {
     // FindSecBugs IMPROPER_UNICODE: normalization of internal frequency codes, not a security or authorization decision. See docs/static-analysis-workflows.md.
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "normalization of internal frequency codes, not a security or authorization decision")
     private static int periodicIntervalDays(String frequency) {
-        return switch (frequency.toUpperCase(Locale.ROOT)) {
+        return switch (frequency.strip().toUpperCase(Locale.ROOT)) {
             case "Q1WEEK" -> 7;
             case "Q2WEEK" -> 14;
             case "Q1MONTH" -> 30;
@@ -1569,12 +1569,14 @@ public class RxUtil {
         // is not approximated before the quantity is rounded.
         ExactAmount minimumDose = ExactAmount.parse(takeMin);
         ExactAmount maximumDose = ExactAmount.parse(takeMax);
-        //make sure min is smaller than max
         if (maximumDose.compareValueTo(minimumDose) < 0) {
-            //      p("max<min");
-            ExactAmount swap = minimumDose;
-            minimumDose = maximumDose;
-            maximumDose = swap;
+            rx.setTakeMin(minimumDose.floatValue());
+            rx.setTakeMax(maximumDose.numerator(), maximumDose.denominator());
+            rx.setSpecial(instructions);
+            var problems = new ArrayList<>(policyViolations);
+            problems.add("The entered maximum dose is below the minimum. Review the written range.");
+            rx.setPolicyViolations(problems);
+            return DirectionAmounts.UNAVAILABLE;
         }
 
         boolean isUnitNameUsed = true;
@@ -3328,7 +3330,7 @@ public class RxUtil {
         String text = drug.getSpecial();
         if (text == null) return;
         DispensingFooter footer = dispensingFooter(text);
-        if (footer != null && (!Objects.equals(text.substring(footer.amountStart(), footer.amountEnd()),
+        if (footer != null && (!matchesDispensingQuantity(text.substring(footer.amountStart(), footer.amountEnd()),
                 recordedDispenseText(drug.getQuantity(), drug.getUnitName()))
                 || !Objects.equals(text.substring(footer.countStart(), footer.countEnd()), Objects.toString(drug.getRepeat(), null)))) {
             throw PrescriptionWriteException.dispensingReconciliationRequired();
@@ -3484,7 +3486,7 @@ public class RxUtil {
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     public static String trimSpecial(RxPrescriptionData.Prescription rx) {
         return renewalDirections(rx.getSpecial(), rx.getSpecialInstruction(), rx.getRecordedQuantity(),
-                rx.getRecordedUnitName(), rx.getRepeat(), rx.getDosage(), rx.getBrandName(), rx.getGenericName(), rx.getCustomName());
+                rx.getRecordedUnitName(), rx.getRecordedRepeat(), rx.getDosage(), rx.getBrandName(), rx.getGenericName(), rx.getCustomName());
     }
 
     /** Reads the directions for the REST renewal from the same recorded envelope as the staged editor. */
@@ -3500,7 +3502,7 @@ public class RxUtil {
         String quantity = recordedDispenseText(amount, unit);
         String withoutFooter = PrescriptionDispensingFooter.removeFrom(special, amount, unit, repeats, pharmacy);
         boolean removedFooter = !special.equals(withoutFooter);
-        special = removedFooter ? withoutFooter : stripDispensingTrailer(special, quantity, quantity == null ? null : repeats, true);
+        special = removedFooter ? withoutFooter : stripDispensingTrailer(special, quantity, repeats, true);
         if (!removedFooter && hasUnitName(pharmacy)) {
             String note = pharmacy.replace("\r\n", "\n").replace('\r', '\n').stripTrailing();
             special = org.apache.commons.lang3.StringUtils.removeEnd(special.stripTrailing(), "\n" + note);
@@ -3749,37 +3751,35 @@ public class RxUtil {
 
     public static boolean checkDiscontinuedBefore(RxPrescriptionData.Prescription rx) {
         DrugDao dao = SpringUtils.getBean(DrugDao.class);
-        Drug lastDiscontinued = null;
-        Drug lastActive = null;
-        for (Drug drug : dao.findByDemographicId(rx.getDemographicNo())) {
-            if (!sameMedicationProduct(rx, drug)) continue;
-            if (!drug.isArchived() && (drug.getCdsCurrentness() == null ? (!drug.isExpired() || drug.isLongTerm()) : drug.isCurrent())) {
-                if (newerMedicationEvent(drug, lastActive)) lastActive = drug;
-            } else if (drug.isDiscontinued() && !Drug.REPRESCRIBED.equals(drug.getArchivedReason())
-                    && newerMedicationEvent(drug, lastDiscontinued)) {
-                lastDiscontinued = drug;
-            }
-        }
-        boolean show = lastDiscontinued != null && newerMedicationEvent(lastDiscontinued, lastActive);
-        // Written/start dates order an imported discontinuation, but do not establish the date it occurred.
-        rx.setLastArchDate(show && lastDiscontinued.getArchivedDate() != null ? DateToString(lastDiscontinued.getArchivedDate()) : null);
-        rx.setLastArchReason(show ? lastDiscontinued.getArchivedReason() : null);
+        var candidates = dao.findByDemographicId(rx.getDemographicNo()).stream()
+                .filter(drug -> sameMedicationProduct(rx, drug))
+                .filter(drug -> activeMedicationEvent(drug) || drug.isDiscontinued() && !Drug.REPRESCRIBED.equals(drug.getArchivedReason()))
+                .toList();
+        // If any relevant event on a day lacks a time, use row IDs for the entire day.
+        // Mixing time and ID comparisons pairwise makes the latest event depend on query order.
+        var dateOnlyDays = candidates.stream().filter(RxUtil::hasCalendarDatePrecision)
+                .map(RxUtil::medicationEventDay).collect(java.util.stream.Collectors.toSet());
+        Comparator<Drug> order = Comparator.comparing(RxUtil::medicationEventDay, Comparator.nullsFirst(Comparator.naturalOrder()))
+                .thenComparingLong(row -> {
+                    Date date = medicationEventDate(row);
+                    return date == null || dateOnlyDays.contains(medicationEventDay(row)) ? 0 : date.getTime();
+                }).thenComparing(Drug::getId, Comparator.nullsFirst(Integer::compareTo));
+        Drug latest = candidates.stream().max(order).orElse(null);
+        boolean show = latest != null && !activeMedicationEvent(latest);
+        rx.setLastArchDate(show && latest.getArchivedDate() != null ? DateToString(latest.getArchivedDate()) : null);
+        rx.setLastArchReason(show ? latest.getArchivedReason() : null);
         return show;
     }
 
-    private static boolean newerMedicationEvent(Drug row, Drug previous) {
-        if (previous == null) return true;
+    private static boolean activeMedicationEvent(Drug drug) {
+        return !drug.isArchived() && (drug.getCdsCurrentness() == null
+                ? !drug.isExpired() || drug.isLongTerm() : drug.isCurrent());
+    }
+
+    private static java.time.LocalDate medicationEventDay(Drug row) {
         Date date = medicationEventDate(row);
-        Date prior = medicationEventDate(previous);
-        if (date != null && prior != null && date.getTime() != prior.getTime()) {
-            boolean sameDay = org.apache.commons.lang3.time.DateUtils.isSameDay(date, prior);
-            if (!sameDay || !hasCalendarDatePrecision(row) && !hasCalendarDatePrecision(previous)) {
-                return date.after(prior);
-            }
-        }
-        if (date != null && prior == null) return true;
-        if (date == null && prior != null) return false;
-        return Objects.compare(row.getId(), previous.getId(), Comparator.nullsFirst(Integer::compareTo)) > 0;
+        return date == null ? null : java.time.Instant.ofEpochMilli(date.getTime())
+                .atZone(java.time.ZoneId.systemDefault()).toLocalDate();
     }
 
     private static boolean hasCalendarDatePrecision(Drug row) {
@@ -3821,7 +3821,10 @@ public class RxUtil {
         String value = DrugStrength.identityText(cleanIdentityValue(name));
         if (value == null) return null;
         int lastSpace = value.lastIndexOf(' ');
-        if (lastSpace > 0 && form != null && Objects.equals(identityForm(value.substring(lastSpace + 1)), identityForm(form))) {
+        String fullForm = DrugStrength.identityText(cleanIdentityValue(form));
+        if (fullForm != null && org.apache.commons.lang3.Strings.CI.endsWith(value, " " + fullForm)) {
+            value = value.substring(0, value.length() - fullForm.length()).stripTrailing();
+        } else if (lastSpace > 0 && form != null && Objects.equals(identityForm(value.substring(lastSpace + 1)), identityForm(form))) {
             value = value.substring(0, lastSpace).stripTrailing();
         }
         String strength = DrugStrength.identityText(cleanIdentityValue(dosage));

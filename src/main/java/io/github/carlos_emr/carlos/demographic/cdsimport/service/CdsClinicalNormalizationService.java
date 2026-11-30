@@ -199,7 +199,7 @@ public class CdsClinicalNormalizationService {
         route = exact.get("Route");
         frequency = exact.get("Frequency");
         String ingredients = nativeState.medicationComponents();
-        boolean unprovenIngredients = ingredients != null && (strengthSourceOnly
+        boolean unprovenIngredients = nativeState.invalidCurrentComponents() || ingredients != null && (strengthSourceOnly
                 || !provenIngredients(record, nativeState, shown.get("DrugName"), din, description, strengthAmount, strengthUnit));
         if (unprovenIngredients) {
             ingredients = null;
@@ -289,19 +289,21 @@ public class CdsClinicalNormalizationService {
         if (source.longer().contains("medicationProduct/fingerprint")) return false;
         if (fingerprint != null) return fingerprint.equals(CdsNativeExtensionContract.ingredientFingerprint(
                 name, din, description, amount, unit, nativeState.medicationComponents()));
+        boolean hasReference = row.get("reference/regional_identifier") != null
+                || source.longer().contains("reference/regional_identifier");
         String carriedName = org.apache.commons.lang3.StringUtils.firstNonBlank(row.get("fields/customName"), row.get("fields/BN"));
         if (name == null && din == null
                 || name != null && !java.util.Objects.equals(name, carriedName)
                     && !CdsNativeExtensionContract.isElementTextOf(name, carriedName)
                 || din != null && !din.equals(row.get("fields/regional_identifier"))
-                || din == null && row.get("reference/regional_identifier") != null) return false;
+                || din == null && hasReference) return false;
         String dosage = row.get("fields/dosage");
         if (description != null) {
             if (!CdsNativeExtensionContract.isElementTextOf(description, dosage)) return false;
         } else if (dosage != null && !dosage.isEmpty() && dosage.codePointCount(0, dosage.length()) <= DRUG_DESCRIPTION_LENGTH) {
             return false;
         }
-        if (amount == null && unit == null) return row.get("reference/regional_identifier") == null;
+        if (amount == null && unit == null) return !hasReference;
         if (ingredients.getComponents().isEmpty()) return false;
         var first = ingredients.getComponents().getFirst();
         return amount != null && unit != null

@@ -383,6 +383,7 @@ public class RxWebService extends AbstractServiceImpl {
 
         try {
 
+            requireRequestPatient(transferObject, demographicNo);
             d = this.drugConverter.getAsDomainObject(info, transferObject);
             outgoingDrug = this.rxManager.addDrug(info, d);
 
@@ -449,6 +450,7 @@ public class RxWebService extends AbstractServiceImpl {
 
         try {
 
+            requireRequestPatient(transferObject, demographicNo);
             incomingDrug = this.drugConverter.getAsDomainObject(info, transferObject);
             outgoingDrug = this.rxManager.updateDrug(info, incomingDrug);
 
@@ -511,12 +513,22 @@ public class RxWebService extends AbstractServiceImpl {
             throw new AccessDeniedException("_rx", "w", demographicNo);
         }
 
-        if (rxManager.discontinue(info, drugId, demographicNo, reason)) {
-            return RestResponse.successResponse("Successfully discontinued drug.");
-        } else {
+        try {
+            if (rxManager.discontinue(info, drugId, demographicNo, reason)) {
+                return RestResponse.successResponse("Successfully discontinued drug.");
+            }
             return RestResponse.errorResponse("Failed to discontinue drug.");
+        } catch (org.springframework.dao.OptimisticLockingFailureException | jakarta.persistence.OptimisticLockException stale) {
+            throw new io.github.carlos_emr.carlos.managers.RxSourceVersionValidator.Conflict();
         }
 
+    }
+
+    private static void requireRequestPatient(DrugTo1 transfer, int patient) {
+        if (transfer == null || patient <= 0 || transfer.getDemographicNo() != null && transfer.getDemographicNo() != patient) {
+            throw new BadRequestException("Prescription patient does not match the request");
+        }
+        if (transfer.getDemographicNo() == null) transfer.setDemographicNo(patient);
     }
 
     @Path("/drug/{drugId}")
@@ -536,7 +548,9 @@ public class RxWebService extends AbstractServiceImpl {
         if (!securityInfoManager.hasPrivilege(info, "_rx", "w", drug.getDemographicId())) {
             throw new AccessDeniedException("_rx", "w", drug.getDemographicId());
         }
+        if (drug.isArchived()) throw new io.github.carlos_emr.carlos.managers.RxSourceVersionValidator.Conflict();
         DrugResponse resp = new DrugResponse();
+        Drug.requireOrderableDose(drug.getTakeMin(), drug.getTakeMax());
         PrescriptionDispensingFooter.requireConsistentDispensing(drug.getSpecial(), drug.getQuantity(), drug.getUnitName(), drug.getRepeat());
         DrugTo1 renewal = transferDrug(info, drug);
         renewal.setInstructions(RxUtil.trimSpecial(drug));

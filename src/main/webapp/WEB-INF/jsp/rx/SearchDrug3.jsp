@@ -293,6 +293,7 @@ if (rx_enhance!=null && rx_enhance.equals("true")) {
         <fmt:message key="SearchDrug.js.pickupTimeInvalid"         var="msg_pickupTimeInvalid"/>
         <fmt:message key="SearchDrug.js.doseInvalid"               var="msg_doseInvalid"/>
         <fmt:message key="SearchDrug.js.doseRangeInvalid"          var="msg_doseRangeInvalid"/>
+        <fmt:message key="SearchDrug.js.invalidDraft"             var="msg_invalidDraft"/>
         <fmt:message key="SearchDrug.js.durationInvalid" var="msg_durationInvalid"/>
         <fmt:message key="SearchDrug.js.repeatsInvalid"            var="msg_repeatsInvalid"/>
         <fmt:message key="oscarRx.Preview.EditRx"                  var="msg_editRx"/>
@@ -351,6 +352,7 @@ if (rx_enhance!=null && rx_enhance.equals("true")) {
                 pickupTimeInvalid: '${carlos:forJavaScript(msg_pickupTimeInvalid)}',
                 doseInvalid: '${carlos:forJavaScript(msg_doseInvalid)}',
                 doseRangeInvalid: '${carlos:forJavaScript(msg_doseRangeInvalid)}',
+                invalidDraft: '${carlos:forJavaScript(msg_invalidDraft)}',
                 durationInvalid: '${carlos:forJavaScript(msg_durationInvalid)}',
                 repeatsInvalid: '${carlos:forJavaScript(msg_repeatsInvalid)}'
             };
@@ -1470,7 +1472,8 @@ function renderRxStage() {
     function updateProperty(elementId){
          var randomId=elementId.split("_")[1];
          if(randomId!=null){
-             var url=ctx + "/rx/WriteScript?parameterValue=updateProperty";
+             var special = elementId === 'siInput_' + randomId;
+             var url = ctx + "/rx/WriteScript" + (special ? "" : "?parameterValue=updateProperty");
              var el=document.getElementById(elementId);
              var data="";
              var value = /^(prnVal|repeats|minimum|maximum|siInput)_/.test(elementId) ? el.value : el.textContent;
@@ -1480,6 +1483,7 @@ function renderRxStage() {
              el.carlosPropertyVersion = version;
              var card = document.getElementById('set_' + randomId);
              if (card && card._rxCalculationConflict) return;
+             if (/^(minimum|maximum)_/.test(elementId)) el._rxUnsentDose = false;
              var affectsCalculation = /^(method|route|frequency|minimum|maximum|duration|durationUnit|prnVal)_/.test(elementId);
              var startedDuringCalculation = Boolean(card && card._rxCalculationPending);
              if (card) {
@@ -1529,8 +1533,10 @@ function renderRxStage() {
                      ackValue = String(card._rxObservedSequence);
                  }
              }
-             data="elementId="+elementId+"&propertyValue="+encodeURIComponent(value)
-                 + "&draftRevision=" + encodeURIComponent(revision ? revision.value : '')
+             data = special
+                 ? "parameterValue=updateSpecialInstruction&randomId=" + encodeURIComponent(randomId) + "&specialInstruction=" + encodeURIComponent(value)
+                 : "elementId=" + elementId + "&propertyValue=" + encodeURIComponent(value);
+             data += "&draftRevision=" + encodeURIComponent(revision ? revision.value : '')
                  + "&calculationAck=" + encodeURIComponent(ackValue);
              data = data + "&rand="+Math.floor(Math.random()*10001);
              // Finish the card update before a Save click can submit the previous staged dose.
@@ -1545,7 +1551,8 @@ function renderRxStage() {
                          } catch (ignore) {}
                      }
                      // A corrected value was accepted: the field is no longer invalid.
-                     if (el.carlosPropertyVersion === version) {
+                     if (el.carlosPropertyVersion === version && !el._rxUnsentDose) {
+                         if (special) el.defaultValue = value;
                          if (parsed && typeof parsed.restoredValue === 'string') {
                              if (/^(minimum|maximum)_/.test(elementId)) {
                                  el.value = parsed.restoredValue;
@@ -1567,7 +1574,7 @@ function renderRxStage() {
                          if (typeof doseText !== 'string') return;
                          var fieldId = fieldName + '_' + randomId;
                          var targetEl = document.getElementById(fieldId);
-                         if (!targetEl) return;
+                         if (!targetEl || targetEl._rxUnsentDose) return;
                          if (targetEl === el && el.carlosPropertyVersion !== version) return;
                          if (targetEl !== el && (fieldName === 'duration' || fieldName === 'durationUnit')
                                  && card?._rxFailedPropertyEdits?.[fieldName]) return;
@@ -1721,6 +1728,12 @@ function renderRxStage() {
 
     /** A refused inline edit must be corrected before saving the older staged value. */
     function validateCardProperties() {
+        // Enter or a programmatic Save can submit while this clinical text box still has focus.
+        // Persist the edit through its dedicated POST before submitting the rest of the card.
+        for (const input of document.querySelectorAll('#drugForm input[id^="siInput_"]')) {
+            if (typeof input.defaultValue === 'string' && input.value !== input.defaultValue
+                    && input.getAttribute('aria-invalid') !== 'true') updateProperty(input.id);
+        }
         var calculating = document.querySelector('#drugForm [data-calculation-blocked]');
         if (calculating) {
             var status = calculating.querySelector('[data-calculation-status]');
@@ -1806,7 +1819,10 @@ function renderRxStage() {
             //call another function to bring up prescribe.jsp
             var url=ctx+ "/rx/WriteScript";
             var customDrugName=document.getElementById("drugName_"+randomId).value;
-            var data="parameterValue=normalDrugSetCustom&randomId="+randomId+"&customDrugName="+encodeURIComponent(customDrugName);
+            var revision = document.getElementById('draftRevision_' + randomId);
+            var data="parameterValue=normalDrugSetCustom&randomId="+randomId+"&customDrugName="+encodeURIComponent(customDrugName)
+                + '&draftRevision=' + encodeURIComponent(revision ? revision.value : '')
+                + '&calculationAck=' + encodeURIComponent(document.getElementById('calculationAck_' + randomId)?.value || '');
             CarlosAjax.updater({success: 'rxText'}, url, {onFailure: reportRefusedRequest, method:'post',parameters:data,insertion: 'bottom',onSuccess:function(transport){
                     var setEl=document.getElementById('set_'+randomId);
                     if(setEl) setEl.remove();
@@ -2134,8 +2150,7 @@ function customWarning2(){
         var data="parameterValue=newCustomDrug&name=" + encodeURIComponent(searchString) + "&randomId="+randomId;
         CarlosAjax.updater({success: 'rxText'}, url, {onFailure: reportRefusedRequest, method:'post',parameters:data,evalScripts:true,
             insertion: 'bottom', onComplete:function(transport){
-                updateQty(document.getElementById('quantity_'+randomId));
-		            renderRxStage();
+                if (transport.updateSucceeded) renderRxStage();
 						}
 					});
 
@@ -2146,8 +2161,17 @@ function saveCustomName(element) {
     if (!element.value.trim()) return;
     const cardId = element.id.substring('drugName_'.length);
     const data = 'parameterValue=saveCustomName&customName=' + encodeURIComponent(element.value)
-        + '&randomId=' + encodeURIComponent(cardId);
-    CarlosAjax.request(ctx + '/rx/WriteScript', {method: 'post', parameters: data, onFailure: reportRefusedRequest});
+        + '&randomId=' + encodeURIComponent(cardId)
+        + '&draftRevision=' + encodeURIComponent(document.getElementById('draftRevision_' + cardId)?.value || '')
+        + '&calculationAck=' + encodeURIComponent(document.getElementById('calculationAck_' + cardId)?.value || '');
+    CarlosAjax.request(ctx + '/rx/WriteScript', {method: 'post', synchronous: true, parameters: data, onFailure: reportRefusedRequest,
+        onSuccess(transport) {
+            const sequence = JSON.parse(transport.responseText).calculationSequence;
+            const card = document.getElementById('set_' + cardId);
+            card._rxObservedSequence = sequence;
+            card._rxSequence = sequence;
+            document.getElementById('calculationAck_' + cardId).value = sequence;
+        }});
 }
 function openSavedPrescriptionPreview(transport) {
     var saved;
@@ -2977,6 +3001,11 @@ function isStaleRxCalculationConflict(transport) {
     }
 }
 
+function markRxDoseInput(field) {
+    field._rxUnsentDose = field.value !== (field.dataset.storedDose || '');
+    RxInputValidation.showDoseNotation(field, 'rxDoseNotation_' + field.id.split('_')[1]);
+}
+
 function requestRxCalculation(element, action, deferPrice) {
     if (!element) return false;
     const rand = element.id.split('_')[1];
@@ -3045,7 +3074,7 @@ function requestRxCalculation(element, action, deferPrice) {
                     || Object.prototype.hasOwnProperty.call(card._rxPendingPropertyEdits, name)));
             const hasFailedEdit = name => Boolean(!instructions && card._rxFailedPropertyEdits
                 && Object.prototype.hasOwnProperty.call(card._rxFailedPropertyEdits, name));
-            const isSuperseded = name => hasPendingEdit(name)
+            const isSuperseded = name => field(name)?._rxUnsentDose || hasPendingEdit(name)
                 || hasFailedEdit(name)
                 || (card._rxPropertyVersions?.[name] || 0) !== (propertyVersions[name] || 0);
             const updateQuantity = !instructions || (!['', '0'].includes(result.calQuantity)
@@ -3731,6 +3760,10 @@ function retryRxCalculation(button) {
             alert(RxInputValidation.format(kind === 'time' ? jsMsg.pickupTimeInvalid : jsMsg.pickupDateInvalid,
                 badPickup.length ? badPickup.val() : ''));
             if (badPickup.length) badPickup.focus();
+        } else if (transport && transport.responseJSON && transport.responseJSON.error === 'INVALID_RX_DOSE_RANGE') {
+            alert(jsMsg.doseRangeInvalid);
+        } else if (transport && transport.responseJSON && transport.responseJSON.error === 'INVALID_RX_DRAFT') {
+            alert(jsMsg.invalidDraft);
         } else if (transport && transport.responseJSON && transport.responseJSON.error === 'INVALID_RX_DATE') {
             // The server refused a written/start date that is not a real day (#5003); the cards
             // stay staged, so point at the field to correct.

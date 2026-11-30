@@ -266,7 +266,9 @@ public record DrugStrength(Float amount, String unit) {
     /**
      * Projects a legacy strength from dosage text using recorded ingredient evidence when available.
      * Use this overload for a row with component metadata. The form/name overload uses catalogue
-     * context when component evidence is unavailable.
+     * context when component evidence is unavailable. For example, with two recorded ingredients,
+     * {@code 1 g/100 g} and no first-component unit project as {@code 1 g}. A recorded first
+     * unit of {@code g/100 g} identifies a concentration and the result retains that whole unit.
      *
      * @param dosage String recorded strength text, possibly null
      * @param componentCount Integer recorded ingredient count, or null when the count is unknown

@@ -158,8 +158,12 @@
                 }
                 const parts = frm.takeOther.value.trim().split('-');
                 const decimal = /^(?:\d{1,9}(?:\.\d{1,9})?|\.\d{1,9})$/;
-                const valid = parts.length <= 2 && parts.every(part => decimal.test(part.trim()) && Number(part) > 0)
-                    && (parts.length === 1 || Number(parts[0]) <= Number(parts[1]));
+                const scaledDose = part => {
+                    const [whole, fraction = ''] = part.trim().split('.');
+                    return BigInt((whole || '0') + fraction.padEnd(9, '0'));
+                };
+                const valid = parts.length <= 2 && parts.every(part => decimal.test(part.trim()) && scaledDose(part) > 0n)
+                    && (parts.length === 1 || scaledDose(parts[0]) <= scaledDose(parts[1]));
                 frm.takeOther.setCustomValidity(valid ? '' : 'Enter a decimal dose or a range, such as 0.5 or 1-2.');
                 if (!valid) return;
                 frm.takeMin.value = parts[0].trim();
@@ -174,10 +178,6 @@
             function submitForm(action) {
                 oscarLog(frm);
                 oscarLog("submitForm called");
-                if (frm.repeat.value.length < 1 || isNaN(parseInt(frm.repeat.value))) {
-                    oscarLog("first");
-                    frm.repeat.value = 0;
-                }
 
                 if (frm.takeOther?.validity && !frm.takeOther.reportValidity()) return;
                 var quantityValid = chkQty(frm.quantity.value);
@@ -409,7 +409,11 @@
                 const body = original.slice(nameEnd);
                 const line = body.split('\n', 1)[0];
                 const dose = /(?:\d+(?:[.,]\d+)?|\.\d+)(?:[ \t]*[/–-][ \t]*(?:\d+(?:[.,]\d+)?|\.\d+))*/.exec(line);
-                if (!dose) return cannotRedraw("Could not find the dose in the directions");
+                const methodText = frm._rxWrittenPrescription?.methodText || frm.method?.options?.[frm.method.selectedIndex]?.text || '';
+                const prefix = dose && line.slice(0, dose.index).trim();
+                if (!dose || (prefix && prefix.toLowerCase() !== methodText.toLowerCase())) {
+                    return cannotRedraw("Could not identify the dose in the directions");
+                }
 
                 const doseEnd = dose.index + dose[0].length;
                 const afterDose = line.slice(doseEnd);
@@ -753,7 +757,7 @@
             function appendPrescriptionText(text) {
                 const reconciled = frm._rxManuallyEditedSpecial === frm.special.value;
                 frm.special.value += text;
-                if (reconciled) recordManualPrescriptionText(frm.special);
+                if (reconciled) frm._rxManuallyEditedSpecial = frm.special.value;
             }
 
             function clearWarning() {
@@ -995,13 +999,13 @@
                     thisForm.setCustomName(rx.getCustomName());
                 }
 
-                quan = rx.getQuantity();
+                quan = java.util.Objects.toString(rx.getRecordedQuantity(), "");
                 thisForm.setTakeMin(rx.getTakeMinString());
                 thisForm.setTakeMax(rx.getTakeMaxString());
                 thisForm.setFrequencyCode(rx.getFrequencyCode());
                 thisForm.setDuration(rx.getDuration());
                 thisForm.setDurationUnit(rx.getDurationUnit());
-                thisForm.setQuantity(rx.getQuantity());
+                thisForm.setQuantity(quan);
 
                 thisForm.setDosage(rx.getDosage());
                 thisForm.setRepeat(rx.getRepeat());
@@ -1387,6 +1391,7 @@
                                     <td colspan=2><fmt:message key="WriteScript.msgRepeats"/>:</td>
                                     <td colspan=2><select name="cmbRepeat" style="width: 72px"
                                                           onChange="javascript:calcQty();">
+                                        <% if (rx.getRecordedRepeat() == null) { %><option value=""></option><% } %>
                                         <%for (i = 0; i < 9; i++) {%>
                                         <option value="<%= i%>"><%= i%>
                                         </option>
@@ -1394,7 +1399,7 @@
                                         <option value="Other"><fmt:message key="WriteScript.msgOther"/></option>
                                     </select> <input type=text name="txtRepeat" size="5"
                                                      onchange="calcQty();" style="display: none"/>
-                                        <input type="hidden" name="repeat" id="repeat" value="<carlos:encode value='<%= String.valueOf(thisForm.getRepeat()) %>' context="htmlAttribute"/>"/>
+                                        <input type="hidden" name="repeat" id="repeat" value="<carlos:encode value='<%= java.util.Objects.toString(rx.getRecordedRepeat(), "") %>' context="htmlAttribute"/>"/>
                                         <script language=javascript>
                                             frm.txtRepeat.value = frm.repeat.value;
 

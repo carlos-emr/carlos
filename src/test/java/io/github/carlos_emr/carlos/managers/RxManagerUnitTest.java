@@ -1571,6 +1571,15 @@ class RxManagerUnitTest extends RxManagerImpl {
 
         private final List<Drug> drugs;
 
+        @Override
+        public int archiveIfActive(int drugId, int patient, String reason, Date date) {
+            Drug drug = find(drugId);
+            if (drug == null || !java.util.Objects.equals(drug.getDemographicId(), patient) || drug.isArchived()) return 0;
+            drug.archive(reason, date);
+            mergedDrug = drug;
+            return 1;
+        }
+
         MockDrugDao() {
             drugs = new ArrayList<>();
 

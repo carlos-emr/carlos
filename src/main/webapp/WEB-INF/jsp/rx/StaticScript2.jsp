@@ -150,6 +150,7 @@
 
         <fmt:message var="staticScriptRequestError" key="global.msgSomethingWrong"/>
         <fmt:message key="StaticScript.js.reRxRefused" var="msg_reRxRefused"/>
+        <fmt:message key="SearchDrug.js.doseRangeInvalid" var="msg_staticDoseRange"/>
         <fmt:message key="SearchDrug.js.dispensingReviewRequired" var="msg_dispensingReviewRequired"/>
         <script language="javascript">
             /**
@@ -173,6 +174,7 @@
             // Every Rx request from this page names its patient; staging refuses a request that
             // does not (per-patient Rx state, #3875).
             var staticScriptReRxRefused = '<carlos:encode value="${msg_reRxRefused}" context="javaScriptBlock"/>';
+            var staticScriptDoseRange = '<carlos:encode value="${msg_staticDoseRange}" context="javaScriptBlock"/>';
             var staticScriptDispensingReview = '<carlos:encode value="${msg_dispensingReviewRequired}" context="javaScriptBlock"/>';
             var staticScriptDemographicNo = encodeURIComponent('<carlos:encode value='<%= String.valueOf(currentDemographicNo) %>' context="javaScriptBlock"/>');
 
@@ -238,9 +240,8 @@
                             // A truncated error page is still a refusal; report it and stay here.
                         }
                     }
-                    var dispensing = response && response.status === 409 && response.headers
-                        && response.headers.get('X-Carlos-Rx-Review') === 'dispensing';
-                    alert(dispensing ? staticScriptDispensingReview
+                    var review = response && response.status === 409 && response.headers && response.headers.get('X-Carlos-Rx-Review');
+                    alert(review === 'dose-range' ? staticScriptDoseRange : review === 'dispensing' ? staticScriptDispensingReview
                         : staticScriptReRxRefused + ' (HTTP ' + (response ? response.status : '?') + ')');
                     return;
                 }

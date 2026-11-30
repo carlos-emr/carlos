@@ -219,6 +219,7 @@ public class RxManagerImpl implements RxManager {
     private Drug addDrug(LoggedInInfo info, Drug d, Drug source) {
 
         // Will throw an exception if access is denied.
+        if (d == null || d.getDemographicId() == null) throw new IllegalArgumentException("A prescription patient is required");
         this.writeCheck(info, d.getDemographicId());
 
         d.requireValidRestDoseRange(source);
@@ -253,6 +254,7 @@ public class RxManagerImpl implements RxManager {
     public Drug updateDrug(LoggedInInfo info, Drug d) {
 
         // Will throw an exception if access is denied.
+        if (d == null || d.getDemographicId() == null) throw new IllegalArgumentException("A prescription patient is required");
         this.writeCheck(info, d.getDemographicId());
 
         if (d.getId() == null) {
@@ -638,18 +640,14 @@ public class RxManagerImpl implements RxManager {
         if (Objects.isNull(drug)) {
             logger.info("No drug with drugId: {} found, failed to archive.", drugId);
             return false;
-        } else if (drug.getDemographicId() != demographicId) { //check to make sure demographic matches drug.
+        } else if (!Objects.equals(drug.getDemographicId(), demographicId)) {
             logger.info("Drug demographic ({}) does not match input demographic ({}), failed to archive.",
                     drug.getDemographicId(), demographicId);
             return false;
-        } else if (drug.isArchived()) {
+        }
+        if (drugDao.archiveIfActive(drugId, demographicId, reason, new Date()) != 1) {
             return false;
         }
-
-        drug.archive(reason, new Date());
-
-        // persist the change to the database.
-        this.drugDao.merge(drug);
 
         LogAction.addLogSynchronous(info, "RxManager.archiveDrug",
                 "providerNo=" + info.getLoggedInProviderNo()

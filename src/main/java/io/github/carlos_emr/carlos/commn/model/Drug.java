@@ -179,6 +179,8 @@ public class Drug extends AbstractModel<Integer> implements Serializable {
 
     @Transient
     private boolean exactMedicationDetails;
+    @Transient
+    private boolean exactComponentsSupplied;
 
     /**
      * Applies exact opt-in REST medication fields verbatim, preserving significant spaces and explicit {@code null} values,
@@ -190,11 +192,18 @@ public class Drug extends AbstractModel<Integer> implements Serializable {
      * @param components String JSON-encoded medication components, or {@code null}
      */
     public void setExactMedicationDetails(String quantity, String dispenseUnit, String dosage, String components) {
+        setExactMedicationDetails(quantity, dispenseUnit, dosage, components, components != null);
+    }
+
+    /** Records whether a REST client explicitly cleared the ingredients on a same-product edit. */
+    public void setExactMedicationDetails(String quantity, String dispenseUnit, String dosage, String components,
+            boolean componentsSupplied) {
         this.quantity = quantity;
         this.unitName = dispenseUnit;
         this.dosage = dosage;
         this.medicationComponents = components;
         exactMedicationDetails = true;
+        exactComponentsSupplied = componentsSupplied;
     }
 
     /** Compares the product identity carried by the legacy medication editor, after trimming surrounding whitespace. */
@@ -712,8 +721,8 @@ public class Drug extends AbstractModel<Integer> implements Serializable {
         boolean hasDoseUnit = RxUtil.recordedDoseUnit(source.unit, source.drugForm, source.dosage, source.cdsDoseText) != null;
         if (exactMedicationDetails) {
             // A GET can flag malformed historical JSON but cannot echo it as an ingredient list.
-            // Preserve it on an unrelated edit. An explicitly supplied empty list can clear it.
-            if (medicationComponents == null && source.medicationComponents != null
+            // Preserve it on an unrelated edit unless the client explicitly clears the ingredients.
+            if (!exactComponentsSupplied && medicationComponents == null && source.medicationComponents != null
                     && Objects.equals(dosage, source.dosage) && !MedicationDetails.hasReadableComponents(source.medicationComponents)) {
                 medicationComponents = source.medicationComponents;
             }
@@ -850,6 +859,14 @@ public class Drug extends AbstractModel<Integer> implements Serializable {
         if (source != null && hasSameProduct(source)
                 && Objects.equals(takeMin, source.takeMin) && Objects.equals(takeMax, source.takeMax)) return;
         throw new InvalidDoseRangeException();
+    }
+
+    /** Require recorded, finite dose bounds before a medication is issued or renewed. */
+    public static void requireOrderableDose(float minimum, float maximum) {
+        if (RxUtil.isOnlyRecordedDoseBound(minimum, maximum) || RxUtil.isOnlyRecordedDoseBound(maximum, minimum)) return;
+        if (!Float.isFinite(minimum) || !Float.isFinite(maximum) || minimum < 0 || minimum > maximum) {
+            throw new InvalidDoseRangeException();
+        }
     }
 
     /**

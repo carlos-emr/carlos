@@ -738,6 +738,52 @@ class MedicationDetailsUnitTest {
         }
     }
 
+    @Test
+    void shouldReportTheStorageLimit_whenIngredientsExceedTheEncodedByteCapacity() {
+        var details = new MedicationDetails();
+        details.setComponents(List.of(new MedicationDetails.Component("💊".repeat(4_194_304), null, null)));
+        assertThatThrownBy(details::encodeComponents).isInstanceOf(MedicationDetails.FieldCapacityException.class);
+        details.setComponents(List.of());
+        assertThat(details.encodeComponents()).isNull();
+    }
+
+    @Test
+    void shouldDistinguishAnExplicitIngredientClear_whenUpdatingAnUnreadableList() throws Exception {
+        var source = new io.github.carlos_emr.carlos.commn.model.Drug();
+        source.setExactMedicationDetails(null, null, "5 mg", "{");
+        var actor = new io.github.carlos_emr.carlos.utility.LoggedInInfo();
+        var converter = new io.github.carlos_emr.carlos.webserv.rest.conversion.DrugConverterImpl();
+        for (String member : List.of("", ",\"components\":null", ",\"components\":[]")) {
+            var transfer = restMapper().readValue("{\"medicationDetails\":{\"dosageText\":\"5 mg\"" + member + "}}", DrugTo1.class);
+            transfer.setArchived(false);
+            transfer.setPrn(false);
+            var candidate = converter.getAsDomainObject(actor, transfer);
+            candidate.preserveUnchangedMedicationValues(source);
+            assertThat(candidate.getMedicationComponents()).as(member).isEqualTo(member.isEmpty() ? "{" : null);
+        }
+        var xml = JAXBContext.newInstance(DrugTo1.class);
+        for (String member : List.of("", "<components/>", "<components xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\" xsi:nil=\"true\"/>")) {
+            String text = "<drugTo1><medicationDetails><dosageText>5 mg</dosageText>" + member + "</medicationDetails></drugTo1>";
+            var transfer = xml.createUnmarshaller().unmarshal(new javax.xml.transform.stream.StreamSource(new StringReader(text)), DrugTo1.class).getValue();
+            transfer.setArchived(false);
+            transfer.setPrn(false);
+            var candidate = converter.getAsDomainObject(actor, transfer);
+            candidate.preserveUnchangedMedicationValues(source);
+            assertThat(candidate.getMedicationComponents()).as(member).isEqualTo(member.isEmpty() ? "{" : null);
+        }
+        var details = MedicationDetails.read(null, null, "5 mg", "{");
+        assertThat(restMapper().writeValueAsString(details)).contains("componentDataInvalid").doesNotContain("\"components\"");
+        var dto = new DrugTo1();
+        dto.setMedicationDetails(MedicationDetails.read(null, null, null, null));
+        StringWriter ordinary = new StringWriter();
+        xml.createMarshaller().marshal(dto, ordinary);
+        assertThat(ordinary.toString()).doesNotContain("componentDataInvalid");
+        dto.setMedicationDetails(details);
+        StringWriter flagged = new StringWriter();
+        xml.createMarshaller().marshal(dto, flagged);
+        assertThat(flagged.toString()).contains("<componentDataInvalid>true</componentDataInvalid>");
+    }
+
     @ParameterizedTest
     @org.junit.jupiter.params.provider.ValueSource(strings = {" ", "{", "null", "{}", "[null]", "[{}]", "[] trailing"})
     void shouldFlagMalformedHistoricalIngredients_whenEditingUnrelatedFields(String historical) {

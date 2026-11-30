@@ -705,6 +705,19 @@ class CdsSourceContextRestorationUnitTest {
             assertThat(mismatched.diagnostics()).anyMatch(issue -> "CDS_RX_COMPONENTS_REQUIRE_REVIEW".equals(issue.code()));
             assertThat(result.diagnostics()).anyMatch(issue -> "CDS_RX_COMPONENTS_REQUIRE_REVIEW".equals(issue.code()));
         }
+        var nameOnlyRow = new LinkedHashMap<>(row);
+        nameOnlyRow.remove("dosage");
+        nameOnlyRow.remove("regional_identifier");
+        var nameOnly = Map.of("DrugName", "Synthetic source medicine");
+        var withoutReference = (com.fasterxml.jackson.databind.node.ObjectNode) JSON.readTree(medicationCarrier(nameOnlyRow));
+        withoutReference.remove("reference");
+        assertThat(normalization.medication(medication(nameOnly, withoutReference.toString())).medicationComponents())
+                .isEqualTo(row.get("medication_components"));
+        withoutReference.putObject("reference").put("regional_identifier", "A".repeat(101));
+        var unproven = normalization.medication(medication(nameOnly, withoutReference.toString()));
+        assertThat(unproven.medicationComponents()).isNull();
+        assertThat(unproven.diagnostics()).anyMatch(issue -> "CDS_RX_COMPONENTS_REQUIRE_REVIEW".equals(issue.code()));
+
         row.put("medication_components", "not JSON");
         assertThat(normalization.medication(medication(standard, medicationCarrier(row))).medicationComponents()).isNull();
     }

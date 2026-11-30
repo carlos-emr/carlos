@@ -92,12 +92,13 @@
 	}
 %>
     <%
-boolean carriedDirections = Boolean.TRUE.equals(request.getAttribute("rxCarriedDirections"));
+boolean renderingStagedDirections = Boolean.TRUE.equals(request.getAttribute("rxCarriedDirections"));
 List<RxPrescriptionData.Prescription> listRxDrugs=(List)request.getAttribute("listRxDrugs");
 
         if(listRxDrugs!=null){
 
     for(RxPrescriptionData.Prescription rx : listRxDrugs ){
+         boolean carriedDirections = rx.hasCarriedDirections() || renderingStagedDirections;
          String rand            = Long.toString(rx.getRandomId());
          String instructions    = rx.getSpecial();
          int instructionRows    = instructions == null ? 1
@@ -106,14 +107,14 @@ List<RxPrescriptionData.Prescription> listRxDrugs=(List)request.getAttribute("li
          String startDate       = RxUtil.DateToString(rx.getRxDate(), "yyyy-MM-dd");
          String writtenDate     = RxUtil.DateToString(rx.getWrittenDate(), "yyyy-MM-dd");
          String lastRefillDate  = RxUtil.DateToString(rx.getLastRefillDate(), "yyyy-MM-dd");
-         boolean customDrug = rx.isCustom();
+         boolean customDrug = rx.usesCustomNameEditor();
          String customName      = rx.getCustomName();
          Boolean patientCompliance  = rx.getPatientCompliance();
          String frequency       = rx.getFrequencyCode();
          String route           = rx.getRoute();
          String durationUnit    = rx.getDurationUnit();
          boolean prn            = rx.getPrn();
-         String repeats         = Integer.toString(rx.getRepeat());
+         String repeats         = java.util.Objects.toString(rx.getRecordedRepeat(), "");
          String takeMin         = rx.getTakeMinString();
          String takeMax         = rx.getTakeMaxString();
          Boolean longTerm       = rx.getLongTerm();
@@ -178,7 +179,7 @@ List<RxPrescriptionData.Prescription> listRxDrugs=(List)request.getAttribute("li
          }else if ( drugPrescribed != null && ! drugPrescribed.isEmpty() ){
              drugName = drugPrescribed;
          } else {
-			 drugName = brandName;
+			 drugName = rx.getPrescribingName();
          }
 	     boolean isSpecInstPresent = (specialInstruction != null && ! "null".equalsIgnoreCase(specialInstruction)&&specialInstruction.trim().length() > 0);
 
@@ -362,7 +363,7 @@ List<RxPrescriptionData.Prescription> listRxDrugs=(List)request.getAttribute("li
         <div id="siAutoComplete_<carlos:encode value='<%= rand %>' context="htmlAttribute"/>" <%if (isSpecInstPresent) {%> style="overflow:visible;margin-top:1px;margin-bottom:10px"<%} else {%>
              style="overflow:visible;display:none;margin-top:1px;margin-bottom:10px"<%}%> >
             <label for="siInput_<%=rand%>" class="visually-hidden">${i18nEnterSpecInst}</label>
-            <input id="siInput_<%=rand%>" name="specialInstruction_<%=rand%>" type="text" size="60"
+            <input id="siInput_<%=rand%>" type="text" size="60"
                    placeholder="${carlos:forHtmlAttribute(i18nEnterSpecInst)}" style="width:auto"
                    value="<carlos:encode value='<%= isSpecInstPresent ? specialInstruction : "" %>' context="htmlAttribute"/>"
                    onchange="updateProperty(this.id)"/>
@@ -420,13 +421,13 @@ List<RxPrescriptionData.Prescription> listRxDrugs=(List)request.getAttribute("li
            <label for="minimum_<%=rand%>">${i18nMin}:</label>
            <input type="text" size="6" inputmode="decimal" id="minimum_<%=rand%>"
                   value="<carlos:encode value='<%= minimumStr %>' context="htmlAttribute"/>" data-stored-dose="<carlos:encode value='<%= minimumStr %>' context="htmlAttribute"/>"
-                  oninput="RxInputValidation.showDoseNotation(this, 'rxDoseNotation_<%=rand%>')"
+                  oninput="markRxDoseInput(this)"
                   onkeydown="finishDoseOnEnter(event, this)"
                   onfocus="lookEdittable(this.id)" onblur="lookNonEdittable(this.id);updateProperty(this.id);"/>
            <label for="maximum_<%=rand%>">${i18nMax}:</label>
            <input type="text" size="6" inputmode="decimal" id="maximum_<%=rand%>"
                   value="<carlos:encode value='<%= maximumStr %>' context="htmlAttribute"/>" data-stored-dose="<carlos:encode value='<%= maximumStr %>' context="htmlAttribute"/>"
-                  oninput="RxInputValidation.showDoseNotation(this, 'rxDoseNotation_<%=rand%>')"
+                  oninput="markRxDoseInput(this)"
                   onkeydown="finishDoseOnEnter(event, this)"
                   onfocus="lookEdittable(this.id)" onblur="lookNonEdittable(this.id);updateProperty(this.id);"/>
            <a tabindex="-1" href="javascript:void(0);" onclick="focusTo('duration_<%=rand%>')">${i18nDuration}:</a><a  id="duration_<%=rand%>" onclick="focusTo(this.id) " onfocus="lookEdittable(this.id)" onblur="lookNonEdittable(this.id);updateProperty(this.id);"> <carlos:encode value='<%= durationStr %>' context="html"/></a>

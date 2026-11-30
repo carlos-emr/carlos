@@ -286,7 +286,9 @@
 
                                             for (i = 0; i < favorites.length; i++) {
                                                 f = favorites[i];
-                                                boolean isCustom = org.apache.commons.lang3.StringUtils.isBlank(f.getBN());
+                                                boolean isCustom = org.apache.commons.lang3.StringUtils.isBlank(f.getBN())
+                                                        && (org.apache.commons.lang3.StringUtils.isBlank(f.getGN())
+                                                        || org.apache.commons.lang3.StringUtils.isNotBlank(f.getCustomName()));
 
                                                 style = "style='background-color:#F5F5F5'";
                                         %>
@@ -313,7 +315,7 @@
                                             <td colspan=5><b>Generic Name:</b><%= SafeEncode.forHtmlContent(f.getGN()) %>
                                             </td>
                                             <td colspan=1>&nbsp; <input type="hidden"
-                                                                        name="fldCustomName<%= i%>" value=""/></td>
+                                                                        name="fldCustomName<%= i%>" value="<%= SafeEncode.forHtmlAttribute(f.getCustomName()) %>"/></td>
                                         </tr>
                                         <% } else { %>
                                         <tr class=tblRow <%= style %> name="record<%= i%>Line2">

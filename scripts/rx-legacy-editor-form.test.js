@@ -80,7 +80,10 @@ for (const action of ['update', 'updateAddAnother', 'updateAndPrint']) {
     for (const qty of ['2', '2.5', '.25', '30', '7.50', '0.5', '.5', '1/2', '3/04', '1e-3']) {
       const {submit, frm, errors} = editorSubmission(qty);
       submit(action);
-      assert.deepEqual(frm.submission, {action, repeat: 0, quantity: qty});
+      assert.deepEqual(frm.submission, {action, repeat: '', quantity: qty});
+      frm.repeat.value = '0';
+      submit(action);
+      assert.deepEqual(frm.submission, {action, repeat: '0', quantity: qty});
       assert.equal(errors.quantityError.hidden, true);
     }
   });
@@ -159,7 +162,9 @@ test('every persisted editor input is initialized from its model with an encoded
     const value = jsp.indexOf('value="<carlos:encode', start);
     assert.ok(start > 0 && value > start, `missing encoded value for ${field}`);
     const binding = jsp.slice(start, jsp.indexOf('context="htmlAttribute"', value));
-    assert.match(binding, new RegExp('thisForm.get' + field[0].toUpperCase() + field.slice(1) + '\\(\\)'));
+    const getter = field === 'repeat' ? /rx\.getRecordedRepeat\(\)/ :
+      new RegExp('thisForm.get' + field[0].toUpperCase() + field.slice(1) + '\\(\\)');
+    assert.match(binding, getter);
     assert.ok(!binding.includes('<input', 1), `value belongs to another field: ${field}`);
   }
   for (const field of ['customName', 'special']) {
@@ -485,6 +490,17 @@ test('legacy Save and Print requires route reconciliation even with manual quant
   assert.deepEqual(submissions, [frm.special.value]);
 });
 
+test('legacy redraw leaves a clock time in place when no numeric dose clause is identifiable', () => {
+  const original = 'Test Drug\nAt 8 AM take one tablet PO OD for 7 Days\nQty:7 Repeats:0';
+  const {frm, context, submissions} = legacyEditorForRedraw(original);
+  frm._rxWrittenPrescription = context.writtenPrescription();
+  frm.take.value = frm.takeMin.value = frm.takeMax.value = '2';
+  context.writeScriptDisplay();
+  assert.equal(frm.special.value, original);
+  context.submitForm('updateAndPrint');
+  assert.deepEqual(submissions, []);
+});
+
 const unrecognizedDirections = [
   {field: 'route', value: 'SL', original: 'Take 1 Tabs by mouth OD for 7 Days', corrected: 'Take 1 Tabs SL OD for 7 Days'},
   {field: 'route', value: 'IM', original: 'Take 1 Tabs PO or SL OD for 7 Days', corrected: 'Take 1 Tabs IM OD for 7 Days'},
@@ -592,6 +608,10 @@ test('a custom prescription requires reconciliation and an appended LU code keep
   context.addLuCode('123');
   context.submitForm('updateAndPrint');
   assert.deepEqual(submissions, [frm.special.value]);
+  frm.quantity.value = '15';
+  context.addLuCode('456');
+  context.submitForm('updateAndPrint');
+  assert.equal(submissions.length, 1);
 });
 
 test('fractional trailers and lower-case flags redraw without changing their meaning', () => {
@@ -625,7 +645,9 @@ test('as-needed dosing changes only the dosing line and preserves the pharmacy n
 test('custom dose editor submits only complete positive numbers and ordered ranges', () => {
   for (const [value, expected] of [
     ['0', null], ['0.0', null], ['0-1', null], ['5.', null], ['1-0', null], ['2-1', null],
-    ['.5', ['.5', '.5']], ['0.123456789-2', ['0.123456789', '2']], ['0.1234567890', null],
+    ['999999999.000000002-999999999.000000001', null],
+    ['999999999.000000002-999999999.000000002', ['999999999.000000002', '999999999.000000002']],
+    ['.5-1', ['.5', '1']], ['.5', ['.5', '.5']], ['0.123456789-2', ['0.123456789', '2']], ['0.1234567890', null],
   ]) {
     let error = '', calculated = false;
     const frm = {take: {value: 'Other'}, takeOther: {value, style: {}, setCustomValidity(message) { error = message; },

@@ -184,6 +184,17 @@ public final class RxUseFavorite2Action extends ActionSupport {
                 // create Prescription
                 RxPrescriptionData.Prescription rx =
                         rxData.newPrescription(bean.getProviderNo(), bean.getDemographicNo(), fav);
+                try {
+                    rx.requireSafeImportedRenewal();
+                } catch (io.github.carlos_emr.carlos.commn.model.Drug.InvalidDoseRangeException invalid) {
+                    response.setHeader("X-Carlos-Rx-Review", "dose-range");
+                    response.sendError(HttpServletResponse.SC_CONFLICT);
+                    return NONE;
+                } catch (io.github.carlos_emr.carlos.prescript.util.PrescriptionDispensingFooter.ConflictingInstructionsException conflict) {
+                    response.setHeader("X-Carlos-Rx-Review", "dispensing");
+                    response.sendError(HttpServletResponse.SC_CONFLICT);
+                    return NONE;
+                }
                 // The page names the card's key; it must be unused in this stash (#3908).
                 rx.setRandomId(RxStashIds.acceptOrNext(bean, randomId, RxStashIds.DEFAULT_BOUND));
 

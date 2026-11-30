@@ -1,5 +1,10 @@
 # REST prescription failure and recovery
 
+An active medication's renewal draft retains its source ID. If the source has already
+been archived, the renewal endpoint returns HTTP 409 before constructing a draft.
+Review the archived prescription in history. If treatment should restart, create a
+new prescription and confirm its directions and dispensing fields.
+
 ## Exact medication details
 
 Add `includeMedicationDetails=true` (case-insensitive `true` or `false`; any other
@@ -16,7 +21,10 @@ component list. The read uses the medication record and works during a
 catalogue outage.
 
 For a write with `medicationDetails`, supply the full details object. A null
-member clears that exact value. A legacy integer quantity or strength echoed
+member clears that exact value. For an unreadable historical ingredient list, omit
+`components` while editing other details to preserve the original. Explicit
+`"components": null` or `"components": []` clears it. XML clients can send
+`<components/>` to clear the list. A legacy integer quantity or strength echoed
 alongside exact values must agree with the legacy projection. A write that
 omits the object retains the legacy contract. Clients can keep using the
 existing fields. A fractional quantity has an empty legacy integer projection. Quantity text accepts up to

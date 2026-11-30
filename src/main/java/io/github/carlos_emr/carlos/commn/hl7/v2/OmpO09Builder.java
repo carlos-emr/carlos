@@ -153,7 +153,7 @@ public final class OmpO09Builder {
         if (drugTypeSb.length() == 0 && StringUtils.isNotBlank(drug.getCustomName())) {
             drugTypeSb.append(drug.getCustomName());
         }
-        drugType.getText().setValue(drugTypeSb.toString());
+        drugType.getText().setValue(wireText(drugTypeSb.toString()));
         if (drug.getRegionalIdentifier() != null && drug.getRegionalIdentifier().matches("[0-9]{8}")) {
             drugType.getIdentifier().setValue(drug.getRegionalIdentifier());
             drugType.getNameOfCodingSystem().setValue("DIN");
@@ -167,13 +167,13 @@ public final class OmpO09Builder {
                 if (RxUtil.isStringToNumber(doseText)) {
                     rxo.getRequestedGiveAmountMinimum().setValue(DoseText.of(new java.math.BigDecimal(doseText.trim())));
                 }
-                rxo.getRequestedGiveUnits().getText().setValue(doseUnit);
+                rxo.getRequestedGiveUnits().getText().setValue(wireText(doseUnit));
             } else if (Float.isFinite(minimum) && Float.isFinite(maximum) && minimum > 0 && maximum >= minimum) {
                 rxo.getRequestedGiveAmountMinimum().setValue(DoseText.of(minimum));
                 if (maximum > minimum) {
                     rxo.getRequestedGiveAmountMaximum().setValue(DoseText.of(maximum));
                 }
-                rxo.getRequestedGiveUnits().getText().setValue(doseUnit);
+                rxo.getRequestedGiveUnits().getText().setValue(wireText(doseUnit));
             }
         }
         boolean structuredQuantity = RxUtil.isStringToNumber(drug.getQuantity());
@@ -181,12 +181,12 @@ public final class OmpO09Builder {
         if (structuredQuantity) {
             rxo.getRequestedDispenseAmount().setValue(DoseText.of(new java.math.BigDecimal(drug.getQuantity().trim())));
             if (unitName != null) {
-                rxo.getRequestedDispenseUnits().getText().setValue(unitName);
+                rxo.getRequestedDispenseUnits().getText().setValue(wireText(unitName));
             }
         }
 
         CWE dosageForm = rxo.getRequestedDosageForm();
-        dosageForm.getText().setValue(drug.getDrugForm());
+        dosageForm.getText().setValue(wireText(drug.getDrugForm()));
 
         CWE specialInstructions = rxo.getProviderSPharmacyTreatmentInstructions(0);
         specialInstructions.getText().setValue(wireText(drug.getSpecialInstruction()));
@@ -236,14 +236,14 @@ public final class OmpO09Builder {
         TQ1 tq1 = timing.getTQ1();
 
         RPT rpt = tq1.getRepeatPattern(0);
-        rpt.getGeneralTimingSpecification().setValue(drug.getFreqCode());
+        rpt.getGeneralTimingSpecification().setValue(wireText(drug.getFreqCode()));
 
         CQ serviceDuration = tq1.getServiceDuration();
         if (RxUtil.isStringToNumber(drug.getDuration())) {
             var duration = new java.math.BigDecimal(drug.getDuration().trim());
             if (duration.signum() > 0) {
                 serviceDuration.getQuantity().setValue(DoseText.of(duration));
-                serviceDuration.getUnits().getText().setValue(drug.getDurUnit());
+                serviceDuration.getUnits().getText().setValue(wireText(drug.getDurUnit()));
             }
         }
 

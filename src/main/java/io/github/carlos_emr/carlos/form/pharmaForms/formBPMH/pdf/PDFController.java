@@ -321,6 +321,12 @@ public class PDFController {
     private String fieldValue(String key, Set<String> continuedFields, ContinuationPlan plan) {
         if (plan.sectionNotes().containsKey(key)) return sectionContinuationMarker(key);
         if (continuedFields.contains(key)) {
+            if (key.endsWith(".how") && data instanceof BpmhForm2Bean form) {
+                var drug = form.getDrugs().get(instructionNumber(key) - 1);
+                if (drug.getRecordedMinimumOnly() != null || drug.getRecordedMaximumOnly() != null) {
+                    return "Directions unconfirmed. See #" + instructionNumber(key);
+                }
+            }
             return (key.endsWith(".instruction") ? "See instructions #" : "See #") + instructionNumber(key);
         }
         String displayKey = key.startsWith(DRUG_FIELDS_PREFIX) && key.endsWith(".how") ? key + "ForPrint" : key;
@@ -542,7 +548,7 @@ public class PDFController {
             Phrase notice = new Phrase();
             PdfFonts.addText(notice, "Page 1 of " + page + ". Medication notes continue on page " + firstContinuation + ".",
                     PdfFonts.getFont(BaseFont.HELVETICA_BOLD, 8));
-            ColumnText.showTextAligned(getStamper().getOverContent(1), 0, notice, 36, 10, 0);
+            ColumnText.showTextAligned(getStamper().getOverContent(1), org.openpdf.text.Element.ALIGN_RIGHT, notice, 576, 24, 0);
         } catch (DocumentException error) {
             throw new IllegalStateException("BPMH instruction continuation could not be rendered", error);
         }

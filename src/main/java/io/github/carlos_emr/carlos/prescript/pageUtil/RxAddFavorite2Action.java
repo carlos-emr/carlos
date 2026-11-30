@@ -91,6 +91,7 @@ public final class RxAddFavorite2Action extends ActionSupport {
         // patient that drug belongs to (#3908). A staged card is looked up by key in the named
         // patient's stash, never the no-patient fallback, so a stale window cannot favourite
         // another patient's draft (#3875).
+        if (!validFavoriteName(favoriteName)) return NONE;
         if (this.getDrugId() != null) {
             return favouriteSavedDrug(this.getDrugId(), favoriteName) ? "success" : NONE;
         }
@@ -147,6 +148,7 @@ public final class RxAddFavorite2Action extends ActionSupport {
 
         String randomId = request.getParameter("randomId");
         String favoriteName = request.getParameter("favoriteName");
+        if (!validFavoriteName(favoriteName)) return NONE;
         String drugIdStr = request.getParameter("drugId");
         // Same rules as execute(): a saved drug only after authorising its patient (#3908); a staged
         // card only from the named patient's stash (#3875).
@@ -217,6 +219,12 @@ public final class RxAddFavorite2Action extends ActionSupport {
 
     private String drugId = null;
     private String stashId = null;
+    private boolean validFavoriteName(String name) throws IOException {
+        if (name == null || name.codePointCount(0, name.length()) <= 50) return true;
+        response.sendError(HttpServletResponse.SC_BAD_REQUEST);
+        return false;
+    }
+
     private String favoriteName = null;
     private String returnParams = null;
 

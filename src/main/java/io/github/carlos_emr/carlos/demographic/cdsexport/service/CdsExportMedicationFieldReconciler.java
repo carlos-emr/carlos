@@ -512,7 +512,7 @@ public final class CdsExportMedicationFieldReconciler {
                             selected);
         String ingredients = current.fields().get("medication_components");
         String fingerprint = null;
-        if (result != null && ingredients != null) {
+        if (result != null && ingredients != null && (carried || !difference.changedColumns().isEmpty())) {
             boolean retainedAfterProductChange = Objects.equals(ingredients, source.medicationComponents())
                     && currentPaths.stream().anyMatch(Set.of("DrugName", "DrugIdentificationNumber", "DrugDescription", "Strength")::contains);
             fingerprint = retainedAfterProductChange ? "unconfirmed" : result.ingredientFingerprint(ingredients);

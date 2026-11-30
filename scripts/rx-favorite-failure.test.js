@@ -11,7 +11,7 @@ assert.ok(start > 0 && end > start);
 
 function harness() {
   let request; const alerts = []; let renders = 0;
-  const context = { ctx: '/carlos', skipParseInstr: false, jsMsg: { requestRefused: 'Favorite unavailable' },
+  const context = { ctx: '/carlos', jsMsg: { requestRefused: 'Favorite unavailable' },
     alert: message => alerts.push(message), renderRxStage: () => renders++,
     CarlosAjax: { updater: (target, url, options) => { request = { target, url, options }; } } };
   vm.runInNewContext(source.slice(start, end) + source.slice(source.indexOf('function reportRefusedRequest('), source.indexOf('//represcribe a drug')), context);
@@ -28,7 +28,6 @@ for (const status of [0, 400, 403, 404, 409, 500]) {
     h.request.options.onComplete({ status });
     assert.deepEqual(h.alerts, ['Favorite unavailable']);
     assert.equal(h.renders, 0);
-    assert.equal(h.context.skipParseInstr, false);
   });
 }
 
@@ -36,10 +35,8 @@ test('favorite success renders only after the updater installs its returned mark
   const h = harness();
   assert.equal(h.request.options.onSuccess, undefined);
   assert.equal(h.renders, 0);
-  assert.equal(h.context.skipParseInstr, false, 'another card can be staged while the favorite is loading');
   h.request.options.onComplete({ status: 200 });
   assert.equal(h.renders, 1);
-  assert.equal(h.context.skipParseInstr, false);
   assert.deepEqual(h.alerts, []);
 });
 

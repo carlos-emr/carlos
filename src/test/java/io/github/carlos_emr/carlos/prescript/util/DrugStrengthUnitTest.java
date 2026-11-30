@@ -121,6 +121,8 @@ class DrugStrengthUnitTest {
         assertThat(DrugStrength.fromDosage("40mg/5ml 200mg/5ml", 2, "mg/5ml")).isEqualTo(new DrugStrength(40f, "mg/5ml"));
         assertThat(DrugStrength.fromDosage("40mg/5ml infusion unknown", 2, "mg/5ml").amount()).isNull();
 
+        assertThat(DrugStrength.fromDosage("1 g/100 g", 2, null)).isEqualTo(new DrugStrength(1f, "g"));
+        assertThat(DrugStrength.fromDosage("1 g/100 g", 2, "g/100 g")).isEqualTo(new DrugStrength(1f, "g/100 g"));
         DrugStrength knownMixedCombination = DrugStrength.fromDosage("500 mg / 1 g", 2);
         assertThat(knownMixedCombination).isEqualTo(new DrugStrength(500f, "mg"));
 

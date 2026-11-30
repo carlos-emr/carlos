@@ -208,7 +208,15 @@ class PDFControllerUnitTest {
                 + "\"patientReportedUse\":\"One tablet with supper\"}]";
         var row = (BpmhDrug) io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.util.JsonUtil
                 .jsonToPojoList(snapshot, BpmhDrug.class).getFirst();
-        data.setDrugs(List.of(row));
+        BpmhDrug missing = new BpmhDrug();
+        missing.setId("14");
+        missing.setWhat("FAKE chart medicine");
+        missing.setHow("");
+        BpmhDrug reported = new BpmhDrug();
+        reported.setReportedMedication("FAKE reported medicine");
+        reported.setHow("");
+        data.setDrugs(List.of(row, missing, reported));
+        assertThat(reported.getHowForPrint()).isEmpty();
         pdfController.setContinueInstructions(true);
         pdfController.setOutputPath(output.toString());
         pdfController.writeDataToPDF(data, new String[]{"1"}, "FAKE-UNCONFIRMED");
@@ -216,10 +224,10 @@ class PDFControllerUnitTest {
         try (var pdf = Loader.loadPDF(bytes)) {
             PDFTextStripper first = new PDFTextStripper();
             first.setEndPage(1);
-            assertThat(first.getText(pdf)).contains("Directions unconfirmed").doesNotContain("Take 2");
+            assertThat(first.getText(pdf)).contains("Directions unconfirmed", "Unavailable").doesNotContain("Take 2");
         }
         assertThat(continuationTextAndCheckGeometry(bytes))
-                .contains("Directions unconfirmed", "Patient-reported use: One tablet with supper")
+                .contains("Recorded minimum: 2 TAB", "Maximum unconfirmed.", "Patient-reported use: One tablet with supper")
                 .doesNotContain("Take 2");
     }
 

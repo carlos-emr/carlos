@@ -95,6 +95,10 @@ class RxWebServiceUnitTest {
         service.rxManager = org.mockito.Mockito.mock(RxManager.class);
         org.mockito.Mockito.when(service.rxManager.getDrug(null, 2)).thenReturn(source);
 
+        source.setArchived(true);
+        assertThatThrownBy(() -> service.represcribe(2)).isInstanceOf(io.github.carlos_emr.carlos.managers.RxSourceVersionValidator.Conflict.class);
+        assertThat(source.isArchived()).isTrue();
+        source.setArchived(false);
         DrugResponse response = service.represcribe(2);
 
         assertThat(response.getDrug().getInstructions()).isEqualTo(directions);

@@ -131,6 +131,9 @@ class BpmhFormRetrieve2ActionUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldOpenSavedForm_whenFormIdGiven() {
+        FormBPMH saved = new FormBPMH();
+        saved.setDemographicNo(1001);
+        when(handler.getFormHistory()).thenReturn(saved);
         when(request.getParameter("demographic_no")).thenReturn("1001");
         when(request.getParameter("formId")).thenReturn("7");
 
@@ -212,7 +215,7 @@ class BpmhFormRetrieve2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldCheckSavedFormsOwnPatient_notTheRequestedOne() {
+    void shouldRefuseHistory_whenTheFormBelongsToAnotherPatient() {
         // The handler adopts the saved form's patient, so a request naming a patient the user may read
         // cannot open another patient's saved form.
         FormBPMH saved = new FormBPMH();
@@ -220,9 +223,10 @@ class BpmhFormRetrieve2ActionUnitTest extends CarlosUnitTestBase {
         when(handler.getFormHistory()).thenReturn(saved);
         when(request.getParameter("demographic_no")).thenReturn("1001");
         when(request.getParameter("formId")).thenReturn("7");
-        when(securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "r", 2002)).thenReturn(false);
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "r", 2002)).thenReturn(true);
 
-        assertThatThrownBy(() -> action.execute()).isInstanceOf(SecurityException.class);
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        verify(response).setStatus(404);
 
         verify(handler, never()).populateFormBean();
     }
@@ -361,7 +365,7 @@ class BpmhFormRetrieve2ActionUnitTest extends CarlosUnitTestBase {
         action.setForm(posted);
 
         assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
-        verify(response).sendError(HttpServletResponse.SC_BAD_REQUEST);
+        verify(response).setStatus(HttpServletResponse.SC_BAD_REQUEST);
         assertThat(handedToHandler).isNull();
         verify(handler, never()).populateFormBean();
     }

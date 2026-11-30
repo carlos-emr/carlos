@@ -92,7 +92,7 @@ final class Cds4MedicationExportSupport {
             if (minimumOnly || RxUtil.isOnlyRecordedDoseBound(max, min)) {
                 String label = minimumOnly ? "Recorded minimum dose only" : "Recorded maximum dose only";
                 String amount = plainDosage(minimumOnly ? min : max);
-                addResidualText(medication, label, RxUtil.recordedDoseText(amount, unit));
+                addResidualText(medication, label, RxUtil.recordedDoseText(amount, recordedUnit));
                 return;
             }
             if (unit == null || min <= 0 || max < min) {
@@ -142,7 +142,8 @@ final class Cds4MedicationExportSupport {
             return;
         }
         if (!medication.isSetPrescriptionInstructions()
-                && recorded.codePointCount(0, recorded.length()) <= MAX_PRESCRIPTION_INSTRUCTIONS_LENGTH) {
+                && recorded.codePointCount(0, recorded.length()) <= MAX_PRESCRIPTION_INSTRUCTIONS_LENGTH
+                && xmlTextIsVerbatim(recorded)) {
             medication.setPrescriptionInstructions(recorded);
         } else if (!recorded.equals(medication.getPrescriptionInstructions())) {
             addResidualText(medication, "Recorded prescription directions", recorded);
@@ -166,7 +167,7 @@ final class Cds4MedicationExportSupport {
                 prescription.getRecordedUnitName(), prescription.getUnit(), prescription.getCdsCurrentness());
         String quantity = RxUtil.recordedDispenseText(prescription.getRecordedQuantity(), unit);
         if (StringUtils.filled(quantity)) {
-            if (quantity.codePointCount(0, quantity.length()) <= 1024) {
+            if (quantity.codePointCount(0, quantity.length()) <= 1024 && xmlTextIsVerbatim(quantity)) {
                 medication.setQuantity(quantity);
             } else {
                 addResidualText(medication, "Recorded dispense quantity", quantity);
@@ -181,13 +182,17 @@ final class Cds4MedicationExportSupport {
         if (StringUtils.filled(instruction)) addResidualText(medication, "Pharmacy instructions", instruction);
     }
 
+    private static boolean xmlTextIsVerbatim(String text) {
+        return text.equals(io.github.carlos_emr.carlos.demographic.cds.contract.CdsNativeExtensionContract.xmlElementText(text));
+    }
+
     static void addResidualText(MedicationsAndTreatments medication, String label, String text) {
         ResidualInformation residual = medication.isSetResidualInfo() ? medication.getResidualInfo() : medication.addNewResidualInfo();
         DataElement element = residual.addNewDataElement();
         element.setName(label);
         // xs:token collapses XML whitespace. Use an explicitly typed representation when a verbatim string would change.
         if (!text.equals(org.apache.commons.lang3.StringUtils.normalizeSpace(text))
-                || !text.equals(io.github.carlos_emr.carlos.demographic.cds.contract.CdsNativeExtensionContract.xmlElementText(text))) {
+                || !xmlTextIsVerbatim(text)) {
             element.setDataType("base64Binary");
             element.setContent(java.util.Base64.getEncoder().encodeToString(text.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
         } else {

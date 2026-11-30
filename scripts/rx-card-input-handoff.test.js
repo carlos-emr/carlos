@@ -111,7 +111,7 @@ function cardFields() {
     alert: message => alerts.push(message),
     reportRefusedRequest: transport => refused.push(transport),
     showRxCalculationState(card) { card.blocked = card._rxCalculationConflict; },
-    document: { getElementById: id => elements[id] },
+    document: { getElementById: id => elements[id], querySelectorAll: () => [] },
     CarlosAjax: { request(url, options) { requests.push({ url, options }); } },
   };
   vm.runInNewContext(slice(searchDrug, 'function isStaleRxCalculationConflict(', 'function requestRxCalculation('), context);
@@ -120,10 +120,42 @@ function cardFields() {
     id, className: '', ownerDocument: context.document, dataset: {}, attributes: {},
     setAttribute(k, v) { this.attributes[k] = v; },
     hasAttribute(k) { return Object.hasOwn(this.attributes, k); },
+    getAttribute(k) { return this.attributes[k] ?? null; },
+    removeAttribute(k) { delete this.attributes[k]; },
     ...props,
   });
   return { context, requests, alerts, refused, element };
 }
+
+test('saving the focused pharmacy instruction posts the clinical text once with its card revision', () => {
+  const s = cardFields();
+  const card = s.element('set_5');
+  const input = s.element('siInput_5', {value: 'Keep refrigerated & dispense with a spoon', defaultValue: 'Old note'});
+  s.element('draftRevision_5', {value: 'revision-five'});
+  s.element('calculationAck_5', {value: '2'});
+  s.context.document.querySelector = () => null;
+  s.context.document.querySelectorAll = selector => selector.includes('siInput_') ? [input] : [card];
+  const requests = [];
+  s.context.CarlosAjax.request = (url, options) => {
+    requests.push({url, options});
+    options.onSuccess({responseJSON: {calculationSequence: 3}});
+  };
+  assert.equal(s.context.validateCardProperties(), true);
+  assert.equal(s.context.validateCardProperties(), true);
+  assert.equal(requests.length, 1);
+  const {url, options} = requests[0];
+  assert.equal(url, '/carlos/rx/WriteScript');
+  assert.equal(options.method, 'post');
+  assert.equal(options.synchronous, true);
+  const body = new URLSearchParams(options.parameters);
+  assert.equal(body.get('parameterValue'), 'updateSpecialInstruction');
+  assert.equal(body.get('randomId'), '5');
+  assert.equal(body.get('specialInstruction'), input.value);
+  assert.equal(body.get('draftRevision'), 'revision-five');
+  assert.equal(body.get('calculationAck'), '2');
+  assert.equal(input.defaultValue, input.value);
+  assert.doesNotMatch(prescribe, /name="specialInstruction_</);
+});
 
 test('Enter finishes a dose edit without submitting the drug search form', () => {
   const { context } = cardFields();
