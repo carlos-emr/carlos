@@ -462,6 +462,7 @@ class RxStashWriteIsolationUnitTest extends CarlosUnitTestBase {
             drug.setId(77);
             drug.setDemographicId(DEMOGRAPHIC_NO);
             when(mockDrugDao.find(77)).thenReturn(drug);
+            when(mockDrugDao.archiveIfActive(eq(77), eq(DEMOGRAPHIC_NO), eq(Drug.DELETED), any())).thenReturn(1);
 
             new RxDeleteRx2Action().Delete2();
 
@@ -641,6 +642,8 @@ class RxStashWriteIsolationUnitTest extends CarlosUnitTestBase {
             second.setDemographicId(DEMOGRAPHIC_NO);
             when(mockDrugDao.find(77)).thenReturn(first);
             when(mockDrugDao.find(78)).thenReturn(second);
+            when(mockDrugDao.archiveIfActive(eq(77), eq(DEMOGRAPHIC_NO), eq(Drug.DELETED), any())).thenReturn(1);
+            when(mockDrugDao.archiveIfActive(eq(78), eq(DEMOGRAPHIC_NO), eq(Drug.DELETED), any())).thenReturn(1);
             RxDeleteRx2Action action = new RxDeleteRx2Action();
             action.setDrugList("77, 78");
 

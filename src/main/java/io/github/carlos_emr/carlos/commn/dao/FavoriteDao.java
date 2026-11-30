@@ -38,7 +38,11 @@ import io.github.carlos_emr.carlos.commn.model.Favorite;
 public interface FavoriteDao extends AbstractDao<Favorite> {
     List<Favorite> findByProviderNo(String providerNo);
     /**
-     * Finds an existing favorite with every persisted prescribing value equal.
+     * Finds the earliest matching favorite for the provider. Historical null dose bounds and
+     * repeats can match zero, and a null custom-instructions flag can match false. For a legacy
+     * request, equivalent numeric dosage and quantity spellings can match, and omitted ingredients
+     * may reuse a favorite with recorded ingredients. An exact-details request compares recorded
+     * dosage, quantity, dispensing unit and known ingredients, preserving differences in their text.
      *
      * @param candidate Favorite the candidate favorite to match against persisted rows
      * @return Favorite the earliest matching persisted favorite, or {@code null} if none matches
@@ -46,7 +50,7 @@ public interface FavoriteDao extends AbstractDao<Favorite> {
     Favorite findDuplicate(Favorite candidate);
 
     /**
-     * Persists a new favorite or returns an existing matching favorite for the same provider under a provider row lock.
+     * Persists a new favorite or returns the row selected by {@link #findDuplicate(Favorite)} under a provider row lock.
      *
      * <p>Callers must read the returned {@link Favorite} for its persisted identifier rather than assuming
      * {@code candidate} was inserted, because an existing matching row may be returned unchanged.</p>

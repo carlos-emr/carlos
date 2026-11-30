@@ -52,7 +52,8 @@ class RxFavoriteSaveUnitTest extends CarlosUnitTestBase {
         assertThat(favorite.Save()).isTrue();
         var staged = data.newPrescription("999998", 1001, data.getFavorite(42));
         assertThat(stored.getTakeMin()).isEqualTo(2);
-        assertThat(stored.getTakeMax()).isZero();
+        assertThat(org.springframework.test.util.ReflectionTestUtils.getField(stored, "takeMax")).isEqualTo(0f);
+        assertThat(staged.getTakeMin()).isEqualTo(2);
         assertThat(staged.getTakeMax()).isZero();
     }
 

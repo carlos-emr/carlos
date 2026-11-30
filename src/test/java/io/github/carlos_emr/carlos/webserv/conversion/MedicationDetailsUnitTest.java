@@ -33,7 +33,7 @@ class MedicationDetailsUnitTest {
             "100 mcg/2 unspecified measures,", "100 mcg/2 metered,", "250 mg/5 mL extra words,",
             "5 international units per 2 mL, international units per 2 mL", "1 USP unit/mL, USP unit/mL",
             "250 mg per,", "250 mg / 1/2 mL,", "250 mg per 1e+2 mL, mg per 1e+2 mL"})
-    void shouldRoundTripTheWholeConcentrationOrOmitAnAmbiguousStrength(String dosage, String expectedUnit) {
+    void shouldWithholdAmbiguousStrength_whenRoundTrippingConcentrations(String dosage, String expectedUnit) {
         var source = new io.github.carlos_emr.carlos.commn.model.Favorite();
         source.setProviderNo("999998");
         source.setDosage(dosage);
@@ -48,7 +48,7 @@ class MedicationDetailsUnitTest {
     }
 
     @Test
-    void strictLegacyShapesOmitTheOptInDetails() throws Exception {
+    void shouldOmitMedicationDetails_forLegacyResponses() throws Exception {
         ObjectMapper mapper = restMapper();
         JAXBContext xml = JAXBContext.newInstance(DrugTo1.class, FavoriteTo1.class);
         for (Object legacy : List.of(new DrugTo1(), new FavoriteTo1())) {
@@ -60,7 +60,7 @@ class MedicationDetailsUnitTest {
     }
 
     @Test
-    void jsonAndXmlKeepTheRecordedAmountAndEveryComponent() throws Exception {
+    void shouldPreserveRecordedComponents_inJsonAndXml() throws Exception {
         var entered = new MedicationDetails();
         entered.setQuantityText(" 7.50 ");
         entered.setDispenseUnit("mL");
@@ -446,17 +446,17 @@ class MedicationDetailsUnitTest {
         baseOriginal.setExactMedicationDetails("30.5", "tablets", "100 mg", null);
         baseOriginal.setUnit("mg");
 
-        // Each identity mismatch returns early without altering fields.
-        for (int mismatch = 0; mismatch < 5; mismatch++) {
+        // The matching control inherits the exact source quantity. Each individual mismatch must prevent it.
+        for (int mismatch = -1; mismatch < 5; mismatch++) {
             var other = new io.github.carlos_emr.carlos.commn.model.Drug();
             other.setRegionalIdentifier(mismatch == 0 ? "99999999" : "02240123");
             other.setBrandName(mismatch == 1 ? "OtherBrand" : "BrandX");
             other.setGenericName(mismatch == 2 ? "othergen" : "genx");
             other.setCustomName(mismatch == 3 ? "OtherCustom" : "CustomX");
             other.setDrugForm(mismatch == 4 ? "CAP" : "TAB");
-            other.setQuantity("15");
             other.preserveUnchangedMedicationValues(baseOriginal);
-            assertThat(other.getQuantity()).isEqualTo("15");
+            assertThat(other.getQuantity()).as("changed identity field %s", mismatch)
+                    .isEqualTo(mismatch == -1 ? "30.5" : null);
         }
 
         // Changed special/specialInstruction/route/method/freqCode/quantity/unitName/dosage are retained.
@@ -671,7 +671,7 @@ class MedicationDetailsUnitTest {
     }
 
     @Test
-    void shouldPreserveLongStrengthAndRefuseExactTextExceedingInstalledCapacity() {
+    void shouldPreserveLongStrength_whenExactFieldsMeetStorageLimits() {
         var actor = new io.github.carlos_emr.carlos.utility.LoggedInInfo();
         var provider = new io.github.carlos_emr.carlos.commn.model.Provider();
         provider.setProviderNo("999998");
@@ -703,20 +703,28 @@ class MedicationDetailsUnitTest {
     }
 
     @Test
-    void shouldDistinguishOmittedAndExplicitZerosOnTheActualJsonAndXmlBindings() throws Exception {
+    void shouldDistinguishOmittedAndExplicitZeros_inJsonAndXmlBindings() throws Exception {
         var mapper = restMapper();
         var type = io.github.carlos_emr.carlos.webserv.rest.to.model.DrugTo1.class;
         var adapter = jakarta.xml.bind.JAXBContext.newInstance(type).createUnmarshaller();
-        String root = "drugTo1";
-        for (boolean submitted : List.of(false, true)) {
-            var json = mapper.readValue(submitted ? "{\"repeats\":0,\"takeMin\":0,\"takeMax\":0}" : "{}", type);
-            var xml = adapter.unmarshal(new javax.xml.transform.stream.StreamSource(new java.io.StringReader(
-                    "<" + root + ">" + (submitted ? "<repeats>0</repeats><takeMin>0</takeMin><takeMax>0</takeMax>" : "")
-                    + "</" + root + ">")), type).getValue();
+        var fields = List.of("takeMin", "takeMax", "repeats");
+        for (int mask = 0; mask < 8; mask++) {
+            var jsonFields = mapper.createObjectNode();
+            var xmlFields = new StringBuilder("<drug>");
+            for (int i = 0; i < fields.size(); i++) {
+                if ((mask & (1 << i)) == 0) continue;
+                String field = fields.get(i);
+                jsonFields.put(field, 0);
+                xmlFields.append('<').append(field).append(">0</").append(field).append('>');
+            }
+            xmlFields.append("</drug>");
+            var json = mapper.treeToValue(jsonFields, type);
+            var xml = adapter.unmarshal(new javax.xml.transform.stream.StreamSource(
+                    new java.io.StringReader(xmlFields.toString())), type).getValue();
             for (var dto : List.of(json, xml)) {
-                assertThat(dto.hasSubmittedRepeats()).isEqualTo(submitted);
-                assertThat(dto.hasSubmittedTakeMin()).isEqualTo(submitted);
-                assertThat(dto.hasSubmittedTakeMax()).isEqualTo(submitted);
+                assertThat(dto.hasSubmittedTakeMin()).isEqualTo((mask & 1) != 0);
+                assertThat(dto.hasSubmittedTakeMax()).isEqualTo((mask & 2) != 0);
+                assertThat(dto.hasSubmittedRepeats()).isEqualTo((mask & 4) != 0);
                 var source = new io.github.carlos_emr.carlos.commn.model.Drug();
                 source.restoreNullDefaultColumns(7);
                 var replacement = new io.github.carlos_emr.carlos.commn.model.Drug();
@@ -725,14 +733,14 @@ class MedicationDetailsUnitTest {
                 replacement.setTakeMin(dto.getTakeMin());
                 replacement.setTakeMax(dto.getTakeMax());
                 replacement.preserveUnchangedMedicationValues(source);
-                assertThat(replacement.nullDefaultColumnsMask() & 7).isEqualTo(submitted ? 0 : 7);
+                assertThat(replacement.nullDefaultColumnsMask() & 7).isEqualTo(7 ^ mask);
             }
         }
     }
 
     @ParameterizedTest
     @org.junit.jupiter.params.provider.ValueSource(strings = {" ", "{", "null", "{}", "[null]", "[{}]", "[] trailing"})
-    void shouldFlagMalformedHistoricalIngredientsAndRetainThemOnAnUnrelatedEdit(String historical) {
+    void shouldFlagMalformedHistoricalIngredients_whenEditingUnrelatedFields(String historical) {
         var details = MedicationDetails.read("2", "packs", "5 mg", historical);
         assertThat(details.isComponentDataInvalid()).isTrue();
         assertThat(details.isComponentDataComplete()).isFalse();

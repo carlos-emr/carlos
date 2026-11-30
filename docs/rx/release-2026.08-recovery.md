@@ -9,6 +9,7 @@ The medication changes target `release/2026.08`. Beta 7 used common migrations `
 | `1.0.59.58` | Adds ordered medication components to prescriptions and favourites and a nullable over-the-counter review flag to BPMH. |
 | `1.0.59.59` | Widens undersized favourite fields, including dispensing quantity and unit. Existing wider definitions, column attributes and recorded values are preserved. |
 | `1.0.59.60` | Widens the BPMH reconciliation note to `MEDIUMTEXT` so it can be saved and printed in full. |
+| `1.0.59.61` | Widens an undersized administration method on issued prescriptions to 50 characters. Existing methods, SQL nulls and wider columns keep their values and attributes. |
 
 Before upgrading, finish and finalize any checkpointed CDS import. The installed version column and the new medication columns change the fingerprint used to identify the target database schema. An import resumed across that change needs its existing evidence reconciled against the new schema. Retain the import ledger for that review.
 

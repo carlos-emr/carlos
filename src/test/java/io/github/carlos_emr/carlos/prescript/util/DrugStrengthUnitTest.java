@@ -171,8 +171,12 @@ class DrugStrengthUnitTest {
         for (String sample : java.util.List.of("1 USP unit/mL", "250 mg in 5 mL", "250 mg par 5 mL",
                 "50 mcg / 24 hrs", "100 mcg / 2 puffs", "5 mg/kg/day")) {
             String expected = sample.substring(sample.indexOf(' ') + 1);
-            assertThat(DrugStrength.fromDosage(sample, "solution", null).unit()).as(sample).isEqualTo(expected);
-            assertThat(DrugStrength.fromDosage(sample, 1, null).unit()).as(sample).isEqualTo(expected);
+            Float expectedAmount = Float.valueOf(sample.substring(0, sample.indexOf(' ')));
+            for (var result : java.util.List.of(DrugStrength.fromDosage(sample, "solution", null),
+                    DrugStrength.fromDosage(sample, 1, null))) {
+                assertThat(result.amount()).as(sample).isEqualTo(expectedAmount);
+                assertThat(result.unit()).as(sample).isEqualTo(expected);
+            }
         }
         assertThat(DrugStrength.fromDosage("10 mg / 20 U", 1, "mg / 20 U").unit()).isEqualTo("mg / 20 U");
     }

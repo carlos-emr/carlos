@@ -45,7 +45,7 @@ class OmpO09MedicationUnitTest {
     }
 
     @Test
-    void receiverCanReadDispenseAndDoseInTheirOwnFields() throws Exception {
+    void shouldDisentangleDoseAndDispense_whenReadByHl7Receiver() throws Exception {
         Drug drug = new Drug();
         drug.setRegionalIdentifier("01234567");
         drug.setUnit("tab");
@@ -81,7 +81,7 @@ class OmpO09MedicationUnitTest {
     }
 
     @Test
-    void receiverReadsAmbiguousQuantityAsRecordedText() throws Exception {
+    void shouldPreserveRecordedText_whenDispenseQuantityIsAmbiguous() throws Exception {
         Drug drug = new Drug();
         drug.setDosage("120 mg/5 mL");
         drug.setUnit("mg");
@@ -96,7 +96,7 @@ class OmpO09MedicationUnitTest {
     }
 
     @Test
-    void shouldIncludeSeparateUnitOnRecordedQuantityRangeDoseAndNormalizedTq1Duration() throws Exception {
+    void shouldWriteDistinctQuantityDoseAndDuration_whenTheOrderHasARange() throws Exception {
         Drug rangeDrug = new Drug();
         rangeDrug.setUnit("tab");
         rangeDrug.setDrugForm("tab");
@@ -144,7 +144,7 @@ class OmpO09MedicationUnitTest {
     @CsvSource({"1/2, tablet, 1/2 tablet", "1-2, tablet, 1-2 tablet", "1 to 2, tablet, 1 to 2 tablet",
             "1 to 2 tablets, tablet, 1 to 2 tablets", "1 TO 2 mL, mL, 1 TO 2 mL", "1/2 to 1, mL, 1/2 to 1 mL",
             "one tablet as needed, tablet, one tablet as needed"})
-    void shouldRetainRecordedDoseAndItsUnitOnTheWire(String dose, String unit, String expectedNote) throws Exception {
+    void shouldRetainDoseAndUnit_whenEncodingAnOrder(String dose, String unit, String expectedNote) throws Exception {
         Drug drug = new Drug();
         drug.setCdsDoseText(dose);
         drug.setUnit(unit);
@@ -206,6 +206,7 @@ class OmpO09MedicationUnitTest {
             var rxo = new OMP_O09().getORDER().getRXO();
             OmpO09Builder.fillRxo(rxo, bounded);
             assertThat(rxo.getRequestedGiveAmountMinimum().getValue()).isNull();
+            assertThat(rxo.getRequestedGiveAmountMaximum().getValue()).isNull();
             assertThat(rxo.getProviderSPharmacyTreatmentInstructions(1).getText().getValue())
                     .isEqualTo("Quantity as recorded: 1/2 bottle");
             if (bounds[0] == 0) {
@@ -266,7 +267,7 @@ class OmpO09MedicationUnitTest {
 
     @ParameterizedTest
     @CsvSource({"2,0,minimum,Upper", "0,2,maximum,Lower", "2,-1,minimum,Upper", "-1,2,maximum,Lower"})
-    void shouldTransmitAnUnconfirmedBoundAsTextAndKeepNewlinesWithinTheSegment(
+    void shouldTransmitRecordedTextSafely_whenDoseHasOneBound(
             float minimum, float maximum, String recorded, String missing) throws Exception {
         Drug drug = new Drug();
         drug.setUnit("tablet");

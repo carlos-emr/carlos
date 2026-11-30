@@ -1094,10 +1094,14 @@ class DrugConverterUnitTest {
             DrugTo1 presetStrength = new DrugTo1();
             presetStrength.setStrength(250.0f);
             assertThat(converter.populateStrengthFromDosage(d, presetStrength)).isFalse();
+            assertThat(presetStrength.getStrength()).isEqualTo(250f);
+            assertThat(presetStrength.getStrengthUnit()).isNull();
 
             DrugTo1 presetUnit = new DrugTo1();
             presetUnit.setStrengthUnit("mcg");
             assertThat(converter.populateStrengthFromDosage(d, presetUnit)).isFalse();
+            assertThat(presetUnit.getStrength()).isNull();
+            assertThat(presetUnit.getStrengthUnit()).isEqualTo("mcg");
         }
     }
 

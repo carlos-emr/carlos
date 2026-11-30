@@ -171,7 +171,7 @@ class RxManagerUnitTest extends RxManagerImpl {
     @DisplayName("addDrug")
     class AddDrug {
         @Test
-        void shouldRequireReconciliationBeforeAddingAConflictingPrescription() {
+        void shouldRequireReconciliation_whenAddingAConflictingPrescription() {
             Drug drug = createTestDrug();
             drug.setId(null);
             drug.setQuantity("3");
@@ -198,7 +198,7 @@ class RxManagerUnitTest extends RxManagerImpl {
             Drug result = addDrug(info, drug);
 
             assertThat(result).isNotNull();
-            assertThat(result.getId()).isEqualTo(1);
+            assertThat(result.getId()).isEqualTo(3);
         }
 
         @Test
@@ -263,7 +263,7 @@ class RxManagerUnitTest extends RxManagerImpl {
         @org.junit.jupiter.params.provider.CsvSource({
                 "7,bottle,3,Qty:7 bottle Repeats:3", "7,,0,Qty:7 Repeats:0", "1/2,bottle,0,Qty:1/2 bottle Repeats:0",
                 "7,mL,0,Qty:7 mL Repeats:0", "7,mL,4,Qty:7 mL Repeats:4"})
-        void shouldReconcileExactDispensingEdits(String amount, String unit, int repeats, String expectedFooter) {
+        void shouldReconcileDispensing_whenExactFieldsAreEdited(String amount, String unit, int repeats, String expectedFooter) {
             Drug source = writtenPrescription("Take as directed\nQty:7 mL Repeats:0");
             var converter = new io.github.carlos_emr.carlos.webserv.rest.conversion.DrugConverterImpl();
             var actor = new LoggedInInfo();
@@ -276,7 +276,7 @@ class RxManagerUnitTest extends RxManagerImpl {
 
         @ParameterizedTest
         @ValueSource(strings = {"Qty:7 mL Repeats:0", "Repeats:0", "Dispense only 7 mL"})
-        void shouldRejectOmittedDirectionsContainingDispensingInformation(String original) {
+        void shouldRejectOmittedDirections_whenTheyContainDispensingInformation(String original) {
             Drug source = writtenPrescription(original);
             var converter = new io.github.carlos_emr.carlos.webserv.rest.conversion.DrugConverterImpl();
             var actor = new LoggedInInfo();
@@ -301,7 +301,7 @@ class RxManagerUnitTest extends RxManagerImpl {
         }
 
         @Test
-        void shouldAllowAnExplicitQuantityClearOnceTheWrittenFooterIsReconciled() {
+        void shouldAllowAnExplicitQuantityClear_whenTheWrittenFooterIsReconciled() {
             Drug source = writtenPrescription("Take as directed\nQty:7 mL Repeats:0");
             var converter = new io.github.carlos_emr.carlos.webserv.rest.conversion.DrugConverterImpl();
             var actor = new LoggedInInfo();
@@ -317,7 +317,7 @@ class RxManagerUnitTest extends RxManagerImpl {
         }
 
         @Test
-        void shouldPreserveUnitlessDirectionsAndLeaveAnAbsentFooterAbsent() {
+        void shouldPreserveUnitlessDirections_whenThereIsNoFooter() {
             Drug source = writtenPrescription(null);
             var incoming = new Drug();
             incoming.setGenericName("ASA");
@@ -328,7 +328,7 @@ class RxManagerUnitTest extends RxManagerImpl {
         }
 
         @Test
-        void shouldRefreshAnInlineLegacyFooterButKeepThePharmacyNote() {
+        void shouldKeepThePharmacyNote_whenRefreshingAnInlineLegacyFooter() {
             Drug source = writtenPrescription("Take as directed Qty:7 mL Repeats:0\nDispense in an amber bottle");
             var converter = new io.github.carlos_emr.carlos.webserv.rest.conversion.DrugConverterImpl();
             var actor = new LoggedInInfo();
@@ -566,7 +566,7 @@ class RxManagerUnitTest extends RxManagerImpl {
         }
 
         @Test
-        void shouldRejectConflictingFooterOnlyEditBeforeArchiving() throws Exception {
+        void shouldRefuseArchiving_whenAFooterOnlyEditConflicts() throws Exception {
             Drug stored = storedLiquid("7", "Take daily\nQty:7 mL Repeats:0");
             var info = new LoggedInInfo();
             var converter = new io.github.carlos_emr.carlos.webserv.rest.conversion.DrugConverterImpl();
@@ -1074,7 +1074,7 @@ class RxManagerUnitTest extends RxManagerImpl {
         }
 
         @Test
-        void shouldRefuseTwoVersionsOfTheSameSourceBeforeThePrescriptionHeader() {
+        void shouldRefuseTheHeader_whenTwoOrdersReplaceTheSameSource() {
             var prescriptions = org.mockito.Mockito.mock(PrescriptionManager.class);
             prescriptionManager = prescriptions;
             java.util.List<Drug> candidates = java.util.List.of(createTestDrug(), createTestDrug());
@@ -1142,7 +1142,7 @@ class RxManagerUnitTest extends RxManagerImpl {
             PrescriptionDrugs pd = prescribe(info, drugs, 1);
 
             assertThat(pd).isNotNull();
-            assertThat(pd.drugs).hasSize(3);
+            assertThat(pd.drugs).extracting(Drug::getId).containsExactly(3, 4, 5);
             assertThat(pd.prescription).isNotNull();
         }
 
@@ -1483,6 +1483,7 @@ class RxManagerUnitTest extends RxManagerImpl {
             deniedDemoDrug.setId(null);
             deniedDemoDrug.setDemographicId(11);
             securityInfoManager = new SecurityInfoManagerImpl() {
+                /** Grants this request access so the test reaches the prescription header failure. */
                 @Override
                 public boolean hasPrivilege(LoggedInInfo l, String o, String p, int d) {
                     return true;
@@ -1562,6 +1563,7 @@ class RxManagerUnitTest extends RxManagerImpl {
      * Mock drug DAO with two test drugs: Aspirin (archived) and Tylenol (current).
      */
     private class MockDrugDao extends DrugDaoImpl {
+        /** Records the source identifier for assertions. The database tests exercise row copying. */
         @Override
         public void copyVersionDetails(int sourceId, int replacementId, boolean sameWritten, boolean sameStart) {
             copiedFrom = sourceId;
@@ -1634,7 +1636,7 @@ class RxManagerUnitTest extends RxManagerImpl {
         public boolean addNewDrug(Drug d) {
             addNewDrugCallCount++;
             if ("ASA".equals(d.getGenericName())) {
-                d.setId(1);
+                d.setId(2 + addNewDrugCallCount);
                 return true;
             }
             return false;

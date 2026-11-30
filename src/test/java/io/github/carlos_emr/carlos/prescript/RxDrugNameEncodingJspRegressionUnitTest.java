@@ -72,7 +72,7 @@ class RxDrugNameEncodingJspRegressionUnitTest extends CarlosUnitTestBase {
 
     @Test
     @DisplayName("should choose the correct name field for a zero-GCN brand-name prescription")
-    void shouldUseRecordedCustomStatusForTheDrugNameAndEditor() throws IOException {
+    void shouldUseRecordedIdentity_whenChoosingTheDrugNameAndEditor() throws IOException {
         String jsp = Files.readString(PRESCRIBE_JSP, StandardCharsets.UTF_8);
         assertThat(jsp).contains("boolean customDrug = rx.isCustom()", "if (customDrug)", "<%if(customDrug){%>")
                 .doesNotContain("gcn_val", "equals(gcnCode)");

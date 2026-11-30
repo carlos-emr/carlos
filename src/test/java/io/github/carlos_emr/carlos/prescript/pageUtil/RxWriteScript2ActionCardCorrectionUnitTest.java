@@ -559,18 +559,18 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest
-    @CsvSource({"draftRevision, ''", "calculationSequence, invalid", "calculationAck, ''",
-            "calculationAck, invalid", "calculationWindow, invalid"})
-    void shouldRejectMalformedCalculationVersion_whenRequestNamesSequence(String parameter, String value) throws Exception {
+    @CsvSource({"draftRevision,,400", "draftRevision,'',409", "calculationSequence,invalid,400",
+            "calculationAck,,400", "calculationAck,'',400", "calculationAck,invalid,400", "calculationWindow,invalid,400"})
+    void shouldRejectMalformedCalculationVersion_whenRequestNamesSequence(String parameter, String value, int status) throws Exception {
         request.setParameter("action", "updateQty");
         request.setParameter("randomId", "1");
         request.setParameter("quantity", "90");
         request.setParameter("calculationSequence", "1");
-        if (value.isEmpty()) request.removeParameter(parameter);
+        if (value == null) request.removeParameter(parameter);
         else request.setParameter(parameter, value);
 
         assertThat(action.updateDrug()).isEqualTo(RxWriteScript2Action.NONE);
-        assertThat(response.getStatus()).isEqualTo(400);
+        assertThat(response.getStatus()).isEqualTo(status);
         assertThat(card.getQuantity()).isEqualTo("30");
         assertThat(card.getCalculationSequence()).isZero();
     }

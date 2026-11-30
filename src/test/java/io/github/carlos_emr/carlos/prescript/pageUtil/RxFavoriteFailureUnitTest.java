@@ -294,9 +294,10 @@ class RxFavoriteFailureUnitTest extends CarlosUnitTestBase {
             action.setTakeMax("1");
             assertThat(ajax ? action.ajaxEditFavorite() : action.execute()).isEqualTo(ajax ? "none" : "success");
             assertThat(response.getStatus()).isEqualTo(ajax ? 204 : 200);
-            verify(favorite).setQuantity("2");
-            verify(favorite).setUnitName("bottles");
-            verify(favorite).Save();
+            var writes = org.mockito.Mockito.inOrder(favorite);
+            writes.verify(favorite).setQuantity("2");
+            writes.verify(favorite).setUnitName("bottles");
+            writes.verify(favorite).Save();
         }
     }
 

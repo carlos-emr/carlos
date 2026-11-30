@@ -30,8 +30,10 @@ class FavoriteConverterQuantityUnitTest {
 
     @ParameterizedTest
     @org.junit.jupiter.params.provider.CsvSource(delimiter = '|', value = {
-            "5 million units/mL | 5 | million units/mL", "9500 anti-Xa IU/mL | 9500 | anti-Xa IU/mL", "0.5% w/v | 0.5 | % w/v"})
-    void shouldPreserveTheCompleteStrengthOnDefaultFavoriteCopy(String dosage, float amount, String unit) throws Exception {
+            "5 million units/mL | 5 | million units/mL | 5 million units/mL",
+            "9500 anti-Xa IU/mL | 9500 | anti-Xa IU/mL | 9500 anti-Xa IU/mL",
+            "0.5% w/v | 0.5 | % w/v | 0.5 % w/v"})
+    void shouldPreserveCompleteStrength_whenCopyingDefaultFavorite(String dosage, float amount, String unit, String expected) throws Exception {
         Favorite source = favoriteWithQuantity("1");
         source.setDosage(dosage);
         var info = new LoggedInInfo();
@@ -43,7 +45,7 @@ class FavoriteConverterQuantityUnitTest {
         assertThat(dto.getStrength()).isEqualTo(amount);
         assertThat(dto.getStrengthUnit()).isEqualTo(unit);
         var copy = converter.getAsDomainObject(info, dto);
-        assertThat(copy.getDosage()).isEqualTo(new io.github.carlos_emr.carlos.prescript.util.DrugStrength(amount, unit).dosageText());
+        assertThat(copy.getDosage()).isEqualTo(expected);
         assertThat(converter.getAsTransferObject(info, copy).getStrengthUnit()).isEqualTo(unit);
     }
 

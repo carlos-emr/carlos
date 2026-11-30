@@ -156,7 +156,7 @@ class RxWebServiceEndpointTest extends CarlosRestTestBase {
     }
 
     @Test
-    void shouldExplainWrittenDispensingConflictsForSingleAndBatchUpdates() throws Exception {
+    void shouldExplainWrittenDispensingConflicts_whenUpdatingOrPrescribing() throws Exception {
         var conflict = io.github.carlos_emr.carlos.managers.PrescriptionWriteException.dispensingReconciliationRequired();
         when(mockDrugConverter.getAsDomainObject(any(), any())).thenReturn(new Drug());
         when(mockRxManager.updateDrug(any(), any())).thenThrow(conflict);
@@ -165,8 +165,9 @@ class RxWebServiceEndpointTest extends CarlosRestTestBase {
             Object body = route.equals("update") ? aspirinTransfer() : List.of(aspirinTransfer());
             try (Response response = request().path("/rx/" + route).query("demographicNo", "100")
                     .post(jakarta.ws.rs.client.Entity.json(body))) {
+                assertThat(response.getStatus()).isEqualTo(200);
                 var json = responseJson(response);
-                assertThat(json.at("/success").asBoolean()).isFalse();
+                assertThat(json.at("/success")).isEqualTo(com.fasterxml.jackson.databind.node.BooleanNode.FALSE);
                 assertThat(json.at("/message").asText()).contains("written dispensing instructions");
             }
         }
@@ -457,7 +458,9 @@ class RxWebServiceEndpointTest extends CarlosRestTestBase {
             try (Response resp = request().path("/rx/drugs").query("demographicNo", 1)
                     .query("includeMedicationDetails", "false").get()) {
                 assertThat(resp.getStatus()).isEqualTo(200);
-                assertThat(responseJson(resp).at("/drug/0/medicationDetails").isMissingNode()).isTrue();
+                var json = responseJson(resp);
+                assertThat(json.at("/drug/0/drugId").intValue()).isEqualTo(1);
+                assertThat(json.at("/drug/0/medicationDetails").isMissingNode()).isTrue();
             }
 
             var favorite = new io.github.carlos_emr.carlos.commn.model.Favorite();
@@ -479,7 +482,9 @@ class RxWebServiceEndpointTest extends CarlosRestTestBase {
             }
             try (Response resp = request().path("/rx/favorites").get()) {
                 assertThat(resp.getStatus()).isEqualTo(200);
-                assertThat(responseJson(resp).at("/drugs/0/medicationDetails").isMissingNode()).isTrue();
+                var json = responseJson(resp);
+                assertThat(json.at("/drugs/0/favoriteId").intValue()).isEqualTo(10);
+                assertThat(json.at("/drugs/0/medicationDetails").isMissingNode()).isTrue();
             }
         }
 
@@ -489,15 +494,20 @@ class RxWebServiceEndpointTest extends CarlosRestTestBase {
             when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_rx"), eq("r"),
                     org.mockito.ArgumentMatchers.isNull())).thenReturn(false);
             when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_rx"), eq("w"),
-                    org.mockito.ArgumentMatchers.isNull())).thenReturn(false);
-
+                    org.mockito.ArgumentMatchers.isNull())).thenReturn(true);
             try (Response getResp = request().path("/rx/favorites").get()) {
                 assertThat(getResp.getStatus()).isEqualTo(403);
+                org.mockito.Mockito.verifyNoInteractions(mockRxManager);
             }
+            when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_rx"), eq("r"),
+                    org.mockito.ArgumentMatchers.isNull())).thenReturn(true);
+            when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_rx"), eq("w"),
+                    org.mockito.ArgumentMatchers.isNull())).thenReturn(false);
             try (Response postResp = request().path("/rx/favorites").post(
                     jakarta.ws.rs.client.Entity.json(
                             new io.github.carlos_emr.carlos.webserv.rest.to.model.FavoriteTo1()))) {
                 assertThat(postResp.getStatus()).isEqualTo(403);
+                org.mockito.Mockito.verifyNoInteractions(mockRxManager);
             }
         }
 
@@ -546,6 +556,7 @@ class RxWebServiceEndpointTest extends CarlosRestTestBase {
                     .query("demographicNo", 1)
                     .post(jakarta.ws.rs.client.Entity.json(aspirinTransfer()))) {
                 assertThat(resp.getStatus()).isEqualTo(200);
+                assertThat(responseJson(resp).at("/success")).isEqualTo(com.fasterxml.jackson.databind.node.BooleanNode.TRUE);
             }
             try (Response resp = request().path("/rx/drug/1").post(jakarta.ws.rs.client.Entity.json(""))) {
                 assertThat(resp.getStatus()).isEqualTo(200);
@@ -565,6 +576,7 @@ class RxWebServiceEndpointTest extends CarlosRestTestBase {
                     jakarta.ws.rs.client.Entity.json(
                             new io.github.carlos_emr.carlos.webserv.rest.to.model.FavoriteTo1()))) {
                 assertThat(resp.getStatus()).isEqualTo(200);
+                assertThat(responseJson(resp).at("/status").textValue()).isEqualTo("SUCCESS");
             }
         }
     }

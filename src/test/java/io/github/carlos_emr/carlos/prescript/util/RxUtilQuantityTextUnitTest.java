@@ -38,7 +38,7 @@ class RxUtilQuantityTextUnitTest {
             "Qty:7 mL Repeats:0|Qty:14 mL Repeats:0",
             "Qty:7 mL Repeats:0|qty:7 mL repeats:2"
     })
-    void shouldRefuseNewlyWrittenFieldsThatDisagreeWithProposedDispensing(String prior, String written) {
+    void shouldRefuseNewlyWrittenFields_whenTheyDisagreeWithProposedDispensing(String prior, String written) {
         Drug original = medicationWithDispensing("7", 0, prior);
         Drug edited = medicationWithDispensing("14", 2, "Take with food\n" + written);
         assertThatThrownBy(() -> RxUtil.reconcileDispensingInstructions(original, edited))
@@ -46,7 +46,7 @@ class RxUtilQuantityTextUnitTest {
     }
 
     @Test
-    void shouldUpdateCopiedFieldsAlongsideNewDirectionsAndKeepAnExplicitCorrection() {
+    void shouldKeepTheExplicitCorrection_whenUpdatingCopiedFieldsAndDirections() {
         Drug original = medicationWithDispensing("7", 0, "Take once daily\nQty:7 mL Repeats:0");
         Drug edited = medicationWithDispensing("14", 2, "Take with food\nQty:7 mL Repeats:0\nCall before delivery");
         assertThat(RxUtil.reconcileDispensingInstructions(original, edited))
@@ -58,7 +58,7 @@ class RxUtilQuantityTextUnitTest {
     }
 
     @Test
-    void shouldRefuseExplicitWrittenRepeatsWithoutAStructuredCountOnIssue() {
+    void shouldRefuseWrittenRepeats_whenTheStructuredCountIsMissing() {
         String written = "Take with food\nQty:7 mL Repeats:2";
         assertThatThrownBy(() -> PrescriptionDispensingFooter.requireConsistentDispensing(written, "7", "mL", null))
                 .isInstanceOf(PrescriptionDispensingFooter.ConflictingInstructionsException.class);
@@ -68,7 +68,7 @@ class RxUtilQuantityTextUnitTest {
     }
 
     @Test
-    void shouldCheckTheWrittenAmountWhenTheRepeatFieldIsBlank() {
+    void shouldCheckTheWrittenAmount_whenTheRepeatFieldIsBlank() {
         String written = "Qty:7 mL Repeats:";
         assertThatThrownBy(() -> PrescriptionDispensingFooter.requireConsistentDispensing(written, "14", "mL", null))
                 .isInstanceOf(PrescriptionDispensingFooter.ConflictingInstructionsException.class);
@@ -81,7 +81,7 @@ class RxUtilQuantityTextUnitTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"qty:7 mL repeats:2", "Qté/Mitte:7 mL\nRÉPÉTITIONS:2"})
-    void shouldCompareBothWrittenFieldsWhenLabelsUseDifferentCase(String written) {
+    void shouldCompareBothWrittenFields_whenLabelCaseDiffers(String written) {
         assertThatThrownBy(() -> PrescriptionDispensingFooter.requireConsistentDispensing(written, "14", "mL", 2))
                 .isInstanceOf(PrescriptionDispensingFooter.ConflictingInstructionsException.class);
         assertThat(PrescriptionDispensingFooter.conflictingQuantity(written, "14", "mL")).isEqualTo("7 mL");
@@ -90,7 +90,7 @@ class RxUtilQuantityTextUnitTest {
     }
 
     @Test
-    void shouldPreserveAuthoredSubstitutionInstructionsWhenCheckingLowercaseDispensingFields() {
+    void shouldPreserveSubstitutionInstructions_whenDispensingLabelsAreLowercase() {
         String written = "Take with food\nqty:7 mL repeats:2 no subs";
         assertThat(PrescriptionDispensingFooter.directionsForIssue(written, "7", "mL", 2)).isEqualTo(written);
         assertThatThrownBy(() -> PrescriptionDispensingFooter.directionsForIssue(written, "14", "mL", 2))
@@ -98,7 +98,7 @@ class RxUtilQuantityTextUnitTest {
     }
 
     @Test
-    void shouldRequireBothProposedDispensingFieldsAndKeepEquivalentFractionText() {
+    void shouldPreserveEquivalentFractionText_whenBothProposedFieldsMatch() {
         Drug original = medicationWithDispensing("7", 0, "Take once daily");
         Drug edited = medicationWithDispensing(null, 1, "Take with food\nQty:1/2 mL Repeats:1");
         assertThatThrownBy(() -> RxUtil.reconcileDispensingInstructions(original, edited))
@@ -112,7 +112,7 @@ class RxUtilQuantityTextUnitTest {
     }
 
     @Test
-    void shouldUpdateAnUnchangedLowercaseFooterWhenOnlyTheStructuredFieldsChange() {
+    void shouldUpdateALowercaseFooter_whenOnlyStructuredFieldsChange() {
         String written = "Take with food\nqty:7 mL repeats:0";
         Drug original = medicationWithDispensing("7", 0, written);
         Drug edited = medicationWithDispensing("14", 2, written);
@@ -130,7 +130,7 @@ class RxUtilQuantityTextUnitTest {
     }
 
     @Test
-    void shouldKeepFollowingNotesAndRejectConflictingHistoricalDispensingOnIssue() {
+    void shouldKeepFollowingNotes_whenCheckingHistoricalDispensingBeforeIssue() {
         String text = "Take as directed\nQty:2 bottles Repeats:0\nCall before delivery";
         assertThat(PrescriptionDispensingFooter.directionsForIssue(text, "2", "bottles", 0))
                 .isEqualTo("Take as directed\nCall before delivery");
@@ -139,7 +139,7 @@ class RxUtilQuantityTextUnitTest {
     }
 
     @Test
-    void shouldFlagWordedOrUnrecordedDispensingBeforeIssueAndRetainTheHistoricalText() {
+    void shouldRetainHistoricalText_whenWrittenDispensingRequiresReview() {
         String text = "Take as directed\nQty:one bottle Repeats:0";
         assertThat(PrescriptionDispensingFooter.conflictingQuantity(text, "3", "bottles")).isEqualTo("one bottle");
         assertThat(PrescriptionDispensingFooter.conflictingQuantity(text, null, null)).isNull();
@@ -552,7 +552,7 @@ class RxUtilQuantityTextUnitTest {
     @ParameterizedTest
     @org.junit.jupiter.params.provider.ValueSource(strings = {"inhalers", "cartridges", "blister packs", "prefilled syringes", "gélules", "boîtes",
             "inhaler (120 actuations)", "bottles (30 comprimés)"})
-    void shouldPreserveTheSameDispenseUnitAcrossIssueHistoryAndRenewal(String unit) {
+    void shouldPreserveTheDispenseUnit_whenIssuingReadingAndRenewing(String unit) {
         String instructions = "Take as directed\nQty:2 " + unit + " Repeats:3\nLU Code: 332";
         assertThat(RxUtil.isDispenseUnit(unit)).isTrue();
         PrescriptionDispensingFooter.requireConsistentDispensing(instructions, "2", unit, 3);
@@ -583,7 +583,7 @@ class RxUtilQuantityTextUnitTest {
     }
 
     @Test
-    void shouldFlagCompoundWrittenAmountsAndPreserveTheEarlierAuthoredPharmacyLine() {
+    void shouldPreserveThePharmacyLine_whenCompoundWrittenAmountsConflict() {
         String range = "Take as directed\nQty:30-60 tablets Repeats:0";
         assertThat(PrescriptionDispensingFooter.conflictingQuantity(range, "90", "tablets")).isEqualTo("30-60 tablets");
         assertThatThrownBy(() -> PrescriptionDispensingFooter.requireConsistentDispensing(range, "90", "tablets", 5))
@@ -601,7 +601,7 @@ class RxUtilQuantityTextUnitTest {
 
     @ParameterizedTest
     @CsvSource({"5,mL,5,mL","2.5,bottles,2.5,bottles","2.5,mL,2.5 mL,"})
-    void shouldKeepRecordedAmountAndUnitTogetherWhenEitherDisplayFieldChanges(
+    void shouldKeepTheAmountAndUnitTogether_whenEitherDisplayFieldChanges(
             String amount, String unit, String expectedAmount, String expectedUnit) {
         var staged = new RxPrescriptionData.Prescription(0, null, 0);
         org.springframework.test.util.ReflectionTestUtils.invokeMethod(staged, "recordStoredMedicationText", "2.5 mL", null, null);

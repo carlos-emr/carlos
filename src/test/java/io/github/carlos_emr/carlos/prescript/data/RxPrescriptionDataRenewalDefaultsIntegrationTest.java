@@ -96,7 +96,7 @@ class RxPrescriptionDataRenewalDefaultsIntegrationTest extends CarlosTestBase {
 
     @org.junit.jupiter.params.ParameterizedTest
     @org.junit.jupiter.params.provider.CsvSource({"CURRENT, puff,", "CURRENT, inhaler, inhaler", ", puff, puff"})
-    void shouldKeepOnlyRecordedDispenseUnitsOnTheNativeRenewal(String status, String dispenseUnit, String expected) {
+    void shouldKeepOnlyRecordedDispenseUnits_whenRenewingANativeOrder(String status, String dispenseUnit, String expected) {
         Drug original = persistSource(false);
         var source = entityManager.find(Drug.class, original.getId());
         source.setCdsCurrentness(status);
@@ -129,7 +129,7 @@ class RxPrescriptionDataRenewalDefaultsIntegrationTest extends CarlosTestBase {
     }
 
     @Test
-    void shouldPreserveAnUnconfirmedUpperDoseOnSavingAnOscarRenewal() {
+    void shouldPreserveUnconfirmedUpperDose_whenSavingAnOscarRenewal() {
         Drug original = persistSource(false);
         var row = entityManager.find(Drug.class, original.getId());
         row.setTakeMin(2);
@@ -222,7 +222,7 @@ class RxPrescriptionDataRenewalDefaultsIntegrationTest extends CarlosTestBase {
 
     @org.junit.jupiter.params.ParameterizedTest
     @org.junit.jupiter.params.provider.CsvSource({"5,mL,5,mL","2.5,bottles,2.5,bottles","2.5,mL,2.5 mL,"})
-    void shouldSaveCarriedEmbeddedUnitsTogetherAndKeepTheOriginalPrescription(
+    void shouldRetainTheSourceAndItsEmbeddedUnits_whenSavingARenewal(
             String amount, String unit, String savedAmount, String savedUnit) {
         Drug previous = persistSource(false);
         var original = entityManager.find(Drug.class, previous.getId());
