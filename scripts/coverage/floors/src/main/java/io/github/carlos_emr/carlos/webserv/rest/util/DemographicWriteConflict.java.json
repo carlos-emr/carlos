@@ -3,10 +3,10 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/webserv/rest/util/DemographicWriteConflict.java",
   "kind": "floor",
   "floor": {
-    "branches": 87.5,
+    "branches": 100.0,
     "instructions": 100.0,
     "lines": 100.0,
     "sourceBlob": "f284edb4ce3a61fce03d1008d307a65004df149f"
   },
-  "evidenceSha256": "805d892f575cabf7d26272bcc4fddecd4c459643378a31056d15b657b7e45282"
+  "evidenceSha256": "67568a9055996d368bc6045cec635c3cebbc6cd68eb3f168bc1910101f712c31"
 }

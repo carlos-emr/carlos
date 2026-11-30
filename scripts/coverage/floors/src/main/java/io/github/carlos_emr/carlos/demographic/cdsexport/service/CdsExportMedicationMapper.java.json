@@ -3,10 +3,10 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportMedicationMapper.java",
   "kind": "floor",
   "floor": {
-    "branches": 87.67123287671232,
+    "branches": 88.35616438356165,
     "instructions": 97.99196787148594,
     "lines": 97.26027397260275,
     "sourceBlob": "3de5c4030c76a7fe36b54a62f6ba5c01f9d98840"
   },
-  "evidenceSha256": "3d53c151eb628e62b49492870620c123a5162d55c42223895f16517cd0976239"
+  "evidenceSha256": "67568a9055996d368bc6045cec635c3cebbc6cd68eb3f168bc1910101f712c31"
 }

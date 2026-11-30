@@ -3,10 +3,10 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/managers/DrugLookUpManager.java",
   "kind": "floor",
   "floor": {
-    "lines": 77.41935483870968,
-    "instructions": 70.7182320441989,
     "branches": 52.17391304347826,
+    "instructions": 70.7182320441989,
+    "lines": 77.41935483870968,
     "sourceBlob": "374db9ac62a0caa27bfadd7cedfc43c73d53ae9f"
   },
-  "evidenceSha256": "f61c06e797cf9e47b2be58547f6e8b23f709624a96b6688d22e0812440648214"
+  "evidenceSha256": "67568a9055996d368bc6045cec635c3cebbc6cd68eb3f168bc1910101f712c31"
 }
