@@ -83,6 +83,35 @@ class RxManagerUnitTest extends RxManagerImpl {
         this.mergedDrug = null;
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"archiveDrug", "discontinue", "updateDrug"})
+    void shouldAuditOnlyRecordIdentifiers_whenChangingAnExistingMedication(String operation) {
+        var info = org.mockito.Mockito.mock(LoggedInInfo.class);
+        org.mockito.Mockito.when(info.getLoggedInProviderNo()).thenReturn("123456");
+        var original = drugDao.find(1);
+        original.setArchived(false);
+        original.setBrandName("Synthetic sensitive medication name");
+        try (var audit = org.mockito.Mockito.mockStatic(io.github.carlos_emr.carlos.log.LogAction.class)) {
+            String identifiers;
+            if ("updateDrug".equals(operation)) {
+                var replacement = createTestDrug();
+                replacement.setId(original.getId());
+                replacement.setDemographicId(1);
+                replacement.setBrandName("Synthetic sensitive replacement name");
+                var result = updateDrug(info, replacement);
+                assertThat(result).isNotNull();
+                identifiers = "drugId=" + result.getId() + " sourceDrugId=" + original.getId();
+            } else {
+                boolean changed = "archiveDrug".equals(operation) ? archiveDrug(info, 1, 1, Drug.REPRESCRIBED)
+                        : discontinue(info, 1, 1, "other");
+                assertThat(changed).isTrue();
+                identifiers = "drugId=1";
+            }
+            audit.verify(() -> io.github.carlos_emr.carlos.log.LogAction.addLogSynchronous(
+                    info, "RxManager." + operation, "providerNo=123456 " + identifiers + " demographicNo=1"));
+        }
+    }
+
     @Test
     void shouldDistinguishAMissingPrescription_andRefuseToDiscontinueAnUnassignedOne() {
         drugDao = org.mockito.Mockito.mock(DrugDao.class);

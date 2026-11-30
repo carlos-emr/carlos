@@ -322,7 +322,7 @@ public class RxManagerImpl implements RxManager {
 
         LogAction.addLogSynchronous(info, "RxManager.updateDrug", "providerNo=" +
                 info.getLoggedInProviderNo()
-                + " drug.brandName=" + d.getBrandName()
+                + " drugId=" + temp.getId() + " sourceDrugId=" + old.getId()
                 + " demographicNo=" + d.getDemographicId());
 
         return temp;
@@ -387,7 +387,7 @@ public class RxManagerImpl implements RxManager {
 
             LogAction.addLogSynchronous(info, "RxManager.discontinue", "providerNo=" +
                     info.getLoggedInProviderNo()
-                    + " drug.brandName=" + d.getBrandName()
+                    + " drugId=" + d.getId()
                     + " demographicNo=" + d.getDemographicId());
 
             return true;
@@ -639,8 +639,7 @@ public class RxManagerImpl implements RxManager {
             logger.info("No drug with drugId: {} found, failed to archive.", drugId);
             return false;
         } else if (!Objects.equals(drug.getDemographicId(), demographicId)) {
-            logger.info("Drug demographic ({}) does not match input demographic ({}), failed to archive.",
-                    drug.getDemographicId(), demographicId);
+            logger.info("Archive refused because the prescription does not belong to the requested patient.");
             return false;
         }
         try {
@@ -654,7 +653,7 @@ public class RxManagerImpl implements RxManager {
 
         LogAction.addLogSynchronous(info, "RxManager.archiveDrug",
                 "providerNo=" + info.getLoggedInProviderNo()
-                        + " drug.brandName=" + drug.getBrandName()
+                        + " drugId=" + drug.getId()
                         + " demographicNo=" + drug.getDemographicId());
 
         return true;
