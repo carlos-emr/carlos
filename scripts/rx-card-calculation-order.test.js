@@ -445,3 +445,36 @@ test('a successful parseIntr clears aria-invalid and failed edit state on a prev
   assert.equal(f.field('route').attributes.has('aria-invalid'), false);
   assert.equal(Object.prototype.hasOwnProperty.call(f.field('set')._rxFailedPropertyEdits, 'route'), false);
 });
+
+test('typing and clearing a custom note title waits for the initial calculation and posts its latest spelling', () => {
+  const f = fixture();
+  const attrs = new Map();
+  const element = {id: 'drugName_11', value: 'Typed title', dataset: {customNote: 'true'},
+    setAttribute: (key, val) => attrs.set(key, val), removeAttribute: key => attrs.delete(key)};
+  f.context.reportRefusedRequest = () => { throw new Error('rename was refused'); };
+  vm.runInNewContext(jsp.slice(jsp.indexOf('function saveCustomName('),
+    jsp.indexOf('function openSavedPrescriptionPreview(')), f.context);
+  f.context.updateQty(f.field('quantity'));
+  f.context.saveCustomName(element);
+  element.value = '';
+  f.context.saveCustomName(element);
+  assert.equal(f.requests.length, 1);
+  f.reply(f.requests[0]);
+  assert.equal(f.requests.length, 2);
+  const params = new URLSearchParams(f.requests[1].options.parameters);
+  assert.equal(params.get('calculationAck'), '1');
+  assert.equal(params.get('customName'), '');
+  f.requests[1].options.onSuccess({responseText: '{"calculationSequence":2}'});
+  assert.equal(f.field('calculationAck').value, '2');
+  element.dataset.customNote = 'false';
+  f.context.saveCustomName(element);
+  assert.equal(f.requests.length, 2);
+  element.value = 'New name';
+  let refused = 0;
+  f.context.reportRefusedRequest = () => { refused++; };
+  f.context.saveCustomName(element);
+  f.requests[2].options.onSuccess({responseText: 'incomplete'});
+  assert.equal(refused, 1);
+  assert.equal(attrs.get('aria-invalid'), 'true');
+  assert.equal(f.field('calculationAck').value, '2');
+});

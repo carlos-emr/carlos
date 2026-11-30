@@ -1502,7 +1502,8 @@ function renderRxStage() {
              };
              // A Min/Max that is not a number is refused here, on the field, and the card keeps
              // its staged dose; the server refuses it too (400, never the old HTTP 500) (#5003).
-             if (/^(minimum|maximum)_/.test(elementId) && !RxInputValidation.isDoseAmount(value, el.dataset.storedDose)) {
+             if (/^(minimum|maximum)_/.test(elementId) && !RxInputValidation.isDoseAmount(value, el.dataset.storedDose,
+                        document.getElementById(elementId.replace(/^(minimum|maximum)/, bound => bound === 'minimum' ? 'maximum' : 'minimum'))?.dataset?.storedDose)) {
                  if (card && card._rxPendingPropertyEdits) delete card._rxPendingPropertyEdits[elementId];
                  if (card) {
                      card._rxFailedPropertyEdits = card._rxFailedPropertyEdits || {};
@@ -1745,7 +1746,8 @@ function renderRxStage() {
             var message = invalid._rxInvalidMessage;
             if (!message) {
                 var value = /^(minimum|maximum|repeats)_/.test(invalid.id) ? invalid.value : invalid.textContent;
-                if (/^(minimum|maximum)_/.test(invalid.id) && !RxInputValidation.isDoseAmount(value, invalid.dataset.storedDose)) {
+                if (/^(minimum|maximum)_/.test(invalid.id) && !RxInputValidation.isDoseAmount(value, invalid.dataset.storedDose,
+                        document.getElementById(invalid.id.replace(/^(minimum|maximum)/, bound => bound === 'minimum' ? 'maximum' : 'minimum'))?.dataset?.storedDose)) {
                     message = RxInputValidation.format(jsMsg.doseInvalid, value);
                 } else if (/^duration_/.test(invalid.id) && !/^\d{0,9}$/.test((value || '').trim())) {
                     message = RxInputValidation.format(jsMsg.durationInvalid, value);
@@ -2158,19 +2160,48 @@ function customWarning2(){
 
 }
 function saveCustomName(element) {
-    if (!element.value.trim()) return;
     const cardId = element.id.substring('drugName_'.length);
+    const card = document.getElementById('set_' + cardId);
+    if (!card || card._rxCalculationConflict) return;
+    if (card._rxCalculationPending) {
+        card._rxPendingPropertyEdits = card._rxPendingPropertyEdits || {};
+        card._rxPendingPropertyEdits[element.id] = () => saveCustomName(element);
+        return;
+    }
+    if (!element.value.trim() && element.dataset.customNote !== 'true') return;
+    const acknowledgement = document.getElementById('calculationAck_' + cardId);
+    const observed = Number.isInteger(card._rxObservedSequence) ? card._rxObservedSequence : -1;
+    const sequence = Math.max(observed, Number(acknowledgement.value));
     const data = 'parameterValue=saveCustomName&customName=' + encodeURIComponent(element.value)
         + '&randomId=' + encodeURIComponent(cardId)
         + '&draftRevision=' + encodeURIComponent(document.getElementById('draftRevision_' + cardId)?.value || '')
-        + '&calculationAck=' + encodeURIComponent(document.getElementById('calculationAck_' + cardId)?.value || '');
-    CarlosAjax.request(ctx + '/rx/WriteScript', {method: 'post', synchronous: true, parameters: data, onFailure: reportRefusedRequest,
+        + '&calculationAck=' + encodeURIComponent(sequence);
+    CarlosAjax.request(ctx + '/rx/WriteScript', {method: 'post', synchronous: true, parameters: data,
+        onFailure(transport) {
+            element.setAttribute('aria-invalid', 'true');
+            if (isStaleRxCalculationConflict(transport)) {
+                card._rxCalculationConflict = true;
+                showRxCalculationState(card, cardId);
+            } else {
+                reportRefusedRequest(transport);
+            }
+        },
         onSuccess(transport) {
-            const sequence = JSON.parse(transport.responseText).calculationSequence;
-            const card = document.getElementById('set_' + cardId);
-            card._rxObservedSequence = sequence;
-            card._rxSequence = sequence;
-            document.getElementById('calculationAck_' + cardId).value = sequence;
+            let accepted;
+            try {
+                accepted = JSON.parse(transport.responseText)?.calculationSequence;
+            } catch {
+                accepted = null;
+            }
+            if (!Number.isSafeInteger(accepted) || accepted < sequence) {
+                element.setAttribute('aria-invalid', 'true');
+                reportRefusedRequest(transport);
+                return;
+            }
+            element.removeAttribute('aria-invalid');
+            card._rxObservedSequence = accepted;
+            card._rxSequence = accepted;
+            acknowledgement.value = String(accepted);
         }});
 }
 function openSavedPrescriptionPreview(transport) {

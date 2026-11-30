@@ -393,12 +393,28 @@ public final class PrescriptionDispensingFooter {
         return null;
     }
 
+    /** Formats only the dispensing fields recorded on the order, including an explicit zero. */
+    public static String forIssue(boolean mitte, String quantity, String unit, Integer repeats) {
+        String amount = quantityWithUnit(quantity, unit);
+        String writtenQuantity = amount.isEmpty() ? "" : (mitte ? "Mitte:" : "Qty:") + amount;
+        if (repeats == null) return writtenQuantity;
+        return (writtenQuantity.isEmpty() ? "" : writtenQuantity + " ") + "Repeats:" + repeats;
+    }
+
     /** Copies authored directions and notes while leaving generation of the new dispensing line to the writer. */
     public static String directionsForIssue(String text, String quantity, String unit, Integer repeats) {
         requireConsistentDispensing(text, quantity, unit, repeats);
         if (text == null) return "";
         Footer footer = echoedFooter(text, quantity, unit, repeats, true);
-        if (footer == null) return text;
+        if (footer == null) {
+            int end = stripEnd(text, text.length());
+            int start = lineStart(text, end);
+            String last = text.substring(start, end);
+            if (!last.isEmpty() && (last.equals(forIssue(false, quantity, unit, null))
+                    || last.equals(forIssue(true, quantity, unit, null))
+                    || last.equals(forIssue(false, null, null, repeats)))) return text.substring(0, start).stripTrailing();
+            return text;
+        }
         String directions = text.substring(0, footer.start()).stripTrailing();
         String after = text.substring(footer.repeatEnd()).strip();
         return after.isEmpty() ? directions : directions.isEmpty() ? after : directions + "\n" + after;

@@ -31,6 +31,20 @@ import org.junit.jupiter.params.provider.ValueSource;
 @Tag("prescription")
 @DisplayName("RxUtil quantity text")
 class RxUtilQuantityTextUnitTest {
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource(nullValues = "NONE", value = {
+            "30,NONE,Qty:30 tabs", "NONE,2,Repeats:2", "NONE,0,Repeats:0",
+            "0,0,Qty:0 tabs Repeats:0", "NONE,NONE,''", "30,2,Qty:30 tabs Repeats:2"})
+    void shouldIssueAndRenewWithOnlyTheRecordedDispensingFields(String amount, Integer repeats, String expected) {
+        String footer = PrescriptionDispensingFooter.forIssue(false, amount, "tabs", repeats);
+        assertThat(footer).isEqualTo(expected);
+        String written = "Take as directed" + (footer.isEmpty() ? "" : "\n" + footer);
+        assertThat(PrescriptionDispensingFooter.directionsForIssue(written, amount, "tabs", repeats))
+                .isEqualTo("Take as directed");
+        if (amount != null) assertThat(PrescriptionDispensingFooter.forIssue(true, amount, "tabs", repeats))
+                .startsWith("Mitte:");
+    }
+
 
     @Test
     void shouldCheckStandaloneDispensingFields_whenAnOrderIsIssued() {

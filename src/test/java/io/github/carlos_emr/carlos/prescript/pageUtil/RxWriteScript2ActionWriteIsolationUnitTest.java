@@ -874,6 +874,33 @@ class RxWriteScript2ActionWriteIsolationUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldRetainTheCatalogueKeyWhenTheLegacyEditorPostsAGenericOnlyMedication() throws Exception {
+        bean.clearStash();
+        var card = draft(1, null);
+        card.setGenericName("Recorded generic");
+        card.setUnit("tablet");
+        card.setGCN_SEQNO("123");
+        bean.getStashList().add(card);
+        request.setParameter("demographicNo", String.valueOf(DEMOGRAPHIC_NO));
+        request.setParameter("randomId", "1");
+        request.setParameter("draftRevision", card.getDraftRevision());
+        action.setAction("update");
+        action.setRxDate("2026-09-28");
+        action.setWrittenDate("2026-09-28");
+        action.setBrandName("");
+        action.setCustomName("");
+        action.setGCN_SEQNO("123");
+        action.setSpecial("Take as directed");
+        action.setQuantity("30");
+        assertThat(action.execute()).isEqualTo("refresh");
+        assertThat(card.getGCN_SEQNO()).isEqualTo("123");
+        assertThat(card.getUnit()).isEqualTo("tablet");
+        assertThat(card.getPrescribingName()).isEqualTo("Recorded generic");
+        assertThat(card.getCustomName()).isNull();
+        assertThat(card.hasCarriedDirections()).isTrue();
+    }
+
+    @Test
     @DisplayName("should refuse a repeated save before writing another prescription")
     void shouldRefuseDuplicateSave_whenSameDraftIsSubmittedTwice() throws Exception {
         bean.clearStash();

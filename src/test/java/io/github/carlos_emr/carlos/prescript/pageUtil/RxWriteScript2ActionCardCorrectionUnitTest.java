@@ -442,6 +442,22 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
         assertThat(card.getCalculationSequence()).isEqualTo(2);
     }
 
+    @ParameterizedTest
+    @CsvSource({"minimum,-1,2,200", "maximum,2,-1,200", "minimum,-1,0,400", "maximum,0,-1,400",
+            "minimum,1,2,400", "maximum,1,2,400"})
+    void shouldAcceptOnlyAnUnchangedOneSidedLegacyDoseOnBlur(String field, float min, float max, int status)
+            throws Exception {
+        card.setTakeMin(min);
+        card.setTakeMax(max);
+        request.setParameter("elementId", field + "_1");
+        request.setParameter("propertyValue", "-1");
+        action.updateProperty();
+        assertThat(response.getStatus()).isEqualTo(status);
+        assertThat(card.getTakeMin()).isEqualTo(min);
+        assertThat(card.getTakeMax()).isEqualTo(max);
+        assertThat(card.getCalculationSequence()).isZero();
+    }
+
     @Test
     void shouldPreserveTheUnknownUpperDose_whenTabbingAcrossAnUnchangedMinimum() throws Exception {
         card.setTakeMin(2);
@@ -478,12 +494,31 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
         card.setGenericName("Recorded generic");
         assertThat(card.usesCustomNameEditor()).isFalse();
         assertThat(card.getPrescribingName()).isEqualTo("Recorded generic");
+        assertThat(card.getDrugName()).isEqualTo("Recorded generic ");
+        assertThat(card.getRxDisplay()).startsWith("Recorded generic ");
         card.setGenericName(null);
         assertThat(card.usesCustomNameEditor()).isTrue();
         assertThat(card.getPrescribingName()).isEmpty();
+        assertThat(card.getDrugName()).isEqualTo("Unknown ");
         card.setCustomNote(true);
         card.setCustomName("Personal note title");
         assertThat(card.getPrescribingName()).isEqualTo("Personal note title");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"true,200", "false,400"})
+    void shouldClearOnlyACustomNoteTitle(boolean note, int expectedStatus) throws Exception {
+        card.setCustomName("Title");
+        card.setBrandName(null);
+        card.setGenericName(null);
+        card.setCustomNote(note);
+        request.setParameter("randomId", "1");
+        request.setParameter("customName", " ");
+        request.setParameter("calculationAck", "0");
+        action.saveCustomName();
+        assertThat(response.getStatus()).isEqualTo(expectedStatus);
+        assertThat(card.getCustomName()).isEqualTo(note ? null : "Title");
+        assertThat(card.getCalculationSequence()).isEqualTo(note ? 1 : 0);
     }
 
     @Test
@@ -802,11 +837,13 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldAcknowledgeAndSaveClearedRoute_whenTheStagedRouteWasPopulated() throws Exception {
         card.setRoute("PO");
+        assertThat(card.hasCarriedDirections()).isFalse();
         request.setParameter("elementId", "route_1");
         request.setParameter("propertyValue", "");
         action.updateProperty();
         assertThat(new ObjectMapper().readTree(response.getContentAsString()).path("calculationSequence").asInt()).isOne();
         assertThat(card.getRoute()).isNull();
+        assertThat(card.copyForCalculation().hasCarriedDirections()).isTrue();
         request.setParameter("calculationAck_1", "1");
         saveStagedQuantity("30");
         assertThat(card.getRoute()).isNull();

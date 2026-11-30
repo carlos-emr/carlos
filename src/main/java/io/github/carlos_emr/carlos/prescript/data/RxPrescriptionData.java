@@ -946,8 +946,11 @@ public class RxPrescriptionData {
         private boolean carriedDirections;
         private int sourceNullDefaultColumns;
 
-        /** A previously recorded order or favorite keeps its directions when the card is rendered again. */
+        /** A recorded or manually edited card keeps its directions when it is rendered again. */
         public boolean hasCarriedDirections() { return carriedDirections; }
+
+        /** Keeps accepted structured directions when a later page render restores the draft. */
+        public void retainStructuredDirections() { carriedDirections = true; }
 
         void recordSourceNullDefaults(int mask) {
             this.sourceNullDefaultColumns = mask;
@@ -2029,22 +2032,7 @@ public class RxPrescriptionData {
         @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
         public String getRxDisplay() {
             try {
-                String ret;
-
-                if (this.isCustom()) {
-                    if (this.customName != null) {
-                        ret = this.customName + " ";
-                    } else {
-                        ret = "Unknown ";
-                    }
-                } else {
-                    // RxDrugData.GCN gcn = this.getGCN();
-
-                    ret = this.getBrandName() + " "; // gcn.getBrandName() + " ";
-                    // + gcn.getStrength() + " "
-                    // + gcn.getDoseForm() + " "
-                    // + gcn.getRoute() + " ";
-                }
+                String ret = getDrugName();
 
                 ret += DoseText.range(this.getTakeMin(), this.getTakeMax());
 
@@ -2092,17 +2080,7 @@ public class RxPrescriptionData {
         }
 
         public String getDrugName() {
-            String ret;
-            if (this.isCustom()) {
-                if (this.customName != null) {
-                    ret = this.customName + " ";
-                } else {
-                    ret = "Unknown ";
-                }
-            } else {
-                ret = this.getBrandName() + " ";
-            }
-            return ret;
+            return StringUtils.defaultIfBlank(getPrescribingName(), "Unknown") + " ";
         }
 
         public String getFullFrequency() {

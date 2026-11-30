@@ -203,6 +203,22 @@ test('initialization retains known and historical select values without adding H
   }
 });
 
+test('the full rubbing method reopens without duplication and a historical Rub remains selectable', () => {
+  const canonical = jsp.match(/<option value="([^"]+)">Rub well in<\/option>/)[1];
+  assert.equal(canonical, 'Rub well in');
+  const context = {Option: function(text, value) { return {text, value}; }};
+  vm.runInNewContext(functionSource('restoreEditorSelect', 'function pageLoad('), context);
+  const options = [canonical];
+  let selected = canonical;
+  const select = {add: option => options.push(option.value), get value() { return selected; },
+    set value(value) { selected = options.includes(value) ? value : ''; }};
+  context.restoreEditorSelect(select, canonical);
+  assert.deepEqual(options, [canonical]);
+  context.restoreEditorSelect(select, 'Rub');
+  assert.deepEqual(options, [canonical, 'Rub']);
+  assert.equal(select.value, 'Rub');
+});
+
 test('page load never recalculates or rewrites clinical fields and preserves an OHIP-only provider', () => {
   const frm = {quantity: {value: '018'}, special: {value: 'Keep exact instructions <&>'},
     outsideProviderName: {value: ''}, outsideProviderOhip: {value: '123456'}};

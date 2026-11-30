@@ -106,3 +106,11 @@ test('showDoseNotation retains advisory until every field sharing the status spa
     global.document = previousDocument;
   }
 });
+
+test('an unchanged OSCAR unknown bound is accepted only with a recorded positive opposite bound', () => {
+  for (const opposite of ['2', '0.25']) assert.equal(v.isDoseAmount('-1', '-1', opposite), true);
+  for (const opposite of ['', undefined, '0', '-1', 'Infinity', 'text']) {
+    assert.equal(v.isDoseAmount('-1', '-1', opposite), false);
+  }
+  assert.equal(v.isDoseAmount('-1', '2', '3'), false);
+});

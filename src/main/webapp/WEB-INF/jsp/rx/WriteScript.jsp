@@ -728,12 +728,12 @@
                        */
                         preStr = preStr + getDurationUnit();
 
-                        if ("" == frm2.quantity.value) {
-                            frm2.quantity.value = "0";
+                        if (frm2.quantity.value.trim()) {
+                            preStr += "\n" + "${msgQtyMitte}:" + [frm2.quantity.value, frm2.unitName.value].filter(Boolean).join(" ");
                         }
-                        /////////////////////
-                        preStr = preStr + "\n";
-                        preStr = preStr + "${msgQtyMitte}:" + frm2.quantity.value + " " + frm2.unitName.value + "\n" + "${msgRepeats}:" + frm2.txtRepeat.value;
+                        if (frm2.txtRepeat.value.trim()) {
+                            preStr += "\n" + "${msgRepeats}:" + frm2.txtRepeat.value;
+                        }
                         if (frm2.nosubs.checked) {
                             preStr = preStr + " No Subs";
                         }
@@ -987,7 +987,8 @@
                     thisForm.setWrittenDate(RxUtil.DateToString(RxUtil.Today(), "yyyy-MM-dd"));
 
 
-                if (org.apache.commons.lang3.StringUtils.isNotBlank(rx.getBrandName()) || !rx.isCustom()) {
+                isCustom = rx.usesCustomNameEditor();
+                if (!isCustom) {
                     thisForm.setGenericName(rx.getGenericName());
                     thisForm.setBrandName(rx.getBrandName());
                     thisForm.setGCN_SEQNO(rx.getGCN_SEQNO());
@@ -1035,10 +1036,9 @@
                 thisForm.setOutsideProviderOhip(rx.getOutsideProviderOhip());
 
                 atcCode = rx.getAtcCode();
+            } else {
+                isCustom = org.apache.commons.lang3.StringUtils.isAllBlank(thisForm.getBrandName(), thisForm.getGenericName());
             }
-
-            isCustom = org.apache.commons.lang3.StringUtils.isBlank(thisForm.getBrandName());
-            String drugId = thisForm.getGCN_SEQNO();
         }
     %>
     <% regionalIdentifier = thisForm.getRegionalIdentifier(); %>
@@ -1219,7 +1219,7 @@
                                                                style="width:90px" onchange="calcQty();">
                                         <option value="Take">Take</option>
                                         <option value="Apply">Apply</option>
-                                        <option value="Rub">Rub well in</option>
+                                        <option value="Rub well in">Rub well in</option>
                                         <option value=""></option>
                                     </select></td>
                                     <td colspan=2><select name="take" style="width: 72px"
