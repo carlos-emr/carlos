@@ -245,13 +245,7 @@ public final class RxUpdateFavorite2Action extends ActionSupport {
         if (includesUnit || (normalized != null && !normalized.isBlank() && !RxUtil.isBareQuantity(normalized))) {
             fav.setUnitName(null);
         }
-        if (normalized != null
-                && normalized.length() > FAVORITE_QUANTITY_MAX_LENGTH
-                && rawQuantity.length() <= FAVORITE_QUANTITY_MAX_LENGTH) {
-            fav.setQuantity(rawQuantity);
-        } else {
-            fav.setQuantity(normalized);
-        }
+        fav.setQuantity(normalized);
     }
 
     private String favoriteId = null;

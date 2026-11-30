@@ -33,7 +33,7 @@ import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
-/** Read-only interpretation of equal dose and dispense units on CDS-imported medication rows. */
+/** Read-only interpretation of recorded dispensing units on CDS-imported medications. */
 public final class CdsImportedDispenseUnitResolver {
     public enum State {
         CONFIRMED,
@@ -59,9 +59,8 @@ public final class CdsImportedDispenseUnitResolver {
     private CdsImportedDispenseUnitResolver() {}
 
     private static boolean needsEvidence(Drug drug) {
-        return drug.getCdsCurrentness() != null
-                && StringUtils.isNotBlank(drug.getUnitName())
-                && drug.getUnitName().strip().equals(StringUtils.stripToNull(drug.getUnit()));
+        // A later dose-only edit can make a historical copy differ from the current dose unit.
+        return drug.getCdsCurrentness() != null && StringUtils.isNotBlank(drug.getUnitName());
     }
 
     public State state(Drug drug) {
@@ -141,7 +140,7 @@ public final class CdsImportedDispenseUnitResolver {
         try {
             JsonNode source =
                     CdsPreparedMedicationDefaults.apply(JSON.readTree(receipt.payload()))
-                            .get("source");
+                            .required("source").requireNonNull();
             String stored = drug.getUnitName().strip();
             String originalDose = text(source, "doseUnit");
             String originalDispense = text(source, "quantityUnit");

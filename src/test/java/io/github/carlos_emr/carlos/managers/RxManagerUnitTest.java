@@ -140,6 +140,23 @@ class RxManagerUnitTest extends RxManagerImpl {
         assertThat(source.isArchived()).isFalse();
     }
 
+    @Test
+    void shouldSignalAConflict_whenMariaDbRejectsAConcurrentArchive() {
+        var info = new LoggedInInfo();
+        var source = createTestDrug();
+        source.setId(2);
+        source.setDemographicId(1);
+        drugDao = org.mockito.Mockito.mock(DrugDao.class);
+        org.mockito.Mockito.when(drugDao.find(2)).thenReturn(source);
+        var failure = new jakarta.persistence.PersistenceException(new java.sql.SQLException("Concurrent archive", "40001", 1213));
+        org.mockito.Mockito.when(drugDao.archiveIfActive(org.mockito.ArgumentMatchers.eq(2),
+                org.mockito.ArgumentMatchers.eq(1), org.mockito.ArgumentMatchers.eq(Drug.REPRESCRIBED),
+                org.mockito.ArgumentMatchers.any())).thenThrow(failure);
+
+        assertThatThrownBy(() -> archiveDrug(info, 2, 1, Drug.REPRESCRIBED)).isInstanceOf(RxSourceVersionValidator.Conflict.class);
+        assertThat(source.isArchived()).isFalse();
+    }
+
     @Nested
     @DisplayName("readCheck")
     class ReadCheck {

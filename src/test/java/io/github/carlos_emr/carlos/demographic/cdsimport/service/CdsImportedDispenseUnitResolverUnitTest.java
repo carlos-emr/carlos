@@ -136,39 +136,41 @@ class CdsImportedDispenseUnitResolverUnitTest {
     }
 
     @Test
-    void shouldQueryOnlyAffectedPatients_whenImportedUnitsAreEqual()
+    void shouldQueryOnlyAffectedPatients_whenImportedDispensingUnitsAreRecorded()
             throws Exception {
         Drug nativeDrug = drug(1, 17, "tablet", "tablet");
         nativeDrug.setCdsCurrentness(null);
         Drug absent = drug(2, 17, "puff", null), different = drug(3, 17, "puff", "canisters");
         var fast =
                 CdsImportedDispenseUnitResolver.resolve(
-                        List.of(nativeDrug, absent, different),
+                        List.of(nativeDrug, absent),
                         (p, rows) -> fail("Unexpected ledger read"),
                         () -> {
                             throw new AssertionError("Unexpected key read");
                         });
         assertThat(fast.state(nativeDrug).effectiveUnit(nativeDrug)).isEqualTo("tablet");
         assertThat(fast.state(absent).effectiveUnit(absent)).isNull();
-        assertThat(fast.state(different).effectiveUnit(different)).isEqualTo("canisters");
-        Drug old = drug(4, 17, " puff ", "puff"),
+        Drug old = drug(4, 17, "mg", "puff"),
                 confirmed = drug(5, 17, "tablet", "tablet"),
-                unknown = drug(6, 18, "g", "g");
+                unknown = drug(6, 18, "mL", "g");
         var prior = receipt(old, "puff", null, false, null);
         var explicit = receipt(confirmed, "tablet", "tablet", true, "tablet");
+        var distinct = receipt(different, "puff", "canisters", false, null);
         var patients = new ArrayList<Integer>();
         var resolved =
                 CdsImportedDispenseUnitResolver.resolve(
-                        List.of(nativeDrug, old, confirmed, unknown),
+                        List.of(nativeDrug, old, confirmed, unknown, different),
                         (patient, rows) -> {
                             patients.add(patient);
                             if (patient == 17) {
                                 rows.accept(prior);
                                 rows.accept(explicit);
+                                rows.accept(distinct);
                             }
                         },
                         () -> KEYS);
         assertThat(patients).containsExactlyInAnyOrder(17, 18);
+        assertThat(resolved.state(different).effectiveUnit(different)).isEqualTo("canisters");
         assertThat(resolved.state(old)).isEqualTo(HISTORICAL_DOSE_COPY);
         assertThat(resolved.state(confirmed)).isEqualTo(CONFIRMED);
         assertThat(resolved.state(unknown)).isEqualTo(UNCONFIRMED);

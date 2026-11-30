@@ -874,12 +874,14 @@ class RxWriteScript2ActionWriteIsolationUnitTest extends CarlosUnitTestBase {
         }
     }
 
-    @Test
-    void shouldRetainTheCatalogueKeyWhenTheLegacyEditorPostsAGenericOnlyMedication() throws Exception {
+    @ParameterizedTest
+    @CsvSource(value = {"NULL, TABLET", "TABLET, TABLET", "CAPSULE, CAPSULE"}, nullValues = "NULL")
+    void shouldPreserveCatalogueIdentityAndForm_whenTheLegacyEditorReceivesSeveralForms(String storedForm, String expectedForm) throws Exception {
         bean.clearStash();
         var card = draft(1, null);
         card.setGenericName("Recorded generic");
         card.setUnit("tablet");
+        card.setDrugForm(storedForm);
         card.setGCN_SEQNO("123");
         bean.getStashList().add(card);
         request.setParameter("demographicNo", String.valueOf(DEMOGRAPHIC_NO));
@@ -893,7 +895,12 @@ class RxWriteScript2ActionWriteIsolationUnitTest extends CarlosUnitTestBase {
         action.setGCN_SEQNO("123");
         action.setSpecial("Take as directed");
         action.setQuantity("30");
-        assertThat(action.execute()).isEqualTo("refresh");
+        try (var lookup = org.mockito.Mockito.mockConstruction(io.github.carlos_emr.carlos.prescript.data.RxDrugData.class,
+                (drugData, construction) -> when(drugData.getDrugForm("123")).thenReturn("TABLET,CAPSULE"))) {
+            assertThat(action.execute()).isEqualTo("refresh");
+            assertThat(lookup.constructed()).hasSize(1);
+        }
+        assertThat(card.getDrugForm()).isEqualTo(expectedForm);
         assertThat(card.getGCN_SEQNO()).isEqualTo("123");
         assertThat(card.getUnit()).isEqualTo("tablet");
         assertThat(card.getPrescribingName()).isEqualTo("Recorded generic");

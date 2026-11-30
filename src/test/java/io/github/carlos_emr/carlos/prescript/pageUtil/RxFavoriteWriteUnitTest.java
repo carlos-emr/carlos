@@ -284,6 +284,16 @@ class RxFavoriteWriteUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldKeepTheRecordedAmount_whenItsDecimalExpansionWouldExceedTheStorageLimit() throws Exception {
+        String amount = "1e-1025";
+        editParameters(String.valueOf(FAVORITE_ID), "0");
+        request.setParameter("quantity", amount);
+        assertThat(ajaxEdit()).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(204);
+        assertThat(stored.getQuantity()).isEqualTo(amount);
+    }
+
+    @Test
     void shouldNormalizeEmbeddedUnit_whenEditingLegacyFavoriteWithCombinedField() throws Exception {
         stored.setQuantity("2 bottles");
         editParameters(String.valueOf(FAVORITE_ID), "0");

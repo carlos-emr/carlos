@@ -445,6 +445,10 @@ class BpmhForm2HandlerUnitTest {
         drug.setUnitName("vial");
         assertThat(formRowFor(drug).getHow()).isEqualTo(written);
         drug.setUnitName("bottle");
+        BpmhDrug unconfirmed = formRowFor(drug);
+        assertThat(unconfirmed.isDispenseUnitUnconfirmed()).isTrue();
+        assertThat(unconfirmed.getHow()).isEqualTo(written);
+        drug.setCdsCurrentness(null);
         assertThat(formRowFor(drug).getHow()).isEqualTo(directions);
     }
 

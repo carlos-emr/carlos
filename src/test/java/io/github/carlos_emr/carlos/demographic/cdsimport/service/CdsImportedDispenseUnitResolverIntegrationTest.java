@@ -86,7 +86,6 @@ class CdsImportedDispenseUnitResolverIntegrationTest extends CarlosTestBase {
             em.persist(drug);
             em.flush();
             originals.add(drug);
-            physicalRows.add(physicalRow(drug.getId()));
             var receipt = receipt(drug, unit, i == 2 ? unit : null, i == 1 || i == 2, unit);
             receipts.add(receipt);
             String key = hash("unit-" + i);
@@ -121,6 +120,12 @@ class CdsImportedDispenseUnitResolverIntegrationTest extends CarlosTestBase {
             }
         }
         em.flush();
+        // Historical edits changed only the administration unit after the import receipt was sealed.
+        originals.get(0).setUnit("mg");
+        originals.get(2).setUnit("mg");
+        originals.get(3).setUnit("mg");
+        em.flush();
+        originals.forEach(drug -> physicalRows.add(physicalRow(drug.getId())));
         em.clear();
         var dao = new CdsImportPreparationDao();
         ReflectionTestUtils.setField(dao, "entityManager", em);
