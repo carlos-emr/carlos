@@ -231,7 +231,7 @@ class RxFavoriteWriteUnitTest extends CarlosUnitTestBase {
             "1/2, bottle, 1/2 bottle, 1/2, bottle", "7.00, bottle, 7.00 bottle, 7.00, bottle",
             "7, bottle, '', ,", "7, bottle, , 7, bottle", "7.00, bottle, 7.00, 7.00,",
             "1/2, bottle, 1/2 tube, 1/2, tube", "7, bottle, 70 mL, 70, mL", "7,,7,7,",
-            "' 7 ', bottle, 7 bottle, ' 7 ', bottle"})
+            "' 7 ', bottle, 7 bottle, ' 7 ', bottle", "7,bottle,7 as directed,7 as directed,"})
     void shouldSaveTheEditedDispenseFields(String quantity, String unit, String submitted,
             String savedQuantity, String savedUnit) throws Exception {
         stored.setQuantity(quantity);
@@ -330,6 +330,22 @@ class RxFavoriteWriteUnitTest extends CarlosUnitTestBase {
         assertThat(ajaxEdit()).isEqualTo(ActionSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(204);
         assertThat(stored.getQuantity()).isEqualTo(amount);
+    }
+
+    @Test
+    void shouldKeepTheSeparateUnit_whenTheAmountOnlyFormEchoesTheSavedQuantity() throws Exception {
+        stored.setQuantity("7");
+        stored.setUnitName("bottle");
+        var action = new RxUpdateFavorite2Action();
+        action.setFavoriteId(String.valueOf(FAVORITE_ID));
+        action.setFavoriteName("renamed");
+        action.setRepeat("0");
+        action.setQuantity("7");
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        verify(favoriteDao).merge(stored);
+        assertThat(stored.getQuantity()).isEqualTo("7");
+        assertThat(stored.getUnitName()).isEqualTo("bottle");
     }
 
     @ParameterizedTest

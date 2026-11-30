@@ -1634,16 +1634,17 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
             assertThat(customRx.getLastArchDate()).isNotBlank();
         }
 
-        @Test
-        void shouldMatchTheRecordedIngredient_whenTheCatalogueAddsAMultiwordDosageForm() {
+        @ParameterizedTest
+        @CsvSource({"extended release tablet,extended release tablet", "TAB,tablet", "caps,capsule"})
+        void shouldMatchTheRecordedIngredient_whenTheCatalogueAddsADosageForm(String suffix, String form) {
             var staged = new RxPrescriptionData.Prescription(0, "999998", 1001);
-            staged.setGenericName("Test ingredient 50 mg extended release tablet");
+            staged.setGenericName("Test ingredient 50 mg " + suffix);
             staged.setDosage("50 mg");
-            staged.setDrugForm("extended release tablet");
+            staged.setDrugForm(form);
             var source = new io.github.carlos_emr.carlos.commn.model.Drug();
             source.setGenericName("Test ingredient");
             source.setDosage("50 mg");
-            source.setDrugForm("extended release tablet");
+            source.setDrugForm(form);
             assertThat(RxUtil.sameMedicationProduct(staged, source)).isTrue();
             source.setGenericName("Different ingredient");
             assertThat(RxUtil.sameMedicationProduct(staged, source)).isFalse();

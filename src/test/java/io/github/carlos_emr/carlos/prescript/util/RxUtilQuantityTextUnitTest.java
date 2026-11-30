@@ -330,6 +330,27 @@ class RxUtilQuantityTextUnitTest {
         assertThat(RxUtil.reconcileDispensingInstructions(original, edited)).isEqualTo(edited.getSpecial());
     }
 
+    @ParameterizedTest
+    @CsvSource(nullValues = "MISSING", value = {
+            "8,0,14,2", "7,1,14,2", "MISSING,0,14,2", "7,MISSING,14,2",
+            "7,0,MISSING,2", "7,0,14,MISSING", "7,0,as directed,2"
+    })
+    void shouldRefuseACopiedDispensingLine_whenTheDirectionsChangeAndTheSavedFieldsCannotExplainIt(
+            String oldAmount, Integer oldRepeats, String newAmount, Integer newRepeats) {
+        String written = "Qty:7 mL Repeats:0";
+        String originalText = "Take once a day\n" + written;
+        String editedText = "Take with food\n" + written + "\nCall before delivery";
+        Drug original = medicationWithDispensing(oldAmount, 0, originalText);
+        Drug edited = medicationWithDispensing(newAmount, 0, editedText);
+        original.setRepeat(oldRepeats);
+        edited.setRepeat(newRepeats);
+
+        assertThatThrownBy(() -> RxUtil.reconcileDispensingInstructions(original, edited))
+                .isInstanceOf(PrescriptionWriteException.class);
+        assertThat(original.getSpecial()).isEqualTo(originalText);
+        assertThat(edited.getSpecial()).isEqualTo(editedText);
+    }
+
     @Test
     void shouldRefuseWrittenRepeats_whenTheStructuredCountIsMissing() {
         String written = "Take with food\nQty:7 mL Repeats:2";
