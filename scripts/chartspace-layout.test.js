@@ -31,7 +31,7 @@ test('normalizeLayout returns a fresh object and never mutates PRESET', () => {
   assert.ok(Object.isFrozen(PRESET));
   assert.deepEqual(out, { top: [], right: ['allergies'], hidden: [] });
   out.right.push('zzz');
-  assert.deepEqual(PRESET.right, ['allergies']);
+  assert.deepEqual(PRESET.right, ['allergies', 'medications']);
 });
 
 test('partition auto-hides EMPTY blocks but never NO_ACCESS, ERROR or LOADING', () => {
@@ -84,11 +84,13 @@ test('chartSpace.jsp keeps the presentation contract', () => {
   // Every external script of the page, in order: each is loaded through the encoded context path,
   // like the stylesheet links, and nothing else is loaded (the inline init block has no src).
   const scriptSrcs = Array.from(jsp.matchAll(/<script\s+src="([^"]*)"/g), (m) => m[1]);
-  assert.deepEqual(scriptSrcs, ['chartspace-layout.js', 'chartspace-allergies.js', 'chartspace.js']
+  const SCRIPTS = ['chartspace-layout.js', 'chartspace-block-fetch.js', 'chartspace-allergies.js',
+    'chartspace-medications.js', 'chartspace.js'];
+  assert.deepEqual(scriptSrcs, SCRIPTS
     .map((f) => '${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/' + f));
-  const order = ['chartspace-layout.js', 'chartspace-allergies.js', 'chartspace.js']
-    .map((f) => jsp.indexOf('/js/chartspace/' + f));
-  assert.ok(order[0] > -1 && order[0] < order[1] && order[1] < order[2], String(order));
+  // The shared block request loads before the blocks that use it, and the shell last.
+  const order = SCRIPTS.map((f) => jsp.indexOf('/js/chartspace/' + f));
+  assert.ok(order.every((at, i) => at > -1 && (i === 0 || order[i - 1] < at)), String(order));
   ['cs-top', 'cs-right', 'cs-hidden-toggle', 'cs-hidden-panel', 'cs-announcer']
     .forEach((id) => assert.ok(jsp.includes('id="' + id + '"'), id));
   assert.ok(jsp.includes('<html lang="${pageContext.request.locale.language}">'));

@@ -60,6 +60,20 @@
 .cs-sev-mild { color: var(--bs-success-text-emphasis); background: var(--bs-success-bg-subtle); }
 .cs-sev-none, .cs-sev-unknown { color: var(--bs-secondary-text-emphasis); background: var(--bs-secondary-bg-subtle); }
 
+/* Medications: one dense line each, as the legacy eChart box. Long-term is emphasised and expired
+   dimmed (the legacy colours' meaning); every status is also a text tag, never colour alone. */
+.cs-med-list { list-style: none; margin: 0; padding: 0; }
+.cs-med { display: flex; flex-wrap: wrap; gap: 0 .4rem; padding: .15rem 0; border-bottom: 1px solid var(--bs-border-color); overflow-wrap: anywhere; }
+.cs-med > * { min-width: 0; overflow-wrap: anywhere; }
+.cs-med-longTerm .cs-med-text { font-weight: 600; font-style: italic; }
+.cs-med-expired .cs-med-text { color: var(--bs-secondary-color); }
+.cs-med-discontinued .cs-med-text { text-decoration: line-through; }
+.cs-tag { padding: 0 .3rem; border-radius: .25rem; border: 1px solid currentColor; font-size: .75rem; line-height: 1.4; align-self: center; }
+.cs-tag-longTerm { color: var(--bs-primary-text-emphasis); background: var(--bs-primary-bg-subtle); }
+.cs-tag-expiringSoon { color: var(--bs-warning-text-emphasis); background: var(--bs-warning-bg-subtle); }
+.cs-tag-expired, .cs-tag-discontinued { color: var(--bs-secondary-text-emphasis); background: var(--bs-secondary-bg-subtle); }
+.cs-tag-external { color: var(--bs-info-text-emphasis); background: var(--bs-info-bg-subtle); }
+
 #cs-hidden-toggle .cs-hidden-flag { margin-left: .35rem; font-weight: 700; }
 
 /* Bootstrap's .btn:focus-visible sets outline:0 (specificity 0,2,0) and would hide

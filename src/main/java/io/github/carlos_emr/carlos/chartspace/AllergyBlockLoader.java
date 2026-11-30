@@ -41,9 +41,11 @@ import java.util.List;
  *
  * @since 2026-10-08
  */
-// Extraction point: when a 2nd block exists, introduce ChartSpaceBlockLoader { blockId(); load(...) } and a registry.
 @Service
-public class AllergyBlockLoader {
+public class AllergyBlockLoader implements ChartSpaceBlockLoader {
+
+    /** The block's id in the layout, the page and {@code encounter/chartspace/block?id=}. */
+    public static final String BLOCK_ID = "allergies";
 
     private final SecurityInfoManager securityInfoManager;
     private final AllergyManager allergyManager;
@@ -76,6 +78,12 @@ public class AllergyBlockLoader {
      * @param demographicNo patient id, already validated by the caller
      * @return block response, never null
      */
+    @Override
+    public String blockId() {
+        return BLOCK_ID;
+    }
+
+    @Override
     public AllergyBlockDto load(LoggedInInfo info, int demographicNo) {
         if (!securityInfoManager.hasPrivilege(info, "_allergy", "r", String.valueOf(demographicNo))) {
             return new AllergyBlockDto(BlockStatus.NO_ACCESS, List.of());

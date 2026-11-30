@@ -36,7 +36,8 @@
 
   var PRESET = Object.freeze({
     top: Object.freeze([]),
-    right: Object.freeze(['allergies']),
+    // The legacy eChart's right column order: Allergies, then Medications.
+    right: Object.freeze(['allergies', 'medications']),
     hidden: Object.freeze([])
   });
 

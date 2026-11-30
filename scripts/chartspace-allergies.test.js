@@ -87,7 +87,7 @@ test('load requests the read-only endpoint with the encoded id and returns the b
   });
   assert.deepEqual(result, body);
   assert.equal(calls.length, 1);
-  assert.equal(calls[0].url, '/carlos/encounter/chartspace/allergies?demographicNo=2');
+  assert.equal(calls[0].url, '/carlos/encounter/chartspace/block?id=allergies&demographicNo=2');
   assert.equal(calls[0].init.credentials, 'same-origin');
   assert.equal(calls[0].init.headers.Accept, 'application/json');
   assert.ok(!calls[0].init.method || calls[0].init.method === 'GET');
@@ -96,7 +96,7 @@ test('load requests the read-only endpoint with the encoded id and returns the b
 test('load encodes the demographic id in the query string', async () => {
   let url;
   await allergies.load('/carlos', '2&x=1', async (u) => { url = u; return fakeResponse(); });
-  assert.equal(url, '/carlos/encounter/chartspace/allergies?demographicNo=2%26x%3D1');
+  assert.equal(url, '/carlos/encounter/chartspace/block?id=allergies&demographicNo=2%26x%3D1');
 });
 
 // Fake timers: the deadline fires only when the test calls fire().

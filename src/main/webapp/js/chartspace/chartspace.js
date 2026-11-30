@@ -60,10 +60,12 @@
     var i18n = options.i18n || {};
     var titles = i18n.titles || {};
 
-    // Block registry: the second block is registered here.
-    var blocks = { allergies: cs.allergies };
-    var ids = Object.keys(blocks);
-    var layout = cs.layout.normalizeLayout(cs.layout.PRESET, ids);
+    // Block registry: each chartspace-<block>.js file registers itself in
+    // window.ChartSpace.blocks. Only the blocks the layout places are built and
+    // loaded, so a registered block the layout leaves out costs no request.
+    var blocks = cs.blocks || {};
+    var layout = cs.layout.normalizeLayout(cs.layout.PRESET, Object.keys(blocks));
+    var ids = layout.top.concat(layout.right, layout.hidden);
 
     var regions = {
       top: doc.getElementById('cs-top'),
