@@ -92,13 +92,12 @@
 	}
 %>
     <%
-boolean renderingStagedDirections = Boolean.TRUE.equals(request.getAttribute("rxCarriedDirections"));
 List<RxPrescriptionData.Prescription> listRxDrugs=(List)request.getAttribute("listRxDrugs");
 
         if(listRxDrugs!=null){
 
     for(RxPrescriptionData.Prescription rx : listRxDrugs ){
-         boolean carriedDirections = rx.hasCarriedDirections() || renderingStagedDirections;
+         boolean carriedDirections = rx.hasCarriedDirections();
          String rand            = Long.toString(rx.getRandomId());
          String instructions    = rx.getSpecial();
          int instructionRows    = instructions == null ? 1

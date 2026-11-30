@@ -105,6 +105,9 @@ class RxPrescribeMariaDbIntegrationTest {
                     if (!archived) status.setRollbackOnly();
                     return archived;
                 });
+            } catch (RxSourceVersionValidator.Conflict stale) {
+                // A concurrent snapshot conflict unwinds the entire transaction, including the replacement.
+                return false;
             }
         };
         try (var executor = java.util.concurrent.Executors.newFixedThreadPool(2)) {

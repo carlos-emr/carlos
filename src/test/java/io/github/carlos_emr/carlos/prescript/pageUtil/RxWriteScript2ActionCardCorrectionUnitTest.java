@@ -193,6 +193,23 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldRenderTheStoredDirectionsFlagPerCard_whenTheStashMixesNewAndRenewedPrescriptions() {
+        var fresh = card;
+        stageRecordedMedication("10", "mL");
+        card.setRandomId(2);
+        bean.getStashList().add(fresh);
+        when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_rx"), eq("r"), isNull()))
+                .thenReturn(true);
+
+        assertThat(action.iterateStash()).isEqualTo("newRx");
+
+        assertThat(request.getAttribute("listRxDrugs")).isEqualTo(List.of(card, fresh));
+        assertThat(card.hasCarriedDirections()).isTrue();
+        assertThat(fresh.hasCarriedDirections()).isFalse();
+        assertThat(request.getAttribute("rxCarriedDirections")).isNull();
+    }
+
+    @Test
     void shouldPreserveRawInstructions_whenSaveFailsAfterComposition() throws Exception {
         registerMock(org.springframework.transaction.PlatformTransactionManager.class, new NoDatabaseTransactions());
         request.setParameter("drugName_1", "SYNTHETIC DRUG");
@@ -2294,6 +2311,7 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
 
             save();
 
+            verify(mockDrugDao).copyVersionDetails(501, 502, false, false);
             logActionMock.verify(() -> LogAction.addLogStrict(eq("999998"), eq(LogConst.REPRESCRIBE), eq(LogConst.CON_MEDICATION),
                     eq("drugid=501"), any(), eq(String.valueOf(DEMOGRAPHIC_NO)), eq("scriptNo=77")));
             logActionMock.verify(() -> LogAction.addLogStrict(eq("999998"), eq(LogConst.ADD), eq(LogConst.CON_PRESCRIPTION),

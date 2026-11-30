@@ -213,7 +213,6 @@ public final class RxUseFavorite2Action extends ActionSupport {
                 }
 
 
-                request.setAttribute("rxCarriedDirections", Boolean.TRUE);
 
 
                 request.setAttribute("listRxDrugs", listRxDrugs);

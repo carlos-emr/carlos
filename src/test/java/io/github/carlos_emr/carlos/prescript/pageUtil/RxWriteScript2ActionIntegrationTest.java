@@ -561,6 +561,16 @@ class RxWriteScript2ActionIntegrationTest extends CarlosWebTestBase {
         writes.verify(mockRxManager).archiveDrug(any(), eq(activeDrugId), eq(demographicNo), eq(Drug.ARCHIVED_REASON_LT_DISABLED));
         assertThat(status.isRollbackOnly()).isTrue();
         verify(txManager).commit(status);
+
+        getMockResponse().reset();
+        var racingTransaction = new org.springframework.transaction.support.SimpleTransactionStatus();
+        when(txManager.getTransaction(any())).thenReturn(racingTransaction);
+        when(mockRxManager.archiveDrug(any(), eq(activeDrugId), eq(demographicNo), any(String.class)))
+                .thenThrow(new io.github.carlos_emr.carlos.managers.RxSourceVersionValidator.Conflict());
+        assertThat(executeActionMethod(action, "updateLongTermStatus")).isEqualTo(ActionSupport.NONE);
+        assertThat(getMockResponse().getStatus()).isEqualTo(409);
+        assertThat(OBJECT_MAPPER.readTree(getMockResponse().getContentAsString()).get("error").asText()).isEqualTo("RX_SOURCE_CHANGED");
+        verify(txManager).rollback(racingTransaction);
     }
 
     // Re-prescribe staging and archival (cross-patient guards)

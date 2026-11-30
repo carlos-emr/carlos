@@ -645,8 +645,13 @@ public class RxManagerImpl implements RxManager {
                     drug.getDemographicId(), demographicId);
             return false;
         }
-        if (drugDao.archiveIfActive(drugId, demographicId, reason, new Date()) != 1) {
-            return false;
+        try {
+            if (drugDao.archiveIfActive(drugId, demographicId, reason, new Date()) != 1) return false;
+        } catch (RuntimeException failure) {
+            // MariaDB can reject a snapshot changed by a concurrent archive. Let the caller's
+            // transaction roll back all replacement writes before reporting the conflict.
+            if (!io.github.carlos_emr.carlos.utility.DatabaseWriteConflict.isConflict(failure)) throw failure;
+            throw new RxSourceVersionValidator.Conflict();
         }
 
         LogAction.addLogSynchronous(info, "RxManager.archiveDrug",

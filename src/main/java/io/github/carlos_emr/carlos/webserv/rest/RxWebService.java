@@ -600,7 +600,8 @@ public class RxWebService extends AbstractServiceImpl {
             return resp;
         }
 
-        List<Drug> drugs = new ArrayList<Drug>();
+        for (DrugTo1 transfer : drugTransferObjects) requireRequestPatient(transfer, demographicNo);
+        List<Drug> drugs = new ArrayList<>();
 
         RxManagerImpl.PrescriptionDrugs pd;
 

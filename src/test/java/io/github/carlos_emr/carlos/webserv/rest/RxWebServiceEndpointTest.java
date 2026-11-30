@@ -134,6 +134,43 @@ class RxWebServiceEndpointTest extends CarlosRestTestBase {
     }
 
     @Test
+    void shouldUseTheAuthorizedQueryPatient_whenTheBodyOmitsItsPatient() throws Exception {
+        when(mockDrugConverter.getAsDomainObject(any(), any())).thenReturn(new Drug());
+        try (Response response = request().path("/rx/update").query("demographicNo", "100")
+                .post(jakarta.ws.rs.client.Entity.json(aspirinTransfer()))) {
+            assertThat(response.getStatus()).isEqualTo(200);
+        }
+        var transfer = org.mockito.ArgumentCaptor.forClass(DrugTo1.class);
+        org.mockito.Mockito.verify(mockDrugConverter).getAsDomainObject(any(), transfer.capture());
+        assertThat(transfer.getValue().getDemographicNo()).isEqualTo(100);
+    }
+
+    @Test
+    void shouldRejectAMismatchedPatient_beforeConvertingOrWritingTheMedication() {
+        var wrongPatient = aspirinTransfer();
+        wrongPatient.setDemographicNo(101);
+        for (String route : List.of("update", "prescribe")) {
+            Object body = "update".equals(route) ? wrongPatient : List.of(wrongPatient);
+            try (Response response = request().path("/rx/" + route).query("demographicNo", "100")
+                    .post(jakarta.ws.rs.client.Entity.json(body))) {
+                assertThat(response.getStatus()).as(route).isEqualTo(400);
+            }
+        }
+        org.mockito.Mockito.verifyNoInteractions(mockDrugConverter, mockRxManager);
+    }
+
+    @Test
+    void shouldReturnConflict_whenDiscontinuationRacesAnotherWriter() throws Exception {
+        when(mockRxManager.discontinue(any(), eq(1), eq(100), eq("other")))
+                .thenThrow(new org.springframework.orm.ObjectOptimisticLockingFailureException(Drug.class, 1));
+        try (Response response = request().path("/rx/discontinue").query("demographicNo", "100").query("drugId", "1")
+                .query("reason", "other").post(null)) {
+            assertThat(response.getStatus()).isEqualTo(409);
+            assertThat(responseJson(response).get("error").asText()).isEqualTo("RX_SOURCE_CHANGED");
+        }
+    }
+
+    @Test
     void shouldReturnConflict_whenRxUpdateHasOptimisticFailure() throws Exception {
         when(mockDrugConverter.getAsDomainObject(any(), any())).thenReturn(new Drug());
         when(mockRxManager.updateDrug(any(), any())).thenThrow(new org.springframework.orm.ObjectOptimisticLockingFailureException(Drug.class, 1));

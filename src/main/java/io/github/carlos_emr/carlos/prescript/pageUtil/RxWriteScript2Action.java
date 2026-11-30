@@ -1421,7 +1421,6 @@ public final class RxWriteScript2Action extends ActionSupport {
         if (listP.size() == 0) {
             return null;
         } else {
-            request.setAttribute("rxCarriedDirections", Boolean.TRUE);
             request.setAttribute("listRxDrugs", listP);
             return "newRx";
         }
@@ -2491,19 +2490,25 @@ public final class RxWriteScript2Action extends ActionSupport {
             } else {
                 var transaction = new org.springframework.transaction.support.TransactionTemplate(
                         SpringUtils.getBean(org.springframework.transaction.PlatformTransactionManager.class));
-                boolean saveStatus = Boolean.TRUE.equals(transaction.execute(status -> {
-                    oldRx.setLongTerm(isLongTerm);
-                    if (isLongTerm) oldRx.setShortTerm(false);
-                    if (!oldRx.saveRecordedCopy(oldRx.getScript_no())
-                            || !this.rxManager.archiveDrug(loggedInInfo, drugId, bean.getDemographicNo(),
-                                    isLongTerm ? Drug.ARCHIVED_REASON_LT_ENABLED : Drug.ARCHIVED_REASON_LT_DISABLED)) {
-                        status.setRollbackOnly();
-                        return false;
-                    }
-                    SpringUtils.getBean(DrugDao.class).copyVersionDetails(drugId, oldRx.getDrugId(), true, true);
-                    return true;
-                }));
-                hm.put("success", saveStatus);
+                try {
+                    boolean saveStatus = Boolean.TRUE.equals(transaction.execute(status -> {
+                        oldRx.setLongTerm(isLongTerm);
+                        if (isLongTerm) oldRx.setShortTerm(false);
+                        if (!oldRx.saveRecordedCopy(oldRx.getScript_no())
+                                || !this.rxManager.archiveDrug(loggedInInfo, drugId, bean.getDemographicNo(),
+                                        isLongTerm ? Drug.ARCHIVED_REASON_LT_ENABLED : Drug.ARCHIVED_REASON_LT_DISABLED)) {
+                            status.setRollbackOnly();
+                            return false;
+                        }
+                        SpringUtils.getBean(DrugDao.class).copyVersionDetails(drugId, oldRx.getDrugId(), true, true);
+                        return true;
+                    }));
+                    hm.put("success", saveStatus);
+                } catch (io.github.carlos_emr.carlos.managers.RxSourceVersionValidator.Conflict conflict) {
+                    response.setStatus(HttpServletResponse.SC_CONFLICT);
+                    hm.put("success", false);
+                    hm.put("error", "RX_SOURCE_CHANGED");
+                }
             }
         }
         response.setContentType("application/json");
