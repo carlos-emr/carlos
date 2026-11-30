@@ -53,6 +53,7 @@ import java.time.Clock;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
+import java.util.Date;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
@@ -251,6 +252,20 @@ public class SmsReminderChannel implements AppointmentReminderChannel {
             text = texts.find(id);
         }
         // Missing or unverifiable queue history cannot establish a different outcome.
+        return unresolved(reminder);
+    }
+
+    /**
+     * What a reminder shows when its text cannot be found or its chain of moved texts cannot be followed. Until the
+     * visit it was sent for, it stays queued: the text may still go. From the start of that visit on, a reminder is
+     * moot and "queued" would stay on screen for good, so it reads as not confirmed instead, the status staff already
+     * see for a send that may not have gone. A text that is found keeps the status it has.
+     */
+    private AppointmentReminderStatus unresolved(AppointmentReminder reminder) {
+        Date visit = reminder.getSentFor();
+        if (visit != null && !clock.instant().isBefore(visit.toInstant())) {
+            return AppointmentReminderStatus.UNCONFIRMED;
+        }
         return AppointmentReminderStatus.QUEUED;
     }
 

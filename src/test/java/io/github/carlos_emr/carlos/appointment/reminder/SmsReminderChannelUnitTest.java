@@ -83,6 +83,8 @@ class SmsReminderChannelUnitTest {
     private static final LocalDateTime START = LocalDateTime.of(2026, 11, 18, 12, 30);
     /** The job hands the text over 24 hours before the start. */
     private static final Clock HANDOVER = Clock.fixed(START.minusHours(24).atZone(ZONE).toInstant(), ZONE);
+    /** The visit the reminders below were sent for: after the handover clock, so an unresolved text is still queued. */
+    private static final Date VISIT = Date.from(START.atZone(ZONE).toInstant());
     private static final ClaimedReminder REMINDER = new ClaimedReminder(7L, 101, PATIENT, START, "999998");
     private static final String LONGEST_NAME = "FAKE Maple Creek Family Clinic";
 
@@ -356,7 +358,7 @@ class SmsReminderChannelUnitTest {
     @DisplayName("should read where a queued text got to, for the status line")
     void shouldReadWhereAQueuedTextGotTo_forTheStatusLine() {
         AppointmentReminder reminder = AppointmentReminder.requested(101, ReminderChannel.SMS, "999998", new Date());
-        reminder.startSending(new Date(), PATIENT, new Date());
+        reminder.startSending(VISIT, PATIENT, new Date());
         reminder.finish(AppointmentReminderStatus.QUEUED, null, 55L, new Date());
 
         assertThat(statusFor(reminder, null)).isEqualTo(AppointmentReminderStatus.QUEUED);
@@ -377,7 +379,7 @@ class SmsReminderChannelUnitTest {
     @DisplayName("should follow the text it handed over, after Group Update moved the reminder to a new number")
     void shouldFollowTheHandedOverText_afterGroupUpdateMovedTheReminder() {
         AppointmentReminder reminder = AppointmentReminder.requested(101, ReminderChannel.SMS, "999998", new Date());
-        reminder.startSending(new Date(), PATIENT, new Date());
+        reminder.startSending(VISIT, PATIENT, new Date());
         reminder.finish(AppointmentReminderStatus.QUEUED, null, 55L, new Date());
         reminder.moveTo(201, "999998", new Date());
         assertThat(statusFor(reminder, text(SmsStatus.SENT, null))).isEqualTo(AppointmentReminderStatus.SENT);
@@ -400,10 +402,10 @@ class SmsReminderChannelUnitTest {
     @Test
     void shouldFollowOnlyItsOwnAttempt_whenAProviderSwapInterleavesWithRebooking() {
         AppointmentReminder previous = AppointmentReminder.requested(101, ReminderChannel.SMS, "999998", new Date());
-        previous.startSending(new Date(), PATIENT, new Date());
+        previous.startSending(VISIT, PATIENT, new Date());
         previous.finish(AppointmentReminderStatus.QUEUED, null, 55L, new Date());
         AppointmentReminder rebooked = AppointmentReminder.requested(101, ReminderChannel.SMS, "999998", new Date());
-        rebooked.startSending(new Date(), PATIENT, new Date());
+        rebooked.startSending(VISIT, PATIENT, new Date());
         rebooked.finish(AppointmentReminderStatus.QUEUED, null, 56L, new Date());
         when(texts.find((Object) 55L)).thenReturn(movedText(57));
         when(texts.find((Object) 56L)).thenReturn(text(SmsStatus.SENT, null));
@@ -418,6 +420,59 @@ class SmsReminderChannelUnitTest {
         ReflectionTestUtils.setField(unrelated, "demographicNo", PATIENT + 1);
         when(texts.find((Object) 58L)).thenReturn(unrelated);
         assertThat(channel.currentStatus(previous)).isEqualTo(AppointmentReminderStatus.QUEUED);
+    }
+
+    @Test
+    @DisplayName("should keep an unresolvable text queued before the visit, and read it as not confirmed from the visit's start")
+    void shouldReadAnUnresolvableTextAsNotConfirmed_fromTheStartOfTheVisit() {
+        AppointmentReminder reminder = AppointmentReminder.requested(101, ReminderChannel.SMS, "999998", new Date());
+        reminder.startSending(VISIT, PATIENT, new Date());
+        reminder.finish(AppointmentReminderStatus.QUEUED, null, 55L, new Date());
+        when(texts.find((Object) 55L)).thenReturn(null);
+        java.time.Instant visit = VISIT.toInstant();
+
+        assertThat(channelAt(Clock.fixed(visit.minusSeconds(1), ZONE)).currentStatus(reminder))
+                .isEqualTo(AppointmentReminderStatus.QUEUED);
+        assertThat(channelAt(Clock.fixed(visit, ZONE)).currentStatus(reminder))
+                .isEqualTo(AppointmentReminderStatus.UNCONFIRMED);
+        assertThat(channelAt(Clock.fixed(visit.plusSeconds(1), ZONE)).currentStatus(reminder))
+                .isEqualTo(AppointmentReminderStatus.UNCONFIRMED);
+    }
+
+    @Test
+    @DisplayName("should treat a broken move chain and a reminder with no text id alike, from the visit's start")
+    void shouldReadABrokenChainAndAMissingTextIdAsNotConfirmed_afterTheVisit() {
+        Clock afterVisit = Clock.fixed(VISIT.toInstant().plusSeconds(60), ZONE);
+        AppointmentReminder brokenChain = AppointmentReminder.requested(101, ReminderChannel.SMS, "999998", new Date());
+        brokenChain.startSending(VISIT, PATIENT, new Date());
+        brokenChain.finish(AppointmentReminderStatus.QUEUED, null, 55L, new Date());
+        when(texts.find((Object) 55L)).thenReturn(movedText(55));
+        AppointmentReminder noTextId = AppointmentReminder.requested(101, ReminderChannel.SMS, "999998", new Date());
+        noTextId.startSending(VISIT, PATIENT, new Date());
+        noTextId.finish(AppointmentReminderStatus.QUEUED, null, null, new Date());
+
+        assertThat(channelAt(afterVisit).currentStatus(brokenChain)).isEqualTo(AppointmentReminderStatus.UNCONFIRMED);
+        assertThat(channelAt(afterVisit).currentStatus(noTextId)).isEqualTo(AppointmentReminderStatus.UNCONFIRMED);
+    }
+
+    @Test
+    @DisplayName("should leave a status it can resolve alone after the visit has started")
+    void shouldKeepAResolvableStatus_afterTheVisitHasStarted() {
+        AppointmentReminder reminder = AppointmentReminder.requested(101, ReminderChannel.SMS, "999998", new Date());
+        reminder.startSending(VISIT, PATIENT, new Date());
+        reminder.finish(AppointmentReminderStatus.QUEUED, null, 55L, new Date());
+        SmsReminderChannel afterVisit = channelAt(Clock.fixed(VISIT.toInstant().plusSeconds(3600), ZONE));
+
+        when(texts.find((Object) 55L)).thenReturn(text(SmsStatus.SENT, null));
+        assertThat(afterVisit.currentStatus(reminder)).isEqualTo(AppointmentReminderStatus.SENT);
+        when(texts.find((Object) 55L)).thenReturn(text(SmsStatus.FAILED, "QUEUE_EXPIRED"));
+        assertThat(afterVisit.currentStatus(reminder)).isEqualTo(AppointmentReminderStatus.EXPIRED);
+        // A text that is found and still waiting is the queue's to settle or expire; it keeps its own status.
+        when(texts.find((Object) 55L)).thenReturn(text(SmsStatus.QUEUED, null));
+        assertThat(afterVisit.currentStatus(reminder)).isEqualTo(AppointmentReminderStatus.QUEUED);
+        // A reminder that is not queued keeps its own outcome.
+        reminder.finish(AppointmentReminderStatus.NO_ADDRESS, null, null, new Date());
+        assertThat(afterVisit.currentStatus(reminder)).isEqualTo(AppointmentReminderStatus.NO_ADDRESS);
     }
 
     private static SmsTransaction movedText(long nextId) {
