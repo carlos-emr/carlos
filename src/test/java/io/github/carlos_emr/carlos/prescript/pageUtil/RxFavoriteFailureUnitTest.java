@@ -153,6 +153,34 @@ class RxFavoriteFailureUnitTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({
+            "false, 3, 2, 10, dose-range", "true, 3, 2, 10, dose-range",
+            "false, 1, 1, 20, dispensing", "true, 1, 1, 20, dispensing"
+    })
+    void shouldLeaveTheStashUntouched_whenAnOwnedFavoriteHasConflictingInstructions(
+            boolean ajax, float minimum, float maximum, String writtenQuantity, String review) throws Exception {
+        var favorite = mock(RxPrescriptionData.Favorite.class);
+        when(favorite.getProviderNo()).thenReturn("999998");
+        when(favorite.getTakeMin()).thenReturn(minimum);
+        when(favorite.getTakeMax()).thenReturn(maximum);
+        when(favorite.getQuantity()).thenReturn("10");
+        when(favorite.getUnitName()).thenReturn("tablets");
+        when(favorite.getSpecial()).thenReturn("Synthetic medicine\nTake as directed\nQty:" + writtenQuantity + " tablets Repeats:0");
+        when(bean.getProviderNo()).thenReturn("999998");
+        when(bean.getDemographicNo()).thenReturn(1);
+        try (var data = mockConstruction(RxPrescriptionData.class, (mock, context) -> {
+            when(mock.getFavorite(42)).thenReturn(favorite);
+            when(mock.newPrescription("999998", 1, favorite)).thenCallRealMethod();
+        })) {
+            assertThat(useFavorite(ajax, "42")).isEqualTo("none");
+            assertThat(response.getStatus()).isEqualTo(409);
+            assertThat(response.getHeader("X-Carlos-Rx-Review")).isEqualTo(review);
+            verify(bean, org.mockito.Mockito.never()).addStashItem(any(), any());
+            verify(bean, org.mockito.Mockito.never()).setStashIndex(org.mockito.ArgumentMatchers.anyInt());
+        }
+    }
+
+    @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void shouldPreserveSuccessfulStaging_whenFavoriteExists(boolean ajax) throws Exception {
         var favorite = mock(RxPrescriptionData.Favorite.class);

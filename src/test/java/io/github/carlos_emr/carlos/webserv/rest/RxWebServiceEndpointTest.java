@@ -157,6 +157,16 @@ class RxWebServiceEndpointTest extends CarlosRestTestBase {
     }
 
     @Test
+    void shouldRejectTheWholePrescription_whenOneMedicationInTheRequestIsNull() {
+        var transfers = java.util.Arrays.asList(aspirinTransfer(), null);
+        try (Response response = request().path("/rx/prescribe").query("demographicNo", "100")
+                .post(jakarta.ws.rs.client.Entity.json(transfers))) {
+            assertThat(response.getStatus()).isEqualTo(400);
+        }
+        org.mockito.Mockito.verifyNoInteractions(mockRxManager, mockDrugConverter);
+    }
+
+    @Test
     void shouldRejectAMismatchedPatient_beforeConvertingOrWritingTheMedication() {
         var wrongPatient = aspirinTransfer();
         wrongPatient.setDemographicNo(101);
