@@ -206,6 +206,24 @@ class CdsImportedDispenseUnitResolverUnitTest {
     }
 
     @Test
+    void shouldRequireReviewWhenThePreparationOrDecryptionKeyCannotSupportTheStoredUnit()
+            throws Exception {
+        Drug row = drug(9, 23, "puff", "puff");
+        var explicitOther = receipt(row, "puff", "canister", false, null);
+        var differentDose = receipt(row, "tablet", null, false, null);
+        var sealed = receipt(row, "puff", null, true, "puff");
+        var unavailable = CdsNativeBaselineKeys.of("different", Map.of("different", new byte[32]));
+        for (var evidence : List.of(explicitOther, differentDose, sealed)) {
+            var resolution =
+                    CdsImportedDispenseUnitResolver.resolve(
+                            List.of(row),
+                            (patient, rows) -> rows.accept(evidence),
+                            () -> unavailable);
+            assertThat(resolution.state(row)).isEqualTo(UNCONFIRMED);
+        }
+    }
+
+    @Test
     void shouldLeaveMissingDamagedDuplicatedAndForeignReceiptsUnconfirmed() throws Exception {
         Drug row = drug(9, 23, "puff", "puff");
         var good = receipt(row, "puff", null, true, "puff");

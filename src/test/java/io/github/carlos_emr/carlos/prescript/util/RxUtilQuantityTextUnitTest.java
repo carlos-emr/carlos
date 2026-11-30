@@ -50,6 +50,7 @@ class RxUtilQuantityTextUnitTest {
             "QTE\u0301/MITTE:,30,Répétitions:,true",
             "RE\u0301PE\u0301TITIONS:,2,Qté/Mitte:,false",
             "İLOŚĆ/MITTE:,30,ponownie:,true",
+            "Qté/Mitte:\u00a0,30,Répétitions:,true",
             "REPETIÇO\u0303ES:,2,Qtd/Mitte:,false",
             "CANT/MITTE:,30,Repite:,true"
     })

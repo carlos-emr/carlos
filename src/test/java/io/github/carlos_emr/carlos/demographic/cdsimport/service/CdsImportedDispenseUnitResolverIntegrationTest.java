@@ -72,6 +72,7 @@ class CdsImportedDispenseUnitResolverIntegrationTest extends CarlosTestBase {
         var originals = new ArrayList<Drug>();
         var receipts = new ArrayList<MedicationReceipt>();
         var unitIds = new ArrayList<String>();
+        var physicalRows = new ArrayList<List<String>>();
         for (int i = 0; i < 4; i++) {
             String unit = i == 2 ? "tablet" : "puff";
             Drug drug = drug(i + 1, patient, unit, unit);
@@ -85,6 +86,7 @@ class CdsImportedDispenseUnitResolverIntegrationTest extends CarlosTestBase {
             em.persist(drug);
             em.flush();
             originals.add(drug);
+            physicalRows.add(physicalRow(drug.getId()));
             var receipt = receipt(drug, unit, i == 2 ? unit : null, i == 1 || i == 2, unit);
             receipts.add(receipt);
             String key = hash("unit-" + i);
@@ -209,6 +211,7 @@ class CdsImportedDispenseUnitResolverIntegrationTest extends CarlosTestBase {
         for (int i = 0; i < originals.size(); i++) {
             var original = originals.get(i);
             var stored = em.find(Drug.class, original.getId());
+            assertThat(physicalRow(original.getId())).isEqualTo(physicalRows.get(i));
             assertThat(stored.getUnitName()).isEqualTo(original.getUnitName());
             assertThat(stored.getUnit()).isEqualTo(original.getUnit());
             assertThat(stored.getRowVersion()).isEqualTo(original.getRowVersion());
@@ -218,5 +221,24 @@ class CdsImportedDispenseUnitResolverIntegrationTest extends CarlosTestBase {
             assertThat(ledger.getTargetDigest()).isEqualTo(before.targetDigest());
             assertThat(ledger.getNativeBaseline()).isEqualTo(before.baseline());
         }
+    }
+
+    private List<String> physicalRow(int drugId) {
+        return em.unwrap(org.hibernate.Session.class)
+                .doReturningWork(
+                        connection -> {
+                            try (var select =
+                                    connection.prepareStatement(
+                                            "select * from drugs where drugid = ?")) {
+                                select.setInt(1, drugId);
+                                try (var row = select.executeQuery()) {
+                                    assertThat(row.next()).isTrue();
+                                    var columns = new ArrayList<String>();
+                                    int count = row.getMetaData().getColumnCount();
+                                    for (int i = 1; i <= count; i++) columns.add(row.getString(i));
+                                    return columns;
+                                }
+                            }
+                        });
     }
 }

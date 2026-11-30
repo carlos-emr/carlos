@@ -71,13 +71,14 @@ public class CdsLegacyProjectionService {
                 org.apache.cxf.binding.soap.SoapFault.FAULT_CODE_CLIENT);
     }
 
-    /** Existing REST resources use a fixed plain-text 409 rather than serializing a native subset. */
     /** A detailed native medication list names the protected source view when it contains additional original fields. */
     @Transactional(readOnly=true)
     public boolean hasMedicationSourceFields(int demographicNo) {
+        if (demographicNo < 1) throw new IllegalArgumentException("Invalid projection context");
         return records.hasSourceFields(demographicNo, Set.of("MedicationsAndTreatments"));
     }
 
+    /** Existing REST resources use a fixed plain-text 409 rather than serializing a native subset. */
     @Transactional(readOnly=true)
     public void requireRestSupported(int demographicNo, Set<String> categories) {
         try { requireSupported(demographicNo, categories); }

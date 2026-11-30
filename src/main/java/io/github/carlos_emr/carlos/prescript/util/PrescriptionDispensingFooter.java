@@ -53,7 +53,11 @@ public final class PrescriptionDispensingFooter {
     private record Footer(int start, int amountStart, int amountEnd, int repeatStart, int repeatEnd, int end) {
     }
 
-    private record LabelPair(String quantity, String repeats) {}
+    private record LabelPair(String quantity, String repeats, Pattern written) {
+        LabelPair(String quantity, String repeats) {
+            this(quantity, repeats, Pattern.compile("\\h*+(?:" + quantity + "|" + repeats + ")\\h*+", WRITTEN_LABEL_FLAGS));
+        }
+    }
 
     private static final List<LabelPair> TRANSLATED_LABELS = List.of(
             new LabelPair("Qté/Mitte:", "Répétitions:"),
@@ -62,9 +66,8 @@ public final class PrescriptionDispensingFooter {
             new LabelPair("Ilość/Mitte:", "ponownie:"));
 
     private static String companionLabel(String prefix, boolean quantity) {
-        String label = Normalizer.normalize(prefix.strip(), Normalizer.Form.NFC);
         for (LabelPair pair : TRANSLATED_LABELS) {
-            if (label.equalsIgnoreCase(quantity ? pair.quantity() : pair.repeats())) {
+            if (pair.written().matcher(prefix).matches()) {
                 return quantity ? pair.repeats() : pair.quantity();
             }
         }
