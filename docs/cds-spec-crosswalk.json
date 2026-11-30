@@ -39300,7 +39300,7 @@
           "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalNormalizationService.java",
           "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsMedicationPersister.java"
         ],
-        "normalization": "CT035 states remain distinct; Active+Past conflict blocks; missing dates do not imply historical; only known historical archived. PRN long/short remain distinct.",
+        "normalization": "CT035 states remain distinct; Active+Past conflict blocks; missing dates do not imply historical; only known historical archived. PRN long/short remain distinct. Eligible CDS 4 exports accept ASCII case variants of standard prescription statuses. A lookalike spelling or unknown treatment stays in the residual fields, and the archive marks the prescription for review.",
         "normativeBasis": [
           "EMR Data Migration Implementation Guide v1.1 section 10 (MedicationsAndTreatments)",
           "EMR Data Migration Requirements v1.1 DP02.01",
@@ -39314,7 +39314,8 @@
           "src/main/java/io/github/carlos_emr/carlos/commn/model/Drug.java",
           "src/main/java/io/github/carlos_emr/carlos/prescript/data/RxPrescriptionData.java",
           "src/main/java/io/github/carlos_emr/carlos/webserv/rest/conversion/summary/RxSummary.java",
-          "src/main/java/io/github/carlos_emr/carlos/webserv/rest/DemographicService.java"
+          "src/main/java/io/github/carlos_emr/carlos/webserv/rest/DemographicService.java",
+          "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/Cds4MedicationExportSupport.java"
         ],
         "testScope": "Named tests cover representative projections, refusal and reader semantics. The separate all-choice corpus proves every listed structural path reaches the real schema validator/parser; it does not claim a native round-trip assertion per leaf.",
         "tests": [
@@ -39324,7 +39325,8 @@
           "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalNormalizationServiceUnitTest.java",
           "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalStorageMariaDbIntegrationTest.java",
           "src/test/java/io/github/carlos_emr/carlos/prescript/data/RxPrescriptionDataImportedRefillsUnitTest.java",
-          "src/test/java/io/github/carlos_emr/carlos/webserv/rest/DemographicServiceUnitTest.java"
+          "src/test/java/io/github/carlos_emr/carlos/webserv/rest/DemographicServiceUnitTest.java",
+          "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicExportAction42ActionDosageXmlUnitTest.java"
         ],
         "transaction": "All source/native units are sealed before writes. Category anchor/native child and <=32-field preservation pages have independent short owning transactions with epoch fence, strict audit, exact target receipts and source checkpoint; chart hold releases only after expected-key reconciliation. Source-only disposition is not a native clinical fact."
       },
@@ -39554,7 +39556,7 @@
           "src/main/java/io/github/carlos_emr/carlos/commn/dao/CdsImportPreparationDao.java",
           "src/main/java/io/github/carlos_emr/carlos/demographic/cds/contract/CdsNativeBaselineCodec.java"
         ],
-        "normalization": "Initial duration accepts a whole number with optional D/W/M/Y or singular/plural day/week/month/year, case insensitive; a bare number means days. Preserve amount/unit without approximating months/years. Refill duration remains independent numeric days. No treatment end date inferred from dispense duration; int overflow requires review. CARLOS patient archives retain the original amount, including fractions, and record the dispensing unit independently of the dose unit. An explicitly authored equal unit remains an explicit dispensing unit. A new import stores the independently recorded dispensing unit or leaves it empty. A CARLOS transfer can carry a changed or explicitly cleared dispensing unit in quantityUnit. The standard Quantity must agree before a carried unit is used. For a nonblank dispensing unit on a CDS-imported row, one patient-scoped lookup checks the applied medication receipts and their sealed preparations, including when a later edit has made the dose unit different. An authenticated native baseline, when present, must belong to the same drug and patient. A confirmed independent dispensing unit is preserved. A proven historical copy of the dose unit is omitted. Unverified origin requires reconciliation before renewal and is marked separately in an eligible CDS 4 archive. The original wording, stored units and receipts are preserved. A CDS 5.2 current-source declaration can explicitly retain an absent dispensing unit after an administration-unit change. Original-source declarations remain subject to the original-unit consistency check. A missing repeat count remains absent.",
+        "normalization": "Initial duration accepts a whole number with optional D/W/M/Y or singular/plural day/week/month/year, case insensitive; a bare number means days. Preserve amount/unit without approximating months/years. Refill duration remains independent numeric days. No treatment end date inferred from dispense duration; int overflow requires review. CARLOS patient archives retain the original amount, including fractions, and record the dispensing unit independently of the dose unit. An explicitly authored equal unit remains an explicit dispensing unit. A new import stores the independently recorded dispensing unit or leaves it empty. A CARLOS transfer can carry a changed or explicitly cleared dispensing unit in quantityUnit. The standard Quantity must agree before a carried unit is used. For a nonblank dispensing unit on a CDS-imported row, one patient-scoped lookup checks the applied medication receipts and their sealed preparations, including when a later edit has made the dose unit different. An authenticated native baseline, when present, must belong to the same drug and patient. A confirmed independent dispensing unit is preserved. A proven historical copy of the dose unit is omitted. Unverified origin requires reconciliation before renewal and is marked separately in an eligible CDS 4 archive. The original wording, stored units and receipts are preserved. A CDS 5.2 current-source declaration can explicitly retain an absent dispensing unit after an administration-unit change. Original-source declarations remain subject to the original-unit consistency check. A missing repeat count remains absent. When a CDS 4 quantity already contains its dispensing unit, comparison accepts canonical accents and the two common micro signs. The archive keeps the authored spelling. Lookalike letters cannot hide a distinct recorded unit.",
         "normativeBasis": [
           "EMR Data Migration Implementation Guide v1.1 section 10 (MedicationsAndTreatments)",
           "EMR Data Migration Requirements v1.1 DP02.01",
@@ -40108,7 +40110,7 @@
       }
     },
     "scope": "Reachable leaf/attribute/choice contract of the two pinned wire XSDs, shared by explicitly selected PCON-2024-02 and OntarioMD-5.2 logical profiles; documentary review is not certification of all CDS-S logical requirements. Reviewed path groups distinguish native projections from protected generic source preservation. Native projection eligibility can be conditional, as described. On 2026-11-05, Codex independently reviewed the FrmSetupForm2Action reader update for PR #5602: the ongoing-concerns prefill changed, while the reviewed medication dose, pharmacy-instruction and timing mappings and their getDrugList/medicationLine reader behavior remain unchanged. On 2026-11-10, the shared CPP archive and authored PersonalHistory residual contract, sealed-payload defaults and receiving importer were reviewed together with native export round-trip evidence. This documents conditional CARLOS extensions, not standard receiver support for those extensions.",
-    "sha256": "a3eeab9788e221969af50d08fd847d002bef913d7834a4a0bedeb66195ea0fbf"
+    "sha256": "c62b2d8039a7ea002f325fc80c1ab5bbcb0d8e7f6fb816d0bc44e305fdf79d3d"
   },
   "root": "cds:OmdCds",
   "schemas": [

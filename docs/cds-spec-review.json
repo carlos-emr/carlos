@@ -3201,7 +3201,7 @@
         "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalNormalizationService.java",
         "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsMedicationPersister.java"
       ],
-      "normalization": "CT035 states remain distinct; Active+Past conflict blocks; missing dates do not imply historical; only known historical archived. PRN long/short remain distinct.",
+      "normalization": "CT035 states remain distinct; Active+Past conflict blocks; missing dates do not imply historical; only known historical archived. PRN long/short remain distinct. Eligible CDS 4 exports accept ASCII case variants of standard prescription statuses. A lookalike spelling or unknown treatment stays in the residual fields, and the archive marks the prescription for review.",
       "normativeBasis": [
         "EMR Data Migration Implementation Guide v1.1 section 10 (MedicationsAndTreatments)",
         "EMR Data Migration Requirements v1.1 DP02.01",
@@ -3219,7 +3219,8 @@
         "src/main/java/io/github/carlos_emr/carlos/commn/model/Drug.java",
         "src/main/java/io/github/carlos_emr/carlos/prescript/data/RxPrescriptionData.java",
         "src/main/java/io/github/carlos_emr/carlos/webserv/rest/conversion/summary/RxSummary.java",
-        "src/main/java/io/github/carlos_emr/carlos/webserv/rest/DemographicService.java"
+        "src/main/java/io/github/carlos_emr/carlos/webserv/rest/DemographicService.java",
+        "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/Cds4MedicationExportSupport.java"
       ],
       "testScope": "Named tests cover representative projections, refusal and reader semantics. The separate all-choice corpus proves every listed structural path reaches the real schema validator/parser; it does not claim a native round-trip assertion per leaf.",
       "tests": [
@@ -3229,7 +3230,8 @@
         "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalNormalizationServiceUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalStorageMariaDbIntegrationTest.java",
         "src/test/java/io/github/carlos_emr/carlos/prescript/data/RxPrescriptionDataImportedRefillsUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/webserv/rest/DemographicServiceUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/webserv/rest/DemographicServiceUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicExportAction42ActionDosageXmlUnitTest.java"
       ],
       "transaction": "All source/native units are sealed before writes. Category anchor/native child and <=32-field preservation pages have independent short owning transactions with epoch fence, strict audit, exact target receipts and source checkpoint; chart hold releases only after expected-key reconciliation. Source-only disposition is not a native clinical fact."
     },
@@ -3482,7 +3484,7 @@
         "src/main/java/io/github/carlos_emr/carlos/commn/dao/CdsImportPreparationDao.java",
         "src/main/java/io/github/carlos_emr/carlos/demographic/cds/contract/CdsNativeBaselineCodec.java"
       ],
-      "normalization": "Initial duration accepts a whole number with optional D/W/M/Y or singular/plural day/week/month/year, case insensitive; a bare number means days. Preserve amount/unit without approximating months/years. Refill duration remains independent numeric days. No treatment end date inferred from dispense duration; int overflow requires review. CARLOS patient archives retain the original amount, including fractions, and record the dispensing unit independently of the dose unit. An explicitly authored equal unit remains an explicit dispensing unit. A new import stores the independently recorded dispensing unit or leaves it empty. A CARLOS transfer can carry a changed or explicitly cleared dispensing unit in quantityUnit. The standard Quantity must agree before a carried unit is used. For a nonblank dispensing unit on a CDS-imported row, one patient-scoped lookup checks the applied medication receipts and their sealed preparations, including when a later edit has made the dose unit different. An authenticated native baseline, when present, must belong to the same drug and patient. A confirmed independent dispensing unit is preserved. A proven historical copy of the dose unit is omitted. Unverified origin requires reconciliation before renewal and is marked separately in an eligible CDS 4 archive. The original wording, stored units and receipts are preserved. A CDS 5.2 current-source declaration can explicitly retain an absent dispensing unit after an administration-unit change. Original-source declarations remain subject to the original-unit consistency check. A missing repeat count remains absent.",
+      "normalization": "Initial duration accepts a whole number with optional D/W/M/Y or singular/plural day/week/month/year, case insensitive; a bare number means days. Preserve amount/unit without approximating months/years. Refill duration remains independent numeric days. No treatment end date inferred from dispense duration; int overflow requires review. CARLOS patient archives retain the original amount, including fractions, and record the dispensing unit independently of the dose unit. An explicitly authored equal unit remains an explicit dispensing unit. A new import stores the independently recorded dispensing unit or leaves it empty. A CARLOS transfer can carry a changed or explicitly cleared dispensing unit in quantityUnit. The standard Quantity must agree before a carried unit is used. For a nonblank dispensing unit on a CDS-imported row, one patient-scoped lookup checks the applied medication receipts and their sealed preparations, including when a later edit has made the dose unit different. An authenticated native baseline, when present, must belong to the same drug and patient. A confirmed independent dispensing unit is preserved. A proven historical copy of the dose unit is omitted. Unverified origin requires reconciliation before renewal and is marked separately in an eligible CDS 4 archive. The original wording, stored units and receipts are preserved. A CDS 5.2 current-source declaration can explicitly retain an absent dispensing unit after an administration-unit change. Original-source declarations remain subject to the original-unit consistency check. A missing repeat count remains absent. When a CDS 4 quantity already contains its dispensing unit, comparison accepts canonical accents and the two common micro signs. The archive keeps the authored spelling. Lookalike letters cannot hide a distinct recorded unit.",
       "normativeBasis": [
         "EMR Data Migration Implementation Guide v1.1 section 10 (MedicationsAndTreatments)",
         "EMR Data Migration Requirements v1.1 DP02.01",
@@ -4339,7 +4341,7 @@
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsTargetReceiptService.java": "e9dbf76e0ca84df97db2c8deae9525620e8acd3e5a95aa597d2353234436464f",
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsTemporalReadService.java": "b7dc0470ec69fa63a5c53cdd44316cba82fde12878329ff1f1ea22eedbb2caeb",
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFields2Action.java": "5cc8bb39e7e37e897ecddd6117736e5d142b3f1bf565ee91d374d6c78f43228c",
-    "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/Cds4MedicationExportSupport.java": "c8baedd6d04da613d4f4b6d9dfbbb46c041edbcc214206a1c49018650e8562f3",
+    "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/Cds4MedicationExportSupport.java": "fda2cc24f28e6538080ed952603776813511be4f330c6d30a717cb63c11ee429",
     "src/main/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/MeasurementInfo.java": "839f44b1d5a7ff853d1c9aa434810b8c873ab635f49a350b7acc593d1bd1bc7b",
     "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayRx2Action.java": "4e6b1ce3e46d4b89b614fa0b36c350c22c07cd4d650d964bc355ed72d12763d4",
     "src/main/java/io/github/carlos_emr/carlos/form/pageUtil/FrmSetupForm2Action.java": "387827d927a2daa2d34531984fe4e785e8b7c85bf106144f799148c3e6ec49c7",
