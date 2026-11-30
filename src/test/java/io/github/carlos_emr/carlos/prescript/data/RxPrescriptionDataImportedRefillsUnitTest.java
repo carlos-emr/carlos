@@ -21,6 +21,8 @@
  */
 package io.github.carlos_emr.carlos.prescript.data;
 
+import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsImportedDispenseUnitResolver;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
@@ -168,7 +170,9 @@ class RxPrescriptionDataImportedRefillsUnitTest extends CarlosUnitTestBase {
         var expected = unknownEnd ? null : Date.valueOf("2024-08-09"); source.setEndDate(expected);
         var dao = createAndRegisterMock(DrugDao.class);
         doAnswer(call -> { ((Drug) call.getArgument(0)).setId(28); return null; }).when(dao).persist(any(Drug.class));
-        var result = new RxPrescriptionData().toPrescription(source, 11);
+        var evidence = org.mockito.Mockito.mock(CdsImportedDispenseUnitResolver.class);
+        org.mockito.Mockito.when(evidence.state(source)).thenReturn(CdsImportedDispenseUnitResolver.State.CONFIRMED);
+        var result = new RxPrescriptionData().toPrescription(source, 11, evidence);
         assertThat(result.Save()).isTrue();
         var written = org.mockito.ArgumentCaptor.forClass(Drug.class); verify(dao).persist(written.capture());
         assertThat(written.getValue().getEndDate()).isEqualTo(expected);
