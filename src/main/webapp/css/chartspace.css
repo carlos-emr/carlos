@@ -27,14 +27,20 @@
 .cs-title { font-size: 1.25rem; margin: 0; min-width: 0; overflow-wrap: anywhere; }
 .cs-patient-age { font-weight: 400; color: inherit; margin-left: .25rem; }
 
-.cs-layout { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 1rem; }
+.cs-layout { display: grid; grid-template-columns: 260px minmax(0, 1fr) 300px; grid-template-areas: "left main right"; gap: 1rem; }
 .cs-layout > * { min-width: 0; }
-@media (min-width: 1460px) { .cs-layout { grid-template-columns: minmax(0, 1fr) 360px; } }
-@media (max-width: 767.98px) { .cs-layout { grid-template-columns: minmax(0, 1fr); } }
+.cs-side-left { grid-area: left; }
+.cs-main { grid-area: main; }
+.cs-side-right { grid-area: right; }
+@media (min-width: 1460px) { .cs-layout { grid-template-columns: 300px minmax(0, 1fr) 360px; } }
+/* Narrower: the left column drops under the main area. Phones: one column, the right column
+   (Allergies, Medications) before the left, so allergies are never pushed below the fold. */
+@media (max-width: 1199.98px) { .cs-layout { grid-template-columns: minmax(0, 1fr) 300px; grid-template-areas: "main right" "left right"; } }
+@media (max-width: 767.98px) { .cs-layout { grid-template-columns: minmax(0, 1fr); grid-template-areas: "main" "right" "left"; } }
 
 .cs-top { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: 1rem; }
-.cs-top > *, .cs-right > *, .cs-hidden-body > * { min-width: 0; }
-.cs-right, .cs-hidden-body { display: flex; flex-direction: column; gap: 1rem; }
+.cs-top > *, .cs-left > *, .cs-right > *, .cs-hidden-body > * { min-width: 0; }
+.cs-left, .cs-right, .cs-hidden-body { display: flex; flex-direction: column; gap: 1rem; }
 
 .cs-block { background: var(--bs-body-bg); border: 1px solid var(--bs-border-color); border-radius: .5rem; padding: .75rem 1rem; overflow-wrap: anywhere; }
 .cs-block-title { font-size: 1rem; margin: 0 0 .5rem; }
@@ -73,6 +79,20 @@
 .cs-tag-expiringSoon { color: var(--bs-warning-text-emphasis); background: var(--bs-warning-bg-subtle); }
 .cs-tag-expired, .cs-tag-discontinued { color: var(--bs-secondary-text-emphasis); background: var(--bs-secondary-bg-subtle); }
 .cs-tag-external { color: var(--bs-info-text-emphasis); background: var(--bs-info-bg-subtle); }
+
+/* Preventions: the legacy box's symbol and colour per state, one dense line each. The symbol's
+   shape carries the state too, and the state is in visually-hidden text and the tooltip. */
+.cs-prev-list { list-style: none; margin: 0; padding: 0; }
+.cs-prev { display: flex; gap: .35rem; align-items: baseline; padding: .1rem 0; overflow-wrap: anywhere; }
+.cs-prev > * { min-width: 0; }
+.cs-prev-symbol { flex: none; width: 1.1em; text-align: center; }
+.cs-prev-name { flex: 1 1 auto; }
+.cs-prev-date { flex: none; color: var(--bs-secondary-color); font-variant-numeric: tabular-nums; }
+.cs-prev-due, .cs-prev-timing-review { color: #c00000; font-weight: 600; }
+.cs-prev-up-to-date .cs-prev-symbol { color: #007a00; }
+.cs-prev-declined .cs-prev-symbol, .cs-prev-ineligible .cs-prev-symbol { color: #b34700; }
+.cs-prev-pending .cs-prev-symbol { color: #a000a0; }
+.cs-prev-not-documented { color: var(--bs-secondary-color); }
 
 #cs-hidden-toggle .cs-hidden-flag { margin-left: .35rem; font-weight: 700; }
 

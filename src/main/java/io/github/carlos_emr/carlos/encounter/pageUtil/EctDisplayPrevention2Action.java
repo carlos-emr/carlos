@@ -245,7 +245,7 @@ public class EctDisplayPrevention2Action extends EctDisplayAction {
      * @param records the combined prevention history
      * @return the newest record, or null for an empty history
      */
-    static Map<String, Object> newestPrevention(List<Map<String, Object>> records) {
+    public static Map<String, Object> newestPrevention(List<Map<String, Object>> records) {
         if (hasUncertainTiming(records)) {
             throw new io.github.carlos_emr.carlos.prevention.dto.PreventionDatePrecisionException();
         }
@@ -255,13 +255,20 @@ public class EctDisplayPrevention2Action extends EctDisplayAction {
                 .orElse(null);
     }
 
-    static boolean hasUncertainTiming(List<Map<String, Object>> records) {
+    /**
+     * Whether any record is a CDS import whose date is not exact, so no row may show a date or
+     * status for it. Shared with the ChartSpace Preventions block, which must apply the same rule.
+     *
+     * @param records the combined prevention history
+     * @return {@code true} when the history's timing needs review
+     */
+    public static boolean hasUncertainTiming(List<Map<String, Object>> records) {
         return records.stream().anyMatch(row -> Boolean.TRUE.equals(row.get("cds_imported")) && row.get("prevention_date_info")
                 instanceof io.github.carlos_emr.carlos.prevention.dto.PreventionDateDTO date && !date.isExact());
     }
 
     /** Returns the clinical date from either legacy date representation, or null if it is absent. */
-    static Date preventionDate(Map<String, Object> record) {
+    public static Date preventionDate(Map<String, Object> record) {
         Object value = record.get("prevention_date_asDate");
         if (value instanceof Date date) {
             return date;

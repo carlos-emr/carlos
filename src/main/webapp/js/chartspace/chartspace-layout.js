@@ -32,11 +32,17 @@
   'use strict';
 
   var TOP_MAX = 4;
-  var REGIONS = ['top', 'right', 'hidden'];
+  // The legacy eChart's regions: the row of boxes above the notes, the left
+  // and right columns, plus the hidden panel.
+  var REGIONS = ['top', 'left', 'right', 'hidden'];
+  // The regions blocks are shown in; an EMPTY block in one moves to hidden.
+  var VISIBLE = ['top', 'left', 'right'];
 
+  // The Family practice default, in the legacy eChart's column order. Ids of
+  // blocks that are not built yet are dropped by normalizeLayout.
   var PRESET = Object.freeze({
     top: Object.freeze([]),
-    // The legacy eChart's right column order: Allergies, then Medications.
+    left: Object.freeze(['preventions']),
     right: Object.freeze(['allergies', 'medications']),
     hidden: Object.freeze([])
   });
@@ -47,14 +53,14 @@
 
   /**
    * Returns a fresh layout containing only known ids, each at most once (the
-   * first region in top, right, hidden order wins). Top is capped at TOP_MAX;
+   * first region in top, left, right, hidden order wins). Top is capped at TOP_MAX;
    * overflow goes to the start of right. Never mutates its input.
    */
   function normalizeLayout(raw, knownIds) {
     var known = asArray(knownIds);
     var source = raw && typeof raw === 'object' ? raw : {};
     var seen = Object.create(null);
-    var out = { top: [], right: [], hidden: [] };
+    var out = { top: [], left: [], right: [], hidden: [] };
 
     REGIONS.forEach(function (region) {
       asArray(source[region]).forEach(function (id) {
@@ -82,9 +88,9 @@
   function partition(layout, statuses) {
     var state = statuses || {};
     var src = layout || {};
-    var out = { top: [], right: [], hidden: asArray(src.hidden).slice() };
+    var out = { top: [], left: [], right: [], hidden: asArray(src.hidden).slice() };
 
-    ['top', 'right'].forEach(function (region) {
+    VISIBLE.forEach(function (region) {
       asArray(src[region]).forEach(function (id) {
         if (state[id] === 'EMPTY') {
           out.hidden.push(id);

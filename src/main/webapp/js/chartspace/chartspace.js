@@ -65,10 +65,11 @@
     // loaded, so a registered block the layout leaves out costs no request.
     var blocks = cs.blocks || {};
     var layout = cs.layout.normalizeLayout(cs.layout.PRESET, Object.keys(blocks));
-    var ids = layout.top.concat(layout.right, layout.hidden);
+    var ids = layout.top.concat(layout.left, layout.right, layout.hidden);
 
     var regions = {
       top: doc.getElementById('cs-top'),
+      left: doc.getElementById('cs-left'),
       right: doc.getElementById('cs-right'),
       hidden: doc.getElementById('cs-hidden-body')
     };
@@ -128,7 +129,7 @@
     function place() {
       var parts = cs.layout.partition(layout, statuses);
       var focusWasInPanel = panel.contains(doc.activeElement);
-      ['top', 'right', 'hidden'].forEach(function (region) {
+      ['top', 'left', 'right', 'hidden'].forEach(function (region) {
         parts[region].forEach(function (id) {
           if (cards[id].parentNode !== regions[region]) {
             regions[region].appendChild(cards[id]);

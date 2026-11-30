@@ -36,5 +36,10 @@ public enum BlockStatus {
     /** The patient has no records for this block. */
     EMPTY,
     /** The user lacks the privilege for this block's data. */
-    NO_ACCESS
+    NO_ACCESS,
+    /**
+     * The block's data could not be read completely, so nothing is shown rather than a partial
+     * list that would look whole. The page shows its "could not be loaded" state.
+     */
+    ERROR
 }

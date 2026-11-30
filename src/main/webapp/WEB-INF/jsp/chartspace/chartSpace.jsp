@@ -41,6 +41,7 @@
 <fmt:setBundle basename="oscarResources"/>
 <fmt:message key="chartspace.chartSpace.title" var="csTitle"/>
 <fmt:message key="chartspace.chartSpace.sectionTop" var="csSectionTop"/>
+<fmt:message key="chartspace.chartSpace.sectionLeft" var="csSectionLeft"/>
 <fmt:message key="chartspace.chartSpace.sectionRight" var="csSectionRight"/>
 <fmt:message key="chartspace.chartSpace.sectionHidden" var="csSectionHidden"/>
 <fmt:message key="chartspace.chartSpace.btnHidden" var="csBtnHidden"/>
@@ -54,6 +55,14 @@
 <fmt:message key="chartspace.chartSpace.medExpired" var="csMedExpired"/>
 <fmt:message key="chartspace.chartSpace.medDiscontinued" var="csMedDiscontinued"/>
 <fmt:message key="chartspace.chartSpace.medExternal" var="csMedExternal"/>
+<fmt:message key="chartspace.chartSpace.titlePreventions" var="csTitlePreventions"/>
+<fmt:message key="chartspace.chartSpace.prevDue" var="csPrevDue"/>
+<fmt:message key="chartspace.chartSpace.prevTimingReview" var="csPrevTimingReview"/>
+<fmt:message key="chartspace.chartSpace.prevUpToDate" var="csPrevUpToDate"/>
+<fmt:message key="chartspace.chartSpace.prevDeclined" var="csPrevDeclined"/>
+<fmt:message key="chartspace.chartSpace.prevIneligible" var="csPrevIneligible"/>
+<fmt:message key="chartspace.chartSpace.prevPending" var="csPrevPending"/>
+<fmt:message key="chartspace.chartSpace.prevNotDocumented" var="csPrevNotDocumented"/>
 <fmt:message key="chartspace.chartSpace.msgLoading" var="csMsgLoading"/>
 <fmt:message key="chartspace.chartSpace.msgEmpty" var="csMsgEmpty"/>
 <fmt:message key="chartspace.chartSpace.msgNoAccess" var="csMsgNoAccess"/>
@@ -92,12 +101,17 @@
 </header>
 
 <div class="cs-layout">
+    <aside class="cs-side cs-side-left">
+        <section id="cs-left" class="cs-left" aria-labelledby="cs-left-title">
+            <h2 id="cs-left-title" class="visually-hidden"><carlos:encode value="${csSectionLeft}"/></h2>
+        </section>
+    </aside>
     <main class="cs-main">
         <section id="cs-top" class="cs-top" aria-labelledby="cs-top-title">
             <h2 id="cs-top-title" class="visually-hidden"><carlos:encode value="${csSectionTop}"/></h2>
         </section>
     </main>
-    <aside class="cs-side">
+    <aside class="cs-side cs-side-right">
         <section id="cs-right" class="cs-right" aria-labelledby="cs-right-title">
             <h2 id="cs-right-title" class="visually-hidden"><carlos:encode value="${csSectionRight}"/></h2>
         </section>
@@ -124,6 +138,7 @@
 <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-block-fetch.js"></script>
 <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-allergies.js"></script>
 <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-medications.js"></script>
+<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-preventions.js"></script>
 <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace.js"></script>
 <script>
     document.addEventListener('DOMContentLoaded', function () {
@@ -143,7 +158,17 @@
                 announceError: '${carlos:forJavaScript(csAnnounceError)}',
                 titles: {
                     allergies: '${carlos:forJavaScript(csTitleAllergies)}',
-                    medications: '${carlos:forJavaScript(csTitleMedications)}'
+                    medications: '${carlos:forJavaScript(csTitleMedications)}',
+                    preventions: '${carlos:forJavaScript(csTitlePreventions)}'
+                },
+                prevention: {
+                    DUE: '${carlos:forJavaScript(csPrevDue)}',
+                    TIMING_REVIEW: '${carlos:forJavaScript(csPrevTimingReview)}',
+                    UP_TO_DATE: '${carlos:forJavaScript(csPrevUpToDate)}',
+                    DECLINED: '${carlos:forJavaScript(csPrevDeclined)}',
+                    INELIGIBLE: '${carlos:forJavaScript(csPrevIneligible)}',
+                    PENDING: '${carlos:forJavaScript(csPrevPending)}',
+                    NOT_DOCUMENTED: '${carlos:forJavaScript(csPrevNotDocumented)}'
                 },
                 medication: {
                     longTerm: '${carlos:forJavaScript(csMedLongTerm)}',
