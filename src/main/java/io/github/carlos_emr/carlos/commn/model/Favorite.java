@@ -99,6 +99,7 @@ public class Favorite extends AbstractModel<Integer> {
 
     private String unit;
 
+    @Column(length = 50)
     private String method;
 
     private String route;

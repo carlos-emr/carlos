@@ -3252,19 +3252,23 @@
               "container": ""
             },
             {
-              "name": "shouldSnapshotReconciledDispensingInHeaderAndReplacement",
+              "name": "shouldSnapshotReconciledDispensing_whenReplacingMedication",
               "container": ""
             },
             {
-              "name": "shouldRoundTripWideMedicationAndHistoryFieldsUsingTheInstalledSchema",
+              "name": "shouldRoundTripWideMedicationAndHistoryFields_withTheInstalledSchema",
               "container": ""
             },
             {
-              "name": "shouldKeepProductChangeIndependentOfTheOriginalIndicationsAndDirections",
+              "name": "shouldKeepIndicationsAndDirectionsSeparate_whenTheProductChanges",
               "container": ""
             },
             {
               "name": "shouldKeepOriginalActiveAndBatchUnwritten_whenDispensingNeedsReconciliation",
+              "container": ""
+            },
+            {
+              "name": "shouldStoreExplicitZerosAndRefuseUnrecordedUnits_whenWritingAnOrder",
               "container": ""
             },
             {
@@ -5403,7 +5407,7 @@
         "SoapTokenHousekeepingDaoIntegrationTest": 8,
         "DemographicIdentifierPreservationMariaDbIntegrationTest": 5,
         "ScheduleSyncMariaDbIntegrationTest": 9,
-        "RxPrescribeMariaDbIntegrationTest": 11,
+        "RxPrescribeMariaDbIntegrationTest": 12,
         "TicklerPatientAccessMariaDbIntegrationTest": 12,
         "ProgramAdmissionAuditMariaDbIntegrationTest": 3,
         "AppointmentUpdateDaoIntegrationTest": 19,
@@ -5487,7 +5491,7 @@
         "SoapTokenHousekeepingDaoIntegrationTest": 8,
         "DemographicIdentifierPreservationMariaDbIntegrationTest": 5,
         "ScheduleSyncMariaDbIntegrationTest": 9,
-        "RxPrescribeMariaDbIntegrationTest": 11,
+        "RxPrescribeMariaDbIntegrationTest": 12,
         "TicklerPatientAccessMariaDbIntegrationTest": 12,
         "ProgramAdmissionAuditMariaDbIntegrationTest": 3,
         "ReportingPatientListAuditMariaDbIntegrationTest": 4,
@@ -5563,7 +5567,7 @@
         "SoapTokenHousekeepingDaoIntegrationTest": 8,
         "DemographicIdentifierPreservationMariaDbIntegrationTest": 5,
         "ScheduleSyncMariaDbIntegrationTest": 9,
-        "RxPrescribeMariaDbIntegrationTest": 11,
+        "RxPrescribeMariaDbIntegrationTest": 12,
         "TicklerPatientAccessMariaDbIntegrationTest": 12,
         "ProgramAdmissionAuditMariaDbIntegrationTest": 3,
         "ReportingPatientListAuditMariaDbIntegrationTest": 4,

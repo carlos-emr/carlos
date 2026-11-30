@@ -114,7 +114,7 @@ public class DrugConverterImpl extends AbstractConverter<Drug, DrugTo1> implemen
             d.setArchivedDate(t.getArchivedDate());
             d.setRoute(t.getRoute());
             d.setDrugForm(t.getForm());
-            d.setMethod(t.getMethod());
+            d.setMethod(MedicationDetails.requireFits(t.getMethod(), 50));
             d.setPrn(t.isPrn());
             d.setLongTerm(t.getLongTerm());
             d.setNoSubs(t.getNoSubstitutions());

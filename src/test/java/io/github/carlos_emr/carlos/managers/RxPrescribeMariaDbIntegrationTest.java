@@ -20,7 +20,6 @@ import java.util.Date;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 import javax.sql.DataSource;
-import org.apache.commons.lang3.time.DateUtils;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -117,8 +116,12 @@ class RxPrescribeMariaDbIntegrationTest {
     private void assertReplacementPrecision(boolean changeStart, boolean changeWritten) {
         Drug original = drugWithVersionDetails();
         int originalId = original.getId();
-        if (changeStart) original.setRxDate(DateUtils.addDays(original.getRxDate(), 1));
-        if (changeWritten) original.setWrittenDate(DateUtils.addDays(original.getWrittenDate(), 1));
+        var storedStart = jdbc.queryForObject("SELECT rx_date FROM drugs WHERE drugid=?", java.sql.Date.class, originalId);
+        var storedWritten = jdbc.queryForObject("SELECT written_date FROM drugs WHERE drugid=?", java.sql.Date.class, originalId);
+        original.setRxDate(java.sql.Timestamp.valueOf(storedStart.toLocalDate().plusDays(changeStart ? 1 : 0).atTime(12, 30)));
+        original.setWrittenDate(java.sql.Timestamp.valueOf(storedWritten.toLocalDate().plusDays(changeWritten ? 1 : 0).atTime(15, 45)));
+        assertThat(original.getRxDate().getTime()).isNotEqualTo(storedStart.getTime());
+        assertThat(original.getWrittenDate().getTime()).isNotEqualTo(storedWritten.getTime());
         int replacementId = manager.prescribe(actor, List.of(original), 42).drugs.get(0).getId();
 
         assertThat(replacementId).isNotEqualTo(originalId);
@@ -131,7 +134,7 @@ class RxPrescribeMariaDbIntegrationTest {
                 .containsExactlyInAnyOrderElementsOf(changeWritten ? List.of(originalId) : List.of(originalId, replacementId));
     }
 
-    @Test void shouldSnapshotReconciledDispensingInHeaderAndReplacement() {
+    @Test void shouldSnapshotReconciledDispensing_whenReplacingMedication() {
         Drug source = drug("existing");
         source.setQuantity("7");
         source.setUnitName("mL");
@@ -197,7 +200,7 @@ class RxPrescribeMariaDbIntegrationTest {
         assertThat(recorded.getSpecial()).isEqualTo("Take with meals");
     }
 
-    @Test void shouldRoundTripWideMedicationAndHistoryFieldsUsingTheInstalledSchema() {
+    @Test void shouldRoundTripWideMedicationAndHistoryFields_withTheInstalledSchema() {
         String text = "Médicament Ω ".repeat(110).stripTrailing();
         String quantity = "量".repeat(1024);
         String history = "[{\"description\":\"" + text + "\"}]";
@@ -206,6 +209,7 @@ class RxPrescribeMariaDbIntegrationTest {
             Drug medication = drug("Synthetic");
             medication.setDosage(text);
             medication.setDuration(quantity);
+            medication.setMethod("Rub well in");
             medication.setQuantity(quantity);
             medication.setSpecial(text);
             medication.setSpecialInstruction(text);
@@ -214,6 +218,7 @@ class RxPrescribeMariaDbIntegrationTest {
             var favorite = new Favorite();
             favorite.setProviderNo("FAKE");
             favorite.setName("Synthetic history");
+            favorite.setMethod("Rub well in");
             favorite.setDosage(text);
             favorite.setSpecial("Synthetic");
             em.persist(favorite);
@@ -230,13 +235,16 @@ class RxPrescribeMariaDbIntegrationTest {
             assertThat(List.of(stored.getDosage(), stored.getSpecial(), stored.getSpecialInstruction(), stored.getComment()))
                     .containsExactly(text, text, text, text);
             assertThat(List.of(stored.getDuration(), stored.getQuantity())).containsExactly(quantity, quantity);
-            assertThat(em.find(Favorite.class, favorite.getId()).getDosage()).isEqualTo(text);
+            var storedFavorite = em.find(Favorite.class, favorite.getId());
+            assertThat(storedFavorite.getDosage()).isEqualTo(text);
+            assertThat(stored.getMethod()).isEqualTo("Rub well in");
+            assertThat(storedFavorite.getMethod()).isEqualTo(stored.getMethod());
             assertThat(em.find(Favorites.class, favorite.getId()).getDosage()).isEqualTo(text);
             assertThat(em.find(FormBPMH.class, form.getId()).getAllergies()).isEqualTo(history);
         });
     }
 
-    @Test void shouldKeepProductChangeIndependentOfTheOriginalIndicationsAndDirections() {
+    @Test void shouldKeepIndicationsAndDirectionsSeparate_whenTheProductChanges() {
         Drug original = drugWithVersionDetails();
         int id = original.getId();
         var replacement = drug("Distinct medication");
@@ -315,7 +323,7 @@ class RxPrescribeMariaDbIntegrationTest {
     }
 
     @Test
-    void shouldStoreExplicitZerosAndRefuseUnrecordedUnitsBeforeWritingAnOrder() {
+    void shouldStoreExplicitZerosAndRefuseUnrecordedUnits_whenWritingAnOrder() {
         var original = drug("Synthetic ingredient");
         original.restoreNullDefaultColumns(7);
         original.setQuantity("2");

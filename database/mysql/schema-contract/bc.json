@@ -1,6 +1,6 @@
 {
  "format": 2,
- "migration_sha256": "378bd235438f376fbcf0cc28b32800606e5974c786b1e4288b6134ef4be3636c",
+ "migration_sha256": "b6d1fd022cd9788318b64abd0b023c5fcd8150d858685c0ea4b04393f4cf909f",
  "province": "bc",
  "schema": {
   "checks": [
@@ -24171,7 +24171,7 @@
    [
     "drugs",
     "method",
-    "varchar(5)",
+    "varchar(50)",
     "YES",
     "'Take'",
     "",

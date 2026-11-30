@@ -149,6 +149,7 @@ public class Drug extends AbstractModel<Integer> implements Serializable {
     @Column(name = "regional_identifier")
     private String regionalIdentifier = null;
     private String unit = null;
+    @Column(length = 50)
     private String method = null;
     private String route = null;
     @Column(name = "drug_form")

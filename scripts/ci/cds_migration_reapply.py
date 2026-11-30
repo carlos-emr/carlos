@@ -238,6 +238,27 @@ def verify_export_migration_reapply(repository: Path, query):
         if (execute(rows) != original_rows or execute(columns) != first or execute(target) != ['2048:50:longtext:bigint']
                 or not any('utf8mb4_bin' in column and 'unité' in column and 'déjà' in column for column in first)):
             raise RuntimeError('Medication favorite migration lost rows or narrowed existing column attributes')
+        prescription_method = (folder / 'V1.0.59.61__widen_prescription_method.sql').read_text()
+        execute("CREATE TABLE drugs (id INT PRIMARY KEY, method VARCHAR(5) COLLATE utf8mb4_bin "
+                "DEFAULT 'Take' COMMENT 'méthode'); INSERT INTO drugs VALUES (1,'Rub'),(2,NULL)")
+        definition = ("SELECT COLUMN_TYPE,IS_NULLABLE,COLUMN_DEFAULT,COLLATION_NAME,COLUMN_COMMENT "
+                      "FROM information_schema.columns WHERE TABLE_SCHEMA=DATABASE() "
+                      "AND TABLE_NAME='drugs' AND COLUMN_NAME='method'")
+        for width in (5, 120):
+            if width == 120:
+                execute("ALTER TABLE drugs MODIFY method VARCHAR(120) COLLATE utf8mb4_bin "
+                        "DEFAULT 'Take' COMMENT 'méthode'")
+            before = execute(definition)
+            expected = [before[0].replace('varchar(5)', 'varchar(50)')]
+            for _ in range(2):
+                execute(prescription_method)
+                if execute(definition) != expected or execute(
+                        "SELECT id,IFNULL(method,'NULL') FROM drugs WHERE id<=2 ORDER BY id") != ['1\tRub', '2\tNULL']:
+                    raise RuntimeError('Prescription method migration changed existing data or column attributes')
+            execute("SET SESSION sql_mode='STRICT_ALL_TABLES'; "
+                    "REPLACE INTO drugs VALUES (3,'Rub well in')")
+            if execute("SELECT method FROM drugs WHERE id=3") != ['Rub well in']:
+                raise RuntimeError('Issued prescription method was truncated')
         return {'protocol': 1, 'status': 'PARTIAL_DDL_REPLAY_PASSED',
                 'nativeWitnessPreserved': True, 'existingAttemptPreserved': True,
                 'missingAttemptBackfilledOnce': True, 'explicitDenialPreserved': True,

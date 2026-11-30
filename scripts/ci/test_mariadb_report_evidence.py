@@ -112,10 +112,11 @@ RX_REQUIRED_CASES = {
     "shouldDropOnlyStartPrecision_whenStartDayChanges",
     "shouldDropOnlyWrittenPrecision_whenWrittenDayChanges",
     "shouldRollbackPhysicalState_whenCommitFailsBeforeSubmission",
-    "shouldSnapshotReconciledDispensingInHeaderAndReplacement",
-    "shouldRoundTripWideMedicationAndHistoryFieldsUsingTheInstalledSchema",
-    "shouldKeepProductChangeIndependentOfTheOriginalIndicationsAndDirections",
+    "shouldSnapshotReconciledDispensing_whenReplacingMedication",
+    "shouldRoundTripWideMedicationAndHistoryFields_withTheInstalledSchema",
+    "shouldKeepIndicationsAndDirectionsSeparate_whenTheProductChanges",
     "shouldKeepOriginalActiveAndBatchUnwritten_whenDispensingNeedsReconciliation",
+    "shouldStoreExplicitZerosAndRefuseUnrecordedUnits_whenWritingAnOrder",
 }
 
 TICKLER_REQUIRED_CASES = {

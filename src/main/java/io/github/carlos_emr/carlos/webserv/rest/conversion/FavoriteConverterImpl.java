@@ -84,7 +84,7 @@ public class FavoriteConverterImpl extends AbstractConverter<Favorite, FavoriteT
             f.setDrugForm(t.getForm());
 
             f.setSpecial(java.util.Objects.toString(t.getInstructions(), ""));
-            f.setMethod(t.getMethod());
+            f.setMethod(MedicationDetails.requireFits(t.getMethod(), 50));
             f.setTakeMax(t.getTakeMax());
             f.setTakeMin(t.getTakeMin());
             f.setRoute(t.getRoute());

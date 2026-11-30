@@ -1,6 +1,6 @@
 {
  "format": 2,
- "migration_sha256": "76464730f6035e39b5bdf74ad211aa7fe81a1040f8c811b303d375a09fca3d22",
+ "migration_sha256": "3b19328eb84b6a0ebf6296142d96fc979228782d823d867378cea85e60e55eb7",
  "province": "on",
  "schema": {
   "checks": [
@@ -24639,7 +24639,7 @@
    [
     "drugs",
     "method",
-    "varchar(5)",
+    "varchar(50)",
     "YES",
     "'Take'",
     "",

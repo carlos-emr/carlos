@@ -117,3 +117,4 @@ common/V1.0.59.57__widen_bpmh_medication_history.sql
 common/V1.0.59.58__record_medication_components.sql
 common/V1.0.59.59__widen_medication_favorites.sql
 common/V1.0.59.60__widen_bpmh_note.sql
+common/V1.0.59.61__widen_prescription_method.sql

@@ -27,6 +27,7 @@
 package io.github.carlos_emr.carlos.webserv.conversion;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.util.ArrayList;
 import java.util.Date;
@@ -42,12 +43,16 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import io.github.carlos_emr.carlos.commn.model.Drug;
+import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.managers.DrugLookUpManager;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.webserv.rest.conversion.DrugConverterImpl;
+import io.github.carlos_emr.carlos.webserv.rest.conversion.FavoriteConverterImpl;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.DrugSearchTo1;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.DrugTo1;
+import io.github.carlos_emr.carlos.webserv.rest.to.model.FavoriteTo1;
+import io.github.carlos_emr.carlos.webserv.rest.to.model.MedicationDetails;
 
 /**
  * Unit tests for {@link DrugConverterImpl}.
@@ -71,6 +76,36 @@ class DrugConverterUnitTest {
         converter = new TestableDrugConverter();
         converter.setDrugLookUpManager(new MockDrugLookUpManager());
         info = new LoggedInInfo();
+    }
+
+    @Test
+    void shouldEnforceTheSameMethodCapacity_whenWritingMedicationsAndFavorites() {
+        var provider = new Provider();
+        provider.setProviderNo("000001");
+        info.setLoggedInProvider(provider);
+        var medication = new DrugTo1();
+        medication.setDemographicNo(42);
+        medication.setArchived(false);
+        medication.setPrn(false);
+        medication.setLongTerm(false);
+        medication.setNoSubstitutions(false);
+        var favorite = new FavoriteTo1();
+        var favorites = new FavoriteConverterImpl();
+
+        // MariaDB VARCHAR counts Unicode characters, including supplementary code points.
+        String boundary = "m".repeat(49) + "𐐀";
+        for (String valid : List.of("Rub well in", boundary)) {
+            medication.setMethod(valid);
+            favorite.setMethod(valid);
+            assertThat(converter.getAsDomainObject(info, medication).getMethod()).isEqualTo(valid);
+            assertThat(favorites.getAsDomainObject(info, favorite).getMethod()).isEqualTo(valid);
+        }
+        medication.setMethod(boundary + "x");
+        favorite.setMethod(boundary + "x");
+        assertThatThrownBy(() -> converter.getAsDomainObject(info, medication))
+                .isInstanceOf(MedicationDetails.FieldCapacityException.class);
+        assertThatThrownBy(() -> favorites.getAsDomainObject(info, favorite))
+                .isInstanceOf(MedicationDetails.FieldCapacityException.class);
     }
 
     @Nested
