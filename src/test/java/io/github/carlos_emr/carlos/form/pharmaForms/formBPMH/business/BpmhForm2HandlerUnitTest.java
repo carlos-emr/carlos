@@ -25,16 +25,28 @@ import io.github.carlos_emr.carlos.commn.model.Icd9;
 import io.github.carlos_emr.carlos.commn.model.Icd9Synonym;
 import io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.bean.BpmhDrug;
 import io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.bean.BpmhForm2Bean;
+import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.commn.dao.AllergyDao;
+import io.github.carlos_emr.carlos.commn.dao.DemographicCustDao;
+import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
+import io.github.carlos_emr.carlos.commn.dao.FormBPMHDao;
+import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.commn.model.FormBPMH;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 /**
@@ -700,6 +712,71 @@ class BpmhForm2HandlerUnitTest {
     }
 
     @ParameterizedTest
+    @ValueSource(strings = {
+            "[] [{\"what\":\"second medication list\"}]",
+            "[] trailing",
+            "{\"version\":4294967297,\"providerNo\":\"000101\",\"drugs\":[]}",
+            "{\"version\":2,\"providerNo\":\"000101\",\"drugs\":[]}",
+            "{\"version\":\"1\",\"providerNo\":\"000101\",\"drugs\":[]}",
+            "{\"version\":1,\"providerNo\":\"000101\",\"drugs\":[{}],\"drugs\":[]}",
+            "{\"version\":1,\"providerNo\":\"000102\",\"drugs\":[]}",
+            "[{\"how\":\"first instruction\",\"how\":\"second instruction\"}]",
+            "{\"version\":1,\"providerNo\":101,\"drugs\":[]}",
+            "{\"version\":1,\"providerNo\":\" \",\"drugs\":[]}",
+            "{\"version\":1,\"providerNo\":\"000101\"}",
+            "{\"version\":1,\"providerNo\":\"000101\",\"drugs\":{}}",
+            "[null]",
+            "[{\"id\":{}}]"
+    })
+    void shouldFlagAnUnreadableSavedMedicationHistory_beforeSelectingAnAuthorOrUsingAnyRows(String stored) {
+        assertHistoryRequiresReview(stored, "[]");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "[] [{\"description\":\"Synthetic allergen\"}]",
+            "[{\"description\":\"first allergen\",\"description\":\"second allergen\"}]",
+            "null", "[null]", "{}", "[{\"id\":{}}]"
+    })
+    void shouldFlagAnUnreadableSavedAllergyList_beforeShowingTheMedicationHistory(String stored) {
+        assertHistoryRequiresReview("[]", stored);
+    }
+
+    private static void assertHistoryRequiresReview(String medications, String allergies) {
+        var saved = new FormBPMH();
+        saved.setId(42);
+        saved.setDemographicNo(1001);
+        saved.setProviderNo(101);
+        saved.setDrugs(medications);
+        saved.setAllergies(allergies);
+        saved.setFamilyDrName("Dr. Synthetic");
+        var formDao = mock(FormBPMHDao.class);
+        when(formDao.find(Integer.valueOf(42))).thenReturn(saved);
+        var providers = mock(ProviderDao.class);
+        var loader = new BpmhForm2Handler();
+        loader.setFormBPMHDao(formDao);
+        loader.setProviderDao(providers);
+        var demographics = mock(DemographicDao.class);
+        when(demographics.getDemographicById(1001)).thenReturn(new Demographic());
+        loader.setDemographicDao(demographics);
+        loader.setDemographicCustDao(mock(DemographicCustDao.class));
+        loader.setDrugDao(mock(DrugDao.class));
+        loader.setAllergyDao(mock(AllergyDao.class));
+        loader.setBpmhFormBean(new BpmhForm2Bean());
+        loader.setFormHistory(42);
+
+        assertThat(loader.getFormHistory()).isSameAs(saved);
+        assertThatThrownBy(loader::populateFormBean)
+                .isInstanceOf(BpmhForm2Handler.UnreadableMedicationHistory.class)
+                .hasMessage("The saved medication history requires review.")
+                .hasNoCause();
+        assertThat(saved.getDrugs()).isEqualTo(medications);
+        assertThat(saved.getAllergies()).isEqualTo(allergies);
+        verifyNoInteractions(providers);
+        verify(formDao, never()).persist(org.mockito.ArgumentMatchers.any());
+    }
+
+    @ParameterizedTest
     @CsvSource({"000101,101", "A001B2,-1", "7,7"})
     void shouldPersistAndRestoreOtcReviewedFlag_acrossFormHistorySnapshot(String exactProvider, int columnValue) {
         var captured = new java.util.concurrent.atomic.AtomicReference<io.github.carlos_emr.carlos.commn.model.FormBPMH>();
@@ -755,7 +832,16 @@ class BpmhForm2HandlerUnitTest {
         loader.setDrugDao(mock(DrugDao.class));
         loader.setAllergyDao(mock(io.github.carlos_emr.carlos.commn.dao.AllergyDao.class));
         loader.setFormHistory(42);
-        for (String legacyAllergies : new String[] {saved.getAllergies(), "", null}) {
+        String originalAllergies = saved.getAllergies();
+        String archivedAllergies = "[{\"description\":\"First archived allergen\",\"auditString\":\"old computed value\"},"
+                + "{\"description\":\"Second archived allergen\"}]  ";
+        saved.setAllergies(archivedAllergies);
+        loader.populateFormBean();
+        assertThat(loader.getBpmhFormBean().getAllergies()).extracting(io.github.carlos_emr.carlos.commn.model.Allergy::getDescription)
+                .containsExactly("First archived allergen", "Second archived allergen");
+        assertThat(saved.getAllergies()).isEqualTo(archivedAllergies);
+
+        for (String legacyAllergies : new String[] {originalAllergies, "", null}) {
             saved.setAllergies(legacyAllergies);
             loader.populateFormBean();
             assertThat(loader.getBpmhFormBean().getProvider()).isSameAs(provider);

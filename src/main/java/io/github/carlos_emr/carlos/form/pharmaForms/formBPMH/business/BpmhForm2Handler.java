@@ -44,8 +44,13 @@ import io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.bean.BpmhForm2Bean;
 import io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.util.CaseNoteParser;
 import io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.util.JsonUtil;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.DeserializationFeature;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.base.Ascii;
 
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -93,7 +98,8 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 public class BpmhForm2Handler {
 
     private static final Logger logger = MiscUtils.getLogger();
-    private static final com.fasterxml.jackson.databind.ObjectMapper HISTORY_JSON = new com.fasterxml.jackson.databind.ObjectMapper();
+    private static final ObjectMapper HISTORY_JSON = new ObjectMapper()
+            .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS, DeserializationFeature.FAIL_ON_READING_DUP_TREE_KEY);
     private static final int MEDICATION_HISTORY_BYTES = 16_777_215;
     private static final String[] IGNORE_METHODS = new String[]{
             "handler",
@@ -177,7 +183,6 @@ public class BpmhForm2Handler {
      * - retrieve new form
      * - retrieve form history
      */
-    @SuppressWarnings("unchecked") // json conversion is unchecked.
     public void populateFormBean(BpmhForm2Bean bpmhFormBean) {
         if (bpmhFormBean != null) {
             setBpmhFormBean(bpmhFormBean);
@@ -201,6 +206,7 @@ public class BpmhForm2Handler {
             getBpmhFormBean().setFormId(getFormHistory().getId() + "");
             getBpmhFormBean().setEditDate(getFormHistory().getFormEdited());
             var history = medicationHistory(getFormHistory().getDrugs(), getFormHistory().getProviderNo());
+            formBeanAllergyList = historyRows(readHistory(getFormHistory().getAllergies()), Allergy.class);
             formBeanProvider = history.providerNo() == null ? historicalProvider(getFormHistory().getProviderNo())
                     : getProviderDao().getProvider(history.providerNo());
             formBeanDrugList = history.rows();
@@ -210,11 +216,6 @@ public class BpmhForm2Handler {
             // note is only set and saved from the form table.
             getBpmhFormBean().setNote(getFormHistory().getNote());
             getBpmhFormBean().setConfirm(Boolean.TRUE.equals(getFormHistory().getOtcReviewed()));
-
-            // allergies and drugs are stored as serialized JSON
-            String allergies = getFormHistory().getAllergies();
-            formBeanAllergyList = StringUtils.isBlank(allergies) ? List.of()
-                    : (List<Allergy>) JsonUtil.jsonToPojoList(allergies, Allergy.class);
         }
 
         logger.debug("Initializing BPMH form bean for demographic no " + getDemographicNo());
@@ -250,26 +251,46 @@ public class BpmhForm2Handler {
 
     private record MedicationHistory(String providerNo, List<BpmhDrug> rows) {}
 
-    @SuppressWarnings("unchecked")
-    private static MedicationHistory medicationHistory(String stored, int numericProvider) {
-        if (StringUtils.isBlank(stored)) return new MedicationHistory(null, List.of());
+    public static final class UnreadableMedicationHistory extends IllegalStateException {
+        private UnreadableMedicationHistory() { super("The saved medication history requires review."); }
+    }
+
+    private static JsonNode readHistory(String stored) {
+        if (StringUtils.isBlank(stored)) return HISTORY_JSON.createArrayNode();
         try {
-            var json = HISTORY_JSON.readTree(stored);
-            String provider = null;
-            if (json.isObject()) {
-                var exact = json.path("providerNo");
-                if (!json.path("version").isIntegralNumber() || json.path("version").intValue() != 1
-                        || !exact.isTextual() || providerNumber(exact.textValue()) != numericProvider) {
-                    throw new IllegalStateException("BPMH history provider could not be verified");
-                }
-                provider = exact.textValue();
-                json = json.path("drugs");
-            }
-            if (!json.isArray()) throw new IllegalStateException("BPMH medication history is malformed");
-            return new MedicationHistory(provider, (List<BpmhDrug>) JsonUtil.jsonToPojoList(json, BpmhDrug.class));
-        } catch (com.fasterxml.jackson.core.JsonProcessingException | MissingHistoryProvider malformed) {
-            throw new IllegalStateException("BPMH medication history is malformed");
+            return HISTORY_JSON.readTree(stored);
+        } catch (JsonProcessingException malformed) {
+            throw new UnreadableMedicationHistory();
         }
+    }
+
+    private static <T> List<T> historyRows(JsonNode json, Class<T> rowType) {
+        if (!json.isArray()) throw new UnreadableMedicationHistory();
+        try {
+            // Old forms also serialized computed getters. Read their writable fields as before.
+            List<T> rows = HISTORY_JSON.readerForListOf(rowType)
+                    .without(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES).readValue(json);
+            if (rows.contains(null)) throw new UnreadableMedicationHistory();
+            return rows;
+        } catch (IOException malformed) {
+            throw new UnreadableMedicationHistory();
+        }
+    }
+
+    private static MedicationHistory medicationHistory(String stored, int numericProvider) {
+        var json = readHistory(stored);
+        if (!json.isObject()) return new MedicationHistory(null, historyRows(json, BpmhDrug.class));
+
+        var version = json.path("version");
+        var exact = json.path("providerNo");
+        if (!version.isInt() || version.intValue() != 1 || !exact.isTextual()) throw new UnreadableMedicationHistory();
+        String provider = exact.textValue();
+        try {
+            if (providerNumber(provider) != numericProvider) throw new UnreadableMedicationHistory();
+        } catch (MissingHistoryProvider malformed) {
+            throw new UnreadableMedicationHistory();
+        }
+        return new MedicationHistory(provider, historyRows(json.path("drugs"), BpmhDrug.class));
     }
 
     /** An old integer history can identify a provider only if one stored spelling matches. */
@@ -332,7 +353,7 @@ public class BpmhForm2Handler {
             try {
                 envelope.set("drugs", jsonDrugs.isEmpty() ? HISTORY_JSON.createArrayNode() : HISTORY_JSON.readTree(jsonDrugs));
                 jsonDrugs = HISTORY_JSON.writeValueAsString(envelope);
-            } catch (com.fasterxml.jackson.core.JsonProcessingException malformed) {
+            } catch (JsonProcessingException malformed) {
                 throw new IllegalStateException("BPMH medication history could not be stored", malformed);
             }
         }

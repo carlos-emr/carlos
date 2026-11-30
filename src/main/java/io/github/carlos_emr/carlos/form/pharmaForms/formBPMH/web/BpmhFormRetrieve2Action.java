@@ -56,6 +56,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 import io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.bean.BpmhDrug;
+import io.github.carlos_emr.carlos.commn.exception.PatientDirectiveException;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
@@ -76,7 +77,11 @@ public class BpmhFormRetrieve2Action extends ActionSupport {
     public String execute() {
         try {
             return executeForPatient();
-        } catch (io.github.carlos_emr.carlos.commn.exception.PatientDirectiveException denied) {
+        } catch (BpmhForm2Handler.UnreadableMedicationHistory unreadable) {
+            response.setStatus(HttpServletResponse.SC_CONFLICT);
+            request.setAttribute("bpmhUnreadableHistory", true);
+            return SUCCESS;
+        } catch (PatientDirectiveException denied) {
             response.setStatus(HttpServletResponse.SC_FORBIDDEN);
             return NONE;
         }
@@ -137,9 +142,9 @@ public class BpmhFormRetrieve2Action extends ActionSupport {
                 request.setAttribute("bpmhInvalidReportedMedication", true);
                 request.setAttribute("bpmh", bpmhFormHandler.getBpmhFormBean());
                 return SUCCESS;
+            } catch (SecurityException | PatientDirectiveException | BpmhForm2Handler.UnreadableMedicationHistory refusal) {
+                throw refusal;
             } catch (IOException | RuntimeException error) {
-                if (error instanceof SecurityException denied) throw denied;
-                if (error instanceof io.github.carlos_emr.carlos.commn.exception.PatientDirectiveException denied) throw denied;
                 if (io.github.carlos_emr.carlos.utility.DatabaseWriteConflict.isConflict(error)) {
                     return showConflict(loggedInInfo, requestedPatient);
                 }

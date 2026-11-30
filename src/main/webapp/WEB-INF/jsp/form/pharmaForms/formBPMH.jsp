@@ -167,6 +167,11 @@
 
     <body id="formBPMH">
 
+    <c:choose>
+    <c:when test="${bpmhUnreadableHistory}">
+        <p class="alert alert-warning" role="alert"><fmt:message key="colcamex.formBPMH.review.unreadableHistory"/></p>
+    </c:when>
+    <c:otherwise>
     <!--  HEADING  -->
     <!-- FORM BEGIN -->
     <form action="${pageContext.request.contextPath}/formBPMH" method="post">
@@ -583,6 +588,8 @@ ${carlos:forHtml(drugs.patientReportedUse)}</div>
             </table>
         </section>
     </form>
+    </c:otherwise>
+    </c:choose>
 
     <!-- FOOTER -->
     <footer>

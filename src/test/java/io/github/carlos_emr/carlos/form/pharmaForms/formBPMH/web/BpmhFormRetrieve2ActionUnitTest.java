@@ -149,6 +149,30 @@ class BpmhFormRetrieve2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(filled.getFormId()).as("a new form is id 0, which the page offers Save for").isEqualTo("0");
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"fetch", "print"})
+    void shouldShowAReviewNoticeWithoutRenderingMedicationOrPrinting_whenSavedHistoryIsUnreadable(String method) throws Exception {
+        var saved = new FormBPMH();
+        saved.setDemographicNo(1001);
+        when(handler.getFormHistory()).thenReturn(saved);
+        when(request.getParameter("demographic_no")).thenReturn("1001");
+        when(request.getParameter("formId")).thenReturn("7");
+        when(request.getParameter("method")).thenReturn(method);
+        when(request.getMethod()).thenReturn("print".equals(method) ? "POST" : "GET");
+        var posted = new BpmhForm2Bean();
+        posted.setDemographicNo("1001");
+        posted.setFormId("7");
+        action.setForm(posted);
+        org.mockito.Mockito.doThrow(BpmhForm2Handler.UnreadableMedicationHistory.class).when(handler).populateFormBean();
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        verify(response).setStatus(HttpServletResponse.SC_CONFLICT);
+        verify(request).setAttribute("bpmhUnreadableHistory", true);
+        verify(request, never()).setAttribute(eq("bpmh"), any());
+        verify(handler, never()).saveFormHistory();
+        verify(response, never()).getOutputStream();
+    }
+
     @Test
     void shouldOpenSavedForm_whenFormIdGiven() {
         FormBPMH saved = new FormBPMH();
