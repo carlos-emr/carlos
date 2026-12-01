@@ -87,6 +87,20 @@ final class DocumentSummaryRepair {
      * @throws DocumentSummaryService.RuleRefusal for a point that cites or describes text addressed to an AI
      */
     static Result repair(JsonNode output, String source) {
+        return repair(output, source, MAX_POINTS_LEFT_OUT);
+    }
+
+    /**
+     * How many points may be left out before the whole summary is refused: NONE (Ben, 1 Dec 2026: any dropped
+     * point refuses the summary, the strictest rule). A point that is repaired (shown as the document's own
+     * words, or, in the gateway, given the passage that holds its number) is not dropped and does not count. The
+     * left-out machinery stays (the count, the screen's notice, the overview report) so the limit can be raised
+     * once it has been measured; a repeated point is not a lost one.
+     */
+    static final int MAX_POINTS_LEFT_OUT = 0;
+
+    /** {@link #repair(JsonNode, String)} with an explicit limit on the points that may be left out (tests, and a raised limit). */
+    static Result repair(JsonNode output, String source, int maxLeftOut) {
         ClinicalSummaryAgentProtocol.exactFields(output, Set.of("overview", "points"));
         JsonNode points = output.path("points");
         if (!points.isArray() || points.isEmpty() || points.size() > MAX_POINTS) {
@@ -155,6 +169,11 @@ final class DocumentSummaryRepair {
             if (repaired) entry.put("repaired", true);
         }
         if (kept.isEmpty()) throw new IllegalArgumentException("No summary point could be tied to the document");
+        // A dropped point refuses the whole summary (the rule name and nothing of the document in the message).
+        if (leftOut > maxLeftOut) {
+            throw new DocumentSummaryService.RuleRefusal("points_left_out",
+                    "Summary points could not be tied to the document");
+        }
         // REPORT ONLY: the overview is the model's own prose and was never tied to a line of the document, with or
         // without this change, so it is not refused (the screen's notice says it may still mention what was left
         // out); the count lets the rate be measured.

@@ -49,13 +49,13 @@ class DocumentSummaryServiceUnitTest {
 
     @Test
     void shouldLeaveOutOrQuotePoints_withInventedEvidenceOrNoOverlap() throws Exception {
-        // A quote that is not in the document: that one point is left out and counted, the other stays. (Before the
-        // partial-summary change this refused the whole summary.)
+        // A quote that is not in the document: that point would be dropped, and any dropped point refuses the whole
+        // summary (Ben, 1 Dec 2026; the limit is DocumentSummaryRepair.MAX_POINTS_LEFT_OUT, none).
         ObjectNode invented = validOutput();
         ((ObjectNode) invented.path("points").get(0)).putArray("evidence").add("Hb was 102 g/L");
-        DocumentSummary left = new DocumentSummaryService(new CapturingAgent(invented)).summarize(SOURCE);
-        assertThat(left.points()).extracting(point -> point.get("text")).containsExactly("Repeat blood work was planned.");
-        assertThat(left.leftOut()).isEqualTo(1);
+        assertThatThrownBy(() -> new DocumentSummaryService(new CapturingAgent(invented)).summarize(SOURCE))
+                .isInstanceOf(ClinicalSummaryGenerationException.class)
+                .hasMessageContaining("points_left_out");
 
         // A point its own quote does not support: shown as the document's words and flagged, nothing left out.
         ObjectNode unsupported = validOutput();
