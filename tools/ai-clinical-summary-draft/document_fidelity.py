@@ -124,13 +124,36 @@ def paragraph_context(source):
             'paragraph_groups': [group['ids'] for group in groups]}
 
 
+def group_runs(paragraph_groups):
+    """``(run, continues)`` for each stretch of a group's passages that is contiguous in the source. A group a page break
+    joined has two runs. The text of one run is read as a paragraph of its own (a passage is always an exact piece of
+    the source, never two pieces glued together), and ``continues`` is True for the second run, whose first resulting
+    group the caller then merges into the previous one with ``join_with_previous``."""
+    for group in paragraph_groups:
+        runs = [[group[0]]]
+        for ref in group[1:]:
+            if int(ref) == int(runs[-1][-1]) + 1:
+                runs[-1].append(ref)
+            else:
+                runs.append([ref])
+        for index, run in enumerate(runs):
+            yield run, index > 0
+
+
+def join_with_previous(groups, first):
+    """Merge ``groups[first]`` into the group before it (the second half of a sentence a page break cut in two)."""
+    if 0 < first < len(groups):
+        groups[first - 1].extend(groups.pop(first))
+
+
 def prepare(source, *, compact=True):
     context = paragraph_context(source)
     if not compact:
         return context
     passages, evidence, groups, required, headings = {}, {}, [], [], {}
     # Reconstruct each original paragraph before considering structural list boundaries.
-    for old_group in context['paragraph_groups']:
+    for old_group, continues in group_runs(context['paragraph_groups']):
+        first_new = len(groups)
         paragraph = ''.join(context['passages'][ref] for ref in old_group)
         lines = paragraph.splitlines(keepends=True)
         header = lines[0] if lines else ''
@@ -178,6 +201,8 @@ def prepare(source, *, compact=True):
             if heading and len(group) == 1:
                 headings[group[0]] = (old_group[0], heading)
             groups.append(group)
+        if continues:
+            join_with_previous(groups, first_new)
     negated = {}
     for ref, passage in passages.items():
         for match in NEGATED_TERM.finditer(passage):

@@ -165,7 +165,8 @@ def source_context(source):
     """Keep paragraphs intact except for strictly recognized flat identity/clinical fields."""
     original = fidelity.prepare(source, compact=False)
     passages, groups, mandatory = {}, [], []
-    for old_group in original['paragraph_groups']:
+    for old_group, continues in fidelity.group_runs(original['paragraph_groups']):
+        first_new = len(groups)
         paragraph = ''.join(original['passages'][ref] for ref in old_group)
         lines = paragraph.splitlines(keepends=True)
         units = lines if len(lines) > 1 and all(fidelity.FLAT_FIELD.fullmatch(line.strip()) for line in lines) else [paragraph]
@@ -178,6 +179,8 @@ def source_context(source):
             groups.append(group)
             if fidelity.needs_retention(unit):
                 mandatory.extend(group)
+        if continues:
+            fidelity.join_with_previous(groups, first_new)
     # A PDF's letterhead, footer and page lines are passages the model is never offered (and the summary never shows).
     furniture = pdf_structure.boilerplate_lines(source)
     boilerplate = [ref for ref, text in passages.items() if pdf_structure.is_boilerplate(text, furniture)]

@@ -179,6 +179,23 @@ class NumberedAndPageBreak(unittest.TestCase):
         self.assertIn("Order blood tests:", context["passages"][joined[0][0]])
         self.assertIn("FBC, U&Es", context["passages"][joined[0][1]])
 
+    def test_every_passage_and_evidence_excerpt_stays_an_exact_piece_of_the_text_across_a_joined_page_break(self):
+        import document_distill as distill
+        import document_fidelity as fidelity
+        text = ("\nPage 1:\nRiverside Family Health Team\nTel 613-555-0110  Fax 613-555-0111\n"
+                "Plan - Commence paracetamol 1 g PRN - Order blood tests:\nPage 1 of 2\n"
+                "\nPage 2:\nRiverside Family Health Team\nTel 613-555-0110  Fax 613-555-0111\n"
+                "FBC, U&Es, creat, LFTs, CRP - Monitor neuro status\nPage 2 of 2\n")
+        context = distill.source_context(text)
+        for passage in context["passages"].values():
+            self.assertIn(passage, text)
+        prepared = fidelity.prepare(text)
+        for excerpts in prepared["evidence"].values():
+            for excerpt in excerpts:
+                self.assertIn(excerpt, text)
+        joined = [group for group in context["paragraph_groups"] if len(group) > 1]
+        self.assertEqual(1, len(joined), context["paragraph_groups"])
+
     def test_a_new_section_on_the_next_page_is_not_joined_to_the_page_before(self):
         import document_fidelity as fidelity
         text = ("\nPage 1:\nRiverside Family Health Team\nTel 613-555-0110  Fax 613-555-0111\n"
