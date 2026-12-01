@@ -27,6 +27,9 @@ public final class ClinicalSummaryTextExtractor {
     public record Extract(String text, boolean complete, String reason) { }
     private record Cached(Extract extract, long created, int bytes) { }
     private static final int MAX_FILE_BYTES = 20 * 1024 * 1024;
+    /** The reason shown when no page of a PDF has text: a scan or fax. Public so a test can name it. */
+    static final String NO_TEXT_LAYER = "This PDF has no text (a scanned or image-only document), so it cannot be summarised. "
+            + "Open the original; reading a scan needs OCR or manual review.";
     private static final int CACHE_BYTES = 8 * 1024 * 1024;
     private static final Map<String, Cached> CACHE = new LinkedHashMap<>(64, 0.75f, true);
     private static int cachedBytes;
@@ -94,6 +97,11 @@ public final class ClinicalSummaryTextExtractor {
                     readablePage |= !body.isBlank();
                     text.append("\nPage ").append(page).append(":\n").append(body);
                     if (text.length() > MAX_FILE_BYTES) return new Extract("", false, "Extracted text exceeds the reader's memory limit; open the original.");
+                }
+                // No page has any text: a scanned or image-only document (a faxed letter). Say that plainly; the
+                // empty text means no summary is attempted, and OCR is outside what this route does.
+                if (!readablePage && pdf.getNumberOfPages() > 0) {
+                    return new Extract("", false, NO_TEXT_LAYER);
                 }
                 return new Extract(readablePage ? text.toString() : "", false, emptyPage
                         ? "One or more pages have no readable text. Images, handwriting and visual layout require review of the original."
