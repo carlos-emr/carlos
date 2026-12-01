@@ -98,8 +98,6 @@
 <fmt:message key="chartspace.chartSpace.countTitle" var="csCountTitle"/>
 <fmt:message key="chartspace.chartSpace.moreHover" var="csMoreHover"/>
 <fmt:message key="chartspace.chartSpace.moreClick" var="csMoreClick"/>
-<fmt:message key="chartspace.chartSpace.allShown" var="csAllShown"/>
-<fmt:message key="chartspace.chartSpace.scrollAll" var="csScrollAll"/>
 <fmt:message key="chartspace.chartSpace.showLess" var="csShowLess"/>
 <fmt:message key="chartspace.chartSpace.notesPlaceholder" var="csNotesPlaceholder"/>
 <!DOCTYPE html>
@@ -194,8 +192,6 @@
                 countTitle: '${carlos:forJavaScript(csCountTitle)}',
                 moreHover: '${carlos:forJavaScript(csMoreHover)}',
                 moreClick: '${carlos:forJavaScript(csMoreClick)}',
-                allShown: '${carlos:forJavaScript(csAllShown)}',
-                scrollAll: '${carlos:forJavaScript(csScrollAll)}',
                 showLess: '${carlos:forJavaScript(csShowLess)}',
                 titles: {
                     allergies: '${carlos:forJavaScript(csTitleAllergies)}',

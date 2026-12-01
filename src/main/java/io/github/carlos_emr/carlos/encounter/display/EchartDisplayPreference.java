@@ -91,7 +91,7 @@ public enum EchartDisplayPreference {
 
     /**
      * In ChartSpace (#4349), a box with more rows than it shows opens in place while the pointer is
-     * over it, instead of waiting for a click on its "more" bar. Keyboard focus and the "more" bar
+     * over it, instead of waiting for a click on the "6 of 18" count in its header. Keyboard focus and that count
      * open a box either way. On by default; providers who find the movement distracting turn it off.
      * Not in OSCAR 19.
      */

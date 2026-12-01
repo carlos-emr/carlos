@@ -17,7 +17,8 @@ What it demonstrates, and where each piece stands in the real page:
 | Idea | Mockup | Real ChartSpace page |
 |------|--------|----------------------|
 | Legacy look: header colours, column order, one-line rows | Yes | Yes (`css/chartspace.css`) |
-| "6 of 18" in the header and a "▾ 12 more" bar, so a box that is showing everything looks different from one that isn't | Yes | Yes |
+| Three columns at every width but a phone, legacy font and row height (12px Arial, 18px rows) | Yes | Yes |
+| "6 of 18 ▾" in the header (the button that opens the box) and a faded last row, so a box that is showing everything looks different from one that isn't, without an extra row | Yes | Yes |
 | Expand a box on hover (overlays the boxes below, widens toward the centre), with a provider setting to turn it off | Yes | Yes: Preferences > eChart > "Expand ChartSpace Boxes on Hover" |
 | Sizes as variables (`--cs-visible-rows`, `--cs-row-h`, column widths, open-box width, hover delay) | Yes, with sliders | Variables in place; no clinic setting writes them yet |
 | Each box shown, always shown, tucked away or off; moved between columns; reordered | Yes | Presets only (`ChartSpacePreset`) |
@@ -37,7 +38,7 @@ Every ChartSpace change is checked against two demo patients from the developmen
 
 | Case | demographicNo | Patient | What it exercises |
 |------|---------------|---------|-------------------|
-| Full history | 1 | FAKE-Jacky FAKE-Jones | Every box has rows; Labs (81), Consultations (256) and Forms overflow, so "more", hover and scrolling all show. History notes in every CPP issue. |
+| Full history | 1 | FAKE-Jacky FAKE-Jones | Every box has rows; Labs (81), Consultations (256) and Forms overflow, so the "6 of N" button, hover and scrolling all show. History notes in every CPP issue. |
 | Minimal history | 4 | FAKE-Kevin FAKE-Vastal | Nothing on file except due preventions: every other box is empty, the right column collapses and the "Hidden" panel holds the rest. |
 
 Open them at `/carlos/encounter/chartspace?demographicNo=1` and `?demographicNo=4` while signed
