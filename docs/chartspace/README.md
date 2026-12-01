@@ -18,6 +18,7 @@ What it demonstrates, and where each piece stands in the real page:
 |------|--------|----------------------|
 | Legacy look: header colours, column order, one-line rows | Yes | Yes (`css/chartspace.css`) |
 | Three columns at every width but a phone, legacy font and row height (12px Arial, 18px rows) | Yes | Yes |
+| Fit columns to the screen: each side column shares the window height among its boxes (every box with rows gets one, then one more in turn), so the last box is on screen without scrolling; taller windows show more rows | Yes, with a switch | Yes, always on wider than a phone |
 | "6 of 18 ▾" in the header (the button that opens the box) and a faded last row, so a box that is showing everything looks different from one that isn't, without an extra row | Yes | Yes |
 | Expand a box on hover (overlays the boxes below, widens toward the centre), with a provider setting to turn it off | Yes | Yes: Preferences > eChart > "Expand ChartSpace Boxes on Hover" |
 | Sizes as variables (`--cs-visible-rows`, `--cs-row-h`, column widths, open-box width, hover delay) | Yes, with sliders | Variables in place; no clinic setting writes them yet |

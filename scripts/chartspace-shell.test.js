@@ -251,3 +251,21 @@ test('an EMPTY box keeps its natural height: no reserved size, count or "more" b
   assert.equal(byClass(card, 'cs-block-count')[0].hidden, true);
   assert.equal(byClass(card, 'cs-more')[0].hidden, true);
 });
+
+test('allocateRows gives every box a row, then shares the rest in turn, never past a box\'s own rows', () => {
+  global.window = { document: new FakeDocument() };
+  delete require.cache[require.resolve(SHELL_PATH)];
+  try {
+    require(SHELL_PATH);
+    const allocate = global.window.ChartSpace.allocateRows;
+    // A short box shows everything; the long ones split the rest evenly.
+    assert.deepEqual(allocate([3, 81, 256, 0], 20), [3, 9, 8, 0]);
+    // Room for everything: every box shows all its rows.
+    assert.deepEqual(allocate([2, 5], 100), [2, 5]);
+    // Less room than boxes: still one row each, the column then scrolls.
+    assert.deepEqual(allocate([10, 10, 10], 2), [1, 1, 1]);
+  } finally {
+    delete global.window;
+    delete require.cache[require.resolve(SHELL_PATH)];
+  }
+});

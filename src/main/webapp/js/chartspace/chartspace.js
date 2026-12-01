@@ -31,6 +31,11 @@
  * opens in place (overlaying the boxes below) on hover when the provider's preference allows it,
  * on keyboard focus, or pinned by the header button. The card reserves the closed height so
  * opening never moves the column.
+ *
+ * Fit to screen: on anything wider than a phone, each side column gets the window height below
+ * its top, and its rows are shared among its boxes (allocateRows), so the last box is on screen
+ * without scrolling, as far as the window allows. --cs-visible-rows applies where nothing is
+ * fitted (phones, the main area, the hidden panel).
  */
 (function (root) {
   'use strict';
@@ -73,6 +78,41 @@
       return fallback;
     }
   }
+
+  /**
+   * Shares a column's row budget among its boxes: every box with rows gets one, then one more at a
+   * time in turn while the budget lasts. A short box shows all its rows; the long ones split what
+   * is left evenly. Never gives a box more rows than it has, or a box with rows fewer than one.
+   *
+   * @param {number[]} totals rows each box has
+   * @param {number} budget rows the column has room for
+   * @return {number[]} rows to show for each box
+   */
+  function allocateRows(totals, budget) {
+    var rows = totals.map(function (total) {
+      return total > 0 ? 1 : 0;
+    });
+    var left = budget - rows.reduce(function (a, b) {
+      return a + b;
+    }, 0);
+    var grew = true;
+    while (left > 0 && grew) {
+      grew = false;
+      for (var i = 0; i < rows.length && left > 0; i++) {
+        if (rows[i] < totals[i]) {
+          rows[i]++;
+          left--;
+          grew = true;
+        }
+      }
+    }
+    return rows;
+  }
+
+  // Phones stack the columns (chartspace.css), so nothing is fitted there.
+  var PHONE_QUERY = '(max-width: 639.98px)';
+  // Fallback row height in px when no row has been drawn yet (18px is the CSS default).
+  var DEFAULT_ROW_PX = 18;
 
   /** Rows a block rendered: every renderer draws its items as the one list in its body. */
   function itemCount(body) {
@@ -123,6 +163,8 @@
       doc.body.className = (doc.body.className ? doc.body.className + ' ' : '') + 'cs-hover-expand';
     }
     var visibleRows = cssCount('--cs-visible-rows', DEFAULT_VISIBLE_ROWS);
+    // Rows per box from fitting its column to the screen; a box not listed uses visibleRows.
+    var fitRows = {};
 
     ids.forEach(function (id) {
       var card = el('article', 'cs-block');
@@ -182,7 +224,8 @@
       var card = cards[id];
       var total = statuses[id] === 'OK' ? itemCount(bodies[id]) : 0;
       var pinned = card.className.indexOf('is-open') !== -1;
-      var hasMore = total > visibleRows;
+      var shown = fitRows[id] || visibleRows;
+      var hasMore = total > shown;
       card.className = 'cs-block' + (total ? ' is-sized' : '') + (hasMore ? ' has-more' : '') + (pinned && hasMore ? ' is-open' : '');
       if (!total) {
         card.removeAttribute('style');
@@ -190,7 +233,7 @@
         mores[id].hidden = true;
         return;
       }
-      card.setAttribute('style', '--rows: ' + Math.min(total, visibleRows));
+      card.setAttribute('style', '--rows: ' + Math.min(total, shown));
       counts[id].hidden = hasMore;
       mores[id].hidden = !hasMore;
       if (!hasMore) {
@@ -198,10 +241,60 @@
         counts[id].setAttribute('title', fmt(i18n.countTitle, [total, total]));
         return;
       }
-      swap(mores[id], fmt(i18n.countOf, [visibleRows, total]), pinned ? (i18n.showLess || '') : String(total));
-      var hint = fmt(expandOnHover ? i18n.moreHover : i18n.moreClick, [total - visibleRows]);
+      swap(mores[id], fmt(i18n.countOf, [shown, total]), pinned ? (i18n.showLess || '') : String(total));
+      var hint = fmt(expandOnHover ? i18n.moreHover : i18n.moreClick, [total - shown]);
       mores[id].setAttribute('title', hint);
-      mores[id].setAttribute('aria-label', fmt(i18n.countTitle, [visibleRows, total]) + '. ' + hint);
+      mores[id].setAttribute('aria-label', fmt(i18n.countTitle, [shown, total]) + '. ' + hint);
+    }
+
+    /**
+     * Fits the two side columns to the window (see the file comment) and re-sizes every card.
+     * Without a real browser window (tests) or on a phone, every box uses visibleRows.
+     */
+    function fit() {
+      fitRows = {};
+      var fits = typeof root.innerHeight === 'number' && typeof root.matchMedia === 'function'
+        && !root.matchMedia(PHONE_QUERY).matches;
+      if (fits) {
+        ['left', 'right'].forEach(function (region) {
+          fitRegion(regions[region]);
+        });
+      }
+      ids.forEach(size);
+    }
+
+    function fitRegion(host) {
+      if (!host || !host.offsetParent) {
+        return; // a column the layout hides
+      }
+      var sample = host.querySelector('.cs-block-body > ul > li');
+      var rowPx = sample ? sample.getBoundingClientRect().height : DEFAULT_ROW_PX;
+      if (!(rowPx > 0)) {
+        rowPx = DEFAULT_ROW_PX;
+      }
+      // Room from the column's top to the bottom of the window, less half a row of breathing room.
+      var room = root.innerHeight - (host.getBoundingClientRect().top + (root.scrollY || 0)) - rowPx / 2;
+      var fitted = [];
+      var totals = [];
+      Array.prototype.forEach.call(host.children, function (card) {
+        if (card.className.indexOf('cs-block') === -1) {
+          return; // the visually-hidden column heading takes no room
+        }
+        var id = card.getAttribute('data-block');
+        var gap = parseFloat(root.getComputedStyle(card).marginBottom) || 0;
+        var total = statuses[id] === 'OK' ? itemCount(bodies[id]) : 0;
+        if (total) {
+          fitted.push(id);
+          totals.push(total);
+          room -= card.querySelector('.cs-block-head').getBoundingClientRect().height + gap;
+        } else {
+          room -= card.getBoundingClientRect().height + gap; // loading, empty or no-access message
+        }
+      });
+      var rows = allocateRows(totals, Math.floor(room / rowPx));
+      fitted.forEach(function (id, index) {
+        fitRows[id] = rows[index];
+      });
     }
 
     function isOpen() {
@@ -261,12 +354,21 @@
       cards[id].removeAttribute('aria-busy');
       size(id);
       place();
+      fit();
       if (announcer) {
         announcer.textContent = fmt(i18n[ANNOUNCE[state]], [titles[id] || '', count]);
       }
     }
 
     place();
+
+    if (typeof root.addEventListener === 'function') {
+      var resizeTimer = null;
+      root.addEventListener('resize', function () {
+        root.clearTimeout(resizeTimer);
+        resizeTimer = root.setTimeout(fit, 120);
+      });
+    }
 
     ids.forEach(function (id) {
       var block = blocks[id];
@@ -315,4 +417,5 @@
 
   root.ChartSpace = root.ChartSpace || {};
   root.ChartSpace.init = init;
+  root.ChartSpace.allocateRows = allocateRows;
 })(typeof window !== 'undefined' ? window : this);

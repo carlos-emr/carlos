@@ -24,7 +24,7 @@
    dense alternating rows, three columns) on Bootstrap 5.
 
    Every size is a variable on .cs-page, so a clinic setting can change box sizes without touching
-   this file: --cs-visible-rows (rows a box shows closed), --cs-expand-rows (rows an open box
+   this file: --cs-visible-rows (rows a box shows closed where columns are not fitted to the screen), --cs-expand-rows (rows an open box
    shows before it scrolls), --cs-row-h, --cs-head-h, the column widths and the open-box width.
    chartspace.js reads the two row counts from here. Grid tracks use minmax(0,1fr) and children
    min-width:0 so long text can never force horizontal scroll. */
@@ -134,6 +134,9 @@
 .cs-block-count[hidden], .cs-more[hidden] { display: none; }
 .cs-when-open { display: none; }
 .cs-block-body > .cs-state { padding: .25rem .5rem; }
+/* position: relative makes the list the containing block of the visually-hidden status words, so
+   the ones in rows the box is not showing are clipped with them instead of stretching the page. */
+.cs-block-body > ul { position: relative; }
 .cs-block.is-sized .cs-block-body > ul { max-height: calc(var(--rows) * var(--cs-row-h)); overflow: hidden; transition: max-height var(--cs-anim) ease 0s; }
 
 /* Every list row is one line of the same height, like the legacy boxes; long names end in "...". */
