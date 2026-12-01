@@ -23,7 +23,13 @@ The model/provider remain Qwen3.5-35B-A3B on Parasail; no routing or privacy res
 4. The host combines the prose and reserved source passages, resolves exact evidence, and applies
    the unchanged public output validator. Numeric values must occur in the point's cited passages;
    additional lexical checks reject certain unsupported physiological labels and broad symptom
-   generalizations. These checks establish limited provenance, not semantic equivalence.
+   generalizations. These checks establish limited provenance, not semantic equivalence. If the
+   model's one repair attempt still leaves a number its point's citations do not hold, that point
+   costs only itself (`numeric_repair.py`, no model call, nothing written): it is re-pointed when
+   every missing number is in exactly one other passage that also holds the point's words
+   (`renumber-citation`), otherwise shown as the cited passages' own words (`numeric-own-words`)
+   or, if those do not fit a point, left out (`numeric-left-out`). The counts are in the trace.
+   The review in step 5 and every other mechanical check still apply to the repaired draft.
 5. A separate call reviews the **entire source and combined draft** for missing relevant detail,
    unsupported meaning, altered status/conditions and contradictions. It can request one revision;
    the revised draft must pass another review. Unresolved review, invalid output, timeout or refusal
