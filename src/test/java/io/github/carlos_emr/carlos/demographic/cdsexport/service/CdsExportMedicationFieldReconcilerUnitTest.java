@@ -480,6 +480,46 @@ class CdsExportMedicationFieldReconcilerUnitTest {
         assertThat(result.supersedesSenderSource()).isTrue();
     }
 
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(ints = {120, 121, 255})
+    void shouldReexportTheNameWrittenByImport_whenAVerifiedArchiveHasNoDin(int length) throws Exception {
+        String name = "N".repeat(length - 1) + "𐐀";
+        var document = (com.fasterxml.jackson.databind.node.ObjectNode) JSON.valueToTree(source());
+        document.put("name", name).putNull("din");
+        document.putObject("writtenDirections").put("text", "Take daily.");
+        var archive = JSON.copy().disable(DeserializationFeature.ADJUST_DATES_TO_CONTEXT_TIME_ZONE)
+                .treeToValue(document, CdsMedicationDto.class);
+        var drugs = org.mockito.Mockito.mock(io.github.carlos_emr.carlos.commn.dao.DrugDao.class);
+        var dates = org.mockito.Mockito.mock(io.github.carlos_emr.carlos.commn.dao.PartialDateDao.class);
+        var captured = org.mockito.ArgumentCaptor.forClass(io.github.carlos_emr.carlos.commn.model.Drug.class);
+        org.mockito.Mockito.doAnswer(call -> {
+            call.<io.github.carlos_emr.carlos.commn.model.Drug>getArgument(0).setId(51);
+            return null;
+        }).when(drugs).persist(org.mockito.ArgumentMatchers.any());
+        boolean active = org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive();
+        try {
+            org.springframework.transaction.support.TransactionSynchronizationManager.setActualTransactionActive(true);
+            assertThat(new CdsMedicationPersister(drugs, dates, null).write(27, "audit", archive))
+                    .containsEntry("drugs", "51");
+        } finally {
+            org.springframework.transaction.support.TransactionSynchronizationManager.setActualTransactionActive(active);
+        }
+        org.mockito.Mockito.verify(drugs).persist(captured.capture());
+        var stored = captured.getValue();
+        assertThat(length <= 120 ? stored.getCustomName() : stored.getBrandName()).isEqualTo(name);
+        var nativeFields = baseline();
+        nativeFields.put("customName", stored.getCustomName());
+        nativeFields.put("BN", stored.getBrandName());
+        nativeFields.put("regional_identifier", stored.getRegionalIdentifier());
+        nativeFields.put("special", stored.getSpecial());
+        nativeFields.put("special_instruction", stored.getSpecialInstruction());
+        var result = reconcile(fixture(nativeFields, numbers(), true, archive, nativeFields));
+        assertThat(result.mapping().nativeRowRepresentable()).isTrue();
+        assertThat(result.mapping().value().fields()).containsEntry(Field.DrugName, name);
+        assertThat(result.preparedPaths()).contains("DrugName");
+        assertThat(result.currentPaths()).isEmpty();
+    }
+
     @Test
     void shouldKeepTheHistoricalArchiveTextAndFlagConflicts_whenReexportingAnImportedRegimen() throws Exception {
         var document = (com.fasterxml.jackson.databind.node.ObjectNode) JSON.valueToTree(source());

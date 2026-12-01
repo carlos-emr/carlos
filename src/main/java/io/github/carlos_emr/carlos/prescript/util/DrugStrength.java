@@ -28,13 +28,13 @@ public record DrugStrength(Float amount, String unit) {
     /** Verifies each supplied legacy strength field against the product evidence used on read. */
     public void requireMatchingEcho(Float legacyStrength, String legacyUnit) {
         if (legacyStrength != null && !legacyStrength.equals(amount)
-                || legacyUnit != null && !legacyUnit.isBlank() && !Strings.CI.equals(legacyUnit.strip(), unit)) {
+                || legacyUnit != null && !legacyUnit.isBlank() && !sameClinicallyCasedText(legacyUnit.strip(), unit)) {
             throw new IllegalArgumentException("Legacy and exact medication strengths disagree");
         }
     }
 
     private static final List<String> STRENGTH_UNITS = List.of(
-            "units", "unit", "mmol", "mcg", "meq", "mg", "kg", "µg", "μg", "ug", "ml", "iu", "g", "l", "%");
+            "units", "unit", "miu", "mu", "mmol", "mcg", "meq", "mg", "kg", "µg", "μg", "ug", "ml", "iu", "g", "l", "%");
     private static final List<String> CONCENTRATION_BASES = List.of(
             "actuations", "actuation", "act", "sprays", "spray", "drops", "drop", "doses", "dose",
             "metered doses", "metered dose", "metered actuations", "metered actuation",
@@ -149,7 +149,7 @@ public record DrugStrength(Float amount, String unit) {
     }
 
     /**
-     * Compares two medication text values case-insensitively after normalizing plain ASCII decimal strength
+     * Compares medication identity text while retaining clinically significant unit-prefix case and normalizing plain ASCII decimal strength
      * amounts and removing spaces between matched numbers and strength units via {@link #identityText(String)}.
      *
      * @param a String first medication text to compare, or {@code null}
@@ -157,7 +157,23 @@ public record DrugStrength(Float amount, String unit) {
      * @return boolean {@code true} if both inputs are {@code null} or normalize to equal case-insensitive identity text
      */
     public static boolean sameIdentityText(String a, String b) {
-        return Strings.CI.equals(identityText(a), identityText(b));
+        return sameClinicallyCasedText(identityText(a), identityText(b));
+    }
+
+    // These SI prefixes have different meanings in upper and lower case (e.g. mIU and MIU).
+    // Match complete unit tokens, including a unit following a number or a division sign.
+    private static final Pattern PREFIXED_UNIT = Pattern.compile(
+            "(?<!\\p{L})([mMpPyYzZrRqQ])(?i:iu|u|mol|bq|gy|sv|hz|eq|pa|w|v)(?!\\p{L})");
+
+    private static boolean sameClinicallyCasedText(String first, String second) {
+        if (!Strings.CI.equals(first, second)) return false;
+        if (first == null || first.equals(second)) return true;
+        Matcher units = PREFIXED_UNIT.matcher(first);
+        while (units.find()) {
+            int prefix = units.start(1);
+            if (first.charAt(prefix) != second.charAt(prefix)) return false;
+        }
+        return true;
     }
 
     /** The optional short unit column is a projection. The original dosage text is held separately. */

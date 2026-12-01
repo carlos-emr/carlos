@@ -512,9 +512,33 @@ public final class PrescriptionDispensingFooter {
         return null;
     }
 
+    /** A package measurement present only on the written prescription must survive renewal. */
+    static String writtenPackageQuantity(String text, String quantity, String unit, Integer repeats) {
+        if (text == null || !text.contains(" (")) return null;
+        Footer footer = reviewedFooter(text, quantity, unit, repeats);
+        String written;
+        if (footer != null) {
+            written = text.substring(footer.amountStart(), footer.amountEnd());
+        } else {
+            SingleField field = singleField(text);
+            if (field == null || !field.quantityField() || !field.matches(text, quantity, unit, repeats)) return null;
+            written = text.substring(field.valueStart(), field.valueEnd());
+        }
+        int size = written.indexOf(" (");
+        String recorded = Objects.toString(RxUtil.recordedDispenseText(quantity, unit), "");
+        return size > 0 && isDispenseAmount(written, null, null)
+                && RxUtil.matchesDispensingQuantity(written.substring(0, size), recorded) ? written : null;
+    }
+
     /** Formats only the dispensing fields recorded on the order, including an explicit zero. */
     public static String forIssue(boolean mitte, String quantity, String unit, Integer repeats) {
-        String amount = quantityWithUnit(quantity, unit);
+        return forIssue(null, mitte, quantity, unit, repeats);
+    }
+
+    /** Includes a package measurement from the verified written footer when the order fields omit it. */
+    public static String forIssue(String directions, boolean mitte, String quantity, String unit, Integer repeats) {
+        String recordedPackage = writtenPackageQuantity(directions, quantity, unit, repeats);
+        String amount = recordedPackage == null ? quantityWithUnit(quantity, unit) : recordedPackage;
         String writtenQuantity = amount.isEmpty() ? "" : (mitte ? "Mitte:" : "Qty:") + amount;
         if (repeats == null) return writtenQuantity;
         return (writtenQuantity.isEmpty() ? "" : writtenQuantity + " ") + "Repeats:" + repeats;

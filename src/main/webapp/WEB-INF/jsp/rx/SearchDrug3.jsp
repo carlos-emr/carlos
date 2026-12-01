@@ -1566,7 +1566,7 @@ function renderRxStage() {
                      if (el.carlosPropertyVersion === version && !el._rxUnsentDose) {
                          if (special) el.defaultValue = value;
                          if (parsed && typeof parsed.restoredValue === 'string') {
-                             if (/^(minimum|maximum)_/.test(elementId)) {
+                             if (/^(minimum|maximum|repeats)_/.test(elementId)) {
                                  el.value = parsed.restoredValue;
                              } else {
                                  el.textContent = parsed.restoredValue;

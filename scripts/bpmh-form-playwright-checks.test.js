@@ -248,76 +248,60 @@ test('artifact retention failure cannot replace the original missing-instruction
   await assert.rejects(work, error => error.errors?.[0].message.includes('saved drug instruction') && error.errors[1] === artifactFailure);
 });
 
-test('formBPMH reuses freed draft indices <= 255 and blocks submit when Struts collection limit is exceeded', () => {
+test('formBPMH submits 257 chart medicines and counts only patient-reported additions', () => {
   const jsp = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/form/pharmaForms/formBPMH.jsp'), 'utf8');
   const start = jsp.indexOf("const rows = document.getElementById('bpmhMedicationRows');");
   const end = jsp.indexOf('$("#editFamilyDr").click(', start);
   assert.ok(start > 0 && end > start);
 
-  const rowEntries = [];
-  for (let i = 0; i <= 255; i++) {
-    rowEntries.push({
-      fields: [{ name: `form.drugs[${i}].what`, validity: '', attrs: {},
-        setAttribute(k, v) { this.attrs[k] = v; }, removeAttribute(k) { delete this.attrs[k]; },
-        setCustomValidity(m) { this.validity = m; }, reportValidity() { this.reported = true; }, focus() {} }],
-    });
-  }
   const listeners = {};
-  const formListeners = {};
-  const add = { disabled: false, addEventListener(ev, fn) { listeners[`add:${ev}`] = fn; } };
-  const bpmhForm = { addEventListener(ev, fn) { formListeners[ev] = fn; } };
+  const entries = Array.from({ length: 257 }, (_, i) => ({ chartId: String(i + 1) }));
+  function reportedRow() {
+    const input = {
+      attrs: {}, focus() { this.focused = true; },
+      setAttribute(k, v) { this.attrs[k] = v; }, removeAttribute(k) { delete this.attrs[k]; },
+      setCustomValidity(message) { this.validity = message; }, reportValidity() { this.reported = true; },
+    };
+    return { input, querySelector: selector => selector === '[name="bpmhReportedMedication"]' && input };
+  }
+  const form = { addEventListener(event, fn) { listeners[event] = fn; } };
+  const add = { addEventListener(event, fn) { listeners.add = fn; } };
   const rows = {
-    dataset: {rowLimitMessage: 'Translated medication row limit'},
-    closest: sel => (sel === 'form' ? bpmhForm : null),
-    addEventListener(ev, fn) { listeners[`rows:${ev}`] = fn; },
-    append(fragment) { rowEntries.push(fragment); },
-    querySelectorAll(sel) {
-      const allFields = rowEntries.flatMap(r => r.fields);
-      if (sel === '[name^="form.drugs["]') return allFields.filter(f => f.name.startsWith('form.drugs['));
-      if (sel === '[data-bpmh-limit-invalid]') return allFields.filter(f => f.attrs['data-bpmh-limit-invalid']);
-      return [];
-    },
-    querySelector(sel) {
-      const entry = rowEntries.find(r => r.fields.some(f => '[name="' + f.name + '"]' === sel));
-      return entry ? {closest: () => ({querySelector: () => entry.fields.find(f => f.type !== 'hidden')})} : null;
+    dataset: { rowLimitMessage: 'Translated patient-reported medication limit' },
+    closest: () => form, append: row => entries.push(row),
+    addEventListener(event, fn) { listeners.remove = fn; },
+    querySelectorAll(selector) {
+      const inputs = entries.filter(entry => entry.input).map(entry => entry.input);
+      if (selector === 'input[name="bpmhReportedMedication"]:not([type="hidden"])') return inputs;
+      if (selector === '[data-bpmh-limit-invalid]') return inputs.filter(input => input.attrs['data-bpmh-limit-invalid']);
+      throw new Error('Unexpected row selector ' + selector);
     },
   };
-  const template = {
-    content: {
-      cloneNode() {
-        const id = {name: '', type: 'hidden', dataset: {medicationField: 'id'}, attrs: {}};
-        const index = {name: 'bpmhRowIndex', type: 'hidden', attrs: {}};
-        const name = {name: 'bpmhReportedMedication', attrs: {}, focus() { this.focused = true; }};
-        const fields = [id, index, name, {name: 'bpmhReportedUse', attrs: {}}, {name: 'bpmhInstruction', attrs: {}}];
-        return {fields, querySelectorAll: () => [id],
-          querySelector: sel => fields.find(f => '[name="' + f.name + '"]' === sel)};
-      },
-    },
-  };
-  vm.runInNewContext(jsp.slice(start, end), {
-    document: { getElementById: id => ({ bpmhMedicationRows: rows, bpmhAddReportedMedication: add, bpmhReportedMedicationTemplate: template }[id]) },
-  });
-
-  assert.equal(add.disabled, true, 'all 256 slots 0..255 are full');
-  // Remove slot 42 and confirm the next added row reuses index 42 instead of overflowing to 256
-  const removed = rowEntries[42];
-  listeners['rows:click']({ target: { closest: sel => (sel === '[data-remove-reported-medication]' ? { closest: () => ({ remove() { rowEntries.splice(rowEntries.indexOf(removed), 1); } }) } : null) } });
+  const template = { content: { cloneNode: reportedRow } };
+  vm.runInNewContext(jsp.slice(start, end), { document: { getElementById: id => ({
+    bpmhMedicationRows: rows, bpmhAddReportedMedication: add, bpmhReportedMedicationTemplate: template,
+  }[id]) } });
+  function submits() {
+    let allowed = true;
+    listeners.submit({ preventDefault() { allowed = false; } });
+    return allowed;
+  }
   assert.equal(add.disabled, false);
-  listeners['add:click']();
-  assert.deepEqual(rowEntries.at(-1).fields.map(field => field.name),
-    ['form.drugs[42].id', 'bpmhRowIndex', 'bpmhReportedMedication', 'bpmhReportedUse', 'bpmhInstruction']);
-  assert.equal(rowEntries.at(-1).fields[1].value, 42);
+  assert.equal(submits(), true);
+  for (let i = 0; i < 256; i++) listeners.add();
+  assert.ok(entries.at(-1).input.focused);
   assert.equal(add.disabled, true);
-  formListeners.submit({ preventDefault() { assert.fail('A full form with valid slots must submit'); } });
+  assert.equal(submits(), true);
+  listeners.add();
+  assert.equal(entries.length, 257 + 256);
 
-  // Server-loaded row > 255 blocks submit and preserves typed input via reportValidity
-  const overflowField = { name: 'bpmhInstruction', validity: '', attrs: {},
-    setAttribute(k, v) { this.attrs[k] = v; }, removeAttribute(k) { delete this.attrs[k]; },
-    setCustomValidity(m) { this.validity = m; }, reportValidity() { this.reported = true; } };
-  rowEntries.push({ fields: [{name: "form.drugs[256].id", type: "hidden", attrs: {}}, overflowField] });
-  let prevented = false;
-  formListeners.submit({ preventDefault() { prevented = true; } });
-  assert.equal(prevented, true);
-  assert.equal(overflowField.validity, rows.dataset.rowLimitMessage);
-  assert.equal(overflowField.reported, true);
+  const excess = reportedRow();
+  entries.push(excess);
+  assert.equal(submits(), false);
+  assert.equal(excess.input.validity, rows.dataset.rowLimitMessage);
+  assert.equal(excess.input.reported, true);
+  listeners.remove({ target: { closest: () => ({ closest: () => ({ remove: () => entries.splice(257, 1) }) }) } });
+  assert.equal(excess.input.validity, '');
+  assert.equal(submits(), true);
+  assert.equal(entries.filter(row => row.chartId).length, 257);
 });

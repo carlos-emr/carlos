@@ -529,6 +529,75 @@ class BpmhFormRetrieve2ActionUnitTest extends CarlosUnitTestBase {
         verify(handler, never()).savePreparedHistory(any());
     }
 
+    private void postChartRows(int count) {
+        String[] ids = new String[count], versions = new String[count], names = new String[count];
+        String[] uses = new String[count], instructions = new String[count];
+        for (int i = 0; i < count; i++) {
+            ids[i] = Integer.toString(i + 1);
+            versions[i] = "review-" + ids[i];
+            names[i] = "";
+            uses[i] = "Reported use " + ids[i];
+            instructions[i] = "Instruction " + ids[i];
+        }
+        when(request.getParameterValues("bpmhMedicationId")).thenReturn(ids);
+        when(request.getParameterValues("bpmhReviewedVersion")).thenReturn(versions);
+        when(request.getParameterValues("bpmhReportedMedication")).thenReturn(names);
+        when(request.getParameterValues("bpmhReportedUse")).thenReturn(uses);
+        when(request.getParameterValues("bpmhInstruction")).thenReturn(instructions);
+    }
+
+    private static void assertAllChartRows(BpmhForm2Bean bean) {
+        assertThat(bean.getDrugs()).hasSize(257);
+        for (int i = 0; i < 257; i++) {
+            var row = bean.getDrugs().get(i);
+            String id = Integer.toString(i + 1);
+            assertThat(row.getId()).isEqualTo(id);
+            assertThat(row.getReviewedVersion()).isEqualTo("review-" + id);
+            assertThat(row.getPatientReportedUse()).isEqualTo("Reported use " + id);
+            assertThat(row.getInstruction()).isEqualTo("Instruction " + id);
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"save", "duplicateId", "invalidId", "missingVersionList", "shortVersionList",
+            "mixed", "mixedIndex", "chartName", "reportedVersion", "tooManyReported"})
+    void shouldBindEveryChartRowAndRejectAmbiguousSubmissions(String shape) throws Exception {
+        when(request.getMethod()).thenReturn("POST");
+        when(request.getParameter("method")).thenReturn("save");
+        var posted = new BpmhForm2Bean();
+        posted.setDemographicNo("1001");
+        posted.setFormId("0");
+        posted.setReviewToken("reviewed");
+        filled.setReviewToken("reviewed");
+        action.setForm(posted);
+        postChartRows(257);
+        String[] ids = request.getParameterValues("bpmhMedicationId");
+        switch (shape) {
+            case "duplicateId" -> ids[256] = ids[0];
+            case "invalidId" -> ids[256] = "0001";
+            case "missingVersionList" -> when(request.getParameterValues("bpmhReviewedVersion")).thenReturn(null);
+            case "shortVersionList" -> when(request.getParameterValues("bpmhReviewedVersion")).thenReturn(new String[0]);
+            case "mixed" -> posted.setDrugs(java.util.List.of(new BpmhDrug()));
+            case "mixedIndex" -> when(request.getParameterValues("bpmhRowIndex")).thenReturn(new String[]{"0"});
+            case "chartName" -> request.getParameterValues("bpmhReportedMedication")[0] = "Substituted name";
+            case "reportedVersion" -> ids[256] = "";
+            case "tooManyReported" -> {
+                java.util.Arrays.fill(ids, "");
+                java.util.Arrays.fill(request.getParameterValues("bpmhReviewedVersion"), "");
+                java.util.Arrays.fill(request.getParameterValues("bpmhReportedMedication"), "Additional item");
+            }
+        }
+        when(handler.savePreparedHistory(any())).thenReturn(42);
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        if ("save".equals(shape)) {
+            assertAllChartRows(handedToHandler);
+            verify(handler).savePreparedHistory(any());
+        } else {
+            verify(response).setStatus(400);
+            verify(handler, never()).savePreparedHistory(any());
+        }
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"valid", "emptyId", "unexpectedId", "duplicate", "missing", "outOfRange", "mixed", "chartName",
             "mixedUse", "mixedName", "unknownIndex", "tooManyRows", "omittedChart"})
@@ -818,6 +887,7 @@ class BpmhFormRetrieve2ActionUnitTest extends CarlosUnitTestBase {
         action = org.mockito.Mockito.spy(action);
         org.mockito.Mockito.doReturn(handler, rechecked).when(action).newHandler(any(BpmhForm2Bean.class));
         action.setForm(posted);
+        postChartRows(257);
 
         try (var controllers = org.mockito.Mockito.mockConstruction(
                 io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.pdf.PDFController.class,
@@ -833,6 +903,9 @@ class BpmhFormRetrieve2ActionUnitTest extends CarlosUnitTestBase {
             assertThat(controllers.constructed()).hasSize(1);
         }
 
+        var capturedRows = org.mockito.ArgumentCaptor.forClass(BpmhForm2Bean.class);
+        verify(action, org.mockito.Mockito.times(2)).newHandler(capturedRows.capture());
+        capturedRows.getAllValues().forEach(BpmhFormRetrieve2ActionUnitTest::assertAllChartRows);
         verify(response).reset();
         verify(response).setHeader("Cache-Control", "no-store, no-cache, must-revalidate");
         verify(response).setHeader("Pragma", "no-cache");
@@ -844,7 +917,8 @@ class BpmhFormRetrieve2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(written.toByteArray()).isEqualTo(pdfBytes);
         assertThat(java.nio.file.Files.exists(generatedPdf)).isFalse();
 
-        // A Save from the same original rendering must reuse the row committed by Print.
+        // A fresh Save request from the same rendering must reuse the row committed by Print.
+        posted.setDrugs(null);
         when(request.getParameter("method")).thenReturn("save");
         when(request.getContextPath()).thenReturn("/carlos");
         assertThat(action.execute()).isEqualTo(ActionSupport.NONE);

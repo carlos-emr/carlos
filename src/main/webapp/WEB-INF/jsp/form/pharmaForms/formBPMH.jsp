@@ -83,20 +83,9 @@
                 const rows = document.getElementById('bpmhMedicationRows');
                 const add = document.getElementById('bpmhAddReportedMedication');
                 if (add) {
-                    const maxDrugIndex = 255;
-                    function usedDrugIndices() {
-                        const used = new Set();
-                        for (const field of rows.querySelectorAll('[name^="form.drugs["]')) {
-                            const match = /^form\.drugs\[(\d+)\]\./.exec(field.name);
-                            if (match) used.add(Number(match[1]));
-                        }
-                        return used;
-                    }
-                    function nextDrugIndex() {
-                        const used = usedDrugIndices();
-                        let candidate = 0;
-                        while (used.has(candidate)) candidate++;
-                        return candidate;
+                    const maxReportedRows = 256;
+                    function reportedNames() {
+                        return rows.querySelectorAll('input[name="bpmhReportedMedication"]:not([type="hidden"])');
                     }
                     function clearRowLimitValidity() {
                         for (const flagged of rows.querySelectorAll('[data-bpmh-limit-invalid]')) {
@@ -106,7 +95,7 @@
                     }
                     function syncAddAvailability() {
                         clearRowLimitValidity();
-                        add.disabled = nextDrugIndex() > maxDrugIndex;
+                        add.disabled = reportedNames().length >= maxReportedRows;
                     }
                     rows.addEventListener('click', function (event) {
                         const remove = event.target.closest('[data-remove-reported-medication]');
@@ -116,16 +105,11 @@
                         }
                     });
                     add.addEventListener('click', function () {
-                        const index = nextDrugIndex();
-                        if (index > maxDrugIndex) {
+                        if (reportedNames().length >= maxReportedRows) {
                             syncAddAvailability();
                             return;
                         }
                         const row = document.getElementById('bpmhReportedMedicationTemplate').content.cloneNode(true);
-                        for (const field of row.querySelectorAll('[data-medication-field]')) {
-                            field.name = 'form.drugs[' + index + '].' + field.dataset.medicationField;
-                        }
-                        row.querySelector('[name="bpmhRowIndex"]').value = index;
                         const name = row.querySelector('[name="bpmhReportedMedication"]');
                         rows.append(row);
                         syncAddAvailability();
@@ -135,18 +119,12 @@
                     if (bpmhForm) {
                         bpmhForm.addEventListener('submit', function (event) {
                             clearRowLimitValidity();
-                            for (const idx of usedDrugIndices()) {
-                                if (idx > maxDrugIndex) {
-                                    event.preventDefault();
-                                    const idField = rows.querySelector('[name="form.drugs[' + idx + '].id"]');
-                                    const invalidField = idField?.closest('tr')?.querySelector('textarea:enabled, input:not([type="hidden"]):enabled');
-                                    if (invalidField && typeof invalidField.setCustomValidity === 'function') {
-                                        invalidField.setAttribute('data-bpmh-limit-invalid', 'true');
-                                        invalidField.setCustomValidity(rows.dataset.rowLimitMessage);
-                                        if (typeof invalidField.reportValidity === 'function') invalidField.reportValidity();
-                                    }
-                                    return;
-                                }
+                            const excess = reportedNames()[maxReportedRows];
+                            if (excess) {
+                                event.preventDefault();
+                                excess.setAttribute('data-bpmh-limit-invalid', 'true');
+                                excess.setCustomValidity(rows.dataset.rowLimitMessage);
+                                excess.reportValidity();
                             }
                         });
                     }
@@ -409,8 +387,8 @@
                     <tr>
                         <td id="drugWhat${status.index}">
                             <c:if test="${bpmh.formId == 0}">
-                                <input type="hidden" name="bpmhRowIndex" value="${status.index}"/>
-                                <input type="hidden" name="form.drugs[${status.index}].id" value="${carlos:forHtmlAttribute(drugs.id)}"/>
+                                <input type="hidden" name="bpmhReviewedVersion" value="${carlos:forHtmlAttribute(drugs.reviewedVersion)}"/>
+                                <input type="hidden" name="bpmhMedicationId" value="${carlos:forHtmlAttribute(drugs.id)}"/>
                             </c:if>
                             <c:choose>
                                 <c:when test="${bpmh.formId == 0 and empty drugs.id}">
@@ -430,8 +408,6 @@
                                     </c:if>
                                     <c:if test="${bpmh.formId == 0}">
                                         <input type="hidden" name="bpmhReportedMedication" value=""/>
-                                        <input type="hidden" name="form.drugs[${status.index}].reviewedVersion"
-                                               value="${carlos:forHtmlAttribute(drugs.reviewedVersion)}"/>
                                     </c:if>
                                 </c:otherwise>
                             </c:choose>
@@ -517,8 +493,8 @@ ${carlos:forHtmlContent(drugs.patientReportedUse)}</div>
                 <template id="bpmhReportedMedicationTemplate">
                     <tr>
                         <td><label><fmt:message key="colcamex.formBPMH.reported.medication"/>
-                            <input type="hidden" name="bpmhRowIndex"/>
-                            <input type="hidden" data-medication-field="id"/>
+                            <input type="hidden" name="bpmhReviewedVersion" value=""/>
+                            <input type="hidden" name="bpmhMedicationId" value=""/>
                             <input name="bpmhReportedMedication" required pattern=".*\S.*"/>
                         </label></td>
                         <td><label><fmt:message key="colcamex.formBPMH.reported.use"/>

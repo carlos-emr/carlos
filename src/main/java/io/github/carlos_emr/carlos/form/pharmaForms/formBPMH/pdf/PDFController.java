@@ -301,11 +301,21 @@ public class PDFController {
         AcroFields fields = getStamper().getAcroFields();
         Set<String> continuedFields = new HashSet<>();
         ContinuationPlan plan = prepareInstructionNotes(fields, continuedFields);
+        if (continueInstructions && data instanceof BpmhForm2Bean
+                && fields.getFieldType("otcReviewed") != AcroFields.FIELD_TYPE_CHECKBOX) {
+            throw new IllegalStateException("BPMH template is missing the OTC review checkbox");
+        }
         for (String key : fields.getAllFields().keySet()) {
             String canonical = canonicalDrugKey(key.replaceAll(STRING_FILTER, ""));
             int fieldType = fields.getFieldType(key);
             _Logger.debug("Filling BPMH PDF field type={}", LogSafe.sanitizeObject(fieldType));
             try {
+                if ("otcReviewed".equals(key) && data instanceof BpmhForm2Bean form) {
+                    if (!fields.setField(key, form.isConfirm() ? "Yes" : "Off")) {
+                        throw new IllegalStateException("BPMH OTC review checkbox could not be filled");
+                    }
+                    continue;
+                }
                 String value = fieldValue(canonical, continuedFields, plan);
                 if (fieldType == AcroFields.FIELD_TYPE_TEXT && value != null && value.codePoints().anyMatch(cp -> cp > 127)) {
                     fields.setFieldProperty(key, "textfont", PdfFonts.formFieldFont(BaseFont.HELVETICA), null);

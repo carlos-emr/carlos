@@ -1379,12 +1379,13 @@ public final class RxWriteScript2Action extends ActionSupport {
         deriveDurationFromQuantity(rx, rx.getQuantity(), rx.getUnitName());
         // A container or volume cannot establish a course from a tablet count. Keep a course
         // carried from the chart across subsequent edits, including an edit that changes its dispensing unit.
-        boolean unitQualified = hasDispensingUnit(rx.getUnitName());
-        if (!rx.isMitte() && rx.getDuration() == null && org.apache.commons.lang3.StringUtils.isNotBlank(originalDuration)
-                && !"0".equals(originalDuration.trim()) && (carriedDispensing || !unitQualified)) {
+        boolean bareCount = !hasDispensingUnit(rx.getUnitName()) && RxUtil.isBareQuantity(rx.getQuantity());
+        if ((carriedDispensing || bareCount) && !rx.isMitte() && rx.getDuration() == null
+                && org.apache.commons.lang3.StringUtils.isNotBlank(originalDuration)
+                && !"0".equals(originalDuration.trim())) {
             rx.setDuration(originalDuration);
             rx.setDurationUnit(originalUnit);
-            if (carriedDispensing && unitQualified) rx.setDurationSpecifiedByUser(true);
+            if (carriedDispensing) rx.setDurationSpecifiedByUser(true);
         }
     }
 
@@ -2068,7 +2069,7 @@ public final class RxWriteScript2Action extends ActionSupport {
                             special += newline + rx.getSpecialInstruction();
                         }
                         String footer = PrescriptionDispensingFooter.forIssue(
-                                rx.isMitte(), dispenseAmount, rx.getUnitName(), rx.getRecordedRepeat());
+                                rx.getSpecial(), rx.isMitte(), dispenseAmount, rx.getUnitName(), rx.getRecordedRepeat());
                         if (!footer.isEmpty()) special += newline + footer;
                     }
 
@@ -2544,6 +2545,8 @@ public final class RxWriteScript2Action extends ActionSupport {
                                             drugId, displayedVersion, isLongTerm);
                             return true;
                         }
+                        SpringUtils.getBean(io.github.carlos_emr.carlos.managers.RxSourceVersionValidator.class)
+                                .checkSources(bean.getDemographicNo(), java.util.Collections.singletonMap(drugId, oldRx.getSourceRowVersion()));
                         oldRx.setLongTerm(isLongTerm);
                         if (isLongTerm) oldRx.setShortTerm(false);
                         if (!oldRx.saveRecordedCopy(oldRx.getScript_no())

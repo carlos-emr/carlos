@@ -76,6 +76,31 @@ class BpmhMedicationPaginationUnitTest {
         }
     }
 
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {false, true})
+    void shouldRenderTheSavedOtcReviewDeclaration(boolean reviewed, @TempDir Path output) throws Exception {
+        var form = new BpmhForm2Bean();
+        form.setConfirm(reviewed);
+        form.setDrugs(java.util.List.of());
+        var template = getClass().getResource("/oscar/form/prop/bpmh_template_marked.pdf");
+        var pdf = new PDFController(Path.of(template.toURI()).toString());
+        pdf.setOutputPath(output.toString());
+        pdf.setContinueInstructions(true);
+        pdf.writeDataToPDF(form, new String[]{"1"}, "synthetic");
+        try (var printed = Loader.loadPDF(Path.of(pdf.getOutputPath()).toFile())) {
+            var page = new org.apache.pdfbox.rendering.PDFRenderer(printed).renderImageWithDPI(0, 216);
+            // Measure the interior of the printed box, excluding its border and including any permanent mark.
+            int darkPixels = 0;
+            for (int y = 1759; y < 1776; y++) {
+                for (int x = 143; x < 160; x++) {
+                    if ((page.getRGB(x, y) & 0xff) < 128) darkPixels++;
+                }
+            }
+            if (reviewed) assertThat(darkPixels).isPositive();
+            else assertThat(darkPixels).isZero();
+        }
+    }
+
     @Test
     void shouldPrintDispensingDirections_whenQuantityTrailerContainsClinicalText(@TempDir Path output) throws Exception {
         var bean = new BpmhForm2Bean();

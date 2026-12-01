@@ -86,6 +86,8 @@ class RxWriteScript2ActionIntegrationTest extends CarlosWebTestBase {
         replaceSpringUtilsBean(io.github.carlos_emr.carlos.managers.RxSubmissionReceiptService.class, receipts);
         replaceSpringUtilsBean(DrugDao.class, mockDrugDao);
         replaceSpringUtilsBean(RxManager.class, mockRxManager);
+        var versions = org.mockito.Mockito.mock(io.github.carlos_emr.carlos.managers.RxSourceVersionValidator.class);
+        replaceSpringUtilsBean(io.github.carlos_emr.carlos.managers.RxSourceVersionValidator.class, versions);
         // Patient-level Rx access (the shared Rx write check, #3908) is granted unless a test denies it.
         when(mockSecurityInfoManager.hasPrivilege(any(), anyString(), anyString(), anyInt())).thenReturn(true);
         when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(any(), any())).thenReturn(true);
@@ -601,6 +603,8 @@ class RxWriteScript2ActionIntegrationTest extends CarlosWebTestBase {
         var status = new org.springframework.transaction.support.SimpleTransactionStatus();
         when(txManager.getTransaction(any())).thenReturn(status);
         replaceSpringUtilsBean(org.springframework.transaction.PlatformTransactionManager.class, txManager);
+        var versions = org.mockito.Mockito.mock(io.github.carlos_emr.carlos.managers.RxSourceVersionValidator.class);
+        replaceSpringUtilsBean(io.github.carlos_emr.carlos.managers.RxSourceVersionValidator.class, versions);
         String rollbackResult = executeActionMethod(action, "updateLongTermStatus");
         assertThat(rollbackResult).isEqualTo(ActionSupport.NONE);
         assertThat(OBJECT_MAPPER.readTree(getMockResponse().getContentAsString()).get("success").asBoolean()).isFalse();
@@ -619,6 +623,18 @@ class RxWriteScript2ActionIntegrationTest extends CarlosWebTestBase {
         assertThat(getMockResponse().getStatus()).isEqualTo(409);
         assertThat(OBJECT_MAPPER.readTree(getMockResponse().getContentAsString()).get("error").asText()).isEqualTo("RX_SOURCE_CHANGED");
         verify(txManager).rollback(racingTransaction);
+
+        getMockResponse().reset();
+        var concurrentCorrection = new org.springframework.transaction.support.SimpleTransactionStatus();
+        when(txManager.getTransaction(any())).thenReturn(concurrentCorrection);
+        org.mockito.Mockito.clearInvocations(mockDrugDao, mockRxManager);
+        org.mockito.Mockito.doThrow(new io.github.carlos_emr.carlos.managers.RxSourceVersionValidator.Conflict())
+                .when(versions).checkSources(eq(demographicNo), any());
+        assertThat(executeActionMethod(action, "updateLongTermStatus")).isEqualTo(ActionSupport.NONE);
+        assertThat(getMockResponse().getStatus()).isEqualTo(409);
+        verify(mockDrugDao, never()).persist(any(Drug.class));
+        verify(mockRxManager, never()).archiveDrug(any(), anyInt(), anyInt(), any(String.class));
+        verify(txManager).rollback(concurrentCorrection);
     }
 
     // Re-prescribe staging and archival (cross-patient guards)

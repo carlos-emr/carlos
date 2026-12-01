@@ -88,14 +88,14 @@ class BpmhSavedHistoryJspIntegrationTest {
         assertThat(rows).hasSize(2);
         for (int i = 0; i < rows.size(); i++) {
             var row = rows.get(i);
-            for (String field : java.util.List.of("bpmhRowIndex", "bpmhReportedMedication", "bpmhReportedUse", "bpmhInstruction")) {
+            for (String field : java.util.List.of("bpmhMedicationId", "bpmhReviewedVersion", "bpmhReportedMedication", "bpmhReportedUse", "bpmhInstruction")) {
                 assertThat(row.select("[name=" + field + "]")).hasSize(1);
             }
-            assertThat(row.selectFirst("[name=bpmhRowIndex]").val()).isEqualTo(Integer.toString(i));
+            assertThat(row.selectFirst("[name=bpmhMedicationId]").val()).isEqualTo(i == 0 ? "42" : "");
+            assertThat(row.selectFirst("[name=bpmhReviewedVersion]").val()).isEqualTo(i == 0 ? "original-version" : "");
         }
         assertThat(rows.get(0).selectFirst("[name=bpmhReportedMedication]").val()).isEmpty();
         assertThat(rows.get(1).selectFirst("[name=bpmhReportedMedication]").val()).isEqualTo("Patient-reported product");
-        assertThat(rows.get(0).selectFirst("input[name$='.reviewedVersion']").val()).isEqualTo("original-version");
     }
 
     @Test

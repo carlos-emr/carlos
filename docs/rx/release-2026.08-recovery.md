@@ -110,7 +110,7 @@ Static searches of the release and inspected develop snapshots found no active a
 | `/rx/ViewTopLinks` | Keep the banner gate and TopLinks.jsp, included throughout prescribing/allergy/favourite workflows. Preserve its field-level guards and encoding. |
 | `/rx/ViewUpdateInteractingDrugs` | Already absent from mapping, implementation and result assets on the pinned release and inspected develop heads. Do not recreate it or broaden aliases; preserve the active interaction UI. |
 
-Patient script history and lookup by script number require the medication and the linked prescription to belong to the selected patient. An inconsistent historical link cannot supply print dates or signatures. The medication remains in its own patient’s medication history with its original wording. Reconcile the link against the original prescription before relying on print or signature details. A clinic checking an OSCAR database before conversion can count linked records that need this review. The query returns one count and leaves the source rows intact.
+Patient script history includes the selected chart and its merged charts. Each medication and its linked prescription must belong to the same chart. Lookup by script number requires both records to belong to the selected patient. An inconsistent historical link cannot supply print dates or signatures. The medication remains in its own patient’s medication history with its original wording. Reconcile the link against the original prescription before relying on print or signature details. A clinic checking an OSCAR database before conversion can count linked records that need this review. The query returns one count and leaves the source rows intact.
 
 ```sql
 SELECT COUNT(*) AS prescription_links_to_review

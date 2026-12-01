@@ -31,6 +31,7 @@
 
 package io.github.carlos_emr.carlos.prescript.data;
 
+import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.DrugDao;
 import io.github.carlos_emr.carlos.commn.dao.FavoriteDao;
 import io.github.carlos_emr.carlos.commn.dao.PrescriptionDao;
@@ -52,6 +53,8 @@ import org.apache.logging.log4j.Logger;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.Map;
 import java.util.Date;
 import java.util.GregorianCalendar;
@@ -520,7 +523,14 @@ public class RxPrescriptionData {
      */
     public Prescription[] getPrescriptionScriptsByPatient(int demographicNo) {
         DrugDao dao = SpringUtils.getBean(DrugDao.class);
-        return toPatientScripts(demographicNo, dao.findDrugsAndPrescriptions(demographicNo)).toArray(Prescription[]::new);
+        var pairs = dao.findDrugsAndPrescriptions(demographicNo);
+        Set<Integer> owners = new HashSet<>();
+        owners.add(demographicNo);
+        // A merge-aware DAO can also return scripts still stored under a linked child chart.
+        if (pairs.stream().anyMatch(pair -> !owners.contains(((Drug) pair[0]).getDemographicId()))) {
+            owners.addAll(SpringUtils.getBean(DemographicDao.class).getMergedDemographics(demographicNo));
+        }
+        return toPatientScripts(demographicNo, pairs, owners).toArray(Prescription[]::new);
     }
 
     private Prescription toPrescription(int demographicNo, Drug drug, io.github.carlos_emr.carlos.commn.model.Prescription rx,
@@ -537,17 +547,17 @@ public class RxPrescriptionData {
 
     public List<Prescription> getPrescriptionsByScriptNo(int script_no, int demographicNo) {
         DrugDao dao = SpringUtils.getBean(DrugDao.class);
-        return toPatientScripts(demographicNo, dao.findDrugsAndPrescriptionsByScriptNumber(script_no, demographicNo));
+        return toPatientScripts(demographicNo, dao.findDrugsAndPrescriptionsByScriptNumber(script_no, demographicNo), Set.of(demographicNo));
     }
 
-    private List<Prescription> toPatientScripts(int demographicNo, List<Object[]> pairs) {
+    private List<Prescription> toPatientScripts(int demographicNo, List<Object[]> pairs, Set<Integer> owners) {
         // Conversion assigns the requested patient to the result. Verify both stored owners before
         // reading import receipts or attaching print and signature details to a medication.
-        Integer patient = demographicNo;
         var owned = pairs.stream().filter(pair -> {
             Drug drug = (Drug) pair[0];
             var script = (io.github.carlos_emr.carlos.commn.model.Prescription) pair[1];
-            return patient.equals(drug.getDemographicId()) && patient.equals(script.getDemographicId());
+            Integer owner = drug.getDemographicId();
+            return owner != null && owners.contains(owner) && owner.equals(script.getDemographicId());
         }).toList();
         var dispensing = CdsImportedDispenseUnitResolver.resolve(owned.stream().map(pair -> (Drug) pair[0]).toList());
         List<Prescription> prescriptions = new ArrayList<>(owned.size());

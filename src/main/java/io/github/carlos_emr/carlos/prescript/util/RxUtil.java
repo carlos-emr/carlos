@@ -3522,9 +3522,11 @@ public class RxUtil {
         if (special == null || special.isBlank()) return "";
         special = special.replace("\r\n", "\n").replace('\r', '\n');
         String quantity = recordedDispenseText(amount, unit);
-        String withoutFooter = PrescriptionDispensingFooter.removeFrom(special, amount, unit, repeats, pharmacy, substitutionRecorded);
+        boolean hasWrittenPackage = PrescriptionDispensingFooter.writtenPackageQuantity(special, amount, unit, repeats) != null;
+        String withoutFooter = hasWrittenPackage ? special
+                : PrescriptionDispensingFooter.removeFrom(special, amount, unit, repeats, pharmacy, substitutionRecorded);
         boolean removedFooter = !special.equals(withoutFooter);
-        special = removedFooter ? withoutFooter : stripDispensingTrailer(special, quantity, repeats, true);
+        special = removedFooter || hasWrittenPackage ? withoutFooter : stripDispensingTrailer(special, quantity, repeats, true);
         if (!removedFooter && hasUnitName(pharmacy)) {
             String note = pharmacy.replace("\r\n", "\n").replace('\r', '\n').stripTrailing();
             special = org.apache.commons.lang3.StringUtils.removeEnd(special.stripTrailing(), "\n" + note);

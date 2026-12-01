@@ -829,6 +829,14 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldClearUnconfirmedDurationWhenNewDispensingHasAUnitAndKeepARecordedCourse() {
         card.setFrequencyCode("OD");
+        card.setTakeMin(1f);
+        card.setTakeMax(1f);
+        action.calculateStagedQuantity(card, "30");
+        assertThat(card.getDuration()).isEqualTo("30");
+        action.calculateStagedQuantity(card, "one bottle");
+        assertThat(card.getDuration()).isNull();
+        assertThat(card.getDurationUnit()).isNull();
+
         card.setDuration("30");
         card.setDurationUnit("D");
         action.calculateStagedQuantity(card, "45 mL");
@@ -1987,6 +1995,15 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
         }
 
         @Test
+        void shouldIssueTheWrittenPackageSize_whenOnlyTheNumberOfBottlesIsStructured() throws Exception {
+            card.setSpecial("SYNTHETIC DRUG\nTake as directed\nQty:1 bottle (120 mL) Repeats:2");
+            io.github.carlos_emr.carlos.prescript.util.RxUtil.normalizeCarriedQuantity(card, "1", "bottle");
+            card.setSpecial(io.github.carlos_emr.carlos.prescript.util.RxUtil.trimSpecial(card));
+            Drug saved = saveWithQuantity("1 bottle");
+            assertThat(saved.getSpecial()).isEqualTo("SYNTHETIC DRUG\nTake as directed\nQty:1 bottle (120 mL) Repeats:2");
+        }
+
+        @Test
         void shouldKeepTheNoteAfterTheOldFooterAndIssueTheRenewalWithOneNewQuantity() throws Exception {
             card.setSpecial("SYNTHETIC DRUG\nTake as directed\nQty:1/2 bottle Repeats:2\nCall before refill");
             io.github.carlos_emr.carlos.prescript.util.RxUtil.normalizeCarriedQuantity(card, "1/2", "bottle");
@@ -2165,8 +2182,8 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
         }
 
         @ParameterizedTest
-        @CsvSource({"2.5, true", "one bottle, false"})
-        void shouldKeepStagedDuration_whenQuantityCannotDeriveIt(String quantity, boolean explicitDuration) throws Exception {
+        @CsvSource({"2.5, true, 7", "one bottle, true, 7", "one bottle, false,"})
+        void shouldKeepOnlyAnApplicableDuration_whenQuantityCannotDeriveIt(String quantity, boolean explicitDuration, String expected) throws Exception {
             card.setDuration("7");
             card.setDurationUnit("D");
             card.setDurationSpecifiedByUser(explicitDuration);
@@ -2178,7 +2195,7 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
             assertThat(action.updateDrug()).isNull();
 
             assertThat(card.getQuantity()).isEqualTo(quantity);
-            assertThat(card.getDuration()).isEqualTo("7");
+            assertThat(card.getDuration()).isEqualTo(expected);
         }
 
         @ParameterizedTest

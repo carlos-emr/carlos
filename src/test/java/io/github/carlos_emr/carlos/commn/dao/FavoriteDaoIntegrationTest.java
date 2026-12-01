@@ -154,6 +154,22 @@ public class FavoriteDaoIntegrationTest extends CarlosTestBase {
     }
 
     @Test
+    void shouldKeepMilliAndMegaInternationalUnitsDistinct_whenSavingFavorites() {
+        var milli = favoriteForSave("Synthetic concentration");
+        milli.setDosage("10 mIU/mL");
+        var mega = favoriteForSave("Synthetic concentration");
+        mega.setDosage("10 MIU/mL");
+        assertThat(milli.Save()).isTrue();
+        assertThat(mega.Save()).isTrue();
+        assertThat(mega.getFavoriteId()).isNotEqualTo(milli.getFavoriteId());
+        var equivalent = favoriteForSave("Synthetic concentration");
+        equivalent.setDosage("10.0 mIU/mL");
+        assertThat(equivalent.Save()).isTrue();
+        assertThat(equivalent.getFavoriteId()).isEqualTo(milli.getFavoriteId());
+        assertThat(dao.findByProviderNo("FAVFIX")).hasSize(2);
+    }
+
+    @Test
     void shouldMatchDispensingMode_whenCreatingOtherwiseIdenticalFavorites() {
         var external = favoriteForSave("Dispensing");
         external.setDispenseInternal(null); // Legacy absent flag has the same meaning as false.

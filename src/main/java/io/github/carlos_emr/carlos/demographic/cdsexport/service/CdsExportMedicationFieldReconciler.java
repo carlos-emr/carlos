@@ -657,7 +657,7 @@ public final class CdsExportMedicationFieldReconciler {
                         : "");
         values.put("outside_provider_name", trim(source.prescriberName()));
         values.put("outside_provider_ohip", trim(source.prescriberOhip()));
-        values.put(source.din() == null ? "customName" : "BN", trim(source.name()));
+        values.put(source.usesCustomNameColumn() ? "customName" : "BN", trim(source.name()));
         values.put("regional_identifier", trim(source.din()));
         values.put("GCN_SEQNO", "0");
         values.put(

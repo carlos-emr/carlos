@@ -1299,6 +1299,32 @@ class RxManagerUnitTest extends RxManagerImpl {
             assertThat(pd.prescription).isNotNull();
         }
 
+        @org.junit.jupiter.params.ParameterizedTest
+        @org.junit.jupiter.params.provider.ValueSource(booleans = {false, true})
+        void shouldRefuseTheWholeBatch_beforeIssuingAnUnchangedHistoricalInvertedRange(boolean echoed) {
+            Drug source = createTestDrug();
+            source.setId(44);
+            source.setTakeMin(3);
+            source.setTakeMax(2);
+            ((MockDrugDao) drugDao).seed(source);
+            Drug renewal = createTestDrug();
+            renewal.setId(44);
+            renewal.recordRestFieldPresence(false, echoed, echoed);
+            if (echoed) {
+                renewal.setTakeMin(3);
+                renewal.setTakeMax(2);
+            }
+            Drug valid = createTestDrug();
+            valid.setId(null);
+            var prescriptions = org.mockito.Mockito.mock(PrescriptionManager.class);
+            prescriptionManager = prescriptions;
+            assertThatThrownBy(() -> prescribe(new LoggedInInfo(), List.of(valid, renewal), 1))
+                    .isInstanceOf(Drug.InvalidDoseRangeException.class);
+            org.mockito.Mockito.verifyNoInteractions(prescriptions);
+            assertThat(source.isArchived()).isFalse();
+            assertThat(addNewDrugCallCount).isZero();
+        }
+
         @Test
         void shouldRefuseTheHeader_whenTwoOrdersReplaceTheSameSource() {
             var prescriptions = org.mockito.Mockito.mock(PrescriptionManager.class);

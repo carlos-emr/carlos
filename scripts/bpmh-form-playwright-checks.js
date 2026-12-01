@@ -250,8 +250,8 @@ async function workflow(s) {
     h.assert((await reasonCell.innerText()).split('\n').map(line => line.trim()).includes(additionalReason),
       'A recorded indication was combined with another diagnosis');
     h.assert(!text.includes('1 to 3 TAB'), 'The product form replaced the administered dose unit');
-    h.assert(await form.locator('input[name^="form.drugs["][name$="].id"]').count() === 18, 'The form lost a medication');
-    h.assert(await form.locator(`input[name="form.drugs[0].id"][value="${drug}"]`).count() === 1, 'The form does not carry the drug');
+    h.assert(await form.locator('input[name="bpmhMedicationId"]').count() === 18, 'The form lost a medication');
+    h.assert(await form.locator(`input[name="bpmhMedicationId"][value="${drug}"]`).count() === 1, 'The form does not carry the drug');
     h.assert(await form.locator('input[name="form.demographicNo"]').inputValue() === patient, 'The form does not carry the patient');
     h.assert(await form.locator('button[name="method"][value="save"]').count() === 1, 'The form offers no Save');
     await h.screenshot(form, s.config.screenshotDir, 'bpmh-new');

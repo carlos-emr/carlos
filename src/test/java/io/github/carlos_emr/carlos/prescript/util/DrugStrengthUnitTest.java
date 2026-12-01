@@ -47,6 +47,16 @@ class DrugStrengthUnitTest {
         assertThat(DrugStrength.fromDosage(written, components, firstUnit)).isEqualTo(new DrugStrength(amount, unit));
     }
 
+    @ParameterizedTest
+    @CsvSource({"mIU/mL,MIU/mL", "mU,MU", "mBq,MBq", "mmol/L,Mmol/L"})
+    void shouldDistinguishUnitPrefixes_whenCheckingTheLegacyEchoAndMatchingMedicationText(String small, String large) {
+        var recorded = new DrugStrength(10f, small);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> recorded.requireMatchingEcho(10f, large))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThat(DrugStrength.sameIdentityText("Product 10 " + small, "Product 10 " + large)).isFalse();
+        assertThat(DrugStrength.sameIdentityText("Product 10 " + large, "Product 10 " + small)).isFalse();
+    }
+
     @Test
     void shouldAcceptAnEquivalentStrengthEcho_whenOnlyTheSpellingCaseDiffers() {
         var projected = new DrugStrength(5f, "mg");

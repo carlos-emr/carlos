@@ -71,6 +71,11 @@ public record CdsMedicationDto(String name, String din, String description, Stri
                 String medicationComponents,
         @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
                 WrittenDirections writtenDirections) {
+    /** The custom name column holds 120 code points. Longer verified archive names use the brand column. */
+    public boolean usesCustomNameColumn() {
+        return din == null && (name == null || name.codePointCount(0, name.length()) <= 120);
+    }
+
     /** A marked archive distinguishes an originally absent patient direction from an absent carrier. */
     public record WrittenDirections(@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.ALWAYS) String text) {
         @Override public String toString() { return "WrittenDirections[protected]"; }

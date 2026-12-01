@@ -183,12 +183,18 @@ public class BpmhFormRetrieve2Action extends ActionSupport {
         return fetch(loggedInInfo);
     }
 
-    /** Match the form's repeated text controls to the chart identifiers bound by Struts. */
+    /** Read aligned medication controls. Already-open drafts can still submit the indexed form. */
     private boolean readSubmittedRowText() {
         String[] indices = request.getParameterValues("bpmhRowIndex");
         String[] names = request.getParameterValues("bpmhReportedMedication");
         String[] uses = request.getParameterValues("bpmhReportedUse");
         String[] instructions = request.getParameterValues("bpmhInstruction");
+        String[] ids = request.getParameterValues("bpmhMedicationId");
+        String[] versions = request.getParameterValues("bpmhReviewedVersion");
+        if (ids != null || versions != null) {
+            if (indices != null || form.getDrugs() != null && !form.getDrugs().isEmpty()) return false;
+            return readMedicationRows(ids, versions, names, uses, instructions);
+        }
         if (indices == null) return names == null && uses == null && instructions == null;
         if (indices.length > 256 || names == null || uses == null || instructions == null
                 || names.length != indices.length || uses.length != indices.length || instructions.length != indices.length) {
@@ -223,6 +229,33 @@ public class BpmhFormRetrieve2Action extends ActionSupport {
         }
         for (int index = 0; index < bound.size(); index++) {
             if (!seen.get(index) && bound.get(index) != null && StringUtils.isNotBlank(bound.get(index).getId())) return false;
+        }
+        form.setDrugs(rows);
+        return true;
+    }
+
+    private boolean readMedicationRows(String[] ids, String[] versions, String[] names, String[] uses, String[] instructions) {
+        if (ids == null || versions == null || names == null || uses == null || instructions == null
+                || ids.length != versions.length || ids.length != names.length || ids.length != uses.length
+                || ids.length != instructions.length) return false;
+        var rows = new ArrayList<BpmhDrug>(ids.length);
+        var chartIds = new java.util.HashSet<String>();
+        int reported = 0;
+        for (int i = 0; i < ids.length; i++) {
+            var row = new BpmhDrug();
+            if ("".equals(ids[i])) {
+                if (++reported > 256 || StringUtils.isNotEmpty(versions[i])) return false;
+                row.setReportedMedication(names[i]);
+            } else {
+                int id = org.apache.commons.lang3.math.NumberUtils.toInt(ids[i], 0);
+                if (id <= 0 || !Integer.toString(id).equals(ids[i]) || !chartIds.add(ids[i])
+                        || StringUtils.isNotEmpty(names[i])) return false;
+                row.setId(ids[i]);
+                row.setReviewedVersion(versions[i]);
+            }
+            row.setPatientReportedUse(uses[i]);
+            row.setInstruction(instructions[i]);
+            rows.add(row);
         }
         form.setDrugs(rows);
         return true;
@@ -556,7 +589,7 @@ public class BpmhFormRetrieve2Action extends ActionSupport {
 
     private BpmhForm2Bean form;
 
-    // Depth 3 reaches form.drugs[i].instruction, the per-drug instructions the form posts.
+    // Depth 3 accepts indexed row identifiers from drafts opened before the flat row controls were deployed.
     @StrutsParameter(depth = 3)
     public BpmhForm2Bean getForm() {
         return form;

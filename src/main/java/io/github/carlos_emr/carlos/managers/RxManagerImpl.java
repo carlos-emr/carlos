@@ -464,6 +464,7 @@ public class RxManagerImpl implements RxManager {
             Drug source = replacements.get(candidate.getId());
             if (source != null) candidate.prepareForReplacement(source);
             else candidate.validateRestStrengthEcho();
+            Drug.requireOrderableDose(candidate.getTakeMin(), candidate.getTakeMax());
             PrescriptionDispensingFooter.requireConsistentDispensing(candidate.getSpecial(), candidate.getQuantity(),
                     candidate.getUnitName(), candidate.getRepeat());
         }

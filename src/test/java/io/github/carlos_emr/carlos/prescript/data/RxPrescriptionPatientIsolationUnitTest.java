@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.prescript.data;
 
+import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.DrugDao;
 import io.github.carlos_emr.carlos.commn.model.Drug;
 import io.github.carlos_emr.carlos.commn.model.Prescription;
@@ -56,6 +57,7 @@ class RxPrescriptionPatientIsolationUnitTest extends CarlosUnitTestBase {
         script.setDemographicId(scriptPatient);
         script.setDigitalSignatureId(91);
         // Even inconsistent results must be checked before toPrescription overwrites demographicNo.
+        registerMock(DemographicDao.class, mock(DemographicDao.class));
         List<Object[]> pairs = Collections.singletonList(new Object[] {drug, script});
         when(dao.findDrugsAndPrescriptionsByScriptNumber(77, 1001)).thenReturn(pairs);
         when(dao.findDrugsAndPrescriptions(1001)).thenReturn(pairs);
@@ -76,6 +78,33 @@ class RxPrescriptionPatientIsolationUnitTest extends CarlosUnitTestBase {
         }
         verify(dao).findDrugsAndPrescriptionsByScriptNumber(77, 1001);
         verify(dao).findDrugsAndPrescriptions(1001);
+    }
+
+    @Test
+    void shouldIncludeAMergedChildScriptOnlyInTheConsolidatedChart_whenBothStoredOwnersAgree() {
+        DrugDao dao = mock(DrugDao.class);
+        DemographicDao demographics = mock(DemographicDao.class);
+        registerMock(DrugDao.class, dao);
+        registerMock(DemographicDao.class, demographics);
+        when(demographics.getMergedDemographics(1001)).thenReturn(List.of(2002));
+        Drug drug = new Drug();
+        drug.setId(55);
+        drug.setDemographicId(2002);
+        Prescription childScript = new Prescription();
+        childScript.setDemographicId(2002);
+        childScript.setDigitalSignatureId(91);
+        Prescription otherScript = new Prescription();
+        otherScript.setDemographicId(1001);
+        var pairs = List.of(new Object[]{drug, childScript}, new Object[]{drug, otherScript});
+        when(dao.findDrugsAndPrescriptions(1001)).thenReturn(pairs);
+        when(dao.findDrugsAndPrescriptionsByScriptNumber(77, 1001)).thenReturn(pairs);
+
+        var data = new RxPrescriptionData();
+        assertThat(data.getPrescriptionScriptsByPatient(1001)).singleElement().satisfies(record -> {
+            assertThat(record.getDrugId()).isEqualTo(55);
+            assertThat(record.getDigitalSignatureId()).isEqualTo(91);
+        });
+        assertThat(data.getPrescriptionsByScriptNo(77, 1001)).isEmpty();
     }
 
     @Test
