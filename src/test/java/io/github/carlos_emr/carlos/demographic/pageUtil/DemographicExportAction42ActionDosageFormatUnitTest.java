@@ -166,7 +166,7 @@ class DemographicExportAction42ActionDosageFormatUnitTest {
         assertThat(medication.isSetDosage()).isFalse();
         assertThat(medication.isSetDosageUnitOfMeasure()).isFalse();
 
-        // Range min-max and explicit cdsDoseText with over-50-char unit capped for cdsd:text50
+        // Range min-max, and an explicit cdsDoseText with an over-50-char unit omits the unit from DosageUnitOfMeasure
         prescription.setUnit("tablet");
         prescription.setTakeMin(1);
         prescription.setTakeMax(2);
