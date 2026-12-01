@@ -3,10 +3,10 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalNormalizationService.java",
   "kind": "floor",
   "floor": {
-    "branches": 84.86238532110092,
-    "instructions": 95.70853822083147,
-    "lines": 95.822454308094,
-    "sourceBlob": "f8c0c587053b8f7a11f5aa5323e5fb6964e5fdfa"
+    "branches": 85.01805054151625,
+    "instructions": 96.72312223858616,
+    "lines": 97.58241758241758,
+    "sourceBlob": "c42851291071f7fa768789e0c81205ef672307cf"
   },
-  "evidenceSha256": "e9eb5e919192c537a20a2366b8be628b56c2282c1a4c1f5dd169a6b00aaa7f0c"
+  "evidenceSha256": "61ce360081f5bf2466f04b4f06e379a801cce4c6822b585f3ee330648aefbcb5"
 }

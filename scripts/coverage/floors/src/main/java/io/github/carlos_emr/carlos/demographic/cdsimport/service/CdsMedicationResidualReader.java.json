@@ -3,10 +3,10 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsMedicationResidualReader.java",
   "kind": "floor",
   "floor": {
-    "branches": 80.0,
-    "instructions": 91.56722354813047,
-    "lines": 88.83248730964468,
-    "sourceBlob": "77699443d48ee4885960886d47b78faa86ac2739"
+    "branches": 82.64840182648402,
+    "instructions": 92.67734553775743,
+    "lines": 89.65517241379311,
+    "sourceBlob": "9e62038c60a778837810f507da2b72b509ffea42"
   },
-  "evidenceSha256": "b231f05687ea42dba038a4975eee68fdfb6270367b0b88e85ce462eb63e6cf82"
+  "evidenceSha256": "61ce360081f5bf2466f04b4f06e379a801cce4c6822b585f3ee330648aefbcb5"
 }
