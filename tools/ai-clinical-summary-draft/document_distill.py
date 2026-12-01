@@ -12,6 +12,7 @@ import numeric_repair
 import pertinent_negatives
 import review_repair
 import section_sentences
+import status_words
 from validate_artifact import require
 
 # The mechanical check's own wording for a number in a point that its citations do not hold.
@@ -137,6 +138,11 @@ def host_issues(draft, context):
         # The meaning faults the review model misses most (a negation dropped, a statement given to another person, a
         # side the source does not give): exact checks against the cited passages; measured in redteam / catch-rate.
         issues.extend(meaning_checks.issues(point, context['passages']))
+        # The Java host's status_word rule (DocumentSummaryService.statusWordWithoutSupport), so the model is asked to
+        # fix a "scheduled"/"booked"/"prescribed"/... its citation never says before the host would refuse the summary.
+        status = status_words.issue(point['evidence_ids'], point['text'], evidence)
+        if status:
+            issues.append(status)
     return issues
 
 
