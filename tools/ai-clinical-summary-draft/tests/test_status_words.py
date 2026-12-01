@@ -92,5 +92,50 @@ class HostIssues(unittest.TestCase):
         self.assertIsNone(repaired)  # a statement the model made: the summary is refused, not repaired by adding a passage
 
 
+class Repair(unittest.TestCase):
+    CONTEXT = {"passages": {"1": "Chest pain for two days. Seen in clinic.", "2": "Review in clinic in 6 weeks."},
+               "mandatory_ids": []}
+
+    def test_a_point_that_still_says_an_unsupported_status_is_shown_as_the_documents_own_words(self):
+        draft = {"points": [{"text": "Chest pain, review scheduled.", "evidence_ids": ["1"]},
+                            {"text": "Review in clinic.", "evidence_ids": ["2"]}]}
+        repaired, counts = sw.repair(draft, self.CONTEXT)
+        self.assertEqual({"status-own-words": 1}, counts)
+        self.assertEqual("Chest pain for two days. Seen in clinic.", repaired["points"][0]["text"])
+        self.assertEqual("Review in clinic.", repaired["points"][1]["text"])  # untouched
+        self.assertEqual("Chest pain, review scheduled.", draft["points"][0]["text"])  # the input is not changed
+
+    def test_a_passage_too_long_to_be_a_point_is_left_as_it_was_and_never_dropped(self):
+        context = {"passages": {"1": "Visit " + "x" * 2100}, "mandatory_ids": []}
+        draft = {"points": [{"text": "Visit scheduled.", "evidence_ids": ["1"]}]}
+        repaired, counts = sw.repair(draft, context)
+        self.assertEqual({"status-unrepaired": 1}, counts)
+        self.assertEqual(draft, repaired)
+
+    def run_traced(self, source, replies):
+        import openrouter_agent as agent  # noqa: PLC0415
+        config = dict(agent.DEFAULTS, api_key="test-key-never-a-real-secret")
+        replies, trace = iter(replies), []
+        output = distill.run(config, source, lambda _: next(replies), trace, protect=True)
+        return output, trace[-1]
+
+    SOURCE = "History\nChest pain for two days. Seen in clinic.\n\nPlan\nReview in clinic."
+    BAD = {"points": [{"text": "Chest pain, review scheduled.", "evidence_ids": ["1"]}]}
+    GOOD = {"points": [{"text": "Chest pain for two days.", "evidence_ids": ["1"]}]}
+
+    def test_the_model_gets_its_repair_attempt_and_a_fixed_second_draft_needs_no_host_repair(self):
+        output, entry = self.run_traced(self.SOURCE, [self.BAD, {"issues": []}, self.GOOD, {"issues": []}])
+        self.assertNotIn("status_repairs", entry)
+        self.assertEqual("Chest pain for two days.", output["points"][0]["text"])
+
+    def test_a_second_draft_that_still_says_it_is_shown_as_the_documents_words_and_marked_own_words(self):
+        output, entry = self.run_traced(self.SOURCE, [self.BAD, {"issues": []}, self.BAD, {"issues": []}])
+        self.assertEqual({"status-own-words": 1}, entry["status_repairs"])
+        self.assertEqual("History\nChest pain for two days. Seen in clinic.", output["points"][0]["text"])
+        self.assertEqual(["own_words", "protected"], entry["kinds"])
+        for point in output["points"]:  # the host's own rule now finds nothing to refuse
+            self.assertEqual([], sw.unsupported_status_words(point["text"], " ".join(point["evidence"])))
+
+
 if __name__ == "__main__":
     unittest.main()

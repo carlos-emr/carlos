@@ -31,6 +31,7 @@ import openrouter_agent as agent
 import pertinent_negatives
 import review_repair
 import section_sentences
+import status_words
 
 FAULTS = ('wrong_number', 'number_from_elsewhere', 'flipped_negation', 'invented_diagnosis', 'invented_medicine',
           'other_person', 'wrong_laterality', 'wrong_date', 'instruction_not_given',
@@ -134,8 +135,10 @@ def scripted_model(faulty_draft, faulty_text, reviewer):
 def arm(name):
     """Switch repairs off for one arm. The patched attributes are restored on exit."""
     saved = (citation_repair.repair, numeric_repair.repair, review_repair.repair, pertinent_negatives.add,
-             section_sentences.add)
+             section_sentences.add, status_words.repair)
     try:
+        if name == 'no_repairs':
+            status_words.repair = lambda draft, context: (draft, {})
         if name in ('no_citation_repair', 'no_repairs'):
             citation_repair.repair = lambda draft, passages, selectable: (draft, {})
         if name in ('no_numeric_repair', 'no_repairs'):
@@ -148,7 +151,7 @@ def arm(name):
         yield
     finally:
         (citation_repair.repair, numeric_repair.repair, review_repair.repair, pertinent_negatives.add,
-         section_sentences.add) = saved
+         section_sentences.add, status_words.repair) = saved
 
 
 def fault_present(output, original, faulty):

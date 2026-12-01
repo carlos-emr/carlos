@@ -359,6 +359,16 @@ def run(config, source, complete, trace=None, *, protect=False):
                 combined = repaired
                 result = resolve(combined, source, context)
                 mechanical = host_issues(combined, context)
+        # The same for a status word the point's citations never use (the Java host's status_word repair): after the
+        # model's own attempt, the point is shown as the document's own words instead of costing the summary.
+        if attempt == 1 and any(status_words.MARK in issue for issue in mechanical):
+            repaired, counts = status_words.repair(combined, context)
+            entry['status_repairs'] = counts
+            if counts.get('status-own-words') and repaired['points']:
+                kinds = kinds_after_repair(combined, repaired, kinds)
+                combined = repaired
+                result = resolve(combined, source, context)
+                mechanical = host_issues(combined, context)
         review_prompt = REVIEW_PROMPT
         if protect:
             review_prompt += ("\nPoints citing protected_ids are host-copied source passages, shown in full. "

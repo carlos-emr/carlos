@@ -56,10 +56,40 @@ def unsupported_status_words(statement, reference):
     return sorted(found)
 
 
+MARK = 'states a status'
+# At most this many characters in a point (the document summary schema's); the same bound numeric_repair uses.
+MAX_TEXT = 2000
+
+
+def repair(draft, context):
+    """``(repaired draft, counts)``: after the model's own repair attempt has failed the same way, a point that still says an
+    unsupported status is shown as the document's own words (its cited passages, copied as they are), exactly as the Java
+    host's DocumentSummaryRepair does (``status_word``). No model, nothing written. ``draft`` is not changed.
+
+    A point whose own words would not fit stays as it was (``status-unrepaired``) and the draft is refused, as it always
+    was: a dropped point would refuse the summary, so none is dropped."""
+    passages = context['passages']
+    counts, points = {}, []
+    for point in draft['points']:
+        cited = ' '.join(passages[ref] for ref in point['evidence_ids'])
+        if not unsupported_status_words(point['text'], cited):
+            points.append({'text': point['text'], 'evidence_ids': list(point['evidence_ids'])})
+            continue
+        own_words = '\n'.join(passages[ref].replace('\r\n', '\n').replace('\r', '\n').strip()
+                              for ref in point['evidence_ids'])
+        if len(own_words) <= MAX_TEXT:
+            points.append({'text': own_words, 'evidence_ids': list(point['evidence_ids'])})
+            counts['status-own-words'] = counts.get('status-own-words', 0) + 1
+        else:
+            points.append({'text': point['text'], 'evidence_ids': list(point['evidence_ids'])})
+            counts['status-unrepaired'] = counts.get('status-unrepaired', 0) + 1
+    return {'points': points}, counts
+
+
 def issue(evidence_ids, statement, reference):
     """The host issue for one point, or None. The first word only, so the text is short and never repeats the document."""
     found = unsupported_status_words(statement, reference)
     if not found:
         return None
-    return (f'Point citing {evidence_ids} states a status ("{found[0]}") that its cited source does not use; '
+    return (f'Point citing {evidence_ids} {MARK} ("{found[0]}") that its cited source does not use; '
             f'use the source\'s own wording for it.')
