@@ -181,6 +181,7 @@ IDENTIFIER_REQUIRED_CASES = {
 
 
 NATIVE_REQUIRED_CASES = {
+    "DrugDaoIntegrationTest": "shouldScopeScriptLookup_toPersistedPatientOwnership",
     "EncounterFormDaoGroupedHistoryIntegrationTest": "shouldGroupPhysicalHistory_onTheNativeTable",
     "LabRoutingLookupDaoIntegrationTest": "shouldPreserveBcLikeMatchingAndSpireShortestNameLimit_forProviderSearch",
 }
@@ -711,7 +712,7 @@ class MariaDbReportEvidenceTest(unittest.TestCase):
         for family, required_case in NATIVE_REQUIRED_CASES.items():
             for mode in ("generated", "flyway", "bc-flyway"):
                 suffix = "" if mode == "generated" else "-" + mode
-                path = self.reports / ("TEST-example." + family + suffix + ".xml")
+                path = self.reports / ("TEST-" + self.suite(family) + suffix + ".xml")
                 original = path.read_bytes()
                 for missing_report in (True, False):
                     with self.subTest(family=family, mode=mode, missing_report=missing_report):

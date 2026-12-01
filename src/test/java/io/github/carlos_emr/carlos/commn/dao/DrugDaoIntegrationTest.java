@@ -205,6 +205,7 @@ public class DrugDaoIntegrationTest extends CarlosTestBase {
         drug.setNoSubs(false);
         drug.setPrn(false);
         drug.setCreateDate(today);
+        drug.setPosition(0);
         return drug;
     }
 
