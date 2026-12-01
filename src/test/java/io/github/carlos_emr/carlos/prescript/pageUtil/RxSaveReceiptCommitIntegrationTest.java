@@ -51,6 +51,7 @@ class RxSaveReceiptCommitIntegrationTest extends CarlosUnitTestBase {
     @Autowired private DataSource source;
     @Autowired private PlatformTransactionManager transactions;
     @Autowired private RxSubmissionReceiptService receipts;
+    @Autowired private RxSourceVersionValidator versions;
     @Autowired private DrugDao drugs;
     @Autowired private PartialDateDao partialDates;
     @Autowired private OscarLogDao audit;
@@ -93,6 +94,78 @@ class RxSaveReceiptCommitIntegrationTest extends CarlosUnitTestBase {
             var setter = LogAction.class.getDeclaredMethod("setOscarLogDaoForTesting", OscarLogDao.class);
             setter.setAccessible(true); setter.invoke(null, dao);
         } catch (ReflectiveOperationException failure) { throw new IllegalStateException(failure); }
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {false, true})
+    void shouldKeepTheEditedSourceAndReleaseTheSaveReceipt_whenRenewalsNameStaleVersions(
+            boolean secondCardSawEdit) throws Exception {
+        Drug original = new TransactionTemplate(transactions).execute(status -> {
+            var drug = new Drug();
+            drug.setDemographicId(1001);
+            drug.setProviderNo("999998");
+            drug.setPosition(1);
+            drug.setDrugForm("Tablet");
+            drug.setSpecial("Original written directions");
+            em.persist(drug);
+            return drug;
+        });
+        long firstVersion = original.getRowVersion();
+        long currentVersion = versions.updateForm("999998", 1001, original.getId(), firstVersion, "Capsule");
+        registerMock(RxSourceVersionValidator.class, versions);
+
+        var bean = new RxSessionBean();
+        bean.setDemographicNo(1001);
+        bean.setProviderNo("999998");
+        var request = new MockHttpServletRequest("POST", "/rx/WriteScript");
+        request.addParameter("demographicNo", "1001");
+        String directions = "Proposed renewal directions";
+        for (int key = 1; key <= 2; key++) {
+            var card = new RxPrescriptionData.Prescription(0, "999998", 1001);
+            card.setRandomId(key);
+            card.setDrugReferenceId(original.getId());
+            card.setSourceRowVersion(key == 2 && secondCardSawEdit ? currentVersion : firstVersion);
+            card.setGCN_SEQNO("0");
+            card.setBrandName("Synthetic renewal");
+            card.setSpecial(directions);
+            bean.getStashList().add(card);
+            request.addParameter("draftRevision_" + key, card.getDraftRevision());
+            request.addParameter("drugName_" + key, card.getBrandName());
+            request.addParameter("instructions_" + key, directions);
+        }
+
+        var response = new MockHttpServletResponse();
+        var info = mock(LoggedInInfo.class);
+        when(info.getLoggedInProviderNo()).thenReturn("999998");
+        LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), info);
+        RxSessionBeanResolver.register(request.getSession(), bean);
+        var security = authorizeEndpoint("w", "_rx");
+        when(security.isAllowedAccessToPatientRecord(info, 1001)).thenReturn(true);
+        try (var servlet = mockStatic(ServletActionContext.class)) {
+            servlet.when(ServletActionContext::getRequest).thenReturn(request);
+            servlet.when(ServletActionContext::getResponse).thenReturn(response);
+            var action = new RxWriteScript2Action(mock(PrescriptionSignatureStampService.class));
+            assertThat(action.updateSaveAllDrugs()).isEqualTo(org.apache.struts2.ActionSupport.NONE);
+        }
+
+        assertThat(response.getStatus()).isEqualTo(409);
+        assertThat(new com.fasterxml.jackson.databind.ObjectMapper().readTree(response.getContentAsByteArray())
+                .path("error").textValue()).isEqualTo("RX_SOURCE_CHANGED");
+        assertThat(request.getAttribute("RX_SAVE_OUTCOME_UNKNOWN")).isNull();
+        assertThat(bean.getStash()).hasSize(2).allSatisfy(card -> {
+            assertThat(card.getDrugId()).isZero();
+            assertThat(card.getDrugReferenceId()).isEqualTo(original.getId());
+            assertThat(card.getPendingSubmission()).isNull();
+        });
+        var jdbc = new JdbcTemplate(source);
+        assertThat(jdbc.queryForList("SELECT outcome FROM rx_submission_receipt", String.class)).containsExactly("FAILED");
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM prescription", Long.class)).isZero();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM drugs", Long.class)).isEqualTo(1L);
+        var stored = drugs.find(original.getId());
+        assertThat(stored.getDrugForm()).isEqualTo("Capsule");
+        assertThat(stored.getSpecial()).isEqualTo("Original written directions");
+        assertThat(stored.getRowVersion()).isEqualTo(currentVersion);
+        assertThat(stored.isArchived()).isFalse();
     }
 
     @org.junit.jupiter.params.ParameterizedTest
