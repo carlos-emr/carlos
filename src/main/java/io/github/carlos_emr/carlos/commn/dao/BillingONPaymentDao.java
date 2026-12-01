@@ -118,6 +118,21 @@ public interface BillingONPaymentDao extends AbstractDao<BillingONPayment> {
         return paidTotal;
     }
 
+    /**
+     * The third-party ledger balance: what the staff payments screen shows as the invoice's balance,
+     * {@code total - payments - discounts + credits}. A discount (write-off) reduces what is owed just
+     * as a payment does, so a $100 invoice with $80 paid and a $20 discount owes $0.00. Anything that
+     * asks a patient for money must use this figure, never the payment total alone.
+     */
+    static BigDecimal calculateLedgerBalance(BigDecimal invoiceTotal, List<BillingONPayment> paymentRecords) {
+        BigDecimal balance = invoiceTotal == null ? BigDecimal.ZERO : invoiceTotal;
+        for (BillingONPayment bPay : paymentRecords) {
+            balance = balance.subtract(bPay.getTotal_payment()).subtract(bPay.getTotal_discount())
+                    .add(bPay.getTotal_credit());
+        }
+        return balance;
+    }
+
     /** Utility used by legacy callers and tests to total refund amounts in memory. */
     static BigDecimal calculateRefundTotal(List<BillingONPayment> paymentRecords) {
         BigDecimal refundTotal = new BigDecimal("0.00");

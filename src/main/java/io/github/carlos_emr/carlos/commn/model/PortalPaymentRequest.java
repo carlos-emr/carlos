@@ -51,6 +51,12 @@ public class PortalPaymentRequest extends AbstractModel<Long> {
     public static final String PAID = "paid";
     /** Withdrawn by staff, for example because the invoice changed. */
     public static final String WITHDRAWN = "withdrawn";
+    /**
+     * Over without being paid or withdrawn: its due date passed, or the portal reported it expired
+     * (it expires there after 90 days). The patient can no longer see or pay it, and a new request
+     * may be sent for the invoice.
+     */
+    public static final String EXPIRED = "expired";
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

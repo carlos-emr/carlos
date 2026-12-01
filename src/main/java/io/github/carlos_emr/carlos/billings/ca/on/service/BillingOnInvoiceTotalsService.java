@@ -75,4 +75,21 @@ public class BillingOnInvoiceTotalsService {
         return header.getTotal().subtract(paidTotal).add(refundTotal);
     }
 
+    /**
+     * The third-party ledger balance of the invoice, the figure the staff payments screen shows:
+     * {@code total - payments - discounts + credits} (see
+     * {@link BillingONPaymentDao#calculateLedgerBalance}). Unlike {@link #calculateBalanceOwing} it
+     * counts discounts and credits, so it is the amount a patient may be asked to pay.
+     *
+     * @return the balance, or {@code null} if the invoice doesn't resolve
+     */
+    public BigDecimal calculateLedgerBalance(Integer invoiceNo) {
+        BillingONCHeader1 header = headerDao.find(invoiceNo);
+        if (header == null) {
+            return null;
+        }
+        List<BillingONPayment> paymentRecords = paymentDao.find3rdPartyPaymentsByBillingNo(invoiceNo);
+        return BillingONPaymentDao.calculateLedgerBalance(header.getTotal(), paymentRecords);
+    }
+
 }

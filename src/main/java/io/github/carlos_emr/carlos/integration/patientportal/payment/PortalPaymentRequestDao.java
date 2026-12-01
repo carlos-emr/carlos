@@ -69,6 +69,19 @@ public class PortalPaymentRequestDao {
                 .setLockMode(LockModeType.PESSIMISTIC_WRITE).getResultList();
     }
 
+    /**
+     * Invoice numbers above {@code afterBillingNo} that still have an unsettled request, in
+     * ascending order, for the hourly reconciliation. Bounded by {@code limit}.
+     */
+    public List<Integer> findBillingNosWithUnsettled(int afterBillingNo, int limit) {
+        return entityManager.createQuery("select distinct billingNo from PortalPaymentRequest "
+                        + "where billingNo > :after and status in (:pending, :open) order by billingNo", Integer.class)
+                .setParameter("after", afterBillingNo)
+                .setParameter("pending", PortalPaymentRequest.PENDING)
+                .setParameter("open", PortalPaymentRequest.OPEN)
+                .setMaxResults(limit).getResultList();
+    }
+
     /** The highest ID when a pass starts, so new arrivals cannot postpone retries indefinitely. */
     public long lastPaidRequestId() {
         Long maximum = entityManager.createQuery("select max(id) from PortalPaymentRequest "

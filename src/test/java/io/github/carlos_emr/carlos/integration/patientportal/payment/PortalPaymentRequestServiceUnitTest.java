@@ -86,9 +86,12 @@ class PortalPaymentRequestServiceUnitTest {
         BillingONCHeader1 header = mock(BillingONCHeader1.class);
         when(header.getDemographicNo()).thenReturn(123);
         when(header.getTotal()).thenReturn(new BigDecimal("45.00"));
+        // A patient-billed, open invoice with no stored third-party Bill-To: the patient is the payer.
+        when(header.getPayProgram()).thenReturn("PAT");
+        when(header.getStatus()).thenReturn("P");
         when(headers.find(55)).thenReturn(header);
         when(headers.findForUpdate(55)).thenReturn(header);
-        when(totals.calculateBalanceOwing(55)).thenReturn(new BigDecimal("45.00"));
+        when(totals.calculateLedgerBalance(55)).thenReturn(new BigDecimal("45.00"));
         when(extensions.getAccountVal(55, BillingONExtDao.KEY_GST)).thenReturn(new BigDecimal("5.18"));
         when(dao.findUnsettledForUpdate(55)).thenReturn(List.of());
         // The database gives a new row its id when it is persisted; the row is then read back by it.
@@ -322,18 +325,65 @@ class PortalPaymentRequestServiceUnitTest {
     }
 
     @Test
-    void shouldWithdrawAfterALateConfirmation_whenFirstWithdrawalFoundNoPortalId() {
+    void shouldWithdrawALostCreate_bySendingTheSavedOperationOnceMoreAndWithdrawingIt() {
+        // The create's answer was lost and the portal holds no copy (Michael's #6430 review, point 4):
+        // Withdraw must cancel the saved operation, not send staff back to Send.
         unconfirmedOperation();
-        when(portal.createPaymentRequest(eq(123), any(), same(STAFF))).thenAnswer(call -> {
-            assertThatThrownBy(() -> service.withdraw(STAFF, 123, 55, 1L))
-                    .isInstanceOfSatisfying(PortalPaymentRequestException.class,
-                            ex -> assertThat(ex.reason()).isEqualTo(PortalPaymentRequestException.Reason.REQUEST_UNCONFIRMED));
-            return confirmed(9, true);
-        });
-        service.send(STAFF, "999998", 123, 55, "uninsured_service", DUE);
+        when(portal.createPaymentRequest(eq(123), any(), same(STAFF)))
+                .thenThrow(PatientPortalException.ofTransportFailure("/payment-requests", new java.io.IOException()))
+                .thenReturn(confirmed(9, true));
+        assertThatThrownBy(() -> service.send(STAFF, "999998", 123, 55, "uninsured_service", DUE))
+                .isInstanceOf(PatientPortalException.class);
+        assertThat(persisted.getStatus()).isEqualTo(PortalPaymentRequest.PENDING);
+
         service.withdraw(STAFF, 123, 55, 1L);
+
+        // The same operation was sent again (the portal answers a repeat with the original, so a late
+        // create cannot produce a second request) and the request it returned was withdrawn.
+        verify(portal, org.mockito.Mockito.times(2)).createPaymentRequest(eq(123), any(), same(STAFF));
         verify(portal).withdrawPaymentRequest(123, 9L, STAFF);
         assertThat(persisted.getStatus()).isEqualTo(PortalPaymentRequest.WITHDRAWN);
+    }
+
+    @Test
+    void shouldWithdrawALostCreate_whenThePortalAlreadyHoldsIt() {
+        // The create arrived and only its acknowledgement was lost: the lookup finds it, nothing is re-sent.
+        when(portal.createPaymentRequest(eq(123), any(), same(STAFF)))
+                .thenThrow(PatientPortalException.ofTransportFailure("/payment-requests", new java.io.IOException()));
+        assertThatThrownBy(() -> service.send(STAFF, "999998", 123, 55, "uninsured_service", DUE))
+                .isInstanceOf(PatientPortalException.class);
+        when(portal.lookupPaymentOperation(eq(123), any(), same(STAFF))).thenReturn(confirmed(9, false).request());
+
+        service.withdraw(STAFF, 123, 55, 1L);
+
+        verify(portal, org.mockito.Mockito.times(1)).createPaymentRequest(eq(123), any(), same(STAFF));
+        verify(portal).withdrawPaymentRequest(123, 9L, STAFF);
+        assertThat(persisted.getStatus()).isEqualTo(PortalPaymentRequest.WITHDRAWN);
+    }
+
+    @Test
+    void shouldLetStaffIssueARequestForTheNewBalance_afterALostCreateAndAPartialPayment() {
+        when(portal.createPaymentRequest(eq(123), any(), same(STAFF)))
+                .thenThrow(PatientPortalException.ofTransportFailure("/payment-requests", new java.io.IOException()));
+        assertThatThrownBy(() -> service.send(STAFF, "999998", 123, 55, "uninsured_service", DUE))
+                .isInstanceOf(PatientPortalException.class);
+        // A partial payment: the balance is now 20.00, so Send is refused while the saved operation stays.
+        when(totals.calculateLedgerBalance(55)).thenReturn(new BigDecimal("20.00"));
+        when(dao.findUnsettledForUpdate(55)).thenReturn(List.of(persisted));
+        assertThatThrownBy(() -> service.send(STAFF, "999998", 123, 55, "uninsured_service", DUE))
+                .isInstanceOfSatisfying(PortalPaymentRequestException.class, ex -> assertThat(ex.reason())
+                        .isEqualTo(PortalPaymentRequestException.Reason.OPEN_REQUEST_DIFFERS));
+        // Withdraw now works (the loop is gone) ...
+        unconfirmedOperation();
+        when(portal.createPaymentRequest(eq(123), any(), same(STAFF))).thenReturn(confirmed(9, true));
+        service.withdraw(STAFF, 123, 55, 1L);
+        assertThat(persisted.getStatus()).isEqualTo(PortalPaymentRequest.WITHDRAWN);
+        // ... and the request for the current balance goes out as a new operation.
+        PortalPaymentRequest withdrawn = persisted;
+        when(dao.findUnsettledForUpdate(55)).thenReturn(List.of());
+        service.send(STAFF, "999998", 123, 55, "uninsured_service", DUE);
+        assertThat(persisted.getAmountCents()).isEqualTo(2000);
+        assertThat(persisted.getOperationId()).isNotEqualTo(withdrawn.getOperationId());
     }
 
     @Test
@@ -341,7 +391,7 @@ class PortalPaymentRequestServiceUnitTest {
         unconfirmedOperation();
         when(portal.createPaymentRequest(eq(123), any(), same(STAFF))).thenAnswer(call -> {
             when(dao.findUnsettledForUpdate(55)).thenReturn(List.of(persisted));
-            when(totals.calculateBalanceOwing(55)).thenReturn(BigDecimal.ZERO);
+            when(totals.calculateLedgerBalance(55)).thenReturn(BigDecimal.ZERO);
             assertThat(service.settleLocally(55)).isEqualTo(1);
             when(dao.findPaidNotSynced(55)).thenReturn(List.of(persisted));
             assertThat(service.reportPaid(STAFF, 55)).isZero();
@@ -356,17 +406,20 @@ class PortalPaymentRequestServiceUnitTest {
     }
 
     @Test
-    void shouldReuseAPendingRequestAfterMidnight_whenItsDueDateHasPassed() {
+    void shouldExpireAPendingRequestPastItsDueDate_insteadOfReusingIt() {
+        // A request whose due date passed is over: it is not replayed as "already sent" (the old
+        // behavior, which the #6430 review found shows staff a request the patient cannot pay).
         PortalPaymentRequest pending = stored("pending");
         LocalDate yesterday = LocalDate.now(CLOCK).minusDays(1);
         pending.setDueOn(yesterday);
         when(dao.findUnsettledForUpdate(55)).thenReturn(List.of(pending));
-        when(dao.findForUpdate(2L)).thenReturn(pending);
-        when(dao.find(2L)).thenReturn(pending);
-        when(portal.createPaymentRequest(eq(123), any(), same(STAFF))).thenReturn(confirmed(9, false));
-        assertThat(service.send(STAFF, "999998", 123, 55, "uninsured_service", yesterday).request())
-                .isSameAs(pending);
-        assertThat(pending.getPortalRequestId()).isEqualTo(9L);
+
+        assertThatThrownBy(() -> service.send(STAFF, "999998", 123, 55, "uninsured_service", yesterday))
+                .isInstanceOfSatisfying(PortalPaymentRequestException.class,
+                        ex -> assertThat(ex.reason()).isEqualTo(PortalPaymentRequestException.Reason.DUE_DATE_INVALID));
+
+        assertThat(pending.getStatus()).isEqualTo(PortalPaymentRequest.EXPIRED);
+        verify(portal, never()).createPaymentRequest(anyInt(), any(), any());
     }
 
     @Test
@@ -396,8 +449,10 @@ class PortalPaymentRequestServiceUnitTest {
         BillingONCHeader1 partlyPaid = mock(BillingONCHeader1.class);
         when(partlyPaid.getDemographicNo()).thenReturn(123);
         when(partlyPaid.getTotal()).thenReturn(new BigDecimal("113.00"));
+        when(partlyPaid.getPayProgram()).thenReturn("PAT");
+        when(partlyPaid.getStatus()).thenReturn("P");
         when(headers.findForUpdate(57)).thenReturn(partlyPaid);
-        when(totals.calculateBalanceOwing(57)).thenReturn(new BigDecimal("56.50"));
+        when(totals.calculateLedgerBalance(57)).thenReturn(new BigDecimal("56.50"));
         when(extensions.getAccountVal(57, BillingONExtDao.KEY_GST)).thenReturn(new BigDecimal("13.00"));
         when(dao.findUnsettledForUpdate(57)).thenReturn(List.of());
         when(portal.createPaymentRequest(eq(123), any(), same(STAFF))).thenReturn(confirmed(9, true));
@@ -468,7 +523,7 @@ class PortalPaymentRequestServiceUnitTest {
     @ParameterizedTest
     @CsvSource({"0.00", "-5.00"})
     void shouldRefuseNothingOwing_beforeCallingThePortal(String owing) {
-        when(totals.calculateBalanceOwing(55)).thenReturn(new BigDecimal(owing));
+        when(totals.calculateLedgerBalance(55)).thenReturn(new BigDecimal(owing));
 
         assertThatThrownBy(() -> service.send(STAFF, "999998", 123, 55, "other", DUE))
                 .isInstanceOfSatisfying(PortalPaymentRequestException.class,
@@ -492,7 +547,7 @@ class PortalPaymentRequestServiceUnitTest {
 
     @Test
     void shouldRefuseAnAmountThePortalCannotTake() {
-        when(totals.calculateBalanceOwing(55)).thenReturn(new BigDecimal("100000.01"));
+        when(totals.calculateLedgerBalance(55)).thenReturn(new BigDecimal("100000.01"));
 
         assertThatThrownBy(() -> service.send(STAFF, "999998", 123, 55, "other", DUE))
                 .isInstanceOfSatisfying(PortalPaymentRequestException.class,
@@ -542,7 +597,7 @@ class PortalPaymentRequestServiceUnitTest {
 
     @Test
     void shouldRefuseASecondRequestWithOtherValues_untilTheFirstIsWithdrawn() {
-        when(totals.calculateBalanceOwing(55)).thenReturn(new BigDecimal("40.00"));
+        when(totals.calculateLedgerBalance(55)).thenReturn(new BigDecimal("40.00"));
         when(dao.findUnsettledForUpdate(55)).thenReturn(List.of(stored("open")));
 
         assertThatThrownBy(() -> service.send(STAFF, "999998", 123, 55, "uninsured_service", DUE))
@@ -622,16 +677,16 @@ class PortalPaymentRequestServiceUnitTest {
     }
 
     @Test
-    void shouldKeepTheRequestPending_whenThePortalHasNotConfirmedTheSend() {
+    void shouldKeepTheRequestPending_whenThePortalCannotBeAskedToConfirmItEither() {
         PortalPaymentRequest pending = stored("pending");
         pending.setId(4L);
         when(dao.find(4L)).thenReturn(pending);
         when(dao.findForUpdate(4L)).thenReturn(pending);
         unconfirmedOperation();
+        when(portal.createPaymentRequest(eq(123), any(), same(STAFF)))
+                .thenThrow(PatientPortalException.ofTransportFailure("/payment-requests", new java.io.IOException()));
 
-        assertThatThrownBy(() -> service.withdraw(STAFF, 123, 55, 4))
-                .isInstanceOfSatisfying(PortalPaymentRequestException.class,
-                        ex -> assertThat(ex.reason()).isEqualTo(PortalPaymentRequestException.Reason.REQUEST_UNCONFIRMED));
+        assertThatThrownBy(() -> service.withdraw(STAFF, 123, 55, 4)).isInstanceOf(PatientPortalException.class);
 
         verify(portal, never()).withdrawPaymentRequest(anyInt(), anyLong(), any());
         assertThat(pending.getStatus()).isEqualTo(PortalPaymentRequest.PENDING);
@@ -683,11 +738,11 @@ class PortalPaymentRequestServiceUnitTest {
     void shouldSettleOnlyWhenTheBalanceIsZeroOrLess() {
         PortalPaymentRequest open = stored("open");
         when(dao.findUnsettledForUpdate(55)).thenReturn(List.of(open));
-        when(totals.calculateBalanceOwing(55)).thenReturn(new BigDecimal("0.01"));
+        when(totals.calculateLedgerBalance(55)).thenReturn(new BigDecimal("0.01"));
         assertThat(service.settleLocally(55)).isZero();
         assertThat(open.getStatus()).isEqualTo(PortalPaymentRequest.OPEN);
 
-        when(totals.calculateBalanceOwing(55)).thenReturn(new BigDecimal("0.00"));
+        when(totals.calculateLedgerBalance(55)).thenReturn(new BigDecimal("0.00"));
         assertThat(service.settleLocally(55)).isEqualTo(1);
         assertThat(open.getStatus()).isEqualTo(PortalPaymentRequest.PAID);
         assertThat(open.getPaidAt()).isEqualTo(java.util.Date.from(CLOCK.instant()));
@@ -698,7 +753,7 @@ class PortalPaymentRequestServiceUnitTest {
     void shouldSettleAnOverpayment_andDoNothingWhenNothingIsOpen() {
         PortalPaymentRequest open = stored("open");
         when(dao.findUnsettledForUpdate(55)).thenReturn(List.of(open));
-        when(totals.calculateBalanceOwing(55)).thenReturn(new BigDecimal("-3.00"));
+        when(totals.calculateLedgerBalance(55)).thenReturn(new BigDecimal("-3.00"));
         assertThat(service.settleLocally(55)).isEqualTo(1);
 
         when(dao.findUnsettledForUpdate(55)).thenReturn(List.of());
@@ -791,15 +846,16 @@ class PortalPaymentRequestServiceUnitTest {
     }
 
     @Test
-    void shouldSettleAndRepairBeforeListing() {
+    void shouldListWithoutSettlingOrReporting() {
+        // Listing needs only read privileges: it writes nothing and tells the portal nothing.
         PortalPaymentRequest paid = stored("paid");
-        when(dao.findPaidNotSynced(55)).thenReturn(List.of());
         when(dao.findByBillingNo(55)).thenReturn(List.of(paid));
 
         assertThat(service.listForInvoice(STAFF, 123, 55)).containsExactly(paid);
 
-        verify(dao).findUnsettledForUpdate(55);
-        verify(dao).findPaidNotSynced(55);
+        verify(dao, never()).findUnsettledForUpdate(anyInt());
+        verify(dao, never()).findPaidNotSynced(anyInt());
+        verify(portal, never()).markPaymentRequestPaid(anyInt(), anyLong(), any());
     }
 
     @Test

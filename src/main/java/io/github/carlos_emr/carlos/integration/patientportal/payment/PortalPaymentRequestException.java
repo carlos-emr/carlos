@@ -33,6 +33,8 @@ public class PortalPaymentRequestException extends RuntimeException {
     public enum Reason {
         INVOICE_NOT_FOUND("invoice_not_found", "The invoice was not found for this patient."),
         NOTHING_OWING("nothing_owing", "This invoice has nothing owing, so there is nothing to request."),
+        PAYER_NOT_PATIENT("payer_not_patient",
+                "This invoice is not billed to the patient, so the patient cannot be asked to pay it."),
         AMOUNT_OUT_OF_RANGE("amount_out_of_range", "The amount owing cannot be requested through the portal."),
         DUE_DATE_INVALID("due_date_invalid", "The due date must be from today to one year ahead."),
         OPEN_REQUEST_DIFFERS("open_request_differs",

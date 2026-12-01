@@ -118,11 +118,20 @@
             missed_appointment: 'A missed appointment', other: 'Other'
         };
         var STATES = {
-            pending: 'Not confirmed by the portal', open: 'Sent to the patient', paid: 'Paid', withdrawn: 'Withdrawn'
+            pending: 'Not confirmed by the portal', open: 'Sent to the patient', paid: 'Paid', withdrawn: 'Withdrawn',
+            expired: 'Expired (the patient can no longer pay it)'
         };
+        // A gateway timeout or an unreadable reply does not say whether the portal kept the request:
+        // staff reconcile the existing row before anything else, and do not contact the patient yet.
+        var UNCONFIRMED = 'The portal did not confirm the result, so the request may have been sent. Check the list below: ' +
+            'a row marked "Not confirmed by the portal" is still waiting. Send again with the same values to confirm it, ' +
+            'or Withdraw it to cancel it. Do not contact the patient until you have checked.';
         var REFUSALS = {
             portal_account_inactive: 'This patient does not have an active portal account. Contact the patient directly.',
             nothing_owing: 'This invoice has nothing owing, so there is nothing to request.',
+            payer_not_patient: 'This invoice is not billed to the patient, so the patient cannot be asked to pay it.',
+            transport_failure: UNCONFIRMED,
+            malformed_response: UNCONFIRMED,
             open_request_differs: 'A different request is already open for this invoice. Withdraw it first.',
             due_date_invalid: 'The due date must be from today to one year ahead.',
             request_paid: 'This payment request has been paid and cannot be changed.',
@@ -193,7 +202,16 @@
         }
         function refresh() {
             return post({method: 'list'}).then(function (result) {
-                if (result.json.ok) { render(result.json.requests); }
+                if (result.json.ok) {
+                    render(result.json.requests);
+                    // The same decision as the server's send(): no control that can only be refused.
+                    var create = root.querySelector('[data-role="create"]');
+                    if (create) { create.hidden = result.json.eligible === false; }
+                    if (result.json.eligible === false) { say(REFUSALS.payer_not_patient); }
+                    if (result.json.liveForOtherPatient > 0) {
+                        say('Withdraw needed at the portal: this invoice was moved to this patient, and a payment request for it is still open for the previous patient, who could pay it. CARLOS does not settle against it. Ask the portal administrator to withdraw it.');
+                    }
+                }
                 else { say(REFUSALS[result.json.reason] || 'Payment requests are unavailable right now.'); }
             }).catch(function () { say('Payment requests are unavailable right now.'); });
         }

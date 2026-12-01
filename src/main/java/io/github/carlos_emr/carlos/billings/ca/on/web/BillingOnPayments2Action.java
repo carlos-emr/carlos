@@ -226,19 +226,9 @@ public class BillingOnPayments2Action extends ActionSupport {
         }
         BigDecimal total = cheader.getTotal() == null ? BigDecimal.ZERO : cheader.getTotal();
 
-        BigDecimal payments = BigDecimal.ZERO;
-        BigDecimal refunds = BigDecimal.ZERO;
-        BigDecimal discounts = BigDecimal.ZERO;
-        BigDecimal credits = BigDecimal.ZERO;
-
-        for (BillingONPayment pmt : paymentLists) {
-            payments = payments.add(pmt.getTotal_payment());
-            discounts = discounts.add(pmt.getTotal_discount());
-            refunds = refunds.add(pmt.getTotal_refund());
-            credits = credits.add(pmt.getTotal_credit());
-        }
-
-        BigDecimal balance = total.subtract(payments).subtract(discounts).add(credits);
+        // One definition of the balance, shared with the portal payment request (see calculateLedgerBalance).
+        BigDecimal balance = io.github.carlos_emr.carlos.commn.dao.BillingONPaymentDao
+                .calculateLedgerBalance(total, paymentLists);
         request.setAttribute("balance", balance);
 
         List<BillingONItem> items = billingONItemDao.getActiveBillingItemByCh1Id(billingNo);

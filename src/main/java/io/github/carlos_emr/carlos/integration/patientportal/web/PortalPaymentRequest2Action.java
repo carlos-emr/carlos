@@ -151,6 +151,10 @@ public class PortalPaymentRequest2Action extends PortalJsonAction {
                 payload.set("request", requestJson(withdrawn));
                 return write(response, HttpServletResponse.SC_OK, payload);
             }
+            // The same decision as send(), so the screen shows the Send control only when it can work.
+            payload.put("eligible", service.canRequestPayment(patient, billingNo));
+            // A request still live for the invoice's PREVIOUS patient (a billing correction moved it).
+            payload.put("liveForOtherPatient", service.countOpenForOtherPatients(patient, billingNo));
             var items = payload.putArray("requests");
             for (PortalPaymentRequest listed : service.listForInvoice(staff, patient, billingNo)) {
                 if (listed.getDemographicNo() == patient) {
@@ -182,7 +186,12 @@ public class PortalPaymentRequest2Action extends PortalJsonAction {
     private ObjectNode requestJson(PortalPaymentRequest row) {
         ObjectNode node = newPayload();
         node.put("id", row.getId());
-        node.put("status", row.getStatus());
+        // A request past its due date is expired whatever the stored status says (the hourly job
+        // closes it later), so staff never read "sent" for a request the patient can no longer pay.
+        boolean unsettled = PortalPaymentRequest.OPEN.equals(row.getStatus())
+                || PortalPaymentRequest.PENDING.equals(row.getStatus());
+        node.put("status", unsettled && row.getDueOn().isBefore(LocalDate.now())
+                ? PortalPaymentRequest.EXPIRED : row.getStatus());
         node.put("category", row.getCategory());
         node.put("amountCents", row.getAmountCents());
         node.put("taxCents", row.getTaxCents());

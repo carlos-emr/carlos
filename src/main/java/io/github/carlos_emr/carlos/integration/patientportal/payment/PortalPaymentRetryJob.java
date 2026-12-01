@@ -55,6 +55,7 @@ public class PortalPaymentRetryJob {
     private final BooleanSupplier maintenance;
     private ScheduledExecutorService executor;
     private long afterId;
+    private int reconcileAfter;
     private long throughId;
 
     @Autowired
@@ -103,6 +104,10 @@ public class PortalPaymentRetryJob {
             if (paused()) {
                 return;
             }
+            // First close what a committed payment left open (the after-save step can be lost to a
+            // crash, a restart or a disabled portal) and expire what ran past its due date. It
+            // needs no portal call, so it runs even when the portal is down.
+            reconcileAfter = requests.reconcileUnsettled(reconcileAfter, PAGE_SIZE);
             if (afterId == 0) {
                 throughId = requests.lastPaidRequestId();
             }
@@ -124,9 +129,10 @@ public class PortalPaymentRetryJob {
                 afterId = row.getId() == lastInPass ? 0 : row.getId();
                 try {
                     if (!requests.reportSettlement(row, job)) {
-                        // The patient was never shown this payment: staff withdrew the request first.
-                        // Nothing more can be reported, so the row stops retrying; no ids are logged.
-                        LOGGER.warn("Portal payment settlement stopped; the request was withdrawn at the portal");
+                        // The patient was never shown this payment: staff withdrew the request first,
+                        // or its create never arrived and can no longer. Nothing more can be
+                        // reported, so the row stops retrying; no ids are logged.
+                        LOGGER.warn("Portal payment settlement stopped; the request is closed at the portal or never arrived");
                     }
                 } catch (PatientPortalException failure) {
                     LOGGER.warn("Portal payment settlement deferred; kind={}", failure.kind());

@@ -25,6 +25,7 @@ import io.github.carlos_emr.carlos.billings.ca.on.service.BillingOnInvoiceTotals
 import io.github.carlos_emr.carlos.commn.dao.BillingONCHeader1Dao;
 import io.github.carlos_emr.carlos.commn.dao.BillingONExtDao;
 import io.github.carlos_emr.carlos.commn.model.BillingONCHeader1;
+import io.github.carlos_emr.carlos.commn.model.BillingONExt;
 import io.github.carlos_emr.carlos.commn.model.PortalPaymentRequest;
 import io.github.carlos_emr.carlos.integration.patientportal.PatientPortalException;
 import io.github.carlos_emr.carlos.integration.patientportal.PatientPortalPaymentRequestDto;
@@ -38,6 +39,7 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Clock;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 import java.util.Objects;
@@ -123,6 +125,22 @@ public class PortalPaymentRequestService {
      */
     public Sent send(PatientPortalStaffContext staff, String providerNo, int demographicNo, int billingNo,
             String category, LocalDate dueOn) {
+        Sent sent = sendOnce(staff, providerNo, demographicNo, billingNo, category, dueOn);
+        if (isTerminal(sent.request().getStatus())) {
+            // The portal answered the replay with a request that is already over (it expires there
+            // after 90 days, long before a one-year due date): the local row is now closed, so one
+            // more pass issues a request the patient can actually see.
+            sent = sendOnce(staff, providerNo, demographicNo, billingNo, category, dueOn);
+        }
+        return sent;
+    }
+
+    private static boolean isTerminal(String status) {
+        return PortalPaymentRequest.EXPIRED.equals(status) || PortalPaymentRequest.WITHDRAWN.equals(status);
+    }
+
+    private Sent sendOnce(PatientPortalStaffContext staff, String providerNo, int demographicNo, int billingNo,
+            String category, LocalDate dueOn) {
         PortalPaymentRequest local = transactions.execute(status -> prepare(
                 providerNo, demographicNo, billingNo, category, dueOn));
         PatientPortalPaymentRequestRequest wire = wireRequest(local);
@@ -139,7 +157,7 @@ public class PortalPaymentRequestService {
             throw refused;
         }
         boolean created = Boolean.TRUE.equals(transactions.execute(status ->
-                confirm(local.getId(), confirmed.request().id())));
+                confirm(local.getId(), confirmed.request().id(), confirmed.request().state())));
         return new Sent(requests.find(local.getId()), created);
     }
 
@@ -153,7 +171,13 @@ public class PortalPaymentRequestService {
         if (header == null || header.getDemographicNo() == null || header.getDemographicNo() != demographicNo) {
             throw new PortalPaymentRequestException(PortalPaymentRequestException.Reason.INVOICE_NOT_FOUND);
         }
-        BigDecimal owing = totals.calculateBalanceOwing(billingNo);
+        // Being this patient's invoice does not make the patient the payer: an OHIP claim, a WCB
+        // claim, a deleted or settled invoice must never put a request in front of the patient.
+        if (!patientIsPayer(header)) {
+            throw new PortalPaymentRequestException(PortalPaymentRequestException.Reason.PAYER_NOT_PATIENT);
+        }
+        // The third-party ledger balance, the figure staff see: it counts discounts and credits.
+        BigDecimal owing = totals.calculateLedgerBalance(billingNo);
         if (owing == null || owing.signum() <= 0) {
             throw new PortalPaymentRequestException(PortalPaymentRequestException.Reason.NOTHING_OWING);
         }
@@ -164,8 +188,23 @@ public class PortalPaymentRequestService {
         }
         long taxCents = taxCentsOf(extensions.getAccountVal(billingNo, BillingONExtDao.KEY_GST),
                 header.getTotal(), owing, amountCents);
-        // At most one unsettled request exists per invoice, so only the first is compared.
-        List<PortalPaymentRequest> unsettled = requests.findUnsettledForUpdate(billingNo);
+        // At most one unsettled request exists per invoice, so only the first is compared. Only this
+        // patient's rows count: a billing correction can move an invoice to another patient, and the
+        // previous patient's request must neither be reused nor block a request for the new one.
+        // A request whose due date has passed is expired, not "sent": it closes here so a repeat of
+        // the same send is a new request, never a replay of a request the patient can no longer pay.
+        LocalDate today = LocalDate.now(clock);
+        List<PortalPaymentRequest> unsettled = new ArrayList<>();
+        for (PortalPaymentRequest row : requests.findUnsettledForUpdate(billingNo)) {
+            if (row.getDemographicNo() != demographicNo) {
+                continue;
+            }
+            if (row.getDueOn().isBefore(today)) {
+                row.setStatus(PortalPaymentRequest.EXPIRED);
+                continue;
+            }
+            unsettled.add(row);
+        }
         if (!unsettled.isEmpty()) {
             PortalPaymentRequest open = unsettled.getFirst();
             if (open.getAmountCents() == amountCents && open.getTaxCents() == taxCents
@@ -174,7 +213,6 @@ public class PortalPaymentRequestService {
             }
             throw new PortalPaymentRequestException(PortalPaymentRequestException.Reason.OPEN_REQUEST_DIFFERS);
         }
-        LocalDate today = LocalDate.now(clock);
         if (dueOn == null || dueOn.isBefore(today) || dueOn.isAfter(today.plusDays(MAX_DUE_DAYS_AHEAD))) {
             throw new PortalPaymentRequestException(PortalPaymentRequestException.Reason.DUE_DATE_INVALID);
         }
@@ -200,13 +238,23 @@ public class PortalPaymentRequestService {
     }
 
     /** @return true when this call moved the row from pending to open */
-    private boolean confirm(long id, long portalId) {
+    private boolean confirm(long id, long portalId, String portalState) {
         PortalPaymentRequest row = requests.findForUpdate(id);
         boolean created = PortalPaymentRequest.PENDING.equals(row.getStatus());
+        row.setPortalRequestId(portalId);
+        // The portal's own state is kept, not assumed: a replay may answer with a request that
+        // expired or was withdrawn there, which the patient can no longer see or pay.
+        if ("expired".equals(portalState) && !PortalPaymentRequest.PAID.equals(row.getStatus())) {
+            row.setStatus(PortalPaymentRequest.EXPIRED);
+            return false;
+        }
+        if ("withdrawn".equals(portalState) && !PortalPaymentRequest.PAID.equals(row.getStatus())) {
+            row.setStatus(PortalPaymentRequest.WITHDRAWN);
+            return false;
+        }
         if (created) {
             row.setStatus(PortalPaymentRequest.OPEN);
         }
-        row.setPortalRequestId(portalId);
         return created;
     }
 
@@ -232,10 +280,14 @@ public class PortalPaymentRequestService {
         if (PortalPaymentRequest.PAID.equals(row.getStatus())) {
             throw new PortalPaymentRequestException(PortalPaymentRequestException.Reason.REQUEST_PAID);
         }
-        if (PortalPaymentRequest.WITHDRAWN.equals(row.getStatus())) {
+        if (PortalPaymentRequest.WITHDRAWN.equals(row.getStatus()) || PortalPaymentRequest.EXPIRED.equals(row.getStatus())) {
             return row;
         }
-        Long portalId = portalIdOf(staff, row);
+        // A send whose answer was lost left a row the portal may or may not hold. Withdrawing it must
+        // not send staff back to "send again" (which, after a partial payment, sends them back here):
+        // the same operation is sent once more, which the portal answers with the original request
+        // or creates, and that request is then withdrawn. The saved operation is cancelled either way.
+        Long portalId = portalIdOf(staff, row, true);
         if (portalId != null) {
             portal.get().withdrawPaymentRequest(demographicNo, portalId, staff);
         }
@@ -252,7 +304,7 @@ public class PortalPaymentRequestService {
     /**
      * Null only when the portal serialized the lookup with creates and confirmed the due date passed.
      */
-    private Long portalIdOf(PatientPortalStaffContext staff, PortalPaymentRequest row) {
+    private Long portalIdOf(PatientPortalStaffContext staff, PortalPaymentRequest row, boolean replayCreate) {
         if (row.getPortalRequestId() != null) {
             return row.getPortalRequestId();
         }
@@ -265,10 +317,75 @@ public class PortalPaymentRequestService {
                 return null;
             }
             if (refused.statusCode() == 404 && PatientPortalService.PAYMENT_REQUEST_NOT_FOUND_DETAIL.equals(refused.detail())) {
-                throw new PortalPaymentRequestException(PortalPaymentRequestException.Reason.REQUEST_UNCONFIRMED);
+                if (!replayCreate) {
+                    throw new PortalPaymentRequestException(PortalPaymentRequestException.Reason.REQUEST_UNCONFIRMED);
+                }
+                return replayCreateOf(staff, row);
             }
             throw refused;
         }
+    }
+
+    /**
+     * Sends a saved, unconfirmed operation again (the portal is idempotent on it) so that it can be
+     * withdrawn by id. A due date that has passed means the portal will never hold it: null.
+     */
+    private Long replayCreateOf(PatientPortalStaffContext staff, PortalPaymentRequest row) {
+        try {
+            long id = portal.get().createPaymentRequest(row.getDemographicNo(), wireRequest(row), staff).request().id();
+            transactions.executeWithoutResult(status -> requests.findForUpdate(row.getId()).setPortalRequestId(id));
+            return id;
+        } catch (PatientPortalException refused) {
+            if (absentAfterDueDate(refused)) {
+                return null;
+            }
+            throw refused;
+        }
+    }
+
+    /**
+     * Whether the patient is the payer of this invoice: billed to the patient (the {@code PAT} pay
+     * program) and still open for payment. An OHIP, reciprocal or WCB claim, a third-party payer
+     * program, a no-charge, deleted or already settled invoice is not the patient's to pay.
+     */
+    boolean patientIsPayer(BillingONCHeader1 header) {
+        String status = header.getStatus();
+        if (!"PAT".equals(header.getPayProgram())
+                || !(BillingONCHeader1.OPEN.equals(status) || BillingONCHeader1.PATIENT_BILLED.equals(status))) {
+            return false;
+        }
+        // The invoice renderer honors a stored third-party Bill-To, and the patient is then not who
+        // pays: the same decision hides the control on the invoice (canRequestPayment).
+        BillingONExt billTo = extensions.getBillTo(header);
+        return billTo == null || billTo.getValue() == null || billTo.getValue().isBlank();
+    }
+
+    /**
+     * How many requests for this invoice are still live at the portal for a patient other than the
+     * invoice's current one: a billing correction moved the invoice, and the previous patient can still
+     * read (and pay) a request for a bill that is no longer theirs. CARLOS neither settles nor reports
+     * against such a request; staff are told on the invoice so it is withdrawn at the portal.
+     */
+    public int countOpenForOtherPatients(int demographicNo, int billingNo) {
+        LocalDate today = LocalDate.now(clock);
+        return (int) Objects.requireNonNull(transactions.execute(status -> requests.findByBillingNo(billingNo)))
+                .stream()
+                .filter(row -> row.getDemographicNo() != demographicNo
+                        && (PortalPaymentRequest.OPEN.equals(row.getStatus())
+                        || PortalPaymentRequest.PENDING.equals(row.getStatus()))
+                        && !row.getDueOn().isBefore(today))
+                .count();
+    }
+
+    /**
+     * Whether staff may ask this patient to pay this invoice at all (it is the patient's invoice, and
+     * the patient is the payer). The staff screen uses it to show or hide the Send control, so the
+     * screen and {@link #send} cannot disagree.
+     */
+    public boolean canRequestPayment(int demographicNo, int billingNo) {
+        BillingONCHeader1 header = transactions.execute(status -> headers.find(billingNo));
+        return header != null && header.getDemographicNo() != null && header.getDemographicNo() == demographicNo
+                && Boolean.TRUE.equals(transactions.execute(status -> patientIsPayer(header)));
     }
 
     private static boolean absentAfterDueDate(PatientPortalException refused) {
@@ -290,11 +407,28 @@ public class PortalPaymentRequestService {
     public int settleLocally(int billingNo) {
         // The callback below always returns a count, so the template never hands back null.
         Integer settled = Objects.requireNonNull(transactions.execute(status -> {
-            List<PortalPaymentRequest> open = requests.findUnsettledForUpdate(billingNo);
+            BillingONCHeader1 header = headers.find(billingNo);
+            if (header == null || header.getDemographicNo() == null) {
+                return 0;
+            }
+            // Only the invoice's current patient's requests: after a billing correction moved the
+            // invoice, the previous patient's request is not this payment's to close.
+            List<PortalPaymentRequest> open = new ArrayList<>();
+            for (PortalPaymentRequest row : requests.findUnsettledForUpdate(billingNo)) {
+                if (row.getDemographicNo() == header.getDemographicNo()) {
+                    open.add(row);
+                }
+            }
             if (open.isEmpty()) {
                 return 0;
             }
-            BigDecimal owing = totals.calculateBalanceOwing(billingNo);
+            // A payment that clears an invoice the patient is no longer the payer of (it was
+            // corrected to an OHIP claim, say) is not the patient's payment: nothing is marked paid.
+            // (Settling the invoice is how a payment closes it, so its status is not checked here.)
+            if (!"PAT".equals(header.getPayProgram())) {
+                return 0;
+            }
+            BigDecimal owing = totals.calculateLedgerBalance(billingNo);
             if (owing == null || owing.signum() > 0) {
                 return 0;
             }
@@ -321,11 +455,20 @@ public class PortalPaymentRequestService {
         if (staff == null) {
             return 0;
         }
-        List<PortalPaymentRequest> waiting = transactions.execute(status -> requests.findPaidNotSynced(billingNo));
+        // The staff context was resolved for the invoice's current patient, so only that patient's
+        // paid rows are told to the portal under it (a corrected invoice may carry an older patient's).
+        List<PortalPaymentRequest> waiting = transactions.execute(status -> {
+            BillingONCHeader1 header = headers.find(billingNo);
+            List<PortalPaymentRequest> paid = requests.findPaidNotSynced(billingNo);
+            if (header == null || header.getDemographicNo() == null || paid == null) {
+                return List.<PortalPaymentRequest>of();
+            }
+            return paid.stream().filter(row -> row.getDemographicNo() == header.getDemographicNo()).toList();
+        });
         int reported = 0;
         for (PortalPaymentRequest row : waiting == null ? List.<PortalPaymentRequest>of() : waiting) {
             try {
-                Long portalId = portalIdOf(staff, row);
+                Long portalId = portalIdOf(staff, row, false);
                 if (portalId != null) {
                     portal.get().markPaymentRequestPaid(row.getDemographicNo(), portalId, staff);
                 }
@@ -365,8 +508,22 @@ public class PortalPaymentRequestService {
      * it is not a payment the portal shows: the result is true only when the portal state is paid.
      */
     boolean reportSettlement(PortalPaymentRequest row, PortalJobAssertionSigner job) {
-        var receipt = portal.get().reportPaidOperation(row.getDemographicNo(), row.getOperationId(),
-                row.getInvoiceRef(), row.getPortalRequestId(), job);
+        PatientPortalService.PaymentSettlementReceipt receipt;
+        try {
+            receipt = portal.get().reportPaidOperation(row.getDemographicNo(), row.getOperationId(),
+                    row.getInvoiceRef(), row.getPortalRequestId(), job);
+        } catch (PatientPortalException refused) {
+            // A create that never reached the portal cannot arrive after its due date (the portal
+            // refuses it as past due), so no request was ever shown to the patient and there is
+            // nothing to report: stop retrying instead of asking every hour for ever.
+            if (row.getPortalRequestId() == null && pastReportingWindow(row)
+                    && (absentAfterDueDate(refused) || (refused.statusCode() == 404
+                    && PatientPortalService.PAYMENT_REQUEST_NOT_FOUND_DETAIL.equals(refused.detail())))) {
+                markSynced(row.getId());
+                return false;
+            }
+            throw refused;
+        }
         long remoteId = receipt.requestId();
         transactions.executeWithoutResult(status -> {
             PortalPaymentRequest current = requests.findForUpdate(row.getId());
@@ -382,13 +539,72 @@ public class PortalPaymentRequestService {
         return receipt.paid();
     }
 
+    /**
+     * A day after the due date, whatever the portal's own clock: by then a create that was never
+     * delivered can no longer be delivered.
+     */
+    private boolean pastReportingWindow(PortalPaymentRequest row) {
+        return row.getDueOn().plusDays(1).isBefore(LocalDate.now(clock));
+    }
+
+    /**
+     * What the hourly job does for requests that no payment screen will ever touch again: closes
+     * the open requests of invoices whose balance is already cleared (a committed payment whose
+     * after-save step was lost to a crash or a restart), and expires the ones past their due date.
+     * Bounded: at most {@code limit} invoices after {@code afterBillingNo}; portal-free.
+     *
+     * @return the highest invoice number examined (0 when the pass reached the end)
+     */
+    public int reconcileUnsettled(int afterBillingNo, int limit) {
+        List<Integer> invoices = Objects.requireNonNull(transactions.execute(
+                status -> requests.findBillingNosWithUnsettled(afterBillingNo, limit)));
+        for (int billingNo : invoices) {
+            try {
+                warnIfLiveForAnotherPatient(billingNo);
+                transactions.executeWithoutResult(status -> expireDue(billingNo));
+                settleLocally(billingNo);
+            } catch (RuntimeException failed) {
+                LOGGER.warn("A portal payment request could not be reconciled; exceptionClass={}",
+                        failed.getClass().getSimpleName());
+            }
+        }
+        return invoices.size() < limit ? 0 : invoices.getLast();
+    }
+
+    /** Logs (a count only, never an id) that an invoice moved to another patient still has a live request. */
+    private void warnIfLiveForAnotherPatient(int billingNo) {
+        BillingONCHeader1 header = transactions.execute(status -> headers.find(billingNo));
+        if (header != null && header.getDemographicNo() != null) {
+            int live = countOpenForOtherPatients(header.getDemographicNo(), billingNo);
+            if (live > 0) {
+                LOGGER.warn("{} portal payment request(s) are still live for a previous patient of a moved invoice; "
+                        + "withdraw them at the portal", live);
+            }
+        }
+    }
+
+    private void expireDue(int billingNo) {
+        LocalDate today = LocalDate.now(clock);
+        for (PortalPaymentRequest row : requests.findUnsettledForUpdate(billingNo)) {
+            if (row.getDueOn().isBefore(today) && !isBalanceCleared(billingNo)) {
+                row.setStatus(PortalPaymentRequest.EXPIRED);
+            }
+        }
+    }
+
+    /** A cleared balance means the row is settled below, not expired, even if its due date passed. */
+    private boolean isBalanceCleared(int billingNo) {
+        BigDecimal owing = totals.calculateLedgerBalance(billingNo);
+        return owing != null && owing.signum() <= 0;
+    }
+
     private void markSynced(long id) {
         transactions.executeWithoutResult(status -> requests.findForUpdate(id).setPortalSynced(true));
     }
 
     /**
-     * The invoice's requests, newest first, after settling and reporting any payment that is
-     * waiting, so staff looking at the screen repair a missed push.
+     * This patient's requests for the invoice, newest first. Read-only: it changes nothing locally
+     * and tells the portal nothing.
      */
     public List<PortalPaymentRequest> listForInvoice(PatientPortalStaffContext staff, int demographicNo,
             int billingNo) {
@@ -398,10 +614,13 @@ public class PortalPaymentRequestService {
         if (header == null || header.getDemographicNo() == null || header.getDemographicNo() != demographicNo) {
             throw new PortalPaymentRequestException(PortalPaymentRequestException.Reason.INVOICE_NOT_FOUND);
         }
-        settleLocally(billingNo);
-        reportPaid(staff, billingNo);
+        // Read-only: listing needs only read privileges, so it never settles a request or tells the
+        // portal anything under the viewer's identity. Settling after a payment, and reporting it, are
+        // done by the payment save and the hourly job (reconcileUnsettled / reportSettlement).
         // The DAO returns a list (empty when there is none), so the template never hands back null.
-        return Objects.requireNonNull(transactions.execute(status -> requests.findByBillingNo(billingNo)));
+        List<PortalPaymentRequest> all = Objects.requireNonNull(
+                transactions.execute(status -> requests.findByBillingNo(billingNo)));
+        return all.stream().filter(row -> row.getDemographicNo() == demographicNo).toList();
     }
 
     /**

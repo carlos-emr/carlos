@@ -292,6 +292,27 @@ class PortalPaymentRequest2ActionUnitTest {
     }
 
     @Test
+    void shouldTellTheScreenWhetherTheControlBelongs_withTheSameDecisionAsSend() throws Exception {
+        request.setParameter("method", "list");
+        when(requests.listForInvoice(same(staff), eq(123), eq(55))).thenReturn(List.of());
+        when(requests.canRequestPayment(123, 55)).thenReturn(false);
+
+        assertThat(execute().get("eligible").asBoolean()).isFalse();
+    }
+
+    @Test
+    void shouldReadAnOpenRequestPastItsDueDateAsExpired_notSent() throws Exception {
+        request.setParameter("method", "list");
+        PortalPaymentRequest stale = row("open");
+        stale.setDueOn(java.time.LocalDate.now().minusDays(1));
+        when(requests.listForInvoice(same(staff), eq(123), eq(55))).thenReturn(List.of(stale));
+
+        JsonNode body = execute();
+
+        assertThat(body.get("requests").get(0).get("status").asText()).isEqualTo("expired");
+    }
+
+    @Test
     void shouldRefuseWithdrawalWithoutARequestId() throws Exception {
         request.setParameter("method", "withdraw");
         execute();

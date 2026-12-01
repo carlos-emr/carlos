@@ -61,6 +61,48 @@ async function run({ throwIfCancelled }) {
     }
     assert.equal(calls[3].fields.requestId, '7');
     console.log('1 staff payment request journey passed');
+
+    // The states Michael's review found staff could not read correctly (#6430). Each page gets its own
+    // in-memory API; the shipped markup and script are the ones above.
+    async function panelWith(path, answer) {
+      const next = await browser.newPage();
+      await next.route(origin + '/' + path, route => route.fulfill({contentType: 'text/html',
+        body: '<input name="CSRF-TOKEN" value="FAKE-token"><script>window.csrfTokenReady = Promise.resolve();</script>' + panel}));
+      await next.route(origin + '/payment', async route => {
+        const fields = Object.fromEntries(new URLSearchParams(route.request().postData()));
+        const [status, json] = answer(fields);
+        await route.fulfill({status, json});
+      });
+      await next.goto(origin + '/' + path);
+      return next;
+    }
+    // 1. An invoice the patient is not the payer of: no Send control, and the reason is said.
+    let screen = await panelWith('ohip', () => [200, {ok: true, eligible: false, liveForOtherPatient: 0, requests: []}]);
+    await screen.getByText('This invoice is not billed to the patient', {exact: false}).waitFor();
+    assert.equal(await screen.locator('[data-role=create]').isHidden(), true);
+    await screen.close();
+    // 2. A lost acknowledgement (504 transport_failure) is "may have been sent", never "could not be sent".
+    screen = await panelWith('lost', fields => fields.method === 'create'
+      ? [504, {ok: false, reason: 'transport_failure', message: 'x'}]
+      : [200, {ok: true, eligible: true, liveForOtherPatient: 0, requests: [
+        {id: 3, status: 'pending', category: 'other', amountCents: 2000, dueOn: '2026-12-20', createdAt: '2026-12-01T10:00:00Z'}]}]);
+    await screen.getByRole('button', {name: 'Send payment request'}).click();
+    await screen.getByText('the request may have been sent', {exact: false}).waitFor();
+    assert.equal(await screen.getByText('Do not contact the patient until you have checked', {exact: false}).count(), 1);
+    assert.equal(await screen.getByText('The request could not be sent', {exact: false}).count(), 0);
+    await screen.getByText('Not confirmed by the portal', {exact: true}).waitFor();
+    await screen.close();
+    // 3. A request past its due date reads Expired, with no Withdraw.
+    screen = await panelWith('expired', () => [200, {ok: true, eligible: true, liveForOtherPatient: 0, requests: [
+      {id: 4, status: 'expired', category: 'other', amountCents: 2000, dueOn: '2026-11-01', createdAt: '2026-10-01T10:00:00Z'}]}]);
+    await screen.getByText('Expired', {exact: false}).waitFor();
+    assert.equal(await screen.getByRole('button', {name: 'Withdraw'}).count(), 0);
+    await screen.close();
+    // 4. A request still live for the invoice's previous patient is flagged to staff.
+    screen = await panelWith('moved', () => [200, {ok: true, eligible: true, liveForOtherPatient: 1, requests: []}]);
+    await screen.getByText('Withdraw needed at the portal', {exact: false}).waitFor();
+    await screen.close();
+    console.log('2 staff payment request states (not payer, lost acknowledgement, expired, moved invoice) passed');
   } finally {
     await browser.close();
   }

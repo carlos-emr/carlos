@@ -1,0 +1,458 @@
+/**
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ *
+ * This software is published under the GPL GNU General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 2
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.integration.patientportal.payment;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.same;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+import io.github.carlos_emr.carlos.billings.ca.on.service.BillingOnInvoiceTotalsService;
+import io.github.carlos_emr.carlos.commn.dao.BillingONCHeader1Dao;
+import io.github.carlos_emr.carlos.commn.dao.BillingONExtDao;
+import io.github.carlos_emr.carlos.commn.dao.BillingONPaymentDao;
+import io.github.carlos_emr.carlos.commn.model.BillingONCHeader1;
+import io.github.carlos_emr.carlos.commn.model.BillingONExt;
+import io.github.carlos_emr.carlos.commn.model.BillingONPayment;
+import io.github.carlos_emr.carlos.commn.model.PortalPaymentRequest;
+import io.github.carlos_emr.carlos.integration.patientportal.PatientPortalException;
+import io.github.carlos_emr.carlos.integration.patientportal.PatientPortalPaymentRequestDto;
+import io.github.carlos_emr.carlos.integration.patientportal.PatientPortalService;
+import io.github.carlos_emr.carlos.integration.patientportal.PatientPortalStaffContext;
+import io.github.carlos_emr.carlos.integration.patientportal.PortalJobAssertionSigner;
+import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Set;
+import java.util.TreeMap;
+import java.util.Map;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+
+/**
+ * The money lifecycle of an Ontario portal payment request, end to end through the real
+ * {@link PortalPaymentRequestService} and the real {@link BillingOnInvoiceTotalsService} over actual
+ * payment-row values, with an in-memory store in place of the table and a scripted portal. One test
+ * per finding of the #6430 review (the review's point numbers are in each name's comment): each failed
+ * before the fix. Only synthetic invoices; no patient data.
+ */
+@Tag("unit")
+@Tag("patient-portal")
+class PortalPaymentRequestScenarioUnitTest {
+    private static final Clock CLOCK = Clock.fixed(Instant.parse("2026-12-01T15:00:00Z"), ZoneOffset.UTC);
+    private static final LocalDate DUE = LocalDate.parse("2026-12-20");
+    private static final int INVOICE = 55;
+    private static final int PATIENT = 123;
+    private static final PatientPortalStaffContext STAFF = new PatientPortalStaffContext("999998", "FAKE Provider",
+            Set.of(PatientPortalStaffContext.PERMISSION_PAYMENT_MANAGE));
+
+    /** The table, in memory: the same queries the DAO answers, over rows kept in a map. */
+    private static final class MemoryDao extends PortalPaymentRequestDao {
+        final Map<Long, PortalPaymentRequest> rows = new TreeMap<>();
+        private long next = 1;
+
+        @Override public PortalPaymentRequest find(long id) { return rows.get(id); }
+        @Override public PortalPaymentRequest findForUpdate(long id) { return rows.get(id); }
+        @Override public void persist(PortalPaymentRequest request) { request.setId(next++); rows.put(request.getId(), request); }
+        @Override public List<PortalPaymentRequest> findByBillingNo(int billingNo) {
+            List<PortalPaymentRequest> found = new ArrayList<>();
+            rows.values().forEach(row -> { if (row.getBillingNo() == billingNo) { found.add(row); } });
+            return found.reversed();
+        }
+        @Override public List<PortalPaymentRequest> findUnsettledForUpdate(int billingNo) {
+            return findByBillingNo(billingNo).reversed().stream().filter(row ->
+                    PortalPaymentRequest.PENDING.equals(row.getStatus()) || PortalPaymentRequest.OPEN.equals(row.getStatus())).toList();
+        }
+        @Override public List<Integer> findBillingNosWithUnsettled(int afterBillingNo, int limit) {
+            return rows.values().stream().filter(row -> row.getBillingNo() > afterBillingNo
+                            && (PortalPaymentRequest.PENDING.equals(row.getStatus()) || PortalPaymentRequest.OPEN.equals(row.getStatus())))
+                    .map(PortalPaymentRequest::getBillingNo).distinct().sorted().limit(limit).toList();
+        }
+        @Override public List<PortalPaymentRequest> findPaidNotSynced(int billingNo) {
+            return rows.values().stream().filter(row -> row.getBillingNo() == billingNo
+                    && PortalPaymentRequest.PAID.equals(row.getStatus()) && !row.isPortalSynced()).toList();
+        }
+    }
+
+    private final MemoryDao dao = new MemoryDao();
+    private final BillingONCHeader1Dao headers = mock(BillingONCHeader1Dao.class);
+    private final BillingONPaymentDao payments = mock(BillingONPaymentDao.class);
+    private final BillingONExtDao extensions = mock(BillingONExtDao.class);
+    private final PatientPortalService portal = mock(PatientPortalService.class);
+    private final BillingONCHeader1 invoice = new BillingONCHeader1();
+    private final List<BillingONPayment> ledger = new ArrayList<>();
+    private PortalPaymentRequestService service;
+
+    @BeforeEach
+    void setUp() {
+        invoice.setDemographicNo(PATIENT);
+        invoice.setTotal(new BigDecimal("100.00"));
+        invoice.setPayProgram("PAT");
+        invoice.setStatus("P");
+        // The service calls find(int); the totals service calls find(Object) with a boxed number.
+        when(headers.find(INVOICE)).thenReturn(invoice);
+        when(headers.find((Object) Integer.valueOf(INVOICE))).thenReturn(invoice);
+        when(headers.findForUpdate(INVOICE)).thenReturn(invoice);
+        when(payments.find3rdPartyPaymentsByBillingNo(INVOICE)).thenAnswer(call -> List.copyOf(ledger));
+        when(extensions.getAccountVal(INVOICE, BillingONExtDao.KEY_GST)).thenReturn(BigDecimal.ZERO);
+        BillingOnInvoiceTotalsService totals = new BillingOnInvoiceTotalsService(headers, payments);
+        service = new PortalPaymentRequestService(dao, headers, totals, extensions,
+                new TransactionTemplate(mock(PlatformTransactionManager.class)), () -> portal, CLOCK);
+        when(portal.createPaymentRequest(eq(PATIENT), any(), same(STAFF))).thenAnswer(call -> {
+            var wire = call.<io.github.carlos_emr.carlos.integration.patientportal.PatientPortalPaymentRequestRequest>getArgument(1);
+            return confirmation(100L + dao.rows.size(), wire.amountCents(), wire.dueOn(), "sent", true);
+        });
+    }
+
+    private static PatientPortalPaymentRequestDto.Creation confirmation(long id, long cents, LocalDate due,
+            String state, boolean created) {
+        return new PatientPortalPaymentRequestDto.Creation(new PatientPortalPaymentRequestDto(id, PATIENT, "ref",
+                "uninsured_service", "clinic_instructions", "CAD", cents, 0, due, state, "FAKE staff",
+                CLOCK.instant(), CLOCK.instant(), null, null, null, null), created);
+    }
+
+    /** One third-party payment row with the actual values staff saved. */
+    private void payment(String paid, String discount, String credit, String refund) {
+        BillingONPayment row = new BillingONPayment();
+        row.setTotal_payment(new BigDecimal(paid));
+        row.setTotal_discount(new BigDecimal(discount));
+        row.setTotal_credit(new BigDecimal(credit));
+        row.setTotal_refund(new BigDecimal(refund));
+        ledger.add(row);
+    }
+
+    private PortalPaymentRequest sendRequest() {
+        return service.send(STAFF, "999998", PATIENT, INVOICE, "uninsured_service", DUE).request();
+    }
+
+    private PortalPaymentRequest storedRow(String status, LocalDate due, int patient) {
+        PortalPaymentRequest row = new PortalPaymentRequest();
+        row.setInvoiceRef("ref-" + dao.rows.size());
+        row.setOperationId("op-" + dao.rows.size());
+        row.setBillingNo(INVOICE);
+        row.setDemographicNo(patient);
+        row.setAmountCents(2000);
+        row.setTaxCents(0);
+        row.setCategory("uninsured_service");
+        row.setDueOn(due);
+        row.setStatus(status);
+        row.setCreatedBy("999998");
+        row.setCreatedAt(java.util.Date.from(CLOCK.instant()));
+        dao.persist(row);
+        return row;
+    }
+
+    // ---- #6430 review: the balance is the third-party ledger's (point: PortalPaymentRequestService:156)
+
+    @Test
+    void shouldNotAskForMoney_whenADiscountClearsTheInvoice() {
+        payment("80.00", "20.00", "0.00", "0.00");
+
+        assertThatThrownBy(this::sendRequest).isInstanceOfSatisfying(PortalPaymentRequestException.class,
+                ex -> assertThat(ex.reason()).isEqualTo(PortalPaymentRequestException.Reason.NOTHING_OWING));
+        verifyNoInteractions(portal);
+    }
+
+    @Test
+    void shouldAskForTheLedgerBalance_whenAPaymentAndADiscountLeaveSomeOwing() {
+        payment("50.00", "20.00", "0.00", "0.00");
+
+        assertThat(sendRequest().getAmountCents()).isEqualTo(3000);
+    }
+
+    @Test
+    void shouldAddACredit_toWhatIsOwing() {
+        payment("100.00", "0.00", "12.50", "0.00");
+
+        assertThat(sendRequest().getAmountCents()).isEqualTo(1250);
+    }
+
+    @Test
+    void shouldAgreeWithTheStaffScreen_acrossPaymentsDiscountsCreditsAndRefunds() {
+        payment("40.00", "10.00", "0.00", "0.00");
+        payment("20.00", "0.00", "5.00", "15.00");
+        // total - payments - discounts + credits, exactly the figure the payments screen shows.
+        BigDecimal expected = new BigDecimal("100.00").subtract(new BigDecimal("60.00"))
+                .subtract(new BigDecimal("10.00")).add(new BigDecimal("5.00"));
+        assertThat(BillingONPaymentDao.calculateLedgerBalance(invoice.getTotal(), ledger)).isEqualByComparingTo(expected);
+        assertThat(sendRequest().getAmountCents()).isEqualTo(3500);
+    }
+
+    @Test
+    void shouldCloseAnOpenRequest_whenALaterDiscountClearsTheBalance() {
+        PortalPaymentRequest open = sendRequest();
+        assertThat(open.getAmountCents()).isEqualTo(10000);
+        payment("80.00", "20.00", "0.00", "0.00");
+
+        assertThat(service.settleLocally(INVOICE)).isEqualTo(1);
+
+        assertThat(open.getStatus()).isEqualTo(PortalPaymentRequest.PAID);
+    }
+
+    // ---- who owes the bill (PortalPaymentRequestService:153)
+
+    @Test
+    void shouldRefuseAnOhipClaim_andNeverCallThePortal() {
+        invoice.setPayProgram("HCP");
+
+        assertThatThrownBy(this::sendRequest).isInstanceOfSatisfying(PortalPaymentRequestException.class,
+                ex -> assertThat(ex.reason()).isEqualTo(PortalPaymentRequestException.Reason.PAYER_NOT_PATIENT));
+        verifyNoInteractions(portal);
+        assertThat(dao.rows).isEmpty();
+    }
+
+    @Test
+    void shouldRefuseEveryInvoiceThePatientIsNotThePayerOf() {
+        for (String program : List.of("HCP", "RMB", "WCB", "NOT", "OCF", "ODS", "CPP", "STD", "IFH")) {
+            invoice.setPayProgram(program);
+            assertThat(service.canRequestPayment(PATIENT, INVOICE)).as(program).isFalse();
+        }
+        invoice.setPayProgram("PAT");
+        for (String status : List.of("D", "S", "B", "N", "I", "W")) {
+            invoice.setStatus(status);
+            assertThat(service.canRequestPayment(PATIENT, INVOICE)).as(status).isFalse();
+        }
+        for (String status : List.of("O", "P")) {
+            invoice.setStatus(status);
+            assertThat(service.canRequestPayment(PATIENT, INVOICE)).as(status).isTrue();
+        }
+    }
+
+    @Test
+    void shouldRefuseAnInvoiceWithAStoredThirdPartyBillTo_andShowNoControlForIt() {
+        BillingONExt billTo = new BillingONExt();
+        billTo.setValue("FAKE Insurance Co, 1 Example Road");
+        when(extensions.getBillTo(invoice)).thenReturn(billTo);
+
+        assertThat(service.canRequestPayment(PATIENT, INVOICE)).isFalse();
+        assertThatThrownBy(this::sendRequest).isInstanceOfSatisfying(PortalPaymentRequestException.class,
+                ex -> assertThat(ex.reason()).isEqualTo(PortalPaymentRequestException.Reason.PAYER_NOT_PATIENT));
+
+        BillingONExt blank = new BillingONExt();
+        blank.setValue("  ");
+        when(extensions.getBillTo(invoice)).thenReturn(blank);
+        assertThat(service.canRequestPayment(PATIENT, INVOICE)).isTrue();
+    }
+
+    @Test
+    void shouldNotShowTheControl_forAnotherPatientsInvoice() {
+        assertThat(service.canRequestPayment(PATIENT + 1, INVOICE)).isFalse();
+    }
+
+    @Test
+    void shouldNotMarkARequestPaid_whenTheInvoiceBecameAnOhipClaim() {
+        PortalPaymentRequest open = sendRequest();
+        invoice.setPayProgram("HCP");
+        payment("100.00", "0.00", "0.00", "0.00");
+
+        assertThat(service.settleLocally(INVOICE)).isZero();
+
+        assertThat(open.getStatus()).isEqualTo(PortalPaymentRequest.OPEN);
+    }
+
+    // ---- a committed payment that was never settled (BillingOnPayments2Action:571)
+
+    @Test
+    void shouldCloseAnOpenRequestOfAPaidInvoice_inTheHourlyReconciliation() {
+        PortalPaymentRequest open = sendRequest();
+        payment("100.00", "0.00", "0.00", "0.00");
+        // The after-save step never ran (a stop between the commit and the settle, or a disabled portal).
+        assertThat(open.getStatus()).isEqualTo(PortalPaymentRequest.OPEN);
+
+        service.reconcileUnsettled(0, 100);
+
+        assertThat(open.getStatus()).isEqualTo(PortalPaymentRequest.PAID);
+        assertThat(open.isPortalSynced()).isFalse();
+        // The paid row is now in the queue the job reports from.
+        assertThat(dao.findPaidNotSynced(INVOICE)).containsExactly(open);
+    }
+
+    @Test
+    void shouldLeaveAnUnpaidRequestOpen_inTheHourlyReconciliation() {
+        PortalPaymentRequest open = sendRequest();
+        payment("40.00", "0.00", "0.00", "0.00");
+
+        service.reconcileUnsettled(0, 100);
+
+        assertThat(open.getStatus()).isEqualTo(PortalPaymentRequest.OPEN);
+    }
+
+    @Test
+    void shouldPageTheReconciliation_acrossInvoicesWithoutRepeating() {
+        sendRequest();
+        assertThat(service.reconcileUnsettled(0, 1)).isEqualTo(INVOICE);
+        assertThat(service.reconcileUnsettled(INVOICE, 1)).isZero();
+    }
+
+    // ---- patient scope after a billing correction (PortalPaymentRequestDao:64)
+
+    @Test
+    void shouldNotReuseOrSettleOrReportAFormerPatientsRequest_afterTheInvoiceMoved() {
+        PortalPaymentRequest former = storedRow(PortalPaymentRequest.OPEN, DUE, PATIENT + 1);
+        PortalPaymentRequest formerPaid = storedRow(PortalPaymentRequest.PAID, DUE, PATIENT + 1);
+
+        // A new request for the current patient is its own, not the former patient's.
+        PortalPaymentRequest mine = sendRequest();
+        assertThat(mine).isNotSameAs(former);
+        assertThat(mine.getDemographicNo()).isEqualTo(PATIENT);
+        // Clearing the invoice settles the current patient's request only.
+        payment("100.00", "0.00", "0.00", "0.00");
+        assertThat(service.settleLocally(INVOICE)).isEqualTo(1);
+        assertThat(former.getStatus()).isEqualTo(PortalPaymentRequest.OPEN);
+        // And what is reported under the current patient's staff context is the current patient's alone.
+        assertThat(service.reportPaid(STAFF, INVOICE)).isEqualTo(1);
+        verify(portal, never()).markPaymentRequestPaid(eq(PATIENT + 1), any(Long.class), any());
+        assertThat(formerPaid.isPortalSynced()).isFalse();
+        assertThat(service.listForInvoice(STAFF, PATIENT, INVOICE)).containsExactly(mine);
+        // The request still live for the previous patient is flagged on the invoice, not left silent.
+        assertThat(service.countOpenForOtherPatients(PATIENT, INVOICE)).isEqualTo(1);
+        former.setStatus(PortalPaymentRequest.WITHDRAWN);
+        assertThat(service.countOpenForOtherPatients(PATIENT, INVOICE)).isZero();
+    }
+
+    // ---- listing is read-only (PortalPaymentRequestService:402)
+
+    @Test
+    void shouldChangeNothingAndTellThePortalNothing_whenAReaderListsTheRequests() {
+        PortalPaymentRequest open = sendRequest();
+        payment("100.00", "0.00", "0.00", "0.00");
+        org.mockito.Mockito.clearInvocations(portal);
+
+        assertThat(service.listForInvoice(STAFF, PATIENT, INVOICE)).containsExactly(open);
+
+        assertThat(open.getStatus()).isEqualTo(PortalPaymentRequest.OPEN);
+        verifyNoInteractions(portal);
+    }
+
+    // ---- expired and terminal portal states (PortalPaymentRequestService:142)
+
+    @Test
+    void shouldIssueANewRequest_whenTheOpenOneIsPastItsDueDate() {
+        PortalPaymentRequest stale = storedRow(PortalPaymentRequest.OPEN, LocalDate.parse("2026-11-30"), PATIENT);
+        stale.setAmountCents(10000);
+
+        PortalPaymentRequestService.Sent sent = service.send(STAFF, "999998", PATIENT, INVOICE, "uninsured_service", DUE);
+
+        assertThat(stale.getStatus()).isEqualTo(PortalPaymentRequest.EXPIRED);
+        assertThat(sent.created()).isTrue();
+        assertThat(sent.request().getOperationId()).isNotEqualTo(stale.getOperationId());
+    }
+
+    @Test
+    void shouldIssueANewRequest_whenThePortalReplaysAnExpiredOne() {
+        // The portal expires a request 90 days after it was made, long before a one-year due date.
+        PortalPaymentRequest old = storedRow(PortalPaymentRequest.PENDING, DUE, PATIENT);
+        old.setAmountCents(10000);
+        when(portal.createPaymentRequest(eq(PATIENT), any(), same(STAFF)))
+                .thenReturn(confirmation(7, 10000, DUE, "expired", false))
+                .thenReturn(confirmation(8, 10000, DUE, "sent", true));
+
+        PortalPaymentRequestService.Sent sent = service.send(STAFF, "999998", PATIENT, INVOICE, "uninsured_service", DUE);
+
+        assertThat(old.getStatus()).isEqualTo(PortalPaymentRequest.EXPIRED);
+        assertThat(sent.created()).isTrue();
+        assertThat(sent.request().getStatus()).isEqualTo(PortalPaymentRequest.OPEN);
+        assertThat(sent.request().getPortalRequestId()).isEqualTo(8L);
+        verify(portal, times(2)).createPaymentRequest(eq(PATIENT), any(), same(STAFF));
+    }
+
+    @Test
+    void shouldCloseARequestTheHourlyJobFindsPastDue() {
+        PortalPaymentRequest stale = storedRow(PortalPaymentRequest.OPEN, LocalDate.parse("2026-11-30"), PATIENT);
+        stale.setAmountCents(10000);
+
+        service.reconcileUnsettled(0, 100);
+
+        assertThat(stale.getStatus()).isEqualTo(PortalPaymentRequest.EXPIRED);
+    }
+
+    @Test
+    void shouldStillSettleAPastDueRequest_whenThePatientPaidLate() {
+        PortalPaymentRequest stale = storedRow(PortalPaymentRequest.OPEN, LocalDate.parse("2026-11-30"), PATIENT);
+        stale.setAmountCents(10000);
+        payment("100.00", "0.00", "0.00", "0.00");
+
+        service.reconcileUnsettled(0, 100);
+
+        assertThat(stale.getStatus()).isEqualTo(PortalPaymentRequest.PAID);
+    }
+
+    // ---- a repeated withdrawal whose answer was lost
+
+    @Test
+    void shouldWithdrawTwice_whenTheFirstAnswerWasLost() {
+        PortalPaymentRequest open = sendRequest();
+        when(portal.withdrawPaymentRequest(eq(PATIENT), any(Long.class), same(STAFF)))
+                .thenThrow(PatientPortalException.ofTransportFailure("/payment-requests/%d/withdraw", new java.io.IOException()))
+                .thenReturn(confirmation(open.getPortalRequestId(), 10000, DUE, "withdrawn", false).request());
+
+        assertThatThrownBy(() -> service.withdraw(STAFF, PATIENT, INVOICE, open.getId()))
+                .isInstanceOf(PatientPortalException.class);
+        assertThat(open.getStatus()).isEqualTo(PortalPaymentRequest.OPEN);
+
+        service.withdraw(STAFF, PATIENT, INVOICE, open.getId());
+
+        assertThat(open.getStatus()).isEqualTo(PortalPaymentRequest.WITHDRAWN);
+    }
+
+    // ---- a create that never arrived, paid after its due date (PortalPaymentRetryJob:139)
+
+    @Test
+    void shouldStopReporting_aPaidRowWhoseCreateNeverArrivedAndCannotAnyMore() {
+        PortalPaymentRequest lost = storedRow(PortalPaymentRequest.PAID, LocalDate.parse("2026-11-20"), PATIENT);
+        PortalJobAssertionSigner job = mock(PortalJobAssertionSigner.class);
+        when(portal.reportPaidOperation(PATIENT, lost.getOperationId(), lost.getInvoiceRef(), null, job))
+                .thenThrow(PatientPortalException.ofStatus(404, "/payment-settlements",
+                        PatientPortalService.PAYMENT_REQUEST_NOT_FOUND_DETAIL));
+
+        assertThat(service.reportSettlement(lost, job)).isFalse();
+
+        assertThat(lost.isPortalSynced()).isTrue();
+    }
+
+    @Test
+    void shouldKeepRetrying_aPaidRowWhoseCreateMayStillBeInFlight() {
+        PortalPaymentRequest inFlight = storedRow(PortalPaymentRequest.PAID, DUE, PATIENT);
+        PortalJobAssertionSigner job = mock(PortalJobAssertionSigner.class);
+        when(portal.reportPaidOperation(PATIENT, inFlight.getOperationId(), inFlight.getInvoiceRef(), null, job))
+                .thenThrow(PatientPortalException.ofStatus(404, "/payment-settlements",
+                        PatientPortalService.PAYMENT_REQUEST_NOT_FOUND_DETAIL));
+
+        assertThatThrownBy(() -> service.reportSettlement(inFlight, job)).isInstanceOf(PatientPortalException.class);
+
+        assertThat(inFlight.isPortalSynced()).isFalse();
+    }
+}
