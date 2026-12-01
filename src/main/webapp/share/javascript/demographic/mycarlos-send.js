@@ -58,6 +58,10 @@
     // Each patient's document whose chosen device is no longer offered: its chooser stays empty until
     // the clinician picks a device, in this dialog and in any the inbox rebuilds for that document.
     const lostChoices = new Set();
+    // The device the clinician last picked for each patient's document, before any send. A dialog the
+    // inbox rebuilds takes it back at once, so a first read that no longer offers it (the patient
+    // removed that device) leaves the choice lost instead of quietly choosing the first device offered.
+    const chosenDevices = new Map();
 
     function mount(root, options) {
         if (!root) return null;
@@ -99,6 +103,8 @@
         if (kept && !root.dataset.delivery) {
             root.dataset.delivery = kept.deliveryId;
             keptDevice = kept.deviceKeyId;
+        } else if (chosenDevices.has(key)) {
+            keptDevice = chosenDevices.get(key);
         }
         const alreadyQueued = () => {
             const own = submitted.get(key);
@@ -294,6 +300,7 @@
         addRetryControls();
         chooser.addEventListener('change', () => {
             lostChoices.delete(key);
+            if (chooser.value) chosenDevices.set(key, chooser.value);
             updateButtons();
         });
         // The inbox's reading view inserts the document inside its own reassign form, where the parser

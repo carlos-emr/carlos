@@ -460,6 +460,37 @@ test('a device choice the patient removed stays unmade in a dialog the inbox reb
     assert.equal(parts.send.disabled, false, 'the clinician chose a replacement');
 });
 
+test('a device the clinician chose is not replaced by the first device when the inbox rebuilds the dialog before any read saw it removed', async () => {
+    const view = page();
+    const first = view.dialogs['44'];
+    view.openers['44'].click(); await tick();
+    view.calls[0].resolve(state([], {deliveryId: MINTED, devices: [device('FAKE-device-a'), device('FAKE-device-b')]})); await tick(); await tick();
+    first.parts.device.value = 'FAKE-device-b'; first.parts.device.dispatch('change');
+    // No read has reported B's removal when the clinician closes and the inbox redraws the document.
+    first.parts.close.click();
+    const {parts} = rebuild(view);
+    view.openers['44'].click(); await tick();
+    view.calls[1].resolve(state([], {deliveryId: MINTED, devices: [device('FAKE-device-a')]})); await tick(); await tick();
+    assert.equal(parts.device.value, '', 'device A is not chosen for the clinician');
+    assert.equal(parts.send.disabled, true, 'one click cannot queue the document for A');
+    parts.device.value = 'FAKE-device-a'; parts.device.dispatch('change');
+    assert.equal(parts.send.disabled, false, 'the clinician chose a replacement');
+});
+
+test('a device the clinician chose is kept by a rebuilt dialog when it is still offered', async () => {
+    const view = page();
+    const first = view.dialogs['44'];
+    view.openers['44'].click(); await tick();
+    view.calls[0].resolve(state([], {deliveryId: MINTED, devices: [device('FAKE-device-a'), device('FAKE-device-b')]})); await tick(); await tick();
+    first.parts.device.value = 'FAKE-device-b'; first.parts.device.dispatch('change');
+    first.parts.close.click();
+    const {parts} = rebuild(view);
+    view.openers['44'].click(); await tick();
+    view.calls[1].resolve(state([], {deliveryId: MINTED, devices: [device('FAKE-device-a'), device('FAKE-device-b')]})); await tick(); await tick();
+    assert.equal(parts.device.value, 'FAKE-device-b');
+    assert.equal(parts.send.disabled, false);
+});
+
 test('a status check after a failed first read reads for an operation id first, so Send works without reopening', async () => {
     const view = page();
     const {root, parts} = view.dialogs['44'];
