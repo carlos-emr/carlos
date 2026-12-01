@@ -93,12 +93,13 @@ public final class PrescriptionDispensingFooter {
         }
 
         String replace(String text, String quantity, String unit, Integer repeats) {
-            String amount = quantityWithUnit(quantity, unit);
+            String written = text.substring(valueStart, valueEnd);
+            String amount = quantityWithPackage(quantity, unit, quantityField ? measuredPackageUnit(written) : null);
             if (quantityField && amount.isEmpty() || !quantityField && repeats == null)
                 throw new ConflictingInstructionsException();
             String prefix = text.substring(labelStart, valueStart);
             String companion = companionLabel(prefix, quantityField);
-            String value = matches(text, quantity, unit, repeats) ? text.substring(valueStart, valueEnd)
+            String value = matches(text, quantity, unit, repeats) ? written
                     : quantityField ? amount : repeats.toString();
             String line = prefix + value;
             if (quantityField && repeats != null) line += " " + companion + repeats;
@@ -469,8 +470,7 @@ public final class PrescriptionDispensingFooter {
             if (footer != null) {
                 String written = text.substring(footer.amountStart(), footer.amountEnd());
                 if (check == DispensingCheck.BEFORE_ISSUE && written.isBlank()) return footer;
-                boolean knownAmount = RxUtil.matchesDispensingQuantity(written, "") || numberedPackage(written) != null
-                        || !written.isEmpty() && isQuantityField(written, quantity, unit);
+                boolean knownAmount = isRecognizedWrittenQuantity(written, quantity, unit);
                 String writtenRepeats = text.substring(footer.repeatStart(), footer.repeatEnd());
                 // An empty repeat field makes no claim about refills. Its written quantity still needs checking.
                 if (check != DispensingCheck.HISTORICAL_QUANTITY && (knownAmount || written.isEmpty())
@@ -505,13 +505,18 @@ public final class PrescriptionDispensingFooter {
             if (check == DispensingCheck.BEFORE_ISSUE && written.isBlank()) {
                 return new Footer(label, valueStart, valueEnd, end, end, end);
             }
-            if (!written.isEmpty() && isQuantityField(written, quantity, unit)
+            if (isRecognizedWrittenQuantity(written, quantity, unit)
                     && (StringUtils.isBlank(quantity) || !matchesStoredDispenseAmount(written, quantity, unit)
                             && !matchesReviewQuantity(written, quantity, unit))) {
                 return new Footer(label, valueStart, valueEnd, end, end, end);
             }
         }
         return null;
+    }
+
+    private static boolean isRecognizedWrittenQuantity(String written, String quantity, String unit) {
+        return !written.isEmpty() && (RxUtil.matchesDispensingQuantity(written, "")
+                || numberedPackage(written) != null || isQuantityField(written, quantity, unit));
     }
 
     /** Returns the measured container from a written footer that agrees with the recorded quantity and repeats. */
@@ -526,13 +531,18 @@ public final class PrescriptionDispensingFooter {
             if (field == null || !field.quantityField() || !field.matches(text, quantity, unit, repeats)) return null;
             written = text.substring(field.valueStart(), field.valueEnd());
         }
-        int size = written.indexOf(" (");
+        String measuredUnit = measuredPackageUnit(written);
+        if (measuredUnit == null) return null;
         String recorded = Objects.toString(RxUtil.recordedDispenseText(quantity, unit), "");
+        return RxUtil.matchesDispensingQuantity(written.substring(0, written.indexOf(" (")), recorded)
+                || RxUtil.matchesDispensingQuantity(written, recorded) ? measuredUnit : null;
+    }
+
+    private static String measuredPackageUnit(String written) {
         int numberEnd = dispenseNumberEnd(written);
-        return numberEnd > 0 && size > numberEnd && isDispenseUnit(written.substring(numberEnd).strip())
-                && (RxUtil.matchesDispensingQuantity(written.substring(0, size), recorded)
-                        || RxUtil.matchesDispensingQuantity(written, recorded))
-                ? written.substring(numberEnd).strip() : null;
+        if (numberEnd <= 0 || written.indexOf(" (") <= numberEnd) return null;
+        String unit = written.substring(numberEnd).strip();
+        return isDispenseUnit(unit) ? unit : null;
     }
 
     /** Attaches a verified package size only to another count of the same container. */

@@ -226,6 +226,30 @@ class RxPrescribeMariaDbIntegrationTest {
         assertThat(count("drugs")).isEqualTo(2);
     }
 
+    @Test
+    void shouldKeepTheMeasuredBottleAndUnknownRefills_whenOnlyItsCountIsEdited() {
+        String written = "Take as directed\nQty:1 bottle (120 mL)";
+        Drug source = drug("existing");
+        source.setQuantity("1");
+        source.setUnitName("bottle");
+        source.setRepeat(null);
+        source.setSpecial(written);
+        new TransactionTemplate(transactions).executeWithoutResult(status -> assertThat(drugs.addNewDrug(source)).isTrue());
+        var converter = new io.github.carlos_emr.carlos.webserv.rest.conversion.DrugConverterImpl();
+        var request = converter.getAsTransferObject(actor, drugs.find(source.getId()));
+        request.setQuantity(2);
+        var replacement = manager.updateDrug(actor, converter.getAsDomainObject(actor, request));
+
+        var saved = drugs.find(replacement.getId());
+        assertThat(saved.getSpecial()).isEqualTo("Take as directed\nQty:2 bottle (120 mL)");
+        assertThat(saved.getQuantity()).isEqualTo("2");
+        assertThat(saved.getUnitName()).isEqualTo("bottle");
+        assertThat(saved.getRepeat()).isNull();
+        var original = drugs.find(source.getId());
+        assertThat(original.isArchived()).isTrue();
+        assertThat(original.getSpecial()).isEqualTo(written);
+    }
+
     @Test void shouldKeepOriginalActiveAndBatchUnwritten_whenDispensingNeedsReconciliation() {
         Drug source = drug("existing");
         source.setQuantity("7");

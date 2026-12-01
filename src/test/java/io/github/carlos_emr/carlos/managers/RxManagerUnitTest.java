@@ -408,6 +408,30 @@ class RxManagerUnitTest extends RxManagerImpl {
         }
 
         @ParameterizedTest
+        @org.junit.jupiter.params.provider.CsvSource(nullValues = "NONE", value = {
+            "2,bottles,NONE,2 bottles (120 mL)", "2,bottles,0,2 bottles (120 mL) Repeats:0",
+            "2,tubes,NONE,2 tubes", "2,bottles (60 mL),NONE,2 bottles (60 mL)"
+        })
+        void shouldKeepTheSizeOfAnEchoedPackage_whenOnlyItsCountChangesAndRefillsWereUnknown(
+                String quantity, String unit, Integer repeats, String expected) {
+            String before = "Take as directed\r\nQty:1 bottle (120 mL)\r\nCall next week";
+            Drug source = writtenPrescription(before);
+            source.setQuantity("1");
+            source.setUnitName("bottle");
+            source.setRepeat(null);
+            var converter = new io.github.carlos_emr.carlos.webserv.rest.conversion.DrugConverterImpl();
+            var actor = new LoggedInInfo();
+            var replacement = converter.getAsDomainObject(actor, converter.getAsTransferObject(actor, source));
+            replacement.setExactMedicationDetails(quantity, unit, null, null);
+            replacement.setRepeat(repeats);
+            Drug saved = updateDrug(actor, replacement);
+            assertThat(saved.getSpecial()).isEqualTo("Take as directed\r\nQty:" + expected + "\r\nCall next week");
+            assertThat(saved.getRepeat()).isEqualTo(repeats);
+            assertThat(source.getSpecial()).isEqualTo(before);
+            assertThat(source.isArchived()).isTrue();
+        }
+
+        @ParameterizedTest
         @org.junit.jupiter.params.provider.ValueSource(strings = {
                 "Qty:7 mL Repeats:0", "Qty:7 mL Repeats:0\nUse an amber bottle",
                 "Qté/Mitte: 7 mL\r\nRépétitions: 0 No Subs", "Qty:7 mL Repeats:0\nReview in 7 days"})

@@ -388,6 +388,10 @@ class RxUtilQuantityTextUnitTest {
         PrescriptionDispensingFooter.requireConsistentDispensing("Take with food\nRepeats: 2", "10", "tablets", 2);
         PrescriptionDispensingFooter.requireConsistentDispensing("Take with food\nQty: 10.0 tablets", "10", "tablets", 0);
         PrescriptionDispensingFooter.requireConsistentDispensing("Tell the clinic if pain repeats: twice a day", null, null, null);
+        PrescriptionDispensingFooter.requireConsistentDispensing("Take daily\nQty:one bottle", "1", "bottle", 0);
+        PrescriptionDispensingFooter.requireConsistentDispensing("Qty:one bottle if needed for travel", "3", "bottles", 0);
+        assertThat(PrescriptionDispensingFooter.conflictingQuantity("Take daily\nQty:one bottle", "3", "bottles"))
+                .isEqualTo("one bottle");
         assertThatThrownBy(() -> PrescriptionDispensingFooter.requireConsistentDispensing("Take with food\nRepeats: 2", "10", "tablets", 0))
                 .isInstanceOf(PrescriptionDispensingFooter.ConflictingInstructionsException.class);
         assertThatThrownBy(() -> PrescriptionDispensingFooter.requireConsistentDispensing("Take with food\nQty: 20 tablets", "10", "tablets", 0))

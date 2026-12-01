@@ -141,6 +141,22 @@ class CdsSourceContextRestorationUnitTest {
         assertThat(stored.getUnitName()).isNull();
     }
 
+    @ParameterizedTest
+    @CsvSource({"10,100", "10,0", "0,10"})
+    void shouldRequireQuantityReview_whenAUnitlessCurrentAmountContradictsTheStandard(
+            String carriedAmount, String standardAmount) throws Exception {
+        var values = new LinkedHashMap<>(Map.of("Quantity", standardAmount, "DosageUnitOfMeasure", "caplet"));
+        var current = (ObjectNode) JSON.readTree(medicationCarrier(drug(carriedAmount, "caplet", "tablet", "0")));
+        current.putNull("quantityUnit");
+        residual(values, 1, CdsNativeExtensionContract.MEDICATION_CURRENT_SOURCE, current.toString(), "string");
+        var record = medication(values);
+        assertThatThrownBy(() -> normalization.medication(record))
+                .isInstanceOfSatisfying(CdsClinicalException.class, error -> {
+                    assertThat(error.code()).isEqualTo("CDS_MEDICATION_NATIVE_FIELD_REQUIRES_REVIEW");
+                    assertThat(error.field()).isEqualTo("Quantity");
+                });
+    }
+
     @Test
     void shouldUseTheRecordedDispenseOriginOrAnUnambiguousOlderQuantity_whenTheDoseAndDispenseUnitsMatch() throws Exception {
         var source = drug("10", "tablet", "tablet", "0");

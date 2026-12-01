@@ -481,6 +481,21 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
         assertThat(card.getCalculationSequence()).isZero();
     }
 
+    @ParameterizedTest
+    @ValueSource(floats = {0f, -1f})
+    void shouldKeepAnUnknownUpperDose_whenOnlyTheRecordedMinimumIsChanged(float unknownMax) throws Exception {
+        card.setDrugReferenceId(55);
+        card.setTakeMin(2f);
+        card.setTakeMax(unknownMax);
+        request.setParameter("elementId", "minimum_1");
+        request.setParameter("propertyValue", "3");
+        action.updateProperty();
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(card.getTakeMin()).isEqualTo(3f);
+        assertThat(card.getTakeMax()).isEqualTo(unknownMax);
+        assertThat(new ObjectMapper().readTree(response.getContentAsString()).has("takeMax")).isFalse();
+    }
+
     @Test
     void shouldKeepTheRecordedCourse_whenAnInlineFrequencyChangesWithMeasuredDispensing() throws Exception {
         stageRecordedMedication("100", "mL");
@@ -1978,8 +1993,9 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
             assertThat(dto.getQuantity()).isNull();
         }
 
-        @Test
-        void shouldPreserveBothStagedCards_whenOneDispensingEditConflicts() throws Exception {
+        @ParameterizedTest
+        @ValueSource(strings = {"Qty:2 bottles Repeats:2", "Qty:one bottle", "Mitte: TWO bottles"})
+        void shouldPreserveBothStagedCards_whenOneDispensingEditConflicts(String written) throws Exception {
             String previousDirections = card.getSpecial();
             String previousQuantity = card.getRecordedQuantity();
             String firstRevision = card.getDraftRevision();
@@ -1995,13 +2011,16 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
             request.setParameter("quantity_2", "20");
             request.setParameter("draftRevision_2", second.getDraftRevision());
             request.setParameter("calculationAck_2", "0");
-            String directions = "Take as directed\nQty:2 bottles Repeats:2";
+            String directions = "Take as directed\n" + written;
             request.setParameter("drugName_1", "SYNTHETIC DRUG");
             request.setParameter("instructions_1", directions);
             request.setParameter("quantity_1", "3 bottles");
             request.setParameter("draftRevision_1", card.getDraftRevision());
 
-            assertThat(action.updateSaveAllDrugs()).isEqualTo(ActionSupport.NONE);
+            try (var _ = mockConstruction(RxPrescriptionData.class,
+                    (mock, context) -> when(mock.saveScript(any(), any())).thenReturn("77"))) {
+                assertThat(action.updateSaveAllDrugs()).isEqualTo(ActionSupport.NONE);
+            }
             assertThat(response.getStatus()).isEqualTo(409);
             assertThat(response.getHeader("X-Carlos-Rx-Review")).isEqualTo("dispensing");
             assertThat(card.getSpecial()).isEqualTo(previousDirections);

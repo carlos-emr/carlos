@@ -124,11 +124,11 @@ public class CdsClinicalNormalizationService {
                 quantityUnit = written.group(2);
                 if (quantityUnit.codePointCount(0, quantityUnit.length()) > QUANTITY_UNIT_CAPACITY)
                     throw new CdsClinicalException("CDS_TARGET_TEXT_CAPACITY_EXCEEDED", "Quantity");
+            } else if (dispensing != null && (quantityUnit != null || dispensing.quantity() != null
+                    && (standardQuantity != null || !fitsStandardQuantity(dispensing.quantity(), null)))) {
+                quantity = carriedQuantity(standardQuantity, dispensing.quantity(), quantityUnit);
             } else {
-                quantity = dispensing != null && (quantityUnit != null || standardQuantity == null && dispensing.quantity() != null
-                        && !fitsStandardQuantity(dispensing.quantity(), null))
-                        ? carriedQuantity(standardQuantity, dispensing.quantity(), quantityUnit)
-                        : numericText(standardQuantity, "Quantity", false);
+                quantity = numericText(standardQuantity, "Quantity", false);
             }
         } else {
             if (carried != null || dispensing != null && (!java.util.Objects.equals(dispensing.quantity(), archive.quantity())

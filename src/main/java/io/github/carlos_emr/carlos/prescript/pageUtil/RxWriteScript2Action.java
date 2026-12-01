@@ -1568,10 +1568,9 @@ public final class RxWriteScript2Action extends ActionSupport {
                     if (dose == null) return reportInvalidDose();
                     clinicalFieldUpdated = Float.compare(dose, current.getTakeMin()) != 0;
                     if (clinicalFieldUpdated) rx.setTakeMin(dose);
-                    if (clinicalFieldUpdated && dose > rx.getTakeMax()) {
+                    if (clinicalFieldUpdated && current.getTakeMax() > 0f && dose > current.getTakeMax()) {
                         rx.setTakeMax(dose);
                         maximumUpdated = true;
-                        clinicalFieldUpdated = true;
                     }
                 }
             } else if (elem.equals("maximum_" + num)) {
