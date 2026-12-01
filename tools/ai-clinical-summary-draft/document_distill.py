@@ -7,6 +7,7 @@ import re
 import document_fidelity as fidelity
 import document_summary as document
 import numeric_repair
+import pertinent_negatives
 from validate_artifact import require
 
 # The mechanical check's own wording for a number in a point that its citations do not hold.
@@ -236,6 +237,10 @@ def run(config, source, complete, trace=None, *, protect=False):
                 {'text': text.replace('\r\n', '\n').replace('\r', '\n').strip(), 'evidence_ids': [ref]}
                 for ref, text in context['passages'].items() if ref in protected] + draft['points']}
             combined['points'].sort(key=lambda p: min(int(ref) for ref in p['evidence_ids']))
+            # A pertinent negative the paraphrase dropped ("No fever, no abdo pain") comes back as the document's own
+            # sentence, citing its passage (history sections; no model, nothing removed). Counts only in the trace.
+            combined, negatives_added = pertinent_negatives.add(combined, context, protected)
+            entry['negatives'] = negatives_added
         else:
             combined = draft
         result = resolve(combined, source, context)

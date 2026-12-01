@@ -130,6 +130,23 @@ class BalancedDocumentTest(unittest.TestCase):
         self.assertEqual(['2', '3', '4'], review['protected_ids'])
         self.assertEqual(['Plan\nStart drug A 1 mg daily if needed.'], output['points'][-1]['evidence'])
 
+    def test_a_pertinent_negative_the_paraphrase_dropped_comes_back_as_the_documents_own_sentence(self):
+        source = ('History of Presenting Complaint\nVomiting for a day. No fever, no abdo pain, no blood in vomit.\n\n'
+                  'Impression\nPossible infection.\n\nPlan\nStart drug A 1 mg daily if needed.')
+        draft = {'points': [{'text': 'A day of vomiting.', 'evidence_ids': ['1']}]}
+        replies = iter([draft, {'issues': []}])
+        output = distill.run(self.config, source, lambda _: next(replies), protect=True)
+        texts = [p['text'] for p in output['points']]
+        self.assertEqual(['A day of vomiting.', 'No fever, no abdo pain, no blood in vomit.',
+                          'Impression\nPossible infection.', 'Plan\nStart drug A 1 mg daily if needed.'], texts)
+        # the added point cites the whole passage it came from, and the model's own point is untouched
+        self.assertEqual(output['points'][0]['evidence'], output['points'][1]['evidence'])
+        # a paraphrase that kept the negative needs nothing added
+        kept = iter([{'points': [{'text': 'Vomiting; no fever, no abdo pain and no blood in the vomit.',
+                                  'evidence_ids': ['1']}]}, {'issues': []}])
+        again = distill.run(self.config, source, lambda _: next(kept), protect=True)
+        self.assertEqual(3, len(again['points']))
+
     def test_all_protected_document_needs_no_model_call_and_loses_no_observations(self):
         source = 'Plan\nReview tomorrow.\n\nObservations\nHR 80'
         def unexpected(_):
