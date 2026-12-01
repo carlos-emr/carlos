@@ -220,6 +220,7 @@ final class Cds4MedicationExportSupport {
                 || statusRequiresReview(prescription) || hasUnrepresentedFields(medication);
         String components = prescription.getMedicationComponents();
         if (components != null && !io.github.carlos_emr.carlos.webserv.rest.to.model.MedicationDetails.hasReadableComponents(components)) {
+            addResidualText(medication, "Recorded medication ingredients", components);
             incomplete = true;
             components = null;
         }

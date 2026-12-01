@@ -725,6 +725,11 @@ public class Drug extends AbstractModel<Integer> implements Serializable {
         if (sameStoredText(freqCode, source.freqCode)) freqCode = source.freqCode;
         if (sameStoredText(method, source.method)) method = source.method;
 
+        if (hasDetailedRestOrder()) {
+            if (dispenseInterval == null) dispenseInterval = source.dispenseInterval;
+            if (refillQuantity == null) refillQuantity = source.refillQuantity;
+            if (refillDuration == null) refillDuration = source.refillDuration;
+        }
         if (exactMedicationDetails) {
             if (sameStoredText(special, source.special)) special = source.special;
         } else {

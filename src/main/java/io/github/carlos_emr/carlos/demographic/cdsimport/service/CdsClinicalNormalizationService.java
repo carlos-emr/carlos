@@ -36,6 +36,8 @@ import io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsMedicationDo
 import java.io.IOException;
 import io.github.carlos_emr.carlos.demographic.cdsimport.command.CdsImportCommand;
 import io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsInputException;
+import io.github.carlos_emr.carlos.utility.DoseText;
+import io.github.carlos_emr.carlos.webserv.rest.to.model.MedicationDetails;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -297,8 +299,10 @@ public class CdsClinicalNormalizationService {
                 || !provenIngredients(record, nativeState, shown.get("DrugName"), din, description, strengthAmount, strengthUnit));
         if (archive != null && archive.medicationComponents() != null) {
             String archivedComponents = archive.medicationComponents();
-            unprovenIngredients |= !io.github.carlos_emr.carlos.webserv.rest.to.model.MedicationDetails.hasReadableComponents(archivedComponents)
+            var details = MedicationDetails.read(null, null, null, archivedComponents);
+            unprovenIngredients |= details.isComponentDataInvalid() || strengthSourceOnly
                     || archive.recordedStrength() == null && (strengthAmount != null || strengthUnit != null)
+                            && !firstIngredientMatches(details, strengthAmount, strengthUnit)
                     || ingredients != null && !ingredients.equals(archivedComponents);
             ingredients = archivedComponents;
         }
@@ -380,7 +384,7 @@ public class CdsClinicalNormalizationService {
     /** Attach ingredients to a native row only when the standard medication still identifies the carried product. */
     private boolean provenIngredients(CdsRecordDto record, CdsMedicationResidualReader.NativeState nativeState,
             String name, String din, String description, String amount, String unit) throws IOException {
-        var ingredients = io.github.carlos_emr.carlos.webserv.rest.to.model.MedicationDetails.read(
+        var ingredients = MedicationDetails.read(
                 null, null, null, nativeState.medicationComponents());
         if (nativeState.currentRow() == null || ingredients.isComponentDataInvalid()) return false;
         CdsCarriedValuesReader.Values source;
@@ -412,10 +416,16 @@ public class CdsClinicalNormalizationService {
             return false;
         }
         if (amount == null && unit == null) return !hasReference;
-        if (ingredients.getComponents().isEmpty()) return false;
+        return firstIngredientMatches(ingredients, amount, unit);
+    }
+
+    private static boolean firstIngredientMatches(
+            MedicationDetails ingredients, String amount, String unit) {
+        if (ingredients.getComponents() == null || ingredients.getComponents().isEmpty()) return false;
         var first = ingredients.getComponents().getFirst();
         return amount != null && unit != null
-                && CdsNativeExtensionContract.isElementTextOf(amount, first.getStrength())
+                && CdsNativeExtensionContract.isElementTextOf(DoseText.ofNumericText(amount),
+                        DoseText.ofNumericText(first.getStrength()))
                 && CdsNativeExtensionContract.isElementTextOf(unit, first.getUnit());
     }
 

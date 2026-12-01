@@ -111,9 +111,9 @@ public final class CdsImportedDispenseUnitResolver {
                                         int id = drug.getId();
                                         var receipt = new ReceiptIdentity(row);
                                         var prior = recorded.putIfAbsent(id, receipt);
-                                        if (prior != null && (row.checkpointKey() == null || !CHECKPOINT_KEY.matcher(row.checkpointKey()).matches()
-                                                || !prior.equals(receipt)
-                                                || result.states.get(id) != state)) uncertain.add(id);
+                                        if (prior != null && (!receipt.isVerifiedReplayOf(prior) || result.states.get(id) != state)) {
+                                            uncertain.add(id);
+                                        }
                                         result.states.putIfAbsent(id, state);
                                     }
                                 } catch (IOException | IllegalArgumentException malformedReceipt) {
@@ -135,6 +135,10 @@ public final class CdsImportedDispenseUnitResolver {
         ReceiptIdentity(MedicationReceipt row) {
             this(row.checkpointKey(), row.preparationDigest(), row.targetDigest(), row.baseline() == null ? null
                     : org.apache.commons.codec.digest.DigestUtils.sha256Hex(row.baseline()));
+        }
+
+        boolean isVerifiedReplayOf(ReceiptIdentity previous) {
+            return checkpoint != null && CHECKPOINT_KEY.matcher(checkpoint).matches() && equals(previous);
         }
     }
 

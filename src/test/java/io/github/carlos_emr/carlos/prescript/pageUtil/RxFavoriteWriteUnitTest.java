@@ -473,6 +473,39 @@ class RxFavoriteWriteUnitTest extends CarlosUnitTestBase {
         assertThat(stored.getMedicationComponents()).isEqualTo(status == 204 ? null : "recorded ingredients");
     }
 
+    @ParameterizedTest
+    @CsvSource({"true,2 bottles,false,120 mL", "false,2 bottles,false,120 mL",
+            "true,2 vials,false,ABSENT", "true,2 bottles,true,ABSENT"})
+    void shouldUpdateTheMeasuredFooter_whenEditingTheFavoriteQuantityOrRepeats(
+            boolean ajax, String quantity, boolean differentProduct, String expectedSize) throws Exception {
+        stored.setQuantity("1");
+        stored.setUnitName("bottle");
+        stored.setRepeat(1);
+        String old = "Take as directed\nQty:1 bottle (120 mL) Repeats:1";
+        stored.setSpecial(old);
+        if (ajax) {
+            editParameters(String.valueOf(FAVORITE_ID), "3");
+            request.setParameter("special", old);
+            if (differentProduct) request.setParameter("customName", "Another product");
+            request.setParameter("quantity", quantity);
+            request.setParameter("quantityIncludesUnit", "true");
+            ajaxEdit();
+            assertThat(response.getStatus()).isEqualTo(204);
+        } else {
+            var edit = new RxUpdateFavorite2Action();
+            edit.setFavoriteId(String.valueOf(FAVORITE_ID));
+            edit.setFavoriteName("Edited");
+            edit.setRepeat("3");
+            edit.setQuantity(quantity);
+            edit.setSpecial(old);
+            assertThat(edit.execute()).isEqualTo(ActionSupport.SUCCESS);
+        }
+        assertThat(stored.getRecordedRepeat()).isEqualTo(3);
+        assertThat(stored.getSpecial()).contains("Take as directed").doesNotContain("Repeats:1");
+        if ("ABSENT".equals(expectedSize)) assertThat(stored.getSpecial()).doesNotContain("120 mL");
+        else assertThat(stored.getSpecial()).contains(expectedSize, "Repeats:3");
+    }
+
     @Test
     void shouldRejectAnEmptyRepeat_whenTheFavoriteAlreadyHasACount() throws Exception {
         stored.setRepeat(1);
@@ -640,7 +673,7 @@ class RxFavoriteWriteUnitTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"current", "staleRevision", "staleSequence", "missing", "duplicate"})
+    @ValueSource(strings = {"current", "staleRevision", "staleSequence", "missing", "duplicate", "policyAjax", "policyForm"})
     void shouldCopyOnlyTheAcknowledgedMinimumDoseIntoTheFavorite(String submission) throws Exception {
         var bean = openRxForWrite(1001);
         var card = new RxPrescriptionData.Prescription(0, PROVIDER_NO, 1001);
@@ -664,7 +697,16 @@ class RxFavoriteWriteUnitTest extends CarlosUnitTestBase {
             favorite.setId(44);
             return favorite;
         });
-        new RxAddFavorite2Action().addFav2();
+        var action = new RxAddFavorite2Action();
+        if (submission.startsWith("policy")) card.setPolicyViolations(List.of("Medication requires review"));
+        if ("policyForm".equals(submission)) {
+            action.setFavoriteName("Reviewed dose");
+            action.setStashId("0");
+            action.execute();
+        } else {
+            action.addFav2();
+        }
+        if (submission.startsWith("policy")) assertThat(response.getHeader("X-Carlos-Rx-Review")).isEqualTo("policy");
         if ("current".equals(submission)) {
             var saved = org.mockito.ArgumentCaptor.forClass(Favorite.class);
             verify(favoriteDao).createOrFind(saved.capture());

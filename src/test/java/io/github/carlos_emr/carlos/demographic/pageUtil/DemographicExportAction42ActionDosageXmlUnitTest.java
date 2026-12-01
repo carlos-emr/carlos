@@ -383,6 +383,34 @@ class DemographicExportAction42ActionDosageXmlUnitTest extends DemographicExport
                         "Recorded protocol identifier", "Recorded prior prescription reference", "Recorded notes");
     }
 
+    @ParameterizedTest
+    @CsvSource({"5,mg,true", "5.0,mg,true", "10,mg,false", "5,mcg,false"})
+    void shouldVerifyIngredientsAgainstAStandardStrength_whenTheArchiveHasNoDosage(
+            String amount, String unit, boolean matches, @TempDir Path directory) throws Exception {
+        Drug source = new Drug();
+        source.setId(96);
+        source.setBrandName("Synthetic combination");
+        String ingredients = "[{\"name\":\"First\",\"strength\":\"5\",\"unit\":\"mg\"},"
+                + "{\"name\":\"Second\",\"strength\":\"10\",\"unit\":\"mg\"}]";
+        source.setMedicationComponents(ingredients);
+        exportMedication(source);
+        var xml = new String(streamedArchive().get(patientXml(101, "FAKE-Ann")), StandardCharsets.UTF_8);
+        var archive = LegacyXmlBeans.parse(OmdCdsDocument.class, OmdCdsDocument.type, xml);
+        var strength = archive.getOmdCds().getPatientRecord().getMedicationsAndTreatmentsArray(0).addNewStrength();
+        strength.setAmount(amount);
+        strength.setUnitOfMeasure(unit);
+        var file = directory.resolve("standard-strength.xml");
+        archive.save(file.toFile());
+
+        var record = parseArchiveMedication(file);
+        var medication = new CdsClinicalNormalizationService(new CdsFieldParser()).medication(record);
+        assertThat(medication.medicationComponents()).isEqualTo(matches ? ingredients : null);
+        if (!matches) {
+            assertThat(medication.sourceRequiresReconciliation()).isTrue();
+            assertThat(medication.diagnostics()).anyMatch(diagnostic -> "CDS_RX_COMPONENTS_REQUIRE_REVIEW".equals(diagnostic.code()));
+        }
+    }
+
     @Test
     void shouldRetainTheRecordedDoseAndUnit_whenBothFitTheArchive() throws Exception {
         Drug source = new Drug();
@@ -397,23 +425,31 @@ class DemographicExportAction42ActionDosageXmlUnitTest extends DemographicExport
         assertThat(medication.getDosageUnitOfMeasure()).isEqualTo("mL");
     }
 
-    @Test
-    void shouldRequestReview_whenTheStoredIngredientListIsUnreadable(@TempDir Path directory) throws Exception {
+    @ParameterizedTest
+    @ValueSource(strings = {"[invalid", "old\ncomponent\u0007"})
+    void shouldRequestReview_whenTheStoredIngredientListIsUnreadable(String rawIngredients, @TempDir Path directory) throws Exception {
         Drug source = new Drug();
         source.setId(96);
         source.setBrandName("Synthetic combination");
         source.setDosage("5 mg");
-        source.setMedicationComponents("[invalid");
+        source.setMedicationComponents(rawIngredients);
 
         var exported = exportMedication(source);
         assertThat(exported.getResidualInfo().getDataElementArray()).anySatisfy(field -> {
             assertThat(field.getName()).isEqualTo(CdsNativeExtensionContract.MEDICATION_ARCHIVE_REGIMEN);
             assertThat(field.getContent()).contains("\"requiresReconciliation\":true").doesNotContain("medication_components");
         });
+        assertThat(exported.getResidualInfo().getDataElementArray()).anySatisfy(field -> {
+            assertThat(field.getName()).isEqualTo("Recorded medication ingredients");
+            String recovered = "base64Binary".equals(field.getDataType())
+                    ? new String(java.util.Base64.getDecoder().decode(field.getContent()), StandardCharsets.UTF_8)
+                    : field.getContent();
+            assertThat(recovered).isEqualTo(rawIngredients);
+        });
         var file = Files.write(directory.resolve("unreadable-ingredients.xml"), streamedArchive().get(patientXml(101, "FAKE-Ann")));
         var medication = new CdsClinicalNormalizationService(new CdsFieldParser()).medication(parseArchiveMedication(file));
         assertThat(medication.sourceRequiresReconciliation()).isTrue();
-        assertThat(source.getMedicationComponents()).isEqualTo("[invalid");
+        assertThat(source.getMedicationComponents()).isEqualTo(rawIngredients);
     }
 
     @Test

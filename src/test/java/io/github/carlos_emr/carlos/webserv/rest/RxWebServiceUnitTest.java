@@ -131,6 +131,22 @@ class RxWebServiceUnitTest {
                 assertThat(replacement.getDispenseInterval()).isEqualTo("7");
                 assertThat(replacement.getRefillQuantity()).isEqualTo(7);
                 assertThat(replacement.getRefillDuration()).isEqualTo(7);
+                renewal.setDispenseIntervalNumber(null);
+                renewal.setRefillQuantity(null);
+                renewal.setRefillDuration(0);
+                var partial = service.drugConverter.getAsDomainObject(null, renewal);
+                partial.prepareForReplacement(source);
+                assertThat(partial.getDispenseInterval()).isEqualTo("7");
+                assertThat(partial.getRefillQuantity()).isEqualTo(7);
+                assertThat(partial.getRefillDuration()).isZero();
+                renewal.setDispenseIntervalNumber("14");
+                renewal.setRefillQuantity(14);
+                renewal.setRefillDuration(null);
+                var changed = service.drugConverter.getAsDomainObject(null, renewal);
+                changed.prepareForReplacement(source);
+                assertThat(changed.getDispenseInterval()).isEqualTo("14");
+                assertThat(changed.getRefillQuantity()).isEqualTo(14);
+                assertThat(changed.getRefillDuration()).isEqualTo(7);
             }
             assertThat(source.getUnitName()).isEqualTo("puff");
             for (String preference : java.util.List.of("", "includeMedicationDetails=false")) {

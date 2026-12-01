@@ -514,8 +514,8 @@ public final class PrescriptionDispensingFooter {
         return null;
     }
 
-    /** A package measurement present only on the written prescription must survive renewal. */
-    static String writtenPackageUnit(String text, String quantity, String unit, Integer repeats) {
+    /** Returns the measured container from a written footer that agrees with the recorded quantity and repeats. */
+    public static String writtenPackageUnit(String text, String quantity, String unit, Integer repeats) {
         if (text == null || !text.contains(" (")) return null;
         Footer footer = reviewedFooter(text, quantity, unit, repeats);
         String written;
@@ -553,6 +553,7 @@ public final class PrescriptionDispensingFooter {
     /** Keeps a measured package in a reusable favourite when the separate storage fields contain only a count and container. */
     public static String favoriteDirections(String text, String quantity, String unit, Integer repeats,
                                            boolean noSubstitutions, String carriedPackageUnit) {
+        // The written footer can be the only place the favourite can store a bottle or package size.
         if (writtenPackageUnit(text, quantity, unit, repeats) != null) return text;
         String directions = removeFrom(text, quantity, unit, repeats, null, noSubstitutions);
         String amount = quantityWithPackage(quantity, unit, carriedPackageUnit);

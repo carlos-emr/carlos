@@ -92,9 +92,12 @@ test('a staged favourite waits for the Min edit and sends the final acknowledged
   assert.equal(body.get('draftRevision'), 'reviewed-card');
   assert.equal(body.get('calculationAck'), '3');
   const changed = addFavoriteFixture('Old draft', null, 'Synthetic drug', null, true);
+  changed.card._rxCalculationPending = false;
   changed.revision.value = 'replaced-card';
   changed.scheduled.shift()();
   assert.equal(changed.requests.length, 0);
+  assert.deepEqual(changed.alerts, ['Request refused']);
+  assert.equal(changed.scheduled.length, 0);
 });
 
 test('adding a favourite returns to its prescribing page with the originating chart program context', () => {

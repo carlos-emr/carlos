@@ -235,6 +235,11 @@ public final class RxAddFavorite2Action extends ActionSupport {
             response.sendError(HttpServletResponse.SC_CONFLICT);
             return false;
         }
+        if (!org.springframework.util.CollectionUtils.isEmpty(card.getPolicyViolations())) {
+            response.setHeader("X-Carlos-Rx-Review", "policy");
+            response.sendError(HttpServletResponse.SC_CONFLICT);
+            return false;
+        }
         if (card.getUnconfirmedDispenseUnit() != null) {
             response.setHeader("X-Carlos-Rx-Review", "dispensing");
             response.sendError(HttpServletResponse.SC_CONFLICT);
