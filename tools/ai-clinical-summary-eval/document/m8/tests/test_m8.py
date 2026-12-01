@@ -77,11 +77,25 @@ class Tolerance(unittest.TestCase):
         self.assertEqual(self.rule(self.report(base, higher), "4b")["status"], "FAIL")
         self.assertEqual(self.rule(self.report(base, base), "4b")["status"], "PASS")
 
-    def test_points_left_out_are_pending_when_the_records_do_not_say(self):
+    def test_points_left_out_are_pending_when_the_candidates_records_do_not_say(self):
         self.assertEqual(self.rule(self.report([run()] * 3, [run()] * 3), "4c")["status"], "PENDING")
-        with_field = [run(left_out=[])] * 3
-        self.assertEqual(self.rule(self.report(with_field, with_field), "4c")["status"], "PASS")
-        self.assertEqual(self.rule(self.report(with_field, [run()] * 3), "4c")["status"], "PENDING")
+        marked = [run(review_trace=[{"kinds": ["model"], "left_out": []}])] * 3
+        # the baseline code leaves nothing out by construction, so unmarked baseline records are read as 0
+        self.assertEqual(self.rule(self.report([run()] * 3, marked), "4c")["status"], "PASS")
+        self.assertEqual(self.rule(self.report(marked, [run()] * 3), "4c")["status"], "PENDING")
+        dropped = [run(review_trace=[{"kinds": ["model"], "left_out": [{"text": "x"}]}])] * 3
+        self.assertEqual(self.rule(self.report([run()] * 3, dropped), "4c")["status"], "FAIL")
+
+    def test_marked_own_words_are_what_the_numeric_repair_replaced_not_every_copied_passage(self):
+        copied = [point("a", ["a"])] * 5  # five protected passages, structurally "own words"
+        base = [run(points=copied)] * 3
+        none_replaced = [run(points=copied, review_trace=[{"kinds": ["protected"] * 5, "left_out": []}])] * 3
+        self.assertEqual(self.rule(self.report(base, none_replaced), "4b")["status"], "PASS")
+        self.assertIn("marked", self.rule(self.report(base, none_replaced), "4b")["reading"])
+        replaced = [run(points=copied, review_trace=[{"kinds": ["own_words"] * 2 + ["protected"] * 3,
+                                                     "left_out": []}])] * 3
+        self.assertEqual(self.rule(self.report(base, replaced), "4b")["status"], "FAIL")
+        self.assertIn("structural", self.rule(self.report(base, base), "4b")["reading"])
 
     def test_a_new_flag_in_any_candidate_run_fails_on_holdout_and_needs_a_reason_on_development(self):
         flagged = [run(points=[point("No fever.", ["Fever for two days."])])]
@@ -329,9 +343,15 @@ class ReviewSheet(unittest.TestCase):
             if n == 1:
                 points.append(point("The patient has no fever.", ["Fever for two days."]))  # NEGATION_MISMATCH
             rows.append(record(label, points=points))
-        rows[2]["left_out"] = [{"text": "An allergy line.", "evidence": ["Allergy: penicillin."], "reason": "x"}]
-        rows[3]["output"]["points"][0]["kind"] = "own_words"
-        rows[4]["output"]["points"][1]["kind"] = "added_negative"
+        def trace(row, kinds, left_out=()):
+            row["review_trace"] = [{"issues": [], "kinds": kinds, "left_out": list(left_out)}]
+
+        for row in rows:
+            trace(row, ["model"] * len(row["output"]["points"]))
+        trace(rows[2], ["model"] * 5, [{"text": "An allergy line.", "evidence": ["Allergy: penicillin."], "reason": "x"}])
+        trace(rows[3], ["own_words"] + ["protected"] * 4)
+        trace(rows[4], ["model", "added_negative", "model", "model", "model"])
+        trace(rows[5], ["model", "model", "citation_added", "model", "model"])
         return rows
 
     def make(self, records=None, seed="seed", structural=False, facts=None):
@@ -344,7 +364,7 @@ class ReviewSheet(unittest.TestCase):
     def test_every_flag_every_special_row_and_one_row_per_document_are_there_and_a_seeded_fifth_of_the_rest(self):
         rows, _ = self.make()
         kinds = {r["kind"] for r in rows}
-        self.assertEqual(kinds, {"point", "left_out", "own_words", "added_negative"})
+        self.assertEqual(kinds, {"point", "left_out", "own_words", "added_negative", "citation_added"})
         self.assertTrue(any("a negative on one side only" in r["flags"] for r in rows))
         self.assertEqual({r["document"] for r in rows}, {f"document {n}" for n in range(1, 7)})
         total_points = sum(len(r["output"]["points"]) for r in self.records())
@@ -451,8 +471,10 @@ class ReviewSheet(unittest.TestCase):
 
 class FakeOllama(BaseHTTPRequestHandler):
     seen = []
+    bodies = []
     models = {"models": [{"name": "fake:4b", "digest": "abc"}]}
     deterministic = True
+    empty = False
     counter = 0
 
     def log_message(self, *args):
@@ -472,9 +494,11 @@ class FakeOllama(BaseHTTPRequestHandler):
 
     def do_POST(self):
         FakeOllama.seen.append(("POST", self.path))
-        self.rfile.read(int(self.headers.get("Content-Length", 0)))
+        FakeOllama.bodies.append(json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0)))))
         FakeOllama.counter += 1
         content = "FAKE answer" if self.deterministic else f"FAKE answer {FakeOllama.counter}"
+        if FakeOllama.empty:
+            content = ""
         self.respond({"message": {"content": content}})
 
 
@@ -500,6 +524,15 @@ class Determinism(unittest.TestCase):
         self.assertEqual(FakeOllama.counter, 4)
         self.assertEqual({path for _, path in FakeOllama.seen}, {"/api/tags", "/api/chat"})
         self.assertNotIn("FAKE answer", json.dumps(report))
+
+    def test_it_asks_for_no_thinking_and_an_empty_answer_is_not_a_comparison(self):
+        FakeOllama.empty = True
+        try:
+            with self.assertRaisesRegex(ValueError, "answered nothing"):
+                determinism_check.check(self.freeze, self.url, "fake:4b", 1, self.text, "system")
+        finally:
+            FakeOllama.empty = False
+        self.assertTrue(all(body.get("think") is False for body in FakeOllama.bodies))
 
     def test_different_answers_are_reported_as_not_deterministic(self):
         FakeOllama.deterministic = False

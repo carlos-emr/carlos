@@ -64,13 +64,18 @@ def run_metrics(records, screen):
             kind = flag.split(":", 1)[0]
             if kind in flags:
                 flags[kind] += 1
-    left_out = None
-    if any("left_out" in r for r in records):
-        left_out = sum(len(r.get("left_out") or []) for r in records)
+    # `kinds` and `left_out` come from the accepted review-trace entry (document_distill.run). Without them in EVERY
+    # answered record of the run, the run has no marked kinds and the structural reading is used for both sides.
+    entries = [common.final_entry(r) for r in answered]
+    marked = bool(answered) and all(e is not None for e in entries)
+    left_out = sum(len(e.get("left_out") or []) for e in entries) if marked and all("left_out" in e for e in entries) \
+        else None
+    kind_own = sum(list(e["kinds"]).count("own_words") for e in entries) if marked else None
     return {
         "documents": len(records), "answered": len(answered), "refused": len(records) - len(answered),
         "median_seconds": common.median([float(r.get("seconds") or 0) for r in records]),
-        "points": len(points), "own_words": sum(own_words(p) for p in points), "left_out": left_out,
+        "points": len(points), "own_words_structural": sum(own_words(p) for p in points),
+        "own_words_marked": kind_own, "left_out": left_out,
         "flags": flags,
         "answered_labels": sorted(r["label"] for r in answered),
     }
@@ -117,19 +122,30 @@ def compare(baseline_runs, candidate_runs, split, review_summary=None, screen=No
         written = sum(m["points"] for m in metrics)
         return (sum(m[key] for m in metrics) / written) if written else 0.0
 
-    base_own, cand_own = share(base, "own_words"), share(cand, "own_words")
+    # Rule 4b. With the gateway's `kinds` on every candidate run, "own words" is what the numeric repair replaced (the
+    # baseline code has no repair, so its own-words share by construction is 0, whether or not its records carry
+    # kinds). Without them, both sides are read structurally (a point whose text is its evidence), which counts every
+    # passage the host copies whole by design and says so.
+    if all(m["own_words_marked"] is not None for m in cand):
+        reading = "marked: points the numeric repair replaced by the document's own words"
+        base_own = share([dict(m, own_words_marked=m["own_words_marked"] or 0) for m in base], "own_words_marked")
+        cand_own = share(cand, "own_words_marked")
+    else:
+        reading = "structural: every point whose text is its evidence (records without `kinds`)"
+        base_own, cand_own = share(base, "own_words_structural"), share(cand, "own_words_structural")
     rules.append({
         "rule": "4b points shown as the document's own words (share of points written)",
-        "status": "PASS" if cand_own - base_own <= OWN_WORDS_RISE_LIMIT else "FAIL",
+        "status": "PASS" if cand_own - base_own <= OWN_WORDS_RISE_LIMIT else "FAIL", "reading": reading,
         "baseline": round(base_own, 4), "candidate": round(cand_own, 4), "limit_rise": OWN_WORDS_RISE_LIMIT})
-    if all(m["left_out"] is None for m in base + cand):
+    # Rule 4c. The baseline code leaves no point out (it refuses a summary rather than drop a point), so its share is
+    # 0 by construction; the candidate's runs must carry `left_out` to be compared.
+    if any(m["left_out"] is None for m in cand):
         rules.append({"rule": "4c points left out", "status": "PENDING",
-                      "reason": "the records do not say which points were left out (no `left_out` field)"})
-    elif any(m["left_out"] is None for m in base + cand):
-        rules.append({"rule": "4c points left out", "status": "PENDING",
-                      "reason": "only some of the six runs record `left_out`; the comparison would be unequal"})
+                      "reason": "the candidate's records do not carry `left_out` (document_distill.run writes it on the "
+                                "accepted review-trace entry)"})
     else:
-        base_left, cand_left = share(base, "left_out"), share(cand, "left_out")
+        base_left = share([dict(m, left_out=m["left_out"] or 0) for m in base], "left_out")
+        cand_left = share(cand, "left_out")
         rules.append({
             "rule": "4c points left out (share of points written)",
             "status": "PASS" if cand_left - base_left <= OWN_WORDS_RISE_LIMIT else "FAIL",

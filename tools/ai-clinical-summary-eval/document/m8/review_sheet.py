@@ -15,12 +15,13 @@ candidate, a duplicate, an unknown id, a duplicate column or a verdict not allow
 are pending. Sentence correctness never confirms a required fact: facts are ticked from the confirmed list, in
 `confirmed_facts`, and only ids the row's own candidate facts name are accepted.
 
-Optional markers in a run's records (the gateway writes them; without them the kind is simply absent, not guessed):
-  record["left_out"]            [{"text": ..., "evidence": [...], "reason": ...}]   -> kind left_out
-  point["kind"] == "own_words"  or  record["own_words_points"] (indexes)             -> kind own_words
-  point["kind"] == "added_negative"  or  record["added_negative_points"] (indexes)   -> kind added_negative
-`--structural-own-words` also treats a point whose text equals its evidence as own words; most points of the balanced
-draft are shown that way by design (protected passages), so it is off unless the sheet should cover them all.
+The gateway writes, on the accepted entry of each record's `review_trace` (document_distill.run), `kinds` (one per output
+point: model, protected, own_words, citation_added, added_negative) and `left_out` ([{text, evidence, reason}], always empty
+today because the gateway refuses a summary rather than drop a point). Rows: own_words, citation_added and added_negative
+points are always on the sheet; model and protected points are flagged or sampled; left_out entries become left_out rows. A
+record from before that change has none of it: its points are all plain points, and no special row is guessed.
+`--structural-own-words` (only for such records) treats a point whose text equals its evidence as own words; most points of
+the balanced draft are shown that way by design (protected passages), so it is off unless the sheet should cover them all.
 
 A document is named by its position ("document 4"), never by its label, so a sheet for the held-back notes can be made
 without printing a name. Usage:
@@ -46,6 +47,7 @@ FIELDS = ["review_id", "document", "kind", "point", "text", "evidence", "flags",
 LOCKED = ["review_id", "document", "kind", "point", "text", "evidence", "flags", "candidate_facts", "runs"]
 ALLOWED = {
     "point": {"correct", "wrong", "unsupported", "vague"},
+    "citation_added": {"correct", "wrong", "unsupported", "vague"},
     "own_words": {"quote_ok", "quote_misleading"},
     "left_out": {"rightly_left_out", "should_have_stayed"},
     "added_negative": {"rightly_added", "wrongly_added"},
@@ -93,14 +95,16 @@ def own_words_point(point):
     return bool(text) and text == quote
 
 
-def kinds_of(record, index, point, structural):
-    if point.get("kind") in ("own_words", "added_negative"):
-        return point["kind"]
-    if index in (record.get("added_negative_points") or []):
-        return "added_negative"
-    if index in (record.get("own_words_points") or []) or (structural and own_words_point(point)):
-        return "own_words"
-    return "point"
+SHEET_KIND = {"model": "point", "protected": "point", "own_words": "own_words",
+              "citation_added": "citation_added", "added_negative": "added_negative"}
+
+
+def kinds_of(entry, index, point, structural):
+    """The sheet kind of the point at `index`: from the accepted trace entry's `kinds` when the record has one,
+    otherwise "point" (and, with `structural`, "own_words" for a point whose text is its evidence)."""
+    if entry is not None and index < len(entry["kinds"]):
+        return SHEET_KIND.get(entry["kinds"][index], "point")
+    return "own_words" if structural and own_words_point(point) else "point"
 
 
 def row_id(freeze_print, document_sha256, kind, text, evidence, flags):
@@ -124,6 +128,7 @@ def rows_for_run(freeze, records, seed, scorer, facts=None, structural=False):
     for position, record in enumerate(records, start=1):
         label = record["label"]
         selected_kinds = []
+        entry = common.final_entry(record)
         if record.get("accepted"):
             points = (record.get("output") or {}).get("points") or []
             rng = random.Random(common.sha(f"{seed}:{record['document_sha256']}"))
@@ -132,14 +137,14 @@ def rows_for_run(freeze, records, seed, scorer, facts=None, structural=False):
                 evidence = list(point.get("evidence") or [])
                 flags = scorer.screen({"text": point.get("text", ""), "quote": " ".join(evidence), "located": True},
                                       "en", [])
-                screened.append((index, point, evidence, flags, kinds_of(record, index, point, structural)))
+                screened.append((index, point, evidence, flags, kinds_of(entry, index, point, structural)))
             chosen = {i for i, _, _, flags, kind in screened if kind != "point" or flags or rng.random() < SAMPLE}
             if screened and not any(i in chosen for i, *_ in screened):
                 chosen.add(rng.randrange(len(screened)))
             for index, point, evidence, flags, kind in screened:
                 if index in chosen:
                     selected_kinds.append((kind, index, point.get("text", ""), evidence, flags))
-        for number, gone in enumerate(record.get("left_out") or []):
+        for number, gone in enumerate((entry or {}).get("left_out") or []):
             selected_kinds.append(("left_out", number, gone.get("text", ""), list(gone.get("evidence") or []), []))
         for kind, index, text, evidence, flags in selected_kinds:
             rows.append({
@@ -189,7 +194,7 @@ def cover(rows, seed, split, runs):
              "Every flagged point and every special row is here; of the others, **about one in five** (a seeded sample, "
              "so a rare error among the rest can be missed).", "",
              "For each row write ONE word in `verdict` (blank means not yet reviewed, never correct):", "",
-             "- a point: `correct`, `wrong`, `unsupported` or `vague`", "",
+             "- a point (including one that only gained a citation): `correct`, `wrong`, `unsupported` or `vague`", "",
              "- a point shown as the note's own words: `quote_ok` or `quote_misleading`", "",
              "- a point left out: `rightly_left_out` or `should_have_stayed`", "",
              "- a negative the step added: `rightly_added` or `wrongly_added`", "",
@@ -264,7 +269,7 @@ def summarize(current, per_sheet):
                     summary[name] += 1
                     break
             else:
-                summary["correct" if row["kind"] == "point" else "other_ok"] += 1
+                summary["correct" if row["kind"] in ("point", "citation_added") else "other_ok"] += 1
     summary["fails_the_candidate"] = bool(summary["wrong"] or summary["unsupported"])
     summary["statement"] = "clinical validity: not established"
     return summary

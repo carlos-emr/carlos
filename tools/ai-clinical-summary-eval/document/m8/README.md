@@ -24,17 +24,19 @@ tested on development data and on synthetic records. Clinical validity: not esta
 5. `review_sheet.py generate` for the candidate's runs (the sheet for a clinician), `tolerance.py` for the counts.
 6. When the sheet is back: `review_sheet.py check --out summary.json`, then `tolerance.py --review-summary summary.json`.
 
-## Record fields the sheet and the tolerance can use (all optional)
+## Record fields the sheet and the tolerance read
 
-The records are `run_candidate.py`'s: `label`, `accepted`, `output.points[{text, evidence[]}]`, `seconds`, `calls`. Beyond those:
-`left_out` (`[{text, evidence, reason}]`), a point's `kind` (`own_words` or `added_negative`), or `own_words_points` /
-`added_negative_points` (indexes). **The gateway does not write them yet**: without them those kinds, and rule 4c, are absent or
-PENDING, not guessed. `--structural-own-words` counts a point whose text equals its evidence as shown in the note's own words (most
-points of the balanced draft are, by design).
+The records are `run_candidate.py`'s: `label`, `accepted`, `output.points[{text, evidence[]}]`, `seconds`, `calls`, `review_trace`.
+Beyond those, the gateway (`document_distill.run`, commit `7721c4bc99` on `agent9/summary-negatives-20261201`, #6448) writes on the
+**accepted entry of `review_trace`**: `kinds` (one per output point, in order: `model`, `protected`, `own_words`, `citation_added`,
+`added_negative`) and `left_out` (always empty today: the gateway refuses a summary rather than drop a point). They are never on the
+points of `output`, which the Java host parses strictly. Records from before that change have neither: those kinds and rule 4c are
+then absent or PENDING, not guessed (`4b` falls back to the structural reading, a point whose text is its evidence, which also counts
+every passage the host copies whole by design; `--structural-own-words` does the same for the sheet).
 
 ## What was tested, and what was not
 
-- 38 offline unit tests (`tests/test_m8.py`) on synthetic records: each rule's pass and fail, the spread rule, every refusal of the sheet,
+- 40 offline unit tests (`tests/test_m8.py`) on synthetic records: each rule's pass and fail, the spread rule, every refusal of the sheet,
   the freeze's moved-file/head/identity/document/rule checks (in a temporary git repository), the runner's stop rules and its silence
   about labels and text, and the determinism check against a fake Ollama (it asks only `/api/tags` and `/api/chat`). Three guards were
   mutation-checked in a scratch copy (the sheet's edited-row check, the refusal rule's worst-run test, the held-back confirmation).

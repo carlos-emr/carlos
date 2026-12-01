@@ -36,6 +36,18 @@ def read_jsonl(path):
     return [json.loads(line) for line in Path(path).read_text(encoding="utf-8").splitlines() if line.strip()]
 
 
+def final_entry(record):
+    """The accepted review-trace entry that carries `kinds` and `left_out` (document_distill.run writes them), or None.
+
+    `kinds` has one value per output point, in order: model, protected, own_words, citation_added, added_negative.
+    `left_out` lists any point dropped (always empty in the current gateway, which refuses the summary instead).
+    A record from before that change has neither, and a rule that needs them says PENDING instead of guessing."""
+    for entry in reversed(record.get("review_trace") or []):
+        if isinstance(entry, dict) and "kinds" in entry:
+            return entry
+    return None
+
+
 def median(values):
     return statistics.median(values) if values else 0.0
 

@@ -49,7 +49,9 @@ def installed_models(url, fetch=http_json):
 
 
 def chat(url, model, system, user, fetch=http_json):
-    answer = fetch(f"{url}/api/chat", {"model": model, "stream": False, "options": dict(OPTIONS),
+    # `think: false` as the Java agent's identity says ("no-think"): a thinking model would spend the answer limit
+    # on its reasoning and the comparison would be of an empty answer.
+    answer = fetch(f"{url}/api/chat", {"model": model, "stream": False, "think": False, "options": dict(OPTIONS),
                                        "messages": [{"role": "system", "content": system},
                                                     {"role": "user", "content": user}]})
     return answer
@@ -74,6 +76,8 @@ def check(freeze, url, model, count, document_text, system, fetch=http_json, clo
             reply = chat(url, model, system, body, fetch)
             seconds.append(round(clock() - started, 2))
             content = (reply.get("message") or {}).get("content", "")
+            if not content.strip():
+                raise ValueError(f"development document {position}: the model answered nothing; not a comparison")
             answers.append(common.sha(content))
             lengths.append(len(content))
         documents.append({"document": f"development document {position}", "identical": answers[0] == answers[1],
