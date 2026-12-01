@@ -459,9 +459,13 @@ class CdsExportMedicationMapperUnitTest {
     }
 
     @org.junit.jupiter.params.ParameterizedTest
-    @org.junit.jupiter.params.provider.NullAndEmptySource
-    @org.junit.jupiter.params.provider.ValueSource(strings = {"1/2", "half a bottle"})
-    void shouldAccountForTheRecordedUnit_whenTheStandardQuantityIsAbsent(String quantity) throws Exception {
+    @org.junit.jupiter.params.provider.CsvSource({
+            ",WIRE_TEXT_REQUIRES_REVIEW",
+            "'',WIRE_TEXT_REQUIRES_REVIEW",
+            "1/2,NUMERIC_QUANTITY_REQUIRES_REVIEW",
+            "half a bottle,NUMERIC_QUANTITY_REQUIRES_REVIEW"
+    })
+    void shouldAccountForTheRecordedUnit_whenTheStandardQuantityIsAbsent(String quantity, String expectedRule) throws Exception {
         var fields = baseline();
         fields.put("quantity", quantity);
         fields.put("unitName", "bottle");
@@ -469,8 +473,7 @@ class CdsExportMedicationMapperUnitTest {
         assertThat(result.values()).doesNotContainKey(CdsExportMedicationDto.Field.Quantity);
         var unit = result.assessments().get(key("unitName"));
         assertThat(unit.outcome()).isEqualTo(Outcome.REQUIRES_REVIEW);
-        assertThat(unit.rule()).isEqualTo(quantity == null || quantity.isEmpty()
-                ? "WIRE_TEXT_REQUIRES_REVIEW" : "NUMERIC_QUANTITY_REQUIRES_REVIEW");
+        assertThat(unit.rule()).isEqualTo(expectedRule);
     }
 
     @Test

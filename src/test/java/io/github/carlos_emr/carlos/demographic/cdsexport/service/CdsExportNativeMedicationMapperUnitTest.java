@@ -729,8 +729,15 @@ class CdsExportNativeMedicationMapperUnitTest {
         var fields = source();
         fields.put("quantity", quantity);
         fields.put("unitName", "bottle");
-        var exported = mapper.map(27, prescribed(fields), List.of(), Map.of());
+        var row = prescribed(fields);
+        var exported = mapper.map(27, row, List.of(), Map.of());
         assertThat(exported.value().fields()).doesNotContainKey(Field.Quantity);
+        for (String column : List.of("quantity", "unitName")) {
+            var assessment = exported.fields().get(new CdsExportNativeFieldKeyDto("drugs", row.recordKey(), column));
+            assertThat(assessment.outcome()).isEqualTo(CdsExportFieldAssessmentDto.Outcome.MAPPED);
+            assertThat(assessment.destination()).isEqualTo("MedicationsAndTreatments/ResidualInfo");
+            assertThat(assessment.rule()).isEqualTo("EXACT_NATIVE_MEDICATION_SOURCE_CONTEXT");
+        }
         var received = receive(exported);
         assertThat(received.quantity()).isEqualTo(quantity);
         assertThat(received.quantityUnit()).isEqualTo("bottle");

@@ -274,6 +274,7 @@ if (rx_enhance!=null && rx_enhance.equals("true")) {
         <fmt:message key="SearchDrug.js.savePrompt"                var="msg_savePrompt"/>
         <fmt:message key="SearchDrug.js.saveRefused"               var="msg_saveRefused"/>
         <fmt:message key="oscarRx.stagedSourceChanged" var="msg_sourceChanged"/>
+        <fmt:message key="SearchDrug.js.longTermConflict" var="msg_longTermConflict"/>
         <fmt:message key="oscarRx.saveAlreadySaved" var="msg_saveAlreadySaved"/>
         <fmt:message key="oscarRx.saveEarlierVersionSaved" var="msg_saveEarlierVersionSaved"/>
         <fmt:message key="SearchDrug.js.reopenToContinue"          var="msg_reopenToContinue"/>
@@ -336,6 +337,7 @@ if (rx_enhance!=null && rx_enhance.equals("true")) {
                 savePrompt: '${carlos:forJavaScript(msg_savePrompt)}',
                 saveRefused: '${carlos:forJavaScript(msg_saveRefused)}',
                 sourceChanged: '${carlos:forJavaScript(msg_sourceChanged)}',
+                longTermConflict: '${carlos:forJavaScript(msg_longTermConflict)}',
                 alreadySaved: '${carlos:forJavaScript(msg_saveAlreadySaved)}',
                 earlierVersionSaved: '${carlos:forJavaScript(msg_saveEarlierVersionSaved)}',
                 reopenToContinue: '${carlos:forJavaScript(msg_reopenToContinue)}',
@@ -1375,7 +1377,10 @@ function renderRxStage() {
                 },
                 onFailure: function (transport) {
                     checkboxRevertStatus(element);
-                    if (transport && transport.status === 409) refreshDrugProfile();
+                    if (transport && transport.status === 409) {
+                        refreshDrugProfile();
+                        alert(jsMsg.longTermConflict);
+                    }
                 }
             });
             } else {

@@ -78,8 +78,11 @@ test('a long-term status conflict reloads the chart version and other failures r
     let request;
     let refreshes = 0;
     let reversions = 0;
+    const warnings = [];
     const context = {
         ctx: '/carlos', confirm: () => true,
+        jsMsg: {longTermConflict: 'Review the refreshed profile.'},
+        alert(message) { warnings.push(message); },
         CarlosAjax: {request(url, options) { request = options; }},
         checkboxRevertStatus(element) { assert.equal(element, checkbox); reversions++; },
         refreshDrugProfile() { refreshes++; },
@@ -92,4 +95,5 @@ test('a long-term status conflict reloads the chart version and other failures r
     request.onFailure({status: 403});
     assert.equal(refreshes, 1);
     assert.equal(reversions, 2);
+    assert.deepEqual(warnings, ['Review the refreshed profile.']);
 });
