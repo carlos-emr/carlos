@@ -108,10 +108,11 @@ for (const [transport, expected] of [
 
 test('a marked dispensing conflict explains what to check on save and renewal', () => {
     const alerts = [];
-    const context = {jsMsg: {...refusedMessages, requestRefused: 'request refused'}, alert: value => alerts.push(value)};
+    const context = {jsMsg: {...refusedMessages, requestRefused: 'request refused', cdsReviewRequired: 'review the imported source'}, alert: value => alerts.push(value)};
     vm.runInNewContext(slice('function reportRefusedRequest(', 'function reportRefusedDelete('), context);
     for (const [status, marker, expectedRenewal, expectedSave] of [
         [409, 'dispensing', refusedMessages.dispensingReviewRequired, refusedMessages.dispensingReviewRequired],
+        [409, 'cds-reconciliation', 'review the imported source', refusedMessages.saveRefused],
         [409, 'dose-range', refusedMessages.doseRangeInvalid, refusedMessages.saveRefused],
         [409, 'unknown', 'request refused', refusedMessages.saveRefused],
     ]) {
@@ -295,12 +296,15 @@ for (const [error, message] of [['RX_ALREADY_SAVED', refusedMessages.alreadySave
     });
 }
 
+test('a definite refusal identifies an invalid dose range or draft', () => {
+    assert.deepEqual(reportRefused({status: 400, responseJSON: {error: 'INVALID_RX_DOSE_RANGE'}}).alerts, ['review dose range']);
+    assert.deepEqual(reportRefused({status: 400, responseJSON: {error: 'INVALID_RX_DRAFT'}}).alerts, ['review the entered medication fields']);
+});
+
 test('a later login, CSRF, empty or stale refusal cannot erase an earlier uncertain save outcome', () => {
     const alerts=[]; let refreshes=0;
     const context={jsMsg: refusedMessages, alert: message=>alerts.push(message), refreshDrugProfile:()=>refreshes++};
     vm.runInNewContext(refusedSave, context);
-    assert.deepEqual(reportRefused({status: 400, responseJSON: {error: 'INVALID_RX_DOSE_RANGE'}}).alerts, ['review dose range']);
-    assert.deepEqual(reportRefused({status: 400, responseJSON: {error: 'INVALID_RX_DRAFT'}}).alerts, ['review the entered medication fields']);
     context.reportRefusedSave({status:504});
     for (const status of [400,403,409]) context.reportRefusedSave({status,responseJSON:{error:'STALE_RX_STASH'}});
     assert.equal(alerts.length,4);

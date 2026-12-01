@@ -121,7 +121,7 @@ migration/
 
 The **genesis baseline** is `V1` + the province `V1.0.1`/`V1.0.2` files (frozen). Everything from
 `V1.0.3` onward is a forward delta. The highest migration in this branch is `common/V1.0.59.61`.
-PR #6291 proposes `V1.0.59.51` for MCEDT credentials and #6264 proposes `V1.0.59.54` for patient alerts. If this PR merges first, each still-open PR must rebase and renumber its unpublished migration above the latest merged version, starting at `V1.0.59.62`. The second PR to merge must take the next free version. Allocate new migration versions in merge order so Flyway can apply them in version order. `develop` already uses
+PR #6291 proposes `V1.0.59.51` for MCEDT credentials and #6264 proposes `V1.0.59.54` for patient alerts. If this PR merges first, each still-open PR must rebase and renumber its unpublished migration above the latest merged version, starting at `V1.0.59.62`. The second PR to merge must take the next free version. Allocate new migration versions in merge order. Flyway applies pending migrations in version order. With outOfOrder disabled, a lower version merged after an applied higher version is skipped. `develop` already uses
 `V1.0.60` and above, so this release line stays below its floor (`scripts/flyway-released-migrations.txt`):
 `common/V1.0.59.2` is #5089's, the two BC migrations of #5062 and #5051 are `V1.0.59.3` and `V1.0.59.4`,
 #5067's appointment-name migration follows them at `common/V1.0.59.5`,

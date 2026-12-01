@@ -1,6 +1,6 @@
 # RX recovery and compatibility in release/2026.08
 
-The medication changes target `release/2026.08`. Beta 7 used common migrations `1.0.59.33` through `.35` and the BC history migration `.36`. Earlier prescribing migrations added provider-owned favourite groups and transactional tables in `.37`, durable submission evidence in `.38`, and original versions in `.39`.
+The medication changes target `release/2026.08`. The published beta 7 tag contains common migration `1.0.59.33`. Unpublished main migrations were assigned .34 and .35. The release line assigns the BC history migration to .36, followed by provider-owned favourite groups and transactional tables in common .37, durable submission evidence in .38, and original versions in .39.
 
 | Common migration | Effect on existing clinics |
 | --- | --- |
@@ -13,9 +13,13 @@ The medication changes target `release/2026.08`. Beta 7 used common migrations `
 
 CARLOS stores the unit taken with each dose in `drugs.unit` and the unit supplied with the quantity in `drugs.unitName`. On new prescriptions and renewals a separately recorded dispensing unit can match the dose unit. A CDS order that says “take 5 mL, dispense 1” leaves the dispensing unit blank. An explicit “dispense 1 bottle” retains “bottle” on renewal and exchange. When a historical import has a recorded dispensing unit whose origin the evidence cannot establish, CARLOS retains the source and flags the unit for reconciliation. An edit to the amount or dispensing unit on an imported order is reflected in the next CDS export.
 
+On an eligible CDS 4 chart export, a numeric dose travels in the standard field only when its administration unit also fits. Raw bounds and unrepresentable units remain in the archive. When a product name exceeds 120 characters, the standard name refers readers to the full name at the start of Notes. Patient and pharmacy instructions appear together with a pharmacy label when both fit. The archive retains both original texts separately. A complete chart that includes retained CDS source records still requires CDS 5.2.
+
+The detailed medication REST list preserves an imported dose exactly as written and flags it for reconciliation when the legacy numeric fields cannot represent it. A legacy edit that replaces an ambiguous written dispensing quantity must use the exact medication details to state the intended unit. This preserves the existing order until the clinician supplies that information.
+
 For CDS imports with a nonblank dispensing unit, CARLOS checks the patient’s retained medication receipts in one lookup per patient, including when the units now differ. For example, changing only the dose from “tablet” to “mg” can leave an old copied “tablet” in the dispensing field. Native CARLOS and OSCAR orders and imports with a blank dispensing unit need no lookup. If the original independently recorded the dispensing unit, CARLOS keeps it. If the importer copied the administration unit, CARLOS leaves the dispensing unit blank when renewing or exchanging the prescription. If the original cannot establish which happened, the clinician must review dispensing before issuing a renewal. The original stored wording remains available in all three cases. These reads make no changes to historical database rows.
 
-The OSCAR 19 migration preserves its existing handling of the separate legacy `drugs.dispensingUnits` field. Its preflight flags nonempty values, and the migration archives them. The two-field prescribing change adds no migration step for those clinics. [OSCAR 19 migration guide](../oscar19-to-carlos-migration-plan.md)
+The OSCAR 19 migration preserves its separate legacy `drugs.dispensingUnits` and `favorites.dispensingUnits` fields. Its preflight flags nonempty values, and the migration archives them. The two-field prescribing change adds no migration step for those clinics. [OSCAR 19 migration guide](../oscar19-to-carlos-migration-plan.md)
 
 Before upgrading, finish and finalize any checkpointed CDS import. The installed version column and the new medication columns change the fingerprint used to identify the target database schema. An import resumed across that change needs its existing evidence reconciled against the new schema. Retain the import ledger for that review.
 

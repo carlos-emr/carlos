@@ -224,10 +224,11 @@ public class DrugConverterImpl extends AbstractConverter<Drug, DrugTo1> implemen
         t.setDemographicNo(d.getDemographicId());
         t.setProviderNo(d.getProviderNo());
         if (imported) {
-            var dose = io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsMedicationDose.parse(d.getCdsDoseText())
-                    .orElseThrow(CdsMedicationCompatibilityException::new);
-            t.setTakeMin(dose.minimum());
-            t.setTakeMax(dose.maximum());
+            io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsMedicationDose.parse(d.getCdsDoseText())
+                    .ifPresent(dose -> {
+                        t.setTakeMin(dose.minimum());
+                        t.setTakeMax(dose.maximum());
+                    });
         } else {
             t.setTakeMin(d.getTakeMin());
             t.setTakeMax(d.getTakeMax());

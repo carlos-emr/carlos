@@ -317,7 +317,7 @@ async function workflow(s) {
     h.assert(sql.value(`SELECT COUNT(*) FROM formBPMH WHERE demographic_no=${patient}`) === '1', 'Printing the saved form stored another form');
     // The PDF is stamped to a file in the document store only to be streamed; none may be left behind.
     if (store) {
-      const match = /^inline;\s*filename=(history_bpmh_\d+_bpmh_template_marked\.pdf)$/i.exec(pdf.headers['content-disposition'] || '');
+      const match = /^inline;\s*filename=(history_bpmh_[A-Za-z0-9_-]+_bpmh_template_marked\.pdf)$/i.exec(pdf.headers['content-disposition'] || '');
       h.assert(match, 'Print did not identify its stamped PDF');
       const fs = require('node:fs/promises');
       h.assert((await fs.stat(store)).isDirectory(), 'BPMH document store must be a directory');

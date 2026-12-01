@@ -338,44 +338,69 @@ test('server recalculation refreshes the ISMP dose-notation advisory when minimu
   }
 });
 
-test('draining queued edits entry by entry preserves remaining edits if an earlier edit fails', () => {
+function fixtureWithInlineEdits(onProperty) {
   const f = fixture();
-  const ack = {value: '0'};
-  f.elements.set('calculationAck_11', ack);
-  f.context.updateQty(f.field('quantity'));
-  const observed = [];
-  f.field('set')._rxNeedsReconciliation = true;
-  f.field('set')._rxPendingPropertyEdits = {
-    minimum_11: () => observed.push(['min', Object.keys(f.field('set')._rxPendingPropertyEdits)]),
-    maximum_11: () => observed.push(['max', Object.keys(f.field('set')._rxPendingPropertyEdits)]),
+  f.context.RxInputValidation = require('../src/main/webapp/share/javascript/rx-input-validation.js');
+  f.context.reportRefusedRequest = () => {};
+  const from = jsp.indexOf('    function updateProperty(elementId){');
+  const to = jsp.indexOf('    function lookNonEdittable(elementId){', from);
+  assert.ok(from >= 0 && to > from);
+  vm.runInNewContext(jsp.slice(from, to), f.context);
+  const request = f.context.CarlosAjax.request;
+  f.context.CarlosAjax.request = (url, options) => {
+    request(url, options);
+    if (options.synchronous) onProperty(f, options);
   };
+  return f;
+}
+
+test('a transport failure during a queued minimum edit preserves the remaining maximum edit', () => {
+  const calls = [];
+  const f = fixtureWithInlineEdits((page, options) => {
+    const id = new URLSearchParams(options.parameters).get('elementId');
+    calls.push(id);
+    if (id === 'minimum_11') {
+      options.onFailure({status: 503});
+      assert.ok(Object.hasOwn(page.field('set')._rxPendingPropertyEdits, 'maximum_11'));
+    } else {
+      options.onSuccess({responseJSON: {calculationSequence: 2}});
+    }
+  });
+  f.context.updateQty(f.field('quantity'));
+  f.field('minimum').value = '0.5';
+  f.field('maximum').value = '2';
+  f.context.updateProperty('minimum_11');
+  f.context.updateProperty('maximum_11');
   f.reply(f.requests[0], {takeMin: 1, takeMax: 1});
-  assert.deepEqual(observed, [
-    ['min', ['maximum_11']],
-    ['max', []],
-  ]);
+  assert.deepEqual(calls, ['minimum_11', 'maximum_11']);
+  assert.equal(f.field('minimum').attributes.get('aria-invalid'), 'true');
+  assert.deepEqual(Object.keys(f.field('set')._rxPendingPropertyEdits), []);
 });
 
 test('failed queued inline edits stay protected with aria-invalid through updateQty reconciliation', () => {
-  const f = fixture();
-  const ack = {value: '0'};
-  f.elements.set('calculationAck_11', ack);
-  // Start initial calculation, mark minimum as failed (simulating HTTP 500 during drain) and let maximum trigger updateQty.
+  const f = fixtureWithInlineEdits((page, options) => {
+    const id = new URLSearchParams(options.parameters).get('elementId');
+    if (id === 'minimum_11') options.onFailure({status: 503});
+    else options.onSuccess({responseJSON: {calculationSequence: 2}});
+  });
   f.context.updateQty(f.field('quantity'));
   f.field('minimum').value = '0.5';
-  f.field('minimum').attributes.set('aria-invalid', 'true');
-  f.field('set')._rxFailedPropertyEdits = {minimum: true};
-  f.reply(f.requests[0], {takeMin: 1, takeMax: 2});
+  f.field('maximum').value = '2';
+  f.context.updateProperty('minimum_11');
+  f.context.updateProperty('maximum_11');
+  f.reply(f.requests[0], {takeMin: 1, takeMax: 1});
+  const calculation = f.requests.at(-1);
+  assert.equal(calculation.options.synchronous, false);
+  f.reply(calculation, {takeMin: 1, takeMax: 2});
   assert.equal(f.field('minimum').value, '0.5');
   assert.equal(f.field('minimum').attributes.get('aria-invalid'), 'true');
   assert.equal(f.field('maximum').value, '2');
 
-  // Re-authoring instructions (parseIntr) explicitly discards the stale failed inline dose.
   f.context.parseIntr(f.field('instructions'));
-  f.reply(f.requests[1], {takeMin: 1, takeMax: 1});
+  f.reply(f.requests.at(-1), {takeMin: 1, takeMax: 1});
   assert.equal(f.field('minimum').value, '1');
   assert.equal(f.field('minimum').attributes.has('aria-invalid'), false);
-  assert.equal(Object.prototype.hasOwnProperty.call(f.field('set')._rxFailedPropertyEdits, 'minimum'), false);
+  assert.equal(Object.hasOwn(f.field('set')._rxFailedPropertyEdits, 'minimum'), false);
 });
 
 test('draining two queued inline calculation edits sends one batched updateQty after both finish', () => {

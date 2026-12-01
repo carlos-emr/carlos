@@ -954,6 +954,9 @@ public String saveDigitalSignature() throws IOException {
         } else if (review instanceof Drug.InvalidDoseRangeException) {
             response.setHeader("X-Carlos-Rx-Review", "dose-range");
         }
+        if (review instanceof CdsMedicationCompatibilityException) {
+            response.setHeader("X-Carlos-Rx-Review", "cds-reconciliation");
+        }
         response.sendError(HttpServletResponse.SC_CONFLICT, review.getMessage());
         return NONE;
     }

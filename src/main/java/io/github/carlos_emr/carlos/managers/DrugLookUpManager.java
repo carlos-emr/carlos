@@ -245,7 +245,7 @@ public class DrugLookUpManager implements DrugLookUp {
                     } catch (NumberFormatException ignored) {
                         // Retain the catalogue text for review. It is not a numeric dose.
                     }
-                    if (component.getStrength() == null) component.setRawStrength(text);
+                    component.setRawStrength(text);
                 }
             }
             if (component.getStrength() == null || component.getName() == null || component.getName().isBlank()

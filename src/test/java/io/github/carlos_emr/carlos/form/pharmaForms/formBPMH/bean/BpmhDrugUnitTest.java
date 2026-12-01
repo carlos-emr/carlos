@@ -197,71 +197,32 @@ class BpmhDrugUnitTest {
         assertThat(drug.getHow()).isEqualTo("Historical recorded instruction");
     }
 
-    @Test
-    void shouldKeepAuthoredDirections_whenTextResemblesAPrescriptionEnvelope() {
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.MethodSource("authoredPrescriptionEnvelopes")
+    void shouldKeepAuthoredDirections_whenTextResemblesAPrescriptionEnvelope(String special, String expected) {
         drug.setGenericName("Synthetic");
-        drug.setSpecial("Synthetic substitute on Monday\nQty: verify with patient");
-        assertThat(drug.getHow()).isEqualTo("Synthetic substitute on Monday\nQty: verify with patient");
+        drug.setSpecial(special);
+        assertThat(drug.getHow()).isEqualTo(expected);
+    }
 
-        drug.setHow(null);
-        drug.setSpecial("Synthetic\nQty: confirm remaining tablets before resuming Repeats: reassess at next visit");
-        assertThat(drug.getHow()).isEqualTo("Qty: confirm remaining tablets before resuming Repeats: reassess at next visit");
-
-        drug.setHow(null);
-        drug.setSpecial("Synthetic\nQty:30 tablets then taper to 15 Repeats:0");
-        assertThat(drug.getHow()).isEqualTo("Qty:30 tablets then taper to 15 Repeats:0");
-
-        drug.setHow(null);
-        drug.setSpecial("Synthetic\nQty:30 Repeats:2.5");
-        assertThat(drug.getHow()).isEqualTo("Qty:30 Repeats:2.5");
-
-        drug.setHow(null);
-        drug.setSpecial("Synthetic\nQty:30 Repeats:");
-        assertThat(drug.getHow()).isEqualTo("Qty:30 Repeats:");
-
-        drug.setHow(null);
-        drug.setSpecial("Synthetic\nQty:30 Repeats:1a");
-        assertThat(drug.getHow()).isEqualTo("Qty:30 Repeats:1a");
-
-        drug.setHow(null);
-        drug.setSpecial("Synthetic\nQty:30mg Repeats:1");
-        assertThat(drug.getHow()).isEqualTo("Qty:30mg Repeats:1");
-
-        drug.setHow(null);
-        drug.setSpecial("Synthetic\nQty:30 (120 mL) Repeats:0");
-        assertThat(drug.getHow()).isEqualTo("Qty:30 (120 mL) Repeats:0");
-
-        drug.setHow(null);
-        drug.setSpecial("Synthetic\nQty:30 mL) Repeats:0");
-        assertThat(drug.getHow()).isEqualTo("Qty:30 mL) Repeats:0");
-
-        drug.setHow(null);
-        drug.setSpecial("Synthetic\nQty:30 bottle (120 mL Repeats:0");
-        assertThat(drug.getHow()).isEqualTo("Qty:30 bottle (120 mL Repeats:0");
-
-        drug.setHow(null);
-        drug.setSpecial("Synthetic\nQty:30 mL, call clinic Repeats:0");
-        assertThat(drug.getHow()).isEqualTo("Qty:30 mL, call clinic Repeats:0");
-
-        drug.setHow(null);
-        drug.setSpecial("Synthetic\nQty:abc Repeats:1");
-        assertThat(drug.getHow()).isEqualTo("Qty:abc Repeats:1");
-
-        drug.setHow(null);
-        drug.setSpecial("Synthetic\nQty:30 tablets (then stop) Repeats:0");
-        assertThat(drug.getHow()).isEqualTo("Qty:30 tablets (then stop) Repeats:0");
-
-        drug.setHow(null);
-        drug.setSpecial("Synthetic\nTake 1.5 mL\nQty:1.5 bottle (2.5 mL) Repeats:0");
-        assertThat(drug.getHow()).isEqualTo("Take 1.5 mL");
-
-        drug.setHow(null);
-        drug.setSpecial("Synthetic\nQty:1. bottle Repeats:0");
-        assertThat(drug.getHow()).isEqualTo("Qty:1. bottle Repeats:0");
-
-        drug.setHow(null);
-        drug.setSpecial("Synthetic\nQty:1.a bottle Repeats:0");
-        assertThat(drug.getHow()).isEqualTo("Qty:1.a bottle Repeats:0");
+    private static java.util.stream.Stream<org.junit.jupiter.params.provider.Arguments> authoredPrescriptionEnvelopes() {
+        return java.util.stream.Stream.of(
+                org.junit.jupiter.params.provider.Arguments.of("Synthetic substitute on Monday\nQty: verify with patient", "Synthetic substitute on Monday\nQty: verify with patient"),
+                org.junit.jupiter.params.provider.Arguments.of("Synthetic\nQty: confirm remaining tablets before resuming Repeats: reassess at next visit", "Qty: confirm remaining tablets before resuming Repeats: reassess at next visit"),
+                org.junit.jupiter.params.provider.Arguments.of("Synthetic\nQty:30 tablets then taper to 15 Repeats:0", "Qty:30 tablets then taper to 15 Repeats:0"),
+                org.junit.jupiter.params.provider.Arguments.of("Synthetic\nQty:30 Repeats:2.5", "Qty:30 Repeats:2.5"),
+                org.junit.jupiter.params.provider.Arguments.of("Synthetic\nQty:30 Repeats:", "Qty:30 Repeats:"),
+                org.junit.jupiter.params.provider.Arguments.of("Synthetic\nQty:30 Repeats:1a", "Qty:30 Repeats:1a"),
+                org.junit.jupiter.params.provider.Arguments.of("Synthetic\nQty:30mg Repeats:1", "Qty:30mg Repeats:1"),
+                org.junit.jupiter.params.provider.Arguments.of("Synthetic\nQty:30 (120 mL) Repeats:0", "Qty:30 (120 mL) Repeats:0"),
+                org.junit.jupiter.params.provider.Arguments.of("Synthetic\nQty:30 mL) Repeats:0", "Qty:30 mL) Repeats:0"),
+                org.junit.jupiter.params.provider.Arguments.of("Synthetic\nQty:30 bottle (120 mL Repeats:0", "Qty:30 bottle (120 mL Repeats:0"),
+                org.junit.jupiter.params.provider.Arguments.of("Synthetic\nQty:30 mL, call clinic Repeats:0", "Qty:30 mL, call clinic Repeats:0"),
+                org.junit.jupiter.params.provider.Arguments.of("Synthetic\nQty:abc Repeats:1", "Qty:abc Repeats:1"),
+                org.junit.jupiter.params.provider.Arguments.of("Synthetic\nQty:30 tablets (then stop) Repeats:0", "Qty:30 tablets (then stop) Repeats:0"),
+                org.junit.jupiter.params.provider.Arguments.of("Synthetic\nTake 1.5 mL\nQty:1.5 bottle (2.5 mL) Repeats:0", "Take 1.5 mL"),
+                org.junit.jupiter.params.provider.Arguments.of("Synthetic\nQty:1. bottle Repeats:0", "Qty:1. bottle Repeats:0"),
+                org.junit.jupiter.params.provider.Arguments.of("Synthetic\nQty:1.a bottle Repeats:0", "Qty:1.a bottle Repeats:0"));
     }
 
     @Test

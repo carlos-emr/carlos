@@ -197,9 +197,13 @@
             <div class="alert alert-warning" role="alert">
                 <p><fmt:message key="colcamex.formBPMH.review.changed"/></p>
                 <c:forEach var="removed" items="${bpmh.removedReviewRows}">
-                    <p><fmt:message key="colcamex.formBPMH.review.removed"/> ${carlos:forHtml(removed.what)} #${carlos:forHtml(removed.id)}
-                      <br/>${carlos:forHtml(removed.patientReportedUse)}
-                      <br/>${carlos:forHtml(removed.instruction)}</p>
+                    <fmt:message key="colcamex.formBPMH.review.removed" var="removedHeading">
+                        <fmt:param value="${removed.what}"/>
+                        <fmt:param value="${removed.id}"/>
+                    </fmt:message>
+                    <p>${carlos:forHtmlContent(removedHeading)}
+                      <br/>${carlos:forHtmlContent(removed.patientReportedUse)}
+                      <br/>${carlos:forHtmlContent(removed.instruction)}</p>
                     <c:if test="${not empty removed.patientReportedUse or not empty removed.instruction}">
                         <p><fmt:message key="colcamex.formBPMH.review.removedDraft"/></p>
                     </c:if>
@@ -420,7 +424,7 @@
                                     </c:if>
                                 </c:when>
                                 <c:otherwise>
-                                    ${carlos:forHtml(drugs.what)}
+                                    ${carlos:forHtmlContent(drugs.what)}
                                     <c:if test="${not empty drugs.reportedMedication}">
                                         <small><fmt:message key="colcamex.formBPMH.reported.medication"/></small>
                                     </c:if>
@@ -441,29 +445,29 @@
                             </c:if>
                             <c:if test="${not empty drugs.conflictingWrittenQuantity}">
                                 <div role="note"><strong><fmt:message key="colcamex.formBPMH.review.dispenseConflict">
-                                    <fmt:param value="${carlos:forHtml(drugs.conflictingWrittenQuantity)}"/>
-                                    <fmt:param value="${carlos:forHtml(drugs.conflictingChartQuantity)}"/>
+                                    <fmt:param value="${carlos:forHtmlContent(drugs.conflictingWrittenQuantity)}"/>
+                                    <fmt:param value="${carlos:forHtmlContent(drugs.conflictingChartQuantity)}"/>
                                 </fmt:message></strong></div>
                             </c:if>
                             <c:set var="writtenRepeats" value="${drugs.conflictingWrittenRepeats}"/>
                             <c:if test="${not empty writtenRepeats}">
                                 <div role="note"><strong><fmt:message key="colcamex.formBPMH.review.repeatConflict">
                                     <fmt:param value="${carlos:forHtml(writtenRepeats)}"/>
-                                    <fmt:param value="${carlos:forHtml(drugs.repeat)}"/>
+                                    <fmt:param value="${carlos:forHtmlContent(drugs.repeat)}"/>
                                 </fmt:message></strong></div>
                             </c:if>
                             <c:choose>
                                 <c:when test="${not empty drugs.how}">
-                                    <div style="white-space:pre-wrap">${carlos:forHtml(drugs.how)}</div>
+                                    <div style="white-space:pre-wrap">${carlos:forHtmlContent(drugs.how)}</div>
                                 </c:when>
                                 <c:when test="${not empty drugs.recordedMinimumOnly or not empty drugs.recordedMaximumOnly}">
                                     <div><fmt:message key="colcamex.formBPMH.review.directionsUnconfirmed"/></div>
                                     <small><c:choose>
                                         <c:when test="${not empty drugs.recordedMinimumOnly}">
-                                            <fmt:message key="colcamex.formBPMH.review.minimumOnly"><fmt:param value="${carlos:forHtml(drugs.recordedMinimumOnly)}"/></fmt:message>
+                                            <fmt:message key="colcamex.formBPMH.review.minimumOnly"><fmt:param value="${carlos:forHtmlContent(drugs.recordedMinimumOnly)}"/></fmt:message>
                                         </c:when>
                                         <c:otherwise>
-                                            <fmt:message key="colcamex.formBPMH.review.maximumOnly"><fmt:param value="${carlos:forHtml(drugs.recordedMaximumOnly)}"/></fmt:message>
+                                            <fmt:message key="colcamex.formBPMH.review.maximumOnly"><fmt:param value="${carlos:forHtmlContent(drugs.recordedMaximumOnly)}"/></fmt:message>
                                         </c:otherwise>
                                     </c:choose></small>
                                 </c:when>
@@ -475,12 +479,12 @@
                                 <c:when test="${bpmh.formId == 0}">
                                     <label><fmt:message key="colcamex.formBPMH.reported.use"/>
                                         <textarea name="bpmhReportedUse"
-                                                  rows="2">${carlos:forHtml(drugs.patientReportedUse)}</textarea>
+                                                  rows="2">${carlos:forHtmlContent(drugs.patientReportedUse)}</textarea>
                                     </label>
                                 </c:when>
                                 <c:when test="${not empty drugs.patientReportedUse}">
                                     <div style="white-space:pre-wrap"><fmt:message key="colcamex.formBPMH.reported.use"/>
-${carlos:forHtml(drugs.patientReportedUse)}</div>
+${carlos:forHtmlContent(drugs.patientReportedUse)}</div>
                                 </c:when>
                             </c:choose>
                         </td>
@@ -492,16 +496,16 @@ ${carlos:forHtml(drugs.patientReportedUse)}</div>
                                 <c:when test="${empty drugs.why and empty drugs.reportedMedication}">
                                     <fmt:message key="colcamex.formBPMH.review.unknown"/>
                                 </c:when>
-                                <c:otherwise><div style="white-space:pre-wrap">${carlos:forHtml(drugs.why)}</div></c:otherwise>
+                                <c:otherwise><div style="white-space:pre-wrap">${carlos:forHtmlContent(drugs.why)}</div></c:otherwise>
                             </c:choose>
                         </td>
                         <td>
                             <c:choose>
                                 <c:when test="${bpmh.formId == 0}">
                                     <textarea name="bpmhInstruction" id="drugInstruction${status.index}"
-                                              aria-labelledby="drugInstructionsHeader drugWhat${status.index}" rows="2">${carlos:forHtml(drugs.instruction)}</textarea>
+                                              aria-labelledby="drugInstructionsHeader drugWhat${status.index}" rows="2">${carlos:forHtmlContent(drugs.instruction)}</textarea>
                                 </c:when>
-                                <c:otherwise><div style="white-space:pre-wrap">${carlos:forHtml(drugs.instruction)}</div></c:otherwise>
+                                <c:otherwise><div style="white-space:pre-wrap">${carlos:forHtmlContent(drugs.instruction)}</div></c:otherwise>
                             </c:choose>
                         </td>
                     </tr>

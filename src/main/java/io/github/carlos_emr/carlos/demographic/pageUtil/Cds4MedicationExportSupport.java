@@ -231,6 +231,18 @@ final class Cds4MedicationExportSupport {
         if (!brand) name = prescription.getCustomName();
         if (!StringUtils.filled(name)) name = medication.getDrugName();
         boolean longBrand = brand && name.codePointCount(0, name.length()) > 120;
+        if (name != null && name.codePointCount(0, name.length()) > 120) {
+            String nameLine = CdsNativeExtensionContract.MEDICATION_LONG_NAME_LABEL
+                    + CdsNativeExtensionContract.xmlElementText(name);
+            String notes = medication.getNotes();
+            String combined = notes == null ? nameLine : nameLine + "\n" + notes;
+            if (combined.codePointCount(0, combined.length()) > 32768) {
+                addResidualText(medication, "Recorded notes", notes);
+                combined = nameLine;
+            }
+            medication.setNotes(combined);
+            medication.setDrugName(CdsNativeExtensionContract.MEDICATION_LONG_NAME);
+        }
         String din = prescription.getRegionalIdentifier();
         if (!StringUtils.filled(din)) din = medication.getDrugIdentificationNumber();
         var schedule = new CdsNativeExtensionContract.ArchiveFrequency(prescription.getFrequencyCode(), prescription.getPrn());
@@ -249,7 +261,11 @@ final class Cds4MedicationExportSupport {
 
     /** Keeps separately authored pharmacy instructions identifiable alongside patient directions. */
     static void writePharmacyInstruction(MedicationsAndTreatments medication, String instruction) {
-        if (StringUtils.filled(instruction)) addResidualText(medication, "Pharmacy instructions", instruction);
+        if (!StringUtils.filled(instruction)) return;
+        addResidualText(medication, "Pharmacy instructions", instruction);
+        String combined = CdsNativeExtensionContract.ArchiveRegimen.combinedDirections(
+                medication.getPrescriptionInstructions(), instruction);
+        if (combined != null) medication.setPrescriptionInstructions(combined);
     }
 
     private static boolean xmlTextIsVerbatim(String text) {

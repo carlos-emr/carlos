@@ -15,7 +15,6 @@ function harness(fetchResponse) {
     TakeMin: '1', TakeMax: '1', FrequencyCode: 'OD', Duration: '7', DurationUnit: 'W',
     Quantity: '7', Repeat: '0', Nosubs: '', Prn: '', Special: 'Synthetic instructions' };
   const form = Object.fromEntries(Object.entries(values).map(([name, value]) => [`fld${name}3`, { value, checked: false }]));
-  form.fldQuantity3.dataset = {hasDispenseUnit: 'false'};
   form.fldRepeat3.defaultValue = values.Repeat;
   form.customInstr3 = { checked: false };
   const banner = { style: { display: 'block' } }, requests = [], alerts = [], errors = [];
@@ -87,9 +86,13 @@ test('a package favourite can retain an unspecified duration for scheduled use',
   const page = harness(async () => ({status: 204, redirected: false, text: async () => ''}));
   page.form.fldDuration3.value = '';
   page.form.fldQuantity3.value = '1 inhaler';
-  page.form.fldQuantity3.dataset.hasDispenseUnit = 'true';
   await page.save();
   assert.equal(page.requests.length, 1);
+  const body = new URLSearchParams(page.requests[0].options.body);
+  assert.equal(body.get('quantity'), '1 inhaler');
+  assert.equal(body.get('quantityIncludesUnit'), 'true');
+  assert.equal(body.get('duration'), '');
+  assert.equal(body.get('durationUnit'), '');
   assert.deepEqual(page.alerts, []);
 });
 

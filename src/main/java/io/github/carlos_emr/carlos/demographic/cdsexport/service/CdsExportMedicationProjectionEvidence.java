@@ -22,7 +22,6 @@
 package io.github.carlos_emr.carlos.demographic.cdsexport.service;
 
 import com.google.common.base.Ascii;
-import com.google.common.base.CharMatcher;
 import io.github.carlos_emr.carlos.commn.dao.CdsExportPatientTableReadSupport;
 import io.github.carlos_emr.carlos.demographic.cds.contract.*;
 import java.util.*;
@@ -88,7 +87,7 @@ final class CdsExportMedicationProjectionEvidence {
                 extendedColumns.add(column);
                 extendedCells.add(original.cells().get(oi++));
             } else {
-                if (!ADDED_DRUG_COLUMNS.contains(column.name()) || isUnsupportedAddedType(column)) return null;
+                if (!approvedAddedColumn(column)) return null;
                 missing.add(column.name());
                 extendedColumns.add(column);
                 extendedCells.add(new CdsNativeRowState.Cell(true, 0, null));
@@ -105,6 +104,7 @@ final class CdsExportMedicationProjectionEvidence {
     private static boolean matchesCurrentDrugsSchema(CdsNativeRowState current) {
         var expected = CdsExportPatientTableReadSupport.Plan.DRUGS.columns();
         return current.columns().size() == expected.size()
+                && current.columns().stream().filter(c -> ADDED_DRUG_COLUMNS.contains(c.name())).allMatch(CdsExportMedicationProjectionEvidence::approvedAddedColumn)
                 && new HashSet<>(expected).equals(current.columns().stream()
                         .map(CdsNativeRowDigest.Column::name).collect(java.util.stream.Collectors.toSet()));
     }
@@ -117,8 +117,18 @@ final class CdsExportMedicationProjectionEvidence {
                 && before.precision() > 0 && before.precision() <= now.precision() && now.precision() >= 50;
     }
 
-    private static boolean isUnsupportedAddedType(CdsNativeRowDigest.Column column) {
-        return !CharMatcher.ascii().matchesAllOf(column.type()) || CdsExactNumeric.codec(column.type()) != null
-                || Ascii.toUpperCase(column.type()).startsWith("TIMESTAMP");
+    private static boolean approvedAddedColumn(CdsNativeRowDigest.Column column) {
+        if (column.scale() != 0) return false;
+        String type = Ascii.toUpperCase(column.type());
+        int precision = column.precision();
+        return switch (column.name()) {
+            case "archived_before_lifecycle" -> (type.equals("BOOLEAN") || type.equals("BIT")) && precision == 1;
+            case "archived_date_before_lifecycle" -> type.equals("DATETIME") && precision == 19;
+            case "archived_reason_before_lifecycle" -> type.equals("VARCHAR") && precision == 100;
+            // MariaDB reports bytes. Connector/J reports the character capacity for utf8mb4.
+            case "medication_components" -> type.equals("MEDIUMTEXT")
+                    && (precision == 16_777_215 || precision == 4_194_303);
+            default -> false;
+        };
     }
 }

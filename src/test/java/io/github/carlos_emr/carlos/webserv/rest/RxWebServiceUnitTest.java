@@ -170,6 +170,34 @@ class RxWebServiceUnitTest {
         }
     }
 
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.NullSource
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"as directed", "1.00000001"})
+    void shouldReturnTheLiteralImportedDoseForReview_whenItCannotBeRepresentedAsLegacyBounds(String recorded) throws Exception {
+        var dose = new Drug();
+        dose.setId(2);
+        dose.setDemographicId(1);
+        dose.setCdsCurrentness("CURRENT");
+        dose.setCdsProjectionIncomplete(false);
+        dose.setNonAuthoritative(false);
+        dose.setNoSubs(false);
+        dose.setCdsDoseText(recorded);
+        service.rxManager = org.mockito.Mockito.mock(RxManager.class);
+        service.drugConverter = new DrugConverterImpl();
+        org.mockito.Mockito.when(service.rxManager.getDrugs(null, 1, RxManager.ALL)).thenReturn(java.util.List.of(dose));
+        var message = new org.apache.cxf.message.MessageImpl();
+        new org.apache.cxf.message.ExchangeImpl().setInMessage(message);
+        message.put(org.apache.cxf.message.Message.QUERY_STRING, "includeMedicationDetails=true");
+        try (var chain = org.mockito.Mockito.mockStatic(org.apache.cxf.phase.PhaseInterceptorChain.class)) {
+            chain.when(org.apache.cxf.phase.PhaseInterceptorChain::getCurrentMessage).thenReturn(message);
+            var row = service.drugs(1).getContent().getFirst();
+            assertThat(row.getTakeMin()).isZero();
+            assertThat(row.getTakeMax()).isZero();
+            assertThat(row.getMedicationDetails().getCdsDoseText()).isEqualTo(recorded);
+            assertThat(row.getMedicationDetails().getRequiresReconciliation()).isTrue();
+        }
+    }
+
     @Test
     void shouldDropGeneratedDispenseFooter_whenPreparingRestRenewal() {
         Drug source = new Drug();

@@ -746,6 +746,7 @@ function rows(s, ctx) {
 
   all['bpmh-medication-history'] = () => {
     const fact = FACTS['bpmh-medication-history'];
+    const allergyDescription = marker + ' BPMH allergy fixture';
     const saved = new Set();
     let lastId;
     async function submit(values) {
@@ -790,9 +791,15 @@ function rows(s, ctx) {
       key: 'bpmh-medication-history', ...fact, drive: 'typed into a new patient-reported medication and saved',
       fields: fact.args.map(name => name === 'bpmhReportedMedication' ? {name, joiner: ' '} : {name}),
       prepare() {
+        const ownedAllergy = 'demographic_no=' + patient + ' AND DESCRIPTION=' + q(allergyDescription);
         s.cleanup(() => {
           for (const id of saved) s.sql.execute('DELETE FROM formBPMH WHERE demographic_no=' + patient + ' AND id=' + id);
+          s.sql.execute('DELETE FROM allergies WHERE ' + ownedAllergy);
+          expectGone(s, 'BPMH control allergy', 'SELECT COUNT(*) FROM allergies WHERE ' + ownedAllergy);
         });
+        s.sql.execute('INSERT INTO allergies (demographic_no,entry_date,DESCRIPTION,TYPECODE,reaction,archived,start_date,'
+          + 'age_of_onset,severity_of_reaction,onset_of_reaction,life_stage,position,lastUpdateDate,providerNo,nonDrug) VALUES ('
+          + patient + ',CURDATE(),' + q(allergyDescription) + ",0,'rash',0,NULL,0,'2','1','A',0,NOW()," + q(s.provider) + ',0)');
       },
       async control() {
         const values = Object.fromEntries(fact.args.map(name => [name, 'Synthetic history control']));

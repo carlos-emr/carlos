@@ -422,12 +422,16 @@ class RxWriteScript2ActionWriteIsolationUnitTest extends CarlosUnitTestBase {
         request.setParameter("demographicNo", String.valueOf(DEMOGRAPHIC_NO));
         request.setParameter("drugName_1", "  ");
         submitDraftRevision("1");
+        String displayedRevision = card.getDraftRevision();
+        long displayedSequence = card.getCalculationSequence();
         action = spy(action);
         action.updateSaveAllDrugs();
         assertThat(response.getStatus()).isEqualTo(400);
         verify(action, never()).persistStash(any(), any());
         response.reset();
         request.setParameter("randomId", "1");
+        request.setParameter("draftRevision", displayedRevision + "-older");
+        request.setParameter("calculationAck", Long.toString(displayedSequence));
         request.setParameter("customName", "other product");
         action.saveCustomName();
         assertThat(response.getStatus()).isEqualTo(409);

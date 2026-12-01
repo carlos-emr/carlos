@@ -284,6 +284,7 @@ if (rx_enhance!=null && rx_enhance.equals("true")) {
         <fmt:message key="SearchDrug.js.removeRefused"             var="msg_removeRefused"/>
         <fmt:message key="SearchDrug.js.requestRefused"            var="msg_requestRefused"/>
         <fmt:message key="SearchDrug.js.dispensingReviewRequired" var="msg_dispensingReviewRequired"/>
+        <fmt:message key="SearchDrug.js.cdsReviewRequired" var="msg_cdsReviewRequired"/>
         <fmt:message key="SearchDrug.js.limitedUseLookupFailed"    var="msg_limitedUseLookupFailed"/>
         <fmt:message key="SearchDrug.js.costLookupFailed"          var="msg_costLookupFailed"/>
         <fmt:message key="SearchDrug.js.deleteRefused"             var="msg_deleteRefused"/>
@@ -345,6 +346,7 @@ if (rx_enhance!=null && rx_enhance.equals("true")) {
                 removeRefused: '${carlos:forJavaScript(msg_removeRefused)}',
                 requestRefused: '${carlos:forJavaScript(msg_requestRefused)}',
                 dispensingReviewRequired: '${carlos:forJavaScript(msg_dispensingReviewRequired)}',
+                cdsReviewRequired: '${carlos:forJavaScript(msg_cdsReviewRequired)}',
                 limitedUseLookupFailed: '${carlos:forJavaScript(msg_limitedUseLookupFailed)}',
                 costLookupFailed: '${carlos:forJavaScript(msg_costLookupFailed)}',
                 deleteRefused: '${carlos:forJavaScript(msg_deleteRefused)}',
@@ -2772,6 +2774,7 @@ function reportRefusedRequest(transport) {
         ? transport.getResponseHeader('X-Carlos-Rx-Review') : null;
     if (review === 'dose-range') alert(jsMsg.doseRangeInvalid);
     else if (review === 'dispensing') alert(jsMsg.dispensingReviewRequired);
+    else if (review === 'cds-reconciliation') alert(jsMsg.cdsReviewRequired);
     else alert(jsMsg.requestRefused);
 }
 
@@ -3263,7 +3266,7 @@ function validRxCalculation(result, sequence) {
 }
 
 function showRxCalculationState(card, rand) {
-    const errors = Object.keys(card._rxCalculationErrors);
+    const errors = Object.keys(card._rxCalculationErrors || {});
     const conflict = Boolean(card._rxCalculationConflict);
     const pending = Boolean(card._rxCalculationPending || card._rxNeedsReconciliation);
     const blocked = pending || conflict || errors.length > 0 || card._rxPolicy?.length;

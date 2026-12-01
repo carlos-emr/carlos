@@ -339,6 +339,7 @@ public final class CdsNativeExtensionContract {
      * fixed statement.
      */
     public static final String MEDICATION_LONG_NAME_LABEL = "Drug name: ";
+    public static final String MEDICATION_LONG_NAME = "Drug name longer than 120 characters (see Notes)";
 
     /**
      * Separates the SIG from the pharmacy instructions in PrescriptionInstructions when both are
@@ -513,6 +514,14 @@ public final class CdsNativeExtensionContract {
             return io.github.carlos_emr.carlos.util.StringUtils.filled(value)
                     && value.codePointCount(0, value.length()) <= capacity && value.equals(xmlElementText(value))
                     ? value.replace("\r\n", "\n").replace('\r', '\n') : null;
+        }
+
+        /** Both authored fields can travel in one standard element when their roles remain explicit. */
+        public static String combinedDirections(String directions, String pharmacy) {
+            String patient = standardElement(directions, 32768);
+            String dispensary = standardElement(pharmacy, 32768);
+            if (patient == null || dispensary == null || patient.equals(dispensary)) return patient;
+            return standardElement(patient + MEDICATION_PHARMACY_INSTRUCTIONS_LABEL + dispensary, 32768);
         }
 
         /** Accepts the XML 1.0 line endings and surrounding whitespace used by the archive writer. */

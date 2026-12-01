@@ -209,7 +209,7 @@ public class FavoriteDaoImpl extends AbstractDaoImpl<Favorite> implements Favori
                     && sameQuantityAndUnit
                     && ((!candidate.hasKnownComponents() && candidate.getMedicationComponents() == null)
                         || Objects.equals(existing.getMedicationComponents(), candidate.getMedicationComponents())
-                        || candidate.getMedicationComponents() == null && "[]".equals(existing.getMedicationComponents()))) {
+                        || !candidate.isExactMedicationDetails() && candidate.getMedicationComponents() == null && "[]".equals(existing.getMedicationComponents()))) {
                 return existing;
             }
         }

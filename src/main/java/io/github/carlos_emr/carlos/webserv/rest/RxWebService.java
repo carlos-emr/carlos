@@ -165,6 +165,7 @@ public class RxWebService extends AbstractServiceImpl {
         if (drug.getCdsCurrentness() != null) {
             details.recordImportContext(drug.getCdsCurrentness(), drug.getCdsDoseText(),
                     state == CdsImportedDispenseUnitResolver.State.UNCONFIRMED || !"CURRENT".equals(drug.getCdsCurrentness())
+                            || io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsMedicationDose.parse(drug.getCdsDoseText()).isEmpty()
                             || !Boolean.FALSE.equals(drug.getCdsProjectionIncomplete())
                             || drug.getNoSubs() == null || !Boolean.FALSE.equals(drug.getNonAuthoritative()));
         }

@@ -346,9 +346,11 @@ class CdsExportMedicationFieldReconcilerUnitTest {
         historical.put("unitName", "tablet"); // The earlier importer copied the source dose unit.
         var current = new LinkedHashMap<>(historical);
         current.put("quantity", "20");
+        // Changing the dose unit as well must not make a copied unit or the old standard Quantity reappear.
+        current.put("unit", "mg");
         var result = reconcile(fixture(current, numbers(), true, source(), historical));
         assertThat(result.mapping().value().fields()).containsEntry(Field.Quantity, "20")
-                .containsEntry(Field.DosageUnitOfMeasure, "tablet");
+                .containsEntry(Field.DosageUnitOfMeasure, "mg");
         assertThat(JSON.readTree(result.currentSource()).get("quantityUnit").isNull()).isTrue();
         assertThatThrownBy(() -> reconcile(fixture(current, numbers(), false, source(), historical)))
                 .hasMessageContaining("CDS_EXPORT_MEDICATION_DISPENSE_UNIT_REQUIRES_REVIEW");
@@ -1000,6 +1002,24 @@ class CdsExportMedicationFieldReconcilerUnitTest {
         assertThat(CdsExportMedicationProjectionEvidence.compare(wrongTypeBaseline, current).schemaChanged()).isTrue();
     }
 
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({
+            "archived_before_lifecycle,BIT,1,0,false", "archived_before_lifecycle,VARCHAR,1,0,true",
+            "archived_before_lifecycle,BOOLEAN,3,0,true", "archived_date_before_lifecycle,DATETIME,26,6,true",
+            "archived_reason_before_lifecycle,VARCHAR,99,0,true", "medication_components,MEDIUMTEXT,4194303,0,false",
+            "medication_components,TEXT,65535,0,true", "medication_components,MEDIUMTEXT,256,0,true"
+    })
+    void shouldVerifyThePhysicalColumnDefinition_beforeExtendingAnOldReceipt(
+            String field, String type, int precision, int scale, boolean drift) {
+        var before = state(baseline(), numbers(), preUpgradeDrugsColumns());
+        var current = state(baseline(), numbers());
+        var columns = new ArrayList<>(current.columns());
+        int index = CdsExportPatientTableReadSupport.Plan.DRUGS.columns().indexOf(field);
+        columns.set(index, new CdsNativeRowDigest.Column(field, type, precision, scale));
+        var installed = new CdsNativeRowState("drugs", "51", columns, current.cells());
+        assertThat(CdsExportMedicationProjectionEvidence.compare(before, installed).schemaChanged()).isEqualTo(drift);
+    }
+
     private static List<String> preUpgradeDrugsColumns() {
         return CdsExportPatientTableReadSupport.Plan.DRUGS.columns().stream()
                 .filter(c -> !CdsExportMedicationProjectionEvidence.ADDED_DRUG_COLUMNS.contains(c))
@@ -1454,12 +1474,14 @@ class CdsExportMedicationFieldReconcilerUnitTest {
         var columns = new ArrayList<CdsNativeRowDigest.Column>();
         var cells = new ArrayList<CdsNativeRowState.Cell>();
         for (String column : columnNames) {
-            columns.add(
-                    new CdsNativeRowDigest.Column(
-                            column,
-                            Set.of("takemin", "takemax").contains(column) ? "FLOAT" : "VARCHAR",
-                            128,
-                            0));
+            columns.add(switch (column) {
+                case "archived_before_lifecycle" -> new CdsNativeRowDigest.Column(column, "BOOLEAN", 1, 0);
+                case "archived_date_before_lifecycle" -> new CdsNativeRowDigest.Column(column, "DATETIME", 19, 0);
+                case "archived_reason_before_lifecycle" -> new CdsNativeRowDigest.Column(column, "VARCHAR", 100, 0);
+                case "medication_components" -> new CdsNativeRowDigest.Column(column, "MEDIUMTEXT", 16_777_215, 0);
+                default -> new CdsNativeRowDigest.Column(column,
+                        Set.of("takemin", "takemax").contains(column) ? "FLOAT" : "VARCHAR", 128, 0);
+            });
             String value = values.get(column);
             cells.add(
                     value == null

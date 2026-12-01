@@ -906,7 +906,7 @@ public class Drug extends AbstractModel<Integer> implements Serializable {
         throw new InvalidDoseRangeException();
     }
 
-    /** Require recorded, finite dose bounds before a medication is issued or renewed. */
+    /** Checks the order of recorded dose bounds. Legacy zero bounds also represent text-only directions. */
     public static void requireOrderableDose(float minimum, float maximum) {
         if (RxUtil.isOnlyRecordedDoseBound(minimum, maximum) || RxUtil.isOnlyRecordedDoseBound(maximum, minimum)) return;
         if (!Float.isFinite(minimum) || !Float.isFinite(maximum) || minimum < 0 || minimum > maximum) {

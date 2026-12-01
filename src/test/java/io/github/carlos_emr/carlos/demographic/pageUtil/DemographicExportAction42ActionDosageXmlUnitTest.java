@@ -96,6 +96,10 @@ class DemographicExportAction42ActionDosageXmlUnitTest extends DemographicExport
             assertThat(element.getName()).isEqualTo("Conflicting recorded prescription status");
             assertThat(element.getContent()).isEqualTo("Active");
         }).anySatisfy(element -> assertThat(element.getContent()).contains("\"requiresReconciliation\":true"));
+    }
+
+    @Test
+    void shouldPreserveSupplementaryCharacters_whenShorteningAnExportValue() {
         String text = "🧪".repeat(121);
         assertThat(io.github.carlos_emr.carlos.util.StringUtils.maxLenString(text, 120, 99, "..."))
                 .isEqualTo("🧪".repeat(99) + "...");
@@ -133,7 +137,8 @@ class DemographicExportAction42ActionDosageXmlUnitTest extends DemographicExport
                 assertThat(element.getContent()).contains("\"unconfirmedDispenseUnit\":\"" + unit + "\"");
             });
         }
-        assertThat(medication.getPrescriptionInstructions()).isEqualTo(drug.getSpecial());
+        assertThat(medication.getPrescriptionInstructions()).isEqualTo(drug.getSpecial()
+                + CdsNativeExtensionContract.MEDICATION_PHARMACY_INSTRUCTIONS_LABEL + drug.getSpecialInstruction());
         assertThat(medication.getResidualInfo().getDataElementArray()).anySatisfy(element -> {
             assertThat(element.getName()).isEqualTo("Pharmacy instructions");
             assertThat(element.getDataType()).isEqualTo("base64Binary");
@@ -453,7 +458,8 @@ class DemographicExportAction42ActionDosageXmlUnitTest extends DemographicExport
                 cds.MedicationsAndTreatmentsDocument.type).addNewMedicationsAndTreatments();
         Cds4MedicationExportSupport.writeName(medication, name);
         Cds4MedicationExportSupport.writeArchiveRegimen(medication, prescription);
-        assertThat(medication.getDrugName()).isEqualTo("b".repeat(120));
+        assertThat(medication.getDrugName()).isEqualTo(CdsNativeExtensionContract.MEDICATION_LONG_NAME);
+        assertThat(medication.getNotes()).isEqualTo("Drug name: " + name);
         assertThat(medication.getResidualInfo().getDataElementArray()).anySatisfy(field -> {
             assertThat(field.getName()).isEqualTo(CdsNativeExtensionContract.MEDICATION_ARCHIVE_REGIMEN);
             assertThat(field.getContent()).contains("\"nameField\":\"BN\"");

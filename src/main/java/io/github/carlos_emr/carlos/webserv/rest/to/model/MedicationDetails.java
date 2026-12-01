@@ -228,7 +228,10 @@ public class MedicationDetails implements Serializable {
 
     /** Refuses explicit fields that cannot be represented in the installed database. */
     public static String requireFits(String text, int limit) {
-        if (text != null && text.codePointCount(0, text.length()) > limit) throw new FieldCapacityException();
+        if (text != null) {
+            if (text.codePointCount(0, text.length()) > limit) throw new FieldCapacityException();
+            com.google.common.base.Utf8.encodedLength(text);
+        }
         return text;
     }
 

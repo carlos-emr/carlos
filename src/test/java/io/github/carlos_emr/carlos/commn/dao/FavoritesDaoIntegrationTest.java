@@ -107,7 +107,7 @@ public class FavoritesDaoIntegrationTest extends CarlosTestBase {
 
         @Test
         @Tag("create")
-        @DisplayName("should store the dispensing flag rather than leaving it to a database default")
+        @DisplayName("should persist the explicit dispensing flag and the recorded medication components")
         void shouldRoundTripDispensingFlag_whenFavoriteIsPersisted() throws Exception {
             Favorites entity = new Favorites();
             EntityDataGenerator.generateTestDataForModelClass(entity);

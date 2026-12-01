@@ -189,6 +189,21 @@ class BpmhFormRetrieve2ActionUnitTest extends CarlosUnitTestBase {
         verify(request).setAttribute("bpmh", filled);
     }
 
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.NullSource
+    @ValueSource(strings = {"", "invalid", "00", "+0", "-1"})
+    void shouldRejectAnInvalidFormIdentifier_beforeSaving(String formId) throws Exception {
+        when(request.getMethod()).thenReturn("POST");
+        when(request.getParameter("method")).thenReturn("save");
+        var posted = new BpmhForm2Bean();
+        posted.setFormId(formId);
+        posted.setDemographicNo("1001");
+        action.setForm(posted);
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        verify(response).setStatus(400);
+        verify(handler, never()).savePreparedHistory(any());
+    }
+
     @Test
     void shouldRedirectWithinContextPath_afterSave() throws Exception {
         when(request.getMethod()).thenReturn("POST");
@@ -197,6 +212,7 @@ class BpmhFormRetrieve2ActionUnitTest extends CarlosUnitTestBase {
         when(handler.savePreparedHistory(org.mockito.ArgumentMatchers.any())).thenReturn(42);
         BpmhForm2Bean posted = new BpmhForm2Bean();
         posted.setDemographicNo("1001");
+        posted.setFormId("0");
         posted.setReviewToken("reviewed");
         filled.setReviewToken("reviewed");
         action.setForm(posted);

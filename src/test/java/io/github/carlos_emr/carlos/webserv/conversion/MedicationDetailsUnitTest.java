@@ -52,6 +52,18 @@ class MedicationDetailsUnitTest {
         assertThat(converter.getAsDomainObject(actor, dto).getDosage()).isEqualTo(legacy);
     }
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(ints = {0xd800, 0xdc00})
+    void shouldRejectUnpairedSurrogatesInQuantityAndDispensingUnit(int invalid) {
+        var details = new MedicationDetails();
+        String malformed = String.valueOf((char) invalid);
+        details.setQuantityText(malformed);
+        assertThatThrownBy(() -> details.validateQuantity(null)).isInstanceOf(IllegalArgumentException.class);
+        details.setQuantityText("1");
+        details.setDispenseUnit(malformed);
+        assertThatThrownBy(() -> details.validateQuantity(null)).isInstanceOf(IllegalArgumentException.class);
+    }
+
     @Test
     void shouldOmitMedicationDetails_forLegacyResponses() throws Exception {
         ObjectMapper mapper = restMapper();
@@ -262,7 +274,7 @@ class MedicationDetailsUnitTest {
     }
 
     @Test
-    void shouldPreserveArchiveSnapshotDateExactLongTermTextAndReloadedFavoriteComponents_whenLifecycleOrRenameRuns() throws Exception {
+    void shouldKeepTheOriginalArchiveTimestamp_whenTheExposedDateIsMutated() throws Exception {
         var activeWithPriorDate = new io.github.carlos_emr.carlos.commn.model.Drug();
         java.util.Date initialDate = new java.util.Date(1_700_000_000_000L);
         activeWithPriorDate.setArchivedDate(initialDate);
@@ -272,12 +284,14 @@ class MedicationDetailsUnitTest {
         snapshotField.setAccessible(true);
         assertThat(snapshotField.get(activeWithPriorDate)).isEqualTo(new java.util.Date(1_700_000_000_000L));
 
+    }
+
+    @Test
+    void shouldPreserveNullAndOverriddenMedicationFields_whenSavingLoadedPrescriptions() throws Exception {
         var drugDao = org.mockito.Mockito.mock(io.github.carlos_emr.carlos.commn.dao.DrugDao.class);
-        var favoriteDao = org.mockito.Mockito.mock(io.github.carlos_emr.carlos.commn.dao.FavoriteDao.class);
         var originalBeans = new java.util.HashMap<Class<?>, Object>();
         try (var springUtils = org.mockito.Mockito.mockStatic(io.github.carlos_emr.carlos.utility.SpringUtils.class)) {
             originalBeans.put(io.github.carlos_emr.carlos.commn.dao.DrugDao.class, drugDao);
-            originalBeans.put(io.github.carlos_emr.carlos.commn.dao.FavoriteDao.class, favoriteDao);
             springUtils.when(() -> io.github.carlos_emr.carlos.utility.SpringUtils.getBean(org.mockito.ArgumentMatchers.any(Class.class)))
                     .thenAnswer(inv -> originalBeans.get(inv.getArgument(0)));
 
@@ -382,6 +396,18 @@ class MedicationDetailsUnitTest {
             assertThat(modifiedFromNulls.getStartDateUnknown()).isTrue();
             assertThat(modifiedFromNulls.getDispenseInternal()).isTrue();
 
+        }
+    }
+
+    @Test
+    void shouldUseFreshRecordedComponents_whenRenamingOrSavingAFavouriteFromAPrescription() {
+        var favoriteDao = org.mockito.Mockito.mock(io.github.carlos_emr.carlos.commn.dao.FavoriteDao.class);
+        try (var springUtils = org.mockito.Mockito.mockStatic(io.github.carlos_emr.carlos.utility.SpringUtils.class)) {
+            springUtils.when(() -> io.github.carlos_emr.carlos.utility.SpringUtils.getBean(
+                    io.github.carlos_emr.carlos.commn.dao.FavoriteDao.class)).thenReturn(favoriteDao);
+            var exactSource = new io.github.carlos_emr.carlos.commn.model.Drug();
+            exactSource.setBrandName("Synthetic Suspension");
+            exactSource.setExactMedicationDetails(null, "mL", "250 mg", "[{\"name\":\"Amoxicillin\"}]");
             var staleRow = new io.github.carlos_emr.carlos.commn.model.Favorite();
             staleRow.setId(42);
             staleRow.setProviderNo("999998");
@@ -394,7 +420,7 @@ class MedicationDetailsUnitTest {
             freshRow.setMedicationComponents("[{\"name\":\"Updated\",\"strength\":\"20\",\"unit\":\"mg\"}]");
 
             org.mockito.Mockito.when(favoriteDao.find(42)).thenReturn(staleRow, freshRow);
-            var favDto = rxData.getFavorite(42);
+            var favDto = new io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData().getFavorite(42);
             favDto.setFavoriteName("Renamed Favorite");
             assertThat(favDto.Save()).isTrue();
             assertThat(freshRow.getName()).isEqualTo("Renamed Favorite");
@@ -411,6 +437,10 @@ class MedicationDetailsUnitTest {
                     created -> created.getMedicationComponents() != null && created.getMedicationComponents().contains("Amoxicillin")));
         }
 
+    }
+
+    @Test
+    void shouldRetainTheAdministeredUnit_whenAProductStrengthChanges() throws Exception {
         // Preserve verified administered Drug.unit across same-product strength updates on both opt-in and legacy paths.
         var originalWithAdminUnit = new io.github.carlos_emr.carlos.commn.model.Drug();
         originalWithAdminUnit.setRegionalIdentifier("02240123");
@@ -442,7 +472,9 @@ class MedicationDetailsUnitTest {
         assertThat(legacyStrengthUpdate.getUnit()).isEqualTo("TAB");
         assertThat(legacyStrengthUpdate.getDosage()).isEqualTo("250 mcg");
 
-        // Cover every product-identity mismatch branch and unchanged/changed field branch on Drug.
+    }
+
+    private static io.github.carlos_emr.carlos.commn.model.Drug originalMedication() {
         var baseOriginal = new io.github.carlos_emr.carlos.commn.model.Drug();
         baseOriginal.setRegionalIdentifier("02240123");
         baseOriginal.setBrandName("BrandX");
@@ -457,6 +489,12 @@ class MedicationDetailsUnitTest {
         baseOriginal.setExactMedicationDetails("30.5", "tablets", "100 mg", null);
         baseOriginal.setUnit("mg");
 
+        return baseOriginal;
+    }
+
+    @Test
+    void shouldMatchEachProductIdentifier_beforeRestoringRecordedQuantity() {
+        var baseOriginal = originalMedication();
         // The matching control inherits the exact source quantity. Each individual mismatch must prevent it.
         for (int mismatch = -1; mismatch < 5; mismatch++) {
             var other = new io.github.carlos_emr.carlos.commn.model.Drug();
@@ -470,6 +508,11 @@ class MedicationDetailsUnitTest {
                     .isEqualTo(mismatch == -1 ? "30.5" : null);
         }
 
+    }
+
+    @Test
+    void shouldKeepEditedClinicalFields() throws Exception {
+        var baseOriginal = originalMedication();
         // Changed special/specialInstruction/route/method/freqCode/quantity/unitName/dosage are retained.
         var changedFields = new io.github.carlos_emr.carlos.commn.model.Drug();
         changedFields.setRegionalIdentifier("02240123");
@@ -495,6 +538,11 @@ class MedicationDetailsUnitTest {
         assertThat(changedFields.getUnitName()).isEqualTo("caps");
         assertThat(changedFields.getDosage()).isEqualTo("200 mg");
 
+    }
+
+    @Test
+    void shouldRestoreOriginalTextForUnchangedClinicalFields() throws Exception {
+        var baseOriginal = originalMedication();
         // Unchanged trimmed special/specialInstruction/route/method/freqCode and null quantity/dosage restore originals.
         var unchangedTrimmed = new io.github.carlos_emr.carlos.commn.model.Drug();
         unchangedTrimmed.setRegionalIdentifier("02240123");
@@ -512,6 +560,10 @@ class MedicationDetailsUnitTest {
         assertThat(unchangedTrimmed.getUnitName()).isEqualTo("tablets");
         assertThat(unchangedTrimmed.getDosage()).isEqualTo("100 mg");
 
+    }
+
+    @Test
+    void shouldRestoreAnExactQuantityAndStrength_whenALegacyClientEchoesRoundedValues() throws Exception {
         // Legacy client echoing rounded whole quantity ("30") and projected dosage ("100 mg") preserves original spellings.
         var wholeOriginal = new io.github.carlos_emr.carlos.commn.model.Drug();
         wholeOriginal.setRegionalIdentifier("02240123");
@@ -533,6 +585,11 @@ class MedicationDetailsUnitTest {
         assertThat(echoedLegacy.getQuantity()).isEqualTo("30.0");
         assertThat(echoedLegacy.getDosage()).isEqualTo("100.0 mg");
 
+    }
+
+    @Test
+    void shouldDeriveTheNewStrengthUnit_whenAnExactUpdateOmitsIt() throws Exception {
+        var baseOriginal = originalMedication();
         // Opt-in exact update with new strength and null unit derives unit from new dosage.
         var optInNewStrength = new io.github.carlos_emr.carlos.commn.model.Drug();
         optInNewStrength.setRegionalIdentifier("02240123");
@@ -544,6 +601,10 @@ class MedicationDetailsUnitTest {
         optInNewStrength.preserveUnchangedMedicationValues(baseOriginal);
         assertThat(optInNewStrength.getUnit()).isEqualTo("mcg");
 
+    }
+
+    @Test
+    void shouldCaptureTheOriginalLifecycleOnlyOnce_whenArchivingRepeatedly() throws Exception {
         // An archive captures the original lifecycle state once, including when its timestamp changes.
         var rxModel = new io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData.Prescription(0, "999998", 1);
         rxModel.setMedicationComponents("[{\"name\":\"X\",\"strength\":\"10\",\"unit\":\"mg\"}]");

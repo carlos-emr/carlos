@@ -130,6 +130,7 @@ class CdsMedicationRenewalActionUnitTest {
                     };
             assertEquals(ActionSupport.NONE, outcome);
             assertEquals(409, response.getStatus());
+            assertEquals("cds-reconciliation", response.getHeader("X-Carlos-Rx-Review"));
             assertTrue(
                     response.getErrorMessage()
                             .contains(CdsMedicationCompatibilityException.RENEWAL_CODE));

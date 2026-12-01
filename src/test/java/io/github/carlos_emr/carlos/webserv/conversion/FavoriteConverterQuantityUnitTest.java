@@ -43,6 +43,7 @@ class FavoriteConverterQuantityUnitTest {
     @org.junit.jupiter.api.Test
     void shouldKeepTheRecordedStrengthUnit_whenALegacyFavouriteOmitsTheAmount() {
         var transfer = new io.github.carlos_emr.carlos.webserv.rest.to.model.FavoriteTo1();
+        transfer.setFavoriteName("Synthetic favourite");
         transfer.setStrengthUnit("mg");
 
         var favorite = new FavoriteConverterImpl().getAsDomainObject(new LoggedInInfo(), transfer);

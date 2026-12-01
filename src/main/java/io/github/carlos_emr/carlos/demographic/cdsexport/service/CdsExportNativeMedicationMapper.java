@@ -111,7 +111,7 @@ public final class CdsExportNativeMedicationMapper {
      * DrugName of a row whose stored name is longer than the element (BN holds 255 characters,
      * DrugName 120). The name is never clipped: it is the first line of Notes, after this label.
      */
-    static final String LONG_NAME = "Drug name longer than 120 characters (see Notes)";
+    static final String LONG_NAME = CdsNativeExtensionContract.MEDICATION_LONG_NAME;
 
     /** One rule for both sides: a CARLOS importer restores the name from this composition. */
     static final String LONG_NAME_LABEL = CdsNativeExtensionContract.MEDICATION_LONG_NAME_LABEL;

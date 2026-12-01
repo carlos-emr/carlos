@@ -49,7 +49,6 @@ for (const page of ['LimitedUseCode.jsp', 'WriteScript.jsp']) {
       context.frm._rxManuallyEditedSpecial = selected.value;
       const append = source.match(/function appendPrescriptionText\([^]*?\n\s*\}/)[0];
       vm.runInContext(append, context);
-      context.frm._rxManuallyEditedSpecial = selected.value;
     }
     vm.runInContext(functionSource, context);
     const click = vm.runInContext(`(function(event) { ${handler} })`, context);
@@ -60,7 +59,6 @@ for (const page of ['LimitedUseCode.jsp', 'WriteScript.jsp']) {
     }
     assert.equal((selected.value.match(/LU Code: 123/g) || []).length, 3);
     assert.ok(selected.value.startsWith('1 tab daily '));
-    if (page === 'WriteScript.jsp') assert.equal(context.frm._rxManuallyEditedSpecial, selected.value);
     assert.equal(control.value, 'control directions');
     if (page === 'WriteScript.jsp') {
       assert.equal(context.frm._rxManuallyEditedSpecial, selected.value);

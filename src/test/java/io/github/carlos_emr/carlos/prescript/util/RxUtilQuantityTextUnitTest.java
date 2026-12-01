@@ -31,6 +31,14 @@ import org.junit.jupiter.params.provider.ValueSource;
 @Tag("prescription")
 @DisplayName("RxUtil quantity text")
 class RxUtilQuantityTextUnitTest {
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"Qty:", "Qty:   ", "Qty: Repeats:0", "Take as directed\nQty:\nRepeats:0"})
+    void shouldRequireAValueForAnExplicitQuantityLabel_beforeIssue(String special) {
+        assertThatThrownBy(() -> PrescriptionDispensingFooter.requireConsistentDispensing(special, "1", "box", 0))
+                .isInstanceOf(PrescriptionDispensingFooter.ConflictingInstructionsException.class);
+        PrescriptionDispensingFooter.requireConsistentDispensing("Repeats:0", null, null, 0);
+    }
+
     @Test
     void shouldKeepAbsentAndEmptyInstructionsDistinct_whenRemovingADispensingFooter() {
         assertThat(RxUtil.stripDispensingTrailer(null, "10 tablets")).isNull();

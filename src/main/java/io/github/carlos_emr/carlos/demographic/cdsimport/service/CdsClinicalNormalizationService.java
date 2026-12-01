@@ -102,7 +102,13 @@ public class CdsClinicalNormalizationService {
         // exporter wrote from the same row agree with it.
         var nativeState = new CdsMedicationResidualReader(fields).read(record);
         var carried = nativeState.source();
-        String standardQuantity = text(record, "Quantity", 1024);
+        String standardQuantity;
+        try {
+            standardQuantity = text(record, "Quantity", 1024);
+        } catch (CdsInputException invalid) {
+            if (!"CDS_TARGET_TEXT_CAPACITY_EXCEEDED".equals(invalid.code())) throw invalid;
+            throw new CdsInputException(invalid.code(), "MedicationsAndTreatments/Quantity", invalid.protectedDetail());
+        }
         var dispensing = nativeState.dispensing();
         String quantityUnit = dispensing == null ? null : dispensing.quantityUnit(standardQuantity);
         var archive = nativeState.archiveRegimen();
@@ -240,15 +246,19 @@ public class CdsClinicalNormalizationService {
         form = exact.get("Form");
         route = exact.get("Route");
         frequency = exact.get("Frequency");
+        String notes = exact.get("Notes");
         String pharmacyInstructions = exact.get("PrescriptionInstructions");
         CdsMedicationDto.WrittenDirections writtenDirections = null;
         if (archive != null) {
-            if (!archiveNameMatches(archive, name))
+            if (!archiveNameMatches(archive, name, shown.get("Notes")))
                 throw new CdsClinicalException("CDS_MEDICATION_NATIVE_FIELD_REQUIRES_REVIEW", "DrugName");
             if (!archiveIdentityMatches(archive.din(), din, 20))
                 throw new CdsClinicalException("CDS_MEDICATION_NATIVE_FIELD_REQUIRES_REVIEW", "DrugIdentificationNumber");
             if (!CdsNativeExtensionContract.ArchiveRegimen.matchesDirections(
-                            archive.patientDirections(), shown.get("PrescriptionInstructions"))) {
+                            archive.patientDirections(), shown.get("PrescriptionInstructions"))
+                    && !(shown.get("PrescriptionInstructions") != null && CdsNativeExtensionContract.ArchiveRegimen.matchesDirections(
+                            CdsNativeExtensionContract.ArchiveRegimen.combinedDirections(archive.patientDirections(), archive.pharmacyInstructions()),
+                            shown.get("PrescriptionInstructions")))) {
                 throw new CdsClinicalException("CDS_MEDICATION_NATIVE_FIELD_REQUIRES_REVIEW", "PrescriptionInstructions");
             }
             if (archive.recordedStrength() != null) {
@@ -258,6 +268,11 @@ public class CdsClinicalNormalizationService {
                     throw new CdsClinicalException("CDS_MEDICATION_NATIVE_FIELD_REQUIRES_REVIEW", "Strength");
                 }
                 strengthText = archive.recordedStrength();
+            }
+            if (CdsNativeExtensionContract.MEDICATION_LONG_NAME.equals(name)
+                    && archive.name().codePointCount(0, archive.name().length()) > 120) {
+                String heading = archiveNameHeading(archive.name());
+                notes = shown.get("Notes").equals(heading) ? null : shown.get("Notes").substring(heading.length() + 1);
             }
             name = archive.name();
             din = archive.din();
@@ -334,7 +349,7 @@ public class CdsClinicalNormalizationService {
                 text(record, "PrescribedBy/OHIPPhysicianId", 20),
                 first,
                 last,
-                exact.get("Notes"),
+                notes,
                 pharmacyInstructions,
                 exact.get("DispenseInterval"),
                 exact.get("ProtocolIdentifier"),
@@ -465,13 +480,22 @@ public class CdsClinicalNormalizationService {
         return java.util.regex.Pattern.compile("([0-9]++(?:\\.[0-9]++)?+)\\h++(\\S.*+)");
     }
 
-    private static boolean archiveNameMatches(CdsNativeExtensionContract.ArchiveRegimen archive, String published) {
+    private static String archiveNameHeading(String name) {
+        return CdsNativeExtensionContract.MEDICATION_LONG_NAME_LABEL
+                + CdsNativeExtensionContract.xmlElementText(name).replace("\r\n", "\n").replace('\r', '\n');
+    }
+
+    private static boolean archiveNameMatches(CdsNativeExtensionContract.ArchiveRegimen archive, String published, String notes) {
         String name = archive.name();
         if (name == null) return published == null && !archive.longBrandName();
         int length = name.codePointCount(0, name.length());
         if (!CdsNativeExtensionContract.storable(name) || name.indexOf('\0') >= 0
                 || length > (archive.longBrandName() ? 255 : 120)
                 || name.endsWith("... (see residual)")) return false;
+        if (length > 120 && CdsNativeExtensionContract.MEDICATION_LONG_NAME.equals(published)) {
+            String heading = archiveNameHeading(name);
+            return heading.equals(notes) || notes != null && notes.startsWith(heading + "\n");
+        }
         String projection = CdsNativeExtensionContract.ArchiveRegimen.displayedName(name, 120);
         if (CdsNativeExtensionContract.ArchiveRegimen.matchesElement(projection, published, 120)) return true;
         return archive.longBrandName() && length > 120 && java.util.Objects.equals(published,

@@ -2344,19 +2344,7 @@ public final class RxWriteScript2Action extends ActionSupport {
         return NONE;
     }
 
-    /**
-     * Reads an inline Min/Max dose: a plain non-negative decimal such as {@code 1}, {@code 0.5},
-     * {@code .25} or the {@code 0.33333334} a computed dose is displayed as. Text, signs,
-     * exponents, NaN and Infinity are refused; Float.parseFloat accepted some of these and threw
-     * on the rest, which surfaced as an HTTP 500 (#5003).
-     *
-     * A previously stored bound can have a longer plain-decimal representation. Its exact
-     * displayed text can round-trip without extending the permitted range of new entries.
-     *
-     * @param value the trimmed property value
-     * @param stored the existing bound on this staged card
-     * @return the dose, or {@code null} when the value is not a dose amount
-     */
+    /** Accepts an unchanged legacy bound or a positive dose that round-trips through storage. */
     private static boolean validLegacyDose(String raw, float previous) {
         // Old cards may echo an unspecified sentinel or a dose outside the editable decimal range.
         if (org.apache.commons.lang3.StringUtils.isBlank(raw) || DoseText.of(previous).equals(raw)) return true;
@@ -2371,6 +2359,20 @@ public final class RxWriteScript2Action extends ActionSupport {
         return parseDoseAmount(value, stored, Float.NaN);
     }
 
+    /**
+     * Reads an inline Min/Max dose: a plain non-negative decimal such as {@code 1}, {@code 0.5},
+     * {@code .25} or the {@code 0.33333334} a computed dose is displayed as. Text, signs,
+     * exponents, NaN and Infinity are refused; Float.parseFloat accepted some of these and threw
+     * on the rest, which surfaced as an HTTP 500 (#5003).
+     *
+     * A previously stored bound can have a longer plain-decimal representation. Its exact
+     * displayed text can round-trip without extending the permitted range of new entries.
+     *
+     * @param value the trimmed property value
+     * @param stored the existing bound on this staged card
+     * @param opposite the other stored bound, used to recognize an existing unspecified bound
+     * @return the dose, or {@code null} when the value is not a dose amount
+     */
     static Float parseDoseAmount(String value, float stored, float opposite) {
         if (stored == -1f && "-1".equals(value) && RxUtil.isOnlyRecordedDoseBound(opposite, stored)) return stored;
         if (Float.isFinite(stored) && stored >= 0 && DoseText.of(stored).equals(value)) return stored;
@@ -2378,7 +2380,8 @@ public final class RxWriteScript2Action extends ActionSupport {
             return null;
         }
         float parsed = Float.parseFloat(value);
-        return parsed > 0 ? parsed : null;
+        return parsed > 0 && new java.math.BigDecimal(value).compareTo(new java.math.BigDecimal(Float.toString(parsed))) == 0
+                ? parsed : null;
     }
 
     /**

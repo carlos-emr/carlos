@@ -466,6 +466,7 @@ public final class PrescriptionDispensingFooter {
             Footer footer = footerOnLine(text, start, contentEnd, true, WRITTEN_QUANTITY_LABEL, WRITTEN_REPEATS);
             if (footer != null) {
                 String written = text.substring(footer.amountStart(), footer.amountEnd());
+                if (check == DispensingCheck.BEFORE_ISSUE && written.isBlank()) return footer;
                 boolean knownAmount = RxUtil.matchesDispensingQuantity(written, "") || numberedPackage(written) != null
                         || !written.isEmpty() && isQuantityField(written, quantity, unit);
                 String writtenRepeats = text.substring(footer.repeatStart(), footer.repeatEnd());
@@ -499,6 +500,9 @@ public final class PrescriptionDispensingFooter {
             int valueEnd = withoutNoSubs(text, amount.end(), end);
             int valueStart = skipHorizontalSpace(text, amount.end(), valueEnd);
             String written = text.substring(valueStart, valueEnd);
+            if (check == DispensingCheck.BEFORE_ISSUE && written.isBlank()) {
+                return new Footer(label, valueStart, valueEnd, end, end, end);
+            }
             if (!written.isEmpty() && isQuantityField(written, quantity, unit)
                     && (StringUtils.isBlank(quantity) || !matchesStoredDispenseAmount(written, quantity, unit)
                             && !matchesReviewQuantity(written, quantity, unit))) {

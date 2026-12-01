@@ -215,7 +215,7 @@ public class FavoriteDaoIntegrationTest extends CarlosTestBase {
         withComponents.setExactMedicationDetails(true);
         Favorite persisted = dao.createOrFind(withComponents);
 
-        // Omitted medicationDetails (legacy client) still matches the existing favorite.
+        // The DAO reuses a favourite for a non-exact candidate with omitted components.
         Favorite legacyCandidate = new Favorite();
         legacyCandidate.setProviderNo("FAVFIX");
         legacyCandidate.setName("Combo");
@@ -241,7 +241,13 @@ public class FavoriteDaoIntegrationTest extends CarlosTestBase {
 
         assertThat(cleared.getId()).isNotEqualTo(persisted.getId());
         assertThat(cleared.getMedicationComponents()).isNull();
-        assertThat(dao.findByProviderNo("FAVFIX")).hasSize(2);
+        Favorite recordedEmpty = new Favorite();
+        org.springframework.beans.BeanUtils.copyProperties(clearedCandidate, recordedEmpty, "id", "rowVersion");
+        recordedEmpty.setMedicationComponents("[]");
+        recordedEmpty.setExactMedicationDetails(true);
+        assertThat(dao.createOrFind(recordedEmpty).getId()).isNotEqualTo(cleared.getId());
+        assertThat(dao.createOrFind(clearedCandidate).getId()).isEqualTo(cleared.getId());
+        assertThat(dao.findByProviderNo("FAVFIX")).hasSize(3);
     }
 
     @Test

@@ -331,8 +331,8 @@ public class BpmhFormRetrieve2Action extends ActionSupport {
 
     private String submitReviewedForm(LoggedInInfo loggedInInfo, boolean printing, String[] stage) throws IOException {
         int patient = Integer.parseInt(form.getDemographicNo());
-        int formId = org.apache.commons.lang3.math.NumberUtils.toInt(form.getFormId(), printing ? -1 : 0);
-        if (formId < 0 || !printing && formId != 0) {
+        int formId = org.apache.commons.lang3.math.NumberUtils.toInt(form.getFormId(), -1);
+        if (formId < 0 || !Integer.toString(formId).equals(form.getFormId()) || !printing && formId != 0) {
             response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
             return NONE;
         }

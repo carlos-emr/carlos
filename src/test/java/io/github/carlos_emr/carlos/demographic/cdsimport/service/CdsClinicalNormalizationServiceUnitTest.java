@@ -73,12 +73,20 @@ class CdsClinicalNormalizationServiceUnitTest {
     }
 
     @Test
-    void shouldRequireReview_whenAStandardQuantityHasAnUnknownUnitOrExceedsItsLimit() throws Exception {
+    void shouldRequireReview_whenAStandardQuantityHasAnUnknownUnit() throws Exception {
         var unknown = medication(Map.of("Quantity", "10.50 as directed"));
         assertThatThrownBy(() -> service.medication(unknown))
                 .isInstanceOf(CdsClinicalException.class).hasMessageContaining("CDS_NUMERIC_VALUE_REQUIRES_REVIEW");
+    }
+
+    @Test
+    void shouldIdentifyTheQuantityField_whenTheStandardQuantityExceedsStorage() throws Exception {
         var oversized = medication(Map.of("Quantity", "x".repeat(1025)));
-        assertThatThrownBy(() -> service.medication(oversized)).hasMessageContaining("CDS_TARGET_TEXT_CAPACITY_EXCEEDED");
+        assertThatThrownBy(() -> service.medication(oversized)).isInstanceOfSatisfying(
+                io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsInputException.class, error -> {
+            assertThat(error.code()).isEqualTo("CDS_TARGET_TEXT_CAPACITY_EXCEEDED");
+            assertThat(error.sourceXPath()).isEqualTo("MedicationsAndTreatments/Quantity");
+        });
     }
 
     @ParameterizedTest

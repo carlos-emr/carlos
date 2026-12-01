@@ -948,6 +948,25 @@ def run_engine(prefix, args, cases, report):
 
 
 class MechanicsTests(unittest.TestCase):
+    def test_medication_exclusions_apply_only_to_declared_post_fields_and_keep_xss_inspection(self):
+        policy = (ROOT / "debian/assets/modsecurity/REQUEST-900-EXCLUSION-RULES-BEFORE-CRS.conf").read_text()
+        sections = re.split(r"(?m)(?=^SecRule REQUEST_URI )", policy)
+        common = {"attack-sqli", "attack-rce", "attack-injection-php", "attack-protocol", "attack-lfi", "attack-rfi"}
+        routes = [
+            ("1146", "/carlos/formBPMH", {"form.note", "bpmhReportedMedication", "bpmhReportedUse", "bpmhInstruction"}),
+            ("1147", "/carlos/rx/(?:addFavorite2|addFavoriteWriteScript)", {"favoriteName"}),
+            ("1112", "/carlos/rx/updateFavorite2", {"special", "customName", "favoriteName", "quantity"}),
+        ]
+        for rule, route, approved_fields in routes:
+            with self.subTest(rule=rule):
+                block, = [part.split("\n\n", 1)[0] for part in sections if f'"id:{rule},' in part.split("\n\n", 1)[0]]
+                self.assertIn('SecRule REQUEST_URI "@rx ^' + route + '(?:[;?]|$)"', block)
+                self.assertIn(f'"id:{rule},phase:1,pass,nolog,chain"', block)
+                self.assertIn('SecRule REQUEST_METHOD "@streq POST"', block)
+                exclusions = re.findall(r"ctl:ruleRemoveTargetByTag=([^;]+);ARGS:([^,\"\s]+)", block)
+                self.assertEqual(set(exclusions), {(tag, field) for tag in common for field in approved_fields})
+                self.assertEqual(block.count("ctl:"), len(exclusions))
+
     def test_rourke_inventory_matches_tagged_args_and_rejects_crs_drift(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

@@ -17,6 +17,12 @@ class DrugLookUpManagerMedicationUnitTest {
         assertThat(complete.getComponentDataComplete()).isNull();
         DrugLookUpManager.populateComponents(complete, List.of(Map.of("name", "First", "unit", "mg", "strength", "10")));
         assertThat(complete.getComponentDataComplete()).isTrue();
+        assertThat(complete.getComponents().getFirst().getRawStrength()).isEqualTo("10");
+        var precise = new DrugSearchTo1();
+        DrugLookUpManager.populateComponents(precise, List.of(Map.of("name", "First", "unit", "mg",
+                "strength", "1.00000000000000001")));
+        assertThat(precise.getComponents().getFirst().getStrength()).isEqualTo(1d);
+        assertThat(precise.getComponents().getFirst().getRawStrength()).isEqualTo("1.00000000000000001");
         var empty = new DrugSearchTo1();
         DrugLookUpManager.populateComponents(empty, List.of());
         assertThat(empty.getComponentDataComplete()).isFalse();

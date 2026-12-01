@@ -106,6 +106,13 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private AutoCloseable mocks;
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"1.00000001", "999999999", "123456789.1"})
+    void shouldRefuseADoseThatChangesItsDisplayedValueAfterFloatStorage(String dose) {
+        org.assertj.core.api.Assertions.assertThat(RxWriteScript2Action.parseDoseAmount(dose)).isNull();
+        org.assertj.core.api.Assertions.assertThat(RxWriteScript2Action.parseDoseAmount("1.0000001")).isEqualTo(1.0000001f);
+    }
+
     @Mock
     private SecurityInfoManager mockSecurityInfoManager;
     @Mock

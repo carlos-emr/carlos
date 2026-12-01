@@ -59,9 +59,19 @@ class DrugMedicationHistoryUnitTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"-1,2", "2,-1", "0,2", "2,0", "0,0", "1,1", "1,2"})
+    @CsvSource({"-1,2", "2,-1", "0,2", "2,0", "1,1", "1,2"})
     void shouldAcceptAnOrderedRangeOrASingleRecordedDose_whenIssuingAPrescription(float minimum, float maximum) {
         assertThatCode(() -> Drug.requireOrderableDose(minimum, maximum)).doesNotThrowAnyException();
+    }
+
+    @Test
+    void shouldRetainTextOnlyDirections_whenBothLegacyDoseBoundsAreUnspecified() {
+        var order = new io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData.Prescription(0, "999998", 1);
+        order.setTakeMin(0);
+        order.setTakeMax(0);
+        order.setSpecial("Use as directed by the written taper schedule");
+        assertThatCode(order::requireOrderedDose).doesNotThrowAnyException();
+        assertThat(order.getSpecial()).isEqualTo("Use as directed by the written taper schedule");
     }
 
     @ParameterizedTest
