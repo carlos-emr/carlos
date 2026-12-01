@@ -160,6 +160,35 @@ class HeadingShapes(unittest.TestCase):
         self.assertEqual(1, len(firsts), firsts)
 
 
+class NumberedAndPageBreak(unittest.TestCase):
+    def test_a_run_of_numbered_headings_cuts_and_a_single_numbered_item_does_not(self):
+        run = "1. Reason for review\nDizzy.\n2. Current medications\nAmlodipine 10 mg.\n3. Findings\nOrthostatic drop.\n"
+        self.assertEqual(3, sum(1 for piece in pdf.pieces(HEAD + run) if piece.strip().startswith(("1.", "2.", "3."))))
+        plan = "Plan\n1. Start metoprolol\nreview in clinic\nStop smoking\n"
+        self.assertEqual(1, sum(1 for piece in pdf.pieces(HEAD + plan) if "metoprolol" in piece))
+
+    def test_a_sentence_cut_by_a_page_break_stays_one_retention_group(self):
+        import document_fidelity as fidelity
+        text = ("\nPage 1:\nRiverside Family Health Team\nTel 613-555-0110  Fax 613-555-0111\n"
+                "Plan - Commence paracetamol 1 g PRN - Order blood tests:\nPage 1 of 2\n"
+                "\nPage 2:\nRiverside Family Health Team\nTel 613-555-0110  Fax 613-555-0111\n"
+                "FBC, U&Es, creat, LFTs, CRP - Monitor neuro status\nPage 2 of 2\n")
+        context = fidelity.paragraph_context(text)
+        joined = [group for group in context["paragraph_groups"] if len(group) > 1]
+        self.assertEqual(1, len(joined), context["paragraph_groups"])
+        self.assertIn("Order blood tests:", context["passages"][joined[0][0]])
+        self.assertIn("FBC, U&Es", context["passages"][joined[0][1]])
+
+    def test_a_new_section_on_the_next_page_is_not_joined_to_the_page_before(self):
+        import document_fidelity as fidelity
+        text = ("\nPage 1:\nRiverside Family Health Team\nTel 613-555-0110  Fax 613-555-0111\n"
+                "Plan - Commence paracetamol 1 g PRN - Order blood tests\nPage 1 of 2\n"
+                "\nPage 2:\nRiverside Family Health Team\nTel 613-555-0110  Fax 613-555-0111\n"
+                "IMPRESSION\nStable.\nPage 2 of 2\n")
+        context = fidelity.paragraph_context(text)
+        self.assertEqual([], [group for group in context["paragraph_groups"] if len(group) > 1], context["paragraph_groups"])
+
+
 class Furniture(unittest.TestCase):
     FAX = ("\nPage 1:\nFax from: Test Clinic   To: Dr. FAKE-Moreau   Pages: 2\nTest Clinic\nTel 613-555-0141  Fax 613-555-0142\n"
            "Dear Dr. FAKE-Moreau, thank you for referring Mr. FAKE-Doe.\nHe has exertional chest tightness.\n"

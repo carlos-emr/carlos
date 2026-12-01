@@ -43,6 +43,7 @@ COMMON_HEADINGS = (
     "Discharge Medications", "Discharge Date", "Admission Date", "Pending Results", "Labs", "Imaging", "Clinical History",
     "Technique", "Comparison", "Exam", "ED Course", "Triage", "Disposition", "Gestational Age", "Recommendations",
     "Summary", "Conclusion", "Medication List", "Diagnoses", "Reason for Admission", "ROS",
+    "Past History", "Birth History", "Developmental History", "Presenting Concern", "Goals of Care",
 )
 HEADINGS = tuple(dict.fromkeys(HEADINGS + COMMON_HEADINGS))
 SMALL_WORDS = {"of", "and", "for", "to", "the", "in", "on", "with", "or", "a"}
@@ -50,6 +51,9 @@ SMALL_WORDS = {"of", "and", "for", "to", "the", "in", "on", "with", "or", "a"}
 # Title-Case line of its own after the end of a paragraph.
 LABEL_COLON = re.compile(r"^[ \t]*(?:[-*•][ \t]+)?([A-Z][A-Za-z/&'\-]*(?:[ ][A-Za-z/&'\-]+){0,4}):[ \t]+(?=\S)", re.M)
 OWN_LINE_MAX = 45
+# "1. Reason for review", "2) Medication changes": a number, then one to five words, no digit or
+# closing punctuation after it.
+NUMBERED_HEADING = re.compile(r"\d{1,2}[.)][ \t]+[A-Z][A-Za-z/&'\-]*(?:[ ][A-Za-z/&'\-]+){0,4}")
 
 
 def _titleish(label):
@@ -61,6 +65,9 @@ def _titleish(label):
 def configure(headings):
     """(Re)build the heading patterns from a heading list (the measurement compares lists; production uses HEADINGS)."""
     global LINE_HEADING, MID_HEADING
+    # each heading is printed in Title Case or in sentence case ("Past history")
+    headings = list(dict.fromkeys(list(headings) + [h[0] + h[1:].lower() for h in headings
+                                                    if " " in h and not h.isupper() and h[1:].lower() != h[1:]]))
     names = "|".join(re.escape(h) for h in sorted(headings, key=len, reverse=True))
     # A heading starts a line: alone, with a colon, or glued to the text after it (a capital, a digit, a dash, a bullet).
     LINE_HEADING = re.compile(r"^[ \t]*(?:[-*\u2022][ \t]+)?(?:%s)(?=[ \t]*:|[ \t]*$|[ \t]+[A-Z0-9\-\u2022*(\[])" % names, re.M)
@@ -156,6 +163,12 @@ def cuts(source):
                                          and not label.endswith((".", ",", ";", "-")))) and ends_paragraph
             if strong or weak:
                 found.add(starts[index])
+        # Numbered headings ("1. Reason for review"), which only count as a run of three or more of the same shape:
+        # one numbered line alone is a list item of a plan, and a plan must stay one passage.
+        numbered = [i for i in range(1, len(lines) - 1) if NUMBERED_HEADING.fullmatch(lines[i].strip())
+                    and lines[i + 1].strip()]
+        if len(numbered) >= 3:
+            found.update(starts[i] for i in numbered)
     return sorted(offset for offset in found if 0 < offset < len(source))
 
 
@@ -197,6 +210,31 @@ def boilerplate_lines(source):
                     seen[text] = seen.get(text, 0) + 1
         found.update(text for text, n in seen.items() if n >= 2)
     return found
+
+
+def begins_with_heading(passage):
+    """Whether a passage's first line has a heading's shape (a listed heading, a label and a colon, ALL CAPS, a numbered
+    heading, or a short line ending in a colon). The page-break continuation rule never joins such a passage to the one
+    before it: a new section on the next page is a new section."""
+    first = passage.strip().split("\n", 1)[0].strip()
+    if not first:
+        return False
+    return bool(LINE_HEADING.match(first) or MID_HEADING.match(first) or LABEL_COLON.match(first)
+                or NUMBERED_HEADING.fullmatch(first)
+                or (len(first) <= OWN_LINE_MAX and (first.endswith(":") or (first.upper() == first and len(first) >= 4))))
+
+
+SENTENCE_END = re.compile(r"[.!?;)\]]\s*$")
+
+
+def is_page_break_continuation(previous, passage):
+    """Whether ``passage`` (the first text after a page break's furniture) continues ``previous`` (the last text before
+    it): ``previous`` stops without a sentence end (or at a colon, the start of a list) and ``passage`` is not a new
+    section. Used to keep one retention group across the break; the text itself is never rewritten."""
+    before, after = previous.rstrip(), passage.lstrip()
+    if not before or not after or begins_with_heading(after):
+        return False
+    return not SENTENCE_END.search(before) or before.endswith(":") or after[:1].islower()
 
 
 def is_boilerplate(passage, lines):

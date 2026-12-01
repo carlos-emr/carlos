@@ -93,15 +93,32 @@ def paragraph_context(source):
     cursor = 0
     # In a PDF extractor's text a section begins where pdf_structure cuts, not at a blank line.
     cut_at = set(pdf_structure.cuts(source))
+    furniture = pdf_structure.boilerplate_lines(source)
+    last_text = None   # the last group that is not page furniture
+    current = None     # the group the next contiguous passage joins
     for ref, excerpt in passages.items():
         start = source.find(excerpt, cursor)
         require(start >= cursor, 'Invalid source passage position')
-        if not groups or re.search(r"\r?\n[ \t]*\r?\n", source[cursor:start]) or start in cut_at:
-            groups.append({'ids': [], 'start': start})
-        groups[-1]['ids'].append(ref)
+        furnishing = pdf_structure.is_boilerplate(excerpt, furniture) if furniture else False
+        if current is None or re.search(r"\r?\n[ \t]*\r?\n", source[cursor:start]) or start in cut_at:
+            # A sentence a page break cut in two stays one group (the furniture lines between them are groups of their
+            # own that no one is offered): the second half is not read as a section of its own.
+            if (not furnishing and last_text is not None and groups[-1] is not last_text
+                    and all(g['furniture'] for g in groups[groups.index(last_text) + 1:])
+                    and pdf_structure.is_page_break_continuation(
+                        ''.join(passages[i] for i in last_text['ids']), excerpt)):
+                current = last_text
+                current['pieces'].append((start, start + len(excerpt)))
+            else:
+                current = {'ids': [], 'furniture': furnishing, 'pieces': [(start, start + len(excerpt))]}
+                groups.append(current)
+                if not furnishing:
+                    last_text = current
+        else:
+            current['pieces'][-1] = (current['pieces'][-1][0], start + len(excerpt))
+        current['ids'].append(ref)
         cursor = start + len(excerpt)
-        groups[-1]['end'] = cursor
-    required = [ref for group in groups if needs_retention(source[group['start']:group['end']])
+    required = [ref for group in groups if needs_retention(' '.join(source[a:b] for a, b in group['pieces']))
                 for ref in group['ids']]
     return {'passages': passages, 'mandatory_ids': required,
             'paragraph_groups': [group['ids'] for group in groups]}
