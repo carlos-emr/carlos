@@ -73,6 +73,29 @@ class AddNumberCitationTest(unittest.TestCase):
                 self.assertEqual(['2'], repaired['points'][0]['evidence_ids'])
                 self.assertEqual(PASSAGES['2'], repaired['points'][0]['text'])
 
+    def test_the_added_passage_must_hold_the_number_as_an_age_or_a_count_too(self):
+        # "43" there is a heart rate: it is not the patient's age, so that passage is not added.
+        passages = {'1': 'Reason for visit\nLives alone and walks daily.', '2': 'Obs\nHR 43 bpm.'}
+        repaired, counts = fixed('A 43-year-old who lives alone.', '1', passages=passages)
+        self.assertEqual({'numeric-own-words': 1}, counts)
+        self.assertEqual(['1'], repaired['points'][0]['evidence_ids'])
+        # The same number as an age in the other passage is added.
+        passages['2'] = 'Age\n43'
+        repaired, counts = fixed('A 43-year-old who lives alone.', '1', passages=passages)
+        self.assertEqual({'add-number-citation': 1}, counts)
+        self.assertEqual(['1', '2'], repaired['points'][0]['evidence_ids'])
+        # A passage where the number is an age AND a dose is not added either.
+        passages['2'] = 'Age\n43\nGiven 43 mg.'
+        self.assertEqual({'numeric-own-words': 1}, fixed('A 43-year-old.', '1', passages=passages)[1])
+
+    def test_a_dose_frequency_is_not_a_count(self):
+        self.assertFalse(numeric_repair.is_age_or_count('2', 'Metformin 500 mg 2 times daily was started.'))
+        self.assertFalse(numeric_repair.is_age_or_count('3', 'Seen 3 times a day.'))
+        passages = {'1': 'Medication\nMetformin was started.', '2': 'Children\n2'}
+        repaired, counts = fixed('Metformin 2 times daily was started.', '1', passages=passages)
+        self.assertEqual({'numeric-own-words': 1}, counts)
+        self.assertEqual(['1'], repaired['points'][0]['evidence_ids'])
+
     def test_one_dose_like_occurrence_makes_the_number_ineligible_even_beside_an_age(self):
         repaired, counts = fixed('Aged 43, takes 43 mg daily.', '2')
         self.assertEqual({'numeric-own-words': 1}, counts)

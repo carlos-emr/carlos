@@ -7,7 +7,8 @@ the same way, this module settles each such point WITHOUT a model and without wr
 
 * ``add-number-citation``: every missing number is an AGE or a plain COUNT in the point ("a
   43-year-old", "aged 43", "3 episodes") and appears, as a whole number, in exactly ONE other
-  passage of the document: that passage is ADDED to the point's citations. The point keeps its
+  passage of the document, where it is also an age or a count (not a heart rate or a dose): that
+  passage is ADDED to the point's citations. The point keeps its
   original citations and its wording; nothing is written. Never for a number that appears in two
   or more other passages, and never for a dose, a dose unit, a lab value, a date or a duration:
   those must be read in the exact passage that states them.
@@ -29,9 +30,13 @@ MAX_CITATIONS = 5
 
 # What a number may be followed or preceded by for it to be an age or a plain count.
 AGE_AFTER = re.compile(r'\s*(?:-\s*)?(?:years?[\s-]*old\b|yrs?[\s-]*old\b|y/o\b|y\.o\.|yo\b)', re.I)
+# ("times" is not here: "2 times daily" is a dose frequency, which needs its exact passage.)
 COUNT_AFTER = re.compile(
-    r'\s*(?:episodes?|times|attacks?|falls?|children|admissions?|visits?|siblings|pregnancies)\b', re.I)
+    r'\s*(?:episodes?|attacks?|falls?|children|admissions?|visits?|siblings|pregnancies)\b', re.I)
 AGE_BEFORE = re.compile(r'\b(?:aged?|age:)\s*$', re.I)
+# A heading or label that makes the number after it a count ("Children\n3", "Admissions: 2").
+COUNT_BEFORE = re.compile(
+    r'\b(?:episodes|attacks|falls|children|admissions|visits|siblings|pregnancies)\s*:?\s*$', re.I)
 
 
 def numbers(value):
@@ -53,7 +58,8 @@ def is_age_or_count(number, text):
         return False
     for match in found:
         after, before = text[match.end():], text[:match.start()]
-        if not (AGE_AFTER.match(after) or COUNT_AFTER.match(after) or AGE_BEFORE.search(before)):
+        if not (AGE_AFTER.match(after) or COUNT_AFTER.match(after) or AGE_BEFORE.search(before)
+                or COUNT_BEFORE.search(before)):
             return False
     return True
 
@@ -80,7 +86,10 @@ def repair(draft, context):
         targets = []
         for number in missing:
             holders = other_passages(number, set(own), passages)
-            if len(holders) != 1 or not is_age_or_count(number, point['text']):
+            # The point says it is an age or a count, AND so does the passage that is added: a
+            # "43" that is a heart rate there is not the patient's age.
+            if (len(holders) != 1 or not is_age_or_count(number, point['text'])
+                    or not is_age_or_count(number, passages[holders[0]])):
                 targets = None
                 break
             if holders[0] not in targets:
