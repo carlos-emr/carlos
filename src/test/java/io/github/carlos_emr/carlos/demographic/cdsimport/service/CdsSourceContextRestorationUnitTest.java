@@ -240,6 +240,37 @@ class CdsSourceContextRestorationUnitTest {
     }
 
     @ParameterizedTest
+    @CsvSource({",,true", "' ',,true", "tablet,,true", "bottle,,false", "bottle,bottle,false"})
+    void shouldKeepAnUnconfirmedArchiveUnitForReview_whenTheCurrentRowAlsoDescribesDispensing(
+            String currentUnit, String declaredDispenseUnit, boolean consistent) throws Exception {
+        var archive = new CdsNativeExtensionContract.ArchiveRegimen("Synthetic medicine", null, "10",
+                null, "Take one", null, "tablet");
+        var current = (ObjectNode) JSON.readTree(medicationCarrier(drug("10", "tablet", currentUnit, "0")));
+        current.put("quantityUnit", declaredDispenseUnit);
+        var values = new LinkedHashMap<>(Map.of("DrugName", "Synthetic medicine", "Quantity", "10",
+                "DosageUnitOfMeasure", "tablet", "PrescriptionInstructions", "Take one"));
+        residual(values, 1, CdsNativeExtensionContract.MEDICATION_ARCHIVE_REGIMEN, archive.encode(), "string");
+        residual(values, 2, CdsNativeExtensionContract.MEDICATION_CURRENT_SOURCE, current.toString(), "string");
+        var record = CdsClinicalFixture.record(directory, "MedicationsAndTreatments", values);
+
+        if (consistent) {
+            var source = normalization.medication(record);
+            assertThat(source.doseUnit()).isEqualTo("tablet");
+            assertThat(source.quantityUnit()).isNull();
+            assertThat(source.sourceRequiresReconciliation()).isTrue();
+            assertThat(source.diagnostics()).extracting(diagnostic -> diagnostic.code())
+                    .contains(io.github.carlos_emr.carlos.demographic.cdsimport.dto.CdsMedicationDto.UNCONFIRMED_DISPENSE_UNIT);
+            assertThat(source.writtenDirections().text()).isEqualTo("Take one");
+        } else {
+            assertThatThrownBy(() -> normalization.medication(record))
+                    .isInstanceOfSatisfying(CdsClinicalException.class, error -> {
+                        assertThat(error.code()).isEqualTo("CDS_MEDICATION_NATIVE_STATE_REQUIRES_REVIEW");
+                        assertThat(error.field()).isEqualTo("ResidualInfo");
+                    });
+        }
+    }
+
+    @ParameterizedTest
     @CsvSource({"cds_dispense_unit_copied,2", "cds_dispense_unit_copied,1",
             "cds_projection_incomplete,unknown"})
     void shouldFlagContradictoryDispensingEvidence_whenAnOlderSenderIncludesOriginFlags(
@@ -313,6 +344,54 @@ class CdsSourceContextRestorationUnitTest {
                         assertThat(error.field()).isEqualTo("DrugIdentificationNumber");
                     });
         }
+    }
+
+    @ParameterizedTest
+    @CsvSource({",false,,", "Unverified name,false,CDS_MEDICATION_NATIVE_FIELD_REQUIRES_REVIEW,DrugName",
+            ",true,CDS_MEDICATION_NATIVE_STATE_REQUIRES_REVIEW,ResidualInfo"})
+    void shouldKeepAnArchiveIdentifiedOnlyByDin_whenTheStandardRecordSuppliesNoName(
+            String displayedName, boolean claimsLongBrand, String expectedCode, String expectedField) throws Exception {
+        var archive = new CdsNativeExtensionContract.ArchiveRegimen(null, "00012345", "1", "bottle",
+                "Use once daily", null, null, false, null, claimsLongBrand, null);
+        var values = new LinkedHashMap<>(Map.of("DrugIdentificationNumber", "00012345",
+                "Quantity", "1 bottle", "PrescriptionInstructions", "Use once daily"));
+        if (displayedName != null) values.put("DrugName", displayedName);
+        residual(values, 1, CdsNativeExtensionContract.MEDICATION_ARCHIVE_REGIMEN, archive.encode(), "string");
+        var record = CdsClinicalFixture.record(directory, "MedicationsAndTreatments", values);
+
+        if (expectedCode == null) {
+            var source = normalization.medication(record);
+            var writer = new CdsMedicationPersister(mock(DrugDao.class), mock(PartialDateDao.class), normalization);
+            var nativeDrug = writer.candidate(27, source);
+            assertThat(nativeDrug.getRegionalIdentifier()).isEqualTo("00012345");
+            assertThat(nativeDrug.getBrandName()).isNull();
+            assertThat(nativeDrug.getCustomName()).isNull();
+            assertThat(source.writtenDirections().text()).isEqualTo("Use once daily");
+        } else {
+            assertThatThrownBy(() -> normalization.medication(record))
+                    .isInstanceOfSatisfying(CdsClinicalException.class, error -> {
+                        assertThat(error.code()).isEqualTo(expectedCode);
+                        assertThat(error.field()).isEqualTo(expectedField);
+                    });
+        }
+    }
+
+    @Test
+    void shouldKeepMedicationTextOutOfDiagnostics_whenReadingAnArchivedSchedule() throws Exception {
+        var frequency = new CdsNativeExtensionContract.ArchiveFrequency("Every evening as needed", true);
+        var archive = new CdsNativeExtensionContract.ArchiveRegimen("Synthetic source medicine", "00012345", "4",
+                "tablet", "Take one every evening", "Send to the usual pharmacy", null, false, null, false, frequency);
+        var standard = Map.of("DrugIdentificationNumber", "00012345", "Quantity", "4 tablet",
+                "Frequency", frequency.standard(), "PrescriptionInstructions", archive.patientDirections());
+        var record = medicationResidual(standard, CdsNativeExtensionContract.MEDICATION_ARCHIVE_REGIMEN, archive.encode(), "string");
+
+        var received = new CdsMedicationResidualReader(new CdsFieldParser()).read(record).archiveRegimen();
+
+        assertThat(received.patientDirections()).isEqualTo("Take one every evening");
+        assertThat(received.frequency().recorded()).isEqualTo("Every evening as needed");
+        assertThat(received.frequency().asNeeded()).isTrue();
+        assertThat(received.toString()).isEqualTo("ArchiveRegimen[protected]");
+        assertThat(received.frequency().toString()).isEqualTo("ArchiveFrequency[protected]");
     }
 
     @org.junit.jupiter.params.ParameterizedTest

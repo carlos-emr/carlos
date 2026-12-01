@@ -642,11 +642,13 @@ class CdsExportDocumentReadMariaDbIntegrationTest {
 
     @Test
     void shouldCaptureAdditionalNativeReviewersAndDocumentRoutes_withThePatientsDocuments() {
+        long reviewTime = java.time.Instant.parse("2026-02-02T17:45:00Z").getEpochSecond();
         sql.update(
                 "insert into DocumentExtraReviewer(id,documentNo,reviewerProviderNo,reviewDateTime)"
-                        + " values(?,?,'989879',CURRENT_TIMESTAMP)",
+                        + " values(?,?,'989879',FROM_UNIXTIME(?))",
                 patient,
-                patient);
+                patient,
+                reviewTime);
         sql.update(
                 "insert into"
                     + " providerLabRouting(id,lab_no,lab_type,provider_no,status,comment,timestamp)"
@@ -665,14 +667,16 @@ class CdsExportDocumentReadMariaDbIntegrationTest {
             var reviewers =
                     context.getBean(
                             io.github.carlos_emr.carlos.commn.dao.CdsExportReviewerReadDao.class);
-            Long extra =
-                    read.execute(
-                            status ->
-                                    reviewers.count(
-                                            CdsExportPatientTableReadSupport.Plan
-                                                    .DOCUMENT_EXTRA_REVIEWERS,
-                                            patient));
+            var extraPlan = CdsExportPatientTableReadSupport.Plan.DOCUMENT_EXTRA_REVIEWERS;
+            Long extra = read.execute(status -> reviewers.count(extraPlan, patient));
             assertThat(extra).isEqualTo(1L);
+            var extraRows = read.execute(status -> reviewers.page(extraPlan, patient, null, 32));
+            assertThat(extraRows).extracting(CdsExportRawRowDto::id).containsExactly((long) patient);
+            var cells = extraRows.getFirst().cells();
+            assertThat(new String(cells.get("reviewerProviderNo").inlineBytes(), StandardCharsets.UTF_8))
+                    .isEqualTo("989879");
+            var exportedTime = new String(cells.get("reviewDateTime").inlineBytes(), StandardCharsets.US_ASCII);
+            assertThat(new java.math.BigDecimal(exportedTime)).isEqualByComparingTo(java.math.BigDecimal.valueOf(reviewTime));
             // Only the DOC route of the patient's own document; document patient + 35 is filed
             // to another chart and the HL7 route is a lab.
             var routes =

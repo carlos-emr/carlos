@@ -51,8 +51,12 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.apache.pdfbox.Loader;
+import org.apache.pdfbox.cos.COSDictionary;
 import org.apache.pdfbox.cos.COSName;
+import org.apache.pdfbox.pdmodel.PDPage;
 import org.apache.pdfbox.pdmodel.common.PDRectangle;
+import org.apache.pdfbox.pdmodel.interactive.annotation.PDAnnotationWidget;
+import org.apache.pdfbox.pdmodel.interactive.form.PDCheckBox;
 import org.apache.pdfbox.rendering.PDFRenderer;
 import org.apache.pdfbox.text.PDFTextStripper;
 import org.apache.pdfbox.text.TextPosition;
@@ -161,7 +165,8 @@ class PDFControllerUnitTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"missing normal appearance", "no checked state", "ambiguous checked state"})
+    @ValueSource(strings = {"missing normal appearance", "no checked state", "ambiguous checked state",
+            "checked state without artwork"})
     void shouldPrintOnlyAnUncheckedReview_whenTheTemplateHasNoUniqueVisibleMark(
             String fault, @TempDir Path directory) throws Exception {
         Path incomplete = directory.resolve("without-checkbox-appearance.pdf");
@@ -177,6 +182,7 @@ class PDFControllerUnitTest {
                     case "no checked state" -> normal.removeItem(COSName.getPDFName("Yes"));
                     case "ambiguous checked state" -> normal.setItem(COSName.getPDFName("Another"),
                             normal.getItem(COSName.getPDFName("Yes")));
+                    case "checked state without artwork" -> normal.setItem(COSName.getPDFName("Yes"), COSName.getPDFName("Missing"));
                     default -> throw new AssertionError(fault);
                 }
             }
@@ -223,6 +229,71 @@ class PDFControllerUnitTest {
         assertThat(alternateOff).isNotEqualTo(originalOn);
         if (!implicitOff) assertThat(alternateOff).containsExactly(originalOff);
         assertThat(printedOtcBox(alternate, directory, box, true)).containsExactly(originalOn);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldPrintEveryCopyOfTheOtcReviewOnlyWhenTheirMarksAgree(boolean sameMark, @TempDir Path directory)
+            throws Exception {
+        Path templatePath = directory.resolve("repeated-checkbox.pdf");
+        PDRectangle firstBox;
+        PDRectangle secondBox;
+        try (var template = Loader.loadPDF(pdfController.getFilePath())) {
+            var form = template.getDocumentCatalog().getAcroForm();
+            var original = form.getField("otcReviewed");
+            var oldWidget = original.getWidgets().getFirst();
+            var states = oldWidget.getCOSObject().getCOSDictionary(COSName.AP).getCOSDictionary(COSName.N);
+            firstBox = oldWidget.getRectangle();
+            secondBox = new PDRectangle(firstBox.getUpperRightX() + 5, firstBox.getLowerLeftY(),
+                    firstBox.getWidth(), firstBox.getHeight());
+            var secondStates = new COSDictionary(states);
+            if (!sameMark) {
+                var yes = COSName.getPDFName("Yes");
+                secondStates.setItem(COSName.getPDFName("Checked"), secondStates.getItem(yes));
+                secondStates.removeItem(yes);
+            }
+            var page = template.getPage(0);
+            var checkbox = new PDCheckBox(form);
+            checkbox.setPartialName("otcReviewed");
+            checkbox.getCOSObject().setItem(COSName.V, COSName.Off);
+            var first = reviewWidget(page, firstBox, states);
+            var second = reviewWidget(page, secondBox, secondStates);
+            checkbox.setWidgets(List.of(first, second));
+            var fields = form.getFields();
+            fields.removeIf(field -> "otcReviewed".equals(field.getFullyQualifiedName()));
+            fields.add(checkbox);
+            form.setFields(fields);
+            var annotations = page.getAnnotations();
+            annotations.removeIf(annotation -> annotation.getCOSObject() == oldWidget.getCOSObject());
+            annotations.add(first);
+            annotations.add(second);
+            page.setAnnotations(annotations);
+            template.save(templatePath.toFile());
+        }
+
+        Path output = Files.createDirectory(directory.resolve("generated"));
+        if (sameMark) {
+            for (var box : List.of(firstBox, secondBox)) {
+                int[] unchecked = printedOtcBox(templatePath, output, box, false);
+                assertThat(printedOtcBox(templatePath, output, box, true)).isNotEqualTo(unchecked);
+            }
+        } else {
+            assertThatThrownBy(() -> printedOtcBox(templatePath, output, firstBox, true))
+                    .isInstanceOf(IllegalStateException.class).hasMessage("BPMH OTC review checkbox could not be filled");
+            assertThat(output).isEmptyDirectory();
+        }
+    }
+
+    private static PDAnnotationWidget reviewWidget(PDPage page, PDRectangle box, COSDictionary states) {
+        var widget = new PDAnnotationWidget();
+        widget.setPage(page);
+        widget.setRectangle(box);
+        widget.setPrinted(true);
+        var appearance = new COSDictionary();
+        appearance.setItem(COSName.N, states);
+        widget.getCOSObject().setItem(COSName.AP, appearance);
+        widget.getCOSObject().setItem(COSName.AS, COSName.Off);
+        return widget;
     }
 
     private int[] printedOtcBox(Path template, Path directory, PDRectangle box,
