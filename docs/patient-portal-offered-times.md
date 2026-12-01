@@ -63,16 +63,42 @@ appointment), staff tick **Offer open times with the request** and choose:
   staff choose one per request (`offerVisitMode`, validated against the enabled modes). It is stored
   on each offer (`portal_booking_offer.visit_mode`, V1.0.83), shown to the patient with the times,
   and the booking-sync job gives replacement times for a refused pick **the refused time's own
-  mode**. An offer with no stored mode (made before the column, or with no choice) is shown with
-  the clinic's `visit_mode`.
+  mode**. The mode **in force when the times are made is the mode stored**, the clinic default
+  included: staff never send "no mode", the dialog sends the mode it shows, and a later change of the
+  clinic default does not change what a retry reports (the portal compares the mode in its digest).
+  A mode the clinic no longer enables is refused with `409 visit_mode_unavailable`, and the dialog
+  reads the panel again. Only an offer made before the column (a NULL) is shown with the clinic's
+  `visit_mode`. When a pick is booked, the appointment's **notes** carry the mode ("Visit mode: phone"),
+  because that is the only place staff would see it.
+- **Booking sync.** New times are offered only while booking sync can process a pick: the portal is on,
+  `patient_portal.booking.sync.enabled` is `true` and the job's key is valid
+  (`PortalBookingSyncService.canProcessPicks`, the same decision the job makes at startup, without its
+  log lines). Otherwise the toggle is off with the reason, `create` answers `409 sync_off` and nothing is
+  stored; a plain callback request still goes. A retry of an operation that already has times is
+  answered with them whatever the setting is now. The check is of this node's configuration: whether a
+  node is actually running the job is not visible from here.
+- **A retry gets the original times only.** The portal compares the digest of the first create, and
+  the sync job adds replacement times under the same operation after a refused pick. The replay
+  answers with the times staff offered (offered by a person), in their first order, and leaves out the
+  replacements (offered by the system provider).
+- **Listing providers** asks for the days on which each provider has an active schedule row in ONE
+  query for all of them (`ScheduleManager.getScheduledDays`) and reads only those days, so 50 providers
+  with no schedule in a 92-day window cost one query, not 4,600 day reads. Looking for times stops at as
+  many days as times wanted.
 
 The dialog says so, in words, when offering cannot work: **offering is not set up** (no
 `patient_portal.booking.offerable_codes`, so the toggle is off and the request still goes without
 times), **no schedule access** (the user may not offer), **no provider has open times in that
 window**, and **no bookable times were found** when a request is refused for that (409
 `no_open_times`; nothing was stored, so the window can be changed and sent again). A retry of an
-unconfirmed request keeps the provider and window it was first sent with, because the portal refuses a
-retry whose times differ. The panel (`method=panel`) carries an `offering` part for all of this.
+unconfirmed request keeps the provider, window and visit mode it was first sent with, because the portal
+refuses a retry whose times differ, and the dialog shows them as saved (even when the clinic has cleared
+its codes or retired the mode since). A server-confirmed refusal (`no_open_times`, `offering_off`,
+`sync_off`, `visit_mode_unavailable`, a bad request) releases the kept request, but only when the attempt
+before it cannot still be on its way (30 seconds after it was sent): inside that time the kept request
+stays, so a late arrival cannot become a second request. The provider chosen for a window is set aside
+the moment the window changes and comes back only if the new list has it. The panel (`method=panel`)
+carries an `offering` part for all of this.
 
 `patient_portal.booking.sync.provider_no` is no longer used: the job signs with its own key
 (below), not as a provider. Remove it from `carlos.properties`. If a non-login provider was made

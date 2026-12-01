@@ -53,7 +53,7 @@ function prompt(id = 7, state = 'sent') {
 }
 async function main() {
   let active = true, readOnly = false, outage = false, loseCreate = false, loseWithdraw = false;
-  let malformed = false, refuseCreate = false;
+  let malformed = false, refuseCreate = false, createBadRequest = false;
   // Offering open times (#3850): what the panel says about it (null: an older panel with no such part),
   // the providers the server lists, and why a create with times is refused.
   let offering = null, providersList = [], providersOutage = false, offerRefusal = null;
@@ -88,6 +88,7 @@ async function main() {
         providers: params.offerWithinDays === '1' ? [] : providersList };
     } else if (params.method === 'create') {
       if (refuseCreate) { res.writeHead(404).end('{"ok":false,"code":"portal_account_inactive"}'); return; }
+      if (createBadRequest) { res.writeHead(400).end('{"ok":false}'); return; }
       if (params.offerFrom && offerRefusal) {
         res.writeHead(409).end(JSON.stringify({ ok: false, reason: offerRefusal, message: 'refused' })); return;
       }
@@ -328,7 +329,7 @@ async function main() {
     const offerProvider = page.locator('[data-role="offerProvider"]');
     const creates = () => calls.filter(call => call.method === 'create');
     const providerCalls = () => calls.filter(call => call.method === 'providers');
-    const mayOffer = { mayOffer: true, codesConfigured: true, visitMode: 'phone', visitModes: ['phone'],
+    const mayOffer = { mayOffer: true, codesConfigured: true, syncEnabled: true, visitMode: 'phone', visitModes: ['phone'],
       defaultWithinDays: 14,
       maxWithinDays: 92, maxAfterDays: 365, defaultCount: 4, maxCount: 8 };
     const fresh = async () => {
@@ -377,7 +378,10 @@ async function main() {
     console.log('PASS without schedule access offering is off and says why');
     offering = mayOffer; await fresh(); await offerToggle.check(); await listed(3); await offerProvider.selectOption('101');
     const beforeInvalid = creates().length;
-    await page.fill('[data-role="offerWithin"]', '0'); await send.click();
+    // The provider chosen for the old window is set aside the moment the window changes (even to an
+    // invalid one), so Send waits for a provider from a list read for a window the action accepts.
+    await page.fill('[data-role="offerWithin"]', '0');
+    assert.equal(await offerProvider.inputValue(), ''); assert.equal(await send.isDisabled(), true);
     assert.equal(creates().length, beforeInvalid);
     assert.equal(await page.locator('[data-role="offerWithin"]').evaluate(input => !input.checkValidity()), true);
     console.log('PASS a window the action would refuse is stopped in the field, nothing is sent');
@@ -405,14 +409,15 @@ async function main() {
     // read-only and nothing is sent (the clinic default). The mode chosen is kept with a retry.
     const visitModeField = page.locator('[data-role="offerVisitModeField"]');
     const visitModeSelect = page.locator('[data-role="offerVisitMode"]');
-    assert.equal(creates().at(-1).offerVisitMode, undefined);
+    assert.equal(creates().at(-1).offerVisitMode, 'phone');
     offering = mayOffer; await fresh(); await offerToggle.check(); await listed(3);
     assert.equal(await visitModeField.isHidden(), true);
     assert.equal(await page.locator('[data-role="offerMode"]').isVisible(), true);
     await offerProvider.selectOption('101'); await send.click();
     await page.waitForFunction(() => document.querySelector('[data-role="status"]').textContent.includes('Open times sent with the request'));
-    assert.equal(creates().at(-1).offerVisitMode, undefined);
-    console.log('PASS one enabled visit mode stays read-only and no mode is sent');
+    // The mode on screen is the mode sent, even when it is the clinic's only one (review of #6427).
+    assert.equal(creates().at(-1).offerVisitMode, 'phone');
+    console.log('PASS one enabled visit mode stays read-only, and the mode shown is the mode sent');
     offering = { ...mayOffer, visitModes: ['phone', 'video', 'in_person'] }; await fresh(); await offerToggle.check(); await listed(3);
     assert.equal(await visitModeField.isVisible(), true);
     assert.equal(await page.locator('[data-role="offerMode"]').isHidden(), true);
@@ -432,6 +437,112 @@ async function main() {
     await send.click(); await page.waitForFunction(() => document.querySelector('[data-role="status"]').textContent.includes('Open times sent with the request'));
     assert.deepEqual([creates().at(-1).operationId, creates().at(-1).offerVisitMode], [modeFirst.operationId, 'in_person']);
     console.log('PASS a retry keeps the visit mode it was first sent with');
+    // ---- Review of #6427 (Michael, 30 Nov): booking sync off, a refusal on a kept retry, the mode
+    // shown is the mode sent, and a provider list that belongs to an earlier window.
+    offering = { ...mayOffer, syncEnabled: false }; await fresh();
+    assert.equal(await offerToggle.isDisabled(), true);
+    assert.match(await offerNote.innerText(), /Booking sync is off/);
+    const beforeSyncOff = creates().length;
+    await send.click(); await page.waitForFunction(() => document.querySelector('[data-role="status"]').textContent.includes('portal confirmed it'));
+    assert.equal(creates().length, beforeSyncOff + 1); assert.equal(creates().at(-1).offerFrom, undefined);
+    console.log('PASS booking sync off: times cannot be offered, and the request still goes without them');
+    // Sync turned off after the panel was read: the action refuses the times, nothing is kept, and the
+    // refreshed panel says why.
+    offering = mayOffer; offerRefusal = 'sync_off'; await fresh(); await offerToggle.check(); await listed(3);
+    await offerProvider.selectOption('101'); offering = { ...mayOffer, syncEnabled: false };
+    await send.click();
+    await page.waitForFunction(() => document.querySelector('[data-role="status"]').textContent.includes('Booking sync is off'));
+    assert.equal(await page.evaluate(() => sessionStorage.length), 0);
+    assert.equal(await offerToggle.isDisabled(), true);
+    offerRefusal = null;
+    console.log('PASS sync turned off after the panel was read: the times are refused, nothing is kept, the panel catches up');
+    // A kept request (its response was lost) retried while the action refuses it for good must not leave
+    // staff on a Retry that can only fail again.
+    offering = mayOffer; loseCreate = true; await fresh(); await offerToggle.check(); await listed(3);
+    await offerProvider.selectOption('101'); await send.click();
+    await page.waitForFunction(() => document.querySelector('[data-role="status"]').textContent.includes('could not be confirmed'));
+    assert.notEqual(await page.evaluate(() => sessionStorage.length), 0);
+    // Right after the first attempt it could still be on its way to the action, so the kept request stays
+    // (retry protection); once it cannot be, a server-confirmed refusal releases it.
+    offerRefusal = 'no_open_times';
+    let sentBefore = creates().length; await send.click(); await until(() => creates().length === sentBefore + 1);
+    await page.waitForFunction(() => !document.querySelector('[data-role="send"]').disabled);
+    assert.notEqual(await page.evaluate(() => sessionStorage.length), 0);
+    assert.match(await status.innerText(), /could not be confirmed/);
+    await page.evaluate(() => { const real = Date.now.bind(Date); Date.now = () => real() + 60000; });
+    await send.click();
+    await page.waitForFunction(() => document.querySelector('[data-role="status"]').textContent.includes('No bookable times were found'));
+    assert.equal(await page.evaluate(() => sessionStorage.length), 0);
+    assert.equal(await offerToggle.isDisabled(), false); assert.equal(await send.isDisabled(), false);
+    offerRefusal = null;
+    console.log('PASS a definite offer refusal of a kept retry clears it once the earlier attempt cannot be running');
+    createBadRequest = false;
+    loseCreate = true; await fresh(); await offerToggle.check(); await listed(3);
+    await offerProvider.selectOption('101'); await send.click();
+    await page.waitForFunction(() => document.querySelector('[data-role="status"]').textContent.includes('could not be confirmed'));
+    createBadRequest = true;
+    await page.evaluate(() => { const real = Date.now.bind(Date); Date.now = () => real() + 60000; });
+    await send.click();
+    await page.waitForFunction(() => document.querySelector('[data-role="status"]').textContent.includes('was not sent'));
+    assert.equal(await page.evaluate(() => sessionStorage.length), 0);
+    assert.equal(await offerToggle.isDisabled(), false);
+    createBadRequest = false;
+    console.log('PASS a bad-request refusal of a kept retry clears it too');
+    // The mode on screen is the mode sent. The clinic changes its only mode after the panel was read: the
+    // action refuses the stale one, the panel is read again, and the next send carries the new mode.
+    offering = mayOffer; await fresh(); await offerToggle.check(); await listed(3); await offerProvider.selectOption('101');
+    offerRefusal = 'visit_mode_unavailable'; offering = { ...mayOffer, visitMode: 'video', visitModes: ['video'] };
+    await send.click();
+    await page.waitForFunction(() => document.querySelector('[data-role="status"]').textContent.includes('The clinic changed how times can be offered'));
+    assert.equal(creates().at(-1).offerVisitMode, 'phone');
+    assert.equal(await page.evaluate(() => sessionStorage.length), 0);
+    assert.match(await page.locator('[data-role="offerMode"]').innerText(), /By video/);
+    offerRefusal = null; await send.click();
+    await page.waitForFunction(() => document.querySelector('[data-role="status"]').textContent.includes('Open times sent with the request'));
+    assert.equal(creates().at(-1).offerVisitMode, 'video');
+    console.log('PASS the mode shown is the mode sent, and a mode the clinic no longer enables is refused and re-read');
+    // A provider chosen from one window's list cannot be sent after the list for the next window failed.
+    offering = mayOffer; await fresh(); await offerToggle.check(); await listed(3); await offerProvider.selectOption('101');
+    providersOutage = true; await page.fill('[data-role="offerWithin"]', '9');
+    await page.waitForFunction(() => document.querySelector('[data-role="offerNote"]').textContent.includes('could not be listed'));
+    assert.equal(await offerProvider.inputValue(), ''); await listed(1); assert.equal(await send.isDisabled(), true);
+    providersOutage = false; await page.fill('[data-role="offerWithin"]', '10'); await listed(3);
+    assert.equal(await send.isDisabled(), true);
+    console.log('PASS a failed provider lookup leaves no stale provider selected');
+    // The provider chosen for the previous window is set aside the moment the window changes, not only
+    // when the lookup fails: nothing can be sent from it during the typing pause and the lookup.
+    offering = mayOffer; await fresh(); await offerToggle.check(); await listed(3); await offerProvider.selectOption('101');
+    await page.fill('[data-role="offerWithin"]', '8');
+    assert.equal(await offerProvider.inputValue(), ''); assert.equal(await send.isDisabled(), true);
+    await until(() => providerCalls().at(-1).offerWithinDays === '8'); await listed(3);
+    assert.equal(await offerProvider.inputValue(), '101');
+    console.log('PASS changing the window sets the chosen provider aside until the new list has it');
+    // A kept request that carried times is shown from what was saved with it, even when the clinic has
+    // cleared its template codes since: not hidden, and not told it can be sent without times.
+    loseCreate = true; offering = mayOffer; await fresh(); await offerToggle.check(); await listed(3);
+    await offerProvider.selectOption('102'); await send.click();
+    await page.waitForFunction(() => document.querySelector('[data-role="status"]').textContent.includes('could not be confirmed'));
+    offering = { ...mayOffer, codesConfigured: false };
+    await page.reload(); await openDialog(); await waitReady();
+    assert.equal(await offerToggle.isChecked(), true); assert.equal(await page.locator('[data-role="offerFields"]').isVisible(), true);
+    assert.equal(await offerProvider.inputValue(), '102'); assert.equal(await offerNote.isHidden(), true);
+    await send.click(); await page.waitForFunction(() => document.querySelector('[data-role="status"]').textContent.includes('Open times sent with the request'));
+    assert.equal(creates().at(-1).offerFrom, '102');
+    console.log('PASS a kept request with times is shown and retried as saved after the template codes were cleared');
+    // A visit mode the clinic has retired since an unconfirmed send is said read-only on the retry and is
+    // never added to the select, so the next request cannot pick it.
+    loseCreate = true; offering = { ...mayOffer, visitModes: ['phone', 'video', 'in_person'] };
+    await fresh(); await offerToggle.check(); await listed(3);
+    await visitModeSelect.selectOption('in_person'); await offerProvider.selectOption('101'); await send.click();
+    await page.waitForFunction(() => document.querySelector('[data-role="status"]').textContent.includes('could not be confirmed'));
+    offering = { ...mayOffer, visitModes: ['phone', 'video'] };
+    await page.reload(); await openDialog(); await waitReady();
+    assert.equal(await visitModeField.isHidden(), true);
+    assert.match(await page.locator('[data-role="offerMode"]').innerText(), /In person/);
+    await send.click(); await page.waitForFunction(() => document.querySelector('[data-role="status"]').textContent.includes('Open times sent with the request'));
+    assert.equal(creates().at(-1).offerVisitMode, 'in_person');
+    assert.deepEqual(await visitModeSelect.locator('option').allInnerTexts(), ['By phone', 'By video']);
+    console.log('PASS a retired visit mode on a retry is shown read-only and never reaches the next request');
     offering = null;
     assert.deepEqual(errors, []);
     if (process.env.PORTAL_BOOKING_SCREENSHOT) {

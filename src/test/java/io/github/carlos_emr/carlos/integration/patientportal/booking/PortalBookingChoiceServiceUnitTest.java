@@ -109,6 +109,32 @@ class PortalBookingChoiceServiceUnitTest {
         logs.close();
     }
 
+    private Appointment bookedAppointment() {
+        var result = service.book(CHOICE, KID, SETTINGS);
+        assertThat(result.outcome()).isEqualTo(PortalBookingChoiceService.Outcome.BOOKED);
+        ArgumentCaptor<Appointment> saved = ArgumentCaptor.forClass(Appointment.class);
+        verify(appointments).persist(saved.capture());
+        return saved.getValue();
+    }
+
+    @Test
+    void shouldShowTheVisitModeThePatientWasOfferedOnTheAppointment_forEachMode() {
+        // Staff cannot tell a phone call from a visit unless the appointment says so (review of #6427).
+        for (String[] pair : new String[][] {{"phone", "Visit mode: phone"}, {"video", "Visit mode: video"},
+                {"in_person", "Visit mode: in person"}}) {
+            org.mockito.Mockito.clearInvocations(appointments);
+            offer.setStatus(PortalBookingOffer.OFFERED);
+            offer.setVisitMode(pair[0]);
+            assertThat(bookedAppointment().getNotes()).isEqualTo(pair[1]);
+        }
+    }
+
+    @Test
+    void shouldShowTheClinicsDefaultMode_whenTheOfferWasMadeBeforeModesWereStored() {
+        offer.setVisitMode(null);
+        assertThat(bookedAppointment().getNotes()).isEqualTo("Visit mode: in person");
+    }
+
     @Test
     void shouldBookUnderProviderLock_whenTheTimeIsStillOpen() {
         var result = service.book(CHOICE, KID, SETTINGS);
