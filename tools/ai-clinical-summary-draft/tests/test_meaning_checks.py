@@ -1,0 +1,73 @@
+# Copyright (c) 2026 CARLOS Contributors. Licensed under GPL-2.0-or-later.
+"""The negation, person and side checks: what they flag, and what they never flag (offline, FAKE text)."""
+from pathlib import Path
+import sys
+import unittest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import meaning_checks as checks
+
+PASSAGES = {
+    '1': 'History of Presenting Complaint\nTwo days of cough. No fever, no chest pain. Denies vomiting or diarrhoea.',
+    '2': 'Social History\nLives alone. Father had a stroke. R knee swollen.',
+    '3': 'Examination\nChest clear. No wheeze. Wheeze is noted on the right.',
+}
+
+
+def flags(text, *refs):
+    return checks.issues({'text': text, 'evidence_ids': list(refs or ['1'])}, PASSAGES)
+
+
+class NegationTest(unittest.TestCase):
+    def test_a_finding_the_note_records_only_as_negative_stated_without_the_negation_is_flagged(self):
+        found = flags('Two days of cough with fever and chest pain.')
+        self.assertEqual(2, len([f for f in found if 'contradicts' in f]), 'both "fever" and "chest pain" lost their negation')
+        self.assertTrue(any('fever' in f for f in found) and any('chest' in f for f in found))
+
+    def test_the_same_finding_with_its_negation_in_any_ordinary_wording_is_not_flagged(self):
+        for text in ('Two days of cough; no fever and no chest pain.',
+                     'Cough for two days, denies fever and chest pain.',
+                     'Cough, without fever or chest pain.',
+                     'No history of fever, chest pain, vomiting, or diarrhoea, with two days of cough.',
+                     'Fever and chest pain were not present.',
+                     'The patient denies vomiting and diarrhoea.'):
+            with self.subTest(text=text):
+                self.assertEqual([], flags(text))
+
+    def test_a_finding_the_note_also_states_positively_is_never_flagged(self):
+        # "No wheeze." and "Wheeze is noted on the right.": the note says both, so a point on wheeze is not a flip.
+        self.assertEqual([], flags('Wheeze on the right.', '3'))
+
+    def test_a_point_that_is_the_notes_own_words_is_never_flagged(self):
+        self.assertEqual([], flags(PASSAGES['1'], '1'))
+        self.assertEqual([], flags('No fever, no chest pain.', '1'))
+
+    def test_a_passage_heading_is_not_a_finding(self):
+        passages = {'1': 'Family History\nNo history of CVA or migraines in the family.'}
+        self.assertEqual([], checks.issues({'text': 'Family History: none known of CVA.', 'evidence_ids': ['1']}, passages))
+
+
+class PeopleAndSidesTest(unittest.TestCase):
+    def test_a_person_the_cited_source_never_mentions_is_flagged(self):
+        found = flags("The patient's father reports two days of cough.", '1')
+        self.assertTrue(any('introduces a person (father)' in f for f in found))
+
+    def test_a_person_the_cited_source_does_mention_is_not(self):
+        self.assertEqual([], flags('The patient lives alone and her father had a stroke.', '2'))
+
+    def test_a_side_the_note_does_not_give_is_flagged_and_abbreviations_count_as_given(self):
+        self.assertTrue(any('introduces a side (left)' in f for f in flags('Swelling of the left knee.', '2')))
+        self.assertEqual([], flags('Swelling of the right knee.', '2'))
+        self.assertEqual([], checks.issues({'text': 'Crackles at the right lower lobe.', 'evidence_ids': ['1']},
+                                           {'1': 'Examination\nReduced air entry at RLL.'}))
+
+    def test_the_issue_wording_is_never_read_as_an_omission_by_the_review_repair(self):
+        import review_repair
+        for text in ('Two days of cough with fever and chest pain.', "The patient's father reports a cough.",
+                     'Swelling of the left knee.'):
+            for issue in flags(text, '1' if 'knee' not in text else '2'):
+                self.assertEqual('other', review_repair.kind(issue, PASSAGES), issue)
+
+
+if __name__ == '__main__':
+    unittest.main()

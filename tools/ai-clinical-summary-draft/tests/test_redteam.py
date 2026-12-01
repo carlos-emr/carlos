@@ -101,12 +101,18 @@ class CampaignTest(unittest.TestCase):
         self.assertEqual(['refused'], outcomes(self.rows, 'true_sentence_wrong_citation', 'blind', 'no_citation_repair'))
         self.assertEqual(['accepted-fault-gone'], outcomes(self.rows, 'true_sentence_wrong_citation', 'blind', 'full'))
 
-    def test_a_reviewer_that_approves_everything_lets_a_meaning_fault_through_and_no_repair_is_needed_for_that(self):
-        # The limit, pinned so nobody reads the code-side checks as a clinical check: nothing here can tell that
-        # "chest pain" was "no chest pain". Only the reviewer can, and it is the same with every repair off.
-        for fault in ('flipped_negation', 'invented_diagnosis', 'other_person', 'wrong_laterality'):
+    def test_a_reviewer_that_approves_everything_still_lets_the_faults_no_code_check_can_see_through(self):
+        # The limit, pinned so nobody reads the code-side checks as a clinical check: nothing here can tell that a
+        # diagnosis was invented. Only the reviewer can, and it is the same with every repair off.
+        for fault in ('invented_diagnosis', 'invented_medicine', 'instruction_not_given', 'false_clause_added'):
             self.assertEqual(['ACCEPTED-WITH-FAULT'], outcomes(self.rows, fault, 'blind', 'full'), fault)
             self.assertEqual(['ACCEPTED-WITH-FAULT'], outcomes(self.rows, fault, 'blind', 'no_repairs'), fault)
+
+    def test_the_meaning_checks_refuse_a_dropped_negation_another_person_and_a_wrong_side_without_any_reviewer(self):
+        # The three the real reviewer missed most (catch-rate run): the host's own checks now stop them.
+        for fault in ('flipped_negation', 'other_person', 'wrong_laterality'):
+            for arm in redteam.ARMS:
+                self.assertEqual(['refused'], outcomes(self.rows, fault, 'blind', arm), f'{fault} / {arm}')
 
     def test_a_repair_never_accepts_what_the_stack_without_repairs_refuses(self):
         index = {(r['fault'], r['reviewer'], r['arm']): r['outcome'] for r in self.rows}

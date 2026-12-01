@@ -7,6 +7,7 @@ import re
 import document_fidelity as fidelity
 import document_summary as document
 import citation_repair
+import meaning_checks
 import numeric_repair
 import pertinent_negatives
 import review_repair
@@ -133,6 +134,9 @@ def host_issues(draft, context):
         for phrase in re.findall(r'\b(?:urinary|gastrointestinal|respiratory|neurological|systemic) (?:symptoms|complaints)\b', point['text'], re.I):
             if phrase.lower() not in evidence.lower():
                 issues.append(f'Point citing {point["evidence_ids"]} generalizes specific findings into "{phrase}"; retain the specific source findings instead.')
+        # The meaning faults the review model misses most (a negation dropped, a statement given to another person, a
+        # side the source does not give): exact checks against the cited passages; measured in redteam / catch-rate.
+        issues.extend(meaning_checks.issues(point, context['passages']))
     return issues
 
 
