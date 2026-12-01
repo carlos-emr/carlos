@@ -53,6 +53,31 @@ class RepairTest(unittest.TestCase):
         self.assertEqual({'review-style-set-aside': 3}, counts)
         self.assertEqual(DRAFT, repaired)
 
+    def test_a_typo_that_is_in_the_source_is_the_sources_and_one_the_model_made_is_not(self):
+        passages = dict(PASSAGES, **{'5': 'Orders\nStar IV cefuroxime. Admision at noon.'})
+        context = {'passages': passages, 'mandatory_ids': []}
+        in_source = ["Point citing ['5'] contains a typo 'Star' instead of 'Start' for the antibiotic plan.",
+                     "Source 5: Typo in draft 'Admision' should be 'Admission'."]
+        for issue in in_source:
+            with self.subTest(issue=issue):
+                repaired, counts = review_repair.repair(DRAFT, [issue], context)
+                self.assertEqual({'review-style-set-aside': 1}, counts)
+        # The source says "Start": the model's "Star" is its own error (and "Star" is only inside "Start").
+        own = dict(PASSAGES, **{'5': 'Orders\nStart IV cefuroxime.'})
+        repaired, counts = review_repair.repair(
+            DRAFT, ["Point citing ['5'] contains a typo 'Star' instead of 'Start'."],
+            {'passages': own, 'mandatory_ids': []})
+        self.assertIsNone(repaired)
+        self.assertEqual({'review-other-issue': 1}, counts)
+        # A typo issue that names no passage cannot be checked against the source.
+        repaired, counts = review_repair.repair(DRAFT, ["The draft contains a typo 'Star'."], context)
+        self.assertIsNone(repaired)
+
+    def test_a_reviewer_that_says_the_draft_keeps_the_sources_typo_asks_for_nothing_wrong(self):
+        issue = "Source 3: Missing the Hb interpretation (1.2 g/dL is likely a typo, but draft retains source typo)."
+        repaired, counts = review_repair.repair(DRAFT, [issue], CONTEXT)
+        self.assertEqual({'review-style-set-aside': 1}, counts)
+
     def test_a_passage_already_shown_as_written_needs_nothing_added(self):
         shown = {'points': DRAFT['points'] + [{'text': PASSAGES['2'], 'evidence_ids': ['2']}]}
         repaired, counts = review_repair.repair(shown, ['Source 2: Draft omits the wheeze finding.'], CONTEXT)

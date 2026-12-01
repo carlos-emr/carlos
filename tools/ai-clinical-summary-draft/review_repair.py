@@ -49,8 +49,14 @@ ABOUT_THE_DRAFT = re.compile(
 STYLE = re.compile(
     r"\b(?:redundan\w*|duplicat\w*|fragment\w*|repeat(?:s|ed|ing)?\b[^.]*\bredundan\w*|"
     r"GMC|registration number|not a clinical (?:handover )?fact|identity or staff|staff detail)\b"
-    r"|\b(?:retains?|keeps?|copies|reproduces|preserves?) the (?:source )?typo\b", re.I)
-HEDGED = re.compile(r"\b(?:however|primary issue|main issue|real issue|actual issue|the issue is|but\b)", re.I)
+    r"|\b(?:retains?|keeps?|copies|reproduces|preserves?) (?:the )?(?:source )?typo\b", re.I)
+HEDGED = re.compile(r"\b(?:however|primary issue|main issue|real issue|actual issue|the issue is)\b", re.I)
+# A typo the reviewer reports as the draft's: when the misspelt word it quotes is, whole, in the source passage the
+# issue names, the draft kept the source's own spelling (the notes carry typos such as "Star IV" for "Start IV"):
+# not a wrong statement the model made, and not the draft's to correct. A quoted word that is NOT in the passage
+# (or only inside a longer word) is the model's own error and still refuses.
+TYPO_ISSUE = re.compile(r"\b(?:typo\w*|misspe\w*|spelling)\b", re.I)
+QUOTED = re.compile(r"[\'\"\u2018\u201c]([^\'\"\u2019\u201d\n]{2,40})[\'\"\u2019\u201d]")
 GENERALIZES = re.compile(r"generalizes specific findings")
 SOURCE_ID = re.compile(r"\bSource (\d+)\b")
 CITING_IDS = re.compile(r"\bPoint citing \[([^\]]*)\]")
@@ -64,7 +70,21 @@ def issue_ids(issue):
     return list(dict.fromkeys(found))
 
 
-def kind(issue):
+def source_typo(issue, passages):
+    """Whether the issue reports a typo whose misspelt word is, as a whole word, in a passage it names."""
+    found = TYPO_ISSUE.search(issue)
+    if not found or not passages:
+        return False
+    # The first quoted word AFTER the word "typo" (an id such as ['5'] before it is quoted too).
+    quoted = QUOTED.findall(issue[found.end():])
+    if not quoted:
+        return False
+    named = [passages[ref] for ref in issue_ids(issue) if ref in passages]
+    text = '\n'.join(named)
+    return bool(text) and re.search(r'(?<!\w)' + re.escape(quoted[0]) + r'(?!\w)', text) is not None
+
+
+def kind(issue, passages=None):
     """``'omission'`` (repaired by showing the passage), ``'style'`` (set aside) or ``'other'`` (refuses)."""
     if GENERALIZES.search(issue):
         return 'omission'
@@ -72,8 +92,11 @@ def kind(issue):
         return 'omission'
     # An issue that says the style is NOT its main point ("however, the primary issue is ...") may hold a
     # real problem in the part that follows (or that the reviewer's length limit cut off): never set aside.
-    if (STYLE.search(issue) and not ABOUT_THE_DRAFT.search(issue.replace('typo', ''))
-            and not HEDGED.search(issue)):
+    if HEDGED.search(issue):
+        return 'other'
+    if source_typo(issue, passages):
+        return 'style'
+    if STYLE.search(issue) and not ABOUT_THE_DRAFT.search(re.sub(r'typo\w*', '', issue, flags=re.I)):
         return 'style'
     return 'other'
 
@@ -93,7 +116,7 @@ def repair(draft, issues, context):
     omissions = 0
     # A reviewer that loops repeats one issue many times: each distinct issue counts once.
     for issue in dict.fromkeys(issues):
-        issue_kind = kind(issue)
+        issue_kind = kind(issue, context['passages'])
         if issue_kind == 'style':
             counts['review-style-set-aside'] = counts.get('review-style-set-aside', 0) + 1
             continue
