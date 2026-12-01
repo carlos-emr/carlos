@@ -661,6 +661,30 @@ class CdsExportNativeMedicationMapperUnitTest {
     }
 
     @Test
+    void shouldAccountForEveryStoredUnit_whenTheClinicalUnitIsMissing() throws Exception {
+        for (String raw : Arrays.asList(null, "", "  ", " NuLl ")) {
+            var fields = source();
+            fields.put("unit", raw);
+            fields.put("unitName", raw);
+            var row = prescribed(fields);
+            var candidate = new CdsExportMedicationMapper().candidate(27, row, List.of(), Map.of());
+            var validator = new CdsExportNativeFieldAssessmentValidator();
+            validator.validate(List.of(row), candidate.assessments(), () -> {});
+            for (String column : List.of("unit", "unitName")) {
+                var key = new CdsExportNativeFieldKeyDto("drugs", row.recordKey(), column);
+                var expected = raw == null || raw.isEmpty() ? CdsExportFieldAssessmentDto.Outcome.ABSENT
+                        : CdsExportFieldAssessmentDto.Outcome.REQUIRES_REVIEW;
+                assertThat(candidate.assessments().get(key).outcome()).as(column).isEqualTo(expected);
+            }
+            var exported = mapper.map(27, row, List.of(), Map.of());
+            validator.requireRepresentable(List.of(row), exported.fields(), () -> {});
+            var imported = receive(exported);
+            assertThat(imported.doseUnit()).isNull();
+            assertThat(imported.quantityUnit()).isNull();
+        }
+    }
+
+    @Test
     void shouldLeaveLegacyNullUnitPlaceholdersOutOfTheClinicalFieldsOnCds52RoundTrip() throws Exception {
         for (String doseUnit : List.of("null", "tablet")) {
             for (String placeholder : List.of("null", " NuLl ")) {

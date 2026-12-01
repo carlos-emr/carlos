@@ -247,7 +247,7 @@ public class CdsClinicalNormalizationService {
         name = exact.get("DrugName");
         dose = exact.get("Dosage");
         doseUnit = exact.get("DosageUnitOfMeasure");
-        if (carried != null && !RxUtil.hasUnitName(carried.unit()) && !RxUtil.hasUnitName(doseUnit)) doseUnit = null;
+        if (!RxUtil.hasUnitName(doseUnit)) doseUnit = null;
         form = exact.get("Form");
         route = exact.get("Route");
         frequency = exact.get("Frequency");

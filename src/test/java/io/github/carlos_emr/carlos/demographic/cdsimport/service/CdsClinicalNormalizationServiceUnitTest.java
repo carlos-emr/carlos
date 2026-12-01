@@ -40,6 +40,22 @@ class CdsClinicalNormalizationServiceUnitTest {
     @TempDir Path directory;
     private final CdsClinicalNormalizationService service = new CdsClinicalNormalizationService(new CdsFieldParser());
 
+    @Test
+    void shouldRequireDoseUnitReview_whenAStandardOnlyMedicationUsesTheLegacyNullMarker() throws Exception {
+        var fields = new LinkedHashMap<>(Map.of("Strength/Amount", "5", "Strength/UnitOfMeasure", "mg",
+                "Dosage", "1", "Route", "PO", "Frequency", "BID", "Quantity", "30", "NumberOfRefills", "0"));
+        fields.put("DosageUnitOfMeasure", "tablet");
+        assertThat(service.medication(medication(fields)).sourceRequiresReconciliation()).isFalse();
+        for (String raw : java.util.List.of("null", " NuLl ", "  ")) {
+            fields.put("DosageUnitOfMeasure", raw);
+            var received = service.medication(medication(fields));
+            assertThat(received.doseUnit()).isNull();
+            assertThat(received.sourceRequiresReconciliation()).isTrue();
+            assertThat(received.diagnostics()).extracting(diagnostic -> diagnostic.code())
+                    .contains("CDS_RX_RECONCILIATION_REQUIRED");
+        }
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"10.50 mL", "10.50\tmL", "10.50\u00a0mL"})
     void shouldKeepTheRecordedDecimalAndUnit_whenTheStandardQuantityNamesAKnownUnit(String written) throws Exception {

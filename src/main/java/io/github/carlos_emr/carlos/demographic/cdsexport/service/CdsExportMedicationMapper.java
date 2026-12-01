@@ -181,10 +181,10 @@ public final class CdsExportMedicationMapper {
             values.remove(Field.Quantity);
             source.review("quantity", Field.Quantity.name(), "NUMERIC_QUANTITY_REQUIRES_REVIEW");
         }
+        // Empty fields keep their absent assessment. A populated legacy placeholder stays
+        // unprojected and requires its exact source carrier before the export can proceed.
         if (RxUtil.hasUnitName(source.raw("unit"))) {
             text(source, values, "unit", Field.DosageUnitOfMeasure);
-        } else {
-            source.set("unit", Outcome.ABSENT, "", "NO_RECORDED_UNIT");
         }
         if (RxUtil.hasUnitName(source.raw("unitName"))) {
             String dispensingUnit = source.text("unitName", Field.Quantity.name(), Field.Quantity.maximum());
@@ -197,8 +197,6 @@ public final class CdsExportMedicationMapper {
                         ? "NUMERIC_QUANTITY_REQUIRES_REVIEW" : "WIRE_TEXT_REQUIRES_REVIEW";
                 source.review("unitName", Field.Quantity.name(), rule);
             }
-        } else {
-            source.set("unitName", Outcome.ABSENT, "", "NO_RECORDED_UNIT");
         }
         duration(source, values);
         for (var pair :

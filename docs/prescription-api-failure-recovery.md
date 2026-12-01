@@ -41,8 +41,9 @@ existing fields. A fractional quantity has an empty legacy integer projection. Q
 component list must fit the database's UTF-8 `MEDIUMTEXT` capacity. Overlong input is
 refused before a write. In JSON and XML, an omitted refill count preserves the stored count and an
 explicit zero records no refills. On a native medication, a default read can represent
-an unknown dose bound as zero. A default edit preserves the underlying null when
-that zero is returned. A write with `medicationDetails` can explicitly set the bound to zero.
+an unknown dose bound as zero. A default edit of the same product preserves the
+underlying null when the client returns that zero. A different product uses its
+submitted dose bounds. A write with `medicationDetails` can explicitly set the bound to zero.
 
 A provider can copy a historical favourite whose minimum is recorded and whose
 maximum is missing. Read it with `GET /rx/favorites`, change `favoriteName`, and
