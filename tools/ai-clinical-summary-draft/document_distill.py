@@ -6,6 +6,7 @@ import re
 
 import document_fidelity as fidelity
 import document_summary as document
+import citation_repair
 import numeric_repair
 import pertinent_negatives
 import review_repair
@@ -245,6 +246,11 @@ def run(config, source, complete, trace=None, *, protect=False):
         if trace is not None:
             trace.append(entry)
         draft = canonicalize_citations(draft, context)
+        # A point that cites the wrong passage (shares no word with it) would fail validation below and refuse
+        # the document before any review; when ONE other passage clearly holds the point's words it is re-pointed.
+        draft, citations = citation_repair.repair(draft, context['passages'], set(selectable))
+        if citations:
+            entry['citations'] = citations
         if protect:
             require(isinstance(draft, dict) and set(draft) == {'points'}
                     and isinstance(draft['points'], list), 'Invalid distilled draft')
