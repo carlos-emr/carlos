@@ -46,6 +46,7 @@ src/*/java/*/log/LogConst.java
 src/*/java/*/managers/DigitalSignatureManager*.java
 src/*/java/*/managers/SecurityInfoManager*.java
 src/*/java/*/prescript/util/RxDrugRef.java
+src/*/java/*/util/StringUtils.java
 src/*/java/*/util/UtilDateUtilities.java
 src/*/java/*/utility/*
 

@@ -356,7 +356,7 @@
         </title><!--I18n-->
 
         <%@ include file="/WEB-INF/jsp/includes/global-head.jspf" %>
-        <script src="${pageContext.request.contextPath}/share/javascript/rx-input-validation.js"></script>
+        <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/share/javascript/rx-input-validation.js"></script>
         <fmt:message key="WriteScript.doseNotation" var="preventionDoseNotation"/>
 
         <script type="text/javascript" src="<%= request.getContextPath() %>/share/calendar/calendar.js"></script>

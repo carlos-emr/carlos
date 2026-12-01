@@ -112,6 +112,7 @@ test('a marked dispensing conflict explains what to check on save and renewal', 
     vm.runInNewContext(slice('function reportRefusedRequest(', 'function reportRefusedDelete('), context);
     for (const [status, marker, expectedRenewal, expectedSave] of [
         [409, 'dispensing', refusedMessages.dispensingReviewRequired, refusedMessages.dispensingReviewRequired],
+        [409, 'dose-range', refusedMessages.doseRangeInvalid, refusedMessages.saveRefused],
         [409, 'unknown', 'request refused', refusedMessages.saveRefused],
     ]) {
         const transport = {status, getResponseHeader(name) {

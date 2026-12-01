@@ -46,6 +46,7 @@ for (const page of ['LimitedUseCode.jsp', 'WriteScript.jsp']) {
     const functionSource = fs.readFileSync(path.join(rxDirectory, functionPage), 'utf8')
       .match(/function addLuCode\([^]*?\n\s*\}/)[0];
     if (page === 'WriteScript.jsp') {
+      context.frm._rxManuallyEditedSpecial = selected.value;
       const append = source.match(/function appendPrescriptionText\([^]*?\n\s*\}/)[0];
       vm.runInContext(append, context);
     }
@@ -59,5 +60,8 @@ for (const page of ['LimitedUseCode.jsp', 'WriteScript.jsp']) {
     assert.equal((selected.value.match(/LU Code: 123/g) || []).length, 3);
     assert.ok(selected.value.startsWith('1 tab daily '));
     assert.equal(control.value, 'control directions');
+    if (page === 'WriteScript.jsp') {
+      assert.equal(context.frm._rxManuallyEditedSpecial, selected.value);
+    }
   });
 }

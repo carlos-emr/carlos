@@ -16,11 +16,16 @@ function harness(fetchResponse) {
     Quantity: '7', Repeat: '0', Nosubs: '', Prn: '', Special: 'Synthetic instructions' };
   const form = Object.fromEntries(Object.entries(values).map(([name, value]) => [`fld${name}3`, { value, checked: false }]));
   form.fldQuantity3.dataset = {hasDispenseUnit: 'false'};
+  form.fldRepeat3.defaultValue = values.Repeat;
   form.customInstr3 = { checked: false };
   const banner = { style: { display: 'block' } }, requests = [], alerts = [], errors = [];
   const context = {
     URLSearchParams, alert: message => alerts.push(message), console: { error: message => errors.push(message) },
-    document: { forms: { DispForm: form }, getElementById: id => { assert.equal(id, 'saveSuccess_3'); return banner; },
+    document: { forms: { DispForm: form }, getElementById: id => {
+      if (id === 'fldRepeat3') return form.fldRepeat3;
+      assert.equal(id, 'saveSuccess_3');
+      return banner;
+    },
       querySelector: () => ({ value: 'synthetic-csrf' }) },
     fetch: (url, options) => { requests.push({ url, options }); return fetchResponse(); },
   };
@@ -109,4 +114,25 @@ test('favorite editor refuses a nonnumeric supplied course', async () => {
   await s.save();
   assert.deepEqual(s.alerts, ['Incorrect entry in field Duration.']);
   assert.equal(s.requests.length, 0);
+});
+
+test('favorite editor distinguishes an absent repeat count from clearing a saved count', async () => {
+  const s = harness(async () => ({ status: 204, redirected: false, text: async () => '' }));
+  const repeat = s.form.fldRepeat3;
+  repeat.value = '';
+  await s.save();
+  assert.equal(s.requests.length, 0);
+  assert.deepEqual(s.alerts, ['Incorrect entry in field Repeat.']);
+
+  repeat.defaultValue = '';
+  await s.save();
+  assert.equal(new URLSearchParams(s.requests.at(-1).options.body).get('repeat'), '');
+
+  repeat.value = '0';
+  await s.save();
+  assert.equal(new URLSearchParams(s.requests.at(-1).options.body).get('repeat'), '0');
+  assert.equal(repeat.defaultValue, '0');
+  repeat.value = '';
+  await s.save();
+  assert.equal(s.requests.length, 2);
 });

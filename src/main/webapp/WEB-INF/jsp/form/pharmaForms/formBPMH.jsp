@@ -142,7 +142,7 @@
                                     const invalidField = idField?.closest('tr')?.querySelector('textarea:enabled, input:not([type="hidden"]):enabled');
                                     if (invalidField && typeof invalidField.setCustomValidity === 'function') {
                                         invalidField.setAttribute('data-bpmh-limit-invalid', 'true');
-                                        invalidField.setCustomValidity('Medication row limit (256) exceeded; remove excess rows before saving.');
+                                        invalidField.setCustomValidity(rows.dataset.rowLimitMessage);
                                         if (typeof invalidField.reportValidity === 'function') invalidField.reportValidity();
                                     }
                                     return;
@@ -399,7 +399,8 @@
 						</span>
                     </td>
                 </tr>
-                <tbody id="bpmhMedicationRows">
+                <fmt:message key="colcamex.formBPMH.reported.rowLimit" var="bpmhRowLimitMessage"/>
+                <tbody id="bpmhMedicationRows" data-row-limit-message="${carlos:forHtmlAttribute(bpmhRowLimitMessage)}">
                 <c:forEach var="drugs" items="${bpmh.drugs}" varStatus="status">
                     <tr>
                         <td id="drugWhat${status.index}">

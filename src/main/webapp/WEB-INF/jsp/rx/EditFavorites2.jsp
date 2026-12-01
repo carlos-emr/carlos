@@ -121,7 +121,8 @@
                 var durationUnit = eval('get.fldDurationUnit' + rowId).value;
                 var quantityField = eval('get.fldQuantity' + rowId);
                 var quantity = quantityField.value;
-                var repeat = eval('get.fldRepeat' + rowId).value;
+                var repeatField = document.getElementById('fldRepeat' + rowId);
+                var repeat = repeatField.value;
                 var nosubs = eval('get.fldNosubs' + rowId).checked;
                 var prn = eval('get.fldPrn' + rowId).checked;
                 var customInstr = eval('get.customInstr' + rowId).checked;
@@ -148,7 +149,7 @@
                     alert('Incorrect entry in field Quantity.');
                     err = true;
                 }
-                if (repeat.length > 0 && !/^\d{1,4}$/.test(repeat)) {
+                if (repeat === '' ? repeatField.defaultValue !== '' : !/^\d{1,4}$/.test(repeat)) {
                     alert('Incorrect entry in field Repeat.');
                     err = true;
                 }
@@ -190,6 +191,7 @@
                             // reporting success or allowing a subsequent navigation.
                             await response.text();
                             if (response.status === 204 && !response.redirected) {
+                                repeatField.defaultValue = repeat;
                                 success.style.display = "block";
                             } else {
                                 alert("Server Error " + response.status);

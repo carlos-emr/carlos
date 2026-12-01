@@ -60,15 +60,17 @@ test('choosing a favourite skips the directions re-parse while its card scripts 
 
 test('a refused favourite request does not leave parsing switched off', () => {
   const source = slice(searchDrug, '    function useFav2', '   function Delete2(');
+  const parsed = [];
   const context = {
-    Math, ctx: '/carlos', renderRxStage() {}, reportRefusedRequest() {}, parseIntr() { return false; },
+    Math, ctx: '/carlos', renderRxStage() {}, reportRefusedRequest() {},
+    parseIntr(element) { parsed.push(element.id); return false; },
     document: { getElementById: id => ({ id }) },
     CarlosAjax: { updater(target, url, options) { options.onComplete({ status: 403 }); } },
   };
   vm.runInNewContext(source, context);
   context.useFav2('9');
   context.calculateRxData('779', null, false);
-  assert.equal(context.skipParseInstr, undefined);
+  assert.deepEqual(parsed, ['instructions_779']);
 });
 
 test('the card renders directions in a textarea that keeps line breaks', () => {

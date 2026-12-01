@@ -319,9 +319,11 @@ async function workflow(s) {
     if (store) {
       const match = /^inline;\s*filename=(history_bpmh_\d+_bpmh_template_marked\.pdf)$/i.exec(pdf.headers['content-disposition'] || '');
       h.assert(match, 'Print did not identify its stamped PDF');
+      const fs = require('node:fs/promises');
+      h.assert((await fs.stat(store)).isDirectory(), 'BPMH document store must be a directory');
       const output = require('node:path').join(store, match[1]);
       try {
-        await require('node:fs/promises').access(output);
+        await fs.access(output);
       } catch (error) {
         if (error.code === 'ENOENT') return;
         throw error;

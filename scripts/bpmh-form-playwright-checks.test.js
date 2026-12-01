@@ -264,6 +264,7 @@ test('formBPMH reuses freed draft indices <= 255 and blocks submit when Struts c
   const add = { disabled: false, addEventListener(ev, fn) { listeners[`add:${ev}`] = fn; } };
   const bpmhForm = { addEventListener(ev, fn) { formListeners[ev] = fn; } };
   const rows = {
+    dataset: {rowLimitMessage: 'Translated medication row limit'},
     closest: sel => (sel === 'form' ? bpmhForm : null),
     addEventListener(ev, fn) { listeners[`rows:${ev}`] = fn; },
     append(fragment) { rowEntries.push(fragment); },
@@ -314,6 +315,6 @@ test('formBPMH reuses freed draft indices <= 255 and blocks submit when Struts c
   let prevented = false;
   formListeners.submit({ preventDefault() { prevented = true; } });
   assert.equal(prevented, true);
-  assert.match(overflowField.validity, /256/);
+  assert.equal(overflowField.validity, rows.dataset.rowLimitMessage);
   assert.equal(overflowField.reported, true);
 });

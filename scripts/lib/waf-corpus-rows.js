@@ -22,7 +22,7 @@
  * One defect, one row. A route that is reached through two different arguments or answers gets a row for each, because
  * playwright-suite.json pins a known failure by step label and an entry can pin only one defect: the tickler list is the
  * search term going out (tickler-list) and the saved message coming back (tickler-list-response), and a custom Rx drug
- * name is the rename key-up (rx-custom-drug-name) and the Save Only box (rx-custom-drug-save).
+ * name is the rename on leaving the field (rx-custom-drug-name) and the Save Only box (rx-custom-drug-save).
  *
  * Exclusions this check does not drive, and why:
  *   1098                pregnancy notes: pregnancy-lifecycle verifies literal markup through native create/complete
@@ -76,7 +76,7 @@ const FACTS = {
     rules: ['1108'], route: 'rx/WriteScript', method: 'POST', args: ['specialInstruction'],
   },
   // Leaving the name field posts customName to rx/WriteScript?parameterValue=saveCustomName (the staged copy only, nothing is
-  // stored yet). Rule 1108 covers both the staging `name` and the uppercase route's `customName` key-up.
+  // stored yet). Rule 1108 covers both the staging `name` and the uppercase route's `customName` post on leaving the field.
   'rx-custom-drug-name': {
     title: 'Rx custom drug name (renamed in its own box)',
     corpusStep: 'Rx custom drug name (renamed in its own box): the clinical corpus is accepted by /rx/WriteScript',

@@ -235,10 +235,14 @@ async function workflow(s) {
     const draftNote = `${marker} reconciliation draft note`;
     await bpmh.locator('#bpmhNote').fill(draftNote);
     await bpmh.locator('#bpmhAddReportedMedication').click();
-    const reportedName = bpmh.locator('input[name$=".reportedMedication"]').first();
+    const reportedRow = bpmh.locator('#bpmhMedicationRows tr').filter({
+      has: bpmh.locator('[data-remove-reported-medication]'),
+    });
+    const reportedName = reportedRow.locator('input[name="bpmhReportedMedication"]');
+    const reportedUse = reportedRow.locator('textarea[name="bpmhReportedUse"]');
     await reportedName.fill('   ');
-    await bpmh.locator('tr:has(input[name$=".reportedMedication"]) textarea[name$=".patientReportedUse"]').fill('Taken at bedtime');
-    await bpmh.locator('tr:has(input[name$=".reportedMedication"]) textarea[name$=".instruction"]').fill('Verify OTC label');
+    await reportedUse.fill('Taken at bedtime');
+    await reportedRow.locator('textarea[name="bpmhInstruction"]').fill('Verify OTC label');
 
     // Bypass HTML5 client validation to exercise server-side HTTP 400 validation & draft preservation
     const respStart400 = recorder.badResponses.length;
@@ -253,14 +257,14 @@ async function workflow(s) {
     h.assert(await bpmh.locator('#bpmhNote').inputValue() === draftNote, 'HTTP 400 lost editable form.note text');
     h.assert(await bpmh.locator('[data-remove-reported-medication]').count() === 1,
       'HTTP 400 lost Remove button on server-rendered reported medication row');
-    h.assert(await bpmh.locator('tr:has(input[name$=".reportedMedication"]) textarea[name$=".patientReportedUse"]').inputValue() === 'Taken at bedtime',
+    h.assert(await reportedUse.inputValue() === 'Taken at bedtime',
       'HTTP 400 lost patientReportedUse on invalid reported row');
     h.assert(sql.value(`SELECT COUNT(*) FROM formBPMH WHERE demographic_no=${patient}`) === '0',
       'Invalid whitespace-only reported row saved a formBPMH record');
     consumeSingleExpectedFailure(recorder, 400, '/formBPMH', respStart400, consoleStart400);
 
     // Fix reported medicine name, then mutate chart drug to trigger HTTP 409 review conflict
-    await bpmh.locator('input[name$=".reportedMedication"]').first().fill('Vitamin D3 1000 IU');
+    await reportedName.fill('Vitamin D3 1000 IU');
     sql.execute(`UPDATE drugs SET special=${q(`FAKE ${tag} ibuprofen 200 mg\nTake 1 tab Q6H PRN updated`)} WHERE drugid=${prnDrugId}`);
 
     const respStart409 = recorder.badResponses.length;
