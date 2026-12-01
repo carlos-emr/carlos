@@ -22,10 +22,12 @@
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
 import io.github.carlos_emr.carlos.commn.dao.FavoriteDao;
+import io.github.carlos_emr.carlos.commn.dao.CdsImportPreparationDao;
 import io.github.carlos_emr.carlos.commn.dao.DrugDao;
 import io.github.carlos_emr.carlos.commn.dao.AllergyDao;
 import io.github.carlos_emr.carlos.commn.model.Allergy;
 import io.github.carlos_emr.carlos.commn.model.Favorite;
+import io.github.carlos_emr.carlos.commn.model.Drug;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
@@ -633,6 +635,62 @@ class RxFavoriteWriteUnitTest extends CarlosUnitTestBase {
         assertThat(response.getStatus()).isEqualTo(403);
         verify(favoriteDao).remove(FAVORITE_ID);
     }
+    @ParameterizedTest(name = "saved prescription, imported={0}, AJAX={1}")
+    @CsvSource({"false,false", "false,true", "true,false", "true,true"})
+    void shouldCopyOnlyAConfirmedDispenseUnit_whenSavingAPrescriptionAsAFavourite(
+            boolean imported, boolean ajax) throws Exception {
+        openRxForWrite(1001);
+        var drugDao = mock(DrugDao.class);
+        registerMock(DrugDao.class, drugDao);
+        var receipts = mock(CdsImportPreparationDao.class);
+        registerMock(CdsImportPreparationDao.class, receipts);
+        var drug = new Drug();
+        drug.setId(77);
+        drug.setDemographicId(1001);
+        drug.setCustomName("Synthetic inhaler");
+        drug.setSpecial("Use as directed");
+        drug.setQuantity("2");
+        drug.setUnit("puff");
+        drug.setUnitName("puff");
+        drug.setRepeat(null);
+        if (imported) drug.setCdsCurrentness("CURRENT");
+        when(drugDao.find(77)).thenReturn(drug);
+        when(favoriteDao.createOrFind(any(Favorite.class))).thenAnswer(call -> {
+            Favorite favorite = call.getArgument(0);
+            favorite.setId(44);
+            return favorite;
+        });
+
+        var action = new RxAddFavorite2Action();
+        if (ajax) {
+            request.setParameter("parameterValue", "addFav2");
+            request.setParameter("drugId", "77");
+            request.setParameter("favoriteName", "My inhaler");
+        } else {
+            action.setDrugId("77");
+            action.setFavoriteName("My inhaler");
+        }
+        action.execute();
+
+        if (imported) {
+            assertThat(response.getStatus()).isEqualTo(409);
+            assertThat(response.getHeader("X-Carlos-Rx-Review")).isEqualTo("dispensing");
+            verify(receipts).forEachMedicationReceipt(eq(1001), any());
+            verifyNoInteractions(favoriteDao);
+        } else {
+            assertThat(response.getStatus()).isEqualTo(200);
+            var favorite = org.mockito.ArgumentCaptor.forClass(Favorite.class);
+            verify(favoriteDao).createOrFind(favorite.capture());
+            assertThat(favorite.getValue().getQuantity()).isEqualTo("2");
+            assertThat(favorite.getValue().getUnitName()).isEqualTo("puff");
+            assertThat(favorite.getValue().getRecordedRepeat()).isNull();
+            assertThat(favorite.getValue().getSpecial()).isEqualTo("Use as directed");
+            verifyNoInteractions(receipts);
+        }
+        assertThat(drug.getUnitName()).isEqualTo("puff");
+        assertThat(drug.getSpecial()).isEqualTo("Use as directed");
+    }
+
     @ParameterizedTest(name = "AJAX={0}")
     @ValueSource(booleans = {true, false})
     @DisplayName("a concurrent close cannot change which medication is added to favourites")

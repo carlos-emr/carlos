@@ -296,6 +296,20 @@ class BpmhForm2HandlerUnitTest {
         assertThat(formRowFor(drug).getHow()).isEqualTo("Take 5 mL BID PO");
     }
 
+    @Test
+    void shouldUseTheImportedDoseUnit_whenASelectedLiquidHasASeparateStrengthAndForm() {
+        Drug imported = structuredDrug(0, 0);
+        imported.setCustomName(null);
+        imported.setBrandName("Synthetic oral liquid");
+        imported.setSpecial("Synthetic oral liquid");
+        imported.setDosage("10 mg/mL");
+        imported.setDrugForm("oral liquid");
+        imported.setUnit("mL");
+        imported.setCdsDoseText("5");
+
+        assertThat(formRowFor(imported).getHow()).isEqualTo("Take 5 mL BID PO");
+    }
+
     @ParameterizedTest
     @org.junit.jupiter.params.provider.CsvSource({
             "0.1, mL, Take 0.1 mL BID PO",

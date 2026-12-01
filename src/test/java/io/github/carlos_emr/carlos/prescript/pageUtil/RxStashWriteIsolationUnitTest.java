@@ -705,15 +705,82 @@ class RxStashWriteIsolationUnitTest extends CarlosUnitTestBase {
             }
         }
 
-        @Test
-        void shouldRefuseAMissingFavouriteName_beforeTheLegacyCardPersistsIt() throws Exception {
+        @ParameterizedTest
+        @org.junit.jupiter.params.provider.CsvSource({
+                "pending,stale", "missingDraft,stale", "duplicateRevision,stale", "missingAck,stale",
+                "unconfirmedUnit,dispensing"
+        })
+        void shouldKeepTheCardOutOfFavourites_whenItStillNeedsReview(String reason, String expectedReview)
+                throws Exception {
             namePatient();
+            request.setParameter("parameterValue", "addFav2");
             request.setParameter("randomId", "111111");
+            request.setParameter("favoriteName", "My inhaler");
+            switch (reason) {
+                case "pending" -> when(stagedCard.getPendingSubmission()).thenReturn("in-progress");
+                case "missingDraft" -> when(stagedCard.getDraftRevision()).thenReturn(null);
+                case "duplicateRevision" -> request.addParameter("draftRevision", "another revision");
+                case "missingAck" -> request.removeParameter("calculationAck");
+                case "unconfirmedUnit" -> when(stagedCard.getUnconfirmedDispenseUnit()).thenReturn("puff");
+                default -> throw new AssertionError(reason);
+            }
 
             new RxAddFavorite2Action().execute();
 
+            assertThat(response.getStatus()).isEqualTo(409);
+            assertThat(response.getHeader("X-Carlos-Rx-Review")).isEqualTo(expectedReview);
+            verify(stagedCard, never()).AddToFavorites(anyString(), anyString());
+        }
+
+        @ParameterizedTest
+        @org.junit.jupiter.params.provider.NullAndEmptySource
+        @ValueSource(strings = {"  "})
+        void shouldRefuseAnEmptyFavouriteName_beforeTheLegacyCardPersistsIt(String name) throws Exception {
+            namePatient();
+            request.setParameter("randomId", "111111");
+            var action = new RxAddFavorite2Action();
+            action.setFavoriteName(name);
+
+            action.execute();
+
             assertThat(response.getStatus()).isEqualTo(400);
-            verify(stagedCard, never()).AddToFavorites(PROVIDER_NO, null);
+            verify(stagedCard, never()).AddToFavorites(PROVIDER_NO, name);
+        }
+
+        @Test
+        void shouldReportAFailedStagedFavouriteWrite_withoutRedirectingToSuccess() throws Exception {
+            namePatient();
+            request.setParameter("randomId", "111111");
+            var action = new RxAddFavorite2Action();
+            action.setFavoriteName("My inhaler");
+            when(stagedCard.AddToFavorites(PROVIDER_NO, "My inhaler")).thenReturn(false);
+
+            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+
+            assertThat(response.getStatus()).isEqualTo(500);
+            assertThat(response.getRedirectedUrl()).isNull();
+        }
+
+        @Test
+        void shouldReportAFailedSavedFavouriteWrite_withoutRedirectingToSuccess() throws Exception {
+            var drug = new Drug();
+            drug.setId(77);
+            drug.setDemographicId(DEMOGRAPHIC_NO);
+            when(mockDrugDao.find(77)).thenReturn(drug);
+            when(mockLoggedInInfo.getLoggedInProviderNo()).thenReturn(PROVIDER_NO);
+            var action = new RxAddFavorite2Action();
+            action.setDrugId("77");
+            action.setFavoriteName("My inhaler");
+            try (var prescriptions = mockStatic(RxPrescriptionData.class)) {
+                prescriptions.when(() -> RxPrescriptionData.addToFavorites(PROVIDER_NO, "My inhaler", drug))
+                        .thenReturn(false);
+
+                assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+
+                prescriptions.verify(() -> RxPrescriptionData.addToFavorites(PROVIDER_NO, "My inhaler", drug));
+                assertThat(response.getStatus()).isEqualTo(500);
+                assertThat(response.getRedirectedUrl()).isNull();
+            }
         }
 
         @Test

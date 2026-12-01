@@ -1046,6 +1046,8 @@ class CdsExportMedicationFieldReconcilerUnitTest {
     @org.junit.jupiter.params.provider.CsvSource({
             "archived_before_lifecycle,BIT,1,0,false", "archived_before_lifecycle,VARCHAR,1,0,true",
             "archived_before_lifecycle,BOOLEAN,3,0,true", "archived_date_before_lifecycle,DATETIME,26,6,true",
+            "archived_date_before_lifecycle,DATE,19,0,true", "archived_date_before_lifecycle,DATETIME,26,0,true",
+            "archived_reason_before_lifecycle,TEXT,100,0,true",
             "archived_reason_before_lifecycle,VARCHAR,99,0,true", "medication_components,MEDIUMTEXT,4194303,0,false",
             "medication_components,TEXT,65535,0,true", "medication_components,MEDIUMTEXT,256,0,true"
     })
@@ -1068,18 +1070,21 @@ class CdsExportMedicationFieldReconcilerUnitTest {
 
     @ParameterizedTest
     @org.junit.jupiter.params.provider.CsvSource({
-            "cHaR,vArChAr,false", "vArChAr,VARCHAR,false", "VARCHAR,CHAR,true",
-            "VARCHＡR,VARCHAR,true", "CHAR,VARCHＡR,true"
+            "cHaR,5,0,vArChAr,50,0,false", "vArChAr,5,0,VARCHAR,50,0,false", "VARCHAR,5,0,CHAR,50,0,true",
+            "VARCHＡR,5,0,VARCHAR,50,0,true", "CHAR,5,0,VARCHＡR,50,0,true",
+            "CHAR,0,0,VARCHAR,50,0,true", "CHAR,60,0,VARCHAR,50,0,true",
+            "CHAR,5,0,VARCHAR,49,0,true", "CHAR,5,0,VARCHAR,50,1,true"
     })
-    void shouldRecognizeOnlyAsciiSqlTypeNames_whenReconcilingAWidenedMethod(
-            String previousType, String installedType, boolean requiresReview) {
+    void shouldRecognizeOnlyCompatibleSqlColumns_whenReconcilingAWidenedMethod(
+            String previousType, int previousWidth, int previousScale, String installedType,
+            int installedWidth, int installedScale, boolean requiresReview) {
         var oldRow = state(baseline(), numbers(), preUpgradeDrugsColumns());
         var installedRow = state(baseline(), numbers());
         var oldColumns = new ArrayList<>(oldRow.columns());
         var installedColumns = new ArrayList<>(installedRow.columns());
-        oldColumns.set(preUpgradeDrugsColumns().indexOf("method"), new CdsNativeRowDigest.Column("method", previousType, 5, 0));
+        oldColumns.set(preUpgradeDrugsColumns().indexOf("method"), new CdsNativeRowDigest.Column("method", previousType, previousWidth, previousScale));
         installedColumns.set(CdsExportPatientTableReadSupport.Plan.DRUGS.columns().indexOf("method"),
-                new CdsNativeRowDigest.Column("method", installedType, 50, 0));
+                new CdsNativeRowDigest.Column("method", installedType, installedWidth, installedScale));
         var before = new CdsNativeRowState("drugs", "51", oldColumns, oldRow.cells());
         var now = new CdsNativeRowState("drugs", "51", installedColumns, installedRow.cells());
         assertThat(CdsExportMedicationProjectionEvidence.compare(before, now).schemaChanged()).isEqualTo(requiresReview);

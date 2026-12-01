@@ -39,6 +39,23 @@ class RxUtilQuantityTextUnitTest {
         PrescriptionDispensingFooter.requireConsistentDispensing("Repeats:0", null, null, 0);
     }
 
+    @Test
+    void shouldKeepOnePackageSize_whenIssuingTheExactMeasuredContainerRecordedOnTheOrder() {
+        String directions = "Take as directed\nQty:1 bottle (120 mL) Repeats:0";
+        assertThat(PrescriptionDispensingFooter.writtenPackageUnit(directions, "1", "bottle (120 mL)", 0))
+                .isEqualTo("bottle (120 mL)");
+        assertThat(PrescriptionDispensingFooter.forIssue(directions, false, "1", "bottle (120 mL)", 0))
+                .isEqualTo("Qty:1 bottle (120 mL) Repeats:0");
+        assertThat(PrescriptionDispensingFooter.forIssue(directions, true, "1", "bottle", 0))
+                .isEqualTo("Mitte:1 bottle (120 mL) Repeats:0");
+    }
+
+    @Test
+    void shouldLeaveNoDirections_whenAllTheRecordedTextIsTheVerifiedDispensingFooter() {
+        assertThat(RxUtil.stripDispensingTrailer("Qty:30 tabs Repeats:0", "30 tabs")).isEmpty();
+        assertThat(RxUtil.stripDispensingTrailer("Qty:30 tabs\nRepeats:0", "30 tabs")).isEmpty();
+    }
+
     @ParameterizedTest
     @CsvSource(delimiter = '|', value = {
         "1 | bottle | 0 | 1 bottle (120 mL)", "2 | bottles | 3 | 2 bottles (120 mL)",
