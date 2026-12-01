@@ -8,6 +8,7 @@ import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.integration.ebs.client.ng.EdtClientBuilder;
 import io.github.carlos_emr.carlos.integration.ebs.client.ng.EdtClientBuilderConfig;
+import io.github.carlos_emr.carlos.integration.mcedt.McedtCredentialService.PasswordSaveException;
 import io.github.carlos_emr.carlos.integration.mcedt.mailbox.User2Action;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
@@ -55,9 +56,7 @@ class McedtCredentialConsumerUnitTest extends CarlosUnitTestBase {
     private static <T> T cache(String name) throws Exception {
         Field field=DelegateFactory.class.getDeclaredField(name);field.setAccessible(true);return (T)field.get(null);
     }
-    @Test void savePasswordRaisesOnlyAnIllegalStateExceptionWithoutACause() throws Exception {
-        // The service's contract that User2Action.isConfirmedNotSaved relies on: whatever fails inside
-        // the transactional body, the caller sees exactly IllegalStateException and no cause.
+    @Test void savePasswordRaisesADedicatedRefusalWithoutACause() throws Exception {
         McedtCredentialService real=new McedtCredentialService();
         jakarta.persistence.EntityManager failing=mock(jakarta.persistence.EntityManager.class);
         when(failing.createNativeQuery(anyString(),any(Class.class))).thenThrow(new RuntimeException("FAKE database failure"));
@@ -65,8 +64,8 @@ class McedtCredentialConsumerUnitTest extends CarlosUnitTestBase {
         Field entityManager=McedtCredentialService.class.getDeclaredField("entityManager");
         entityManager.setAccessible(true);entityManager.set(real,failing);
         for (String password : new String[]{"FAKE-password", "x".repeat(4001)}) {
-            IllegalStateException refused=assertThrows(IllegalStateException.class,()->real.savePassword(password,"611"));
-            assertEquals(IllegalStateException.class,refused.getClass());
+            PasswordSaveException refused = assertThrows(PasswordSaveException.class,
+                    () -> real.savePassword(password, "611"));
             assertNull(refused.getCause());
             assertFalse(refused.getMessage().contains(password));
         }
@@ -132,7 +131,7 @@ class McedtCredentialConsumerUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldExposeFailureState_withoutEchoingCredential() throws Exception {
         var request=authenticatedRequest();
-        doThrow(new IllegalStateException("FAKE-sensitive-cause")).when(credentials).savePassword(anyString(), eq(AUDIT_ACTOR));
+        doThrow(new PasswordSaveException()).when(credentials).savePassword(anyString(), eq(AUDIT_ACTOR));
         try(MockedStatic<ServletActionContext> servlet=mockStatic(ServletActionContext.class);
                 var log=LogCapture.forLogger(User2Action.class)) {
             servlet.when(ServletActionContext::getRequest).thenReturn(request);servlet.when(ServletActionContext::getResponse).thenReturn(new MockHttpServletResponse());
@@ -142,14 +141,14 @@ class McedtCredentialConsumerUnitTest extends CarlosUnitTestBase {
         }
     }
 
-    @Test
-    void shouldSayTheOutcomeIsUnknown_whenTheCommitAcknowledgementIsLost() throws Exception {
-        // The credential service is transactional. An exception that does not come from its own body (here a
-        // transaction exception raised at commit) can mean the database already holds the new password, so
-        // the action must not report "not updated" nor offer the confirmed-failure state.
+    @ParameterizedTest
+    @ValueSource(strings = {"commitAcknowledgement", "afterCommit"})
+    void shouldSayTheOutcomeIsUnknown_whenTheCommitMayHaveSucceeded(String failurePoint) throws Exception {
         var request = authenticatedRequest();
-        doThrow(new org.springframework.transaction.TransactionSystemException("FAKE commit acknowledgement lost"))
-                .when(credentials).savePassword(anyString(), eq(AUDIT_ACTOR));
+        RuntimeException failure = failurePoint.equals("afterCommit")
+                ? new IllegalStateException("FAKE afterCommit listener failed")
+                : new org.springframework.transaction.TransactionSystemException("FAKE commit acknowledgement lost");
+        doThrow(failure).when(credentials).savePassword(anyString(), eq(AUDIT_ACTOR));
         try (MockedStatic<ServletActionContext> servlet = mockStatic(ServletActionContext.class);
                 var log = LogCapture.forLogger(User2Action.class)) {
             servlet.when(ServletActionContext::getRequest).thenReturn(request);
@@ -165,12 +164,31 @@ class McedtCredentialConsumerUnitTest extends CarlosUnitTestBase {
         }
     }
 
+    @Test
+    void shouldKeepAFeedbackErrorFromBecomingAStorageFailure() throws Exception {
+        var request = spy(authenticatedRequest());
+        var feedbackError = new IllegalStateException("FAKE request attribute failure");
+        doThrow(feedbackError).when(request).setAttribute("isPassChange", Boolean.TRUE);
+        try (var servlet = mockStatic(ServletActionContext.class);
+                var log = LogCapture.forLogger(User2Action.class)) {
+            servlet.when(ServletActionContext::getRequest).thenReturn(request);
+            var action = new User2Action();
+            action.setPassword("FAKE-input");
+
+            assertSame(feedbackError, assertThrows(IllegalStateException.class, action::changePassword));
+            verify(credentials).savePassword("FAKE-input", AUDIT_ACTOR);
+            assertNull(request.getAttribute("isPassChange"));
+            assertNull(request.getAttribute("isPassChangeUnconfirmed"));
+            assertTrue(log.messages().isEmpty());
+        }
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"service", "rolledBack"})
     void shouldKeepTheConfirmedFailureState_forARefusalOrAConfirmedRollback(String kind) throws Exception {
         var request = authenticatedRequest();
         RuntimeException refusal = kind.equals("service")
-                ? new IllegalStateException("FAKE service refusal")
+                ? new PasswordSaveException()
                 : new org.springframework.transaction.UnexpectedRollbackException("FAKE rolled back");
         doThrow(refusal).when(credentials).savePassword(anyString(), eq(AUDIT_ACTOR));
         try (MockedStatic<ServletActionContext> servlet = mockStatic(ServletActionContext.class)) {
@@ -222,7 +240,7 @@ class McedtCredentialConsumerUnitTest extends CarlosUnitTestBase {
         var failed = authenticatedRequest();
         var saved = new MockHttpServletRequest("POST", "/mcedt");
         saved.setSession(failed.getSession());
-        doThrow(new IllegalStateException("synthetic storage refusal"))
+        doThrow(new PasswordSaveException())
                 .when(credentials).savePassword("FAKE-refused", AUDIT_ACTOR);
 
         try (var servlet = mockStatic(ServletActionContext.class)) {

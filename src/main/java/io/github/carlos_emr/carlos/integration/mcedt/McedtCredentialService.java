@@ -21,6 +21,16 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @Transactional
 public class McedtCredentialService {
+    /** Refusal raised by the save operation before its transaction can commit. */
+    public static final class PasswordSaveException extends IllegalStateException {
+        @java.io.Serial
+        private static final long serialVersionUID = 1L;
+
+        PasswordSaveException() {
+            super("Unable to securely save the MCEDT password");
+        }
+    }
+
     @PersistenceContext(unitName = "entityManagerFactory")
     private EntityManager entityManager;
 
@@ -130,7 +140,7 @@ public class McedtCredentialService {
      * Encrypts the replacement before changing storage and removes all legacy duplicates.
      *
      * @param password replacement plaintext under the existing null/blank and 4000-character contract
-     * @throws IllegalStateException if validation, encryption or persistence fails, without a credential-bearing cause
+     * @throws PasswordSaveException if validation, encryption or persistence fails before commit
      */
     public void savePassword(String password) {
         savePassword(password, "mcedt-service");
@@ -143,7 +153,7 @@ public class McedtCredentialService {
      *                 Null or a value empty after trimming uses the configured fallback.
      * @param updatedBy String authenticated provider identifier, with a limit of 100 Unicode code points.
      *                  Null or blank uses the service actor {@code mcedt-service}.
-     * @throws IllegalStateException if validation, encryption or persistence fails
+     * @throws PasswordSaveException if validation, encryption or persistence fails before commit
      */
     public void savePassword(String password, String updatedBy) {
         try {
@@ -160,13 +170,8 @@ public class McedtCredentialService {
             store(encrypted, actor);
             removeLegacy(legacy);
         } catch (Exception failure) {
-            // Contract: every failure of the body above, whatever its type, leaves here as exactly this
-            // IllegalStateException, with no cause (a secret must not travel in one). The transaction
-            // then rolls back, which is what lets User2Action treat this class as "not saved". An
-            // exception that does NOT come from here (a lost commit acknowledgement raised by the
-            // transaction proxy) is an unknown outcome. Pinned by
-            // McedtCredentialConsumerUnitTest#savePasswordRaisesOnlyAnIllegalStateExceptionWithoutACause.
-            throw new IllegalStateException("Unable to securely save the MCEDT password");
+            // Omit the cause because it can contain credentials. Spring rolls back this refusal.
+            throw new PasswordSaveException();
         }
     }
 

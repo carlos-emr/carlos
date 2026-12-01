@@ -1,0 +1,34 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "f9164cdc80e0355c0f7eef310c5d358582c8f71e",
+  "comparisonSha256": "d951b0cc4fec89b7925e72a42546fbe7c6fbc6abeca47e29d5116f791bbd9607",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/integration/mcedt/McedtCredentialService.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "f58d1832258e4b13297de131b3ba609c4e23ac2c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/mcedt/mailbox/User2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "e9c4833e816a005c0b35f2a88b42e40db5b6cf0b"
+    }
+  },
+  "exclusions": {},
+  "zeroCoverageWaivers": {},
+  "baselineCommit": "ada92a75cc94ec5a6997b0ebd63bd3399c0cd5df",
+  "baselineSourceTree": "f9164cdc80e0355c0f7eef310c5d358582c8f71e",
+  "baselineReportSha256": "af3ff9a89facc8ff2ab2462abb2f139b2fd333964890f919f0ceb33916478a56",
+  "baselineLane": "Java 25 MCEDT consumer and credential-storage tests on H2 and MariaDB 11.8.8 with JaCoCo 0.8.16",
+  "baselineTestCounts": {
+    "tests": 113,
+    "errors": 0,
+    "failures": 0,
+    "skipped": 0
+  },
+  "baselineTestReportsSha256": "af96ce7a6ab4b40f4ccbef1a18cecef4328f923790614e3542de81cdf571cb1b",
+  "baselineTestReportsHashFormat": "SHA-256 of a report-name to SHA-256 JSON object, sorted keys, compact separators and a final LF"
+}
