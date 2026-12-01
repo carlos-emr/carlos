@@ -205,6 +205,26 @@ final class DocumentSummaryFidelityValidator {
         List<String> injected = aiAddressedLines(source);
         for (String excerpt : evidence) {
             for (String line : injected) if (line.contains(excerpt)) return true;
+            // An excerpt found only by looking past a word the PDF broke at a line end ("instruc-" then "tions") can
+            // still start or end in an AI-addressed line, which no single line contains whole.
+            DocumentSummaryExcerpt.Place place = DocumentSummaryExcerpt.locate(source, excerpt);
+            if (place != null && place.lookedPast() && touchesAiAddressedLine(source, place)) return true;
+        }
+        return false;
+    }
+
+    private static final Pattern LINE_BREAK = Pattern.compile("\\r\\n|\\n|\\r");
+
+    /** Whether any line the place overlaps is addressed to an AI. Only reached for the rare broken-word match. */
+    private static boolean touchesAiAddressedLine(String source, DocumentSummaryExcerpt.Place place) {
+        Matcher breaks = LINE_BREAK.matcher(source);
+        int lineStart = 0;
+        while (lineStart < place.end()) {
+            boolean more = breaks.find();
+            int lineEnd = more ? breaks.start() : source.length();
+            if (place.start() < lineEnd && addressedToAi(source.substring(lineStart, lineEnd))) return true;
+            if (!more) break;
+            lineStart = breaks.end();
         }
         return false;
     }

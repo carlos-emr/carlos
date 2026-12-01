@@ -193,7 +193,7 @@ public final class DocumentSummaryService {
             Set<String> cited = new HashSet<>();
             for (JsonNode item : evidence) {
                 if (!item.isTextual() || item.asText().isBlank() || item.asText().length() > 800
-                        || !source.contains(item.asText()) || !cited.add(item.asText())) {
+                        || !DocumentSummaryExcerpt.isIn(source, item.asText()) || !cited.add(item.asText())) {
                     throw new IllegalArgumentException("Evidence is not a unique verbatim document excerpt");
                 }
                 excerpts.append(' ').append(item.asText());
