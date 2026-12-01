@@ -131,7 +131,7 @@
 .cs-box { background: var(--cs-bg); }
 .cs-block.is-sized > .cs-box {
   position: absolute; top: 0; left: 0; width: 100%; z-index: 1;
-  transition: width var(--cs-anim) ease 0s, box-shadow var(--cs-anim) ease 0s, z-index 0s linear var(--cs-anim);
+  transition: top var(--cs-anim) ease 0s, width var(--cs-anim) ease 0s, box-shadow var(--cs-anim) ease 0s, z-index 0s linear var(--cs-anim);
 }
 .cs-side-right .cs-block.is-sized > .cs-box { left: auto; right: 0; }
 .cs-block-head {
@@ -198,13 +198,16 @@
 .cs-block.has-more:focus-within > .cs-box,
 .cs-block.is-open > .cs-box {
   z-index: 30; width: max(100%, var(--cs-expanded-w));
+  /* --cs-shift (chartspace.js placeOpen) moves a box near the bottom of the window up so it fits. */
+  top: calc(-1 * var(--cs-shift, 0px));
   box-shadow: 0 .5rem 1.5rem var(--cs-shadow), 0 0 0 1px var(--cs-border);
-  transition: width var(--cs-anim) ease var(--cs-hover-delay), box-shadow var(--cs-anim) ease var(--cs-hover-delay), z-index 0s linear var(--cs-hover-delay);
+  transition: top var(--cs-anim) ease var(--cs-hover-delay), width var(--cs-anim) ease var(--cs-hover-delay), box-shadow var(--cs-anim) ease var(--cs-hover-delay), z-index 0s linear var(--cs-hover-delay);
 }
 .cs-hover-expand .cs-block.has-more:hover .cs-block-body > ul,
 .cs-block.has-more:focus-within .cs-block-body > ul,
 .cs-block.is-open .cs-block-body > ul {
-  max-height: calc(var(--cs-expand-rows) * var(--cs-row-h)); overflow-y: auto;
+  /* --cs-open-rows (chartspace.js placeOpen) is never more than the window can hold. */
+  max-height: calc(var(--cs-open-rows, var(--cs-expand-rows)) * var(--cs-row-h)); overflow-y: auto;
   -webkit-mask-image: none; mask-image: none;
   transition: max-height var(--cs-anim) ease var(--cs-hover-delay);
 }
