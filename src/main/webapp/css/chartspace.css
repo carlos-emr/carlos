@@ -24,23 +24,22 @@
    dense alternating rows, three columns) on Bootstrap 5.
 
    Every size is a variable on .cs-page, so a clinic setting can change box sizes without touching
-   this file: --cs-visible-rows (rows a box shows before "more"), --cs-expand-rows (rows an open box
+   this file: --cs-visible-rows (rows a box shows closed), --cs-expand-rows (rows an open box
    shows before it scrolls), --cs-row-h, --cs-head-h, the column widths and the open-box width.
    chartspace.js reads the two row counts from here. Grid tracks use minmax(0,1fr) and children
    min-width:0 so long text can never force horizontal scroll. */
 .cs-page {
-  --cs-font-size: .8125rem;
-  --cs-row-h: 1.375rem;
-  --cs-head-h: 1.375rem;
+  --cs-font-family: Arial, "Helvetica Neue", Helvetica, sans-serif;
+  --cs-font-size: .75rem;
+  --cs-row-h: 1.125rem;
+  --cs-head-h: 1rem;
   --cs-visible-rows: 6;
-  --cs-expand-rows: 16;
-  --cs-left-w: 20rem;
-  --cs-right-w: 20rem;
-  --cs-left-w-wide: 23rem;
-  --cs-right-w-wide: 24rem;
+  --cs-expand-rows: 20;
+  --cs-left-w: 20%;
+  --cs-right-w: 20%;
   --cs-expanded-w: 30rem;
-  --cs-gap: .5rem;
-  --cs-box-gap: .375rem;
+  --cs-gap: .375rem;
+  --cs-box-gap: .25rem;
   --cs-hover-delay: 250ms;
   --cs-anim: 140ms;
   --cs-patient-bar: #9999ff;
@@ -49,6 +48,7 @@
   --cs-alert: #c00000;
   --cs-shadow: rgba(16, 24, 40, .22);
   padding: 0;
+  font-family: var(--cs-font-family);
   font-size: var(--cs-font-size);
   background: var(--bs-body-bg);
 }
@@ -70,18 +70,19 @@
 .cs-header {
   display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .75rem;
   background: var(--cs-patient-bar); color: var(--cs-patient-fg);
-  padding: .25rem 1rem; margin-bottom: var(--cs-gap);
+  padding: .125rem 1rem; margin-bottom: var(--cs-gap);
   position: sticky; top: 0; z-index: 40;
 }
-.cs-title { font-size: 1.05em; font-weight: 700; margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.cs-title { font-size: 1em; font-weight: 700; margin: 0; min-width: 0; overflow-wrap: anywhere; }
 .cs-patient-age { font-weight: 400; color: inherit; margin-left: .25rem; }
 .cs-layout-name { font-size: .92em; background: rgba(255, 255, 255, .35); border-radius: 999px; padding: 0 .5rem; }
-.cs-header .btn { --bs-btn-padding-y: .0625rem; --bs-btn-font-size: .8125rem; }
+.cs-header .btn { --bs-btn-padding-y: 0; --bs-btn-font-size: .75rem; }
 #cs-legacy-link, #cs-hidden-toggle.btn-outline-secondary { background: var(--bs-body-bg); }
 @media (max-width: 767.98px) { .cs-header { position: static; } }
 
 .cs-layout {
-  display: grid; grid-template-columns: var(--cs-left-w) minmax(0, 1fr) var(--cs-right-w);
+  display: grid;
+  grid-template-columns: minmax(0, var(--cs-left-w)) minmax(0, 1fr) minmax(0, var(--cs-right-w));
   grid-template-areas: "left main right"; gap: var(--cs-gap); align-items: start;
   padding: 0 1rem var(--cs-gap);
 }
@@ -89,26 +90,19 @@
 .cs-side-left { grid-area: left; }
 .cs-main { grid-area: main; }
 .cs-side-right { grid-area: right; }
-@media (min-width: 1460px) { .cs-layout { grid-template-columns: var(--cs-left-w-wide) minmax(0, 1fr) var(--cs-right-w-wide); } }
 /* A layout with nothing shown in a side column (Eye care has one sidebar) gives its width to main. */
-@media (min-width: 1200px) {
-  .cs-layout[data-empty-left="true"] { grid-template-columns: minmax(0, 1fr) var(--cs-right-w); grid-template-areas: "main right"; }
-  .cs-layout[data-empty-left="true"] .cs-side-left { display: none; }
-  .cs-layout[data-empty-right="true"] { grid-template-columns: var(--cs-left-w) minmax(0, 1fr); grid-template-areas: "left main"; }
-  .cs-layout[data-empty-right="true"] .cs-side-right { display: none; }
-  .cs-layout[data-empty-left="true"][data-empty-right="true"] { grid-template-columns: minmax(0, 1fr); grid-template-areas: "main"; }
-}
-@media (min-width: 1460px) {
-  .cs-layout[data-empty-left="true"] { grid-template-columns: minmax(0, 1fr) var(--cs-right-w-wide); }
-  .cs-layout[data-empty-right="true"] { grid-template-columns: var(--cs-left-w-wide) minmax(0, 1fr); }
-  .cs-layout[data-empty-left="true"][data-empty-right="true"] { grid-template-columns: minmax(0, 1fr); }
-}
-/* Narrower: the left column drops under the main area. Phones: one column, the right column
-   (Allergies, Medications) before the left, so allergies are never pushed below the fold.
-   An open box is then as wide as its column. */
-@media (max-width: 1199.98px) { .cs-layout { grid-template-columns: minmax(0, 1fr) var(--cs-right-w); grid-template-areas: "main right" "left right"; } }
-@media (max-width: 767.98px) {
-  .cs-layout { grid-template-columns: minmax(0, 1fr); grid-template-areas: "main" "right" "left"; }
+.cs-layout[data-empty-left="true"] { grid-template-columns: minmax(0, 1fr) minmax(0, var(--cs-right-w)); grid-template-areas: "main right"; }
+.cs-layout[data-empty-left="true"] .cs-side-left { display: none; }
+.cs-layout[data-empty-right="true"] { grid-template-columns: minmax(0, var(--cs-left-w)) minmax(0, 1fr); grid-template-areas: "left main"; }
+.cs-layout[data-empty-right="true"] .cs-side-right { display: none; }
+.cs-layout[data-empty-left="true"][data-empty-right="true"] { grid-template-columns: minmax(0, 1fr); grid-template-areas: "main"; }
+/* Three columns at every width, as on the legacy encounter page. Only a phone stacks them, with the
+   right column (Allergies, Medications) before the left so allergies are never pushed below the
+   fold; an open box is then as wide as its column. */
+@media (max-width: 639.98px) {
+  .cs-layout, .cs-layout[data-empty-left="true"], .cs-layout[data-empty-right="true"] {
+    grid-template-columns: minmax(0, 1fr); grid-template-areas: "main" "right" "left";
+  }
   .cs-page { --cs-expanded-w: 100%; }
 }
 
@@ -119,10 +113,12 @@
 .cs-notes-placeholder { border: 1px dashed var(--bs-border-color); background: var(--bs-body-bg); color: var(--bs-secondary-color); padding: 1rem; text-align: center; margin: var(--cs-gap) 0 0; }
 
 /* A box. The card (.cs-block) reserves the closed height; the box inside is placed over it, so an
-   open box overlays the boxes below instead of pushing the column. --rows and --foot are set per
-   card by chartspace.js. A card that is loading, empty or in error is not sized. */
+   open box overlays the boxes below instead of pushing the column. --rows is set per
+   card by chartspace.js. A card that is loading, empty or in error is not sized. A box with more
+   rows than it shows says "6 of 18 ▾" in its header (the button that opens it) and fades its last
+   row, so it never looks like a box that is showing everything. */
 .cs-block { position: relative; margin-bottom: var(--cs-box-gap); overflow-wrap: anywhere; }
-.cs-block.is-sized { height: calc(var(--cs-head-h) + (var(--rows) + var(--foot)) * var(--cs-row-h)); }
+.cs-block.is-sized { height: calc(var(--cs-head-h) + var(--rows) * var(--cs-row-h)); }
 .cs-box { background: var(--bs-body-bg); }
 .cs-block.is-sized > .cs-box {
   position: absolute; top: 0; left: 0; width: 100%; z-index: 1;
@@ -133,7 +129,7 @@
   display: flex; align-items: center; gap: .375rem; height: var(--cs-head-h);
   padding: 0 .5rem; background: var(--cs-box-color); color: #fff; line-height: 1;
 }
-.cs-block-title { flex: 1 1 auto; min-width: 0; margin: 0; font-size: 1em; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cs-block-title { flex: 1 1 auto; min-width: 0; margin: 0; font-size: 1em; font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cs-block-count { flex: none; font-variant-numeric: tabular-nums; font-size: .92em; white-space: nowrap; }
 .cs-block-count[hidden], .cs-more[hidden] { display: none; }
 .cs-when-open { display: none; }
@@ -146,20 +142,44 @@
   padding: 0 .5rem; margin: 0; border: 0; white-space: nowrap; overflow: hidden;
 }
 .cs-block-body > ul > li:nth-child(even) { background: var(--cs-row-alt); }
-.cs-block-body > ul > li > * { min-width: 0; }
-.cs-row-name, .cs-allergy-name, .cs-med-text, .cs-prev-name { flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; }
+.cs-block-body > ul > li > * { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.cs-row-name, .cs-allergy-name, .cs-med-text, .cs-prev-name { flex: 1 1 auto; }
+.cs-allergy-reaction { flex: 0 1 auto; color: var(--bs-secondary-color); }
+.cs-row-date, .cs-allergy-date, .cs-prev-date, .cs-row-value, .cs-prev-symbol { flex: none; }
+
+/* A closed box keeps each row to name, value and date, as the legacy boxes do. The status words
+   (Abnormal, Overdue, Long-term, severity...) stay in the page for screen readers and show as
+   badges when the box opens. While closed, a state is shown by more than colour: "!" before an
+   abnormal or overdue name, bold italic for a long-term medication, struck through when
+   discontinued. */
+.cs-block-body .cs-tag, .cs-block-body .cs-sev {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden;
+  clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
+}
+.cs-hover-expand .cs-block.has-more:hover :is(.cs-tag, .cs-sev),
+.cs-block:focus-within :is(.cs-tag, .cs-sev),
+.cs-block.is-open :is(.cs-tag, .cs-sev) {
+  position: static; width: auto; height: auto; margin: 0; overflow: visible; clip: auto;
+  padding: 0 .3rem; border: 1px solid currentColor;
+}
+.cs-row-abnormal .cs-row-name::before, .cs-row-overdue .cs-row-name::before,
+.cs-row-urgent .cs-row-name::before { content: "!\00A0"; font-weight: 700; }
 .cs-block-body a { text-decoration: none; }
 .cs-block-body a:hover { text-decoration: underline; }
 
 .cs-more {
-  display: flex; align-items: center; justify-content: center; gap: .25rem; width: 100%;
-  height: var(--cs-row-h); padding: 0 .5rem; border: 0; border-top: 1px dashed var(--bs-border-color);
-  background: linear-gradient(to bottom, var(--bs-body-bg), var(--cs-row-alt));
-  color: var(--bs-secondary-color); font-size: .92em; white-space: nowrap; overflow: hidden;
+  flex: none; padding: 0 .25rem; border: 0; border-radius: 3px; line-height: 1;
+  background: rgba(255, 255, 255, .22); color: inherit; font: inherit; font-size: .92em;
+  font-variant-numeric: tabular-nums; white-space: nowrap;
 }
-.cs-more .cs-when-closed::before { content: "\25BE\00A0"; }
+.cs-more:hover { background: rgba(255, 255, 255, .35); }
+.cs-more .cs-when-closed::after { content: "\00A0\25BE"; }
+.cs-block.has-more .cs-block-body > ul {
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - var(--cs-row-h)), rgba(0, 0, 0, .25));
+  mask-image: linear-gradient(to bottom, #000 calc(100% - var(--cs-row-h)), rgba(0, 0, 0, .25));
+}
 
-/* Open: on hover (the provider's preference), on keyboard focus, or pinned by the "more" bar. */
+/* Open: on hover (the provider's preference), on keyboard focus, or pinned by the "6 of 18" button. */
 .cs-hover-expand .cs-block.has-more:hover > .cs-box,
 .cs-block.has-more:focus-within > .cs-box,
 .cs-block.is-open > .cs-box {
@@ -171,6 +191,7 @@
 .cs-block.has-more:focus-within .cs-block-body > ul,
 .cs-block.is-open .cs-block-body > ul {
   max-height: calc(var(--cs-expand-rows) * var(--cs-row-h)); overflow-y: auto;
+  -webkit-mask-image: none; mask-image: none;
   transition: max-height var(--cs-anim) ease var(--cs-hover-delay);
 }
 .cs-hover-expand .cs-block.has-more:hover .cs-when-closed,

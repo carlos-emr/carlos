@@ -25,11 +25,12 @@
  * places the cards in their region (or the hidden panel) from the load state.
  * DOM is built with createElement/textContent only.
  *
- * Box sizing (#4349): a loaded box shows --cs-visible-rows rows. When it has more, its header says
- * "6 of 18" and a "more" bar says how many are left, so a box that is showing everything is
- * visibly different from one that is not. The box opens in place (overlaying the boxes below)
- * on hover when the provider's preference allows it, on keyboard focus, or pinned by a click on
- * the "more" bar. The card reserves the closed height so opening never moves the column.
+ * Box sizing (#4349): a loaded box shows --cs-visible-rows rows. When it has more, the count in
+ * its header becomes a "6 of 18" button and the last row fades, so a box that is showing
+ * everything is visibly different from one that is not, without spending a row on it. The box
+ * opens in place (overlaying the boxes below) on hover when the provider's preference allows it,
+ * on keyboard focus, or pinned by the header button. The card reserves the closed height so
+ * opening never moves the column.
  */
 (function (root) {
   'use strict';
@@ -60,9 +61,8 @@
     });
   }
 
-  // Fallbacks for the --cs-visible-rows / --cs-expand-rows variables in chartspace.css.
+  // Fallback for the --cs-visible-rows variable in chartspace.css.
   var DEFAULT_VISIBLE_ROWS = 6;
-  var DEFAULT_EXPAND_ROWS = 16;
 
   /** A positive whole-number CSS variable from the page, or the fallback (no CSS, tests). */
   function cssCount(name, fallback) {
@@ -123,7 +123,6 @@
       doc.body.className = (doc.body.className ? doc.body.className + ' ' : '') + 'cs-hover-expand';
     }
     var visibleRows = cssCount('--cs-visible-rows', DEFAULT_VISIBLE_ROWS);
-    var expandRows = cssCount('--cs-expand-rows', DEFAULT_EXPAND_ROWS);
 
     ids.forEach(function (id) {
       var card = el('article', 'cs-block');
@@ -136,10 +135,7 @@
       var count = el('span', 'cs-block-count');
       count.hidden = true;
       head.appendChild(count);
-      box.appendChild(head);
-      var body = el('div', 'cs-block-body');
-      body.appendChild(el('p', 'cs-state cs-state-loading', i18n.msgLoading || ''));
-      box.appendChild(body);
+      // Replaces the count when the box has more rows than it shows.
       var more = el('button', 'cs-more');
       more.setAttribute('type', 'button');
       more.setAttribute('aria-expanded', 'false');
@@ -147,7 +143,11 @@
       more.addEventListener('click', function () {
         setPinned(id, card.className.indexOf('is-open') === -1);
       });
-      box.appendChild(more);
+      head.appendChild(more);
+      box.appendChild(head);
+      var body = el('div', 'cs-block-body');
+      body.appendChild(el('p', 'cs-state cs-state-loading', i18n.msgLoading || ''));
+      box.appendChild(body);
       card.appendChild(box);
       cards[id] = card;
       bodies[id] = body;
@@ -174,9 +174,9 @@
     }
 
     /**
-     * Sizes a settled card: a loaded list gets the reserved closed height (CSS variables --rows
-     * and --foot), its count and, when it has more rows than it shows, the "more" bar. Any other
-     * state keeps its natural height so its message is never clipped.
+     * Sizes a settled card: a loaded list gets the reserved closed height (CSS variable --rows)
+     * and its count, which is a button that opens the box when it has more rows than it shows.
+     * Any other state keeps its natural height so its message is never clipped.
      */
     function size(id) {
       var card = cards[id];
@@ -190,15 +190,18 @@
         mores[id].hidden = true;
         return;
       }
-      card.setAttribute('style', '--rows: ' + Math.min(total, visibleRows) + '; --foot: ' + (hasMore ? 1 : 0));
-      counts[id].hidden = false;
-      swap(counts[id], hasMore ? fmt(i18n.countOf, [visibleRows, total]) : String(total), String(total));
-      counts[id].setAttribute('title', fmt(i18n.countTitle, [hasMore ? visibleRows : total, total]));
+      card.setAttribute('style', '--rows: ' + Math.min(total, visibleRows));
+      counts[id].hidden = hasMore;
       mores[id].hidden = !hasMore;
-      if (hasMore) {
-        swap(mores[id], fmt(expandOnHover ? i18n.moreHover : i18n.moreClick, [total - visibleRows]),
-          pinned ? (i18n.showLess || '') : fmt(total > expandRows ? i18n.scrollAll : i18n.allShown, [total]));
+      if (!hasMore) {
+        counts[id].textContent = String(total);
+        counts[id].setAttribute('title', fmt(i18n.countTitle, [total, total]));
+        return;
       }
+      swap(mores[id], fmt(i18n.countOf, [visibleRows, total]), pinned ? (i18n.showLess || '') : String(total));
+      var hint = fmt(expandOnHover ? i18n.moreHover : i18n.moreClick, [total - visibleRows]);
+      mores[id].setAttribute('title', hint);
+      mores[id].setAttribute('aria-label', fmt(i18n.countTitle, [visibleRows, total]) + '. ' + hint);
     }
 
     function isOpen() {

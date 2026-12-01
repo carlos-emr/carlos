@@ -72,22 +72,24 @@
 
 /* Size variables: defaults here; the config engine overrides them on #cs-root. */
 #cs-root {
-  --cs-font-size: 0.8125rem;
-  --cs-row-h: 1.375rem;
-  --cs-head-h: 1.375rem;
+  --cs-font-family: Arial, "Helvetica Neue", Helvetica, sans-serif;
+  --cs-font-size: 0.75rem;
+  --cs-row-h: 1.125rem;
+  --cs-head-h: 1rem;
   --cs-visible-rows: 6;
-  --cs-expand-rows: 16;
-  --cs-left-w: 21rem;
-  --cs-right-w: 20rem;
+  --cs-expand-rows: 20;
+  --cs-left-w: 20%;
+  --cs-right-w: 20%;
   --cs-expanded-w: 30rem;
-  --cs-gap: 0.5rem;
-  --cs-box-gap: 0.375rem;
+  --cs-gap: 0.375rem;
+  --cs-box-gap: 0.25rem;
   --cs-hover-delay: 250ms;
   --cs-anim: 140ms;
 }
 
 body { background: var(--cs-page-bg); color: var(--cs-fg); }
 #cs-root {
+  font-family: var(--cs-font-family);
   font-size: var(--cs-font-size);
   color: var(--cs-fg);
   background: var(--cs-page-bg);
@@ -100,24 +102,24 @@ body { background: var(--cs-page-bg); color: var(--cs-fg); }
 .cs-patient-bar {
   background: var(--cs-patient-bar);
   color: var(--cs-patient-fg);
-  padding-block: 0.25rem;
+  padding-block: 0.125rem;
   padding-left: max(16px, env(safe-area-inset-left, 0px));
   padding-right: max(16px, env(safe-area-inset-right, 0px));
   display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 1rem;
   position: sticky; top: env(safe-area-inset-top, 0px); z-index: 40;
 }
 body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 50; background: var(--cs-patient-bar); }
-.cs-patient-name { font-weight: 700; font-size: 1.05em; }
+.cs-patient-name { font-weight: 700; }
 .cs-patient-facts { display: flex; flex-wrap: wrap; gap: 0 0.875rem; font-variant-numeric: tabular-nums; }
 .cs-patient-facts b { font-weight: 600; }
 .cs-bar-tools { margin-left: auto; display: flex; flex-wrap: wrap; align-items: center; gap: 0.375rem; }
-.cs-bar-tools .form-select, .cs-bar-tools .btn { font-size: 0.8125rem; padding-block: 0.125rem; }
+.cs-bar-tools .form-select, .cs-bar-tools .btn { font-size: 0.75rem; padding-block: 0; line-height: 1.4; }
 .cs-layout-chip { background: rgba(255,255,255,.35); border-radius: 999px; padding: 0 0.5rem; white-space: nowrap; }
 
 /* ---- Three-column grid ---- */
 #cs-layout {
   display: grid;
-  grid-template-columns: var(--cs-left-w) minmax(0, 1fr) var(--cs-right-w);
+  grid-template-columns: minmax(0, var(--cs-left-w)) minmax(0, 1fr) minmax(0, var(--cs-right-w));
   grid-template-areas: "left main right";
   gap: var(--cs-gap);
   padding-block: var(--cs-gap);
@@ -125,14 +127,15 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
   padding-right: max(16px, env(safe-area-inset-right, 0px));
   align-items: start;
 }
-#cs-layout[data-empty-left] { grid-template-columns: minmax(0, 1fr) var(--cs-right-w); grid-template-areas: "main right"; }
-#cs-layout[data-empty-right] { grid-template-columns: var(--cs-left-w) minmax(0, 1fr); grid-template-areas: "left main"; }
+#cs-layout[data-empty-left] { grid-template-columns: minmax(0, 1fr) minmax(0, var(--cs-right-w)); grid-template-areas: "main right"; }
+#cs-layout[data-empty-right] { grid-template-columns: minmax(0, var(--cs-left-w)) minmax(0, 1fr); grid-template-areas: "left main"; }
 #cs-layout[data-empty-left][data-empty-right] { grid-template-columns: minmax(0, 1fr); grid-template-areas: "main"; }
 #cs-layout[data-empty-left] .cs-col-left, #cs-layout[data-empty-right] .cs-col-right { display: none; }
 .cs-col-left { grid-area: left; min-width: 0; }
 .cs-col-right { grid-area: right; min-width: 0; }
 .cs-col-main { grid-area: main; min-width: 0; background: var(--cs-center-bg); border: 1px solid var(--cs-border); padding: var(--cs-gap); }
-@media (max-width: 62rem) {
+/* Three columns at every width, as on the legacy page; only a phone stacks them. */
+@media (max-width: 40rem) {
   #cs-layout, #cs-layout[data-empty-left], #cs-layout[data-empty-right] {
     grid-template-columns: minmax(0, 1fr); grid-template-areas: "main" "left" "right";
   }
@@ -142,12 +145,12 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
 
 /* ---- A box ----
  * The slot reserves the collapsed height; the box inside is absolutely placed so that expanding it
- * overlays the boxes below instead of pushing the column around. --rows (rows shown) and --foot
- * (1 when there is more to show) are set per box by the engine.
+ * overlays the boxes below instead of pushing the column around. --rows (rows shown) is set per
+ * box by the engine. A box with more than it shows says "6 of 18" in its header and fades its last row.
  */
 .cs-slot {
   position: relative;
-  height: calc(var(--cs-head-h) + (var(--rows) + var(--foot)) * var(--cs-row-h));
+  height: calc(var(--cs-head-h) + var(--rows) * var(--cs-row-h));
   margin-bottom: var(--cs-box-gap);
 }
 .cs-box {
@@ -165,8 +168,13 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
   padding: 0 0.25rem 0 0.5rem;
   line-height: 1;
 }
-.cs-title { font-weight: 600; flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.cs-count { font-variant-numeric: tabular-nums; opacity: .92; white-space: nowrap; font-size: .92em; }
+.cs-title { font-weight: 400; flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cs-count { font-variant-numeric: tabular-nums; white-space: nowrap; font: inherit; font-size: .92em; color: inherit; background: transparent; border: 0; padding: 0 .25rem; border-radius: 3px; line-height: 1; }
+button.cs-count { background: rgba(255,255,255,.22); }
+button.cs-count:hover { background: rgba(255,255,255,.35); }
+button.cs-count .cs-when-closed::after { content: " \25BE"; }
+/* A box that has more than it shows: its last row fades out. */
+.cs-slot.has-more .cs-rows { -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - var(--cs-row-h)), rgba(0,0,0,.25)); mask-image: linear-gradient(to bottom, #000 calc(100% - var(--cs-row-h)), rgba(0,0,0,.25)); }
 .cs-count .cs-when-open { display: none; }
 .cs-hbtn {
   border: 0; background: transparent; color: inherit; font: inherit; font-weight: 700;
@@ -207,15 +215,6 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
 .cs-row.is-done .cs-dot { background: currentColor; color: var(--box-preventions); }
 .cs-empty-row .cs-row-title { color: var(--cs-muted); font-style: italic; }
 
-.cs-more {
-  height: var(--cs-row-h); width: 100%;
-  display: none; align-items: center; justify-content: center; gap: .25rem;
-  border: 0; border-top: 1px dashed var(--cs-border);
-  background: linear-gradient(to bottom, transparent, var(--cs-row-alt));
-  color: var(--cs-muted); font: inherit; font-size: .92em;
-}
-.has-more .cs-more { display: flex; }
-.cs-more .cs-when-open { display: none; }
 
 /* Expanded: on hover (when the setting is on), on keyboard focus, or pinned by a click. */
 #cs-root.cs-hover-expand .cs-slot.can-expand:hover > .cs-box,
@@ -231,14 +230,15 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
 .cs-slot.is-open .cs-rows {
   max-height: calc(var(--cs-expand-rows) * var(--cs-row-h));
   overflow-y: auto;
+  -webkit-mask-image: none; mask-image: none;
   transition: max-height var(--cs-anim) ease var(--cs-hover-delay);
 }
-#cs-root.cs-hover-expand .cs-slot.can-expand:hover :is(.cs-more, .cs-count) .cs-when-closed,
-.cs-slot.can-expand:focus-within :is(.cs-more, .cs-count) .cs-when-closed,
-.cs-slot.is-open :is(.cs-more, .cs-count) .cs-when-closed { display: none; }
-#cs-root.cs-hover-expand .cs-slot.can-expand:hover :is(.cs-more, .cs-count) .cs-when-open,
-.cs-slot.can-expand:focus-within :is(.cs-more, .cs-count) .cs-when-open,
-.cs-slot.is-open :is(.cs-more, .cs-count) .cs-when-open { display: inline; }
+#cs-root.cs-hover-expand .cs-slot.can-expand:hover .cs-count .cs-when-closed,
+.cs-slot.can-expand:focus-within .cs-count .cs-when-closed,
+.cs-slot.is-open .cs-count .cs-when-closed { display: none; }
+#cs-root.cs-hover-expand .cs-slot.can-expand:hover .cs-count .cs-when-open,
+.cs-slot.can-expand:focus-within .cs-count .cs-when-open,
+.cs-slot.is-open .cs-count .cs-when-open { display: inline; }
 .cs-col-main .cs-slot > .cs-box { width: 100% !important; }
 
 /* Empty-box treatments */
@@ -271,15 +271,15 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
 
 /* ---- Centre: history boxes then read-only notes ---- */
 .cs-cpp { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--cs-gap); }
-@media (max-width: 36rem) { .cs-cpp { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 40rem) { .cs-cpp { grid-template-columns: minmax(0, 1fr); } }
 .cs-cpp .cs-drawer { grid-column: 1 / -1; }
-.cs-notes-head { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin: .25rem 0 .5rem; }
+.cs-notes-head { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin: .25rem 0; }
 .cs-notes-head h2 { font-size: 1em; font-weight: 700; margin: 0; }
 .cs-readonly { background: var(--cs-row-alt); border: 1px solid var(--cs-border); border-radius: 999px; padding: 0 .5rem; color: var(--cs-muted); }
-.cs-note { background: var(--cs-note-bg); border: 1px solid var(--cs-border); margin-bottom: .5rem; }
-.cs-note-body { padding: .5rem .625rem; white-space: pre-wrap; max-width: 75ch; line-height: 1.45; }
+.cs-note { background: var(--cs-note-bg); border: 1px solid var(--cs-border); margin-bottom: .375rem; }
+.cs-note-body { padding: .25rem .5rem; white-space: pre-wrap; max-width: 90ch; line-height: 1.35; }
 .cs-note-sign { color: var(--cs-muted); font-style: italic; }
-.cs-note-bar { background: var(--cs-note-bar); color: #fff; display: flex; flex-wrap: wrap; justify-content: space-between; gap: .25rem 1rem; padding: .1875rem .625rem; font-variant-numeric: tabular-nums; }
+.cs-note-bar { background: var(--cs-note-bar); color: #fff; display: flex; flex-wrap: wrap; justify-content: space-between; gap: .25rem 1rem; padding: .0625rem .5rem; font-variant-numeric: tabular-nums; }
 .cs-notes-empty { border: 1px dashed var(--cs-border); padding: 1.25rem; text-align: center; color: var(--cs-muted); background: var(--cs-note-bg); }
 
 /* ---- Config panel ---- */
@@ -461,7 +461,7 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
    * ------------------------------------------------------------------ */
   var DEFAULT_SETTINGS = {
     expandOnHover: true, emptyBoxes: 'tuck',
-    sizes: { visibleRows: 6, expandRows: 16, rowHeight: 22, leftWidth: 21, rightWidth: 20, expandedWidth: 30, hoverDelay: 250 }
+    sizes: { visibleRows: 6, expandRows: 20, rowHeight: 18, leftWidth: 20, rightWidth: 20, expandedWidth: 30, hoverDelay: 250 }
   };
   var PRESETS = {
     familyPractice: {
@@ -495,9 +495,9 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
   var SIZE_SPECS = [
     { key: 'visibleRows', label: 'Rows before "more"', cssVar: '--cs-visible-rows', min: 3, max: 12, step: 1, unit: '' },
     { key: 'expandRows', label: 'Rows when expanded', cssVar: '--cs-expand-rows', min: 8, max: 30, step: 1, unit: '' },
-    { key: 'rowHeight', label: 'Row height', cssVar: '--cs-row-h', min: 18, max: 30, step: 1, unit: 'px' },
-    { key: 'leftWidth', label: 'Left column', cssVar: '--cs-left-w', min: 14, max: 30, step: 1, unit: 'rem' },
-    { key: 'rightWidth', label: 'Right column', cssVar: '--cs-right-w', min: 14, max: 30, step: 1, unit: 'rem' },
+    { key: 'rowHeight', label: 'Row height', cssVar: '--cs-row-h', min: 16, max: 28, step: 1, unit: 'px' },
+    { key: 'leftWidth', label: 'Left column', cssVar: '--cs-left-w', min: 12, max: 32, step: 1, unit: '%' },
+    { key: 'rightWidth', label: 'Right column', cssVar: '--cs-right-w', min: 12, max: 32, step: 1, unit: '%' },
     { key: 'expandedWidth', label: 'Expanded box width', cssVar: '--cs-expanded-w', min: 18, max: 44, step: 1, unit: 'rem' },
     { key: 'hoverDelay', label: 'Hover delay', cssVar: '--cs-hover-delay', min: 0, max: 800, step: 50, unit: 'ms' }
   ];
@@ -618,7 +618,7 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
   /* ------------------------------------------------------------------ *
    * 5. State, stored per viewer (in the real chart: per provider, server side).
    * ------------------------------------------------------------------ */
-  var STORE_KEY = 'chartspace-mockup-layout-v1';
+  var STORE_KEY = 'chartspace-mockup-layout-v2';
   var state = { patient: 'full', config: fromPreset('familyPractice'), open: {} };
   try {
     var stored = localStorage.getItem(STORE_KEY);
@@ -677,7 +677,6 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
     var slot = el('div', 'cs-slot');
     slot.dataset.box = def.id;
     slot.style.setProperty('--rows', shownRows);
-    slot.style.setProperty('--foot', more ? 1 : 0);
     slot.style.setProperty('--box-color', boxColor(def));
     if (more) slot.classList.add('has-more');
     if (!empty) slot.classList.add('can-expand');
@@ -689,10 +688,20 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
     var title = el('span', 'cs-title', def.title);
     head.appendChild(title);
     if (!empty) {
-      var count = el('span', 'cs-count');
+      var pinned = slot.classList.contains('is-open');
+      var count = el(more ? 'button' : 'span', 'cs-count');
       count.appendChild(el('span', 'cs-when-closed', more ? visible + ' of ' + rows.length : String(rows.length)));
-      count.appendChild(el('span', 'cs-when-open', String(rows.length)));
-      count.title = more ? 'Showing ' + visible + ' of ' + rows.length : 'Showing all ' + rows.length;
+      count.appendChild(el('span', 'cs-when-open', pinned ? 'Show less' : String(rows.length)));
+      if (more) {
+        var left = rows.length - visible;
+        count.type = 'button';
+        count.setAttribute('aria-expanded', pinned ? 'true' : 'false');
+        count.title = left + ' more. ' + (state.config.settings.expandOnHover ? 'Hover or click' : 'Click') + ' to see all ' + rows.length + '.';
+        count.setAttribute('aria-label', 'Showing ' + visible + ' of ' + rows.length + '. ' + count.title);
+        count.addEventListener('click', function () { state.open[def.id] = !state.open[def.id]; render(); });
+      } else {
+        count.title = 'Showing all ' + rows.length;
+      }
       head.appendChild(count);
     }
     var tuck = el('button', 'cs-hbtn cs-tuck', '−');
@@ -719,18 +728,6 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
         rows.forEach(function (r) { ul.appendChild(renderRow(def, r)); });
       }
       box.appendChild(ul);
-    }
-    if (more) {
-      var btn = el('button', 'cs-more');
-      btn.type = 'button';
-      var hidden = rows.length - visible;
-      var hint = state.config.settings.expandOnHover ? 'hover or click to see all' : 'click to see all';
-      btn.appendChild(el('span', 'cs-when-closed', '▾ ' + hidden + ' more · ' + hint));
-      var openText = rows.length > state.config.settings.sizes.expandRows ? 'Scroll for all ' + rows.length + ' · click to pin' : 'All ' + rows.length + ' shown';
-      btn.appendChild(el('span', 'cs-when-open', slot.classList.contains('is-open') ? '▴ Show less' : openText));
-      btn.setAttribute('aria-expanded', slot.classList.contains('is-open') ? 'true' : 'false');
-      btn.addEventListener('click', function () { state.open[def.id] = !state.open[def.id]; render(); });
-      box.appendChild(btn);
     }
     slot.appendChild(box);
     return slot;

@@ -26,8 +26,6 @@ const I18N = {
   countTitle: 'Showing {0} of {1}',
   moreHover: '{0} more, hover or click to see all',
   moreClick: '{0} more, click to see all',
-  allShown: 'All {0} shown',
-  scrollAll: 'Scroll to see all {0}',
   showLess: 'Show less',
   titles: { allergies: 'Allergies' },
   severity: { severe: 'Severe', moderate: 'Moderate', mild: 'Mild', none: 'No reaction', unknown: 'Unknown severity' }
@@ -202,32 +200,33 @@ function allergies(n) {
 }
 const byText = (node, cls) => byClass(node, cls).map((n) => n.textContent);
 
-test('a box with more rows than it shows says "6 of 8", reserves its closed height and offers the rest', async () => {
+test('a box with more rows than it shows says "6 of 8" in a header button and reserves its closed height', async () => {
   const { doc, card } = await startShell(allergies(8));
   assert.match(card.className, /\bis-sized\b/);
   assert.match(card.className, /\bhas-more\b/);
-  assert.equal(card.getAttribute('style'), '--rows: 6; --foot: 1');
-  const count = byClass(card, 'cs-block-count')[0];
-  assert.equal(count.hidden, false);
-  assert.deepEqual(byText(count, 'cs-when-closed'), ['6 of 8']);
-  assert.deepEqual(byText(count, 'cs-when-open'), ['8']);
+  assert.equal(card.getAttribute('style'), '--rows: 6');
+  assert.equal(byClass(card, 'cs-block-count')[0].hidden, true);
   const more = byClass(card, 'cs-more')[0];
   assert.equal(more.hidden, false);
-  assert.deepEqual(byText(more, 'cs-when-closed'), ['2 more, hover or click to see all']);
-  assert.deepEqual(byText(more, 'cs-when-open'), ['All 8 shown']);
+  assert.ok(byClass(card, 'cs-block-head')[0].contains(more), 'the control sits in the header, not in an extra row');
+  assert.deepEqual(byText(more, 'cs-when-closed'), ['6 of 8']);
+  assert.deepEqual(byText(more, 'cs-when-open'), ['8']);
+  assert.equal(more.getAttribute('aria-label'), 'Showing 6 of 8. 2 more, hover or click to see all');
   assert.match(doc.body.className, /\bcs-hover-expand\b/);
 });
 
-test('a box that shows everything has a plain count and no "more" bar', async () => {
+test('a box that shows everything has a plain count and no "more" button', async () => {
   const { card } = await startShell(allergies(2));
   assert.match(card.className, /\bis-sized\b/);
   assert.doesNotMatch(card.className, /has-more/);
-  assert.equal(card.getAttribute('style'), '--rows: 2; --foot: 0');
-  assert.deepEqual(byText(byClass(card, 'cs-block-count')[0], 'cs-when-closed'), ['2']);
+  assert.equal(card.getAttribute('style'), '--rows: 2');
+  const count = byClass(card, 'cs-block-count')[0];
+  assert.equal(count.hidden, false);
+  assert.equal(count.textContent, '2');
   assert.equal(byClass(card, 'cs-more')[0].hidden, true);
 });
 
-test('the "more" bar pins the box open and closes it again', async () => {
+test('the "more" button pins the box open and closes it again', async () => {
   const { card } = await startShell(allergies(8));
   const more = byClass(card, 'cs-more')[0];
   more.click();
@@ -239,18 +238,13 @@ test('the "more" bar pins the box open and closes it again', async () => {
   assert.equal(more.getAttribute('aria-expanded'), 'false');
 });
 
-test('with hover turned off the page has no hover class and the "more" bar says to click', async () => {
+test('with hover turned off the page has no hover class and the button says to click', async () => {
   const { doc, card } = await startShell(allergies(8), undefined, { expandOnHover: false });
   assert.doesNotMatch(doc.body.className, /cs-hover-expand/);
-  assert.deepEqual(byText(byClass(card, 'cs-more')[0], 'cs-when-closed'), ['2 more, click to see all']);
+  assert.equal(byClass(card, 'cs-more')[0].getAttribute('title'), '2 more, click to see all');
 });
 
-test('a box past the open-box row limit says to scroll', async () => {
-  const { card } = await startShell(allergies(20));
-  assert.deepEqual(byText(byClass(card, 'cs-more')[0], 'cs-when-open'), ['Scroll to see all 20']);
-});
-
-test('an EMPTY box keeps its natural height: no reserved size, count or "more" bar', async () => {
+test('an EMPTY box keeps its natural height: no reserved size, count or "more" button', async () => {
   const { card } = await startShell({ status: 'EMPTY', items: [] });
   assert.doesNotMatch(card.className, /is-sized/);
   assert.equal(card.getAttribute('style'), null);
