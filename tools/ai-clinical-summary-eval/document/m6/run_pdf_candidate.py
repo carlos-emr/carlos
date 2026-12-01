@@ -115,7 +115,9 @@ def main():
         with args.out.open("a", encoding="utf-8") as handle:
             handle.write(json.dumps(record, ensure_ascii=False) + "\n")
         answered += bool(record["accepted"])
-        failures = 0 if record["accepted"] else failures + 1
+        # The structural refusal (a document with no recognisable sections) is an outcome, not a failing run.
+        refused_by_design = (record.get("error") or "").startswith("This document could not be summarised")
+        failures = 0 if record["accepted"] or refused_by_design else failures + 1
         print(json.dumps({"name": entry["name"], "layout": row["layout"], "accepted": record["accepted"],
                           "seconds": record["seconds"], "calls": len(calls), "error": record.get("error")}), flush=True)
         if failures >= STOP_AFTER_FAILURES:
