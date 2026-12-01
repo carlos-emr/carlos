@@ -119,6 +119,12 @@ class RunTest(unittest.TestCase):
         output = distill.run(self.config, self.source, lambda _: next(replies), trace)
         self.assertIn('Examination\nChest clear. No wheeze.', [p['text'] for p in output['points']])
         self.assertEqual({'review-own-words': 1}, trace[-1]['review_repairs'])
+        # The review sheet reads one kind per output point: the added passage is its own kind.
+        self.assertEqual(len(output['points']), len(trace[-1]['kinds']))
+        self.assertEqual(1, trace[-1]['kinds'].count('added_passage'))
+        self.assertEqual('added_passage',
+                         trace[-1]['kinds'][[p['text'] for p in output['points']].index(
+                             'Examination\nChest clear. No wheeze.')])
         self.assertIn('A few days of cough.', [p['text'] for p in output['points']], 'the model\'s points stay')
 
     def test_a_review_that_twice_reports_a_wrong_statement_still_refuses(self):
