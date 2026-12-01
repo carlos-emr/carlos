@@ -2644,6 +2644,13 @@ public class RxPrescriptionData {
             this.GCN_SEQNO = RHS;
         }
 
+        /** The favorite editor uses the stored custom name, or an empty name field for an unnamed product. */
+        public boolean usesCustomNameEditor() {
+            return io.github.carlos_emr.carlos.util.StringUtils.filled(customName)
+                    || !io.github.carlos_emr.carlos.util.StringUtils.filled(BN)
+                    && !io.github.carlos_emr.carlos.util.StringUtils.filled(GN);
+        }
+
         public String getCustomName() {
             return this.customName;
         }

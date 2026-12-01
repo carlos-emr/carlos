@@ -288,9 +288,7 @@
 
                                             for (i = 0; i < favorites.length; i++) {
                                                 f = favorites[i];
-                                                boolean isCustom = org.apache.commons.lang3.StringUtils.isBlank(f.getBN())
-                                                        && (org.apache.commons.lang3.StringUtils.isBlank(f.getGN())
-                                                        || org.apache.commons.lang3.StringUtils.isNotBlank(f.getCustomName()));
+                                                boolean isCustom = f.usesCustomNameEditor();
 
                                                 style = "style='background-color:#F5F5F5'";
                                         %>

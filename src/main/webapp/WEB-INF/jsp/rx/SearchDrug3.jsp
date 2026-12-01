@@ -1355,7 +1355,8 @@ function renderRxStage() {
         <fmt:message key="SearchDrug.js.reviewTreatmentType" var="msg_reviewTreatmentType"/>
         function changeLt(element, drugId) {
             if (confirm('<fmt:message key="oscarRx.Prescription.changeDrugLongTermConfirm"/>') === true) {
-            const data = "ltDrugId=" + encodeURIComponent(drugId) + "&isLongTerm=" + element.checked + "&rand=" + Math.floor(Math.random() * 10001);
+            const data = "ltDrugId=" + encodeURIComponent(drugId) + "&isLongTerm=" + element.checked
+                + "&originalVersion=" + encodeURIComponent(element.dataset.version) + "&rand=" + Math.floor(Math.random() * 10001);
             const url = ctx + "/rx/WriteScript?parameterValue=updateLongTermStatus";
             CarlosAjax.request(url, {
                 method: 'post',

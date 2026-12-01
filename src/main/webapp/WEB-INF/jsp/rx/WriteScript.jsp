@@ -71,6 +71,14 @@
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
         <title><fmt:message key="WriteScript.title"/></title>
+        <fmt:message key="WriteScript.reconcile.invalidDose" var="rxMsgInvalidDose"/>
+        <fmt:message key="WriteScript.reconcile.manual" var="rxMsgManual"/>
+        <fmt:message key="WriteScript.reconcile.missingName" var="rxMsgMissingName"/>
+        <fmt:message key="WriteScript.reconcile.missingDose" var="rxMsgMissingDose"/>
+        <fmt:message key="WriteScript.reconcile.missingDuration" var="rxMsgMissingDuration"/>
+        <fmt:message key="WriteScript.reconcile.multiple" var="rxMsgMultiple"/>
+        <fmt:message key="WriteScript.reconcile.asNeeded" var="rxMsgAsNeeded"/>
+        <fmt:message key="WriteScript.reconcile.quantityRepeats" var="rxMsgQuantityRepeats"/>
 
         <link rel="stylesheet" type="text/css" href="<%= request.getContextPath() %>/rx/styles.css">
         <script type="text/javascript" src="<%= request.getContextPath() %>/share/javascript/Oscar.js"></script>
@@ -167,7 +175,7 @@
                 };
                 const valid = parts.length <= 2 && parts.every(part => decimal.test(part.trim()) && scaledDose(part) > 0n)
                     && (parts.length === 1 || scaledDose(parts[0]) <= scaledDose(parts[1]));
-                frm.takeOther.setCustomValidity(valid ? '' : 'Enter a decimal dose or a range, such as 0.5 or 1-2.');
+                frm.takeOther.setCustomValidity(valid ? '' : '${carlos:forJavaScript(rxMsgInvalidDose)}');
                 if (!valid) return;
                 frm.takeMin.value = parts[0].trim();
                 frm.takeMax.value = parts.at(-1).trim();
@@ -204,7 +212,7 @@
                         key === 'directions' || frm._rxManuallyEditedFields?.[key] === value);
                 if (unreconciled && !manuallyCorrected
                         && JSON.stringify(frm._rxWrittenPrescription) !== JSON.stringify(writtenPrescription())) {
-                    var reconcileMsg = 'Prescription text could not be updated automatically. Update the prescription text to match the edited fields before submitting.';
+                    var reconcileMsg = '${carlos:forJavaScript(rxMsgManual)}';
                     oscarLog(reconcileMsg);
                     if (typeof alert === 'function') {
                         alert(reconcileMsg);
@@ -420,7 +428,7 @@
                     fillWarnings();
                 };
                 const nameEnd = original.indexOf('\n') + 1;
-                if (nameEnd === 0) return cannotRedraw("Name of Drug could not be found");
+                if (nameEnd === 0) return cannotRedraw("${carlos:forJavaScript(rxMsgMissingName)}");
 
                 const body = original.slice(nameEnd);
                 const line = body.split('\n', 1)[0];
@@ -428,21 +436,21 @@
                 const methodText = frm._rxWrittenPrescription?.methodText || frm.method?.options?.[frm.method.selectedIndex]?.text || '';
                 const prefix = dose && line.slice(0, dose.index).trim();
                 if (!dose || (prefix && prefix.toLowerCase() !== methodText.toLowerCase())) {
-                    return cannotRedraw("Could not identify the dose in the directions");
+                    return cannotRedraw("${carlos:forJavaScript(rxMsgMissingDose)}");
                 }
 
                 const doseEnd = dose.index + dose[0].length;
                 const afterDose = line.slice(doseEnd);
                 const duration = /[ \t]+for[ \t]+(\d+(?:[.,]\d+)?(?:[ \t]*[/–-][ \t]*\d+(?:[.,]\d+)?)?)/i.exec(afterDose)
                     || /[ \t]+(\d+(?:[.,]\d+)?(?:[ \t]*[/–-][ \t]*\d+(?:[.,]\d+)?)?)(?=[ \t]*(?:Days?|Weeks?|Months?)\b)/i.exec(afterDose);
-                if (!duration) return cannotRedraw("Could not find the duration in the directions");
+                if (!duration) return cannotRedraw("${carlos:forJavaScript(rxMsgMissingDuration)}");
                 const durationStart = doseEnd + duration.index;
                 const durationPrefix = duration[0].slice(0, -duration[1].length);
                 const durationEnd = durationStart + duration[0].length;
                 // A mixed dose, a timing/strength number, or a taper has no single safe replacement.
                 const between = line.slice(doseEnd, durationStart).replace(/\bQ(?:\d+(?:-\d+)?H|\d+(?:Week|Month))\b/gi, '');
                 if (/\d/.test(between) || /\bthen\b/i.test(line) || /\n[ \t]*then\b/i.test(body)) {
-                    return cannotRedraw("Multiple amounts or a taper require manual direction review");
+                    return cannotRedraw("${carlos:forJavaScript(rxMsgMultiple)}");
                 }
 
                 const previous = frm._rxWrittenPrescription ?? {};
@@ -480,7 +488,7 @@
                 if (changed('prn') && (!/^\s*(?:take|apply|rub(?: well)? in)\b/i.test(line)
                         || !/\b(?:OD|BID|TID|QID|Q\d+(?:-\d+)?H|QAM|QPM|QHS|Q\d+(?:Week|Month)|daily|weekly|monthly)\b/i.test(doseDetails)
                         || /\bPRN\b/i.test(line.slice(durationEnd)))) {
-                    return cannotRedraw("Could not identify the as-needed dosing clause");
+                    return cannotRedraw("${carlos:forJavaScript(rxMsgAsNeeded)}");
                 }
                 if (changed('prn')) {
                     doseDetails = removePRNifNeeded(doseDetails).trimEnd();
@@ -491,7 +499,7 @@
                 if (needsManualEdit) return cannotRedraw();
 
                 const updatedTail = replaceQuantityAndRepeats(tail);
-                if (updatedTail === null) return cannotRedraw("Could not identify the quantity and repeats lines");
+                if (updatedTail === null) return cannotRedraw("${carlos:forJavaScript(rxMsgQuantityRepeats)}");
                 const drugName = frm.brandName ? original.slice(0, nameEnd) : frm.customName.value + "\n";
                 const doseText = changed('takeMin') || changed('takeMax') ? getTakeValue() : dose[0];
                 const durationText = changed('duration') ? getDurationValue() : duration[1];

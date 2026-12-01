@@ -20,6 +20,16 @@ class RxUtilPrivacyUnitTest extends CarlosUnitTestBase {
     private static final String CLINICAL_TEXT = "Take one tablet BID for private-fixture-condition";
 
     @Test
+    void shouldKeepAnUnverifiedHeadingDuringRestRenewal_whenItsStrengthDiffersFromTheStoredProduct() {
+        var drug = new io.github.carlos_emr.carlos.commn.model.Drug();
+        drug.setBrandName("Synthetic medicine");
+        drug.setDosage("250 mg");
+        String written = "Synthetic medicine 500 mg\nTake as directed by the specialist";
+        drug.setSpecial(written);
+        assertThat(io.github.carlos_emr.carlos.prescription.util.RxUtil.trimSpecial(drug)).isEqualTo(written);
+    }
+
+    @Test
     @DisplayName("should preserve trimmed instructions without logging them when debug is enabled")
     void shouldPreserveInstructionsPrivately_whenTrimmingPrescription() {
         RxPrescriptionData.Prescription rx = new RxPrescriptionData.Prescription(0, "000000", 0);

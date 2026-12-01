@@ -173,7 +173,8 @@ public final class CdsExportMedicationMapper {
             }
         }
         String quantity = values.get(Field.Quantity);
-        if (quantity != null && !quantity.matches("[0-9]+(?:\\.[0-9]+)?")) {
+        boolean freeTextQuantity = quantity != null && !quantity.matches("[0-9]+(?:\\.[0-9]+)?");
+        if (freeTextQuantity) {
             // Free text ("30 tabs", "1 bottle") is not written as Quantity, which the CARLOS
             // importer and the guide read as a number; the caller carries the stored value.
             values.remove(Field.Quantity);
@@ -192,7 +193,8 @@ public final class CdsExportMedicationMapper {
                 values.put(Field.Quantity, shown);
             } else {
                 values.remove(Field.Quantity);
-                source.review("unitName", Field.Quantity.name(), "WIRE_TEXT_REQUIRES_REVIEW");
+                if (!freeTextQuantity || dispensingUnit == null)
+                    source.review("unitName", Field.Quantity.name(), "WIRE_TEXT_REQUIRES_REVIEW");
             }
         }
         duration(source, values);

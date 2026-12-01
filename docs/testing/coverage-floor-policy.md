@@ -602,8 +602,8 @@ exercised 545 lines of the legacy CDS export entry point in the combined
 measurement. A separate union including the packaged legacy JDBC URL passed
 the same 46 floors.
 
-The requested remeasurement replaced 31 higher historical percentages across
-16 changed sources. The immutable record includes each prior floor, source blob,
+In response to the linked review, commit `39e126dd2d8` lowered 31 numerical thresholds
+on 16 changed sources to the measured 13-run values at `477464cf54f6`. The immutable record includes each prior floor, source blob,
 measurement and evidence digest. It also records covered and total lines,
 instructions and branches for retained and revised code. No waivers were added.
 The wider historical release comparison has 472 unmet assertions on 263 other
@@ -614,7 +614,7 @@ The November 29 medication review at `b10013897dc6` covers all 47 Java sources
 changed by this PR. Across the 13 release-plan executions, 2,167 of
 2,252 executable lines changed against the PR base were covered
 (96.23%). The 20 revised Java sources have fresh
-coverage records. Every existing floor was retained or raised. The H2 verifier
+coverage records. That November 29 update retained or raised each threshold relative to the preceding records. The H2 verifier
 checked 45,178 case identities, and all 11 prescription database cases
 passed on each of the generated, Ontario Flyway and BC Flyway schemas.
 The full release comparison has 472 unmet assertions across 263 sources outside

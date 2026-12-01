@@ -243,11 +243,28 @@ class RxWriteScript2ActionIntegrationTest extends CarlosWebTestBase {
         assertThat(bean.getStashItem2(123).getSpecial()).isEqualTo(instruction);
     }
 
-    /**
-     * The quantity callback derives the duration from the typed quantity and the structured dose.
-     * A 1000-unit dose used to be rendered as "1,000" and the division threw, so the callback
-     * answered nothing and the card kept no duration.
-     */
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.NullSource
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"2", "bad"})
+    void shouldRejectAnUnverifiedVersion_whenTogglingAnImportedPrescription(String version) throws Exception {
+        int patient = 1001, id = 3003;
+        stageReRxSession(patient);
+        addRequestParameter("demographicNo", Integer.toString(patient));
+        addRequestParameter("ltDrugId", Integer.toString(id));
+        addRequestParameter("isLongTerm", "true");
+        if (version != null) addRequestParameter("originalVersion", version);
+        var drug = new Drug();
+        drug.setId(id);
+        drug.setDemographicId(patient);
+        drug.setCdsCurrentness("CURRENT");
+        drug.setRowVersion(4L);
+        when(mockDrugDao.find(id)).thenReturn(drug);
+        assertThat(executeActionMethod(action, "updateLongTermStatus")).isEqualTo(ActionSupport.NONE);
+        assertThat(getMockResponse().getStatus()).isEqualTo("bad".equals(version) ? 400 : 409);
+        verify(mockDrugDao, never()).persist(any(Drug.class));
+        verify(mockRxManager, never()).archiveDrug(any(), anyInt(), anyInt(), any(String.class));
+    }
+
     @Test
     void shouldRetainTheImportReceipt_whenTogglingLongTermOnAnImportedRow() throws Exception {
         int patient = 1001, id = 3003;
@@ -256,6 +273,7 @@ class RxWriteScript2ActionIntegrationTest extends CarlosWebTestBase {
         RxSessionBeanResolver.register(getMockSession(), session);
         addRequestParameter("demographicNo", Integer.toString(patient));
         addRequestParameter("ltDrugId", Integer.toString(id));
+        addRequestParameter("originalVersion", "4");
         addRequestParameter("isLongTerm", "true");
         var drug = new Drug();
         drug.setId(id);
@@ -273,6 +291,11 @@ class RxWriteScript2ActionIntegrationTest extends CarlosWebTestBase {
         verify(mockRxManager, never()).archiveDrug(any(), anyInt(), anyInt(), any(String.class));
     }
 
+    /**
+     * The quantity callback derives the duration from the typed quantity and the structured dose.
+     * A 1000-unit dose used to be rendered as "1,000" and the division threw, so the callback
+     * answered nothing and the card kept no duration.
+     */
     @Test
     void shouldDeriveDuration_whenUpdateQtyFollowsAThousandUnitDose() throws Exception {
         RxSessionBean bean = stageReRxSession(1001);

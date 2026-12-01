@@ -40,6 +40,7 @@ class MedicationDetailsUnitTest {
     void shouldWithholdAmbiguousStrength_whenRoundTrippingConcentrations(String dosage, String expectedUnit) {
         var source = new io.github.carlos_emr.carlos.commn.model.Favorite();
         source.setProviderNo("999998");
+        source.setName("Recorded product");
         source.setDosage(dosage);
         var converter = new io.github.carlos_emr.carlos.webserv.rest.conversion.FavoriteConverterImpl();
         var actor = new io.github.carlos_emr.carlos.utility.LoggedInInfo();
@@ -186,9 +187,15 @@ class MedicationDetailsUnitTest {
         omittedPrnAndName.setProviderNo(12345);
         omittedPrnAndName.setTakeMin(1f);
         omittedPrnAndName.setTakeMax(1f);
+        assertThatThrownBy(() -> converter.getAsDomainObject(loggedInInfo, omittedPrnAndName))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("favorite name");
+        omittedPrnAndName.setFavoriteName("  ");
+        assertThatThrownBy(() -> converter.getAsDomainObject(loggedInInfo, omittedPrnAndName))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("favorite name");
+        omittedPrnAndName.setFavoriteName("Recorded favorite");
         var convertedSparse = converter.getAsDomainObject(loggedInInfo, omittedPrnAndName);
         assertThat(convertedSparse.getProviderNo()).isEqualTo("999998");
-        assertThat(convertedSparse.getName()).isEmpty();
+        assertThat(convertedSparse.getName()).isEqualTo("Recorded favorite");
         assertThat(convertedSparse.isPrn()).isFalse();
         assertThat(convertedSparse.isNosubs()).isFalse();
 
@@ -537,7 +544,7 @@ class MedicationDetailsUnitTest {
         optInNewStrength.preserveUnchangedMedicationValues(baseOriginal);
         assertThat(optInNewStrength.getUnit()).isEqualTo("mcg");
 
-        // Cover Drug(Prescription), isHideFromDrugProfile, archive idempotency vs change, and toString.
+        // An archive captures the original lifecycle state once, including when its timestamp changes.
         var rxModel = new io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData.Prescription(0, "999998", 1);
         rxModel.setMedicationComponents("[{\"name\":\"X\",\"strength\":\"10\",\"unit\":\"mg\"}]");
         var copied = new io.github.carlos_emr.carlos.commn.model.Drug(rxModel);
@@ -548,9 +555,18 @@ class MedicationDetailsUnitTest {
         var archDate = new java.util.Date(1704067200000L);
         copied.archive("allergy", archDate);
         copied.archive("allergy", archDate);
-        copied.archive("allergy", new java.util.Date(1704153600000L));
-        copied.archive("other", new java.util.Date(1704153600000L));
-        assertThat(copied.toString()).isNotBlank();
+        assertThat(copied.isArchived()).isTrue();
+        assertThat(copied.getArchivedDate()).isEqualTo(archDate);
+        assertThat(copied).extracting("archivedBeforeLifecycle", "archivedDateBeforeLifecycle", "archivedReasonBeforeLifecycle")
+                .containsExactly(false, null, null);
+        var later = new java.util.Date(1704153600000L);
+        copied.archive("allergy", later);
+        assertThat(copied.getArchivedDate()).isEqualTo(later);
+        copied.archive("other", later);
+        assertThat(copied.isArchived()).isTrue();
+        assertThat(copied.getArchivedReason()).isEqualTo("other");
+        assertThat(copied).extracting("archivedBeforeLifecycle", "archivedDateBeforeLifecycle", "archivedReasonBeforeLifecycle")
+                .containsExactly(false, null, null);
     }
 
     @Test
@@ -690,6 +706,7 @@ class MedicationDetailsUnitTest {
         drug.setPrn(false);
         drug.setMedicationDetails(details);
         var favorite = new io.github.carlos_emr.carlos.webserv.rest.to.model.FavoriteTo1();
+        favorite.setFavoriteName("Recorded product");
         favorite.setMedicationDetails(details);
         var drugs = new io.github.carlos_emr.carlos.webserv.rest.conversion.DrugConverterImpl();
         var favorites = new io.github.carlos_emr.carlos.webserv.rest.conversion.FavoriteConverterImpl();

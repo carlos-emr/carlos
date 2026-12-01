@@ -220,7 +220,7 @@ public final class RxAddFavorite2Action extends ActionSupport {
     private String drugId = null;
     private String stashId = null;
     private boolean validFavoriteName(String name) throws IOException {
-        if (name == null || name.codePointCount(0, name.length()) <= 50) return true;
+        if (name != null && !name.isBlank() && name.codePointCount(0, name.length()) <= 50) return true;
         response.sendError(HttpServletResponse.SC_BAD_REQUEST);
         return false;
     }

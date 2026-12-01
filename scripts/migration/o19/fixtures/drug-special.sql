@@ -57,19 +57,19 @@ UPDATE drugs SET takemin=0, takemax=0, custom_instructions=0 WHERE drugid=104;
 INSERT INTO drugs (drugid, special, quantity, unitName, dosage, unit, drug_form,
                    takemin, takemax, custom_instructions)
 VALUES (112, CONCAT('Take 1/3 tablet', CHAR(13,10), 'Then hold'),
-        '30.0', 'mL', '250.0 mg / 5 mL', 'tablet', 'TAB', 1/3, 1/3, 1);
+        '30.0', 'mL', '250.0 mg / 5 mL', 'tablet', 'TAB', 0.3333333432674408, 0.3333333432674408, 1);
 INSERT INTO expected_drug_special VALUES (112, '54616B6520312F33207461626C65740D0A5468656E20686F6C64', 0);
 
 CREATE TABLE favorites (
   favoriteid INT PRIMARY KEY, takemin FLOAT, takemax FLOAT,
   custom_instructions TINYINT(1), `repeat` TINYINT
 );
-INSERT INTO favorites VALUES (1, NULL, NULL, NULL, NULL), (2, 0, 0, 0, 0), (3, .0625, 1/3, 1, 2),
+INSERT INTO favorites VALUES (1, NULL, NULL, NULL, NULL), (2, 0, 0, 0, 0), (3, .0625, 0.3333333432674408, 1, 2),
  (4, 1e-10, 0.3333333730697632, NULL, 1);
 
 -- The form, administered unit, dispense unit and product strength are independent.
 INSERT INTO drugs (drugid, special, quantity, unitName, dosage, unit, drug_form, takemin, takemax)
-VALUES (113, CONCAT('Fixture', CHAR(13,10), 'Take 1/3 tablet', CHAR(13,10), 'Then hold'), '30.0', 'mL', '250.0 mg / 5 mL', 'mg', 'TAB', 1/3, 1/3);
+VALUES (113, CONCAT('Fixture', CHAR(13,10), 'Take 1/3 tablet', CHAR(13,10), 'Then hold'), '30.0', 'mL', '250.0 mg / 5 mL', 'mg', 'TAB', 0.3333333432674408, 0.3333333432674408);
 INSERT INTO drugs (drugid, special) VALUES (114, NULL);
 INSERT INTO expected_drug_special VALUES (114, NULL, 0);
 UPDATE drugs SET takemin=-1, takemax=0 WHERE drugid=114;

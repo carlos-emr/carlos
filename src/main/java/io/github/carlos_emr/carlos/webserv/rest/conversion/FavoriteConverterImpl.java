@@ -83,7 +83,8 @@ public class FavoriteConverterImpl extends AbstractConverter<Favorite, FavoriteT
 
             f.setProviderNo(MedicationDetails.requireFits(loggedInInfo.getLoggedInProviderNo(), 6));
 
-            f.setName(MedicationDetails.requireFits(java.util.Objects.toString(t.getFavoriteName(), ""), 50));
+            if (t.getFavoriteName() == null || t.getFavoriteName().isBlank()) throw new IllegalArgumentException("A favorite name is required");
+            f.setName(MedicationDetails.requireFits(t.getFavoriteName(), 50));
             f.setBn(MedicationDetails.requireFits(t.getBrandName(), 255));
             f.setGcnSeqno("0");
             f.setGn(MedicationDetails.requireFits(t.getGenericName(), 255));

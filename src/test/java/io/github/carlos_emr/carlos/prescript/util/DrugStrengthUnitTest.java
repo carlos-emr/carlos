@@ -48,6 +48,14 @@ class DrugStrengthUnitTest {
     }
 
     @Test
+    void shouldAcceptAnEquivalentStrengthEcho_whenOnlyTheSpellingCaseDiffers() {
+        var projected = new DrugStrength(5f, "mg");
+        projected.requireMatchingEcho(5f, " MG ");
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> projected.requireMatchingEcho(5f, "mcg"))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
     void shouldWithholdInvalidRatios_andRecognizeASecondElectrolyteStrength() {
         for (String text : java.util.List.of("50 mg/0 mL", "50 mg/1e50 mL", "50 mg per 0 g", "1000 IU/0 g")) {
             assertThat(DrugStrength.fromDosage(text)).as(text).isEqualTo(new DrugStrength(null, null));

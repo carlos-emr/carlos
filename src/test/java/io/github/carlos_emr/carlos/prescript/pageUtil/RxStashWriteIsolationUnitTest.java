@@ -698,14 +698,14 @@ class RxStashWriteIsolationUnitTest extends CarlosUnitTestBase {
         }
 
         @Test
-        void shouldPreserveAnOmittedFavouriteName_whenTheLegacyCardSubmitsIt() throws Exception {
+        void shouldRefuseAMissingFavouriteName_beforeTheLegacyCardPersistsIt() throws Exception {
             namePatient();
             request.setParameter("randomId", "111111");
 
             new RxAddFavorite2Action().execute();
 
-            assertThat(response.getStatus()).isEqualTo(200);
-            verify(stagedCard).AddToFavorites(PROVIDER_NO, null);
+            assertThat(response.getStatus()).isEqualTo(400);
+            verify(stagedCard, never()).AddToFavorites(PROVIDER_NO, null);
         }
 
         @Test

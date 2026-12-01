@@ -285,6 +285,7 @@ final class CdsMedicationResidualReader {
             if (currentSource == null) return original;
             try (Reader token = fields.openToken(record, currentSource)) {
                 var current = CdsSourceContextParser.read(token, Set.of(COMPONENTS_PATH));
+                if (!current.has("fields")) return original;
                 var row = CdsSourceContextParser.row(current, "fields");
                 return row.has(COMPONENTS) ? CdsSourceContextParser.text(row, COMPONENTS) : null;
             } catch (IllegalArgumentException unsupportedShape) {
@@ -313,7 +314,7 @@ final class CdsMedicationResidualReader {
             com.fasterxml.jackson.databind.JsonNode document;
             try (Reader token = fields.openToken(record, content)) {
                 document = CdsSourceContextParser.read(token, Set.of("quantityUnit", "fields/quantity", "fields/unit",
-                        "fields/unitName", "fields/prn", "fields/cds_projection_incomplete",
+                        "fields/unitName", "fields/prn", "fields/cds_currentness", "fields/cds_projection_incomplete",
                         "fields/cds_dispense_unit_copied", COMPONENTS_PATH));
             } catch (IllegalArgumentException malformed) {
                 if (current) return null; // Older CurrentSource extensions could have unrelated shapes.
@@ -327,6 +328,11 @@ final class CdsMedicationResidualReader {
                 // Some earlier CARLOS transfer files included this column in their source snapshot.
                 String copied = row.has("cds_dispense_unit_copied") ? CdsSourceContextParser.text(row, "cds_dispense_unit_copied") : null;
                 if (copied != null && !"0".equals(copied) && !"1".equals(copied)) throw invalidValue();
+                if (!current && copied == null && row.hasNonNull("cds_currentness") && unit != null && !unit.isBlank()) {
+                    // Older native exporters copied unitName to both the declaration and Quantity for
+                    // imported rows whose original receipt was unavailable. Neither proves origin.
+                    throw invalidValue();
+                }
                 if (document.has("quantityUnit")) {
                     var declaration = document.get("quantityUnit");
                     if (!declaration.isNull() && !declaration.isTextual()) throw invalidValue();

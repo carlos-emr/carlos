@@ -626,6 +626,7 @@ DROP = {
 # still get shadow-table capture, just without blocking.
 B3_COLUMNS = {
     ("drugs", "dispensingUnits"),
+    ("favorites", "dispensingUnits"),
     ("document", "fileSignature"),
 }
 # (drugs.outside_provider survives in CARLOS and copies; the generator
@@ -727,7 +728,7 @@ NOT_RENAMES = {
          "archived_before_lifecycle", "archived_date_before_lifecycle", "archived_reason_before_lifecycle",
          "medication_components")),
     ("favorites", "dispensingUnits"): (
-        "the ingredient snapshot records product components; dispensing units retain their own source field",
+        "O19 stores dispensingUnits separately from unitName. A populated value is shadowed and requires preflight review before transfer",
         ("medication_components",)),
 
     # The eRx module CARLOS removed. CARLOS's defaultBillingLocation and

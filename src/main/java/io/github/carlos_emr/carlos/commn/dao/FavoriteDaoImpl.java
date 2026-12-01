@@ -141,7 +141,6 @@ public class FavoriteDaoImpl extends AbstractDaoImpl<Favorite> implements Favori
     private static final java.util.Map<String, Object> NULLABLE_DEFAULTS = java.util.Map.of(
             "takeMin", 0f,
             "takeMax", 0f,
-            "repeat", 0,
             "customInstructions", Boolean.FALSE
     );
 

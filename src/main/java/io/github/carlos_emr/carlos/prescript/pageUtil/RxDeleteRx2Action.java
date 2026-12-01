@@ -453,14 +453,13 @@ public final class RxDeleteRx2Action extends ActionSupport {
      *
      * Expected request parameters:
      * <ul>
-     * <li>drugId - String ID of the discontinued drug</li>
-     * <li>drugSpecial - String special instructions for the drug</li>
      * <li>reason - String reason for discontinuation</li>
      * <li>comment - String additional comments about discontinuation</li>
      * </ul>
      *
      * @param request HttpServletRequest containing discontinuation details
      * @param sessionDemographicNo the Rx session's patient, already verified to own the drug
+     * @param drug the discontinued medication, with its stored identity and directions
      */
     private void createDiscontinueNote(HttpServletRequest request, int sessionDemographicNo, Drug drug) {
         //create a note and store this info in casemanagement_note table

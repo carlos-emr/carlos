@@ -716,7 +716,7 @@ public class RxUtil {
         return wholeDurationUnits(typedQuantity, rx, rx.getDurationUnit());
     }
 
-    /** True when the unit name is non-blank and not the legacy placeholder string {@code "null"}. */
+    /** Finds the first numeric amount, including a decimal or simple fraction, in recorded quantity text. */
     private static NumberToken findFirstQuantityAmount(String text) {
         for (int index = 0; index < text.length(); index++) {
             NumberToken token = findDecimalAt(text, index);
@@ -745,6 +745,7 @@ public class RxUtil {
         return duration.min(BigDecimal.valueOf(Integer.MAX_VALUE)).toPlainString();
     }
 
+    /** True when the unit name is non-blank and not the legacy placeholder string {@code "null"}. */
     private static boolean hasUnitName(String unitName) {
         return unitName != null && !unitName.isBlank()
                 && !org.apache.commons.lang3.Strings.CI.equals("null", unitName.strip());

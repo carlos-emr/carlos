@@ -190,12 +190,17 @@ public final class CdsExportNativeMedicationMapper {
         // A native row can hold the import's provenance columns: the Rx page's long-term toggle
         // (RxWriteScript2Action.updateLongTermStatus) saves a copy of an imported prescription
         // with them (Prescription.syncDrug) and archives the imported row. The copy is a
-        // prescription of this chart like any other, so it is exported by the native rules and
-        // never held (it held the patient as CDS_EXPORT_NATIVE_MEDICATION_REQUIRES_REVIEW):
+        // prescription of this chart. A surviving dispense unit on such a row still needs evidence.
         // cds_dose_text is the dose the Rx page shows (Prescription.getDosageDisplay) and is
         // Dosage; a cds_currentness that agrees with the status is its witness; any other
         // value, and a cds_projection_incomplete flag of 1, travels exactly in the residual
         // (UNMAPPED_NATIVE_VALUE is a carried rule) with the rest of the row.
+        if (source.get("cds_currentness") != null && populated(source.get("unitName"))
+                && !source.get("unitName").isBlank()) {
+            // An imported row without a matching retained receipt can still contain the old dose-unit copy.
+            throw new io.github.carlos_emr.carlos.demographic.cdsexport.support.CdsExportMappingReviewException(
+                    "CDS_EXPORT_MEDICATION_DISPENSE_UNIT_REQUIRES_REVIEW");
+        }
         boolean archived = flag(source.get("archived"));
         String custom = source.get("customName"), brand = source.get("BN");
         // RxPrescriptionData.isCustom/getDrugName gives an authored custom name precedence.

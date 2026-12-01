@@ -1621,7 +1621,7 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
             assertThat(new ObjectMapper().readTree(response.getContentAsString()).path("restoredValue").asText())
                     .isEmpty();
 
-            // Blank repeats_ clears repeat to 0 in session stash and advances calculationSequence.
+            // An empty blur restores the recorded refill count and leaves the draft revision intact.
             card.setRepeat(3);
             request = new MockHttpServletRequest("POST", "/rx/WriteScript");
             request.setSession(session);
@@ -1634,11 +1634,11 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
             servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
             servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
             assertThat(new RxWriteScript2Action(mockSignatureStampService).updateProperty()).isNull();
-            assertThat(card.getRepeat()).isZero();
+            assertThat(card.getRecordedRepeat()).isEqualTo(3);
             int seqAfterRepeatClear = card.getCalculationSequence();
-            assertThat(seqAfterRepeatClear).isEqualTo(1);
-            assertThat(new ObjectMapper().readTree(response.getContentAsString()).path("calculationSequence").asInt())
-                    .isEqualTo(seqAfterRepeatClear);
+            assertThat(seqAfterRepeatClear).isZero();
+            assertThat(new ObjectMapper().readTree(response.getContentAsString()).path("restoredValue").asText())
+                    .isEqualTo("3");
 
             // Unchanged duration_ blur does NOT freeze durationSpecifiedByUser; non-digit duration_ returns 400.
             card.setDuration("30");

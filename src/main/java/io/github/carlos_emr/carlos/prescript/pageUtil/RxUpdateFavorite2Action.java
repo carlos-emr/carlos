@@ -209,8 +209,10 @@ public final class RxUpdateFavorite2Action extends ActionSupport {
             return false;
         }
         if (Float.compare(minimum, favorite.getTakeMin()) == 0 && Float.compare(maximum, favorite.getTakeMax()) == 0) return true;
-        if (!Float.isFinite(minimum) || !Float.isFinite(maximum) || minimum < 0 || maximum < 0
-                || minimum > maximum) {
+        if (!Float.isFinite(minimum) || !Float.isFinite(maximum)
+                || minimum < 0 && !(minimum == -1f && favorite.getTakeMin() == -1f)
+                || maximum < 0 && !(maximum == -1f && favorite.getTakeMax() == -1f)
+                || maximum >= 0 && minimum > maximum) {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST);
             return false;
         }
@@ -233,7 +235,7 @@ public final class RxUpdateFavorite2Action extends ActionSupport {
             io.github.carlos_emr.carlos.webserv.rest.to.model.MedicationDetails.requireFits(favorite.getCustomName(), 120);
             io.github.carlos_emr.carlos.webserv.rest.to.model.MedicationDetails.requireFits(favorite.getDuration(), 1024);
             return true;
-        } catch (io.github.carlos_emr.carlos.webserv.rest.to.model.MedicationDetails.FieldCapacityException tooLong) {
+        } catch (IllegalArgumentException invalid) {
             return false;
         }
     }

@@ -85,8 +85,10 @@ final class Cds4MedicationExportSupport {
         }
         if (StringUtils.filled(explicit)) {
             String standard = CdsNativeExtensionContract.ArchiveRegimen.standardElement(explicit, 120);
-            if (!java.util.Objects.equals(explicit, standard)) addResidualText(medication, "Recorded administered dose", explicit);
-            if (standard == null) return;
+            if (unit == null || !java.util.Objects.equals(explicit, standard)) {
+                addResidualText(medication, "Recorded administered dose", explicit);
+            }
+            if (unit == null || standard == null) return;
             medication.setDosage(standard);
         } else {
             float min = prescription.getTakeMin();
@@ -101,15 +103,15 @@ final class Cds4MedicationExportSupport {
                 addResidualText(medication, label, RxUtil.recordedDoseText(amount, recordedUnit));
                 return;
             }
-            if (unit == null || min <= 0 || max < min) {
+            if (min <= 0 || max <= 0) return;
+            String range = min == max ? plainDosage(min) : plainDosage(min) + "-" + plainDosage(max);
+            if (unit == null || max < min) {
+                addResidualText(medication, "Recorded dose range", RxUtil.recordedDoseText(range, recordedUnit));
                 return;
             }
-            medication.setDosage(
-                    min == max ? plainDosage(min) : plainDosage(min) + "-" + plainDosage(max));
+            medication.setDosage(range);
         }
-        if (unit != null) {
-            medication.setDosageUnitOfMeasure(unit);
-        }
+        medication.setDosageUnitOfMeasure(unit);
     }
 
     /**

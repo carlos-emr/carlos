@@ -376,7 +376,7 @@ public final class CdsNativeBaselineCodec {
                 || references.length() > 65_536
                 || targetDigest == null
                 || !targetDigest.matches("[0-9a-f]{64}")
-                || !targetDigest.equals(sha(references))) invalid();
+                || !MessageDigest.isEqual(targetDigest.getBytes(StandardCharsets.US_ASCII), sha(references).getBytes(StandardCharsets.US_ASCII))) invalid();
         JsonNode receipt = JSON.readTree(references);
         exact(receipt, Set.of("protocol", "refs"));
         if (!receipt.get("protocol").isIntegralNumber()

@@ -39,6 +39,11 @@ import java.util.List;
  * first ingredient's amount Strength cannot hold), restored from the sender's carrier once its
  * DrugDescription proves it. Null means not restored: the persister then stores the Strength
  * element as before. It is omitted from the sealed preparation when null for the same reason.
+ *
+ * <p>{@code medicationComponents} holds the exact verified ingredient text from the native row.
+ * {@code writtenDirections} identifies the separately preserved directions on a CARLOS patient
+ * archive. Both members are omitted when absent. Inside a present directions object, {@code text}
+ * is always serialized, including an explicitly null value.
  */
 public record CdsMedicationDto(String name, String din, String description, String strengthAmount,
         String strengthUnit, String dose, String doseUnit, String form, String route,

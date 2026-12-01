@@ -12,6 +12,17 @@ import org.junit.jupiter.api.Test;
 @Tag("unit")
 class DrugLookUpManagerMedicationUnitTest {
     @Test
+    void shouldDistinguishAnUnevaluatedSearchResultFromACompleteOrEmptyIngredientList() {
+        var complete = new DrugSearchTo1();
+        assertThat(complete.getComponentDataComplete()).isNull();
+        DrugLookUpManager.populateComponents(complete, List.of(Map.of("name", "First", "unit", "mg", "strength", "10")));
+        assertThat(complete.getComponentDataComplete()).isTrue();
+        var empty = new DrugSearchTo1();
+        DrugLookUpManager.populateComponents(empty, List.of());
+        assertThat(empty.getComponentDataComplete()).isFalse();
+    }
+
+    @Test
     void retainsOrderAndRecordedUnitsFromXmlRpcComponents() {
         var result = new DrugSearchTo1();
         DrugLookUpManager.populateComponents(result, List.of(

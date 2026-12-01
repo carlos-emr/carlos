@@ -28,7 +28,7 @@ public record DrugStrength(Float amount, String unit) {
     /** Verifies each supplied legacy strength field against the product evidence used on read. */
     public void requireMatchingEcho(Float legacyStrength, String legacyUnit) {
         if (legacyStrength != null && !legacyStrength.equals(amount)
-                || legacyUnit != null && !legacyUnit.isBlank() && !legacyUnit.strip().equals(unit)) {
+                || legacyUnit != null && !legacyUnit.isBlank() && !Strings.CI.equals(legacyUnit.strip(), unit)) {
             throw new IllegalArgumentException("Legacy and exact medication strengths disagree");
         }
     }

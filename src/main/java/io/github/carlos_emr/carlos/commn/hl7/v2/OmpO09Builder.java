@@ -212,6 +212,12 @@ public final class OmpO09Builder {
             String notice = minimumOnly ? "Recorded minimum only: " + amount + ". Upper dose unconfirmed."
                     : "Recorded maximum only: " + amount + ". Lower dose unconfirmed.";
             rxo.getProviderSPharmacyTreatmentInstructions(instruction).getText().setValue(wireText(notice));
+        } else if (StringUtils.isBlank(drug.getCdsDoseText()) && Float.isFinite(minimum) && Float.isFinite(maximum)
+                && minimum > 0 && maximum > 0 && (doseUnit == null || maximum < minimum)) {
+            String range = minimum == maximum ? DoseText.of(minimum) : DoseText.of(minimum) + "-" + DoseText.of(maximum);
+            String notice = "Dose bounds as recorded: " + RxUtil.recordedDoseText(range, doseUnit)
+                    + (doseUnit == null ? ". Dose unit unconfirmed." : ". Dose range requires review.");
+            rxo.getProviderSPharmacyTreatmentInstructions(instruction).getText().setValue(wireText(notice));
         }
 
         CWE administraionRouteMethod = rxo.getProviderSAdministrationInstructions(0);

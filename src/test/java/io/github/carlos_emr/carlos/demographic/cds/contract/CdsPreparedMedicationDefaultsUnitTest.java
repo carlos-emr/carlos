@@ -34,12 +34,12 @@ class CdsPreparedMedicationDefaultsUnitTest {
     private final JsonMapper json = JsonMapper.builder().build();
 
     @Test
-    void shouldKeepRestoredFieldsAbsent_whenReopeningAnOlderPreparedPrescription() throws Exception {
+    void shouldRestoreMissingFieldsAsExplicitNulls_whenReopeningAnOlderPreparedPrescription() throws Exception {
         var prepared = CdsPreparedMedicationDefaults.apply(json.readTree("{\"source\":{\"durationDays\":null}}"));
         var reopened = CdsPreparedMedicationDefaults.apply(prepared);
         assertThat(reopened).isEqualTo(prepared);
         for (String field : java.util.List.of("quantityUnit", "asNeeded", "strengthText", "writtenDirections", "medicationComponents")) {
-            assertThat(reopened.path("source").get(field).isNull()).as(field).isTrue();
+            assertThat(reopened.path("source").path(field).isNull()).as(field).isTrue();
         }
     }
 

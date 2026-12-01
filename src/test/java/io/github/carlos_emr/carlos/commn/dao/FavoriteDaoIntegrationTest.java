@@ -326,7 +326,11 @@ public class FavoriteDaoIntegrationTest extends CarlosTestBase {
                 "7", 0, false, false, "Legacy PRN text", "Synthetic generic", "ORIGINAL",
                 "", "", "tablet", "", "", "", false, "");
         assertThat(resavedLegacy.Save()).isTrue();
-        assertThat(resavedLegacy.getFavoriteId()).isEqualTo(legacyNulls.getId());
+        assertThat(resavedLegacy.getFavoriteId()).isNotEqualTo(legacyNulls.getId());
+        assertThat(dao.find(resavedLegacy.getFavoriteId()).getRecordedRepeat()).isZero();
+        assertThat(dao.find(legacyNulls.getId()).getRecordedRepeat()).isNull();
+        var historical = dao.find(legacyNulls.getId());
+        assertThat(dao.findDuplicate(historical).getId()).isEqualTo(legacyNulls.getId());
 
         // Exact medicationDetails distinguishes trailing whitespace / case differences on quantity and unitName.
         Favorite exactA = new Favorite();

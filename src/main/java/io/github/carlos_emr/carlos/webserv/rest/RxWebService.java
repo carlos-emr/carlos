@@ -450,6 +450,15 @@ public class RxWebService extends AbstractServiceImpl {
 
         } catch (RuntimeException failed) {
             requireNoWriteConflict(failed);
+            if (failed instanceof jakarta.persistence.PersistenceException
+                    || failed instanceof org.springframework.dao.DataAccessException
+                    || failed instanceof org.springframework.transaction.TransactionException) {
+                logger.error("Medication creation could not be confirmed ({})",
+                        io.github.carlos_emr.carlos.utility.LogSafe.exceptionTrace(failed));
+                resp.setSuccess(false);
+                resp.setMessage("Could not confirm the medication save. Review the chart before retrying.");
+                throw new jakarta.ws.rs.InternalServerErrorException(jakarta.ws.rs.core.Response.serverError().entity(resp).build());
+            }
             throw failed;
         }
 

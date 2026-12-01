@@ -593,7 +593,7 @@ ${carlos:forHtml(drugs.patientReportedUse)}</div>
                         </c:if>
 
                         <c:if test="${bpmhReviewUnavailable and bpmh.formId == 0 and not empty bpmhSubmissionToken}">
-                            <button type="submit" name="method" value="save" formnovalidate><fmt:message key="colcamex.formBPMH.review.retry"/></button>
+                            <button type="submit" name="method" value="review" formnovalidate><fmt:message key="colcamex.formBPMH.review.retry"/></button>
                         </c:if>
 
                         <c:if test="${not empty savedMessage}">

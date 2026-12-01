@@ -643,9 +643,14 @@ class CdsExportNativeMedicationMapperUnitTest {
         fields.put("cds_currentness", "CURRENT");
         for (String dispense : new String[] {null, "tablet", "bottle"}) {
             fields.put("unitName", dispense);
+            if (dispense != null) {
+                org.assertj.core.api.Assertions.assertThatThrownBy(() -> mapper.map(27, prescribed(fields), List.of(), Map.of()))
+                        .hasMessageContaining("CDS_EXPORT_MEDICATION_DISPENSE_UNIT_REQUIRES_REVIEW");
+                continue;
+            }
             var exported = mapper.map(27, prescribed(fields), List.of(), Map.of());
             assertThat(exported.value().fields())
-                    .containsEntry(Field.Quantity, dispense == null ? "30" : "30 " + dispense)
+                    .containsEntry(Field.Quantity, "30")
                     .containsEntry(Field.DosageUnitOfMeasure, "tablet");
             var received = receive(exported);
             assertThat(received.quantity()).isEqualTo("30");
@@ -1531,6 +1536,9 @@ class CdsExportNativeMedicationMapperUnitTest {
                         "\"archived_before_lifecycle\":\"0\"",
                         "\"archived_reason_before_lifecycle\":\"other\"",
                         "\"medication_components\"");
+        var stored = new com.fasterxml.jackson.databind.ObjectMapper().readTree(result.metadata()).required("fields");
+        assertThat(stored.path("archived_date_before_lifecycle").asText()).isEqualTo(fields.get("archived_date_before_lifecycle"));
+        assertThat(stored.path("medication_components").asText()).isEqualTo(fields.get("medication_components"));
         render(CdsCategory.MEDICATIONS_AND_TREATMENTS, xml -> mapper.write(result, xml));
     }
 }

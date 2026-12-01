@@ -220,6 +220,9 @@ test('actual Print step accepts a native inline response and checks both saved P
         await work;
         assert.equal(f.state.clicks, 1);
         assert.equal(f.state.fetches, 1);
+        sandbox.process.env.DOCUMENT_DIR = path.join(directory, 'missing');
+        await assert.rejects(vm.runInNewContext('(async () => { ' + source.slice(start, end) + ' })()', sandbox), {code: 'ENOENT'});
+        sandbox.process.env.DOCUMENT_DIR = directory;
         fs.writeFileSync(path.join(directory, 'history_bpmh_123_bpmh_template_marked.pdf'), '');
         await assert.rejects(vm.runInNewContext(`(async () => { ${source.slice(start, end)} })()`, sandbox), /left its stamped PDF/);
       }

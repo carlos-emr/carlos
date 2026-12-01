@@ -1775,11 +1775,14 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
         }
 
         @Test
-        @DisplayName("should cover getClcr, dispense quantity edge cases, wholeDurationUnits, non-fractional taper, and custom/discontinued product matching")
-        void shouldHandleClcrQuantityDurationTaperAndCustomProductHelpers_whenCalled() throws Exception {
+        void shouldCalculatePositiveCreatinineClearance_forBothSexFactors() throws Exception {
             assertThat(RxUtil.getClcr(60, 70.0, 80.0, false)).isPositive();
             assertThat(RxUtil.getClcr(60, 70.0, 80.0, true)).isPositive();
 
+        }
+
+        @Test
+        void shouldRetainAmbiguousQuantities_andExtractOnlyAnUnambiguousDispenseAmount() throws Exception {
             assertThat(RxUtil.getQuantityFromQuantityText(null)).isNull();
             assertThat(RxUtil.getQuantityFromQuantityText("   ")).isNull();
             assertThat(stagedDispense("as directed").getRecordedQuantity()).isEqualTo("as directed");
@@ -1788,6 +1791,10 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
             assertThat(stagedDispense("30 (120 mL)").getRecordedQuantity()).isEqualTo("30 (120 mL)");
             assertThat(stagedDispense("30 bottles (120 mL)").getRecordedQuantity()).isEqualTo("30");
 
+        }
+
+        @Test
+        void shouldCalculateOnlyWholeDurationPeriods_whenTheAmountAndDoseAreUsable() throws Exception {
             assertThat(RxUtil.wholeDurationUnits(30.0, 1.0, "OD", "D")).isEqualTo("30");
             assertThat(RxUtil.wholeDurationUnits(Double.NaN, 1.0, "OD", "D")).isNull();
             assertThat(RxUtil.wholeDurationUnits(-1.0, 1.0, "OD", "D")).isNull();
@@ -1797,6 +1804,10 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
             fracRx.setFrequencyCode("OD");
             assertThat(RxUtil.wholeDurationUnits("not-a-number", fracRx, "D")).isNull();
 
+        }
+
+        @Test
+        void shouldKeepTheFirstWholeDoseAndTotalQuantity_whenParsingATaper() throws Exception {
             // Non-fractional taper segment 1 keeps whole takeMax via float setter branch.
             RxPrescriptionData.Prescription taper = prescriptionWithSpecial("Take 2 tabs daily x 5 days then 1 tab daily x 5 days");
             RxUtil.instrucParser(taper);
@@ -1804,6 +1815,10 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
             assertThat(taper.getTakeMax()).isEqualTo(2f);
             assertThat(taper.getQuantity()).isEqualTo("15");
 
+        }
+
+        @Test
+        void shouldSelectTheLatestDiscontinuedPrescription_forTheSameCustomProduct() throws Exception {
             // Custom vs non-custom product matching and multiple discontinued orders picking highest id.
             io.github.carlos_emr.carlos.commn.dao.DrugDao dao =
                     org.mockito.Mockito.mock(io.github.carlos_emr.carlos.commn.dao.DrugDao.class);

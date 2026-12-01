@@ -149,6 +149,11 @@ class DemographicExportAction42ActionDosageFormatUnitTest {
         Cds4MedicationExportSupport.writeMedicationDose(medication, prescription);
         assertThat(medication.isSetDosage()).isFalse();
 
+        assertThat(medication.getResidualInfo().getDataElementArray()).anySatisfy(entry -> {
+            assertThat(entry.getName()).isEqualTo("Recorded dose range");
+            assertThat(entry.getContent()).isEqualTo("2-1 tablet");
+        });
+
         prescription.setTakeMin(Float.NaN);
         prescription.setTakeMax(1);
         Cds4MedicationExportSupport.writeMedicationDose(medication, prescription);
@@ -179,7 +184,11 @@ class DemographicExportAction42ActionDosageFormatUnitTest {
         overlongUnitRx.setCdsDoseText("1-2");
         overlongUnitRx.setUnit("u".repeat(51));
         Cds4MedicationExportSupport.writeMedicationDose(explicitMed, overlongUnitRx);
-        assertThat(explicitMed.getDosage()).isEqualTo("1-2");
+        assertThat(explicitMed.isSetDosage()).isFalse();
+        assertThat(explicitMed.getResidualInfo().getDataElementArray()).anySatisfy(entry -> {
+            assertThat(entry.getName()).isEqualTo("Recorded administered dose");
+            assertThat(entry.getContent()).isEqualTo("1-2");
+        });
         assertThat(explicitMed.isSetDosageUnitOfMeasure()).isFalse();
 
         assertThat(Cds4MedicationExportSupport.plainDosage(null)).isEqualTo("0");

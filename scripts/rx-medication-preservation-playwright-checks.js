@@ -50,6 +50,7 @@ function consumeSingleExpectedFailure(recorder, status, pathSuffix, responseStar
 }
 
 async function workflow(s) {
+  h.assert(process.env.EXCLUSIVE === '1', 'Medication preservation checks require an exclusive disposable installation');
   const { sql, patient, provider, marker, context, config, recorder } = s;
   const q = h.sqlString;
   const tag = marker.slice(-8);

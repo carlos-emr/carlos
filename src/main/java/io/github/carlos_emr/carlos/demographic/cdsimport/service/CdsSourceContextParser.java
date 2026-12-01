@@ -45,9 +45,9 @@ import java.util.Set;
  *
  * <p>This reader therefore never materializes the document. It walks it once and keeps only the
  * members the caller names; every other value, of any size, is skipped where it stands. What it
- * keeps is bounded by what the importer can restore: a kept text is at most
- * {@link #RESTORABLE_UNITS} UTF-16 units, the longest text a carrier value is restored from
- * (an appointment's complete notes), and array elements are handed to the
+ * keeps is bounded by what the importer can restore. Medication ingredient text may occupy
+ * {@link #MEDIUMTEXT_BYTES} UTF-8 bytes. Other text is limited to {@link #RESTORABLE_UNITS}
+ * UTF-16 units (an appointment's complete notes), and array elements are handed to the
  * caller one at a time. It accepts only one object with {@code "version":1}, nesting of at most
  * 16, no repeated member among those it keeps, and nothing after the document. Any other
  * content, and a kept text longer than any column could hold, is refused, never repaired; the
@@ -55,7 +55,7 @@ import java.util.Set;
  */
 final class CdsSourceContextParser {
     /**
-     * UTF-16 units of the longest text restored from a carrier: the complete notes of an
+     * UTF-16 units of the longest restored text apart from medication ingredients: the complete notes of an
      * appointment, which are its notes column (32,768 characters) with the labelled lines the
      * exporter composes around it (a reason-list label, the booking name and the remarks, each a
      * short column). Derived from column capacities; not a limit on the carrier, whose other
@@ -181,8 +181,7 @@ final class CdsSourceContextParser {
             case VALUE_STRING:
                 String text = parser.getText();
                 if (INGREDIENT_PATH.equals(member)) {
-                    if (!CdsNativeExtensionContract.storable(text) || text.indexOf('\0') >= 0
-                            || text.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > MEDIUMTEXT_BYTES) throw malformed();
+                    if (text.indexOf('\0') >= 0 || com.google.common.base.Utf8.encodedLength(text) > MEDIUMTEXT_BYTES) throw malformed();
                 } else if (text.length() > RESTORABLE_UNITS) {
                     throw malformed();
                 }

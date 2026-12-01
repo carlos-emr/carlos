@@ -93,6 +93,7 @@ class DrugConverterUnitTest {
         for (String owner : java.util.List.of("A001B2", "001234", "123456")) {
             var candidate = new io.github.carlos_emr.carlos.commn.model.Favorite();
             candidate.setProviderNo(owner);
+            candidate.setName("Recorded product");
             var transfer = favorites.getAsTransferObject(info, candidate);
             assertThat(transfer.getProviderIdentifier()).isEqualTo(owner.equals("123456") ? null : owner);
             assertThat(transfer.getProviderNo()).isEqualTo(owner.equals("A001B2") ? null : Integer.valueOf(owner));
@@ -160,6 +161,7 @@ class DrugConverterUnitTest {
         drug.setLongTerm(false);
         drug.setNoSubstitutions(false);
         var favorite = new FavoriteTo1();
+        favorite.setFavoriteName("Example");
         var favorites = new FavoriteConverterImpl();
         for (var field : java.util.Map.of("BrandName", 255, "GenericName", 255, "RegionalIdentifier", 100,
                 "Form", 120, "Route", 120, "Frequency", 120, "DurationUnit", 1).entrySet()) {
@@ -213,6 +215,7 @@ class DrugConverterUnitTest {
         medication.setLongTerm(false);
         medication.setNoSubstitutions(false);
         var favorite = new FavoriteTo1();
+        favorite.setFavoriteName("Example");
         var favorites = new FavoriteConverterImpl();
 
         // MariaDB VARCHAR counts Unicode characters, including supplementary code points.

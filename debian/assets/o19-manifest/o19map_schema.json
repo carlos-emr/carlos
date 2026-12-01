@@ -2,7 +2,7 @@
  "format": 3,
  "kind": "o19map-schema",
  "generator": "scripts/migration/o19/generate_manifests.py",
- "SCHEMA_MAP_VERSION": "o19map-8+f8f4e786",
+ "SCHEMA_MAP_VERSION": "o19map-8+96f81676",
  "O19_PROFILE": "on",
  "O19_SOURCE_COMMIT": "a7900d569d3faf741993e5e1da8c14021bbefede",
  "TABLES": {
@@ -2795,7 +2795,8 @@
    ],
    "dropped": {
     "dispensingUnits": {
-     "nondefault": "s.`dispensingUnits` IS NOT NULL AND s.`dispensingUnits` <> ''"
+     "nondefault": "s.`dispensingUnits` IS NOT NULL AND s.`dispensingUnits` <> ''",
+     "b3": true
     }
    }
   },
@@ -24769,7 +24770,7 @@
  },
  "PROFILES": {
   "bc": {
-   "SCHEMA_MAP_VERSION": "o19map-8+553537f8",
+   "SCHEMA_MAP_VERSION": "o19map-8+8d3f9b03",
    "O19_PROFILE": "bc",
    "TABLES": {
     "AppDefinition": {
@@ -27527,7 +27528,8 @@
      ],
      "dropped": {
       "dispensingUnits": {
-       "nondefault": "s.`dispensingUnits` IS NOT NULL AND s.`dispensingUnits` <> ''"
+       "nondefault": "s.`dispensingUnits` IS NOT NULL AND s.`dispensingUnits` <> ''",
+       "b3": true
       }
      }
     },

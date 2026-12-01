@@ -106,7 +106,8 @@ public class BpmhFormRetrieve2Action extends ActionSupport {
         String method = request.getParameter("method");
         // Save and print both store the form (print saves a new one, formId 0, before streaming it), so they
         // come only as the form's POST, as the page sends them. Opening a form stays open to GET.
-        if (("save".equals(method) || "print".equals(method)) && !"POST".equals(request.getMethod())) {
+        boolean reload = "review".equals(method);
+        if ((reload || "save".equals(method) || "print".equals(method)) && !"POST".equals(request.getMethod())) {
             response.setHeader("Allow", "POST");
             try {
                 response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
@@ -115,7 +116,7 @@ public class BpmhFormRetrieve2Action extends ActionSupport {
             }
             return NONE;
         }
-        if ("save".equals(method) || "print".equals(method)) {
+        if (reload || "save".equals(method) || "print".equals(method)) {
             if (form == null || org.apache.commons.lang3.math.NumberUtils.toInt(form.getDemographicNo(), -1) != requestedPatient
                     || "print".equals(method) && org.apache.commons.lang3.math.NumberUtils.toInt(form.getFormId(), -1) < 0) {
                 response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
@@ -124,6 +125,16 @@ public class BpmhFormRetrieve2Action extends ActionSupport {
             if ("0".equals(form.getFormId()) && !readSubmittedRowText()) {
                 response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
                 return NONE;
+            }
+            if (reload) {
+                if (!"0".equals(form.getFormId())) {
+                    response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+                    return NONE;
+                }
+                requirePatientRead(loggedInInfo, requestedPatient);
+                request.setAttribute("bpmhSubmissionToken", FormSubmissionGuard.issue(request.getSession(),
+                        FormSubmissionGuard.Scope.BPMH_REVIEW, submissionBinding(loggedInInfo, requestedPatient)));
+                return redisplayDraft(loggedInInfo, requestedPatient, true);
             }
             String[] stage = {"prepare"};
             try {
@@ -155,16 +166,16 @@ public class BpmhFormRetrieve2Action extends ActionSupport {
                 throw refusal;
             } catch (IOException | RuntimeException error) {
                 if (io.github.carlos_emr.carlos.utility.DatabaseWriteConflict.isConflict(error)) {
-                    return showConflict(loggedInInfo, requestedPatient);
+                    return redisplayDraft(loggedInInfo, requestedPatient, false);
                 }
                 Throwable cause = error instanceof UncheckedIOException wrapped && wrapped.getCause() != null
                         ? wrapped.getCause() : error;
                 logger.error("BPMH {} failed at stage {} ({})",
-                        "save".equals(method) ? "save" : "print", stage[0], cause.getClass().getSimpleName());
+                        "save".equals(method) ? "save" : "print", stage[0], io.github.carlos_emr.carlos.utility.LogSafe.exceptionTrace(cause));
                 try {
                     if (!response.isCommitted()) response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
                 } catch (IOException failure) {
-                    logger.error("BPMH error response failed ({})", failure.getClass().getSimpleName());
+                    logger.error("BPMH error response failed ({})", io.github.carlos_emr.carlos.utility.LogSafe.exceptionTrace(failure));
                 }
                 return NONE;
             }
@@ -346,9 +357,9 @@ public class BpmhFormRetrieve2Action extends ActionSupport {
     }
 
     /** Read again after rollback so a failed read cannot publish a partial chart or erase the draft. */
-    private String showConflict(LoggedInInfo info, int patient) {
+    private String redisplayDraft(LoggedInInfo info, int patient, boolean requestedReload) {
         int id = org.apache.commons.lang3.math.NumberUtils.toInt(form.getFormId(), 0);
-        response.setStatus(HttpServletResponse.SC_CONFLICT);
+        if (!requestedReload) response.setStatus(HttpServletResponse.SC_CONFLICT);
         request.setAttribute(id == 0 ? "bpmhReviewChanged" : "bpmhHistoryBusy", true);
         try {
             var refreshed = inReviewTransaction(() -> prepareForm(info, patient, id));
@@ -360,11 +371,13 @@ public class BpmhFormRetrieve2Action extends ActionSupport {
             return NONE;
         } catch (RuntimeException unavailable) {
             if (!io.github.carlos_emr.carlos.utility.DatabaseWriteConflict.isConflict(unavailable)) throw unavailable;
+            if (requestedReload) response.setStatus(HttpServletResponse.SC_CONFLICT);
             if (id != 0) {
                 request.setAttribute("bpmhHistoryUnavailable", true);
                 return SUCCESS;
             }
             var draft = editableFields(form);
+            draft.setReviewToken(form.getReviewToken());
             draft.setFormId("0");
             request.setAttribute("bpmh", draft);
             request.setAttribute("bpmhReviewUnavailable", true);

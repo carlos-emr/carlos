@@ -180,6 +180,7 @@ def signature_png(size=96 * 1024):
 
 def build_cases(phrases, corpus, repo=ROOT):
     cases = []
+    variants = [("full", corpus)] + [(f"phrase-{i + 1}", p["text"]) for i, p in enumerate(phrases)]
     for route, fields in (
         ("/carlos/formBPMH", ("form.note", "bpmhReportedMedication", "bpmhReportedUse", "bpmhInstruction")),
         ("/carlos/rx/addFavorite2", ("favoriteName",)),
@@ -187,7 +188,8 @@ def build_cases(phrases, corpus, repo=ROOT):
         ("/carlos/rx/updateFavorite2", ("favoriteName", "quantity")),
     ):
         for field in fields:
-            cases.append(request_case(f"medication-prose-{route.split('/')[-1]}-{field}", 6424, route, field, corpus))
+            for variant, value in variants:
+                cases.append(request_case(f"medication-prose-{route.split('/')[-1]}-{field}-{variant}", 6424, route, field, value))
     rourke = "/carlos/form/formname"
     identity = (("form_class", "Rourke2020"),)
     cases.append(request_case("rourke-prose", 5400, rourke, "c_birthRemarks", corpus, extra=identity))
@@ -237,7 +239,6 @@ def build_cases(phrases, corpus, repo=ROOT):
     rx_fields = {"instructions": "instructions", "drugName": "drugName", "comment": "rxComment"}
     # Every phrase separately diagnoses a failure hidden by a combined score;
     # the combined case proves the complete corpus survives in one field.
-    variants = [("full", corpus)] + [(f"phrase-{i + 1}", p["text"]) for i, p in enumerate(phrases)]
     fields = [
         ("letter", 4571, LETTER, "Letter", "POST", ()),
         ("custom-name", 4572, RX, "customName", "POST", (("parameterValue", "saveCustomName"), ("randomId", "522730"))),

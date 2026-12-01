@@ -1607,17 +1607,15 @@ public final class RxWriteScript2Action extends ActionSupport {
                 }
             } else if (elem.equals("repeats_" + num)) {
                 String trimmed = val.trim();
-                int updatedRepeat;
                 if (trimmed.isEmpty() || trimmed.equalsIgnoreCase("null")) {
-                    updatedRepeat = 0;
+                    writeRestoredPropertyValue(Objects.toString(current.getRecordedRepeat(), ""));
                 } else {
                     if (!trimmed.matches(UP_TO_NINE_DIGITS)) return reportInvalidRepeats();
-                    updatedRepeat = Integer.parseInt(trimmed);
-                }
-                if ((!trimmed.isEmpty() || current.getRecordedRepeat() != null)
-                        && !Objects.equals(updatedRepeat, current.getRecordedRepeat())) {
-                    rx.setRepeat(updatedRepeat);
-                    clinicalFieldUpdated = true;
+                    int updatedRepeat = Integer.parseInt(trimmed);
+                    if (!Objects.equals(updatedRepeat, current.getRecordedRepeat())) {
+                        rx.setRepeat(updatedRepeat);
+                        clinicalFieldUpdated = true;
+                    }
                 }
             } else if (elem.equals("siInput_" + num)) {
                 String instruction = specialInstructionValue(val);
@@ -2512,6 +2510,18 @@ public final class RxWriteScript2Action extends ActionSupport {
                 response.sendError(HttpServletResponse.SC_FORBIDDEN);
                 return NONE;
             }
+            Long displayedVersion;
+            try {
+                displayedVersion = io.github.carlos_emr.carlos.managers.RxSourceVersionValidator.originalVersion(request.getParameter("originalVersion"));
+            } catch (IllegalArgumentException invalid) {
+                response.sendError(HttpServletResponse.SC_BAD_REQUEST);
+                return NONE;
+            }
+            if ((displayedVersion != null || oldRx.getCdsCurrentness() != null)
+                    && !Objects.equals(displayedVersion, oldRx.getSourceRowVersion())) {
+                response.sendError(HttpServletResponse.SC_CONFLICT);
+                return NONE;
+            }
             String treatment = Objects.toString(oldRx.getETreatmentType(), "");
             boolean shortTreatment = Set.of("ACU", "ONET", "PRNS", "PRN Short-term").contains(treatment);
             boolean longTreatment = Set.of("CHRON", "PRNL", "PRN Long-term").contains(treatment);
@@ -2528,7 +2538,7 @@ public final class RxWriteScript2Action extends ActionSupport {
                         if (oldRx.getCdsCurrentness() != null) {
                             SpringUtils.getBean(io.github.carlos_emr.carlos.managers.RxSourceVersionValidator.class)
                                     .updateImportedLongTerm(loggedInInfo.getLoggedInProviderNo(), bean.getDemographicNo(),
-                                            drugId, oldRx.getSourceRowVersion(), isLongTerm);
+                                            drugId, displayedVersion, isLongTerm);
                             return true;
                         }
                         oldRx.setLongTerm(isLongTerm);

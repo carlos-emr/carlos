@@ -254,6 +254,6 @@ public class DrugLookUpManager implements DrugLookUp {
             }
             product.addComponent(component);
         }
-        if (!complete || product.getComponents().isEmpty()) product.setComponentDataComplete(false);
+        product.setComponentDataComplete(complete && !product.getComponents().isEmpty());
     }
 }

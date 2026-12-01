@@ -389,6 +389,25 @@ class BpmhFormRetrieve2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest
+    @ValueSource(strings = {"previous", "current"})
+    void shouldReloadTheChartAndPreserveTheDraft_withoutSavingOrPrinting(String token) throws Exception {
+        when(request.getMethod()).thenReturn("POST");
+        when(request.getParameter("method")).thenReturn("review");
+        var posted = new BpmhForm2Bean();
+        posted.setDemographicNo("1001");
+        posted.setFormId("0");
+        posted.setNote("Draft text");
+        posted.setReviewToken(token);
+        filled.setReviewToken("current");
+        action.setForm(posted);
+        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(handedToHandler.getNote()).isEqualTo("Draft text");
+        verify(request).setAttribute("bpmh", filled);
+        verify(handler, never()).savePreparedHistory(any());
+        verify(response, never()).getOutputStream();
+    }
+
+    @ParameterizedTest
     @ValueSource(strings = {"save", "print"})
     void shouldShowChartConflictBeforeSavingOrPrinting(String method) throws Exception {
         when(request.getMethod()).thenReturn("POST");
@@ -595,7 +614,7 @@ class BpmhFormRetrieve2ActionUnitTest extends CarlosUnitTestBase {
         verify(request).setAttribute(eq("bpmh"), draft.capture());
         assertThat(draft.getValue().getNote()).isEqualTo("Current note");
         assertThat(draft.getValue().getDrugs().getFirst().getPatientReportedUse()).isEqualTo("Patient's words");
-        assertThat(draft.getValue().getReviewToken()).isNull();
+        assertThat(draft.getValue().getReviewToken()).isEqualTo("stale");
         verify(request).setAttribute("bpmhReviewUnavailable", true);
         verify(handler, never()).savePreparedHistory(org.mockito.ArgumentMatchers.any());
     }

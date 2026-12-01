@@ -264,6 +264,30 @@ class CdsMedicationResidualReaderUnitTest {
     }
 
     @Test
+    void shouldRequireReview_whenAnOlderNativeCarrierDeclaresAnImportedUnitWithoutItsReceipt() throws Exception {
+        for (String dose : List.of("tablet", "mg")) {
+            String carrier = "{\"version\":1,\"quantityUnit\":\"tablet\",\"fields\":{\"quantity\":\"30\","
+                    + "\"unit\":\"" + dose + "\",\"unitName\":\"tablet\",\"prn\":null,\"cds_currentness\":\"CURRENT\"}}";
+            var record = parsed("MedicationsAndTreatments", "<ResidualInfo>"
+                    + element(CdsNativeExtensionContract.MEDICATION_SOURCE_CONTEXT, "string", carrier) + "</ResidualInfo>");
+            assertThatThrownBy(() -> new CdsMedicationResidualReader(fields).read(record))
+                    .hasMessageContaining("CDS_MEDICATION_NATIVE_STATE_REQUIRES_REVIEW");
+        }
+    }
+
+    @Test
+    void shouldIgnoreUnrelatedCurrentCarrier_whenAnOriginalIngredientListIsAvailable() throws Exception {
+        String original = "{\"version\":1,\"fields\":{\"quantity\":\"2\",\"unit\":null,\"unitName\":null,\"prn\":null,\"medication_components\":\"old\"}}";
+        var record = parsed("MedicationsAndTreatments", "<ResidualInfo>"
+                + element(CdsNativeExtensionContract.MEDICATION_SOURCE_CONTEXT, "string", original)
+                + element(CdsNativeExtensionContract.MEDICATION_CURRENT_SOURCE, "string", "{\"version\":1,\"unrelated\":true}")
+                + "</ResidualInfo>");
+        var state = new CdsMedicationResidualReader(fields).read(record);
+        assertThat(state.medicationComponents()).isEqualTo("old");
+        assertThat(state.invalidCurrentComponents()).isFalse();
+    }
+
+    @Test
     void shouldRestoreCurrentIngredients_whenTheyChangedOrWereClearedAfterImport() throws Exception {
         String original = "{\"version\":1,\"fields\":{\"quantity\":\"2\",\"unit\":null,\"unitName\":null,\"prn\":null,\"medication_components\":\"old\"}}";
         for (String value : List.of("\"new\"", "null", "[]")) {
