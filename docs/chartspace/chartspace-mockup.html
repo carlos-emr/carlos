@@ -371,6 +371,11 @@ button.cs-count .cs-when-closed::after { content: " \25BE"; }
         <label class="form-check-label" for="cs-opt-hover">Expand boxes on hover</label>
         <div class="form-text mt-0">Off: click "more" to open a box. Keyboard focus always opens it.</div>
       </div>
+      <div class="form-check form-switch mb-2">
+        <input class="form-check-input" type="checkbox" role="switch" id="cs-opt-fit">
+        <label class="form-check-label" for="cs-opt-fit">Fit columns to the screen</label>
+        <div class="form-text mt-0">Each side column shares the window's height among its boxes, so the last box is always on screen. Off: every box shows the same number of rows and the column scrolls.</div>
+      </div>
       <label class="form-label small mb-1" for="cs-opt-empty">Boxes with nothing in them</label>
       <select id="cs-opt-empty" class="form-select form-select-sm mb-1">
         <option value="tuck">Tuck into "More boxes"</option>
@@ -460,7 +465,7 @@ button.cs-count .cs-when-closed::after { content: " \25BE"; }
    * 2. Presets: starting points, not the only possible layouts.
    * ------------------------------------------------------------------ */
   var DEFAULT_SETTINGS = {
-    expandOnHover: true, emptyBoxes: 'tuck',
+    expandOnHover: true, fitToScreen: true, emptyBoxes: 'tuck',
     sizes: { visibleRows: 6, expandRows: 20, rowHeight: 18, leftWidth: 20, rightWidth: 20, expandedWidth: 30, hoverDelay: 250 }
   };
   var PRESETS = {
@@ -493,7 +498,7 @@ button.cs-count .cs-when-closed::after { content: " \25BE"; }
    *    The server does the same before it sends the layout.
    * ------------------------------------------------------------------ */
   var SIZE_SPECS = [
-    { key: 'visibleRows', label: 'Rows before "more"', cssVar: '--cs-visible-rows', min: 3, max: 12, step: 1, unit: '' },
+    { key: 'visibleRows', label: 'Rows per box (not fitted)', cssVar: '--cs-visible-rows', min: 3, max: 12, step: 1, unit: '' },
     { key: 'expandRows', label: 'Rows when expanded', cssVar: '--cs-expand-rows', min: 8, max: 30, step: 1, unit: '' },
     { key: 'rowHeight', label: 'Row height', cssVar: '--cs-row-h', min: 16, max: 28, step: 1, unit: 'px' },
     { key: 'leftWidth', label: 'Left column', cssVar: '--cs-left-w', min: 12, max: 32, step: 1, unit: '%' },
@@ -541,6 +546,7 @@ button.cs-count .cs-when-closed::after { content: " \25BE"; }
       regions: regions, modes: modes, rows: rows,
       settings: {
         expandOnHover: s.expandOnHover !== false,
+        fitToScreen: s.fitToScreen !== false,
         emptyBoxes: ['tuck', 'collapse', 'show'].indexOf(s.emptyBoxes) >= 0 ? s.emptyBoxes : 'tuck',
         sizes: sizes
       }
@@ -668,7 +674,7 @@ button.cs-count .cs-when-closed::after { content: " \25BE"; }
   }
 
   function renderBox(def, rows, opts) {
-    var visible = state.config.rows[def.id] || state.config.settings.sizes.visibleRows;
+    var visible = fit[def.id] || state.config.rows[def.id] || state.config.settings.sizes.visibleRows;
     var empty = rows.length === 0;
     var collapsed = empty && state.config.settings.emptyBoxes === 'collapse' && state.config.modes[def.id] !== 'always';
     var shownRows = collapsed ? 0 : Math.max(1, Math.min(rows.length, visible));
@@ -845,7 +851,67 @@ button.cs-count .cs-when-closed::after { content: " \25BE"; }
     return JSON.stringify(state.config) !== JSON.stringify(fromPreset(state.config.preset));
   }
 
+  /* ------------------------------------------------------------------ *
+   * Fit to screen: each side column gets the window height below its top,
+   * and the rows are shared among its boxes. Every box with rows gets one,
+   * then one more at a time in turn, so a short box shows everything and the
+   * long ones split what is left. A box's own row setting caps its share.
+   * ------------------------------------------------------------------ */
+  var fit = {};
+
+  function allocateRows(totals, budget) {
+    var rows = totals.map(function (t) { return t > 0 ? 1 : 0; });
+    var left = budget - rows.reduce(function (a, b) { return a + b; }, 0);
+    var grew = true;
+    while (left > 0 && grew) {
+      grew = false;
+      for (var i = 0; i < rows.length && left > 0; i++) {
+        if (rows[i] < totals[i]) { rows[i]++; left--; grew = true; }
+      }
+    }
+    return rows;
+  }
+
+  function computeFit() {
+    fit = {};
+    if (!state.config.settings.fitToScreen || window.matchMedia('(max-width: 40rem)').matches) return;
+    var rowH = state.config.settings.sizes.rowHeight;
+    ['left', 'right'].forEach(function (region) {
+      var host = document.getElementById('cs-region-' + region);
+      if (!host.offsetParent) return;
+      var avail = window.innerHeight - (host.getBoundingClientRect().top + window.scrollY) - rowH / 2;
+      var ids = [];
+      var totals = [];
+      Array.prototype.forEach.call(host.children, function (child) {
+        var gap = parseFloat(getComputedStyle(child).marginBottom) || 0;
+        if (child.classList.contains('can-expand')) {
+          var id = child.dataset.box;
+          ids.push(id);
+          totals.push(Math.min(rowsFor(id).length, state.config.rows[id] || Infinity));
+          avail -= rowH + gap; // its header
+        } else {
+          avail -= child.offsetHeight + gap; // an empty box or the "More boxes" drawer
+        }
+      });
+      var rows = allocateRows(totals, Math.floor(avail / rowH));
+      ids.forEach(function (id, i) { fit[id] = rows[i]; });
+    });
+  }
+
   function render() {
+    fit = {};
+    renderAll();
+    computeFit();
+    if (Object.keys(fit).length) renderAll();
+  }
+
+  var resizeTimer = null;
+  window.addEventListener('resize', function () {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(render, 120);
+  });
+
+  function renderAll() {
     applySizes();
     renderPatient();
     var layout = document.getElementById('cs-layout');
@@ -863,6 +929,7 @@ button.cs-count .cs-when-closed::after { content: " \25BE"; }
   function renderConfig() {
     var cfg = state.config;
     document.getElementById('cs-opt-hover').checked = cfg.settings.expandOnHover;
+    document.getElementById('cs-opt-fit').checked = cfg.settings.fitToScreen;
     document.getElementById('cs-opt-empty').value = cfg.settings.emptyBoxes;
     document.getElementById('cs-preset').value = cfg.preset;
 
@@ -972,6 +1039,7 @@ button.cs-count .cs-when-closed::after { content: " \25BE"; }
   presetSel.addEventListener('change', function () { state.config = fromPreset(presetSel.value); state.open = {}; commit(); });
   document.getElementById('cs-reset').addEventListener('click', function () { state.config = fromPreset(presetSel.value); state.open = {}; commit(); toast('Layout reset to ' + PRESETS[presetSel.value].label + '.'); });
   document.getElementById('cs-opt-hover').addEventListener('change', function (e) { state.config.settings.expandOnHover = e.target.checked; commit(); });
+  document.getElementById('cs-opt-fit').addEventListener('change', function (e) { state.config.settings.fitToScreen = e.target.checked; commit(); });
   document.getElementById('cs-opt-empty').addEventListener('change', function (e) { state.config.settings.emptyBoxes = e.target.value; commit(); });
   document.getElementById('cs-scope').addEventListener('change', function (e) {
     toast(e.target.value === 'clinic' ? 'In the real chart, only admins can save the clinic default.' : 'Saving to your own layout.');
