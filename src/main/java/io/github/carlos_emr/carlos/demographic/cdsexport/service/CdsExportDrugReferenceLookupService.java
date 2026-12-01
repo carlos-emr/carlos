@@ -24,8 +24,11 @@ package io.github.carlos_emr.carlos.demographic.cdsexport.service;
 import io.github.carlos_emr.carlos.demographic.cdsexport.dto.CdsExportDrugReferenceDto;
 import io.github.carlos_emr.carlos.prescript.util.RxDrugRef;
 import io.github.carlos_emr.carlos.utility.DoseText;
+import io.github.carlos_emr.carlos.utility.LogSafe;
+import io.github.carlos_emr.carlos.utility.MiscUtils;
 import java.io.IOException;
 import java.util.*;
+import org.apache.logging.log4j.Logger;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
@@ -34,6 +37,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 /** Uses the same configured DrugRef protocol as native prescribing, with public DINs only. */
 @Service
 public class CdsExportDrugReferenceLookupService {
+    private static final Logger logger = MiscUtils.getLogger();
     private final RxDrugRef reference;
 
     @Autowired
@@ -108,6 +112,7 @@ public class CdsExportDrugReferenceLookupService {
             }
             // A transport/protocol outage stays distinct from clinical reconciliation. Neither
             // outcome may become a successful DIN-free export of a catalogue-selected medication.
+            logger.warn("DrugRef catalogue lookup failed. {}", LogSafe.exceptionTrace(failure));
             throw new IOException("CDS_EXPORT_DRUG_REFERENCE_UNAVAILABLE");
         }
     }

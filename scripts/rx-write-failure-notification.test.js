@@ -69,3 +69,31 @@ test('stale discontinuation shows the reload message while keeping the form and 
     request.onFailure({status: 409, responseJSON: {error: 'STALE_RX_DISCONTINUE'}});
     assert.equal(notice.hidden, false);
 });
+
+test('a long-term status conflict reloads the chart version and other failures restore the checkbox', () => {
+    const source = fs.readFileSync(path.join(dir, 'SearchDrug3.jsp'), 'utf8');
+    const start = source.indexOf('function changeLt(');
+    const code = source.slice(start, source.indexOf('function checkboxRevertStatus(', start));
+    const checkbox = {checked: true, dataset: {version: '7'}};
+    let request;
+    let refreshes = 0;
+    let reversions = 0;
+    const warnings = [];
+    const context = {
+        ctx: '/carlos', confirm: () => true,
+        jsMsg: {longTermConflict: 'Review the refreshed profile.'},
+        alert(message) { warnings.push(message); },
+        CarlosAjax: {request(url, options) { request = options; }},
+        checkboxRevertStatus(element) { assert.equal(element, checkbox); reversions++; },
+        refreshDrugProfile() { refreshes++; },
+    };
+    vm.runInNewContext(code, context);
+    context.changeLt(checkbox, 42);
+    assert.match(request.parameters, /originalVersion=7/);
+    request.onFailure({status: 409});
+    assert.equal(refreshes, 1);
+    request.onFailure({status: 403});
+    assert.equal(refreshes, 1);
+    assert.equal(reversions, 2);
+    assert.deepEqual(warnings, ['Review the refreshed profile.']);
+});

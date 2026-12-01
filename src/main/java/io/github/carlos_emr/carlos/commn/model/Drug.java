@@ -32,8 +32,9 @@ package io.github.carlos_emr.carlos.commn.model;
 import java.io.Serializable;
 import java.math.BigDecimal;
 import java.util.Objects;
+import io.github.carlos_emr.carlos.prescript.util.RxUtil;
+import io.github.carlos_emr.carlos.webserv.rest.to.model.MedicationDetails;
 import io.github.carlos_emr.carlos.prescript.util.DrugStrength;
-import io.github.carlos_emr.carlos.prescript.util.PrescriptionDispensingFooter;
 import java.util.Calendar;
 import java.util.Comparator;
 import java.util.Date;
@@ -100,9 +101,11 @@ public class Drug extends AbstractModel<Integer> implements Serializable {
     private Float takeMax = 0f;
     @Column(name = "freqcode")
     private String freqCode = null;
+    @Column(length = 1024)
     private String duration = null;
     @Column(name = "durunit")
     private String durUnit = null;
+    @Column(length = 1024)
     private String quantity = null;
 
     @Transient
@@ -111,6 +114,8 @@ public class Drug extends AbstractModel<Integer> implements Serializable {
     private boolean restMinimumOmitted;
     @Transient
     private boolean restMaximumOmitted;
+    @Transient
+    private boolean restRepeatsOmitted;
     @Column(name = "`repeat`")
     private Integer repeat = 0;
     @Column(name = "last_refill_date")
@@ -119,7 +124,9 @@ public class Drug extends AbstractModel<Integer> implements Serializable {
     @Column(name = "nosubs")
     private Boolean noSubs = Boolean.FALSE;
     private boolean prn;
+    @Column(columnDefinition = "MEDIUMTEXT")
     private String special = null;
+    @Column(columnDefinition = "MEDIUMTEXT")
     private String special_instruction = null;
     private boolean archived;
     @Column(name = "archived_reason")
@@ -127,6 +134,13 @@ public class Drug extends AbstractModel<Integer> implements Serializable {
     @Column(name = "archived_date")
     @Temporal(TemporalType.TIMESTAMP)
     private Date archivedDate;
+    @Column(name = "archived_before_lifecycle")
+    private Boolean archivedBeforeLifecycle;
+    @Column(name = "archived_date_before_lifecycle")
+    @Temporal(TemporalType.TIMESTAMP)
+    private Date archivedDateBeforeLifecycle;
+    @Column(name = "archived_reason_before_lifecycle", length = 100)
+    private String archivedReasonBeforeLifecycle;
     @Column(name = "GN")
     private String genericName = null;
     @Column(name = "ATC")
@@ -136,6 +150,7 @@ public class Drug extends AbstractModel<Integer> implements Serializable {
     @Column(name = "regional_identifier")
     private String regionalIdentifier = null;
     private String unit = null;
+    @Column(length = 50)
     private String method = null;
     private String route = null;
     @Column(name = "drug_form")
@@ -143,7 +158,137 @@ public class Drug extends AbstractModel<Integer> implements Serializable {
     @Column(name = "create_date")
     @Temporal(TemporalType.TIMESTAMP)
     private Date createDate = new Date();
+    @Column(columnDefinition = "MEDIUMTEXT")
     private String dosage = null;
+
+    @Column(name = "medication_components", columnDefinition = "MEDIUMTEXT")
+    private String medicationComponents;
+
+    /**
+     * Returns the JSON-encoded medication component list stored for this prescription, if any.
+     *
+     * @return String JSON-encoded medication components, or {@code null} when not recorded
+     */
+    public String getMedicationComponents() { return medicationComponents; }
+
+    /**
+     * Sets the JSON-encoded medication component list for this prescription.
+     *
+     * @param medicationComponents String JSON-encoded medication components, or {@code null} when absent or cleared
+     */
+    public void setMedicationComponents(String medicationComponents) { this.medicationComponents = medicationComponents; }
+
+    @Transient
+    private boolean exactMedicationDetails;
+    @Transient
+    private boolean exactComponentsSupplied;
+    @Transient
+    private DrugStrength pendingStrengthEcho;
+
+    /** True only for an explicitly detailed REST order converted from a submitted request. */
+    public boolean hasDetailedRestOrder() { return restQuantitySubmitted != null && exactMedicationDetails; }
+
+    /** A replacement can omit the source ingredients used by the legacy read projection. */
+    public void deferRestStrengthEcho(Float amount, String strengthUnit) {
+        pendingStrengthEcho = new DrugStrength(amount, strengthUnit);
+    }
+
+    /** Verify after identifying the actual source product, and before writing a new order. */
+    public void validateRestStrengthEcho() {
+        if (pendingStrengthEcho != null) {
+            MedicationDetails.legacyStrength(dosage, medicationComponents, drugForm, genericName)
+                    .requireMatchingEcho(pendingStrengthEcho.amount(), pendingStrengthEcho.unit());
+        }
+    }
+
+    /**
+     * Applies exact opt-in REST medication fields verbatim, preserving significant spaces and explicit {@code null} values,
+     * and marks this instance so subsequent unchanged-value preservation does not overwrite them with legacy projections.
+     *
+     * @param quantity String exact dispense quantity text, or {@code null}
+     * @param dispenseUnit String exact dispense unit text, or {@code null}
+     * @param dosage String exact dosage or strength text, or {@code null}
+     * @param components String JSON-encoded medication components, or {@code null}
+     */
+    public void setExactMedicationDetails(String quantity, String dispenseUnit, String dosage, String components) {
+        setExactMedicationDetails(quantity, dispenseUnit, dosage, components, components != null);
+    }
+
+    /** Records whether a REST client explicitly cleared the ingredients on a same-product edit. */
+    public void setExactMedicationDetails(String quantity, String dispenseUnit, String dosage, String components,
+            boolean componentsSupplied) {
+        this.quantity = quantity;
+        this.unitName = dispenseUnit;
+        this.dosage = dosage;
+        this.medicationComponents = components;
+        exactMedicationDetails = true;
+        exactComponentsSupplied = componentsSupplied;
+    }
+
+    /** Compares the product identity carried by the legacy medication editor, after trimming surrounding whitespace. */
+    public boolean hasSameProduct(Drug other) {
+        boolean sameCatalogueId = StringUtils.defaultIfBlank(gcnSeqNo, "0").equals(StringUtils.defaultIfBlank(other.gcnSeqNo, "0"));
+        boolean knownProduct = sameCatalogueId && StringUtils.isNotBlank(gcnSeqNo) && !"0".equals(gcnSeqNo)
+                || StringUtils.isNotBlank(regionalIdentifier) && sameStoredText(regionalIdentifier, other.regionalIdentifier);
+        boolean sameForm = Objects.equals(StringUtils.trimToNull(drugForm), StringUtils.trimToNull(other.drugForm))
+                || knownProduct && StringUtils.isBlank(other.drugForm);
+        return (restQuantitySubmitted != null || sameCatalogueId)
+                && sameStoredText(regionalIdentifier, other.regionalIdentifier)
+                && sameStoredText(brandName, other.brandName) && sameStoredText(genericName, other.genericName)
+                && sameStoredText(customName, other.customName) && sameForm;
+    }
+
+    /** Restores same-product detail, then reconciles the written dispensing values before saving a replacement. */
+    public void prepareForReplacement(Drug original) {
+        if (!hasSameProduct(original)) {
+            validateRestStrengthEcho();
+            io.github.carlos_emr.carlos.prescript.util.RxUtil.validateWrittenDispensing(this);
+            return;
+        }
+        preserveUnchangedMedicationValues(original);
+        validateRestStrengthEcho();
+        special = io.github.carlos_emr.carlos.prescript.util.RxUtil.reconcileDispensingInstructions(original, this);
+    }
+
+    /**
+     * Captures which nullable default-valued columns on this {@code Drug} currently hold SQL {@code NULL},
+     * so replacement rows created through legacy prescription loaders retain those {@code NULL} markers
+     * when their effective values remain at their Java defaults.
+     *
+     * @return int bitmask of default-valued nullable columns that are {@code null} on this row
+     */
+    public int nullDefaultColumnsMask() {
+        int mask = 0;
+        if (takeMin == null) mask |= 1;
+        if (takeMax == null) mask |= 2;
+        if (repeat == null) mask |= 4;
+        if (customInstructions == null) mask |= 8;
+        if (shortTerm == null) mask |= 16;
+        if (customNote == null) mask |= 32;
+        if (hideFromCpp == null) mask |= 64;
+        if (startDateUnknown == null) mask |= 128;
+        if (dispenseInternal == null) mask |= 256;
+        return mask;
+    }
+
+    /**
+     * Restores SQL {@code NULL} on any column flagged in {@code nullMask} whose current value on this
+     * {@code Drug} is still its Java default ({@code 0}, {@code 0f}, or {@code false}).
+     *
+     * @param nullMask int bitmask returned by {@link #nullDefaultColumnsMask()}
+     */
+    public void restoreNullDefaultColumns(int nullMask) {
+        if ((nullMask & 1) != 0 && getTakeMin() == 0f) takeMin = null;
+        if ((nullMask & 2) != 0 && getTakeMax() == 0f) takeMax = null;
+        if ((nullMask & 4) != 0 && Integer.valueOf(0).equals(repeat)) repeat = null;
+        if ((nullMask & 8) != 0 && !isCustomInstructions()) customInstructions = null;
+        if ((nullMask & 16) != 0 && !getShortTerm()) shortTerm = null;
+        if ((nullMask & 32) != 0 && !isCustomNote()) customNote = null;
+        if ((nullMask & 64) != 0 && !getHideFromCpp()) hideFromCpp = null;
+        if ((nullMask & 128) != 0 && !getStartDateUnknown()) startDateUnknown = null;
+        if ((nullMask & 256) != 0 && !Boolean.TRUE.equals(dispenseInternal)) dispenseInternal = null;
+    }
+
     @Column(name = "custom_instructions")
     private Boolean customInstructions = false;
     private String unitName = null;
@@ -197,6 +342,7 @@ public class Drug extends AbstractModel<Integer> implements Serializable {
     private Integer position;
     @Column(name = "start_date_unknown")
     private Boolean startDateUnknown = false;
+    @Column(columnDefinition = "MEDIUMTEXT")
     private String comment;
 
     @Temporal(TemporalType.TIMESTAMP)
@@ -251,6 +397,7 @@ public class Drug extends AbstractModel<Integer> implements Serializable {
         this.duration = drug.getDuration();
         this.durUnit = drug.getDurationUnit();
         this.quantity = drug.getQuantity();
+        this.medicationComponents = drug.getMedicationComponents();
         this.repeat = drug.getRepeat();
         this.lastRefillDate = drug.getLastRefillDate();
         this.noSubs = drug.getCdsCurrentness() == null
@@ -339,6 +486,19 @@ public class Drug extends AbstractModel<Integer> implements Serializable {
     }
 
     /**
+     * @param stored String original course duration
+     * @return Integer duration representable in the legacy REST field, or null
+     */
+    public static Integer legacyDuration(String stored) {
+        if (stored == null) return null;
+        try {
+            return Integer.valueOf(stored);
+        } catch (NumberFormatException textDuration) {
+            return null;
+        }
+    }
+
+    /**
      * A stored quantity as the whole number the REST transfer objects carry.
      *
      * <p>{@code drugs.quantity} and {@code favorites.quantity} are text: a quantity of 2.5 (mL) is
@@ -375,7 +535,7 @@ public class Drug extends AbstractModel<Integer> implements Serializable {
     public boolean isDiscontinued() {
         String ar = getArchivedReason();
         if (isArchived()
-                && (UNKNOWN.equals(ar) || NOT_SELECTED.equals(ar) || DOSE_CHANGE.equals(ar) || ADVERSE_REACTION.equals(ar) || ALLERGY.equals(ar) || INEFFECTIVE_TREATMENT.equals(ar) || PRESCRIBING_ERROR.equals(ar) || NO_LONGER_NECESSARY.equals(ar) || SIMPLIFYING_TREATMENT.equals(ar) || PATIENT_REQUEST.equals(ar) || NEW_SCIENTIFIC_EVIDENCE.equals(ar) || INCREASED_RISK_BENEFIT_RATIO.equals(ar) || DISCONTINUED_BY_ANOTHER_PHYSICIAN.equals(ar) || COST.equals(ar) || DRUG_INTERACTION.equals(ar) || REPRESCRIBED.equals(ar) || OTHER.equals(ar))) {
+                && (UNKNOWN.equals(ar) || NOT_SELECTED.equals(ar) || DOSE_CHANGE.equals(ar) || ADVERSE_REACTION.equals(ar) || ALLERGY.equals(ar) || INEFFECTIVE_TREATMENT.equals(ar) || PRESCRIBING_ERROR.equals(ar) || NO_LONGER_NECESSARY.equals(ar) || SIMPLIFYING_TREATMENT.equals(ar) || PATIENT_REQUEST.equals(ar) || NEW_SCIENTIFIC_EVIDENCE.equals(ar) || INCREASED_RISK_BENEFIT_RATIO.equals(ar) || DISCONTINUED_BY_ANOTHER_PHYSICIAN.equals(ar) || COST.equals(ar) || DRUG_INTERACTION.equals(ar) || REPRESCRIBED.equals(ar) || "cds:Aborted".equals(ar) || OTHER.equals(ar))) {
             return true;
         }
         return false;
@@ -553,27 +713,50 @@ public class Drug extends AbstractModel<Integer> implements Serializable {
      * @param source Drug holding the original prescription before replacement
      */
     public void preserveUnchangedMedicationValues(Drug source) {
-        if (!sameMedicationProduct(source)) return;
+        if (!hasSameProduct(source)) return;
         gcnSeqNo = source.gcnSeqNo;
         regionalIdentifier = source.regionalIdentifier;
         brandName = source.brandName;
         genericName = source.genericName;
         customName = source.customName;
-        drugForm = source.drugForm;
+        if (sameStoredText(drugForm, source.drugForm) || StringUtils.isAllBlank(drugForm, source.drugForm)) drugForm = source.drugForm;
         if (sameStoredText(special_instruction, source.special_instruction)) special_instruction = source.special_instruction;
         if (sameStoredText(route, source.route)) route = source.route;
         if (sameStoredText(freqCode, source.freqCode)) freqCode = source.freqCode;
         if (sameStoredText(method, source.method)) method = source.method;
 
-        preserveDispensingValues(source);
+        if (hasDetailedRestOrder()) {
+            if (dispenseInterval == null) dispenseInterval = source.dispenseInterval;
+            if (refillQuantity == null) refillQuantity = source.refillQuantity;
+            if (refillDuration == null) refillDuration = source.refillDuration;
+        }
+        if (exactMedicationDetails) {
+            if (sameStoredText(special, source.special)) special = source.special;
+        } else {
+            preserveDispensingValues(source);
+        }
         preserveStrength(source);
-        preserveRestDefaults(source);
+        if (restQuantitySubmitted != null && source.duration != null) {
+            // The legacy API sends an integer. Preserve textual courses and the spelling of an echoed whole number.
+            Integer published = legacyDuration(source.duration);
+            if (Objects.equals(duration, Objects.toString(published, null))) duration = source.duration;
+        }
+        if (restMinimumOmitted) takeMin = source.takeMin;
+        if (restMaximumOmitted) takeMax = source.takeMax;
+        if (restRepeatsOmitted) repeat = source.repeat;
+        // The default native DTO reads an unknown dose bound as zero. Only detailed clients can distinguish that echo.
+        int nulls = source.nullDefaultColumnsMask();
+        if (restQuantitySubmitted != null) nulls &= exactMedicationDetails ? ~7 : ~4;
+        restoreNullDefaultColumns(nulls);
     }
 
     private void preserveDispensingValues(Drug source) {
         Integer publishedQuantity = wholeQuantity(source.quantity);
-        if (source.quantity != null && (unitName == null || sameStoredText(unitName, source.unitName))
-                && (Boolean.FALSE.equals(restQuantitySubmitted) || Objects.equals(Objects.toString(publishedQuantity, null), quantity))) {
+        if (source.quantity == null && quantity == null && unitName == null) {
+            unitName = source.unitName;
+        } else if (source.quantity != null && (unitName == null || sameStoredText(unitName, source.unitName))
+                && (Boolean.FALSE.equals(restQuantitySubmitted) || publishedQuantity == null && quantity == null
+                    || quantity != null && Objects.equals(Objects.toString(publishedQuantity, null), quantity))) {
             quantity = source.quantity;
             unitName = source.unitName;
         } else if (Boolean.TRUE.equals(restQuantitySubmitted) && quantity != null && unitName == null) {
@@ -582,27 +765,34 @@ public class Drug extends AbstractModel<Integer> implements Serializable {
                     () -> publishedQuantity == null ? embeddedDispenseUnit(source.quantity) : null);
         }
         if (sameStoredText(special, source.special)) {
-            special = restQuantitySubmitted == null ? source.special : PrescriptionDispensingFooter.updateEchoed(
-                    source.special, source.quantity, source.unitName, source.repeat, quantity, unitName, repeat);
+            special = source.special;
         }
     }
 
     private void preserveStrength(Drug source) {
-        if (source.dosage != null && (dosage == null
-                || DrugStrength.fromDosage(source.dosage, source.drugForm, source.genericName).dosageText().equals(dosage))) {
+        boolean hasDoseUnit = RxUtil.recordedDoseUnit(source.unit, source.drugForm, source.dosage, source.cdsDoseText) != null;
+        if (exactMedicationDetails) {
+            // An omitted ingredient list leaves the stored text intact on an unrelated edit.
+            // Explicit clears and a changed product or dosage must not restore the former list.
+            if (!exactComponentsSupplied && medicationComponents == null && Objects.equals(dosage, source.dosage)) {
+                medicationComponents = source.medicationComponents;
+            }
+            if (Objects.equals(dosage, source.dosage) || hasDoseUnit) {
+                unit = source.unit;
+            } else if (unit == null) {
+                unit = MedicationDetails.legacyStrength(dosage, medicationComponents, drugForm, genericName).storageUnit();
+            }
+            return;
+        }
+        String projection = MedicationDetails.legacyStrength(source.dosage, source.medicationComponents,
+                source.drugForm, source.genericName).dosageText();
+        if (dosage == null || dosage.equals(projection)) {
             dosage = source.dosage;
-            unit = source.unit;
-        } else if (source.dosage == null && dosage == null && unit == null) {
+            if (source.dosage != null || unit == null) unit = source.unit;
+            medicationComponents = source.medicationComponents;
+        } else if (source.dosage != null && hasDoseUnit) {
             unit = source.unit;
         }
-    }
-
-    private void preserveRestDefaults(Drug source) {
-        if (restMinimumOmitted || (source.takeMin == null && getTakeMin() == 0f)) takeMin = source.takeMin;
-        if (restMaximumOmitted || (source.takeMax == null && getTakeMax() == 0f)) takeMax = source.takeMax;
-        if (source.customInstructions == null && !isCustomInstructions()) customInstructions = null;
-        if (source.hideFromCpp == null && !getHideFromCpp()) hideFromCpp = null;
-        if (source.startDateUnknown == null && !getStartDateUnknown()) startDateUnknown = null;
     }
 
     private static final int MAX_UNIT_NAME_LENGTH = 50;
@@ -632,22 +822,23 @@ public class Drug extends AbstractModel<Integer> implements Serializable {
         if (suffix == null || suffix.isEmpty() || suffix.length() > MAX_UNIT_NAME_LENGTH) {
             return false;
         }
+        String unit = java.text.Normalizer.normalize(suffix, java.text.Normalizer.Form.NFC);
         int index = 0;
         int words = 0;
-        while (index < suffix.length()) {
-            int codePoint = suffix.codePointAt(index);
+        while (index < unit.length()) {
+            int codePoint = unit.codePointAt(index);
             if (Character.isWhitespace(codePoint)) {
                 index += Character.charCount(codePoint);
                 continue;
             }
             if (codePoint == '(') {
-                return words > 0 && isParenthesizedContainerSize(suffix.substring(index).stripTrailing());
+                return words > 0 && isParenthesizedContainerSize(unit.substring(index).stripTrailing());
             }
-            int wordEnd = lettersEnd(suffix, index);
+            int wordEnd = lettersEnd(unit, index);
             if (wordEnd == index) {
                 return false;
             }
-            String word = suffix.substring(index, wordEnd).toLowerCase(Locale.ROOT);
+            String word = unit.substring(index, wordEnd).toLowerCase(Locale.ROOT);
             if (QUANTITY_CONNECTIVES.contains(word)) {
                 return false;
             }
@@ -688,16 +879,16 @@ public class Drug extends AbstractModel<Integer> implements Serializable {
      * @param maximumSubmitted boolean indicating that the maximum dose member was present
      */
     public void recordRestFieldPresence(boolean quantitySubmitted, boolean minimumSubmitted, boolean maximumSubmitted) {
+        recordRestFieldPresence(quantitySubmitted, minimumSubmitted, maximumSubmitted, true);
+    }
+
+    /** Records omission separately for each prescription field accepted by REST. */
+    public void recordRestFieldPresence(boolean quantitySubmitted, boolean minimumSubmitted, boolean maximumSubmitted,
+            boolean repeatsSubmitted) {
+        restRepeatsOmitted = !repeatsSubmitted;
         restQuantitySubmitted = quantitySubmitted;
         restMinimumOmitted = !minimumSubmitted;
         restMaximumOmitted = !maximumSubmitted;
-    }
-
-    private boolean sameMedicationProduct(Drug source) {
-        return sameStoredText(regionalIdentifier, source.regionalIdentifier)
-                && sameStoredText(brandName, source.brandName) && sameStoredText(genericName, source.genericName)
-                && sameStoredText(customName, source.customName) && sameStoredText(drugForm, source.drugForm)
-                && (restQuantitySubmitted != null || Objects.equals(gcnSeqNo, source.gcnSeqNo));
     }
 
     /**
@@ -716,9 +907,20 @@ public class Drug extends AbstractModel<Integer> implements Serializable {
         float maximum = getTakeMax();
         if (Float.isFinite(minimum) && Float.isFinite(maximum)
                 && minimum >= 0f && maximum >= 0f && (maximum == 0f || minimum <= maximum)) return;
-        if (source != null && sameMedicationProduct(source)
+        if (source != null && hasSameProduct(source)
                 && Objects.equals(takeMin, source.takeMin) && Objects.equals(takeMax, source.takeMax)) return;
         throw new InvalidDoseRangeException();
+    }
+
+    /**
+     * Checks dose bounds before issue or renewal. Recorded bounds must be finite, nonnegative and ordered.
+     * A single positive bound can have a legacy zero or -1 counterpart. Two zeros allow text-only directions.
+     */
+    public static void requireOrderableDose(float minimum, float maximum) {
+        if (RxUtil.isOnlyRecordedDoseBound(minimum, maximum) || RxUtil.isOnlyRecordedDoseBound(maximum, minimum)) return;
+        if (!Float.isFinite(minimum) || !Float.isFinite(maximum) || minimum < 0 || minimum > maximum) {
+            throw new InvalidDoseRangeException();
+        }
     }
 
     /**
@@ -828,6 +1030,14 @@ public class Drug extends AbstractModel<Integer> implements Serializable {
         this.special = StringUtils.trimToNull(special);
     }
 
+    /** Restores the separate, verified archive texts exactly, including leading spaces and SQL NULLs. */
+    public void setImportedArchiveRegimen(String quantity, String dispenseUnit, String written, String pharmacy) {
+        this.quantity = quantity;
+        if (dispenseUnit != null) this.unitName = dispenseUnit;
+        this.special = written;
+        this.special_instruction = pharmacy;
+    }
+
     public String getSpecialInstruction() {
         return special_instruction;
     }
@@ -842,6 +1052,48 @@ public class Drug extends AbstractModel<Integer> implements Serializable {
 
     public void setArchived(boolean archived) {
         this.archived = archived;
+    }
+
+    /**
+     * Archives this medication with the given reason and date, capturing the pre-lifecycle archive state once
+     * before the first observed lifecycle change.
+     *
+     * <p>Blank reasons are normalized to {@code null}. The {@code archivedBeforeLifecycle},
+     * {@code archivedDateBeforeLifecycle}, and {@code archivedReasonBeforeLifecycle} snapshot fields are written
+     * only if no prior lifecycle snapshot has been recorded and the call actually changes the archive status,
+     * reason, or date.</p>
+     *
+     * @param reason String archival reason text (blank values are normalized to {@code null})
+     * @param date Date archival timestamp, or {@code null}
+     */
+    public void archive(String reason, Date date) {
+        String normalizedReason = StringUtils.trimToNull(reason);
+        if (!archived || !java.util.Objects.equals(archivedReason, normalizedReason)
+                || !java.util.Objects.equals(archivedDate, date)) {
+            rememberArchiveState();
+        }
+        archived = true;
+        archivedReason = normalizedReason;
+        archivedDate = date;
+    }
+
+    /**
+     * Marks this medication as archived without modifying any recorded archive date or reason, capturing
+     * the pre-lifecycle archive state if this is the first observed transition from active to archived.
+     */
+    public void archive() {
+        if (!archived) {
+            rememberArchiveState();
+            archived = true;
+        }
+    }
+
+    private void rememberArchiveState() {
+        if (archivedBeforeLifecycle == null) {
+            archivedBeforeLifecycle = archived;
+            archivedDateBeforeLifecycle = archivedDate == null ? null : new Date(archivedDate.getTime());
+            archivedReasonBeforeLifecycle = archivedReason;
+        }
     }
 
     public String getGenericName() {

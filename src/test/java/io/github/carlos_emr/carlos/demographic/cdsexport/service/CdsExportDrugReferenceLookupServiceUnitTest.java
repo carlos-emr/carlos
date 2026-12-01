@@ -24,6 +24,7 @@ package io.github.carlos_emr.carlos.demographic.cdsexport.service;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 import io.github.carlos_emr.carlos.prescript.util.RxDrugRef;
+import java.io.IOException;
 import java.util.*;
 import org.junit.jupiter.api.*;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -78,6 +79,10 @@ class CdsExportDrugReferenceLookupServiceUnitTest {
                         Map.<String, Object>of("regional_identifier", "99999999"),
                         Map.<String, Object>of("components", "bad"),
                         Map.<String, Object>of("product", 17),
+                        Map.<String, Object>of("components", new Vector<>(List.of(new Hashtable<>(Map.of(
+                                "name", "Recorded ingredient", "unit", 7, "strength", "5"))))),
+                        Map.<String, Object>of("components", new Vector<>(List.of(new Hashtable<>(Map.of(
+                                "name", "Recorded ingredient", "unit", "mg", "strength", Boolean.TRUE))))),
                         Map.<String, Object>of("product", " "),
                         Map.<String, Object>of("components", new Vector<>(List.of(negative))),
                         Map.<String, Object>of("components", new Vector<>(List.of(unnamed))),
@@ -178,13 +183,35 @@ class CdsExportDrugReferenceLookupServiceUnitTest {
         verifyNoInteractions(client);
     }
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {true, false})
+    void shouldPreserveCancellation_whenTheReferenceOrRequestThreadIsInterrupted(boolean clientInterrupted) throws Exception {
+        var client = mock(RxDrugRef.class);
+        Exception failure = clientInterrupted ? new InterruptedException() : new IOException("transport stopped");
+        when(client.getDrugByDIN("00123456", Boolean.FALSE)).thenThrow(failure);
+        var service = new CdsExportDrugReferenceLookupService(client);
+        try {
+            if (!clientInterrupted) Thread.currentThread().interrupt();
+            assertThatThrownBy(() -> service.read("00123456")).isInstanceOf(java.util.concurrent.CancellationException.class)
+                    .hasMessage("CDS_EXPORT_REFERENCE_LOOKUP_INTERRUPTED");
+            assertThat(Thread.currentThread().isInterrupted()).isTrue();
+        } finally {
+            Thread.interrupted();
+        }
+    }
+
     @Test
     void shouldSurfaceReferenceServiceFailures_withoutSourceExceptionMessages() throws Exception {
         var client = mock(RxDrugRef.class);
         when(client.getDrugByDIN("00123456", Boolean.FALSE))
                 .thenThrow(new IllegalStateException("private endpoint"));
-        assertThatThrownBy(() -> new CdsExportDrugReferenceLookupService(client).read("00123456"))
-                .hasMessage("CDS_EXPORT_DRUG_REFERENCE_UNAVAILABLE")
-                .hasNoCause();
+        try (var logs = io.github.carlos_emr.carlos.test.logging.LogCapture.forLogger(CdsExportDrugReferenceLookupService.class)) {
+            assertThatThrownBy(() -> new CdsExportDrugReferenceLookupService(client).read("00123456"))
+                    .hasMessage("CDS_EXPORT_DRUG_REFERENCE_UNAVAILABLE")
+                    .hasNoCause();
+            assertThat(String.join("\n", logs.messages())).contains("IllegalStateException")
+                    .doesNotContain("private endpoint", "00123456");
+            assertThat(logs.events()).allSatisfy(event -> assertThat(event.getThrown()).isNull());
+        }
     }
 }

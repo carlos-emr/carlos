@@ -48,7 +48,7 @@ import com.fasterxml.jackson.annotation.JsonFormat;
         "duration", "durationUnit", "route", "form", "method", "prn", "repeats", "quantity", "instructions",
         "additionalInstructions", "archived", "archivedReason", "archivedDate", "strength", "strengthUnit",
         "externalProvider", "longTerm", "noSubstitutions", "dispenseIntervalNumber", "refillDuration",
-        "refillQuantity"
+        "refillQuantity", "medicationDetails"
 })
 @XmlRootElement(name = "drug")
 public class DrugTo1 implements Serializable {
@@ -103,7 +103,10 @@ public class DrugTo1 implements Serializable {
 
     private Boolean prn;
 
+    @XmlTransient
     private Integer repeats;
+    @XmlTransient
+    private Boolean repeatsSubmitted = false;
 
     @XmlTransient
     private Integer quantity;
@@ -139,6 +142,11 @@ public class DrugTo1 implements Serializable {
     private String dispenseIntervalNumber = null;
     private Integer refillDuration = null;
     private Integer refillQuantity = null;
+    @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+    private MedicationDetails medicationDetails;
+
+    public MedicationDetails getMedicationDetails() { return medicationDetails; }
+    public void setMedicationDetails(MedicationDetails medicationDetails) { this.medicationDetails = medicationDetails; }
 
 
     public String getAdditionalInstructions() {
@@ -331,12 +339,19 @@ public class DrugTo1 implements Serializable {
         this.durationUnit = durationUnit;
     }
 
+    @XmlElement
     public Integer getRepeats() {
         return repeats;
     }
 
     public void setRepeats(Integer repeats) {
         this.repeats = repeats;
+        repeatsSubmitted = true;
+    }
+
+    /** Whether the refill count was present on this REST request. */
+    public boolean hasSubmittedRepeats() {
+        return !Boolean.FALSE.equals(repeatsSubmitted);
     }
 
     public String getInstructions() {

@@ -38,6 +38,7 @@ import io.github.carlos_emr.carlos.commn.model.Drug;
 import io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsMedicationCompatibilityException;
 import io.github.carlos_emr.carlos.managers.DrugLookUp;
 import io.github.carlos_emr.carlos.prescript.util.DrugStrength;
+import io.github.carlos_emr.carlos.webserv.rest.to.model.MedicationDetails;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.DrugSearchTo1;
@@ -79,59 +80,81 @@ public class DrugConverterImpl extends AbstractConverter<Drug, DrugTo1> implemen
         // is done on types.
 
         if (t.getStrength() != null && (!Float.isFinite(t.getStrength()) || t.getStrength() < 0f)) {
-            throw new ConversionException("Invalid drug strength");
+            throw new IllegalArgumentException("Invalid medication strength");
         }
 
         try {
 
             d.setId(t.getDrugId());
             d.setRowVersion(t.getRowVersion());
-            d.setBrandName(t.getBrandName());
-            d.setGenericName(t.getGenericName());
-            d.setCustomName(t.getCustomName());
+            d.setBrandName(MedicationDetails.requireFits(t.getBrandName(), 255));
+            d.setGenericName(MedicationDetails.requireFits(t.getGenericName(), 255));
+            d.setCustomName(MedicationDetails.requireFits(t.getCustomName(), 120));
             d.setDemographicId(t.getDemographicNo());
             if (t.getProviderNo() == null) {
-                d.setProviderNo(loggedInInfo.getLoggedInProviderNo());
+                d.setProviderNo(MedicationDetails.requireFits(loggedInInfo.getLoggedInProviderNo(), 6));
             } else {
-                d.setProviderNo(t.getProviderNo()); // Cast to string.
+                d.setProviderNo(MedicationDetails.requireFits(t.getProviderNo(), 6));
             }
-            d.setAtc(t.getAtc());
-            d.setRegionalIdentifier(t.getRegionalIdentifier());
-            d.setDosage(new DrugStrength(t.getStrength(), t.getStrengthUnit()).dosageText());
+            d.setAtc(MedicationDetails.requireFits(t.getAtc(), 20));
+            d.setRegionalIdentifier(MedicationDetails.requireFits(t.getRegionalIdentifier(), 100));
+            d.setDosage(MedicationDetails.requireMediumText(new DrugStrength(t.getStrength(), t.getStrengthUnit()).dosageText()));
             d.setTakeMax(t.getTakeMax());
             d.setTakeMin(t.getTakeMin());
             d.setRxDate(t.getRxDate());
             d.setEndDate(t.getEndDate());
             d.setWrittenDate(t.getWrittenDate());
-            d.setFreqCode(t.getFrequency());
+            d.setFreqCode(MedicationDetails.requireFits(t.getFrequency(), 120));
             d.setDuration(convertToStringOrNull(t.getDuration())); // Cast to string.
-            d.setDurUnit(t.getDurationUnit());
+            d.setDurUnit(MedicationDetails.requireFits(t.getDurationUnit(), 1));
             d.setRepeat(t.getRepeats());
-            d.setSpecial(t.getInstructions());
+            d.setSpecial(MedicationDetails.requireMediumText(t.getInstructions()));
             d.setArchived(t.isArchived());
-            d.setArchivedReason(t.getArchivedReason());
+            d.setArchivedReason(MedicationDetails.requireFits(t.getArchivedReason(), 100));
             d.setArchivedDate(t.getArchivedDate());
-            d.setRoute(t.getRoute());
-            d.setDrugForm(t.getForm());
-            d.setMethod(t.getMethod());
+            d.setRoute(MedicationDetails.requireFits(t.getRoute(), 120));
+            d.setDrugForm(MedicationDetails.requireFits(t.getForm(), 120));
+            d.setMethod(MedicationDetails.requireFits(t.getMethod(), 50));
             d.setPrn(t.isPrn());
             d.setLongTerm(t.getLongTerm());
             d.setNoSubs(t.getNoSubstitutions());
             d.setPosition(1);
-            d.setOutsideProviderName(t.getExternalProvider());
-            d.setSpecialInstruction(t.getAdditionalInstructions());
+            d.setOutsideProviderName(MedicationDetails.requireFits(t.getExternalProvider(), 101));
+            d.setSpecialInstruction(MedicationDetails.requireMediumText(t.getAdditionalInstructions()));
 
-            d.setDispenseInterval(t.getDispenseIntervalNumber());
-            d.setRefillDuration(zeroIfNull(t.getRefillDuration()));
-            d.setRefillQuantity(zeroIfNull(t.getRefillQuantity()));
+            d.setDispenseInterval(MedicationDetails.requireFits(t.getDispenseIntervalNumber(), 100));
+            if (t.getMedicationDetails() == null) {
+                d.setRefillDuration(zeroIfNull(t.getRefillDuration()));
+                d.setRefillQuantity(zeroIfNull(t.getRefillQuantity()));
+            } else {
+                d.setImportedRefillDuration(t.getRefillDuration());
+                d.setImportedRefillQuantity(t.getRefillQuantity());
+            }
 
-            d.recordRestFieldPresence(t.hasSubmittedQuantity(), t.hasSubmittedTakeMin(), t.hasSubmittedTakeMax());
+            d.recordRestFieldPresence(t.hasSubmittedQuantity(), t.hasSubmittedTakeMin(), t.hasSubmittedTakeMax(),
+                    t.hasSubmittedRepeats());
             if (t.getQuantity() != null) {
                 d.setQuantity(t.getQuantity().toString());
             }
 
-            populateDrugStrength(d, t);
+            var details = t.getMedicationDetails();
+            if (details != null) {
+                details.validateQuantity(t.getQuantity());
+                DrugStrength projected = details.projectedDrugStrength(t.getForm(), t.getGenericName());
+                if (d.getId() != null && d.getId() > 0 && !details.componentsWereSupplied()) {
+                    d.deferRestStrengthEcho(t.getStrength(), t.getStrengthUnit());
+                } else {
+                    details.validateStrength(t.getStrength(), t.getStrengthUnit(), projected);
+                }
+                d.setUnit(projected.storageUnit());
+                d.setExactMedicationDetails(details.getQuantityText(), details.getDispenseUnit(),
+                        details.getDosageText(), details.encodeComponents(), details.componentsWereSupplied());
+            } else {
+                populateDrugStrength(d, t);
+            }
 
+        } catch (IllegalArgumentException invalid) {
+            throw invalid;
         } catch (RuntimeException re) {
             logger.error("Runtime EX", re);
             throw new ConversionException();
@@ -145,16 +168,6 @@ public class DrugConverterImpl extends AbstractConverter<Drug, DrugTo1> implemen
     private String convertToStringOrNull(Integer integer) {
         try {
             String ret = integer.toString();
-            return ret;
-        } catch (Exception e) {
-            logger.debug("value was not parseable " + integer);
-        }
-        return null;
-    }
-
-    private Integer convertToIntegerOrNull(String integer) {
-        try {
-            Integer ret = Integer.parseInt(integer);
             return ret;
         } catch (Exception e) {
             logger.debug("value was not parseable " + integer);
@@ -191,6 +204,16 @@ public class DrugConverterImpl extends AbstractConverter<Drug, DrugTo1> implemen
         // This Date/float-based protocol cannot carry partial dates, source dose text,
         // unknown authority/substitution or independent imported lifecycle states.
         CdsMedicationCompatibilityException.requireLegacyCompatible(d);
+        return transfer(d, false);
+    }
+
+    /** Explicit CDS detail reads omit precision-anchored dates and retain nullable clinical flags. */
+    @Override
+    public DrugTo1 getImportedMedication(Drug d) {
+        return transfer(d, true);
+    }
+
+    private DrugTo1 transfer(Drug d, boolean imported) {
         DrugTo1 t = new DrugTo1();
 
         // Copy over the fields from the Drug to the new transfer object.
@@ -205,23 +228,33 @@ public class DrugConverterImpl extends AbstractConverter<Drug, DrugTo1> implemen
         t.setRegionalIdentifier(d.getRegionalIdentifier());
         t.setDemographicNo(d.getDemographicId());
         t.setProviderNo(d.getProviderNo());
-        t.setTakeMin(d.getTakeMin());
-        t.setTakeMax(d.getTakeMax());
-        t.setRxDate(d.getRxDate());
-        t.setEndDate(d.getEndDate());
-        t.setWrittenDate(d.getWrittenDate());
+        if (imported) {
+            io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsMedicationDose.parse(d.getCdsDoseText())
+                    .ifPresent(dose -> {
+                        t.setTakeMin(dose.minimum());
+                        t.setTakeMax(dose.maximum());
+                    });
+        } else {
+            t.setTakeMin(d.getTakeMin());
+            t.setTakeMax(d.getTakeMax());
+            t.setRxDate(d.getRxDate());
+            t.setEndDate(d.getEndDate());
+            t.setWrittenDate(d.getWrittenDate());
+        }
         t.setFrequency(d.getFreqCode());
-        t.setDuration(convertToIntegerOrNull(d.getDuration())); // Parse the duration string to an int.
+        t.setDuration(Drug.legacyDuration(d.getDuration()));
         t.setDurationUnit(d.getDurUnit());
         t.setRoute(d.getRoute());
         t.setForm(d.getDrugForm());
-        t.setPrn(d.isPrn());
         t.setMethod(d.getMethod());
         t.setRepeats(d.getRepeat());
+        t.setDispenseIntervalNumber(d.getDispenseInterval());
+        t.setRefillQuantity(d.getRefillQuantity());
+        t.setRefillDuration(d.getRefillDuration());
         t.setInstructions(d.getSpecial());
         t.setPrn(d.isPrn());
-        t.setNoSubstitutions(d.isNoSubs());
-        t.setLongTerm(d.isLongTerm());
+        t.setNoSubstitutions(imported ? d.getNoSubs() : Boolean.valueOf(d.isNoSubs()));
+        t.setLongTerm(imported ? d.getLongTerm() : Boolean.valueOf(d.isLongTerm()));
         t.setArchived(d.isArchived());
         t.setArchivedDate(d.getArchivedDate());
         t.setArchivedReason(d.getArchivedReason());
@@ -232,7 +265,7 @@ public class DrugConverterImpl extends AbstractConverter<Drug, DrugTo1> implemen
         // threw and failed the read of the patient's whole drug list (#6185). The instruction text
         // still states it, and an update that states no quantity keeps the stored one
         // (RxManagerImpl.updateDrug).
-        t.setQuantity(Drug.wholeQuantity(d.getQuantity()));
+        t.setQuantity(MedicationDetails.wholeQuantity(d.getQuantity()));
 
         this.populateStrengthFromDosage(d, t);
 
@@ -244,7 +277,8 @@ public class DrugConverterImpl extends AbstractConverter<Drug, DrugTo1> implemen
         if (t.getStrength() != null || (t.getStrengthUnit() != null && !t.getStrengthUnit().isEmpty())) {
             return false;
         }
-        DrugStrength strength = DrugStrength.fromDosage(d.getDosage(), d.getDrugForm(), d.getGenericName());
+        DrugStrength strength = MedicationDetails.legacyStrength(d.getDosage(), d.getMedicationComponents(),
+                d.getDrugForm(), d.getGenericName());
         t.setStrength(strength.amount());
         if (strength.unit() != null) {
             t.setStrengthUnit(strength.unit());
@@ -317,8 +351,8 @@ public class DrugConverterImpl extends AbstractConverter<Drug, DrugTo1> implemen
         if (!hasStrength && (isReplacement || !populateTo1Strength(t, d))) {
             return false;
         }
-        d.setDosage(new DrugStrength(t.getStrength(), t.getStrengthUnit()).dosageText());
-        d.setUnit(t.getStrengthUnit());
+        d.setDosage(MedicationDetails.requireMediumText(new DrugStrength(t.getStrength(), t.getStrengthUnit()).dosageText()));
+        d.setUnit(new DrugStrength(t.getStrength(), t.getStrengthUnit()).storageUnit());
         return true;
     }
 

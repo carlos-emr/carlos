@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/healthtracker/HealthTrackerMeasurementPersister.java",
+  "kind": "floor",
+  "floor": {
+    "branches": 100.0,
+    "instructions": 100.0,
+    "lines": 100.0,
+    "sourceBlob": "e4bd379e1ee953758bfff8e630c2aff16e165d5a"
+  },
+  "evidenceSha256": "67568a9055996d368bc6045cec635c3cebbc6cd68eb3f168bc1910101f712c31"
+}

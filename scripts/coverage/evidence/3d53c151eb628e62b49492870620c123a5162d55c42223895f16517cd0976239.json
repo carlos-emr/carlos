@@ -1,0 +1,573 @@
+{
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "baselineCommit": "2802aeb00a9811942d95cae17253744a55bfc220",
+  "baselineLane": "Focused Java 25 prescribing, medication, favourite, BPMH, CDS normalization, archive, residual and REST tests on the current production and test sources. Surefire ran 4,990 cases with no failures or errors and 33 skips. The JaCoCo report uses the clean-build production classes. This is a focused selection. The full release threshold uses all 13 required executions.",
+  "baselineReportSha256": "68f6529e1ac88d347b9b1c4ac8feb2efa10aff29e8a0cb68fbf72ca6c2a9067d",
+  "baselineSourceTree": "3078f600ad5bb0ef0f5c3a6b22aa8bd70ed8f3da",
+  "baselineTestSourceTree": "98695d940718670b5f5926a08a3741a03a9ba531",
+  "comparisonSha256": "479a5e9e7f1191f2dfd477feca3946b6bd5a563d0db0ab0ffdfe22cfa758655f",
+  "exclusions": {},
+  "executionDataSha256": "202ba16df7bfe74fee1b0589501c50e30739c52606134d83131ce7b6456976c0",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/CdsExportPatientTableReadSupport.java": {
+      "branches": 0.0,
+      "instructions": 49.50285248573757,
+      "lines": 16.2874251497006,
+      "sourceBlob": "6db01fe3640b11e3e46259db0210172c885c2c26"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/hl7/v2/OmpO09Builder.java": {
+      "branches": 100.0,
+      "instructions": 100.0,
+      "lines": 100.0,
+      "sourceBlob": "6a1f84fbcf0f12c3b543caaf7876a5d1493006a3"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/Drug.java": {
+      "branches": 93.09210526315789,
+      "instructions": 100.0,
+      "lines": 100.0,
+      "sourceBlob": "d5cc3aeeca9ec128a682f361cb5b604a94a9e5e7"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/Favorites.java": {
+      "branches": 66.66666666666667,
+      "instructions": 92.72727272727273,
+      "lines": 100.0,
+      "sourceBlob": "039f624c26010bd5777fab24405c045a70112a22"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cds/contract/CdsNativeExtensionContract.java": {
+      "branches": 68.9873417721519,
+      "instructions": 81.98529411764706,
+      "lines": 80.76923076923077,
+      "sourceBlob": "9b656de5f4a43c061344eb4aee89f3ff7ff55da4"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportMedicationFieldReconciler.java": {
+      "branches": 68.86792452830188,
+      "instructions": 91.62790697674419,
+      "lines": 90.34907597535934,
+      "sourceBlob": "780db22cb32b348a5d0701e8f4883843a6930c8d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportMedicationMapper.java": {
+      "branches": 86.98630136986301,
+      "instructions": 97.33257661748014,
+      "lines": 96.69421487603306,
+      "sourceBlob": "3de5c4030c76a7fe36b54a62f6ba5c01f9d98840"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportMedicationProjectionEvidence.java": {
+      "branches": 67.24137931034483,
+      "instructions": 85.87786259541984,
+      "lines": 95.45454545454545,
+      "sourceBlob": "7bb20e23fb6e891a853dc647ca2f33114206cc53"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportNativeMedicationMapper.java": {
+      "branches": 75.67567567567568,
+      "instructions": 92.29671897289586,
+      "lines": 90.44117647058823,
+      "sourceBlob": "5be369487b4d3635509fdca59786f0015650cf7b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/dto/CdsMedicationDto.java": {
+      "branches": 70.0,
+      "instructions": 65.68047337278107,
+      "lines": 58.333333333333336,
+      "sourceBlob": "26cccaefea415785e0abefde450b4c7e7be0e194"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalNormalizationService.java": {
+      "branches": 53.225806451612904,
+      "instructions": 78.32263978001833,
+      "lines": 77.86666666666666,
+      "sourceBlob": "8363b360251d9930fd3cc2ec3c4d30741f40852a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsMedicationPersister.java": {
+      "branches": 26.785714285714285,
+      "instructions": 53.43283582089552,
+      "lines": 60.810810810810814,
+      "sourceBlob": "e157d62889ab2d241f1f24cfde36ecdab8060a2c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsMedicationResidualReader.java": {
+      "branches": 66.9172932330827,
+      "instructions": 86.37387387387388,
+      "lines": 85.90604026845638,
+      "sourceBlob": "056d86f1d32f8c82946568e94e5778df88c3c8f9"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/Cds4MedicationExportSupport.java": {
+      "branches": 93.87755102040816,
+      "instructions": 95.34883720930233,
+      "lines": 96.0,
+      "sourceBlob": "9a1a03feaabfc439c4bf290058c9aa6146191446"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicExportAction42Action.java": {
+      "branches": 82.4,
+      "instructions": 86.37339055793991,
+      "lines": 84.65116279069767,
+      "sourceBlob": "21610e22fb67c7947e0e1f4c5456e4e7aad1d05e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/business/BpmhForm2Handler.java": {
+      "branches": 82.6086956521739,
+      "instructions": 95.55808656036446,
+      "lines": 96.75324675324676,
+      "sourceBlob": "3d6a9ee6398738ce8ece8473e8627e84af33a143"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/pdf/PDFController.java": {
+      "branches": 91.66666666666667,
+      "instructions": 97.78846153846153,
+      "lines": 96.66666666666667,
+      "sourceBlob": "b6c856ae3d0598556164e05f62aad9d76e086d3b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/web/BpmhFormRetrieve2Action.java": {
+      "branches": 71.09375,
+      "instructions": 83.26086956521739,
+      "lines": 86.1878453038674,
+      "sourceBlob": "830a72d5f25d2d705756a139683912574b0dbcb0"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/data/RxPrescriptionData.java": {
+      "branches": 91.89189189189189,
+      "instructions": 99.13725490196079,
+      "lines": 100.0,
+      "sourceBlob": "77508a725b851d744f44a4ac931b1db3943df286"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxUseFavorite2Action.java": {
+      "branches": 100.0,
+      "instructions": 100.0,
+      "lines": 100.0,
+      "sourceBlob": "2b37e0c90c7fdfce7a0aad74f82f0d8dee7e7f3d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxWriteScript2Action.java": {
+      "branches": 82.87037037037037,
+      "instructions": 91.71991480298189,
+      "lines": 92.1015514809591,
+      "sourceBlob": "c049bdc50250f74f96a2add52fd4609ecd503ffb"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/util/PrescriptionDispensingFooter.java": {
+      "branches": 94.93087557603687,
+      "instructions": 99.52932657494569,
+      "lines": 100.0,
+      "sourceBlob": "916ca7e5e8e7236085ffa3d96f621449b769d59d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/util/RxUtil.java": {
+      "branches": 86.81672025723472,
+      "instructions": 96.56390494540784,
+      "lines": 97.63779527559055,
+      "sourceBlob": "8a5f9505d4e00ce0d93625c9811e1f8f86ee1be1"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/DatabaseWriteConflict.java": {
+      "branches": 100.0,
+      "instructions": 100.0,
+      "lines": 100.0,
+      "sourceBlob": "09f69e7ed34a189be20442f76224bbe8f6df795a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/RxWebService.java": {
+      "branches": 100.0,
+      "instructions": 99.25233644859813,
+      "lines": 98.38709677419355,
+      "sourceBlob": "e90374faa99588b4fbb59dd4b959892f00c6cddf"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/conversion/DrugConverterImpl.java": {
+      "branches": 100.0,
+      "instructions": 100.0,
+      "lines": 100.0,
+      "sourceBlob": "46fa35d2e6c7bade2d0958495dec6720043807b6"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/conversion/FavoriteConverterImpl.java": {
+      "branches": 100.0,
+      "instructions": 100.0,
+      "lines": 100.0,
+      "sourceBlob": "9df15677c44953e57cc76dc6dc03dc12138cecdc"
+    }
+  },
+  "jacocoCliSha256": "1f2a806225623fbd9f53d1ee0e42a6975323de0adebe01c12fc464ed147d756a",
+  "reconciledPriorFloors": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/CdsExportPatientTableReadSupport.java": {
+      "previousEvidenceCommit": "6d97c95cc9bed0404da503218bca8887b93d07db",
+      "previousEvidenceSha256": "805d892f575cabf7d26272bcc4fddecd4c459643378a31056d15b657b7e45282",
+      "previousSourceBlob": "1712258caebaf101fb49d660a09c70e31e2f69cd",
+      "previouslyRequired": {
+        "branches": 83.13458262350937,
+        "instructions": 98.78132904115888,
+        "lines": 98.67172675521822
+      }
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/hl7/v2/OmpO09Builder.java": {
+      "previousEvidenceCommit": "6d97c95cc9bed0404da503218bca8887b93d07db",
+      "previousEvidenceSha256": "805d892f575cabf7d26272bcc4fddecd4c459643378a31056d15b657b7e45282",
+      "previousSourceBlob": "1dd933041684b0343be28c569b6accd7db6dda46",
+      "previouslyRequired": {
+        "branches": 100.0,
+        "instructions": 100.0,
+        "lines": 100.0
+      }
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/Drug.java": {
+      "previousEvidenceCommit": "6d97c95cc9bed0404da503218bca8887b93d07db",
+      "previousEvidenceSha256": "805d892f575cabf7d26272bcc4fddecd4c459643378a31056d15b657b7e45282",
+      "previousSourceBlob": "cb9118ff3098c72bf2db79d4857f517f52321b66",
+      "previouslyRequired": {
+        "branches": 100.0,
+        "instructions": 100.0,
+        "lines": 100.0
+      }
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/Favorites.java": {
+      "previousEvidenceCommit": "1115df660cc7229a416a42842304580375cf5629",
+      "previousEvidenceSha256": "3705bd83f6f73bcfaaa71f0b30cf02959c668c7b8f6afdc96591e47499edff37",
+      "previousSourceBlob": "3fefc1342c63aa0362685df79f8ec5afd0e6744a",
+      "previouslyRequired": {
+        "branches": 66.66666666666667,
+        "instructions": 93.61702127659575,
+        "lines": 100.0
+      }
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cds/contract/CdsNativeExtensionContract.java": {
+      "previousEvidenceCommit": "6d97c95cc9bed0404da503218bca8887b93d07db",
+      "previousEvidenceSha256": "805d892f575cabf7d26272bcc4fddecd4c459643378a31056d15b657b7e45282",
+      "previousSourceBlob": "f39d84253811f34585ea892454c274dbd6d579cb",
+      "previouslyRequired": {
+        "branches": 72.80701754385964,
+        "instructions": 95.23809523809524,
+        "lines": 100.0
+      }
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportMedicationFieldReconciler.java": {
+      "previousEvidenceCommit": "6d97c95cc9bed0404da503218bca8887b93d07db",
+      "previousEvidenceSha256": "805d892f575cabf7d26272bcc4fddecd4c459643378a31056d15b657b7e45282",
+      "previousSourceBlob": "baf3b54199e49a27be95f9b6799e585189f98d69",
+      "previouslyRequired": {
+        "branches": 70.28985507246377,
+        "instructions": 91.87071498530852,
+        "lines": 90.6832298136646
+      }
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportMedicationMapper.java": {
+      "previousEvidenceCommit": "6d97c95cc9bed0404da503218bca8887b93d07db",
+      "previousEvidenceSha256": "805d892f575cabf7d26272bcc4fddecd4c459643378a31056d15b657b7e45282",
+      "previousSourceBlob": "882910c30ab38cddfbf222bb21af18a598dfcf70",
+      "previouslyRequired": {
+        "branches": 87.67123287671232,
+        "instructions": 97.99196787148594,
+        "lines": 97.26027397260275
+      }
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportMedicationProjectionEvidence.java": {
+      "previousEvidenceCommit": "6d97c95cc9bed0404da503218bca8887b93d07db",
+      "previousEvidenceSha256": "805d892f575cabf7d26272bcc4fddecd4c459643378a31056d15b657b7e45282",
+      "previousSourceBlob": "a8a790a023a8f3777bdfedbdca0e665659e454f6",
+      "previouslyRequired": {
+        "branches": 94.73684210526316,
+        "instructions": 100.0,
+        "lines": 100.0
+      }
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportNativeMedicationMapper.java": {
+      "previousEvidenceCommit": "6d97c95cc9bed0404da503218bca8887b93d07db",
+      "previousEvidenceSha256": "805d892f575cabf7d26272bcc4fddecd4c459643378a31056d15b657b7e45282",
+      "previousSourceBlob": "b317e463c379f6f6f805c1b3da4de812d596b3c7",
+      "previouslyRequired": {
+        "branches": 76.55677655677655,
+        "instructions": 92.30240549828179,
+        "lines": 90.42553191489361
+      }
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/dto/CdsMedicationDto.java": {
+      "previousEvidenceCommit": "6d97c95cc9bed0404da503218bca8887b93d07db",
+      "previousEvidenceSha256": "805d892f575cabf7d26272bcc4fddecd4c459643378a31056d15b657b7e45282",
+      "previousSourceBlob": "1c86608efa21a7702fcc7df54a21fd82d53dcbc8",
+      "previouslyRequired": {
+        "branches": 81.25,
+        "instructions": 85.07462686567165,
+        "lines": 66.66666666666667
+      }
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalNormalizationService.java": {
+      "previousEvidenceCommit": "6d97c95cc9bed0404da503218bca8887b93d07db",
+      "previousEvidenceSha256": "805d892f575cabf7d26272bcc4fddecd4c459643378a31056d15b657b7e45282",
+      "previousSourceBlob": "575044e8045b575fce6f483c611cbe7b7e550cc0",
+      "previouslyRequired": {
+        "branches": 84.86238532110092,
+        "instructions": 95.66250742721331,
+        "lines": 95.60810810810811
+      }
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsMedicationPersister.java": {
+      "previousEvidenceCommit": "6d97c95cc9bed0404da503218bca8887b93d07db",
+      "previousEvidenceSha256": "805d892f575cabf7d26272bcc4fddecd4c459643378a31056d15b657b7e45282",
+      "previousSourceBlob": "bec08353fe1c761a18f3fea07abea88eb3fc4aa8",
+      "previouslyRequired": {
+        "branches": 80.76923076923077,
+        "instructions": 92.7536231884058,
+        "lines": 93.33333333333333
+      }
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsMedicationResidualReader.java": {
+      "previousEvidenceCommit": "6d97c95cc9bed0404da503218bca8887b93d07db",
+      "previousEvidenceSha256": "805d892f575cabf7d26272bcc4fddecd4c459643378a31056d15b657b7e45282",
+      "previousSourceBlob": "97c4d584f850bee7be72b5f31c0370ccf0f5e0e6",
+      "previouslyRequired": {
+        "branches": 77.10843373493977,
+        "instructions": 89.34081346423562,
+        "lines": 85.71428571428571
+      }
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/Cds4MedicationExportSupport.java": {
+      "previousEvidenceCommit": "6d97c95cc9bed0404da503218bca8887b93d07db",
+      "previousEvidenceSha256": "805d892f575cabf7d26272bcc4fddecd4c459643378a31056d15b657b7e45282",
+      "previousSourceBlob": "ed0e73da4577592e6080e5223691f06ee950f420",
+      "previouslyRequired": {
+        "branches": 100.0,
+        "instructions": 100.0,
+        "lines": 100.0
+      }
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicExportAction42Action.java": {
+      "previousEvidenceCommit": "6d97c95cc9bed0404da503218bca8887b93d07db",
+      "previousEvidenceSha256": "805d892f575cabf7d26272bcc4fddecd4c459643378a31056d15b657b7e45282",
+      "previousSourceBlob": "a7c5a28b583f15fd3c202fa7ca7b2c8fb3148303",
+      "previouslyRequired": {
+        "branches": 100.0,
+        "instructions": 86.94267515923566,
+        "lines": 85.38812785388127
+      }
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/business/BpmhForm2Handler.java": {
+      "previousEvidenceCommit": "6d97c95cc9bed0404da503218bca8887b93d07db",
+      "previousEvidenceSha256": "805d892f575cabf7d26272bcc4fddecd4c459643378a31056d15b657b7e45282",
+      "previousSourceBlob": "00603a3e147fc51de6dcb77bc4bc091612a5b85a",
+      "previouslyRequired": {
+        "branches": 100.0,
+        "instructions": 100.0,
+        "lines": 100.0
+      }
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/pdf/PDFController.java": {
+      "previousEvidenceCommit": "6d97c95cc9bed0404da503218bca8887b93d07db",
+      "previousEvidenceSha256": "805d892f575cabf7d26272bcc4fddecd4c459643378a31056d15b657b7e45282",
+      "previousSourceBlob": "782d9ffd292e3abbfbf8bd51ae6febe1a7d3777e",
+      "previouslyRequired": {
+        "branches": 100.0,
+        "instructions": 98.45303867403315,
+        "lines": 96.61016949152543
+      }
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/web/BpmhFormRetrieve2Action.java": {
+      "previousEvidenceCommit": "6d97c95cc9bed0404da503218bca8887b93d07db",
+      "previousEvidenceSha256": "805d892f575cabf7d26272bcc4fddecd4c459643378a31056d15b657b7e45282",
+      "previousSourceBlob": "5d16f61e4e658a5219ca9b50ed4ece6e089c3fd1",
+      "previouslyRequired": {
+        "branches": 70.63492063492063,
+        "instructions": 82.91970802919708,
+        "lines": 86.23188405797102
+      }
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/data/RxPrescriptionData.java": {
+      "previousEvidenceCommit": "6d97c95cc9bed0404da503218bca8887b93d07db",
+      "previousEvidenceSha256": "805d892f575cabf7d26272bcc4fddecd4c459643378a31056d15b657b7e45282",
+      "previousSourceBlob": "5f7a4af0f2ab2f8fe30ff1c88691f6bb49152116",
+      "previouslyRequired": {
+        "branches": 100.0,
+        "instructions": 100.0,
+        "lines": 100.0
+      }
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxUseFavorite2Action.java": {
+      "previousEvidenceCommit": "29878f370dcaa9aeacbed04c113bc2777343b486",
+      "previousEvidenceSha256": "4dd9fc3f912838966e9ce0c3714f9c9329f7f4f6d6dc793bd2a45527b39e5782",
+      "previousSourceBlob": "4580cedf3a1340edf810ba7c2aee24ebfa777e03",
+      "previouslyRequired": {
+        "branches": 100.0,
+        "instructions": 100.0,
+        "lines": 100.0
+      }
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxWriteScript2Action.java": {
+      "previousEvidenceCommit": "6d97c95cc9bed0404da503218bca8887b93d07db",
+      "previousEvidenceSha256": "805d892f575cabf7d26272bcc4fddecd4c459643378a31056d15b657b7e45282",
+      "previousSourceBlob": "b2e0a9182a61ce9f35780e556800c3f5e2e17d43",
+      "previouslyRequired": {
+        "branches": 100.0,
+        "instructions": 92.34598630989422,
+        "lines": 93.22033898305085
+      }
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/util/PrescriptionDispensingFooter.java": {
+      "previousEvidenceCommit": "6d97c95cc9bed0404da503218bca8887b93d07db",
+      "previousEvidenceSha256": "805d892f575cabf7d26272bcc4fddecd4c459643378a31056d15b657b7e45282",
+      "previousSourceBlob": "b6244b174d107823fc1bc884c3568142d859c7d1",
+      "previouslyRequired": {
+        "branches": 100.0,
+        "instructions": 100.0,
+        "lines": 100.0
+      }
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/util/RxUtil.java": {
+      "previousEvidenceCommit": "6d97c95cc9bed0404da503218bca8887b93d07db",
+      "previousEvidenceSha256": "805d892f575cabf7d26272bcc4fddecd4c459643378a31056d15b657b7e45282",
+      "previousSourceBlob": "6c911764c8cb4b9fee0956b3dcd82a22701f15c9",
+      "previouslyRequired": {
+        "branches": 100.0,
+        "instructions": 100.0,
+        "lines": 100.0
+      }
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/DatabaseWriteConflict.java": {
+      "previousEvidenceCommit": "6d97c95cc9bed0404da503218bca8887b93d07db",
+      "previousEvidenceSha256": "805d892f575cabf7d26272bcc4fddecd4c459643378a31056d15b657b7e45282",
+      "previousSourceBlob": "6d6776f9e5fcd9d3be075692c06702a2ab14c955",
+      "previouslyRequired": {
+        "branches": 100.0,
+        "instructions": 100.0,
+        "lines": 100.0
+      }
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/RxWebService.java": {
+      "previousEvidenceCommit": "6d97c95cc9bed0404da503218bca8887b93d07db",
+      "previousEvidenceSha256": "805d892f575cabf7d26272bcc4fddecd4c459643378a31056d15b657b7e45282",
+      "previousSourceBlob": "87c44cd0426ef410b8c068ed917230a7bbcd0f0f",
+      "previouslyRequired": {
+        "branches": 100.0,
+        "instructions": 100.0,
+        "lines": 100.0
+      }
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/conversion/DrugConverterImpl.java": {
+      "previousEvidenceCommit": "6d97c95cc9bed0404da503218bca8887b93d07db",
+      "previousEvidenceSha256": "805d892f575cabf7d26272bcc4fddecd4c459643378a31056d15b657b7e45282",
+      "previousSourceBlob": "3680509800fb5c76df194bedaef914256841c068",
+      "previouslyRequired": {
+        "branches": 100.0,
+        "instructions": 100.0,
+        "lines": 100.0
+      }
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/conversion/FavoriteConverterImpl.java": {
+      "previousEvidenceCommit": "6d97c95cc9bed0404da503218bca8887b93d07db",
+      "previousEvidenceSha256": "805d892f575cabf7d26272bcc4fddecd4c459643378a31056d15b657b7e45282",
+      "previousSourceBlob": "4b2845fd0e8f9ba27c9fe1e38323b4bfda2bffed",
+      "previouslyRequired": {
+        "branches": 100.0,
+        "instructions": 100.0,
+        "lines": 100.0
+      }
+    }
+  },
+  "releaseComparisonCommit": "3de4b7e87c5ba3f44099ceaeb3cb4cbe31dd1f26",
+  "retainedTargetsAboveMeasuredSelection": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/CdsExportPatientTableReadSupport.java": {
+      "branches": 83.13458262350937,
+      "instructions": 98.78132904115888,
+      "lines": 98.67172675521822
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/Drug.java": {
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/Favorites.java": {
+      "instructions": 93.61702127659575
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cds/contract/CdsNativeExtensionContract.java": {
+      "branches": 72.80701754385964,
+      "instructions": 95.23809523809524,
+      "lines": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportMedicationFieldReconciler.java": {
+      "branches": 70.28985507246377,
+      "instructions": 91.87071498530852,
+      "lines": 90.6832298136646
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportMedicationMapper.java": {
+      "branches": 87.67123287671232,
+      "instructions": 97.99196787148594,
+      "lines": 97.26027397260275
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportMedicationProjectionEvidence.java": {
+      "branches": 94.73684210526316,
+      "instructions": 100.0,
+      "lines": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportNativeMedicationMapper.java": {
+      "branches": 76.55677655677655,
+      "instructions": 92.30240549828179
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/dto/CdsMedicationDto.java": {
+      "branches": 81.25,
+      "instructions": 85.07462686567165,
+      "lines": 66.66666666666667
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalNormalizationService.java": {
+      "branches": 84.86238532110092,
+      "instructions": 95.66250742721331,
+      "lines": 95.60810810810811
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsMedicationPersister.java": {
+      "branches": 80.76923076923077,
+      "instructions": 92.7536231884058,
+      "lines": 93.33333333333333
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsMedicationResidualReader.java": {
+      "branches": 77.10843373493977,
+      "instructions": 89.34081346423562
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/Cds4MedicationExportSupport.java": {
+      "branches": 100.0,
+      "instructions": 100.0,
+      "lines": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicExportAction42Action.java": {
+      "branches": 100.0,
+      "instructions": 86.94267515923566,
+      "lines": 85.38812785388127
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/business/BpmhForm2Handler.java": {
+      "branches": 100.0,
+      "instructions": 100.0,
+      "lines": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/pdf/PDFController.java": {
+      "branches": 100.0,
+      "instructions": 98.45303867403315
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/web/BpmhFormRetrieve2Action.java": {
+      "lines": 86.23188405797102
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/data/RxPrescriptionData.java": {
+      "branches": 100.0,
+      "instructions": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxWriteScript2Action.java": {
+      "branches": 100.0,
+      "instructions": 92.34598630989422,
+      "lines": 93.22033898305085
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/util/PrescriptionDispensingFooter.java": {
+      "branches": 100.0,
+      "instructions": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/util/RxUtil.java": {
+      "branches": 100.0,
+      "instructions": 100.0,
+      "lines": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/RxWebService.java": {
+      "instructions": 100.0,
+      "lines": 100.0
+    }
+  },
+  "schemaVersion": 1,
+  "sourceTree": "3078f600ad5bb0ef0f5c3a6b22aa8bd70ed8f3da",
+  "verificationInputs": [
+    {
+      "name": "Java 25 focused prescribing and CDS selection",
+      "selectedProductionClassCount": 86,
+      "selectedProductionClassSetSha256": "dbe9f8e8cbdc4fbab1336ce58183fa91603e866780d91030a946ac3053b09f5b",
+      "surefireCaseCounts": {
+        "errors": 0,
+        "failures": 0,
+        "skipped": 33,
+        "tests": 4990
+      },
+      "surefireReportSetSha256": "5e65541d2323a5cb6d3ce98cce2885b01acbc8103d2cd36e6cec7a9a0015178c",
+      "surefireXmlFiles": 193,
+      "surefireXmlTotals": {
+        "errors": 0,
+        "failures": 0,
+        "skipped": 33,
+        "tests": 4980
+      }
+    }
+  ],
+  "zeroCoverageWaivers": {}
+}

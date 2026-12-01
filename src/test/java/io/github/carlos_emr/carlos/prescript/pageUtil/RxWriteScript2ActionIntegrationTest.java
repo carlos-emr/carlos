@@ -86,6 +86,8 @@ class RxWriteScript2ActionIntegrationTest extends CarlosWebTestBase {
         replaceSpringUtilsBean(io.github.carlos_emr.carlos.managers.RxSubmissionReceiptService.class, receipts);
         replaceSpringUtilsBean(DrugDao.class, mockDrugDao);
         replaceSpringUtilsBean(RxManager.class, mockRxManager);
+        var versions = org.mockito.Mockito.mock(io.github.carlos_emr.carlos.managers.RxSourceVersionValidator.class);
+        replaceSpringUtilsBean(io.github.carlos_emr.carlos.managers.RxSourceVersionValidator.class, versions);
         // Patient-level Rx access (the shared Rx write check, #3908) is granted unless a test denies it.
         when(mockSecurityInfoManager.hasPrivilege(any(), anyString(), anyString(), anyInt())).thenReturn(true);
         when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(any(), any())).thenReturn(true);
@@ -241,6 +243,54 @@ class RxWriteScript2ActionIntegrationTest extends CarlosWebTestBase {
         assertThat(body.path("duration").asText()).isEqualTo("7");
         assertThat(body.path("calQuantity").asText()).isEqualTo("0");
         assertThat(bean.getStashItem2(123).getSpecial()).isEqualTo(instruction);
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.NullSource
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"2", "bad"})
+    void shouldRejectAnUnverifiedVersion_whenTogglingAnImportedPrescription(String version) throws Exception {
+        int patient = 1001, id = 3003;
+        stageReRxSession(patient);
+        addRequestParameter("demographicNo", Integer.toString(patient));
+        addRequestParameter("ltDrugId", Integer.toString(id));
+        addRequestParameter("isLongTerm", "true");
+        if (version != null) addRequestParameter("originalVersion", version);
+        var drug = new Drug();
+        drug.setId(id);
+        drug.setDemographicId(patient);
+        drug.setCdsCurrentness("CURRENT");
+        drug.setRowVersion(4L);
+        when(mockDrugDao.find(id)).thenReturn(drug);
+        assertThat(executeActionMethod(action, "updateLongTermStatus")).isEqualTo(ActionSupport.NONE);
+        assertThat(getMockResponse().getStatus()).isEqualTo("bad".equals(version) ? 400 : 409);
+        verify(mockDrugDao, never()).persist(any(Drug.class));
+        verify(mockRxManager, never()).archiveDrug(any(), anyInt(), anyInt(), any(String.class));
+    }
+
+    @Test
+    void shouldRetainTheImportReceipt_whenTogglingLongTermOnAnImportedRow() throws Exception {
+        int patient = 1001, id = 3003;
+        var session = new RxSessionBean();
+        session.setDemographicNo(patient);
+        RxSessionBeanResolver.register(getMockSession(), session);
+        addRequestParameter("demographicNo", Integer.toString(patient));
+        addRequestParameter("ltDrugId", Integer.toString(id));
+        addRequestParameter("originalVersion", "4");
+        addRequestParameter("isLongTerm", "true");
+        var drug = new Drug();
+        drug.setId(id);
+        drug.setDemographicId(patient);
+        drug.setProviderNo("999998");
+        drug.setCdsCurrentness("CURRENT");
+        drug.setRowVersion(4L);
+        when(mockDrugDao.find(id)).thenReturn(drug);
+        var versions = org.mockito.Mockito.mock(io.github.carlos_emr.carlos.managers.RxSourceVersionValidator.class);
+        replaceSpringUtilsBean(io.github.carlos_emr.carlos.managers.RxSourceVersionValidator.class, versions);
+        assertThat(executeActionMethod(action, "updateLongTermStatus")).isEqualTo(ActionSupport.NONE);
+        assertThat(OBJECT_MAPPER.readTree(getMockResponse().getContentAsString()).get("success").asBoolean()).isTrue();
+        verify(versions).updateImportedLongTerm(any(), eq(patient), eq(id), eq(4L), eq(true));
+        verify(mockDrugDao, never()).persist(any(Drug.class));
+        verify(mockRxManager, never()).archiveDrug(any(), anyInt(), anyInt(), any(String.class));
     }
 
     /**
@@ -455,6 +505,12 @@ class RxWriteScript2ActionIntegrationTest extends CarlosWebTestBase {
         drug.setDemographicId(demographicNo);
         drug.setSpecial("Take one tablet daily");
         drug.setScriptNo(scriptNo);
+        drug.setTakeMin(2f);
+        drug.setTakeMax(0f);
+        drug.setRxDate(new java.util.Date());
+        drug.setDuration("28");
+        drug.setDurUnit("D");
+        drug.setEndDate(null);
         when(mockDrugDao.find(drugId)).thenReturn(drug);
         when(mockDrugDao.getMaxPosition(demographicNo)).thenReturn(0);
         doAnswer(invocation -> {
@@ -480,12 +536,105 @@ class RxWriteScript2ActionIntegrationTest extends CarlosWebTestBase {
         verify(mockDrugDao).persist(savedDrug.capture());
         assertThat(savedDrug.getValue().getDemographicId()).isEqualTo(demographicNo);
         assertThat(savedDrug.getValue().isLongTerm()).isTrue();
+        assertThat(savedDrug.getValue().getEndDate()).isNull();
+        assertThat(savedDrug.getValue().getTakeMax()).isZero();
+        verify(mockDrugDao).copyVersionDetails(drugId, 5005, true, true);
         assertThat(savedDrug.getValue().getShortTerm()).isFalse();
         verify(mockRxManager).archiveDrug(
                 any(),
                 eq(drugId),
                 eq(demographicNo),
                 eq(Drug.ARCHIVED_REASON_LT_ENABLED));
+    }
+
+    @Test
+    @DisplayName("should refuse already-archived drug and report failure when archival fails in updateLongTermStatus")
+    void shouldRefuseArchivedDrugAndRollbackOnArchivalFailure_inUpdateLongTermStatus() throws Exception {
+        int demographicNo = 1001;
+        int drugId = 3004;
+
+        RxSessionBean bean = new RxSessionBean();
+        bean.setDemographicNo(demographicNo);
+        RxSessionBeanResolver.register(getMockSession(), bean);
+        addRequestParameter("demographicNo", String.valueOf(demographicNo));
+        addRequestParameter("ltDrugId", String.valueOf(drugId));
+        addRequestParameter("isLongTerm", "true");
+
+        Drug archivedDrug = new Drug();
+        archivedDrug.setId(drugId);
+        archivedDrug.setProviderNo("999998");
+        archivedDrug.setDemographicId(demographicNo);
+        archivedDrug.setSpecial("Take one tablet daily");
+        archivedDrug.archive("allergy", new java.util.Date());
+        when(mockDrugDao.find(drugId)).thenReturn(archivedDrug);
+
+        String result = executeActionMethod(action, "updateLongTermStatus");
+        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(OBJECT_MAPPER.readTree(getMockResponse().getContentAsString()).get("success").asBoolean()).isFalse();
+        verify(mockDrugDao, never()).persist(any(Drug.class));
+        verify(mockRxManager, never()).archiveDrug(any(), anyInt(), anyInt(), any(String.class));
+
+        // Active drug whose archival fails must roll back and report success=false.
+        int activeDrugId = 3005;
+        getMockResponse().reset();
+        addRequestParameter("demographicNo", String.valueOf(demographicNo));
+        addRequestParameter("ltDrugId", String.valueOf(activeDrugId));
+        addRequestParameter("isLongTerm", "false");
+        Drug activeDrug = new Drug();
+        activeDrug.setId(activeDrugId);
+        activeDrug.setProviderNo("999998");
+        activeDrug.setDemographicId(demographicNo);
+        activeDrug.setSpecial("Take one tablet daily");
+        activeDrug.setScriptNo(4005);
+        when(mockDrugDao.find(activeDrugId)).thenReturn(activeDrug);
+        when(mockDrugDao.getMaxPosition(demographicNo)).thenReturn(0);
+        doAnswer(invocation -> {
+            Drug savedDrug = invocation.getArgument(0);
+            savedDrug.setId(5006);
+            return null;
+        }).when(mockDrugDao).persist(any(Drug.class));
+        when(mockRxManager.archiveDrug(
+                any(),
+                eq(activeDrugId),
+                eq(demographicNo),
+                eq(Drug.ARCHIVED_REASON_LT_DISABLED))).thenReturn(false);
+
+        var txManager = org.mockito.Mockito.mock(org.springframework.transaction.PlatformTransactionManager.class);
+        var status = new org.springframework.transaction.support.SimpleTransactionStatus();
+        when(txManager.getTransaction(any())).thenReturn(status);
+        replaceSpringUtilsBean(org.springframework.transaction.PlatformTransactionManager.class, txManager);
+        var versions = org.mockito.Mockito.mock(io.github.carlos_emr.carlos.managers.RxSourceVersionValidator.class);
+        replaceSpringUtilsBean(io.github.carlos_emr.carlos.managers.RxSourceVersionValidator.class, versions);
+        String rollbackResult = executeActionMethod(action, "updateLongTermStatus");
+        assertThat(rollbackResult).isEqualTo(ActionSupport.NONE);
+        assertThat(OBJECT_MAPPER.readTree(getMockResponse().getContentAsString()).get("success").asBoolean()).isFalse();
+        var writes = org.mockito.Mockito.inOrder(mockDrugDao, mockRxManager);
+        writes.verify(mockDrugDao).persist(any(Drug.class));
+        writes.verify(mockRxManager).archiveDrug(any(), eq(activeDrugId), eq(demographicNo), eq(Drug.ARCHIVED_REASON_LT_DISABLED));
+        assertThat(status.isRollbackOnly()).isTrue();
+        verify(txManager).commit(status);
+
+        getMockResponse().reset();
+        var racingTransaction = new org.springframework.transaction.support.SimpleTransactionStatus();
+        when(txManager.getTransaction(any())).thenReturn(racingTransaction);
+        when(mockRxManager.archiveDrug(any(), eq(activeDrugId), eq(demographicNo), any(String.class)))
+                .thenThrow(new io.github.carlos_emr.carlos.managers.RxSourceVersionValidator.Conflict());
+        assertThat(executeActionMethod(action, "updateLongTermStatus")).isEqualTo(ActionSupport.NONE);
+        assertThat(getMockResponse().getStatus()).isEqualTo(409);
+        assertThat(OBJECT_MAPPER.readTree(getMockResponse().getContentAsString()).get("error").asText()).isEqualTo("RX_SOURCE_CHANGED");
+        verify(txManager).rollback(racingTransaction);
+
+        getMockResponse().reset();
+        var concurrentCorrection = new org.springframework.transaction.support.SimpleTransactionStatus();
+        when(txManager.getTransaction(any())).thenReturn(concurrentCorrection);
+        org.mockito.Mockito.clearInvocations(mockDrugDao, mockRxManager);
+        org.mockito.Mockito.doThrow(new io.github.carlos_emr.carlos.managers.RxSourceVersionValidator.Conflict())
+                .when(versions).checkSources(eq(demographicNo), any());
+        assertThat(executeActionMethod(action, "updateLongTermStatus")).isEqualTo(ActionSupport.NONE);
+        assertThat(getMockResponse().getStatus()).isEqualTo(409);
+        verify(mockDrugDao, never()).persist(any(Drug.class));
+        verify(mockRxManager, never()).archiveDrug(any(), anyInt(), anyInt(), any(String.class));
+        verify(txManager).rollback(concurrentCorrection);
     }
 
     // Re-prescribe staging and archival (cross-patient guards)
@@ -906,6 +1055,7 @@ class RxWriteScript2ActionIntegrationTest extends CarlosWebTestBase {
 
         assertThat(scriptId).isEqualTo("77");
         assertThat(replacement.getScript_no()).isEqualTo("77");
+        verify(mockDrugDao).copyVersionDetails(3003, replacement.getDrugId(), false, false);
         verify(mockRxManager).archiveDrug(any(), eq(3003), eq(1001), eq(Drug.REPRESCRIBED));
         verify(mockRxManager, never()).archiveDrug(any(), eq(4004), anyInt(), any(String.class));
         assertThat(bean.getReRxDrugIdList()).isEmpty();

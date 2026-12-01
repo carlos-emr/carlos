@@ -44,7 +44,9 @@ import java.util.Set;
 
 public interface RxManager {
 
-    //public static class PrescriptionDrugs{};
+    final class DrugNotFound extends UnsupportedOperationException {
+        public DrugNotFound() { super("Prescription not found"); }
+    }
     public List<Drug> getDrugs(LoggedInInfo info, int demographicNo, String status)
             throws UnsupportedOperationException;
 

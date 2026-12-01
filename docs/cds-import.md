@@ -101,15 +101,14 @@ has no element for, and only when the standard elements the exporter wrote from 
 agree with the carrier. The carrier itself, and every value it alone carries, stays unchanged in
 the import's retained source fields.
 
-- **Medication quantity unit.** On the Rx page `unitName` is the quantity's unit. A carried
-  `unitName` that is not empty and differs from `unit` (the exporter's own reading) is restored
-  to `drugs.unitName` with the carried amount in `drugs.quantity`, only when the standard
-  Quantity is exactly that amount, a space and the trimmed unit (`100 mL`), as the sender writes
-  it: a unit holding a character XML cannot carry shows U+FFFD in its place (`100 m\uFFFDL`, by
-  `isElementTextOf`, see "Exact text a CARLOS sender carries"), and the carried unit is restored
-  exactly. A bare, different or absent Quantity is contradictory:
-  `CDS_MEDICATION_NATIVE_FIELD_REQUIRES_REVIEW` (path `Quantity`). Without a quantity unit the
-  dose unit is copied to `unitName`, as before.
+- **Medication quantity unit.** CARLOS stores the dispensing unit independently of the administered dose.
+  A native CARLOS or OSCAR order can record the same word for both. A CARLOS source carrier and the
+  standard Quantity must agree wherever the standard field can represent the recorded amount and unit.
+  New imports leave an absent dispensing unit empty. For an older imported prescription, the retained
+  preparation and verified baseline can identify a copied unit or a later edit. An old native source
+  carrier that simply repeats the stored unit of an imported row cannot establish its origin. CARLOS
+  requires review and preserves the source wording. An unrelated current-source carrier leaves the
+  original ingredient evidence available.
 - **Medication as-needed flag.** The carried `prn` (0 or 1) is restored to `drugs.prn` exactly,
   including the `BID PRN` case the frequency alone cannot show. The exporter always shows a set
   flag in Frequency (`PRN`, `BID PRN`) or a PRN TreatmentType, so a set flag beside elements that

@@ -634,14 +634,93 @@ class CdsExportNativeMedicationMapperUnitTest {
         assertThat(mitte.value().fields())
                 .containsEntry(Field.Quantity, "1 month")
                 .doesNotContainKey(Field.DosageUnitOfMeasure);
-        // An importer-shaped (or re-prescribed imported) row repeats the dose unit in unitName.
+        // A native order may explicitly prescribe the same dispense and administration unit.
         fields.put("unit", "tablet");
         fields.put("unitName", "tablet");
         fields.put("quantity", "30");
         assertThat(mapper.map(27, prescribed(fields), List.of(), Map.of()).value().fields())
-                .containsEntry(Field.Quantity, "30")
-                .containsEntry(Field.DosageUnitOfMeasure, "tablet");
+                .containsEntry(Field.Quantity, "30 tablet");
+        fields.put("cds_currentness", "CURRENT");
+        for (String dispense : new String[] {null, "tablet", "bottle"}) {
+            fields.put("unitName", dispense);
+            if (dispense != null) {
+                org.assertj.core.api.Assertions.assertThatThrownBy(() -> mapper.map(27, prescribed(fields), List.of(), Map.of()))
+                        .hasMessageContaining("CDS_EXPORT_MEDICATION_DISPENSE_UNIT_REQUIRES_REVIEW");
+                continue;
+            }
+            var exported = mapper.map(27, prescribed(fields), List.of(), Map.of());
+            assertThat(exported.value().fields())
+                    .containsEntry(Field.Quantity, "30")
+                    .containsEntry(Field.DosageUnitOfMeasure, "tablet");
+            var received = receive(exported);
+            assertThat(received.quantity()).isEqualTo("30");
+            assertThat(received.quantityUnit()).isEqualTo(dispense);
+            assertThat(received.doseUnit()).isEqualTo("tablet");
+        }
         render(CdsCategory.MEDICATIONS_AND_TREATMENTS, xml -> mapper.write(mitte, xml));
+    }
+
+    @Test
+    void shouldAccountForEveryStoredUnit_whenTheClinicalUnitIsMissing() throws Exception {
+        for (String raw : Arrays.asList(null, "", "  ", " NuLl ")) {
+            var fields = source();
+            fields.put("unit", raw);
+            fields.put("unitName", raw);
+            var row = prescribed(fields);
+            var candidate = new CdsExportMedicationMapper().candidate(27, row, List.of(), Map.of());
+            var validator = new CdsExportNativeFieldAssessmentValidator();
+            validator.validate(List.of(row), candidate.assessments(), () -> {});
+            for (String column : List.of("unit", "unitName")) {
+                var key = new CdsExportNativeFieldKeyDto("drugs", row.recordKey(), column);
+                var expected = raw == null || raw.isEmpty() ? CdsExportFieldAssessmentDto.Outcome.ABSENT
+                        : CdsExportFieldAssessmentDto.Outcome.REQUIRES_REVIEW;
+                assertThat(candidate.assessments().get(key).outcome()).as(column).isEqualTo(expected);
+            }
+            var exported = mapper.map(27, row, List.of(), Map.of());
+            validator.requireRepresentable(List.of(row), exported.fields(), () -> {});
+            var imported = receive(exported);
+            assertThat(imported.doseUnit()).isNull();
+            assertThat(imported.quantityUnit()).isNull();
+        }
+    }
+
+    @Test
+    void shouldLeaveLegacyNullUnitPlaceholdersOutOfTheClinicalFieldsOnCds52RoundTrip() throws Exception {
+        for (String doseUnit : List.of("null", "tablet")) {
+            for (String placeholder : List.of("null", " NuLl ")) {
+                var fields = source();
+                fields.put("quantity", "30");
+                fields.put("unit", doseUnit);
+                fields.put("unitName", placeholder);
+                var exported = mapper.map(27, prescribed(fields), List.of(), Map.of());
+                assertThat(exported.value().fields()).containsEntry(Field.Quantity, "30");
+                assertThat(exported.metadata()).contains("\"quantityUnit\":null", "\"unitName\":\"" + placeholder + "\"");
+                var received = receive(exported);
+                assertThat(received.quantity()).isEqualTo("30");
+                assertThat(received.quantityUnit()).isNull();
+                assertThat(received.doseUnit()).isEqualTo("tablet".equals(doseUnit) ? "tablet" : null);
+                var again = new CdsExportPreparedMedicationMapper().map(received);
+                CdsExportMedicationXmlWriter.validate(again);
+                assertThat(again.fields()).containsEntry(Field.Quantity, "30");
+                // Earlier native writers also projected the placeholder in the standard Quantity and declaration.
+                var original = exported.value();
+                var oldFields = new EnumMap<>(original.fields());
+                oldFields.put(Field.Quantity, "30 " + placeholder.strip());
+                oldFields.put(Field.DosageUnitOfMeasure, doseUnit);
+                var oldMedication = new CdsExportMedicationDto(original.written(), original.start(), original.strengthAmount(),
+                        original.strengthUnit(), original.prescriber(), oldFields);
+                var oldMetadata = exported.metadata().replace("\"quantityUnit\":null", "\"quantityUnit\":\"" + placeholder + "\"");
+                var older = receive(new CdsExportNativeMedicationMapper.Result(oldMedication, oldMetadata, Map.of(), false, null));
+                assertThat(older.quantity()).isEqualTo("30");
+                assertThat(older.quantityUnit()).isNull();
+                assertThat(older.doseUnit()).isEqualTo(received.doseUnit());
+                oldFields.put(Field.Quantity, "31 " + placeholder.strip());
+                var contradictory = new CdsExportMedicationDto(original.written(), original.start(), original.strengthAmount(),
+                        original.strengthUnit(), original.prescriber(), oldFields);
+                org.assertj.core.api.Assertions.assertThatThrownBy(() -> receive(new CdsExportNativeMedicationMapper.Result(
+                        contradictory, oldMetadata, Map.of(), false, null))).hasMessageContaining("CDS_MEDICATION_NATIVE_FIELD_REQUIRES_REVIEW");
+            }
+        }
     }
 
     @Test
@@ -704,6 +783,27 @@ class CdsExportNativeMedicationMapperUnitTest {
                         new CdsExportNativeMedicationMapper.Result(
                                 again, exported.metadata(), Map.of(), false, null));
         assertThat(second.doseUnit()).isEqualTo("t\u0007ab");
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"1/2", "half a bottle"})
+    void shouldRecoverTheExactQuantityAndDispensingUnit_whenOnlyTheNativeCarrierCanRepresentThem(String quantity)
+            throws Exception {
+        var fields = source();
+        fields.put("quantity", quantity);
+        fields.put("unitName", "bottle");
+        var row = prescribed(fields);
+        var exported = mapper.map(27, row, List.of(), Map.of());
+        assertThat(exported.value().fields()).doesNotContainKey(Field.Quantity);
+        for (String column : List.of("quantity", "unitName")) {
+            var assessment = exported.fields().get(new CdsExportNativeFieldKeyDto("drugs", row.recordKey(), column));
+            assertThat(assessment.outcome()).isEqualTo(CdsExportFieldAssessmentDto.Outcome.MAPPED);
+            assertThat(assessment.destination()).isEqualTo("MedicationsAndTreatments/ResidualInfo");
+            assertThat(assessment.rule()).isEqualTo("EXACT_NATIVE_MEDICATION_SOURCE_CONTEXT");
+        }
+        var received = receive(exported);
+        assertThat(received.quantity()).isEqualTo(quantity);
+        assertThat(received.quantityUnit()).isEqualTo("bottle");
     }
 
     @Test
@@ -1499,5 +1599,30 @@ class CdsExportNativeMedicationMapperUnitTest {
         // A number with no unit after it names no strength unit.
         assertThat(CdsExportNativeMedicationMapper.doseUnit("tab", "500", "Tablet"))
                 .isEqualTo("tab");
+    }
+
+    @Test
+    void shouldCarryLifecycleHistoryAndComponents_inResidualWithoutHoldingPatient()
+            throws Exception {
+        var fields = source();
+        fields.put("archived_before_lifecycle", "0");
+        fields.put("archived_date_before_lifecycle", "2026-01-15 10:30:00");
+        fields.put("archived_reason_before_lifecycle", "other");
+        fields.put(
+                "medication_components",
+                "[{\"name\":\"Amoxicillin\",\"strength\":\"500\",\"unit\":\"mg\"}]");
+        var captured = medication(fields);
+        var result = mapper.map(27, captured, List.of(), Map.of());
+        new CdsExportNativeFieldAssessmentValidator()
+                .requireRepresentable(List.of(captured), result.fields(), () -> {});
+        assertThat(result.metadata())
+                .contains(
+                        "\"archived_before_lifecycle\":\"0\"",
+                        "\"archived_reason_before_lifecycle\":\"other\"",
+                        "\"medication_components\"");
+        var stored = new com.fasterxml.jackson.databind.ObjectMapper().readTree(result.metadata()).required("fields");
+        assertThat(stored.path("archived_date_before_lifecycle").asText()).isEqualTo(fields.get("archived_date_before_lifecycle"));
+        assertThat(stored.path("medication_components").asText()).isEqualTo(fields.get("medication_components"));
+        render(CdsCategory.MEDICATIONS_AND_TREATMENTS, xml -> mapper.write(result, xml));
     }
 }

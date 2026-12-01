@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
+import org.junit.jupiter.params.provider.CsvSource;
 import io.github.carlos_emr.carlos.commn.dao.PartialDateDao;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
@@ -412,17 +413,49 @@ class RxWriteScript2ActionWriteIsolationUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldKeepANamedProductWhenABlankSaveOrStaleCustomRenameArrives() throws Exception {
+        var card = draft(1, "Recorded brand");
+        card.setGCN_SEQNO("0");
+        card.setMedicationComponents("[{\"name\":\"recorded ingredient\"}]");
+        bean.clearStash();
+        bean.getStashList().add(card);
+        request.setParameter("demographicNo", String.valueOf(DEMOGRAPHIC_NO));
+        request.setParameter("drugName_1", "  ");
+        submitDraftRevision("1");
+        String displayedRevision = card.getDraftRevision();
+        long displayedSequence = card.getCalculationSequence();
+        action = spy(action);
+        action.updateSaveAllDrugs();
+        assertThat(response.getStatus()).isEqualTo(400);
+        verify(action, never()).persistStash(any(), any());
+        response.reset();
+        request.setParameter("randomId", "1");
+        request.setParameter("draftRevision", displayedRevision + "-older");
+        request.setParameter("calculationAck", Long.toString(displayedSequence));
+        request.setParameter("customName", "other product");
+        action.saveCustomName();
+        assertThat(response.getStatus()).isEqualTo(409);
+        assertThat(card.getBrandName()).isEqualTo("Recorded brand");
+        assertThat(card.getMedicationComponents()).contains("recorded ingredient");
+    }
+
+    @Test
     @DisplayName("a concurrent close cannot make a custom-name edit overwrite another card")
     void shouldEditOnlyNamedCard_whenPrecedingCardCloses() throws Exception {
         try (ConcurrentRxStashClose concurrentBean = new ConcurrentRxStashClose(1)) {
             concurrentBean.setDemographicNo(DEMOGRAPHIC_NO);
             RxPrescriptionData.Prescription first = draft(1, "first");
             RxPrescriptionData.Prescription edited = draft(2, "second");
+            edited.setBrandName(null);
+            edited.setCustomName("second");
+            edited.setMedicationComponents("[{\"name\":\"old ingredient\"}]");
             RxPrescriptionData.Prescription other = draft(3, "third");
             concurrentBean.getStashList().addAll(java.util.List.of(first, edited, other));
             RxSessionBeanResolver.register(request.getSession(), concurrentBean);
             request.setParameter("demographicNo", String.valueOf(DEMOGRAPHIC_NO));
             request.setParameter("randomId", "2");
+            request.setParameter("draftRevision", edited.getDraftRevision());
+            request.setParameter("calculationAck", String.valueOf(edited.getCalculationSequence()));
             request.setParameter("customName", "Updated medication");
 
             action.saveCustomName();
@@ -430,6 +463,7 @@ class RxWriteScript2ActionWriteIsolationUnitTest extends CarlosUnitTestBase {
 
             assertThat(concurrentBean.getStash()).containsExactly(edited, other);
             assertThat(edited.getCustomName()).isEqualTo("Updated medication");
+            assertThat(edited.getMedicationComponents()).isNull();
             assertThat(other.getBrandName()).isEqualTo("third");
         }
     }
@@ -586,10 +620,11 @@ class RxWriteScript2ActionWriteIsolationUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should rewrite the named patient's staged item")
     void shouldRewriteStagedItem_whenUpdateNamesPatient() throws Exception {
-        when(stagedCard.getRandomId()).thenReturn(1L);
-        when(stagedCard.getDraftRevision()).thenReturn("current-revision");
+        stagedCard = new RxPrescriptionData.Prescription(0, "999998", DEMOGRAPHIC_NO);
+        stagedCard.setRandomId(1L);
+        bean.getStashList().set(0, stagedCard);
         request.setParameter("randomId", "1");
-        request.setParameter("draftRevision", "current-revision");
+        request.setParameter("draftRevision", stagedCard.getDraftRevision());
         request.setParameter("demographicNo", String.valueOf(DEMOGRAPHIC_NO));
         action.setAction("update");
         action.setGCN_SEQNO("0");
@@ -603,8 +638,8 @@ class RxWriteScript2ActionWriteIsolationUnitTest extends CarlosUnitTestBase {
         String result = action.execute();
 
         assertThat(result).isEqualTo("refresh");
-        verify(stagedCard).setCustomName("Custom drug");
-        verify(stagedCard).setSpecial("take one tablet daily");
+        assertThat(stagedCard.getCustomName()).isEqualTo("Custom drug");
+        assertThat(stagedCard.getSpecial()).isEqualTo("take one tablet daily");
     }
 
     @Test
@@ -841,6 +876,68 @@ class RxWriteScript2ActionWriteIsolationUnitTest extends CarlosUnitTestBase {
                 request.setParameter("draftRevision_" + key, card.getDraftRevision());
             }
         }
+    }
+
+    @ParameterizedTest
+    @CsvSource(value = {"NULL, TABLET", "TABLET, TABLET", "CAPSULE, CAPSULE"}, nullValues = "NULL")
+    void shouldPreserveCatalogueIdentityAndForm_whenTheLegacyEditorReceivesSeveralForms(String storedForm, String expectedForm) throws Exception {
+        bean.clearStash();
+        var card = draft(1, null);
+        card.setGenericName("Recorded generic");
+        card.setUnit("tablet");
+        card.setDrugForm(storedForm);
+        card.setGCN_SEQNO("123");
+        bean.getStashList().add(card);
+        request.setParameter("demographicNo", String.valueOf(DEMOGRAPHIC_NO));
+        request.setParameter("randomId", "1");
+        request.setParameter("draftRevision", card.getDraftRevision());
+        action.setAction("update");
+        action.setRxDate("2026-09-28");
+        action.setWrittenDate("2026-09-28");
+        action.setBrandName("");
+        action.setCustomName("");
+        action.setGCN_SEQNO("123");
+        action.setSpecial("Take as directed");
+        action.setQuantity("30");
+        try (var lookup = org.mockito.Mockito.mockConstruction(io.github.carlos_emr.carlos.prescript.data.RxDrugData.class,
+                (drugData, construction) -> when(drugData.getDrugForm("123")).thenReturn("TABLET,CAPSULE"))) {
+            assertThat(action.execute()).isEqualTo("refresh");
+            assertThat(lookup.constructed()).hasSize(1);
+        }
+        assertThat(card.getDrugForm()).isEqualTo(expectedForm);
+        assertThat(card.getGCN_SEQNO()).isEqualTo("123");
+        assertThat(card.getUnit()).isEqualTo("tablet");
+        assertThat(card.getPrescribingName()).isEqualTo("Recorded generic");
+        assertThat(card.getCustomName()).isNull();
+        assertThat(card.hasCarriedDirections()).isTrue();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"0,0,2,0,INVALID_RX_DOSE_RANGE", "1,1,2,1,INVALID_RX_DOSE_RANGE", "1,1,2,0,INVALID_RX_DOSE"})
+    void shouldKeepTheOriginalDraft_whenTheLegacyEditorSubmitsAnInvalidNewRange(
+            float originalMinimum, float originalMaximum, String minimum, String maximum, String expectedError)
+            throws Exception {
+        bean.clearStash();
+        var card = draft(1, "Recorded medication");
+        card.setTakeMin(originalMinimum);
+        card.setTakeMax(originalMaximum);
+        bean.getStashList().add(card);
+        request.setParameter("demographicNo", String.valueOf(DEMOGRAPHIC_NO));
+        request.setParameter("randomId", "1");
+        request.setParameter("draftRevision", card.getDraftRevision());
+        action.setAction("update");
+        action.setRxDate("2026-09-28");
+        action.setWrittenDate("2026-09-28");
+        action.setTakeMin(minimum);
+        action.setTakeMax(maximum);
+
+        assertThat(action.execute()).isEqualTo(RxWriteScript2Action.NONE);
+        assertThat(response.getStatus()).isEqualTo(400);
+        assertThat(new com.fasterxml.jackson.databind.ObjectMapper().readTree(response.getContentAsString()).get("error").asText())
+                .isEqualTo(expectedError);
+        assertThat(card.getTakeMin()).isEqualTo(originalMinimum);
+        assertThat(card.getTakeMax()).isEqualTo(originalMaximum);
+        verifyNoInteractions(mockRxManager);
     }
 
     @Test
@@ -1185,11 +1282,12 @@ class RxWriteScript2ActionWriteIsolationUnitTest extends CarlosUnitTestBase {
     @org.junit.jupiter.params.provider.CsvSource({"2024-02-29,2024-02-29", "1900-01-01,1900-01-01", "2026-09-28,"})
     @DisplayName("should accept valid full legacy dates and preserve an optional blank written date")
     void shouldAcceptLegacyDates_whenCalendarValuesAreValid(String rxDate, String writtenDate) throws Exception {
-        when(stagedCard.getRandomId()).thenReturn(1L);
-        when(stagedCard.getDraftRevision()).thenReturn("current-revision");
+        stagedCard = new RxPrescriptionData.Prescription(0, "999998", DEMOGRAPHIC_NO);
+        stagedCard.setRandomId(1L);
+        bean.getStashList().set(0, stagedCard);
         request.setParameter("demographicNo", String.valueOf(DEMOGRAPHIC_NO));
         request.setParameter("randomId", "1");
-        request.setParameter("draftRevision", "current-revision");
+        request.setParameter("draftRevision", stagedCard.getDraftRevision());
         action.setAction("update");
         action.setRxDate(rxDate);
         action.setWrittenDate(writtenDate);
@@ -1200,8 +1298,8 @@ class RxWriteScript2ActionWriteIsolationUnitTest extends CarlosUnitTestBase {
         action.setDosage("1");
 
         assertThat(action.execute()).isEqualTo("refresh");
-        verify(stagedCard).setRxDate(io.github.carlos_emr.carlos.prescript.util.RxUtil.StringToDate(rxDate, "yyyy-MM-dd"));
-        verify(stagedCard).setWrittenDate(writtenDate == null ? null
+        assertThat(stagedCard.getRxDate()).isEqualTo(io.github.carlos_emr.carlos.prescript.util.RxUtil.StringToDate(rxDate, "yyyy-MM-dd"));
+        assertThat(stagedCard.getWrittenDate()).isEqualTo(writtenDate == null ? null
                 : io.github.carlos_emr.carlos.prescript.util.RxUtil.StringToDate(writtenDate, "yyyy-MM-dd"));
     }
 

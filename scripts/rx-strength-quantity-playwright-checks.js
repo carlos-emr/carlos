@@ -63,7 +63,7 @@ async function workflow(s) {
     const updated = await response.json();
     h.assert(sameDose(updated.takeMax, 1000) && String(updated.duration) === '30' && updated.durationUnit === 'D'
       && String(updated.calQuantity) === '30000', `Incorrect derived duration: ${JSON.stringify(updated)}`);
-    await rx.waitForFunction(({ key, text }) => document.getElementById(`duration_${key}`).textContent === text,
+    await rx.waitForFunction(({ key, text }) => document.getElementById(`duration_${key}`).value === text,
       { key, text: '30' });
   });
 

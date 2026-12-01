@@ -275,7 +275,7 @@ test('shouldTestEveryExclusionTheBriefNames_exceptTheBritishColumbiaOne', () => 
   const covered = new Set(Object.values(FACTS).flatMap((fact) => fact.rules));
   // Tickler add and edit, Rx write and update, allergy add, measurement, prevention, manage document, lab status,
   // messenger, appointment add and update, case-management entry, eForm add, and the billing comment routes.
-  const named = ['1104', '1105', '1108', '1109', '1113', '1116', '1117', '1118', '1120', '1123', '1125', '1126', '1010', '1030', '1040', '1045', '1134', '1135', '1136'];
+  const named = ['1104', '1146', '1105', '1108', '1109', '1113', '1116', '1117', '1118', '1120', '1123', '1125', '1126', '1010', '1030', '1040', '1045', '1134', '1135', '1136'];
   for (const id of named) assert.ok(covered.has(id), `no row tests exclusion ${id}`);
   assert.ok(!covered.has('1137'), '1137 is the British Columbia reprocess route: no BC work is in scope (issue #4439)');
   assert.ok(covered.has('1141'), 'the tickler list search term is covered too (exclusion 1141 unhooks search[value], the term going out; the saved message coming back is the separate tickler-list-response row)');
@@ -778,8 +778,8 @@ test('shouldReadTheRealServerHeader_forEveryReplayedAndTypedRow', () => {
   assert.match(source, /headers: \(\) => answer\.headers/, 'the Rx rows hand back the page\'s own response headers');
 });
 
-test('shouldRunAll24RowsInTheMainEntry_withoutSkipsOrPins', () => {
-  assert.equal(ROW_ORDER.length, 24);
+test('shouldRunAll25RowsInTheMainEntry_withoutSkipsOrPins', () => {
+  assert.equal(ROW_ORDER.length, 25);
   assert.equal(main.expectedFailure, undefined);
   assert.ok(!main.envSet?.WAF_CORPUS_ONLY, 'the main entry must not narrow the row selection');
   assert.ok(!main.envSet?.WAF_CORPUS_SKIP, 'the main entry must not skip rows');

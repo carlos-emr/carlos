@@ -1,0 +1,102 @@
+{
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "baselineCommit": "c0c391f53624fad5e5646275a925ae4245d555a2",
+  "baselineLane": "Java 25 prescribing and clinical exchange verification ran 5,346 tests across 111 suites with zero skips. Tests verify single removal of a pharmacy instruction across limited-use fields, the recorded and patient-reported text in the generated medication-history PDF, and the pharmacy advice and independently qualified products in a mixed HL7 prescription during a DrugRef outage. All 16 prescribing transaction cases passed on each of the generated, Ontario Flyway and BC Flyway MariaDB schemas. Existing coverage requirements are preserved.",
+  "baselineReportSha256": "759cc35ac89bf68b3494c6e40d4fc992fd3ed7ec8c9904bedd6172b2e3c17c10",
+  "baselineSourceTree": "530967b9e08de96f111420b922e5113e11f8705b",
+  "baselineTestSourceTree": "a93000550fe9bbcd41112d4870ccfaf1783beefb",
+  "comparisonSha256": "5f08d9af61def74b4261c7c827fc90ff4ffa35f2abe4a9c6d11120b7695eb7bf",
+  "exclusions": {},
+  "executionDataSha256": "41f140f8ef7d608934ecc9873c68e68b7c2f8f5c0b6fcacb44dc634878b06402",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/hl7/v2/OmpO09Builder.java": {
+      "branches": 100.0,
+      "instructions": 100.0,
+      "lines": 100.0,
+      "sourceBlob": "77393fc85f1fc7e72ad56d8a1b135842aafc738b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/util/PrescriptionDispensingFooter.java": {
+      "branches": 94.29967426710098,
+      "instructions": 99.50549450549451,
+      "lines": 100.0,
+      "sourceBlob": "78747fbcffd96b5c8fd1f4fd322bd21061e0c3e8"
+    }
+  },
+  "jacocoCliSha256": "1f2a806225623fbd9f53d1ee0e42a6975323de0adebe01c12fc464ed147d756a",
+  "reconciledPriorFloors": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/hl7/v2/OmpO09Builder.java": {
+      "previousEvidenceSha256": "0c391274f24e6f4bab7489b3eb7224e062faabaf69c60162ad35b1b1eb99510c",
+      "previousSourceBlob": "f16af1e5098dc84694d444ca62b4434b24b1f243",
+      "previouslyRequired": {
+        "branches": 100.0,
+        "instructions": 100.0,
+        "lines": 100.0
+      }
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/util/PrescriptionDispensingFooter.java": {
+      "previousEvidenceSha256": "58307e370d4f03d74090177bdcf2d4b658325bd9d7ecade0abfd485c35144ca7",
+      "previousSourceBlob": "0d727e2a393118622a936d153147b5fa1f672f05",
+      "previouslyRequired": {
+        "branches": 100.0,
+        "instructions": 100.0,
+        "lines": 100.0
+      }
+    }
+  },
+  "releaseComparisonCommit": "3de4b7e87c5ba3f44099ceaeb3cb4cbe31dd1f26",
+  "schemaVersion": 1,
+  "sourceTree": "530967b9e08de96f111420b922e5113e11f8705b",
+  "verificationInputs": [
+    {
+      "executionDataSha256": "7fcb595f85fd83c2997b0ea8c978c8a76050b052ef424e12fbd69e1c4a5cfcec",
+      "name": "Prescribing and clinical exchange regression suites",
+      "selectedProductionClassCount": 7,
+      "selectedProductionClassSetSha256": "04d4b8476ed20f4a173415545ccf3a1b08075e2c557963e0050f478be61c4377",
+      "surefireCaseCounts": {
+        "errors": 0,
+        "failures": 0,
+        "skipped": 0,
+        "tests": 5346
+      },
+      "surefireReportSetSha256": "8eaeeed987c9e6862c3111c7736ef15c482b828524cc07a0e188e078fba729d5",
+      "surefireXmlFiles": 111
+    },
+    {
+      "executionDataSha256": "2838f8b01ed1e2d7f023f337ef0d35c726548d1893d8efb689da7ed52a336d51",
+      "name": "java-native-generated physical prescribing transactions including imported renewal attribution",
+      "surefireCaseCounts": {
+        "errors": 0,
+        "failures": 0,
+        "skipped": 0,
+        "tests": 16
+      },
+      "surefireReportSha256": "4d05f7001cbb38f921e2e843243574b7a6cb21caec42b28d6734ff16208c934f",
+      "testClass": "io.github.carlos_emr.carlos.managers.RxPrescribeMariaDbIntegrationTest"
+    },
+    {
+      "executionDataSha256": "0223db51280ef29571e61dcda579df2429d26e9018bf9dfd41b81424882b2fb2",
+      "name": "java-native-flyway physical prescribing transactions including imported renewal attribution",
+      "surefireCaseCounts": {
+        "errors": 0,
+        "failures": 0,
+        "skipped": 0,
+        "tests": 16
+      },
+      "surefireReportSha256": "50553ffabe2e8d7577fe13c26114d27183c53b8bcdeb99e55c435f8d7974a914",
+      "testClass": "io.github.carlos_emr.carlos.managers.RxPrescribeMariaDbIntegrationTest"
+    },
+    {
+      "executionDataSha256": "b9bfa67d8941714700ba590dd7cc04dfc95a915f2d884879260d189a507b047e",
+      "name": "java-native-bc-flyway physical prescribing transactions including imported renewal attribution",
+      "surefireCaseCounts": {
+        "errors": 0,
+        "failures": 0,
+        "skipped": 0,
+        "tests": 16
+      },
+      "surefireReportSha256": "6ec584af705c62ec60924bb8f48cbbbbc12f98643bb55f7b963f60e3295b58d5",
+      "testClass": "io.github.carlos_emr.carlos.managers.RxPrescribeMariaDbIntegrationTest"
+    }
+  ],
+  "zeroCoverageWaivers": {}
+}
