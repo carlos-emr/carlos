@@ -140,6 +140,40 @@ class DrugConverterUnitTest {
         info = new LoggedInInfo();
     }
 
+    @ParameterizedTest
+    @CsvSource({"0,false", "-1,false", "7,true", "7,false"})
+    void shouldVerifyAnExactStrengthEchoBeforeWriting_whenIngredientDetailsAreOmittedOrCleared(
+            int drugId, boolean supplyComponents) throws Exception {
+        var provider = new Provider();
+        provider.setProviderNo("999998");
+        info.setLoggedInProvider(provider);
+        var details = new MedicationDetails();
+        details.setDosageText("5 mg");
+        if (supplyComponents) details.setComponents(List.of());
+        var transfer = new DrugTo1();
+        transfer.setDrugId(drugId);
+        transfer.setDemographicNo(42);
+        transfer.setArchived(false);
+        transfer.setPrn(false);
+        transfer.setMedicationDetails(details);
+        transfer.setStrengthUnit("mg");
+        transfer.setStrength(9f);
+
+        if (drugId > 0 && !supplyComponents) {
+            var replacement = converter.getAsDomainObject(info, transfer);
+            assertThatThrownBy(replacement::validateRestStrengthEcho).isInstanceOf(IllegalArgumentException.class)
+                    .hasMessage("Legacy and exact medication strengths disagree");
+        } else {
+            assertThatThrownBy(() -> converter.getAsDomainObject(info, transfer))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessage("Legacy and exact medication strengths disagree");
+        }
+        transfer.setStrength(5f);
+        var matching = converter.getAsDomainObject(info, transfer);
+        matching.validateRestStrengthEcho();
+        assertThat(matching.getDosage()).isEqualTo("5 mg");
+    }
+
     @Test
     void shouldRequireASourceAwareConverter_forAnImportedTransfer() {
         var legacy = org.mockito.Mockito.mock(

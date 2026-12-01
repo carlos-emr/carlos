@@ -243,6 +243,30 @@ class RxWebServiceEndpointTest extends CarlosRestTestBase {
         }
     }
 
+    static java.util.stream.Stream<RuntimeException> uncertainMedicationWrites() {
+        return java.util.stream.Stream.of(
+                new jakarta.persistence.PersistenceException("Unable to confirm the write"),
+                new org.springframework.dao.DataAccessResourceFailureException("Database unavailable"),
+                new org.springframework.transaction.TransactionSystemException("Commit acknowledgement unavailable"));
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.MethodSource("uncertainMedicationWrites")
+    void shouldTellTheClientToCheckTheChart_whenCreationCannotBeConfirmed(RuntimeException failure) throws Exception {
+        var drug = new Drug();
+        when(mockDrugConverter.getAsDomainObject(any(), any())).thenReturn(drug);
+        when(mockRxManager.addDrug(any(), eq(drug))).thenThrow(failure);
+        try (Response response = request().path("/rx/new").query("demographicNo", "100")
+                .post(jakarta.ws.rs.client.Entity.json(aspirinTransfer()))) {
+            assertThat(response.getStatus()).isEqualTo(500);
+            var json = responseJson(response);
+            assertThat(json.at("/success")).isEqualTo(com.fasterxml.jackson.databind.node.BooleanNode.FALSE);
+            assertThat(json.at("/message").asText())
+                    .isEqualTo("Could not confirm the medication save. Review the chart before retrying.");
+        }
+        org.mockito.Mockito.verify(mockRxManager).addDrug(any(), eq(drug));
+    }
+
     @Test
     void shouldReturnConflict_whenRxPrescribeSourceIsStale() throws Exception {
         when(mockDrugConverter.getAsDomainObject(any(), any())).thenReturn(new Drug());

@@ -193,6 +193,28 @@ class CdsMedicationResidualReaderUnitTest {
                 .hasMessageContaining("CDS_MEDICATION_NATIVE_STATE_REQUIRES_REVIEW");
     }
 
+    @ParameterizedTest
+    @CsvSource({"30,30 tablet,true", "30,30 tablets,false", "30,30,false", "30,,false", ",30 tablet,false"})
+    void shouldRequireIndependentQuantityEvidence_whenAHistoricalCarrierHasEqualUnits(
+            String quantity, String publishedQuantity, boolean confirmed) throws Exception {
+        var mapper = new ObjectMapper();
+        var content = mapper.createObjectNode().put("version", 1);
+        var row = content.putObject("fields");
+        row.put("quantity", quantity);
+        row.put("unit", "tablet");
+        row.put("unitName", "tablet");
+        row.putNull("prn");
+        var record = parsed("MedicationsAndTreatments", "<ResidualInfo>"
+                + element(CdsNativeExtensionContract.MEDICATION_SOURCE_CONTEXT, "string", content.toString())
+                + "</ResidualInfo>");
+        var source = new CdsMedicationResidualReader(fields).read(record).source();
+
+        assertThat(source.quantityUnit(publishedQuantity)).isEqualTo(confirmed ? "tablet" : null);
+        assertThat(source.unit()).isEqualTo("tablet");
+        assertThat(source.unitName()).isEqualTo("tablet");
+        assertThat(source.quantity()).isEqualTo(quantity);
+    }
+
     @Test
     void shouldReadTheRestorableSourceColumns_besideTheArchiveCarrier() throws Exception {
         // Read the native dispense fields and ingredient detail from the same versioned carrier.

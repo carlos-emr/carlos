@@ -60,6 +60,27 @@ class OmpO09MedicationUnitTest {
                 .isEqualTo(label + ". Dose unit unconfirmed.");
     }
 
+    @ParameterizedTest
+    @CsvSource({"1,-2", "-2,1", "NaN,2", "2,Infinity"})
+    void shouldPreserveWrittenDirectionsWithoutInventingADose_whenAHistoricalBoundIsInvalid(
+            float minimum, float maximum) throws Exception {
+        var drug = new Drug();
+        drug.setUnit("tablet");
+        drug.setDrugForm("tablet");
+        drug.setTakeMin(minimum);
+        drug.setTakeMax(maximum);
+        drug.setSpecialInstruction("Follow the original instructions");
+        var rxo = new OMP_O09().getORDER().getRXO();
+
+        OmpO09Builder.fillRxo(rxo, drug);
+
+        assertThat(rxo.getRequestedGiveAmountMinimum().getValue()).isNull();
+        assertThat(rxo.getRequestedGiveAmountMaximum().getValue()).isNull();
+        assertThat(rxo.getProviderSPharmacyTreatmentInstructions(0).getText().getValue())
+                .isEqualTo("Follow the original instructions");
+        assertThat(rxo.getProviderSPharmacyTreatmentInstructionsReps()).isOne();
+    }
+
     @Test
     void shouldDisentangleDoseAndDispense_whenReadByHl7Receiver() throws Exception {
         Drug drug = new Drug();

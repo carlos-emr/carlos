@@ -465,6 +465,50 @@ public class DrugDaoIntegrationTest extends CarlosTestBase {
         assertThat(stored.toString()).doesNotContain("Recorded product");
     }
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({"0,,false", "375,tablet,true", "0,tablet,false", ",tablet,false"})
+    void shouldCarryTheStoredFormOnlyOnAMatchingProduct_whenAnOldChartHasABlankForm(
+            String catalogueId, String selectedForm, boolean knownProduct) {
+        var source = createDrug(DEMO_NO, "Synthetic product", "", false);
+        if (catalogueId != null) source.setGcnSeqNo(catalogueId);
+        entityManager.persist(source);
+        entityManager.flush();
+        entityManager.createNativeQuery("UPDATE drugs SET drug_form='  ' WHERE drugid=:id")
+                .setParameter("id", source.getId()).executeUpdate();
+        entityManager.clear();
+        var original = drugDao.find(source.getId());
+        var edited = new Drug();
+        edited.setBrandName(original.getBrandName());
+        edited.setGcnSeqNo(catalogueId);
+        edited.setDrugForm(selectedForm);
+
+        assertThat(edited.hasSameProduct(original)).isEqualTo(selectedForm == null || knownProduct);
+        edited.preserveUnchangedMedicationValues(original);
+
+        assertThat(edited.getDrugForm()).isEqualTo(selectedForm == null ? "  " : selectedForm);
+        assertThat(original.getDrugForm()).isEqualTo("  ");
+    }
+
+    @Test
+    void shouldRetainExactFormWhitespace_whenALegacyPrescriptionCardSubmitsAnotherBlank() {
+        var source = createAndPersist(DEMO_NO, "Synthetic product", "", false);
+        entityManager.createNativeQuery("UPDATE drugs SET drug_form='  ' WHERE drugid=:id")
+                .setParameter("id", source.getId()).executeUpdate();
+        entityManager.clear();
+        var original = drugDao.find(source.getId());
+        var card = new io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData()
+                .getPrescriptionIfPresent(source.getId());
+        card.setDrugForm(" ");
+        var edited = new Drug(card);
+        assertThat(edited.getDrugForm()).isEqualTo(" ");
+        assertThat(edited.hasSameProduct(original)).isTrue();
+
+        edited.preserveUnchangedMedicationValues(original);
+
+        assertThat(edited.getDrugForm()).isEqualTo("  ");
+        assertThat(original.getDrugForm()).isEqualTo("  ");
+    }
+
     @Test
     void shouldCopyOriginalTextBytes_whenRestEchoesATrimmedProjection() throws Exception {
         Drug source = createAndPersist(DEMO_NO, "Synthetic medication", "", false);

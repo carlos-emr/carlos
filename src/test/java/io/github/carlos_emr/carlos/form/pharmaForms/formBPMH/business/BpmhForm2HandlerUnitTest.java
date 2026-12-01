@@ -62,6 +62,44 @@ import static org.mockito.Mockito.when;
 class BpmhForm2HandlerUnitTest {
 
     @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {false, true})
+    void shouldPopulateANewHistoryFromTheChart_whenChoosingBetweenPatientAndAppointmentProviders(
+            boolean hasPatientProvider) {
+        var patientProvider = new Provider();
+        patientProvider.setProviderNo("A001B2");
+        var appointmentProvider = new Provider();
+        appointmentProvider.setProviderNo("000101");
+        var appointment = new io.github.carlos_emr.carlos.commn.model.Appointment();
+        appointment.setProviderNo(appointmentProvider.getProviderNo());
+        appointment.setAppointmentDate(java.sql.Date.valueOf("2026-08-15"));
+        var providers = mock(ProviderDao.class);
+        when(providers.getProviderByPatientId(1001)).thenReturn(hasPatientProvider ? List.of(patientProvider) : List.of());
+        when(providers.getProvider(appointmentProvider.getProviderNo())).thenReturn(appointmentProvider);
+        var appointments = mock(io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao.class);
+        when(appointments.getAppointmentHistory(1001, 0, 3)).thenReturn(List.of(appointment));
+        var demographics = mock(DemographicDao.class);
+        var patient = new Demographic();
+        when(demographics.getDemographicById(1001)).thenReturn(patient);
+        var handler = new BpmhForm2Handler();
+        handler.setDemographicNo(1001);
+        handler.setProviderDao(providers);
+        handler.setAppointmentDao(appointments);
+        handler.setDemographicDao(demographics);
+        handler.setDemographicContactDao(mock(io.github.carlos_emr.carlos.commn.dao.DemographicContactDao.class));
+        handler.setDemographicCustDao(mock(DemographicCustDao.class));
+        handler.setDrugDao(mock(DrugDao.class));
+        handler.setAllergyDao(mock(AllergyDao.class));
+
+        handler.populateFormBean(new BpmhForm2Bean());
+
+        var form = handler.getBpmhFormBean();
+        assertThat(form.getDemographic()).isSameAs(patient);
+        assertThat(form.getProvider()).isSameAs(hasPatientProvider ? patientProvider : appointmentProvider);
+        assertThat(form.getFormDate()).isEqualTo(appointment.getAppointmentDate());
+        assertThat(form.isConfirm()).isFalse();
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
     @org.junit.jupiter.params.provider.EnumSource(CdsImportedDispenseUnitResolver.State.class)
     void shouldShowOnlyTheVerifiedChartDispenseUnit_whenComparingHistoricalWrittenQuantity(CdsImportedDispenseUnitResolver.State state) {
         Drug drug=structuredDrug(1,1);
