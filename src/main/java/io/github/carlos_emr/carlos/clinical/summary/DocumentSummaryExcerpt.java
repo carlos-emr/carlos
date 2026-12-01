@@ -39,8 +39,10 @@ import java.util.regex.Pattern;
  * <li>with only the line break left out ("amoxicillin-clavulanate"), the way a model copies a compound.</li>
  * </ol>
  * A split counts only when a letter, a hyphen (or U+2010), optional spaces, ONE line break, optional spaces and a
- * lowercase letter follow each other: a range ("3.5-" then "5.0"), a hyphen before a capital ("Smith-" then
+ * lowercase letter follow each other (the hyphen may also be U+2010, and the break may be CRLF): a range ("3.5-" then "5.0"), a hyphen before a capital ("Smith-" then
  * "Jones") and a hyphen before a blank line are never dropped, and a hyphen inside a line is never dropped.
+ * A soft hyphen (U+00AD) only marks where a word may break and is never part of a word, so it is looked past
+ * wherever it is, as in the myCarlos locator.
  *
  * <p>This is the same rule as the myCarlos quote locator ({@code quote_locate.rs}), kept simpler because CARLOS
  * compares exactly. It cannot repair what the extractor itself got wrong: a page whose columns were read
@@ -53,6 +55,8 @@ final class DocumentSummaryExcerpt {
 
     private static final Pattern LINE_END_HYPHEN =
             Pattern.compile("\\p{IsAlphabetic}([-\u2010])[ \\t]*\\r?\\n[ \\t]*(?=\\p{IsLowercase})");
+
+    private static final char SOFT_HYPHEN = '­';
 
     private DocumentSummaryExcerpt() {}
 
@@ -67,7 +71,7 @@ final class DocumentSummaryExcerpt {
         int at = source.indexOf(excerpt);
         if (at >= 0) return new Place(at, at + excerpt.length(), false);
         List<int[]> splits = splits(source);
-        if (splits.isEmpty()) return null;
+        if (splits.isEmpty() && source.indexOf(SOFT_HYPHEN) < 0) return null;
         Place dropped = find(source, excerpt, splits, true);
         return dropped != null ? dropped : find(source, excerpt, splits, false);
     }
@@ -86,6 +90,8 @@ final class DocumentSummaryExcerpt {
         int[] origin = new int[source.length()];
         int next = 0;
         for (int i = 0; i < source.length(); i++) {
+            // A soft hyphen only marks where a word may break; it is never part of a word, so a model's copy has none.
+            if (source.charAt(i) == SOFT_HYPHEN) continue;
             while (next < splits.size() && splits.get(next)[1] <= i) next++;
             if (next < splits.size()) {
                 int[] split = splits.get(next);
