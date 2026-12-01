@@ -14,6 +14,7 @@ import io.github.carlos_emr.carlos.commn.dao.CdsImportPreparationDao.MedicationR
 import io.github.carlos_emr.carlos.commn.dao.DrugDao;
 import io.github.carlos_emr.carlos.commn.hl7.v2.OmpO09Builder;
 import io.github.carlos_emr.carlos.commn.model.CdsImportPatient;
+import io.github.carlos_emr.carlos.commn.model.CdsImportRun;
 import io.github.carlos_emr.carlos.commn.model.CdsImportPreparation;
 import io.github.carlos_emr.carlos.commn.model.CdsImportUnit;
 import io.github.carlos_emr.carlos.commn.model.Clinic;
@@ -57,7 +58,7 @@ class CdsImportedDispenseUnitResolverIntegrationTest extends CarlosTestBase {
     void shouldReadReceiptsOncePerPatient_withoutMutatingOriginalDrugsOrSeals()
             throws Exception {
         int patient = 7721;
-        String run = UUID.randomUUID().toString(), patientKey = hash("patient");
+        String run = persistRun("COMPLETE_WITH_NONLOSSY_WARNINGS"), patientKey = hash("patient");
         CdsImportPatient chart = new CdsImportPatient();
         chart.setId(hash(run));
         chart.setRunId(run);
@@ -108,7 +109,7 @@ class CdsImportedDispenseUnitResolverIntegrationTest extends CarlosTestBase {
             em.persist(u);
             if (i == 2) {
                 // The resumed import reuses the native row of a previously abandoned attempt.
-                var abandonedRun = UUID.randomUUID().toString();
+                var abandonedRun = persistRun("ABANDONED");
                 var abandonedPatient = new CdsImportPatient();
                 org.springframework.beans.BeanUtils.copyProperties(chart, abandonedPatient);
                 abandonedPatient.setId(hash(abandonedRun));
@@ -286,6 +287,29 @@ class CdsImportedDispenseUnitResolverIntegrationTest extends CarlosTestBase {
             assertThat(em.find(Drug.class, id).getLongTerm()).isFalse();
             assertThat(em.find(Drug.class, id).getRowVersion()).isEqualTo(version + 2);
         }
+    }
+
+    private String persistRun(String state) {
+        String id = UUID.randomUUID().toString();
+        var run = new CdsImportRun();
+        run.setId(id);
+        run.setSubmissionKey(id);
+        run.setOperator("fixture");
+        run.setProviderNo("999998");
+        run.setSourceNamespace("fixture");
+        run.setProfile("CDS");
+        run.setSourceDigest(hash("source"));
+        run.setOptionsDigest(hash("options"));
+        run.setRulesetDigest(hash("rules"));
+        run.setSnapshotLocation("synthetic");
+        run.setState(state);
+        run.setReportState("DELIVERED");
+        run.setCleanupState("COMPLETE");
+        run.setCreatedAt(java.time.Instant.now());
+        run.setUpdatedAt(run.getCreatedAt());
+        em.persist(run);
+        em.flush();
+        return id;
     }
 
     private List<String> physicalRow(int drugId) {
