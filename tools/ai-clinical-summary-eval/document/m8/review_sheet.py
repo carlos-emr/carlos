@@ -16,9 +16,10 @@ are pending. Sentence correctness never confirms a required fact: facts are tick
 `confirmed_facts`, and only ids the row's own candidate facts name are accepted.
 
 The gateway writes, on the accepted entry of each record's `review_trace` (document_distill.run), `kinds` (one per output
-point: model, protected, own_words, citation_added, added_negative) and `left_out` ([{text, evidence, reason}], always empty
-today because the gateway refuses a summary rather than drop a point). Rows: own_words, citation_added and added_negative
-points are always on the sheet; model and protected points are flagged or sampled; left_out entries become left_out rows. A
+point: model, protected, own_words, citation_added, added_negative, added_sentence, added_passage) and `left_out`
+([{text, evidence, reason}], always empty
+today because the gateway refuses a summary rather than drop a point). Rows: own_words, citation_added, added_negative,
+added_sentence and added_passage points are always on the sheet; model and protected points are flagged or sampled; left_out entries become left_out rows. A
 record from before that change has none of it: its points are all plain points, and no special row is guessed.
 `--structural-own-words` (only for such records) treats a point whose text equals its evidence as own words; most points of
 the balanced draft are shown that way by design (protected passages), so it is off unless the sheet should cover them all.
@@ -51,6 +52,10 @@ ALLOWED = {
     "own_words": {"quote_ok", "quote_misleading"},
     "left_out": {"rightly_left_out", "should_have_stayed"},
     "added_negative": {"rightly_added", "wrongly_added"},
+    # Host-added text taken from the note: sentences #6451 adds back, passages the review repair adds. The reviewer
+    # judges whether the host was right to add them, the same two verdicts as a negative.
+    "added_sentence": {"rightly_added", "wrongly_added"},
+    "added_passage": {"rightly_added", "wrongly_added"},
 }
 FAILING = {"wrong", "unsupported"}
 PLAIN = {
@@ -96,14 +101,19 @@ def own_words_point(point):
 
 
 SHEET_KIND = {"model": "point", "protected": "point", "own_words": "own_words",
-              "citation_added": "citation_added", "added_negative": "added_negative"}
+              "citation_added": "citation_added", "added_negative": "added_negative",
+              "added_sentence": "added_sentence", "added_passage": "added_passage"}
 
 
 def kinds_of(entry, index, point, structural):
     """The sheet kind of the point at `index`: from the accepted trace entry's `kinds` when the record has one,
-    otherwise "point" (and, with `structural`, "own_words" for a point whose text is its evidence)."""
+    otherwise "point" (and, with `structural`, "own_words" for a point whose text is its evidence). A kind this tool
+    does not know is refused, never read as a plain point: a host-added line must not slip off the sheet."""
     if entry is not None and index < len(entry["kinds"]):
-        return SHEET_KIND.get(entry["kinds"][index], "point")
+        kind = entry["kinds"][index]
+        if kind not in SHEET_KIND:
+            raise ValueError(f"the record's kinds name `{kind}`, which the sheet does not know: add it to SHEET_KIND")
+        return SHEET_KIND[kind]
     return "own_words" if structural and own_words_point(point) else "point"
 
 
@@ -197,7 +207,7 @@ def cover(rows, seed, split, runs):
              "- a point (including one that only gained a citation): `correct`, `wrong`, `unsupported` or `vague`", "",
              "- a point shown as the note's own words: `quote_ok` or `quote_misleading`", "",
              "- a point left out: `rightly_left_out` or `should_have_stayed`", "",
-             "- a negative the step added: `rightly_added` or `wrongly_added`", "",
+             "- a negative, a sentence or a passage the host added from the note: `rightly_added` or `wrongly_added`", "",
              "One `wrong` or `unsupported` fails the candidate. A right sentence is not a confirmed required fact: "
              "tick facts in `confirmed_facts` only from the row's `candidate_facts`. Write your name in `reviewer`.", ""]
     return "\n".join(lines)

@@ -354,6 +354,26 @@ class ReviewSheet(unittest.TestCase):
         trace(rows[5], ["model", "model", "citation_added", "model", "model"])
         return rows
 
+    def test_added_sentences_and_added_passages_are_always_on_the_sheet_with_the_added_verdicts(self):
+        records = self.records()
+        records[0]["review_trace"] = [{"issues": [], "left_out": [], "kinds": ["added_sentence", "added_passage"]
+                                       + ["model"] * (len(records[0]["output"]["points"]) - 2)}]
+        rows, _ = self.make(records)
+        added = {r["kind"] for r in rows} & {"added_sentence", "added_passage"}
+        self.assertEqual({"added_sentence", "added_passage"}, added)
+        self.assertEqual({"rightly_added", "wrongly_added"}, review_sheet.ALLOWED["added_sentence"])
+        self.assertEqual({"rightly_added", "wrongly_added"}, review_sheet.ALLOWED["added_passage"])
+        filled = [dict(r, verdict="wrongly_added" if r["kind"] == "added_passage" else "") for r in rows]
+        verdicts = review_sheet.check_sheet(review_sheet.read_sheet(self.sheet(filled)), rows)
+        self.assertEqual(1, review_sheet.summarize(rows, [verdicts])["wrongly_added"])
+
+    def test_a_kind_the_sheet_does_not_know_is_refused_not_read_as_a_plain_point(self):
+        records = self.records()
+        records[0]["review_trace"] = [{"issues": [], "left_out": [], "kinds": ["added_mystery"]
+                                       + ["model"] * (len(records[0]["output"]["points"]) - 1)}]
+        with self.assertRaisesRegex(ValueError, "added_mystery"):
+            self.make(records)
+
     def make(self, records=None, seed="seed", structural=False, facts=None):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
