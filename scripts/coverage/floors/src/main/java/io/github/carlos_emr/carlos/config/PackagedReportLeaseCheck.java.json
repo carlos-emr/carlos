@@ -3,10 +3,10 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/config/PackagedReportLeaseCheck.java",
   "kind": "floor",
   "floor": {
-    "lines": 99.41690962099125,
-    "instructions": 99.05312993161493,
-    "branches": 92.9054054054054,
-    "sourceBlob": "a7f9524b02cde536394bbef99b27cb7f98fec4ba"
+    "lines": 99.43502824858757,
+    "instructions": 99.24395161290323,
+    "branches": 93.50649350649351,
+    "sourceBlob": "27edb805fee2237e61263ed326fa4a89a6122dd7"
   },
-  "evidenceSha256": "e403ea7d9c8d89533f4aaa4132073b69ce9d81cf8590ee03c019356462a6897b"
+  "evidenceSha256": "7b18f4ee096a93a444624af71bd35d78303818c471912242da54590cca750961"
 }
