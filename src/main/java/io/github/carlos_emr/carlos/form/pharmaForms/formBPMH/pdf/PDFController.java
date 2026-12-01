@@ -65,6 +65,7 @@ import org.openpdf.text.pdf.BaseFont;
 import org.openpdf.text.pdf.ColumnText;
 import org.openpdf.text.pdf.PdfContentByte;
 import org.openpdf.text.pdf.AcroFields;
+import org.openpdf.text.pdf.PdfName;
 import org.openpdf.text.pdf.PdfReader;
 import org.openpdf.text.pdf.PdfStamper;
 
@@ -311,7 +312,7 @@ public class PDFController {
             _Logger.debug("Filling BPMH PDF field type={}", LogSafe.sanitizeObject(fieldType));
             try {
                 if ("otcReviewed".equals(key) && data instanceof BpmhForm2Bean form) {
-                    if (!fields.setField(key, form.isConfirm() ? "Yes" : "Off")) {
+                    if (!fillOtcReview(fields, key, form.isConfirm())) {
                         throw new IllegalStateException("BPMH OTC review checkbox could not be filled");
                     }
                     continue;
@@ -330,6 +331,25 @@ public class PDFController {
             }
         }
         appendInstructionNotes(plan);
+    }
+
+    /** OpenPDF can report success even when flattening a checkbox with no drawing for its value. */
+    private static boolean fillOtcReview(AcroFields fields, String key, boolean reviewed)
+            throws IOException, DocumentException {
+        var item = fields.getFieldItem(key);
+        PdfName checked = null;
+        for (int i = 0; i < item.size(); i++) {
+            var appearance = item.getWidget(i).getAsDict(PdfName.AP);
+            var states = appearance == null ? null : appearance.getAsDict(PdfName.N);
+            if (states == null || states.contains(PdfName.Off) && states.getAsStream(PdfName.Off) == null) return false;
+            // Off may be implicit. Each copy of the checkbox must agree on one drawable on state.
+            var onStates = states.getKeys().stream().filter(state -> !PdfName.Off.equals(state)).toList();
+            if (onStates.size() != 1) return false;
+            var on = onStates.getFirst();
+            if (states.getAsStream(on) == null || checked != null && !checked.equals(on)) return false;
+            checked = on;
+        }
+        return checked != null && fields.setField(key, reviewed ? PdfName.decodeName(checked.toString()) : "Off");
     }
 
     private String fieldValue(String key, Set<String> continuedFields, ContinuationPlan plan) {

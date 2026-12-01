@@ -46,13 +46,18 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.apache.pdfbox.Loader;
+import org.apache.pdfbox.cos.COSName;
+import org.apache.pdfbox.pdmodel.common.PDRectangle;
+import org.apache.pdfbox.rendering.PDFRenderer;
 import org.apache.pdfbox.text.PDFTextStripper;
 import org.apache.pdfbox.text.TextPosition;
 import org.openpdf.text.pdf.PdfReader;
+import org.openpdf.text.pdf.PdfStamper;
 import org.openpdf.text.pdf.BaseFont;
 
 import io.github.carlos_emr.carlos.commn.model.Demographic;
@@ -133,6 +138,100 @@ class PDFControllerUnitTest {
                     .hasMessage("BPMH form field font could not be loaded");
         }
         assertThat(output).isEmptyDirectory();
+    }
+
+    @Test
+    void shouldRefuseAnIncompleteHistoryTemplate_whenItCannotPrintTheOtcReview(@TempDir Path directory)
+            throws Exception {
+        Path incomplete = directory.resolve("without-otc-review.pdf");
+        try (var reader = new PdfReader(Files.readAllBytes(pdfController.getFilePath().toPath()));
+             var stream = Files.newOutputStream(incomplete);
+             var stamper = new PdfStamper(reader, stream)) {
+            assertThat(stamper.getAcroFields().removeField("otcReviewed")).isTrue();
+        }
+        var controller = new PDFController(incomplete.toString());
+        Path output = Files.createDirectory(directory.resolve("generated"));
+        controller.setOutputPath(output.toString());
+        controller.setContinueInstructions(true);
+        data.setConfirm(true);
+
+        assertThatThrownBy(() -> controller.writeDataToPDF(data, new String[]{"1"}, "SYNTHETIC"))
+                .isInstanceOf(IllegalStateException.class).hasMessage("BPMH template is missing the OTC review checkbox");
+        assertThat(output).isEmptyDirectory();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"missing normal appearance", "no checked state", "ambiguous checked state"})
+    void shouldRefuseToPrintARecordedOtcReview_whenTheCheckboxHasNoUniqueVisibleMark(
+            String fault, @TempDir Path directory) throws Exception {
+        Path incomplete = directory.resolve("without-checkbox-appearance.pdf");
+        try (var template = Loader.loadPDF(Files.readAllBytes(pdfController.getFilePath().toPath()))) {
+            var checkbox = template.getDocumentCatalog().getAcroForm().getField("otcReviewed");
+            for (var widget : checkbox.getWidgets()) {
+                var normal = widget.getCOSObject().getCOSDictionary(COSName.AP).getCOSDictionary(COSName.N);
+                switch (fault) {
+                    case "missing normal appearance" -> widget.getCOSObject().removeItem(COSName.AP);
+                    case "no checked state" -> normal.removeItem(COSName.getPDFName("Yes"));
+                    case "ambiguous checked state" -> normal.setItem(COSName.getPDFName("Another"),
+                            normal.getItem(COSName.getPDFName("Yes")));
+                    default -> throw new AssertionError(fault);
+                }
+            }
+            template.save(incomplete.toFile());
+        }
+        var controller = new PDFController(incomplete.toString());
+        Path output = Files.createDirectory(directory.resolve("generated"));
+        controller.setOutputPath(output.toString());
+        controller.setContinueInstructions(true);
+        data.setConfirm(true);
+
+        assertThatThrownBy(() -> controller.writeDataToPDF(data, new String[]{"1"}, "SYNTHETIC"))
+                .isInstanceOf(IllegalStateException.class).hasMessage("BPMH OTC review checkbox could not be filled");
+        assertThat(output).isEmptyDirectory();
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldPrintTheSameOtcCheckmark_whenTheTemplateUsesADifferentOnState(
+            boolean implicitOff, @TempDir Path directory) throws Exception {
+        Path original = pdfController.getFilePath().toPath();
+        Path alternate = directory.resolve("alternate-checkbox.pdf");
+        PDRectangle box;
+        try (var template = Loader.loadPDF(Files.readAllBytes(original))) {
+            var widget = template.getDocumentCatalog().getAcroForm().getField("otcReviewed").getWidgets().getFirst();
+            box = widget.getRectangle();
+            var drawings = widget.getCOSObject().getCOSDictionary(COSName.AP).getCOSDictionary(COSName.N);
+            if (implicitOff) drawings.removeItem(COSName.getPDFName("Off"));
+            var yes = COSName.getPDFName("Yes");
+            drawings.setItem(COSName.getPDFName("Checked"), drawings.getItem(yes));
+            drawings.removeItem(yes);
+            template.save(alternate.toFile());
+        }
+        int[] originalOff = printedOtcBox(original, directory, box, false);
+        int[] originalOn = printedOtcBox(original, directory, box, true);
+        assertThat(originalOn).isNotEqualTo(originalOff);
+        int[] alternateOff = printedOtcBox(alternate, directory, box, false);
+        assertThat(alternateOff).isNotEqualTo(originalOn);
+        if (!implicitOff) assertThat(alternateOff).containsExactly(originalOff);
+        assertThat(printedOtcBox(alternate, directory, box, true)).containsExactly(originalOn);
+    }
+
+    private int[] printedOtcBox(Path template, Path directory, PDRectangle box,
+                                boolean reviewed) throws Exception {
+        var controller = new PDFController(template.toString());
+        controller.setOutputPath(directory.toString());
+        controller.setContinueInstructions(true);
+        data.setConfirm(reviewed);
+        controller.writeDataToPDF(data, new String[]{"1"}, "SYNTHETIC");
+        try (var pdf = Loader.loadPDF(Files.readAllBytes(Path.of(controller.getOutputPath())))) {
+            var rendered = new PDFRenderer(pdf).renderImageWithDPI(0, 144);
+            float top = pdf.getPage(0).getCropBox().getUpperRightY();
+            int x = (int) Math.floor(box.getLowerLeftX() * 2);
+            int y = (int) Math.floor((top - box.getUpperRightY()) * 2);
+            int width = (int) Math.ceil(box.getUpperRightX() * 2) - x;
+            int height = (int) Math.ceil((top - box.getLowerLeftY()) * 2) - y;
+            return rendered.getRGB(x, y, width, height, null, 0, width);
+        }
     }
 
     @Test
