@@ -199,8 +199,55 @@ def protected_ids(context):
     return protected
 
 
-def after_approval(combined, result, entry, source, context, protect, protected):
-    """What happens to a draft once it is accepted (reviewed clean, or settled by ``review_repair``)."""
+# Where each final point of an accepted summary came from, written to the accepted review_trace entry as `kinds`
+# (aligned with the output's points), for the evaluation's review sheet and tolerance. They are NEVER put on the
+# points of the output itself: the output goes to the Java host's strict parse.
+#   model           the model's own paraphrase
+#   protected       a passage the host copies whole by design (plan, observations, impression...)
+#   own_words       the numeric repair replaced the model's text by the passages it cites
+#   citation_added  the numeric repair added a citation to the point and kept its words
+#   added_negative  a pertinent negative the negatives step added, the note's own sentence
+KIND_MODEL, KIND_PROTECTED, KIND_OWN_WORDS = 'model', 'protected', 'own_words'
+KIND_CITATION_ADDED, KIND_ADDED_NEGATIVE = 'citation_added', 'added_negative'
+#   review_passage  a passage the second review asked for, added word for word (review_repair)
+KIND_REVIEW_PASSAGE = 'review_passage'
+
+
+def kinds_after_repair(before, after, kinds):
+    """The numeric repair never drops or reorders a point, so it is read by index: a changed text is the document's
+    own words, a longer citation list is a citation added. A repair that changed the count cannot be aligned: kinds
+    stay as they were."""
+    if len(before['points']) != len(after['points']):
+        return list(kinds)
+    result = []
+    for old, new, kind in zip(before['points'], after['points'], kinds):
+        if old['text'] != new['text']:
+            result.append(KIND_OWN_WORDS)
+        elif len(new['evidence_ids']) > len(old['evidence_ids']):
+            result.append(KIND_CITATION_ADDED)
+        else:
+            result.append(kind)
+    return result
+
+
+def kinds_after_addition(before, after, kinds, added_kind=KIND_ADDED_NEGATIVE):
+    """The negatives step adds points and re-sorts the list by citation, so a new point is not necessarily last: every
+    point that matches one that was there (text and citations, each used once) keeps its kind, the rest are added
+    (as ``added_kind``)."""
+    pool = {}
+    for point, kind in zip(before['points'], kinds):
+        pool.setdefault((point['text'], tuple(point['evidence_ids'])), []).append(kind)
+    result = []
+    for point in after['points']:
+        queue = pool.get((point['text'], tuple(point['evidence_ids'])))
+        result.append(queue.pop(0) if queue else added_kind)
+    return result
+
+
+def after_approval(combined, result, entry, source, context, protect, protected, kinds):
+    """What happens to a draft once it is accepted (reviewed clean, or settled by ``review_repair``): the steps that
+    only ADD the note's own sentences, then the record of where each point came from. ``kinds`` is aligned with
+    ``combined``'s points."""
     if protect:
         # AFTER approval, never before: a pertinent negative the paraphrase dropped ("No fever, no abdo pain")
         # comes back as the document's own sentence, citing its passage (history sections; no model, nothing
@@ -212,8 +259,14 @@ def after_approval(combined, result, entry, source, context, protect, protected)
         if counts.get('pertinent-negative-added'):
             try:
                 result = resolve(added, source, context)
+                kinds = kinds_after_addition(combined, added, kinds)
             except ValueError:
                 entry['negatives'] = dict(counts, refused='resolve')
+    # What the evaluation's review sheet reads. Nothing is dropped in this gateway (the Java host refuses
+    # the whole summary rather than drop a point), so `left_out` is always empty here; the key is there
+    # so a record says so instead of being silent.
+    entry['kinds'] = kinds
+    entry['left_out'] = []
     return result
 
 
@@ -236,6 +289,8 @@ def run(config, source, complete, trace=None, *, protect=False):
     if protect and not selectable:
         result = fidelity.resolve({'selected_ids': list(context['passages'])}, context)
         document.validate_output(result, source)
+        if trace is not None:
+            trace.append({'issues': [], 'kinds': [KIND_PROTECTED] * len(result['points']), 'left_out': []})
         return result
     draft_content = ({'passages': selectable, 'already_included_sections': list(dict.fromkeys(
         context['passages'][ref].strip().splitlines()[0] for ref in content['protected_ids']))}
@@ -258,12 +313,15 @@ def run(config, source, complete, trace=None, *, protect=False):
                 resolve(draft, source, context)
             require(all(ref not in protected for p in draft['points'] for ref in p['evidence_ids']),
                     'Generated context cannot replace protected source passages')
-            combined = {'points': [
-                {'text': text.replace('\r\n', '\n').replace('\r', '\n').strip(), 'evidence_ids': [ref]}
-                for ref, text in context['passages'].items() if ref in protected] + draft['points']}
-            combined['points'].sort(key=lambda p: min(int(ref) for ref in p['evidence_ids']))
+            tagged = [({'text': text.replace('\r\n', '\n').replace('\r', '\n').strip(), 'evidence_ids': [ref]},
+                       KIND_PROTECTED) for ref, text in context['passages'].items() if ref in protected]
+            tagged += [(point, KIND_MODEL) for point in draft['points']]
+            tagged.sort(key=lambda pair: min(int(ref) for ref in pair[0]['evidence_ids']))
+            combined = {'points': [point for point, _ in tagged]}
+            kinds = [kind for _, kind in tagged]
         else:
             combined = draft
+            kinds = [KIND_MODEL] * len(combined['points'])
         result = resolve(combined, source, context)
         mechanical = host_issues(combined, context)
         # The model has had its repair attempt: a point whose number is still not in its citations
@@ -272,6 +330,7 @@ def run(config, source, complete, trace=None, *, protect=False):
             repaired, repairs = numeric_repair.repair(combined, context)
             entry['repairs'] = repairs
             if repairs and repaired['points']:
+                kinds = kinds_after_repair(combined, repaired, kinds)
                 combined = repaired
                 result = resolve(combined, source, context)
                 mechanical = host_issues(combined, context)
@@ -285,7 +344,7 @@ def run(config, source, complete, trace=None, *, protect=False):
         issues = mechanical + audit_issues(audit)
         entry.update(draft=copy.deepcopy(combined), issues=issues)
         if not issues:
-            return after_approval(combined, result, entry, source, context, protect, protected)
+            return after_approval(combined, result, entry, source, context, protect, protected, kinds)
         if attempt == 1:
             # The second review still wants facts the model keeps leaving out: when EVERY remaining issue is
             # such an omission (or a generalization the host check flags), the named source passages are added
@@ -301,7 +360,10 @@ def run(config, source, complete, trace=None, *, protect=False):
                 leftover = [i for i in host_issues(repaired, context) if not review_repair.GENERALIZES.search(i)]
                 if candidate is not None and not leftover:
                     entry['draft'] = copy.deepcopy(repaired)
-                    return after_approval(repaired, candidate, entry, source, context, protect, protected)
+                    # The passages the second review asked for are added word for word: each new point is a
+                    # `review_passage` in the record, the rest keep their kinds.
+                    return after_approval(repaired, candidate, entry, source, context, protect, protected,
+                                          kinds_after_addition(combined, repaired, kinds, KIND_REVIEW_PASSAGE))
                 entry['review_repairs'] = dict(counts, refused='resolve')
         if attempt == 0:
             draft = complete(payload(config, generator,
