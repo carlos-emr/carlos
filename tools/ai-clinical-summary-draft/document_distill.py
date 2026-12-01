@@ -10,6 +10,7 @@ import citation_repair
 import numeric_repair
 import pertinent_negatives
 import review_repair
+import section_sentences
 from validate_artifact import require
 
 # The mechanical check's own wording for a number in a point that its citations do not hold.
@@ -211,6 +212,8 @@ KIND_MODEL, KIND_PROTECTED, KIND_OWN_WORDS = 'model', 'protected', 'own_words'
 KIND_CITATION_ADDED, KIND_ADDED_NEGATIVE = 'citation_added', 'added_negative'
 #   review_passage  a passage the second review asked for, added word for word (review_repair)
 KIND_REVIEW_PASSAGE = 'review_passage'
+#   added_sentence  a sentence a clinician acts on that the model's points did not carry, added as the note's own words
+KIND_ADDED_SENTENCE = 'added_sentence'
 
 
 def kinds_after_repair(before, after, kinds):
@@ -256,12 +259,26 @@ def after_approval(combined, result, entry, source, context, protect, protected,
         # the repeats. Counts only in the trace.
         added, counts = pertinent_negatives.add(combined, context, protected)
         entry['negatives'] = counts
+        current = combined
         if counts.get('pertinent-negative-added'):
             try:
                 result = resolve(added, source, context)
                 kinds = kinds_after_addition(combined, added, kinds)
+                current = added
             except ValueError:
                 entry['negatives'] = dict(counts, refused='resolve')
+        # The details a clinician acts on that the paraphrase compressed come back the same way
+        # (section_sentences). It decides from the source note and the model's points only: word overlap, the
+        # passage's heading and generic clinical words, never from any list of facts the evaluation holds, so no
+        # measure of recall can leak into it.
+        sections, counts = section_sentences.add(current, context, protected)
+        entry['sections'] = counts
+        if counts.get('section-sentence-points'):
+            try:
+                result = resolve(sections, source, context)
+                kinds = kinds_after_addition(current, sections, kinds, KIND_ADDED_SENTENCE)
+            except ValueError:
+                entry['sections'] = dict(counts, refused='resolve')
     # What the evaluation's review sheet reads. Nothing is dropped in this gateway (the Java host refuses
     # the whole summary rather than drop a point), so `left_out` is always empty here; the key is there
     # so a record says so instead of being silent.
