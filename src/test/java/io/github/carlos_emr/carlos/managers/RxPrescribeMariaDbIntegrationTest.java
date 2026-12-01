@@ -2,6 +2,7 @@
 package io.github.carlos_emr.carlos.managers;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
+import io.github.carlos_emr.carlos.webserv.rest.to.model.MedicationDetails;
 import io.github.carlos_emr.carlos.commn.dao.*;
 import io.github.carlos_emr.carlos.commn.model.Drug;
 import io.github.carlos_emr.carlos.commn.model.DrugReason;
@@ -183,6 +184,8 @@ class RxPrescribeMariaDbIntegrationTest {
 
     @Test void shouldSnapshotReconciledDispensing_whenReplacingMedication() {
         Drug source = drug("existing");
+        source.setTakeMin(2f);
+        source.restoreNullDefaultColumns(2);
         source.setQuantity("7");
         source.setUnitName("mL");
         source.setSpecial("Take as directed\nQty:7 mL Repeats:0\nUse an amber bottle");
@@ -202,6 +205,15 @@ class RxPrescribeMariaDbIntegrationTest {
         assertThat(headers.find(result.prescription.getId()).getTextView()).isEqualTo(Drug.getFullOutLine(expected));
         assertThat(drugs.find(originalId).isArchived()).isTrue();
         assertThat(drugs.find(originalId).getSpecial()).isEqualTo(source.getSpecial());
+        assertThat(jdbc.queryForObject("SELECT takemax FROM drugs WHERE drugid=?", Float.class, originalId)).isNull();
+        assertThat(jdbc.queryForObject("SELECT takemax FROM drugs WHERE drugid=?", Float.class, replacement.getId())).isNull();
+        var detailed = converter.getAsTransferObject(actor, replacement);
+        detailed.setMedicationDetails(MedicationDetails.read(
+                replacement.getQuantity(), replacement.getUnitName(), replacement.getDosage(), replacement.getMedicationComponents()));
+        detailed.setTakeMax(0f);
+        var corrected = manager.prescribe(actor, List.of(converter.getAsDomainObject(actor, detailed)), 42);
+        assertThat(jdbc.queryForObject("SELECT takemax FROM drugs WHERE drugid=?", Float.class,
+                corrected.drugs.getFirst().getId())).isZero();
     }
 
     @Test
@@ -520,6 +532,8 @@ class RxPrescribeMariaDbIntegrationTest {
         new TransactionTemplate(transactions).executeWithoutResult(status -> drugs.addNewDrug(original));
         var converter = new io.github.carlos_emr.carlos.webserv.rest.conversion.DrugConverterImpl();
         var request = converter.getAsTransferObject(actor, original);
+        request.setMedicationDetails(MedicationDetails.read(original.getQuantity(), original.getUnitName(),
+                original.getDosage(), original.getMedicationComponents()));
         request.setRepeats(0);
         request.setTakeMin(0f);
         request.setTakeMax(0f);

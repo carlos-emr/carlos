@@ -44,8 +44,14 @@ public final class PrescriptionDispensingFooter {
     private static final List<Pattern> COMPOUND_AMOUNTS = List.of(
             Pattern.compile("\\d{1,3},\\d[\\d,.]*+"),
             Pattern.compile(DECIMAL + "(?:/\\d++)?+\\h*+(?:[-–×]|x|to\\b|or\\b)\\h*+" + DECIMAL + "(?:/\\d++)?+", Pattern.CASE_INSENSITIVE));
-    private static final List<String> QUANTITY_WORDS = List.of(
-            "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten");
+    private static final List<String> QUANTITY_WORDS = List.of("zero", "one", "two", "three", "four", "five", "six",
+            "seven", "eight", "nine", "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen",
+            "seventeen", "eighteen", "nineteen");
+    private static final List<String> QUANTITY_TENS = List.of("twenty", "thirty", "forty", "fifty",
+            "sixty", "seventy", "eighty", "ninety");
+    private static final Pattern PACKAGE_COUNT_PREFIX = Pattern.compile("(?:(?:" + String.join("|", QUANTITY_WORDS)
+            + "|" + String.join("|", QUANTITY_TENS) + "|hundred|thousand|million|billion|trillion)[\\h-]++(?:and[\\h-]++)?+)++",
+            Pattern.CASE_INSENSITIVE);
     private static final String LIMITED_USE_LABEL = "LU Code:";
 
     private PrescriptionDispensingFooter() {
@@ -225,7 +231,7 @@ public final class PrescriptionDispensingFooter {
             }
         }
         if (!retainCodes) {
-            before = removeLimitedUseCodes(before);
+            before = withoutTrailingLimitedUseCodes(before);
             if (after.contains(LIMITED_USE_LABEL)) {
                 after = after.lines().filter(line -> {
                     String field = line.strip();
@@ -275,7 +281,10 @@ public final class PrescriptionDispensingFooter {
      * @since 2026-11-28
      */
     public static String removeLimitedUseCodes(String text) {
-        if (text == null) return null;
+        return text == null ? null : withoutTrailingLimitedUseCodes(text);
+    }
+
+    private static String withoutTrailingLimitedUseCodes(String text) {
         int end = stripEnd(text, text.length());
         int beforeCodes = endBeforeLimitedUseCodes(text, end, true);
         return beforeCodes == end ? text : text.substring(0, beforeCodes);
@@ -360,8 +369,8 @@ public final class PrescriptionDispensingFooter {
             additionalField |= hasAdditionalField(text, prefixStart, prefixEnd, quantity, unit);
             if (candidate != null) {
                 String prefix = text.substring(prefixStart, prefixEnd).strip();
-                if (!prefix.isEmpty() && prefixStart == lineStart(text, candidate.repeatStart())
-                        && !prefix.matches("(?is)(?:take|apply|rub)\\b.*")) throw new ConflictingInstructionsException();
+                if (prefixStart == lineStart(text, candidate.repeatStart()) && !allowsInlineFooter(prefix))
+                    throw new ConflictingInstructionsException();
                 if (matched != null || !matchesRecordedFooter(text, candidate, quantity, unit, repeats)) {
                     throw new ConflictingInstructionsException();
                 }
@@ -372,6 +381,12 @@ public final class PrescriptionDispensingFooter {
         }
         if (matched != null && additionalField) throw new ConflictingInstructionsException();
         return matched;
+    }
+
+    /** A complete sentence can precede a dispensing pair in any language. Leave unfinished pharmacy prose for review. */
+    static boolean allowsInlineFooter(String prefix) {
+        return prefix.isEmpty() || ".!?。！？".indexOf(prefix.charAt(prefix.length() - 1)) >= 0
+                || prefix.matches("(?isu)(?:take|apply|rub|instill|instil|prendre)\\b.*");
     }
 
     private static boolean matchesRecordedFooter(String text, Footer candidate, String quantity, String unit, Integer repeats) {
@@ -453,8 +468,11 @@ public final class PrescriptionDispensingFooter {
     private static boolean matchesReviewQuantity(String written, String quantity, String unit) {
         String recorded = Objects.toString(RxUtil.recordedDispenseText(quantity, unit), "");
         if (RxUtil.matchesDispensingQuantity(written, recorded)) return true;
-        if (RxUtil.isBareQuantity(written) && StringUtils.isNotBlank(quantity)
-                && RxUtil.matchesDispensingQuantity(written, quantity)) return true;
+        if (RxUtil.isBareQuantity(written) && StringUtils.isNotBlank(quantity)) {
+            if (RxUtil.matchesDispensingQuantity(written, quantity)) return true;
+            var packageQuantity = RxUtil.splitLeadingQuantityAndUnit(recorded);
+            if (packageQuantity != null && RxUtil.matchesDispensingQuantity(written, packageQuantity.amount())) return true;
+        }
         if (numberedPackage(written) != null && matchesStoredDispenseAmount(written, quantity, unit)) return true;
         if (StringUtils.isNotBlank(unit) && RxUtil.isDispenseUnit(unit)
                 && RxUtil.matchesDispensingQuantity(recorded, "")
@@ -728,18 +746,37 @@ public final class PrescriptionDispensingFooter {
         return numberEnd > 0 && isDispenseUnit(amount.substring(numberEnd).strip());
     }
 
-    /** Converts a spelled number only when it is followed by a complete, recognized dispensing unit. */
+    /** Keeps larger or ambiguous written counts available for review without assigning them a number. */
     private static String numberedPackage(String text) {
         if (text == null) return null;
-        int space = text.indexOf(' ');
-        if (space <= 0) return null;
-        String word = text.substring(0, space);
-        String unit = text.substring(space + 1).strip();
+        Matcher prefix = PACKAGE_COUNT_PREFIX.matcher(text);
+        if (!prefix.lookingAt() || text.charAt(prefix.end() - 1) == '-') return null;
+        String unit = text.substring(prefix.end()).stripTrailing();
         if (!RxUtil.isDispenseUnit(unit)) return null;
-        for (int i = 0; i < QUANTITY_WORDS.size(); i++) {
-            if (Strings.CI.equals(word, QUANTITY_WORDS.get(i))) return (i + 1) + " " + unit;
+        int count = writtenCount(text.substring(0, prefix.end()).stripTrailing());
+        return count < 0 ? text : count + " " + unit;
+    }
+
+    /** Recognizes a complete English count up to 999 for comparison with an existing dispensing field. */
+    private static int writtenCount(String words) {
+        String[] tokens = words.toLowerCase(Locale.ROOT).split("[\\h-]++", 6);
+        int first = QUANTITY_WORDS.indexOf(tokens[0]);
+        int offset = 0;
+        int hundred = 0;
+        if (tokens.length >= 2 && first > 0 && first < 10 && "hundred".equals(tokens[1])) {
+            hundred = first * 100;
+            if (tokens.length == 2) return hundred;
+            offset = "and".equals(tokens[2]) ? 3 : 2;
         }
-        return null;
+        int remaining = tokens.length - offset;
+        if (remaining < 1 || remaining > 2) return -1;
+        int small = QUANTITY_WORDS.indexOf(tokens[offset]);
+        if (remaining == 1 && small >= 0 && (hundred == 0 || small > 0)) return hundred + small;
+        int tens = QUANTITY_TENS.indexOf(tokens[offset]);
+        if (tens < 0) return -1;
+        int units = remaining == 1 ? 0 : QUANTITY_WORDS.indexOf(tokens[offset + 1]);
+        if (remaining == 2 && (units < 1 || units > 9)) return -1;
+        return hundred + 10 * (tens + 2) + units;
     }
 
     private static boolean matchesStoredDispenseAmount(String amount, String storedQuantity, String storedUnitName) {
@@ -753,8 +790,10 @@ public final class PrescriptionDispensingFooter {
         if (Objects.equals(actual, recorded) || StringUtils.isNotEmpty(unit) && Objects.equals(actual, qty + unit)) return true;
         String writtenPackage = numberedPackage(actual);
         String recordedPackage = numberedPackage(recorded);
-        return (writtenPackage != null || recordedPackage != null)
-                && Strings.CI.equals(Objects.requireNonNullElse(writtenPackage, actual), Objects.requireNonNullElse(recordedPackage, recorded));
+        if (writtenPackage == null && recordedPackage == null) return false;
+        String left = Objects.requireNonNullElse(writtenPackage, actual);
+        String right = Objects.requireNonNullElse(recordedPackage, recorded);
+        return Strings.CI.equals(left, right) || RxUtil.matchesDispensingQuantity(left, right);
     }
 
     private static String plainDispenseText(String text) {

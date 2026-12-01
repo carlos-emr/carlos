@@ -1781,7 +1781,7 @@ function renderRxStage() {
         return true;
     }
     function finishDoseOnEnter(event, field) {
-        if (event.key === 'Enter') {
+        if (event.key === 'Enter' && !event.isComposing) {
             event.preventDefault();
             field.blur();
         }

@@ -437,6 +437,58 @@ class RxUtilQuantityTextUnitTest {
     }
 
     @Test
+    void shouldAcceptEquivalentDispensingUnitsAndRetainPatientWordingAcrossLanguages() {
+        for (String directions : java.util.List.of("Instill 1 drop in each eye daily.", "Prendre un comprimé le soir",
+                "Eine Tablette am Abend einnehmen.")) {
+            for (String separator : java.util.List.of(" ", "\n")) {
+                String order = directions + separator + "Qty:30 tablets Repeats:0";
+                assertThat(PrescriptionDispensingFooter.directionsForIssue(order, "30", "tabs", 0)).isEqualTo(directions);
+                assertThatThrownBy(() -> PrescriptionDispensingFooter.directionsForIssue(order, "3", "tabs", 0))
+                        .isInstanceOf(PrescriptionDispensingFooter.ConflictingInstructionsException.class);
+            }
+        }
+        assertThat(PrescriptionDispensingFooter.directionsForIssue("Instill 1 drop in each eye daily. Qty:5 mL Repeats:0",
+                "5", "mL", 0)).isEqualTo("Instill 1 drop in each eye daily.");
+        for (String written : java.util.List.of("7", "7 tablets")) {
+            assertThat(PrescriptionDispensingFooter.directionsForIssue("As directed\nQty:" + written + " Repeats:0",
+                    "7 tabs", null, 0)).isEqualTo("As directed");
+        }
+        assertThat(PrescriptionDispensingFooter.directionsForIssue("As directed\nQty:2 inhalers Repeats:0",
+                "2", "inhaler", 0)).isEqualTo("As directed");
+        assertThatThrownBy(() -> PrescriptionDispensingFooter.directionsForIssue("Take as directed\nQty:30 tablets Repeats:0",
+                "30", "caps", 0)).isInstanceOf(PrescriptionDispensingFooter.ConflictingInstructionsException.class);
+    }
+
+    @Test
+    void shouldRefuseConflictingSpelledOutCountsAboveTen_withoutTreatingClinicalProseAsAPackage() {
+        for (String quantity : java.util.List.of("eleven tablets", "twenty-one tablets", "one hundred tablets",
+                "one thousand tablets", "one hundred zero tablets")) {
+            String original = "Take daily\nQty:" + quantity;
+            assertThatThrownBy(() -> PrescriptionDispensingFooter.directionsForIssue(original, "3", "tablets", 0))
+                    .isInstanceOf(PrescriptionDispensingFooter.ConflictingInstructionsException.class);
+            assertThat(PrescriptionDispensingFooter.conflictingQuantity(original, "3", "tablets")).isEqualTo(quantity);
+        }
+        var counts = java.util.Map.of("zero", 0, "eleven", 11, "nineteen", 19, "twenty", 20, "twenty-one", 21,
+                "one hundred", 100, "one hundred and eleven", 111, "nine hundred ninety nine", 999);
+        counts.forEach((words, count) -> assertThat(PrescriptionDispensingFooter.conflictingQuantity(
+                "Take daily\nQty:" + words + " tablets", count.toString(), "tabs")).isNull());
+        assertThat(PrescriptionDispensingFooter.directionsForIssue("Take daily\nQty:eleven tablets after review",
+                "3", "tablets", 0)).contains("Qty:eleven tablets after review");
+    }
+
+    @Test
+    void shouldPreserveUnconfirmedCodeTextAndSeparateAMatchingPharmacyNoteWithNoEarlierDirections() {
+        assertThat(PrescriptionDispensingFooter.removeLimitedUseCodes(null)).isNull();
+        assertThat(PrescriptionDispensingFooter.removeLimitedUseCodes("")).isEmpty();
+        assertThat(PrescriptionDispensingFooter.beforeFooter("LU Code:123\nQty:7 tablets Repeats:0\nCall next week",
+                "7", "tablets", null, 0)).isEqualTo("Call next week");
+        assertThat(PrescriptionDispensingFooter.beforeFooter("Take daily\nQty:7 tablets\nLU Code: 123 review",
+                "7", "tablets", null, null)).isEqualTo("Take daily\nLU Code: 123 review");
+        assertThat(PrescriptionDispensingFooter.beforeFooter("Keep refrigerated\nLU Code:123\nQty:7 tablets Repeats:0",
+                "7", "tablets", "Keep refrigerated", 0)).isEmpty();
+    }
+
+    @Test
     void shouldKeepAuthoredText_whenRemovingVerifiedDispensingAndAdjacentPharmacyNotes() {
         assertThat(PrescriptionDispensingFooter.directionsForIssue("Take daily\nqty: 30 tablets repeats:0", "30", "tablets", 0))
                 .isEqualTo("Take daily");

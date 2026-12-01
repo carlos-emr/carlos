@@ -650,6 +650,25 @@ test('a route change keeps manually edited dispensing fields visible until Save 
   }
 });
 
+test('a note-only edit accepts a matching bare count or package alias and refuses conflicting quantities', () => {
+  for (const [written, count, unit, accepted] of [
+    ['7', '7', 'tabs', true], ['7 tablets', '7', 'tabs', true], ['7 tabs', '7', 'tabs', true],
+    ['7', '7 tabs', '', true], ['7 tablets', '7 tabs', '', true], ['7', '7 to 10 tabs', '', false],
+    ['2 inhalers', '2', 'inhaler', true], ['30 tabs', '7', 'tabs', false], ['7 capsules', '7', 'tabs', false],
+  ]) {
+    const original = 'Test Drug\nTake 1 Tabs PO OD for 7 Days\nQty:' + written + ' Repeats:0';
+    const {frm, context, submissions} = legacyEditorForRedraw(original);
+    frm.quantity.value = frm.quantity.defaultValue = count;
+    frm.unitName.value = unit;
+    frm._rxWrittenPrescription = context.writtenPrescription();
+    frm.special.value = original.replace('Take 1', 'With food. Take 1');
+    context.recordManualPrescriptionText(frm.special);
+    context.submitForm('updateAndPrint');
+    assert.deepEqual(submissions, accepted ? [frm.special.value] : [], [written, count, unit].join(' / '));
+    assert.ok(frm.special.value.includes('Qty:' + written + ' Repeats:0'));
+  }
+});
+
 test('Save alone rejects a conflicting authored pair and preserves equivalent decimal wording after reconciliation', () => {
   const original = 'Test Drug\nTake 1 Tabs PO OD for 7 Days\nQty:7 Repeats:0';
   const {frm, context, select, submissions} = legacyEditorForRedraw(original);

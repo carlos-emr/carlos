@@ -785,6 +785,39 @@ class MedicationDetailsUnitTest {
     }
 
     @Test
+    void shouldRetainAnUnknownNativeMaximumOnALegacyJsonOrXmlEcho_andAllowADetailedZero() throws Exception {
+        var source = new io.github.carlos_emr.carlos.commn.model.Drug();
+        source.setId(88);
+        source.setDemographicId(42);
+        source.setProviderNo("456");
+        source.setCustomName("Written medication");
+        source.setTakeMin(2f);
+        source.restoreNullDefaultColumns(2);
+        var converter = new io.github.carlos_emr.carlos.webserv.rest.conversion.DrugConverterImpl();
+        var transfer = converter.getAsTransferObject(null, source);
+        var mapper = restMapper();
+        var binding = jakarta.xml.bind.JAXBContext.newInstance(DrugTo1.class);
+        var output = new java.io.StringWriter();
+        binding.createMarshaller().marshal(transfer, output);
+        for (var dto : List.of(mapper.readValue(mapper.writeValueAsBytes(transfer), DrugTo1.class),
+                (DrugTo1) binding.createUnmarshaller().unmarshal(new java.io.StringReader(output.toString())))) {
+            assertThat(dto.hasSubmittedTakeMax()).isTrue();
+            assertThat(dto.getTakeMax()).isZero();
+            dto.setAdditionalInstructions("Keep the original dose");
+            var replacement = converter.getAsDomainObject(null, dto);
+            replacement.prepareForReplacement(source);
+            assertThat(replacement.getTakeMin()).isEqualTo(2f);
+            assertThat(replacement.nullDefaultColumnsMask() & 2).isEqualTo(2);
+            dto.setMedicationDetails(MedicationDetails.read(null, null, null, null));
+            var detailed = converter.getAsDomainObject(null, dto);
+            detailed.prepareForReplacement(source);
+            assertThat(detailed.getTakeMax()).isZero();
+            assertThat(detailed.nullDefaultColumnsMask() & 2).isZero();
+        }
+        assertThat(source.nullDefaultColumnsMask() & 2).isEqualTo(2);
+    }
+
+    @Test
     void shouldDistinguishOmittedAndExplicitZeros_inJsonAndXmlBindings() throws Exception {
         var mapper = restMapper();
         var type = io.github.carlos_emr.carlos.webserv.rest.to.model.DrugTo1.class;
@@ -814,6 +847,7 @@ class MedicationDetailsUnitTest {
                 replacement.setRepeat(dto.getRepeats());
                 replacement.setTakeMin(dto.getTakeMin());
                 replacement.setTakeMax(dto.getTakeMax());
+                replacement.setExactMedicationDetails(null, null, null, null);
                 replacement.preserveUnchangedMedicationValues(source);
                 assertThat(replacement.nullDefaultColumnsMask() & 7).isEqualTo(7 ^ mask);
             }

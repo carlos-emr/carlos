@@ -25,6 +25,7 @@ test('the five inline prescription fields have keyboard-accessible labels and pr
     const control = template.match(new RegExp('<textarea id="' + id + '"[\\s\\S]*?</textarea>'))?.[0];
     assert.ok(control, field);
     assert.ok(control.includes('oninput="markRxTextInput(this)"'));
+    assert.ok(control.includes('onkeydown="finishDoseOnEnter(event, this)"'));
     assert.ok(control.includes('updateProperty(this.id)'));
     assert.ok(control.includes('\n<carlos:encode value=\'<%= ' + field + 'Str %>\' context="html"/></textarea>'));
   }
@@ -182,6 +183,9 @@ test('Enter finishes a dose edit without submitting the drug search form', () =>
     assert.equal(prevented, key === 'Enter' ? 1 : 0);
     assert.equal(blurred, prevented);
   }
+  context.finishDoseOnEnter({ key: 'Enter', isComposing: true, preventDefault() { prevented++; } }, field);
+  assert.equal(prevented, 1);
+  assert.equal(blurred, 1);
 });
 
 test('a non-numeric inline Min or Max is refused on the card without a request', () => {

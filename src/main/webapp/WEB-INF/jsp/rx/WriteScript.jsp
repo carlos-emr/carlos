@@ -551,7 +551,7 @@
                     // A comma introducing another digit can be a decimal or grouping separator.
                     if (/^[ \t]*,[ \t]*\d/.test(afterNumber)) return null;
                     // Stored unit fields can contain historical directions. Only replace a recognized package.
-                    const unitMatch = /^[ \t]+(?:tabs?|tablets?|caps?|capsules?|mL|L|g|gm|mg|mcg|µg|units?|drops?|patch(?:es)?|puffs?|inhalations?|bottles?|tubes?|vials?|ampoules?|syringes?|pens?|packs?|blister[ \t]+packs?|sachets?|sprays?|suppositor(?:y|ies)|pre-filled\/mL|days?|weeks?|months?|mo|d|w|m)(?=$|[ \t;,(])(?:[ \t]*\(\d+(?:\.\d+)?[ \t]*(?:mL|L|g|gm|mg|mcg|µg|units?|tabs?|tablets?|caps?|capsules?|puffs?|inhalations?|drops?|patch(?:es)?|vials?|ampoules?|syringes?|pens?|packs?|sachets?)\))?/i.exec(afterNumber);
+                    const unitMatch = /^[ \t]+(?:tabs?|tablets?|caps?|capsules?|mL|L|g|gm|mg|mcg|µg|units?|drops?|patch(?:es)?|puffs?|inhalations?|inhalers?|box(?:es)?|bottles?|tubes?|vials?|ampoules?|syringes?|pens?|packs?|blister[ \t]+packs?|sachets?|sprays?|suppositor(?:y|ies)|pre-filled\/mL|days?|weeks?|months?|mo|d|w|m)(?=$|[ \t;,(])(?:[ \t]*\(\d+(?:\.\d+)?[ \t]*(?:mL|L|g|gm|mg|mcg|µg|units?|tabs?|tablets?|caps?|capsules?|puffs?|inhalations?|drops?|patch(?:es)?|vials?|ampoules?|syringes?|pens?|packs?|sachets?)\))?/i.exec(afterNumber);
                     if (unitMatch) {
                         spanEnd += unitMatch[0].length;
                     }
@@ -578,10 +578,22 @@
                 const repeatText = frm.txtRepeat.value.trim();
                 function comparable(value) {
                     return value.trim().normalize('NFC').toLowerCase().replace(/[ \t]+/g, ' ')
+                        .replace(/\b(?:tabs?|tablets?)\b/g, 'tablet')
+                        .replace(/\b(?:caps?|capsules?)\b/g, 'capsule')
+                        .replace(/\b(puff|drop|inhaler|bottle|tube|vial|syringe|pen|pack|sachet|spray|unit|day|week|month)s\b/g, '$1')
+                        .replace(/\b(patch|box)es\b/g, '$1').replace(/\bsuppositories\b/g, 'suppository')
                         .replace(/^(\d+)\.(\d+)(?= |$)/, (_, integer, decimals) => {
                             const fraction = decimals.replace(/0+$/, '');
                             return integer + (fraction ? '.' + fraction : '');
                         });
+                }
+                function matchesWrittenAmount(written, recorded) {
+                    const amount = comparable(written);
+                    const full = comparable(recorded);
+                    if (amount === full) return true;
+                    // A bare count makes no claim about the independently recorded package.
+                    return /^(?:\d+(?: \d+\/\d+|\/\d+|\.\d+)?|\.\d+)$/.test(amount)
+                        && full.startsWith(amount + ' ') && matchQuantitySpan(full) === full.length;
                 }
                 function reconciledAmount(written, count) {
                     const saved = frm._rxWrittenPrescription;
@@ -606,9 +618,9 @@
                         }
                     }
                     if (!manualMode) return proposed;
-                    const proposedMatches = comparable(written) === comparable(proposed);
+                    const proposedMatches = matchesWrittenAmount(written, proposed);
                     const allowPrior = manualMode === 'redraw';
-                    if ((!proposedMatches && !(allowPrior && comparable(written) === comparable(prior)))
+                    if ((!proposedMatches && !(allowPrior && matchesWrittenAmount(written, prior)))
                             || (count.trim() !== repeatText && !(allowPrior && count.trim() === saved?.repeat))) return false;
                     return proposedMatches ? written : proposed;
                 }
@@ -623,8 +635,8 @@
                     const [, space, written, flag = '', codes = '', trailing = ''] = parts;
                     const original = isQuantity ? withUnit(saved.quantity, saved.unitName) : saved.repeat;
                     if (!written || !original) return null;
-                    if ((isQuantity ? matchQuantitySpan(written) !== written.length : !/^\d+$/.test(written))
-                            || comparable(written) !== comparable(original)) return null;
+                    if (isQuantity ? matchQuantitySpan(written) !== written.length || !matchesWrittenAmount(written, original)
+                            : !/^\d+$/.test(written) || comparable(written) !== comparable(original)) return null;
                     const qtyLabels = ['Qty', 'Qté/Mitte', 'Cant/Mitte', 'Ilość/Mitte', 'Qtd/Mitte'];
                     const countLabels = ['Repeats', 'Répétitions', 'Repite', 'ponownie', 'Repetições'];
                     const englishQuantity = isQuantity && ['Qty/Mitte', 'Mitte'].includes(label(line));

@@ -37,6 +37,7 @@ import java.util.GregorianCalendar;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Pattern;
 
 import java.util.Base64;
 import org.apache.commons.lang3.StringUtils;
@@ -95,6 +96,7 @@ import ca.uhn.hl7v2.model.v26.segment.TQ1;
 public final class OmpO09Builder {
     private static final Logger logger = MiscUtils.getLogger();
 
+    private static final Pattern NULL_IDENTIFIER = Pattern.compile("[Nn][Uu][Ll][Ll]");
     private static final String HL7_VERSION_ID = "2.6";
     private static final int NTE_COMMENT_MAX_SIZE = 65536;
     private static final SimpleDateFormat dateTimeFormatter = new SimpleDateFormat("yyyyMMddHHmmss");
@@ -160,7 +162,8 @@ public final class OmpO09Builder {
                 var reference = SpringUtils.getBean(CdsExportDrugReferenceLookupService.class).read(din);
                 verified = reference != null && din.equals(reference.din());
             } catch (java.io.IOException unavailable) {
-                logger.warn("DrugRef could not verify a product identifier for the prescription QR");
+                logger.warn("DrugRef could not verify a product identifier for the prescription QR. {}",
+                        LogSafe.exceptionTrace(unavailable));
                 verified = false;
             }
             verifiedDins.put(din, verified);
@@ -249,7 +252,7 @@ public final class OmpO09Builder {
             rxo.getProviderSPharmacyTreatmentInstructions(instruction++).getText().setValue(wireText(notice));
         }
         String identifier = drug.getRegionalIdentifier();
-        if (din == null && StringUtils.isNotBlank(identifier) && !"null".equalsIgnoreCase(identifier.strip())) {
+        if (din == null && StringUtils.isNotBlank(identifier) && !NULL_IDENTIFIER.matcher(identifier.strip()).matches()) {
             rxo.getProviderSPharmacyTreatmentInstructions(instruction).getText()
                     .setValue(wireText("Product identifier as recorded: " + identifier + ". Coding system unconfirmed."));
         }

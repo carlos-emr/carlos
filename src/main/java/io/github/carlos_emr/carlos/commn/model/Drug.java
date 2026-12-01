@@ -744,9 +744,10 @@ public class Drug extends AbstractModel<Integer> implements Serializable {
         if (restMinimumOmitted) takeMin = source.takeMin;
         if (restMaximumOmitted) takeMax = source.takeMax;
         if (restRepeatsOmitted) repeat = source.repeat;
-        // REST setters distinguish an explicit zero from an omitted bound or refill count.
+        // The default native DTO reads an unknown dose bound as zero. Only detailed clients can distinguish that echo.
         int nulls = source.nullDefaultColumnsMask();
-        restoreNullDefaultColumns(restQuantitySubmitted == null ? nulls : nulls & ~7);
+        if (restQuantitySubmitted != null) nulls &= exactMedicationDetails ? ~7 : ~4;
+        restoreNullDefaultColumns(nulls);
     }
 
     private void preserveDispensingValues(Drug source) {

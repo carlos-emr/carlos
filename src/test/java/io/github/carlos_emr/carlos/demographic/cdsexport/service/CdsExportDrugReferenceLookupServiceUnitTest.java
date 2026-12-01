@@ -183,8 +183,13 @@ class CdsExportDrugReferenceLookupServiceUnitTest {
         var client = mock(RxDrugRef.class);
         when(client.getDrugByDIN("00123456", Boolean.FALSE))
                 .thenThrow(new IllegalStateException("private endpoint"));
-        assertThatThrownBy(() -> new CdsExportDrugReferenceLookupService(client).read("00123456"))
-                .hasMessage("CDS_EXPORT_DRUG_REFERENCE_UNAVAILABLE")
-                .hasNoCause();
+        try (var logs = io.github.carlos_emr.carlos.test.logging.LogCapture.forLogger(CdsExportDrugReferenceLookupService.class)) {
+            assertThatThrownBy(() -> new CdsExportDrugReferenceLookupService(client).read("00123456"))
+                    .hasMessage("CDS_EXPORT_DRUG_REFERENCE_UNAVAILABLE")
+                    .hasNoCause();
+            assertThat(String.join("\n", logs.messages())).contains("IllegalStateException")
+                    .doesNotContain("private endpoint", "00123456");
+            assertThat(logs.events()).allSatisfy(event -> assertThat(event.getThrown()).isNull());
+        }
     }
 }

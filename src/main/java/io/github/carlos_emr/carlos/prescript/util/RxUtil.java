@@ -3346,7 +3346,7 @@ public class RxUtil {
             if (matchesNew && writtenCount.equals(Objects.toString(newCount, ""))) return text;
             int lineStart = Math.max(text.lastIndexOf('\n', labelStart), text.lastIndexOf('\r', labelStart)) + 1;
             String prefix = text.substring(lineStart, labelStart).strip();
-            if ((!prefix.isEmpty() && !prefix.matches("(?is)(?:take|apply|rub)\\b.*"))
+            if (!PrescriptionDispensingFooter.allowsInlineFooter(prefix)
                     || quantity == null || newCount == null
                     || FooterQuantity.parse(writtenQty, false) == null || FooterQuantity.parse(quantity, false) == null
                     || !matchesNew && (oldQuantity == null || oldQuantity.isEmpty() || !matchesDispensingQuantity(writtenQty, oldQuantity))
@@ -3472,8 +3472,24 @@ public class RxUtil {
         if (written == null) return false;
         if (recorded.isEmpty()) return true;
         FooterQuantity stored = FooterQuantity.parse(recorded, true);
-        return stored != null && stored.unit().equals(written.unit())
+        return stored != null && comparableFooterUnit(stored.unit()).equals(comparableFooterUnit(written.unit()))
                 && written.amount().compareValueTo(stored.amount()) == 0;
+    }
+
+    /** Equates established count-unit spellings only when comparing verified dispensing fields. */
+    private static String comparableFooterUnit(String unit) {
+        int size = unit.indexOf(" (");
+        String form = size < 0 ? unit : unit.substring(0, size);
+        String canonical = switch (form) {
+            case "tab", "tabs", "tablets" -> "tablet";
+            case "cap", "caps", "capsules" -> "capsule";
+            case "patches" -> "patch";
+            case "boxes" -> "box";
+            case "suppositories" -> "suppository";
+            default -> form.endsWith("s") && form.length() > 1 && isDispenseUnit(form.substring(0, form.length() - 1))
+                    ? form.substring(0, form.length() - 1) : form;
+        };
+        return size < 0 ? canonical : canonical + unit.substring(size);
     }
 
     private static final Pattern RECORDED_QUANTITY_AMOUNT = Pattern.compile(

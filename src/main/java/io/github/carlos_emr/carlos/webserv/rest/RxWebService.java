@@ -137,15 +137,11 @@ public class RxWebService extends AbstractServiceImpl {
     }
 
     private static boolean validateVersionPreference(String value) {
-        validateCurrentMessageMedicationDetails();
+        includeMedicationDetails();
         return validateBooleanPreference("includeRowVersion", value);
     }
 
-    private boolean includeMedicationDetails() {
-        return validateCurrentMessageMedicationDetails();
-    }
-
-    private static boolean validateCurrentMessageMedicationDetails() {
+    static boolean includeMedicationDetails() {
         var message = org.apache.cxf.phase.PhaseInterceptorChain.getCurrentMessage();
         if (message == null) return false;
         String value = new org.apache.cxf.jaxrs.impl.UriInfoImpl(message)
@@ -837,11 +833,13 @@ public class RxWebService extends AbstractServiceImpl {
         List<Favorite> favs = this.rxManager.getFavorites(info.getLoggedInProviderNo());
 
         var transfers = this.favoriteConverter.getAllAsTransferObjects(info, favs);
-        if (includeDetails) {
-            for (int index = 0; index < favs.size(); index++) {
+        for (int index = 0; index < favs.size(); index++) {
+            if (includeDetails) {
                 Favorite favorite = favs.get(index);
                 transfers.get(index).setMedicationDetails(MedicationDetails.read(favorite.getQuantity(),
                         favorite.getUnitName(), favorite.getDosage(), favorite.getMedicationComponents()));
+            } else {
+                transfers.get(index).setProviderIdentifier(null);
             }
         }
         resp.setDrugs(transfers);

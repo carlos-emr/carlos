@@ -79,11 +79,51 @@ class RxWebServiceUnitTest {
     private RxWebService service;
     private LoggedInInfo clinician;
 
+    // Public JSON properties of the release/2026.08 favourite. A strict reader rejects any unexpected member.
+    private record ReleasedFavorite(Integer id, Integer favoriteId, String brandName, String genericName, String atc,
+            String favoriteName, String regionalIdentifier, Integer providerNo, float takeMin, float takeMax,
+            String frequency, Integer duration, String durationUnit, String route, String form, String method,
+            Boolean prn, Integer repeats, Integer quantity, String instructions, Float strength, String strengthUnit,
+            String externalProvider, Boolean longTerm, Boolean noSubstitutions) {}
+
     @BeforeEach
     void setUp() {
         clinician = org.mockito.Mockito.mock(LoggedInInfo.class);
         org.mockito.Mockito.when(clinician.getLoggedInProviderNo()).thenReturn("456");
         service = new TestableRxWebService();
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"", "includeMedicationDetails=false", "includeMedicationDetails=true"})
+    void shouldExposeTheExactFavouriteOwnerOnlyOnTheDetailedWire(String query) throws Exception {
+        var original = new io.github.carlos_emr.carlos.commn.model.Favorite();
+        original.setName("Test favourite");
+        original.setProviderNo("000123");
+        service.securityInfoManager = org.mockito.Mockito.mock(io.github.carlos_emr.carlos.managers.SecurityInfoManager.class);
+        org.mockito.Mockito.when(service.securityInfoManager.hasPrivilege(clinician, "_rx", "r", null)).thenReturn(true);
+        service.rxManager = org.mockito.Mockito.mock(io.github.carlos_emr.carlos.managers.RxManager.class);
+        org.mockito.Mockito.when(service.rxManager.getFavorites("456")).thenReturn(java.util.List.of(original));
+        service.favoriteConverter = new io.github.carlos_emr.carlos.webserv.rest.conversion.FavoriteConverterImpl();
+        var message = new org.apache.cxf.message.MessageImpl();
+        new org.apache.cxf.message.ExchangeImpl().setInMessage(message);
+        message.put(org.apache.cxf.message.Message.QUERY_STRING, query);
+        try (var chain = org.mockito.Mockito.mockStatic(org.apache.cxf.phase.PhaseInterceptorChain.class)) {
+            chain.when(org.apache.cxf.phase.PhaseInterceptorChain::getCurrentMessage).thenReturn(message);
+            var favorite = service.favourites().getDrugs().getFirst();
+            var mapper = new com.fasterxml.jackson.databind.ObjectMapper();
+            var json = mapper.readTree(mapper.writeValueAsBytes(favorite));
+            var output = new java.io.StringWriter();
+            jakarta.xml.bind.JAXBContext.newInstance(favorite.getClass()).createMarshaller().marshal(favorite, output);
+            assertThat(json.path("providerNo").intValue()).isEqualTo(123);
+            if (query.endsWith("true")) {
+                assertThat(json.path("providerIdentifier").textValue()).isEqualTo("000123");
+                assertThat(output.toString()).contains("<providerIdentifier>000123</providerIdentifier>");
+            } else {
+                assertThat(mapper.treeToValue(json, ReleasedFavorite.class).providerNo()).isEqualTo(123);
+                assertThat(json.has("providerIdentifier")).isFalse();
+                assertThat(output.toString()).doesNotContain("providerIdentifier");
+            }
+        }
     }
 
     @org.junit.jupiter.params.ParameterizedTest

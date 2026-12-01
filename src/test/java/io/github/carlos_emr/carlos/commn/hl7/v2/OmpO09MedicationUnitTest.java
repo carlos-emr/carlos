@@ -149,7 +149,7 @@ class OmpO09MedicationUnitTest {
     }
 
     @ParameterizedTest
-    @CsvSource({",false", "'  ',false", "' NuLl ',false", "LOCAL|A^B~7,true"})
+    @CsvSource({",false", "'  ',false", "' NuLl ',false", "NULL,false", "ｎｕｌｌ,true", "NuŁl,true", "LOCAL|A^B~7,true"})
     void shouldKeepTheUnconfirmedIdentifierInItsOwnPharmacyInstruction(String identifier, boolean hasIdentifier) throws Exception {
         var drug = new Drug();
         drug.setCustomName("Written product");
@@ -441,11 +441,13 @@ class OmpO09MedicationUnitTest {
         other.setRegionalIdentifier("07654321");
         other.setBrandName("Verified product");
         var lookup = Mockito.mock(CdsExportDrugReferenceLookupService.class);
-        Mockito.when(lookup.read("01234567")).thenThrow(new IOException("DrugRef unavailable"));
+        Mockito.when(lookup.read("01234567")).thenThrow(new IOException("private transport details",
+                new java.net.SocketTimeoutException("private upstream endpoint")));
         var reference = Mockito.mock(CdsExportDrugReferenceDto.class);
         Mockito.when(reference.din()).thenReturn("07654321");
         Mockito.when(lookup.read("07654321")).thenReturn(reference);
-        try (var beans = Mockito.mockStatic(SpringUtils.class)) {
+        try (var beans = Mockito.mockStatic(SpringUtils.class);
+                var logs = io.github.carlos_emr.carlos.test.logging.LogCapture.forLogger(OmpO09Builder.class)) {
             beans.when(() -> SpringUtils.getBean(CdsExportDrugReferenceLookupService.class)).thenReturn(lookup);
             var parser = new PipeParser();
             var message = (OMP_O09) parser.parse(parser.encode(buildPrescription(List.of(selected, other, selected))));
@@ -464,6 +466,9 @@ class OmpO09MedicationUnitTest {
             assertThat(verified.getNameOfCodingSystem().getValue()).isEqualTo("DIN");
             Mockito.verify(lookup).read("01234567");
             Mockito.verify(lookup).read("07654321");
+            assertThat(String.join("\n", logs.messages())).contains("IOException", "SocketTimeoutException")
+                    .doesNotContain("private transport details", "private upstream endpoint", "01234567");
+            assertThat(logs.events()).allSatisfy(event -> assertThat(event.getThrown()).isNull());
         }
     }
 
