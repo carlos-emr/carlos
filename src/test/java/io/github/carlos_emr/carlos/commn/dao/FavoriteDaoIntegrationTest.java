@@ -155,25 +155,28 @@ public class FavoriteDaoIntegrationTest extends CarlosTestBase {
 
     @Test
     void shouldCompareTheSeparateStrengthUnit_whenQuantitiesHaveEquivalentSpellings() {
-        var milli = new Favorite();
-        milli.setProviderNo("FAVFIX");
-        milli.setName("Synthetic strength unit");
-        milli.setDosage("10");
-        milli.setUnit("mIU");
-        milli.setQuantity("30.0");
-        Favorite savedMilli = dao.createOrFind(milli);
+        Favorite savedMilli = dao.createOrFind(favoriteWithStrengthUnit("mIU", "30.0"));
+        Favorite savedMega = dao.createOrFind(favoriteWithStrengthUnit("MIU", "30"));
+        hibernateTemplate.flush();
+        hibernateTemplate.clear();
 
-        var mega = new Favorite();
-        mega.setProviderNo("FAVFIX");
-        mega.setName("Synthetic strength unit");
-        mega.setDosage("10");
-        mega.setUnit("MIU");
-        mega.setQuantity("30");
-        Favorite savedMega = dao.createOrFind(mega);
         assertThat(savedMega.getId()).isNotEqualTo(savedMilli.getId());
-        assertThat(savedMega.getUnit()).isEqualTo("MIU");
-        mega.setQuantity("30.00");
-        assertThat(dao.findDuplicate(mega).getId()).isEqualTo(savedMega.getId());
+        Favorite duplicate = dao.findDuplicate(favoriteWithStrengthUnit("MIU", "30.00"));
+        assertThat(duplicate.getId()).isEqualTo(savedMega.getId());
+        assertThat(duplicate.getQuantity()).isEqualTo("30");
+        assertThat(duplicate.getUnit()).isEqualTo("MIU");
+        assertThat(dao.find(savedMilli.getId()).getQuantity()).isEqualTo("30.0");
+        assertThat(dao.findByProviderNo("FAVFIX")).hasSize(2);
+    }
+
+    private static Favorite favoriteWithStrengthUnit(String unit, String quantity) {
+        var favorite = new Favorite();
+        favorite.setProviderNo("FAVFIX");
+        favorite.setName("Synthetic strength unit");
+        favorite.setDosage("10");
+        favorite.setUnit(unit);
+        favorite.setQuantity(quantity);
+        return favorite;
     }
 
     @Test

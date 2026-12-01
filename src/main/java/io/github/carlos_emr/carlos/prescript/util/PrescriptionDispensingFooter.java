@@ -36,7 +36,10 @@ public final class PrescriptionDispensingFooter {
     // Recognize typed labels when comparing values without treating their spelling as a generated footer.
     private static final int WRITTEN_LABEL_FLAGS = Pattern.CANON_EQ | Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE;
     private static final Pattern WRITTEN_QUANTITY_LABEL = Pattern.compile(QUANTITY_LABEL.pattern(), WRITTEN_LABEL_FLAGS);
-    private static final Pattern WRITTEN_REPEATS = Pattern.compile(REPEAT_COUNT + "\\.?+(?:\\h++No Subs\\.?+)?+\\z", WRITTEN_LABEL_FLAGS);
+    private static final String REFILL_TERMINATORS = ".!。！";
+    private static final Pattern WRITTEN_REPEATS = Pattern.compile(REPEAT_COUNT + "[" + REFILL_TERMINATORS
+            + "]?+(?:\\h++No Subs\\.?+)?+\\z", WRITTEN_LABEL_FLAGS);
+    private static final Pattern NUMERIC_REFILL_START = Pattern.compile("[+−-]?+\\.?+\\p{Nd}");
     private static final Pattern SINGLE_QUANTITY_LABEL = Pattern.compile(QUANTITY_LABEL.pattern(), WRITTEN_LABEL_FLAGS | Pattern.MULTILINE);
     private static final Pattern SINGLE_REPEAT_LABEL = Pattern.compile(REPEAT_LABEL, WRITTEN_LABEL_FLAGS | Pattern.MULTILINE);
     private static final String DECIMAL = "\\d++(?:\\.\\d++)?+";
@@ -117,6 +120,10 @@ public final class PrescriptionDispensingFooter {
 
     /** Finds a single labelled line only when the text has no second quantity or repeat label. */
     static SingleField singleField(String text) {
+        return singleField(text, false);
+    }
+
+    private static SingleField singleField(String text, boolean issuing) {
         if (text == null) return null;
         Matcher quantity = SINGLE_QUANTITY_LABEL.matcher(text);
         Matcher repeats = SINGLE_REPEAT_LABEL.matcher(text);
@@ -129,6 +136,11 @@ public final class PrescriptionDispensingFooter {
         int lineEnd = valueStart;
         while (lineEnd < text.length() && text.charAt(lineEnd) != '\n' && text.charAt(lineEnd) != '\r') lineEnd++;
         int end = echoedContentEnd(text, start, lineEnd);
+        if (!hasQuantity && issuing) {
+            Matcher count = WRITTEN_REPEATS.matcher(text).region(start, end);
+            if (!count.matches() || count.start(1) == count.end(1)) return null;
+            return new SingleField(false, start, count.start(1), count.end(1), end);
+        }
         int valueEnd = withoutNoSubs(text, valueStart, end);
         valueStart = skipHorizontalSpace(text, valueStart, valueEnd);
         if (valueStart >= valueEnd) return null;
@@ -488,7 +500,7 @@ public final class PrescriptionDispensingFooter {
         return conflict == null ? null : text.substring(conflict.amountStart(), conflict.amountEnd());
     }
 
-    /** Returns an explicitly written repeat count that disagrees with the recorded chart count. */
+    /** Returns the original refill wording when its numeric count is unclear or disagrees with the chart. */
     public static String conflictingRepeats(String text, String recordedRepeats) {
         if (!StringUtils.isNumeric(recordedRepeats)) return null;
         Footer conflict = conflictingFooter(text, null, null, DoseText.ofNumericText(recordedRepeats), DispensingCheck.HISTORICAL_REPEATS);
@@ -544,10 +556,9 @@ public final class PrescriptionDispensingFooter {
     private static Footer standaloneConflict(String text, int start, int end, String quantity, String unit,
             String repeats, DispensingCheck check) {
         int label = skipHorizontalSpace(text, start, end);
-        Matcher count = WRITTEN_REPEATS.matcher(text).region(label, end);
-        if (check != DispensingCheck.HISTORICAL_QUANTITY && count.matches() && !count.group(1).isEmpty()
-                && !Objects.equals(repeats, DoseText.ofNumericText(count.group(1)))) {
-            return new Footer(label, end, end, count.start(1), count.end(1), end);
+        if (check != DispensingCheck.HISTORICAL_QUANTITY) {
+            Footer conflict = writtenRefillConflict(text, label, end, repeats);
+            if (conflict != null) return conflict;
         }
         Matcher amount = WRITTEN_QUANTITY_LABEL.matcher(text).region(label, end);
         if (check != DispensingCheck.HISTORICAL_REPEATS && amount.lookingAt()) {
@@ -562,6 +573,21 @@ public final class PrescriptionDispensingFooter {
             }
         }
         return null;
+    }
+
+    private static Footer writtenRefillConflict(String text, int start, int end, String repeats) {
+        Matcher label = SINGLE_REPEAT_LABEL.matcher(text).region(start, end);
+        if (!label.find() || label.start() != start
+                && !WRITTEN_QUANTITY_LABEL.matcher(text).region(start, label.start()).find()) return null;
+        Matcher count = WRITTEN_REPEATS.matcher(text).region(label.start(), end);
+        if (count.matches()) {
+            if (count.group(1).isEmpty() || Objects.equals(repeats, DoseText.ofNumericText(count.group(1)))) return null;
+            return new Footer(start, end, end, count.start(1), count.end(1), end);
+        }
+        // A numeric field such as "3?" or "3 or 4" records uncertainty. Retain its wording for review.
+        int value = skipHorizontalSpace(text, label.end(), end);
+        return NUMERIC_REFILL_START.matcher(text).region(value, end).lookingAt()
+                ? new Footer(start, end, end, value, end, end) : null;
     }
 
     private static boolean quantityConflicts(String written, String quantity, String unit) {
@@ -666,17 +692,21 @@ public final class PrescriptionDispensingFooter {
         Footer footer = echoedFooter(text, quantity, unit, repeats, true);
         int start, end;
         if (footer == null) {
-            SingleField single = singleField(text);
+            SingleField single = singleField(text, true);
             if (single == null || !single.matches(text, quantity, unit, repeats)) return text;
             start = single.labelStart();
-            end = single.valueEnd();
+            end = single.quantityField() ? single.valueEnd() : afterRefillCount(text, single.valueEnd());
         } else {
             start = footer.start();
-            end = footer.repeatEnd();
+            end = afterRefillCount(text, footer.repeatEnd());
         }
         String directions = text.substring(0, start).stripTrailing();
         String after = text.substring(end).strip();
         return after.isEmpty() ? directions : directions.isEmpty() ? after : directions + "\n" + after;
+    }
+
+    private static int afterRefillCount(String text, int digitsEnd) {
+        return digitsEnd < text.length() && REFILL_TERMINATORS.indexOf(text.charAt(digitsEnd)) >= 0 ? digitsEnd + 1 : digitsEnd;
     }
 
     private static Footer footerOnLine(String text, int lastLineStart, int end, boolean allowEmptyRepeats) {

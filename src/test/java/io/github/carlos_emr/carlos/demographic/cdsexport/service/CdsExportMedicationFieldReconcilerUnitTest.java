@@ -1059,6 +1059,32 @@ class CdsExportMedicationFieldReconcilerUnitTest {
                 .isEqualTo(drift);
     }
 
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({
+            "medication_components,false", "archived_before_lifecycle,true", "archived_reason_before_lifecycle,true"
+    })
+    void shouldDistinguishTheReleasedPreIngredientSchema_fromAPartialLifecycleMigration(
+            String absent, boolean requiresReview) {
+        var installedNames = new ArrayList<>(CdsExportPatientTableReadSupport.Plan.DRUGS.columns());
+        installedNames.remove("medication_components");
+        installedNames.add("medication_components");
+        var previousNames = installedNames.stream().filter(name -> !name.equals(absent)).toList();
+        var previous = state(baseline(), numbers(), previousNames);
+        var installed = state(baseline(), numbers(), installedNames);
+        assertThat(CdsExportMedicationProjectionEvidence.compare(previous, installed).schemaChanged())
+                .isEqualTo(requiresReview);
+    }
+
+    @Test
+    void shouldRecognizeAWidenedAdministrationMethod_whenTheReceiptAlreadyContainsEveryColumn() {
+        var installed = state(baseline(), numbers());
+        var oldColumns = new ArrayList<>(installed.columns());
+        int method = CdsExportPatientTableReadSupport.Plan.DRUGS.columns().indexOf("method");
+        oldColumns.set(method, new CdsNativeRowDigest.Column("method", "CHAR", 5, 0));
+        var previous = new CdsNativeRowState("drugs", "51", oldColumns, installed.cells());
+        assertThat(CdsExportMedicationProjectionEvidence.compare(previous, installed).schemaChanged()).isFalse();
+    }
+
     static boolean preUpgradeSchemaChangedWith(CdsNativeRowDigest.Column addedColumn) {
         var before = state(baseline(), numbers(), preUpgradeDrugsColumns());
         var current = state(baseline(), numbers());

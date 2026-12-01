@@ -193,6 +193,25 @@ class CdsNativeBaselineCodecUnitTest {
     }
 
     @Test
+    void shouldReportAnInstallationFailure_whenTheRequiredCipherIsUnavailable() throws Exception {
+        var row = vector();
+        String references = receipt(row, false);
+        String digest = sha(references);
+        var keys = io.github.carlos_emr.carlos.demographic.cds.security.CdsNativeBaselineTestKeys.keys();
+        String sealed = CdsNativeBaselineCodec.seal(references, digest, List.of(row), keys);
+
+        try (var provider = org.mockito.Mockito.mockStatic(javax.crypto.Cipher.class)) {
+            provider.when(() -> javax.crypto.Cipher.getInstance("AES/GCM/NoPadding"))
+                    .thenThrow(new java.security.NoSuchAlgorithmException("Installation provider diagnostic"));
+            assertThatThrownBy(() -> CdsNativeBaselineCodec.seal(references, digest, List.of(row), keys))
+                    .isInstanceOf(java.io.IOException.class).hasMessage("CDS_NATIVE_BASELINE_SEAL_FAILED").hasNoCause();
+            assertThatThrownBy(() -> CdsNativeBaselineCodec.unseal(sealed, references, digest, keys))
+                    .isInstanceOf(java.io.IOException.class).hasMessage("CDS_NATIVE_BASELINE_SEAL_FAILED").hasNoCause();
+        }
+        assertThat(CdsNativeBaselineCodec.unseal(sealed, references, digest, keys).rows()).containsExactly(row);
+    }
+
+    @Test
     void shouldRequireReviewWhenAnEarlierWriterStoredUnreadableTextOrCompression() throws Exception {
         var row = vector();
         String references = receipt(row, false);

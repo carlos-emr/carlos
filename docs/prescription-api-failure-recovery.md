@@ -17,13 +17,16 @@ letter case. Other values return HTTP 400. Add `includeMedicationDetails=true` t
 name, strength text and unit. `componentDataComplete` describes the stored
 component list. A malformed stored list sets `componentDataInvalid` on that medication.
 When one ingredient and the product state different numeric amounts in the same unit,
-a detailed read preserves both original values, reports `componentDataComplete=false`
-and sets `requiresReconciliation=true`. Submitting the conflicting pair returns
-HTTP 400 before the prescription is written. A matching amount can keep its original
-spelling, including trailing zeros.
-The response still contains the other medications and the affected row's original dosage text. Older records can carry exact dosage text and an incomplete
-component list. The read uses the medication record and works during a
-catalogue outage.
+a detailed read preserves both values, reports `componentDataComplete=false` and
+sets `requiresReconciliation=true`. The response includes the other medications
+and the affected row’s original dosage text. Older records can carry exact dosage
+text and an incomplete component list. The read uses the medication record and
+works during a catalogue outage.
+
+A detailed write with a conflicting pair returns HTTP 400 before the prescription
+is written. Spaces around the slash in a concentration such as `mg / 5 mL` do
+not change the comparison. When the numeric amounts agree, the write accepts the
+original spelling, including trailing zeros. Detailed reads return that spelling.
 
 `GET /rxlookup/details` accepts the same query parameter. With `includeMedicationDetails=true`,
 the JSON response includes each ingredient’s recorded `rawStrength` and the product’s
@@ -72,6 +75,12 @@ count can remain missing when the directions contain no refill count.
 For `POST /rx/new`, a storage or commit failure can produce HTTP 500 with a medication response containing `success=false`. The database may already have committed the medication. Review the patient’s current medications and history before retrying.
 
 ## Issuing a prescription
+
+`Repeats:3.` and `Repeats:3!` each specify three refills. When the recorded count
+agrees, the issued prescription prints the count once and keeps any substitution
+restriction, limited-use code and pharmacy notes. A labelled numeric value such
+as `Repeats:3?`, `Repeats:3 or 4` or `Repeats:3.5` requires reconciliation
+before issue. Medication history preserves the original wording for review.
 
 `POST /rx/prescribe?demographicNo=...` retains its existing response shape. The prescription header, earlier medication replacements and source-medication archive changes now share the manager's transaction. Every input and stored source must belong to the prescription patient. A mixed-patient batch is refused before the header is created.
 

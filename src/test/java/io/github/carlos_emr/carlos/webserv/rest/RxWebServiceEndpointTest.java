@@ -105,6 +105,15 @@ class RxWebServiceEndpointTest extends CarlosRestTestBase {
 
     @Test
     void shouldRequireIngredientReconciliation_beforeWritingADetailedPrescription() {
+        assertIngredientConflictBeforeWrite("mg", "mg", "mg");
+    }
+
+    @Test
+    void shouldRejectAConflictingConcentration_whenOnlyTheRatioSeparatorSpacingDiffers() {
+        assertIngredientConflictBeforeWrite("mg / 5 mL", "mg/5 mL", null);
+    }
+
+    private void assertIngredientConflictBeforeWrite(String productUnit, String ingredientUnit, String legacyUnit) {
         var converter = new io.github.carlos_emr.carlos.webserv.rest.conversion.DrugConverterImpl();
         when(mockDrugConverter.getAsDomainObject(any(), any())).thenAnswer(call ->
                 converter.getAsDomainObject(call.getArgument(0), call.getArgument(1)));
@@ -113,11 +122,11 @@ class RxWebServiceEndpointTest extends CarlosRestTestBase {
         transfer.setArchived(false);
         transfer.setPrn(false);
         transfer.setStrength(5f);
-        transfer.setStrengthUnit("mg");
+        transfer.setStrengthUnit(legacyUnit);
         var details = new io.github.carlos_emr.carlos.webserv.rest.to.model.MedicationDetails();
-        details.setDosageText("5 mg");
+        details.setDosageText("5 " + productUnit);
         details.setComponents(List.of(new io.github.carlos_emr.carlos.webserv.rest.to.model.MedicationDetails.Component(
-                "Synthetic ingredient", "50", "mg")));
+                "Synthetic ingredient", "50", ingredientUnit)));
         transfer.setMedicationDetails(details);
         try (Response response = request().path("/rx/update").query("demographicNo", "100")
                 .post(jakarta.ws.rs.client.Entity.json(transfer))) {

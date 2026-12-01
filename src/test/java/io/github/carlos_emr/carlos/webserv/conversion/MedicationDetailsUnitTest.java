@@ -30,6 +30,77 @@ import org.junit.jupiter.params.provider.CsvSource;
 @Tag("unit")
 class MedicationDetailsUnitTest {
     @ParameterizedTest
+    @CsvSource({"5,1E+999999999999", "1E-999999999999,5"})
+    void shouldKeepBothStrengthTextsForReview_whenANumericExponentIsOutsideTheRepresentableRange(
+            String productAmount, String ingredientAmount) {
+        var details = new MedicationDetails();
+        details.setDosageText(productAmount + " mg");
+        details.setComponents(List.of(new MedicationDetails.Component("Recorded drug", ingredientAmount, "mg")));
+        var read = MedicationDetails.read(null, null, details.getDosageText(), details.encodeComponents());
+        assertThat(read.getDosageText()).isEqualTo(productAmount + " mg");
+        assertThat(read.getComponents().getFirst().getStrength()).isEqualTo(ingredientAmount);
+        assertThat(read.isComponentDataComplete()).isFalse();
+        assertThat(read.getRequiresReconciliation()).isTrue();
+        assertThatThrownBy(() -> details.validateStrength(null, null)).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"'','5','mg'", "'Recorded drug','5',''", "'Recorded drug','5',"})
+    void shouldPreserveAnIncompleteHistoricalIngredient_withoutMarkingItComplete(
+            String name, String amount, String unit) {
+        var details = new MedicationDetails();
+        details.setComponents(List.of(new MedicationDetails.Component(name, amount, unit)));
+        var read = MedicationDetails.read(null, null, "5 mg", details.encodeComponents());
+        assertThat(read.isComponentDataComplete()).isFalse();
+        assertThat(read.getComponents().getFirst().getName()).isEqualTo(name);
+        assertThat(read.getComponents().getFirst().getUnit()).isEqualTo(unit);
+    }
+
+    @Test
+    void shouldAcceptTheExactUtf8Limit_whenTheMedicationTextContainsThreeByteCharacters() {
+        String exact = "錠".repeat(5_592_405);
+        assertThat(MedicationDetails.requireMediumText(exact)).isSameAs(exact);
+        assertThatThrownBy(() -> MedicationDetails.requireMediumText(exact + "a"))
+                .isInstanceOf(MedicationDetails.FieldCapacityException.class);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"'mg / 5 mL','mg/5 mL'", "'mg/5 mL','mg  /  5 mL'", "'MIU\t/\t5 mL','MIU/5 mL'",
+            "'mg\u00a0/\u00a05 mL','mg/5 mL'", "'mg/5mL','mg / 5.0 mL'"})
+    void shouldCompareSingleIngredientConcentrations_withoutChangingTheOriginalUnits(String productUnit, String ingredientUnit) {
+        var ingredient = new MedicationDetails.Component("Recorded ingredient", "50.00", ingredientUnit);
+        var details = new MedicationDetails();
+        details.setDosageText("5 " + productUnit);
+        details.setComponents(List.of(ingredient));
+
+        var historical = MedicationDetails.read(null, null, details.getDosageText(), details.encodeComponents());
+        assertThat(historical.isComponentDataComplete()).isFalse();
+        assertThat(historical.getRequiresReconciliation()).isTrue();
+        assertThat(historical.getDosageText()).isEqualTo("5 " + productUnit);
+        assertThat(historical.getComponents().getFirst().getUnit()).isEqualTo(ingredientUnit);
+        assertThat(historical.getComponents().getFirst().getStrength()).isEqualTo("50.00");
+        assertThatThrownBy(() -> details.validateStrength(null, null)).isInstanceOf(IllegalArgumentException.class);
+
+        ingredient.setStrength("5.00");
+        details.validateStrength(null, null);
+        var matching = MedicationDetails.read(null, null, details.getDosageText(), details.encodeComponents());
+        assertThat(matching.isComponentDataComplete()).isTrue();
+        assertThat(matching.getComponents().getFirst().getStrength()).isEqualTo("5.00");
+        assertThat(matching.getComponents().getFirst().getUnit()).isEqualTo(ingredientUnit);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"'mIU / 5 mL','MIU/5 mL'", "'mg / 5 mL','mg/10 mL'"})
+    void shouldKeepDistinctConcentrationUnits_whenComparingIngredientAmounts(String productUnit, String ingredientUnit) {
+        var details = new MedicationDetails();
+        details.setDosageText("5 " + productUnit);
+        details.setComponents(List.of(new MedicationDetails.Component("Recorded ingredient", "50", ingredientUnit)));
+        assertThat(MedicationDetails.read(null, null, details.getDosageText(), details.encodeComponents())
+                .isComponentDataComplete()).isTrue();
+        details.validateStrength(null, null);
+    }
+
+    @ParameterizedTest
     @CsvSource({"json,50", "xml,50", "json,5.00000001", "xml,5.00000001"})
     void shouldRefuseAConflictingSingleIngredientAmount_onADetailedEdit(String format, String amount) throws Exception {
         String json = ",\"components\":[{\"name\":\"Synthetic tablet\",\"strength\":\"" + amount + "\",\"unit\":\"mg\"}]";

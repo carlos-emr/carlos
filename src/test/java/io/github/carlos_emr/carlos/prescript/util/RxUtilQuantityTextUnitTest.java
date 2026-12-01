@@ -8,6 +8,7 @@ import io.github.carlos_emr.carlos.managers.PrescriptionWriteException;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.util.List;
 import java.util.Locale;
 import java.util.ResourceBundle;
 
@@ -411,6 +412,55 @@ class RxUtilQuantityTextUnitTest {
         PrescriptionDispensingFooter.requireConsistentDispensing(instructions, "1", "bottle", 3);
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"Repeats:3.", "Qty:1 bottle Repeats:3.", "Qty:1 bottle\nRepeats:3.",
+            "répétitions: 3.", "Cant/Mitte:1 bottle\r\nRepite:3."})
+    void shouldIssueAPunctuatedRefillCountOnce_andKeepTheDirectionsAndPharmacyNotes(String field) {
+        String directions = "Take once each morning.";
+        String note = "Call the pharmacy.";
+        String written = directions + "\n" + field + "\n" + note;
+        assertThat(PrescriptionDispensingFooter.directionsForIssue(written, "1", "bottle", 3))
+                .isEqualTo(directions + "\n" + note);
+        assertThat(PrescriptionDispensingFooter.forIssue(written, false, "1", "bottle", 3, null))
+                .isEqualTo("Qty:1 bottle Repeats:3");
+        assertThatThrownBy(() -> PrescriptionDispensingFooter.directionsForIssue(written, "1", "bottle", 0))
+                .isInstanceOf(PrescriptionDispensingFooter.ConflictingInstructionsException.class);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"Repeats:3.", "Qty:1 bottle Repeats:3."})
+    void shouldKeepTheWrittenSubstitutionRestrictionAndLimitedUseCode_whenIssuingAPunctuatedCount(String field) {
+        String written = "Apply daily.\n" + field + " No Subs. LU Code:123\nCall tomorrow.";
+        assertThat(PrescriptionDispensingFooter.directionsForIssue(written, "1", "bottle", 3))
+                .isEqualTo("Apply daily.\nNo Subs. LU Code:123\nCall tomorrow.");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"!", "。", "！"})
+    void shouldCompareARefillCountWithSentenceEndingPunctuation(String punctuation) {
+        for (String label : List.of("Repeats:", "Qty:1 bottle Repeats:", "Qty:1 bottle\nRepeats:")) {
+            String written = "Use daily.\n" + label + "3" + punctuation;
+            assertThat(PrescriptionDispensingFooter.directionsForIssue(written, "1", "bottle", 3)).isEqualTo("Use daily.");
+            assertThat(PrescriptionDispensingFooter.conflictingRepeats(written, "0")).isEqualTo("3");
+            assertThatThrownBy(() -> PrescriptionDispensingFooter.requireConsistentDispensing(written, "1", "bottle", 0))
+                    .isInstanceOf(PrescriptionDispensingFooter.ConflictingInstructionsException.class);
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"3?", "3？", "3 or 4", "3.5", "1/2", "-1", ".5"})
+    void shouldRequireReviewOfAnUnclearNumericRefill_andRetainTheOriginalHistoricalText(String writtenCount) {
+        for (String label : List.of("Repeats:", "Qty:1 bottle Repeats:", "Qty:1 bottle\r\nRepeats:")) {
+            String written = "Use daily.\n" + label + writtenCount + "\nCall the pharmacy.";
+            assertThat(PrescriptionDispensingFooter.conflictingRepeats(written, "3")).isEqualTo(writtenCount);
+            assertThat(PrescriptionDispensingFooter.requiresRefillReconciliation(written, null)).isTrue();
+            assertThatThrownBy(() -> PrescriptionDispensingFooter.directionsForIssue(written, "1", "bottle", 3))
+                    .isInstanceOf(PrescriptionDispensingFooter.ConflictingInstructionsException.class);
+        }
+        String note = "Discuss the previous Repeats:" + writtenCount;
+        assertThat(PrescriptionDispensingFooter.directionsForIssue(note, "1", "bottle", 3)).isEqualTo(note);
+    }
+
     @Test
     void shouldCheckTheRefillCountIndependentlyOfWrittenPackageWording() {
         String written = "Qty:2 bottles of 120 mL Repeats:3";
@@ -708,9 +758,22 @@ class RxUtilQuantityTextUnitTest {
         assertThat(PrescriptionDispensingFooter.conflictingQuantity("Qty:take one bottle daily Repeats:0", "3", "bottles")).isNull();
     }
 
+    @Test
+    void shouldLeaveRenewalDirectionsEmpty_whenTheHistoricalLineOnlyNamesTheProductAndStrength() {
+        var drug = new Drug();
+        drug.setBrandName(" ");
+        drug.setGenericName("Historical tablet");
+        drug.setDosage("5 mg");
+        drug.setSpecial("Historical tablet 5 mg");
+        drug.setSpecialInstruction("Contact the pharmacy.");
+        assertThat(RxUtil.renewalDirections(drug)).isEmpty();
+        assertThat(drug.getSpecial()).isEqualTo("Historical tablet 5 mg");
+        assertThat(drug.getSpecialInstruction()).isEqualTo("Contact the pharmacy.");
+    }
+
     @ParameterizedTest
     @CsvSource(nullValues = "NULL", value = {
-        "NULL", "as directed", "1/0", "-0.5", "1e-120", "1E-120"
+        "NULL", "as directed", "1/0", "-0.5", "1e-120", "1E-120", "0", "-1"
     })
     void shouldLeaveDurationUnspecified_whenLegacyTimeBasedQuantityCannotBeUsed(String amount) {
         RxPrescriptionData.Prescription rx = new RxPrescriptionData.Prescription(0, "000000", 0);

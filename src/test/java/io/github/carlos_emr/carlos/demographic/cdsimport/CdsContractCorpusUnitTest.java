@@ -68,6 +68,31 @@ class CdsContractCorpusUnitTest {
                 .isEqualTo("Review medication");
     }
 
+    @Test
+    void shouldKeepAbsentArchiveValuesDistinctFromEmptyClinicalText() {
+        assertThatThrownBy(() -> CdsNativeExtensionContract.encodeNarrative(null))
+                .isInstanceOf(IllegalArgumentException.class).hasMessage("CDS_HISTORY_NARRATIVE_ENCODING_INVALID");
+        assertThat(CdsNativeExtensionContract.decodeNarrative(CdsNativeExtensionContract.encodeNarrative(""))).isEmpty();
+        assertThat(CdsNativeExtensionContract.ArchiveRegimen.displayedName(null, 50)).isNull();
+        assertThat(CdsNativeExtensionContract.ArchiveRegimen.matchesElement(null, null, 50)).isTrue();
+        assertThat(CdsNativeExtensionContract.ArchiveRegimen.matchesElement(null, "recorded name", 50)).isFalse();
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {0xd800, 0xdc00})
+    void shouldRefuseAnUnpairedSurrogate_whenRestoringExactChartText(int codeUnit) {
+        String original = "Recorded " + (char) codeUnit;
+        assertThat(CdsNativeExtensionContract.isElementTextOf("Recorded \ufffd", original)).isFalse();
+        assertThat(CdsNativeExtensionContract.isElementTextOf("Recorded 𐐀", "Recorded 𐐀")).isTrue();
+    }
+
+    @Test
+    void shouldWithholdAStandardConcentration_whenTheRecordedDenominatorIsZero() {
+        assertThat(CdsNativeExtensionContract.ArchiveStrength.from("5 mg/0 mL", "Liquid")).isNull();
+        assertThat(CdsNativeExtensionContract.ArchiveStrength.from("5 mg/5 mL", "Liquid"))
+                .isEqualTo(new CdsNativeExtensionContract.ArchiveStrength("5/5", "mg/mL"));
+    }
+
     @ParameterizedTest
     @NullAndEmptySource
     @ValueSource(strings = {

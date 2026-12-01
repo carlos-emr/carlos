@@ -310,6 +310,21 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
         }
 
         @ParameterizedTest
+        @org.junit.jupiter.params.provider.ValueSource(ints = {0, -3})
+        void shouldPreserveTheStagedFraction_whenAnInvalidDenominatorIsSubmitted(int denominator) {
+            var rx = prescriptionWithSpecial("1/3 tab PO daily x 90 days");
+            RxUtil.instrucParser(rx);
+            var invalid = java.math.BigDecimal.valueOf(denominator);
+            org.assertj.core.api.Assertions.assertThatThrownBy(() -> rx.setTakeMin(java.math.BigDecimal.ONE, invalid))
+                    .isInstanceOf(IllegalArgumentException.class);
+            org.assertj.core.api.Assertions.assertThatThrownBy(() -> rx.setTakeMax(java.math.BigDecimal.ONE, invalid))
+                    .isInstanceOf(IllegalArgumentException.class);
+            assertThat(rx.getExactTakeMin()).isEqualTo("1/3");
+            assertThat(rx.getExactTakeMax()).isEqualTo("1/3");
+            assertThat(rx.getQuantity()).isEqualTo("30");
+        }
+
+        @ParameterizedTest
         @CsvSource(delimiter = '|', value = {"10-5mL po tid x 7 days | 10 | 5", "Apply 5-2g BID x 7 days | 5 | 2",
                 "20-10IU IM BID x 7 days | 20 | 10", "Take 2-1 tab | 2 | 1"})
         void shouldKeepTheWrittenRangeForReview_whenTheUpperDoseIsSmaller(String instructions, float lower, float upper) {
@@ -1615,6 +1630,32 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
             rx.setDosage("5 mg");
             assertThat(RxUtil.checkDiscontinuedBefore(rx)).isTrue();
             assertThat(rx.getLastArchReason()).isEqualTo(reason);
+        }
+
+        @Test
+        void shouldUseTheDatedDiscontinuation_whenAnOlderLongTermOrderHasNoEventDate() {
+            var dao = org.mockito.Mockito.mock(io.github.carlos_emr.carlos.commn.dao.DrugDao.class);
+            var undated = new io.github.carlos_emr.carlos.commn.model.Drug();
+            undated.setId(20);
+            undated.setRegionalIdentifier("01234567");
+            undated.setLongTerm(true);
+            undated.setCreateDate(null);
+            undated.setWrittenDate(null);
+            undated.setRxDate(null);
+            undated.setEndDate(RxUtil.StringToDate("2000-01-01", "yyyy-MM-dd"));
+            var withdrawn = new io.github.carlos_emr.carlos.commn.model.Drug();
+            withdrawn.setId(10);
+            withdrawn.setRegionalIdentifier("01234567");
+            withdrawn.archive("allergy", RxUtil.StringToDate("2025-05-01", "yyyy-MM-dd"));
+            org.mockito.Mockito.when(dao.findByDemographicId(1001))
+                    .thenReturn(java.util.List.of(undated, withdrawn), java.util.List.of(withdrawn, undated));
+            registerMock(io.github.carlos_emr.carlos.commn.dao.DrugDao.class, dao);
+            var rx = new RxPrescriptionData.Prescription(0, "999998", 1001);
+            rx.setRegionalIdentifier("01234567");
+            assertThat(RxUtil.checkDiscontinuedBefore(rx)).isTrue();
+            assertThat(RxUtil.checkDiscontinuedBefore(rx)).isTrue();
+            assertThat(rx.getLastArchReason()).isEqualTo("allergy");
+            assertThat(undated.getCreateDate()).isNull();
         }
 
         @Test

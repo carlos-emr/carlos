@@ -13,6 +13,7 @@ import java.io.Serializable;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.regex.Pattern;
 import io.github.carlos_emr.carlos.prescript.util.DrugStrength;
 import io.github.carlos_emr.carlos.utility.DoseText;
 
@@ -21,6 +22,8 @@ import io.github.carlos_emr.carlos.utility.DoseText;
 public class MedicationDetails implements Serializable {
     private static final long serialVersionUID = 1L;
     private static final ObjectMapper JSON = new ObjectMapper();
+    // Compare the ratio separator independently of its spacing. The stored unit keeps its original spelling.
+    private static final Pattern SPACE_AROUND_SLASH = Pattern.compile("(?<!\\h)\\h++(?=/)|(?<=/)\\h++");
 
     @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
     private String cdsCurrentness;
@@ -54,8 +57,8 @@ public class MedicationDetails implements Serializable {
      * Constructs a {@link MedicationDetails} transfer object from stored exact medication fields and optional JSON components.
      *
      * <p>{@code componentDataComplete} is {@code true} only when {@code stored} decodes to a non-empty list where
-     * every component has a name, positive numeric strength and unit, and a comparable single-ingredient
-     * amount agrees with the product strength.</p>
+     * every component has a name, positive numeric strength and unit. If a single ingredient and the product
+     * have comparable strengths, a difference in their numeric amounts makes the list incomplete.</p>
      *
      * @param quantity String exact stored dispense quantity text, or {@code null}
      * @param dispenseUnit String exact stored dispense unit text, or {@code null}
@@ -247,13 +250,17 @@ public class MedicationDetails implements Serializable {
         String dosage = dosageText.strip();
         String amount = ingredient.strength.strip();
         int end = DoseText.numberEnd(dosage, 0);
-        if (end == 0 || !DrugStrength.sameIdentityText(dosage.substring(end), ingredient.unit)
+        if (end == 0 || !DrugStrength.sameIdentityText(comparisonUnit(dosage.substring(end)), comparisonUnit(ingredient.unit))
                 || DoseText.numberEnd(amount, 0) != amount.length()) return false;
         try {
             return new BigDecimal(dosage.substring(0, end)).compareTo(new BigDecimal(amount)) != 0;
         } catch (NumberFormatException unrepresentableExponent) {
             return true;
         }
+    }
+
+    private static String comparisonUnit(String unit) {
+        return SPACE_AROUND_SLASH.matcher(unit).replaceAll("");
     }
 
     /** Refuses explicit fields that cannot be represented in the installed database. */
