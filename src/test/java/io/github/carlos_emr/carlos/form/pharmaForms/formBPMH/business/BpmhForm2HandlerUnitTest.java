@@ -702,6 +702,67 @@ class BpmhForm2HandlerUnitTest {
         assertThat(handler.getBpmhFormBean().getNote()).isEqualTo("Exact note");
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"   ", "1234567", "12\n34"})
+    void shouldRejectAnUnstorableAuthor_beforePreparingMedicationHistory(String identifier) {
+        var provider = new Provider();
+        provider.setProviderNo(identifier);
+        var bean = new BpmhForm2Bean();
+        bean.setDemographicNo("1001");
+        bean.setProvider(provider);
+        var dao = mock(io.github.carlos_emr.carlos.commn.dao.FormBPMHDao.class);
+        var handler = new BpmhForm2Handler();
+        handler.setBpmhFormBean(bean);
+        handler.setFormBPMHDao(dao);
+
+        assertThatThrownBy(handler::prepareHistory).isInstanceOf(BpmhForm2Handler.MissingHistoryProvider.class);
+        verifyNoInteractions(dao);
+    }
+
+    @Test
+    void shouldPrepareAnEmptyReviewedMedicationList_withoutWritingHistory() throws Exception {
+        var provider = new Provider();
+        provider.setProviderNo("000123");
+        var bean = new BpmhForm2Bean();
+        bean.setDemographicNo("1001");
+        bean.setProvider(provider);
+        var dao = mock(io.github.carlos_emr.carlos.commn.dao.FormBPMHDao.class);
+        var handler = new BpmhForm2Handler();
+        handler.setBpmhFormBean(bean);
+        handler.setFormBPMHDao(dao);
+
+        var history = handler.prepareHistory();
+
+        var envelope = new com.fasterxml.jackson.databind.ObjectMapper().readTree(history.getDrugs());
+        assertThat(envelope.get("providerNo").textValue()).isEqualTo("000123");
+        assertThat(envelope.get("drugs").isArray()).isTrue();
+        assertThat(envelope.get("drugs").size()).isZero();
+        verifyNoInteractions(dao);
+    }
+
+    @Test
+    void shouldRefuseAnUnreadableMedicationSnapshot_beforeSavingTheReviewedForm() {
+        var provider = new Provider();
+        provider.setProviderNo("000123");
+        var bean = new BpmhForm2Bean();
+        bean.setDemographicNo("1001");
+        bean.setProvider(provider);
+        var rows = List.of(new BpmhDrug());
+        bean.setDrugs(rows);
+        var dao = mock(io.github.carlos_emr.carlos.commn.dao.FormBPMHDao.class);
+        var handler = new BpmhForm2Handler();
+        handler.setBpmhFormBean(bean);
+        handler.setFormBPMHDao(dao);
+        try (var json = org.mockito.Mockito.mockStatic(io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.util.JsonUtil.class)) {
+            json.when(() -> io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.util.JsonUtil.pojoCollectionToJson(
+                    eq(rows), org.mockito.ArgumentMatchers.any(String[].class))).thenReturn("[unreadable");
+            assertThatThrownBy(handler::saveFormHistory).isInstanceOf(IllegalStateException.class)
+                    .hasMessage("BPMH medication history could not be stored")
+                    .hasCauseInstanceOf(com.fasterxml.jackson.core.JsonProcessingException.class);
+        }
+        verifyNoInteractions(dao);
+    }
+
     @Test
     void shouldRefuseAnUnidentifiedAuthor_beforePersistingMedicationHistory() {
         var dao = mock(io.github.carlos_emr.carlos.commn.dao.FormBPMHDao.class);

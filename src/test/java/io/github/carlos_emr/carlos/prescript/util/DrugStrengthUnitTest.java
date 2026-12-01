@@ -103,7 +103,9 @@ class DrugStrengthUnitTest {
             "'Product A + 5.0 mg'|'Product A + 5mg'",
             "'5.0 mg.'|'5mg.'",
             "'1 . 5.0 mg'|'1 . 5.0 mg'",
-            "'B12.5.0 mg'|'B12.5.0 mg'"
+            "'B12.5.0 mg'|'B12.5.0 mg'",
+            "'Drug ..5 mg'|'Drug ..5 mg'",
+            "'Drug / - 5.0 mg'|'Drug / - 5.0 mg'"
     })
     void shouldNormalizeOnlyASeparateStrength_whenComparingHistoricalProductLabels(String stored, String expected) {
         assertThat(DrugStrength.identityText(stored)).isEqualTo(expected);
@@ -266,6 +268,9 @@ class DrugStrengthUnitTest {
     @ParameterizedTest
     @CsvSource(delimiter = '|', nullValues = "ABSENT", value = {
             "5 mg / 2 sachets | 1 | ABSENT | 5 | mg / 2 sachets",
+            "5 mg / 2 gtts    | 1 | ABSENT | 5 | mg / 2 gtts",
+            "5 mg / base mix  | 1 | ABSENT | ABSENT | ABSENT",
+            "5 mg / spoonful  | 1 | ABSENT | 5 | mg / spoonful",
             "1 g / 2 g cream  | 2 | g      | 1 | g",
             "1 g / 2 g cream  | 2 | mg     | ABSENT | ABSENT",
             "1 g / 2 g        | 2 | kg     | ABSENT | ABSENT",
