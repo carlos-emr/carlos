@@ -157,6 +157,42 @@ class CdsNativeBaselineCodecUnitTest {
     }
 
     @Test
+    void shouldRequireReviewForUnreadableStoredFields_withoutReturningReceiptOrKeyDetails() throws Exception {
+        var row = vector();
+        String references = receipt(row, false);
+        String digest = sha(references);
+        var keys = io.github.carlos_emr.carlos.demographic.cds.security.CdsNativeBaselineTestKeys.keys();
+        String sealed = CdsNativeBaselineCodec.seal(references, digest, List.of(row), keys);
+        var json = new com.fasterxml.jackson.databind.ObjectMapper();
+        var envelope = json.readValue(sealed, com.fasterxml.jackson.databind.node.ObjectNode.class);
+        for (String field : List.of("nonce", "sealed")) {
+            for (String damaged : List.of("not base64!", "AA==")) {
+                String stored = envelope.deepCopy().put(field, damaged).toString();
+                assertThatThrownBy(() -> CdsNativeBaselineCodec.unseal(stored, references, digest, keys))
+                        .isInstanceOf(IllegalArgumentException.class)
+                        .hasMessage("CDS_NATIVE_BASELINE_REQUIRES_REVIEW").hasNoCause();
+            }
+        }
+        assertThat(CdsNativeBaselineCodec.unseal(sealed, references, digest, keys).rows()).containsExactly(row);
+    }
+
+    @Test
+    void shouldRequireReviewWhenAnEarlierWriterStoredUnreadableTextOrCompression() throws Exception {
+        var row = vector();
+        String references = receipt(row, false);
+        String digest = sha(references);
+        var keys = io.github.carlos_emr.carlos.demographic.cds.security.CdsNativeBaselineTestKeys.keys();
+        String invalidText = envelope(3, "carlos-cds-native-baseline-v3", digest, new byte[] {(byte) 0xC3, 0x28}, keys);
+        String invalidCompression = envelope(4, "carlos-cds-native-baseline-v4-deflate", digest,
+                "plain text".getBytes(StandardCharsets.UTF_8), keys);
+        for (String stored : List.of(invalidText, invalidCompression)) {
+            assertThatThrownBy(() -> CdsNativeBaselineCodec.unseal(stored, references, digest, keys))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessage("CDS_NATIVE_BASELINE_REQUIRES_REVIEW").hasNoCause();
+        }
+    }
+
+    @Test
     void shouldDetectOnlyTheChangedSqlProjection_andKeepNullDistinctFromEmpty() {
         var previous = vector();
         var values = new ArrayList<>(previous.cells());
