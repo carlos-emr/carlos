@@ -40,6 +40,9 @@ COUNT_BEFORE = re.compile(
     r'\b(?:episodes|attacks|falls|children|admissions|visits|siblings|pregnancies)\s*:?\s*$', re.I)
 
 
+NOUNS = {'children': 'child', 'siblings': 'sibling', 'pregnancies': 'pregnancy'}
+
+
 def numbers(value):
     return set(NUMBER.findall(value))
 
@@ -49,20 +52,35 @@ def _occurrences(number, text):
     return [m for m in re.finditer(r'(?<![\d.])' + re.escape(number) + r'(?![\d]|\.\d)', text)]
 
 
+def roles(number, text):
+    """What EVERY occurrence of ``number`` in ``text`` is: ``{'age'}`` or the counted noun ("episode", "child"), or
+    ``None`` when any occurrence is something else (a dose, a lab value, a date, a duration) or there is none.
+
+    The role matters: "2 children" is not supported by a passage that says "2 episodes", and "aged 2" is not
+    either. A point and the passage added to it must mean the same kind of number."""
+    found = _occurrences(number, text)
+    if not found:
+        return None
+    result = set()
+    for match in found:
+        after, before = text[match.end():], text[:match.start()]
+        counted = COUNT_AFTER.match(after) or COUNT_BEFORE.search(before)
+        if AGE_AFTER.match(after) or AGE_BEFORE.search(before):
+            result.add('age')
+        elif counted:
+            noun = re.search(r'[A-Za-z]+', counted.group()).group().lower()
+            result.add(NOUNS.get(noun, noun.rstrip('s')))
+        else:
+            return None
+    return result
+
+
 def is_age_or_count(number, text):
     """Whether EVERY occurrence of ``number`` in ``text`` is an age or a plain count.
 
     A number that also stands as a dose, a dose unit, a lab value, a date or a duration anywhere in
     the point is not eligible: one such occurrence is enough to need the exact passage."""
-    found = _occurrences(number, text)
-    if not found:
-        return False
-    for match in found:
-        after, before = text[match.end():], text[:match.start()]
-        if not (AGE_AFTER.match(after) or COUNT_AFTER.match(after) or AGE_BEFORE.search(before)
-                or COUNT_BEFORE.search(before)):
-            return False
-    return True
+    return roles(number, text) is not None
 
 
 def other_passages(number, own_ids, passages):
@@ -89,8 +107,9 @@ def repair(draft, context):
             holders = other_passages(number, set(own), passages)
             # The point says it is an age or a count, AND so does the passage that is added: a
             # "43" that is a heart rate there is not the patient's age.
-            if (len(holders) != 1 or not is_age_or_count(number, point['text'])
-                    or not is_age_or_count(number, passages[holders[0]])):
+            wanted = roles(number, point['text'])
+            offered = roles(number, passages[holders[0]]) if len(holders) == 1 else None
+            if wanted is None or offered is None or not wanted <= offered:
                 targets = None
                 break
             if holders[0] not in targets:
