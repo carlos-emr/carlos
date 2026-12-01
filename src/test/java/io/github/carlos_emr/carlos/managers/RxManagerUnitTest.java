@@ -530,6 +530,32 @@ class RxManagerUnitTest extends RxManagerImpl {
             assertThat(updateDrug(new LoggedInInfo(), incoming).getSpecial()).isNull();
         }
 
+        @ParameterizedTest
+        @ValueSource(booleans = {true, false})
+        void shouldSaveTheConfirmedPackageOnTheNewOrder_whenTheRenewalSendsEmptyDirections(boolean noSubs) {
+            String written = "Qty:1 box (30 tablets) Repeats:0 No Subs";
+            Drug source = writtenPrescription(written);
+            source.setProviderNo("999001");
+            source.setQuantity("1");
+            source.setUnitName("box");
+            source.setNoSubs(true);
+            var converter = new io.github.carlos_emr.carlos.webserv.rest.conversion.DrugConverterImpl();
+            var actor = new LoggedInInfo();
+            var order = converter.getAsTransferObject(actor, source);
+            String directions = io.github.carlos_emr.carlos.prescript.util.RxUtil.renewalDirections(source);
+            assertThat(directions).isEmpty();
+            order.setInstructions(directions);
+            order.setNoSubstitutions(noSubs);
+
+            Drug saved = updateDrug(actor, converter.getAsDomainObject(actor, order));
+            assertThat(saved.getSpecial()).isEqualTo(noSubs ? written : "Qty:1 box (30 tablets) Repeats:0");
+            assertThat(saved.getQuantity()).isEqualTo("1");
+            assertThat(saved.getUnitName()).isEqualTo("box");
+            assertThat(saved.getNoSubs()).isEqualTo(noSubs);
+            assertThat(source.getSpecial()).isEqualTo(written);
+            assertThat(source.isArchived()).isTrue();
+        }
+
         @Test
         void shouldKeepThePharmacyNote_whenRefreshingAnInlineLegacyFooter() {
             Drug source = writtenPrescription("Take as directed Qty:7 mL Repeats:0\nDispense in an amber bottle");

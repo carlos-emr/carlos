@@ -193,6 +193,39 @@ class RxPrescribeMariaDbIntegrationTest {
         assertThat(drugs.find(originalId).getSpecial()).isEqualTo(source.getSpecial());
     }
 
+    @Test
+    void shouldPreserveThePackageOnAnEditedRow_andRefuseIssuingEmptyPatientDirections() {
+        String written = "Mitte:1 box (30 tablets) Repeats:0";
+        Drug source = drug("existing");
+        source.setQuantity("1");
+        source.setUnitName("box");
+        source.setRepeat(0);
+        source.setSpecial(written);
+        new TransactionTemplate(transactions).executeWithoutResult(status -> assertThat(drugs.addNewDrug(source)).isTrue());
+        var stored = drugs.find(source.getId());
+        var converter = new io.github.carlos_emr.carlos.webserv.rest.conversion.DrugConverterImpl();
+        var request = converter.getAsTransferObject(actor, stored);
+        String directions = io.github.carlos_emr.carlos.prescript.util.RxUtil.renewalDirections(stored);
+        assertThat(directions).isEmpty();
+        request.setInstructions(directions);
+
+        assertThat(manager.prescribe(actor, List.of(converter.getAsDomainObject(actor, request)), 42)).isNull();
+        assertThat(count("prescription")).isZero();
+        assertThat(count("drugs")).isOne();
+        assertThat(drugs.find(source.getId()).isArchived()).isFalse();
+        var replacement = manager.updateDrug(actor, converter.getAsDomainObject(actor, request));
+        var saved = drugs.find(replacement.getId());
+        assertThat(saved.getSpecial()).isEqualTo(written);
+        assertThat(saved.getQuantity()).isEqualTo("1");
+        assertThat(saved.getUnitName()).isEqualTo("box");
+        assertThat(saved.getRepeat()).isZero();
+        assertThat(saved.isArchived()).isFalse();
+        assertThat(drugs.find(source.getId()).getSpecial()).isEqualTo(written);
+        assertThat(drugs.find(source.getId()).isArchived()).isTrue();
+        assertThat(count("prescription")).isZero();
+        assertThat(count("drugs")).isEqualTo(2);
+    }
+
     @Test void shouldKeepOriginalActiveAndBatchUnwritten_whenDispensingNeedsReconciliation() {
         Drug source = drug("existing");
         source.setQuantity("7");

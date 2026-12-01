@@ -3223,7 +3223,7 @@ public class RxUtil {
     /** Reconciles only the values in a generated dispensing footer, keeping directions, labels and notes verbatim. */
     public static String reconcileDispensingInstructions(Drug original, Drug replacement) {
         String text = reconcileDispensingFields(original, replacement);
-        if (text == null || WRITTEN_QUANTITY.matcher(text).find() || WRITTEN_REPEATS.matcher(text).find()) return text;
+        if (text != null && (WRITTEN_QUANTITY.matcher(text).find() || WRITTEN_REPEATS.matcher(text).find())) return text;
         // The renewal API returns editable directions without the verified old dispensing line.
         // Publish its package size on the new order only if the submitted container still matches.
         String sourcePackage = PrescriptionDispensingFooter.writtenPackageUnit(original.getSpecial(),
@@ -3232,7 +3232,13 @@ public class RxUtil {
                 replacement.getUnitName(), sourcePackage);
         if (amount.equals(PrescriptionDispensingFooter.quantityWithUnit(replacement.getQuantity(), replacement.getUnitName()))) return text;
         String footer = PrescriptionDispensingFooter.forIssue(false, amount, null, replacement.getRepeat());
-        return text.isBlank() ? footer : text + "\n" + footer;
+        if (StringUtils.isNotBlank(text)) return text + "\n" + footer;
+        // Drug.setSpecial converts empty REST directions to null. A verified package can still be present.
+        if (!renewalDirections(original).isEmpty()) return text;
+        String remaining = PrescriptionDispensingFooter.removeFrom(original.getSpecial(), replacement.getQuantity(),
+                replacement.getUnitName(), replacement.getRepeat(), null,
+                Boolean.TRUE.equals(original.getNoSubs()) && Boolean.TRUE.equals(replacement.getNoSubs()));
+        return "".equals(remaining) ? original.getSpecial() : footer;
     }
 
     private static String reconcileDispensingFields(Drug original, Drug replacement) {

@@ -77,6 +77,69 @@ class RxUtilQuantityTextUnitTest {
     }
 
     @Test
+    void shouldKeepTheVerifiedPackageAsTheOnlyDispensingLine_whenTheRenewalHasNoPatientDirections() {
+        Drug source = medicationWithDispensing("1", 0, "Qty:1 box (30 tablets) Repeats:0");
+        source.setUnitName("box");
+        String directions = RxUtil.renewalDirections(source);
+        assertThat(directions).isEmpty();
+        Drug renewal = medicationWithDispensing("1", 0, directions);
+        renewal.setUnitName("box");
+        assertThat(RxUtil.reconcileDispensingInstructions(source, renewal)).isEqualTo(source.getSpecial());
+        assertThat(renewal.getSpecial()).isNull();
+    }
+
+    @Test
+    void shouldKeepASeparatePharmacyNoteOutOfEmptyRenewalDirections_whenOnlyTheDispensingLineRemains() {
+        Drug source = medicationWithDispensing("2", 1, "Keep refrigerated\nQty:2 vials (5 mL) Repeats:1");
+        source.setUnitName("vials");
+        source.setSpecialInstruction("Keep refrigerated");
+        assertThat(RxUtil.renewalDirections(source)).isEmpty();
+        Drug renewal = medicationWithDispensing("2", 1, "");
+        renewal.setUnitName("vials");
+        assertThat(RxUtil.reconcileDispensingInstructions(source, renewal)).isEqualTo("Qty:2 vials (5 mL) Repeats:1");
+        assertThat(source.getSpecialInstruction()).isEqualTo("Keep refrigerated");
+    }
+
+    @Test
+    void shouldKeepClearedDirectionsAbsent_whenTheSourceAlsoContainsAuthoredInstructions() {
+        Drug source = medicationWithDispensing("1", 0, "Take with food\nQty:1 box (30 tablets) Repeats:0");
+        source.setUnitName("box");
+        assertThat(RxUtil.renewalDirections(source)).isEqualTo("Take with food");
+        Drug renewal = medicationWithDispensing("1", 0, null);
+        renewal.setUnitName("box");
+        assertThat(RxUtil.reconcileDispensingInstructions(source, renewal)).isNull();
+        renewal.setQuantity("2");
+        assertThatThrownBy(() -> RxUtil.reconcileDispensingInstructions(source, renewal))
+                .isInstanceOf(PrescriptionWriteException.class);
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "box (30 tablets) | boxes | 2 boxes (30 tablets)",
+            "boxes (30 tablets) | box | 2 box (30 tablets)",
+            "pouch (10 g) | pouches | 2 pouches (10 g)",
+            "pouches (10 g) | pouch | 2 pouch (10 g)",
+            "bottle (120 mL) | vials | 2 vials",
+            "box (30 tablets) | tablets | 2 tablets",
+            "bottle (120 mL) | bottle (250 mL) | 2 bottle (250 mL)"})
+    void shouldCarryAPackageSizeOnlyForTheSameContainer_whenSavingAndIssuingAFavourite(
+            String carriedUnit, String selectedUnit, String writtenQuantity) {
+        String stored = PrescriptionDispensingFooter.favoriteDirections("", "2", selectedUnit, 0, false, carriedUnit);
+        String footer = PrescriptionDispensingFooter.forIssue(stored, false, "2", selectedUnit, 0, carriedUnit);
+        assertThat(footer).isEqualTo("Qty:" + writtenQuantity + " Repeats:0");
+        String expectedStored = writtenQuantity.equals("2 " + selectedUnit) ? "" : footer;
+        assertThat(stored).isEqualTo(expectedStored);
+    }
+
+    @Test
+    void shouldKeepAuthoredTextBelowAStandaloneFooter_whenIssuingWithoutLeadingPatientDirections() {
+        assertThat(PrescriptionDispensingFooter.directionsForIssue(null, "2", "vials", 0)).isEmpty();
+        String written = "Qty:2 vials Repeats:0\nCall the pharmacy before delivery";
+        assertThat(PrescriptionDispensingFooter.directionsForIssue(written, "2", "vials", 0))
+                .isEqualTo("Call the pharmacy before delivery");
+    }
+
+    @Test
     void shouldKeepAbsentAndEmptyInstructionsDistinct_whenRemovingADispensingFooter() {
         assertThat(RxUtil.stripDispensingTrailer(null, "10 tablets")).isNull();
         assertThat(RxUtil.stripDispensingTrailer("", null)).isEmpty();

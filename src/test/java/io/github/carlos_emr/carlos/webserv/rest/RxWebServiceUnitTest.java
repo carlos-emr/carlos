@@ -222,6 +222,32 @@ class RxWebServiceUnitTest {
     }
 
     @Test
+    void shouldKeepTheWrittenPackageSize_whenTheRestRenewalReturnsNoPatientDirections() {
+        Drug source = new Drug();
+        source.setId(2);
+        source.setDemographicId(1);
+        source.setProviderNo("123");
+        source.setGenericName("Synthetic product");
+        source.setQuantity("1");
+        source.setUnitName("box");
+        source.setRepeat(0);
+        source.setSpecial("Mitte:1 box (30 tablets) Repeats:0");
+        service.rxManager = org.mockito.Mockito.mock(RxManager.class);
+        service.drugConverter = new DrugConverterImpl();
+        org.mockito.Mockito.when(service.rxManager.getDrug(null, 2)).thenReturn(source);
+
+        var read = service.represcribe(2).getDrug();
+        assertThat(read.getInstructions()).isEmpty();
+        var replacement = service.drugConverter.getAsDomainObject(null, read);
+        assertThat(replacement.getSpecial()).isNull();
+        replacement.prepareForReplacement(source);
+        assertThat(replacement.getSpecial()).isEqualTo("Mitte:1 box (30 tablets) Repeats:0");
+        assertThat(replacement.getQuantity()).isEqualTo("1");
+        assertThat(replacement.getUnitName()).isEqualTo("box");
+        assertThat(source.isArchived()).isFalse();
+    }
+
+    @Test
     void shouldDropGeneratedDispenseFooter_whenPreparingRestRenewal() {
         Drug source = new Drug();
         source.setId(2);
