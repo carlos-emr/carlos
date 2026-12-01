@@ -116,11 +116,16 @@ class OwnWordsTest(unittest.TestCase):
         self.assertEqual({'numeric-own-words': 1}, counts)
         self.assertNotIn('99', json.dumps(repaired))
 
-    def test_own_words_that_do_not_fit_a_point_leave_it_out_and_say_so(self):
+    def test_own_words_that_do_not_fit_a_point_never_drop_it_the_draft_is_refused_as_before(self):
         passages = {'1': 'x' * 1500, '2': 'y' * 1500}
-        repaired, counts = fixed('x 5', '1', '2', passages=passages)
-        self.assertEqual({'numeric-left-out': 1}, counts)
-        self.assertEqual([], repaired['points'])
+        point = {'text': 'x 5', 'evidence_ids': ['1', '2']}
+        repaired, counts = numeric_repair.repair(
+            {'points': [point]}, {'passages': passages, 'mandatory_ids': []})
+        self.assertEqual({'numeric-unrepaired': 1}, counts)
+        self.assertEqual([point], repaired['points'])
+        # The point still fails the numeric check, so the gateway refuses the draft.
+        self.assertTrue(any(distill.NUMERIC_ISSUE in issue for issue in distill.host_issues(
+            repaired, {'passages': passages, 'mandatory_ids': []})))
 
     def test_a_point_that_is_fine_and_the_input_are_left_as_they_were(self):
         draft = {'points': [{'text': 'Review in 2 weeks', 'evidence_ids': ['6']}]}

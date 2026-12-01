@@ -14,8 +14,9 @@ the same way, this module settles each such point WITHOUT a model and without wr
   those must be read in the exact passage that states them.
 * ``numeric-own-words``: otherwise the point is shown as the document's own words, the passages it
   cites, copied as they are (the way a protected passage is shown). Nothing the model wrote
-  reaches the output. When those words would not fit a point, the point is left out
-  (``numeric-left-out``) and the coverage check decides whether that is acceptable.
+  reaches the output. When those words would not fit a point, the point is NOT dropped (a dropped
+  point refuses the summary): it is left as it was (``numeric-unrepaired``), still failing the
+  numeric check, so the draft is refused as it always was.
 
 It reads no model output beyond the draft, calls nothing and invents nothing. Counts only are
 returned for the log.
@@ -106,5 +107,8 @@ def repair(draft, context):
             points.append({'text': own_words, 'evidence_ids': own})
             counts['numeric-own-words'] = counts.get('numeric-own-words', 0) + 1
         else:
-            counts['numeric-left-out'] = counts.get('numeric-left-out', 0) + 1
+            # No point is ever dropped (the summary is refused instead): the point stays as it was,
+            # still failing the numeric check, and the caller refuses the draft.
+            points.append(copy.deepcopy(point))
+            counts['numeric-unrepaired'] = counts.get('numeric-unrepaired', 0) + 1
     return {'points': points}, counts
