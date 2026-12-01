@@ -58,7 +58,9 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -318,6 +320,56 @@ class CdsSourceContextRestorationUnitTest {
             var record = medicationResidual(altered, CdsNativeExtensionContract.MEDICATION_ARCHIVE_REGIMEN, regimen.encode(), "string");
             assertThatThrownBy(() -> normalization.medication(record)).isInstanceOf(CdsClinicalException.class);
         }
+    }
+
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"utf16", "codePoints", "fitsToday"})
+    void shouldRestoreTheFullHistoricalBrand_whenBothShortNamesMatchTheWriter(String writer) throws Exception {
+        String original = "fitsToday".equals(writer) ? "𐐀".repeat(70) : "A𐐀" + "x".repeat(125);
+        int end = "codePoints".equals(writer) ? original.offsetByCodePoints(0, 100) : 100;
+        String abbreviated = original.substring(0, end) + "... (see residual)";
+        var received = normalization.medication(historicalBrand(original, abbreviated, abbreviated));
+        assertThat(received.name()).isEqualTo(original);
+        assertThat(received.quantity()).isEqualTo("1");
+        assertThat(received.writtenDirections().text()).isEqualTo("Use once daily");
+    }
+
+    @ParameterizedTest
+    @MethodSource("ambiguousHistoricalBrands")
+    void shouldRequireReview_whenTheHistoricalBrandCannotBeProven(
+            String original, String archived, String displayed, String field) throws Exception {
+        var record = historicalBrand(original, archived, displayed);
+        assertThatThrownBy(() -> normalization.medication(record)).isInstanceOfSatisfying(CdsClinicalException.class, failure -> {
+            assertThat(failure.field()).isEqualTo(field);
+            assertThat(failure.code()).isEqualTo("DrugName".equals(field)
+                    ? "CDS_MEDICATION_NATIVE_FIELD_REQUIRES_REVIEW" : "CDS_MEDICATION_NATIVE_STATE_REQUIRES_REVIEW");
+        });
+    }
+
+    private static List<Arguments> ambiguousHistoricalBrands() {
+        String suffix = "... (see residual)";
+        String name = "A𐐀" + "x".repeat(125);
+        String utf16 = name.substring(0, 100) + suffix;
+        String codePoints = name.substring(0, name.offsetByCodePoints(0, 100)) + suffix;
+        // The old cut fell inside a surrogate pair. Neither replacement identifies the lost character.
+        String split = "x".repeat(99) + "𐐀" + "x".repeat(30);
+        String replacement = "x".repeat(99) + "\uFFFD" + suffix;
+        String questionMark = "x".repeat(99) + "?" + suffix;
+        String forged = "A".repeat(100) + suffix;
+        return List.of(Arguments.of(name, utf16, codePoints, "DrugName"),
+                Arguments.of(name, codePoints, utf16, "DrugName"),
+                Arguments.of(split, replacement, replacement, "ResidualInfo"),
+                Arguments.of(split, questionMark, questionMark, "ResidualInfo"),
+                Arguments.of("A".repeat(120), forged, forged, "ResidualInfo"));
+    }
+
+    private CdsRecordDto historicalBrand(String original, String archived, String displayed) throws Exception {
+        var values = new LinkedHashMap<>(Map.of("DrugName", displayed, "Quantity", "1",
+                "PrescriptionInstructions", "Use once daily"));
+        var regimen = new CdsNativeExtensionContract.ArchiveRegimen(archived, null, "1", null, "Use once daily", null);
+        residual(values, 1, CdsNativeExtensionContract.MEDICATION_ARCHIVE_REGIMEN, regimen.encode(), "string");
+        residual(values, 2, "DrugName", original, "string");
+        return medication(values);
     }
 
     @ParameterizedTest

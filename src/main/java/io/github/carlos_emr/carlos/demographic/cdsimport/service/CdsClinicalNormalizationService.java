@@ -155,7 +155,7 @@ public class CdsClinicalNormalizationService {
         }
         String name = text(record, "DrugName", 120);
         String din = text(record, "DrugIdentificationNumber", 20);
-        if (archive == null && name != null && (name.endsWith("... (see residual)")
+        if (archive == null && name != null && (name.endsWith(CdsMedicationResidualReader.HISTORICAL_NAME_SUFFIX)
                 || nativeState.hasRecordedName() && name.codePointCount(0, name.length()) == 120)) {
             throw new CdsClinicalException("CDS_MEDICATION_NATIVE_FIELD_REQUIRES_REVIEW", "DrugName");
         }
@@ -511,15 +511,14 @@ public class CdsClinicalNormalizationService {
         int length = name.codePointCount(0, name.length());
         if (!CdsNativeExtensionContract.storable(name) || name.indexOf('\0') >= 0
                 || length > (archive.longBrandName() ? 255 : 120)
-                || name.endsWith("... (see residual)")) return false;
+                || name.endsWith(CdsMedicationResidualReader.HISTORICAL_NAME_SUFFIX)) return false;
         if (length > 120 && CdsNativeExtensionContract.MEDICATION_LONG_NAME.equals(published)) {
             String heading = archiveNameHeading(name);
             return heading.equals(notes) || notes != null && notes.startsWith(heading + "\n");
         }
         String projection = CdsNativeExtensionContract.ArchiveRegimen.displayedName(name, 120);
         if (CdsNativeExtensionContract.ArchiveRegimen.matchesElement(projection, published, 120)) return true;
-        return archive.longBrandName() && length > 120 && java.util.Objects.equals(published,
-                io.github.carlos_emr.carlos.util.StringUtils.maxLenString(name, 120, 100, "... (see residual)"));
+        return archive.longBrandName() && CdsMedicationResidualReader.matchesHistoricalBrandName(name, published);
     }
 
     private static boolean archiveIdentityMatches(String recorded, String published, int capacity) {

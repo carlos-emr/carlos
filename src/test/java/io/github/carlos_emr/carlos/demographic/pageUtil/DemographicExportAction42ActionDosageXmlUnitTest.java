@@ -492,7 +492,8 @@ class DemographicExportAction42ActionDosageXmlUnitTest extends DemographicExport
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"brand", "brandDin", "custom", "longCustom", "oldBrand", "unmarkedOldBrand", "missingOriginal", "staleName", "staleFrequency"})
+    @ValueSource(strings = {"brand", "brandDin", "custom", "longCustom", "oldBrand", "oldUtf16Brand",
+            "unmarkedOldBrand", "missingOriginal", "staleName", "staleFrequency"})
     void shouldBindFullMedicationIdentityAndSeparatePharmacyNotes_whenAnArchiveIsReadAgain(
             String scenario, @TempDir Path directory) throws Exception {
         Drug original = new Drug();
@@ -500,6 +501,7 @@ class DemographicExportAction42ActionDosageXmlUnitTest extends DemographicExport
         String name = switch (scenario) {
             case "custom" -> "Compound 5 mg/mL";
             case "longCustom" -> "x".repeat(121);
+            case "oldUtf16Brand" -> "A𐐀" + "b".repeat(124);
             default -> "β".repeat(119) + "😀 XR";
         };
         if (scenario.equals("custom") || scenario.equals("longCustom")) original.setCustomName(name);
@@ -514,9 +516,10 @@ class DemographicExportAction42ActionDosageXmlUnitTest extends DemographicExport
         String xml = new String(streamedArchive().get(patientXml(101, "FAKE-Ann")), StandardCharsets.UTF_8);
         var doc = LegacyXmlBeans.parse(OmdCdsDocument.class, OmdCdsDocument.type, xml);
         med = doc.getOmdCds().getPatientRecord().getMedicationsAndTreatmentsArray(0);
-        if ("oldBrand".equals(scenario) || "unmarkedOldBrand".equals(scenario)) {
+        if ("oldBrand".equals(scenario) || "oldUtf16Brand".equals(scenario) || "unmarkedOldBrand".equals(scenario)) {
             String old = name.substring(0,100) + "... (see residual)";
             med.setDrugName(old);
+            if (med.isSetNotes()) med.unsetNotes();
             for (var field : med.getResidualInfo().getDataElementArray()) {
                 if (CdsNativeExtensionContract.MEDICATION_ARCHIVE_REGIMEN.equals(field.getName()))
                     field.setContent(new CdsNativeExtensionContract.ArchiveRegimen(old, null, null, null, null, "Max 20 mg daily").encode());

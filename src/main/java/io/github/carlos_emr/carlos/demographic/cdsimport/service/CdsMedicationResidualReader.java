@@ -36,6 +36,7 @@ import java.util.*;
  * value stays opaque protected source.
  */
 final class CdsMedicationResidualReader {
+    static final String HISTORICAL_NAME_SUFFIX = "... (see residual)";
     private static final String COMPONENTS = "medication_components";
     private static final String COMPONENTS_PATH = "fields/" + COMPONENTS;
     private static final Set<String> KNOWN =
@@ -47,6 +48,16 @@ final class CdsMedicationResidualReader {
 
     CdsMedicationResidualReader(CdsFieldParser fields) {
         this.fields = Objects.requireNonNull(fields);
+    }
+
+    /** Older CDS 4 writers kept 100 UTF-16 units or 100 Unicode code points when the name exceeded 120. */
+    static boolean matchesHistoricalBrandName(String name, String displayed) {
+        if (name.length() <= 120 || displayed == null || !displayed.endsWith(HISTORICAL_NAME_SUFFIX)) return false;
+        // An old UTF-16 cut through a surrogate pair cannot be proven from the replacement in XML.
+        if (!Character.isHighSurrogate(name.charAt(99)) && displayed.equals(name.substring(0, 100) + HISTORICAL_NAME_SUFFIX))
+            return true;
+        return name.codePointCount(0, name.length()) > 120
+                && displayed.equals(name.substring(0, name.offsetByCodePoints(0, 100)) + HISTORICAL_NAME_SUFFIX);
     }
 
     /**
@@ -272,8 +283,9 @@ final class CdsMedicationResidualReader {
             }
             if (original.equals(archive.name())) return archive;
             if (!CdsNativeExtensionContract.storable(original) || original.codePointCount(0, original.length()) > 255) throw invalidValue();
-            boolean legacyBrand = original.codePointCount(0, original.length()) > 120
-                    && Objects.equals(archive.name(), io.github.carlos_emr.carlos.util.StringUtils.maxLenString(original, 120, 100, "... (see residual)"));
+            boolean legacyBrand = matchesHistoricalBrandName(original, archive.name());
+            if (legacyBrand && !archive.name().equals(fields.firstText(record, "DrugName", 120)))
+                throw new CdsClinicalException("CDS_MEDICATION_NATIVE_FIELD_REQUIRES_REVIEW", "DrugName");
             if (!legacyBrand && !Objects.equals(archive.name(), CdsNativeExtensionContract.ArchiveRegimen.displayedName(original, 120)))
                 throw invalidValue();
             return new CdsNativeExtensionContract.ArchiveRegimen(original, archive.din(), archive.quantity(), archive.dispenseUnit(),
