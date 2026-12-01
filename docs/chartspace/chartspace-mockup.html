@@ -21,53 +21,37 @@
  * onto #cs-root. Nothing in the layout uses a fixed pixel height of its own.
  */
 :root {
-  /* colour tokens, light */
+  /* One light theme, as the legacy encounter page has: these are its own colours. */
+  color-scheme: light;
   --cs-page-bg: #ffffff;
-  --cs-center-bg: #f6f7fb;
-  --cs-fg: #1d2433;
-  --cs-muted: #5d6878;
+  --cs-center-bg: #ffffff;
+  --cs-fg: #000000;
+  --cs-muted: #808080;
+  --cs-due: #999999;
   --cs-row-bg: #ffffff;
-  --cs-row-alt: #f4f5f7;
-  --cs-border: #dde1e8;
-  --cs-link: #1a45c9;
-  --cs-alert: #c62828;
-  --cs-alert-bg: #fdecec;
-  --cs-longterm: #1a2fa8;
+  --cs-row-alt: #f5f5f5;
+  --cs-border: #cccccc;
+  --cs-link: #0000ff;
+  --cs-alert: #ff0000;
+  --cs-alert-bg: #fff0f0;
+  --cs-longterm: #0000ff;
   --cs-patient-bar: #9999ff;
-  --cs-patient-fg: #062c4f;
+  --cs-patient-fg: #003e5d;
   --cs-note-bar: #345553;
   --cs-note-bg: #ffffff;
-  --cs-shadow: rgba(16, 24, 40, .22);
-  --cs-drawer-head: #6b7280;
-  --cs-focus: #4c6ef5;
+  --cs-shadow: rgba(0, 0, 0, .25);
+  --cs-drawer-head: #5a5a5a;
+  --cs-focus: #0000ff;
 
-  /* legacy box header colours, kept so the page reads like the encounter page */
-  --box-familyDoctor: #045228;  --box-preventions: #009999;  --box-ticklers: #e65c00;
+  /* legacy box header colours */
+  --box-familyDoctor: #045228;  --box-preventions: #009999;  --box-ticklers: #ff6600;
   --box-messenger: #7f462c;     --box-documents: #476bb3;    --box-labs: #a0509c;
-  --box-hrm: #4f82b8;           --box-measurements: #344887; --box-consultations: #6c2dc7;
-  --box-forms: #917611;         --box-eforms: #007a00;       --box-cpp: #996633;
+  --box-hrm: #6699cc;           --box-measurements: #344887; --box-consultations: #6c2dc7;
+  --box-forms: #917611;         --box-eforms: #008000;       --box-cpp: #996633;
   --box-diseaseRegistry: #5a5a5a; --box-familyHistory: #006600; --box-allergies: #c85a17;
   --box-medications: #7d2252;   --box-otherMeds: #306754;    --box-riskFactors: #993333;
-  --box-unresolvedIssues: #a67c00; --box-resolvedIssues: #151b8d; --box-dsAlerts: #045228;
+  --box-unresolvedIssues: #cc9900; --box-resolvedIssues: #151b8d; --box-dsAlerts: #045228;
   --box-careTeam: #045228;
-}
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    --cs-page-bg: #13151b; --cs-center-bg: #181b22; --cs-fg: #e4e7ee; --cs-muted: #a2abba;
-    --cs-row-bg: #1b1e26; --cs-row-alt: #20242d; --cs-border: #2f3441; --cs-link: #93b1ff;
-    --cs-alert: #ff8a80; --cs-alert-bg: #3a1d1d; --cs-longterm: #a9b8ff; --cs-patient-bar: #3f3f99;
-    --cs-patient-fg: #eef0ff; --cs-note-bar: #2b4644; --cs-note-bg: #1b1e26;
-    --cs-shadow: rgba(0, 0, 0, .6); --cs-drawer-head: #4b5262; --cs-focus: #8fa8ff;
-    color-scheme: dark;
-  }
-}
-:root[data-theme="dark"] {
-  --cs-page-bg: #13151b; --cs-center-bg: #181b22; --cs-fg: #e4e7ee; --cs-muted: #a2abba;
-  --cs-row-bg: #1b1e26; --cs-row-alt: #20242d; --cs-border: #2f3441; --cs-link: #93b1ff;
-  --cs-alert: #ff8a80; --cs-alert-bg: #3a1d1d; --cs-longterm: #a9b8ff; --cs-patient-bar: #3f3f99;
-  --cs-patient-fg: #eef0ff; --cs-note-bar: #2b4644; --cs-note-bg: #1b1e26;
-  --cs-shadow: rgba(0, 0, 0, .6); --cs-drawer-head: #4b5262; --cs-focus: #8fa8ff;
-  color-scheme: dark;
 }
 
 /* Size variables: defaults here; the config engine overrides them on #cs-root. */
@@ -199,18 +183,19 @@ button.cs-count .cs-when-closed::after { content: " \25BE"; }
   white-space: nowrap;
 }
 .cs-row:nth-child(even) { background: var(--cs-row-alt); }
-.cs-row-title { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--cs-link); text-decoration: none; }
+.cs-row { color: var(--cs-link); }
+.cs-row-title { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: inherit; text-decoration: none; }
 .cs-row-title:hover { text-decoration: underline; }
-.cs-row-meta { color: var(--cs-muted); font-variant-numeric: tabular-nums; flex: 0 0 auto; }
-.cs-row-value { font-weight: 600; color: var(--cs-fg); }
-.cs-row.is-abn .cs-row-title, .cs-row.is-overdue .cs-row-title, .cs-row.is-abn .cs-row-value { color: var(--cs-alert); }
-.cs-row.is-overdue .cs-row-meta { color: var(--cs-alert); }
+.cs-row-meta { color: inherit; font-variant-numeric: tabular-nums; flex: 0 0 auto; }
+.cs-row-value { font-weight: 700; color: var(--cs-fg); }
+.cs-row.is-abn, .cs-row.is-overdue, .cs-row.is-abn .cs-row-value { color: var(--cs-alert); }
+.cs-row.is-due { color: var(--cs-due); }
 .cs-row.is-unread .cs-row-title { font-weight: 700; }
-.cs-row.is-longterm .cs-row-title { font-weight: 700; font-style: italic; color: var(--cs-longterm); }
-.cs-row.is-inactive .cs-row-title { color: var(--cs-muted); }
-.cs-row.is-plain .cs-row-title { color: var(--cs-fg); }
+.cs-row.is-longterm .cs-row-title { font-weight: 700; font-style: italic; }
+.cs-row.is-inactive { color: var(--cs-muted); }
+.cs-row.is-plain { color: var(--cs-fg); }
 .cs-dot { width: .5rem; height: .5rem; border-radius: 50%; border: 1.5px solid currentColor; flex: 0 0 auto; color: var(--cs-muted); }
-.cs-row.is-due .cs-dot { color: var(--box-preventions); }
+.cs-row.is-due .cs-dot { color: var(--cs-due); }
 .cs-row.is-overdue .cs-dot { color: var(--cs-alert); background: var(--cs-alert); }
 .cs-row.is-done .cs-dot { background: currentColor; color: var(--box-preventions); }
 .cs-empty-row .cs-row-title { color: var(--cs-muted); font-style: italic; }
@@ -412,15 +397,8 @@ button.cs-count .cs-when-closed::after { content: " \25BE"; }
 (function () {
   'use strict';
 
-  /* Bootstrap's own components follow the viewer's theme. */
-  function syncBsTheme() {
-    var explicit = document.documentElement.getAttribute('data-theme');
-    var dark = explicit ? explicit === 'dark' : window.matchMedia('(prefers-color-scheme: dark)').matches;
-    document.documentElement.setAttribute('data-bs-theme', dark ? 'dark' : 'light');
-  }
-  syncBsTheme();
-  window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', syncBsTheme);
-  new MutationObserver(syncBsTheme).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+  /* The page has one light look, like the legacy page; keep Bootstrap's components light too. */
+  document.documentElement.setAttribute('data-bs-theme', 'light');
 
   /* ------------------------------------------------------------------ *
    * 1. Box registry: what exists. Adding a box is one entry here plus a

@@ -42,27 +42,36 @@
   --cs-box-gap: .25rem;
   --cs-hover-delay: 250ms;
   --cs-anim: 140ms;
+  /* The legacy encounter page's own colours. It has one light look, so this page does too. */
+  --cs-bg: #ffffff;
+  --cs-fg: #000000;
+  --cs-link: #0000ff;
+  --cs-alert: #ff0000;
+  --cs-muted: #808080;
+  --cs-due: #999999;
+  --cs-border: #cccccc;
   --cs-patient-bar: #9999ff;
-  --cs-patient-fg: #062c4f;
-  --cs-row-alt: #f4f5f7;
-  --cs-alert: #c00000;
-  --cs-shadow: rgba(16, 24, 40, .22);
+  --cs-patient-fg: #003e5d;
+  --cs-row-alt: #f5f5f5;
+  --cs-shadow: rgba(0, 0, 0, .25);
+  color-scheme: light;
+  color: var(--cs-fg);
   padding: 0;
   font-family: var(--cs-font-family);
   font-size: var(--cs-font-size);
-  background: var(--bs-body-bg);
+  background: var(--cs-bg);
 }
 
 /* The legacy box header colours, per block. */
 .cs-block { --cs-box-color: #5a5a5a; }
 .cs-block[data-block="preventions"] { --cs-box-color: #009999; }
-.cs-block[data-block="ticklers"] { --cs-box-color: #e65c00; }
+.cs-block[data-block="ticklers"] { --cs-box-color: #ff6600; }
 .cs-block[data-block="documents"] { --cs-box-color: #476bb3; }
 .cs-block[data-block="labs"] { --cs-box-color: #a0509c; }
 .cs-block[data-block="measurements"] { --cs-box-color: #344887; }
 .cs-block[data-block="consultations"] { --cs-box-color: #6c2dc7; }
 .cs-block[data-block="forms"] { --cs-box-color: #917611; }
-.cs-block[data-block="eforms"] { --cs-box-color: #007a00; }
+.cs-block[data-block="eforms"] { --cs-box-color: #008000; }
 .cs-block[data-block="allergies"] { --cs-box-color: #c85a17; }
 .cs-block[data-block="medications"] { --cs-box-color: #7d2252; }
 
@@ -77,7 +86,7 @@
 .cs-patient-age { font-weight: 400; color: inherit; margin-left: .25rem; }
 .cs-layout-name { font-size: .92em; background: rgba(255, 255, 255, .35); border-radius: 999px; padding: 0 .5rem; }
 .cs-header .btn { --bs-btn-padding-y: 0; --bs-btn-font-size: .75rem; }
-#cs-legacy-link, #cs-hidden-toggle.btn-outline-secondary { background: var(--bs-body-bg); }
+#cs-legacy-link, #cs-hidden-toggle.btn-outline-secondary { background: var(--cs-bg); }
 @media (max-width: 767.98px) { .cs-header { position: static; } }
 
 .cs-layout {
@@ -106,11 +115,11 @@
   .cs-page { --cs-expanded-w: 100%; }
 }
 
-.cs-main { background: var(--bs-tertiary-bg); border: 1px solid var(--bs-border-color); padding: var(--cs-gap); min-height: 12rem; }
+.cs-main { background: var(--cs-bg); border: 1px solid var(--cs-border); padding: var(--cs-gap); min-height: 12rem; }
 .cs-top { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); column-gap: var(--cs-gap); }
 .cs-top > *, .cs-left > *, .cs-right > *, .cs-hidden-body > * { min-width: 0; }
 .cs-left, .cs-right, .cs-hidden-body { display: flex; flex-direction: column; }
-.cs-notes-placeholder { border: 1px dashed var(--bs-border-color); background: var(--bs-body-bg); color: var(--bs-secondary-color); padding: 1rem; text-align: center; margin: var(--cs-gap) 0 0; }
+.cs-notes-placeholder { border: 1px dashed var(--cs-border); background: var(--cs-bg); color: var(--cs-muted); padding: 1rem; text-align: center; margin: var(--cs-gap) 0 0; }
 
 /* A box. The card (.cs-block) reserves the closed height; the box inside is placed over it, so an
    open box overlays the boxes below instead of pushing the column. --rows is set per
@@ -119,7 +128,7 @@
    row, so it never looks like a box that is showing everything. */
 .cs-block { position: relative; margin-bottom: var(--cs-box-gap); overflow-wrap: anywhere; }
 .cs-block.is-sized { height: calc(var(--cs-head-h) + var(--rows) * var(--cs-row-h)); }
-.cs-box { background: var(--bs-body-bg); }
+.cs-box { background: var(--cs-bg); }
 .cs-block.is-sized > .cs-box {
   position: absolute; top: 0; left: 0; width: 100%; z-index: 1;
   transition: width var(--cs-anim) ease 0s, box-shadow var(--cs-anim) ease 0s, z-index 0s linear var(--cs-anim);
@@ -145,9 +154,11 @@
   padding: 0 .5rem; margin: 0; border: 0; white-space: nowrap; overflow: hidden;
 }
 .cs-block-body > ul > li:nth-child(even) { background: var(--cs-row-alt); }
+/* As on the legacy page, a whole row (date included) is link blue, or red when abnormal or overdue. */
+.cs-row, .cs-allergy, .cs-med { color: var(--cs-link); }
 .cs-block-body > ul > li > * { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .cs-row-name, .cs-allergy-name, .cs-med-text, .cs-prev-name { flex: 1 1 auto; }
-.cs-allergy-reaction { flex: 0 1 auto; color: var(--bs-secondary-color); }
+.cs-allergy-reaction { flex: 0 1 auto; color: var(--cs-muted); }
 .cs-row-date, .cs-allergy-date, .cs-prev-date, .cs-row-value, .cs-prev-symbol { flex: none; }
 
 /* A closed box keeps each row to name, value and date, as the legacy boxes do. The status words
@@ -167,7 +178,7 @@
 }
 .cs-row-abnormal .cs-row-name::before, .cs-row-overdue .cs-row-name::before,
 .cs-row-urgent .cs-row-name::before { content: "!\00A0"; font-weight: 700; }
-.cs-block-body a { text-decoration: none; }
+.cs-block-body a { color: inherit; text-decoration: none; }
 .cs-block-body a:hover { text-decoration: underline; }
 
 .cs-more {
@@ -187,7 +198,7 @@
 .cs-block.has-more:focus-within > .cs-box,
 .cs-block.is-open > .cs-box {
   z-index: 30; width: max(100%, var(--cs-expanded-w));
-  box-shadow: 0 .5rem 1.5rem var(--cs-shadow), 0 0 0 1px var(--bs-border-color);
+  box-shadow: 0 .5rem 1.5rem var(--cs-shadow), 0 0 0 1px var(--cs-border);
   transition: width var(--cs-anim) ease var(--cs-hover-delay), box-shadow var(--cs-anim) ease var(--cs-hover-delay), z-index 0s linear var(--cs-hover-delay);
 }
 .cs-hover-expand .cs-block.has-more:hover .cs-block-body > ul,
@@ -206,7 +217,7 @@
 /* Boxes in the main area and the hidden panel open downwards only. */
 .cs-main .cs-block > .cs-box, .cs-hidden-body .cs-block > .cs-box { width: 100% !important; }
 
-.cs-hidden-panel { margin: 0 1rem var(--cs-gap); background: var(--bs-body-bg); border: 1px solid var(--bs-secondary-color); padding: .5rem .75rem; }
+.cs-hidden-panel { margin: 0 1rem var(--cs-gap); background: var(--cs-bg); border: 1px solid var(--cs-border); padding: .5rem .75rem; }
 .cs-hidden-panel[hidden] { display: none; }
 .cs-hidden-head { display: flex; justify-content: space-between; align-items: center; gap: .5rem; margin-bottom: .5rem; }
 
@@ -218,7 +229,7 @@
 .cs-state-no-access, .cs-state-error { font-weight: 600; }
 
 .cs-allergy-list, .cs-med-list, .cs-prev-list, .cs-row-list { list-style: none; margin: 0; padding: 0; }
-.cs-allergy-name { font-weight: 600; }
+.cs-allergy-name { font-weight: 400; }
 .cs-sev { flex: none; padding: 0 .3rem; border-radius: .25rem; border: 1px solid currentColor; font-size: .75rem; line-height: 1.3; }
 .cs-sev-severe { color: var(--bs-danger-text-emphasis); background: var(--bs-danger-bg-subtle); }
 .cs-sev-moderate { color: var(--bs-warning-text-emphasis); background: var(--bs-warning-bg-subtle); }
@@ -228,7 +239,7 @@
 /* Medications: one dense line each, as the legacy eChart box. Long-term is emphasised and expired
    dimmed (the legacy colours' meaning); every status is also a text tag, never colour alone. */
 .cs-med-longTerm .cs-med-text { font-weight: 600; font-style: italic; }
-.cs-med-expired .cs-med-text { color: var(--bs-secondary-color); }
+.cs-med-expired .cs-med-text { color: var(--cs-muted); }
 .cs-med-discontinued .cs-med-text { text-decoration: line-through; }
 .cs-tag { flex: none; padding: 0 .3rem; border-radius: .25rem; border: 1px solid currentColor; font-size: .7rem; line-height: 1.3; }
 .cs-tag-longTerm { color: var(--bs-primary-text-emphasis); background: var(--bs-primary-bg-subtle); }
@@ -239,19 +250,19 @@
 /* Preventions: the legacy box's symbol and colour per state, one dense line each. The symbol's
    shape carries the state too, and the state is in visually-hidden text and the tooltip. */
 .cs-prev-symbol { flex: none; width: 1.1em; text-align: center; }
-.cs-prev-date { flex: none; color: var(--bs-secondary-color); font-variant-numeric: tabular-nums; }
-.cs-prev-due, .cs-prev-timing-review { color: #c00000; font-weight: 600; }
+.cs-prev-date { flex: none; color: inherit; font-variant-numeric: tabular-nums; }
+.cs-prev-due, .cs-prev-timing-review { color: var(--cs-alert); font-weight: 600; }
 .cs-prev-up-to-date .cs-prev-symbol { color: #007a00; }
 .cs-prev-declined .cs-prev-symbol, .cs-prev-ineligible .cs-prev-symbol { color: #b34700; }
 .cs-prev-pending .cs-prev-symbol { color: #a000a0; }
-.cs-prev-not-documented { color: var(--bs-secondary-color); }
+.cs-prev-not-documented { color: var(--cs-due); }
 
 /* List block rows (Documents, Labs, Ticklers, Measurements, Consultations, Forms, eForms): the name
    opens the legacy page, a short value follows, the date sits at the end. Abnormal and overdue are
    red and tagged in text; an unread lab is bold, and said in visually-hidden text. */
-.cs-row-date { flex: none; color: var(--bs-secondary-color); font-variant-numeric: tabular-nums; }
+.cs-row-date { flex: none; color: inherit; font-variant-numeric: tabular-nums; }
 .cs-row-value { flex: none; font-weight: 600; font-variant-numeric: tabular-nums; }
-.cs-row-abnormal .cs-row-name, .cs-row-overdue .cs-row-name { color: #c00000; }
+.cs-row-abnormal, .cs-row-overdue { color: var(--cs-alert); }
 .cs-row-unread .cs-row-name { font-weight: 700; }
 .cs-tag-abnormal { color: var(--bs-danger-text-emphasis); background: var(--bs-danger-bg-subtle); }
 .cs-tag-urgent, .cs-tag-high-priority { color: var(--bs-warning-text-emphasis); background: var(--bs-warning-bg-subtle); }
