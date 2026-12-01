@@ -3,10 +3,10 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/commn/model/Favorite.java",
   "kind": "floor",
   "floor": {
-    "branches": 90.0,
-    "instructions": 97.36842105263158,
+    "branches": 100.0,
+    "instructions": 100.0,
     "lines": 100.0,
-    "sourceBlob": "41a16b6a1125938bde6f3afc0642457e52a944c4"
+    "sourceBlob": "04db7dba67e2b66f928ab8ce174558b53f7e1282"
   },
-  "evidenceSha256": "be758199b56ebf0db7b302c2b26278c3413f1b9f4f7dd2dcd7218e0c23d725d5"
+  "evidenceSha256": "9dff3177cce3ac386bad895c735ac6a9a7210f3a5660f144ac5cd56fcd6e50c2"
 }

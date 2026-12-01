@@ -3,10 +3,10 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportMedicationProjectionEvidence.java",
   "kind": "floor",
   "floor": {
-    "branches": 91.66666666666667,
+    "branches": 98.76543209876543,
     "instructions": 100.0,
     "lines": 100.0,
     "sourceBlob": "841bfd6c1f2f5cbc865acf53590a1bc8765f9d0c"
   },
-  "evidenceSha256": "194175c8bcd1ec0a06cc12528a80a480ee8a944f3668c678cec104174b1fba70"
+  "evidenceSha256": "44187ddaaa7bdb727d4147670f47f6c1c01bca3362d41367233d51a1c6581b16"
 }
