@@ -10,8 +10,10 @@ from junit_evidence import EvidenceError, read_surefire
 
 UNMERGE_FAMILY = "DemographicWebUnmergeIntegrationTest"
 UNMERGE_CLASS = "io.github.carlos_emr.carlos.demographic.pageUtil." + UNMERGE_FAMILY
+PRESCRIBING_FAMILY = "RxPrescribeMariaDbIntegrationTest"
 BOUND_FAMILIES = {
     UNMERGE_FAMILY: UNMERGE_CLASS,
+    PRESCRIBING_FAMILY: "io.github.carlos_emr.carlos.managers." + PRESCRIBING_FAMILY,
     "DrugDaoIntegrationTest": "io.github.carlos_emr.carlos.commn.dao.DrugDaoIntegrationTest",
     "BilledProviderReportDaoIntegrationTest":
         "io.github.carlos_emr.carlos.commn.dao.BilledProviderReportDaoIntegrationTest",
@@ -161,7 +163,7 @@ REQUIRED_CASES = {
     "CdsImportedDispenseUnitResolverIntegrationTest": {
         "shouldReadReceiptsOncePerPatient_withoutMutatingOriginalDrugsOrSeals",
     },
-    "RxPrescribeMariaDbIntegrationTest": {
+    PRESCRIBING_FAMILY: {
         "shouldCommitPrescriptionAndDrugs_whenNativeWritesSucceed",
         "shouldRequireReconciliation_whenCommitSucceedsButAcknowledgementIsLost",
         "shouldRollbackHeaderEarlierDrugsAndArchive_whenALaterNativeWriteFails",
@@ -175,6 +177,7 @@ REQUIRED_CASES = {
         "shouldKeepIndicationsAndDirectionsSeparate_whenTheProductChanges",
         "shouldKeepOriginalActiveAndBatchUnwritten_whenDispensingNeedsReconciliation",
         "shouldStoreExplicitZerosAndRefuseUnrecordedUnits_whenWritingAnOrder",
+        "shouldPreserveThePackageOnAnEditedRow_andRefuseIssuingEmptyPatientDirections",
     },
     "ScheduleSyncMariaDbIntegrationTest": {
         "shouldApplyProgramProviderPatientFilters_whilePagingNativeTies",
@@ -352,7 +355,7 @@ REQUIRED = {"generated": {"AppointmentFieldAuditTransactionIntegrationTest": 3, 
                           "SiteRenameClockMariaDbIntegrationTest": 8,
                           "DemographicIdentifierPreservationMariaDbIntegrationTest": 5,
                           "ScheduleSyncMariaDbIntegrationTest": 9,
-                          "RxPrescribeMariaDbIntegrationTest": 13,
+                          PRESCRIBING_FAMILY: len(REQUIRED_CASES[PRESCRIBING_FAMILY]),
                           "CdsImportedDispenseUnitResolverIntegrationTest": 1,
                           "DrugDaoIntegrationTest": 1,
                           "TicklerPatientAccessMariaDbIntegrationTest": 12,
@@ -382,7 +385,7 @@ REQUIRED = {"generated": {"AppointmentFieldAuditTransactionIntegrationTest": 3, 
                           "SiteRenameClockMariaDbIntegrationTest": 8,
                           "DemographicIdentifierPreservationMariaDbIntegrationTest": 5,
                           "ScheduleSyncMariaDbIntegrationTest": 9,
-                          "RxPrescribeMariaDbIntegrationTest": 13,
+                          PRESCRIBING_FAMILY: len(REQUIRED_CASES[PRESCRIBING_FAMILY]),
                           "CdsImportedDispenseUnitResolverIntegrationTest": 1,
                           "DrugDaoIntegrationTest": 1,
                           "TicklerPatientAccessMariaDbIntegrationTest": 12,
@@ -414,7 +417,7 @@ REQUIRED = {"generated": {"AppointmentFieldAuditTransactionIntegrationTest": 3, 
                           "SiteRenameClockMariaDbIntegrationTest": 8,
                           "DemographicIdentifierPreservationMariaDbIntegrationTest": 5,
                           "ScheduleSyncMariaDbIntegrationTest": 9,
-                          "RxPrescribeMariaDbIntegrationTest": 13,
+                          PRESCRIBING_FAMILY: len(REQUIRED_CASES[PRESCRIBING_FAMILY]),
                           "CdsImportedDispenseUnitResolverIntegrationTest": 1,
                           "DrugDaoIntegrationTest": 1,
                           "TicklerPatientAccessMariaDbIntegrationTest": 12,

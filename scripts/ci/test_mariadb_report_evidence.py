@@ -118,6 +118,7 @@ RX_REQUIRED_CASES = {
     "shouldKeepIndicationsAndDirectionsSeparate_whenTheProductChanges",
     "shouldKeepOriginalActiveAndBatchUnwritten_whenDispensingNeedsReconciliation",
     "shouldStoreExplicitZerosAndRefuseUnrecordedUnits_whenWritingAnOrder",
+    "shouldPreserveThePackageOnAnEditedRow_andRefuseIssuingEmptyPatientDirections",
 }
 
 TICKLER_REQUIRED_CASES = {
@@ -219,6 +220,21 @@ HL7_CHAIN_LOCK_REQUIRED_CASES = {
 
 
 class MariaDbReportEvidenceTest(unittest.TestCase):
+    def test_prescribing_cases_and_native_counts_match_the_release_plan(self):
+        family = 'RxPrescribeMariaDbIntegrationTest'
+        suite = 'io.github.carlos_emr.carlos.managers.' + family
+        root = Path(__file__).resolve().parents[2]
+        plan = json.loads((root / 'docs/testing/release-2026.08-verification.json').read_text())
+        checks = {check['id']: check for check in plan['checks']}
+        route = checks['java-all']['routedSkips'][suite]
+        self.assertEqual({case['name'] for case in route['cases']}, RX_REQUIRED_CASES)
+        self.assertEqual(MODULE.REQUIRED_CASES[family], RX_REQUIRED_CASES)
+        for mode in ('generated', 'flyway', 'bc-flyway'):
+            with self.subTest(mode=mode):
+                floor = checks['java-native-' + mode]['requiredFamilies'][family]
+                self.assertEqual(floor, len(RX_REQUIRED_CASES))
+                self.assertEqual(MODULE.REQUIRED[mode][family], floor)
+
     def test_flyway_commands_keep_nested_dao_tests_when_selecting_prescription_ownership(self):
         root = Path(__file__).resolve().parents[2]
         workflow = (root / '.github/workflows/maven-project.yml').read_text()
@@ -617,25 +633,25 @@ class MariaDbReportEvidenceTest(unittest.TestCase):
                 result = self.invoke(optimized)
                 self.assertEqual(result.returncode, 0, result.stderr)
 
-    def test_another_package_cannot_supply_required_unmerge_coverage(self):
+    def test_another_package_cannot_supply_required_unmerge_or_prescribing_coverage(self):
         self.seed()
-        family = 'DemographicWebUnmergeIntegrationTest'
-        suite = self.suite(family)
-        wrong_class = 'example.' + family
-        for mode in ('generated', 'flyway', 'bc-flyway'):
-            suffix = '' if mode == 'generated' else '-' + mode
-            report = self.reports / f'TEST-{suite}{suffix}.xml'
-            replacement = self.reports / f'TEST-{wrong_class}{suffix}.xml'
-            original = report.read_text()
-            replacement.write_text(original.replace(suite, wrong_class))
-            report.unlink()
-            try:
-                for optimized in (False, True):
-                    with self.subTest(mode=mode, optimized=optimized):
-                        self.assert_refused(self.invoke(optimized), f'Required MariaDB {mode} coverage missing: {family}')
-            finally:
-                replacement.unlink()
-                report.write_text(original)
+        for family in ('DemographicWebUnmergeIntegrationTest', 'RxPrescribeMariaDbIntegrationTest'):
+            suite = self.suite(family)
+            wrong_class = 'other.package.' + family
+            for mode in ('generated', 'flyway', 'bc-flyway'):
+                suffix = '' if mode == 'generated' else '-' + mode
+                report = self.reports / f'TEST-{suite}{suffix}.xml'
+                replacement = self.reports / f'TEST-{wrong_class}{suffix}.xml'
+                original = report.read_text()
+                replacement.write_text(original.replace(suite, wrong_class))
+                report.unlink()
+                try:
+                    for optimized in (False, True):
+                        with self.subTest(family=family, mode=mode, optimized=optimized):
+                            self.assert_refused(self.invoke(optimized), f'Required MariaDB {mode} coverage missing: {family}')
+                finally:
+                    replacement.unlink()
+                    report.write_text(original)
 
     def test_generated_appointment_report_requires_nineteen_cases(self):
         self.seed()
