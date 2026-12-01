@@ -269,3 +269,23 @@ test('allocateRows gives every box a row, then shares the rest in turn, never pa
     delete require.cache[require.resolve(SHELL_PATH)];
   }
 });
+
+test('openPlacement opens down when it fits, moves up just enough near the bottom, and caps rows at the window', () => {
+  global.window = { document: new FakeDocument() };
+  delete require.cache[require.resolve(SHELL_PATH)];
+  try {
+    require(SHELL_PATH);
+    const place = global.window.ChartSpace.openPlacement;
+    // Room below: no shift (box 100..100+18+20*18=478, window 30..946).
+    assert.deepEqual(place(100, 18, 18, 81, 20, 30, 946), { rows: 20, shift: 0 });
+    // Near the bottom: moves up by exactly the overflow (800+18+360=1178, 1178-946=232).
+    assert.deepEqual(place(800, 18, 18, 81, 20, 30, 946), { rows: 20, shift: 232 });
+    // A short window: rows capped at what fits (floor((546-30-18)/18)=27 > 20 so 20; then 10-row window).
+    assert.deepEqual(place(400, 18, 18, 256, 40, 30, 246), { rows: 11, shift: 370 });
+    // Never above the patient bar: the shift stops at the top of the room.
+    assert.deepEqual(place(40, 18, 18, 256, 40, 30, 246).shift, 10);
+  } finally {
+    delete global.window;
+    delete require.cache[require.resolve(SHELL_PATH)];
+  }
+});

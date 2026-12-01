@@ -36,6 +36,11 @@
  * its top, and its rows are shared among its boxes (allocateRows), so the last box is on screen
  * without scrolling, as far as the window allows. --cs-visible-rows applies where nothing is
  * fitted (phones, the main area, the hidden panel).
+ *
+ * Opening direction: when a box opens it stays inside the window (placeOpen). It opens downwards
+ * when it fits; otherwise it moves up just enough, never above the sticky patient bar; and if
+ * even the whole window cannot hold its rows it shows what fits and scrolls inside the box, so
+ * opening a box never makes the page scroll.
  */
 (function (root) {
   'use strict';
@@ -113,6 +118,29 @@
   var PHONE_QUERY = '(max-width: 639.98px)';
   // Fallback row height in px when no row has been drawn yet (18px is the CSS default).
   var DEFAULT_ROW_PX = 18;
+  // Fallback for --cs-expand-rows, and the gap an open box keeps from the window's edges.
+  var DEFAULT_EXPAND_ROWS = 20;
+  var EDGE_PX = 4;
+
+  /**
+   * Where an open box goes so that it stays inside the window.
+   *
+   * @param {number} top the box's closed top, in window pixels
+   * @param {number} rowPx row height (the header is one more row's worth, headPx)
+   * @param {number} headPx header height
+   * @param {number} total rows the box has
+   * @param {number} expandRows most rows an open box shows (--cs-expand-rows)
+   * @param {number} roomTop highest pixel the box may use (below the sticky patient bar)
+   * @param {number} roomBottom lowest pixel the box may use
+   * @return {{rows: number, shift: number}} rows to show open and how far to move the box up
+   */
+  function openPlacement(top, rowPx, headPx, total, expandRows, roomTop, roomBottom) {
+    var fits = Math.max(1, Math.floor((roomBottom - roomTop - headPx) / rowPx));
+    var rows = Math.min(total, expandRows, fits);
+    var bottom = top + headPx + rows * rowPx;
+    var shift = Math.max(0, Math.min(bottom - roomBottom, top - roomTop));
+    return { rows: rows, shift: shift };
+  }
 
   /** Rows a block rendered: every renderer draws its items as the one list in its body. */
   function itemCount(body) {
@@ -163,6 +191,7 @@
       doc.body.className = (doc.body.className ? doc.body.className + ' ' : '') + 'cs-hover-expand';
     }
     var visibleRows = cssCount('--cs-visible-rows', DEFAULT_VISIBLE_ROWS);
+    var expandRows = cssCount('--cs-expand-rows', DEFAULT_EXPAND_ROWS);
     // Rows per box from fitting its column to the screen; a box not listed uses visibleRows.
     var fitRows = {};
 
@@ -184,6 +213,13 @@
       more.hidden = true;
       more.addEventListener('click', function () {
         setPinned(id, card.className.indexOf('is-open') === -1);
+      });
+      // Placed before it opens: hover opens after a delay, so this runs first.
+      card.addEventListener('mouseenter', function () {
+        placeOpen(id);
+      });
+      card.addEventListener('focusin', function () {
+        placeOpen(id);
       });
       head.appendChild(more);
       box.appendChild(head);
@@ -213,6 +249,7 @@
       card.className = pinned ? base + ' is-open' : base;
       mores[id].setAttribute('aria-expanded', pinned ? 'true' : 'false');
       size(id);
+      placeOpen(id);
     }
 
     /**
@@ -245,6 +282,28 @@
       var hint = fmt(expandOnHover ? i18n.moreHover : i18n.moreClick, [total - shown]);
       mores[id].setAttribute('title', hint);
       mores[id].setAttribute('aria-label', fmt(i18n.countTitle, [shown, total]) + '. ' + hint);
+    }
+
+    /** Sets where card id goes when open (openPlacement); a no-op outside a real browser window. */
+    function placeOpen(id) {
+      var card = cards[id];
+      if (!card.style || typeof root.innerHeight !== 'number' || !card.getBoundingClientRect) {
+        return;
+      }
+      var total = statuses[id] === 'OK' ? itemCount(bodies[id]) : 0;
+      if (!total) {
+        return;
+      }
+      var sample = bodies[id].querySelector('ul > li');
+      var rowPx = (sample && sample.getBoundingClientRect().height) || DEFAULT_ROW_PX;
+      var headPx = card.querySelector('.cs-block-head').getBoundingClientRect().height || rowPx;
+      var header = doc.querySelector('.cs-header');
+      var sticky = header && root.getComputedStyle(header).position === 'sticky';
+      var roomTop = (sticky ? header.getBoundingClientRect().bottom : 0) + EDGE_PX;
+      var place = openPlacement(card.getBoundingClientRect().top, rowPx, headPx, total, expandRows,
+        roomTop, root.innerHeight - EDGE_PX);
+      card.style.setProperty('--cs-open-rows', String(place.rows));
+      card.style.setProperty('--cs-shift', place.shift + 'px');
     }
 
     /**
@@ -418,4 +477,5 @@
   root.ChartSpace = root.ChartSpace || {};
   root.ChartSpace.init = init;
   root.ChartSpace.allocateRows = allocateRows;
+  root.ChartSpace.openPlacement = openPlacement;
 })(typeof window !== 'undefined' ? window : this);
