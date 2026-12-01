@@ -672,6 +672,14 @@ class RxStashWriteIsolationUnitTest extends CarlosUnitTestBase {
     @DisplayName("RxAddFavorite2Action")
     class AddFavorite {
 
+        @BeforeEach
+        void submitReviewedFavoriteCard() {
+            when(stagedCard.getDraftRevision()).thenReturn("reviewed-card");
+            when(stagedCard.AddToFavorites(anyString(), anyString())).thenReturn(true);
+            request.setParameter("draftRevision", "reviewed-card");
+            request.setParameter("calculationAck", "0");
+        }
+
         @org.junit.jupiter.params.ParameterizedTest
         @org.junit.jupiter.params.provider.CsvSource({"true,50", "false,50", "true,51", "false,51"})
         void shouldEnforceTheFavouriteNameCapacity_whenEitherCardEndpointSavesUnicode(boolean ajax, int length) throws Exception {
