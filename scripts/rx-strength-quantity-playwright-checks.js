@@ -159,7 +159,7 @@ async function workflow(s) {
       h.assert(expected !== null, 'The first case must calculate a quantity so later cases can check preservation');
       // The page's handler always rewrites the card's minimum dose; once it has, the quantity
       // field holds the calculated value for a nonzero result and is untouched for zero.
-      await rx.waitForFunction(({ key, text }) => document.getElementById(`minimum_${key}`).textContent === text,
+      await rx.waitForFunction(({ key, text }) => document.getElementById(`minimum_${key}`).value === text,
         { key, text: String(parsed.takeMin) });
       h.assert(await rx.locator(`#quantity_${key}`).inputValue() === expected,
         `Displayed quantity is not ${expected}`);

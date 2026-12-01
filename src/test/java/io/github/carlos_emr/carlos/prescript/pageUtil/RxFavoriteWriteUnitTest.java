@@ -157,6 +157,127 @@ class RxFavoriteWriteUnitTest extends CarlosUnitTestBase {
         assertThat(stored.isPrn()).isTrue();
     }
 
+    @ParameterizedTest(name = "initialUnit={0}, quantity \"{1}\" -> \"{2}\" ({3}) (ajax={4})")
+    @CsvSource(nullValues = "NULL", value = {
+            "NULL, 30.0, 30, NULL, true",
+            "NULL, .5, 0.5, NULL, true",
+            "NULL, 1/2, 1/2, NULL, true",
+            "mL, 2.5, 2.5, mL, true",
+            "mL, 1/2, 1/2, mL, true",
+            "mL, +1/2, +1/2, mL, true",
+            "mL, '', '', mL, false",
+            "mL, .5 mL, 0.5, mL, true",
+            "mL, 2 bottles, 2, bottles, true",
+            "mL, 1 prefilled syringe, 1 prefilled syringe, NULL, false",
+            "mL, 1 bottle (120 mL), 1 bottle (120 mL), NULL, false",
+            "mL, one bottle, one bottle, NULL, false",
+            "NULL, 30.0 mL, 30, mL, false",
+            "NULL, .5, 0.5, NULL, false",
+            "NULL, 1e25, 1e25, NULL, false",
+            "NULL, 1e25 mL, 1e25 mL, NULL, false",
+            "NULL, 1/2 bottle, 1/2, bottle, false",
+            "NULL, 100000000000000000000.00, 100000000000000000000, NULL, false",
+            "NULL, 1 bottle (120 mL), 1 bottle (120 mL), NULL, false",
+            "NULL, NULL, NULL, NULL, false"
+    })
+    @DisplayName("should write plain decimals and split bounded dispense units for favourite quantities in both edit paths")
+    void shouldNormalizeNumericQuantity_whenEditingFavorite(String initialUnit, String submitted,
+                                                            String expectedQuantity, String expectedUnit,
+                                                            boolean ajax) throws Exception {
+        stored.setUnitName(initialUnit);
+        if (ajax) {
+            editParameters(String.valueOf(FAVORITE_ID), "0");
+            request.setParameter("quantity", submitted);
+            assertThat(ajaxEdit()).isEqualTo(ActionSupport.NONE);
+            assertThat(response.getStatus()).isEqualTo(204);
+        } else {
+            RxUpdateFavorite2Action action = new RxUpdateFavorite2Action();
+            action.setFavoriteId(String.valueOf(FAVORITE_ID));
+            action.setFavoriteName("renamed");
+            action.setRepeat("0");
+            action.setTakeMin("1");
+            action.setTakeMax("1");
+            action.setQuantity(submitted);
+            assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        }
+        assertThat(stored.getQuantity()).isEqualTo(expectedQuantity);
+        assertThat(stored.getUnitName()).isEqualTo(expectedUnit);
+    }
+
+    @ParameterizedTest
+    @CsvSource(nullValues = "NULL", value = {
+        "1 prefilled syringe, 1, prefilled syringe",
+        ".5 prefilled syringe, 0.5, prefilled syringe",
+        "1 bottle (120 mL), 1, bottle (120 mL)",
+        "one bottle, one bottle, NULL",
+        "1 to 2 bottles, 1 to 2 bottles, NULL",
+        "2 bottles, 2, bottles"
+    })
+    void shouldStageReplacementDispenseUnit_whenEditedFavoriteIsUsed(String replacement, String amount, String unit)
+            throws Exception {
+        stored.setBn("SYNTHETIC MEDICATION");
+        stored.setGcnSeqno("12345");
+        stored.setQuantity("2.5");
+        stored.setUnitName("mL");
+        editParameters(String.valueOf(FAVORITE_ID), "0");
+        request.setParameter("quantity", replacement);
+        assertThat(ajaxEdit()).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(204);
+
+        RxSessionBean bean = openRxForWrite(1001);
+        assertThat(useFav2(String.valueOf(FAVORITE_ID))).isEqualTo("useFav2");
+
+        assertThat(bean.getStashSize()).isOne();
+        assertThat(bean.getStashItem(0).getQuantity()).isEqualTo(amount);
+        assertThat(bean.getStashItem(0).getUnitName()).isEqualTo(unit);
+    }
+
+    @Test
+    void shouldNormalizeEmbeddedUnit_whenEditingLegacyFavoriteWithCombinedField() throws Exception {
+        stored.setQuantity("2 bottles");
+        editParameters(String.valueOf(FAVORITE_ID), "0");
+        request.setParameter("quantityIncludesUnit", "true");
+        request.setParameter("quantity", "2 bottles");
+
+        assertThat(ajaxEdit()).isEqualTo(ActionSupport.NONE);
+        assertThat(stored.getQuantity()).isEqualTo("2");
+        assertThat(stored.getUnitName()).isEqualTo("bottles");
+    }
+
+    @Test
+    void shouldShowAndEditCompleteSupply_whenFavoriteIsReopened() throws Exception {
+        when(favoriteDao.findByProviderNo(PROVIDER_NO)).thenReturn(java.util.List.of(stored));
+        RxPrescriptionData data = new RxPrescriptionData();
+        stored.setQuantity("1");
+        stored.setUnitName("bottle");
+        editParameters(String.valueOf(FAVORITE_ID), "0");
+        request.setParameter("quantityIncludesUnit", "true");
+        request.setParameter("quantity", "2 bottles");
+        request.setParameter("duration", "");
+        request.setParameter("durationUnit", "D");
+
+        assertThat(ajaxEdit()).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(204);
+        var reopened = data.getFavorites(PROVIDER_NO)[0];
+        assertThat(reopened.getQuantity()).isEqualTo("2");
+        assertThat(reopened.getQuantityWithUnit()).isEqualTo("2 bottles");
+        assertThat(reopened.getDuration()).isNull();
+        assertThat(reopened.getDurationUnit()).isNull();
+
+        request.setParameter("quantity", reopened.getQuantityWithUnit());
+        request.setParameter("favoriteName", "name-only edit");
+        ajaxEdit();
+        assertThat(data.getFavorites(PROVIDER_NO)[0].getQuantityWithUnit()).isEqualTo("2 bottles");
+
+        request.setParameter("quantity", "2");
+        request.setParameter("duration", "1");
+        request.setParameter("durationUnit", "W");
+        ajaxEdit();
+        assertThat(stored.getUnitName()).isNull();
+        assertThat(stored.getDuration()).isEqualTo("1");
+        assertThat(stored.getDurationUnit()).isEqualTo("W");
+    }
+
     @Test
     @DisplayName("should answer 404 without an NPE when the favourite does not exist")
     void shouldReturnNotFound_whenFavoriteMissing() throws Exception {

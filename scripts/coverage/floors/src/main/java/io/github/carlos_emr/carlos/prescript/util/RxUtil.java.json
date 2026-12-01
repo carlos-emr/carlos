@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/prescript/util/RxUtil.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "d578b8efbc3fbd1316b4b7ece395e6475881399c"
+  },
+  "evidenceSha256": "33b97349e306b18e3521e7264794aaeed01ca773b6322d4dd6df9bb4a8dc9a51"
+}

@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDrugReferenceLookupService.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 95.74468085106383,
+    "instructions": 96.55172413793103,
+    "branches": 89.47368421052632,
+    "sourceBlob": "85aa271d68b0faa17dc1f28291b3c707c40179e0"
+  },
+  "evidenceSha256": "669a9c0c31ed5f70d4162265b7e744a253ec78e427817ddc64e460d1f8c35c25"
+}

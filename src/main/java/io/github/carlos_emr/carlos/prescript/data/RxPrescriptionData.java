@@ -36,10 +36,12 @@ import io.github.carlos_emr.carlos.commn.dao.FavoriteDao;
 import io.github.carlos_emr.carlos.commn.dao.PrescriptionDao;
 import io.github.carlos_emr.carlos.commn.model.Drug;
 import io.github.carlos_emr.carlos.prescript.pageUtil.RxSessionBean;
+import io.github.carlos_emr.carlos.prescript.util.PrescriptionDispensingFooter;
 import io.github.carlos_emr.carlos.prescript.util.RxUtil;
 import io.github.carlos_emr.carlos.providers.data.ProSignatureData;
 import io.github.carlos_emr.carlos.util.ConversionUtils;
 import io.github.carlos_emr.carlos.util.DateUtils;
+import io.github.carlos_emr.carlos.utility.DoseText;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SafeEncode;
@@ -264,7 +266,6 @@ public class RxPrescriptionData {
         prescription.setFrequencyCode(favorite.getFrequencyCode());
         prescription.setDuration(favorite.getDuration());
         prescription.setDurationUnit(favorite.getDurationUnit());
-        prescription.setQuantity(favorite.getQuantity());
         prescription.setRepeat(favorite.getRepeat());
         prescription.setNosubs(favorite.getNosubs());
         prescription.setPrn(favorite.getPrn());
@@ -273,13 +274,13 @@ public class RxPrescriptionData {
         prescription.setAtcCode(favorite.getAtcCode());
         prescription.setRegionalIdentifier(favorite.getRegionalIdentifier());
         prescription.setUnit(favorite.getUnit());
-        prescription.setUnitName(favorite.getUnitName());
         prescription.setMethod(favorite.getMethod());
         prescription.setRoute(favorite.getRoute());
         prescription.setDrugForm(favorite.getDrugForm());
         prescription.setCustomInstr(favorite.getCustomInstr());
         prescription.setDosage(favorite.getDosage());
         prescription.setDispenseInternal(Boolean.TRUE.equals(favorite.getDispenseInternal()));
+        RxUtil.normalizeCarriedQuantity(prescription, favorite.getQuantity(), favorite.getUnitName());
 
         return prescription;
     }
@@ -318,6 +319,7 @@ public class RxPrescriptionData {
         prescription.setTakeMax(rePrescribe.getTakeMax());
         prescription.setFrequencyCode(rePrescribe.getFrequencyCode());
         prescription.setDuration(rePrescribe.getDuration());
+        prescription.setDurationSpecifiedByUser(rePrescribe.isDurationSpecifiedByUser());
         prescription.setDurationUnit(rePrescribe.getDurationUnit());
         prescription.setQuantity(rePrescribe.getQuantity());
         prescription.setRepeat(rePrescribe.getRepeat());
@@ -1222,6 +1224,7 @@ public class RxPrescriptionData {
         public void calcEndDate() {
             // Imported dispense duration/refills do not establish a treatment discontinuation date.
             if (cdsCurrentness != null) return;
+            RxUtil.applyMitteDuration(this);
             try {
                 GregorianCalendar cal = new GregorianCalendar(Locale.CANADA);
                 int days = 0;
@@ -1251,13 +1254,14 @@ public class RxPrescriptionData {
 
                             days = days * r;
                         }
-                        //    p("days", Integer.toString(days));
-                        if (days > 0) {
-                            cal.add(GregorianCalendar.DATE, days);
-                        }
                     }
+                } else {
+                    days = RxUtil.mitteEndDateDays(this);
                 }
 
+                if (days > 0) {
+                    cal.add(GregorianCalendar.DATE, days);
+                }
                 this.endDate = cal.getTime();
             } catch (Exception e) {
                 MiscUtils.getLogger().error("Error", e);
@@ -1622,13 +1626,7 @@ public class RxPrescriptionData {
 
         public String getDosageDisplay() {
             if (cdsDoseText != null) return cdsDoseText;
-            String ret = "";
-            if (this.getTakeMin() != this.getTakeMax()) {
-                ret += this.getTakeMinString() + "-" + this.getTakeMaxString();
-            } else {
-                ret += this.getTakeMinString();
-            }
-            return ret;
+            return DoseText.range(this.getTakeMin(), this.getTakeMax());
         }
 
         public String getCdsCurrentness() { return cdsCurrentness; }
@@ -1691,11 +1689,7 @@ public class RxPrescriptionData {
                     // + gcn.getRoute() + " ";
                 }
 
-                if (this.getTakeMin() != this.getTakeMax()) {
-                    ret += this.getTakeMinString() + "-" + this.getTakeMaxString();
-                } else {
-                    ret += this.getTakeMinString();
-                }
+                ret += DoseText.range(this.getTakeMin(), this.getTakeMax());
 
                 ret += " " + this.getFrequencyCode();
 
@@ -1755,12 +1749,7 @@ public class RxPrescriptionData {
         }
 
         public String getFullFrequency() {
-            String ret = "";
-            if (this.getTakeMin() != this.getTakeMax()) {
-                ret += this.getTakeMinString() + "-" + this.getTakeMaxString();
-            } else {
-                ret += this.getTakeMinString();
-            }
+            String ret = DoseText.range(this.getTakeMin(), this.getTakeMax());
 
             ret += " " + this.getFrequencyCode();
             return ret;
@@ -2319,6 +2308,11 @@ public class RxPrescriptionData {
 
         public String getQuantity() {
             return this.quantity;
+        }
+
+        /** Returns the full quantity shown in the favourite editor's single supply field. */
+        public String getQuantityWithUnit() {
+            return PrescriptionDispensingFooter.quantityWithUnit(quantity, unitName);
         }
 
         public void setQuantity(String RHS) {
