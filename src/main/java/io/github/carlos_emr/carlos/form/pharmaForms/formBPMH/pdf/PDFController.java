@@ -336,6 +336,7 @@ public class PDFController {
     /** OpenPDF can report success even when flattening a checkbox with no drawing for its value. */
     private static boolean fillOtcReview(AcroFields fields, String key, boolean reviewed)
             throws IOException, DocumentException {
+        if (!reviewed) return fields.setField(key, "Off");
         var item = fields.getFieldItem(key);
         PdfName checked = null;
         for (int i = 0; i < item.size(); i++) {
@@ -349,7 +350,7 @@ public class PDFController {
             if (states.getAsStream(on) == null || checked != null && !checked.equals(on)) return false;
             checked = on;
         }
-        return checked != null && fields.setField(key, reviewed ? PdfName.decodeName(checked.toString()) : "Off");
+        return checked != null && fields.setField(key, PdfName.decodeName(checked.toString()));
     }
 
     private String fieldValue(String key, Set<String> continuedFields, ContinuationPlan plan) {

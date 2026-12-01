@@ -23,11 +23,14 @@ package io.github.carlos_emr.carlos.prescript.pageUtil;
 
 import io.github.carlos_emr.carlos.commn.dao.FavoriteDao;
 import io.github.carlos_emr.carlos.commn.dao.CdsImportPreparationDao;
+import io.github.carlos_emr.carlos.commn.dao.CdsImportPreparationDao.MedicationReceipt;
 import io.github.carlos_emr.carlos.commn.dao.DrugDao;
 import io.github.carlos_emr.carlos.commn.dao.AllergyDao;
 import io.github.carlos_emr.carlos.commn.model.Allergy;
 import io.github.carlos_emr.carlos.commn.model.Favorite;
 import io.github.carlos_emr.carlos.commn.model.Drug;
+import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsImportConfigurationService;
+import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsMedicationReceiptFixture;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
@@ -54,6 +57,7 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.locks.LockSupport;
+import java.util.function.Consumer;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -63,6 +67,7 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.mockConstruction;
@@ -635,10 +640,18 @@ class RxFavoriteWriteUnitTest extends CarlosUnitTestBase {
         assertThat(response.getStatus()).isEqualTo(403);
         verify(favoriteDao).remove(FAVORITE_ID);
     }
-    @ParameterizedTest(name = "saved prescription, imported={0}, AJAX={1}")
-    @CsvSource({"false,false", "false,true", "true,false", "true,true"})
+
+    private enum DispenseUnitSource { NATIVE, CONFIRMED_IMPORT, HISTORICAL_DOSE_COPY, UNCONFIRMED_IMPORT }
+
+    @ParameterizedTest(name = "saved prescription, {0}, AJAX={1}")
+    @CsvSource({
+            "NATIVE,false", "NATIVE,true",
+            "CONFIRMED_IMPORT,false", "CONFIRMED_IMPORT,true",
+            "HISTORICAL_DOSE_COPY,false", "HISTORICAL_DOSE_COPY,true",
+            "UNCONFIRMED_IMPORT,false", "UNCONFIRMED_IMPORT,true"
+    })
     void shouldCopyOnlyAConfirmedDispenseUnit_whenSavingAPrescriptionAsAFavourite(
-            boolean imported, boolean ajax) throws Exception {
+            DispenseUnitSource source, boolean ajax) throws Exception {
         openRxForWrite(1001);
         var drugDao = mock(DrugDao.class);
         registerMock(DrugDao.class, drugDao);
@@ -651,9 +664,22 @@ class RxFavoriteWriteUnitTest extends CarlosUnitTestBase {
         drug.setSpecial("Use as directed");
         drug.setQuantity("2");
         drug.setUnit("puff");
-        drug.setUnitName("puff");
+        String storedUnit = source == DispenseUnitSource.CONFIRMED_IMPORT ? "canister" : "puff";
+        drug.setUnitName(storedUnit);
         drug.setRepeat(null);
-        if (imported) drug.setCdsCurrentness("CURRENT");
+        if (source != DispenseUnitSource.NATIVE) drug.setCdsCurrentness("CURRENT");
+        if (source == DispenseUnitSource.CONFIRMED_IMPORT || source == DispenseUnitSource.HISTORICAL_DOSE_COPY) {
+            String importedQuantityUnit = source == DispenseUnitSource.CONFIRMED_IMPORT ? "canister" : null;
+            var receipt = CdsMedicationReceiptFixture.receipt(drug, "puff", importedQuantityUnit, true, storedUnit);
+            var configuration = mock(CdsImportConfigurationService.class);
+            registerMock(CdsImportConfigurationService.class, configuration);
+            when(configuration.nativeBaselineKeys()).thenReturn(CdsMedicationReceiptFixture.KEYS);
+            doAnswer(call -> {
+                Consumer<MedicationReceipt> accept = call.getArgument(1);
+                accept.accept(receipt);
+                return null;
+            }).when(receipts).forEachMedicationReceipt(eq(1001), any());
+        }
         when(drugDao.find(77)).thenReturn(drug);
         when(favoriteDao.createOrFind(any(Favorite.class))).thenAnswer(call -> {
             Favorite favorite = call.getArgument(0);
@@ -672,22 +698,24 @@ class RxFavoriteWriteUnitTest extends CarlosUnitTestBase {
         }
         action.execute();
 
-        if (imported) {
+        if (source == DispenseUnitSource.NATIVE) verifyNoInteractions(receipts);
+        else verify(receipts).forEachMedicationReceipt(eq(1001), any());
+        if (source == DispenseUnitSource.UNCONFIRMED_IMPORT) {
             assertThat(response.getStatus()).isEqualTo(409);
             assertThat(response.getHeader("X-Carlos-Rx-Review")).isEqualTo("dispensing");
-            verify(receipts).forEachMedicationReceipt(eq(1001), any());
             verifyNoInteractions(favoriteDao);
         } else {
             assertThat(response.getStatus()).isEqualTo(200);
             var favorite = org.mockito.ArgumentCaptor.forClass(Favorite.class);
             verify(favoriteDao).createOrFind(favorite.capture());
             assertThat(favorite.getValue().getQuantity()).isEqualTo("2");
-            assertThat(favorite.getValue().getUnitName()).isEqualTo("puff");
+            assertThat(favorite.getValue().getUnitName())
+                    .isEqualTo(source == DispenseUnitSource.HISTORICAL_DOSE_COPY ? null : storedUnit);
             assertThat(favorite.getValue().getRecordedRepeat()).isNull();
             assertThat(favorite.getValue().getSpecial()).isEqualTo("Use as directed");
-            verifyNoInteractions(receipts);
         }
-        assertThat(drug.getUnitName()).isEqualTo("puff");
+        assertThat(drug.getUnit()).isEqualTo("puff");
+        assertThat(drug.getUnitName()).isEqualTo(storedUnit);
         assertThat(drug.getSpecial()).isEqualTo("Use as directed");
     }
 

@@ -162,11 +162,14 @@ class PDFControllerUnitTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"missing normal appearance", "no checked state", "ambiguous checked state"})
-    void shouldRefuseToPrintARecordedOtcReview_whenTheCheckboxHasNoUniqueVisibleMark(
+    void shouldPrintOnlyAnUncheckedReview_whenTheTemplateHasNoUniqueVisibleMark(
             String fault, @TempDir Path directory) throws Exception {
         Path incomplete = directory.resolve("without-checkbox-appearance.pdf");
-        try (var template = Loader.loadPDF(Files.readAllBytes(pdfController.getFilePath().toPath()))) {
+        Path original = pdfController.getFilePath().toPath();
+        PDRectangle box;
+        try (var template = Loader.loadPDF(Files.readAllBytes(original))) {
             var checkbox = template.getDocumentCatalog().getAcroForm().getField("otcReviewed");
+            box = checkbox.getWidgets().getFirst().getRectangle();
             for (var widget : checkbox.getWidgets()) {
                 var normal = widget.getCOSObject().getCOSDictionary(COSName.AP).getCOSDictionary(COSName.N);
                 switch (fault) {
@@ -188,6 +191,12 @@ class PDFControllerUnitTest {
         assertThatThrownBy(() -> controller.writeDataToPDF(data, new String[]{"1"}, "SYNTHETIC"))
                 .isInstanceOf(IllegalStateException.class).hasMessage("BPMH OTC review checkbox could not be filled");
         assertThat(output).isEmptyDirectory();
+
+        int[] unchecked = printedOtcBox(incomplete, output, box, false);
+        assertThat(unchecked).isNotEqualTo(printedOtcBox(original, directory, box, true));
+        if (!"missing normal appearance".equals(fault)) {
+            assertThat(unchecked).containsExactly(printedOtcBox(original, directory, box, false));
+        }
     }
 
     @ParameterizedTest
