@@ -358,6 +358,10 @@ BIND_HOST = "127.0.0.1"
 PDF_CORPUS_MAX_ENTRIES = 100
 PDF_CORPUS_MAX_TEXT = 200_000
 PDF_CORPUS_KEYS = {"name", "pdf_sha256", "text_sha256", "text"}
+# Chart cases (M6b): the extracted text of each FAKE per-source PDF, and of each whole-chart PDF. Optional in the manifest.
+CHART_SOURCE_KEYS = {"name", "case_id", "source_id", "pdf_sha256", "text_sha256", "text"}
+CHART_PAGE_KEYS = {"name", "case_id", "source_ids", "pdf_sha256", "text_sha256", "text"}
+CHART_CORPUS_MAX_ENTRIES = 200
 
 
 class PdfCorpusError(ValueError):
@@ -390,10 +394,14 @@ def load_pdf_corpus(path):
         manifest = loads(Path(path).read_bytes())
     except (OSError, ValueError):
         raise PdfCorpusError("The PDF corpus manifest cannot be read as JSON") from None
-    need(isinstance(manifest, dict) and set(manifest) == {"v", "entries"} and manifest["v"] == 1
+    need(isinstance(manifest, dict) and {"v", "entries"} <= set(manifest)
+         and set(manifest) <= {"v", "entries", "chart_sources", "chart_pages"} and manifest["v"] == 1
          and type(manifest["v"]) is int, "Invalid PDF corpus manifest")
     entries = manifest["entries"]
-    need(isinstance(entries, list) and 0 < len(entries) <= PDF_CORPUS_MAX_ENTRIES, "Invalid PDF corpus entries")
+    # A chart-only manifest may have no document entries; a manifest with neither is refused.
+    has_chart = bool(manifest.get("chart_sources") or manifest.get("chart_pages"))
+    need(isinstance(entries, list) and (0 < len(entries) or has_chart) and len(entries) <= PDF_CORPUS_MAX_ENTRIES,
+         "Invalid PDF corpus entries")
     texts, seen = {}, set()
     for position, entry in enumerate(entries, start=1):
         where = f"PDF corpus entry {position}"
@@ -411,6 +419,54 @@ def load_pdf_corpus(path):
     return texts
 
 
+def load_chart_corpus(path):
+    """The FAKE chart-case texts a patient-overview request may carry, from the same explicit manifest.
+
+    ``chart_sources`` ``[{name, case_id, source_id, pdf_sha256, text_sha256, text}]``: the text of one case source (clean,
+    or as PDFBox read its one-source PDF). ``chart_pages`` ``[{name, case_id, source_ids, pdf_sha256, text_sha256, text}]``:
+    the text PDFBox read from a whole-chart PDF. Read as strictly as the document entries (exact keys, sha256 of every text,
+    no duplicates, bounded counts, case and source ids ``[A-Za-z0-9._-]{1,80}``). Returns ``{"sources": {text: (case_id,
+    source_id)}, "pages": {text: case_id}}``; both empty when the manifest has no chart lists. The document entries are
+    validated by ``load_pdf_corpus`` (a manifest failing either refuses to load).
+    """
+    def need(condition, message):
+        if not condition:
+            raise PdfCorpusError(message)
+
+    try:
+        manifest = loads(Path(path).read_bytes())
+    except (OSError, ValueError):
+        raise PdfCorpusError("The PDF corpus manifest cannot be read as JSON") from None
+    ident = r"[A-Za-z0-9._-]{1,80}"
+    sources, pages, seen = {}, {}, set()
+    for key, keys, label in (("chart_sources", CHART_SOURCE_KEYS, "chart source"),
+                             ("chart_pages", CHART_PAGE_KEYS, "chart page")):
+        entries = manifest.get(key, [])
+        need(isinstance(entries, list) and len(entries) <= CHART_CORPUS_MAX_ENTRIES, f"Invalid {key}")
+        for position, entry in enumerate(entries, start=1):
+            where = f"PDF corpus {label} {position}"
+            need(isinstance(entry, dict) and set(entry) == keys, f"{where}: invalid fields")
+            text = entry["text"]
+            need(isinstance(entry["name"], str) and re.fullmatch(r"[A-Za-z0-9._ -]{1,80}", entry["name"]), f"{where}: invalid name")
+            need(isinstance(entry["case_id"], str) and re.fullmatch(ident, entry["case_id"]), f"{where}: invalid case_id")
+            for field in ("pdf_sha256", "text_sha256"):
+                need(isinstance(entry[field], str) and re.fullmatch(r"[0-9a-f]{64}", entry[field]), f"{where}: invalid {field}")
+            need(isinstance(text, str) and text.strip() and len(text) <= PDF_CORPUS_MAX_TEXT, f"{where}: invalid text")
+            need(hashlib.sha256(text.encode("utf-8")).hexdigest() == entry["text_sha256"],
+                 f"{where}: the text does not match its text_sha256")
+            need(text not in seen, f"{where}: duplicate text")
+            seen.add(text)
+            if key == "chart_sources":
+                need(isinstance(entry["source_id"], str) and re.fullmatch(ident, entry["source_id"]), f"{where}: invalid source_id")
+                sources[text] = (entry["case_id"], entry["source_id"])
+            else:
+                ids = entry["source_ids"]
+                need(isinstance(ids, list) and 0 < len(ids) <= 50 and all(isinstance(i, str) and re.fullmatch(ident, i) for i in ids)
+                     and len(set(ids)) == len(ids), f"{where}: invalid source_ids")
+                pages[text] = entry["case_id"]
+    return {"sources": sources, "pages": pages}
+
+
 class SyntheticNotes:
     """Check outgoing text against the committed corpus, including split note portions.
 
@@ -420,10 +476,13 @@ class SyntheticNotes:
     ``pdf_texts`` ({text: name}, from ``load_pdf_corpus``) adds the exact texts of FAKE PDFs for the
     single-document operation only; the chart operations still accept only committed notes.
     """
-    def __init__(self, pdf_texts=None):
+    def __init__(self, pdf_texts=None, chart_corpus=None):
         self.notes, self.labels = committed_notes()
         self.notes = list(self.notes)
         self.pdf_texts = dict(pdf_texts or {})
+        chart = chart_corpus or {}
+        self.chart_sources = dict(chart.get("sources", {}))
+        self.chart_pages = dict(chart.get("pages", {}))
 
     def document_notes(self):
         """The complete texts a single-document request may carry: every committed note, and the PDF corpus's exact
@@ -436,7 +495,27 @@ class SyntheticNotes:
                       if any(date == source["date"] and source["text"] in body for source in sources)}
         return self.labels[next(iter(candidates))] if len(candidates) == 1 else None
 
+    def chart_corpus_accepts(self, sources):
+        """Whether a chart request's sources are, exactly, FAKE chart-case texts from the loaded corpus: every source in the
+        CARLOS note contract (so the shape is checked as for a note), every text EQUAL to a ``chart_sources`` entry of ONE
+        case with no source twice, or one source whose text EQUALS a ``chart_pages`` entry. Never a part of a text."""
+        if not (self.chart_sources or self.chart_pages) or not sources:
+            return False
+        for source in sources:
+            if not (re.fullmatch(r"demographic-[1-9][0-9]{0,9}", source["patient_id"])
+                    and re.fullmatch(r"note-[1-9][0-9]{0,9}", source["id"])
+                    and source["title"] == "Signed encounter note (" + source["id"] + ")"):
+                return False
+        texts = [source["text"] for source in sources]
+        if len(sources) == 1 and texts[0] in self.chart_pages:
+            return True
+        if not all(text in self.chart_sources for text in texts) or len(set(texts)) != len(texts):
+            return False
+        return len({self.chart_sources[text][0] for text in texts}) == 1
+
     def validate(self, sources):
+        if self.chart_corpus_accepts(sources):
+            return
         candidates = {fixture for fixture, _date, _body in self.notes}
         for source in sources:
             require(re.fullmatch(r"demographic-[1-9][0-9]{0,9}", source["patient_id"])
@@ -460,7 +539,7 @@ class Gateway:
         if pdf_corpus is not None:
             if not is_loopback(bind_host):
                 raise PdfCorpusError("A PDF corpus is accepted only when the gateway binds a loopback address")
-            self.allowed = SyntheticNotes(load_pdf_corpus(pdf_corpus))
+            self.allowed = SyntheticNotes(load_pdf_corpus(pdf_corpus), load_chart_corpus(pdf_corpus))
         else:
             self.allowed = SyntheticNotes()
         self.cache = OrderedDict()
