@@ -44,6 +44,7 @@ import io.github.carlos_emr.carlos.demographic.cds.contract.CdsNativeExtensionCo
 import io.github.carlos_emr.carlos.demographic.cds.contract.CdsPreparedImmunizationDefaults;
 import io.github.carlos_emr.carlos.demographic.cds.contract.CdsPreparedMedicationDefaults;
 import io.github.carlos_emr.carlos.demographic.cdsimport.command.CdsImportCommand;
+import io.github.carlos_emr.carlos.demographic.cdsimport.dto.CdsClinicalDiagnosticDto;
 import io.github.carlos_emr.carlos.demographic.cdsimport.dto.CdsImmunizationDto;
 import io.github.carlos_emr.carlos.demographic.cdsimport.dto.CdsMedicationNativeDto;
 import io.github.carlos_emr.carlos.demographic.cdsimport.dto.CdsRecordDto;
@@ -251,18 +252,18 @@ class CdsSourceContextRestorationUnitTest {
                 "DosageUnitOfMeasure", "tablet", "PrescriptionInstructions", "Take one"));
         residual(values, 1, CdsNativeExtensionContract.MEDICATION_ARCHIVE_REGIMEN, archive.encode(), "string");
         residual(values, 2, CdsNativeExtensionContract.MEDICATION_CURRENT_SOURCE, current.toString(), "string");
-        var record = CdsClinicalFixture.record(directory, "MedicationsAndTreatments", values);
+        var medicationRecord = CdsClinicalFixture.record(directory, "MedicationsAndTreatments", values);
 
         if (consistent) {
-            var source = normalization.medication(record);
+            var source = normalization.medication(medicationRecord);
             assertThat(source.doseUnit()).isEqualTo("tablet");
             assertThat(source.quantityUnit()).isNull();
             assertThat(source.sourceRequiresReconciliation()).isTrue();
-            assertThat(source.diagnostics()).extracting(diagnostic -> diagnostic.code())
+            assertThat(source.diagnostics()).extracting(CdsClinicalDiagnosticDto::code)
                     .contains(io.github.carlos_emr.carlos.demographic.cdsimport.dto.CdsMedicationDto.UNCONFIRMED_DISPENSE_UNIT);
             assertThat(source.writtenDirections().text()).isEqualTo("Take one");
         } else {
-            assertThatThrownBy(() -> normalization.medication(record))
+            assertThatThrownBy(() -> normalization.medication(medicationRecord))
                     .isInstanceOfSatisfying(CdsClinicalException.class, error -> {
                         assertThat(error.code()).isEqualTo("CDS_MEDICATION_NATIVE_STATE_REQUIRES_REVIEW");
                         assertThat(error.field()).isEqualTo("ResidualInfo");
@@ -357,10 +358,10 @@ class CdsSourceContextRestorationUnitTest {
                 "Quantity", "1 bottle", "PrescriptionInstructions", "Use once daily"));
         if (displayedName != null) values.put("DrugName", displayedName);
         residual(values, 1, CdsNativeExtensionContract.MEDICATION_ARCHIVE_REGIMEN, archive.encode(), "string");
-        var record = CdsClinicalFixture.record(directory, "MedicationsAndTreatments", values);
+        var medicationRecord = CdsClinicalFixture.record(directory, "MedicationsAndTreatments", values);
 
         if (expectedCode == null) {
-            var source = normalization.medication(record);
+            var source = normalization.medication(medicationRecord);
             var writer = new CdsMedicationPersister(mock(DrugDao.class), mock(PartialDateDao.class), normalization);
             var nativeDrug = writer.candidate(27, source);
             assertThat(nativeDrug.getRegionalIdentifier()).isEqualTo("00012345");
@@ -368,7 +369,7 @@ class CdsSourceContextRestorationUnitTest {
             assertThat(nativeDrug.getCustomName()).isNull();
             assertThat(source.writtenDirections().text()).isEqualTo("Use once daily");
         } else {
-            assertThatThrownBy(() -> normalization.medication(record))
+            assertThatThrownBy(() -> normalization.medication(medicationRecord))
                     .isInstanceOfSatisfying(CdsClinicalException.class, error -> {
                         assertThat(error.code()).isEqualTo(expectedCode);
                         assertThat(error.field()).isEqualTo(expectedField);
@@ -383,15 +384,15 @@ class CdsSourceContextRestorationUnitTest {
                 "tablet", "Take one every evening", "Send to the usual pharmacy", null, false, null, false, frequency);
         var standard = Map.of("DrugIdentificationNumber", "00012345", "Quantity", "4 tablet",
                 "Frequency", frequency.standard(), "PrescriptionInstructions", archive.patientDirections());
-        var record = medicationResidual(standard, CdsNativeExtensionContract.MEDICATION_ARCHIVE_REGIMEN, archive.encode(), "string");
+        var medicationRecord = medicationResidual(standard, CdsNativeExtensionContract.MEDICATION_ARCHIVE_REGIMEN, archive.encode(), "string");
 
-        var received = new CdsMedicationResidualReader(new CdsFieldParser()).read(record).archiveRegimen();
+        var received = new CdsMedicationResidualReader(new CdsFieldParser()).read(medicationRecord).archiveRegimen();
 
         assertThat(received.patientDirections()).isEqualTo("Take one every evening");
         assertThat(received.frequency().recorded()).isEqualTo("Every evening as needed");
         assertThat(received.frequency().asNeeded()).isTrue();
-        assertThat(received.toString()).isEqualTo("ArchiveRegimen[protected]");
-        assertThat(received.frequency().toString()).isEqualTo("ArchiveFrequency[protected]");
+        assertThat(received).hasToString("ArchiveRegimen[protected]");
+        assertThat(received.frequency()).hasToString("ArchiveFrequency[protected]");
     }
 
     @org.junit.jupiter.params.ParameterizedTest
