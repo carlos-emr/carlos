@@ -1,0 +1,109 @@
+# Copyright (c) 2026 CARLOS Contributors. Licensed under GPL-2.0-or-later.
+"""A pertinent negative the summary dropped comes back as the document's own words.
+
+"No fever, no abdo pain, no blood in vomit" is a finding a clinician reads for: a summary that says only "24-hour
+history of vomiting" has lost it. The balanced draft keeps recognised sections verbatim and lets the model paraphrase
+the rest; the paraphrase often drops the negatives. After the draft is built, this module reads the passages the
+draft did not copy, finds the sentences that state a negative ("no ...", "denies ...", "nil ...", "without ...",
+"negative for ...", "NKDA"), and for each one whose words the summary does not already carry adds a point that is
+that sentence word for word, citing its passage. No model, no rewriting, nothing the model wrote is touched, and
+nothing is removed: a summary can only gain these lines.
+
+Counts only are returned for the log.
+"""
+import re
+
+NEGATION = re.compile(
+    r"\b(?:no|nil|none|denies|denied|denying|without|negative\s+for|nkda|nka|absent|never)\b|\bnot\s+(?:in|a|an|"
+    r"having|reported|seen|noted|present|any)\b|\bunremarkable\b", re.I)
+# A passage line that records nothing ("Not recorded", "Nil significant" headings are handled by the protected rules).
+EMPTY = re.compile(r"\b(?:not\s+recorded|none\s+recorded|not\s+documented|not\s+known|not\s+stated)\b", re.I)
+STOP = {
+    'with', 'that', 'this', 'from', 'have', 'were', 'been', 'there', 'their', 'which', 'when', 'than', 'then',
+    'also', 'other', 'into', 'over', 'upon', 'none', 'nill', 'denies', 'denied', 'denying', 'without', 'negative',
+    'reported', 'noted', 'seen', 'present', 'history', 'known', 'normal', 'signs', 'sign', 'evidence',
+}
+WORD = re.compile(r"[A-Za-z]{4,}")
+# The sections a negative is a symptom or history in ("No fever", "denies chest pain", "no recreational drug use").
+# Examination negatives ("no murmurs", "no wheeze") are the second kind: scope="all" adds them too.
+HISTORY_HEADING = re.compile(r'complaint|history|review|symptom|allerg|social|reason|presenting', re.I)
+MAX_EVIDENCE = 5
+MAX_TEXT = 2000
+# Sentences end at a full stop or semicolon followed by space, or at a line end.
+SPLIT = re.compile(r"(?<=[.;])\s+|\n+")
+
+
+def words(value):
+    return {w.lower() for w in WORD.findall(value)} - STOP
+
+
+def sentences(passage):
+    """The passage's sentences, as exact substrings, without their heading line (the first line of a passage is its label)."""
+    body = passage.split('\n', 1)[1] if '\n' in passage else ''
+    found = []
+    for piece in SPLIT.split(body):
+        piece = piece.strip(' \t-•*')
+        if piece:
+            found.append(piece)
+    return found
+
+
+def negatives(passage):
+    """The sentences of ``passage`` that state a negative and record something."""
+    return [s for s in sentences(passage) if NEGATION.search(s) and not EMPTY.search(s) and len(s) <= 800]
+
+
+def stems(value):
+    """The content words of ``value`` by their first five letters, so "vomit" meets "vomiting"."""
+    return {w[:5].lower() for w in WORD.findall(value)} - {s[:5] for s in STOP}
+
+
+def covered(sentence, carriers):
+    """Whether the summary already says this negative: ONE point (or one copied passage sentence) that is itself a
+    negative carries every content word of the sentence. Words spread over different points do not count: "no fever"
+    is not said by a point with "fever" and another with "no"."""
+    own = stems(sentence)
+    if not own:
+        return True
+    return any(own <= carrier for carrier in carriers)
+
+
+def dropped(draft, context, protected=(), scope='history'):
+    """``{ref: [sentence, ...]}`` for the passages not copied whole, in document order. ``scope`` is ``history``
+    (the complaint, history, review-of-systems, social and allergy sections) or ``all`` (examination too)."""
+    carriers = [stems(p['text']) for p in draft['points'] if NEGATION.search(p['text'])]
+    # Protected passages are shown whole: each of their negatives is said as it is written.
+    for ref in protected:
+        carriers.extend(stems(s) for s in negatives(context['passages'][ref]))
+    result = {}
+    for ref, passage in context['passages'].items():
+        if ref in protected:
+            continue
+        if scope == 'history' and not HISTORY_HEADING.search(passage.split('\n', 1)[0]):
+            continue
+        lost = [s for s in negatives(passage) if not covered(s, carriers)]
+        if lost:
+            result[ref] = lost
+    return result
+
+
+def add(draft, context, protected=(), scope='history'):
+    """``(draft with the dropped negatives added, counts)``. ``draft`` is not changed."""
+    lost = dropped(draft, context, protected, scope)
+    if not lost:
+        return {'points': [dict(p, evidence_ids=list(p['evidence_ids'])) for p in draft['points']]}, {}
+    points = [dict(p, evidence_ids=list(p['evidence_ids'])) for p in draft['points']]
+    added = 0
+    for ref, found in lost.items():
+        chunk = []
+        for sentence in found + [None]:
+            if sentence is not None and len(chunk) < MAX_EVIDENCE and len(' '.join(chunk + [sentence])) <= MAX_TEXT:
+                chunk.append(sentence)
+                continue
+            if chunk:
+                points.append({'text': ' '.join(chunk), 'evidence_ids': [ref]})
+                added += 1
+            chunk = [sentence] if sentence is not None else []
+    points.sort(key=lambda p: min(int(r) for r in p['evidence_ids']))
+    return {'points': points}, {'pertinent-negative-added': added,
+                                'pertinent-negative-sentences': sum(len(v) for v in lost.values())}
