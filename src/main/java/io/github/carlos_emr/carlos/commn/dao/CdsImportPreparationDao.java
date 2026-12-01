@@ -53,7 +53,12 @@ public class CdsImportPreparationDao extends AbstractDaoImpl<CdsImportPreparatio
     /** Only the immutable receipt and preparation fields used to interpret a medication read. */
     public record MedicationReceipt(String references, String targetDigest, String baseline, String unitSource,
                                     String preparedSource, String options, String ruleset, String type,
-                                    String payload, String preparationDigest) {
+                                    String payload, String preparationDigest, String checkpointKey) {
+        public MedicationReceipt(String references, String targetDigest, String baseline, String unitSource,
+                                 String preparedSource, String options, String ruleset, String type,
+                                 String payload, String preparationDigest) {
+            this(references, targetDigest, baseline, unitSource, preparedSource, options, ruleset, type, payload, preparationDigest, null);
+        }
         @Override public String toString() { return "MedicationReceipt[protected]"; }
     }
 
@@ -62,7 +67,7 @@ public class CdsImportPreparationDao extends AbstractDaoImpl<CdsImportPreparatio
     public void forEachMedicationReceipt(int demographicNo, java.util.function.Consumer<MedicationReceipt> consumer) {
         var query = entityManager.createQuery("""
                 select u.targetReferences, u.targetDigest, u.nativeBaseline, u.sourceDigest,
-                       p.sourceDigest, p.optionsDigest, p.rulesetDigest, p.payloadType, p.payload, p.digest
+                       p.sourceDigest, p.optionsDigest, p.rulesetDigest, p.payloadType, p.payload, p.digest, u.unitKey
                 from CdsImportPatient patient
                 join CdsImportUnit u on u.runId = patient.runId and u.patientKey = patient.patientKey
                 left join CdsImportPreparation p on p.runId = u.runId and p.unitKey = u.unitKey

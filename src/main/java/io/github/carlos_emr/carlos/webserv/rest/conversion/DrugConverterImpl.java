@@ -123,8 +123,13 @@ public class DrugConverterImpl extends AbstractConverter<Drug, DrugTo1> implemen
             d.setSpecialInstruction(MedicationDetails.requireMediumText(t.getAdditionalInstructions()));
 
             d.setDispenseInterval(MedicationDetails.requireFits(t.getDispenseIntervalNumber(), 100));
-            d.setRefillDuration(zeroIfNull(t.getRefillDuration()));
-            d.setRefillQuantity(zeroIfNull(t.getRefillQuantity()));
+            if (t.getMedicationDetails() == null) {
+                d.setRefillDuration(zeroIfNull(t.getRefillDuration()));
+                d.setRefillQuantity(zeroIfNull(t.getRefillQuantity()));
+            } else {
+                d.setImportedRefillDuration(t.getRefillDuration());
+                d.setImportedRefillQuantity(t.getRefillQuantity());
+            }
 
             d.recordRestFieldPresence(t.hasSubmittedQuantity(), t.hasSubmittedTakeMin(), t.hasSubmittedTakeMax(),
                     t.hasSubmittedRepeats());
@@ -243,6 +248,9 @@ public class DrugConverterImpl extends AbstractConverter<Drug, DrugTo1> implemen
         t.setForm(d.getDrugForm());
         t.setMethod(d.getMethod());
         t.setRepeats(d.getRepeat());
+        t.setDispenseIntervalNumber(d.getDispenseInterval());
+        t.setRefillQuantity(d.getRefillQuantity());
+        t.setRefillDuration(d.getRefillDuration());
         t.setInstructions(d.getSpecial());
         t.setPrn(d.isPrn());
         t.setNoSubstitutions(imported ? d.getNoSubs() : Boolean.valueOf(d.isNoSubs()));

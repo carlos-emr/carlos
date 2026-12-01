@@ -1710,6 +1710,9 @@
                                     values.set('parameterValue', 'addFav2');
                                     values.set('randomId', randomId);
                                     values.set('favoriteName', favoriteName);
+                                    const cards = document.getElementById('frm').elements;
+                                    values.set('draftRevision', cards.namedItem('draftRevision_' + randomId)?.value ?? '');
+                                    values.set('calculationAck', cards.namedItem('calculationAck_' + randomId)?.value ?? '');
                                     CarlosAjax.request(form.action, {method: 'post', parameters: values.toString(),
                                         onSuccess() { window.alert('${carlos:forJavaScript(favoriteSaved)}'); },
                                         onFailure() { window.alert('${carlos:forJavaScript(favoriteRequestRefused)}'); }

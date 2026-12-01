@@ -384,6 +384,24 @@ class DemographicExportAction42ActionDosageXmlUnitTest extends DemographicExport
     }
 
     @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldRestoreOrderedIngredientsFromANativeCombinationArchive(boolean longNames, @TempDir Path directory) throws Exception {
+        Drug original = new Drug();
+        original.setId(96);
+        original.setBrandName("Synthetic combination");
+        original.setDosage("5 mg");
+        String components = "[{\"name\":\"Ingredient A\",\"strength\":\"5\",\"unit\":\"mg\"},"
+                + "{\"name\":\"Ingredient B\",\"strength\":\"10\",\"unit\":\"mg\"}]";
+        if (longNames) components = components.replace("Ingredient B", "B".repeat(72000));
+        original.setMedicationComponents(components);
+        exportMedication(original);
+        var file = Files.write(directory.resolve("ordered-ingredients.xml"), streamedArchive().get(patientXml(101, "FAKE-Ann")));
+        Drug imported = importMedication(parseArchiveMedication(file));
+        assertThat(imported.getMedicationComponents()).isEqualTo(components);
+        assertThat(imported.getDosage()).isEqualTo("5 mg");
+    }
+
+    @ParameterizedTest
     @ValueSource(strings = {"brand", "brandDin", "custom", "longCustom", "oldBrand", "unmarkedOldBrand", "missingOriginal", "staleName", "staleFrequency"})
     void shouldBindFullMedicationIdentityAndSeparatePharmacyNotes_whenAnArchiveIsReadAgain(
             String scenario, @TempDir Path directory) throws Exception {

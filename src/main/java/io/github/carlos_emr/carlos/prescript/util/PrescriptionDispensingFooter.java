@@ -550,6 +550,17 @@ public final class PrescriptionDispensingFooter {
         return same ? amount + sourcePackageUnit.substring(size) : amount;
     }
 
+    /** Keeps a measured package in a reusable favourite when the separate storage fields contain only a count and container. */
+    public static String favoriteDirections(String text, String quantity, String unit, Integer repeats,
+                                           boolean noSubstitutions, String carriedPackageUnit) {
+        if (writtenPackageUnit(text, quantity, unit, repeats) != null) return text;
+        String directions = removeFrom(text, quantity, unit, repeats, null, noSubstitutions);
+        String amount = quantityWithPackage(quantity, unit, carriedPackageUnit);
+        if (amount.equals(quantityWithUnit(quantity, unit))) return directions;
+        String footer = forIssue(false, amount, null, repeats);
+        return StringUtils.isBlank(directions) ? footer : directions + "\n" + footer;
+    }
+
     /** Formats only the dispensing fields recorded on the order, including an explicit zero. */
     public static String forIssue(boolean mitte, String quantity, String unit, Integer repeats) {
         return forIssue(null, mitte, quantity, unit, repeats, null);

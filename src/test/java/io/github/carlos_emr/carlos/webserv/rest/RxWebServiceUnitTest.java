@@ -90,6 +90,7 @@ class RxWebServiceUnitTest {
         source.setId(2); source.setDemographicId(1); source.setCdsCurrentness("CURRENT"); source.setCdsDoseText("1");
         source.setCdsProjectionIncomplete(false); source.setNoSubs(false); source.setNonAuthoritative(false);
         source.setQuantity("1"); source.setUnit("puff"); source.setUnitName("puff"); source.setSpecial("Take as directed");
+        source.setProviderNo("123"); source.setDispenseInterval("7"); source.setRefillQuantity(7); source.setRefillDuration(7);
         service.rxManager=org.mockito.Mockito.mock(RxManager.class);
         service.drugConverter=new io.github.carlos_emr.carlos.webserv.rest.conversion.DrugConverterImpl();
         org.mockito.Mockito.when(service.rxManager.getDrug(null,2)).thenReturn(source);
@@ -124,6 +125,12 @@ class RxWebServiceUnitTest {
                 assertThat(renewal.getDrugId()).isEqualTo(2);
                 assertThat(renewal.getRxDate()).isEqualTo(renewal.getWrittenDate()).isNotNull();
                 assertThat(renewal.getEndDate()).isNull();
+                renewal.setEndDate(new java.util.Date());
+                var replacement = service.drugConverter.getAsDomainObject(null, renewal);
+                replacement.prepareForReplacement(source);
+                assertThat(replacement.getDispenseInterval()).isEqualTo("7");
+                assertThat(replacement.getRefillQuantity()).isEqualTo(7);
+                assertThat(replacement.getRefillDuration()).isEqualTo(7);
             }
             assertThat(source.getUnitName()).isEqualTo("puff");
             for (String preference : java.util.List.of("", "includeMedicationDetails=false")) {

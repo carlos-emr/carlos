@@ -463,7 +463,14 @@ public final class CdsNativeExtensionContract {
                                 @com.fasterxml.jackson.annotation.JsonIgnore boolean requiresReconciliation,
                                 @com.fasterxml.jackson.annotation.JsonIgnore String recordedStrength,
                                 @com.fasterxml.jackson.annotation.JsonIgnore boolean longBrandName,
-                                @com.fasterxml.jackson.annotation.JsonIgnore ArchiveFrequency frequency) {
+                                @com.fasterxml.jackson.annotation.JsonIgnore ArchiveFrequency frequency,
+                                @com.fasterxml.jackson.annotation.JsonIgnore String medicationComponents) {
+        public ArchiveRegimen(String name, String din, String quantity, String dispenseUnit, String directions,
+                              String pharmacy, String unconfirmed, boolean reconcile, String strength,
+                              boolean longBrand, ArchiveFrequency frequency) {
+            this(name, din, quantity, dispenseUnit, directions, pharmacy, unconfirmed, reconcile, strength, longBrand, frequency, null);
+        }
+
         public ArchiveRegimen(String name, String din, String quantity, String dispenseUnit, String directions,
                               String pharmacy, String unconfirmed, boolean reconcile, String strength) {
             this(name, din, quantity, dispenseUnit, directions, pharmacy, unconfirmed, reconcile, strength, false, null);
@@ -489,6 +496,7 @@ public final class CdsNativeExtensionContract {
             document.set("fields", NARRATIVE_JSON.valueToTree(this));
             if (requiresReconciliation) document.put("requiresReconciliation", true);
             if (recordedStrength != null) document.put("recordedStrength", recordedStrength);
+            if (medicationComponents != null) document.withObject("/fields").put("medication_components", medicationComponents);
             if (longBrandName) document.put("nameField", "BN");
             if (frequency != null) {
                 document.putObject("frequency").put("recorded", frequency.recorded()).put("asNeeded", frequency.asNeeded());

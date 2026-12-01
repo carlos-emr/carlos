@@ -2324,7 +2324,8 @@ public class RxPrescriptionData {
             Favorite fav = new Favorite(0, providerNo, favoriteName, this.getBrandName(), this.getGCN_SEQNO(), this.getCustomName(), this.getTakeMin(), this.getTakeMax(), this.getFrequencyCode(), this.getDuration(), this.getDurationUnit(), this.getRecordedQuantity(), this.getRepeat(), this.getNosubsInt(), this.getPrnInt(), this.getSpecial(), this.getGenericName(), this.getAtcCode(), this.getRegionalIdentifier(), this.getUnit(), this.getRecordedUnitName(), this.getMethod(), this.getRoute(), this.getDrugForm(),
                     this.getCustomInstr(), this.getRecordedDosage());
             fav.setRecordedRepeat(this.getRecordedRepeat());
-            fav.removeGeneratedDispensingFooter();
+            fav.special = PrescriptionDispensingFooter.favoriteDirections(fav.special, fav.quantity, fav.unitName,
+                    fav.repeat, fav.nosubs, carriedPackageUnit);
             fav.setDispenseInternal(this.getDispenseInternal());
             fav.setMedicationComponents(getMedicationComponents());
 
@@ -2755,7 +2756,7 @@ public class RxPrescriptionData {
 
         /** Drops a verified generated footer before editing the separate dispensing fields. */
         public void removeGeneratedDispensingFooter() {
-            special = PrescriptionDispensingFooter.removeFrom(special, quantity, unitName, repeat, null, nosubs);
+            special = PrescriptionDispensingFooter.favoriteDirections(special, quantity, unitName, repeat, nosubs, null);
         }
 
         public boolean getNosubs() {
@@ -3018,7 +3019,9 @@ public class RxPrescriptionData {
     }
 
     public static boolean addToFavorites(String providerNo, String favoriteName, Drug drug) {
-        Favorite fav = new Favorite(0, providerNo, favoriteName, drug.getBrandName(), drug.getGcnSeqNo(), drug.getCustomName(), drug.getTakeMin(), drug.getTakeMax(), drug.getFreqCode(), drug.getDuration(), drug.getDurUnit(), drug.getQuantity(), drug.getRepeat() == null ? 0 : drug.getRepeat(), drug.isNoSubs(), drug.isPrn(), drug.getSpecial(), drug.getGenericName(), drug.getAtc(), drug.getRegionalIdentifier(), drug.getUnit(), drug.getUnitName(), drug.getMethod(), drug.getRoute(), drug.getDrugForm(), drug.isCustomInstructions(),
+        var dispensing = CdsImportedDispenseUnitResolver.resolve(java.util.List.of(drug)).state(drug);
+        dispensing.requireSafeRenewal();
+        Favorite fav = new Favorite(0, providerNo, favoriteName, drug.getBrandName(), drug.getGcnSeqNo(), drug.getCustomName(), drug.getTakeMin(), drug.getTakeMax(), drug.getFreqCode(), drug.getDuration(), drug.getDurUnit(), drug.getQuantity(), drug.getRepeat() == null ? 0 : drug.getRepeat(), drug.isNoSubs(), drug.isPrn(), drug.getSpecial(), drug.getGenericName(), drug.getAtc(), drug.getRegionalIdentifier(), drug.getUnit(), dispensing.effectiveUnit(drug), drug.getMethod(), drug.getRoute(), drug.getDrugForm(), drug.isCustomInstructions(),
                 drug.getDosage());
         fav.setRecordedRepeat(drug.getRepeat());
         fav.removeGeneratedDispensingFooter();

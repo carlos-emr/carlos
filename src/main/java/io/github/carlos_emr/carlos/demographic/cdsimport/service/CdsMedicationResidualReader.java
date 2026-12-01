@@ -202,7 +202,7 @@ final class CdsMedicationResidualReader {
             } else if (name.equals(CdsNativeExtensionContract.MEDICATION_ARCHIVE_REGIMEN)) {
                 try (Reader token = fields.openToken(record, values.get("Content"))) {
                     var document = CdsSourceContextParser.read(token,
-                            Set.of("nameField", "frequency", "frequency/recorded", "frequency/asNeeded", "requiresReconciliation", "recordedStrength", "fields/name", "fields/din", "fields/quantity", "fields/dispenseUnit", "fields/patientDirections",
+                            Set.of(COMPONENTS_PATH, "nameField", "frequency", "frequency/recorded", "frequency/asNeeded", "requiresReconciliation", "recordedStrength", "fields/name", "fields/din", "fields/quantity", "fields/dispenseUnit", "fields/patientDirections",
                                     "fields/pharmacyInstructions", "fields/unconfirmedDispenseUnit"));
                     if (document.has("requiresReconciliation") && !document.get("requiresReconciliation").isBoolean()) throw invalidValue();
                     if (document.has("nameField") && !"BN".equals(document.path("nameField").asText())) throw invalidValue();
@@ -228,7 +228,8 @@ final class CdsMedicationResidualReader {
                             row.has("unconfirmedDispenseUnit") ? CdsSourceContextParser.text(row, "unconfirmedDispenseUnit") : null,
                             document.path("requiresReconciliation").asBoolean(false),
                             document.has("recordedStrength") ? CdsSourceContextParser.text(document, "recordedStrength") : null,
-                            document.has("nameField"), frequency);
+                            document.has("nameField"), frequency,
+                            row.has(COMPONENTS) ? CdsSourceContextParser.text(row, COMPONENTS) : null);
                 } catch (IllegalArgumentException malformed) {
                     throw invalidValue();
                 }
@@ -277,7 +278,7 @@ final class CdsMedicationResidualReader {
                 throw invalidValue();
             return new CdsNativeExtensionContract.ArchiveRegimen(original, archive.din(), archive.quantity(), archive.dispenseUnit(),
                     archive.patientDirections(), archive.pharmacyInstructions(), archive.unconfirmedDispenseUnit(),
-                    archive.requiresReconciliation(), archive.recordedStrength(), legacyBrand, archive.frequency());
+                    archive.requiresReconciliation(), archive.recordedStrength(), legacyBrand, archive.frequency(), archive.medicationComponents());
         }
 
         private String currentComponents() throws IOException {

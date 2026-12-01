@@ -251,6 +251,27 @@ class CdsImportedDispenseUnitResolverUnitTest {
         assertThat(row.getUnitName()).isEqualTo("tablet");
     }
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"same", "differentUnit", "badPayload", "noKey", "invalidKey"})
+    void shouldCombineOnlyVerifiedEvidenceFromTheSameCheckpoint(String replay) throws Exception {
+        var drug = drug(7, 23, "mg", "tablet");
+        var first = JSON.valueToTree(receipt(drug, "mg", "tablet", true, "tablet"));
+        ((com.fasterxml.jackson.databind.node.ObjectNode) first).put("checkpointKey", hash("same checkpoint"));
+        var duplicate = (com.fasterxml.jackson.databind.node.ObjectNode) first.deepCopy();
+        if ("differentUnit".equals(replay)) duplicate.put("checkpointKey", hash("another checkpoint"));
+        if ("badPayload".equals(replay)) duplicate.put("payload", "{}");
+        if ("noKey".equals(replay)) duplicate.remove("checkpointKey");
+        if ("invalidKey".equals(replay)) {
+            ((com.fasterxml.jackson.databind.node.ObjectNode) first).put("checkpointKey", "");
+            duplicate.put("checkpointKey", "");
+        }
+        var original = JSON.treeToValue(first, MedicationReceipt.class);
+        var repeated = JSON.treeToValue(duplicate, MedicationReceipt.class);
+        var resolved = CdsImportedDispenseUnitResolver.resolve(List.of(drug),
+                (id, rows) -> { rows.accept(repeated); rows.accept(original); }, () -> KEYS);
+        assertThat(resolved.state(drug)).isEqualTo("same".equals(replay) ? CONFIRMED : UNCONFIRMED);
+    }
+
     @Test
     void shouldRequireReviewWithoutAChartLookup_whenAnImportedRowLacksItsIdentity() {
         Drug missingMedication = drug(7, 23, "mg", "tablet");

@@ -295,6 +295,13 @@ public class CdsClinicalNormalizationService {
         if (blank(ingredients)) ingredients = null;
         boolean unprovenIngredients = nativeState.invalidCurrentComponents() || ingredients != null && (strengthSourceOnly
                 || !provenIngredients(record, nativeState, shown.get("DrugName"), din, description, strengthAmount, strengthUnit));
+        if (archive != null && archive.medicationComponents() != null) {
+            String archivedComponents = archive.medicationComponents();
+            unprovenIngredients |= !io.github.carlos_emr.carlos.webserv.rest.to.model.MedicationDetails.hasReadableComponents(archivedComponents)
+                    || archive.recordedStrength() == null && (strengthAmount != null || strengthUnit != null)
+                    || ingredients != null && !ingredients.equals(archivedComponents);
+            ingredients = archivedComponents;
+        }
         if (unprovenIngredients) {
             ingredients = null;
             diagnostics.add(new CdsClinicalDiagnosticDto("CDS_RX_COMPONENTS_REQUIRE_REVIEW", "ResidualInfo"));

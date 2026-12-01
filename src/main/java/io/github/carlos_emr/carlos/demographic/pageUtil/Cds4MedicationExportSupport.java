@@ -218,10 +218,15 @@ final class Cds4MedicationExportSupport {
         String unconfirmed = prescription.getUnconfirmedDispenseUnit();
         boolean incomplete = Boolean.TRUE.equals(prescription.getCdsProjectionIncomplete()) || unconfirmed != null
                 || statusRequiresReview(prescription) || hasUnrepresentedFields(medication);
+        String components = prescription.getMedicationComponents();
+        if (components != null && !io.github.carlos_emr.carlos.webserv.rest.to.model.MedicationDetails.hasReadableComponents(components)) {
+            incomplete = true;
+            components = null;
+        }
         String dosage = prescription.getDosage();
         String published = medication.isSetStrength()
                 ? medication.getStrength().getAmount() + " " + medication.getStrength().getUnitOfMeasure() : null;
-        String exactStrength = StringUtils.filled(dosage) && !dosage.equals(published) ? dosage : null;
+        String exactStrength = StringUtils.filled(dosage) && (components != null || !dosage.equals(published)) ? dosage : null;
         if (exactStrength != null && exactStrength.codePointCount(0, exactStrength.length()) > 32768) {
             incomplete = true;
             exactStrength = null;
@@ -251,11 +256,11 @@ final class Cds4MedicationExportSupport {
         String treatment = CdsNativeExtensionContract.treatmentType(prescription.getETreatmentType());
         if (!schedule.asNeeded() && (spelledAsNeeded || treatment != null && treatment.startsWith("PRN "))) incomplete = true;
         if (prescription.getRecordedQuantity() == null && unit == null && !incomplete && exactStrength == null
-                && java.util.Objects.equals(name, medication.getDrugName()) && frequency == null
+                && components == null && java.util.Objects.equals(name, medication.getDrugName()) && frequency == null
                 && prescription.getSpecial() == null && prescription.getSpecialInstruction() == null) return;
         var regimen = new CdsNativeExtensionContract.ArchiveRegimen(name, din,
                 prescription.getRecordedQuantity(), unit == null ? null : recordedUnit,
-                prescription.getSpecial(), prescription.getSpecialInstruction(), unconfirmed, incomplete, exactStrength, longBrand, frequency);
+                prescription.getSpecial(), prescription.getSpecialInstruction(), unconfirmed, incomplete, exactStrength, longBrand, frequency, components);
         addResidualText(medication, CdsNativeExtensionContract.MEDICATION_ARCHIVE_REGIMEN, regimen.encode());
     }
 

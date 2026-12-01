@@ -135,6 +135,26 @@ class CdsImportedDispenseUnitResolverIntegrationTest extends CarlosTestBase {
                 prep.setPayload(receipt.payload());
                 prep.setDigest(receipt.preparationDigest());
                 em.persist(prep);
+                if (i == 0 || i == 2) {
+                    String replayRun = persistRun("COMPLETE");
+                    var replayChart = new CdsImportPatient();
+                    org.springframework.beans.BeanUtils.copyProperties(chart, replayChart);
+                    replayChart.setId(hash(replayRun + patientKey));
+                    replayChart.setRunId(replayRun);
+                    replayChart.setState("ALREADY_COMPLETE");
+                    em.persist(replayChart);
+                    var replayUnit = new CdsImportUnit();
+                    org.springframework.beans.BeanUtils.copyProperties(u, replayUnit);
+                    replayUnit.setId(hash(replayRun + key));
+                    replayUnit.setRunId(replayRun);
+                    replayUnit.setState("ALREADY_COMPLETE");
+                    em.persist(replayUnit);
+                    var replayPrep = new CdsImportPreparation();
+                    org.springframework.beans.BeanUtils.copyProperties(prep, replayPrep);
+                    replayPrep.setId(hash(replayRun + key));
+                    replayPrep.setRunId(replayRun);
+                    em.persist(replayPrep);
+                }
             }
         }
         em.flush();
@@ -192,8 +212,8 @@ class CdsImportedDispenseUnitResolverIntegrationTest extends CarlosTestBase {
             assertThat(selected.get(ids.get(3)).getUnconfirmedDispenseUnit()).isEqualTo("puff");
             Mockito.verify(receiptDao).forEachMedicationReceipt(Mockito.eq(patient), Mockito.any());
             Mockito.verifyNoMoreInteractions(receiptDao);
-            // Only the two selected receipts with an encrypted baseline open one envelope each.
-            Mockito.verify(configuration, Mockito.times(2)).nativeBaselineKeys();
+            // Every sealed receipt, including the replay of the confirmed unit, is authenticated.
+            Mockito.verify(configuration, Mockito.times(3)).nativeBaselineKeys();
             var exported = data.getPrescriptionsByPatientForExport(patient);
             assertThat(exported).hasSize(4);
             assertThat(

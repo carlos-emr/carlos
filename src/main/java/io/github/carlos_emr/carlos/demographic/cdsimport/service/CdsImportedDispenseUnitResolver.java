@@ -54,6 +54,7 @@ public final class CdsImportedDispenseUnitResolver {
                     .enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
                     .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
                     .build();
+    private static final java.util.regex.Pattern CHECKPOINT_KEY = java.util.regex.Pattern.compile("[0-9a-f]{64}");
     private final Map<Integer, State> states = new HashMap<>();
 
     private CdsImportedDispenseUnitResolver() {}
@@ -95,6 +96,7 @@ public final class CdsImportedDispenseUnitResolver {
         patients.forEach(
                 (patient, candidates) -> {
                     var uncertain = new HashSet<Integer>();
+                    var recorded = new HashMap<Integer, ReceiptIdentity>();
                     read.accept(
                             patient,
                             row -> {
@@ -106,8 +108,13 @@ public final class CdsImportedDispenseUnitResolver {
                                         Drug drug = candidates.get(ref);
                                         if (drug == null) continue;
                                         State state = classify(drug, row, keys);
-                                        if (result.states.putIfAbsent(drug.getId(), state) != null)
-                                            uncertain.add(drug.getId());
+                                        int id = drug.getId();
+                                        var receipt = new ReceiptIdentity(row);
+                                        var prior = recorded.putIfAbsent(id, receipt);
+                                        if (prior != null && (row.checkpointKey() == null || !CHECKPOINT_KEY.matcher(row.checkpointKey()).matches()
+                                                || !prior.equals(receipt)
+                                                || result.states.get(id) != state)) uncertain.add(id);
+                                        result.states.putIfAbsent(id, state);
                                     }
                                 } catch (IOException | IllegalArgumentException malformedReceipt) {
                                     // A damaged patient receipt cannot establish which medication
@@ -120,6 +127,15 @@ public final class CdsImportedDispenseUnitResolver {
                     uncertain.forEach(id -> result.states.put(id, State.UNCONFIRMED));
                 });
         return result;
+    }
+
+    // Replaying a completed unit reuses its checkpoint, references, preparation and sealed baseline.
+    // Compare the baseline by digest so a patient read does not retain every medication payload.
+    private record ReceiptIdentity(String checkpoint, String preparation, String target, String baseline) {
+        ReceiptIdentity(MedicationReceipt row) {
+            this(row.checkpointKey(), row.preparationDigest(), row.targetDigest(), row.baseline() == null ? null
+                    : org.apache.commons.codec.digest.DigestUtils.sha256Hex(row.baseline()));
+        }
     }
 
     private static State classify(

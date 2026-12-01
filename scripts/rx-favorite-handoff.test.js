@@ -38,24 +38,31 @@ function fixture() {
   return { requests, alerts, context, restore() { restored = true; } };
 }
 
-function addFavoriteFixture(name, chartContext, drugName = 'Synthetic drug', cardName) {
+function addFavoriteFixture(name, chartContext, drugName = 'Synthetic drug', cardName, pending = false) {
   const requests = [];
   const alerts = [];
   let suggestion;
+  const scheduled = [];
+  const card = { _rxCalculationPending: pending, querySelector() { return null; } };
+  const revision = {value: 'reviewed-card'}, acknowledgement = {value: '1'};
   const context = {
+    URLSearchParams,
     document: {getElementById(id) {
+      if (id === 'set_42') return card;
+      if (id === 'draftRevision_42') return revision;
+      if (id === 'calculationAck_42') return acknowledgement;
       return id === 'drugName_42' && cardName !== undefined ? {dataset: {}, value: cardName} : null;
     }},
     jsMsg: {favoriteNameTooLong: 'Name is too long', requestRefused: 'Request refused'},
     alert(message) { alerts.push(message); },
     ctx: '/carlos', RxPatientContext: patientContext.create('1001', chartContext),
-    window: { prompt(message, proposed) { suggestion = proposed; return name; }, alert(value) { alerts.push(value); }, location: { href: '/carlos/rx/choosePatient?demographicNo=1001&rx2=true' } },
+    window: { setTimeout(callback) { scheduled.push(callback); }, prompt(message, proposed) { suggestion = proposed; return name; }, alert(value) { alerts.push(value); }, location: { href: '/carlos/rx/choosePatient?demographicNo=1001&rx2=true' } },
     CarlosAjax: { request(url, options) { requests.push({ url, options }); } },
   };
   vm.runInNewContext(slice('function reportRefusedRequest(', 'function reportRefusedDelete('), context);
   vm.runInNewContext(slice('function addFav(', 'var resHidden2'), context);
   context.addFav('42', drugName);
-  return { requests, context, suggestion, alerts };
+  return { requests, context, suggestion, alerts, card, revision, acknowledgement, scheduled };
 }
 
 test('adding a card favourite returns to the same patient prescribing page only after the save succeeds', () => {
@@ -69,6 +76,25 @@ test('adding a card favourite returns to the same patient prescribing page only 
   assert.equal(f.context.window.location.href, '/carlos/rx/choosePatient?demographicNo=1001&rx2=true');
   options.onSuccess({ status: 200 });
   assert.equal(f.context.window.location.href, '/carlos/rx/choosePatient?demographicNo=1001');
+});
+
+test('a staged favourite waits for the Min edit and sends the final acknowledged revision', () => {
+  const f = addFavoriteFixture('Reviewed dose', null, 'Synthetic drug', null, true);
+  assert.equal(f.requests.length, 0);
+  f.card._rxCalculationPending = false;
+  f.card._rxPendingPropertyEdits = {minimum_42() {}};
+  f.scheduled.shift()();
+  assert.equal(f.requests.length, 0);
+  f.card._rxPendingPropertyEdits = {};
+  f.acknowledgement.value = '3';
+  f.scheduled.shift()();
+  const body = new URLSearchParams(f.requests[0].options.parameters);
+  assert.equal(body.get('draftRevision'), 'reviewed-card');
+  assert.equal(body.get('calculationAck'), '3');
+  const changed = addFavoriteFixture('Old draft', null, 'Synthetic drug', null, true);
+  changed.revision.value = 'replaced-card';
+  changed.scheduled.shift()();
+  assert.equal(changed.requests.length, 0);
 });
 
 test('adding a favourite returns to its prescribing page with the originating chart program context', () => {

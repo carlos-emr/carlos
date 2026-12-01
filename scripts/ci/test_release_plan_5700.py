@@ -13,12 +13,12 @@ import release_verification as gate
 from junit_evidence import EvidenceError, display_literal
 
 
-def native_family_selected(family, minimum_cases, required_cases, selectors):
+def native_family_selected(family, required_cases, selectors):
     if any(fnmatch.fnmatchcase(family, selector) for selector in selectors):
         return True
-    # A selection restricted to individual methods must cover the entire named contract
-    # and account for the minimum number of cases required for this schema.
-    return len(required_cases) >= minimum_cases and all(
+    # Surefire checks execution counts, including each invocation of a parameterized method.
+    # A method-only selection must include every specifically required method.
+    return bool(required_cases) and all(
         f'{family}#{case}' in selectors for case in required_cases)
 
 
@@ -102,22 +102,22 @@ class RequiredExecutionsTest(unittest.TestCase):
                 with self.subTest(mode=mode, family=family):
                     minimum_cases = check['requiredFamilies'].get(family, 0)
                     self.assertGreaterEqual(minimum_cases, count)
-                    self.assertTrue(native_family_selected(family, minimum_cases,
+                    self.assertTrue(native_family_selected(family,
                                                           contract.REQUIRED_CASES.get(family, set()), selectors),
                                     'Required native cases omitted from Maven selection: ' + family)
 
-    def test_single_method_selection_must_cover_every_named_case_and_the_family_minimum(self):
+    def test_method_selections_must_cover_the_named_contract(self):
         family = 'DrugDaoIntegrationTest'
         name = 'shouldScopeScriptLookup_toPersistedPatientOwnership'
         selector = f'{family}#{name}'
-        self.assertTrue(native_family_selected(family, 1, {name}, [selector]))
-        self.assertTrue(native_family_selected(family, 2, {name}, ['*DaoIntegrationTest']))
-        for minimum, required, selectors in (
-                (1, {name}, []), (1, {name}, [f'{family}#differentTest']),
-                (1, {name}, [f'OtherIntegrationTest#{name}']),
-                (2, {name}, [selector, selector]), (1, {name, 'otherTest'}, [selector])):
-            with self.subTest(minimum=minimum, cases=required, selectors=selectors):
-                self.assertFalse(native_family_selected(family, minimum, required, selectors))
+        self.assertTrue(native_family_selected(family, {name}, [selector]))
+        self.assertTrue(native_family_selected(family, {name}, [selector, selector]))
+        self.assertTrue(native_family_selected(family, {name}, ['*DaoIntegrationTest']))
+        for required, selectors in (({name}, []), ({name}, [f'{family}#differentTest']),
+                                    ({name}, [f'OtherIntegrationTest#{name}']),
+                                    ({name, 'otherTest'}, [selector]), (set(), [selector])):
+            with self.subTest(cases=required, selectors=selectors):
+                self.assertFalse(native_family_selected(family, required, selectors))
 
     def test_removing_one_manual_province_is_rejected(self):
         plan = gate.read_json(gate.DEFAULT_PLAN)

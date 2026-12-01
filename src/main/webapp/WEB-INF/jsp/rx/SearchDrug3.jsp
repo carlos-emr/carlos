@@ -2627,11 +2627,34 @@ function addFav(randomId, brandName) {
         window.alert(jsMsg.favoriteNameTooLong);
         return;
     }
-    const data = 'parameterValue=addFav2&randomId=' + encodeURIComponent(randomId) + '&favoriteName=' + encodeURIComponent(name);
-    CarlosAjax.request(ctx + "/rx/addFavorite2", {method: 'post', parameters: data,
-        onFailure(transport) { reportRefusedRequest(transport); },
-        onSuccess() { window.location.href = RxPatientContext.withPatient(ctx + "/rx/choosePatient"); }
-    });
+    const card = document.getElementById('set_' + randomId);
+    const revision = document.getElementById('draftRevision_' + randomId)?.value;
+    if (!card || !revision) { reportRefusedRequest({status: 409}); return; }
+    if (card._rxSavingFavorite) return;
+    card._rxSavingFavorite = true;
+    function saveReviewedCard() {
+        if (document.getElementById('set_' + randomId) !== card
+                || document.getElementById('draftRevision_' + randomId)?.value !== revision || card._rxCalculationConflict
+                || Object.keys(card._rxCalculationErrors || {}).length || Object.keys(card._rxFailedPropertyEdits || {}).length
+                || card._rxPolicy?.length || card.querySelector('[aria-invalid="true"]')) {
+            card._rxSavingFavorite = false;
+            reportRefusedRequest({status: 409});
+            return;
+        }
+        if (card._rxCalculationPending || card._rxNeedsReconciliation || card._rxDrainingPropertyEdits
+                || Object.keys(card._rxPendingPropertyEdits || {}).length) {
+            window.setTimeout(saveReviewedCard, 50);
+            return;
+        }
+        const acknowledgement = document.getElementById('calculationAck_' + randomId)?.value;
+        const data = new URLSearchParams({parameterValue: 'addFav2', randomId, favoriteName: name,
+            draftRevision: revision, calculationAck: acknowledgement ?? ''});
+        CarlosAjax.request(ctx + "/rx/addFavorite2", {method: 'post', parameters: data.toString(),
+            onFailure(transport) { card._rxSavingFavorite = false; reportRefusedRequest(transport); },
+            onSuccess() { window.location.href = RxPatientContext.withPatient(ctx + "/rx/choosePatient"); }
+        });
+    }
+    saveReviewedCard();
 }
     var resHidden2 = 0;
     function showHiddenRes(){

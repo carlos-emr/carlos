@@ -116,7 +116,7 @@ public final class RxAddFavorite2Action extends ActionSupport {
                 response.sendError(HttpServletResponse.SC_BAD_REQUEST);
                 return NONE;
             }
-            bean.getStashItem(stashIndex).AddToFavorites(providerNo, favoriteName);
+            if (!copyReviewedCard(bean.getStashItem(stashIndex), providerNo, favoriteName)) return NONE;
         }
 
         return "success";
@@ -175,7 +175,7 @@ public final class RxAddFavorite2Action extends ActionSupport {
                 response.sendError(HttpServletResponse.SC_BAD_REQUEST);
                 return NONE;
             }
-            bean.getStashItem(stashIndex).AddToFavorites(providerNo, favoriteName);
+            if (!copyReviewedCard(bean.getStashItem(stashIndex), providerNo, favoriteName)) return NONE;
         }
        
         /*
@@ -212,10 +212,38 @@ public final class RxAddFavorite2Action extends ActionSupport {
         }
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         RxRequestedPatientAccess.requirePatient(securityInfoManager, loggedInInfo, drug.getDemographicId(), "_rx", "w");
-        RxPrescriptionData.addToFavorites(loggedInInfo.getLoggedInProviderNo(), favoriteName, drug);
-        return true;
+        try {
+            if (RxPrescriptionData.addToFavorites(loggedInInfo.getLoggedInProviderNo(), favoriteName, drug)) return true;
+            response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+            return false;
+        } catch (io.github.carlos_emr.carlos.prescript.util.PrescriptionDispensingFooter.ConflictingInstructionsException conflict) {
+            response.setHeader("X-Carlos-Rx-Review", "dispensing");
+            response.sendError(HttpServletResponse.SC_CONFLICT);
+            return false;
+        }
     }
 
+
+    /** Called while the patient's stash is locked so checking and copying see one revision. */
+    private boolean copyReviewedCard(RxPrescriptionData.Prescription card, String provider, String name) throws IOException {
+        String[] revisions = request.getParameterValues("draftRevision");
+        String[] acknowledgements = request.getParameterValues("calculationAck");
+        if (card.getPendingSubmission() != null || revisions == null || revisions.length != 1
+                || card.getDraftRevision() == null || !card.getDraftRevision().equals(revisions[0]) || acknowledgements == null || acknowledgements.length != 1
+                || !Integer.toString(card.getCalculationSequence()).equals(acknowledgements[0])) {
+            response.setHeader("X-Carlos-Rx-Review", "stale");
+            response.sendError(HttpServletResponse.SC_CONFLICT);
+            return false;
+        }
+        if (card.getUnconfirmedDispenseUnit() != null) {
+            response.setHeader("X-Carlos-Rx-Review", "dispensing");
+            response.sendError(HttpServletResponse.SC_CONFLICT);
+            return false;
+        }
+        if (card.AddToFavorites(provider, name)) return true;
+        response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+        return false;
+    }
 
     private String drugId = null;
     private String stashId = null;

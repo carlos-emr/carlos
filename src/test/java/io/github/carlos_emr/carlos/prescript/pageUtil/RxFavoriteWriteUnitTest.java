@@ -613,6 +613,10 @@ class RxFavoriteWriteUnitTest extends CarlosUnitTestBase {
             RxPrescriptionData.Prescription third = mock(RxPrescriptionData.Prescription.class);
             when(first.getRandomId()).thenReturn(111L);
             when(selected.getRandomId()).thenReturn(222L);
+            when(selected.getDraftRevision()).thenReturn("selected-revision");
+            when(selected.AddToFavorites(PROVIDER_NO, "chosen")).thenReturn(true);
+            request.setParameter("draftRevision", "selected-revision");
+            request.setParameter("calculationAck", "0");
             when(third.getRandomId()).thenReturn(333L);
             bean.getStashList().addAll(List.of(first, selected, third));
             RxSessionBeanResolver.register(request.getSession(), bean);
@@ -635,6 +639,42 @@ class RxFavoriteWriteUnitTest extends CarlosUnitTestBase {
         }
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"current", "staleRevision", "staleSequence", "missing", "duplicate"})
+    void shouldCopyOnlyTheAcknowledgedMinimumDoseIntoTheFavorite(String submission) throws Exception {
+        var bean = openRxForWrite(1001);
+        var card = new RxPrescriptionData.Prescription(0, PROVIDER_NO, 1001);
+        card.setRandomId(42L);
+        card.setCustomName("Synthetic medication");
+        card.setTakeMin(1);
+        card.setTakeMax(2);
+        var edited = card.copyForCalculation();
+        edited.setTakeMin(2);
+        card.applyCalculation(edited, 3);
+        bean.getStashList().add(card);
+        request.setParameter("randomId", "42");
+        request.setParameter("favoriteName", "Reviewed dose");
+        if (!"missing".equals(submission)) {
+            request.setParameter("draftRevision", "staleRevision".equals(submission) ? "old" : card.getDraftRevision());
+            request.setParameter("calculationAck", "staleSequence".equals(submission) ? "2" : "3");
+        }
+        if ("duplicate".equals(submission)) request.addParameter("calculationAck", "2");
+        when(favoriteDao.createOrFind(any(Favorite.class))).thenAnswer(call -> {
+            Favorite favorite = call.getArgument(0);
+            favorite.setId(44);
+            return favorite;
+        });
+        new RxAddFavorite2Action().addFav2();
+        if ("current".equals(submission)) {
+            var saved = org.mockito.ArgumentCaptor.forClass(Favorite.class);
+            verify(favoriteDao).createOrFind(saved.capture());
+            assertThat(saved.getValue().getTakeMin()).isEqualTo(2f);
+        } else {
+            assertThat(response.getStatus()).isEqualTo(409);
+            verify(favoriteDao, never()).createOrFind(any());
+        }
+    }
+
     @Test
     @DisplayName("a legacy favorite form keeps its target after an earlier card was already closed")
     void shouldFavoriteByStableKey_whenEarlierCardWasClosedBeforeRequest() throws Exception {
@@ -643,6 +683,10 @@ class RxFavoriteWriteUnitTest extends CarlosUnitTestBase {
         RxPrescriptionData.Prescription selected = mock(RxPrescriptionData.Prescription.class);
         RxPrescriptionData.Prescription third = mock(RxPrescriptionData.Prescription.class);
         when(selected.getRandomId()).thenReturn(222L);
+        when(selected.getDraftRevision()).thenReturn("selected-revision");
+        when(selected.AddToFavorites(PROVIDER_NO, "chosen")).thenReturn(true);
+        request.setParameter("draftRevision", "selected-revision");
+        request.setParameter("calculationAck", "0");
         when(third.getRandomId()).thenReturn(333L);
         bean.getStashList().addAll(List.of(first, selected, third));
         bean.removeStashItem(0);

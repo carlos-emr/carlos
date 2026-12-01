@@ -1,6 +1,9 @@
 /* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
 package io.github.carlos_emr.carlos.prescript.data;
 
+import io.github.carlos_emr.carlos.commn.model.Drug;
+import io.github.carlos_emr.carlos.prescript.util.PrescriptionDispensingFooter.ConflictingInstructionsException;
+import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsImportedDispenseUnitResolver;
 import io.github.carlos_emr.carlos.commn.dao.FavoriteDao;
 import io.github.carlos_emr.carlos.commn.model.Favorite;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -144,6 +147,85 @@ class RxFavoriteSaveUnitTest extends CarlosUnitTestBase {
         assertThat(field.get(stored)).isEqualTo(Boolean.TRUE);
     }
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.EnumSource(CdsImportedDispenseUnitResolver.State.class)
+    void shouldStageOnlyAVerifiedDispenseUnitThroughASavedDrugFavorite(
+            CdsImportedDispenseUnitResolver.State state) {
+        FavoriteDao dao = mock(FavoriteDao.class);
+        registerMock(FavoriteDao.class, dao);
+        var captured = new java.util.concurrent.atomic.AtomicReference<Favorite>();
+        when(dao.createOrFind(any())).thenAnswer(invocation -> {
+            Favorite saved = invocation.getArgument(0);
+            saved.setId(42);
+            captured.set(saved);
+            return saved;
+        });
+        when(dao.find(42)).thenAnswer(call -> captured.get());
+        var source = new Drug();
+        source.setId(12);
+        source.setDemographicId(1001);
+        source.setCdsCurrentness("CURRENT");
+        source.setBrandName("Synthetic inhaler");
+        source.setUnit("puff");
+        source.setQuantity("1");
+        source.setUnitName("puff");
+        var resolved = mock(CdsImportedDispenseUnitResolver.class);
+        when(resolved.state(source)).thenReturn(state);
+        try (var resolver = mockStatic(CdsImportedDispenseUnitResolver.class)) {
+            resolver.when(() -> CdsImportedDispenseUnitResolver.resolve(
+                    java.util.List.of(source))).thenReturn(resolved);
+            if (state == CdsImportedDispenseUnitResolver.State.UNCONFIRMED) {
+                assertThatThrownBy(() -> RxPrescriptionData.addToFavorites("999998", "Reviewed", source))
+                        .isInstanceOf(ConflictingInstructionsException.class);
+                verify(dao, never()).createOrFind(any());
+            } else {
+                assertThat(RxPrescriptionData.addToFavorites("999998", "Reviewed", source)).isTrue();
+                var data = new RxPrescriptionData();
+                var renewed = data.newPrescription("999998", 1001, data.getFavorite(42));
+                assertThat(renewed.getRecordedUnitName()).isEqualTo(state.effectiveUnit(source));
+                assertThat(renewed.getUnit()).isEqualTo("puff");
+            }
+            assertThat(source.getUnitName()).isEqualTo("puff");
+        }
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {false, true})
+    void shouldKeepTheWrittenPackageSizeAcrossFavoriteSaveAndReuse(boolean fromStagedCard) {
+        var dao = mock(FavoriteDao.class);
+        registerMock(FavoriteDao.class, dao);
+        Favorite[] saved = new Favorite[1];
+        when(dao.createOrFind(any())).thenAnswer(call -> {
+            saved[0] = call.getArgument(0);
+            saved[0].setId(42);
+            return saved[0];
+        });
+        when(dao.find(42)).thenAnswer(call -> saved[0]);
+        var drug = new Drug();
+        drug.setBrandName("Synthetic product");
+        drug.setQuantity("1");
+        drug.setUnitName("bottle");
+        drug.setRepeat(2);
+        drug.setSpecial("Use as directed\nQty:1 bottle (120 mL) Repeats:2");
+        var data = new RxPrescriptionData();
+        if (fromStagedCard) {
+            var card = data.newPrescription("999998", 1001);
+            card.setBrandName(drug.getBrandName());
+            card.setRepeat(2);
+            card.setSpecial(drug.getSpecial());
+            io.github.carlos_emr.carlos.prescript.util.RxUtil.normalizeCarriedQuantity(card, "1", "bottle");
+            card.setSpecial(io.github.carlos_emr.carlos.prescript.util.RxUtil.trimSpecial(card));
+            card.setRepeat(0);
+            assertThat(card.AddToFavorites("999998", "Measured")).isTrue();
+        } else {
+            assertThat(RxPrescriptionData.addToFavorites("999998", "Measured", drug)).isTrue();
+        }
+        var reused = data.newPrescription("999998", 1001, data.getFavorite(42));
+        assertThat(reused.getRecordedRepeat()).isEqualTo(fromStagedCard ? 0 : 2);
+        assertThat(reused.getCarriedPackageUnit()).isEqualTo("bottle (120 mL)");
+        assertThat(io.github.carlos_emr.carlos.prescript.util.RxUtil.trimSpecial(reused)).isEqualTo("Use as directed");
+    }
+
     @Test
     void shouldCopyMedicationComponents_whenAddingDrugViaStaticAddToFavorites() {
         FavoriteDao dao = mock(FavoriteDao.class);
@@ -155,7 +237,7 @@ class RxFavoriteSaveUnitTest extends CarlosUnitTestBase {
         }).when(dao).createOrFind(any(Favorite.class));
 
         String components = "[{\"name\":\"Amoxicillin\",\"strength\":\"500\",\"unit\":\"mg\"}]";
-        var drug = new io.github.carlos_emr.carlos.commn.model.Drug();
+        var drug = new Drug();
         drug.setBrandName("SyntheticCombo");
         drug.setGenericName("Amoxicillin 500mg");
         drug.setSpecial("Take 1 tab BID");
