@@ -1,0 +1,523 @@
+#!/usr/bin/env python3
+# Copyright (c) 2026 CARLOS Contributors. Licensed under GPL-2.0-or-later.
+"""Offline tests of the M8 tooling on SYNTHETIC records only: no model, no network, no held-back note, no credential.
+
+Run: python3 -m unittest discover -s tools/ai-clinical-summary-eval/document/m8/tests -t tools/ai-clinical-summary-eval/document/m8
+"""
+import csv
+import io
+import json
+import subprocess
+import sys
+import tempfile
+import threading
+import unittest
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from pathlib import Path
+from types import SimpleNamespace
+
+M8 = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(M8))
+
+import common  # noqa: E402
+import determinism_check  # noqa: E402
+import freeze_v2  # noqa: E402
+import holdout_runner  # noqa: E402
+import review_sheet  # noqa: E402
+import tolerance  # noqa: E402
+
+LABELS = [f"FAKE-note-{n}" for n in range(1, 7)]
+
+
+def point(text, evidence=None):
+    return {"text": text, "evidence": evidence if evidence is not None else [text]}
+
+
+def record(label, accepted=True, seconds=2.0, points=None, **extra):
+    base = {"label": label, "fixture": label, "note_index": 0, "document_sha256": common.sha(label),
+            "accepted": accepted, "seconds": seconds}
+    if accepted:
+        base["output"] = {"overview": "FAKE", "points": points if points is not None else [point("Patient has a cough.")]}
+    return {**base, **extra}
+
+
+def run(refused=(), seconds=2.0, points=None, **extra):
+    return [record(label, label not in refused, seconds, points, **extra) for label in LABELS]
+
+
+class Tolerance(unittest.TestCase):
+    def report(self, base, cand, split="development", review=None):
+        return tolerance.compare(base, cand, split, review)
+
+    def rule(self, report, prefix):
+        return next(r for r in report["rules"] if r["rule"].startswith(prefix))
+
+    def test_equal_runs_pass_the_counts_and_stay_pending_without_review_and_facts(self):
+        report = self.report([run()] * 3, [run()] * 3)
+        for prefix in ("4a", "4b", "5", "6"):
+            self.assertEqual(self.rule(report, prefix)["status"], "PASS", prefix)
+        self.assertEqual(report["overall"], "PENDING")
+        self.assertIn("not established", report["statement"])
+
+    def test_the_worst_candidate_run_may_not_refuse_more_than_the_baselines_worst(self):
+        base = [run(), run(refused=[LABELS[0]]), run(refused=LABELS[:2])]
+        self.assertEqual(self.rule(self.report(base, [run(refused=LABELS[:2])] * 3), "4a")["status"], "PASS")
+        worse = self.report(base, [run(), run(), run(refused=LABELS[:3])])
+        self.assertEqual(self.rule(worse, "4a")["status"], "FAIL")
+        self.assertEqual(worse["overall"], "FAIL")
+
+    def test_a_gap_inside_the_baselines_own_spread_is_no_difference(self):
+        base = [run(refused=LABELS[:1]), run(refused=LABELS[:3]), run(refused=LABELS[:2])]  # 1, 3, 2: spread 2
+        rule = self.rule(self.report(base, [run(refused=LABELS[:2])] * 3), "4a")
+        self.assertEqual(rule["mean_against_mean"], "no difference")
+
+    def test_own_words_may_not_rise_by_more_than_two_points_of_the_points_written(self):
+        base = [run(points=[point("a", ["a"])] * 5 + [point("b", ["other passage"])] * 5)] * 3  # 50 %
+        higher = [run(points=[point("a", ["a"])] * 8 + [point("b", ["other passage"])] * 2)] * 3  # 80 %
+        self.assertEqual(self.rule(self.report(base, higher), "4b")["status"], "FAIL")
+        self.assertEqual(self.rule(self.report(base, base), "4b")["status"], "PASS")
+
+    def test_points_left_out_are_pending_when_the_records_do_not_say(self):
+        self.assertEqual(self.rule(self.report([run()] * 3, [run()] * 3), "4c")["status"], "PENDING")
+        with_field = [run(left_out=[])] * 3
+        self.assertEqual(self.rule(self.report(with_field, with_field), "4c")["status"], "PASS")
+        self.assertEqual(self.rule(self.report(with_field, [run()] * 3), "4c")["status"], "PENDING")
+
+    def test_a_new_flag_in_any_candidate_run_fails_on_holdout_and_needs_a_reason_on_development(self):
+        flagged = [run(points=[point("No fever.", ["Fever for two days."])])]
+        cand = [run(), run(), flagged[0]]  # one run has a negation on one side only
+        holdout = self.report([run()] * 3, cand, "holdout")
+        self.assertEqual(self.rule(holdout, "5")["status"], "FAIL")
+        development = self.report([run()] * 3, cand, "development")
+        self.assertEqual(self.rule(development, "5")["status"], "REASON-NEEDED")
+        self.assertNotEqual(development["overall"], "PASS")
+
+    def test_a_flag_the_baseline_also_has_in_its_worst_run_is_not_new(self):
+        flagged = run(points=[point("No fever.", ["Fever for two days."])])
+        self.assertEqual(self.rule(self.report([flagged] * 3, [flagged] * 3, "holdout"), "5")["status"], "PASS")
+
+    def test_latency_over_thirty_percent_and_a_lost_document_fail_rule_6(self):
+        base = [run(seconds=2.0)] * 3
+        slow = self.rule(self.report(base, [run(seconds=3.0)] * 3), "6")
+        self.assertEqual(slow["status"], "FAIL")
+        lost = self.rule(self.report(base, [run(), run(refused=[LABELS[3]]), run()]), "6")
+        self.assertEqual(lost["status"], "FAIL")
+        self.assertEqual(lost["documents_refused_that_baseline_always_answered"], ["document 4"])
+
+    def test_a_document_the_baseline_did_not_always_answer_is_not_held_against_the_candidate(self):
+        base = [run(), run(refused=[LABELS[3]]), run()]
+        self.assertEqual(self.rule(self.report(base, [run(refused=[LABELS[3]])] * 3), "6")["status"], "PASS")
+
+    def test_the_review_summary_decides_rule_1(self):
+        base = [run()] * 3
+        self.assertEqual(self.rule(self.report(base, base, review={"wrong": 1}), "1")["status"], "FAIL")
+        self.assertEqual(self.rule(self.report(base, base, review={"pending": 2}), "1")["status"], "PENDING")
+        self.assertEqual(self.rule(self.report(base, base, review={}), "1")["status"], "PASS")
+
+    def test_it_needs_three_runs_each_over_the_same_documents(self):
+        with self.assertRaises(ValueError):
+            self.report([run()] * 2, [run()] * 3)
+        other = [record("FAKE-other")]
+        with self.assertRaises(ValueError):
+            self.report([run()] * 3, [other, other, other])
+
+    def test_the_rendered_report_names_no_label(self):
+        text = tolerance.render(self.report([run(refused=[LABELS[0]])] * 3, [run()] * 3))
+        for label in LABELS:
+            self.assertNotIn(label, text)
+
+
+class Freeze(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.root = Path(self.temp.name)
+        for relative, content in (
+                ("tools/ai-clinical-summary-draft/gateway.py", "print('one')\n"),
+                ("src/main/java/io/github/carlos_emr/carlos/clinical/summary/Thing.java", "class Thing {}\n"),
+                ("src/main/resources/clinical/summary/document-summary-prompt.txt", "prompt\n")):
+            path = self.root / relative
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(content, encoding="utf-8")
+        self.git("init", "-q")
+        self.git("add", "-A")
+        self.git("-c", "user.name=T", "-c", "user.email=t@example.test", "commit", "-q", "-m", "x")
+        self.tools = self.root / "tools/ai-clinical-summary-draft"
+        self.texts = {"d1": "FAKE development note", "h1": "FAKE held-back note"}
+        entry = lambda key: {"label": key, "fixture": key, "note_index": 0, "document_sha256": common.sha(self.texts[key])}
+        self.v1 = self.root / "v1.json"
+        self.v1.write_text(json.dumps({"sha256": {"development_documents": [entry("d1")],
+                                                  "holdout_documents": [entry("h1")]},
+                                       "policy": {"holdout_rule_sha256": "r"}}), encoding="utf-8")
+        self.heads = {"5656": "a" * 40, "6442": "b" * 40}
+        self.identity = "openrouter:fake/model:fakeprovider:temp0"
+        self.text = lambda entry: self.texts[entry["fixture"]]
+
+    def tearDown(self):
+        self.temp.cleanup()
+
+    def git(self, *args):
+        subprocess.run(["git", *args], cwd=self.root, check=True, capture_output=True)
+
+    def build(self):
+        return freeze_v2.build(self.tools, self.heads, self.identity, self.v1, self.text)
+
+    def check(self, freeze, heads=None, identity=None, v1=None):
+        return freeze_v2.check(freeze, self.tools, self.heads if heads is None else heads, identity or self.identity,
+                               v1 or self.v1, self.text)
+
+    def test_a_fresh_freeze_checks_clean_and_says_no_output_was_seen(self):
+        freeze = self.build()
+        self.assertFalse(freeze["outputs_seen"])
+        self.assertEqual(freeze["version"], 2)
+        self.assertEqual(self.check(freeze), [])
+        self.assertIn("not established", freeze["decision_rule"]["text"])
+
+    def test_anything_that_moved_is_named(self):
+        freeze = self.build()
+        (self.tools / "gateway.py").write_text("print('two')\n", encoding="utf-8")
+        (self.tools / "new.py").write_text("x = 1\n", encoding="utf-8")
+        (self.root / "src/main/resources/clinical/summary/document-summary-prompt.txt").unlink()
+        problems = self.check(freeze)
+        self.assertIn("tools/ai-clinical-summary-draft/gateway.py: changed", problems)
+        self.assertIn("tools/ai-clinical-summary-draft/new.py: added since the freeze", problems)
+        self.assertIn("src/main/resources/clinical/summary/document-summary-prompt.txt: missing", problems)
+
+    def test_a_moved_head_a_changed_identity_and_unverifiable_heads_are_refused(self):
+        freeze = self.build()
+        self.assertEqual(self.check(freeze, heads={"5656": "a" * 40, "6442": "c" * 40}), ["#6442 moved"])
+        self.assertIn("the model identity differs from the freeze", self.check(freeze, identity="openrouter:other"))
+        self.assertIn("the pull request heads could not be verified", freeze_v2.check(
+            freeze, self.tools, None, self.identity, self.v1, self.text))
+
+    def test_a_changed_document_a_changed_v1_and_an_edited_rule_are_refused(self):
+        freeze = self.build()
+        self.texts["h1"] = "edited"
+        self.assertEqual(self.check(freeze), ["holdout document 1: changed"])
+        self.texts["h1"] = "FAKE held-back note"
+        self.v1.write_text(self.v1.read_text(encoding="utf-8") + " ", encoding="utf-8")
+        self.assertIn("v1 changed or is missing", self.check(freeze))
+        self.v1.write_text(self.v1.read_text(encoding="utf-8").rstrip(), encoding="utf-8")
+        edited = json.loads(json.dumps(freeze))
+        edited["decision_rule"]["text"] += " (softened)"
+        self.assertIn("the decision rule changed", self.check(edited))
+        edited = json.loads(json.dumps(freeze))
+        edited["outputs_seen"] = True
+        self.assertIn("the freeze does not say that no output had been seen", self.check(edited))
+
+    def test_it_will_not_freeze_what_is_uncommitted_or_ill_specified(self):
+        (self.tools / "gateway.py").write_text("print('dirty')\n", encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "uncommitted"):
+            self.build()
+        self.git("checkout", "--", ".")
+        for heads in ({}, {"1": "short"}):
+            with self.assertRaises(ValueError):
+                freeze_v2.build(self.tools, heads, self.identity, self.v1, self.text)
+        with self.assertRaises(ValueError):
+            freeze_v2.build(self.tools, self.heads, "", self.v1, self.text)
+        self.texts["d1"] = "not what v1 froze"
+        with self.assertRaisesRegex(ValueError, "do not match"):
+            self.build()
+
+    def test_live_heads_come_from_gh_and_a_failure_is_an_error_not_a_guess(self):
+        calls = []
+
+        def fake(command, **_):
+            calls.append(command)
+            return SimpleNamespace(returncode=0, stdout=("d" * 40) + "\n")
+
+        self.assertEqual(freeze_v2.read_live_heads(["5656"], fake), {"5656": "d" * 40})
+        self.assertEqual(calls[0][:3], ["gh", "pr", "view"])
+        with self.assertRaises(RuntimeError):
+            freeze_v2.read_live_heads(["1"], lambda *a, **k: SimpleNamespace(returncode=1, stdout=""))
+
+
+class Runner(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.dir = Path(self.temp.name)
+        self.texts = {label: f"FAKE body of {label}" for label in LABELS}
+        entries = [{"label": label, "fixture": label, "note_index": 0, "document_sha256": common.sha(self.texts[label])}
+                   for label in LABELS]
+        self.freeze = {"documents": {"development": entries, "holdout": entries}, "_sha256": "f" * 64}
+        self.lines = []
+
+    def tearDown(self):
+        self.temp.cleanup()
+
+    def go(self, summarize, split="development", limit=0, log=None):
+        return holdout_runner.run(self.freeze, split, "candidate", 1, self.dir / "run.jsonl", summarize,
+                                  lambda entry: self.texts[entry["label"]], "openrouter:fake", limit, log,
+                                  self.lines.append)
+
+    def answer(self, body):
+        return {"accepted": True, "output": {"overview": "FAKE", "points": [point("A FAKE finding.")]},
+                "calls": [{"usage": {"cost": 0.01}}], "review_trace": []}
+
+    def test_a_run_writes_raw_records_and_prints_only_counts(self):
+        log = self.dir / "runs.log"
+        summary = self.go(self.answer, "holdout", log=log)
+        self.assertEqual((summary["documents"], summary["answered"], summary["incomplete"]), (6, 6, False))
+        rows = common.read_jsonl(self.dir / "run.jsonl")
+        self.assertEqual(len(rows), 6)
+        self.assertEqual(rows[0]["freeze_sha256"], "f" * 64)
+        printed = "\n".join(self.lines)
+        for label in LABELS:
+            self.assertNotIn(label, printed)
+        self.assertNotIn("FAKE finding", printed)
+        self.assertIn("cost_usd=0.06000", log.read_text(encoding="utf-8"))
+
+    def test_three_failures_in_a_row_stop_the_run_and_it_is_reported_incomplete(self):
+        summary = self.go(lambda body: {"accepted": False, "error": "x", "calls": []})
+        self.assertEqual((summary["documents"], summary["incomplete"]), (3, True))
+
+    def test_a_success_between_failures_does_not_stop_it(self):
+        sequence = iter([False, False, True, False, False, True])
+        summary = self.go(lambda body: {"accepted": next(sequence), "output": {"points": []}, "calls": []})
+        self.assertEqual((summary["documents"], summary["incomplete"]), (6, False))
+
+    def test_a_changed_document_sends_nothing(self):
+        self.texts[LABELS[0]] = "edited"
+        sent = []
+        with self.assertRaises(SystemExit):
+            self.go(lambda body: sent.append(body) or self.answer(body))
+        self.assertEqual(sent, [])
+
+    def test_a_run_resumes_where_it_stopped_and_limit_is_honoured(self):
+        self.go(self.answer, limit=2)
+        self.assertEqual(len(common.read_jsonl(self.dir / "run.jsonl")), 2)
+        summary = self.go(self.answer)
+        self.assertEqual(summary["documents"], 4)
+
+    def args(self, **over):
+        base = dict(split="development", code="candidate", out=self.dir / "x.jsonl", holdout_confirmed=False,
+                    live_heads=False, heads_file=None, candidate_tools=Path("."), model_identity="id")
+        return SimpleNamespace(**{**base, **over})
+
+    def test_the_held_back_split_needs_confirmation_and_never_overwrites(self):
+        text = json.dumps({"candidate": {"pr_heads": {}}})
+        with self.assertRaises(SystemExit):
+            holdout_runner.preflight(self.args(split="holdout"), text, lambda *a: [])
+        confirmed = self.args(split="holdout", holdout_confirmed=True)
+        holdout_runner.preflight(confirmed, text, lambda *a: [])
+        confirmed.out.write_text("", encoding="utf-8")
+        with self.assertRaises(SystemExit):
+            holdout_runner.preflight(confirmed, text, lambda *a: [])
+
+    def test_a_moved_freeze_stops_a_candidate_or_held_back_run_before_anything_is_sent(self):
+        text = json.dumps({"candidate": {"pr_heads": {}}})
+        with self.assertRaises(SystemExit):
+            holdout_runner.preflight(self.args(), text, lambda *a: ["#6442 moved"])
+        with self.assertRaises(SystemExit):
+            holdout_runner.preflight(self.args(code="baseline", split="holdout", holdout_confirmed=True), text,
+                                     lambda *a: ["#6442 moved"])
+        holdout_runner.preflight(self.args(code="baseline"), text, lambda *a: ["#6442 moved"])  # development baseline
+
+
+class ReviewSheet(unittest.TestCase):
+    def freeze(self):
+        entries = [{"label": label, "fixture": label, "note_index": 0, "document_sha256": common.sha(label)}
+                   for label in LABELS]
+        return {"documents": {"development": entries, "holdout": entries},
+                "candidate": {"files": {"resources": {"src/x/document-summary-prompt.txt": "p" * 64}}},
+                "model_identity": "openrouter:fake", "tooling": {"scorer/compare.py": "s" * 64}}
+
+    def records(self):
+        rows = []
+        for n, label in enumerate(LABELS):
+            points = [point(f"Finding {i} number {i} is documented.", [f"Finding {i} number {i} is documented."])
+                      for i in range(5)]
+            if n == 1:
+                points.append(point("The patient has no fever.", ["Fever for two days."]))  # NEGATION_MISMATCH
+            rows.append(record(label, points=points))
+        rows[2]["left_out"] = [{"text": "An allergy line.", "evidence": ["Allergy: penicillin."], "reason": "x"}]
+        rows[3]["output"]["points"][0]["kind"] = "own_words"
+        rows[4]["output"]["points"][1]["kind"] = "added_negative"
+        return rows
+
+    def make(self, records=None, seed="seed", structural=False, facts=None):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        path = Path(self.temp.name) / "run1.jsonl"
+        path.write_text("\n".join(json.dumps(r) for r in (records or self.records())) + "\n", encoding="utf-8")
+        return review_sheet.load_rows(self.freeze(), [path], "development", seed, facts, structural), path
+
+    def test_every_flag_every_special_row_and_one_row_per_document_are_there_and_a_seeded_fifth_of_the_rest(self):
+        rows, _ = self.make()
+        kinds = {r["kind"] for r in rows}
+        self.assertEqual(kinds, {"point", "left_out", "own_words", "added_negative"})
+        self.assertTrue(any("a negative on one side only" in r["flags"] for r in rows))
+        self.assertEqual({r["document"] for r in rows}, {f"document {n}" for n in range(1, 7)})
+        total_points = sum(len(r["output"]["points"]) for r in self.records())
+        self.assertLess(len(rows), total_points)  # a fifth, not all of them
+        again, _ = self.make()
+        self.assertEqual([r["review_id"] for r in rows], [r["review_id"] for r in again])
+        other, _ = self.make(seed="another")
+        self.assertNotEqual([r["review_id"] for r in rows], [r["review_id"] for r in other])
+
+    def test_rows_name_no_label_and_the_ids_are_bound_to_the_content(self):
+        rows, path = self.make()
+        self.assertTrue(all(not r["document"].startswith("FAKE") for r in rows))
+        records = self.records()
+        records[1]["output"]["points"][5]["text"] = "The patient has no fever today."
+        changed, _ = self.make(records)
+        flagged = [r for r in rows if "negative on one side" in r["flags"]][0]
+        self.assertNotIn(flagged["review_id"], {r["review_id"] for r in changed})
+
+    def test_a_row_from_another_prompt_or_model_has_another_id(self):
+        rows, path = self.make()
+        other = self.freeze()
+        other["model_identity"] = "openrouter:other"
+        again = review_sheet.load_rows(other, [path], "development", "seed")
+        self.assertFalse({r["review_id"] for r in rows} & {r["review_id"] for r in again})
+
+    def test_candidate_facts_are_named_from_the_fact_files_patterns(self):
+        facts = {LABELS[0]: [{"id": "f1", "pattern_groups": [["finding"], ["number"]]}, {"id": "f2", "pattern_groups": [["zzz"]]}]}
+        rows, _ = self.make(facts=facts)
+        first = [r for r in rows if r["document"] == "document 1"][0]
+        self.assertEqual(first["candidate_facts"], "f1")
+
+    def test_later_runs_only_add_rows_that_differ(self):
+        rows, path = self.make()
+        second = Path(self.temp.name) / "run2.jsonl"
+        second.write_text(path.read_text(encoding="utf-8"), encoding="utf-8")
+        merged = review_sheet.load_rows(self.freeze(), [path, second], "development", "seed")
+        self.assertEqual(len(merged), len(rows))
+        self.assertTrue(all(r["runs"] == "1,2" for r in merged))
+
+    def sheet(self, rows, edit=None):
+        out = io.StringIO()
+        writer = csv.DictWriter(out, fieldnames=review_sheet.FIELDS, extrasaction="ignore")
+        writer.writeheader()
+        writer.writerows(rows)
+        path = Path(self.temp.name) / "sheet.csv"
+        path.write_text(out.getvalue(), encoding="utf-8")
+        return path
+
+    def test_a_filled_sheet_is_checked_and_a_blank_is_pending_not_correct(self):
+        rows, _ = self.make()
+        filled = [dict(r) for r in rows]
+        for r in filled[:3]:
+            r["verdict"] = {"point": "correct", "own_words": "quote_ok", "left_out": "rightly_left_out",
+                            "added_negative": "rightly_added"}[r["kind"]]
+        verdicts = review_sheet.check_sheet(review_sheet.read_sheet(self.sheet(filled)), rows)
+        summary = review_sheet.summarize(rows, [verdicts])
+        self.assertEqual(summary["pending"], len(rows) - 3)
+        self.assertFalse(summary["fails_the_candidate"])
+
+    def test_one_wrong_fails_the_candidate_even_with_rows_pending_and_any_reviewer_counts(self):
+        rows, _ = self.make()
+        first, second = [dict(r) for r in rows], [dict(r) for r in rows]
+        target = next(r for r in rows if r["kind"] == "point")["review_id"]
+        for r in second:
+            if r["review_id"] == target:
+                r["verdict"] = "wrong"
+        sheets = [review_sheet.check_sheet(review_sheet.read_sheet(self.sheet(s)), rows) for s in (first, second)]
+        summary = review_sheet.summarize(rows, sheets)
+        self.assertTrue(summary["fails_the_candidate"])
+        self.assertEqual(summary["wrong"], 1)
+        self.assertGreater(summary["pending"], 0)
+
+    def test_refusals(self):
+        rows, _ = self.make()
+
+        def refuse(mutate, message):
+            filled = [dict(r) for r in rows]
+            mutate(filled)
+            with self.assertRaisesRegex(ValueError, message):
+                review_sheet.check_sheet(review_sheet.read_sheet(self.sheet(filled)), rows)
+
+        refuse(lambda f: f[0].update(text="edited"), "edited review row")
+        refuse(lambda f: f[0].update(flags="none"), "edited review row")
+        refuse(lambda f: f[0].update(review_id="0" * 64), "unknown review row")
+        refuse(lambda f: f.append(dict(f[0])), "duplicate review row")
+        refuse(lambda f: f[0].update(verdict="fine"), "not allowed")
+        point_row = next(r for r in rows if r["kind"] == "point")
+        refuse(lambda f: [r.update(verdict="quote_ok") for r in f if r["review_id"] == point_row["review_id"]],
+               "not allowed for a point row")
+        refuse(lambda f: f[0].update(confirmed_facts="invented"), "confirmed fact")
+        duplicate = Path(self.temp.name) / "dup.csv"
+        header = review_sheet.FIELDS + ["verdict"]
+        duplicate.write_text(",".join(header) + "\n", encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "duplicate"):
+            review_sheet.read_sheet(duplicate)
+
+    def test_the_cover_says_the_seed_the_fraction_and_that_validity_is_not_established(self):
+        rows, _ = self.make()
+        text = review_sheet.cover(rows, "seed", "development", 1)
+        self.assertIn("`seed`", text)
+        self.assertIn("one in five", text)
+        self.assertIn("not established", text)
+
+
+class FakeOllama(BaseHTTPRequestHandler):
+    seen = []
+    models = {"models": [{"name": "fake:4b", "digest": "abc"}]}
+    deterministic = True
+    counter = 0
+
+    def log_message(self, *args):
+        pass
+
+    def respond(self, body):
+        data = json.dumps(body).encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    def do_GET(self):
+        FakeOllama.seen.append(("GET", self.path))
+        self.respond(self.models)
+
+    def do_POST(self):
+        FakeOllama.seen.append(("POST", self.path))
+        self.rfile.read(int(self.headers.get("Content-Length", 0)))
+        FakeOllama.counter += 1
+        content = "FAKE answer" if self.deterministic else f"FAKE answer {FakeOllama.counter}"
+        self.respond({"message": {"content": content}})
+
+
+class Determinism(unittest.TestCase):
+    def setUp(self):
+        FakeOllama.seen, FakeOllama.counter, FakeOllama.deterministic = [], 0, True
+        self.server = HTTPServer(("127.0.0.1", 0), FakeOllama)
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        self.url = f"http://127.0.0.1:{self.server.server_address[1]}"
+        entries = [{"label": f"d{n}", "fixture": f"d{n}", "note_index": 0, "document_sha256": common.sha(f"FAKE {n}")}
+                   for n in range(1, 4)]
+        self.freeze = {"documents": {"development": entries, "holdout": [{"label": "h"}]}}
+        self.text = lambda entry: f"FAKE {entry['label'][1:]}"
+
+    def tearDown(self):
+        self.server.shutdown()
+        self.server.server_close()
+
+    def test_identical_answers_are_deterministic_and_nothing_but_tags_and_chat_is_called(self):
+        report = determinism_check.check(self.freeze, self.url, "fake:4b", 2, self.text, "system")
+        self.assertTrue(report["deterministic"])
+        self.assertEqual([d["document"] for d in report["documents"]], ["development document 1", "development document 2"])
+        self.assertEqual(FakeOllama.counter, 4)
+        self.assertEqual({path for _, path in FakeOllama.seen}, {"/api/tags", "/api/chat"})
+        self.assertNotIn("FAKE answer", json.dumps(report))
+
+    def test_different_answers_are_reported_as_not_deterministic(self):
+        FakeOllama.deterministic = False
+        report = determinism_check.check(self.freeze, self.url, "fake:4b", 2, self.text, "system")
+        self.assertFalse(report["deterministic"])
+
+    def test_a_model_not_on_the_host_is_refused_and_nothing_is_pulled(self):
+        with self.assertRaisesRegex(ValueError, "never pulls"):
+            determinism_check.check(self.freeze, self.url, "other:70b", 2, self.text, "system")
+        self.assertEqual({path for _, path in FakeOllama.seen}, {"/api/tags"})
+
+    def test_a_changed_development_note_is_refused_and_the_script_has_no_pull_path(self):
+        with self.assertRaises(ValueError):
+            determinism_check.check(self.freeze, self.url, "fake:4b", 1, lambda entry: "edited", "system")
+        source = (M8 / "determinism_check.py").read_text(encoding="utf-8")
+        for word in ("/api/pull", "/api/create", "/api/delete", "/api/push"):
+            self.assertNotIn(word, source.replace("`", "").split('"""')[2])
+
+
+if __name__ == "__main__":
+    unittest.main()
