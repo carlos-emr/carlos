@@ -71,6 +71,10 @@ def configure(headings):
 
 configure(HEADINGS)
 MAX_REPEATED_LINE = 160
+# What a letterhead or fax-cover line looks like: "Tel 613-555-0100", "Fax 613-555-0101", "Fax from: ...", a
+# confidentiality notice. (A sentence that merely says "fax the results" has no number after it.)
+CONFIDENTIAL = re.compile(r"\bconfidential\b|\bif received in error\b|\bdestroy (?:it|this)\b", re.I)
+FURNITURE = re.compile(r"\b(?:Tel|Telephone|Phone|Fax)\b[ .:]*(?:\+?\d[\d\-() ]{6,})|\bFax from:", re.I)
 SHAPES = True   # the format-based heading rules (a label and a colon; a short Title-Case line of its own)
 
 
@@ -141,26 +145,26 @@ def cuts(source):
 
 def boilerplate_lines(source):
     """The stripped lines that are letterhead, footer or page furniture, never clinical content: the page markers, the
-    ``Page n of m`` lines, the lines between a page marker and its ``Page n of m`` line (the letterhead block), and any
-    short line that repeats on two or more pages. Empty for text that is not a PDF's."""
+    ``Page n of m`` lines, the letterhead block at the top of a page (the lines from the page marker to the last line
+    in its first five that LOOKS like a letterhead line: a phone or fax number or "Fax from:"), the confidentiality
+    lines wherever they are, and any short line that repeats on two or more pages.
+    A line is never furniture because of where it sits: the Impression on a page's second half is clinical.
+    Empty for text that is not a PDF's."""
     if not is_pdf_text(source):
         return set()
     lines = source.split("\n")
     found = set()
-    in_head = False
     for index, line in enumerate(lines):
         text = line.strip()
         if PAGE_MARKER.fullmatch(text):
-            # the block runs to the next "Page n of m" line, when one follows within a dozen lines
-            ahead = lines[index + 1:index + 13]
-            in_head = any(PAGE_OF.fullmatch(l.strip()) for l in ahead)
             found.add(text)
-            continue
-        if PAGE_OF.fullmatch(text):
+            ahead = lines[index + 1:index + 6]
+            last = max((i for i, l in enumerate(ahead) if FURNITURE.search(l)), default=None)
+            if last is not None:
+                found.update(l.strip() for l in ahead[:last + 1] if l.strip())
+        elif PAGE_OF.fullmatch(text):
             found.add(text)
-            in_head = False
-            continue
-        if in_head and text:
+        elif len(text) <= MAX_REPEATED_LINE and CONFIDENTIAL.search(text):
             found.add(text)
     if len(PAGE_MARKER.findall(source)) >= 2:
         count = {}

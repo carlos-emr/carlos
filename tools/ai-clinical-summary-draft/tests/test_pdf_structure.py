@@ -135,6 +135,32 @@ class WrapAwareAddBack(unittest.TestCase):
         self.assertFalse(clean['pdf'])
 
 
+class Furniture(unittest.TestCase):
+    FAX = ("\nPage 1:\nFax from: Test Clinic   To: Dr. FAKE-Moreau   Pages: 2\nTest Clinic\nTel 613-555-0141  Fax 613-555-0142\n"
+           "Dear Dr. FAKE-Moreau, thank you for referring Mr. FAKE-Doe.\nHe has exertional chest tightness.\n"
+           "Confidential: for the named patient's care team. If received in error call 613-555-0141.\nPage 1 of 2\n"
+           "\nPage 2:\nFax from: Test Clinic   To: Dr. FAKE-Moreau   Pages: 2\nIMPRESSION\nProbable stable angina.\n"
+           "PLAN\n1. Coronary angiography booked for January 28.\nConfidential: for the named patient's care team. If received in error call 613-555-0141.\nPage 2 of 2\n")
+
+    def test_a_pages_clinical_lines_are_never_furniture_because_of_where_a_page_n_of_m_line_sits(self):
+        furniture = pdf.boilerplate_lines(self.FAX)
+        for line in ("IMPRESSION", "Probable stable angina.", "PLAN", "1. Coronary angiography booked for January 28.",
+                     "He has exertional chest tightness."):
+            self.assertNotIn(line, furniture)
+
+    def test_the_letterhead_lines_the_page_numbers_and_the_confidentiality_notice_are(self):
+        furniture = pdf.boilerplate_lines(self.FAX)
+        self.assertIn("Page 1:", furniture)
+        self.assertIn("Page 2 of 2", furniture)
+        self.assertIn("Test Clinic", furniture)
+        self.assertIn("Tel 613-555-0141  Fax 613-555-0142", furniture)
+        self.assertTrue(any(line.startswith("Confidential: for the named") for line in furniture))
+
+    def test_a_sentence_that_merely_says_fax_is_not_a_letterhead_line(self):
+        text = "\nPage 1:\nFax the results to the surgeon when they are back.\nImpression: stable.\nPage 1 of 1\n"
+        self.assertNotIn("Fax the results to the surgeon when they are back.", pdf.boilerplate_lines(text))
+
+
 class Passages(unittest.TestCase):
     def test_every_passage_is_an_exact_piece_of_the_text_and_the_text_is_covered(self):
         passages = document.source_passages(LETTER)
