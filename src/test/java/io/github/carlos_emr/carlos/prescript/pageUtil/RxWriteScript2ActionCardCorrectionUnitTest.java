@@ -683,6 +683,27 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldRejectAnUnacknowledgedLegacyRetryAfterAQuantityCalculation() throws Exception {
+        request.setParameter("action", "updateQty");
+        request.setParameter("randomId", "1");
+        request.setParameter("quantity", "60");
+        card.setPolicyViolations(null);
+        assertThat(action.updateDrug()).isNull();
+        assertThat(card.getQuantity()).isEqualTo("60");
+        assertThat(card.getCalculationSequence()).isOne();
+        assertThat(card.getPolicyViolations()).isEmpty();
+
+        request.setParameter("quantity", "90");
+        response = new MockHttpServletResponse();
+        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        assertThat(new RxWriteScript2Action(mockSignatureStampService).updateDrug()).isEqualTo(RxWriteScript2Action.NONE);
+        assertThat(response.getStatus()).isEqualTo(409);
+        assertThat(response.getContentAsString()).contains("STALE_RX_STASH");
+        assertThat(card.getQuantity()).isEqualTo("60");
+        assertThat(card.getCalculationSequence()).isOne();
+    }
+
+    @Test
     void shouldAllowOverlappingCalculationsFromOneWindowButRefuseAnotherWindowAndStaleRetry() throws Exception {
         String firstWindow = "a".repeat(32);
         String secondWindow = "b".repeat(32);

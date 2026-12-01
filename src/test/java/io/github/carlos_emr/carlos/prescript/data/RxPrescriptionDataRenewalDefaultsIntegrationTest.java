@@ -273,4 +273,75 @@ class RxPrescriptionDataRenewalDefaultsIntegrationTest extends CarlosTestBase {
         assertThat(reload(previous.getId()).getQuantity()).isEqualTo("2.5 mL");
     }
 
+    @Test
+    void shouldKeepTheRecordedQuantityAndUnit_whenAnOlderClientSeparatesThemForDisplay() {
+        var previous = persistSource(false);
+        var original = entityManager.find(Drug.class, previous.getId());
+        original.setQuantity("2.5 mL");
+        original.setUnitName(null);
+        original.setSpecial("Use as directed");
+        entityManager.flush();
+        entityManager.clear();
+        var data = new RxPrescriptionData();
+        var renewal = data.newPrescription(PROVIDER_NO, DEMO_NO, data.getPrescription(previous.getId()));
+
+        renewal.setCarriedDispenseDisplay("2.5", "mL");
+
+        assertThat(renewal.getDispenseQuantityText()).isEqualTo("2.5 mL");
+        assertThat(renewal.getCarriedPackageUnit()).isNull();
+        assertThat(renewal.getRecordedQuantity()).isEqualTo("2.5 mL");
+        assertThat(renewal.getRecordedUnitName()).isNull();
+        assertThat(renewal.Save("5057")).isTrue();
+        for (int id : new int[]{previous.getId(), renewal.getDrugId()}) {
+            var saved = reload(id);
+            assertThat(saved.getQuantity()).isEqualTo("2.5 mL");
+            assertThat(saved.getUnitName()).isNull();
+        }
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {false, true})
+    void shouldDistinguishAnUnknownQuantityFromAnExplicitZero_whenSavingARenewal(boolean enteredZero) {
+        var previous = persistSource(false);
+        var original = entityManager.find(Drug.class, previous.getId());
+        original.setQuantity(null);
+        original.setSpecial("Use as directed");
+        entityManager.flush();
+        entityManager.clear();
+        var data = new RxPrescriptionData();
+        var renewal = data.newPrescription(PROVIDER_NO, DEMO_NO, data.getPrescription(previous.getId()));
+        assertThat(renewal.getRecordedQuantity()).isNull();
+        assertThat(renewal.getDispenseQuantityText()).isEmpty();
+
+        if (enteredZero) renewal.setQuantity("0");
+
+        assertThat(renewal.Save("5057")).isTrue();
+        var saved = reload(renewal.getDrugId());
+        assertThat(saved.getQuantity()).isEqualTo(enteredZero ? "0" : null);
+        assertThat(saved.getUnitName()).isNull();
+        assertThat(reload(previous.getId()).getQuantity()).isNull();
+    }
+
+    @Test
+    void shouldSaveTheEditedStrengthAndKeepTheWrittenQuantity_whenRenewingAnOscarPrescription() {
+        var previous = persistSource(false);
+        var original = entityManager.find(Drug.class, previous.getId());
+        original.setQuantity("2.5 mL");
+        original.setSpecial("Use as directed");
+        entityManager.flush();
+        entityManager.clear();
+        var data = new RxPrescriptionData();
+        var renewal = data.newPrescription(PROVIDER_NO, DEMO_NO, data.getPrescription(previous.getId()));
+
+        renewal.setDosage("20");
+
+        assertThat(renewal.Save("5057")).isTrue();
+        var saved = reload(renewal.getDrugId());
+        assertThat(saved.getDosage()).isEqualTo("20");
+        assertThat(saved.getQuantity()).isEqualTo("2.5 mL");
+        assertThat(saved.getUnitName()).isNull();
+        var unchanged = reload(previous.getId());
+        assertThat(unchanged.getDosage()).isEqualTo("10");
+        assertThat(unchanged.getQuantity()).isEqualTo("2.5 mL");
+    }
 }

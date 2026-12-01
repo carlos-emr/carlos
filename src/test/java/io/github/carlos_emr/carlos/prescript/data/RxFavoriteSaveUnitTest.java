@@ -125,6 +125,34 @@ class RxFavoriteSaveUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldRejectABlankNameBeforeWritingANewOrEditedFavorite() {
+        FavoriteDao dao = mock(FavoriteDao.class);
+        registerMock(FavoriteDao.class, dao);
+        var data = new RxPrescriptionData();
+        var card = data.newPrescription("999998", 1);
+        card.setSpecial("Use as directed");
+        assertThatThrownBy(() -> card.AddToFavorites("999998", " "))
+                .isInstanceOf(IllegalArgumentException.class).hasMessage("Favorite name is required");
+        verifyNoInteractions(dao);
+
+        var stored = new Favorite();
+        stored.setId(42);
+        stored.setName("Original name");
+        stored.setSpecial("Prior instructions");
+        when(dao.find(42)).thenReturn(stored);
+        var edited = data.getFavorite(42);
+        edited.setFavoriteName(" ");
+        edited.setSpecial("Revised instructions");
+        clearInvocations(dao);
+        assertThatThrownBy(edited::Save)
+                .isInstanceOf(IllegalArgumentException.class).hasMessage("Favorite name is required");
+        verify(dao).find(42);
+        verifyNoMoreInteractions(dao);
+        assertThat(stored.getName()).isEqualTo("Original name");
+        assertThat(stored.getSpecial()).isEqualTo("Prior instructions");
+    }
+
+    @Test
     void shouldPreserveNullCustomInstructions_whenEditingExistingFavoriteUnchanged() throws Exception {
         FavoriteDao dao = mock(FavoriteDao.class);
         registerMock(FavoriteDao.class, dao);

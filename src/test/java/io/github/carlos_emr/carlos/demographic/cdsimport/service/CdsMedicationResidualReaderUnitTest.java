@@ -157,7 +157,8 @@ class CdsMedicationResidualReaderUnitTest {
 
     @ParameterizedTest
     @CsvSource({"Original,5,mg,5 mg,true", "Substitute,5,mg,5 mg,false",
-            "Original,10,mg,5 mg,false", "Original,5,g,5 mg,false", "Original,5,mg,10 mg,false"})
+            "Original,10,mg,5 mg,false", "Original,5,g,5 mg,false", "Original,5,mg,10 mg,false",
+            "Original,5,mg,,false"})
     void shouldRestoreLegacyIngredientsOnlyForTheSameProduct_whenThereIsNoProductFingerprint(
             String name, String amount, String unit, String description, boolean matches) throws Exception {
         String ingredients = "[{\"name\":\"Synthetic component\",\"strength\":\"5\",\"unit\":\"mg\"}]";
@@ -169,8 +170,8 @@ class CdsMedicationResidualReaderUnitTest {
         String carrier = new ObjectMapper().writeValueAsString(Map.of("version", 1, "fields", row))
                 .replace(" ", "\\u0020");
         String standard = "<DrugName>" + name + "</DrugName><Strength><cdsd:Amount>" + amount
-                + "</cdsd:Amount><cdsd:UnitOfMeasure>" + unit + "</cdsd:UnitOfMeasure></Strength>"
-                + "<DrugDescription>" + description + "</DrugDescription>";
+                + "</cdsd:Amount><cdsd:UnitOfMeasure>" + unit + "</cdsd:UnitOfMeasure></Strength>";
+        if (description != null) standard += "<DrugDescription>" + description + "</DrugDescription>";
         var record = parsed("MedicationsAndTreatments", "<ResidualInfo>"
                 + element(CdsNativeExtensionContract.MEDICATION_SOURCE_CONTEXT, "string", carrier)
                 + "</ResidualInfo>" + standard);

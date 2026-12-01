@@ -288,6 +288,33 @@ class CdsSourceContextRestorationUnitTest {
         }
     }
 
+    @ParameterizedTest
+    @CsvSource({"00012345,00012345,true", ",,true", "00012345,00012346,false",
+            "00012345,12345,false", "00012345,,false", ",00012345,false"})
+    void shouldRestoreArchiveDirectionsOnlyWhenTheDrugIdentifiersAgree(
+            String recordedDin, String displayedDin, boolean sameIdentity) throws Exception {
+        var archive = new CdsNativeExtensionContract.ArchiveRegimen(
+                "Synthetic source medicine", recordedDin, "1", "bottle", "Use once daily", "Keep refrigerated");
+        var standard = new LinkedHashMap<>(Map.of("Quantity", "1 bottle", "PrescriptionInstructions", "Use once daily"));
+        if (displayedDin != null) standard.put("DrugIdentificationNumber", displayedDin);
+        var record = medicationResidual(standard, CdsNativeExtensionContract.MEDICATION_ARCHIVE_REGIMEN,
+                archive.encode(), "string");
+
+        if (sameIdentity) {
+            var restored = normalization.medication(record);
+            assertThat(restored.din()).isEqualTo(recordedDin);
+            assertThat(restored.quantityUnit()).isEqualTo("bottle");
+            assertThat(restored.writtenDirections().text()).isEqualTo("Use once daily");
+            assertThat(restored.pharmacyInstructions()).isEqualTo("Keep refrigerated");
+        } else {
+            assertThatThrownBy(() -> normalization.medication(record))
+                    .isInstanceOfSatisfying(CdsClinicalException.class, error -> {
+                        assertThat(error.code()).isEqualTo("CDS_MEDICATION_NATIVE_FIELD_REQUIRES_REVIEW");
+                        assertThat(error.field()).isEqualTo("DrugIdentificationNumber");
+                    });
+        }
+    }
+
     @org.junit.jupiter.params.ParameterizedTest
     @org.junit.jupiter.params.provider.ValueSource(booleans = {false, true})
     void shouldKeepTheOriginalCommentAfterTheLongBrandName_whenTheCurrentRowProvesItsExactText(boolean controlInName)

@@ -202,6 +202,51 @@ class RxFavoriteWriteUnitTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest
+    @CsvSource({"-1,3,-1,4,true", "1,-1,2,-1,true", "1,3,-2,3,false", "1,3,1,-2,false"})
+    void shouldRetainOnlyAnExistingMissingDoseMarker_whenEditingTheOtherFavouriteBound(
+            float oldMinimum, float oldMaximum, String submittedMinimum, String submittedMaximum,
+            boolean accepted) throws Exception {
+        stored.setTakeMin(oldMinimum);
+        stored.setTakeMax(oldMaximum);
+        var action = new RxUpdateFavorite2Action();
+        action.setFavoriteId(String.valueOf(FAVORITE_ID));
+        action.setFavoriteName("Reviewed favourite");
+        action.setRepeat("0");
+        action.setTakeMin(submittedMinimum);
+        action.setTakeMax(submittedMaximum);
+
+        assertThat(action.execute()).isEqualTo(accepted ? ActionSupport.SUCCESS : ActionSupport.NONE);
+
+        if (accepted) {
+            verify(favoriteDao).merge(stored);
+            assertThat(stored.getTakeMin()).isEqualTo(Float.parseFloat(submittedMinimum));
+            assertThat(stored.getTakeMax()).isEqualTo(Float.parseFloat(submittedMaximum));
+        } else {
+            assertThat(response.getStatus()).isEqualTo(400);
+            verify(favoriteDao, never()).merge(any());
+            assertThat(stored.getTakeMin()).isEqualTo(oldMinimum);
+            assertThat(stored.getTakeMax()).isEqualTo(oldMaximum);
+        }
+    }
+
+    @Test
+    void shouldKeepARecordedRepeatCount_whenTheFavouriteFormPostsAnEmptyCount() throws Exception {
+        stored.setRepeat(2);
+        stored.setName("Recorded favourite");
+        var action = new RxUpdateFavorite2Action();
+        action.setFavoriteId(String.valueOf(FAVORITE_ID));
+        action.setFavoriteName("New name");
+        action.setRepeat("");
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+
+        assertThat(response.getStatus()).isEqualTo(400);
+        verify(favoriteDao, never()).merge(any());
+        assertThat(stored.getRecordedRepeat()).isEqualTo(2);
+        assertThat(stored.getName()).isEqualTo("Recorded favourite");
+    }
+
+    @ParameterizedTest
     @org.junit.jupiter.params.provider.ValueSource(strings = {"Infinity", "NaN", "-1", "invalid"})
     void shouldRefuseInvalidUpperBoundsWithoutChangingTheSavedFavorite_whenTheFormUpdatesIt(String maximum) throws Exception {
         stored.setTakeMin(1);
@@ -450,15 +495,28 @@ class RxFavoriteWriteUnitTest extends CarlosUnitTestBase {
         assertThat(card.getRecordedUnitName()).isEqualTo("cap");
     }
 
-    @Test
-    void shouldRefuseUnreconciledFavoriteDirections_withoutChangingStoredData() throws Exception {
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldRefuseUnreconciledFavoriteDirections_withoutChangingStoredData(boolean ajax) throws Exception {
         stored.setSpecial("Take once");
         stored.setQuantity("21");
         stored.setUnitName("cap");
-        editParameters(String.valueOf(FAVORITE_ID), "2");
-        request.setParameter("quantity", "30 cap");
-        request.setParameter("special", "Take once\nQty:99 cap Repeats:8");
-        ajaxEdit();
+        String conflictingDirections = "Take once\nQty:99 cap Repeats:8";
+        if (ajax) {
+            editParameters(String.valueOf(FAVORITE_ID), "2");
+            request.setParameter("quantity", "30 cap");
+            request.setParameter("special", conflictingDirections);
+            ajaxEdit();
+        } else {
+            var action = new RxUpdateFavorite2Action();
+            action.setFavoriteId(String.valueOf(FAVORITE_ID));
+            action.setFavoriteName("Reviewed favourite");
+            action.setRepeat("2");
+            action.setQuantity("30");
+            action.setSpecial(conflictingDirections);
+            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        }
+        verify(favoriteDao, never()).merge(any());
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(response.getHeader("X-Carlos-Rx-Review")).isEqualTo("dispensing");
         assertThat(stored.getQuantity()).isEqualTo("21");
@@ -639,6 +697,23 @@ class RxFavoriteWriteUnitTest extends CarlosUnitTestBase {
         assertThat(foreign.execute()).isEqualTo(ActionSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(403);
         verify(favoriteDao).remove(FAVORITE_ID);
+    }
+
+    @ParameterizedTest
+    @CsvSource({",,,true", "Recorded custom name,,,true", ",Brand,,false", ",,Generic,false",
+            "Recorded custom name,Brand,Generic,true"})
+    void shouldChooseTheCorrectNameEditor_whenOpeningASavedFavourite(
+            String customName, String brand, String generic, boolean customEditor) {
+        stored.setCustomName(customName);
+        stored.setBn(brand);
+        stored.setGn(generic);
+
+        var favourite = new RxPrescriptionData().getFavorite(FAVORITE_ID);
+
+        assertThat(favourite.usesCustomNameEditor()).isEqualTo(customEditor);
+        assertThat(favourite.getCustomName()).isEqualTo(customName);
+        assertThat(favourite.getBN()).isEqualTo(brand);
+        assertThat(favourite.getGN()).isEqualTo(generic);
     }
 
     private enum DispenseUnitSource { NATIVE, CONFIRMED_IMPORT, HISTORICAL_DOSE_COPY, UNCONFIRMED_IMPORT }
