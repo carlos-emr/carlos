@@ -11,6 +11,7 @@ from email.utils import parsedate_to_datetime
 import getpass
 import hashlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import ipaddress
 import json
 import math
 import os
@@ -353,15 +354,81 @@ def committed_notes():
     return tuple(notes), labels
 
 
+BIND_HOST = "127.0.0.1"
+PDF_CORPUS_MAX_ENTRIES = 100
+PDF_CORPUS_MAX_TEXT = 200_000
+PDF_CORPUS_KEYS = {"name", "pdf_sha256", "text_sha256", "text"}
+
+
+class PdfCorpusError(ValueError):
+    """A PDF corpus manifest that cannot be loaded. Its message names a position or a field, never a text, so it is
+    safe to print."""
+
+
+def is_loopback(host):
+    """True only for a literal loopback address ("localhost" is a name, not an address, and is refused)."""
+    try:
+        return ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        return False
+
+
+def load_pdf_corpus(path):
+    """The FAKE PDF texts a document request may carry, as ``{text: name}``, from an explicit manifest.
+
+    ``{"v": 1, "entries": [{"name", "pdf_sha256", "text_sha256", "text"}]}``, read strictly: exactly those keys, at most
+    100 entries, text of at most 200,000 characters, the sha256 fields 64 lowercase hex characters, and sha256 of
+    each text (UTF-8) EQUAL to its ``text_sha256`` (a manifest whose hash is wrong refuses to load: nothing is
+    half-loaded). It never reads a PDF and never calls anything; the texts are what PDFBox gave the generator. Errors
+    name the entry's position, never its text.
+    """
+    def need(condition, message):
+        if not condition:
+            raise PdfCorpusError(message)
+
+    try:
+        manifest = loads(Path(path).read_bytes())
+    except (OSError, ValueError):
+        raise PdfCorpusError("The PDF corpus manifest cannot be read as JSON") from None
+    need(isinstance(manifest, dict) and set(manifest) == {"v", "entries"} and manifest["v"] == 1
+         and type(manifest["v"]) is int, "Invalid PDF corpus manifest")
+    entries = manifest["entries"]
+    need(isinstance(entries, list) and 0 < len(entries) <= PDF_CORPUS_MAX_ENTRIES, "Invalid PDF corpus entries")
+    texts, seen = {}, set()
+    for position, entry in enumerate(entries, start=1):
+        where = f"PDF corpus entry {position}"
+        need(isinstance(entry, dict) and set(entry) == PDF_CORPUS_KEYS, f"{where}: invalid fields")
+        name, text = entry["name"], entry["text"]
+        need(isinstance(name, str) and re.fullmatch(r"[A-Za-z0-9._ -]{1,80}", name), f"{where}: invalid name")
+        for key in ("pdf_sha256", "text_sha256"):
+            need(isinstance(entry[key], str) and re.fullmatch(r"[0-9a-f]{64}", entry[key]), f"{where}: invalid {key}")
+        need(isinstance(text, str) and text.strip() and len(text) <= PDF_CORPUS_MAX_TEXT, f"{where}: invalid text")
+        need(hashlib.sha256(text.encode("utf-8")).hexdigest() == entry["text_sha256"],
+             f"{where}: the text does not match its text_sha256")
+        need(entry["text_sha256"] not in seen and text not in texts, f"{where}: duplicate entry")
+        seen.add(entry["text_sha256"])
+        texts[text] = name
+    return texts
+
+
 class SyntheticNotes:
     """Check outgoing text against the committed corpus, including split note portions.
 
     CARLOS independently verifies the complete chart and authorization. This second
     check prevents a caller's synthetic flag alone from authorizing cloud disclosure.
+
+    ``pdf_texts`` ({text: name}, from ``load_pdf_corpus``) adds the exact texts of FAKE PDFs for the
+    single-document operation only; the chart operations still accept only committed notes.
     """
-    def __init__(self):
+    def __init__(self, pdf_texts=None):
         self.notes, self.labels = committed_notes()
         self.notes = list(self.notes)
+        self.pdf_texts = dict(pdf_texts or {})
+
+    def document_notes(self):
+        """The complete texts a single-document request may carry: every committed note, and the PDF corpus's exact
+        texts. ``document_summary.validate_request`` accepts a source whose text EQUALS one of these (never a part of one)."""
+        return self.notes + [("pdf:" + name, "", text) for text, name in self.pdf_texts.items()]
 
     def label_for(self, sources):
         """The host's display name for the one fixture these sources belong to."""
@@ -382,13 +449,20 @@ class SyntheticNotes:
 
 
 class Gateway:
-    def __init__(self, config, transport=api_request, clock=time.monotonic):
+    def __init__(self, config, transport=api_request, clock=time.monotonic, pdf_corpus=None, bind_host=BIND_HOST):
+        """``pdf_corpus`` (a manifest path) is accepted only when the gateway binds a loopback address, and only
+        as an explicit argument: the configuration file cannot carry it, and the default is none."""
         self.config = dict(config)
         self.transport, self.clock = transport, clock
         self.prompt = (ROOT / "prompt.txt").read_text()
         self.section_prompt = (ROOT / "section-prompt.txt").read_text()
         self.schema = loads((ROOT / "output-schema.json").read_text())
-        self.allowed = SyntheticNotes()
+        if pdf_corpus is not None:
+            if not is_loopback(bind_host):
+                raise PdfCorpusError("A PDF corpus is accepted only when the gateway binds a loopback address")
+            self.allowed = SyntheticNotes(load_pdf_corpus(pdf_corpus))
+        else:
+            self.allowed = SyntheticNotes()
         self.cache = OrderedDict()
         self.cache_lock = threading.Lock()
         self.cache_bytes = 0
@@ -509,7 +583,7 @@ class Gateway:
     def run_document(self, request):
         """Single-document operation; only a complete committed synthetic note may leave the host."""
         self.deadline = self.clock() + 540
-        document_summary.validate_request(request, self.allowed.notes, self.config["request_bytes"])
+        document_summary.validate_request(request, self.allowed.document_notes(), self.config["request_bytes"])
         try:
             output = document_distill.run(self.config, request["sources"][0]["text"],
                                           self.complete, protect=True)
@@ -762,9 +836,12 @@ def main():
     parser.add_argument("--reasoning-tokens", type=int, default=DEFAULTS["reasoning_tokens"])
     parser.add_argument("--section-passes", action=argparse.BooleanOptionalAction, default=DEFAULTS["section_passes"])
     parser.add_argument("--section-workers", type=int, default=DEFAULTS["section_workers"])
+    parser.add_argument("--pdf-corpus", type=Path, help="serve only: a manifest of FAKE PDF texts the single-document "
+                        "operation may also carry (loopback only; never part of the configuration file)")
     args = parser.parse_args()
     path = args.config or runtime_directory() / "openrouter/config.json"
     try:
+        require(args.pdf_corpus is None or args.command == "serve", "--pdf-corpus is for serve only")
         if args.command == "configure":
             require(sys.stdin.isatty(), "Run configure in an interactive terminal for hidden key entry")
             config = dict(DEFAULTS, model=args.model, provider=args.provider,
@@ -788,9 +865,13 @@ def main():
             require(isinstance(result.get("data"), dict), "Invalid key-check response")
             print("API key accepted. No model inference requested; model access is checked on generation.")
             return
-        gateway = Gateway(config)
-        with ThreadingHTTPServer(("127.0.0.1", config["port"]), handler_for(gateway)) as server:
-            print(f"OpenRouter synthetic gateway: 127.0.0.1:{config['port']} / {config['model']}; "
+        gateway = Gateway(config, pdf_corpus=args.pdf_corpus, bind_host=BIND_HOST)
+        if args.pdf_corpus is not None:
+            # Names only, never a text.
+            print(f"PDF corpus: {len(gateway.allowed.pdf_texts)} FAKE documents: "
+                  + ", ".join(sorted(gateway.allowed.pdf_texts.values())), flush=True)
+        with ThreadingHTTPServer((BIND_HOST, config["port"]), handler_for(gateway)) as server:
+            print(f"OpenRouter synthetic gateway: {BIND_HOST}:{config['port']} / {config['model']}; "
                   f"provider {config['provider']}; "
                   f"memory cache {config['cache_seconds']}s. Keep this terminal open.", flush=True)
             try:
@@ -799,7 +880,8 @@ def main():
                 pass
     except (OSError, ValueError, TypeError, KeyError, UpstreamError) as error:
         # Config/OS exceptions can contain private content; only upstream's fixed messages are safe.
-        message = str(error) if isinstance(error, UpstreamError) else "Check the config, permissions, fixture files and port availability."
+        message = (str(error) if isinstance(error, (UpstreamError, PdfCorpusError))
+                   else "Check the config, permissions, fixture files and port availability.")
         parser.exit(1, message + "\n")
 
 
