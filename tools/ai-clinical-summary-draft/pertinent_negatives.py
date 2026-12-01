@@ -87,6 +87,28 @@ def dropped(draft, context, protected=(), scope='history'):
     return result
 
 
+def exact_groups(sentences, passage):
+    """The sentences as points' texts, each text an EXACT piece of ``passage``: neighbouring sentences are joined with
+    the separator the passage has between them (a space, or a line break) and only while the joined text is still in
+    the passage; sentences that are not neighbours (a covered sentence lies between them) stay separate points. A
+    point's words are then a quote of the note, byte for byte, never two bullet lines run together."""
+    texts = []
+    current, count = None, 0
+    for sentence in sentences:
+        if current is not None and count < MAX_EVIDENCE:
+            joined = next((current + sep + sentence for sep in (' ', '\n', '\r\n', '\n\n')
+                           if current + sep + sentence in passage and len(current + sep + sentence) <= MAX_TEXT), None)
+            if joined is not None:
+                current, count = joined, count + 1
+                continue
+        if current is not None:
+            texts.append(current)
+        current, count = sentence, 1
+    if current is not None:
+        texts.append(current)
+    return texts
+
+
 def add(draft, context, protected=(), scope='history'):
     """``(draft with the dropped negatives added, counts)``. ``draft`` is not changed."""
     lost = dropped(draft, context, protected, scope)
@@ -95,15 +117,9 @@ def add(draft, context, protected=(), scope='history'):
     points = [dict(p, evidence_ids=list(p['evidence_ids'])) for p in draft['points']]
     added = 0
     for ref, found in lost.items():
-        chunk = []
-        for sentence in found + [None]:
-            if sentence is not None and len(chunk) < MAX_EVIDENCE and len(' '.join(chunk + [sentence])) <= MAX_TEXT:
-                chunk.append(sentence)
-                continue
-            if chunk:
-                points.append({'text': ' '.join(chunk), 'evidence_ids': [ref]})
-                added += 1
-            chunk = [sentence] if sentence is not None else []
+        for text in exact_groups(found, context['passages'][ref]):
+            points.append({'text': text, 'evidence_ids': [ref]})
+            added += 1
     points.sort(key=lambda p: min(int(r) for r in p['evidence_ids']))
     return {'points': points}, {'pertinent-negative-added': added,
                                 'pertinent-negative-sentences': sum(len(v) for v in lost.values())}
