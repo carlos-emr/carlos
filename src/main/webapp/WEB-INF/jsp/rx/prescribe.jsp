@@ -414,9 +414,21 @@ List<RxPrescriptionData.Prescription> listRxDrugs=(List)request.getAttribute("li
         <%if(genericName!=null&&!genericName.equalsIgnoreCase("null")){%>
         <div><a>${i18nIngredient}:&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<carlos:encode value='<%= genericName %>' context="html"/></a></div><%}%>
        <div class="rxStr" title="not what you mean?" >
-           <a tabindex="-1" href="javascript:void(0);" onclick="focusTo('method_<%=rand%>')">${i18nMethod}:</a><a   id="method_<%=rand%>" onclick="focusTo(this.id)" oninput="markRxTextInput(this)" onfocus="lookEdittable(this.id)" onblur="lookNonEdittable(this.id);updateProperty(this.id);"><carlos:encode value='<%= methodStr %>' context="html"/></a>
-           <a tabindex="-1" href="javascript:void(0);" onclick="focusTo('route_<%=rand%>')">${i18nRoute}:</a><a id="route_<%=rand%>" onclick="focusTo(this.id)" oninput="markRxTextInput(this)" onfocus="lookEdittable(this.id)" onblur="lookNonEdittable(this.id);updateProperty(this.id);"> <carlos:encode value='<%= routeStr %>' context="html"/></a>
-           <a tabindex="-1" href="javascript:void(0);" onclick="focusTo('frequency_<%=rand%>')">${i18nFrequency}:</a><a  id="frequency_<%=rand%>" onclick="focusTo(this.id) " oninput="markRxTextInput(this)" onfocus="lookEdittable(this.id)" onblur="lookNonEdittable(this.id);updateProperty(this.id);"> <carlos:encode value='<%= frequencyStr %>' context="html"/></a>
+           <label for="method_<%=rand%>">${i18nMethod}:</label>
+           <textarea id="method_<%=rand%>" rows="1" cols="8"
+                     oninput="markRxTextInput(this)" onfocus="lookEdittable(this.id)"
+                     onblur="lookNonEdittable(this.id);updateProperty(this.id);">
+<carlos:encode value='<%= methodStr %>' context="html"/></textarea>
+           <label for="route_<%=rand%>">${i18nRoute}:</label>
+           <textarea id="route_<%=rand%>" rows="1" cols="7"
+                     oninput="markRxTextInput(this)" onfocus="lookEdittable(this.id)"
+                     onblur="lookNonEdittable(this.id);updateProperty(this.id);">
+<carlos:encode value='<%= routeStr %>' context="html"/></textarea>
+           <label for="frequency_<%=rand%>">${i18nFrequency}:</label>
+           <textarea id="frequency_<%=rand%>" rows="1" cols="8"
+                     oninput="markRxTextInput(this)" onfocus="lookEdittable(this.id)"
+                     onblur="lookNonEdittable(this.id);updateProperty(this.id);">
+<carlos:encode value='<%= frequencyStr %>' context="html"/></textarea>
            <label for="minimum_<%=rand%>">${i18nMin}:</label>
            <input type="text" size="6" inputmode="decimal" id="minimum_<%=rand%>"
                   value="<carlos:encode value='<%= minimumStr %>' context="htmlAttribute"/>" data-stored-dose="<carlos:encode value='<%= minimumStr %>' context="htmlAttribute"/>"
@@ -429,8 +441,16 @@ List<RxPrescriptionData.Prescription> listRxDrugs=(List)request.getAttribute("li
                   oninput="markRxDoseInput(this)"
                   onkeydown="finishDoseOnEnter(event, this)"
                   onfocus="lookEdittable(this.id)" onblur="lookNonEdittable(this.id);updateProperty(this.id);"/>
-           <a tabindex="-1" href="javascript:void(0);" onclick="focusTo('duration_<%=rand%>')">${i18nDuration}:</a><a  id="duration_<%=rand%>" onclick="focusTo(this.id) " oninput="markRxTextInput(this)" onfocus="lookEdittable(this.id)" onblur="lookNonEdittable(this.id);updateProperty(this.id);"> <carlos:encode value='<%= durationStr %>' context="html"/></a>
-           <a tabindex="-1" href="javascript:void(0);" onclick="focusTo('durationUnit_<%=rand%>')">${i18nDurationUnit}:</a><a  id="durationUnit_<%=rand%>" onclick="focusTo(this.id) " oninput="markRxTextInput(this)" onfocus="lookEdittable(this.id)" onblur="lookNonEdittable(this.id);updateProperty(this.id);"> <carlos:encode value='<%= durationUnitStr %>' context="html"/></a>
+           <label for="duration_<%=rand%>">${i18nDuration}:</label>
+           <textarea id="duration_<%=rand%>" rows="1" cols="5"
+                     oninput="markRxTextInput(this)" onfocus="lookEdittable(this.id)"
+                     onblur="lookNonEdittable(this.id);updateProperty(this.id);">
+<carlos:encode value='<%= durationStr %>' context="html"/></textarea>
+           <label for="durationUnit_<%=rand%>">${i18nDurationUnit}:</label>
+           <textarea id="durationUnit_<%=rand%>" rows="1" cols="6"
+                     oninput="markRxTextInput(this)" onfocus="lookEdittable(this.id)"
+                     onblur="lookNonEdittable(this.id);updateProperty(this.id);">
+<carlos:encode value='<%= durationUnitStr %>' context="html"/></textarea>
            <a tabindex="-1" >${i18nQtyMitte}:</a><a tabindex="-1" id="quantityStr_<%=rand%>"> <carlos:encode value='<%= quantityStr %>' context="html"/></a>
            <a> </a><a tabindex="-1" id="unitName_<%=rand%>"> </a>
            <a> </a><a tabindex="-1" href="javascript:void(0);" id="prn_<%=rand%>" onclick="setPrn('<%=rand%>');updateProperty('prnVal_<%=rand%>');"><%=prnStr%></a>

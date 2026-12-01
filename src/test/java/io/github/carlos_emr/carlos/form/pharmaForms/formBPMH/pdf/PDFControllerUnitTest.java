@@ -554,7 +554,7 @@ class PDFControllerUnitTest {
     }
 
     @Test
-    void shouldPrintThePatientInstruction_whenThePharmacyNoteUsesTheSameWords(@TempDir Path output) throws Exception {
+    void shouldPrintTheRecordedDirectionsAndPharmacyNote_whenTheyShareTheLastLine(@TempDir Path output) throws Exception {
         var drug = new BpmhDrug();
         drug.setGenericName("Test medication");
         drug.setQuantity("7");
@@ -562,12 +562,15 @@ class PDFControllerUnitTest {
         drug.setSpecial("Test medication\nTake one daily\nDo not crush\nDo not crush\nQty:7 tablets Repeats:0");
         drug.usePrescriptionDirections("Test medication", "Do not crush", null, false, "tablets");
         drug.setInstruction("Do not crush");
+        drug.setPatientReportedUse("Takes it at breakfast");
         data.setDrugs(List.of(drug));
         pdfController.setContinueInstructions(true);
         pdfController.setOutputPath(output.toString());
         pdfController.writeDataToPDF(data, new String[]{"1"}, "FAKE-INSTRUCTIONS");
         byte[] bytes = Files.readAllBytes(Path.of(pdfController.getOutputPath()));
-        assertThat(continuationTextAndCheckGeometry(bytes)).contains("Recorded directions: Take one daily\nDo not crush");
+        assertThat(compact(continuationTextAndCheckGeometry(bytes)))
+                .contains(compact("Recorded directions: Take one daily Do not crush "
+                        + "Patient-reported use: Takes it at breakfast Do not crush"));
     }
 
     @Test

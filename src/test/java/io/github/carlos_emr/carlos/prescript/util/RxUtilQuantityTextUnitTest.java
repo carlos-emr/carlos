@@ -347,6 +347,25 @@ class RxUtilQuantityTextUnitTest {
     }
 
     @Test
+    void shouldRetainLimitedUseCodesAndRemoveOnePharmacyCopyOnRenewal() {
+        var source = new io.github.carlos_emr.carlos.commn.model.Drug();
+        source.setQuantity("7");
+        source.setUnitName("tablets");
+        source.setRepeat(0);
+        String pharmacy = "Keep refrigerated";
+        source.setSpecialInstruction(pharmacy);
+        String footer = "Qty:7 tablets Repeats:0";
+        String codes = "LU Code: 123\nLU Code: 456";
+        String directions = "Take daily\n" + pharmacy;
+        for (String recorded : java.util.List.of(
+                directions + "\n" + footer + "\n" + codes + "\n" + pharmacy + "\nReview on Friday",
+                directions + "\n" + pharmacy + "\n" + codes + "\n" + footer + "\nReview on Friday")) {
+            source.setSpecial(recorded.replace("\n", "\r\n"));
+            assertThat(RxUtil.renewalDirections(source)).isEqualTo(directions + "\n" + codes + "\nReview on Friday");
+        }
+    }
+
+    @Test
     void shouldKeepUnverifiedHistoryAndStripOnlyDocumentedSingleFieldsThroughTheRenewalAndBpmhEntryPoints() {
         var source = new io.github.carlos_emr.carlos.commn.model.Drug();
         source.setBrandName("Test product");

@@ -17,6 +17,19 @@ const RxInputValidation = require('../src/main/webapp/share/javascript/rx-input-
 const searchDrug = fs.readFileSync('src/main/webapp/WEB-INF/jsp/rx/SearchDrug3.jsp', 'utf8');
 const prescribe = fs.readFileSync('src/main/webapp/WEB-INF/jsp/rx/prescribe.jsp', 'utf8');
 
+test('the five inline prescription fields have keyboard-accessible labels and preserve multiline text', () => {
+  const template = prescribe.replaceAll('<%=rand%>', '11');
+  for (const field of ['method', 'route', 'frequency', 'duration', 'durationUnit']) {
+    const id = field + '_11';
+    assert.ok(template.includes('<label for="' + id + '">'));
+    const control = template.match(new RegExp('<textarea id="' + id + '"[\\s\\S]*?</textarea>'))?.[0];
+    assert.ok(control, field);
+    assert.ok(control.includes('oninput="markRxTextInput(this)"'));
+    assert.ok(control.includes('updateProperty(this.id)'));
+    assert.ok(control.includes('\n<carlos:encode value=\'<%= ' + field + 'Str %>\' context="html"/></textarea>'));
+  }
+});
+
 function slice(source, from, to) {
   const start = source.indexOf(from);
   const end = source.indexOf(to, start + from.length);
@@ -394,7 +407,7 @@ test('a failed inline route edit blocks Save and Print until retried or confirme
   const card = s.element('set_5', { _rxCalculationPending: false, _rxCalculationErrors: {} });
   const ack = s.element('calculationAck_5', { value: '1' });
   const route = s.element('route_5', {
-    textContent: 'SL',
+    value: 'SL',
     focus() { this.focused = true; },
     removeAttribute(name) { delete this.attributes[name]; },
   });
@@ -452,7 +465,7 @@ test('an idle inline clinical edit advances card._rxSequence and calculationAck 
   const s = cardFields();
   const card = s.element('set_5', { _rxSequence: 2, _rxCalculationPending: false, dataset: { calculationSequence: '2' } });
   const ack = s.element('calculationAck_5', { value: '2' });
-  const freq = s.element('frequency_5', { textContent: 'BID', removeAttribute() {} });
+  const freq = s.element('frequency_5', { value: 'BID', removeAttribute() {} });
   s.context.updateProperty(freq.id);
   s.requests[0].options.onSuccess({ status: 200, responseText: '{"calculationSequence":3}' });
   assert.equal(card._rxSequence, 3);
@@ -466,7 +479,7 @@ test('a stale inline edit sends its observed revision and acknowledgement and re
   const card = s.element('set_5', { _rxSequence: 7, _rxCalculationPending: false });
   const ack = s.element('calculationAck_5', { value: '2' });
   s.element('draftRevision_5', { value: 'window-b-draft' });
-  const route = s.element('route_5', { textContent: 'SL', removeAttribute() {} });
+  const route = s.element('route_5', { value: 'SL', removeAttribute() {} });
   s.context.updateProperty(route.id);
   const parameters = new URLSearchParams(s.requests[0].options.parameters);
   assert.equal(parameters.get('draftRevision'), 'window-b-draft');
@@ -475,7 +488,7 @@ test('a stale inline edit sends its observed revision and acknowledgement and re
   assert.equal(card._rxCalculationConflict, true);
   assert.equal(card.blocked, true);
   assert.equal(ack.value, '2');
-  assert.equal(route.textContent, 'SL', 'the typed edit remains available');
+  assert.equal(route.value, 'SL', 'the typed edit remains available');
   s.context.updateProperty(route.id);
   assert.equal(s.requests.length, 1, 'further edits cannot acknowledge a conflicted card');
 });
@@ -531,7 +544,7 @@ test('a follow-up inline edit uses observed server sequence even when reconcilin
   assert.equal(card._rxObservedSequence, 2);
 
   // Next inline edit must send calculationAck=2 (not stale 1) to avoid false 409 self-conflict.
-  const freq = s.element('frequency_5', { textContent: 'TID', removeAttribute() {} });
+  const freq = s.element('frequency_5', { value: 'TID', removeAttribute() {} });
   s.context.updateProperty(freq.id);
   assert.equal(new URLSearchParams(s.requests[1].options.parameters).get('calculationAck'), '2');
 });
@@ -573,7 +586,7 @@ test('blank inline dose restores server staged dose and invalid duration sets ar
   assert.equal(min.value, '1.5');
   assert.equal(min.attributes['aria-invalid'], undefined);
 
-  const dur = s.element('duration_5', { textContent: '2 weeks', removeAttribute(name) { delete this.attributes[name]; } });
+  const dur = s.element('duration_5', { value: '2 weeks', removeAttribute(name) { delete this.attributes[name]; } });
   s.context.updateProperty(dur.id);
   s.requests[1].options.onFailure({ status: 400, responseText: '{"error":"INVALID_RX_DURATION"}' });
   assert.equal(dur.attributes['aria-invalid'], 'true');

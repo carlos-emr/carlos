@@ -72,8 +72,8 @@ test('a delayed staging quantity response cannot erase newer parsed directions (
   f.reply(f.requests[1]);
   assert.equal(f.field('prn').style.textDecoration, 'none');
   f.reply(f.requests[0], { frequency: '', duration: '', calQuantity: '' });
-  assert.equal(f.field('frequency').textContent, 'BID');
-  assert.equal(f.field('duration').textContent, '14');
+  assert.equal(f.field('frequency').value, 'BID');
+  assert.equal(f.field('duration').value, '14');
   assert.equal(f.field('quantityStr').textContent, '28');
   assert.equal(f.field('quantity').value, '28');
   assert.equal(f.field('minimum').attributes.has('aria-invalid'), false);
@@ -126,10 +126,10 @@ test('the latest quantity calculation updates its card and does not invalidate a
   f.reply(f.requests[2], { duration: '7', calQuantity: '14', priceQuantity: '14' });
   f.reply(f.requests[1], { frequency: 'OD', duration: '30', calQuantity: '30', priceQuantity: '30' });
   f.reply(f.requests[0]);
-  assert.equal(f.field('duration').textContent, '7');
+  assert.equal(f.field('duration').value, '7');
   assert.equal(f.field('quantityStr').textContent, '14');
-  assert.equal(f.field('frequency', '22').textContent, 'OD');
-  assert.equal(f.field('duration', '22').textContent, '30');
+  assert.equal(f.field('frequency', '22').value, 'OD');
+  assert.equal(f.field('duration', '22').value, '30');
   assert.deepEqual(f.quotes, [{ card: '11', quantity: '14' }, { card: '22', quantity: '30' }]);
 });
 
@@ -152,7 +152,7 @@ test('a response for a discarded card cannot change a replacement with the same 
   f.context.updateQty(f.field('quantity'));
   f.elements.set('set_11', {});
   f.reply(f.requests[0]);
-  assert.equal(f.field('frequency').textContent, '');
+  assert.equal(f.field('frequency').value, '');
   assert.equal(f.field('minimum').attributes.get('aria-invalid'), 'true');
 });
 
@@ -237,21 +237,21 @@ test('a quantity response preserves a duration being typed before blur and keeps
   });
   f.context.updateQty(f.field('quantity'));
   const duration = f.field('duration');
-  duration.textContent = '7';
+  duration.value = '7';
   const template = fs.readFileSync('src/main/webapp/WEB-INF/jsp/rx/prescribe.jsp', 'utf8');
   const durationTag = template.match(/<[^>]*id="duration_.*?onblur=[^>]*(?:>|$)/s)?.[0];
   assert.ok(durationTag);
   const input = durationTag.match(/oninput="([^"]+)"/)?.[1];
   if (input) vm.runInNewContext('(function(){' + input + '})', f.context).call(duration);
   f.reply(f.requests[0], {duration: '14'});
-  assert.equal(duration.textContent, '7');
+  assert.equal(duration.value, '7');
   assert.equal(f.field('set').attributes.get('data-calculation-blocked'), 'true');
-  assert.equal(f.field('frequency').textContent, 'BID');
+  assert.equal(f.field('frequency').value, 'BID');
   assert.equal(f.requests.length, 1);
   f.context.updateProperty(duration.id);
   assert.equal(f.requests.length, 3);
   f.reply(f.requests[2], {duration: '7'});
-  assert.equal(duration.textContent, '7');
+  assert.equal(duration.value, '7');
   assert.equal(f.field('set').attributes.has('data-calculation-blocked'), false);
   assert.equal(String(f.elements.get('calculationAck_11').value), '3');
 });
@@ -299,7 +299,7 @@ test('pending inline edits resume only after calculation fields and acknowledgem
   f.context.updateQty(f.field('quantity'));
   const resumed = [];
   f.field('set')._rxNeedsReconciliation = true;
-  f.field('set')._rxPendingPropertyEdits = {route: () => resumed.push([ack.value, f.field('duration').textContent])};
+  f.field('set')._rxPendingPropertyEdits = {route: () => resumed.push([ack.value, f.field('duration').value])};
   f.reply(f.requests[0], {duration: '90'});
   assert.deepEqual(resumed, [[1, '90']]);
 });
@@ -481,21 +481,21 @@ test('a successful parseIntr clears aria-invalid and failed edit state on a prev
   const f = fixture();
   const ack = {value: '0'};
   f.elements.set('calculationAck_11', ack);
-  f.field('route').textContent = 'SL';
+  f.field('route').value = 'SL';
   f.field('route').attributes.set('aria-invalid', 'true');
   f.field('set')._rxFailedPropertyEdits = {route: true};
 
   // updateQty must NOT clear a failed route edit.
   f.context.updateQty(f.field('quantity'));
   f.reply(f.requests[0], {route: 'PO'});
-  assert.equal(f.field('route').textContent, 'SL');
+  assert.equal(f.field('route').value, 'SL');
   assert.equal(f.field('route').attributes.get('aria-invalid'), 'true');
   assert.equal(f.field('set')._rxFailedPropertyEdits.route, true);
 
   // parseIntr confirms the server route and clears both aria-invalid and _rxFailedPropertyEdits.
   f.context.parseIntr(f.field('instructions'));
   f.reply(f.requests[1], {route: 'PO'});
-  assert.equal(f.field('route').textContent, 'PO');
+  assert.equal(f.field('route').value, 'PO');
   assert.equal(f.field('route').attributes.has('aria-invalid'), false);
   assert.equal(Object.prototype.hasOwnProperty.call(f.field('set')._rxFailedPropertyEdits, 'route'), false);
 });

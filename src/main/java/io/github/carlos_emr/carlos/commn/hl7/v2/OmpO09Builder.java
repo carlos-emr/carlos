@@ -149,7 +149,7 @@ public final class OmpO09Builder {
         fillRxo(rxo, drug, new HashMap<>());
     }
 
-    private static String verifiedDin(Drug drug, Map<String, Boolean> verifiedDins) throws HL7Exception {
+    private static String verifiedDin(Drug drug, Map<String, Boolean> verifiedDins) {
         String din = drug.getRegionalIdentifier();
         String catalogue = drug.getGcnSeqNo();
         if (din == null || !din.matches("[0-9]{8}") || catalogue == null || !catalogue.matches("[0-9]{1,10}")
@@ -159,10 +159,11 @@ public final class OmpO09Builder {
             try {
                 var reference = SpringUtils.getBean(CdsExportDrugReferenceLookupService.class).read(din);
                 verified = reference != null && din.equals(reference.din());
-                verifiedDins.put(din, verified);
             } catch (java.io.IOException unavailable) {
-                throw new HL7Exception("Could not verify the prescription product with DrugRef", unavailable);
+                logger.warn("DrugRef could not verify a product identifier for the prescription QR");
+                verified = false;
             }
+            verifiedDins.put(din, verified);
         }
         return verified ? din : null;
     }
@@ -239,13 +240,18 @@ public final class OmpO09Builder {
             String amount = RxUtil.recordedDoseText(DoseText.of(minimumOnly ? minimum : maximum), doseUnit);
             String notice = minimumOnly ? "Recorded minimum only: " + amount + ". Upper dose unconfirmed."
                     : "Recorded maximum only: " + amount + ". Lower dose unconfirmed.";
-            rxo.getProviderSPharmacyTreatmentInstructions(instruction).getText().setValue(wireText(notice));
+            rxo.getProviderSPharmacyTreatmentInstructions(instruction++).getText().setValue(wireText(notice));
         } else if (StringUtils.isBlank(drug.getCdsDoseText()) && Float.isFinite(minimum) && Float.isFinite(maximum)
                 && minimum > 0 && maximum > 0 && (doseUnit == null || maximum < minimum)) {
             String range = minimum == maximum ? DoseText.of(minimum) : DoseText.of(minimum) + "-" + DoseText.of(maximum);
             String notice = (minimum == maximum ? "Dose as recorded: " : "Dose bounds as recorded: ") + RxUtil.recordedDoseText(range, doseUnit)
                     + (doseUnit == null ? ". Dose unit unconfirmed." : ". Dose range requires review.");
-            rxo.getProviderSPharmacyTreatmentInstructions(instruction).getText().setValue(wireText(notice));
+            rxo.getProviderSPharmacyTreatmentInstructions(instruction++).getText().setValue(wireText(notice));
+        }
+        String identifier = drug.getRegionalIdentifier();
+        if (din == null && StringUtils.isNotBlank(identifier) && !"null".equalsIgnoreCase(identifier.strip())) {
+            rxo.getProviderSPharmacyTreatmentInstructions(instruction).getText()
+                    .setValue(wireText("Product identifier as recorded: " + identifier + ". Coding system unconfirmed."));
         }
 
         CWE administraionRouteMethod = rxo.getProviderSAdministrationInstructions(0);

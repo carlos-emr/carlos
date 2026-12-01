@@ -15,6 +15,7 @@ import io.github.carlos_emr.carlos.test.base.IsolatedJpaTestDatabase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.prescript.data.RxPatientData;
 import io.github.carlos_emr.carlos.prescript.data.RxProviderData;
+import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
 import io.github.carlos_emr.carlos.providers.data.ProSignatureData;
 import io.github.carlos_emr.carlos.webserv.rest.RxWebService;
 import io.github.carlos_emr.carlos.webserv.rest.conversion.DrugConverterImpl;
@@ -290,26 +291,29 @@ class RxPrescribeMariaDbIntegrationTest {
         var exchange = new org.apache.cxf.message.ExchangeImpl();
         exchange.setInMessage(message);
         message.put(Message.QUERY_STRING, "includeMedicationDetails=true");
-        try (var beans = mockStatic(io.github.carlos_emr.carlos.utility.SpringUtils.class);
-             var chain = mockStatic(PhaseInterceptorChain.class);
-             var patients = mockStatic(RxPatientData.class);
-             var providers = mockConstruction(RxProviderData.class,
-                     (lookup, invocation) -> when(lookup.getProvider("456")).thenReturn(mock(RxProviderData.Provider.class)));
-             var signatures = mockConstruction(ProSignatureData.class)) {
+        try (var chain = mockStatic(PhaseInterceptorChain.class)) {
             chain.when(PhaseInterceptorChain::getCurrentMessage).thenReturn(message);
-            var patient = mock(RxPatientData.Patient.class);
-            patients.when(() -> RxPatientData.getPatient(actor, 42)).thenReturn(patient);
             var draft = service.represcribe(source.getId()).getDrug();
             draft.setEndDate(new Date());
-            var issued = service.prescribe(List.of(draft), 42);
-            assertThat(issued.isSuccess()).isTrue();
-            var header = headers.find(issued.getPrescription().getScriptId());
-            var replacement = drugs.find(issued.getDrugs().getFirst().getDrugId());
-            assertThat(header.getProviderNo()).isEqualTo("456");
-            assertThat(replacement.getScriptNo()).isEqualTo(header.getId());
-            assertThat(replacement.getProviderNo()).isEqualTo("456");
-            assertThat(replacement.getOutsideProviderName()).isNullOrEmpty();
-            assertThat(replacement.isArchived()).isFalse();
+            // Only isolate the legacy patient/provider header text. The real manager sets and stores the signer.
+            try (var patients = mockStatic(RxPatientData.class);
+                 var providers = mockConstruction(RxProviderData.class);
+                 var signatures = mockConstruction(ProSignatureData.class);
+                 var textView = mockStatic(RxPrescriptionData.class)) {
+                textView.when(() -> RxPrescriptionData.textViewHeader(isNull(), isNull(), isNull(), any(Date.class)))
+                        .thenReturn("Synthetic header\n");
+                var issued = service.prescribe(List.of(draft), 42);
+                assertThat(issued.isSuccess()).isTrue();
+                var header = headers.find(issued.getPrescription().getScriptId());
+                var replacement = drugs.find(issued.getDrugs().getFirst().getDrugId());
+                assertThat(header.getProviderNo()).isEqualTo("456");
+                assertThat(replacement.getScriptNo()).isEqualTo(header.getId());
+                assertThat(replacement.getProviderNo()).isEqualTo("456");
+                assertThat(replacement.getOutsideProviderName()).isNullOrEmpty();
+                assertThat(replacement.isArchived()).isFalse();
+                textView.verify(() -> RxPrescriptionData.textViewHeader(isNull(), isNull(), isNull(), any(Date.class)));
+                textView.verifyNoMoreInteractions();
+            }
         }
         var original = drugs.find(source.getId());
         assertThat(original.isArchived()).isTrue();

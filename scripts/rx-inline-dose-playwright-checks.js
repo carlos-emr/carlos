@@ -69,9 +69,10 @@ async function workflow(s){
       try{
       for(const [field,value]of Object.entries({method:'mL',route:'NG',frequency:'BID',minimum:'0.5',maximum:'1',duration:'2',durationUnit:'W'})){
         const el=rx.locator(`#${field}_${key}`);
-        const label = field === 'minimum' || field === 'maximum'
-          ? rx.locator(`label[for="${field}_${key}"]`) : rx.locator(`a[onclick="focusTo('${field}_${key}')"]`);
-        await label.click();await el.fill(value);await el.blur();
+        const label = rx.locator(`label[for="${field}_${key}"]`);
+        await label.click();
+        h.assert(await el.evaluate(node => document.activeElement === node), `Label did not focus the ${field} field`);
+        await el.fill(value);await el.blur();
       }
       await rx.waitForLoadState('networkidle');
       for(const [field,value]of Object.entries({method:'mL',route:'NG',frequency:'BID',minimum:'0.5',maximum:'1',duration:'2',durationUnit:'W'})){

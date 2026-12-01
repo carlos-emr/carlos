@@ -213,22 +213,56 @@ public final class PrescriptionDispensingFooter {
         String before = text.substring(0, start).stripTrailing();
         String after = text.substring(end).strip();
         if (StringUtils.isNotBlank(pharmacy)) {
-            String normalized = before.replace("\r\n", "\n").replace('\r', '\n');
             String note = pharmacy.replace("\r\n", "\n").replace('\r', '\n').stripTrailing();
-            if (normalized.equals(note)) before = "";
-            else if (normalized.endsWith("\n" + note)) before = normalized.substring(0, normalized.length() - note.length() - 1).stripTrailing();
-            else {
-                String following = after.replace("\r\n", "\n").replace('\r', '\n');
-                if (following.equals(note)) after = "";
-                else if (following.startsWith(note + "\n")) after = following.substring(note.length() + 1).stripLeading();
+            // Prefer the pharmacy copy after the footer when the same words also appear in the directions.
+            String following = after.replace("\r\n", "\n").replace('\r', '\n');
+            int noteStart = followingPharmacyNote(following, note);
+            if (noteStart >= 0) {
+                after = joinSections(following.substring(0, noteStart).stripTrailing(),
+                        following.substring(noteStart + note.length()).stripLeading());
+            } else {
+                before = withoutPrecedingPharmacyNote(before, note);
             }
         }
-        if (!retainCodes && after.contains(LIMITED_USE_LABEL)) {
-            after = after.lines().filter(line -> {
-                String field = line.strip();
-                return !field.startsWith(LIMITED_USE_LABEL) || !hasOnlyLimitedUseCodes(field, 0, field.length());
-            }).collect(java.util.stream.Collectors.joining("\n")).strip();
+        if (!retainCodes) {
+            before = removeLimitedUseCodes(before);
+            if (after.contains(LIMITED_USE_LABEL)) {
+                after = after.lines().filter(line -> {
+                    String field = line.strip();
+                    return !field.startsWith(LIMITED_USE_LABEL) || !hasOnlyLimitedUseCodes(field, 0, field.length());
+                }).collect(java.util.stream.Collectors.joining("\n")).strip();
+            }
         }
+        return joinSections(before, after);
+    }
+
+    /** Only complete numeric limited-use fields and blank lines may separate a footer from its pharmacy note. */
+    private static int followingPharmacyNote(String text, String note) {
+        int start = 0;
+        while (start < text.length()) {
+            int end = start + note.length();
+            if (text.startsWith(note, start) && (end == text.length() || text.charAt(end) == '\n')) return start;
+            int next = text.indexOf('\n', start);
+            if (next < 0) break;
+            String field = text.substring(start, next).strip();
+            if (!hasOnlyLimitedUseCodes(field, 0, field.length())) break;
+            start = next + 1;
+        }
+        return -1;
+    }
+
+    private static String withoutPrecedingPharmacyNote(String before, String note) {
+        String text = before.replace("\r\n", "\n").replace('\r', '\n');
+        int end = text.length();
+        if (!text.equals(note) && !text.endsWith("\n" + note)) {
+            end = endBeforeLimitedUseCodes(text, end, true);
+            String preceding = text.substring(0, end);
+            if (!preceding.equals(note) && !preceding.endsWith("\n" + note)) return before;
+        }
+        return joinSections(text.substring(0, end - note.length()).stripTrailing(), text.substring(end).stripLeading());
+    }
+
+    private static String joinSections(String before, String after) {
         return after.isEmpty() ? before : before.isEmpty() ? after : before + "\n" + after;
     }
 

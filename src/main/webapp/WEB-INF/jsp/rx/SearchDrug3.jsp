@@ -1487,7 +1487,7 @@ function renderRxStage() {
              var url = ctx + "/rx/WriteScript" + (special ? "" : "?parameterValue=updateProperty");
              var el=document.getElementById(elementId);
              var data="";
-             var value = /^(prnVal|repeats|minimum|maximum|siInput)_/.test(elementId) ? el.value : el.textContent;
+             var value = el.value;
              // Only the field's latest edit decides its invalid state: a late answer to an older
              // request must not clear or set it over a newer edit, including one refused here.
              var version = (el.carlosPropertyVersion || 0) + 1;
@@ -1567,11 +1567,7 @@ function renderRxStage() {
                      if (el.carlosPropertyVersion === version && !el._rxUnsentDose && !card?._rxTypingProperties?.has(elementId)) {
                          if (special) el.defaultValue = value;
                          if (parsed && typeof parsed.restoredValue === 'string') {
-                             if (/^(minimum|maximum|repeats)_/.test(elementId)) {
-                                 el.value = parsed.restoredValue;
-                             } else {
-                                 el.textContent = parsed.restoredValue;
-                             }
+                             el.value = parsed.restoredValue;
                              if (typeof RxInputValidation !== 'undefined' && typeof RxInputValidation.showDoseNotation === 'function') {
                                  RxInputValidation.showDoseNotation(el, 'rxDoseNotation_' + randomId);
                              }
@@ -1595,12 +1591,8 @@ function renderRxStage() {
                                  && Object.prototype.hasOwnProperty.call(card._rxPendingPropertyEdits, fieldId)) {
                              return;
                          }
-                         if (fieldName === 'minimum' || fieldName === 'maximum') {
-                             targetEl.value = doseText;
-                             targetEl.dataset.storedDose = doseText;
-                         } else {
-                             targetEl.textContent = doseText;
-                         }
+                         targetEl.value = doseText;
+                         if (fieldName === 'minimum' || fieldName === 'maximum') targetEl.dataset.storedDose = doseText;
                          if (typeof targetEl.removeAttribute === 'function') targetEl.removeAttribute('aria-invalid');
                          if (card && card._rxFailedPropertyEdits) delete card._rxFailedPropertyEdits[fieldName];
                          delete targetEl._rxInvalidMessage;
@@ -1760,7 +1752,7 @@ function renderRxStage() {
         if (invalid) {
             var message = invalid._rxInvalidMessage;
             if (!message) {
-                var value = /^(minimum|maximum|repeats)_/.test(invalid.id) ? invalid.value : invalid.textContent;
+                var value = invalid.value;
                 if (/^(minimum|maximum)_/.test(invalid.id) && !RxInputValidation.isDoseAmount(value, invalid.dataset.storedDose,
                         document.getElementById(invalid.id.replace(/^(minimum|maximum)/, bound => bound === 'minimum' ? 'maximum' : 'minimum'))?.dataset?.storedDose)) {
                     message = RxInputValidation.format(jsMsg.doseInvalid, value);
@@ -1814,14 +1806,6 @@ function renderRxStage() {
             }
         }
     }
-     function focusTo(elementId){
-         var el = document.getElementById(elementId);
-         el.contentEditable='true';
-         el.focus();
-         if (el.onfocus) el.onfocus();
-
-     }
-
     function updateMoreLess(elementId){
         var el=document.getElementById(elementId);
         if(el.textContent==='more')
@@ -3211,12 +3195,8 @@ function requestRxCalculation(element, action, deferPrice) {
                 const formatted = property === 'takeMin' || property === 'takeMax' ? formatPlainDose(value) : value;
                 const el = field(name);
                 const display = formatted == null || String(formatted).toLowerCase() === 'null' ? '' : formatted;
-                if (name === 'minimum' || name === 'maximum') {
-                    el.value = display;
-                    el.dataset.storedDose = display;
-                } else {
-                    el.textContent = display;
-                }
+                el.value = display;
+                if (name === 'minimum' || name === 'maximum') el.dataset.storedDose = display;
                 if (typeof el.removeAttribute === 'function') el.removeAttribute('aria-invalid');
                 delete el._rxInvalidMessage;
             }

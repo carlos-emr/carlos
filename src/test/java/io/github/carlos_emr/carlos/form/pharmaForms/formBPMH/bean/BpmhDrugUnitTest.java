@@ -518,6 +518,40 @@ class BpmhDrugUnitTest {
         }
     }
 
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {
+            "Qty:7 tablets Repeats:0", "Qty:7 tablets\r\nRepeats:0", "Qty:7 tablets"})
+    void shouldKeepThePatientDirections_whenLimitedUseCodesPrecedeThePharmacyNote(String footer) {
+        String pharmacy = "Keep refrigerated\nSupply a cold pack";
+        String directions = "Take one daily\nDiscuss LU Code: 321";
+        drug.setQuantity("7");
+        drug.setRepeat(footer.contains("Repeats:") ? "0" : null);
+        drug.setSpecial(directions + "\n" + footer + "\nLU Code: 123\nLU Code: 456\n" + pharmacy);
+        drug.usePrescriptionDirections(null, pharmacy, null, false, "tablets");
+        assertThat(drug.getHow()).isEqualTo(directions);
+
+        // The same words were also written for the patient before the dispensing fields.
+        drug.setSpecial(directions + "\n" + pharmacy + "\n" + footer + "\nLU Code: 123\n"
+                + pharmacy + "\nReview on Friday");
+        drug.usePrescriptionDirections(null, pharmacy, null, false, "tablets");
+        assertThat(drug.getHow()).isEqualTo(directions + "\n" + pharmacy + "\nReview on Friday");
+
+        drug.setSpecial(directions + "\n" + pharmacy + "\nLU Code: 123\n" + footer + "\nReview on Friday");
+        drug.usePrescriptionDirections(null, pharmacy, null, false, "tablets");
+        assertThat(drug.getHow()).isEqualTo(directions + "\nReview on Friday");
+    }
+
+    @Test
+    void shouldPreserveUnconfirmedLimitedUseTextAndNonadjacentNotes() {
+        String after = "LU Code: 123 expired\nKeep refrigerated";
+        drug.setSpecial("Take daily\nQty:7 tablets Repeats:0\n" + after);
+        drug.usePrescriptionDirections(null, "Keep refrigerated", null, "7", "tablets");
+        assertThat(drug.getHow()).isEqualTo(drug.getSpecial());
+        drug.setSpecial("Take daily\nQty:7 tablets Repeats:0\nKeep refrigerated until opened\nKeep refrigerated");
+        drug.usePrescriptionDirections(null, "Keep refrigerated", null, "7", "tablets");
+        assertThat(drug.getHow()).isEqualTo("Take daily\nKeep refrigerated until opened\nKeep refrigerated");
+    }
+
     @Test
     void shouldPreserveClinicalWordsAndParentheticalDosing_whenFooterUnitIsNotRecognized() {
         for (String clinicalFooter : java.util.List.of(

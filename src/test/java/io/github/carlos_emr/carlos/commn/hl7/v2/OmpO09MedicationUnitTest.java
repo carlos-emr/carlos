@@ -2,7 +2,6 @@
 package io.github.carlos_emr.carlos.commn.hl7.v2;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import ca.uhn.hl7v2.model.v26.message.OMP_O09;
 import ca.uhn.hl7v2.parser.PipeParser;
@@ -141,8 +140,36 @@ class OmpO09MedicationUnitTest {
             assertThat(code.getText().getValue()).isEqualTo("Written product name");
             assertThat(code.getIdentifier().getValue()).isEqualTo(expectsDin ? "01234567" : null);
             assertThat(code.getNameOfCodingSystem().getValue()).isEqualTo(expectsDin ? "DIN" : null);
+            var instructions = wire.getORDER().getRXO().getProviderSPharmacyTreatmentInstructions();
+            if (expectsDin) assertThat(instructions).isEmpty();
+            else assertThat(instructions).extracting(value -> value.getText().getValue())
+                    .containsExactly(null, "Product identifier as recorded: 01234567. Coding system unconfirmed.");
             Mockito.verify(lookup, Mockito.times("17".equals(catalogue) ? 1 : 0)).read("01234567");
         }
+    }
+
+    @ParameterizedTest
+    @CsvSource({",false", "'  ',false", "' NuLl ',false", "LOCAL|A^B~7,true"})
+    void shouldKeepTheUnconfirmedIdentifierInItsOwnPharmacyInstruction(String identifier, boolean hasIdentifier) throws Exception {
+        var drug = new Drug();
+        drug.setCustomName("Written product");
+        drug.setRegionalIdentifier(identifier);
+        drug.setSpecialInstruction("Supply an oral syringe");
+        drug.setQuantity("one bottle");
+        drug.setDosage("5 mg/mL");
+        drug.setUnit("mL");
+        drug.setTakeMin(2);
+        var parser = new PipeParser();
+        var parsed = (OMP_O09) parser.parse(parser.encode(buildPrescription(List.of(drug))));
+        var rxo = parsed.getORDER().getRXO();
+        assertThat(rxo.getRequestedGiveCode().getIdentifier().getValue()).isNull();
+        assertThat(rxo.getRequestedGiveCode().getNameOfCodingSystem().getValue()).isNull();
+        var notes = java.util.Arrays.stream(rxo.getProviderSPharmacyTreatmentInstructions())
+                .map(value -> value.getText().getValue()).toList();
+        assertThat(notes).startsWith("Supply an oral syringe", "Quantity as recorded: one bottle",
+                "Product strength as recorded: 5 mg/mL", "Recorded minimum only: 2. Upper dose unconfirmed.");
+        if (hasIdentifier) assertThat(notes).hasSize(5).endsWith("Product identifier as recorded: " + identifier + ". Coding system unconfirmed.");
+        else assertThat(notes).hasSize(4);
     }
 
     @Test
@@ -404,16 +431,39 @@ class OmpO09MedicationUnitTest {
     }
 
     @Test
-    void shouldStopTheQrWhenTheCatalogueIsUnavailable() throws Exception {
+    void shouldKeepEveryNamedMedicationInTheQr_whenOneCatalogueLookupIsUnavailable() throws Exception {
         var selected = new Drug();
         selected.setGcnSeqNo("17");
         selected.setRegionalIdentifier("01234567");
+        selected.setBrandName("Written product");
+        var other = new Drug();
+        other.setGcnSeqNo("18");
+        other.setRegionalIdentifier("07654321");
+        other.setBrandName("Verified product");
         var lookup = Mockito.mock(CdsExportDrugReferenceLookupService.class);
         Mockito.when(lookup.read("01234567")).thenThrow(new IOException("DrugRef unavailable"));
+        var reference = Mockito.mock(CdsExportDrugReferenceDto.class);
+        Mockito.when(reference.din()).thenReturn("07654321");
+        Mockito.when(lookup.read("07654321")).thenReturn(reference);
         try (var beans = Mockito.mockStatic(SpringUtils.class)) {
             beans.when(() -> SpringUtils.getBean(CdsExportDrugReferenceLookupService.class)).thenReturn(lookup);
-            assertThatThrownBy(() -> buildPrescription(List.of(selected))).isInstanceOf(ca.uhn.hl7v2.HL7Exception.class)
-                    .hasCauseInstanceOf(IOException.class);
+            var parser = new PipeParser();
+            var message = (OMP_O09) parser.parse(parser.encode(buildPrescription(List.of(selected, other, selected))));
+            assertThat(message.getORDERReps()).isEqualTo(3);
+            for (int index : List.of(0, 2)) {
+                var rxo = message.getORDER(index).getRXO();
+                assertThat(rxo.getRequestedGiveCode().getText().getValue()).contains("Written product");
+                assertThat(rxo.getRequestedGiveCode().getIdentifier().getValue()).isNull();
+                assertThat(rxo.getRequestedGiveCode().getNameOfCodingSystem().getValue()).isNull();
+                assertThat(rxo.getProviderSPharmacyTreatmentInstructions(1).getText().getValue())
+                        .isEqualTo("Product identifier as recorded: 01234567. Coding system unconfirmed.");
+            }
+            var verified = message.getORDER(1).getRXO().getRequestedGiveCode();
+            assertThat(verified.getText().getValue()).contains("Verified product");
+            assertThat(verified.getIdentifier().getValue()).isEqualTo("07654321");
+            assertThat(verified.getNameOfCodingSystem().getValue()).isEqualTo("DIN");
+            Mockito.verify(lookup).read("01234567");
+            Mockito.verify(lookup).read("07654321");
         }
     }
 
