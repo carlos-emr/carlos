@@ -8,6 +8,7 @@ import document_fidelity as fidelity
 import document_summary as document
 import numeric_repair
 import pertinent_negatives
+import section_sentences
 from validate_artifact import require
 
 # The mechanical check's own wording for a number in a point that its citations do not hold.
@@ -207,6 +208,8 @@ def protected_ids(context):
 #   added_negative  a pertinent negative the negatives step added, the note's own sentence
 KIND_MODEL, KIND_PROTECTED, KIND_OWN_WORDS = 'model', 'protected', 'own_words'
 KIND_CITATION_ADDED, KIND_ADDED_NEGATIVE = 'citation_added', 'added_negative'
+#   added_sentence  an examination sentence the model's points did not carry, added as the note's own words
+KIND_ADDED_SENTENCE = 'added_sentence'
 
 
 def kinds_after_repair(before, after, kinds):
@@ -226,16 +229,17 @@ def kinds_after_repair(before, after, kinds):
     return result
 
 
-def kinds_after_addition(before, after, kinds):
+def kinds_after_addition(before, after, kinds, added_kind=KIND_ADDED_NEGATIVE):
     """The negatives step adds points and re-sorts the list by citation, so a new point is not necessarily last: every
-    point that matches one that was there (text and citations, each used once) keeps its kind, the rest are added."""
+    point that matches one that was there (text and citations, each used once) keeps its kind, the rest are added
+    (as ``added_kind``)."""
     pool = {}
     for point, kind in zip(before['points'], kinds):
         pool.setdefault((point['text'], tuple(point['evidence_ids'])), []).append(kind)
     result = []
     for point in after['points']:
         queue = pool.get((point['text'], tuple(point['evidence_ids'])))
-        result.append(queue.pop(0) if queue else KIND_ADDED_NEGATIVE)
+        result.append(queue.pop(0) if queue else added_kind)
     return result
 
 
@@ -316,12 +320,25 @@ def run(config, source, complete, trace=None, *, protect=False):
                 # the repeats. Counts only in the trace.
                 added, counts = pertinent_negatives.add(combined, context, protected)
                 entry['negatives'] = counts
+                current = combined
                 if counts.get('pertinent-negative-added'):
                     try:
                         result = resolve(added, source, context)
                         kinds = kinds_after_addition(combined, added, kinds)
+                        current = added
                     except ValueError:
                         entry['negatives'] = dict(counts, refused='resolve')
+                # The examination details the paraphrase compressed come back the same way (section_sentences). It
+                # decides from the source note and the model's points only: word overlap and the passage's heading,
+                # never from any list of facts the evaluation holds, so no measure of recall can leak into it.
+                sections, counts = section_sentences.add(current, context, protected)
+                entry['sections'] = counts
+                if counts.get('section-sentence-points'):
+                    try:
+                        result = resolve(sections, source, context)
+                        kinds = kinds_after_addition(current, sections, kinds, KIND_ADDED_SENTENCE)
+                    except ValueError:
+                        entry['sections'] = dict(counts, refused='resolve')
             # What the evaluation's review sheet reads. Nothing is dropped in this gateway (the Java host refuses
             # the whole summary rather than drop a point), so `left_out` is always empty here; the key is there
             # so a record says so instead of being silent.
