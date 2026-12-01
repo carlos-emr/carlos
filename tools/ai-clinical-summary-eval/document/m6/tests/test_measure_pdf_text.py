@@ -84,28 +84,42 @@ class Measure(unittest.TestCase):
         self.assertEqual(2, m.measure_entry(self.NOTE, "Pa­tient" + self.NOTE[7:] + "­")["soft_hyphens"])
 
 
+def pdfs_of(mapping, layout="letter"):
+    return [{"label": label, "layout": layout, "text": text} for label, text in mapping.items()]
+
+
 class Replay(unittest.TestCase):
     def test_each_quote_is_sorted_by_how_it_is_found(self):
         notes = {"D1": "The plan is to start metformin today.", "D2": "Allergy: penicillin."}
-        pdf = {"D1": "The plan is to start metfor-\nmin today.", "D2": "Allergy: penicillin."}
+        pdf = pdfs_of({"D1": "The plan is to start metfor-\nmin today.", "D2": "Allergy: penicillin."})
         records = [
             {"label": "D1", "accepted": True, "output": {"points": [{"text": "x", "evidence": ["The plan is to start"]},
                                                                       {"text": "y", "evidence": ["start metformin today."]}]}},
             {"label": "D2", "accepted": True, "output": {"points": [{"text": "z", "evidence": ["Allergy: penicillin."]}]}},
             {"label": "D3", "accepted": True, "output": {"points": [{"text": "w", "evidence": ["ignored: no PDF"]}]}},
             {"label": "D2", "accepted": False}]
-        totals, per_document = m.replay(records, notes, pdf)
+        totals, by_layout = m.replay(records, notes, pdf)
         self.assertEqual((3, 2), (totals["quotes"], totals["documents"]))
         self.assertEqual(2, totals["in_pdf_exact"])
         self.assertEqual(1, totals["in_pdf_via_drop_hyphen"])
         self.assertEqual(0, totals["not_in_pdf"])
         self.assertEqual(3, totals["in_note"])  # every quote was copied from the clean note
-        self.assertEqual({"D1", "D2"}, set(per_document))
+        self.assertEqual({"letter"}, set(by_layout))
 
     def test_a_quote_the_pdf_text_lost_is_counted_as_not_found(self):
         totals, _ = m.replay([{"label": "D", "accepted": True, "output": {"points": [{"evidence": ["a lost passage"]}]}}],
-                             {"D": "a lost passage"}, {"D": "something else entirely"})
+                             {"D": "a lost passage"}, pdfs_of({"D": "something else entirely"}))
         self.assertEqual((1, 1, 0), (totals["not_in_pdf"], totals["in_note"], totals["in_pdf_exact"]))
+
+    def test_a_plain_line_wrap_inside_a_quote_is_not_found_and_each_pdf_of_a_document_counts_under_its_layout(self):
+        note = "Start metformin 500 mg twice daily after meals."
+        record = {"label": "D", "accepted": True, "output": {"points": [{"evidence": [note]}]}}
+        pdfs = [{"label": "D", "layout": "letter", "text": note},
+                {"label": "D", "layout": "columns", "text": "Start metformin 500 mg\ntwice daily after meals."}]
+        totals, by_layout = m.replay([record], {"D": note}, pdfs)
+        self.assertEqual((1, 0), (by_layout["letter"]["in_pdf_exact"], by_layout["letter"]["not_in_pdf"]))
+        self.assertEqual((0, 1), (by_layout["columns"]["in_pdf_exact"], by_layout["columns"]["not_in_pdf"]))
+        self.assertEqual(2, totals["quotes"])
 
 
 class Labels(unittest.TestCase):
@@ -128,11 +142,53 @@ class WholeRun(unittest.TestCase):
             {"name": "NHSSYN034.pdf", "text": "A held-back note text that must never be measured or named."},
             {"name": "NHSSYN004-copy.pdf", "text": "second entry for the same note"}]}
         report = m.run(manifest, development, lambda entry: notes[entry["label"]], [], None)
-        self.assertEqual((1, 2), (report["entries_measured"], report["entries_ignored"]))
+        # Without a plan a name maps by label: NHSSYN004.pdf and NHSSYN004-copy.pdf are both development entries.
+        self.assertEqual((2, 1), (report["entries_measured"], report["entries_ignored"]))
         markdown = m.render_markdown(report)
         self.assertIn("NHSSYN004", markdown)
         for text in ("NHSSYN034", "held-back", "metformin", "second entry"):
             self.assertNotIn(text, markdown)
+
+    def plan_case(self):
+        note = "Patient takes metformin 500 mg twice daily. Review in 2 weeks."
+        development = [{"label": "NHSSYN004", "fixture": "F4", "note_index": 0, "document_sha256": m.sha(note)}]
+        manifest = {"entries": [
+            {"name": "NHSSYN004-letter.pdf", "text": note},
+            {"name": "NHSSYN004-columns.pdf", "text": "Patient takes metformin 500 mg\ntwice daily. Review in 2 weeks."},
+            {"name": "NHSSYN034.pdf", "text": "held-back text"},
+            {"name": "NHSSYN004-changed-source.pdf", "text": note},
+            {"name": "NOT-IN-THE-PLAN.pdf", "text": note}]}
+        plan = [{"name": "NHSSYN004-letter.pdf", "label": "NHSSYN004", "fixture": "F4", "note_index": 0,
+                 "layout": "letter", "source_sha256": m.sha(note), "pdf_sha256": "p1"},
+                {"name": "NHSSYN004-columns.pdf", "label": "NHSSYN004", "fixture": "F4", "note_index": 0,
+                 "layout": "columns", "source_sha256": m.sha(note), "pdf_sha256": "p2"},
+                {"name": "NHSSYN034.pdf", "label": "NHSSYN034", "fixture": "F34", "note_index": 0,
+                 "layout": "letter", "source_sha256": m.sha("held"), "pdf_sha256": "p3"},
+                {"name": "NHSSYN004-changed-source.pdf", "label": "NHSSYN004", "fixture": "F4", "note_index": 0,
+                 "layout": "letter", "source_sha256": m.sha("a different source"), "pdf_sha256": "p4"}]
+        return development, manifest, plan, note
+
+    def test_with_a_plan_entries_map_by_the_plan_and_are_reported_by_layout(self):
+        development, manifest, plan, note = self.plan_case()
+        report = m.run(manifest, development, lambda entry: note, [], None, plan)
+        self.assertEqual((2, 3), (report["entries_measured"], report["entries_ignored"]))
+        self.assertEqual({"letter", "columns"}, set(report["by_layout"]))
+        self.assertEqual(1.0, report["by_layout"]["letter"]["sentences_exact"])
+        self.assertLess(report["by_layout"]["columns"]["sentences_exact"], 1.0)
+        markdown = m.render_markdown(report)
+        self.assertIn("| columns | 1 |", markdown)
+        for text in ("NHSSYN034", "held-back", "NOT-IN-THE-PLAN", "changed-source"):
+            self.assertNotIn(text, markdown)
+
+    def test_the_replay_is_reported_by_layout(self):
+        development, manifest, plan, note = self.plan_case()
+        records = [{"label": "NHSSYN004", "accepted": True,
+                    "output": {"points": [{"evidence": ["Patient takes metformin 500 mg twice daily."]}]}}]
+        report = m.run(manifest, development, lambda entry: note, ["dev.jsonl"], lambda path: records, plan)
+        layouts = report["replay_by_layout"]["dev.jsonl"]
+        self.assertEqual(1, layouts["letter"]["in_pdf_exact"])
+        self.assertEqual(1, layouts["columns"]["not_in_pdf"])
+        self.assertIn("## Replay of recorded answers: dev.jsonl", m.render_markdown(report))
 
 
 if __name__ == "__main__":

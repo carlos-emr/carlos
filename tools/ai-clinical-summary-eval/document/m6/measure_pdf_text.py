@@ -12,19 +12,29 @@ it compares the PDF's text with the clean frozen development note it was made fr
   * the number of line-end hyphen breaks and of soft hyphens in the PDF text.
 
 Then it REPLAYS recorded answers (`--records`, run_baseline.py / run_candidate.py output): for every point's evidence quote,
-is it found exactly in the clean note, exactly in the PDF text, or only through the excerpt helper.
+is it found exactly in the clean note, exactly in the PDF text, only by dropping the hyphen and the break, only by dropping
+the break, or not at all. Everything is also aggregated BY LAYOUT (letter, columns, columns-control) when a corpus plan names
+them: that is the headline.
 
-The excerpt helper is a port of `DocumentSummaryExcerpt.java` (agent3-summary-excerpt), nothing more. Plain match first; a
-word a PDF broke at the end of a line is then looked past, on the DOCUMENT's side only, in two readings: (1) the hyphen and
-the one line break left out ("Placehold-" + "er" is "Placeholder"), (2) only the line break left out
-("amoxicillin-" + "clavulanate"); a soft hyphen (U+00AD) is skipped wherever it is. A split counts only when a letter, a hyphen
-(or U+2010), optional spaces or tabs, ONE line break (CRLF too), optional spaces and a LOWERCASE letter follow each other.
+Which note an entry stands for: with `--plan corpus-plan.json` (make_corpus.py writes it beside the PDFs: one row per PDF
+with name, label, fixture, note_index, layout, source_sha256, pdf_sha256) an entry's `name` is looked up in the plan, its
+(fixture, note_index) must be a development document, and its source_sha256 must equal that document's frozen hash; a
+name not in the plan, a held-back or unknown note, or a hash that differs is counted as ignored and never measured or named.
+Without a plan the entry's name is matched to a development label (the name without `.pdf` equals the label or starts with
+it and a non-alphanumeric character; longest label wins) and the layout is "unknown".
 
-No model, no network, nothing printed but names of development documents and counts. Only development documents are measured:
-an entry whose name matches a held-back document is counted ("ignored") and never measured or named. Usage:
-  measure_pdf_text.py --manifest MANIFEST --records dev.jsonl [more.jsonl] --out-json R.json --out-md R.md
+The excerpt helper is a port of `DocumentSummaryExcerpt.java`, nothing more. Plain match first; a word a PDF broke at the end
+of a line is then looked past, on the DOCUMENT's side only, in two readings: (1) the hyphen and the one line break left out
+("Placehold-" + "er" is "Placeholder"), (2) only the line break left out ("amoxicillin-" + "clavulanate"); a soft hyphen
+(U+00AD) is skipped wherever it is. A split counts only when a letter, a hyphen (or U+2010), optional spaces or tabs, ONE
+line break (CRLF too), optional spaces and a LOWERCASE letter follow each other. A plain line wrap inside a sentence is NOT
+looked past, so a quote that crosses one is "not found": that is the finding the report makes visible.
+
+No model, no network, nothing printed but names of development documents and counts. Usage:
+  measure_pdf_text.py --manifest MANIFEST [--plan PLAN] --records dev.jsonl [more.jsonl] --out-json R.json --out-md R.md
 """
 import argparse
+import hashlib
 import json
 import re
 import sys
@@ -41,6 +51,11 @@ SPLIT = re.compile(r"[^\W\d_]([-‐])[ \t]*\r?\n[ \t]*")
 UNITS = r"(?:mg|mcg|µg|ug|g|kg|ml|mL|l|L|mmol/L|mmol|mmHg|bpm|%|cm|mm|units?|IU|°C|/min|/hr|/day)"
 NUMBER = re.compile(r"\d+(?:[.,]\d+)?(?:[  ]?" + UNITS + r"(?![A-Za-z]))?")
 SENTENCE_SPLIT = re.compile(r"(?<=[.;!?])\s+|\n+")
+REPLAY_KEYS = ("quotes", "in_note", "in_pdf_exact", "in_pdf_via_drop_hyphen", "in_pdf_via_drop_break", "not_in_pdf")
+
+
+def sha(text):
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
 def splits(source):
@@ -106,7 +121,7 @@ def share(found, total):
 
 
 def measure_entry(note, pdf_text):
-    """The comparison of one PDF text with its clean note."""
+    """The comparison of one PDF text with its clean note, as counts and shares."""
     note_sentences, note_numbers = sentences(note), numbers(note)
     exact = helper = 0
     for sentence in note_sentences:
@@ -114,42 +129,47 @@ def measure_entry(note, pdf_text):
         exact += place is not None and place[2] == "exact"
         helper += place is not None
     collapsed = collapse(pdf_text)
-    kept_numbers = sum(collapse(token) in collapsed for token in note_numbers)
+    kept = sum(collapse(token) in collapsed for token in note_numbers)
     return {
         "note_characters": len(note), "pdf_characters": len(pdf_text), "char_ratio": round(len(pdf_text) / len(note), 4),
-        "sentences": len(note_sentences), "sentences_exact": share(exact, len(note_sentences)),
-        "sentences_after_helper": share(helper, len(note_sentences)),
-        "numbers": len(note_numbers), "numbers_kept": share(kept_numbers, len(note_numbers)),
+        "sentences": len(note_sentences), "sentences_exact_count": exact, "sentences_helper_count": helper,
+        "sentences_exact": share(exact, len(note_sentences)), "sentences_after_helper": share(helper, len(note_sentences)),
+        "numbers": len(note_numbers), "numbers_kept_count": kept, "numbers_kept": share(kept, len(note_numbers)),
         "line_end_hyphen_breaks": len(splits(pdf_text)), "soft_hyphens": pdf_text.count(SOFT_HYPHEN)}
 
 
-def replay(records, notes, pdf_texts):
-    """For every point's evidence quote in the recorded answers: found in the clean note, in the PDF text exactly, or only
-    through the helper. `notes` and `pdf_texts` map a document label to its text; a label without a PDF is skipped."""
-    totals = {"quotes": 0, "in_note": 0, "in_pdf_exact": 0, "in_pdf_via_drop_hyphen": 0, "in_pdf_via_drop_break": 0,
-              "not_in_pdf": 0, "documents": 0}
-    per_document = {}
+def replay(records, notes, pdfs):
+    """For every point's evidence quote in the recorded answers: found in the clean note, in a PDF text exactly, or only
+    through the helper. `notes` maps a document label to its text; `pdfs` is a list of {label, layout, text}. Returns
+    (totals, by_layout): a quote is counted once per PDF of its document, under that PDF's layout."""
+    totals = dict.fromkeys(REPLAY_KEYS, 0)
+    totals["documents"] = 0
+    by_layout = {}
+    answered = {}
     for record in records:
-        label = record.get("label")
-        if not record.get("accepted") or label not in pdf_texts or label not in notes:
-            continue
-        counts = dict.fromkeys(totals, 0)
-        counts.pop("documents")
-        for point in (record.get("output") or {}).get("points") or []:
-            for quote in point.get("evidence") or []:
-                counts["quotes"] += 1
-                counts["in_note"] += quote in notes[label]
-                place = locate(pdf_texts[label], quote)
-                if place is None:
-                    counts["not_in_pdf"] += 1
-                else:
-                    counts[{"exact": "in_pdf_exact", "drop_hyphen": "in_pdf_via_drop_hyphen",
-                            "drop_break": "in_pdf_via_drop_break"}[place[2]]] += 1
-        for key, value in counts.items():
-            totals[key] += value
-        totals["documents"] += 1
-        per_document.setdefault(label, []).append(counts)
-    return totals, per_document
+        if record.get("accepted") and record.get("label") in notes:
+            answered.setdefault(record["label"], []).append(record)
+    seen_labels = set()
+    for pdf in pdfs:
+        label = pdf["label"]
+        counts = by_layout.setdefault(pdf["layout"], dict.fromkeys(REPLAY_KEYS, 0))
+        for record in answered.get(label, []):
+            seen_labels.add(label)
+            for point in (record.get("output") or {}).get("points") or []:
+                for quote in point.get("evidence") or []:
+                    place = locate(pdf["text"], quote)
+                    counts["quotes"] += 1
+                    counts["in_note"] += quote in notes[label]
+                    if place is None:
+                        counts["not_in_pdf"] += 1
+                    else:
+                        counts[{"exact": "in_pdf_exact", "drop_hyphen": "in_pdf_via_drop_hyphen",
+                                "drop_break": "in_pdf_via_drop_break"}[place[2]]] += 1
+    for counts in by_layout.values():
+        for key in REPLAY_KEYS:
+            totals[key] += counts[key]
+    totals["documents"] = len(seen_labels)
+    return totals, by_layout
 
 
 def label_for(name, labels):
@@ -164,66 +184,92 @@ def label_for(name, labels):
     return best
 
 
-def render_markdown(report):
-    lines = ["# What a PDF's extracted text keeps of the clean note (model-free)", "",
-             f"{report['entries_measured']} development entries measured; {report['entries_ignored']} ignored "
-             "(not a development document); clinical validity: not established.", "",
-             "| document | chars (PDF/note) | sentences exact | sentences after helper | numbers kept | hyphen breaks | soft hyphens |",
-             "| --- | ---: | ---: | ---: | ---: | ---: | ---: |"]
-    pct = lambda value: "n/a" if value is None else f"{value:.1%}"
-    for row in report["entries"]:
-        lines.append(f"| {row['label']} | {row['char_ratio']:.3f} | {pct(row['sentences_exact'])} | "
-                     f"{pct(row['sentences_after_helper'])} | {pct(row['numbers_kept'])} | "
-                     f"{row['line_end_hyphen_breaks']} | {row['soft_hyphens']} |")
-    summary = report["summary"]
-    lines += ["", f"**All entries:** sentences exact {pct(summary['sentences_exact'])}, after the helper "
-              f"{pct(summary['sentences_after_helper'])}; numbers kept {pct(summary['numbers_kept'])}; "
-              f"{summary['line_end_hyphen_breaks']} hyphen breaks, {summary['soft_hyphens']} soft hyphens.", ""]
-    for name, totals in report.get("replay", {}).items():
-        quotes = totals["quotes"]
-        lines += [f"## Replay of recorded answers: {name}", "",
-                  f"{totals['documents']} answered documents with a PDF, {quotes} evidence quotes.", "",
-                  "| found | quotes | share |", "| --- | ---: | ---: |"]
-        for key, title in (("in_note", "exactly in the clean note"), ("in_pdf_exact", "exactly in the PDF text"),
-                           ("in_pdf_via_drop_hyphen", "in the PDF text only by dropping hyphen and break"),
-                           ("in_pdf_via_drop_break", "in the PDF text only by dropping the break"),
-                           ("not_in_pdf", "not found in the PDF text")):
-            lines.append(f"| {title} | {totals[key]} | {pct(share(totals[key], quotes))} |")
-        lines.append("")
-    return "\n".join(lines)
-
-
-def run(manifest, development, document_text, record_files, read_records):
-    """The report. `development` is the freeze's development entries; `document_text(entry)` the clean note."""
-    labels = {entry["label"]: entry for entry in development}
-    notes = {label: document_text(entry) for label, entry in labels.items()}
-    pdf_texts, rows, ignored = {}, [], 0
-    for entry in manifest["entries"]:
+def resolve(entry, labels_by_key, labels, plan):
+    """(label, layout) for a manifest entry, or None (ignored). `labels_by_key` maps (fixture, note_index) to a
+    development entry; `plan` maps a PDF name to its plan row, or is None."""
+    if plan is None:
         label = label_for(entry["name"], labels)
-        if label is None or label in pdf_texts:
+        return (label, "unknown") if label else None
+    row = plan.get(entry["name"])
+    if row is None:
+        return None
+    development = labels_by_key.get((row.get("fixture"), row.get("note_index")))
+    if development is None or row.get("source_sha256") != development["document_sha256"]:
+        return None
+    return development["label"], row.get("layout") or "unknown"
+
+
+def aggregate(rows):
+    total = lambda key: sum(row[key] for row in rows)
+    return {"entries": len(rows),
+            "sentences_exact": share(total("sentences_exact_count"), total("sentences")),
+            "sentences_after_helper": share(total("sentences_helper_count"), total("sentences")),
+            "numbers_kept": share(total("numbers_kept_count"), total("numbers")),
+            "line_end_hyphen_breaks": total("line_end_hyphen_breaks"), "soft_hyphens": total("soft_hyphens")}
+
+
+def run(manifest, development, document_text, record_files, read_records, plan_rows=None):
+    """The report. `development` is the freeze's development entries; `document_text(entry)` the clean note."""
+    by_label = {entry["label"]: entry for entry in development}
+    by_key = {(entry["fixture"], entry["note_index"]): entry for entry in development}
+    notes = {label: document_text(entry) for label, entry in by_label.items()}
+    plan = {row["name"]: row for row in plan_rows} if plan_rows is not None else None
+    pdfs, rows, ignored, seen = [], [], 0, set()
+    for entry in manifest["entries"]:
+        found = resolve(entry, by_key, by_label, plan)
+        if found is None or entry["name"] in seen:
             ignored += 1
             continue
-        pdf_texts[label] = entry["text"]
-        rows.append(dict(label=label, name=entry["name"], **measure_entry(notes[label], entry["text"])))
-    total = lambda key: sum(row[key] for row in rows)
-    note_sentences = total("sentences")
-    summary = {
-        "sentences_exact": share(sum(round((r["sentences_exact"] or 0) * r["sentences"]) for r in rows), note_sentences),
-        "sentences_after_helper": share(sum(round((r["sentences_after_helper"] or 0) * r["sentences"]) for r in rows),
-                                        note_sentences),
-        "numbers_kept": share(sum(round((r["numbers_kept"] or 0) * r["numbers"]) for r in rows), total("numbers")),
-        "line_end_hyphen_breaks": total("line_end_hyphen_breaks"), "soft_hyphens": total("soft_hyphens")}
-    report = {"entries": rows, "entries_measured": len(rows), "entries_ignored": ignored, "summary": summary,
-              "replay": {}, "statement": "clinical validity: not established"}
+        seen.add(entry["name"])
+        label, layout = found
+        pdfs.append({"label": label, "layout": layout, "text": entry["text"]})
+        rows.append(dict(label=label, name=entry["name"], layout=layout, **measure_entry(notes[label], entry["text"])))
+    layouts = sorted({row["layout"] for row in rows})
+    report = {"entries": rows, "entries_measured": len(rows), "entries_ignored": ignored, "summary": aggregate(rows),
+              "by_layout": {layout: aggregate([r for r in rows if r["layout"] == layout]) for layout in layouts},
+              "replay": {}, "replay_by_layout": {}, "statement": "clinical validity: not established"}
     for path in record_files:
-        totals, _ = replay(read_records(path), notes, pdf_texts)
+        totals, by_layout = replay(read_records(path), notes, pdfs)
         report["replay"][Path(path).name] = totals
+        report["replay_by_layout"][Path(path).name] = by_layout
     return report
+
+
+def render_markdown(report):
+    pct = lambda value: "n/a" if value is None else f"{value:.1%}"
+    lines = ["# What a PDF's extracted text keeps of the clean note (model-free)", "",
+             f"{report['entries_measured']} development entries measured; {report['entries_ignored']} ignored "
+             "(not a development document, not in the plan, or a source hash that differs); "
+             "clinical validity: not established.", "",
+             "## By layout (the headline)", "",
+             "| layout | PDFs | sentences exact | sentences after helper | numbers kept | hyphen breaks | soft hyphens |",
+             "| --- | ---: | ---: | ---: | ---: | ---: | ---: |"]
+    for layout, row in report["by_layout"].items():
+        lines.append(f"| {layout} | {row['entries']} | {pct(row['sentences_exact'])} | {pct(row['sentences_after_helper'])} "
+                     f"| {pct(row['numbers_kept'])} | {row['line_end_hyphen_breaks']} | {row['soft_hyphens']} |")
+    for name, layouts in report["replay_by_layout"].items():
+        lines += ["", f"## Replay of recorded answers: {name} (quotes found, by layout)", "",
+                  "| layout | quotes | exactly in the clean note | exact in the PDF text | found by the helper | not found |",
+                  "| --- | ---: | ---: | ---: | ---: | ---: |"]
+        for layout, counts in layouts.items():
+            helper = counts["in_pdf_via_drop_hyphen"] + counts["in_pdf_via_drop_break"]
+            q = counts["quotes"]
+            lines.append(f"| {layout} | {q} | {pct(share(counts['in_note'], q))} | {pct(share(counts['in_pdf_exact'], q))} "
+                         f"| {pct(share(helper, q))} | {pct(share(counts['not_in_pdf'], q))} |")
+    lines += ["", "## Every entry", "",
+              "| document | layout | chars (PDF/note) | sentences exact | sentences after helper | numbers kept | hyphen breaks | soft hyphens |",
+              "| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |"]
+    for row in report["entries"]:
+        lines.append(f"| {row['label']} | {row['layout']} | {row['char_ratio']:.3f} | {pct(row['sentences_exact'])} | "
+                     f"{pct(row['sentences_after_helper'])} | {pct(row['numbers_kept'])} | "
+                     f"{row['line_end_hyphen_breaks']} | {row['soft_hyphens']} |")
+    return "\n".join(lines) + "\n"
 
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--manifest", type=Path, required=True)
+    parser.add_argument("--plan", type=Path, help="corpus-plan.json written beside the PDFs by make_corpus.py")
     parser.add_argument("--freeze", type=Path, default=DOCUMENT / "FIXTURE-FREEZE.json")
     parser.add_argument("--records", type=Path, nargs="*", default=[])
     parser.add_argument("--out-json", type=Path)
@@ -231,6 +277,9 @@ def main(argv=None):
     args = parser.parse_args(argv)
     freeze = json.loads(args.freeze.read_text(encoding="utf-8"))
     manifest = json.loads(args.manifest.read_text(encoding="utf-8"))
+    plan = json.loads(args.plan.read_text(encoding="utf-8")) if args.plan else None
+    if isinstance(plan, dict):  # tolerate {"rows": [...]} or {"entries": [...]}
+        plan = plan.get("rows") or plan.get("entries") or plan.get("pdfs")
     import openrouter_agent as agent  # noqa: PLC0415 (heavy; only for the committed notes)
     notes, _ = agent.committed_notes()
 
@@ -240,12 +289,12 @@ def main(argv=None):
     def read_records(path):
         return [json.loads(line) for line in Path(path).read_text(encoding="utf-8").splitlines() if line.strip()]
 
-    report = run(manifest, freeze["sha256"]["development_documents"], document_text, args.records, read_records)
+    report = run(manifest, freeze["sha256"]["development_documents"], document_text, args.records, read_records, plan)
     if args.out_json:
         args.out_json.write_text(json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     markdown = render_markdown(report)
     if args.out_md:
-        args.out_md.write_text(markdown + "\n", encoding="utf-8")
+        args.out_md.write_text(markdown, encoding="utf-8")
     print(markdown)
     return 0
 
