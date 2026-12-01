@@ -111,4 +111,9 @@ public final class EchartDisplayPreferences {
     public boolean openInChartSpace() {
         return isEnabled(EchartDisplayPreference.OPEN_IN_CHARTSPACE);
     }
+
+    /** @return whether ChartSpace boxes open in place on hover, not only on click or keyboard focus */
+    public boolean chartSpaceExpandOnHover() {
+        return isEnabled(EchartDisplayPreference.CHARTSPACE_EXPAND_ON_HOVER);
+    }
 }

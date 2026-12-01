@@ -87,7 +87,15 @@ public enum EchartDisplayPreference {
      * replace the eChart, instead of the legacy eChart. Off by default while ChartSpace is a
      * read-only preview; ChartSpace always links back to the legacy eChart. Not in OSCAR 19.
      */
-    OPEN_IN_CHARTSPACE("echart_open_chartspace", false);
+    OPEN_IN_CHARTSPACE("echart_open_chartspace", false),
+
+    /**
+     * In ChartSpace (#4349), a box with more rows than it shows opens in place while the pointer is
+     * over it, instead of waiting for a click on its "more" bar. Keyboard focus and the "more" bar
+     * open a box either way. On by default; providers who find the movement distracting turn it off.
+     * Not in OSCAR 19.
+     */
+    CHARTSPACE_EXPAND_ON_HOVER("chartspace_expand_on_hover", true);
 
     private static final String LABEL_KEY_PREFIX = "provider.providerpreference.echart.";
 

@@ -22,6 +22,13 @@ const I18N = {
   announceEmpty: '{0}: no records, moved to hidden sections',
   announceNoAccess: '{0}: no access',
   announceError: '{0}: could not be loaded',
+  countOf: '{0} of {1}',
+  countTitle: 'Showing {0} of {1}',
+  moreHover: '{0} more, hover or click to see all',
+  moreClick: '{0} more, click to see all',
+  allShown: 'All {0} shown',
+  scrollAll: 'Scroll to see all {0}',
+  showLess: 'Show less',
   titles: { allergies: 'Allergies' },
   severity: { severe: 'Severe', moderate: 'Moderate', mild: 'Mild', none: 'No reaction', unknown: 'Unknown severity' }
 };
@@ -48,7 +55,7 @@ function buildPage() {
  * and waits for the load to settle. The allergies module is also required
  * fresh so its renderer captures the fake window as its root.
  */
-async function startShell(json, overrides) {
+async function startShell(json, overrides, initOptions) {
   const doc = buildPage();
   global.window = { document: doc };
   [SHELL_PATH, ALLERGIES_PATH].forEach((p) => delete require.cache[require.resolve(p)]);
@@ -62,8 +69,8 @@ async function startShell(json, overrides) {
     }, overrides);
     global.window.ChartSpace = { layout, blocks: { allergies: block } };
     require(SHELL_PATH);
-    global.window.ChartSpace.init({ contextPath: '/carlos', demographicNo: '2', i18n: I18N,
-      layout: { version: 1, top: [], left: [], right: ['allergies'], hidden: [] } });
+    global.window.ChartSpace.init(Object.assign({ contextPath: '/carlos', demographicNo: '2', i18n: I18N,
+      layout: { version: 1, top: [], left: [], right: ['allergies'], hidden: [] } }, initOptions));
     for (let i = 0; i < 5; i++) {
       await new Promise((resolve) => setImmediate(resolve));
     }
@@ -187,4 +194,66 @@ test('chartspace.css opens with the CARLOS /** header and uses a 3px focus ring'
   assert.ok(css.startsWith('/**\n * Copyright (c) 2026 CARLOS Contributors.'), 'license header opens with /**');
   assert.match(css, /outline: 3px solid #0b5ed7; outline-offset: 2px;/);
   assert.ok(!/outline: 2px solid/.test(css));
+});
+
+/** n allergy rows: enough to test a box that shows everything and one that has more. */
+function allergies(n) {
+  return { status: 'OK', items: Array.from({ length: n }, (_, i) => ({ description: 'FAKE-allergen ' + i, severityCode: '1' })) };
+}
+const byText = (node, cls) => byClass(node, cls).map((n) => n.textContent);
+
+test('a box with more rows than it shows says "6 of 8", reserves its closed height and offers the rest', async () => {
+  const { doc, card } = await startShell(allergies(8));
+  assert.match(card.className, /\bis-sized\b/);
+  assert.match(card.className, /\bhas-more\b/);
+  assert.equal(card.getAttribute('style'), '--rows: 6; --foot: 1');
+  const count = byClass(card, 'cs-block-count')[0];
+  assert.equal(count.hidden, false);
+  assert.deepEqual(byText(count, 'cs-when-closed'), ['6 of 8']);
+  assert.deepEqual(byText(count, 'cs-when-open'), ['8']);
+  const more = byClass(card, 'cs-more')[0];
+  assert.equal(more.hidden, false);
+  assert.deepEqual(byText(more, 'cs-when-closed'), ['2 more, hover or click to see all']);
+  assert.deepEqual(byText(more, 'cs-when-open'), ['All 8 shown']);
+  assert.match(doc.body.className, /\bcs-hover-expand\b/);
+});
+
+test('a box that shows everything has a plain count and no "more" bar', async () => {
+  const { card } = await startShell(allergies(2));
+  assert.match(card.className, /\bis-sized\b/);
+  assert.doesNotMatch(card.className, /has-more/);
+  assert.equal(card.getAttribute('style'), '--rows: 2; --foot: 0');
+  assert.deepEqual(byText(byClass(card, 'cs-block-count')[0], 'cs-when-closed'), ['2']);
+  assert.equal(byClass(card, 'cs-more')[0].hidden, true);
+});
+
+test('the "more" bar pins the box open and closes it again', async () => {
+  const { card } = await startShell(allergies(8));
+  const more = byClass(card, 'cs-more')[0];
+  more.click();
+  assert.match(card.className, /\bis-open\b/);
+  assert.equal(more.getAttribute('aria-expanded'), 'true');
+  assert.deepEqual(byText(more, 'cs-when-open'), ['Show less']);
+  more.click();
+  assert.doesNotMatch(card.className, /is-open/);
+  assert.equal(more.getAttribute('aria-expanded'), 'false');
+});
+
+test('with hover turned off the page has no hover class and the "more" bar says to click', async () => {
+  const { doc, card } = await startShell(allergies(8), undefined, { expandOnHover: false });
+  assert.doesNotMatch(doc.body.className, /cs-hover-expand/);
+  assert.deepEqual(byText(byClass(card, 'cs-more')[0], 'cs-when-closed'), ['2 more, click to see all']);
+});
+
+test('a box past the open-box row limit says to scroll', async () => {
+  const { card } = await startShell(allergies(20));
+  assert.deepEqual(byText(byClass(card, 'cs-more')[0], 'cs-when-open'), ['Scroll to see all 20']);
+});
+
+test('an EMPTY box keeps its natural height: no reserved size, count or "more" bar', async () => {
+  const { card } = await startShell({ status: 'EMPTY', items: [] });
+  assert.doesNotMatch(card.className, /is-sized/);
+  assert.equal(card.getAttribute('style'), null);
+  assert.equal(byClass(card, 'cs-block-count')[0].hidden, true);
+  assert.equal(byClass(card, 'cs-more')[0].hidden, true);
 });

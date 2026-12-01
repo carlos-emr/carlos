@@ -24,6 +24,12 @@
  * ChartSpace page shell: builds one card per block, loads each block, and
  * places the cards in their region (or the hidden panel) from the load state.
  * DOM is built with createElement/textContent only.
+ *
+ * Box sizing (#4349): a loaded box shows --cs-visible-rows rows. When it has more, its header says
+ * "6 of 18" and a "more" bar says how many are left, so a box that is showing everything is
+ * visibly different from one that is not. The box opens in place (overlaying the boxes below)
+ * on hover when the provider's preference allows it, on keyboard focus, or pinned by a click on
+ * the "more" bar. The card reserves the closed height so opening never moves the column.
  */
 (function (root) {
   'use strict';
@@ -52,6 +58,31 @@
     return String(pattern || '').replace(/\{(\d)\}/g, function (match, index) {
       return args[index] !== undefined ? String(args[index]) : match;
     });
+  }
+
+  // Fallbacks for the --cs-visible-rows / --cs-expand-rows variables in chartspace.css.
+  var DEFAULT_VISIBLE_ROWS = 6;
+  var DEFAULT_EXPAND_ROWS = 16;
+
+  /** A positive whole-number CSS variable from the page, or the fallback (no CSS, tests). */
+  function cssCount(name, fallback) {
+    try {
+      var value = parseInt(root.getComputedStyle(root.document.body).getPropertyValue(name), 10);
+      return value > 0 ? value : fallback;
+    } catch (e) {
+      return fallback;
+    }
+  }
+
+  /** Rows a block rendered: every renderer draws its items as the one list in its body. */
+  function itemCount(body) {
+    var kids = body.children || [];
+    for (var i = 0; i < kids.length; i++) {
+      if (kids[i].tagName === 'UL') {
+        return kids[i].children.length;
+      }
+    }
+    return 0;
   }
 
   function init(options) {
@@ -85,20 +116,90 @@
     var statuses = {};
     var cards = {};
     var bodies = {};
+    var counts = {};
+    var mores = {};
+    var expandOnHover = options.expandOnHover !== false;
+    if (expandOnHover) {
+      doc.body.className = (doc.body.className ? doc.body.className + ' ' : '') + 'cs-hover-expand';
+    }
+    var visibleRows = cssCount('--cs-visible-rows', DEFAULT_VISIBLE_ROWS);
+    var expandRows = cssCount('--cs-expand-rows', DEFAULT_EXPAND_ROWS);
 
     ids.forEach(function (id) {
       var card = el('article', 'cs-block');
       card.setAttribute('data-block', id);
       card.setAttribute('data-state', 'LOADING');
       card.setAttribute('aria-busy', 'true');
-      card.appendChild(el('h3', 'cs-block-title', titles[id] || ''));
+      var box = el('div', 'cs-box');
+      var head = el('div', 'cs-block-head');
+      head.appendChild(el('h3', 'cs-block-title', titles[id] || ''));
+      var count = el('span', 'cs-block-count');
+      count.hidden = true;
+      head.appendChild(count);
+      box.appendChild(head);
       var body = el('div', 'cs-block-body');
       body.appendChild(el('p', 'cs-state cs-state-loading', i18n.msgLoading || ''));
-      card.appendChild(body);
+      box.appendChild(body);
+      var more = el('button', 'cs-more');
+      more.setAttribute('type', 'button');
+      more.setAttribute('aria-expanded', 'false');
+      more.hidden = true;
+      more.addEventListener('click', function () {
+        setPinned(id, card.className.indexOf('is-open') === -1);
+      });
+      box.appendChild(more);
+      card.appendChild(box);
       cards[id] = card;
       bodies[id] = body;
+      counts[id] = count;
+      mores[id] = more;
       statuses[id] = 'LOADING';
     });
+
+    /** Text for one state of the count or the "more" bar: shown closed, or shown open. */
+    function swap(node, closedText, openText) {
+      while (node.firstChild) {
+        node.removeChild(node.firstChild);
+      }
+      node.appendChild(el('span', 'cs-when-closed', closedText));
+      node.appendChild(el('span', 'cs-when-open', openText));
+    }
+
+    function setPinned(id, pinned) {
+      var card = cards[id];
+      var base = card.className.replace(/\s*is-open\b/g, '');
+      card.className = pinned ? base + ' is-open' : base;
+      mores[id].setAttribute('aria-expanded', pinned ? 'true' : 'false');
+      size(id);
+    }
+
+    /**
+     * Sizes a settled card: a loaded list gets the reserved closed height (CSS variables --rows
+     * and --foot), its count and, when it has more rows than it shows, the "more" bar. Any other
+     * state keeps its natural height so its message is never clipped.
+     */
+    function size(id) {
+      var card = cards[id];
+      var total = statuses[id] === 'OK' ? itemCount(bodies[id]) : 0;
+      var pinned = card.className.indexOf('is-open') !== -1;
+      var hasMore = total > visibleRows;
+      card.className = 'cs-block' + (total ? ' is-sized' : '') + (hasMore ? ' has-more' : '') + (pinned && hasMore ? ' is-open' : '');
+      if (!total) {
+        card.removeAttribute('style');
+        counts[id].hidden = true;
+        mores[id].hidden = true;
+        return;
+      }
+      card.setAttribute('style', '--rows: ' + Math.min(total, visibleRows) + '; --foot: ' + (hasMore ? 1 : 0));
+      counts[id].hidden = false;
+      swap(counts[id], hasMore ? fmt(i18n.countOf, [visibleRows, total]) : String(total), String(total));
+      counts[id].setAttribute('title', fmt(i18n.countTitle, [hasMore ? visibleRows : total, total]));
+      mores[id].hidden = !hasMore;
+      if (hasMore) {
+        swap(mores[id], fmt(expandOnHover ? i18n.moreHover : i18n.moreClick, [total - visibleRows]),
+          pinned ? (i18n.showLess || '') : fmt(total > expandRows ? i18n.scrollAll : i18n.allShown, [total]));
+      }
+    }
 
     function isOpen() {
       return !panel.hidden;
@@ -155,6 +256,7 @@
       statuses[id] = state;
       cards[id].setAttribute('data-state', state);
       cards[id].removeAttribute('aria-busy');
+      size(id);
       place();
       if (announcer) {
         announcer.textContent = fmt(i18n[ANNOUNCE[state]], [titles[id] || '', count]);

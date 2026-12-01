@@ -24,8 +24,8 @@
 <%--
   ChartSpace page shell (#4349, PR1).
 
-  Purpose: static frame for the ChartSpace chart view. Blocks (currently only
-           Allergies) are loaded and rendered client-side by js/chartspace/*.
+  Purpose: static frame for the ChartSpace chart view. Each box is loaded and rendered
+           client-side by js/chartspace/*; box sizes are the --cs-* variables in chartspace.css.
   Request attribute: demographicNo (Integer), set by the gate action after its
            security check.
   Request attributes: csPatientName (full name, "Last, First") and csPatientAge (localized,
@@ -33,7 +33,8 @@
            title and heading; no date of birth, sex, HIN or MRP. csLegacyChartUrl is the
            "Open legacy eChart" link for the same encounter (ChartViewRoute builds it).
            csLayoutJson, csLayoutLabelKey and csLayoutSource are the provider's resolved layout
-           (ChartSpaceLayoutService), its name's bundle key and who chose it.
+           (ChartSpaceLayoutService), its name's bundle key and who chose it. csExpandOnHover
+           (Boolean) is the provider's "Expand ChartSpace Boxes on Hover" preference.
   No CSRF bootstrap include: the page performs no POST (read-only JSON GET).
   @since 2026-10-09
 --%>
@@ -93,6 +94,14 @@
 <fmt:message key="chartspace.chartSpace.announceEmpty" var="csAnnounceEmpty"/>
 <fmt:message key="chartspace.chartSpace.announceNoAccess" var="csAnnounceNoAccess"/>
 <fmt:message key="chartspace.chartSpace.announceError" var="csAnnounceError"/>
+<fmt:message key="chartspace.chartSpace.countOf" var="csCountOf"/>
+<fmt:message key="chartspace.chartSpace.countTitle" var="csCountTitle"/>
+<fmt:message key="chartspace.chartSpace.moreHover" var="csMoreHover"/>
+<fmt:message key="chartspace.chartSpace.moreClick" var="csMoreClick"/>
+<fmt:message key="chartspace.chartSpace.allShown" var="csAllShown"/>
+<fmt:message key="chartspace.chartSpace.scrollAll" var="csScrollAll"/>
+<fmt:message key="chartspace.chartSpace.showLess" var="csShowLess"/>
+<fmt:message key="chartspace.chartSpace.notesPlaceholder" var="csNotesPlaceholder"/>
 <!DOCTYPE html>
 <html lang="${pageContext.request.locale.language}">
 <head>
@@ -128,6 +137,8 @@
         <section id="cs-top" class="cs-top" aria-labelledby="cs-top-title">
             <h2 id="cs-top-title" class="visually-hidden"><carlos:encode value="${csSectionTop}"/></h2>
         </section>
+        <%-- Notes are read-only in ChartSpace for now (#4349); until they are built, say where they are written. --%>
+        <p class="cs-notes-placeholder"><carlos:encode value="${csNotesPlaceholder}"/></p>
     </main>
     <aside class="cs-side cs-side-right">
         <section id="cs-right" class="cs-right" aria-labelledby="cs-right-title">
@@ -166,6 +177,8 @@
             demographicNo: '${carlos:forJavaScript(demographicNo)}',
             // The provider's layout as JSON (ChartSpaceLayout), JavaScript-string encoded.
             layout: JSON.parse('${carlos:forJavaScript(csLayoutJson)}'),
+            // Preferences > eChart: boxes with more rows than they show open on hover.
+            expandOnHover: ${csExpandOnHover ? 'true' : 'false'},
             i18n: {
                 btnHidden: '${carlos:forJavaScript(csBtnHidden)}',
                 msgHiddenHasData: '${carlos:forJavaScript(csMsgHiddenHasData)}',
@@ -177,6 +190,13 @@
                 announceEmpty: '${carlos:forJavaScript(csAnnounceEmpty)}',
                 announceNoAccess: '${carlos:forJavaScript(csAnnounceNoAccess)}',
                 announceError: '${carlos:forJavaScript(csAnnounceError)}',
+                countOf: '${carlos:forJavaScript(csCountOf)}',
+                countTitle: '${carlos:forJavaScript(csCountTitle)}',
+                moreHover: '${carlos:forJavaScript(csMoreHover)}',
+                moreClick: '${carlos:forJavaScript(csMoreClick)}',
+                allShown: '${carlos:forJavaScript(csAllShown)}',
+                scrollAll: '${carlos:forJavaScript(csScrollAll)}',
+                showLess: '${carlos:forJavaScript(csShowLess)}',
                 titles: {
                     allergies: '${carlos:forJavaScript(csTitleAllergies)}',
                     medications: '${carlos:forJavaScript(csTitleMedications)}',

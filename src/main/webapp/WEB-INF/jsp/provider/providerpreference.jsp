@@ -1182,6 +1182,11 @@
                 <div class="pref-value" role="radiogroup" aria-labelledby="echart_open_chartspace-label"><%= echartYesNo(EchartDisplayPreference.OPEN_IN_CHARTSPACE, echartPrefs, echartYes, echartNo) %></div>
             </div>
             <div class="pref-row">
+                <div class="pref-label" id="chartspace_expand_on_hover-label"><fmt:message key="provider.providerpreference.echart.chartspace_expand_on_hover"/>:
+                    <span class="hint"><fmt:message key="provider.providerpreference.echart.chartSpaceExpandHint"/></span></div>
+                <div class="pref-value" role="radiogroup" aria-labelledby="chartspace_expand_on_hover-label"><%= echartYesNo(EchartDisplayPreference.CHARTSPACE_EXPAND_ON_HOVER, echartPrefs, echartYes, echartNo) %></div>
+            </div>
+            <div class="pref-row">
                 <div class="pref-label"><label for="chartspace_layout"><fmt:message key="provider.providerpreference.echart.chartspace_layout"/>:</label></div>
                 <div class="pref-value">
                     <fmt:message key="${csClinicLayoutKey}" var="csClinicLayoutName"/>
