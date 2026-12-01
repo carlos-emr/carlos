@@ -1495,6 +1495,7 @@ function renderRxStage() {
              var card = document.getElementById('set_' + randomId);
              if (card && card._rxCalculationConflict) return;
              if (/^(minimum|maximum)_/.test(elementId)) el._rxUnsentDose = false;
+             if (card?._rxTypingProperties?.delete(elementId)) showRxCalculationState(card, randomId);
              var affectsCalculation = /^(method|route|frequency|minimum|maximum|duration|durationUnit|prnVal)_/.test(elementId);
              var startedDuringCalculation = Boolean(card && card._rxCalculationPending);
              if (card) {
@@ -1563,7 +1564,7 @@ function renderRxStage() {
                          } catch (ignore) {}
                      }
                      // A corrected value was accepted: the field is no longer invalid.
-                     if (el.carlosPropertyVersion === version && !el._rxUnsentDose) {
+                     if (el.carlosPropertyVersion === version && !el._rxUnsentDose && !card?._rxTypingProperties?.has(elementId)) {
                          if (special) el.defaultValue = value;
                          if (parsed && typeof parsed.restoredValue === 'string') {
                              if (/^(minimum|maximum|repeats)_/.test(elementId)) {
@@ -1586,7 +1587,7 @@ function renderRxStage() {
                          if (typeof doseText !== 'string') return;
                          var fieldId = fieldName + '_' + randomId;
                          var targetEl = document.getElementById(fieldId);
-                         if (!targetEl || targetEl._rxUnsentDose) return;
+                         if (!targetEl || targetEl._rxUnsentDose || card?._rxTypingProperties?.has(fieldId)) return;
                          if (targetEl === el && el.carlosPropertyVersion !== version) return;
                          if (targetEl !== el && (fieldName === 'duration' || fieldName === 'durationUnit')
                                  && card?._rxFailedPropertyEdits?.[fieldName]) return;
@@ -2641,7 +2642,7 @@ function addFav(randomId, brandName) {
             reportRefusedRequest({status: 409});
             return;
         }
-        if (card._rxCalculationPending || card._rxNeedsReconciliation || card._rxDrainingPropertyEdits
+        if (card._rxCalculationPending || card._rxNeedsReconciliation || card._rxDrainingPropertyEdits || card._rxTypingProperties?.size
                 || Object.keys(card._rxPendingPropertyEdits || {}).length) {
             window.setTimeout(saveReviewedCard, 50);
             return;
@@ -3117,6 +3118,16 @@ function markRxDoseInput(field) {
     RxInputValidation.showDoseNotation(field, 'rxDoseNotation_' + field.id.split('_')[1]);
 }
 
+function markRxTextInput(field) {
+    const rand = field.id.split('_')[1];
+    const card = document.getElementById('set_' + rand);
+    if (!card) return;
+    card._rxTypingProperties ??= new Set();
+    card._rxTypingProperties.add(field.id);
+    if (card._rxCalculationPending) card._rxNeedsReconciliation = true;
+    showRxCalculationState(card, rand);
+}
+
 function requestRxCalculation(element, action, deferPrice) {
     if (!element) return false;
     const rand = element.id.split('_')[1];
@@ -3185,7 +3196,7 @@ function requestRxCalculation(element, action, deferPrice) {
                     || Object.prototype.hasOwnProperty.call(card._rxPendingPropertyEdits, name)));
             const hasFailedEdit = name => Boolean(!instructions && card._rxFailedPropertyEdits
                 && Object.prototype.hasOwnProperty.call(card._rxFailedPropertyEdits, name));
-            const isSuperseded = name => field(name)?._rxUnsentDose || hasPendingEdit(name)
+            const isSuperseded = name => field(name)?._rxUnsentDose || card._rxTypingProperties?.has(name + '_' + rand) || hasPendingEdit(name)
                 || hasFailedEdit(name)
                 || (card._rxPropertyVersions?.[name] || 0) !== (propertyVersions[name] || 0);
             const updateQuantity = !instructions || (!['', '0'].includes(result.calQuantity)
@@ -3297,7 +3308,7 @@ function validRxCalculation(result, sequence) {
 function showRxCalculationState(card, rand) {
     const errors = Object.keys(card._rxCalculationErrors || {});
     const conflict = Boolean(card._rxCalculationConflict);
-    const pending = Boolean(card._rxCalculationPending || card._rxNeedsReconciliation);
+    const pending = Boolean(card._rxCalculationPending || card._rxNeedsReconciliation || card._rxTypingProperties?.size);
     const blocked = pending || conflict || errors.length > 0 || card._rxPolicy?.length;
     if (blocked) card.setAttribute('data-calculation-blocked', 'true');
     else card.removeAttribute('data-calculation-blocked');

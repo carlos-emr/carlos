@@ -554,6 +554,23 @@ class PDFControllerUnitTest {
     }
 
     @Test
+    void shouldPrintThePatientInstruction_whenThePharmacyNoteUsesTheSameWords(@TempDir Path output) throws Exception {
+        var drug = new BpmhDrug();
+        drug.setGenericName("Test medication");
+        drug.setQuantity("7");
+        drug.setRepeat("0");
+        drug.setSpecial("Test medication\nTake one daily\nDo not crush\nDo not crush\nQty:7 tablets Repeats:0");
+        drug.usePrescriptionDirections("Test medication", "Do not crush", null, false, "tablets");
+        drug.setInstruction("Do not crush");
+        data.setDrugs(List.of(drug));
+        pdfController.setContinueInstructions(true);
+        pdfController.setOutputPath(output.toString());
+        pdfController.writeDataToPDF(data, new String[]{"1"}, "FAKE-INSTRUCTIONS");
+        byte[] bytes = Files.readAllBytes(Path.of(pdfController.getOutputPath()));
+        assertThat(continuationTextAndCheckGeometry(bytes)).contains("Recorded directions: Take one daily\nDo not crush");
+    }
+
+    @Test
     void shouldKeepEmptyAndShortInstructionCellsOnPageOne_whenOnlyOtherRowFieldsOverflow(@TempDir Path output) throws Exception {
         BpmhDrug multiReason = new BpmhDrug();
         multiReason.setWhat("atorvastatin 20 mg tablet");

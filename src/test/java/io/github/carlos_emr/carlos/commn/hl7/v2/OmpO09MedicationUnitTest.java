@@ -2,14 +2,21 @@
 package io.github.carlos_emr.carlos.commn.hl7.v2;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import ca.uhn.hl7v2.model.v26.message.OMP_O09;
 import ca.uhn.hl7v2.parser.PipeParser;
 import io.github.carlos_emr.carlos.commn.model.Drug;
+import io.github.carlos_emr.carlos.demographic.cdsexport.dto.CdsExportDrugReferenceDto;
+import io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportDrugReferenceLookupService;
+import io.github.carlos_emr.carlos.utility.SpringUtils;
+import java.io.IOException;
+import java.util.List;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.mockito.Mockito;
 
 @Tag("unit")
 class OmpO09MedicationUnitTest {
@@ -98,12 +105,44 @@ class OmpO09MedicationUnitTest {
         String encoded = new PipeParser().encode(message);
         String[] fields = java.util.Arrays.stream(encoded.split("\r"))
                 .filter(segment -> segment.startsWith("RXO|")).findFirst().orElseThrow().split("\\|", -1);
-        assertThat(fields[1]).startsWith("01234567^");
+        assertThat(fields[1]).isEmpty();
         assertThat(fields[2]).isEqualTo("0.5");
         assertThat(fields[4]).contains("tab");
         assertThat(fields[11]).isEqualTo("7.5");
         assertThat(fields[12]).contains("tablets");
         assertThat(fields[6]).contains("250.0 mg/5 mL + 31.25 mg/5 mL");
+    }
+
+    @ParameterizedTest
+    @CsvSource({",known,false", "0,known,false", "-1,known,false", "12345678901,known,false",
+            "17,known,true", "17,missing,false", "17,different,false"})
+    void shouldEncodeOnlyAPubliclyVerifiedCatalogueDin_whenBuildingThePrescriptionQr(
+            String catalogue, String answer, boolean expectsDin) throws Exception {
+        var drug = new Drug();
+        drug.setCustomName("Written product name");
+        drug.setRegionalIdentifier("01234567");
+        drug.setGcnSeqNo(catalogue);
+        var lookup = Mockito.mock(CdsExportDrugReferenceLookupService.class);
+        if (!"missing".equals(answer)) {
+            var reference = Mockito.mock(CdsExportDrugReferenceDto.class);
+            Mockito.when(reference.din()).thenReturn("known".equals(answer) ? "01234567" : "76543210");
+            Mockito.when(lookup.read("01234567")).thenReturn(reference);
+        }
+        try (var beans = Mockito.mockStatic(SpringUtils.class)) {
+            beans.when(() -> SpringUtils.getBean(
+                    CdsExportDrugReferenceLookupService.class)).thenReturn(lookup);
+            OMP_O09 message = new OMP_O09();
+            message.initQuickstart("OMP", "O09", "P");
+            message.getORDER().getORC().getOrderControl().setValue("NW");
+            OmpO09Builder.fillRxo(message.getORDER().getRXO(), drug);
+            var parser = new PipeParser();
+            var wire = (OMP_O09) parser.parse(parser.encode(message));
+            var code = wire.getORDER().getRXO().getRequestedGiveCode();
+            assertThat(code.getText().getValue()).isEqualTo("Written product name");
+            assertThat(code.getIdentifier().getValue()).isEqualTo(expectsDin ? "01234567" : null);
+            assertThat(code.getNameOfCodingSystem().getValue()).isEqualTo(expectsDin ? "DIN" : null);
+            Mockito.verify(lookup, Mockito.times("17".equals(catalogue) ? 1 : 0)).read("01234567");
+        }
     }
 
     @Test
@@ -303,6 +342,13 @@ class OmpO09MedicationUnitTest {
         OmpO09Builder.fillRxo(rxo, customDrug);
         assertThat(rxo.getRequestedGiveCode().getText().getValue()).isEqualTo("Compounded Hydrocortisone 1%");
 
+        OMP_O09 built = buildPrescription(List.of(customDrug));
+        assertThat(built.getORDER(0).getRXO().getRequestedGiveCode().getText().getValue())
+                .isEqualTo("Compounded Hydrocortisone 1%");
+        assertThat(built.getORDER(0).getNTE(0).getComment(0).getValue()).isNotBlank();
+    }
+
+    private static OMP_O09 buildPrescription(List<Drug> drugs) throws Exception {
         var prescription = new io.github.carlos_emr.carlos.commn.model.Prescription() {
             @Override
             public Integer getId() {
@@ -322,10 +368,53 @@ class OmpO09MedicationUnitTest {
         patient.setLastName("Patient");
         patient.setFirstName("Test");
         patient.setSex("F");
-        OMP_O09 built = OmpO09Builder.makeOmpO09(clinic, provider, patient, prescription, java.util.List.of(customDrug));
-        assertThat(built.getORDER(0).getRXO().getRequestedGiveCode().getText().getValue())
-                .isEqualTo("Compounded Hydrocortisone 1%");
-        assertThat(built.getORDER(0).getNTE(0).getComment(0).getValue()).isNotBlank();
+        return OmpO09Builder.makeOmpO09(clinic, provider, patient, prescription, drugs);
+    }
+
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {true, false})
+    void shouldVerifyEachCatalogueDinOncePerPrescription_withoutQualifyingACustomOrder(boolean known) throws Exception {
+        var selected = new Drug();
+        selected.setGcnSeqNo("17");
+        selected.setRegionalIdentifier("01234567");
+        selected.setBrandName("Selected product");
+        var custom = new Drug();
+        custom.setGcnSeqNo("0");
+        custom.setRegionalIdentifier("01234567");
+        custom.setCustomName("Local product");
+        var lookup = Mockito.mock(CdsExportDrugReferenceLookupService.class);
+        if (known) {
+            var reference = Mockito.mock(CdsExportDrugReferenceDto.class);
+            Mockito.when(reference.din()).thenReturn("01234567");
+            Mockito.when(lookup.read("01234567")).thenReturn(reference);
+        }
+        try (var beans = Mockito.mockStatic(SpringUtils.class)) {
+            beans.when(() -> SpringUtils.getBean(CdsExportDrugReferenceLookupService.class)).thenReturn(lookup);
+            var parser = new PipeParser();
+            var order = (OMP_O09) parser.parse(parser.encode(buildPrescription(List.of(selected, custom, selected))));
+            for (int index : List.of(0, 2)) {
+                var code = order.getORDER(index).getRXO().getRequestedGiveCode();
+                assertThat(code.getIdentifier().getValue()).isEqualTo(known ? "01234567" : null);
+            }
+            var local = order.getORDER(1).getRXO().getRequestedGiveCode();
+            assertThat(local.getIdentifier().getValue()).isNull();
+            assertThat(local.getText().getValue()).isEqualTo("Local product");
+            Mockito.verify(lookup).read("01234567");
+        }
+    }
+
+    @Test
+    void shouldStopTheQrWhenTheCatalogueIsUnavailable() throws Exception {
+        var selected = new Drug();
+        selected.setGcnSeqNo("17");
+        selected.setRegionalIdentifier("01234567");
+        var lookup = Mockito.mock(CdsExportDrugReferenceLookupService.class);
+        Mockito.when(lookup.read("01234567")).thenThrow(new IOException("DrugRef unavailable"));
+        try (var beans = Mockito.mockStatic(SpringUtils.class)) {
+            beans.when(() -> SpringUtils.getBean(CdsExportDrugReferenceLookupService.class)).thenReturn(lookup);
+            assertThatThrownBy(() -> buildPrescription(List.of(selected))).isInstanceOf(ca.uhn.hl7v2.HL7Exception.class)
+                    .hasCauseInstanceOf(IOException.class);
+        }
     }
 
     @ParameterizedTest

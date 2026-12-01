@@ -628,6 +628,60 @@ test('legacy quantity-only redraw leaves a historical route verbatim', () => {
   assert.deepEqual(submissions, [original.replace('Qty:7', 'Qty:14')]);
 });
 
+test('a route change keeps manually edited dispensing fields visible until Save and Print agrees', () => {
+  for (const separator of [' ', '\n']) {
+    const original = 'Test Drug\nTake 1 Tabs PO OD for 7 Days\nQty:7' + separator + 'Repeats:0';
+    const {frm, context, select, alerts, submissions} = legacyEditorForRedraw(original);
+    frm._rxWrittenPrescription = context.writtenPrescription();
+    const authored = original.replace('Qty:7', 'Qty:30').replace('Repeats:0', 'Repeats:3');
+    frm.special.value = authored;
+    context.recordManualPrescriptionText(frm.special);
+    frm.route = select('SL');
+    context.writeScriptDisplay();
+    context.submitForm('updateAndPrint');
+    assert.equal(frm.special.value, authored);
+    assert.deepEqual(submissions, []);
+    assert.equal(alerts.length, 1);
+    frm.quantity.value = '30';
+    frm.repeat.value = frm.txtRepeat.value = '3';
+    context.writeScriptDisplay();
+    context.submitForm('updateAndPrint');
+    assert.deepEqual(submissions, [authored.replace('Tabs PO', 'Tabs SL')]);
+  }
+});
+
+test('Save alone rejects a conflicting authored pair and preserves equivalent decimal wording after reconciliation', () => {
+  const original = 'Test Drug\nTake 1 Tabs PO OD for 7 Days\nQty:7 Repeats:0';
+  const {frm, context, select, submissions} = legacyEditorForRedraw(original);
+  frm._rxWrittenPrescription = context.writtenPrescription();
+  frm.special.value = original.replace('Qty:7', 'Qty:30.00');
+  context.recordManualPrescriptionText(frm.special);
+  context.submitForm('update');
+  assert.deepEqual(submissions, []);
+  frm.quantity.value = '30';
+  frm.route = select('SL');
+  context.writeScriptDisplay();
+  context.submitForm('update');
+  assert.deepEqual(submissions, [original.replace('Tabs PO', 'Tabs SL').replace('Qty:7', 'Qty:30.00')]);
+});
+
+test('editing patient wording or the count retains a size recorded only on the saved dispensing line', () => {
+  const original = 'Test Drug\nTake 1 Tabs PO OD for 7 Days\nQty:1 bottle (120 mL) Repeats:0';
+  const {frm, context, select, submissions} = legacyEditorForRedraw(original);
+  frm.quantity.value = '1';
+  frm.unitName.value = 'bottle';
+  frm._rxWrittenPrescription = context.writtenPrescription();
+  frm.special.value = original + '\nCall the clinic if needed';
+  context.recordManualPrescriptionText(frm.special);
+  frm.route = select('SL');
+  context.writeScriptDisplay();
+  context.submitForm('update');
+  assert.deepEqual(submissions, [original.replace('Tabs PO', 'Tabs SL') + '\nCall the clinic if needed']);
+  frm.quantity.value = '2';
+  context.writeScriptDisplay();
+  assert.match(frm.special.value, /Qty:2 bottle \(120 mL\) Repeats:0/);
+});
+
 for (const wording of ['1 1/2 Tabs PO OD', '30 min before meals 1 Tabs PO OD', '1 Tabs then 2 Tabs PO OD']) {
   test('manual reconciliation protects ambiguous dose in ' + wording, () => {
     const original = 'Test Drug\nTake ' + wording + ' for 7 Days\nQty:7\nRepeats:0';

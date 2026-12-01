@@ -643,6 +643,8 @@ public class RxWebService extends AbstractServiceImpl {
             renewal = transferDrug(info, drug, state, includeDetails);
             renewal.setInstructions(RxUtil.trimSpecial(drug));
         }
+        renewal.setProviderNo(info.getLoggedInProviderNo());
+        renewal.setExternalProvider(null);
         resp.setSuccess(true);
         resp.setDrug(renewal);
 

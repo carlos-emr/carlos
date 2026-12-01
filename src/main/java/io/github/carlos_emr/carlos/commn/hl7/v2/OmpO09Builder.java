@@ -34,7 +34,9 @@ import java.text.SimpleDateFormat;
 import java.util.Calendar;
 import java.util.Date;
 import java.util.GregorianCalendar;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 import java.util.Base64;
 import org.apache.commons.lang3.StringUtils;
@@ -45,10 +47,12 @@ import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Drug;
 import io.github.carlos_emr.carlos.commn.model.Prescription;
 import io.github.carlos_emr.carlos.commn.model.Provider;
+import io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportDrugReferenceLookupService;
 import io.github.carlos_emr.carlos.prescript.util.RxUtil;
 import io.github.carlos_emr.carlos.utility.DoseText;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.LogSafe;
+import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.CarlosProperties;
 import ca.uhn.hl7v2.HL7Exception;
@@ -125,11 +129,12 @@ public final class OmpO09Builder {
             fillNte(prescriptionMsg.getNTE(0), "Rx Comments", null, rxComments.getBytes());
 
         int drugCounter = 0;
+        Map<String, Boolean> verifiedDins = new HashMap<>();
         for (Drug drug : drugs) {
             OMP_O09_ORDER order = prescriptionMsg.getORDER(drugCounter);
             fillOrc(order, prescription, provider, clinic);
             fillTq1(order, drug);
-            fillRxo(order.getRXO(), drug);
+            fillRxo(order.getRXO(), drug, verifiedDins);
 
             String special = drug.getSpecial();
             if (special != null) fillNte(order.getNTE(0), "Prescription Text", null, special.getBytes());
@@ -141,6 +146,28 @@ public final class OmpO09Builder {
     }
 
     static void fillRxo(RXO rxo, Drug drug) throws HL7Exception {
+        fillRxo(rxo, drug, new HashMap<>());
+    }
+
+    private static String verifiedDin(Drug drug, Map<String, Boolean> verifiedDins) throws HL7Exception {
+        String din = drug.getRegionalIdentifier();
+        String catalogue = drug.getGcnSeqNo();
+        if (din == null || !din.matches("[0-9]{8}") || catalogue == null || !catalogue.matches("[0-9]{1,10}")
+                || Long.parseLong(catalogue) == 0L) return null;
+        Boolean verified = verifiedDins.get(din);
+        if (verified == null) {
+            try {
+                var reference = SpringUtils.getBean(CdsExportDrugReferenceLookupService.class).read(din);
+                verified = reference != null && din.equals(reference.din());
+                verifiedDins.put(din, verified);
+            } catch (java.io.IOException unavailable) {
+                throw new HL7Exception("Could not verify the prescription product with DrugRef", unavailable);
+            }
+        }
+        return verified ? din : null;
+    }
+
+    private static void fillRxo(RXO rxo, Drug drug, Map<String, Boolean> verifiedDins) throws HL7Exception {
         CWE drugType = rxo.getRequestedGiveCode();
 
         StringBuilder drugTypeSb = new StringBuilder();
@@ -154,8 +181,9 @@ public final class OmpO09Builder {
             drugTypeSb.append(drug.getCustomName());
         }
         drugType.getText().setValue(wireText(drugTypeSb.toString()));
-        if (drug.getRegionalIdentifier() != null && drug.getRegionalIdentifier().matches("[0-9]{8}")) {
-            drugType.getIdentifier().setValue(drug.getRegionalIdentifier());
+        String din = verifiedDin(drug, verifiedDins);
+        if (din != null) {
+            drugType.getIdentifier().setValue(din);
             drugType.getNameOfCodingSystem().setValue("DIN");
         }
         String doseUnit = RxUtil.recordedDoseUnit(drug.getUnit(), drug.getDrugForm(), drug.getDosage(), drug.getCdsDoseText());

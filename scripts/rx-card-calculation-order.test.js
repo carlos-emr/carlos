@@ -227,6 +227,35 @@ test('a returning calculation does not overwrite an inline dose edited after the
   assert.equal(f.field('maximum').attributes.get('aria-invalid'), 'true');
 });
 
+test('a quantity response preserves a duration being typed before blur and keeps the card blocked', () => {
+  const f = fixtureWithInlineEdits((page, options) => {
+    const sent = new URLSearchParams(options.parameters);
+    assert.equal(sent.get('elementId'), 'duration_11');
+    assert.equal(sent.get('propertyValue'), '7');
+    assert.equal(sent.get('calculationAck'), '1');
+    options.onSuccess({responseJSON: {calculationSequence: 2}});
+  });
+  f.context.updateQty(f.field('quantity'));
+  const duration = f.field('duration');
+  duration.textContent = '7';
+  const template = fs.readFileSync('src/main/webapp/WEB-INF/jsp/rx/prescribe.jsp', 'utf8');
+  const durationTag = template.match(/<[^>]*id="duration_.*?onblur=[^>]*(?:>|$)/s)?.[0];
+  assert.ok(durationTag);
+  const input = durationTag.match(/oninput="([^"]+)"/)?.[1];
+  if (input) vm.runInNewContext('(function(){' + input + '})', f.context).call(duration);
+  f.reply(f.requests[0], {duration: '14'});
+  assert.equal(duration.textContent, '7');
+  assert.equal(f.field('set').attributes.get('data-calculation-blocked'), 'true');
+  assert.equal(f.field('frequency').textContent, 'BID');
+  assert.equal(f.requests.length, 1);
+  f.context.updateProperty(duration.id);
+  assert.equal(f.requests.length, 3);
+  f.reply(f.requests[2], {duration: '7'});
+  assert.equal(duration.textContent, '7');
+  assert.equal(f.field('set').attributes.has('data-calculation-blocked'), false);
+  assert.equal(String(f.elements.get('calculationAck_11').value), '3');
+});
+
 test('a 409 STALE_RX_STASH calculation conflict offers Reopen instead of Retry', () => {
   const f = fixture();
   f.elements.get('rxCalculationStatus_11').dataset.conflict = 'Draft changed in another window';

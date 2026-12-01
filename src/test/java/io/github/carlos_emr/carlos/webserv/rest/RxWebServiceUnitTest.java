@@ -77,9 +77,12 @@ import io.github.carlos_emr.carlos.webserv.rest.to.model.RxStatus;
 class RxWebServiceUnitTest {
 
     private RxWebService service;
+    private LoggedInInfo clinician;
 
     @BeforeEach
     void setUp() {
+        clinician = org.mockito.Mockito.mock(LoggedInInfo.class);
+        org.mockito.Mockito.when(clinician.getLoggedInProviderNo()).thenReturn("456");
         service = new TestableRxWebService();
     }
 
@@ -90,11 +93,11 @@ class RxWebServiceUnitTest {
         source.setId(2); source.setDemographicId(1); source.setCdsCurrentness("CURRENT"); source.setCdsDoseText("1");
         source.setCdsProjectionIncomplete(false); source.setNoSubs(false); source.setNonAuthoritative(false);
         source.setQuantity("1"); source.setUnit("puff"); source.setUnitName("puff"); source.setSpecial("Take as directed");
-        source.setProviderNo("123"); source.setDispenseInterval("7"); source.setRefillQuantity(7); source.setRefillDuration(7);
+        source.setProviderNo("123"); source.setOutsideProviderName("Original clinician"); source.setDispenseInterval("7"); source.setRefillQuantity(7); source.setRefillDuration(7);
         service.rxManager=org.mockito.Mockito.mock(RxManager.class);
         service.drugConverter=new io.github.carlos_emr.carlos.webserv.rest.conversion.DrugConverterImpl();
-        org.mockito.Mockito.when(service.rxManager.getDrug(null,2)).thenReturn(source);
-        org.mockito.Mockito.when(service.rxManager.getDrugs(null,1,RxManager.ALL)).thenReturn(java.util.List.of(source));
+        org.mockito.Mockito.when(service.rxManager.getDrug(clinician,2)).thenReturn(source);
+        org.mockito.Mockito.when(service.rxManager.getDrugs(clinician,1,RxManager.ALL)).thenReturn(java.util.List.of(source));
         org.mockito.Mockito.when(service.legacyProjection.hasMedicationSourceFields(1)).thenReturn(true);
         var resolution=org.mockito.Mockito.mock(CdsImportedDispenseUnitResolver.class);
         org.mockito.Mockito.when(resolution.state(source)).thenReturn(state);
@@ -122,19 +125,24 @@ class RxWebServiceUnitTest {
                 var renewal=service.represcribe(2).getDrug();
                 assertThat(renewal.getMedicationDetails().getDispenseUnit()).isEqualTo(expected);
                 assertThat(renewal.getInstructions()).isEqualTo("Take as directed");
+                assertThat(renewal.getProviderNo()).isEqualTo("456");
+                assertThat(renewal.getExternalProvider()).isNull();
                 assertThat(renewal.getDrugId()).isEqualTo(2);
                 assertThat(renewal.getRxDate()).isEqualTo(renewal.getWrittenDate()).isNotNull();
                 assertThat(renewal.getEndDate()).isNull();
                 renewal.setEndDate(new java.util.Date());
-                var replacement = service.drugConverter.getAsDomainObject(null, renewal);
+                var replacement = service.drugConverter.getAsDomainObject(clinician, renewal);
                 replacement.prepareForReplacement(source);
+                assertThat(replacement.getProviderNo()).isEqualTo("456");
+                assertThat(source.getProviderNo()).isEqualTo("123");
+                assertThat(source.getOutsideProviderName()).isEqualTo("Original clinician");
                 assertThat(replacement.getDispenseInterval()).isEqualTo("7");
                 assertThat(replacement.getRefillQuantity()).isEqualTo(7);
                 assertThat(replacement.getRefillDuration()).isEqualTo(7);
                 renewal.setDispenseIntervalNumber(null);
                 renewal.setRefillQuantity(null);
                 renewal.setRefillDuration(0);
-                var partial = service.drugConverter.getAsDomainObject(null, renewal);
+                var partial = service.drugConverter.getAsDomainObject(clinician, renewal);
                 partial.prepareForReplacement(source);
                 assertThat(partial.getDispenseInterval()).isEqualTo("7");
                 assertThat(partial.getRefillQuantity()).isEqualTo(7);
@@ -142,7 +150,7 @@ class RxWebServiceUnitTest {
                 renewal.setDispenseIntervalNumber("14");
                 renewal.setRefillQuantity(14);
                 renewal.setRefillDuration(null);
-                var changed = service.drugConverter.getAsDomainObject(null, renewal);
+                var changed = service.drugConverter.getAsDomainObject(clinician, renewal);
                 changed.prepareForReplacement(source);
                 assertThat(changed.getDispenseInterval()).isEqualTo("14");
                 assertThat(changed.getRefillQuantity()).isEqualTo(14);
@@ -177,7 +185,7 @@ class RxWebServiceUnitTest {
         drug.setUnit("tablet");
         service.rxManager = org.mockito.Mockito.mock(RxManager.class);
         service.drugConverter = new DrugConverterImpl();
-        org.mockito.Mockito.when(service.rxManager.getDrugs(null, 1, RxManager.ALL)).thenReturn(java.util.List.of(drug));
+        org.mockito.Mockito.when(service.rxManager.getDrugs(clinician, 1, RxManager.ALL)).thenReturn(java.util.List.of(drug));
         org.mockito.Mockito.when(service.legacyProjection.hasMedicationSourceFields(1)).thenReturn(true);
         var message = new org.apache.cxf.message.MessageImpl();
         new org.apache.cxf.message.ExchangeImpl().setInMessage(message);
@@ -207,7 +215,7 @@ class RxWebServiceUnitTest {
         dose.setCdsDoseText(recorded);
         service.rxManager = org.mockito.Mockito.mock(RxManager.class);
         service.drugConverter = new DrugConverterImpl();
-        org.mockito.Mockito.when(service.rxManager.getDrugs(null, 1, RxManager.ALL)).thenReturn(java.util.List.of(dose));
+        org.mockito.Mockito.when(service.rxManager.getDrugs(clinician, 1, RxManager.ALL)).thenReturn(java.util.List.of(dose));
         var message = new org.apache.cxf.message.MessageImpl();
         new org.apache.cxf.message.ExchangeImpl().setInMessage(message);
         message.put(org.apache.cxf.message.Message.QUERY_STRING, "includeMedicationDetails=true");
@@ -234,11 +242,11 @@ class RxWebServiceUnitTest {
         source.setSpecial("Mitte:1 box (30 tablets) Repeats:0");
         service.rxManager = org.mockito.Mockito.mock(RxManager.class);
         service.drugConverter = new DrugConverterImpl();
-        org.mockito.Mockito.when(service.rxManager.getDrug(null, 2)).thenReturn(source);
+        org.mockito.Mockito.when(service.rxManager.getDrug(clinician, 2)).thenReturn(source);
 
         var read = service.represcribe(2).getDrug();
         assertThat(read.getInstructions()).isEmpty();
-        var replacement = service.drugConverter.getAsDomainObject(null, read);
+        var replacement = service.drugConverter.getAsDomainObject(clinician, read);
         assertThat(replacement.getSpecial()).isNull();
         replacement.prepareForReplacement(source);
         assertThat(replacement.getSpecial()).isEqualTo("Mitte:1 box (30 tablets) Repeats:0");
@@ -258,7 +266,7 @@ class RxWebServiceUnitTest {
         String directions = "Take as directed. Qty:1/2 tablet with food";
         source.setSpecial(directions + "\nQty/Mitte:1/2 bottle\nRepeats:2");
         service.rxManager = org.mockito.Mockito.mock(RxManager.class);
-        org.mockito.Mockito.when(service.rxManager.getDrug(null, 2)).thenReturn(source);
+        org.mockito.Mockito.when(service.rxManager.getDrug(clinician, 2)).thenReturn(source);
 
         source.setArchived(true);
         assertThatThrownBy(() -> service.represcribe(2)).isInstanceOf(io.github.carlos_emr.carlos.managers.RxSourceVersionValidator.Conflict.class);
@@ -325,7 +333,7 @@ class RxWebServiceUnitTest {
 
     @Test
     void shouldPreserveLegacyVersionOmission_whenNoCxfOptInIsPresent() throws Exception {
-        var drugs = service.rxManager.getDrugs(null, 1, RxStatus.ALL);
+        var drugs = service.rxManager.getDrugs(clinician, 1, RxStatus.ALL);
         drugs.get(0).setRowVersion(31L);
         drugs.get(1).setRowVersion(32L);
         var legacy = service.getAllDrugs(1).getContent();
@@ -588,7 +596,7 @@ class RxWebServiceUnitTest {
             var storageFailure = new jakarta.persistence.PersistenceException("storage unavailable");
             var concurrentWrite = new jakarta.persistence.PersistenceException(
                     new java.sql.SQLException("transaction rolled back", "40001", 1213));
-            org.mockito.Mockito.when(service.rxManager.discontinue(null, 2, 1, "other"))
+            org.mockito.Mockito.when(service.rxManager.discontinue(clinician, 2, 1, "other"))
                     .thenThrow(storageFailure, concurrentWrite);
 
             assertThatThrownBy(() -> service.discontinueDrug(2, "other", 1)).isSameAs(storageFailure);
@@ -950,7 +958,7 @@ class RxWebServiceUnitTest {
 
         @Override
         protected LoggedInInfo getLoggedInInfo() {
-            return null;
+            return clinician;
         }
     }
 }

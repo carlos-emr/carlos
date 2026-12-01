@@ -377,10 +377,9 @@ public class BpmhDrug implements java.io.Serializable {
         if (!hasFooter) {
             String legacyBody = RxUtil.stripDispensingTrailer(text, RxUtil.recordedDispenseText(dispenseQuantity, trustedUnit));
             hasFooter = !legacyBody.stripTrailing().equals(text.stripTrailing());
-            if (hasFooter) body = legacyBody;
+            if (hasFooter || hasHeading) body = withoutPharmacyInstruction(hasFooter ? legacyBody : body, pharmacyInstruction);
         }
-        text = hasHeading || hasFooter ? withoutPharmacyInstruction(body, pharmacyInstruction) : body;
-        if (hasFooter) text = PrescriptionDispensingFooter.removeLimitedUseCodes(text);
+        text = hasFooter ? PrescriptionDispensingFooter.removeLimitedUseCodes(body) : body;
         if (!text.isBlank()) {
             how = text;
             return;

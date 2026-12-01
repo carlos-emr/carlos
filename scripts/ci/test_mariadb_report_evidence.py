@@ -120,6 +120,7 @@ RX_REQUIRED_CASES = {
     "shouldStoreExplicitZerosAndRefuseUnrecordedUnits_whenWritingAnOrder",
     "shouldPreserveThePackageOnAnEditedRow_andRefuseIssuingEmptyPatientDirections",
     "shouldKeepTheMeasuredBottleAndUnknownRefills_whenOnlyItsCountIsEdited",
+    "shouldRecordTheRenewingClinicianOnTheHeaderAndMedication_whenAnImportedSourceHasAnotherPrescriber",
 }
 
 TICKLER_REQUIRED_CASES = {

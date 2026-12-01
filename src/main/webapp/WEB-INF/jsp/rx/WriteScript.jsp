@@ -206,11 +206,14 @@
                     return;
                 }
                 var unreconciled = typeof frm._rxUnreconciledSpecial === 'string';
+                var manualDispensingConflict = frm._rxManuallyEditedFields
+                    && frm._rxManuallyEditedFields.directions === frm.special.value
+                    && replaceQuantityAndRepeats(frm.special.value, 'submit') === false;
                 var manuallyCorrected = unreconciled && frm._rxManuallyEditedSpecial === frm.special.value
                     && frm.special.value !== frm._rxUnreconciledSpecial
                     && Object.entries(writtenPrescription()).every(([key, value]) =>
                         key === 'directions' || frm._rxManuallyEditedFields?.[key] === value);
-                if (unreconciled && !manuallyCorrected
+                if (manualDispensingConflict || unreconciled && !manuallyCorrected
                         && JSON.stringify(frm._rxWrittenPrescription) !== JSON.stringify(writtenPrescription())) {
                     var reconcileMsg = '${carlos:forJavaScript(rxMsgManual)}';
                     oscarLog(reconcileMsg);
@@ -498,8 +501,9 @@
                     /^([ \t]*)(?:Days?|Weeks?|Months?)(?=[ \t\r\n,;.]|$)/gi, getDurationUnit(), 'duration unit');
                 if (needsManualEdit) return cannotRedraw();
 
-                const updatedTail = replaceQuantityAndRepeats(tail);
-                if (updatedTail === null) return cannotRedraw("${carlos:forJavaScript(rxMsgQuantityRepeats)}");
+                const manualEdit = frm._rxManuallyEditedFields?.directions === original;
+                const updatedTail = replaceQuantityAndRepeats(tail, manualEdit ? 'redraw' : null);
+                if (typeof updatedTail !== 'string') return cannotRedraw("${carlos:forJavaScript(rxMsgQuantityRepeats)}");
                 const drugName = frm.brandName ? original.slice(0, nameEnd) : frm.customName.value + "\n";
                 const doseText = changed('takeMin') || changed('takeMax') ? getTakeValue() : dose[0];
                 const durationText = changed('duration') ? getDurationValue() : duration[1];
@@ -536,7 +540,7 @@
                 return !unit || amount.toLowerCase().endsWith(' ' + unit.toLowerCase()) ? amount : amount + ' ' + unit;
             }
 
-            function replaceQuantityAndRepeats(tail) {
+            function replaceQuantityAndRepeats(tail, manualMode = null) {
                 // Replace the labeled lines or single-line trailer. A package description can contain
                 // further numbers, none of which are the repeat count.
                 function matchQuantitySpan(qtyRest) {
@@ -572,6 +576,42 @@
                 const repeatsIndex = lines.findIndex(line => line.includes(':') && repeatLabels.includes(label(line)));
                 const quantityText = withUnit(frm.quantity.value.trim(), frm.unitName.value.trim());
                 const repeatText = frm.txtRepeat.value.trim();
+                function comparable(value) {
+                    return value.trim().normalize('NFC').toLowerCase().replace(/[ \t]+/g, ' ')
+                        .replace(/^(\d+)\.(\d+)(?= |$)/, (_, integer, decimals) => {
+                            const fraction = decimals.replace(/0+$/, '');
+                            return integer + (fraction ? '.' + fraction : '');
+                        });
+                }
+                function reconciledAmount(written, count) {
+                    const saved = frm._rxWrittenPrescription;
+                    const recorded = withUnit(saved?.quantity || '', saved?.unitName || '');
+                    let proposed = quantityText;
+                    let prior = recorded;
+                    // A measured package can exist only in the saved wording. Carry the size
+                    // across a count edit only when the saved line confirms it for this container.
+                    const size = /([ \t]*\([^()]+\))$/.exec(written);
+                    if (size && saved?.directions) {
+                        const savedLine = saved.directions.split('\n').find(line =>
+                            line.includes(':') && quantityLabels.includes(label(line)));
+                        if (savedLine) {
+                            const rest = savedLine.slice(savedLine.indexOf(':') + 1);
+                            const marker = findInlineRepeatClause(rest, repeatLabels);
+                            const field = marker ? rest.slice(0, marker.sepStart) : rest;
+                            const savedEnd = matchQuantitySpan(field);
+                            if (savedEnd !== null && comparable(field.slice(0, savedEnd)) === comparable(recorded + size[0])) {
+                                prior += size[0];
+                                if (quantityText && comparable(frm.unitName.value) === comparable(saved.unitName)) proposed += size[0];
+                            }
+                        }
+                    }
+                    if (!manualMode) return proposed;
+                    const proposedMatches = comparable(written) === comparable(proposed);
+                    const allowPrior = manualMode === 'redraw';
+                    if ((!proposedMatches && !(allowPrior && comparable(written) === comparable(prior)))
+                            || (count.trim() !== repeatText && !(allowPrior && count.trim() === saved?.repeat))) return false;
+                    return proposedMatches ? written : proposed;
+                }
                 function replaceSingle(index, isQuantity) {
                     const saved = frm._rxWrittenPrescription;
                     if (!saved || (isQuantity ? Boolean(saved.repeat) : Boolean(saved.quantity))) return null;
@@ -583,13 +623,6 @@
                     const [, space, written, flag = '', codes = '', trailing = ''] = parts;
                     const original = isQuantity ? withUnit(saved.quantity, saved.unitName) : saved.repeat;
                     if (!written || !original) return null;
-                    function comparable(value) {
-                        return value.trim().normalize('NFC').toLowerCase().replace(/[ \t]+/g, ' ')
-                            .replace(/^(\d+)\.(\d+)(?= |$)/, (_, integer, decimals) => {
-                                const fraction = decimals.replace(/0+$/, '');
-                                return integer + (fraction ? '.' + fraction : '');
-                            });
-                    }
                     if ((isQuantity ? matchQuantitySpan(written) !== written.length : !/^\d+$/.test(written))
                             || comparable(written) !== comparable(original)) return null;
                     const qtyLabels = ['Qty', 'Qté/Mitte', 'Cant/Mitte', 'Ilość/Mitte', 'Qtd/Mitte'];
@@ -621,11 +654,14 @@
                     const qtyRest = rest.slice(0, inlineRepeat.sepStart);
                     const spanEnd = matchQuantitySpan(qtyRest);
                     if (spanEnd === null) return null;
+                    const countStart = inlineRepeat.sepStart + inlineRepeat.marker.length;
+                    const amount = reconciledAmount(qtyRest.slice(0, spanEnd), rest.slice(countStart, countStart + inlineRepeat.digitsLen));
+                    if (amount === false) return false;
                     const preservedQtyNote = qtyRest.slice(spanEnd);
                     const qtyTrail = preservedQtyNote.trim() ? preservedQtyNote : '';
                     const suffix = repeatSuffix(rest.slice(inlineRepeat.sepStart + inlineRepeat.marker.length + inlineRepeat.digitsLen));
                     if (suffix === null) return null;
-                    lines[quantityIndex] = qtyPrefix + quantityText + qtyTrail
+                    lines[quantityIndex] = qtyPrefix + amount + qtyTrail
                         + (repeatText ? inlineRepeat.marker + repeatText : '') + suffix;
                     return lines.join('\n');
                 }
@@ -638,9 +674,11 @@
                 const qtyRest = qtyLine.slice(qtyPrefix.length);
                 const spanEnd = matchQuantitySpan(qtyRest);
                 if (spanEnd === null) return null;
+                const amount = reconciledAmount(qtyRest.slice(0, spanEnd), repeatDetails[0]);
+                if (amount === false) return false;
                 const preservedQtyNote = qtyRest.slice(spanEnd);
                 const qtyTrail = preservedQtyNote.trim() ? preservedQtyNote : '';
-                lines[quantityIndex] = qtyPrefix + quantityText + qtyTrail;
+                lines[quantityIndex] = qtyPrefix + amount + qtyTrail;
                 const suffix = repeatSuffix(oldRepeats.slice(repeatPrefix.length + repeatDetails[0].length));
                 if (suffix === null) return null;
                 if (repeatText) lines[repeatsIndex] = repeatPrefix + repeatText + suffix;

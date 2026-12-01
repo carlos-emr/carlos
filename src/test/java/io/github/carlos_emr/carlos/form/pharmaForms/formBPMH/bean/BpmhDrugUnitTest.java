@@ -550,6 +550,18 @@ class BpmhDrugUnitTest {
         assertThat(drug.getHow()).isEqualTo("Take 1 tablet daily");
     }
 
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"Qty:7 tablets Repeats:0", "Qty:7 tablets\nRepeats:0"})
+    void shouldRetainThePatientCopy_whenThePharmacyNoteRepeatsTheLastDirection(String footer) {
+        var drug = new BpmhDrug();
+        drug.setGenericName("Test medication");
+        drug.setQuantity("7");
+        drug.setRepeat("0");
+        drug.setSpecial("Test medication\r\nTake one daily\r\nDo not crush\r\nDo not crush\r\n" + footer);
+        drug.usePrescriptionDirections("Test medication", "Do not crush", null, false, "tablets");
+        assertThat(drug.getHow()).isEqualTo("Take one daily\nDo not crush");
+    }
+
     @Test
     void shouldStripContainerUnitsAndPharmacyNotes_whenHeadingsOrFootersArePresent() {
         drug.setSpecial("AMOXICILLIN\nTake 5 mL TID\nDispense oral syringe\nQty:1 bottle (120 mL) Repeats:0");

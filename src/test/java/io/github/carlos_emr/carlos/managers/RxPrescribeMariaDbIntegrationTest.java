@@ -13,6 +13,16 @@ import io.github.carlos_emr.carlos.commn.model.Prescription;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.test.base.IsolatedJpaTestDatabase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.prescript.data.RxPatientData;
+import io.github.carlos_emr.carlos.prescript.data.RxProviderData;
+import io.github.carlos_emr.carlos.providers.data.ProSignatureData;
+import io.github.carlos_emr.carlos.webserv.rest.RxWebService;
+import io.github.carlos_emr.carlos.webserv.rest.conversion.DrugConverterImpl;
+import io.github.carlos_emr.carlos.webserv.rest.conversion.PrescriptionConverterImpl;
+import org.apache.cxf.message.Message;
+import org.apache.cxf.message.MessageImpl;
+import org.apache.cxf.phase.PhaseInterceptorChain;
+import org.springframework.test.util.AopTestUtils;
 import jakarta.persistence.*;
 import java.lang.reflect.*;
 import java.sql.*;
@@ -248,6 +258,65 @@ class RxPrescribeMariaDbIntegrationTest {
         var original = drugs.find(source.getId());
         assertThat(original.isArchived()).isTrue();
         assertThat(original.getSpecial()).isEqualTo(written);
+    }
+
+    @Test
+    void shouldRecordTheRenewingClinicianOnTheHeaderAndMedication_whenAnImportedSourceHasAnotherPrescriber() {
+        when(actor.getLoggedInProviderNo()).thenReturn("456");
+        var source = drug("existing");
+        source.setProviderNo("123");
+        source.setOutsideProviderName("Original clinician");
+        source.setCdsCurrentness("CURRENT");
+        source.setCdsDoseText("1");
+        source.setCdsProjectionIncomplete(false);
+        source.setNoSubs(false);
+        source.setNonAuthoritative(false);
+        new TransactionTemplate(transactions).executeWithoutResult(status -> assertThat(drugs.addNewDrug(source)).isTrue());
+
+        RxManagerImpl target = AopTestUtils.getTargetObject(manager);
+        when(target.securityInfoManager.hasPrivilege(actor, "_rx", "r", 42)).thenReturn(true);
+        var prescriptionManager = new PrescriptionManagerImpl();
+        ReflectionTestUtils.setField(prescriptionManager, "prescriptionDao", headers);
+        ReflectionTestUtils.setField(prescriptionManager, "securityInfoManager", target.securityInfoManager);
+        target.prescriptionManager = prescriptionManager;
+        var service = new RxWebService() {
+            @Override protected LoggedInInfo getLoggedInInfo() { return actor; }
+        };
+        ReflectionTestUtils.setField(service, "securityInfoManager", target.securityInfoManager);
+        ReflectionTestUtils.setField(service, "rxManager", manager);
+        ReflectionTestUtils.setField(service, "drugConverter", new DrugConverterImpl());
+        ReflectionTestUtils.setField(service, "prescriptionConverter", new PrescriptionConverterImpl());
+        var message = new MessageImpl();
+        var exchange = new org.apache.cxf.message.ExchangeImpl();
+        exchange.setInMessage(message);
+        message.put(Message.QUERY_STRING, "includeMedicationDetails=true");
+        try (var beans = mockStatic(io.github.carlos_emr.carlos.utility.SpringUtils.class);
+             var chain = mockStatic(PhaseInterceptorChain.class);
+             var patients = mockStatic(RxPatientData.class);
+             var providers = mockConstruction(RxProviderData.class,
+                     (lookup, invocation) -> when(lookup.getProvider("456")).thenReturn(mock(RxProviderData.Provider.class)));
+             var signatures = mockConstruction(ProSignatureData.class)) {
+            chain.when(PhaseInterceptorChain::getCurrentMessage).thenReturn(message);
+            var patient = mock(RxPatientData.Patient.class);
+            patients.when(() -> RxPatientData.getPatient(actor, 42)).thenReturn(patient);
+            var draft = service.represcribe(source.getId()).getDrug();
+            draft.setEndDate(new Date());
+            var issued = service.prescribe(List.of(draft), 42);
+            assertThat(issued.isSuccess()).isTrue();
+            var header = headers.find(issued.getPrescription().getScriptId());
+            var replacement = drugs.find(issued.getDrugs().getFirst().getDrugId());
+            assertThat(header.getProviderNo()).isEqualTo("456");
+            assertThat(replacement.getScriptNo()).isEqualTo(header.getId());
+            assertThat(replacement.getProviderNo()).isEqualTo("456");
+            assertThat(replacement.getOutsideProviderName()).isNullOrEmpty();
+            assertThat(replacement.isArchived()).isFalse();
+        }
+        var original = drugs.find(source.getId());
+        assertThat(original.isArchived()).isTrue();
+        assertThat(original.getProviderNo()).isEqualTo("123");
+        assertThat(original.getOutsideProviderName()).isEqualTo("Original clinician");
+        assertThat(count("drugs")).isEqualTo(2);
+        assertThat(count("prescription")).isOne();
     }
 
     @Test void shouldKeepOriginalActiveAndBatchUnwritten_whenDispensingNeedsReconciliation() {

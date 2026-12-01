@@ -179,6 +179,7 @@ REQUIRED_CASES = {
         "shouldStoreExplicitZerosAndRefuseUnrecordedUnits_whenWritingAnOrder",
         "shouldPreserveThePackageOnAnEditedRow_andRefuseIssuingEmptyPatientDirections",
         "shouldKeepTheMeasuredBottleAndUnknownRefills_whenOnlyItsCountIsEdited",
+        "shouldRecordTheRenewingClinicianOnTheHeaderAndMedication_whenAnImportedSourceHasAnotherPrescriber",
     },
     "ScheduleSyncMariaDbIntegrationTest": {
         "shouldApplyProgramProviderPatientFilters_whilePagingNativeTies",
