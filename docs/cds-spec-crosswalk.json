@@ -39544,7 +39544,7 @@
       "medication-supply": {
         "destination": "Drug duration, refillDuration, quantity, unitName, refillQuantity and repeat.",
         "disposition": "native-and-source",
-        "errorPolicy": "Pinned-XSD invalidity and unsupported semantic/capacity cases block preflight/sealing. Documented complete-source fallbacks carry durable source-path warnings or clinical-review blockers, never silent truncation or invented dates/authorship. Native/field failures roll back their unit, retain holds and require reconciliation/resume; a clinical review blocker is not clean completion.",
+        "errorPolicy": "Pinned-XSD invalidity and unsupported semantic/capacity cases block preflight/sealing. Documented complete-source fallbacks carry durable source-path warnings or clinical-review blockers, never silent truncation or invented dates/authorship. Native/field failures roll back their unit, retain holds and require reconciliation/resume; a clinical review blocker is not clean completion. A retained baseline containing only JSON null requires reconciliation before it can confirm a dispensing unit.",
         "implementation": [
           "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalNormalizationService.java",
           "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsMedicationPersister.java",
@@ -39590,7 +39590,8 @@
           "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsImportedDispenseUnitResolverIntegrationTest.java",
           "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicExportAction42ActionDosageFormatUnitTest.java",
           "src/test/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/business/BpmhForm2HandlerUnitTest.java",
-          "src/test/java/io/github/carlos_emr/carlos/webserv/rest/RxWebServiceUnitTest.java"
+          "src/test/java/io/github/carlos_emr/carlos/webserv/rest/RxWebServiceUnitTest.java",
+          "src/test/java/io/github/carlos_emr/carlos/demographic/cds/contract/CdsNativeBaselineCodecUnitTest.java#shouldRequireReconciliation_whenTheStoredBaselineIsJsonNull"
         ],
         "transaction": "All source/native units are sealed before writes. Category anchor/native child and <=32-field preservation pages have independent short owning transactions with epoch fence, strict audit, exact target receipts and source checkpoint; chart hold releases only after expected-key reconciliation. Source-only disposition is not a native clinical fact."
       },
@@ -40111,7 +40112,7 @@
       }
     },
     "scope": "Reachable leaf/attribute/choice contract of the two pinned wire XSDs, shared by explicitly selected PCON-2024-02 and OntarioMD-5.2 logical profiles; documentary review is not certification of all CDS-S logical requirements. Reviewed path groups distinguish native projections from protected generic source preservation. Native projection eligibility can be conditional, as described. On 2026-11-05, Codex independently reviewed the FrmSetupForm2Action reader update for PR #5602: the ongoing-concerns prefill changed, while the reviewed medication dose, pharmacy-instruction and timing mappings and their getDrugList/medicationLine reader behavior remain unchanged. On 2026-11-10, the shared CPP archive and authored PersonalHistory residual contract, sealed-payload defaults and receiving importer were reviewed together with native export round-trip evidence. This documents conditional CARLOS extensions, not standard receiver support for those extensions.",
-    "sha256": "42b1c941d8c9e078d63ae51c1b549fb2118d0233281f3d6b920e7592f5fe490c"
+    "sha256": "93ea6041d5358d7ec1dd2b3c27b157f85d3d67ccd39784123720c72c5e5f12d2"
   },
   "root": "cds:OmdCds",
   "schemas": [
