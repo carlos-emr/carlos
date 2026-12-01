@@ -39,9 +39,11 @@ DECISION_RULE = (
     "is lost, in any run; (3) required facts found not lower than the baseline on the held-back notes; (4) whole-summary "
     "refusals: the candidate's worst run no worse than the baseline's worst run, points shown as the document's own words "
     "and points left out up by no more than 2 points of the points written, mean against mean; (5) no flag kind "
-    "(NUMBER_NOT_IN_QUOTE, NEGATION_MISMATCH, ACTOR_SHIFT, ADVICE_OR_JUDGEMENT) in any candidate run above the baseline's "
-    "worst run; (6) median latency at most 30 % above the baseline's and no document the baseline always answered refused "
-    "in any candidate run. The candidate and the baseline are three runs each; a difference inside the baseline's own "
+    "(NUMBER_NOT_IN_QUOTE, NEGATION_MISMATCH, ACTOR_SHIFT, ADVICE_OR_JUDGEMENT; scorer v2: a host-added point that is a "
+    "verbatim piece of its quote is judged against its own span) in any candidate run above the baseline's "
+    "worst run; (6) median latency at most 30 % above the baseline's and no document the baseline answered in all three "
+    "runs refused in all three candidate runs (one or two refusals are reported, not failed). "
+    "The candidate and the baseline are three runs each; a difference inside the baseline's own "
     "run-to-run spread is no difference. A blank review row is pending, never correct; PENDING is never PASS. "
     "Clinical validity: not established.")
 MAX_PR_HEADS = 12

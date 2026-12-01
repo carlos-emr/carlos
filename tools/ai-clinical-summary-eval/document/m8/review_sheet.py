@@ -71,9 +71,9 @@ SEPARATOR = " ¶ "
 
 
 def _scorer():
-    spec = importlib.util.spec_from_file_location("scorer_compare", common.SCORER / "compare.py")
+    spec = importlib.util.spec_from_file_location("scorer_compare_2", common.SCORER / "compare_v2.py")
     module = importlib.util.module_from_spec(spec)
-    sys.modules.setdefault("scorer_compare", module)
+    sys.modules.setdefault("scorer_compare_2", module)
     spec.loader.exec_module(module)
     return module
 
@@ -91,7 +91,8 @@ def fingerprint(freeze):
     resources = freeze["candidate"]["files"]["resources"]
     prompt = next((d for n, d in resources.items() if n.endswith("document-summary-prompt.txt")), "")
     return {"prompt_sha256": prompt, "model_identity": freeze["model_identity"],
-            "scorer_sha256": freeze["tooling"].get("scorer/compare.py", "")}
+            "scorer_sha256": freeze["tooling"].get("scorer/compare.py", ""),
+            "scorer_v2_sha256": freeze["tooling"].get("scorer/compare_v2.py", "")}
 
 
 def own_words_point(point):
@@ -145,9 +146,11 @@ def rows_for_run(freeze, records, seed, scorer, facts=None, structural=False):
             screened = []
             for index, point in enumerate(points):
                 evidence = list(point.get("evidence") or [])
-                flags = scorer.screen({"text": point.get("text", ""), "quote": " ".join(evidence), "located": True},
-                                      "en", [])
-                screened.append((index, point, evidence, flags, kinds_of(entry, index, point, structural)))
+                kind = kinds_of(entry, index, point, structural)
+                # scorer v2: a host-added verbatim point is judged against its own span (see scorer/compare_v2.py)
+                flags = scorer.screen({"text": point.get("text", ""), "quote": " ".join(evidence), "located": True,
+                                       "kind": kind}, "en", [])
+                screened.append((index, point, evidence, flags, kind))
             chosen = {i for i, _, _, flags, kind in screened if kind != "point" or flags or rng.random() < SAMPLE}
             if screened and not any(i in chosen for i, *_ in screened):
                 chosen.add(rng.randrange(len(screened)))

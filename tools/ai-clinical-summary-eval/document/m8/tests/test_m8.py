@@ -114,9 +114,41 @@ class Tolerance(unittest.TestCase):
         base = [run(seconds=2.0)] * 3
         slow = self.rule(self.report(base, [run(seconds=3.0)] * 3), "6")
         self.assertEqual(slow["status"], "FAIL")
-        lost = self.rule(self.report(base, [run(), run(refused=[LABELS[3]]), run()]), "6")
+        lost = self.rule(self.report(base, [run(refused=[LABELS[3]])] * 3), "6")
         self.assertEqual(lost["status"], "FAIL")
         self.assertEqual(lost["documents_refused_that_baseline_always_answered"], ["document 4"])
+
+    def test_one_or_two_refused_candidate_runs_of_a_document_the_baseline_always_answered_are_reported_not_failed(self):
+        base = [run(seconds=2.0)] * 3
+        key = "documents_refused_in_some_candidate_runs_but_not_all (reported, not failed)"
+        for refusing in ([run(), run(refused=[LABELS[3]]), run()],
+                         [run(refused=[LABELS[3]]), run(refused=[LABELS[3]]), run()]):
+            partial = self.rule(self.report(base, refusing), "6")
+            self.assertEqual(partial["status"], "PASS")
+            self.assertEqual(partial["documents_refused_that_baseline_always_answered"], [])
+            self.assertEqual(partial[key], ["document 4"])
+
+    def test_scorer_v2_judges_a_host_added_verbatim_sentence_by_its_own_span_and_a_model_point_as_before(self):
+        passage = ["No fever. Cough for two days."]
+        added = point("Cough for two days.", passage)  # a verbatim piece of its passage; v1 sees a negation on one side only
+        model = point("Cough for two days.", passage)
+        trace = lambda kind: [{"kinds": [kind], "left_out": []}]  # noqa: E731
+        base = [run()] * 3
+        v1 = tolerance._load_screen(1)
+        v2 = tolerance._load_screen(2)
+        as_host = [run(points=[added], review_trace=trace("added_sentence"))] * 3
+        as_model = [run(points=[model], review_trace=trace("model"))] * 3
+        flags = lambda screen, runs: tolerance.run_metrics(runs[0], screen)["flags"]["NEGATION_MISMATCH"]  # noqa: E731
+        self.assertEqual(6, flags(v1, as_host))  # v1: flagged on every one of the six records
+        self.assertEqual(0, flags(v2, as_host))  # v2: a verbatim host-added sentence cannot mismatch its own span
+        self.assertEqual(6, flags(v2, as_model))  # a model point is screened against its whole quote, as v1 does
+        self.assertEqual(6, tolerance.run_metrics(as_host[0], v1)["flags"]["NEGATION_MISMATCH"])
+        self.assertEqual(6, tolerance.run_metrics(as_host[0], v1)["flags_on_host_added_points"]["NEGATION_MISMATCH"])
+        # a host-added point that is NOT a verbatim piece of its quote is still screened as v1 does
+        altered = [run(points=[point("Fever for two days.", passage)], review_trace=trace("added_sentence"))] * 3
+        self.assertEqual(6, flags(v2, altered))
+        self.assertEqual("PASS", self.rule(self.report(base, as_host, "holdout"), "5")["status"])
+        self.assertEqual("FAIL", self.rule(self.report(base, as_model, "holdout"), "5")["status"])
 
     def test_a_document_the_baseline_did_not_always_answer_is_not_held_against_the_candidate(self):
         base = [run(), run(refused=[LABELS[3]]), run()]

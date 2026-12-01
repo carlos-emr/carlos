@@ -10,12 +10,15 @@ never by its label, and quotes no answer, so it can be run on the held-back note
           compared and a difference inside the baseline's own run-to-run spread is "no difference". Points shown as the
           document's own words, and points left out (when the records say which), may not rise by more than 2 points
           of the points written, mean against mean.
-  Rule 5  flags (NUMBER_NOT_IN_QUOTE, NEGATION_MISMATCH, ACTOR_SHIFT, ADVICE_OR_JUDGEMENT, from the frozen scorer's
-          screen): per kind, a count in ANY candidate run above the baseline's WORST run is a new flag. On the
-          held-back notes that fails; on development notes it needs a written reason (REASON-NEEDED).
+  Rule 5  flags (NUMBER_NOT_IN_QUOTE, NEGATION_MISMATCH, ACTOR_SHIFT, ADVICE_OR_JUDGEMENT, from scorer v2: v1's
+          screen, except that a host-added point whose every sentence is a verbatim piece of its quote is judged
+          against that exact span; `--scorer 1` gives v1): per kind, a count in ANY candidate run above the baseline's
+          WORST run is a new flag. On the held-back notes that fails; on development notes it needs a written reason
+          (REASON-NEEDED). Each row also shows the counts on model points and on host-added points, and whether the
+          excess is inside the baseline's own spread.
   Rule 6  median latency: the candidate's mean of run medians at most 30 % above the baseline's, and a difference
           inside the baseline's spread is no difference; no document that the baseline answered in ALL its runs may
-          be refused in ANY candidate run.
+          be refused in ALL THREE candidate runs (one or two refusals are reported, not failed).
   Rules 1, 2, 3 (reviewed wrong or unsupported statements, required facts) need the clinician's sheet and the confirmed
   facts: PENDING here unless `--review-summary` (from review_sheet.py check) supplies rule 1.
 
@@ -36,12 +39,23 @@ RUNS_REQUIRED = 3
 OWN_WORDS_RISE_LIMIT = 0.02  # 2 points of the points written
 LATENCY_LIMIT = 1.30
 NOT_CLINICAL = "clinical validity: not established"
+# Rule 6 (decided 2 Dec 2026, before any held-back note): a document the baseline answered in all three runs fails the
+# candidate when it is refused in this many of the three candidate runs. "Any run" false-alarmed on 53.6 % of 1,680
+# splits of nine SAME-CODE runs into three against three, "two of three" on 19.0 %, "all three" on 1.2 %; see
+# carlos-m8-rehearsal-20261202.md, "rule changes for Ben". One or two refusals are reported, not failed.
+CANDIDATE_REFUSAL_RUNS = 3
 
 
-def _load_screen():
-    spec = importlib.util.spec_from_file_location("scorer_compare", common.SCORER / "compare.py")
+SCORER_VERSION = 2
+
+
+def _load_screen(version=SCORER_VERSION):
+    """The scorer's `screen`: v2 (compare_v2.py: a host-added verbatim point is judged against its own span, decided before
+    any held-back note was run) or, for comparison, the frozen v1 (compare.py)."""
+    spec = importlib.util.spec_from_file_location(f"scorer_compare_{version}", common.SCORER /
+                                                  ("compare_v2.py" if version == 2 else "compare.py"))
     module = importlib.util.module_from_spec(spec)
-    sys.modules.setdefault("scorer_compare", module)
+    sys.modules.setdefault(f"scorer_compare_{version}", module)
     spec.loader.exec_module(module)
     return module.screen
 
@@ -53,17 +67,27 @@ def own_words(point):
     return bool(text) and text == quote
 
 
+HOST_ADDED_KINDS = ("added_negative", "added_sentence", "added_passage")
+
+
 def run_metrics(records, screen):
     answered = [r for r in records if r.get("accepted")]
     points = [p for r in answered for p in ((r.get("output") or {}).get("points") or [])]
     flags = {kind: 0 for kind in common.FLAG_KINDS}
-    for point in points:
-        found = screen({"text": point.get("text", ""), "quote": " ".join(point.get("evidence") or []),
-                        "located": True}, "en", [])
-        for flag in found:
-            kind = flag.split(":", 1)[0]
-            if kind in flags:
-                flags[kind] += 1
+    host_added_flags = {kind: 0 for kind in common.FLAG_KINDS}  # the same flags, only on host-added points (for display)
+    for record in answered:
+        entry = common.final_entry(record)
+        record_points = (record.get("output") or {}).get("points") or []
+        for index, point in enumerate(record_points):
+            point_kind = entry["kinds"][index] if entry is not None and index < len(entry["kinds"]) else None
+            found = screen({"text": point.get("text", ""), "quote": " ".join(point.get("evidence") or []),
+                            "located": True, "kind": point_kind}, "en", [])
+            for flag in found:
+                kind = flag.split(":", 1)[0]
+                if kind in flags:
+                    flags[kind] += 1
+                    if point_kind in HOST_ADDED_KINDS:
+                        host_added_flags[kind] += 1
     # `kinds` and `left_out` come from the accepted review-trace entry (document_distill.run). Without them in EVERY
     # answered record of the run, the run has no marked kinds and the structural reading is used for both sides.
     entries = [common.final_entry(r) for r in answered]
@@ -76,7 +100,7 @@ def run_metrics(records, screen):
         "median_seconds": common.median([float(r.get("seconds") or 0) for r in records]),
         "points": len(points), "own_words_structural": sum(own_words(p) for p in points),
         "own_words_marked": kind_own, "left_out": left_out,
-        "flags": flags,
+        "flags": flags, "flags_on_host_added_points": host_added_flags,
         "answered_labels": sorted(r["label"] for r in answered),
     }
 
@@ -156,7 +180,12 @@ def compare(baseline_runs, candidate_runs, split, review_summary=None, screen=No
         base_counts = [m["flags"][kind] for m in base]
         cand_counts = [m["flags"][kind] for m in cand]
         new = max(cand_counts) > max(base_counts)
-        flag_rows.append({"flag": kind, "baseline_runs": base_counts, "candidate_runs": cand_counts, "new": new})
+        flag_rows.append({"flag": kind, "baseline_runs": base_counts, "candidate_runs": cand_counts, "new": new,
+                          "within_baseline_spread": max(cand_counts) - max(base_counts) <= spread(base_counts),
+                          "candidate_runs_on_host_added_points":
+                              [m["flags_on_host_added_points"][kind] for m in cand],
+                          "candidate_runs_on_model_points":
+                              [m["flags"][kind] - m["flags_on_host_added_points"][kind] for m in cand]})
         if new:
             flag_fail, flag_reason = flag_fail or split == "holdout", flag_reason or split != "holdout"
     rules.append({
@@ -168,14 +197,18 @@ def compare(baseline_runs, candidate_runs, split, review_summary=None, screen=No
     band = spread(base_med)
     slow = cand_mm > base_mm * LATENCY_LIMIT and (cand_mm - base_mm) > band
     always = set.intersection(*[set(m["answered_labels"]) for m in base])
+    refused_runs = {label: sum(label not in set(m["answered_labels"]) for m in cand) for label in always}
     broke = [order.index(label) + 1 for label in sorted(always, key=order.index)
-             if any(label not in set(m["answered_labels"]) for m in cand)]
+             if refused_runs[label] >= CANDIDATE_REFUSAL_RUNS]
+    once = [order.index(label) + 1 for label in sorted(always, key=order.index)
+            if 1 <= refused_runs[label] < CANDIDATE_REFUSAL_RUNS]
     rules.append({
         "rule": "6 median latency and documents the baseline always answered",
         "status": "FAIL" if slow or broke else "PASS",
         "baseline_median_seconds": [round(v, 2) for v in base_med], "candidate_median_seconds": [round(v, 2) for v in cand_med],
         "ratio": round(cand_mm / base_mm, 3) if base_mm else None, "baseline_spread_seconds": round(band, 2),
-        "documents_refused_that_baseline_always_answered": [f"document {n}" for n in broke]})
+        "documents_refused_that_baseline_always_answered": [f"document {n}" for n in broke],
+        "documents_refused_in_some_candidate_runs_but_not_all (reported, not failed)": [f"document {n}" for n in once]})
 
     if review_summary is None:
         rules.append({"rule": "1 reviewed wrong or unsupported statements", "status": "PENDING",
@@ -223,10 +256,14 @@ def main(argv=None):
     parser.add_argument("--split", choices=("development", "holdout"), required=True)
     parser.add_argument("--review-summary", type=Path)
     parser.add_argument("--out", type=Path)
+    parser.add_argument("--scorer", type=int, choices=(1, 2), default=SCORER_VERSION,
+                        help="2 (default): a host-added verbatim point is judged against its own span; 1: the frozen "
+                             "v1 screen, for comparison only")
     args = parser.parse_args(argv)
     review = json.loads(args.review_summary.read_text(encoding="utf-8")) if args.review_summary else None
     report = compare([common.read_jsonl(p) for p in args.baseline], [common.read_jsonl(p) for p in args.candidate],
-                     args.split, review)
+                     args.split, review, screen=_load_screen(args.scorer))
+    report["scorer_version"] = args.scorer
     _strip_for_output(report, hide_labels=True)
     if args.out:
         args.out.write_text(json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8")
