@@ -106,6 +106,29 @@ class DemographicExportAction42ActionDosageXmlUnitTest extends DemographicExport
     }
 
     @ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"mL", "L"})
+    void shouldKeepTheUnconfirmedChartUnitInAnEligibleCds4Archive(String rawUnit) throws Exception {
+        var drug = new Drug();
+        drug.setId(31);
+        drug.setBrandName("Synthetic oral solution");
+        drug.setDrugForm("oral solution");
+        drug.setDosage("10 mg");
+        drug.setUnit(rawUnit);
+        drug.setTakeMin(2f);
+        drug.setTakeMax(2f);
+        var medication = exportMedication(drug);
+        assertThat(medication.isSetDosageUnitOfMeasure()).isFalse();
+        assertThat(medication.isSetDosage()).isFalse();
+        assertThat(medication.getResidualInfo().getDataElementArray()).anySatisfy(element -> {
+            assertThat(element.getName()).isEqualTo("Recorded chart unit (role unconfirmed)");
+            assertThat(element.getContent()).isEqualTo(rawUnit);
+        }).anySatisfy(element -> {
+            assertThat(element.getName()).isEqualTo("Recorded dose");
+            assertThat(element.getContent()).isEqualTo("2");
+        });
+    }
+
+    @ParameterizedTest
     @CsvSource({
             "1/2,bottle,,1/2 bottle", "1/2 bottle,bottle,,1/2 bottle", ",bottle,,",
             "10,tablet,,10 tablet", "10,tablet,CURRENT,10", "1/2,bottle,CURRENT,1/2", "10,,CURRENT,10"

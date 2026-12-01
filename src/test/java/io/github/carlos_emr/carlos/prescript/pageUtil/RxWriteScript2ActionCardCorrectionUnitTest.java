@@ -698,6 +698,33 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldRefuseTheOldCalculationWindowAfterPublishingAFullPageEdit() throws Exception {
+        String window = "a".repeat(32);
+        request.setParameter("action", "updateQty");
+        request.setParameter("randomId", "1");
+        request.setParameter("calculationSequence", "1");
+        request.setParameter("calculationWindow", window);
+        request.setParameter("quantity", "10");
+        assertThat(action.updateDrug()).isNull();
+
+        var edited = card.copyForCalculation();
+        edited.setQuantity("20");
+        edited.advanceCalculationSequence();
+        edited.copyDraftFieldsTo(card);
+        assertThat(card.getCalculationSequence()).isEqualTo(2);
+        request.setParameter("calculationAck", "1");
+        request.setParameter("calculationSequence", "3");
+        request.setParameter("quantity", "5");
+        response = new MockHttpServletResponse();
+        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        assertThat(new RxWriteScript2Action(mockSignatureStampService).updateDrug()).isEqualTo(RxWriteScript2Action.NONE);
+        assertThat(response.getStatus()).isEqualTo(409);
+        assertThat(response.getContentAsString()).contains("STALE_RX_STASH");
+        assertThat(card.getQuantity()).isEqualTo("20");
+        assertThat(card.getCalculationSequence()).isEqualTo(2);
+    }
+
+    @Test
     void shouldRejectAnUnacknowledgedLegacyRetryAfterAQuantityCalculation() throws Exception {
         request.setParameter("action", "updateQty");
         request.setParameter("randomId", "1");

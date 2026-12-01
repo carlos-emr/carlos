@@ -39,6 +39,7 @@ import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
 
 import io.github.carlos_emr.carlos.commn.model.Drug;
+import io.github.carlos_emr.carlos.commn.model.Favorite;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.PrescriptionManager;
@@ -619,6 +620,67 @@ class RxWebServiceEndpointTest extends CarlosRestTestBase {
                 var json = responseJson(resp);
                 assertThat(json.at("/drugs/0/favoriteId").intValue()).isEqualTo(10);
                 assertThat(json.at("/drugs/0/medicationDetails").isMissingNode()).isTrue();
+            }
+        }
+
+        @Test
+        void shouldCopyAnOwnedHistoricalFavoriteFromItsGetResponseWithTheMaximumStillUnknown() throws Exception {
+            var dao = org.mockito.Mockito.mock(io.github.carlos_emr.carlos.commn.dao.FavoriteDao.class);
+            var converter = new io.github.carlos_emr.carlos.webserv.rest.conversion.FavoriteConverterImpl();
+            injectDependency(converter, "favoriteDao", dao);
+            var original = new Favorite();
+            original.setId(77);
+            original.setProviderNo("999998");
+            original.setName("Original");
+            original.setBn("Synthetic product");
+            original.setTakeMin(2f);
+            org.springframework.test.util.ReflectionTestUtils.setField(original, "takeMax", null);
+            original.setMedicationComponents("[{\"name\":\"Synthetic ingredient\"}]");
+            when(dao.find(Integer.valueOf(77))).thenReturn(original);
+            when(mockRxManager.getFavorites("999998")).thenReturn(List.of(original));
+            when(mockFavoriteConverter.getAllAsTransferObjects(any(), any())).thenAnswer(inv ->
+                    converter.getAllAsTransferObjects(inv.getArgument(0), inv.getArgument(1)));
+            when(mockFavoriteConverter.getAsDomainObject(any(), any())).thenAnswer(inv ->
+                    converter.getAsDomainObject(inv.getArgument(0), inv.getArgument(1)));
+            when(mockRxManager.addFavorite(any())).thenReturn(true);
+            for (boolean detailed : new boolean[] {false, true}) {
+                var get = request().path("/rx/favorites");
+                if (detailed) get.query("includeMedicationDetails", "true");
+                com.fasterxml.jackson.databind.node.ObjectNode returned;
+                try (Response read = get.get()) {
+                    assertThat(read.getStatus()).isEqualTo(200);
+                    returned = (com.fasterxml.jackson.databind.node.ObjectNode) responseJson(read).at("/drugs/0");
+                }
+                assertThat(returned.get("takeMin").floatValue()).isEqualTo(2f);
+                assertThat(returned.get("takeMax").floatValue()).isZero();
+                returned.put("favoriteName", "Renamed copy");
+                try (Response write = request().path("/rx/favorites").post(jakarta.ws.rs.client.Entity.json(returned))) {
+                    assertThat(write.getStatus()).as("copy from detailed=%s: %s", detailed, write.readEntity(String.class)).isEqualTo(200);
+                }
+                var saved = org.mockito.ArgumentCaptor.forClass(Favorite.class);
+                org.mockito.Mockito.verify(mockRxManager).addFavorite(saved.capture());
+                assertThat(saved.getValue().getName()).isEqualTo("Renamed copy");
+                assertThat(saved.getValue().getId()).isNull();
+                assertThat(saved.getValue().getTakeMin()).isEqualTo(2f);
+                assertThat(saved.getValue().recordedTakeMax()).isNull();
+                assertThat(saved.getValue().getMedicationComponents()).isEqualTo(original.getMedicationComponents());
+                assertThat(original.getName()).isEqualTo("Original");
+                org.mockito.Mockito.clearInvocations(mockRxManager);
+                for (String refusal : List.of("reversed", "changed product", "different owner", "missing source", "unavailable source")) {
+                    var bad = returned.deepCopy();
+                    if (refusal.equals("reversed")) bad.put("takeMax", 1);
+                    if (refusal.equals("changed product")) bad.put("brandName", "Different");
+                    if (refusal.equals("different owner")) original.setProviderNo("other");
+                    if (refusal.equals("missing source")) bad.remove("favoriteId");
+                    if (refusal.equals("unavailable source")) bad.put("favoriteId", 78);
+                    try (Response write = request().path("/rx/favorites").post(jakarta.ws.rs.client.Entity.json(bad))) {
+                        assertThat(write.getStatus()).as(refusal).isEqualTo(400);
+                        assertThat(responseJson(write).at("/code").asText()).as(refusal).isEqualTo("INVALID_RX_DOSE_RANGE");
+                    } finally {
+                        original.setProviderNo("999998");
+                    }
+                    org.mockito.Mockito.verify(mockRxManager, org.mockito.Mockito.never()).addFavorite(any());
+                }
             }
         }
 

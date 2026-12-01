@@ -632,6 +632,13 @@ class MedicationDetailsUnitTest {
 
     @Test
     void shouldPreserveSingleIngredientTopicalConcentration_andAvoidLossyLegacyProjection() {
+        for (String components : new String[] {null, "[{\"name\":\"lidocaine\"}]"}) {
+            var strength = MedicationDetails.legacyStrength("2 mg/100 mg", components, "cream", "lidocaine");
+            assertThat(strength.amount()).isEqualTo(2f);
+            assertThat(strength.unit()).isEqualTo("mg/100 mg");
+            var details = MedicationDetails.read(null, null, "2 mg/100 mg", components);
+            details.validateStrength(2f, "mg/100 mg", details.projectedDrugStrength("cream", "lidocaine"));
+        }
         // Cover MedicationDetails.componentCount across null, blank, empty, JSON null, invalid JSON, and populated arrays.
         assertThat(MedicationDetails.componentCount(null)).isNull();
         assertThat(MedicationDetails.componentCount("   ")).isNull();

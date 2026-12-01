@@ -260,6 +260,38 @@ class BpmhFormRetrieve2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest
+    @ValueSource(strings = {"print", "save"})
+    void shouldRedisplayACorrectedDraftAfterItsEarlierVersionWasSaved(String method) throws Exception {
+        when(request.getMethod()).thenReturn("POST");
+        when(request.getParameter("method")).thenReturn("save");
+        when(handler.savePreparedHistory(any())).thenReturn(42);
+        var posted = new BpmhForm2Bean();
+        posted.setDemographicNo("1001");
+        posted.setFormId("0");
+        posted.setReviewToken("reviewed");
+        filled.setReviewToken("reviewed");
+        var row = new BpmhDrug();
+        row.setReportedMedication("Reported medication");
+        row.setPatientReportedUse("One daily");
+        posted.setDrugs(new java.util.ArrayList<>(java.util.List.of(row)));
+        action.setForm(posted);
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        row.setPatientReportedUse("One every other day");
+        when(request.getParameter("method")).thenReturn(method);
+        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        verify(response).setStatus(409);
+        verify(request).setAttribute("bpmhSavedDraftChanged", true);
+        verify(request).setAttribute("bpmh", filled);
+        assertThat(handedToHandler.getDrugs().getFirst().getPatientReportedUse()).isEqualTo("One every other day");
+        verify(handler).savePreparedHistory(any());
+        verify(response, never()).getOutputStream();
+        verify(handler, never()).setFormHistory(42);
+        var tokens = org.mockito.ArgumentCaptor.forClass(String.class);
+        verify(request, times(2)).setAttribute(eq("bpmhSubmissionToken"), tokens.capture());
+        assertThat(tokens.getAllValues().get(1)).isNotEqualTo(tokens.getAllValues().get(0));
+    }
+
+    @ParameterizedTest
     @org.junit.jupiter.params.provider.NullSource
     @ValueSource(strings = {"wrong token", "another-patient", "another-provider"})
     void shouldRefuseANewSnapshot_whenTheSubmissionTokenIsMissingOrMisbound(String token) {

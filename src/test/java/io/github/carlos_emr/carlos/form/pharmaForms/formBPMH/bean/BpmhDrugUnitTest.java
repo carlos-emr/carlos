@@ -336,6 +336,9 @@ class BpmhDrugUnitTest {
     @org.junit.jupiter.params.provider.CsvSource({
             "Amoxicillin 500mg, 500, mg, Amoxicillin 500mg CAP",
             "Example 5 mIU, 5, MIU, Example 5 mIU 5 MIU CAP",
+            "Example 1/2mg, 2.0, mg, Example 1/2mg 2.0 mg CAP",
+            "Example 1/2mg, 1, '', Example 1/2mg 1 CAP",
+            "Example 1/2mg and 2mg, 2, mg, Example 1/2mg and 2mg CAP",
             "Example 5 MIU, 5, mIU, Example 5 MIU 5 mIU CAP",
             "Example 5 mIU, 5, miu, Example 5 mIU CAP",
             "Example 5 mIU and 5 MIU, 5, MIU, Example 5 mIU and 5 MIU CAP",

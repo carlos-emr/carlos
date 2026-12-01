@@ -189,8 +189,15 @@ public class MedicationDetails implements Serializable {
     }
 
     private static DrugStrength projectedDrugStrength(String dosage, List<Component> components, String form, String name) {
-        return components == null || components.isEmpty()
-                ? DrugStrength.fromDosage(dosage, form, name) : projectedStrength(dosage, components);
+        if (components == null || components.isEmpty()) return DrugStrength.fromDosage(dosage, form, name);
+        if (components.size() == 1 && components.getFirst() != null) {
+            var ingredient = components.getFirst();
+            if (org.apache.commons.lang3.StringUtils.isAllBlank(ingredient.getStrength(), ingredient.getUnit())) {
+                return DrugStrength.fromDosage(dosage, form,
+                        org.apache.commons.lang3.StringUtils.firstNonBlank(name, ingredient.getName()));
+            }
+        }
+        return projectedStrength(dosage, components);
     }
 
     private static DrugStrength projectedStrength(String dosage, List<Component> components) {

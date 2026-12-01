@@ -552,7 +552,7 @@
                     // A comma introducing another digit can be a decimal or grouping separator.
                     if (/^[ \t]*,[ \t]*\d/.test(afterNumber)) return null;
                     // Stored unit fields can contain historical directions. Only replace a recognized package.
-                    const unitMatch = /^[ \t]+(?:tabs?|tablets?|caps?|capsules?|mL|L|g|gm|mg|mcg|µg|units?|drops?|patch(?:es)?|puffs?|inhalations?|inhalers?|box(?:es)?|bottles?|tubes?|vials?|ampoules?|syringes?|pens?|packs?|blister[ \t]+packs?|sachets?|sprays?|suppositor(?:y|ies)|pre-filled\/mL|days?|weeks?|months?|mo|d|w|m)(?=$|[ \t;,(])(?:[ \t]*\(\d+(?:\.\d+)?[ \t]*(?:mL|L|g|gm|mg|mcg|µg|units?|tabs?|tablets?|caps?|capsules?|puffs?|inhalations?|inhalers?|box(?:es)?|drops?|patch(?:es)?|vials?|ampoules?|syringes?|pens?|packs?|sachets?)\))?/i.exec(afterNumber);
+                    const unitMatch = /^[ \t]*(?:tabs?|tablets?|caps?|capsules?|mL|L|g|gm|mg|mcg|µg|units?|drops?|patch(?:es)?|puffs?|inhalations?|inhalers?|box(?:es)?|bottles?|tubes?|vials?|ampoules?|syringes?|pens?|packs?|blister[ \t]+packs?|sachets?|sprays?|suppositor(?:y|ies)|pre-filled\/mL|days?|weeks?|months?|mo|d|w|m)(?=$|[ \t;,(])(?:[ \t]*\(\d+(?:\.\d+)?[ \t]*(?:mL|L|g|gm|mg|mcg|µg|units?|tabs?|tablets?|caps?|capsules?|puffs?|inhalations?|inhalers?|box(?:es)?|drops?|patch(?:es)?|vials?|ampoules?|syringes?|pens?|packs?|sachets?)\))?/i.exec(afterNumber);
                     if (unitMatch) {
                         spanEnd += unitMatch[0].length;
                     }
@@ -607,8 +607,8 @@
                     if (matchQuantitySpan(amount) !== amount.length || matchQuantitySpan(full) !== full.length) return false;
                     const left = quantityNumber.exec(amount)[0];
                     const right = quantityNumber.exec(full)[0];
-                    const writtenUnit = amount.slice(left.length).trim();
-                    if (writtenUnit && writtenUnit !== full.slice(right.length).trim()) return false;
+                    const writtenUnit = comparable(amount.slice(left.length));
+                    if (writtenUnit && writtenUnit !== comparable(full.slice(right.length))) return false;
                     const [leftCount, leftDenominator] = countRatio(left);
                     const [rightCount, rightDenominator] = countRatio(right);
                     return leftDenominator > 0n && rightDenominator > 0n

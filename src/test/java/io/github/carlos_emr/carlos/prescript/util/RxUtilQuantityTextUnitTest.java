@@ -404,6 +404,10 @@ class RxUtilQuantityTextUnitTest {
 
     @Test
     void shouldCheckStandaloneDispensingFields_whenAnOrderIsIssued() {
+        PrescriptionDispensingFooter.requireConsistentDispensing("Qty:30tabs Repeats:0", "30", "tablets", 0);
+        PrescriptionDispensingFooter.requireConsistentDispensing("Qty:2.5ml Repeats:0", "2.5", "mL", 0);
+        assertThatThrownBy(() -> PrescriptionDispensingFooter.requireConsistentDispensing("Qty:20tabs Repeats:0", "30", "tablets", 0))
+                .isInstanceOf(PrescriptionDispensingFooter.ConflictingInstructionsException.class);
         PrescriptionDispensingFooter.requireConsistentDispensing("Take with food\nRepeats: 2", "10", "tablets", 2);
         PrescriptionDispensingFooter.requireConsistentDispensing("Take with food\nQty: 10.0 tablets", "10", "tablets", 0);
         PrescriptionDispensingFooter.requireConsistentDispensing("Tell the clinic if pain repeats: twice a day", null, null, null);

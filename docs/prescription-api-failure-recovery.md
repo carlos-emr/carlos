@@ -44,6 +44,20 @@ explicit zero records no refills. On a native medication, a default read can rep
 an unknown dose bound as zero. A default edit preserves the underlying null when
 that zero is returned. A write with `medicationDetails` can explicitly set the bound to zero.
 
+A provider can copy a historical favourite whose minimum is recorded and whose
+maximum is missing. Read it with `GET /rx/favorites`, change `favoriteName`, and
+post the returned object to `/rx/favorites`, including its original ID. Both the
+default and detailed reads support this copy. The saved copy retains the original
+missing maximum and any ingredient information omitted from the default response.
+If the original belongs to another provider, the returned fields have changed, or
+two positive bounds are reversed, the request returns HTTP 400 with
+`INVALID_RX_DOSE_RANGE`. To change the regimen, supply reviewed dose bounds.
+
+Adding a saved prescription or a staged card to favourites returns HTTP 409 when
+the written instructions specify refills and the structured refill count is
+missing. Confirm the count, including zero, before saving the favourite. A missing
+count can remain missing when the directions contain no refill count.
+
 ## Saving one medication
 
 For `POST /rx/new`, a storage or commit failure can produce HTTP 500 with a medication response containing `success=false`. The database may already have committed the medication. Review the patient’s current medications and history before retrying.

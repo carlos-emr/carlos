@@ -171,6 +171,9 @@
         <c:if test="${bpmhHistoryBusy}">
             <div class="alert alert-warning" role="alert"><fmt:message key="colcamex.formBPMH.history.busy"/></div>
         </c:if>
+        <c:if test="${bpmhSavedDraftChanged}">
+            <div class="alert alert-warning" role="alert"><fmt:message key="colcamex.formBPMH.review.savedDraftChanged"/></div>
+        </c:if>
         <c:if test="${bpmhReviewChanged}">
             <div class="alert alert-warning" role="alert">
                 <p><fmt:message key="colcamex.formBPMH.review.changed"/></p>

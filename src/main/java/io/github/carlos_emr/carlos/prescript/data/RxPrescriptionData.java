@@ -838,6 +838,8 @@ public class RxPrescriptionData {
             copy.sourceRowVersion = sourceRowVersion;
             copy.draftRevision = draftRevision;
             copy.calculationSequence = calculationSequence;
+            copy.calculationWindow = calculationWindow;
+            copy.calculationWindowStart = calculationWindowStart;
             copy.sourceNullDefaultColumns = sourceNullDefaultColumns;
             copy.carriedDirections = carriedDirections;
             copy.rxCreatedDate = rxCreatedDate;

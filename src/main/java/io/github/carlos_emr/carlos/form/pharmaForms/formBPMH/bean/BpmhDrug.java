@@ -559,10 +559,15 @@ public class BpmhDrug implements java.io.Serializable {
     private static boolean containsProductField(String product, String field) {
         boolean numeric = Character.isDigit(field.charAt(0)) || field.charAt(0) == '.';
         String before = numeric ? "[#\\p{L}\\d.\\p{Pd}]" : "[\\p{L}]";
-        String after = numeric ? "(?![\\d.\\p{Pd}])" : "(?![\\p{L}\\d])";
+        String after = numeric ? "(?![\\d.\\p{Pd}]|\\h*[/⁄∕])" : "(?![\\p{L}\\d])";
         var matcher = java.util.regex.Pattern.compile("(?<!" + before + ")" + java.util.regex.Pattern.quote(field)
                 + after, java.util.regex.Pattern.CASE_INSENSITIVE | java.util.regex.Pattern.UNICODE_CASE).matcher(product);
         while (matcher.find()) {
+            if (numeric) {
+                int start = matcher.start();
+                while (start > 0 && Character.isWhitespace(product.charAt(start - 1))) start--;
+                if (start > 0 && "/⁄∕".indexOf(product.charAt(start - 1)) >= 0) continue;
+            }
             if (!DrugStrength.sameIdentityText(matcher.group(), field)) continue;
             int end = matcher.end();
             if (end == product.length() || !Character.isLetter(product.codePointAt(end))

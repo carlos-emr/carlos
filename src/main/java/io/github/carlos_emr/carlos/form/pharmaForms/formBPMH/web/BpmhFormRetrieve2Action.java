@@ -354,6 +354,25 @@ public class BpmhFormRetrieve2Action extends ActionSupport {
         return demographicNo + "/" + loggedInInfo.getLoggedInProviderNo();
     }
 
+    /** Binds a completed submission to the ordered, editable values without storing clinical text in the session. */
+    private String submittedContentDigest() {
+        var editable = editableFields(form);
+        StringBuilder values = new StringBuilder();
+        appendSubmissionFields(values, form.getReviewToken(), editable.getNote(), Boolean.toString(editable.isConfirm()));
+        for (BpmhDrug row : editable.getDrugs()) {
+            appendSubmissionFields(values, row.getId(), row.getReviewedVersion(), row.getReportedMedication(),
+                    row.getPatientReportedUse(), row.getInstruction());
+        }
+        return org.apache.commons.codec.digest.DigestUtils.sha256Hex(values.toString());
+    }
+
+    private static void appendSubmissionFields(StringBuilder result, String... fields) {
+        for (String field : fields) {
+            String text = StringUtils.defaultString(field);
+            result.append(text.length()).append(':').append(text);
+        }
+    }
+
     public String save(LoggedInInfo loggedInInfo) throws IOException {
         return submitReviewedForm(loggedInInfo, false, new String[]{"prepare"});
     }
@@ -376,7 +395,15 @@ public class BpmhFormRetrieve2Action extends ActionSupport {
         var attempt = FormSubmissionGuard.attempt(request.getSession(), token, FormSubmissionGuard.Scope.BPMH_REVIEW,
                 submissionBinding(loggedInInfo, patient), FormSubmissionGuard.DEFAULT_WAIT_MILLIS);
         if (attempt.verdict() == FormSubmissionGuard.Verdict.ALREADY_SAVED) {
-            int savedId = Integer.parseInt(attempt.result());
+            String[] receipt = attempt.result().split("/", 2);
+            if (receipt.length != 2 || !submittedContentDigest().equals(receipt[1])) {
+                response.setStatus(HttpServletResponse.SC_CONFLICT);
+                request.setAttribute("bpmhSavedDraftChanged", true);
+                request.setAttribute("bpmhSubmissionToken", FormSubmissionGuard.issue(request.getSession(),
+                        FormSubmissionGuard.Scope.BPMH_REVIEW, submissionBinding(loggedInInfo, patient)));
+                return redisplayDraft(loggedInInfo, patient, true);
+            }
+            int savedId = Integer.parseInt(receipt[0]);
             return printing ? submitSnapshot(loggedInInfo, patient, savedId, true, null, stage) : redirectToHistory(patient, savedId);
         }
         if (attempt.verdict() != FormSubmissionGuard.Verdict.PROCEED) {
@@ -429,6 +456,7 @@ public class BpmhFormRetrieve2Action extends ActionSupport {
 
     private String submitSnapshot(LoggedInInfo loggedInInfo, int patient, int formId, boolean printing, Claim claim,
                                   String[] stage) throws IOException {
+        String submittedDigest = claim == null ? null : submittedContentDigest();
         BpmhForm2Handler captured = printing
                 ? inReviewTransaction(() -> prepareForm(loggedInInfo, patient, formId)) : null;
         var printHistory = captured != null && formId == 0 ? captured.prepareHistory() : null;
@@ -453,7 +481,7 @@ public class BpmhFormRetrieve2Action extends ActionSupport {
             if (savedId == null || savedId <= 0) throw new IllegalStateException("BPMH history was not saved");
             return savedId;
         });
-        if (claim != null) claim.saved(Integer.toString(historyId));
+        if (claim != null) claim.saved(historyId + "/" + submittedDigest);
         if (pdf == null) {
             stage[0] = "redirect";
             return redirectToHistory(patient, historyId);

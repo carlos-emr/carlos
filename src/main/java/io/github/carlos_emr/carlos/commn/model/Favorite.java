@@ -213,6 +213,26 @@ public class Favorite extends AbstractModel<Integer> {
         return takeMin == null ? 0f : takeMin;
     }
 
+    /** The stored bound for matching a copy, including SQL NULL. */
+    public Float recordedTakeMin() { return takeMin; }
+
+    /** The stored bound for matching a copy, including SQL NULL. */
+    public Float recordedTakeMax() { return takeMax; }
+
+    /** Creates a distinct copy of an owned favourite, preserving the exact nullable legacy fields. */
+    public Favorite copyWithName(String newName) {
+        Favorite copy = new Favorite();
+        org.springframework.beans.BeanUtils.copyProperties(this, copy, "id", "name", "takeMin", "takeMax",
+                "repeat", "recordedRepeat", "customInstructions");
+        copy.name = newName;
+        copy.takeMin = takeMin;
+        copy.takeMax = takeMax;
+        copy.repeat = repeat;
+        copy.customInstructions = customInstructions;
+        copy.exactMedicationDetails = true;
+        return copy;
+    }
+
     public void setTakeMin(float takeMin) {
         this.takeMin = takeMin;
     }

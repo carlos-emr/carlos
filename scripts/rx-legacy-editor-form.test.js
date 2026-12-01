@@ -661,6 +661,7 @@ test('a note-only edit accepts a matching bare count or package alias and refuse
     ['2 boxes (6 inhalers)', '2', 'boxes', true], ['2 inhalers (3 boxes)', '2', 'inhalers', true],
     ['2 boxes (8 inhalers)', '2', 'boxes (6 inhalers)', false],
     ['7', '7 tabs', '', true], ['7 tablets', '7 tabs', '', true], ['7', '7 to 10 tabs', '', false],
+    ['30tabs', '30', 'tablets', true], ['2.5ml', '2.5', 'mL', true], ['20tabs', '30', 'tablets', false],
     ['2 inhalers', '2', 'inhaler', true], ['30 tabs', '7', 'tabs', false], ['7 capsules', '7', 'tabs', false],
   ]) {
     const original = 'Test Drug\nTake 1 Tabs PO OD for 7 Days\nQty:' + written + ' Repeats:0';

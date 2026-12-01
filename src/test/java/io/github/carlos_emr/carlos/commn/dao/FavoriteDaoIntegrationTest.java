@@ -353,6 +353,22 @@ public class FavoriteDaoIntegrationTest extends CarlosTestBase {
         assertThat(dao.find(legacyNulls.getId()).getRecordedRepeat()).isNull();
         var historical = dao.find(legacyNulls.getId());
         assertThat(dao.findDuplicate(historical).getId()).isEqualTo(legacyNulls.getId());
+        var source = dao.find(legacyNulls.getId());
+        source.setTakeMin(2f);
+        var copy = source.copyWithName("Copied historical minimum");
+        // A different row with an explicit zero must not replace this copy's original SQL NULL.
+        var recordedZero = source.copyWithName(copy.getName());
+        recordedZero.setTakeMax(0f);
+        dao.persist(recordedZero);
+        hibernateTemplate.flush();
+        assertThat(dao.findDuplicate(copy)).isNull();
+        dao.persist(copy);
+        hibernateTemplate.flush();
+        hibernateTemplate.clear();
+        var read = dao.find(copy.getId());
+        assertThat(read.recordedTakeMin()).isEqualTo(2f);
+        assertThat(read.recordedTakeMax()).isNull();
+        assertThat(dao.findDuplicate(read).getId()).isEqualTo(copy.getId());
 
         // Exact medicationDetails distinguishes trailing whitespace / case differences on quantity and unitName.
         Favorite exactA = new Favorite();

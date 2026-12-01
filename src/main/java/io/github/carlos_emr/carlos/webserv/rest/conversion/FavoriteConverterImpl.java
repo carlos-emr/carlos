@@ -38,6 +38,8 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.FavoriteTo1;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.MedicationDetails;
 import io.github.carlos_emr.carlos.prescript.util.DrugStrength;
+import io.github.carlos_emr.carlos.prescript.util.RxUtil;
+import io.github.carlos_emr.carlos.commn.dao.FavoriteDao;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
@@ -53,6 +55,9 @@ public class FavoriteConverterImpl extends AbstractConverter<Favorite, FavoriteT
     @Autowired
     protected DrugLookUp drugLookUpManager;
 
+    @Autowired
+    private FavoriteDao favoriteDao;
+
     /**
      * Converts from a transfer object to a Drug domain object.
      *
@@ -65,6 +70,9 @@ public class FavoriteConverterImpl extends AbstractConverter<Favorite, FavoriteT
     public Favorite getAsDomainObject(LoggedInInfo loggedInInfo, FavoriteTo1 t) throws ConversionException {
 
         if (t == null) throw new jakarta.ws.rs.BadRequestException("A favorite is required");
+        if (RxUtil.isOnlyRecordedDoseBound(t.getTakeMin(), t.getTakeMax())) {
+            return copyHistoricalRange(loggedInInfo, t);
+        }
         if (!Float.isFinite(t.getTakeMin()) || !Float.isFinite(t.getTakeMax())
                 || t.getTakeMin() < 0 || t.getTakeMin() > t.getTakeMax()) {
             throw new io.github.carlos_emr.carlos.commn.model.Drug.InvalidDoseRangeException();
@@ -134,6 +142,32 @@ public class FavoriteConverterImpl extends AbstractConverter<Favorite, FavoriteT
 
         return f;
 
+    }
+
+    /** Only a copy of the provider's recorded favourite may keep a minimum without a known maximum. */
+    private Favorite copyHistoricalRange(LoggedInInfo info, FavoriteTo1 submitted) throws ConversionException {
+        var source = submitted.getId() == null || submitted.getId() <= 0 ? null : favoriteDao.find(submitted.getId());
+        String provider = info.getLoggedInProviderNo();
+        if (source == null || provider == null || !provider.equals(source.getProviderNo())) {
+            throw new io.github.carlos_emr.carlos.commn.model.Drug.InvalidDoseRangeException();
+        }
+        String name = MedicationDetails.requireFits(submitted.getFavoriteName(), 50);
+        if (name == null || name.isBlank()) throw new IllegalArgumentException("A favorite name is required");
+        var original = getAsTransferObject(info, source);
+        original.setFavoriteName(name);
+        if (submitted.getMedicationDetails() == null) {
+            original.setProviderIdentifier(null);
+        } else {
+            original.setMedicationDetails(MedicationDetails.read(source.getQuantity(), source.getUnitName(),
+                    source.getDosage(), source.getMedicationComponents()));
+        }
+        // Compare the same fields the client could read. Copy the underlying row so a legacy response
+        // that omitted ingredient details or projected SQL NULL as zero cannot erase them.
+        if (!io.github.carlos_emr.carlos.utility.JsonUtil.pojoToJson(original, null)
+                .equals(io.github.carlos_emr.carlos.utility.JsonUtil.pojoToJson(submitted, null))) {
+            throw new io.github.carlos_emr.carlos.commn.model.Drug.InvalidDoseRangeException();
+        }
+        return source.copyWithName(name);
     }
 
     /**

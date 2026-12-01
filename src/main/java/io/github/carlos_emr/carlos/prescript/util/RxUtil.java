@@ -3271,7 +3271,7 @@ public class RxUtil {
             if (originalField == null || single.quantityField() != originalField.quantityField()
                     || !originalField.matchesOnlyRecordedField(originalText, original.getQuantity(), original.getUnitName(), original.getRepeat())
                     || !single.matchesOnlyRecordedField(text, original.getQuantity(), original.getUnitName(), original.getRepeat())
-                    || quantity != null && FooterQuantity.parse(quantity, false) == null)
+                    || quantity != null && FooterQuantity.parse(quantity, FooterQuantitySyntax.PLAIN) == null)
                 throw PrescriptionWriteException.dispensingReconciliationRequired();
             try {
                 return single.replace(text, replacement.getQuantity(), replacement.getUnitName(), replacement.getRepeat());
@@ -3289,7 +3289,7 @@ public class RxUtil {
                 throw PrescriptionWriteException.dispensingReconciliationRequired();
             }
             if (!text.equals(echoed)) {
-                if (quantity == null || replacement.getRepeat() == null || FooterQuantity.parse(quantity, false) == null) {
+                if (quantity == null || replacement.getRepeat() == null || FooterQuantity.parse(quantity, FooterQuantitySyntax.PLAIN) == null) {
                     throw PrescriptionWriteException.dispensingReconciliationRequired();
                 }
                 for (String line : originalLines) {
@@ -3348,7 +3348,7 @@ public class RxUtil {
             String prefix = text.substring(lineStart, labelStart).strip();
             if (!PrescriptionDispensingFooter.allowsInlineFooter(prefix)
                     || quantity == null || newCount == null
-                    || FooterQuantity.parse(writtenQty, false) == null || FooterQuantity.parse(quantity, false) == null
+                    || FooterQuantity.parse(writtenQty, FooterQuantitySyntax.PLAIN) == null || FooterQuantity.parse(quantity, FooterQuantitySyntax.PLAIN) == null
                     || !matchesNew && (oldQuantity == null || oldQuantity.isEmpty() || !matchesDispensingQuantity(writtenQty, oldQuantity))
                     || !writtenCount.equals(Objects.toString(oldCount, "")) && !writtenCount.equals(newCount.toString())) {
                 throw PrescriptionWriteException.dispensingReconciliationRequired();
@@ -3472,10 +3472,11 @@ public class RxUtil {
     }
 
     static boolean matchesDispensingQuantity(String qtyPart, String recorded, boolean allowBareWrittenCount) {
-        FooterQuantity written = FooterQuantity.parse(qtyPart, true);
+        FooterQuantity written = FooterQuantity.parse(qtyPart, recorded.isEmpty()
+                ? FooterQuantitySyntax.LEGACY_SEPARATED : FooterQuantitySyntax.LEGACY_COMPACT);
         if (written == null) return false;
         if (recorded.isEmpty()) return true;
-        FooterQuantity stored = FooterQuantity.parse(recorded, true);
+        FooterQuantity stored = FooterQuantity.parse(recorded, FooterQuantitySyntax.LEGACY_COMPACT);
         return stored != null && (allowBareWrittenCount && written.unit().isEmpty()
                 || comparableFooterUnit(stored.unit()).equals(comparableFooterUnit(written.unit())))
                 && written.amount().compareValueTo(stored.amount()) == 0;
@@ -3500,14 +3501,18 @@ public class RxUtil {
     private static final Pattern RECORDED_QUANTITY_AMOUNT = Pattern.compile(
             "(?:(?:[0-9]++[ \\t]++)?[0-9]++/[0-9]++|[0-9]{1,3}(?:,[0-9]{3})++(?:\\.[0-9]++)?|[0-9]++(?:\\.[0-9]++)?|\\.[0-9]++)");
 
+    private enum FooterQuantitySyntax { PLAIN, LEGACY_SEPARATED, LEGACY_COMPACT }
+
     /** The exact amount and recognized package in a generated dispensing footer. */
     private record FooterQuantity(ExactAmount amount, String unit) {
-        static FooterQuantity parse(String text, boolean allowLegacyExponent) {
+        static FooterQuantity parse(String text, FooterQuantitySyntax syntax) {
             text = text.stripLeading();
             Matcher match = RECORDED_QUANTITY_AMOUNT.matcher(text);
             int end = match.lookingAt() ? match.end() : 0;
-            if (allowLegacyExponent) end = Math.max(end, DoseText.numberEnd(text, 0));
-            if (end == 0 || end < text.length() && !Character.isWhitespace(text.charAt(end))) return null;
+            if (syntax != FooterQuantitySyntax.PLAIN) end = Math.max(end, DoseText.numberEnd(text, 0));
+            // An attached unit may confirm a recorded field. On its own it can also be authored dose text.
+            if (end == 0 || syntax != FooterQuantitySyntax.LEGACY_COMPACT
+                    && end < text.length() && !Character.isWhitespace(text.charAt(end))) return null;
             String unit = PrescriptionDispensingFooter.dispenseUnitKey(text.substring(end).strip());
             if (!unit.isEmpty() && !isDispenseUnit(unit)) return null;
 

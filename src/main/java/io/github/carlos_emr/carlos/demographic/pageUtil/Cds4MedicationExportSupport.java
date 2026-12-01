@@ -82,6 +82,8 @@ final class Cds4MedicationExportSupport {
         String unit = CdsNativeExtensionContract.ArchiveRegimen.standardElement(recordedUnit, MAX_DOSAGE_UNIT_LENGTH);
         if (StringUtils.filled(recordedUnit) && !java.util.Objects.equals(recordedUnit, unit)) {
             addResidualText(medication, "Recorded dose unit", recordedUnit);
+        } else if (recordedUnit == null && RxUtil.hasUnitName(prescription.getUnit())) {
+            addResidualText(medication, "Recorded chart unit (role unconfirmed)", prescription.getUnit());
         }
         if (StringUtils.filled(explicit)) {
             String standard = CdsNativeExtensionContract.ArchiveRegimen.standardElement(explicit, 120);
