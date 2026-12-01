@@ -73,6 +73,17 @@ class DocumentSummaryPartialUnitTest {
     }
 
     @Test
+    void shouldKeepAPoint_whenItsQuoteCrossesAWordThePdfBrokeAtALineEnd() {
+        String source = "FAKE note. Hemo-\nglobin 128 g/L on admission. Review in clinic on 2027-03-04.";
+        ObjectNode output = answer("A result and a review are recorded.",
+                point("Hemoglobin was 128 g/L on admission.", "Hemoglobin 128 g/L on admission."),
+                point("Aspirin is taken daily.", "Aspirin 81 mg daily."));
+        DocumentSummaryRepair.Result result = DocumentSummaryRepair.repair(output, source);
+        assertThat(texts(result.output())).containsExactly("Hemoglobin was 128 g/L on admission.");
+        assertThat(result.output().get("leftOut").asInt()).isEqualTo(1);
+    }
+
+    @Test
     void shouldLeaveOutAPoint_whenOneOfItsQuotesIsNotExact_orIsRepeated() {
         ObjectNode output = answer("Medications are recorded.",
                 point("Metformin twice daily.", "Metformin 500 mg twice daily.", "Metformin 500 mg twice daily."),
