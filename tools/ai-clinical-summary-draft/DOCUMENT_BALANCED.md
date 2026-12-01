@@ -25,10 +25,12 @@ The model/provider remain Qwen3.5-35B-A3B on Parasail; no routing or privacy res
    additional lexical checks reject certain unsupported physiological labels and broad symptom
    generalizations. These checks establish limited provenance, not semantic equivalence. If the
    model's one repair attempt still leaves a number its point's citations do not hold, that point
-   costs only itself (`numeric_repair.py`, no model call, nothing written): it is re-pointed when
-   every missing number is in exactly one other passage that also holds the point's words
-   (`renumber-citation`), otherwise shown as the cited passages' own words (`numeric-own-words`)
-   or, if those do not fit a point, left out (`numeric-left-out`). The counts are in the trace.
+   costs only itself (`numeric_repair.py`, no model call, nothing written): when every missing
+   number is an age or a plain count that is in exactly one other passage, that passage is added to
+   its citations and the wording stays (`add-number-citation`; never for a dose, dose unit, lab
+   value, date or duration, or a number in two or more passages); otherwise the point is shown as
+   the cited passages' own words (`numeric-own-words`) or, if those do not fit a point, left out
+   (`numeric-left-out`). The counts are in the trace.
    The review in step 5 and every other mechanical check still apply to the repaired draft.
 5. A separate call reviews the **entire source and combined draft** for missing relevant detail,
    unsupported meaning, altered status/conditions and contradictions. It can request one revision;

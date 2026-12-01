@@ -5,10 +5,12 @@ The gateway's mechanical check (`document_distill.host_issues`) refuses a draft 
 point is absent from the passages the point cites. After the model's own repair attempt has failed
 the same way, this module settles each such point WITHOUT a model and without writing a word:
 
-* ``renumber-citation``: every missing number appears, as a whole number, in exactly ONE other
-  passage of the document (the same one for all of them), and every content word of the point is
-  in that passage: the point is re-pointed to that passage (a passage the point cited that is
-  still required stays cited). Never when a number is in two or more other passages.
+* ``add-number-citation``: every missing number is an AGE or a plain COUNT in the point ("a
+  43-year-old", "aged 43", "3 episodes") and appears, as a whole number, in exactly ONE other
+  passage of the document: that passage is ADDED to the point's citations. The point keeps its
+  original citations and its wording; nothing is written. Never for a number that appears in two
+  or more other passages, and never for a dose, a dose unit, a lab value, a date or a duration:
+  those must be read in the exact passage that states them.
 * ``numeric-own-words``: otherwise the point is shown as the document's own words, the passages it
   cites, copied as they are (the way a protected passage is shown). Nothing the model wrote
   reaches the output. When those words would not fit a point, the point is left out
@@ -21,69 +23,73 @@ import copy
 import re
 
 NUMBER = re.compile(r'\d+(?:\.\d+)?')
-WORD = re.compile(r'[^\W\d_]{4,}')
-# Words that carry no claim of their own: a point is "supported" by a passage when the rest is there.
-FILLER = frozenset((
-    'with', 'that', 'this', 'from', 'have', 'were', 'been', 'being', 'then', 'than', 'they', 'them',
-    'their', 'there', 'which', 'while', 'when', 'where', 'what', 'will', 'would', 'could', 'should',
-    'also', 'into', 'onto', 'over', 'under', 'after', 'before', 'about', 'patient', 'noted',
-    'reports', 'reported', 'states', 'stated', 'shows', 'shown', 'plan', 'point', 'note',
-))
 # At most this many characters in a point (the document summary schema's).
 MAX_TEXT = 2000
+MAX_CITATIONS = 5
+
+# What a number may be followed or preceded by for it to be an age or a plain count.
+AGE_AFTER = re.compile(r'\s*(?:-\s*)?(?:years?[\s-]*old\b|yrs?[\s-]*old\b|y/o\b|y\.o\.|yo\b)', re.I)
+COUNT_AFTER = re.compile(
+    r'\s*(?:episodes?|times|attacks?|falls?|children|admissions?|visits?|siblings|pregnancies)\b', re.I)
+AGE_BEFORE = re.compile(r'\b(?:aged?|age:)\s*$', re.I)
 
 
 def numbers(value):
     return set(NUMBER.findall(value))
 
 
-def _stem(word):
-    word = word.lower()
-    for suffix in ('ing', 'ed', 'es', 's'):
-        if word.endswith(suffix) and len(word) - len(suffix) >= 4:
-            return word[:-len(suffix)]
-    return word
+def _occurrences(number, text):
+    """The places of ``number`` in ``text`` as a whole number (not inside another number)."""
+    return [m for m in re.finditer(r'(?<![\d.])' + re.escape(number) + r'(?![\d]|\.\d)', text)]
 
 
-def supported_by(text, passage):
-    """Whether every content word of ``text`` (4+ letters, not filler) is in ``passage``."""
-    held = passage.lower()
-    words = [word for word in WORD.findall(text) if word.lower() not in FILLER]
-    return bool(words) and all(_stem(word) in held for word in words)
+def is_age_or_count(number, text):
+    """Whether EVERY occurrence of ``number`` in ``text`` is an age or a plain count.
+
+    A number that also stands as a dose, a dose unit, a lab value, a date or a duration anywhere in
+    the point is not eligible: one such occurrence is enough to need the exact passage."""
+    found = _occurrences(number, text)
+    if not found:
+        return False
+    for match in found:
+        after, before = text[match.end():], text[:match.start()]
+        if not (AGE_AFTER.match(after) or COUNT_AFTER.match(after) or AGE_BEFORE.search(before)):
+            return False
+    return True
 
 
-def single_other_passage(missing, own_ids, passages):
-    """The id of the one passage, not cited by the point, that holds EVERY missing number, when each
-    of those numbers is in exactly one other passage and it is the same one; else None."""
-    holders = set()
-    for number in missing:
-        found = {ref for ref, passage in passages.items()
-                 if ref not in own_ids and number in numbers(passage)}
-        if len(found) != 1:
-            return None
-        holders |= found
-    return holders.pop() if len(holders) == 1 else None
+def other_passages(number, own_ids, passages):
+    """The ids of the passages NOT cited by the point that hold ``number`` as a whole number."""
+    return [ref for ref, passage in passages.items()
+            if ref not in own_ids and number in numbers(passage)]
 
 
 def repair(draft, context):
     """``(repaired draft, counts)``. ``draft`` is not changed. A point whose numbers are all in its
     cited passages is returned as it was."""
     passages = context['passages']
-    required = set(context.get('mandatory_ids', ()))
     counts = {}
     points = []
     for point in draft['points']:
         own = list(point['evidence_ids'])
         cited = ' '.join(passages[ref] for ref in own)
-        missing = numbers(point['text']) - numbers(cited)
+        missing = sorted(numbers(point['text']) - numbers(cited))
         if not missing:
             points.append(copy.deepcopy(point))
             continue
-        target = single_other_passage(missing, set(own), passages)
-        if target is not None and supported_by(point['text'], passages[target]):
-            kept = [ref for ref in own if ref in required]
-            points.append({'text': point['text'], 'evidence_ids': ([target] + kept)[:5]})
-            counts['renumber-citation'] = counts.get('renumber-citation', 0) + 1
+        targets = []
+        for number in missing:
+            holders = other_passages(number, set(own), passages)
+            if len(holders) != 1 or not is_age_or_count(number, point['text']):
+                targets = None
+                break
+            if holders[0] not in targets:
+                targets.append(holders[0])
+        if targets and len(own) + len(targets) <= MAX_CITATIONS:
+            # In document order, whatever order the numbers were found in.
+            targets.sort(key=lambda ref: (len(ref), ref))
+            points.append({'text': point['text'], 'evidence_ids': own + targets})
+            counts['add-number-citation'] = counts.get('add-number-citation', 0) + 1
             continue
         own_words = '\n'.join(passages[ref].replace('\r\n', '\n').replace('\r', '\n').strip()
                               for ref in own)

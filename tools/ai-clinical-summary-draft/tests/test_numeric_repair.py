@@ -11,98 +11,98 @@ import document_distill as distill
 import numeric_repair
 import openrouter_agent as agent
 
-# FAKE note: the age is in its own passage, the rest of the point is in the social history.
-SOURCE = ('Age\n43\n\nSocial history\nLives alone and walks daily.\n\n'
-          'Plan\nReview in 2 weeks with CRP 56 repeat and 2 weeks of rest.')
+# FAKE passages: the age and the counts are in a passage of their own; the doses, labs and dates too.
+PASSAGES = {
+    '1': 'Age\n43',
+    '2': 'Social history\nLives alone and walks daily.',
+    '3': 'Children\n3',
+    '4': 'Medication\nAmoxicillin 500 mg three times daily.',
+    '5': 'Results\nCRP 56 mg/L.',
+    '6': 'Follow-up\nReview in 2 weeks.',
+    '7': 'Seen\n01/01/26',
+}
+CONTEXT = {'passages': PASSAGES, 'mandatory_ids': []}
 
 
-def context(source=SOURCE):
-    return distill.source_context(source)
+def fixed(text, *refs, passages=None, mandatory=()):
+    return numeric_repair.repair({'points': [{'text': text, 'evidence_ids': list(refs)}]},
+                                 {'passages': passages or PASSAGES, 'mandatory_ids': list(mandatory)})
 
 
-class RepairTest(unittest.TestCase):
-    def setUp(self):
-        self.context = context()
-        self.passages = self.context['passages']
-        self.by_text = {text: ref for ref, text in self.passages.items()}
+class AddNumberCitationTest(unittest.TestCase):
+    def test_an_age_in_exactly_one_other_passage_adds_that_passage_and_keeps_the_wording(self):
+        for text in ('The 43-year-old lives alone and walks daily.', 'Aged 43, lives alone.',
+                     'Age: 43. Lives alone.', 'A 43 years old patient who lives alone.'):
+            with self.subTest(text=text):
+                repaired, counts = fixed(text, '2')
+                self.assertEqual({'add-number-citation': 1}, counts)
+                self.assertEqual(text, repaired['points'][0]['text'])
+                self.assertEqual(['2', '1'], repaired['points'][0]['evidence_ids'])
 
-    def ref(self, start):
-        return next(ref for text, ref in self.by_text.items() if text.startswith(start))
+    def test_a_plain_count_is_added_the_same_way(self):
+        repaired, counts = fixed('Has 3 children and lives alone.', '2')
+        self.assertEqual({'add-number-citation': 1}, counts)
+        self.assertEqual(['2', '3'], repaired['points'][0]['evidence_ids'])
+        passages = dict(PASSAGES, **{'8': 'Episodes\nTwo episodes... 4 episodes in a year.'})
+        repaired, counts = fixed('Had 4 episodes of pain.', '2', passages=passages)
+        self.assertEqual({'add-number-citation': 1}, counts)
+        self.assertEqual(['2', '8'], repaired['points'][0]['evidence_ids'])
 
-    def point(self, text, *refs):
-        return {'text': text, 'evidence_ids': list(refs)}
+    def test_two_missing_numbers_in_two_single_passages_add_both(self):
+        repaired, counts = fixed('The 43-year-old has 3 children.', '2')
+        self.assertEqual({'add-number-citation': 1}, counts)
+        self.assertEqual(['2', '1', '3'], repaired['points'][0]['evidence_ids'])
 
-    def test_a_number_in_exactly_one_other_passage_with_the_point_supported_there_is_re_pointed(self):
-        age = self.ref('Age')
-        social = self.ref('Social')
-        draft = {'points': [self.point('Lives alone and walks daily.', social),
-                            self.point('Age 43', social)]}
-        # The point's words are not in the age passage ("Age"): not re-pointable, shown as the document's words.
-        repaired, counts = numeric_repair.repair(draft, self.context)
+    def test_a_number_in_two_or_more_other_passages_is_never_added(self):
+        passages = dict(PASSAGES, **{'8': 'Registration\nAge 43 at registration.'})
+        repaired, counts = fixed('The 43-year-old lives alone.', '2', passages=passages)
         self.assertEqual({'numeric-own-words': 1}, counts)
-        self.assertEqual(self.passages[social].strip(), repaired['points'][1]['text'])
-        self.assertEqual([social], repaired['points'][1]['evidence_ids'])
-        self.assertEqual(draft['points'][0], repaired['points'][0])
-        self.assertNotEqual(age, repaired['points'][1]['evidence_ids'][0])
-        # A point whose own words ARE in the other passage is re-pointed, text untouched.
-        passages = {'1': 'Triage\nSeen today by the nurse.',
-                    '2': 'Presenting complaint\nShortness of breath for 12 days.'}
-        point = {'text': 'Shortness of breath for 12 days.', 'evidence_ids': ['1']}
-        repaired, counts = numeric_repair.repair(
-            {'points': [point]}, {'passages': passages, 'mandatory_ids': []})
-        self.assertEqual({'renumber-citation': 1}, counts)
-        self.assertEqual(point['text'], repaired['points'][0]['text'])
         self.assertEqual(['2'], repaired['points'][0]['evidence_ids'])
 
-    def test_a_number_in_two_or_more_other_passages_is_never_re_pointed(self):
-        passages = {'1': 'Lives alone.', '2': 'Seen for 2 weeks of pain.', '3': 'Plan for 2 weeks of rest.'}
-        repaired, counts = numeric_repair.repair(
-            {'points': [{'text': 'pain for 2 weeks', 'evidence_ids': ['1']}]},
-            {'passages': passages, 'mandatory_ids': []})
-        self.assertEqual({'numeric-own-words': 1}, counts)
-        self.assertEqual(['1'], repaired['points'][0]['evidence_ids'])
-        self.assertEqual('Lives alone.', repaired['points'][0]['text'])
+    def test_a_dose_a_lab_a_date_or_a_duration_is_never_added(self):
+        for text, number_passage in (
+            ('Takes amoxicillin 500 mg daily.', '4'),        # a dose
+            ('Takes 3 mg daily.', '3'),                       # a dose unit on a number that is also a count elsewhere
+            ('CRP was 56 mg/L.', '5'),                        # a lab value
+            ('Seen on 01/01/26.', '7'),                       # a date
+            ('Review in 2 weeks.', '6'),                      # a duration (plan timing)
+        ):
+            with self.subTest(text=text):
+                repaired, counts = fixed(text, '2')
+                self.assertEqual({'numeric-own-words': 1}, counts)
+                self.assertEqual(['2'], repaired['points'][0]['evidence_ids'])
+                self.assertEqual(PASSAGES['2'], repaired['points'][0]['text'])
 
-    def test_a_number_in_no_passage_never_reaches_the_output(self):
-        passages = {'1': 'Possible infection.', '2': 'Start drug A 1 mg daily.'}
-        repaired, counts = numeric_repair.repair(
-            {'points': [{'text': 'Possible infection for 99 days.', 'evidence_ids': ['1']}]},
-            {'passages': passages, 'mandatory_ids': []})
+    def test_one_dose_like_occurrence_makes_the_number_ineligible_even_beside_an_age(self):
+        repaired, counts = fixed('Aged 43, takes 43 mg daily.', '2')
         self.assertEqual({'numeric-own-words': 1}, counts)
-        self.assertNotIn('99', json.dumps(repaired))
 
-    def test_numbers_that_sit_in_different_other_passages_are_not_re_pointed(self):
-        passages = {'1': 'Lives alone and walks.', '2': 'Aged 43.', '3': 'CRP 56.'}
-        repaired, counts = numeric_repair.repair(
-            {'points': [{'text': 'Lives alone and walks, 43, CRP 56', 'evidence_ids': ['1']}]},
-            {'passages': passages, 'mandatory_ids': []})
+    def test_the_citation_limit_is_respected(self):
+        passages = {str(i): f'Note {i}' for i in range(1, 6)}
+        passages['6'] = 'Age\n43'
+        repaired, counts = fixed('The 43-year-old.', '1', '2', '3', '4', '5', passages=passages)
         self.assertEqual({'numeric-own-words': 1}, counts)
 
     def test_a_whole_number_is_not_a_digit_inside_another_number(self):
-        passages = {'1': 'Seen today.', '2': 'Dose 150 mg daily.'}
-        self.assertIsNone(numeric_repair.single_other_passage({'15'}, {'1'}, passages))
+        self.assertEqual([], numeric_repair.other_passages('15', {'1'}, {'1': 'Seen today.', '2': 'Dose 150 mg daily.'}))
 
-    def test_a_required_passage_stays_cited_when_a_point_is_re_pointed(self):
-        passages = {'1': 'Review of the old note.', '2': 'Review 7 days.'}
-        repaired, counts = numeric_repair.repair(
-            {'points': [{'text': 'Review 7 days', 'evidence_ids': ['1']}]},
-            {'passages': passages, 'mandatory_ids': ['1']})
-        self.assertEqual({'renumber-citation': 1}, counts)
-        self.assertEqual(['2', '1'], repaired['points'][0]['evidence_ids'])
+
+class OwnWordsTest(unittest.TestCase):
+    def test_a_number_in_no_passage_never_reaches_the_output(self):
+        repaired, counts = fixed('Possible infection for 99 days.', '2')
+        self.assertEqual({'numeric-own-words': 1}, counts)
+        self.assertNotIn('99', json.dumps(repaired))
 
     def test_own_words_that_do_not_fit_a_point_leave_it_out_and_say_so(self):
         passages = {'1': 'x' * 1500, '2': 'y' * 1500}
-        repaired, counts = numeric_repair.repair(
-            {'points': [{'text': 'x 5', 'evidence_ids': ['1', '2']}]},
-            {'passages': passages, 'mandatory_ids': []})
+        repaired, counts = fixed('x 5', '1', '2', passages=passages)
         self.assertEqual({'numeric-left-out': 1}, counts)
         self.assertEqual([], repaired['points'])
 
     def test_a_point_that_is_fine_and_the_input_are_left_as_they_were(self):
-        draft = {'points': [{'text': 'Review in 2 weeks', 'evidence_ids': ['1']}]}
+        draft = {'points': [{'text': 'Review in 2 weeks', 'evidence_ids': ['6']}]}
         before = copy.deepcopy(draft)
-        repaired, counts = numeric_repair.repair(draft, {'passages': {'1': 'Review in 2 weeks.'},
-                                                         'mandatory_ids': []})
+        repaired, counts = numeric_repair.repair(draft, CONTEXT)
         self.assertEqual({}, counts)
         self.assertEqual(before, draft)
         self.assertEqual(before, repaired)
@@ -150,6 +150,19 @@ class RunTest(unittest.TestCase):
         review = json.loads(self.calls[3]['messages'][1]['content'])
         self.assertNotIn('99', json.dumps(review['draft']))
         self.assertEqual([], review['host_issues'])
+
+    def test_an_age_in_another_passage_is_cited_too_and_the_model_wording_stays(self):
+        source = 'Age\n43\n\nSocial history\nLives alone and walks daily.'
+        points = {'points': [
+            {'text': 'Age 43', 'evidence_ids': ['1']},
+            {'text': 'The 43-year-old lives alone and walks daily.', 'evidence_ids': ['2']}]}
+        trace = []
+        result = distill.run(self.config, source, self.complete_with(
+            [points, {'issues': []}, points, {'issues': []}]), trace)
+        self.assertEqual({'add-number-citation': 1}, trace[1]['repairs'])
+        self.assertEqual('The 43-year-old lives alone and walks daily.', result['points'][1]['text'])
+        self.assertEqual(['Age\n43', 'Social history\nLives alone and walks daily.'],
+                         sorted(result['points'][1]['evidence'], key=len))
 
     def test_the_repair_never_overrides_the_reviews_own_issues(self):
         with self.assertRaisesRegex(ValueError, 'review did not pass'):
