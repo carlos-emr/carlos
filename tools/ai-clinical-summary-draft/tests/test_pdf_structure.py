@@ -135,6 +135,31 @@ class WrapAwareAddBack(unittest.TestCase):
         self.assertFalse(clean['pdf'])
 
 
+class HeadingShapes(unittest.TestCase):
+    FULL = "The patient was admitted with fever and cough and was treated with intravenous antibiotics for three days."
+
+    def firsts(self, text):
+        out = [piece.strip().split("\n")[0][:30] for piece in pdf.pieces(HEAD + text) if piece.strip()]
+        return [s for s in out if not s.startswith(("Page ", "Riverside"))]
+
+    def test_an_all_caps_line_is_a_heading_even_after_a_line_that_runs_the_full_width(self):
+        firsts = self.firsts(self.FULL + "\nCLINICAL FINDINGS\nThe lungs are clear.\n")
+        self.assertIn("CLINICAL FINDINGS", firsts)
+
+    def test_a_line_ending_in_a_colon_is_a_heading_whatever_its_case_and_wherever_it_sits(self):
+        firsts = self.firsts(self.FULL + "\nReason for referral:\nLeft knee pain for eight months.\nUrgency:\nRoutine.\n")
+        self.assertIn("Reason for referral:", firsts)
+        self.assertIn("Urgency:", firsts)
+
+    def test_a_short_sentence_case_line_after_the_last_short_line_of_a_paragraph_is_a_heading(self):
+        firsts = self.firsts("Lives alone and walks with a stick.\nRisk assessment\nDenies current thoughts of self harm.\n")
+        self.assertIn("Risk assessment", firsts)
+
+    def test_a_wrapped_remnant_or_a_data_line_is_not_taken_for_a_heading(self):
+        firsts = self.firsts(self.FULL + "\nmobilisation\nTemp 36.8 HR 72\nThe plan was agreed with the family.\n")
+        self.assertEqual(1, len(firsts), firsts)
+
+
 class Furniture(unittest.TestCase):
     FAX = ("\nPage 1:\nFax from: Test Clinic   To: Dr. FAKE-Moreau   Pages: 2\nTest Clinic\nTel 613-555-0141  Fax 613-555-0142\n"
            "Dear Dr. FAKE-Moreau, thank you for referring Mr. FAKE-Doe.\nHe has exertional chest tightness.\n"

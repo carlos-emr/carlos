@@ -128,20 +128,33 @@ def cuts(source):
             label = match.group(1)
             if not _titleish(label) or len(label) < 3:
                 continue
-            # A label that begins a line by the luck of the wrap ("... Onset: Gradual. Radiates: ...") follows a line
-            # that runs the full width; a heading follows the short last line of the paragraph before it.
+            # A label that begins a line by the luck of the wrap follows a line that stops mid-sentence at the full
+            # width; a heading follows a line that ends a sentence, or the short last line of the paragraph before it.
             index = source.count("\n", 0, match.start())
             previous = lines[index - 1].strip() if index else ""
-            if not previous or len(previous) < 0.8 * widest or PAGE_OF.fullmatch(previous) \
+            if not previous or len(previous) < 0.8 * widest or previous[-1] in ".?!)]" or PAGE_OF.fullmatch(previous) \
                     or PAGE_MARKER.fullmatch(previous):
                 found.add(match.start())
-        # A short Title-Case line of its own, after a line that ends a paragraph (or a page line), with text after it.
+        # A short line of its own with text after it is a heading when it has a heading's shape: ALL CAPS, or ending
+        # in a colon (any wording), wherever it sits; or Title Case / a short sentence-case phrase with no digits and no
+        # closing punctuation, after a line that ends a paragraph (a full stop, or a short last line, or a page line).
+        # A cut only splits a passage; a heading left uncut only merges two: the weak shapes need the stronger context.
         for index in range(1, len(lines) - 1):
             line = lines[index].strip()
-            if not line or len(line) > OWN_LINE_MAX or not _titleish(line.rstrip(":")) or len(lines[index + 1].strip()) == 0:
+            if not line or len(line) > OWN_LINE_MAX or len(lines[index + 1].strip()) == 0:
                 continue
+            label = line.rstrip(":").strip()
+            words = label.split()
+            letters = [c for c in label if c.isalpha()]
+            strong = (len(letters) >= 4 and label.upper() == label and 1 <= len(words) <= 6
+                      and not any(c.isdigit() for c in label)) \
+                or (line.endswith(":") and 1 <= len(words) <= 6 and label[:1].isupper())
             previous = lines[index - 1].strip()
-            if previous and (previous[-1] in ".:?!)]" or PAGE_OF.fullmatch(previous) or PAGE_MARKER.fullmatch(previous)):
+            ends_paragraph = bool(previous) and (previous[-1] in ".:?!)]" or len(previous) < 0.8 * widest
+                                                 or bool(PAGE_OF.fullmatch(previous)) or bool(PAGE_MARKER.fullmatch(previous)))
+            weak = (_titleish(label) or (label[:1].isupper() and 2 <= len(words) <= 4 and not any(c.isdigit() for c in label)
+                                         and not label.endswith((".", ",", ";", "-")))) and ends_paragraph
+            if strong or weak:
                 found.add(starts[index])
     return sorted(offset for offset in found if 0 < offset < len(source))
 
