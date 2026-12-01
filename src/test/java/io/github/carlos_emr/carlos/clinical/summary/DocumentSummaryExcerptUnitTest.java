@@ -110,6 +110,49 @@ class DocumentSummaryExcerptUnitTest {
     }
 
     @Test
+    void shouldFindAQuote_thatRunsAcrossAPlainLineWrap() {
+        String source = "Presented with severe headache rated 8/10 in\nintensity following exertion, no neurological deficit.";
+        DocumentSummaryExcerpt.Place place = DocumentSummaryExcerpt.locate(source, "rated 8/10 in intensity following exertion");
+        assertThat(place).isNotNull();
+        assertThat(place.lookedPast()).isTrue();
+        // The place is the document's own text, the break included; nothing is rewritten.
+        assertThat(source.substring(place.start(), place.end())).isEqualTo("rated 8/10 in\nintensity following exertion");
+        assertThat(source).contains("in\nintensity");
+    }
+
+    @Test
+    void shouldFindAQuote_whoseOwnTextKeepsTheWrapAsALineBreak_andWithIndentation() {
+        String source = "BP 128/78 and HR 82 at triage,\r\n    then repeated at 14:30.";
+        assertThat(DocumentSummaryExcerpt.isIn(source, "HR 82 at triage, then repeated")).isTrue();
+        assertThat(DocumentSummaryExcerpt.isIn(source, "HR 82 at triage,\nthen repeated")).isTrue();
+        assertThat(DocumentSummaryExcerpt.isIn(source, "HR 82 at triage,\r\n    then repeated")).isTrue();
+    }
+
+    @Test
+    void shouldFindAQuote_thatCrossesBothAWrapAndABrokenWord() {
+        String source = "She was treated with ceftriaxone for community-acquired pneu-\nmonia and discharged on\nday three.";
+        assertThat(DocumentSummaryExcerpt.isIn(source, "ceftriaxone for community-acquired pneumonia and discharged on day three")).isTrue();
+    }
+
+    @Test
+    void shouldNotJoinAcrossABlankLine_orChangeWhatIsNotAWrap() {
+        String source = "Allergies: NKA\n\nMedications: none\nSmoker: no";
+        // A blank line is a paragraph break, not a wrap: nothing is joined across it.
+        assertThat(DocumentSummaryExcerpt.isIn(source, "Allergies: NKA Medications: none")).isFalse();
+        // Still exact elsewhere: case, spelling and the words themselves.
+        assertThat(DocumentSummaryExcerpt.isIn(source, "medications: none smoker: no")).isFalse();
+        assertThat(DocumentSummaryExcerpt.isIn(source, "Medications: none Smoker: no")).isTrue();
+        assertThat(DocumentSummaryExcerpt.isIn(source, "Medications: none  Smoker: no")).isFalse();
+    }
+
+    @Test
+    void shouldNotFindAWrappedQuote_whenAFooterSitsInTheWrap() {
+        // A page footer and letterhead between two lines is not white space: that needs structure recovery.
+        String source = "Started on drug A 1 mg daily and the dose was\nPage 1 of 2\nFictional Valley Hospital\nincreased to 2 mg.";
+        assertThat(DocumentSummaryExcerpt.isIn(source, "the dose was increased to 2 mg")).isFalse();
+    }
+
+    @Test
     void shouldNotFindAWord_whenAnotherColumnSitsAfterTheHyphen() {
         // The extraction limit: PDFBox read two columns line by line, so the word's other half is not adjacent. No
         // locator can rebuild "pneumonia" here; the fix belongs to the extractor, not to this check.
