@@ -3295,6 +3295,10 @@
             {
               "name": "shouldRequireReconciliation_whenCommitSucceedsButAcknowledgementIsLost",
               "container": ""
+            },
+            {
+              "name": "shouldPreserveThePackageOnAnEditedRow_andRefuseIssuingEmptyPatientDirections",
+              "container": ""
             }
           ]
         },
@@ -3955,6 +3959,11 @@
             },
             {
               "name": "shouldCaptureAdditionalNativeReviewersAndDocumentRoutes_withThePatientsDocuments",
+              "container": "",
+              "check": "java-cds-transfer-export"
+            },
+            {
+              "name": "shouldReadTheLastProgramRestriction_whenAChartsDocumentsSpanTwoPages",
               "container": "",
               "check": "java-cds-transfer-export"
             }
@@ -5412,7 +5421,7 @@
         "SoapTokenHousekeepingDaoIntegrationTest": 8,
         "DemographicIdentifierPreservationMariaDbIntegrationTest": 5,
         "ScheduleSyncMariaDbIntegrationTest": 9,
-        "RxPrescribeMariaDbIntegrationTest": 13,
+        "RxPrescribeMariaDbIntegrationTest": 14,
         "CdsImportedDispenseUnitResolverIntegrationTest": 1,
         "DrugDaoIntegrationTest": 1,
         "TicklerPatientAccessMariaDbIntegrationTest": 12,
@@ -5498,7 +5507,7 @@
         "SoapTokenHousekeepingDaoIntegrationTest": 8,
         "DemographicIdentifierPreservationMariaDbIntegrationTest": 5,
         "ScheduleSyncMariaDbIntegrationTest": 9,
-        "RxPrescribeMariaDbIntegrationTest": 13,
+        "RxPrescribeMariaDbIntegrationTest": 14,
         "CdsImportedDispenseUnitResolverIntegrationTest": 1,
         "DrugDaoIntegrationTest": 1,
         "TicklerPatientAccessMariaDbIntegrationTest": 12,
@@ -5576,7 +5585,7 @@
         "SoapTokenHousekeepingDaoIntegrationTest": 8,
         "DemographicIdentifierPreservationMariaDbIntegrationTest": 5,
         "ScheduleSyncMariaDbIntegrationTest": 9,
-        "RxPrescribeMariaDbIntegrationTest": 13,
+        "RxPrescribeMariaDbIntegrationTest": 14,
         "CdsImportedDispenseUnitResolverIntegrationTest": 1,
         "DrugDaoIntegrationTest": 1,
         "TicklerPatientAccessMariaDbIntegrationTest": 12,
@@ -8403,7 +8412,7 @@
         "CdsExportDisclosureScopeServiceUnitTest": 9,
         "CdsExportDocumentFileSourceReaderUnitTest": 12,
         "CdsExportDocumentInputStreamUnitTest": 21,
-        "CdsExportDocumentReadMariaDbIntegrationTest": 29,
+        "CdsExportDocumentReadMariaDbIntegrationTest": 30,
         "CdsExportDocumentReceiptUnitTest": 11,
         "CdsExportEmailLexicalUnitTest": 4,
         "CdsExportEngineRegistryUnitTest": 5,
