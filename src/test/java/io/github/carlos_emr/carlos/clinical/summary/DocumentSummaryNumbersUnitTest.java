@@ -83,11 +83,39 @@ class DocumentSummaryNumbersUnitTest {
     }
 
     @Test
+    void shouldReadNumbersFusedToTheTextAroundThem_asPdfExtractionLeavesThem() {
+        // Agent 3's PDFBox run (1 December 2026, six FAKE text PDFs): extraction fuses a table's unit and its
+        // reference range ("x10^9/L4.0-11.0") and a label and its value ("(FAKE)PHN:1234"). The rule must still
+        // find each number by its value, so a fused range can never make a true summary number "unsupported".
+        assertThat(DocumentSummaryNumbers.numbers("WBC 6.1 x10^9/L4.0-11.0")).extracting("value")
+                .containsExactly("6.1", "10", "4", "11"); // the "10" of x10^9 is read; its exponent 9 is not
+        assertThat(DocumentSummaryNumbers.numbers("L4.0-11.0")).extracting("value").containsExactly("4", "11");
+        assertThat(DocumentSummaryNumbers.firstUnsupported("The normal range is 4.0 to 11.0.", "WBC 6.1 x10^9/L4.0-11.0"))
+                .isNull();
+        assertThat(DocumentSummaryNumbers.firstUnsupported("WBC is 6.1.", "WBC 6.1 x10^9/L4.0-11.0")).isNull();
+        assertThat(DocumentSummaryNumbers.firstUnsupported("PHN 1234.", "(FAKE)PHN:1234")).isNull();
+        // Fusing hides nothing: a number the document does not state is still named.
+        assertThat(DocumentSummaryNumbers.firstUnsupported("The range is 4.0 to 12.0.", "WBC 6.1 x10^9/L4.0-11.0"))
+                .isEqualTo("12.0");
+    }
+
+    @Test
     void shouldAcceptANumberTheDocumentGivesAsAWord_inEnglishAndFrench() {
         assertThat(DocumentSummaryNumbers.firstUnsupported("Take 2 tablets.", "Take two tablets.")).isNull();
         assertThat(DocumentSummaryNumbers.firstUnsupported("Prendre 3 comprimés.", "Prendre trois comprimés.")).isNull();
         assertThat(DocumentSummaryNumbers.firstUnsupported("Take 0.5 tablet.", "Take half a tablet.")).isNull();
         assertThat(DocumentSummaryNumbers.firstUnsupported("Take 4 tablets.", "Take two tablets.")).isEqualTo("4");
+    }
+
+    @Test
+    void shouldNotLetAWordThatIsMostlySomethingElseStandForADigit() {
+        // "second" (a unit of time), "both", "cent" (per cent), "od" (the right eye) and the French article "un":
+        // each would let a digit pass wherever it appears, which would hide what the report rate is for.
+        assertThat(DocumentSummaryNumbers.firstUnsupported("Take 2 tablets.", "Take both tablets.")).isEqualTo("2");
+        assertThat(DocumentSummaryNumbers.firstUnsupported("Wait 2 hours.", "Wait a second, then go.")).isEqualTo("2");
+        assertThat(DocumentSummaryNumbers.firstUnsupported("Give 100 mg.", "Give 5 per cent.")).isEqualTo("100");
+        assertThat(DocumentSummaryNumbers.firstUnsupported("Dosed 1 time a day.", "OD: pressure 12.")).isEqualTo("1");
+        assertThat(DocumentSummaryNumbers.firstUnsupported("Prendre 1 comprimé.", "Un patient de 50 ans.")).isEqualTo("1");
     }
 
     @Test
@@ -185,6 +213,23 @@ class DocumentSummaryNumbersUnitTest {
             assertThat(capture.messages()).anyMatch(message -> message.contains("number_not_in_source"));
             // Only the rule name is logged: never the number, nor a word of the document or the summary.
             assertThat(capture.messages()).noneMatch(message -> message.contains("850") || message.contains("Metformin"));
+        }
+    }
+
+    @Test
+    void shouldLogOneLinePerSummary_withCountsAndNoNumbersOrText() throws Exception {
+        String source = "Metformin 500 mg twice daily. Review on 2027-03-04.";
+        ObjectNode output = JSON.createObjectNode().put("overview", "Metformin 900 mg, a review on 2027-03-04.");
+        var points = output.putArray("points");
+        points.addObject().put("text", "Metformin 850 mg twice daily.").putArray("evidence").add("Metformin 500 mg twice daily.");
+        points.addObject().put("text", "Review on 2027-03-04 and 2027-03-09.").putArray("evidence").add("Review on 2027-03-04.");
+        try (LogCapture capture = LogCapture.forLogger(DocumentSummaryService.class)) {
+            new DocumentSummaryService(new StubAgent(output)).summarize(source);
+            var lines = capture.messages().stream().filter(message -> message.contains("rule hits")).toList();
+            // One line for the summary: three misses (two points and the overview), over two points.
+            assertThat(lines).hasSize(1);
+            assertThat(lines.get(0)).contains("number_not_in_source=3").contains("over 2 points");
+            assertThat(lines.get(0)).doesNotContain("850").doesNotContain("900").doesNotContain("Metformin");
         }
     }
 

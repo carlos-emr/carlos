@@ -65,11 +65,14 @@ final class DocumentSummaryNumbers {
             Map.entry("five", "5"), Map.entry("six", "6"), Map.entry("seven", "7"), Map.entry("eight", "8"),
             Map.entry("nine", "9"), Map.entry("ten", "10"), Map.entry("eleven", "11"), Map.entry("twelve", "12"),
             Map.entry("twice", "2"), Map.entry("once", "1"), Map.entry("half", "0.5"),
-            Map.entry("un", "1"), Map.entry("une", "1"), Map.entry("deux", "2"), Map.entry("trois", "3"),
+            Map.entry("deux", "2"), Map.entry("trois", "3"),
             Map.entry("quatre", "4"), Map.entry("cinq", "5"), Map.entry("sept", "7"), Map.entry("huit", "8"),
             Map.entry("neuf", "9"), Map.entry("dix", "10"), Map.entry("douze", "12"),
-            Map.entry("first", "1"), Map.entry("second", "2"), Map.entry("third", "3"), Map.entry("single", "1"),
-            Map.entry("both", "2"), Map.entry("dozen", "12"), Map.entry("fortnight", "14"),
+            // Not "second" (a unit of time), "both" or "cent" ("per cent"), and not "od" ("OD" is also the right eye
+            // and an overdose) or the French article "un"/"une": a word that is mostly something else would let
+            // a digit pass wherever it appears, and the report rate would hide what it is there to measure.
+            Map.entry("first", "1"), Map.entry("third", "3"), Map.entry("single", "1"),
+            Map.entry("dozen", "12"), Map.entry("fortnight", "14"),
             // Beyond twelve, and the round numbers a note spells out.
             Map.entry("thirteen", "13"), Map.entry("fourteen", "14"), Map.entry("fifteen", "15"),
             Map.entry("sixteen", "16"), Map.entry("seventeen", "17"), Map.entry("eighteen", "18"),
@@ -80,11 +83,10 @@ final class DocumentSummaryNumbers {
             Map.entry("treize", "13"), Map.entry("quatorze", "14"), Map.entry("quinze", "15"),
             Map.entry("seize", "16"), Map.entry("vingt", "20"), Map.entry("trente", "30"),
             Map.entry("quarante", "40"), Map.entry("cinquante", "50"), Map.entry("soixante", "60"),
-            Map.entry("cent", "100"),
             // Dosing abbreviations a summary writes out: "BID" as "2 times a day", "q8h" as "3 times a day".
             Map.entry("bid", "2"), Map.entry("tid", "3"), Map.entry("qid", "4"),
             Map.entry("q4h", "6"), Map.entry("q6h", "4"), Map.entry("q8h", "3"), Map.entry("q12h", "2"),
-            Map.entry("q24h", "1"), Map.entry("od", "1"), Map.entry("qd", "1"));
+            Map.entry("q24h", "1"), Map.entry("qd", "1"));
 
     private static final Pattern WORD = Pattern.compile("[\\p{L}\\p{N}]+");
     /** Digit groups of three after a first group of one to three, apart by a space, a no-break or a thin space. */
@@ -98,9 +100,13 @@ final class DocumentSummaryNumbers {
      * wrote it; null when every number is stated.
      */
     static String firstUnsupported(String statement, String source) {
+        if (numbers(statement).isEmpty()) return null;
+        return firstUnsupported(statement, sourceNumbers(source));
+    }
+
+    /** As above, against the values of the document already read by {@link #sourceNumbers}: once per summary. */
+    static String firstUnsupported(String statement, Set<String> have) {
         List<Written> written = numbers(statement);
-        if (written.isEmpty()) return null;
-        Set<String> have = sourceNumbers(source);
         for (Written number : written) {
             if (!have.contains(number.value())) return number.raw();
         }

@@ -83,11 +83,19 @@ public final class DocumentSummaryService {
     private static final org.apache.logging.log4j.Logger LOG = org.apache.logging.log4j.LogManager.getLogger(DocumentSummaryService.class);
 
     /**
-     * A rule that is measured but not yet allowed to refuse: only its name is logged, never a word of the
-     * document or the summary.
+     * Counts one hit of a rule that is measured but not yet allowed to refuse (report only): only its name and a
+     * count are ever logged, never a word of the document or the summary.
      */
-    private static void reportRuleHit(String rule) {
-        LOG.info("Document summary rule hit (report only): {}", rule);
+    private static void hit(java.util.Map<String, Integer> hits, String rule) {
+        hits.merge(rule, 1, Integer::sum);
+    }
+
+    /**
+     * One line per summary with each report-only rule's hit COUNT, so a rate can be measured: only rule names
+     * and counts, never a number, a word of the document or a word of the summary.
+     */
+    private static void reportRuleHits(java.util.Map<String, Integer> hits, int points) {
+        if (!hits.isEmpty()) LOG.info("Document summary rule hits (report only): {} over {} points", hits, points);
     }
 
     private final ClinicalSummaryAgent agent;
@@ -150,6 +158,9 @@ public final class DocumentSummaryService {
             throw new IllegalArgumentException("Invalid document summary points");
         }
         Set<String> unique = new HashSet<>();
+        // The report-only rules' hits in this summary (counts only), and the document's numbers, read once.
+        java.util.Map<String, Integer> hits = new java.util.TreeMap<>();
+        Set<String> documentNumbers = DocumentSummaryNumbers.sourceNumbers(source);
         for (JsonNode point : points) {
             ClinicalSummaryAgentProtocol.exactFields(point, Set.of("text", "evidence"));
             String statement = text(point, "text", 2000);
@@ -175,9 +186,9 @@ public final class DocumentSummaryService {
             // REPORT ONLY, like the possessor rule: a refusal here costs the whole summary, and a number the model
             // computes (an age, a count, a duration, a converted unit) is not an error. It may refuse once partial
             // summaries exist and its rate on real extracted text has been measured. Only the rule name is logged.
-            if (DocumentSummaryNumbers.firstUnsupported(statement, source) != null) reportRuleHit("number_not_in_source");
+            if (DocumentSummaryNumbers.firstUnsupported(statement, documentNumbers) != null) hit(hits, "number_not_in_source");
             String possessor = DocumentSummaryFidelityValidator.possessorOfAnotherPerson(statement, excerpts.toString());
-            if (possessor != null) reportRuleHit("possessor");
+            if (possessor != null) hit(hits, "possessor");
             List<String> quoted = new ArrayList<>();
             evidence.forEach(item -> quoted.add(item.asText()));
             if (DocumentSummaryFidelityValidator.evidenceInInjectedLine(quoted, source)) {
@@ -189,11 +200,13 @@ public final class DocumentSummaryService {
         if (!sharesWord(overview, source)) throw new IllegalArgumentException("Overview lacks lexical support");
         String status = statusWordWithoutSupport(overview, source);
         if (status != null) throw new RuleRefusal("status_word", "Overview adds a status the document does not state: " + status);
-        if (DocumentSummaryNumbers.firstUnsupported(overview, source) != null) reportRuleHit("number_not_in_source");
+        if (DocumentSummaryNumbers.firstUnsupported(overview, documentNumbers) != null) hit(hits, "number_not_in_source");
         String possessor = DocumentSummaryFidelityValidator.possessorOfAnotherPerson(overview, source);
-        if (possessor != null) reportRuleHit("possessor");
+        if (possessor != null) hit(hits, "possessor");
         String command = DocumentSummaryFidelityValidator.injectedCommandWord(overview, source);
         if (command != null) throw new RuleRefusal("ai_addressed_text", "Overview describes text addressed to an AI: " + command);
+        // Only a summary that passed is counted: a refused one is not shown to anyone.
+        reportRuleHits(hits, points.size());
     }
 
     /** The first status word in {@code statement} whose family is absent from {@code reference}, else null. */
