@@ -187,6 +187,71 @@ class RxPrescriptionDataNullRepeatUnitTest extends CarlosUnitTestBase {
         assertThat(result.getUnitName()).isEqualTo("mL");
     }
 
+    @org.junit.jupiter.api.Test
+    void shouldKeepAnOmittedFavouriteQuantityUnknown_untilThePrescriberEntersZero() {
+        var dao = mock(FavoriteDao.class);
+        registerMock(FavoriteDao.class, dao);
+        var saved = new Favorite();
+        saved.setId(42);
+        saved.setSpecial("Use as directed");
+        saved.setQuantity(null);
+        saved.setUnitName("mL");
+        when(dao.find(42)).thenReturn(saved);
+        var data = new RxPrescriptionData();
+        var draft = data.newPrescription("999998", 1, data.getFavorite(42));
+
+        draft.setQuantity(null);
+        assertThat(draft.getRecordedQuantity()).isNull();
+        assertThat(draft.getRecordedUnitName()).isEqualTo("mL");
+        assertThat(draft.getDispenseQuantityText()).isEmpty();
+
+        draft.setQuantity("0");
+        assertThat(draft.getRecordedQuantity()).isEqualTo("0");
+        assertThat(saved.getQuantity()).isNull();
+    }
+
+    @org.junit.jupiter.api.Test
+    void shouldKeepAnExplicitRefillCount_whenCarryingTheNullDefaultsOfAnOlderRow() {
+        var historical = new Drug();
+        historical.setRepeat(null);
+        var data = new RxPrescriptionData();
+        var draft = data.newPrescription("999998", 1);
+        draft.setRepeat(3);
+        draft.recordSourceNullDefaults(historical.nullDefaultColumnsMask());
+
+        var renewal = data.newPrescription("999998", 1, draft);
+
+        assertThat(draft.getRecordedRepeat()).isEqualTo(3);
+        assertThat(renewal.getRecordedRepeat()).isEqualTo(3);
+        assertThat(historical.getRepeat()).isNull();
+    }
+
+    @ParameterizedTest
+    @CsvSource(nullValues = "ABSENT", value = {
+            "2.5,mL,2.5 mL,ABSENT,true",
+            "4,mL,4,mL,false",
+            "2.5,bottle,2.5,bottle,false"
+    })
+    void shouldKeepTheWrittenQuantityAndUnitTogether_whenApplyingAnEditedRenewalCalculation(
+            String amount, String unit, String expectedAmount, String expectedUnit, boolean unchanged) {
+        var data = new RxPrescriptionData();
+        var recorded = data.newPrescription("999998", 1);
+        recorded.recordStoredMedicationText("2.5 mL", null, null);
+        recorded.setCarriedDispenseDisplay("2.5", "mL");
+        var draft = recorded.copyForCalculation();
+        var calculated = draft.copyForCalculation();
+        calculated.setQuantity(amount);
+        calculated.setUnitName(unit);
+
+        draft.applyCalculation(calculated, 1);
+
+        assertThat(draft.hasRecordedDispenseFields()).isEqualTo(unchanged);
+        assertThat(draft.getRecordedQuantity()).isEqualTo(expectedAmount);
+        assertThat(draft.getRecordedUnitName()).isEqualTo(expectedUnit);
+        assertThat(recorded.getRecordedQuantity()).isEqualTo("2.5 mL");
+        assertThat(recorded.getRecordedUnitName()).isNull();
+    }
+
     @ParameterizedTest
     @CsvSource(nullValues = "NULL", value = {"NULL,0", "0,0", "3,3"})
     @DisplayName("should preserve repeat counts when saving a legacy drug as a favorite")

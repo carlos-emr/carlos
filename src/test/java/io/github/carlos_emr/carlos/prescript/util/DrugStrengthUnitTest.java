@@ -58,6 +58,15 @@ class DrugStrengthUnitTest {
     }
 
     @Test
+    void shouldKeepTheRecordedUnitAtItsWrittenPosition_whenProjectingAStoredStrength() {
+        assertThat(DrugStrength.fromDosage("% w/v", 1, null)).isEqualTo(new DrugStrength(null, "% w/v"));
+        assertThat(DrugStrength.fromDosage("2\t% w/v", 1, null)).isEqualTo(new DrugStrength(2f, "% w/v"));
+        assertThat(DrugStrength.fromDosage("2\u202fμg/mL", 1, null)).isEqualTo(new DrugStrength(2f, "μg/mL"));
+        assertThat(DrugStrength.fromDosage("2\nmg", 1, null)).isEqualTo(new DrugStrength(2f, null));
+        assertThat(DrugStrength.fromDosage("2 ? mg", 1, null)).isEqualTo(new DrugStrength(2f, null));
+    }
+
+    @Test
     void shouldAcceptAnEquivalentStrengthEcho_whenOnlyTheSpellingCaseDiffers() {
         var projected = new DrugStrength(5f, "mg");
         projected.requireMatchingEcho(5f, " MG ");

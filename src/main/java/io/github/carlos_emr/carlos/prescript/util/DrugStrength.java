@@ -317,22 +317,17 @@ public record DrugStrength(Float amount, String unit) {
         if (!Float.isFinite(strength) || strength == 0f && hasNonzeroSignificand(text.substring(0, end))) {
             return UNKNOWN;
         }
-        int unitStart = skipHorizontalSpace(text, end);
-        if (!startsWithUnitChar(text, unitStart)) {
+        String unitText = text.substring(skipHorizontalSpace(text, end));
+        Matcher primary = primaryUnitAt(unitText, 0);
+        if (primary == null) {
             return new DrugStrength(strength, null);
         }
-        String unit = leadingUnit(text.substring(unitStart), componentCount, firstComponentUnit);
+        int unitEnd = Math.max(scanUnitToken(unitText, 0), primary.end());
+        String unit = leadingUnit(unitText, unitEnd, componentCount, firstComponentUnit);
         return unit == null ? UNKNOWN : new DrugStrength(strength, unit);
     }
 
-    private static int numeratorUnitEnd(String text) {
-        int firstEnd = scanUnitToken(text, 0);
-        Matcher qualifiedUnit = primaryUnit(text, 0);
-        return qualifiedUnit == null ? firstEnd : Math.max(firstEnd, qualifiedUnit.end());
-    }
-
-    private static String leadingUnit(String text, Integer componentCount, String firstComponentUnit) {
-        int unitEnd = numeratorUnitEnd(text);
+    private static String leadingUnit(String text, int unitEnd, Integer componentCount, String firstComponentUnit) {
         String numerator = text.substring(0, unitEnd);
         Matcher separator = PER_DENOMINATOR.matcher(text).region(unitEnd, text.length());
         if (!separator.lookingAt()) return numerator;
@@ -537,9 +532,12 @@ public record DrugStrength(Float amount, String unit) {
 
     private static Matcher primaryUnit(String text, int offset) {
         Matcher start = UNIT_START.matcher(text).region(offset, text.length());
-        if (!start.find()) return null;
+        return start.find() ? primaryUnitAt(text, start.start()) : null;
+    }
+
+    private static Matcher primaryUnitAt(String text, int start) {
         for (Pattern pattern : PRIMARY_UNITS) {
-            Matcher unit = pattern.matcher(text).region(start.start(), text.length());
+            Matcher unit = pattern.matcher(text).region(start, text.length());
             if (unit.lookingAt()) return unit;
         }
         return null;

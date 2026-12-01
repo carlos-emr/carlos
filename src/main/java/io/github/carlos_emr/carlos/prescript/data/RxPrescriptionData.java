@@ -961,8 +961,7 @@ public class RxPrescriptionData {
             storedUnitName = source.storedUnitName;
             carriedPackageUnit = source.carriedPackageUnit;
             unconfirmedDispenseUnit = source.unconfirmedDispenseUnit;
-            preserveStoredQuantity = source.preserveStoredQuantity;
-            preserveStoredUnitName = source.preserveStoredUnitName;
+            preserveStoredDispenseFields = source.preserveStoredDispenseFields;
         }
 
         // Verified package wording from the issued prescription, kept only on the staged card.
@@ -992,16 +991,15 @@ public class RxPrescriptionData {
         void recordStoredMedicationText(String quantityText, String dispenseUnit, String dosageText) {
             this.carriedDirections = true;
             this.storedQuantity = quantityText;
-            this.preserveStoredQuantity = true;
             this.storedUnitName = dispenseUnit;
-            this.preserveStoredUnitName = true;
+            this.preserveStoredDispenseFields = true;
             this.storedDosage = dosageText;
             this.preserveStoredDosage = true;
         }
 
         /** Whether the staged dispensing fields still represent an unchanged historical prescription. */
         public boolean hasRecordedDispenseFields() {
-            return preserveStoredQuantity && preserveStoredUnitName;
+            return preserveStoredDispenseFields;
         }
 
         /**
@@ -1080,8 +1078,8 @@ public class RxPrescriptionData {
         String drugForm = null;
         String dosage = null;
         private String storedQuantity;
-        private boolean preserveStoredQuantity;
         private String storedUnitName;
+        private boolean preserveStoredDispenseFields;
         private String unconfirmedDispenseUnit;
 
         /** Exact historical spelling retained solely for a source-marked archive and reconciliation. */
@@ -1093,7 +1091,6 @@ public class RxPrescriptionData {
             recordStoredMedicationText(drug.getQuantity(), effective, drug.getDosage());
             unconfirmedDispenseUnit = state == CdsImportedDispenseUnitResolver.State.UNCONFIRMED ? drug.getUnitName() : null;
         }
-        private boolean preserveStoredUnitName;
         private String storedDosage;
         private boolean preserveStoredDosage;
         private String medicationComponents;
@@ -1762,7 +1759,7 @@ public class RxPrescriptionData {
 
         /** The combined quantity and unit displayed on the staged prescription card. */
         public String getDispenseQuantityText() {
-            if (preserveStoredQuantity && storedQuantity == null) return "";
+            if (preserveStoredDispenseFields && storedQuantity == null) return "";
             return PrescriptionDispensingFooter.quantityWithUnit(getQuantity(), unitName);
         }
 
@@ -1780,9 +1777,8 @@ public class RxPrescriptionData {
 
         public void setQuantity(String RHS) {
             if (!Objects.equals(this.quantity, RHS)
-                    || preserveStoredQuantity && storedQuantity == null && "0".equals(RHS)) {
-                preserveStoredQuantity = false;
-                preserveStoredUnitName = false;
+                    || preserveStoredDispenseFields && storedQuantity == null && "0".equals(RHS)) {
+                preserveStoredDispenseFields = false;
             }
             if (RHS == null || RHS.equals("null") || RHS.length() < 1) {
                 this.quantity = "0";
@@ -2430,8 +2426,7 @@ public class RxPrescriptionData {
          */
         public void setUnitName(java.lang.String unitName) {
             if (!Objects.equals(this.unitName, unitName)) {
-                preserveStoredQuantity = false;
-                preserveStoredUnitName = false;
+                preserveStoredDispenseFields = false;
             }
             this.unitName = unitName;
         }
