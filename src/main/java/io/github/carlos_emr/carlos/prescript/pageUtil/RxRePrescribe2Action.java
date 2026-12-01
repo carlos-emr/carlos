@@ -353,7 +353,6 @@ public final class RxRePrescribe2Action extends ActionSupport {
         // create copy of Prescription
         RxPrescriptionData.Prescription rx = rxData.newPrescription(beanRX.getProviderNo(), beanRX.getDemographicNo(), oldRx);
         RxUtil.normalizeCarriedQuantity(rx, rx.getQuantity(), rx.getUnitName());
-        rx.setSpecial(RxUtil.trimSpecial(rx));
         stageReRxCopy(loggedInInfo, beanRX, rx, drugId, null);
         request.setAttribute("BoxNoFillFirstLoad", "true");
         return rx.getAuditString() + "\n";
