@@ -659,8 +659,7 @@ class RxWebServiceEndpointTest extends CarlosRestTestBase {
 
         private void assertHistoricalFavoriteCopy(String components, boolean complete) throws Exception {
             var dao = org.mockito.Mockito.mock(io.github.carlos_emr.carlos.commn.dao.FavoriteDao.class);
-            var converter = new io.github.carlos_emr.carlos.webserv.rest.conversion.FavoriteConverterImpl();
-            injectDependency(converter, "favoriteDao", dao);
+            var converter = new io.github.carlos_emr.carlos.webserv.rest.conversion.FavoriteConverterImpl(dao);
             var original = new Favorite();
             original.setId(77);
             original.setProviderNo("999998");

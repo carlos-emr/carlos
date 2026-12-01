@@ -26,6 +26,8 @@
  */
 package io.github.carlos_emr.carlos.webserv.rest;
 
+import static org.mockito.Mockito.mock;
+
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsImportedDispenseUnitResolver;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -33,6 +35,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
+import io.github.carlos_emr.carlos.webserv.rest.conversion.FavoriteConverterImpl;
+import io.github.carlos_emr.carlos.commn.dao.FavoriteDao;
 
 import javax.naming.OperationNotSupportedException;
 
@@ -103,7 +107,7 @@ class RxWebServiceUnitTest {
         org.mockito.Mockito.when(service.securityInfoManager.hasPrivilege(clinician, "_rx", "r", null)).thenReturn(true);
         service.rxManager = org.mockito.Mockito.mock(io.github.carlos_emr.carlos.managers.RxManager.class);
         org.mockito.Mockito.when(service.rxManager.getFavorites("456")).thenReturn(java.util.List.of(original));
-        service.favoriteConverter = new io.github.carlos_emr.carlos.webserv.rest.conversion.FavoriteConverterImpl();
+        service.favoriteConverter = new FavoriteConverterImpl(mock(FavoriteDao.class));
         var message = new org.apache.cxf.message.MessageImpl();
         new org.apache.cxf.message.ExchangeImpl().setInMessage(message);
         message.put(org.apache.cxf.message.Message.QUERY_STRING, query);

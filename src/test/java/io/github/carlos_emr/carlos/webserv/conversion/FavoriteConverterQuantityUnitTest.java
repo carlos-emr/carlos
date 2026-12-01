@@ -4,6 +4,9 @@
  */
 package io.github.carlos_emr.carlos.webserv.conversion;
 
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+
 import static org.assertj.core.api.Assertions.assertThat;
 
 import org.junit.jupiter.api.DisplayName;
@@ -12,7 +15,9 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import io.github.carlos_emr.carlos.commn.dao.FavoriteDao;
 import io.github.carlos_emr.carlos.commn.model.Favorite;
+import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.webserv.rest.conversion.FavoriteConverterImpl;
 
@@ -27,21 +32,27 @@ import io.github.carlos_emr.carlos.webserv.rest.conversion.FavoriteConverterImpl
 @Tag("prescription")
 @DisplayName("FavoriteConverter stored quantity")
 class FavoriteConverterQuantityUnitTest {
+    private final FavoriteDao favoriteDao = mock(FavoriteDao.class);
+    private final FavoriteConverterImpl converter = new FavoriteConverterImpl(favoriteDao);
 
     @org.junit.jupiter.api.Test
     void shouldRefuseAHistoricalCopy_whenTheSessionHasNoProviderIdentity() {
-        var dao = org.mockito.Mockito.mock(io.github.carlos_emr.carlos.commn.dao.FavoriteDao.class);
         var source = favoriteWithQuantity("1");
         source.setProviderNo("999998");
-        org.mockito.Mockito.when(dao.find(Integer.valueOf(77))).thenReturn(source);
-        var converter = new FavoriteConverterImpl();
-        org.springframework.test.util.ReflectionTestUtils.setField(converter, "favoriteDao", dao);
+        org.mockito.Mockito.when(favoriteDao.find(Integer.valueOf(77))).thenReturn(source);
         var dto = new io.github.carlos_emr.carlos.webserv.rest.to.model.FavoriteTo1();
         dto.setId(77);
         dto.setTakeMin(2f);
         dto.setTakeMax(0f);
-        org.assertj.core.api.Assertions.assertThatThrownBy(() -> converter.getAsDomainObject(new LoggedInInfo(), dto))
-                .isInstanceOf(io.github.carlos_emr.carlos.commn.model.Drug.InvalidDoseRangeException.class);
+        try (var context = new AnnotationConfigApplicationContext()) {
+            context.registerBean(FavoriteDao.class, () -> favoriteDao);
+            context.register(FavoriteConverterImpl.class);
+            context.refresh();
+            var wired = context.getBean(FavoriteConverterImpl.class);
+            org.assertj.core.api.Assertions.assertThatThrownBy(() -> wired.getAsDomainObject(new LoggedInInfo(), dto))
+                    .isInstanceOf(io.github.carlos_emr.carlos.commn.model.Drug.InvalidDoseRangeException.class);
+            verify(favoriteDao).find(dto.getId());
+        }
     }
 
     @ParameterizedTest
@@ -52,7 +63,7 @@ class FavoriteConverterQuantityUnitTest {
         transfer.setTakeMax(maximum);
 
         org.assertj.core.api.Assertions.assertThatThrownBy(() ->
-                new FavoriteConverterImpl().getAsDomainObject(new LoggedInInfo(), transfer))
+                converter.getAsDomainObject(new LoggedInInfo(), transfer))
                 .isInstanceOf(io.github.carlos_emr.carlos.commn.model.Drug.InvalidDoseRangeException.class);
     }
 
@@ -62,7 +73,7 @@ class FavoriteConverterQuantityUnitTest {
         transfer.setFavoriteName("Synthetic favourite");
         transfer.setStrengthUnit("mg");
 
-        var favorite = new FavoriteConverterImpl().getAsDomainObject(new LoggedInInfo(), transfer);
+        var favorite = converter.getAsDomainObject(new LoggedInInfo(), transfer);
 
         assertThat(favorite.getDosage()).isEqualTo("mg");
         assertThat(favorite.getUnit()).isEqualTo("mg");
@@ -71,7 +82,6 @@ class FavoriteConverterQuantityUnitTest {
     @org.junit.jupiter.api.Test
     void shouldValidateNameDoseAndStrength_whenWritingAFavorite() {
         var transfer = new io.github.carlos_emr.carlos.webserv.rest.to.model.FavoriteTo1();
-        var converter = new FavoriteConverterImpl();
         var actor = new LoggedInInfo();
         transfer.setFavoriteName("💊".repeat(50));
         assertThat(converter.getAsDomainObject(actor, transfer).getName()).isEqualTo(transfer.getFavoriteName());
@@ -103,7 +113,6 @@ class FavoriteConverterQuantityUnitTest {
         var provider = new io.github.carlos_emr.carlos.commn.model.Provider();
         provider.setProviderNo("999998");
         info.setLoggedInProvider(provider);
-        var converter = new FavoriteConverterImpl();
         var dto = converter.getAsTransferObject(info, source);
         assertThat(dto.getStrength()).isEqualTo(amount);
         assertThat(dto.getStrengthUnit()).isEqualTo(unit);
@@ -122,7 +131,6 @@ class FavoriteConverterQuantityUnitTest {
         var provider = new io.github.carlos_emr.carlos.commn.model.Provider();
         provider.setProviderNo("999998");
         info.setLoggedInProvider(provider);
-        var converter = new FavoriteConverterImpl();
         var dto = converter.getAsTransferObject(info, source);
         assertThat(dto.getRepeats()).isEqualTo(repeats);
         assertThat(converter.getAsDomainObject(info, dto).getRecordedRepeat()).isEqualTo(repeats);
@@ -143,7 +151,7 @@ class FavoriteConverterQuantityUnitTest {
     void shouldReportQuantity_whenStoredQuantityIsWhole(String stored, int expected) {
         Favorite favorite = favoriteWithQuantity(stored);
 
-        assertThat(new FavoriteConverterImpl().getAsTransferObject(new LoggedInInfo(), favorite).getQuantity())
+        assertThat(converter.getAsTransferObject(new LoggedInInfo(), favorite).getQuantity())
                 .isEqualTo(expected);
     }
 
@@ -153,7 +161,7 @@ class FavoriteConverterQuantityUnitTest {
     void shouldOmitQuantity_whenStoredQuantityIsNotWhole(String stored) {
         Favorite favorite = favoriteWithQuantity(stored);
 
-        assertThat(new FavoriteConverterImpl().getAsTransferObject(new LoggedInInfo(), favorite).getQuantity())
+        assertThat(converter.getAsTransferObject(new LoggedInInfo(), favorite).getQuantity())
                 .isNull();
     }
 
@@ -164,7 +172,7 @@ class FavoriteConverterQuantityUnitTest {
         Favorite favorite = favoriteWithQuantity("2.5");
         favorite.setDuration(duration);
 
-        var dto = new FavoriteConverterImpl().getAsTransferObject(new LoggedInInfo(), favorite);
+        var dto = converter.getAsTransferObject(new LoggedInInfo(), favorite);
 
         assertThat(dto.getDuration()).isEqualTo(expected);
         assertThat(dto.getQuantity()).isNull();
@@ -173,7 +181,7 @@ class FavoriteConverterQuantityUnitTest {
         var provider = new io.github.carlos_emr.carlos.commn.model.Provider();
         provider.setProviderNo("999998");
         info.setLoggedInProvider(provider);
-        Favorite roundTripped = new FavoriteConverterImpl().getAsDomainObject(info, dto);
+        Favorite roundTripped = converter.getAsDomainObject(info, dto);
         assertThat(roundTripped.getDuration()).isEqualTo(expected == null ? null : expected.toString());
         assertThat(roundTripped.getQuantity()).isNull();
     }

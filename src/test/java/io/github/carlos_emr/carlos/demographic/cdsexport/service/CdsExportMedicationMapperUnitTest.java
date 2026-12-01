@@ -280,6 +280,24 @@ class CdsExportMedicationMapperUnitTest {
     }
 
     @Test
+    void shouldHoldAnUnrepresentablePrescriber_withoutDisclosingTheCapturedMedication() throws Exception {
+        var provider = CdsExportPublicProviderMapperUnitTest.provider("CPSO", "000123");
+        var prescriber = new LinkedHashMap<>(provider.fields());
+        prescriber.put("first_name", null);
+        prescriber.put("last_name", null);
+        var fields = baseline();
+        String id = prescriber.get("provider_no");
+        fields.put("provider_no", id);
+        var lookup = new CdsExportCapturedTextRowDto("provider", provider.recordKey(), prescriber);
+        var candidate = mapper.candidate(27, medication(fields), List.of(), Map.of(id, lookup));
+
+        assertThat(candidate.prescriber()).isNull();
+        assertThat(candidate.assessments().get(key("provider_no")).rule())
+                .isEqualTo("PUBLIC_PRESCRIBER_VALUES_REQUIRES_REVIEW");
+        assertThat(candidate.toString()).isEqualTo("CdsExportMedicationMapper.Candidate[protected]");
+    }
+
+    @Test
     void shouldReadTheParsersZeroDuration_asNotStatedOnTheSharedCandidate() throws Exception {
         // RxUtil stores duration "0" when the directions name none, with the unit it deduced
         // from a frequency (D for BID) or none at all; with no frequency the empty unit and

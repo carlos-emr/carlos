@@ -1,6 +1,8 @@
 /* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
 package io.github.carlos_emr.carlos.webserv.conversion;
 
+import static org.mockito.Mockito.mock;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -18,6 +20,8 @@ import jakarta.xml.bind.JAXBContext;
 import java.io.StringReader;
 import java.io.StringWriter;
 import java.util.List;
+import io.github.carlos_emr.carlos.webserv.rest.conversion.FavoriteConverterImpl;
+import io.github.carlos_emr.carlos.commn.dao.FavoriteDao;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -67,7 +71,7 @@ class MedicationDetailsUnitTest {
         source.setProviderNo("999998");
         source.setName("Recorded product");
         source.setDosage(dosage);
-        var converter = new io.github.carlos_emr.carlos.webserv.rest.conversion.FavoriteConverterImpl();
+        var converter = new FavoriteConverterImpl(mock(FavoriteDao.class));
         var actor = new io.github.carlos_emr.carlos.utility.LoggedInInfo();
         var dto = converter.getAsTransferObject(actor, source);
         assertThat(dto.getStrengthUnit()).isEqualTo(expectedUnit);
@@ -130,7 +134,7 @@ class MedicationDetailsUnitTest {
 
     @Test
     void shouldConvertFavoriteWithExactDetailsAndLegacyStrength_viaFavoriteConverter() {
-        var converter = new io.github.carlos_emr.carlos.webserv.rest.conversion.FavoriteConverterImpl();
+        var converter = new FavoriteConverterImpl(mock(FavoriteDao.class));
         var loggedInInfo = new io.github.carlos_emr.carlos.utility.LoggedInInfo();
         var provider = new io.github.carlos_emr.carlos.commn.model.Provider();
         provider.setProviderNo("999998");
@@ -681,7 +685,7 @@ class MedicationDetailsUnitTest {
         loggedInInfo.setLoggedInProvider(provider);
 
         // Single-ingredient topical favorite ("1 g/100 g") preserves its concentration basis through legacy FavoriteTo1 round-trip.
-        var favoriteConverter = new io.github.carlos_emr.carlos.webserv.rest.conversion.FavoriteConverterImpl();
+        var favoriteConverter = new FavoriteConverterImpl(mock(FavoriteDao.class));
         var singleTopicalFavorite = new io.github.carlos_emr.carlos.commn.model.Favorite();
         singleTopicalFavorite.setId(51);
         singleTopicalFavorite.setProviderNo("999998");
@@ -802,7 +806,7 @@ class MedicationDetailsUnitTest {
         favorite.setFavoriteName("Recorded product");
         favorite.setMedicationDetails(details);
         var drugs = new io.github.carlos_emr.carlos.webserv.rest.conversion.DrugConverterImpl();
-        var favorites = new io.github.carlos_emr.carlos.webserv.rest.conversion.FavoriteConverterImpl();
+        var favorites = new FavoriteConverterImpl(mock(FavoriteDao.class));
         assertThat(drugs.getAsDomainObject(actor, drug).getDosage()).isEqualTo(freeText);
         assertThat(drugs.getAsDomainObject(actor, drug).getUnit()).isNull();
         var stored = favorites.getAsDomainObject(actor, favorite);
@@ -896,7 +900,7 @@ class MedicationDetailsUnitTest {
             String source, Integer numeric) throws Exception {
         var favorite = new io.github.carlos_emr.carlos.commn.model.Favorite();
         favorite.setProviderNo(source);
-        var converted = new io.github.carlos_emr.carlos.webserv.rest.conversion.FavoriteConverterImpl()
+        var converted = new FavoriteConverterImpl(mock(FavoriteDao.class))
                 .getAsTransferObject(null, favorite);
         assertThat(converted.getProviderIdentifier()).isEqualTo(source);
         assertThat(converted.getProviderNo()).isEqualTo(numeric);

@@ -35,14 +35,13 @@ package io.github.carlos_emr.carlos.webserv.rest.conversion;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.github.carlos_emr.carlos.utility.JsonUtil;
 import io.github.carlos_emr.carlos.commn.model.Favorite;
-import io.github.carlos_emr.carlos.managers.DrugLookUp;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.FavoriteTo1;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.MedicationDetails;
 import io.github.carlos_emr.carlos.prescript.util.DrugStrength;
 import io.github.carlos_emr.carlos.prescript.util.RxUtil;
 import io.github.carlos_emr.carlos.commn.dao.FavoriteDao;
-import org.springframework.beans.factory.annotation.Autowired;
+import java.util.Objects;
 import org.springframework.stereotype.Component;
 
 /**
@@ -54,11 +53,11 @@ import org.springframework.stereotype.Component;
 @Component
 public class FavoriteConverterImpl extends AbstractConverter<Favorite, FavoriteTo1> implements FavoriteConverter {
 
-    @Autowired
-    protected DrugLookUp drugLookUpManager;
+    private final FavoriteDao favoriteDao;
 
-    @Autowired
-    private FavoriteDao favoriteDao;
+    public FavoriteConverterImpl(FavoriteDao favoriteDao) {
+        this.favoriteDao = Objects.requireNonNull(favoriteDao);
+    }
 
     /**
      * Converts from a transfer object to a Drug domain object.

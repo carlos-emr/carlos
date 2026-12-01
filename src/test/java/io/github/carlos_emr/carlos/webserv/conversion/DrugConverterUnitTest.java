@@ -26,12 +26,15 @@
  */
 package io.github.carlos_emr.carlos.webserv.conversion;
 
+import static org.mockito.Mockito.mock;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
+import io.github.carlos_emr.carlos.commn.dao.FavoriteDao;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -88,7 +91,7 @@ class DrugConverterUnitTest {
         provider.setProviderNo("A001B2");
         drug.setDispenseIntervalNumber("x".repeat(101));
         assertThatThrownBy(() -> converter.getAsDomainObject(info, drug)).isInstanceOf(MedicationDetails.FieldCapacityException.class);
-        var favorites = new FavoriteConverterImpl();
+        var favorites = new FavoriteConverterImpl(mock(FavoriteDao.class));
         assertThatThrownBy(() -> favorites.getAsDomainObject(info, null)).isInstanceOf(jakarta.ws.rs.BadRequestException.class);
         for (String owner : java.util.List.of("A001B2", "001234", "123456")) {
             var candidate = new io.github.carlos_emr.carlos.commn.model.Favorite();
@@ -196,7 +199,7 @@ class DrugConverterUnitTest {
         drug.setNoSubstitutions(false);
         var favorite = new FavoriteTo1();
         favorite.setFavoriteName("Example");
-        var favorites = new FavoriteConverterImpl();
+        var favorites = new FavoriteConverterImpl(mock(FavoriteDao.class));
         for (var field : java.util.Map.of("BrandName", 255, "GenericName", 255, "RegionalIdentifier", 100,
                 "Form", 120, "Route", 120, "Frequency", 120, "DurationUnit", 1).entrySet()) {
             for (var data : List.of(drug, favorite)) {
@@ -250,7 +253,7 @@ class DrugConverterUnitTest {
         medication.setNoSubstitutions(false);
         var favorite = new FavoriteTo1();
         favorite.setFavoriteName("Example");
-        var favorites = new FavoriteConverterImpl();
+        var favorites = new FavoriteConverterImpl(mock(FavoriteDao.class));
 
         // MariaDB VARCHAR counts Unicode characters, including supplementary code points.
         String boundary = "m".repeat(49) + "𐐀";
