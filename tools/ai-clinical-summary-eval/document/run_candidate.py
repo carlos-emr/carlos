@@ -11,6 +11,7 @@ Usage: run_candidate.py --split development --model qwen/qwen3.5-9b --provider p
 import argparse
 import hashlib
 import json
+import os
 import sys
 import time
 import uuid
@@ -19,7 +20,9 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[2]
-sys.path.insert(0, str(REPO / "tools/ai-clinical-summary-draft"))
+# The candidate's gateway code: CARLOS_DRAFT_TOOLS names another worktree's tools/ai-clinical-summary-draft (a candidate
+# branch); without it, this worktree's own is used (the baseline).
+sys.path.insert(0, os.environ.get("CARLOS_DRAFT_TOOLS") or str(REPO / "tools/ai-clinical-summary-draft"))
 
 import document_distill as distill  # noqa: E402
 import document_summary as document  # noqa: E402
