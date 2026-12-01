@@ -179,8 +179,18 @@ public class RxWebService extends AbstractServiceImpl {
         DrugTo1 result = details && drug.getCdsCurrentness() != null
                 ? drugConverter.getImportedMedication(drug) : drugConverter.getAsTransferObject(info, drug);
         if (includeRowVersion()) result.setRowVersion(drug.getRowVersion());
-        if (details) result.setMedicationDetails(medicationDetails(drug, state));
+        if (details) includeMedicationDetails(result, drug, state);
         return result;
+    }
+
+    private static void includeMedicationDetails(DrugTo1 transfer, Drug drug, CdsImportedDispenseUnitResolver.State state) {
+        transfer.setMedicationDetails(medicationDetails(drug, state));
+        // Native rows, including OSCAR 19 transfers, can store either NULL or a recorded zero.
+        // CDS projections already obtained their bounds from the recorded CDS dose.
+        if (drug.getCdsCurrentness() == null) {
+            transfer.setTakeMin(drug.recordedTakeMin());
+            transfer.setTakeMax(drug.recordedTakeMax());
+        }
     }
 
     private List<DrugTo1> transferDrugs(LoggedInInfo info, List<Drug> drugs) {
@@ -196,7 +206,7 @@ public class RxWebService extends AbstractServiceImpl {
                 Drug drug = drugs.get(index);
                 DrugTo1 transfer = result.get(index);
                 if (versions) transfer.setRowVersion(drug.getRowVersion());
-                if (details) transfer.setMedicationDetails(medicationDetails(drug, CdsImportedDispenseUnitResolver.State.CONFIRMED));
+                if (details) includeMedicationDetails(transfer, drug, CdsImportedDispenseUnitResolver.State.CONFIRMED);
             }
         }
         return result;

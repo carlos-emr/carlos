@@ -273,6 +273,71 @@ class RxWebServiceUnitTest {
         }
     }
 
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {true, false})
+    void shouldRetainAnUnknownNativeDoseBoundOnADetailedJsonOrXmlRoundTrip(boolean minimumMissing) throws Exception {
+        var drug = new Drug();
+        drug.setId(2);
+        drug.setDemographicId(1);
+        drug.setProviderNo("456");
+        drug.setCustomName("Synthetic medication");
+        if (minimumMissing) drug.setTakeMax(2f);
+        else drug.setTakeMin(2f);
+        int missingFlag = minimumMissing ? 1 : 2;
+        drug.restoreNullDefaultColumns(missingFlag);
+        service.rxManager = org.mockito.Mockito.mock(RxManager.class);
+        service.drugConverter = new DrugConverterImpl();
+        org.mockito.Mockito.when(service.rxManager.getDrugs(clinician, 1, RxManager.ALL)).thenReturn(List.of(drug));
+        var dao = org.mockito.Mockito.mock(io.github.carlos_emr.carlos.commn.dao.DrugDao.class);
+        org.mockito.Mockito.when(dao.find((Object) 2)).thenReturn(drug);
+        var stored = new java.util.concurrent.atomic.AtomicReference<Drug>();
+        org.mockito.Mockito.when(dao.addNewDrug(org.mockito.ArgumentMatchers.any())).thenAnswer(call -> {
+            Drug replacement = call.getArgument(0);
+            replacement.setId(3);
+            stored.set(replacement);
+            return true;
+        });
+        var writer = new RxManagerImpl();
+        org.springframework.test.util.ReflectionTestUtils.setField(writer, "drugDao", dao);
+        org.springframework.test.util.ReflectionTestUtils.setField(writer, "securityInfoManager", service.securityInfoManager);
+        var message = new org.apache.cxf.message.MessageImpl();
+        new org.apache.cxf.message.ExchangeImpl().setInMessage(message);
+        message.put(org.apache.cxf.message.Message.QUERY_STRING, "includeMedicationDetails=true");
+        try (var chain = org.mockito.Mockito.mockStatic(org.apache.cxf.phase.PhaseInterceptorChain.class);
+             var audit = org.mockito.Mockito.mockStatic(io.github.carlos_emr.carlos.log.LogAction.class)) {
+            chain.when(org.apache.cxf.phase.PhaseInterceptorChain::getCurrentMessage).thenReturn(message);
+            var detailed = service.drugs(1).getContent().getFirst();
+            var mapper = new com.fasterxml.jackson.databind.ObjectMapper();
+            mapper.setAnnotationIntrospector(new com.fasterxml.jackson.databind.introspect.AnnotationIntrospectorPair(
+                    new com.fasterxml.jackson.databind.introspect.JacksonAnnotationIntrospector(),
+                    new io.github.carlos_emr.carlos.webserv.rest.util.RestXmlAnnotationIntrospector(mapper.getTypeFactory())));
+            var json = mapper.writeValueAsString(detailed);
+            String missingField = minimumMissing ? "takeMin" : "takeMax";
+            assertThat(mapper.readTree(json).get(missingField).isNull()).isTrue();
+            var xml = jakarta.xml.bind.JAXBContext.newInstance(DrugTo1.class);
+            var xmlText = new java.io.StringWriter();
+            xml.createMarshaller().marshal(detailed, xmlText);
+            assertThat(xmlText.toString()).doesNotContain("<" + missingField + ">");
+            service.rxManager = writer;
+            for (DrugTo1 response : List.of(mapper.readValue(json, DrugTo1.class), (DrugTo1) xml.createUnmarshaller()
+                    .unmarshal(new java.io.StringReader(xmlText.toString())))) {
+                response.setFrequency("BID");
+                drug.setArchived(false);
+                var edited = service.updateDrug(response, 1);
+                assertThat(edited.getDrug()).as(edited.getMessage()).isNotNull();
+                assertThat(stored.get().nullDefaultColumnsMask() & 3).isEqualTo(missingFlag);
+                assertThat(stored.get().getFreqCode()).isEqualTo("BID");
+
+                if (minimumMissing) response.setTakeMin(0f);
+                else response.setTakeMax(0f);
+                drug.setArchived(false);
+                var zero = service.updateDrug(response, 1);
+                assertThat(zero.getDrug()).as(zero.getMessage()).isNotNull();
+                assertThat(stored.get().nullDefaultColumnsMask() & 3).isZero();
+            }
+        }
+    }
+
     @Test
     void shouldKeepTheWrittenPackageSize_whenTheRestRenewalReturnsNoPatientDirections() {
         Drug source = new Drug();

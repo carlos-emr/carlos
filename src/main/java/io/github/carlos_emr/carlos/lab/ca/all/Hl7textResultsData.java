@@ -178,7 +178,7 @@ public class Hl7textResultsData {
     }
 
     /**
-     * Files the current version of a report that has no measurements yet, whichever of its versions
+     * Files the current version of a report, whichever of its versions
      * the caller names. A patient match made after upload uses this: the version to file is decided
      * here, by the same rule as at upload, not by the caller's position in the display order.
      *
@@ -187,14 +187,26 @@ public class Hl7textResultsData {
      * @throws IllegalStateException if the report cannot be read; nothing has been archived
      */
     public static void populateCurrentVersionMeasurements(String lab_no, String demographic_no) {
-        MessageHandler named = Factory.getHandler(lab_no);
-        if (named == null) {
-            throw new IllegalStateException("Lab report could not be read; its measurements were not filed");
-        }
+        MessageHandler named = requireMeasurementHandler(lab_no);
         String[] matchingLabs = getMatchingLabs(lab_no).split(",");
         populateMeasurementsTable(
                 currentVersion(matchingLabs, named instanceof io.github.carlos_emr.carlos.lab.ca.all.parsers.CMLHandler),
                 demographic_no);
+    }
+
+    /** Finds the measurement version of the chain already resolved and locked by patient matching. */
+    public static String currentMeasurementVersion(String[] versions) {
+        boolean revisionOrdered = versions.length > 1 && requireMeasurementHandler(versions[0])
+                instanceof io.github.carlos_emr.carlos.lab.ca.all.parsers.CMLHandler;
+        return currentVersion(versions, revisionOrdered);
+    }
+
+    private static MessageHandler requireMeasurementHandler(String labNo) {
+        MessageHandler handler = Factory.getHandler(labNo);
+        if (handler == null) {
+            throw new IllegalStateException("Lab report could not be read; its measurements were not filed");
+        }
+        return handler;
     }
 
     /**

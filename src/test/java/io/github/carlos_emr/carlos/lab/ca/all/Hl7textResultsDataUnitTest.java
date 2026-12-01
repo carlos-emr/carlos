@@ -5,9 +5,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.atMost;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
@@ -29,6 +31,7 @@ import java.util.Collections;
 import java.util.Date;
 import java.util.GregorianCalendar;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Properties;
 import java.util.stream.Stream;
@@ -53,9 +56,12 @@ import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementsDeletedDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementMapDao;
+import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
+import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.model.Measurement;
 import io.github.carlos_emr.carlos.commn.model.MeasurementMap;
 import io.github.carlos_emr.carlos.commn.model.MeasurementType;
+import io.github.carlos_emr.carlos.commn.model.PatientLabRouting;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.Factory;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.MessageHandler;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
@@ -100,8 +106,13 @@ class Hl7textResultsDataUnitTest extends CarlosUnitTestBase {
         var transactions = mock(org.springframework.transaction.PlatformTransactionManager.class);
         var status = mock(org.springframework.transaction.TransactionStatus.class);
         when(transactions.getTransaction(any())).thenReturn(status);
+        var routingLocks = createAndRegisterMock(ProviderLabRoutingDao.class);
+        var patientRoutings = (PatientLabRoutingDao) mockedBeans.get(PatientLabRoutingDao.class);
+        var route = new PatientLabRouting();
+        route.setDemographicNo(42);
+        lenient().when(patientRoutings.findByLabNoAndLabTypeForUpdate(anyInt(), eq("HL7"))).thenReturn(List.of(route));
         registerMock(LabMeasurementFilingService.class, new LabMeasurementFilingService(
-                transactions, chainLocks, measurementDao, extensions, deleted));
+                transactions, chainLocks, routingLocks, patientRoutings, measurementDao, extensions, deleted));
         when(chainLocks.lockByLabNumber(anyInt())).thenReturn(new io.github.carlos_emr.carlos.commn.model.Hl7TextInfo());
         // The report's own row, which names the accession and filler number that lock its chain.
         var infos = (io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoDao) mockedBeans.get(
@@ -399,6 +410,8 @@ class Hl7textResultsDataUnitTest extends CarlosUnitTestBase {
     @DisplayName("should replace only the report's own values, when the patient number is not usable")
     void shouldReplaceOnlyTheReportsOwnValues_whenThePatientNumberIsNotUsable(String patient) {
         MessageHandler handler = mock(MessageHandler.class);
+        var patientRoutings = (PatientLabRoutingDao) mockedBeans.get(PatientLabRoutingDao.class);
+        when(patientRoutings.findByLabNoAndLabTypeForUpdate(4616, "HL7")).thenReturn(List.of());
         try (MockedStatic<Factory> factory = mockStatic(Factory.class);
              var versions = mockStatic(Hl7textResultsData.class, CALLS_REAL_METHODS)) {
             factory.when(() -> Factory.getHandler("4616")).thenReturn(handler);

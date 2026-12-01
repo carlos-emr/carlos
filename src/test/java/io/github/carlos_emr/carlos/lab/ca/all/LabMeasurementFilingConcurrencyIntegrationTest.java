@@ -105,27 +105,73 @@ public class LabMeasurementFilingConcurrencyIntegrationTest extends LabMeasureme
     }
 
     private LabMeasurementFilingService service(Hl7TextInfoChainLockDao chainLocks, String chain) {
-        return new LabMeasurementFilingService(transactions, chainLocks, measurementDao, measurementsExtDao,
+        return new LabMeasurementFilingService(transactions, chainLocks, routingLocks, patientRoutings, measurementDao, measurementsExtDao,
                 measurementsDeletedDao, lab -> chain);
     }
 
+    @Override
+    protected int fixturePatient() {
+        return PATIENT;
+    }
+
     private static LabMeasurementFilingDto filing(int lab, String accession, String value) {
+        return filing(lab, accession, value, PATIENT);
+    }
+
+    private static LabMeasurementFilingDto filing(int lab, String accession, String value, int patient) {
         Measurement m = new Measurement();
         m.setType("A1C");
-        m.setDemographicId(PATIENT);
+        m.setDemographicId(patient);
         m.setProviderNo("0");
         m.setDataField(value);
         m.setDateObserved(new Date());
         m.setAppointmentNo(0);
         Map<String, String> extensions = new LinkedHashMap<>();
         extensions.put("lab_no", String.valueOf(lab));
-        return new LabMeasurementFilingDto(String.valueOf(lab), PATIENT, false, accession, null,
+        return new LabMeasurementFilingDto(String.valueOf(lab), patient, false, accession, null,
                 List.of(new FiledMeasurementDto(m, extensions)));
     }
 
     private List<Measurement> filed(int lab) {
         return new TransactionTemplate(transactions)
                 .execute(status -> measurementDao.findByValue("lab_no", String.valueOf(lab)));
+    }
+
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void shouldWaitForTheNewPatientMatch_whenAnOlderFilingWasQueued() throws Exception {
+        String accession = "ACC-CONC-REMATCH";
+        int lab = storedReport(accession);
+        int newPatient = PATIENT + 1;
+        String chain = Integer.toString(lab);
+        ParkingLocks parked = new ParkingLocks(true);
+        try (var thread = Executors.newSingleThreadExecutor()) {
+            var match = new TransactionTemplate(transactions);
+            Future<LabMeasurementFilingService.Result> stale = match.execute(status -> {
+                routingLocks.lockRoutingReport(lab);
+                var route = patientRoutings.findByLabNoAndLabType(lab, "HL7").getFirst();
+                route.setDemographicNo(newPatient);
+                patientRoutings.merge(route);
+                var callback = thread.submit(() -> service(parked, chain).file(filing(lab, accession, "5.1")));
+                try {
+                    assertThat(parked.holding.await(30, TimeUnit.SECONDS)).isTrue();
+                    parked.release.countDown();
+                    org.junit.jupiter.api.Assertions.assertThrows(TimeoutException.class,
+                            () -> callback.get(750, TimeUnit.MILLISECONDS));
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    throw new AssertionError(interrupted);
+                } finally {
+                    parked.release.countDown();
+                }
+                return callback;
+            });
+            assertThat(stale.get(30, TimeUnit.SECONDS)).isEqualTo(LabMeasurementFilingService.Result.PATIENT_CHANGED);
+            assertThat(filed(lab)).isEmpty();
+            assertThat(service(locks, chain).file(filing(lab, accession, "5.1", newPatient)))
+                    .isEqualTo(LabMeasurementFilingService.Result.FILED);
+            assertThat(filed(lab)).extracting(Measurement::getDemographicId).containsExactly(newPatient);
+        }
     }
 
     /** Runs {@code first} parked on the chain's lock, then {@code second}, which must wait; then releases the first. */

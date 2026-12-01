@@ -37,6 +37,7 @@ import io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoDao;
 import io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
 import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
+import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Hl7TextInfo;
 import io.github.carlos_emr.carlos.commn.model.Hl7TextMessage;
@@ -70,6 +71,7 @@ class GenericLabVersionFilingIntegrationTest extends CarlosTestBase {
 
     @Autowired PlatformTransactionManager transactions;
     @Autowired PatientLabRoutingDao patients;
+    @Autowired ProviderLabRoutingDao routingLocks;
     @Autowired MeasurementDao measurements;
     @Autowired Hl7TextMessageDao messages;
     @Autowired Hl7TextInfoDao infos;
@@ -95,10 +97,16 @@ class GenericLabVersionFilingIntegrationTest extends CarlosTestBase {
                 field.set(null, applicationContext.getBean(field.getType()));
             }
         }
+        var patientRouting = CommonLabResultData.class.getDeclaredField("patientLabRoutingDao");
+        patientRouting.setAccessible(true);
+        saved.put(patientRouting, patientRouting.get(null));
+        patientRouting.set(null, patients);
         oldFilter = CarlosProperties.getInstance().getProperty("HL7_LAB_MEASUREMENT_FILTER");
         CarlosProperties.getInstance().setProperty("HL7_LAB_MEASUREMENT_FILTER", ".*");
         accession = "GEN-FILING-" + UUID.randomUUID();
         tx.executeWithoutResult(status -> {
+            em.createNativeQuery("CREATE TABLE IF NOT EXISTS providerLabRoutingLock (lab_no INT PRIMARY KEY)")
+                    .executeUpdate();
             var demo = new Demographic();
             demo.setFirstName("Synthetic");
             demo.setLastName(accession);
@@ -126,6 +134,8 @@ class GenericLabVersionFilingIntegrationTest extends CarlosTestBase {
                 }
                 if (!reports.isEmpty()) {
                     em.createQuery("delete from PatientLabRouting p where p.labType='HL7' and p.labNo in ?1").setParameter(1, reports).executeUpdate();
+                    em.createNativeQuery("delete from providerLabRoutingLock where lab_no in (:reports)")
+                            .setParameter("reports", reports).executeUpdate();
                     em.createQuery("delete from Hl7TextInfo h where h.labNumber in ?1").setParameter(1, reports).executeUpdate();
                     em.createQuery("delete from Hl7TextMessage h where h.id in ?1").setParameter(1, reports).executeUpdate();
                 }
@@ -183,12 +193,12 @@ class GenericLabVersionFilingIntegrationTest extends CarlosTestBase {
         return report;
     }
 
-    /** Stores, files and routes a report in the order {@code MessageUploader} does. */
+    /** Stores, routes and schedules the filing in the order {@code MessageUploader} does. */
     private int ingest(String... observations) {
         return tx.execute(transaction -> {
             int report = store(body(observations));
-            Hl7textResultsData.populateMeasurementsTable(Integer.toString(report), Integer.toString(patient));
             patients.persist(new PatientLabRouting(report, "HL7", patient));
+            Hl7textResultsData.populateMeasurementsTable(Integer.toString(report), Integer.toString(patient));
             return report;
         });
     }
@@ -264,12 +274,34 @@ class GenericLabVersionFilingIntegrationTest extends CarlosTestBase {
         String[] displayOrder = Hl7textResultsData.getMatchingLabs(Integer.toString(original)).split(",");
         assertThat(displayOrder).containsExactly(Integer.toString(correction), Integer.toString(original));
 
-        // The patient match names the last version of the display order, the original.
-        tx.executeWithoutResult(status -> CommonLabResultData.populateMeasurementsTable(
-                displayOrder[displayOrder.length - 1], Integer.toString(patient), "HL7"));
+        // The old report sorts last for display. The match must file the latest delivery.
+        match(List.of(correction, original));
 
         assertThat(filed()).containsExactly("12.7", "5.1", "6.2");
         assertThat(archived()).isZero();
+    }
+
+    @Test
+    void shouldReplaceTheOlderReadings_whenRematchingAfterAnUnfiledCorrection() {
+        int original = ingest("7010=5.1:F", "7020=9.5:F");
+        int correction = tx.execute(status -> {
+            int report = store(body("7010=5.1:F", "7020=12.7:C"));
+            patients.persist(new PatientLabRouting(report, "HL7", patient));
+            return report;
+        });
+        assertThat(filed()).containsExactly("5.1", "9.5");
+
+        match(List.of(correction, original));
+
+        assertThat(filed()).containsExactly("12.7", "5.1");
+        assertThat(archived()).isEqualTo(2);
+    }
+
+    private void match(List<Integer> versions) {
+        tx.executeWithoutResult(status -> {
+            versions.stream().sorted().forEach(routingLocks::lockRoutingReport);
+            assertThat(CommonLabResultData.updatePatientLabRouting(versions, Integer.toString(patient), "HL7")).isTrue();
+        });
     }
 
     @Test

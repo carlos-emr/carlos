@@ -3,6 +3,9 @@ package io.github.carlos_emr.carlos.lab.service;
 
 import io.github.carlos_emr.carlos.commn.dao.*;
 import io.github.carlos_emr.carlos.commn.model.Measurement;
+import io.github.carlos_emr.carlos.lab.ca.all.Hl7textResultsData;
+import io.github.carlos_emr.carlos.lab.ca.all.parsers.Factory;
+import io.github.carlos_emr.carlos.lab.ca.all.parsers.MessageHandler;
 import io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -21,7 +24,8 @@ import static org.mockito.Mockito.*;
 class PatientMatchMeasurementsUnitTest extends CarlosUnitTestBase {
     private MeasurementDao measurements;
     private MockedConstruction<CommonLabResultData> versions;
-    private MockedStatic<CommonLabResultData> common;
+    private MockedStatic<Hl7textResultsData> hl7;
+    private MockedStatic<Factory> handlers;
     private Object previousPatientRoutingDao;
 
     @BeforeEach
@@ -30,11 +34,17 @@ class PatientMatchMeasurementsUnitTest extends CarlosUnitTestBase {
         createAndRegisterMock(ProviderLabRoutingDao.class);
         createAndRegisterMock(QueueDocumentLinkDao.class);
         createAndRegisterMock(SecurityInfoManager.class);
+        createAndRegisterMock(ConsultDocsDao.class);
+        createAndRegisterMock(ConsultResponseDocDao.class);
+        createAndRegisterMock(Hl7TextInfoDao.class);
+        createAndRegisterMock(EFormDocsDao.class);
         measurements = createAndRegisterMock(MeasurementDao.class);
         versions = mockConstruction(CommonLabResultData.class, (mock, context) ->
-                when(mock.getMatchingLabs("555", "HL7")).thenReturn("555,556"));
-        common = mockStatic(CommonLabResultData.class, CALLS_REAL_METHODS);
-        common.when(() -> CommonLabResultData.populateMeasurementsTable(anyString(), anyString(), anyString()))
+                when(mock.getMatchingLabs("555", "HL7")).thenReturn("556,555"));
+        handlers = mockStatic(Factory.class);
+        handlers.when(() -> Factory.getHandler("556")).thenReturn(mock(MessageHandler.class));
+        hl7 = mockStatic(Hl7textResultsData.class, CALLS_REAL_METHODS);
+        hl7.when(() -> Hl7textResultsData.populateMeasurementsTable(anyString(), anyString()))
                 .thenAnswer(call -> null);
         previousPatientRoutingDao = ReflectionTestUtils.getField(CommonLabResultData.class, "patientLabRoutingDao");
         ReflectionTestUtils.setField(CommonLabResultData.class, "patientLabRoutingDao", patientRouting);
@@ -43,7 +53,8 @@ class PatientMatchMeasurementsUnitTest extends CarlosUnitTestBase {
     @AfterEach
     void tearDown() {
         ReflectionTestUtils.setField(CommonLabResultData.class, "patientLabRoutingDao", previousPatientRoutingDao);
-        common.close();
+        hl7.close();
+        handlers.close();
         versions.close();
     }
 
@@ -59,7 +70,7 @@ class PatientMatchMeasurementsUnitTest extends CarlosUnitTestBase {
         assertThat(value.getComments()).isEqualTo("existing annotation");
         verify(measurements).reassignLabPatient(value, "556", 42);
         verify(measurements, never()).merge(any());
-        common.verify(() -> CommonLabResultData.populateMeasurementsTable(anyString(), anyString(), anyString()), never());
+        hl7.verify(() -> Hl7textResultsData.populateMeasurementsTable(anyString(), anyString()), never());
     }
 
     @Test
@@ -70,14 +81,27 @@ class PatientMatchMeasurementsUnitTest extends CarlosUnitTestBase {
         assertThat(CommonLabResultData.updatePatientLabRouting("555", "42", "HL7")).isTrue();
         verify(measurements, never()).merge(any());
         verify(measurements, never()).reassignLabPatient(any(), anyString(), anyInt());
-        common.verify(() -> CommonLabResultData.populateMeasurementsTable(anyString(), anyString(), anyString()), never());
+        hl7.verify(() -> Hl7textResultsData.populateMeasurementsTable(anyString(), anyString()), never());
     }
 
     @Test
     void shouldImportOnlyLatestVersion_whenUnmatchedLabHasNoMeasurements() {
         assertThat(CommonLabResultData.updatePatientLabRouting("555", "42", "HL7")).isTrue();
-        common.verify(() -> CommonLabResultData.populateMeasurementsTable("556", "42", "HL7"));
-        common.verify(() -> CommonLabResultData.populateMeasurementsTable("555", "42", "HL7"), never());
+        hl7.verify(() -> Hl7textResultsData.populateMeasurementsTable("556", "42"));
+        hl7.verify(() -> Hl7textResultsData.populateMeasurementsTable("555", "42"), never());
+    }
+
+    @Test
+    void shouldQueueThePendingCorrection_whenOnlyTheOlderResultHasMeasurements() {
+        var earlier = new Measurement();
+        earlier.setDemographicId(12);
+        when(measurements.findByValue("lab_no", "555")).thenReturn(List.of(earlier));
+
+        assertThat(CommonLabResultData.updatePatientLabRouting("555", "42", "HL7")).isTrue();
+
+        verify(measurements).reassignLabPatient(earlier, "555", 42);
+        hl7.verify(() -> Hl7textResultsData.populateMeasurementsTable("556", "42"));
+        hl7.verify(() -> Hl7textResultsData.populateMeasurementsTable("555", "42"), never());
     }
 
     @Test

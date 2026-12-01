@@ -55,6 +55,9 @@ public interface PatientLabRoutingDao extends AbstractDao<PatientLabRouting>, Cd
 
     public List<PatientLabRouting> findByLabNoAndLabType(int labNo, String labType);
 
+    /** Reads the current patient match inside the transaction that holds the report's routing lock. */
+    List<PatientLabRouting> findByLabNoAndLabTypeForUpdate(int labNo, String labType);
+
     public List<Object[]> findUniqueTestNames(Integer demoId, String labType);
 
     public List<Object[]> findTests(Integer demoId, String labType);

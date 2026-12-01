@@ -50,8 +50,11 @@ import io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoChainLockDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementsDeletedDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementsExtDao;
+import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
+import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.model.Hl7TextInfo;
 import io.github.carlos_emr.carlos.commn.model.Measurement;
+import io.github.carlos_emr.carlos.commn.model.PatientLabRouting;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -68,6 +71,8 @@ class LabMeasurementFilingServiceUnitTest extends CarlosUnitTestBase {
 
     private PlatformTransactionManager transactions;
     private Hl7TextInfoChainLockDao locks;
+    private ProviderLabRoutingDao routingLocks;
+    private PatientLabRoutingDao patientRoutings;
     private MeasurementDao measurementDao;
     private MeasurementsExtDao measurementsExtDao;
     private MeasurementsDeletedDao measurementsDeletedDao;
@@ -80,12 +85,15 @@ class LabMeasurementFilingServiceUnitTest extends CarlosUnitTestBase {
         createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.ConsultResponseDocDao.class);
         createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoDao.class);
         createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao.class);
-        createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao.class);
+        patientRoutings = createAndRegisterMock(PatientLabRoutingDao.class);
         createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.EFormDocsDao.class);
         transactions = mock(PlatformTransactionManager.class);
         var txStatus = mock(org.springframework.transaction.TransactionStatus.class);
         when(transactions.getTransaction(any())).thenReturn(txStatus);
         locks = mock(Hl7TextInfoChainLockDao.class);
+        routingLocks = mock(ProviderLabRoutingDao.class);
+        org.mockito.Mockito.lenient().when(patientRoutings.findByLabNoAndLabTypeForUpdate(anyInt(), eq("HL7")))
+                .thenReturn(List.of(routeTo(7)));
         measurementDao = mock(MeasurementDao.class);
         measurementsExtDao = mock(MeasurementsExtDao.class);
         measurementsDeletedDao = mock(MeasurementsDeletedDao.class);
@@ -109,8 +117,14 @@ class LabMeasurementFilingServiceUnitTest extends CarlosUnitTestBase {
     }
 
     private LabMeasurementFilingService service(String chain) {
-        return new LabMeasurementFilingService(transactions, locks, measurementDao, measurementsExtDao,
+        return new LabMeasurementFilingService(transactions, locks, routingLocks, patientRoutings, measurementDao, measurementsExtDao,
                 measurementsDeletedDao, lab -> chain);
+    }
+
+    private static PatientLabRouting routeTo(int patient) {
+        var routing = new PatientLabRouting();
+        routing.setDemographicNo(patient);
+        return routing;
     }
 
     private static LabMeasurementFilingDto filing(String lab, Integer patient, boolean revisionOrdered) {
@@ -143,10 +157,12 @@ class LabMeasurementFilingServiceUnitTest extends CarlosUnitTestBase {
     void shouldTakeEveryLockBeforeAnyReadOrWrite_whenFilingTheCurrentVersion() {
         service("100,101").file(filing("101", 7, false));
 
-        InOrder order = inOrder(locks, measurementDao, measurementsDeletedDao, measurementsExtDao);
+        InOrder order = inOrder(locks, routingLocks, patientRoutings, measurementDao, measurementsDeletedDao, measurementsExtDao);
         order.verify(locks).lockByAccession("ACC-1");
         order.verify(locks).lockByFillerOrderNumber("FILL-1");
         order.verify(locks).lockByLabNumber(101);
+        order.verify(routingLocks).lockRoutingReport(101);
+        order.verify(patientRoutings).findByLabNoAndLabTypeForUpdate(101, "HL7");
         order.verify(measurementDao).findByValue("lab_no", "100");
         order.verify(measurementsDeletedDao).batchPersistAtomically(anyList());
         order.verify(measurementDao).batchRemoveAtomically(anyList());
@@ -186,6 +202,7 @@ class LabMeasurementFilingServiceUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldAuditAFailedFilingWithNoPatient_whenTheLabIsNotMatchedYet() {
+        when(patientRoutings.findByLabNoAndLabTypeForUpdate(101, "HL7")).thenReturn(List.of());
         doThrow(new IllegalStateException("broken")).when(measurementDao).persist(any(Measurement.class));
         inTransactionWithSynchronization();
         service("101").fileAfterCommit(filing("101", null, false));
@@ -268,6 +285,7 @@ class LabMeasurementFilingServiceUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldReplaceOnlyTheReportsOwnValues_whenNoPatientIsKnown() {
+        when(patientRoutings.findByLabNoAndLabTypeForUpdate(101, "HL7")).thenReturn(List.of());
         Measurement own = stored(null);
         Measurement ownOfAPatient = stored(7);
         Measurement otherVersion = stored(7);
@@ -277,6 +295,16 @@ class LabMeasurementFilingServiceUnitTest extends CarlosUnitTestBase {
         service("100,101").file(filing("101", null, false));
 
         verify(measurementDao).batchRemoveAtomically(List.of(own, ownOfAPatient));
+    }
+
+    @Test
+    void shouldLeaveBothChartsIntact_whenTheQueuedFilingNamesTheFormerPatient() {
+        when(patientRoutings.findByLabNoAndLabTypeForUpdate(101, "HL7")).thenReturn(List.of(routeTo(8)));
+
+        assertThat(service("101").file(filing("101", 7, false)))
+                .isEqualTo(LabMeasurementFilingService.Result.PATIENT_CHANGED);
+
+        verifyNoInteractions(measurementDao, measurementsDeletedDao, measurementsExtDao);
     }
 
     @Test

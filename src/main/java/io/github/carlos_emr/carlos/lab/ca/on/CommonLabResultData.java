@@ -826,26 +826,26 @@ public class CommonLabResultData {
     /**
      * Moves imported measurements with their source result on a corrected patient match.
      * Re-importing every version duplicated current measurements and left the old patient's
-     * values visible. Existing values and annotations are retained; an unmatched result with
-     * no imported values imports only its current version (see
-     * {@code Hl7textResultsData.populateCurrentVersionMeasurements}).
+     * values visible. Existing values and annotations are retained until a pending current version
+     * is filed. Older measurements alone do not establish that a correction was filed.
      * Must join the patient-match transaction.
      */
     private static void reconcileMatchedLabMeasurements(String[] labIds, String demographicNo, String labType) {
-        if (!LabResultData.HL7TEXT.equals(labType)) return;
+        if (!LabResultData.HL7TEXT.equals(labType) || labIds.length == 0) return;
         var measurements = SpringUtils.getBean(io.github.carlos_emr.carlos.commn.dao.MeasurementDao.class);
         int patient = Integer.parseInt(demographicNo);
-        boolean existing = false;
+        String current = Hl7textResultsData.currentMeasurementVersion(labIds);
+        boolean currentFiled = false;
         for (String id : labIds) {
             for (var measurement : measurements.findByValue("lab_no", id)) {
-                existing = true;
+                if (current.equals(id)) currentFiled = true;
                 if (!Integer.valueOf(patient).equals(measurement.getDemographicId())) {
                     measurements.reassignLabPatient(measurement, id, patient);
                 }
             }
         }
-        if (!existing && labIds.length > 0) {
-            populateMeasurementsTable(labIds[labIds.length - 1], demographicNo, labType);
+        if (!currentFiled) {
+            Hl7textResultsData.populateMeasurementsTable(current, demographicNo);
         }
     }
 

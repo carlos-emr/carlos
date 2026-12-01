@@ -56,8 +56,14 @@ class CmlCorrectedVersionUnitTest extends CarlosUnitTestBase {
         var transactions = mock(org.springframework.transaction.PlatformTransactionManager.class);
         var status = mock(org.springframework.transaction.TransactionStatus.class);
         when(transactions.getTransaction(any())).thenReturn(status);
+        var routingLocks = createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao.class);
+        var patientRoutings = (io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao) mockedBeans.get(
+                io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao.class);
+        var route = new io.github.carlos_emr.carlos.commn.model.PatientLabRouting();
+        route.setDemographicNo(101);
+        lenient().when(patientRoutings.findByLabNoAndLabTypeForUpdate(12, "HL7")).thenReturn(List.of(route));
         registerMock(LabMeasurementFilingService.class, new LabMeasurementFilingService(
-                transactions, chainLocks, measurements, extensions, deleted));
+                transactions, chainLocks, routingLocks, patientRoutings, measurements, extensions, deleted));
         when(chainLocks.lockByLabNumber(anyInt())).thenReturn(new Hl7TextInfo());
         // The report's own row, which names the accession and filler number that lock its chain.
         when(((Hl7TextInfoDao) mockedBeans.get(Hl7TextInfoDao.class)).findLabId(anyInt())).thenReturn(new Hl7TextInfo());

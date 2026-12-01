@@ -40,6 +40,8 @@ import io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoChainLockDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementsDeletedDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementsExtDao;
+import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
+import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.model.Hl7TextInfo;
 import io.github.carlos_emr.carlos.commn.model.Measurement;
 import io.github.carlos_emr.carlos.commn.model.MeasurementsDeleted;
@@ -59,8 +61,9 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
  * files one complete set.</p>
  *
  * <p><b>Serialized.</b> The filing first locks the report rows of its chain through
- * {@link Hl7TextInfoChainLockDao} (accession, filler order number, its own row), and only then
- * reads the chain and the existing measurements. A second filing of the same report, or of its
+ * {@link Hl7TextInfoChainLockDao} (accession, filler order number, its own row), then takes the
+ * same report routing lock as matching and unlinking. It verifies the live patient match before
+ * reading the chain or touching measurements. A second filing of the same report, or of its
  * correction, waits for the first and then reads what the first committed, so a late older version
  * finds it is no longer current and files nothing. The locks are database row locks, so a second
  * Tomcat node waits too.</p>
@@ -102,12 +105,16 @@ public class LabMeasurementFilingService {
         FILED,
         /** A newer version of the report exists: nothing was archived or filed. */
         NOT_CURRENT,
+        /** The report no longer has the expected patient match: nothing was archived or filed. */
+        PATIENT_CHANGED,
         /** The report is gone (its upload was cleaned up before this ran): nothing was written. */
         LAB_REMOVED
     }
 
     private final PlatformTransactionManager transactions;
     private final Hl7TextInfoChainLockDao locks;
+    private final ProviderLabRoutingDao routingLocks;
+    private final PatientLabRoutingDao patientRoutings;
     private final MeasurementDao measurementDao;
     private final MeasurementsExtDao measurementsExtDao;
     private final MeasurementsDeletedDao measurementsDeletedDao;
@@ -119,10 +126,12 @@ public class LabMeasurementFilingService {
     public LabMeasurementFilingService(
             PlatformTransactionManager transactions,
             Hl7TextInfoChainLockDao locks,
+            ProviderLabRoutingDao routingLocks,
+            PatientLabRoutingDao patientRoutings,
             MeasurementDao measurementDao,
             MeasurementsExtDao measurementsExtDao,
             MeasurementsDeletedDao measurementsDeletedDao) {
-        this(transactions, locks, measurementDao, measurementsExtDao, measurementsDeletedDao,
+        this(transactions, locks, routingLocks, patientRoutings, measurementDao, measurementsExtDao, measurementsDeletedDao,
                 Hl7textResultsData::getMatchingLabs);
     }
 
@@ -130,12 +139,16 @@ public class LabMeasurementFilingService {
     LabMeasurementFilingService(
             PlatformTransactionManager transactions,
             Hl7TextInfoChainLockDao locks,
+            ProviderLabRoutingDao routingLocks,
+            PatientLabRoutingDao patientRoutings,
             MeasurementDao measurementDao,
             MeasurementsExtDao measurementsExtDao,
             MeasurementsDeletedDao measurementsDeletedDao,
             UnaryOperator<String> matchingLabs) {
         this.transactions = transactions;
         this.locks = locks;
+        this.routingLocks = routingLocks;
+        this.patientRoutings = patientRoutings;
         this.measurementDao = measurementDao;
         this.measurementsExtDao = measurementsExtDao;
         this.measurementsDeletedDao = measurementsDeletedDao;
@@ -278,14 +291,19 @@ public class LabMeasurementFilingService {
      */
     Result fileInTransaction(LabMeasurementFilingDto dto) {
         String labNo = dto.labNo().trim();
+        int report = Integer.parseInt(labNo);
         // Locks BEFORE any plain read: under REPEATABLE READ a locking read does not open the
         // consistent-read snapshot, so the reads that follow see what the thread that held these
         // rows committed. Always the same order: accession, filler order number, the report's own row.
         locks.lockByAccession(dto.accession());
         locks.lockByFillerOrderNumber(dto.fillerOrderNumber());
-        Hl7TextInfo own = locks.lockByLabNumber(Integer.parseInt(labNo));
+        Hl7TextInfo own = locks.lockByLabNumber(report);
         if (own == null) {
             return Result.LAB_REMOVED;
+        }
+        routingLocks.lockRoutingReport(report);
+        if (!hasCurrentMatch(report, dto.patient())) {
+            return Result.PATIENT_CHANGED;
         }
 
         String[] chain = matchingLabs.apply(labNo).split(",");
@@ -300,6 +318,14 @@ public class LabMeasurementFilingService {
         archive(labNo, dto.patient(), new LinkedHashSet<>(Arrays.asList(chain)));
         store(dto.measurements());
         return Result.FILED;
+    }
+
+    private boolean hasCurrentMatch(int report, Integer patient) {
+        var routings = patientRoutings.findByLabNoAndLabTypeForUpdate(report, PatientLabRoutingDao.HL7);
+        if (patient == null) {
+            return routings.stream().noneMatch(row -> row.getDemographicNo() != null && row.getDemographicNo() > 0);
+        }
+        return !routings.isEmpty() && routings.stream().allMatch(row -> patient.equals(row.getDemographicNo()));
     }
 
     /**

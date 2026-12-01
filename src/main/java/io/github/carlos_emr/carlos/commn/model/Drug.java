@@ -947,12 +947,22 @@ public class Drug extends AbstractModel<Integer> implements Serializable {
         return takeMin == null ? 0f : takeMin;
     }
 
+    /** Returns the stored minimum, including an unrecorded bound. */
+    public Float recordedTakeMin() {
+        return takeMin;
+    }
+
     public void setTakeMin(float takeMin) {
         this.takeMin = takeMin;
     }
 
     public float getTakeMax() {
         return takeMax == null ? 0f : takeMax;
+    }
+
+    /** Returns the stored maximum, including an unrecorded bound. */
+    public Float recordedTakeMax() {
+        return takeMax;
     }
 
     public void setTakeMax(float takeMax) {

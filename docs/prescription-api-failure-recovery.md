@@ -51,7 +51,10 @@ refused before a write. In JSON and XML, an omitted refill count preserves the s
 explicit zero records no refills. On a native medication, a default read can represent
 an unknown dose bound as zero. A default edit of the same product preserves the
 underlying null when the client returns that zero. A different product uses its
-submitted dose bounds. A write with `medicationDetails` can explicitly set the bound to zero.
+submitted dose bounds. A detailed read of a native medication represents an
+unrecorded `takeMin` or `takeMax` as JSON `null` or an omitted XML element.
+An omitted or null bound preserves the stored bound on a same-product update.
+A write with `medicationDetails` can explicitly set the bound to zero.
 
 A provider can copy a historical favourite whose minimum is recorded and whose
 maximum is missing. Read it with `GET /rx/favorites`, change `favoriteName`, and

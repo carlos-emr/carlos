@@ -60,8 +60,13 @@ public class LabMeasurementFilingServiceIntegrationTest extends LabMeasurementFi
     @Autowired
     private MeasurementsDeletedDao measurementsDeletedDao;
 
+    @Override
+    protected int fixturePatient() {
+        return PATIENT;
+    }
+
     private LabMeasurementFilingService service(String chain) {
-        return new LabMeasurementFilingService(transactions, locks, measurementDao, measurementsExtDao,
+        return new LabMeasurementFilingService(transactions, locks, routingLocks, patientRoutings, measurementDao, measurementsExtDao,
                 measurementsDeletedDao, lab -> chain);
     }
 
@@ -237,7 +242,7 @@ public class LabMeasurementFilingServiceIntegrationTest extends LabMeasurementFi
             }
             return invocation.getMethod().invoke(measurementsExtDao, invocation.getArguments());
         });
-        var flakyService = new LabMeasurementFilingService(transactions, locks, measurementDao, flakyExtDao,
+        var flakyService = new LabMeasurementFilingService(transactions, locks, routingLocks, patientRoutings, measurementDao, flakyExtDao,
                 measurementsDeletedDao, id -> String.valueOf(lab));
 
         var outcome = flakyService.file(filing(lab, "ACC-INT-LOCK-RETRY",
@@ -279,7 +284,7 @@ public class LabMeasurementFilingServiceIntegrationTest extends LabMeasurementFi
     @Test
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     void shouldLeaveAnotherPatientsValuesAlone_whenARecycledAccessionPutsTheirReportInTheChain() {
-        int theirs = storedReport("ACC-INT-RECYCLED");
+        int theirs = storedReport("ACC-INT-RECYCLED", PATIENT + 1);
         int mine = storedReport("ACC-INT-RECYCLED");
         String chain = theirs + "," + mine;
         FiledMeasurementDto other = result(theirs, PATIENT + 1, "4.4", "3767");
