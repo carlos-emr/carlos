@@ -3,10 +3,10 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/dto/CdsMedicationDto.java",
   "kind": "floor",
   "floor": {
-    "branches": 70.0,
-    "instructions": 85.07462686567165,
-    "lines": 66.66666666666667,
-    "sourceBlob": "26cccaefea415785e0abefde450b4c7e7be0e194"
+    "branches": 100.0,
+    "instructions": 100.0,
+    "lines": 100.0,
+    "sourceBlob": "a89e5a520f6e81edcaf99e8b820ccb5044870c9e"
   },
-  "evidenceSha256": "67568a9055996d368bc6045cec635c3cebbc6cd68eb3f168bc1910101f712c31"
+  "evidenceSha256": "194175c8bcd1ec0a06cc12528a80a480ee8a944f3668c678cec104174b1fba70"
 }
