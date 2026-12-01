@@ -52,6 +52,8 @@
   --box-medications: #7d2252;   --box-otherMeds: #306754;    --box-riskFactors: #993333;
   --box-unresolvedIssues: #cc9900; --box-resolvedIssues: #151b8d; --box-dsAlerts: #045228;
   --box-careTeam: #045228;
+  /* cardiology test boxes (no legacy equivalent; kept in the legacy palette's muted range) */
+  --box-ecg: #993333;  --box-echo: #7d2252;  --box-est: #a0522d;  --box-secho: #6c2d5c;  --box-holter: #5c3d7a;
 }
 
 /* Size variables: defaults here; the config engine overrides them on #cs-root. */
@@ -309,7 +311,9 @@ button.cs-count .cs-when-closed::after { content: " \25BE"; }
         <option value="full">Test case: full history</option>
         <option value="minimal">Test case: minimal history</option>
       </select>
-      <span class="cs-layout-chip" id="cs-layout-chip"></span>
+      <label class="visually-hidden" for="cs-layout-pick">Layout</label>
+      <select id="cs-layout-pick" class="form-select form-select-sm w-auto" title="Switch layout preset"></select>
+      <span class="cs-layout-chip" id="cs-layout-chip" hidden>customised</span>
       <button type="button" class="btn btn-sm btn-light" data-bs-toggle="offcanvas" data-bs-target="#cs-config" aria-controls="cs-config">Configure layout</button>
     </span>
   </header>
@@ -434,8 +438,19 @@ button.cs-count .cs-when-closed::after { content: " \25BE"; }
     { id: 'unresolvedIssues', title: 'Unresolved Issues', add: 'Add an issue' },
     { id: 'resolvedIssues', title: 'Resolved Issues', add: 'Add an issue' },
     { id: 'dsAlerts', title: 'Decision Support Alerts', add: 'Open decision support' },
-    { id: 'careTeam', title: 'Health Care Team', add: 'Add a team member' }
+    { id: 'careTeam', title: 'Health Care Team', add: 'Add a team member' },
+    /* Cardiology test boxes. Each reads one measurement type and shows only the most recent
+       result, one finding per row. No result of that type: the box is empty and follows the
+       clinic's empty-box rule. */
+    { id: 'ecg', title: 'ECG', type: 'ECG', latest: true, add: 'Add an ECG result' },
+    { id: 'echo', title: 'Echocardiogram', type: 'ECHO', latest: true, add: 'Add an echocardiogram result' },
+    { id: 'est', title: 'Exercise Stress Test', type: 'EST', latest: true, add: 'Add an exercise stress test result' },
+    { id: 'secho', title: 'Stress Echo', type: 'SECHO', latest: true, add: 'Add a stress echo result' },
+    { id: 'holter', title: 'Holter Monitor', type: 'HOLT', latest: true, add: 'Add a Holter result' }
   ];
+  var CARDIAC_TESTS = ['ecg', 'echo', 'est', 'secho', 'holter'];
+  function allOff(ids) { var m = {}; ids.forEach(function (id) { m[id] = 'off'; }); return m; }
+  function merge(a, b) { var m = {}; [a, b].forEach(function (o) { Object.keys(o).forEach(function (k) { m[k] = o[k]; }); }); return m; }
   var BY_ID = {};
   REGISTRY.forEach(function (b) { BY_ID[b.id] = b; });
   var REGIONS = ['left', 'cpp', 'right'];
@@ -451,15 +466,21 @@ button.cs-count .cs-when-closed::after { content: " \25BE"; }
     expandOnHover: true, fitToScreen: true, emptyBoxes: 'tuck',
     sizes: { visibleRows: 6, expandRows: 20, rowHeight: 18, leftWidth: 20, rightWidth: 20, expandedWidth: 30, hoverDelay: 250 }
   };
+  var DEFAULT_LEFT = ['familyDoctor', 'preventions', 'ticklers', 'messenger', 'documents', 'labs', 'hrm', 'measurements', 'consultations', 'forms', 'eforms'];
+  var DEFAULT_CPP = ['socialHistory', 'medicalHistory', 'concerns', 'reminders'];
+  var DEFAULT_RIGHT = ['diseaseRegistry', 'familyHistory', 'allergies', 'medications', 'otherMeds', 'riskFactors', 'unresolvedIssues', 'resolvedIssues', 'dsAlerts', 'careTeam'];
   var PRESETS = {
     familyPractice: {
-      label: 'Family practice',
-      regions: {
-        left: ['familyDoctor', 'preventions', 'ticklers', 'messenger', 'documents', 'labs', 'hrm', 'measurements', 'consultations', 'forms', 'eforms'],
-        cpp: ['socialHistory', 'medicalHistory', 'concerns', 'reminders'],
-        right: ['diseaseRegistry', 'familyHistory', 'allergies', 'medications', 'otherMeds', 'riskFactors', 'unresolvedIssues', 'resolvedIssues', 'dsAlerts', 'careTeam']
-      },
-      modes: {}
+      label: 'Default (family practice)',
+      regions: { left: DEFAULT_LEFT, cpp: DEFAULT_CPP, right: DEFAULT_RIGHT.concat(CARDIAC_TESTS) },
+      modes: allOff(CARDIAC_TESTS)
+    },
+    /* Cardiology (first version): left and centre as the default; the right column drops every
+       default box and shows the latest result of each cardiac test instead. */
+    cardiology: {
+      label: 'Cardiology',
+      regions: { left: DEFAULT_LEFT, cpp: DEFAULT_CPP, right: CARDIAC_TESTS.concat(DEFAULT_RIGHT) },
+      modes: allOff(DEFAULT_RIGHT)
     },
     eyeCare: {
       label: 'Eye care (draft)',
@@ -470,8 +491,8 @@ button.cs-count .cs-when-closed::after { content: " \25BE"; }
           'preventions', 'familyDoctor', 'messenger', 'hrm', 'socialHistory', 'diseaseRegistry', 'otherMeds', 'riskFactors',
           'unresolvedIssues', 'resolvedIssues', 'dsAlerts', 'careTeam']
       },
-      modes: { preventions: 'tuck', familyDoctor: 'tuck', messenger: 'tuck', hrm: 'tuck', socialHistory: 'tuck', diseaseRegistry: 'tuck',
-        otherMeds: 'tuck', riskFactors: 'tuck', unresolvedIssues: 'tuck', resolvedIssues: 'tuck', dsAlerts: 'tuck', careTeam: 'tuck' }
+      modes: merge(allOff(CARDIAC_TESTS), { preventions: 'tuck', familyDoctor: 'tuck', messenger: 'tuck', hrm: 'tuck', socialHistory: 'tuck', diseaseRegistry: 'tuck',
+        otherMeds: 'tuck', riskFactors: 'tuck', unresolvedIssues: 'tuck', resolvedIssues: 'tuck', dsAlerts: 'tuck', careTeam: 'tuck' })
     }
   };
 
@@ -587,7 +608,14 @@ button.cs-count .cs-when-closed::after { content: " \25BE"; }
         otherMeds: [R('Vitamin D 1000 IU daily'), R('Omega-3 1 g daily')],
         riskFactors: [R('Hypertension'), R('Family history of premature CAD')],
         unresolvedIssues: [], resolvedIssues: [], dsAlerts: [],
-        careTeam: [R('FAKE-provider, FAKE-Anna · Cardiology')]
+        careTeam: [R('FAKE-provider, FAKE-Anna · Cardiology')],
+        /* Cardiac test measurements, newest result first; each result is a date and its findings. */
+        ecg: [{ d: '14-Nov-2026', rows: [R('Sinus rhythm, rate 88'), R('LVH by voltage criteria', '', ['abn']), R('PR 164 ms, QRS 94 ms, QTc 418 ms'), R('No acute ST or T changes')] },
+          { d: '21-May-2024', rows: [R('Sinus rhythm, rate 76'), R('Normal axis and intervals')] }],
+        echo: [{ d: '17-Apr-2025', rows: [R('LVEF 60%'), R('Mild concentric LVH', '', ['abn']), R('Normal RV size and function'), R('No significant valve disease'), R('RVSP 28 mmHg')] }],
+        est: [{ d: '10-Jun-2025', rows: [R('Bruce protocol, 10:30 min, 11.8 METs'), R('Reached 92% of predicted max HR'), R('No ischaemic ST changes'), R('Negative for ischaemia')] }],
+        holter: [{ d: '02-May-2025', rows: [R('48 h, sinus rhythm throughout, mean HR 74'), R('Frequent PACs, 2.1% burden', '', ['abn']), R('No pauses over 2 s, no VT'), R('Diary palpitations matched PACs')] },
+          { d: '11-Jan-2023', rows: [R('24 h, sinus rhythm, rare PACs')] }]
       },
       notes: [
         { date: '14-Nov-2026 10:20', type: 'face to face encounter with client', text: 'Follow-up of palpitations. Holter showed atrial ectopy only.\nBP 148/92, repeat 144/90. LDL 3.9 on atorvastatin 20 mg.\nPlan: increase atorvastatin to 40 mg, home BP log, review in 4 weeks.', sign: 'Signed on 14-Nov-2026 10:41 by FAKE-Doctor Carlosdoc' },
@@ -607,7 +635,7 @@ button.cs-count .cs-when-closed::after { content: " \25BE"; }
   /* ------------------------------------------------------------------ *
    * 5. State, stored per viewer (in the real chart: per provider, server side).
    * ------------------------------------------------------------------ */
-  var STORE_KEY = 'chartspace-mockup-layout-v2';
+  var STORE_KEY = 'chartspace-mockup-layout-v3';
   var state = { patient: 'full', config: fromPreset('familyPractice'), open: {} };
   try {
     var stored = localStorage.getItem(STORE_KEY);
@@ -629,7 +657,14 @@ button.cs-count .cs-when-closed::after { content: " \25BE"; }
     return n;
   }
   function boxColor(def) { return 'var(--box-' + (def.color || def.id) + ')'; }
-  function rowsFor(id) { var d = PATIENTS[state.patient].data[id]; return Array.isArray(d) ? d : []; }
+  function rowsFor(id) {
+    var d = PATIENTS[state.patient].data[id];
+    if (!Array.isArray(d)) return [];
+    if (!BY_ID[id].latest) return d;
+    if (!d.length) return [];
+    var latest = d[0];   /* newest first, as the server would send it */
+    return latest.rows.map(function (r, i) { return R(r.t, i === 0 ? latest.d : '', r.f, r.v); });
+  }
 
   function applySizes() {
     var s = state.config.settings.sizes;
@@ -827,7 +862,8 @@ button.cs-count .cs-when-closed::after { content: " \25BE"; }
       facts.appendChild(s);
     });
     var src = state.config.preset;
-    document.getElementById('cs-layout-chip').textContent = 'Layout: ' + PRESETS[src].label + (isCustomised() ? ', customised' : '');
+    document.getElementById('cs-layout-pick').value = src;
+    document.getElementById('cs-layout-chip').hidden = !isCustomised();
   }
 
   function isCustomised() {
@@ -1070,6 +1106,16 @@ button.cs-count .cs-when-closed::after { content: " \25BE"; }
   var presetSel = document.getElementById('cs-preset');
   Object.keys(PRESETS).forEach(function (id) { var o = el('option', '', PRESETS[id].label); o.value = id; presetSel.appendChild(o); });
   presetSel.addEventListener('change', function () { state.config = fromPreset(presetSel.value); state.open = {}; commit(); });
+  var layoutPick = document.getElementById('cs-layout-pick');
+  Object.keys(PRESETS).forEach(function (id) { var o = el('option', '', 'Layout: ' + PRESETS[id].label); o.value = id; layoutPick.appendChild(o); });
+  layoutPick.addEventListener('change', function () {
+    /* Keeps the behaviour and size settings; swaps which boxes go where. */
+    var settings = state.config.settings;
+    state.config = fromPreset(layoutPick.value);
+    state.config.settings = settings;
+    state.open = {};
+    commit();
+  });
   document.getElementById('cs-reset').addEventListener('click', function () { state.config = fromPreset(presetSel.value); state.open = {}; commit(); toast('Layout reset to ' + PRESETS[presetSel.value].label + '.'); });
   document.getElementById('cs-opt-hover').addEventListener('change', function (e) { state.config.settings.expandOnHover = e.target.checked; commit(); });
   document.getElementById('cs-opt-fit').addEventListener('change', function (e) { state.config.settings.fitToScreen = e.target.checked; commit(); });

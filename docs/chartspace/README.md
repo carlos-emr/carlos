@@ -24,6 +24,7 @@ What it demonstrates, and where each piece stands in the real page:
 | An open box stays inside the window: down when it fits, otherwise moved up just enough (never above the patient bar), and capped at the rows the window can hold with the rest scrolling inside it; the "More boxes" drawer opens upwards at the bottom of a column | Yes | Boxes yes (no drawer yet) |
 | Sizes as variables (`--cs-visible-rows`, `--cs-row-h`, column widths, open-box width, hover delay) | Yes, with sliders | Variables in place; no clinic setting writes them yet |
 | Each box shown, always shown, tucked away or off; moved between columns; reordered | Yes | Presets only (`ChartSpacePreset`) |
+| Cardiology preset: left and centre as the default; the right column shows only the most recent ECG, ECHO, EST, SECHO and HOLT measurement (one finding per row), and a test with no result follows the empty-box rule. Switch with "Layout:" in the patient bar | Yes | Not yet (needs a measurement-type box loader and a `CARDIOLOGY` preset) |
 | Empty boxes: tucked into "More boxes", collapsed to the title bar, or shown empty | Yes | Tucked into the "Hidden" panel |
 | "More boxes": a box of boxes at the end of a column that opens on hover | Yes | Not yet (the "Hidden" button) |
 | History (CPP) boxes and read-only encounter notes in the centre | Yes | Placeholder text; next to build |
