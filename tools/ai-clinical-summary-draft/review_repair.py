@@ -59,6 +59,7 @@ TYPO_ISSUE = re.compile(r"\b(?:typo\w*|misspe\w*|spelling)\b", re.I)
 QUOTED = re.compile(r"[\'\"\u2018\u201c]([^\'\"\u2019\u201d\n]{2,40})[\'\"\u2019\u201d]")
 # An omission worded as "the draft omits the right fact and says something else instead": the draft SAYS something.
 CONTRAST = re.compile(r"\b(?:instead|rather than|a different|differs?|different from|whereas)\b", re.I)
+NUMERIC_ABSENT = re.compile(r"numeric value absent")
 GENERALIZES = re.compile(r"generalizes specific findings")
 SOURCE_ID = re.compile(r"\bSource (\d+)\b")
 CITING_IDS = re.compile(r"\bPoint citing \[([^\]]*)\]")
@@ -88,6 +89,10 @@ def source_typo(issue, passages):
 
 def kind(issue, passages=None):
     """``'omission'`` (repaired by showing the passage), ``'style'`` (set aside) or ``'other'`` (refuses)."""
+    if NUMERIC_ABSENT.search(issue):
+        # The host's number check ("a numeric value absent from those source passages") is settled by
+        # numeric_repair, which knows what kind of number it is; it is not an omission.
+        return 'other'
     if GENERALIZES.search(issue):
         return 'omission'
     if OMISSION.search(issue) and not ABOUT_THE_DRAFT.search(issue) and not CONTRAST.search(issue):
