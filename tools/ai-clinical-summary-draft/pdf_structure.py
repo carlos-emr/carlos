@@ -33,13 +33,45 @@ HEADINGS = (
     "Patient involvement", "Additional information", "Anaesthetic Review", "Final Review", "Post-Operative Care",
     "Complications", "Clinician Leading Ward Round", "Clerking Doctor", "Pre-clerking Doctor", "Seen By",
 )
-_HEAD = "|".join(re.escape(h) for h in sorted(HEADINGS, key=len, reverse=True))
-# A heading starts a line: alone, with a colon, or glued to the text after it (a capital, a digit, a dash or a bullet).
-LINE_HEADING = re.compile(r"^[ \t]*(?:[-*•][ \t]+)?(?:%s)(?=[ \t]*:|[ \t]*$|[ \t]+[A-Z0-9\-•*(\[])" % _HEAD, re.M)
-# In the middle of a line only a heading of two or more words counts, after a sentence end.
-MID_HEADING = re.compile(r"(?<=[.;:][ ])(?:%s)(?=[ \t]*:|[ \t]+[A-Z0-9\-•*(\[])" % "|".join(
-    re.escape(h) for h in sorted((h for h in HEADINGS if " " in h), key=len, reverse=True)))
+# The headings clinics commonly use beyond the NHS notes' own (consult notes and letters, SOAP notes, discharge summaries,
+# imaging and emergency reports), the way they are usually printed.
+COMMON_HEADINGS = (
+    "Reason for Referral", "Reason for Visit", "Reason for Consultation", "Chief Complaint", "History of Present Illness",
+    "HPI", "PMH", "PSH", "Past Surgical History", "Past Psychiatric History", "Social Hx", "Family Hx", "Physical Exam",
+    "Physical Examination", "Mental Status Examination", "Risk Assessment", "Subjective", "Objective", "Assessment",
+    "Assessment and Plan", "Follow-up", "Follow-up Appointments", "Follow Up", "Hospital Course", "Discharge Diagnosis",
+    "Discharge Medications", "Discharge Date", "Admission Date", "Pending Results", "Labs", "Imaging", "Clinical History",
+    "Technique", "Comparison", "Exam", "ED Course", "Triage", "Disposition", "Gestational Age", "Recommendations",
+    "Summary", "Conclusion", "Medication List", "Diagnoses", "Reason for Admission", "ROS",
+)
+HEADINGS = tuple(dict.fromkeys(HEADINGS + COMMON_HEADINGS))
+SMALL_WORDS = {"of", "and", "for", "to", "the", "in", "on", "with", "or", "a"}
+# The shapes headings have whatever their words: a short Title-Case label and a colon before text, or a short
+# Title-Case line of its own after the end of a paragraph.
+LABEL_COLON = re.compile(r"^[ \t]*(?:[-*•][ \t]+)?([A-Z][A-Za-z/&'\-]*(?:[ ][A-Za-z/&'\-]+){0,4}):[ \t]+(?=\S)", re.M)
+OWN_LINE_MAX = 45
+
+
+def _titleish(label):
+    words = label.split()
+    return 1 <= len(words) <= 5 and all(
+        w[0].isupper() or w.lower() in SMALL_WORDS for w in words) and not label.rstrip().endswith((".", ",", ";"))
+
+
+def configure(headings):
+    """(Re)build the heading patterns from a heading list (the measurement compares lists; production uses HEADINGS)."""
+    global LINE_HEADING, MID_HEADING
+    names = "|".join(re.escape(h) for h in sorted(headings, key=len, reverse=True))
+    # A heading starts a line: alone, with a colon, or glued to the text after it (a capital, a digit, a dash, a bullet).
+    LINE_HEADING = re.compile(r"^[ \t]*(?:[-*\u2022][ \t]+)?(?:%s)(?=[ \t]*:|[ \t]*$|[ \t]+[A-Z0-9\-\u2022*(\[])" % names, re.M)
+    # In the middle of a line only a heading of two or more words counts, after a sentence end.
+    MID_HEADING = re.compile(r"(?<=[.;:][ ])(?:%s)(?=[ \t]*:|[ \t]+[A-Z0-9\-\u2022*(\[])" % "|".join(
+        re.escape(h) for h in sorted((h for h in headings if " " in h), key=len, reverse=True)))
+
+
+configure(HEADINGS)
 MAX_REPEATED_LINE = 160
+SHAPES = True   # the format-based heading rules (a label and a colon; a short Title-Case line of its own)
 
 
 def is_pdf_text(source):
@@ -81,6 +113,29 @@ def cuts(source):
         found.add(match.start())
     for match in MID_HEADING.finditer(source):
         found.add(match.start())
+    if SHAPES:
+        starts = _line_starts(source)
+        lines = source.split("\n")
+        widest = max((len(line) for line in lines), default=0)
+        for match in LABEL_COLON.finditer(source):
+            label = match.group(1)
+            if not _titleish(label) or len(label) < 3:
+                continue
+            # A label that begins a line by the luck of the wrap ("... Onset: Gradual. Radiates: ...") follows a line
+            # that runs the full width; a heading follows the short last line of the paragraph before it.
+            index = source.count("\n", 0, match.start())
+            previous = lines[index - 1].strip() if index else ""
+            if not previous or len(previous) < 0.8 * widest or PAGE_OF.fullmatch(previous) \
+                    or PAGE_MARKER.fullmatch(previous):
+                found.add(match.start())
+        # A short Title-Case line of its own, after a line that ends a paragraph (or a page line), with text after it.
+        for index in range(1, len(lines) - 1):
+            line = lines[index].strip()
+            if not line or len(line) > OWN_LINE_MAX or not _titleish(line.rstrip(":")) or len(lines[index + 1].strip()) == 0:
+                continue
+            previous = lines[index - 1].strip()
+            if previous and (previous[-1] in ".:?!)]" or PAGE_OF.fullmatch(previous) or PAGE_MARKER.fullmatch(previous)):
+                found.add(starts[index])
     return sorted(offset for offset in found if 0 < offset < len(source))
 
 

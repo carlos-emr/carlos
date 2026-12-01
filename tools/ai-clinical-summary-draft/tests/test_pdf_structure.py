@@ -66,6 +66,42 @@ class Cuts(unittest.TestCase):
                              and "Plan" not in p), 2)
 
 
+HEAD = "\nPage 1:\nRiverside Test Medical Group\nPage 1 of 1\n"
+
+
+class OtherClinicsHeadings(unittest.TestCase):
+    def starts(self, text):
+        firsts = [piece.strip().split("\n")[0][:30] for piece in pdf.pieces(text) if piece.strip()]
+        return [s for s in firsts if not s.startswith(("Page ", "Riverside"))]
+
+    def test_the_common_consult_headings_are_found_in_each_of_the_three_printed_forms(self):
+        own = HEAD + "Reason for Referral\nChest tightness on stairs for two months.\nHPI\nA 61-year-old man with exertional pain.\n" \
+              "Assessment and Plan\nStart aspirin and book a stress test.\n"
+        colon = HEAD + "Reason for Referral: Chest tightness on stairs for two months.\nHPI: A 61-year-old man with exertional pain.\n" \
+                "Assessment and Plan: Start aspirin and book a stress test.\n"
+        glued = HEAD + "Reason for Referral Chest tightness on stairs for two months.\nHPI A 61-year-old man with exertional pain.\n" \
+                "Assessment and Plan Start aspirin and book a stress test.\n"
+        for text in (own, colon, glued):
+            first = [s for s in self.starts(text) if s]
+            self.assertTrue(first[0].startswith("Reason for Referral"), first)
+            self.assertTrue(first[1].startswith("HPI"), first)
+            self.assertTrue(first[2].startswith("Assessment and Plan"), first)
+
+    def test_a_heading_not_in_any_list_is_found_by_its_shape_when_it_is_alone_or_has_a_colon(self):
+        own = HEAD + "Clinical Synopsis\nA man with chest pain.\nDisposition Notes\nHome with advice.\n"
+        colon = HEAD + "Clinical Synopsis: A man with chest pain.\nDisposition Notes: Home with advice.\n"
+        for text in (own, colon):
+            starts = [s for s in self.starts(text) if s]
+            self.assertTrue(starts[0].startswith("Clinical Synopsis"), starts)
+            self.assertTrue(starts[1].startswith("Disposition Notes"), starts)
+
+    def test_a_label_that_begins_a_line_by_the_wrap_alone_is_not_a_heading(self):
+        wrapped = HEAD + ("Presenting Complaint Severe left hip pain for two years that is worse with weight bearing and "
+                          "walking\nSeverity: 8/10 at worst. Radiates to the groin and keeps the patient awake most nights.\n")
+        starts = [s for s in self.starts(wrapped) if s]
+        self.assertEqual(1, len(starts), starts)
+
+
 class Passages(unittest.TestCase):
     def test_every_passage_is_an_exact_piece_of_the_text_and_the_text_is_covered(self):
         passages = document.source_passages(LETTER)
