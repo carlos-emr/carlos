@@ -172,6 +172,10 @@ public final class DocumentSummaryService {
             }
             String status = statusWordWithoutSupport(statement, excerpts.toString());
             if (status != null) throw new RuleRefusal("status_word", "Summary point adds a status its evidence does not state: " + status);
+            // REPORT ONLY, like the possessor rule: a refusal here costs the whole summary, and a number the model
+            // computes (an age, a count, a duration, a converted unit) is not an error. It may refuse once partial
+            // summaries exist and its rate on real extracted text has been measured. Only the rule name is logged.
+            if (DocumentSummaryNumbers.firstUnsupported(statement, source) != null) reportRuleHit("number_not_in_source");
             String possessor = DocumentSummaryFidelityValidator.possessorOfAnotherPerson(statement, excerpts.toString());
             if (possessor != null) reportRuleHit("possessor");
             List<String> quoted = new ArrayList<>();
@@ -185,6 +189,7 @@ public final class DocumentSummaryService {
         if (!sharesWord(overview, source)) throw new IllegalArgumentException("Overview lacks lexical support");
         String status = statusWordWithoutSupport(overview, source);
         if (status != null) throw new RuleRefusal("status_word", "Overview adds a status the document does not state: " + status);
+        if (DocumentSummaryNumbers.firstUnsupported(overview, source) != null) reportRuleHit("number_not_in_source");
         String possessor = DocumentSummaryFidelityValidator.possessorOfAnotherPerson(overview, source);
         if (possessor != null) reportRuleHit("possessor");
         String command = DocumentSummaryFidelityValidator.injectedCommandWord(overview, source);
