@@ -69,7 +69,7 @@ class CdsContractCorpusUnitTest {
     }
 
     @Test
-    void shouldKeepAbsentArchiveValuesDistinctFromEmptyClinicalText() {
+    void shouldDistinguishAbsentValues_whenDecodingEmptyClinicalText() {
         assertThatThrownBy(() -> CdsNativeExtensionContract.encodeNarrative(null))
                 .isInstanceOf(IllegalArgumentException.class).hasMessage("CDS_HISTORY_NARRATIVE_ENCODING_INVALID");
         assertThat(CdsNativeExtensionContract.decodeNarrative(CdsNativeExtensionContract.encodeNarrative(""))).isEmpty();
