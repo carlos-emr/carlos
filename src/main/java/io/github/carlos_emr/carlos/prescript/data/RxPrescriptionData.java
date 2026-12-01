@@ -3048,8 +3048,13 @@ public class RxPrescriptionData {
     }
 
     public static boolean addToFavorites(String providerNo, String favoriteName, Drug drug) {
-        var dispensing = CdsImportedDispenseUnitResolver.resolve(java.util.List.of(drug)).state(drug);
+        var resolution = CdsImportedDispenseUnitResolver.resolve(java.util.List.of(drug));
+        var dispensing = resolution.state(drug);
         dispensing.requireSafeRenewal();
+        if (drug.getCdsCurrentness() != null) {
+            new RxPrescriptionData().toPrescription(drug, drug.getDemographicId(), resolution)
+                    .requireSafeImportedRenewal();
+        }
         Favorite fav = new Favorite(0, providerNo, favoriteName, drug.getBrandName(), drug.getGcnSeqNo(), drug.getCustomName(), drug.getTakeMin(), drug.getTakeMax(), drug.getFreqCode(), drug.getDuration(), drug.getDurUnit(), drug.getQuantity(), drug.getRepeat() == null ? 0 : drug.getRepeat(), drug.isNoSubs(), drug.isPrn(), drug.getSpecial(), drug.getGenericName(), drug.getAtc(), drug.getRegionalIdentifier(), drug.getUnit(), dispensing.effectiveUnit(drug), drug.getMethod(), drug.getRoute(), drug.getDrugForm(), drug.isCustomInstructions(),
                 drug.getDosage());
         fav.setRecordedRepeat(drug.getRepeat());

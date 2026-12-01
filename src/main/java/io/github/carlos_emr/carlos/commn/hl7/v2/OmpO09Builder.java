@@ -233,9 +233,13 @@ public final class OmpO09Builder {
             rxo.getProviderSPharmacyTreatmentInstructions(instruction++).getText()
                     .setValue(wireText("Quantity as recorded: " + recordedQuantity));
         }
-        if (StringUtils.isNotBlank(drug.getDosage())) {
+        String strength = drug.getDosage();
+        if (StringUtils.isNotBlank(strength)) {
+            if (doseUnit == null && RxUtil.isStringToNumber(strength)) {
+                strength = RxUtil.recordedDoseText(strength, drug.getUnit());
+            }
             rxo.getProviderSPharmacyTreatmentInstructions(instruction++).getText()
-                    .setValue(wireText("Product strength as recorded: " + drug.getDosage()));
+                    .setValue(wireText("Product strength as recorded: " + strength));
         }
         // RXO-2 on its own may be interpreted as a fixed dose. Keep an unconfirmed bound in RXO-6.2.
         boolean minimumOnly = RxUtil.isOnlyRecordedDoseBound(minimum, maximum);
@@ -282,12 +286,15 @@ public final class OmpO09Builder {
         rpt.getGeneralTimingSpecification().setValue(wireText(drug.getFreqCode()));
 
         CQ serviceDuration = tq1.getServiceDuration();
-        if (RxUtil.isStringToNumber(drug.getDuration())) {
-            var duration = new java.math.BigDecimal(drug.getDuration().trim());
+        String recordedDuration = drug.getDuration();
+        if (RxUtil.isStringToNumber(recordedDuration)) {
+            var duration = new java.math.BigDecimal(recordedDuration.trim());
             if (duration.signum() > 0) {
                 serviceDuration.getQuantity().setValue(DoseText.of(duration));
                 serviceDuration.getUnits().getText().setValue(wireText(drug.getDurUnit()));
             }
+        } else if (StringUtils.isNotBlank(recordedDuration) && !NULL_IDENTIFIER.matcher(recordedDuration.strip()).matches()) {
+            tq1.getTextInstruction().setValue(wireText("Duration as recorded: " + recordedDuration));
         }
 
         tq1.getStartDateTime().setValue(getAsHl7FormattedString(drug.getRxDate()));

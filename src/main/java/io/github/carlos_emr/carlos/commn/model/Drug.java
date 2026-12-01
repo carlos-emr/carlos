@@ -889,6 +889,8 @@ public class Drug extends AbstractModel<Integer> implements Serializable {
         restQuantitySubmitted = quantitySubmitted;
         restMinimumOmitted = !minimumSubmitted;
         restMaximumOmitted = !maximumSubmitted;
+        if (restMinimumOmitted) takeMin = null;
+        if (restMaximumOmitted) takeMax = null;
     }
 
     /**

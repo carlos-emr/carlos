@@ -32,7 +32,7 @@ class CdsImportedDispenseUnitResolverUnitTest {
         var malformed = new MedicationReceipt(good.references(), good.targetDigest(), good.baseline(), good.unitSource(),
                 good.preparedSource(), good.options(), good.ruleset(), good.type(), payload,
                 CdsPreparationSeal.digest(good.type(), good.preparedSource(), good.options(), good.ruleset(), payload));
-        var result = CdsImportedDispenseUnitResolver.resolve(List.of(row), (patient, accept) -> accept.accept(malformed), () -> KEYS);
+        var result = CdsImportedDispenseUnitResolver.resolve(List.of(row), (patient, targets, accept) -> accept.accept(malformed), () -> KEYS);
         assertThat(result.state(row)).isEqualTo(UNCONFIRMED);
         assertThat(row.getUnitName()).isEqualTo("puff");
     }
@@ -46,7 +46,7 @@ class CdsImportedDispenseUnitResolverUnitTest {
         var fast =
                 CdsImportedDispenseUnitResolver.resolve(
                         List.of(nativeDrug, absent),
-                        (p, rows) -> fail("Unexpected ledger read"),
+                        (p, targets, rows) -> fail("Unexpected ledger read"),
                         () -> {
                             throw new AssertionError("Unexpected key read");
                         });
@@ -62,7 +62,7 @@ class CdsImportedDispenseUnitResolverUnitTest {
         var resolved =
                 CdsImportedDispenseUnitResolver.resolve(
                         List.of(nativeDrug, old, confirmed, unknown, different),
-                        (patient, rows) -> {
+                        (patient, targets, rows) -> {
                             patients.add(patient);
                             if (patient == 17) {
                                 rows.accept(prior);
@@ -117,7 +117,7 @@ class CdsImportedDispenseUnitResolverUnitTest {
         var record = receipt(row, dose, explicit, true, baseline);
         var resolved =
                 CdsImportedDispenseUnitResolver.resolve(
-                        List.of(row), (id, rows) -> rows.accept(record), () -> KEYS);
+                        List.of(row), (id, targets, rows) -> rows.accept(record), () -> KEYS);
         assertThat(resolved.state(row)).isEqualTo(state);
         assertThat(row.getUnitName()).isEqualTo(current);
     }
@@ -127,7 +127,7 @@ class CdsImportedDispenseUnitResolverUnitTest {
         Drug row = drug(7, 23, "mg", "tablet");
         var oldSchema = receipt(row, "tablet", null, true, "tablet", "unit");
         var resolved = CdsImportedDispenseUnitResolver.resolve(
-                List.of(row), (patient, rows) -> rows.accept(oldSchema), () -> KEYS);
+                List.of(row), (patient, targets, rows) -> rows.accept(oldSchema), () -> KEYS);
         assertThat(resolved.state(row)).isEqualTo(UNCONFIRMED);
         assertThat(resolved.state(row).effectiveUnit(row)).isNull();
         assertThat(row.getUnitName()).isEqualTo("tablet");
@@ -143,7 +143,7 @@ class CdsImportedDispenseUnitResolverUnitTest {
         ((com.fasterxml.jackson.databind.node.ObjectNode) fields).remove(field);
         var damaged = JSON.treeToValue(fields, MedicationReceipt.class);
         var resolved = CdsImportedDispenseUnitResolver.resolve(List.of(row),
-                (patient, rows) -> rows.accept(damaged), () -> { throw new AssertionError("Unexpected key read"); });
+                (patient, targets, rows) -> rows.accept(damaged), () -> { throw new AssertionError("Unexpected key read"); });
         assertThat(resolved.state(row)).isEqualTo(UNCONFIRMED);
         assertThat(row.getUnitName()).isEqualTo("tablet");
     }
@@ -165,7 +165,7 @@ class CdsImportedDispenseUnitResolverUnitTest {
         var original = JSON.treeToValue(first, MedicationReceipt.class);
         var repeated = JSON.treeToValue(duplicate, MedicationReceipt.class);
         var resolved = CdsImportedDispenseUnitResolver.resolve(List.of(drug),
-                (id, rows) -> { rows.accept(repeated); rows.accept(original); }, () -> KEYS);
+                (id, targets, rows) -> { rows.accept(repeated); rows.accept(original); }, () -> KEYS);
         assertThat(resolved.state(drug)).isEqualTo("same".equals(replay) ? CONFIRMED : UNCONFIRMED);
     }
 
@@ -176,7 +176,7 @@ class CdsImportedDispenseUnitResolverUnitTest {
         Drug missingPatient = drug(8, 23, "mg", "tablet");
         missingPatient.setDemographicId(null);
         var resolved = CdsImportedDispenseUnitResolver.resolve(List.of(missingMedication, missingPatient),
-                (patient, rows) -> fail("Unexpected ledger read"), () -> { throw new AssertionError("Unexpected key read"); });
+                (patient, targets, rows) -> fail("Unexpected ledger read"), () -> { throw new AssertionError("Unexpected key read"); });
         assertThat(resolved.state(missingMedication)).isEqualTo(UNCONFIRMED);
         assertThat(resolved.state(missingPatient)).isEqualTo(UNCONFIRMED);
     }
@@ -193,7 +193,7 @@ class CdsImportedDispenseUnitResolverUnitTest {
             var resolution =
                     CdsImportedDispenseUnitResolver.resolve(
                             List.of(row),
-                            (patient, rows) -> rows.accept(evidence),
+                            (patient, targets, rows) -> rows.accept(evidence),
                             () -> unavailable);
             assertThat(resolution.state(row)).isEqualTo(UNCONFIRMED);
         }
@@ -237,7 +237,7 @@ class CdsImportedDispenseUnitResolverUnitTest {
                         List.of(good, good))) {
             var resolved =
                     CdsImportedDispenseUnitResolver.resolve(
-                            List.of(row), (id, rows) -> receipts.forEach(rows), () -> KEYS);
+                            List.of(row), (id, targets, rows) -> receipts.forEach(rows), () -> KEYS);
             assertThat(resolved.state(row)).isEqualTo(UNCONFIRMED);
             assertThat(resolved.state(row).effectiveUnit(row)).isNull();
         }

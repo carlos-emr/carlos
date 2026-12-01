@@ -339,6 +339,60 @@ class RxWebServiceUnitTest {
     }
 
     @Test
+    void shouldPreserveImportedDatesAndPrecision_whenEditingAnotherFieldFromDetailedHistory() throws Exception {
+        var source = new Drug();
+        source.setId(2);
+        source.setDemographicId(1);
+        source.setProviderNo("456");
+        source.setGenericName("Synthetic imported medication");
+        source.setCdsCurrentness("CURRENT");
+        source.setCdsDoseText("1");
+        source.setCdsProjectionIncomplete(false);
+        source.setNoSubs(false);
+        source.setNonAuthoritative(false);
+        source.setTakeMin(1f);
+        source.setTakeMax(1f);
+        source.setWrittenDate(java.sql.Date.valueOf("2024-01-01"));
+        source.setRxDate(java.sql.Date.valueOf("2024-02-01"));
+        source.setEndDate(java.sql.Date.valueOf("2024-02-28"));
+        service.rxManager = org.mockito.Mockito.mock(RxManager.class);
+        service.drugConverter = new DrugConverterImpl();
+        org.mockito.Mockito.when(service.rxManager.getDrugs(clinician, 1, RxManager.ALL)).thenReturn(List.of(source));
+        var dao = org.mockito.Mockito.mock(io.github.carlos_emr.carlos.commn.dao.DrugDao.class);
+        org.mockito.Mockito.when(dao.find((Object) 2)).thenReturn(source);
+        var stored = new java.util.concurrent.atomic.AtomicReference<Drug>();
+        org.mockito.Mockito.when(dao.addNewDrug(org.mockito.ArgumentMatchers.any())).thenAnswer(call -> {
+            Drug replacement = call.getArgument(0);
+            replacement.setId(3);
+            stored.set(replacement);
+            return true;
+        });
+        var writer = new RxManagerImpl();
+        org.springframework.test.util.ReflectionTestUtils.setField(writer, "drugDao", dao);
+        org.springframework.test.util.ReflectionTestUtils.setField(writer, "securityInfoManager", service.securityInfoManager);
+        var message = new org.apache.cxf.message.MessageImpl();
+        new org.apache.cxf.message.ExchangeImpl().setInMessage(message);
+        message.put(org.apache.cxf.message.Message.QUERY_STRING, "includeMedicationDetails=true");
+        try (var chain = org.mockito.Mockito.mockStatic(org.apache.cxf.phase.PhaseInterceptorChain.class);
+             var audit = org.mockito.Mockito.mockStatic(io.github.carlos_emr.carlos.log.LogAction.class)) {
+            chain.when(org.apache.cxf.phase.PhaseInterceptorChain::getCurrentMessage).thenReturn(message);
+            var detailed = service.drugs(1).getContent().getFirst();
+            assertThat(detailed.getWrittenDate()).isNull();
+            assertThat(detailed.getRxDate()).isNull();
+            assertThat(detailed.getEndDate()).isNull();
+            detailed.setFrequency("BID");
+            service.rxManager = writer;
+            var updated = service.updateDrug(detailed, 1);
+            assertThat(updated.getDrug()).as(updated.getMessage()).isNotNull();
+            assertThat(stored.get().getFreqCode()).isEqualTo("BID");
+            assertThat(stored.get().getWrittenDate()).isEqualTo(source.getWrittenDate());
+            assertThat(stored.get().getRxDate()).isEqualTo(source.getRxDate());
+            assertThat(stored.get().getEndDate()).isEqualTo(java.sql.Date.valueOf("2024-02-28"));
+            org.mockito.Mockito.verify(dao).copyVersionDetails(2, 3, true, true);
+        }
+    }
+
+    @Test
     void shouldKeepTheWrittenPackageSize_whenTheRestRenewalReturnsNoPatientDirections() {
         Drug source = new Drug();
         source.setId(2);

@@ -29,7 +29,7 @@ import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.Map;
 import java.util.Objects;
-import java.util.function.BiConsumer;
+import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
@@ -73,17 +73,22 @@ public final class CdsImportedDispenseUnitResolver {
     public static CdsImportedDispenseUnitResolver resolve(Collection<Drug> drugs) {
         return resolve(
                 drugs,
-                (patient, rows) ->
+                (patient, targets, rows) ->
                         SpringUtils.getBean(CdsImportPreparationDao.class)
-                                .forEachMedicationReceipt(patient, rows),
+                                .forEachMedicationReceipt(patient, targets, rows),
                 () ->
                         SpringUtils.getBean(CdsImportConfigurationService.class)
                                 .nativeBaselineKeys());
     }
 
+    @FunctionalInterface
+    interface ReceiptReader {
+        void read(int patient, Set<String> targets, Consumer<MedicationReceipt> rows);
+    }
+
     static CdsImportedDispenseUnitResolver resolve(
             Collection<Drug> drugs,
-            BiConsumer<Integer, Consumer<MedicationReceipt>> read,
+            ReceiptReader read,
             Supplier<CdsNativeBaselineKeys> keys) {
         var result = new CdsImportedDispenseUnitResolver();
         Map<Integer, Map<String, Drug>> patients = new HashMap<>();
@@ -97,8 +102,9 @@ public final class CdsImportedDispenseUnitResolver {
                 (patient, candidates) -> {
                     var uncertain = new HashSet<Integer>();
                     var recorded = new HashMap<Integer, ReceiptIdentity>();
-                    read.accept(
+                    read.read(
                             patient,
+                            candidates.keySet(),
                             row -> {
                                 try {
                                     for (String ref :

@@ -347,12 +347,20 @@
                                                 <label class="rx-favorite-label-hidden" for="fldFrequencyCode<%= i%>">Frequency</label><select
                                                         id="fldFrequencyCode<%= i%>" name="fldFrequencyCode<%= i%>" class=tblRow>
                                                     <%
+                                                        String savedFrequency = f.getFrequencyCode();
+                                                        boolean catalogued = java.util.Arrays.stream(freq)
+                                                                .anyMatch(code -> code.getFreqCode().equals(savedFrequency));
+                                                        if (savedFrequency != null && !savedFrequency.isBlank() && !catalogued) {
+                                                    %>
+                                                    <option value="<%= SafeEncode.forHtmlAttribute(savedFrequency) %>" selected="selected"><%= SafeEncode.forHtmlContent(savedFrequency) %></option>
+                                                    <%
+                                                        }
                                                         for (j = 0; j < freq.length; j++) {
                                                     %>
                                                     <option
                                                             value="<%= SafeEncode.forHtmlAttribute(freq[j].getFreqCode()) %>"
                                                             <%
-                                                                if (freq[j].getFreqCode().equals(f.getFrequencyCode())) {
+                                                                if (freq[j].getFreqCode().equals(savedFrequency)) {
                                                             %>
                                                             selected="selected"
                                                             <%

@@ -196,8 +196,8 @@ public class Hl7textResultsData {
 
     /** Finds the measurement version of the chain already resolved and locked by patient matching. */
     public static String currentMeasurementVersion(String[] versions) {
-        boolean revisionOrdered = versions.length > 1 && requireMeasurementHandler(versions[0])
-                instanceof io.github.carlos_emr.carlos.lab.ca.all.parsers.CMLHandler;
+        Hl7TextMessage first = versions.length > 1 ? currentMessageDao().find(Integer.parseInt(versions[0])) : null;
+        boolean revisionOrdered = first != null && "CML".equals(first.getType());
         return currentVersion(versions, revisionOrdered);
     }
 

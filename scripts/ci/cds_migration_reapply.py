@@ -287,6 +287,7 @@ def verify_export_migration_reapply(repository: Path, query):
                 if execute("SELECT archived_before_lifecycle FROM drugs WHERE id=1") != ['1']:
                     raise RuntimeError('Medication replay changed existing archive history')
         verify_medication_default_expressions(folder, execute)
+        verify_medication_comment_literals(folder, execute)
         names += tuple(migration.name for migration in medication_migrations)
         return {'protocol': 1, 'status': 'PARTIAL_DDL_REPLAY_PASSED',
                 'nativeWitnessPreserved': True, 'existingAttemptPreserved': True,
@@ -322,3 +323,27 @@ def verify_medication_default_expressions(folder: Path, execute):
             raise RuntimeError('The widened favourite fields changed an expression default')
         if execute(f"SELECT method FROM drugs WHERE id={key}") != ['take']:
             raise RuntimeError('The widened prescription method changed an expression default')
+
+
+def verify_medication_comment_literals(folder: Path, execute):
+    """Exercise widening with apostrophes and backslashes in existing schema comments."""
+    comment = "O'Neil " + chr(92) + "original"
+    literal = "'" + comment.replace("'", "''") + "'"
+    prefix = "SET SESSION sql_mode='STRICT_ALL_TABLES,NO_BACKSLASH_ESCAPES';\n"
+    execute(prefix + f"ALTER TABLE formBPMH MODIFY drugs BLOB COMMENT {literal}, "
+            f"MODIFY note VARCHAR(40) COMMENT {literal}; "
+            f"ALTER TABLE favorites MODIFY unit VARCHAR(5) COMMENT {literal}; "
+            f"ALTER TABLE drugs MODIFY method VARCHAR(30) COMMENT {literal}")
+    for version in (57, 59, 60, 61):
+        migration = next(folder.glob(f'V1.0.59.{version}__*.sql')).read_text()
+        execute(prefix + migration)
+        execute(prefix + migration)
+    rows = execute("SELECT COLUMN_NAME, DATA_TYPE, HEX(COLUMN_COMMENT) "
+                   "FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND "
+                   "((TABLE_NAME='formBPMH' AND COLUMN_NAME IN ('drugs','note')) OR "
+                   "(TABLE_NAME='favorites' AND COLUMN_NAME='unit') OR "
+                   "(TABLE_NAME='drugs' AND COLUMN_NAME='method')) ORDER BY COLUMN_NAME")
+    expected = comment.encode().hex().upper()
+    if rows != [f'{name}\t{kind}\t{expected}' for name, kind in
+                [('drugs', 'mediumblob'), ('method', 'varchar'), ('note', 'mediumtext'), ('unit', 'varchar')]]:
+        raise RuntimeError('The widened medication fields changed a column comment in NO_BACKSLASH_ESCAPES mode')

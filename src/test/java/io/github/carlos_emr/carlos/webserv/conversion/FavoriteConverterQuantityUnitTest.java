@@ -68,6 +68,34 @@ class FavoriteConverterQuantityUnitTest {
     }
 
     @org.junit.jupiter.api.Test
+    void shouldCopyAnOwnedHistoricalMaximumOnlyFavorite() throws Exception {
+        var source = favoriteWithQuantity("30");
+        source.setId(77);
+        source.setProviderNo("999998");
+        source.setTakeMin(-1f);
+        source.setTakeMax(3f);
+        var actor = new LoggedInInfo();
+        var provider = new io.github.carlos_emr.carlos.commn.model.Provider();
+        provider.setProviderNo("999998");
+        actor.setLoggedInProvider(provider);
+        var dao = org.mockito.Mockito.mock(FavoriteDao.class);
+        org.mockito.Mockito.when(dao.find(source.getId())).thenReturn(source);
+        var converter = new FavoriteConverterImpl(dao);
+        var transfer = converter.getAsTransferObject(actor, source);
+        transfer.setProviderIdentifier(null);
+        transfer.setFavoriteName("Copied range");
+
+        var copy = converter.getAsDomainObject(actor, transfer);
+
+        assertThat(copy.getName()).isEqualTo("Copied range");
+        assertThat(copy.recordedTakeMin()).isEqualTo(-1f);
+        assertThat(copy.recordedTakeMax()).isEqualTo(3f);
+        transfer.setTakeMax(2f);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> converter.getAsDomainObject(actor, transfer))
+                .isInstanceOf(io.github.carlos_emr.carlos.commn.model.Drug.InvalidDoseRangeException.class);
+    }
+
+    @org.junit.jupiter.api.Test
     void shouldKeepTheRecordedStrengthUnit_whenALegacyFavouriteOmitsTheAmount() {
         var transfer = new io.github.carlos_emr.carlos.webserv.rest.to.model.FavoriteTo1();
         transfer.setFavoriteName("Synthetic favourite");

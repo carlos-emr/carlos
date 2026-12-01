@@ -319,6 +319,29 @@ class OmpO09MedicationUnitTest {
     }
 
     @Test
+    void shouldPreserveTheSeparateStrengthUnitAndAuthoredDuration_whenReadingTheQrMessage() throws Exception {
+        var drug = new Drug();
+        drug.setGenericName("Synthetic capsule");
+        drug.setDrugForm("capsule");
+        drug.setDosage("500");
+        drug.setUnit("mg");
+        drug.setDuration("1 month");
+        OMP_O09 message = new OMP_O09();
+        message.initQuickstart("OMP", "O09", "P");
+        message.getORDER().getORC().getOrderControl().setValue("NW");
+        OmpO09Builder.fillRxo(message.getORDER().getRXO(), drug);
+        OmpO09Builder.fillTq1(message.getORDER(), drug);
+
+        PipeParser parser = new PipeParser();
+        var order = ((OMP_O09) parser.parse(parser.encode(message))).getORDER();
+        assertThat(order.getRXO().getProviderSPharmacyTreatmentInstructions(1).getText().getValue())
+                .isEqualTo("Product strength as recorded: 500 mg");
+        var timing = order.getTIMING(0).getTQ1();
+        assertThat(timing.getServiceDuration().getQuantity().getValue()).isNull();
+        assertThat(timing.getTextInstruction().getValue()).isEqualTo("Duration as recorded: 1 month");
+    }
+
+    @Test
     void shouldHandleInvalidDinDoseBoundsUnstructuredQuantitySuffixAndNonNumericDuration_withoutInventingFields() throws Exception {
         // Non-8-digit DIN, non-numeric cdsDoseText with doseUnit, unstructured quantity already ending with unitName, non-numeric duration.
         Drug nonNumericDose = new Drug();

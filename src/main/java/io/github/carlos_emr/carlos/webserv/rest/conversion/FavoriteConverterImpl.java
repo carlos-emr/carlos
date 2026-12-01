@@ -71,7 +71,8 @@ public class FavoriteConverterImpl extends AbstractConverter<Favorite, FavoriteT
     public Favorite getAsDomainObject(LoggedInInfo loggedInInfo, FavoriteTo1 t) throws ConversionException {
 
         if (t == null) throw new jakarta.ws.rs.BadRequestException("A favorite is required");
-        if (RxUtil.isOnlyRecordedDoseBound(t.getTakeMin(), t.getTakeMax())) {
+        if (RxUtil.isOnlyRecordedDoseBound(t.getTakeMin(), t.getTakeMax())
+                || (t.getTakeMin() == -1f && RxUtil.isOnlyRecordedDoseBound(t.getTakeMax(), t.getTakeMin()))) {
             return copyHistoricalRange(loggedInInfo, t);
         }
         if (!Float.isFinite(t.getTakeMin()) || !Float.isFinite(t.getTakeMax())

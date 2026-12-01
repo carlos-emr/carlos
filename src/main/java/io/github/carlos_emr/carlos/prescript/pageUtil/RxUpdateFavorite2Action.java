@@ -219,8 +219,8 @@ public final class RxUpdateFavorite2Action extends ActionSupport {
         float minimum;
         float maximum;
         try {
-            minimum = minText == null ? favorite.getTakeMin() : Float.parseFloat(minText);
-            maximum = maxText == null ? favorite.getTakeMax() : Float.parseFloat(maxText);
+            minimum = parseDoseBound(minText, favorite.getTakeMin());
+            maximum = parseDoseBound(maxText, favorite.getTakeMax());
         } catch (NumberFormatException invalid) {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST);
             return false;
@@ -237,6 +237,16 @@ public final class RxUpdateFavorite2Action extends ActionSupport {
         favorite.setTakeMin(minimum);
         favorite.setTakeMax(maximum);
         return true;
+    }
+
+    private static float parseDoseBound(String submitted, float stored) {
+        if (submitted == null) return stored;
+        float value = Float.parseFloat(submitted);
+        if (Float.isFinite(value) && new java.math.BigDecimal(submitted.strip())
+                .compareTo(new java.math.BigDecimal(Float.toString(value))) != 0) {
+            throw new NumberFormatException("Dose bound cannot be stored at the submitted precision");
+        }
+        return value;
     }
 
     private static final int FAVORITE_QUANTITY_MAX_LENGTH = 1024;

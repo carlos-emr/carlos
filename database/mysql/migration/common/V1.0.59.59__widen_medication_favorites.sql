@@ -17,6 +17,7 @@ BEGIN
     DECLARE expression_sql TEXT DEFAULT '';
     DECLARE cursor_pos, escape_pos INT DEFAULT 1;
     DECLARE escaped_char CHAR(1);
+    DECLARE no_backslash_escapes BOOLEAN DEFAULT FIND_IN_SET('NO_BACKSLASH_ESCAPES', @@SESSION.sql_mode) > 0;
     SELECT DATA_TYPE, COLUMN_TYPE, CHARACTER_MAXIMUM_LENGTH, CHARACTER_SET_NAME, COLLATION_NAME,
            IS_NULLABLE, COLUMN_DEFAULT, EXTRA, COLUMN_COMMENT
       INTO old_type, old_column_type, old_length, old_charset, old_collation,
@@ -73,9 +74,15 @@ BEGIN
                 CASE WHEN old_default IS NULL THEN ''
                      WHEN LOCATE('mariadb', LOWER(VERSION())) > 0 THEN CONCAT(' DEFAULT ', old_default)
                      WHEN old_extra = 'DEFAULT_GENERATED' THEN CONCAT(' DEFAULT (', old_default, ')')
-                     WHEN required_type IN ('TEXT','MEDIUMTEXT') THEN CONCAT(' DEFAULT (', QUOTE(old_default), ')')
-                     ELSE CONCAT(' DEFAULT ', QUOTE(old_default)) END,
-                IF(COALESCE(old_comment, '') = '', '', CONCAT(' COMMENT ', QUOTE(old_comment)))));
+                     WHEN required_type IN ('TEXT','MEDIUMTEXT') THEN CONCAT(' DEFAULT (', IF(no_backslash_escapes,
+                             CONCAT(CHAR(39), REPLACE(old_default, CHAR(39), CHAR(39,39)), CHAR(39)),
+                             QUOTE(old_default)), ')')
+                     ELSE CONCAT(' DEFAULT ', IF(no_backslash_escapes,
+                             CONCAT(CHAR(39), REPLACE(old_default, CHAR(39), CHAR(39,39)), CHAR(39)),
+                             QUOTE(old_default))) END,
+                IF(COALESCE(old_comment, '') = '', '', CONCAT(' COMMENT ', IF(no_backslash_escapes,
+                        CONCAT(CHAR(39), REPLACE(old_comment, CHAR(39), CHAR(39,39)), CHAR(39)),
+                        QUOTE(old_comment))))));
     END IF;
 END$$
 DELIMITER ;

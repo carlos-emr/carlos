@@ -97,8 +97,8 @@
         "scripts/eform-select-prefill-fixture-check.js"
       ],
       "source": "scripts/eform-select-prefill-fixture-check.js",
-      "sourceSha256": "9b6bfd5b6977c6f4f8fc32986e47e1332d7ef51033f8fbaf8e8e44ecb35eb2f8",
-      "minimumAssertions": 83
+      "sourceSha256": "132eafa14410def62f6de1480ad95a8387521b227d0405d52d98e87005bd07c8",
+      "minimumAssertions": 84
     },
     {
       "id": "dashboard-tickler-picker-browser-check",

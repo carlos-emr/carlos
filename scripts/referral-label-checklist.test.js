@@ -58,7 +58,7 @@ test('check, clear and check are acknowledged in click order before batch printi
   assert.equal(f.requests[2].options.data.checked, true);
   assert.equal(f.navigation.length, 0);
   f.requests[2].resolve(rows);
-  assert.deepEqual(f.navigation, ['print-labels']);
+  assert.deepEqual(f.navigation, ['print-labels?revision=3']);
   assert.equal(f.cells[0].textContent, rows[0].formattedName);
   assert.equal(f.box.checked, true);
 });

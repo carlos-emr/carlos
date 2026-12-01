@@ -119,7 +119,10 @@
         });
     }, true);
     printButton.addEventListener('click', function () {
-        function print() { window.location.assign(list.dataset.printUrl); }
+        function print() {
+            var url = list.dataset.printUrl;
+            window.location.assign(url + (url.includes('?') ? '&' : '?') + 'revision=' + encodeURIComponent(revision));
+        }
         if (!queue.length) print();
         else hold(print);
     });

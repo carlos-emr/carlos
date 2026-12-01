@@ -75,19 +75,29 @@ def service_environment_is_known(unit="carlos-emr.service"):
     # An offline/unknown manager or another EnvironmentFile is unverifiable.
     properties = dict(line.split("=", 1) for line in systemctl(
         "show", "--all", "--property=LoadState,NeedDaemonReload,User,Group,SupplementaryGroups,Environment,EnvironmentFiles,"
-        "PassEnvironment,UnsetEnvironment,ExecStartEx," + ",".join(UNIT_FILE_OVERRIDES), unit).splitlines())
+        "PassEnvironment,UnsetEnvironment,ExecConditionEx,ExecStartPreEx,ExecStartEx,"
+        + ",".join(UNIT_FILE_OVERRIDES), unit).splitlines())
     expected = {"LoadState": "loaded", "NeedDaemonReload": "no", "User": "carlos", "Group": "carlos",
                 "EnvironmentFiles": "/etc/carlos-emr/carlos-emr.env (ignore_errors=yes)",
                 "SupplementaryGroups": "", "PassEnvironment": "", "UnsetEnvironment": ""}
     expected.update(dict.fromkeys(UNIT_FILE_OVERRIDES, ""))
     if any(properties.get(key) != value for key, value in expected.items()):
         return False
-    wrapper = "/usr/lib/carlos-emr/carlos-emr-tomcat"
-    start = properties.get("ExecStartEx", "")
-    if (re.findall(r"\bpath=([^ ;]+)", start) != [wrapper]
-            or re.findall(r"argv\[\]=([^;]+?)\s*;", start) != [wrapper + " run"]
-            or re.findall(r"\bflags=(.*?)\s*;", start) != [""]):
-        return False
+    prefix = "/usr/lib/carlos-emr/"
+    # A custom condition or pre-start command can supply different settings just
+    # before the packaged launcher runs.
+    commands = (
+        ("ExecConditionEx", "carlos-emr-o19-guard", "", "privileged"),
+        ("ExecStartPreEx", "carlos-emr-config-preflight", " reconcile", "privileged"),
+        ("ExecStartEx", "carlos-emr-tomcat", " run", ""),
+    )
+    for property_name, program, arguments, flags in commands:
+        path = prefix + program
+        command = properties.get(property_name, "")
+        if (re.findall(r"\bpath=([^ ;]+)", command) != [path]
+                or re.findall(r"argv\[\]=([^;]+?)\s*;", command) != [path + arguments]
+                or re.findall(r"\bflags=(.*?)\s*;", command) != [flags]):
+            return False
     if "Environment" not in properties:
         return False
     declared = shlex.split(properties["Environment"])

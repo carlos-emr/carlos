@@ -77,6 +77,7 @@ final class EFormSelectMarkup {
     private static final String DISABLED_ATTRIBUTE = "disabled";
     private static final String SELECT_TAG = "select";
     private static final String TEMPLATE_TAG = "template";
+    private static final String NOSCRIPT_TAG = "noscript";
     private static final String FORM_TAG = "form";
     /**
      * HTML's white space in a tag and in option text: tab, line feed, form feed, carriage return and space. A
@@ -348,7 +349,7 @@ final class EFormSelectMarkup {
      */
     private static boolean submittedWith(Element select, Document document, FormElement savedForm,
             Set<Element> savedFormControls) {
-        if (ancestorNamed(select, TEMPLATE_TAG, null) != null) return false;
+        if (isInert(select)) return false;
         if (savedForm == null) return true;
         if (isDisabledControl(select)) return false;
         if (select.hasAttr(FORM_TAG)) {
@@ -361,7 +362,7 @@ final class EFormSelectMarkup {
     /** The first {@code <form>} outside inert {@code <template>} content, or null. */
     private static FormElement firstLiveForm(Document document) {
         for (FormElement form : document.forms()) {
-            if (ancestorNamed(form, TEMPLATE_TAG, null) == null) return form;
+            if (!isInert(form)) return form;
         }
         return null;
     }
@@ -373,9 +374,14 @@ final class EFormSelectMarkup {
     private static boolean targetsForm(Document document, String id, Element savedForm) {
         if (id.isEmpty() || !id.equals(savedForm.id())) return false;
         return document.getElementsByAttribute("id").stream()
-                .filter(element -> id.equals(element.id()) && ancestorNamed(element, TEMPLATE_TAG, null) == null)
+                .filter(element -> id.equals(element.id()) && !isInert(element))
                 .findFirst()
                 .orElse(null) == savedForm;
+    }
+
+    private static boolean isInert(Element element) {
+        return ancestorNamed(element, TEMPLATE_TAG, null) != null
+                || ancestorNamed(element, NOSCRIPT_TAG, null) != null;
     }
 
     /** The nearest ancestor of {@code element} named {@code name} below {@code stop} (null: anywhere), or null. */

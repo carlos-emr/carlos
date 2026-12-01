@@ -50,17 +50,18 @@ component list must fit the database's UTF-8 `MEDIUMTEXT` capacity. Overlong inp
 refused before a write. In JSON and XML, an omitted refill count preserves the stored count and an
 explicit zero records no refills. On a native medication, a default read can represent
 an unknown dose bound as zero. A default edit of the same product preserves the
-underlying null when the client returns that zero. A different product uses its
-submitted dose bounds. A detailed read of a native medication represents an
-unrecorded `takeMin` or `takeMax` as JSON `null` or an omitted XML element.
-An omitted or null bound preserves the stored bound on a same-product update.
-A write with `medicationDetails` can explicitly set the bound to zero.
+underlying null when the client returns that zero. A detailed read of a native
+medication represents an unrecorded top-level `takeMin` or `takeMax` as JSON
+`null` or an omitted XML element. Omitting either top-level bound or sending
+`null` preserves its stored value on a same-product update. A new prescription
+or a product change stores an omitted bound as unrecorded. A write with
+`medicationDetails` can explicitly set the bound to zero.
 
-A provider can copy a historical favourite whose minimum is recorded and whose
-maximum is missing. Read it with `GET /rx/favorites`, change `favoriteName`, and
+A provider can copy a historical favourite with one recorded dose bound.
+Read it with `GET /rx/favorites`, change `favoriteName`, and
 post the returned object to `/rx/favorites`, including its original ID. Both the
 default and detailed reads support this copy. The saved copy retains the original
-missing maximum and any ingredient information omitted from the default response.
+missing bound and any ingredient information omitted from the default response.
 If the original belongs to another provider, the returned fields have changed, or
 two positive bounds are reversed, the request returns HTTP 400 with
 `INVALID_RX_DOSE_RANGE`. To change the regimen, supply reviewed dose bounds.

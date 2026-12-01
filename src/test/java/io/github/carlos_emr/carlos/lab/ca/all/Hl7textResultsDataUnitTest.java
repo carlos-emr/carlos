@@ -78,6 +78,17 @@ class Hl7textResultsDataUnitTest extends CarlosUnitTestBase {
     /** Whether the one result {@code fileResult} reads is a blocked test result. */
     private boolean blockedResult;
 
+    @ParameterizedTest
+    @CsvSource({"CML,100", "MDS,101"})
+    void shouldDetermineCurrentVersionFromTheStoredType_whenHistoryCannotBeParsed(String type, String expected) {
+        var messages = createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao.class);
+        var first = new io.github.carlos_emr.carlos.commn.model.Hl7TextMessage();
+        first.setType(type);
+        when(messages.find(101)).thenReturn(first);
+
+        assertThat(Hl7textResultsData.currentMeasurementVersion(new String[]{"101", "100"})).isEqualTo(expected);
+    }
+
     @BeforeEach
     void setUpDaos() throws Exception {
         // Measurement mapping and stored HL7 messages are looked up through SpringUtils at call time.
@@ -117,7 +128,15 @@ class Hl7textResultsDataUnitTest extends CarlosUnitTestBase {
         // The report's own row, which names the accession and filler number that lock its chain.
         var infos = (io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoDao) mockedBeans.get(
                 io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoDao.class);
-        when(infos.findLabId(anyInt())).thenReturn(new io.github.carlos_emr.carlos.commn.model.Hl7TextInfo());
+        var report = new io.github.carlos_emr.carlos.commn.model.Hl7TextInfo();
+        report.setAccessionNumber("SYNTHETIC-CHAIN");
+        when(infos.findLabId(anyInt())).thenReturn(report);
+        when(chainLocks.lockByAccession(report.getAccessionNumber())).thenReturn(
+                java.util.stream.IntStream.of(1111, 2222, 4616, 9999).mapToObj(id -> {
+                    var version = new io.github.carlos_emr.carlos.commn.model.Hl7TextInfo();
+                    version.setLabNumber(id);
+                    return version;
+                }).toList());
         doAnswer(invocation -> {
             Measurement measurement = invocation.getArgument(0);
             // A different id for each stored measurement: an extension attached to the wrong one is noticed.

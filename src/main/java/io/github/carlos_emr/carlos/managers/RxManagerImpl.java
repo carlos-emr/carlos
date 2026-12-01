@@ -272,7 +272,17 @@ public class RxManagerImpl implements RxManager {
 
         checkReplacementSource(d, old);
         CdsMedicationCompatibilityException.requireLegacyCompatible(d);
-        if (old.getCdsCurrentness() != null) requireRenewableImport(old, CdsImportedDispenseUnitResolver.resolve(List.of(old)));
+        if (old.getCdsCurrentness() != null) {
+            requireRenewableImport(old, CdsImportedDispenseUnitResolver.resolve(List.of(old)));
+            // Detailed history leaves source date anchors out of the DTO. An unrelated edit
+            // keeps the anchors so writeReplacement can also copy their precision records.
+            if (d.hasDetailedRestOrder() && d.hasSameProduct(old)
+                    && d.getRxDate() == null && d.getWrittenDate() == null && d.getEndDate() == null) {
+                d.setRxDate(old.getRxDate());
+                d.setWrittenDate(old.getWrittenDate());
+                d.setEndDate(old.getEndDate());
+            }
+        }
         d.prepareForReplacement(old);
         return writeReplacement(info, d, old);
     }

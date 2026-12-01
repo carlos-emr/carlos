@@ -32,6 +32,7 @@ import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionCallback;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -62,7 +63,7 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
  *
  * <p><b>Serialized.</b> The filing first locks the report rows of its chain through
  * {@link Hl7TextInfoChainLockDao} (accession, filler order number, its own row), then takes the
- * same report routing lock as matching and unlinking. It verifies the live patient match before
+ * same routing locks as matching and unlinking for every possible version of the report. It verifies the live patient match before
  * reading the chain or touching measurements. A second filing of the same report, or of its
  * correction, waits for the first and then reads what the first committed, so a late older version
  * finds it is no longer current and files nothing. The locks are database row locks, so a second
@@ -81,12 +82,8 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
  * path other than a user re-matching the lab, so the log and the audit row are how an operator finds
  * a lab left without measurements.</p>
  *
- * <p>Database connections: a filing after commit holds a second connection while the upload's own
- * is still bound to the thread, so N simultaneous uploads can hold 2N of the pool's connections
- * ({@code db_max_active}, 32 by default). The backoff between attempts is milliseconds, filing runs
- * on the uploading thread, and the number of simultaneous uploads is bounded by the servlet and web
- * service thread pools (see the upload connector's {@code maxThreads}), so a connection is never held
- * long on a lock failure.</p>
+ * <p>{@link #executeUpload} starts filing after the upload transaction has released its database
+ * connection. Filing stays on the uploading thread and uses its own connection.</p>
  */
 @Service
 public class LabMeasurementFilingService {
@@ -119,6 +116,29 @@ public class LabMeasurementFilingService {
     private final MeasurementsExtDao measurementsExtDao;
     private final MeasurementsDeletedDao measurementsDeletedDao;
     private final UnaryOperator<String> matchingLabs;
+
+    private static final class UploadFiling implements TransactionSynchronization {
+        final List<Runnable> callbacks = new ArrayList<>();
+        boolean committed;
+
+        @Override
+        public void afterCompletion(int status) {
+            committed = status == STATUS_COMMITTED;
+        }
+    }
+
+    /** Runs an upload-owned transaction, then files its reports after transaction cleanup. */
+    public static <T> T executeUpload(TransactionTemplate transaction, TransactionCallback<T> upload) {
+        var filing = new UploadFiling();
+        try {
+            return transaction.execute(status -> {
+                TransactionSynchronizationManager.registerSynchronization(filing);
+                return upload.doInTransaction(status);
+            });
+        } finally {
+            if (filing.committed) filing.callbacks.forEach(Runnable::run);
+        }
+    }
 
     // Two constructors: Spring is told which one builds the bean (without this it finds no default
     // constructor and the application does not start).
@@ -182,6 +202,12 @@ public class LabMeasurementFilingService {
                 || !TransactionSynchronizationManager.isActualTransactionActive()) {
             file(dto);
             return;
+        }
+        for (var synchronization : TransactionSynchronizationManager.getSynchronizations()) {
+            if (synchronization instanceof UploadFiling filing) {
+                filing.callbacks.add(() -> filedAfterCommit(dto));
+                return;
+            }
         }
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             @Override
@@ -295,13 +321,17 @@ public class LabMeasurementFilingService {
         // Locks BEFORE any plain read: under REPEATABLE READ a locking read does not open the
         // consistent-read snapshot, so the reads that follow see what the thread that held these
         // rows committed. Always the same order: accession, filler order number, the report's own row.
-        locks.lockByAccession(dto.accession());
-        locks.lockByFillerOrderNumber(dto.fillerOrderNumber());
+        var routingVersions = new java.util.TreeSet<Integer>();
+        locks.lockByAccession(dto.accession()).forEach(row -> routingVersions.add(row.getLabNumber()));
+        locks.lockByFillerOrderNumber(dto.fillerOrderNumber()).forEach(row -> routingVersions.add(row.getLabNumber()));
         Hl7TextInfo own = locks.lockByLabNumber(report);
         if (own == null) {
             return Result.LAB_REMOVED;
         }
-        routingLocks.lockRoutingReport(report);
+        // The accession and filler-order rows cover the chain before a snapshot is opened.
+        // Matchers take routing locks in this same numeric order.
+        routingVersions.add(report);
+        routingVersions.forEach(routingLocks::lockRoutingReport);
         if (!hasCurrentMatch(report, dto.patient())) {
             return Result.PATIENT_CHANGED;
         }
@@ -309,6 +339,9 @@ public class LabMeasurementFilingService {
         String[] chain = matchingLabs.apply(labNo).split(",");
         if (!Arrays.asList(chain).contains(labNo)) {
             throw new IllegalStateException("The incoming lab is absent from its resolved version chain");
+        }
+        if (Arrays.stream(chain).map(String::trim).map(Integer::valueOf).anyMatch(id -> !routingVersions.contains(id))) {
+            throw new IllegalStateException("The resolved lab chain extends beyond the locked reports");
         }
         // A late historical delivery must not replace the current version's measurements.
         if (!labNo.equals(Hl7textResultsData.currentVersion(chain, dto.revisionOrdered()))) {

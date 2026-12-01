@@ -144,17 +144,22 @@ public class LabMeasurementFilingServiceIntegrationTest extends LabMeasurementFi
 
     @Test
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
-    void shouldFileAfterTheUploadCommits_notBefore_whenCalledInsideTheUploadsTransaction() {
+    void shouldFileAfterTheUploadTransactionReleasesItsConnection() {
         int lab = storedReport("ACC-INT-AFTER");
         var service = service(String.valueOf(lab));
-        List<Measurement> beforeCommit = new TransactionTemplate(transactions).execute(status -> {
+        var upload = new TransactionTemplate(transactions) {
+            @Override
+            public <T> T execute(org.springframework.transaction.support.TransactionCallback<T> callback) {
+                T result = super.execute(callback);
+                assertThat(filedElsewhere(lab)).isEmpty();
+                return result;
+            }
+        };
+        LabMeasurementFilingService.executeUpload(upload, status -> {
             service.fileAfterCommit(filing(lab, "ACC-INT-AFTER", result(lab, "5.1", "3767")));
-            return filedElsewhere(lab);
+            return null;
         });
 
-        // Not while the upload's transaction was open; and, read from another connection, there once it ended:
-        // the filing committed in a transaction of its own.
-        assertThat(beforeCommit).isEmpty();
         assertThat(filedElsewhere(lab)).extracting(Measurement::getDataField).containsExactly("5.1");
     }
 
@@ -164,9 +169,10 @@ public class LabMeasurementFilingServiceIntegrationTest extends LabMeasurementFi
         int lab = storedReport("ACC-INT-ROLLEDBACK");
         var service = service(String.valueOf(lab));
 
-        new TransactionTemplate(transactions).executeWithoutResult(status -> {
+        LabMeasurementFilingService.executeUpload(new TransactionTemplate(transactions), status -> {
             service.fileAfterCommit(filing(lab, "ACC-INT-ROLLEDBACK", result(lab, "5.1", "3767")));
             status.setRollbackOnly();
+            return null;
         });
 
         assertThat(filedElsewhere(lab)).isEmpty();

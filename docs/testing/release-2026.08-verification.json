@@ -10748,7 +10748,7 @@
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/LabMeasurementFilingService.java": {
-      "reason": "Atomic, chain-serialized, repeatable lab measurement filing (#6391): locks accession, filler order number, and lab row before checking current version, archives superseded/own measurements for the patient, persists measurements and extensions atomically, retries lock failures with fresh transient entities, and runs after commit without undoing uploads.",
+      "reason": "Filing locks the source and routing rows before checking the current version and patient match. It archives and writes measurements atomically, retries lock failures with fresh entities, and runs after the upload connection is released.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/lab/ca/all/LabMeasurementFilingServiceUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/lab/ca/all/LabMeasurementFilingServiceIntegrationTest.java",
@@ -10759,6 +10759,21 @@
       "checks": [
         "java-all",
         "java-native-flyway",
+        "packaged-full"
+      ],
+      "workstreams": [
+        "T14",
+        "T28"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/FileUploadCheck.java": {
+      "reason": "The shared upload path files measurements only after a successful upload has returned its database connection. A rolled-back upload never files measurements.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/lab/ca/all/LabMeasurementFilingServiceIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/lab/LabUploadEntryPointsUnitTest.java"
+      ],
+      "checks": [
+        "java-all",
         "packaged-full"
       ],
       "workstreams": [
@@ -11728,6 +11743,18 @@
       "checks": [
         "node-all",
         "java-all"
+      ],
+      "workstreams": [
+        "T13"
+      ]
+    },
+    "src/main/webapp/WEB-INF/jsp/encounter/calculators/OsteoporoticFracture.jsp": {
+      "reason": "The calculator stays open until the encounter editor inserts its result.",
+      "tests": [
+        "scripts/legacy-case-management-save.test.js"
+      ],
+      "checks": [
+        "node-all"
       ],
       "workstreams": [
         "T13"

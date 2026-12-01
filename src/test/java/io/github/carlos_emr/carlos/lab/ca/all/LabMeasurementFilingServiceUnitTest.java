@@ -117,6 +117,12 @@ class LabMeasurementFilingServiceUnitTest extends CarlosUnitTestBase {
     }
 
     private LabMeasurementFilingService service(String chain) {
+        var reports = java.util.Arrays.stream(chain.split(",")).map(id -> {
+            var row = new Hl7TextInfo();
+            row.setLabNumber(Integer.parseInt(id.trim()));
+            return row;
+        }).toList();
+        when(locks.lockByFillerOrderNumber("FILL-1")).thenReturn(reports);
         return new LabMeasurementFilingService(transactions, locks, routingLocks, patientRoutings, measurementDao, measurementsExtDao,
                 measurementsDeletedDao, lab -> chain);
     }
@@ -155,15 +161,16 @@ class LabMeasurementFilingServiceUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldTakeEveryLockBeforeAnyReadOrWrite_whenFilingTheCurrentVersion() {
-        service("100,101").file(filing("101", 7, false));
+        service("101,100").file(filing("101", 7, false));
 
         InOrder order = inOrder(locks, routingLocks, patientRoutings, measurementDao, measurementsDeletedDao, measurementsExtDao);
         order.verify(locks).lockByAccession("ACC-1");
         order.verify(locks).lockByFillerOrderNumber("FILL-1");
         order.verify(locks).lockByLabNumber(101);
+        order.verify(routingLocks).lockRoutingReport(100);
         order.verify(routingLocks).lockRoutingReport(101);
         order.verify(patientRoutings).findByLabNoAndLabTypeForUpdate(101, "HL7");
-        order.verify(measurementDao).findByValue("lab_no", "100");
+        order.verify(measurementDao).findByValue("lab_no", "101");
         order.verify(measurementsDeletedDao).batchPersistAtomically(anyList());
         order.verify(measurementDao).batchRemoveAtomically(anyList());
         order.verify(measurementDao).persist(any(Measurement.class));

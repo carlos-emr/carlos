@@ -171,7 +171,7 @@ class RxFavoriteWriteUnitTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest
-    @org.junit.jupiter.params.provider.ValueSource(strings = {"3", "NaN", "-1", "invalid"})
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"3", "NaN", "-1", "invalid", "0.123456789", "1e-50"})
     void shouldRefuseInvalidNewBounds_whenEditingAFavorite(String minimum) throws Exception {
         editParameters(String.valueOf(FAVORITE_ID), "0");
         request.setParameter("takeMin", minimum);
@@ -769,7 +769,15 @@ class RxFavoriteWriteUnitTest extends CarlosUnitTestBase {
         String storedUnit = source == DispenseUnitSource.CONFIRMED_IMPORT ? "canister" : "puff";
         drug.setUnitName(storedUnit);
         drug.setRepeat(null);
-        if (source != DispenseUnitSource.NATIVE) drug.setCdsCurrentness("CURRENT");
+        if (source != DispenseUnitSource.NATIVE) {
+            drug.setCdsCurrentness("CURRENT");
+            drug.setCdsDoseText("1");
+            drug.setCdsProjectionIncomplete(false);
+            drug.setNoSubs(false);
+            drug.setNonAuthoritative(false);
+            drug.setTakeMin(1f);
+            drug.setTakeMax(1f);
+        }
         if (source == DispenseUnitSource.CONFIRMED_IMPORT || source == DispenseUnitSource.HISTORICAL_DOSE_COPY) {
             String importedQuantityUnit = source == DispenseUnitSource.CONFIRMED_IMPORT ? "canister" : null;
             var receipt = CdsMedicationReceiptFixture.receipt(drug, "puff", importedQuantityUnit, true, storedUnit);
@@ -777,10 +785,10 @@ class RxFavoriteWriteUnitTest extends CarlosUnitTestBase {
             registerMock(CdsImportConfigurationService.class, configuration);
             when(configuration.nativeBaselineKeys()).thenReturn(CdsMedicationReceiptFixture.KEYS);
             doAnswer(call -> {
-                Consumer<MedicationReceipt> accept = call.getArgument(1);
+                Consumer<MedicationReceipt> accept = call.getArgument(2);
                 accept.accept(receipt);
                 return null;
-            }).when(receipts).forEachMedicationReceipt(eq(1001), any());
+            }).when(receipts).forEachMedicationReceipt(eq(1001), eq(java.util.Set.of("drugs/77")), any());
         }
         when(drugDao.find(77)).thenReturn(drug);
         when(favoriteDao.createOrFind(any(Favorite.class))).thenAnswer(call -> {
@@ -801,7 +809,7 @@ class RxFavoriteWriteUnitTest extends CarlosUnitTestBase {
         action.execute();
 
         if (source == DispenseUnitSource.NATIVE) verifyNoInteractions(receipts);
-        else verify(receipts).forEachMedicationReceipt(eq(1001), any());
+        else verify(receipts).forEachMedicationReceipt(eq(1001), eq(java.util.Set.of("drugs/77")), any());
         if (source == DispenseUnitSource.UNCONFIRMED_IMPORT) {
             assertThat(response.getStatus()).isEqualTo(409);
             assertThat(response.getHeader("X-Carlos-Rx-Review")).isEqualTo("dispensing");

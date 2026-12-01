@@ -47,7 +47,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
-import java.util.Objects;
 
 /**
  * Converts between domain Drug object and transfer Drug objects.
@@ -100,8 +99,8 @@ public class DrugConverterImpl extends AbstractConverter<Drug, DrugTo1> implemen
             d.setAtc(MedicationDetails.requireFits(t.getAtc(), 20));
             d.setRegionalIdentifier(MedicationDetails.requireFits(t.getRegionalIdentifier(), 100));
             d.setDosage(MedicationDetails.requireMediumText(new DrugStrength(t.getStrength(), t.getStrengthUnit()).dosageText()));
-            d.setTakeMax(Objects.requireNonNullElse(t.getTakeMax(), 0f));
-            d.setTakeMin(Objects.requireNonNullElse(t.getTakeMin(), 0f));
+            if (t.hasSubmittedTakeMax()) d.setTakeMax(t.getTakeMax());
+            if (t.hasSubmittedTakeMin()) d.setTakeMin(t.getTakeMin());
             d.setRxDate(t.getRxDate());
             d.setEndDate(t.getEndDate());
             d.setWrittenDate(t.getWrittenDate());

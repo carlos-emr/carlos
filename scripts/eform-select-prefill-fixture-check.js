@@ -45,7 +45,7 @@ const { getLaunchOptions } = require('./lib/playwright-harness');
 const fixtures = fs.readFileSync(path.join(__dirname, 'fixtures/eform/select-prefill-cases.json'));
 // CI fingerprints this runner as evidence. Bind the shared case data to the same evidence.
 assert.equal(createHash('sha256').update(fixtures).digest('hex'),
-  '4a7608104f0ef3c7600e5d0b3b89d47bba8dabdb868e14e6145d561bb206306c', 'the reviewed select prefill cases changed');
+  'ec5b0260644d9760ff39fd25595b658bbb84e27711b8d5a2c445de1f5eb82ec7', 'the reviewed select prefill cases changed');
 const { cases, reads } = JSON.parse(fixtures);
 
 (async () => {

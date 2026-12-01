@@ -389,6 +389,8 @@ class TestReportLeaseUpgrade(unittest.TestCase):
                                              suffix=".service") as unit:
                 unit.write("[Service]\nUser=carlos\nGroup=carlos\n"
                            "EnvironmentFile=-/etc/carlos-emr/carlos-emr.env\n"
+                           "ExecCondition=+/usr/lib/carlos-emr/carlos-emr-o19-guard\n"
+                           "ExecStartPre=+/usr/lib/carlos-emr/carlos-emr-config-preflight reconcile\n"
                            "ExecStart=/usr/lib/carlos-emr/carlos-emr-tomcat run\n")
                 unit.flush()
                 unit_path = Path(unit.name)
@@ -400,7 +402,9 @@ class TestReportLeaseUpgrade(unittest.TestCase):
                 conf = dropin / "site.conf"
                 try:
                     for setting in ('Environment="JAVA_TOOL_OPTIONS=-Duser.home=/private-marker"',
-                                    "SupplementaryGroups=adm"):
+                                    "SupplementaryGroups=adm", "ExecCondition=/bin/true",
+                                    "ExecStartPre=+/usr/local/bin/stage-settings",
+                                    "ExecStartPre=\nExecStartPre=/usr/lib/carlos-emr/carlos-emr-config-preflight reconcile"):
                         with self.subTest(setting=setting):
                             conf.write_text(f"[Service]\n{setting}\n")
                             subprocess.run(reload_manager, check=True)

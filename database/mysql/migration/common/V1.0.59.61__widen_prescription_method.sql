@@ -11,6 +11,7 @@ BEGIN
     DECLARE expression_sql TEXT DEFAULT '';
     DECLARE cursor_pos, escape_pos INT DEFAULT 1;
     DECLARE escaped_char CHAR(1);
+    DECLARE no_backslash_escapes BOOLEAN DEFAULT FIND_IN_SET('NO_BACKSLASH_ESCAPES', @@SESSION.sql_mode) > 0;
     SELECT DATA_TYPE, CHARACTER_MAXIMUM_LENGTH, CHARACTER_SET_NAME, COLLATION_NAME,
            IS_NULLABLE, COLUMN_DEFAULT, EXTRA, COLUMN_COMMENT
       INTO field_type, field_length, field_charset, field_collation,
@@ -48,8 +49,12 @@ BEGIN
             CASE WHEN field_default IS NULL THEN ''
                  WHEN LOCATE('mariadb', LOWER(VERSION())) > 0 THEN CONCAT(' DEFAULT ', field_default)
                  WHEN field_extra = 'DEFAULT_GENERATED' THEN CONCAT(' DEFAULT (', field_default, ')')
-                 ELSE CONCAT(' DEFAULT ', QUOTE(field_default)) END,
-            IF(COALESCE(field_comment, '') = '', '', CONCAT(' COMMENT ', QUOTE(field_comment))));
+                 ELSE CONCAT(' DEFAULT ', IF(no_backslash_escapes,
+                         CONCAT(CHAR(39), REPLACE(field_default, CHAR(39), CHAR(39,39)), CHAR(39)),
+                         QUOTE(field_default))) END,
+            IF(COALESCE(field_comment, '') = '', '', CONCAT(' COMMENT ', IF(no_backslash_escapes,
+                    CONCAT(CHAR(39), REPLACE(field_comment, CHAR(39), CHAR(39,39)), CHAR(39)),
+                    QUOTE(field_comment)))));
         PREPARE carlos_method_stmt FROM @carlos_method_ddl;
         EXECUTE carlos_method_stmt;
         DEALLOCATE PREPARE carlos_method_stmt;

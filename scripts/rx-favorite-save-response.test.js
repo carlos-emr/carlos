@@ -32,6 +32,15 @@ function harness(fetchResponse) {
   return { save: () => context.ajaxUpdateRow(3), banner, requests, alerts, errors, form };
 }
 
+test('renaming a favorite submits the selected frequency recorded outside the catalog', async () => {
+  assert.match(jsp, /<option value="<%= SafeEncode\.forHtmlAttribute\(savedFrequency\) %>" selected="selected">/);
+  const s = harness(async () => ({status: 204, redirected: false, text: async () => ''}));
+  s.form.fldFrequencyCode3.value = 'every other Tuesday';
+  s.form.fldFavoriteName3.value = 'Renamed favorite';
+  await s.save();
+  assert.equal(new URLSearchParams(s.requests[0].options.body).get('frequencyCode'), 'every other Tuesday');
+});
+
 test('favorite save hides stale success and waits for response completion before showing saved', async () => {
   let finishBody, bodyReads = 0;
   const body = new Promise(resolve => { finishBody = resolve; });
