@@ -383,9 +383,63 @@ class DemographicExportAction42ActionDosageXmlUnitTest extends DemographicExport
                         "Recorded protocol identifier", "Recorded prior prescription reference", "Recorded notes");
     }
 
+    @Test
+    void shouldRetainTheRecordedDoseAndUnit_whenBothFitTheArchive() throws Exception {
+        Drug source = new Drug();
+        source.setId(96);
+        source.setBrandName("Synthetic liquid");
+        source.setCdsDoseText("1.5");
+        source.setUnit("mL");
+
+        var medication = exportMedication(source);
+
+        assertThat(medication.getDosage()).isEqualTo("1.5");
+        assertThat(medication.getDosageUnitOfMeasure()).isEqualTo("mL");
+    }
+
+    @Test
+    void shouldRequestReview_whenTheStoredIngredientListIsUnreadable(@TempDir Path directory) throws Exception {
+        Drug source = new Drug();
+        source.setId(96);
+        source.setBrandName("Synthetic combination");
+        source.setDosage("5 mg");
+        source.setMedicationComponents("[invalid");
+
+        var exported = exportMedication(source);
+        assertThat(exported.getResidualInfo().getDataElementArray()).anySatisfy(field -> {
+            assertThat(field.getName()).isEqualTo(CdsNativeExtensionContract.MEDICATION_ARCHIVE_REGIMEN);
+            assertThat(field.getContent()).contains("\"requiresReconciliation\":true").doesNotContain("medication_components");
+        });
+        var file = Files.write(directory.resolve("unreadable-ingredients.xml"), streamedArchive().get(patientXml(101, "FAKE-Ann")));
+        var medication = new CdsClinicalNormalizationService(new CdsFieldParser()).medication(parseArchiveMedication(file));
+        assertThat(medication.sourceRequiresReconciliation()).isTrue();
+        assertThat(source.getMedicationComponents()).isEqualTo("[invalid");
+    }
+
+    @Test
+    void shouldKeepNotesAndRequestReview_whenTheFullDrugNameExceedsTheRemainingNoteSpace() throws Exception {
+        String name = "b".repeat(121);
+        String note = "n".repeat(32768);
+        Drug source = new Drug();
+        source.setId(97);
+        source.setBrandName(name);
+        source.setComment(note);
+
+        var medication = exportMedication(source);
+
+        assertThat(medication.getNotes()).isEqualTo(CdsNativeExtensionContract.MEDICATION_LONG_NAME_LABEL + name);
+        assertThat(medication.getResidualInfo().getDataElementArray()).anySatisfy(field -> {
+            assertThat(field.getName()).isEqualTo("Recorded notes");
+            assertThat(field.getContent()).isEqualTo(note);
+        }).anySatisfy(field -> {
+            assertThat(field.getName()).isEqualTo(CdsNativeExtensionContract.MEDICATION_ARCHIVE_REGIMEN);
+            assertThat(field.getContent()).contains("\"requiresReconciliation\":true");
+        });
+    }
+
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
-    void shouldRestoreOrderedIngredientsFromANativeCombinationArchive(boolean longNames, @TempDir Path directory) throws Exception {
+    void shouldRestoreOrderedIngredients_whenReimportingANativeCombinationArchive(boolean longNames, @TempDir Path directory) throws Exception {
         Drug original = new Drug();
         original.setId(96);
         original.setBrandName("Synthetic combination");

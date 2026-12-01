@@ -243,6 +243,7 @@ final class Cds4MedicationExportSupport {
             String combined = notes == null ? nameLine : nameLine + "\n" + notes;
             if (combined.codePointCount(0, combined.length()) > 32768) {
                 addResidualText(medication, "Recorded notes", notes);
+                incomplete = true;
                 combined = nameLine;
             }
             medication.setNotes(combined);

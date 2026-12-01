@@ -263,6 +263,22 @@ class DrugStrengthUnitTest {
         assertThat(DrugStrength.fromDosage("10 mg / 20 U", 1, "mg / 20 U").unit()).isEqualTo("mg / 20 U");
     }
 
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', nullValues = "ABSENT", value = {
+            "5 mg / 2 sachets | 1 | ABSENT | 5 | mg / 2 sachets",
+            "1 g / 2 g cream  | 2 | g      | 1 | g",
+            "1 g / 2 g cream  | 2 | mg     | ABSENT | ABSENT",
+            "1 g / 2 g        | 2 | kg     | ABSENT | ABSENT",
+            "5 mg / mL + 2    | 2 | ABSENT | ABSENT | ABSENT",
+            "mg               | 1 | ABSENT | ABSENT | mg",
+            "?                | 1 | ABSENT | ABSENT | ABSENT"
+    })
+    void shouldKeepOnlySupportedStrengths_whenAFormOrRecordedIngredientQualifiesTheRatio(
+            String dosage, int ingredientCount, String firstUnit, Float expectedAmount, String expectedUnit) {
+        assertThat(DrugStrength.fromDosage(dosage, ingredientCount, firstUnit))
+                .isEqualTo(new DrugStrength(expectedAmount, expectedUnit));
+    }
+
     @Test
     void shouldLeaveStrengthUnconfirmedWhenTheDenominatorUnitIsMissing() {
         assertThat(DrugStrength.fromDosage("5 mg / 20")).isEqualTo(new DrugStrength(null, null));

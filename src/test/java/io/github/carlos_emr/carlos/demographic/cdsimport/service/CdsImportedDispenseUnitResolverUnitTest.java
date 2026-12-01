@@ -253,7 +253,7 @@ class CdsImportedDispenseUnitResolverUnitTest {
 
     @org.junit.jupiter.params.ParameterizedTest
     @org.junit.jupiter.params.provider.ValueSource(strings = {"same", "differentUnit", "badPayload", "noKey", "invalidKey"})
-    void shouldCombineOnlyVerifiedEvidenceFromTheSameCheckpoint(String replay) throws Exception {
+    void shouldCombineOnlyVerifiedEvidence_whenReceiptsShareACheckpoint(String replay) throws Exception {
         var drug = drug(7, 23, "mg", "tablet");
         var first = JSON.valueToTree(receipt(drug, "mg", "tablet", true, "tablet"));
         ((com.fasterxml.jackson.databind.node.ObjectNode) first).put("checkpointKey", hash("same checkpoint"));
