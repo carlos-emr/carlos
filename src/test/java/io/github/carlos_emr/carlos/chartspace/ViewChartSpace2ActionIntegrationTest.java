@@ -21,6 +21,8 @@
  */
 package io.github.carlos_emr.carlos.chartspace;
 
+import io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferenceResolver;
+import io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferences;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
@@ -97,6 +99,9 @@ class ViewChartSpace2ActionIntegrationTest extends CarlosWebTestBase {
         when(layouts.resolve(anyString())).thenReturn(new ChartSpaceLayoutService.Resolved(
                 ChartSpacePreset.DEFAULT, ChartSpaceLayoutService.Source.BUILT_IN));
         replaceSpringUtilsBean(ChartSpaceLayoutService.class, layouts);
+        EchartDisplayPreferenceResolver displayPreferences = mock(EchartDisplayPreferenceResolver.class);
+        when(displayPreferences.resolve(anyString())).thenReturn(EchartDisplayPreferences.fromStoredValues(java.util.Map.of()));
+        replaceSpringUtilsBean(EchartDisplayPreferenceResolver.class, displayPreferences);
     }
 
     @Test

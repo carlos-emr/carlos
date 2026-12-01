@@ -1,0 +1,44 @@
+# ChartSpace mockup and test patients (#4349)
+
+ChartSpace is the configurable chart view being built to replace the legacy eChart. For now it
+must look like the legacy encounter page (coloured box headers, dense one-line rows, three
+columns, history boxes over the notes). The work is building a **configuration engine** without
+knowing yet what each clinic or specialty will configure.
+
+## The mockup
+
+`chartspace-mockup.html` is a working Bootstrap 5 mockup of the whole idea with sample data. Open
+it in a browser from a checkout; it loads the application's own Bootstrap 5.3.8 from
+`src/main/webapp/library`. The mockup has no server code and no real patient data; every name is
+`FAKE-`.
+
+What it demonstrates, and where each piece stands in the real page:
+
+| Idea | Mockup | Real ChartSpace page |
+|------|--------|----------------------|
+| Legacy look: header colours, column order, one-line rows | Yes | Yes (`css/chartspace.css`) |
+| "6 of 18" in the header and a "▾ 12 more" bar, so a box that is showing everything looks different from one that isn't | Yes | Yes |
+| Expand a box on hover (overlays the boxes below, widens toward the centre), with a provider setting to turn it off | Yes | Yes: Preferences > eChart > "Expand ChartSpace Boxes on Hover" |
+| Sizes as variables (`--cs-visible-rows`, `--cs-row-h`, column widths, open-box width, hover delay) | Yes, with sliders | Variables in place; no clinic setting writes them yet |
+| Each box shown, always shown, tucked away or off; moved between columns; reordered | Yes | Presets only (`ChartSpacePreset`) |
+| Empty boxes: tucked into "More boxes", collapsed to the title bar, or shown empty | Yes | Tucked into the "Hidden" panel |
+| "More boxes": a box of boxes at the end of a column that opens on hover | Yes | Not yet (the "Hidden" button) |
+| History (CPP) boxes and read-only encounter notes in the centre | Yes | Placeholder text; next to build |
+| Per-provider layout with a clinic default | Scope selector | Yes (`ChartSpaceLayoutService`) |
+
+The stored-layout JSON shown at the bottom of the mockup's configuration panel is the proposed
+shape for a provider's own layout: box ids, per-box mode and row count, and the size settings.
+It never contains patient data.
+
+## Test patients
+
+Every ChartSpace change is checked against two demo patients from the development database
+(`.devcontainer/db/scripts/development.sql`), which cover the two visual edge cases:
+
+| Case | demographicNo | Patient | What it exercises |
+|------|---------------|---------|-------------------|
+| Full history | 1 | FAKE-Jacky FAKE-Jones | Every box has rows; Labs (81), Consultations (256) and Forms overflow, so "more", hover and scrolling all show. History notes in every CPP issue. |
+| Minimal history | 4 | FAKE-Kevin FAKE-Vastal | Nothing on file except due preventions: every other box is empty, the right column collapses and the "Hidden" panel holds the rest. |
+
+Open them at `/carlos/encounter/chartspace?demographicNo=1` and `?demographicNo=4` while signed
+in as the devcontainer user.

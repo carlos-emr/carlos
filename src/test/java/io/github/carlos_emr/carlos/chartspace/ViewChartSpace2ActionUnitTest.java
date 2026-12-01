@@ -23,6 +23,8 @@ package io.github.carlos_emr.carlos.chartspace;
 
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferenceResolver;
+import io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferences;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -68,6 +70,7 @@ class ViewChartSpace2ActionUnitTest {
     private DemographicManager demographicManager;
     private ViewChartSpace2Action action;
     private ChartSpaceLayoutService layoutService;
+    private EchartDisplayPreferenceResolver displayPreferences;
 
     @BeforeEach
     void setUp() {
@@ -91,8 +94,10 @@ class ViewChartSpace2ActionUnitTest {
         layoutService = mock(ChartSpaceLayoutService.class);
         when(layoutService.resolve("999998")).thenReturn(new ChartSpaceLayoutService.Resolved(
                 ChartSpacePreset.EYE_CARE, ChartSpaceLayoutService.Source.PROVIDER));
+        displayPreferences = mock(EchartDisplayPreferenceResolver.class);
+        when(displayPreferences.resolve("999998")).thenReturn(EchartDisplayPreferences.fromStoredValues(java.util.Map.of()));
         action = new ViewChartSpace2Action(new ChartSpaceRequestValidator(securityInfoManager, caseManagementManager),
-                demographicManager, layoutService);
+                demographicManager, layoutService, displayPreferences);
     }
 
     private static Demographic fakePatient() {
@@ -193,11 +198,33 @@ class ViewChartSpace2ActionUnitTest {
     }
 
     @Test
+    void shouldExpandBoxesOnHover_byDefault() throws Exception {
+        request.setParameter("demographicNo", "2");
+        when(securityInfoManager.hasPrivilege(any(), eq("_eChart"), eq("r"), eq("2"))).thenReturn(true);
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+
+        assertThat(request.getAttribute("csExpandOnHover")).isEqualTo(Boolean.TRUE);
+    }
+
+    @Test
+    void shouldNotExpandBoxesOnHover_whenTheProviderTurnedItOff() throws Exception {
+        request.setParameter("demographicNo", "2");
+        when(securityInfoManager.hasPrivilege(any(), eq("_eChart"), eq("r"), eq("2"))).thenReturn(true);
+        when(displayPreferences.resolve("999998")).thenReturn(EchartDisplayPreferences.fromStoredValues(
+                java.util.Map.of("chartspace_expand_on_hover", "false")));
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+
+        assertThat(request.getAttribute("csExpandOnHover")).isEqualTo(Boolean.FALSE);
+    }
+
+    @Test
     void shouldResolveNoLayout_whenThePatientCheckFails() {
         request.setParameter("demographicNo", "2");
 
         org.assertj.core.api.Assertions.assertThatThrownBy(() -> action.execute()).isInstanceOf(SecurityException.class);
-        org.mockito.Mockito.verifyNoInteractions(layoutService);
+        org.mockito.Mockito.verifyNoInteractions(layoutService, displayPreferences);
     }
 
     @Test

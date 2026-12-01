@@ -23,6 +23,7 @@ package io.github.carlos_emr.carlos.chartspace;
 
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
+import io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferenceResolver;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -66,6 +67,7 @@ public class ViewChartSpace2Action extends ActionSupport {
     private final transient ChartSpaceRequestValidator validator;
     private final transient DemographicManager demographicManager;
     private final transient ChartSpaceLayoutService layoutService;
+    private final transient EchartDisplayPreferenceResolver displayPreferences;
 
     private static final com.fasterxml.jackson.databind.ObjectMapper JSON = new com.fasterxml.jackson.databind.ObjectMapper();
 
@@ -77,7 +79,8 @@ public class ViewChartSpace2Action extends ActionSupport {
      */
     public ViewChartSpace2Action() {
         this(SpringUtils.getBean(ChartSpaceRequestValidator.class), SpringUtils.getBean(DemographicManager.class),
-                SpringUtils.getBean(ChartSpaceLayoutService.class));
+                SpringUtils.getBean(ChartSpaceLayoutService.class),
+                SpringUtils.getBean(EchartDisplayPreferenceResolver.class));
     }
 
     /**
@@ -86,13 +89,16 @@ public class ViewChartSpace2Action extends ActionSupport {
      * @param validator shared ChartSpace request checks
      * @param demographicManager privilege-aware patient lookup for the page header
      * @param layoutService the layout the provider sees: theirs, the clinic default or the built-in one
+     * @param displayPreferences the provider's eChart display settings (ChartSpace hover behaviour)
      */
     @Autowired
     public ViewChartSpace2Action(ChartSpaceRequestValidator validator, DemographicManager demographicManager,
-                                 ChartSpaceLayoutService layoutService) {
+                                 ChartSpaceLayoutService layoutService,
+                                 EchartDisplayPreferenceResolver displayPreferences) {
         this.validator = validator;
         this.demographicManager = demographicManager;
         this.layoutService = layoutService;
+        this.displayPreferences = displayPreferences;
     }
 
     @Override
@@ -121,6 +127,8 @@ public class ViewChartSpace2Action extends ActionSupport {
         request.setAttribute("csLayoutJson", JSON.writeValueAsString(layout.preset().layout()));
         request.setAttribute("csLayoutLabelKey", layout.preset().labelKey());
         request.setAttribute("csLayoutSource", layout.source().name());
+        request.setAttribute("csExpandOnHover", displayPreferences
+                .resolve(validated.get().loggedInInfo().getLoggedInProviderNo()).chartSpaceExpandOnHover());
         // The way back to the legacy eChart for the same encounter (#4349); the JSP encodes it.
         request.setAttribute("csLegacyChartUrl", ChartViewRoute.legacyUrl(request.getContextPath(),
                 validated.get().demographicNo(), request));

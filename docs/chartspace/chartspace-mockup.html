@@ -1,0 +1,1010 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<!--
+  ChartSpace mockup (issue #4349). Open this file in a browser from a checkout; it uses the
+  application's own Bootstrap 5.3.8 from src/main/webapp/library. Sample data only (FAKE- names).
+  See docs/chartspace/README.md.
+-->
+<title>ChartSpace Mockup</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="../../src/main/webapp/library/bootstrap/5.3.8/css/bootstrap.min.css">
+<style>
+/*
+ * ChartSpace mockup (issue #4349). Layout concept: the legacy encounter page's three columns
+ * (left boxes | history boxes over read-only notes | right boxes), rebuilt so that every size is a
+ * variable and every box is a configurable module.
+ *
+ * Clinic-configurable size variables are the --cs-* lengths below; the config panel writes them
+ * onto #cs-root. Nothing in the layout uses a fixed pixel height of its own.
+ */
+:root {
+  /* colour tokens, light */
+  --cs-page-bg: #ffffff;
+  --cs-center-bg: #f6f7fb;
+  --cs-fg: #1d2433;
+  --cs-muted: #5d6878;
+  --cs-row-bg: #ffffff;
+  --cs-row-alt: #f4f5f7;
+  --cs-border: #dde1e8;
+  --cs-link: #1a45c9;
+  --cs-alert: #c62828;
+  --cs-alert-bg: #fdecec;
+  --cs-longterm: #1a2fa8;
+  --cs-patient-bar: #9999ff;
+  --cs-patient-fg: #062c4f;
+  --cs-note-bar: #345553;
+  --cs-note-bg: #ffffff;
+  --cs-shadow: rgba(16, 24, 40, .22);
+  --cs-drawer-head: #6b7280;
+  --cs-focus: #4c6ef5;
+
+  /* legacy box header colours, kept so the page reads like the encounter page */
+  --box-familyDoctor: #045228;  --box-preventions: #009999;  --box-ticklers: #e65c00;
+  --box-messenger: #7f462c;     --box-documents: #476bb3;    --box-labs: #a0509c;
+  --box-hrm: #4f82b8;           --box-measurements: #344887; --box-consultations: #6c2dc7;
+  --box-forms: #917611;         --box-eforms: #007a00;       --box-cpp: #996633;
+  --box-diseaseRegistry: #5a5a5a; --box-familyHistory: #006600; --box-allergies: #c85a17;
+  --box-medications: #7d2252;   --box-otherMeds: #306754;    --box-riskFactors: #993333;
+  --box-unresolvedIssues: #a67c00; --box-resolvedIssues: #151b8d; --box-dsAlerts: #045228;
+  --box-careTeam: #045228;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --cs-page-bg: #13151b; --cs-center-bg: #181b22; --cs-fg: #e4e7ee; --cs-muted: #a2abba;
+    --cs-row-bg: #1b1e26; --cs-row-alt: #20242d; --cs-border: #2f3441; --cs-link: #93b1ff;
+    --cs-alert: #ff8a80; --cs-alert-bg: #3a1d1d; --cs-longterm: #a9b8ff; --cs-patient-bar: #3f3f99;
+    --cs-patient-fg: #eef0ff; --cs-note-bar: #2b4644; --cs-note-bg: #1b1e26;
+    --cs-shadow: rgba(0, 0, 0, .6); --cs-drawer-head: #4b5262; --cs-focus: #8fa8ff;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --cs-page-bg: #13151b; --cs-center-bg: #181b22; --cs-fg: #e4e7ee; --cs-muted: #a2abba;
+  --cs-row-bg: #1b1e26; --cs-row-alt: #20242d; --cs-border: #2f3441; --cs-link: #93b1ff;
+  --cs-alert: #ff8a80; --cs-alert-bg: #3a1d1d; --cs-longterm: #a9b8ff; --cs-patient-bar: #3f3f99;
+  --cs-patient-fg: #eef0ff; --cs-note-bar: #2b4644; --cs-note-bg: #1b1e26;
+  --cs-shadow: rgba(0, 0, 0, .6); --cs-drawer-head: #4b5262; --cs-focus: #8fa8ff;
+  color-scheme: dark;
+}
+
+/* Size variables: defaults here; the config engine overrides them on #cs-root. */
+#cs-root {
+  --cs-font-size: 0.8125rem;
+  --cs-row-h: 1.375rem;
+  --cs-head-h: 1.375rem;
+  --cs-visible-rows: 6;
+  --cs-expand-rows: 16;
+  --cs-left-w: 21rem;
+  --cs-right-w: 20rem;
+  --cs-expanded-w: 30rem;
+  --cs-gap: 0.5rem;
+  --cs-box-gap: 0.375rem;
+  --cs-hover-delay: 250ms;
+  --cs-anim: 140ms;
+}
+
+body { background: var(--cs-page-bg); color: var(--cs-fg); }
+#cs-root {
+  font-size: var(--cs-font-size);
+  color: var(--cs-fg);
+  background: var(--cs-page-bg);
+  min-height: 100%;
+}
+:where(#cs-root) a { color: var(--cs-link); }
+#cs-root :focus-visible { outline: 2px solid var(--cs-focus); outline-offset: 1px; }
+
+/* ---- Patient bar ---- */
+.cs-patient-bar {
+  background: var(--cs-patient-bar);
+  color: var(--cs-patient-fg);
+  padding-block: 0.25rem;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 1rem;
+  position: sticky; top: env(safe-area-inset-top, 0px); z-index: 40;
+}
+body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 50; background: var(--cs-patient-bar); }
+.cs-patient-name { font-weight: 700; font-size: 1.05em; }
+.cs-patient-facts { display: flex; flex-wrap: wrap; gap: 0 0.875rem; font-variant-numeric: tabular-nums; }
+.cs-patient-facts b { font-weight: 600; }
+.cs-bar-tools { margin-left: auto; display: flex; flex-wrap: wrap; align-items: center; gap: 0.375rem; }
+.cs-bar-tools .form-select, .cs-bar-tools .btn { font-size: 0.8125rem; padding-block: 0.125rem; }
+.cs-layout-chip { background: rgba(255,255,255,.35); border-radius: 999px; padding: 0 0.5rem; white-space: nowrap; }
+
+/* ---- Three-column grid ---- */
+#cs-layout {
+  display: grid;
+  grid-template-columns: var(--cs-left-w) minmax(0, 1fr) var(--cs-right-w);
+  grid-template-areas: "left main right";
+  gap: var(--cs-gap);
+  padding-block: var(--cs-gap);
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  align-items: start;
+}
+#cs-layout[data-empty-left] { grid-template-columns: minmax(0, 1fr) var(--cs-right-w); grid-template-areas: "main right"; }
+#cs-layout[data-empty-right] { grid-template-columns: var(--cs-left-w) minmax(0, 1fr); grid-template-areas: "left main"; }
+#cs-layout[data-empty-left][data-empty-right] { grid-template-columns: minmax(0, 1fr); grid-template-areas: "main"; }
+#cs-layout[data-empty-left] .cs-col-left, #cs-layout[data-empty-right] .cs-col-right { display: none; }
+.cs-col-left { grid-area: left; min-width: 0; }
+.cs-col-right { grid-area: right; min-width: 0; }
+.cs-col-main { grid-area: main; min-width: 0; background: var(--cs-center-bg); border: 1px solid var(--cs-border); padding: var(--cs-gap); }
+@media (max-width: 62rem) {
+  #cs-layout, #cs-layout[data-empty-left], #cs-layout[data-empty-right] {
+    grid-template-columns: minmax(0, 1fr); grid-template-areas: "main" "left" "right";
+  }
+  #cs-root { --cs-expanded-w: 100%; }
+  .cs-patient-bar { position: static; }
+}
+
+/* ---- A box ----
+ * The slot reserves the collapsed height; the box inside is absolutely placed so that expanding it
+ * overlays the boxes below instead of pushing the column around. --rows (rows shown) and --foot
+ * (1 when there is more to show) are set per box by the engine.
+ */
+.cs-slot {
+  position: relative;
+  height: calc(var(--cs-head-h) + (var(--rows) + var(--foot)) * var(--cs-row-h));
+  margin-bottom: var(--cs-box-gap);
+}
+.cs-box {
+  position: absolute; top: 0; left: 0; width: 100%;
+  background: var(--cs-row-bg);
+  transition: width var(--cs-anim) ease 0s, box-shadow var(--cs-anim) ease 0s, z-index 0s linear var(--cs-anim);
+  z-index: 1;
+}
+.cs-col-right .cs-box { left: auto; right: 0; }
+.cs-head {
+  height: var(--cs-head-h);
+  background: var(--box-color);
+  color: #fff;
+  display: flex; align-items: center; gap: 0.375rem;
+  padding: 0 0.25rem 0 0.5rem;
+  line-height: 1;
+}
+.cs-title { font-weight: 600; flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cs-count { font-variant-numeric: tabular-nums; opacity: .92; white-space: nowrap; font-size: .92em; }
+.cs-count .cs-when-open { display: none; }
+.cs-hbtn {
+  border: 0; background: transparent; color: inherit; font: inherit; font-weight: 700;
+  width: var(--cs-head-h); height: var(--cs-head-h); line-height: 1; padding: 0; border-radius: 3px;
+}
+.cs-hbtn:hover { background: rgba(255,255,255,.2); }
+.cs-hbtn.cs-tuck { opacity: 0; }
+.cs-box:is(:hover, :focus-within) .cs-hbtn.cs-tuck { opacity: .9; }
+@media (hover: none) { .cs-hbtn.cs-tuck { opacity: .9; } }
+
+.cs-rows {
+  list-style: none; margin: 0; padding: 0;
+  max-height: calc(var(--rows) * var(--cs-row-h));
+  overflow: hidden;
+  transition: max-height var(--cs-anim) ease 0s;
+}
+.cs-row {
+  height: var(--cs-row-h);
+  display: flex; align-items: center; gap: 0.5rem;
+  padding: 0 0.5rem;
+  background: var(--cs-row-bg);
+  white-space: nowrap;
+}
+.cs-row:nth-child(even) { background: var(--cs-row-alt); }
+.cs-row-title { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--cs-link); text-decoration: none; }
+.cs-row-title:hover { text-decoration: underline; }
+.cs-row-meta { color: var(--cs-muted); font-variant-numeric: tabular-nums; flex: 0 0 auto; }
+.cs-row-value { font-weight: 600; color: var(--cs-fg); }
+.cs-row.is-abn .cs-row-title, .cs-row.is-overdue .cs-row-title, .cs-row.is-abn .cs-row-value { color: var(--cs-alert); }
+.cs-row.is-overdue .cs-row-meta { color: var(--cs-alert); }
+.cs-row.is-unread .cs-row-title { font-weight: 700; }
+.cs-row.is-longterm .cs-row-title { font-weight: 700; font-style: italic; color: var(--cs-longterm); }
+.cs-row.is-inactive .cs-row-title { color: var(--cs-muted); }
+.cs-row.is-plain .cs-row-title { color: var(--cs-fg); }
+.cs-dot { width: .5rem; height: .5rem; border-radius: 50%; border: 1.5px solid currentColor; flex: 0 0 auto; color: var(--cs-muted); }
+.cs-row.is-due .cs-dot { color: var(--box-preventions); }
+.cs-row.is-overdue .cs-dot { color: var(--cs-alert); background: var(--cs-alert); }
+.cs-row.is-done .cs-dot { background: currentColor; color: var(--box-preventions); }
+.cs-empty-row .cs-row-title { color: var(--cs-muted); font-style: italic; }
+
+.cs-more {
+  height: var(--cs-row-h); width: 100%;
+  display: none; align-items: center; justify-content: center; gap: .25rem;
+  border: 0; border-top: 1px dashed var(--cs-border);
+  background: linear-gradient(to bottom, transparent, var(--cs-row-alt));
+  color: var(--cs-muted); font: inherit; font-size: .92em;
+}
+.has-more .cs-more { display: flex; }
+.cs-more .cs-when-open { display: none; }
+
+/* Expanded: on hover (when the setting is on), on keyboard focus, or pinned by a click. */
+#cs-root.cs-hover-expand .cs-slot.can-expand:hover > .cs-box,
+.cs-slot.can-expand:focus-within > .cs-box,
+.cs-slot.is-open > .cs-box {
+  z-index: 30;
+  width: max(100%, var(--cs-expanded-w));
+  box-shadow: 0 0.5rem 1.5rem var(--cs-shadow), 0 0 0 1px var(--cs-border);
+  transition: width var(--cs-anim) ease var(--cs-hover-delay), box-shadow var(--cs-anim) ease var(--cs-hover-delay), z-index 0s linear var(--cs-hover-delay);
+}
+#cs-root.cs-hover-expand .cs-slot.can-expand:hover .cs-rows,
+.cs-slot.can-expand:focus-within .cs-rows,
+.cs-slot.is-open .cs-rows {
+  max-height: calc(var(--cs-expand-rows) * var(--cs-row-h));
+  overflow-y: auto;
+  transition: max-height var(--cs-anim) ease var(--cs-hover-delay);
+}
+#cs-root.cs-hover-expand .cs-slot.can-expand:hover :is(.cs-more, .cs-count) .cs-when-closed,
+.cs-slot.can-expand:focus-within :is(.cs-more, .cs-count) .cs-when-closed,
+.cs-slot.is-open :is(.cs-more, .cs-count) .cs-when-closed { display: none; }
+#cs-root.cs-hover-expand .cs-slot.can-expand:hover :is(.cs-more, .cs-count) .cs-when-open,
+.cs-slot.can-expand:focus-within :is(.cs-more, .cs-count) .cs-when-open,
+.cs-slot.is-open :is(.cs-more, .cs-count) .cs-when-open { display: inline; }
+.cs-col-main .cs-slot > .cs-box { width: 100% !important; }
+
+/* Empty-box treatments */
+.cs-slot.is-collapsed .cs-head { opacity: .72; }
+.cs-slot.is-collapsed .cs-title::after { content: " · none"; font-weight: 400; }
+
+/* ---- Box of boxes ("More boxes") ---- */
+.cs-drawer { position: relative; margin-bottom: var(--cs-box-gap); background: var(--cs-row-bg); border: 1px solid var(--cs-border); }
+.cs-drawer-head { --box-color: var(--cs-drawer-head); }
+.cs-drawer.has-data .cs-drawer-head { --box-color: var(--cs-alert); }
+.cs-chips { display: flex; flex-wrap: wrap; gap: .25rem; padding: .1875rem .375rem; min-height: var(--cs-row-h); align-content: center; }
+.cs-chip { border: 1px solid var(--cs-border); border-left: .25rem solid var(--box-color); border-radius: 3px; padding: 0 .375rem; line-height: 1.35; color: var(--cs-muted); background: var(--cs-row-bg); white-space: nowrap; }
+.cs-chip.has-data { color: var(--cs-alert); border-color: var(--cs-alert); border-left-color: var(--box-color); background: var(--cs-alert-bg); }
+.cs-drawer-boxes {
+  display: none; position: absolute; top: var(--cs-head-h); left: 0; z-index: 35;
+  width: max(100%, var(--cs-expanded-w));
+  max-height: calc(var(--cs-expand-rows) * var(--cs-row-h));
+  overflow-y: auto; padding: .375rem;
+  background: var(--cs-row-bg); border: 1px solid var(--cs-border);
+  box-shadow: 0 0.5rem 1.5rem var(--cs-shadow);
+}
+.cs-col-right .cs-drawer-boxes { left: auto; right: 0; }
+.cs-drawer-boxes .cs-mini { margin-bottom: .375rem; border: 1px solid var(--cs-border); }
+.cs-mini .cs-rows { max-height: none; }
+.cs-mini .cs-show { font-weight: 400; font-size: .9em; width: auto; padding: 0 .375rem; }
+/* display can't transition, so the hover delay is an animation that holds the list hidden first */
+@keyframes cs-reveal { from { visibility: hidden; } to { visibility: visible; } }
+#cs-root.cs-hover-expand .cs-drawer:hover .cs-drawer-boxes { display: block; animation: cs-reveal 0s linear var(--cs-hover-delay) both; }
+.cs-drawer:focus-within .cs-drawer-boxes, .cs-drawer.is-open .cs-drawer-boxes { display: block; animation: none; }
+
+/* ---- Centre: history boxes then read-only notes ---- */
+.cs-cpp { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--cs-gap); }
+@media (max-width: 36rem) { .cs-cpp { grid-template-columns: minmax(0, 1fr); } }
+.cs-cpp .cs-drawer { grid-column: 1 / -1; }
+.cs-notes-head { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin: .25rem 0 .5rem; }
+.cs-notes-head h2 { font-size: 1em; font-weight: 700; margin: 0; }
+.cs-readonly { background: var(--cs-row-alt); border: 1px solid var(--cs-border); border-radius: 999px; padding: 0 .5rem; color: var(--cs-muted); }
+.cs-note { background: var(--cs-note-bg); border: 1px solid var(--cs-border); margin-bottom: .5rem; }
+.cs-note-body { padding: .5rem .625rem; white-space: pre-wrap; max-width: 75ch; line-height: 1.45; }
+.cs-note-sign { color: var(--cs-muted); font-style: italic; }
+.cs-note-bar { background: var(--cs-note-bar); color: #fff; display: flex; flex-wrap: wrap; justify-content: space-between; gap: .25rem 1rem; padding: .1875rem .625rem; font-variant-numeric: tabular-nums; }
+.cs-notes-empty { border: 1px dashed var(--cs-border); padding: 1.25rem; text-align: center; color: var(--cs-muted); background: var(--cs-note-bg); }
+
+/* ---- Config panel ---- */
+.cs-config { --bs-offcanvas-width: min(34rem, 100vw); font-size: .875rem; }
+.cs-config h3 { font-size: .8rem; text-transform: uppercase; letter-spacing: .06em; color: var(--cs-muted); margin: 1.25rem 0 .5rem; }
+.cs-config h3:first-child { margin-top: 0; }
+.cs-var { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .78em; color: var(--cs-muted); }
+.cs-config .form-range { flex: 1 1 auto; }
+.cs-size-row { display: grid; grid-template-columns: minmax(0, 11rem) minmax(0, 1fr) 3.5rem; align-items: center; gap: .5rem; margin-bottom: .375rem; }
+.cs-size-row output { font-variant-numeric: tabular-nums; text-align: right; }
+.cs-box-table { width: 100%; border-collapse: collapse; }
+.cs-box-table td, .cs-box-table th { padding: .1875rem .25rem; border-bottom: 1px solid var(--cs-border); vertical-align: middle; }
+.cs-box-table th { font-weight: 600; color: var(--cs-muted); font-size: .8em; }
+.cs-box-table .form-select, .cs-box-table .form-control { font-size: .8rem; padding-block: .0625rem; }
+.cs-swatch { display: inline-block; width: .625rem; height: .625rem; border-radius: 2px; background: var(--box-color); margin-right: .375rem; }
+.cs-region-label td { background: var(--cs-row-alt); font-weight: 700; }
+.cs-move { border: 1px solid var(--cs-border); background: transparent; color: var(--cs-fg); width: 1.5rem; padding: 0; border-radius: 3px; line-height: 1.2; }
+.cs-json { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .75rem; height: 12rem; }
+.cs-toast { position: fixed; z-index: 60; bottom: calc(1rem + env(safe-area-inset-bottom, 0px)); right: max(1rem, env(safe-area-inset-right, 0px)); }
+
+@media (prefers-reduced-motion: reduce) {
+  #cs-root * { transition: none !important; }
+}
+</style>
+<style>body{margin:0;font-size:14px}[hidden]{display:none!important}</style>
+</head>
+<body>
+
+
+<div id="cs-root" class="cs-hover-expand">
+  <header class="cs-patient-bar" aria-label="Patient">
+    <span class="cs-patient-name" id="cs-name"></span>
+    <span class="cs-patient-facts" id="cs-facts"></span>
+    <span class="cs-bar-tools">
+      <label class="visually-hidden" for="cs-patient-pick">Test patient</label>
+      <select id="cs-patient-pick" class="form-select form-select-sm w-auto">
+        <option value="full">Test case: full history</option>
+        <option value="minimal">Test case: minimal history</option>
+      </select>
+      <span class="cs-layout-chip" id="cs-layout-chip"></span>
+      <button type="button" class="btn btn-sm btn-light" data-bs-toggle="offcanvas" data-bs-target="#cs-config" aria-controls="cs-config">Configure layout</button>
+    </span>
+  </header>
+
+  <main id="cs-layout">
+    <aside class="cs-col-left" id="cs-region-left" aria-label="Left column"></aside>
+    <section class="cs-col-main" aria-label="History and notes">
+      <div class="cs-cpp" id="cs-region-cpp"></div>
+      <div class="cs-notes-head">
+        <h2>Encounter notes</h2>
+        <span class="cs-readonly">Read only</span>
+        <a href="#" class="ms-auto" data-toast="Opens the legacy eChart in a new tab, where notes are written.">Write a note in the legacy eChart</a>
+      </div>
+      <div id="cs-notes"></div>
+    </section>
+    <aside class="cs-col-right" id="cs-region-right" aria-label="Right column"></aside>
+  </main>
+
+  <div class="offcanvas offcanvas-end cs-config" tabindex="-1" id="cs-config" data-bs-backdrop="false" data-bs-scroll="true" aria-labelledby="cs-config-title">
+    <div class="offcanvas-header border-bottom">
+      <div>
+        <h2 class="offcanvas-title fs-5" id="cs-config-title">Configure layout</h2>
+        <div class="text-body-secondary small">Changes apply as you make them.</div>
+      </div>
+      <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Close"></button>
+    </div>
+    <div class="offcanvas-body">
+      <h3>Layout</h3>
+      <div class="row g-2 align-items-end">
+        <div class="col-sm-6">
+          <label class="form-label small mb-1" for="cs-scope">Saving to</label>
+          <select id="cs-scope" class="form-select form-select-sm">
+            <option value="provider">My layout (overrides the clinic default)</option>
+            <option value="clinic">Clinic default (admin)</option>
+          </select>
+        </div>
+        <div class="col-sm-6">
+          <label class="form-label small mb-1" for="cs-preset">Start from preset</label>
+          <div class="input-group input-group-sm">
+            <select id="cs-preset" class="form-select form-select-sm"></select>
+            <button type="button" class="btn btn-outline-secondary" id="cs-reset">Reset</button>
+          </div>
+        </div>
+      </div>
+
+      <h3>Behaviour</h3>
+      <div class="form-check form-switch mb-2">
+        <input class="form-check-input" type="checkbox" role="switch" id="cs-opt-hover">
+        <label class="form-check-label" for="cs-opt-hover">Expand boxes on hover</label>
+        <div class="form-text mt-0">Off: click "more" to open a box. Keyboard focus always opens it.</div>
+      </div>
+      <label class="form-label small mb-1" for="cs-opt-empty">Boxes with nothing in them</label>
+      <select id="cs-opt-empty" class="form-select form-select-sm mb-1">
+        <option value="tuck">Tuck into "More boxes"</option>
+        <option value="collapse">Collapse to the title bar</option>
+        <option value="show">Show as empty, like the legacy page</option>
+      </select>
+
+      <h3>Sizes <span class="text-lowercase fw-normal">(clinic variables)</span></h3>
+      <div id="cs-sizes"></div>
+
+      <h3>Boxes</h3>
+      <div class="table-responsive">
+        <table class="cs-box-table">
+          <thead><tr><th>Box</th><th>Shows</th><th>Column</th><th>Rows</th><th><span class="visually-hidden">Order</span></th></tr></thead>
+          <tbody id="cs-box-rows"></tbody>
+        </table>
+      </div>
+
+      <h3>Stored layout</h3>
+      <p class="small text-body-secondary mb-1">What the server would save for this provider. Only ids and settings; no patient data.</p>
+      <textarea id="cs-json" class="form-control cs-json" readonly aria-label="Layout JSON"></textarea>
+      <button type="button" class="btn btn-sm btn-outline-secondary mt-2" id="cs-copy">Copy JSON</button>
+    </div>
+  </div>
+
+  <div class="cs-toast toast align-items-center border-0 text-bg-dark" id="cs-toast" role="status" aria-live="polite" aria-atomic="true">
+    <div class="d-flex"><div class="toast-body" id="cs-toast-text"></div>
+      <button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast" aria-label="Close"></button></div>
+  </div>
+</div>
+
+<script src="../../src/main/webapp/library/bootstrap/5.3.8/js/bootstrap.bundle.min.js"></script>
+<script>
+(function () {
+  'use strict';
+
+  /* Bootstrap's own components follow the viewer's theme. */
+  function syncBsTheme() {
+    var explicit = document.documentElement.getAttribute('data-theme');
+    var dark = explicit ? explicit === 'dark' : window.matchMedia('(prefers-color-scheme: dark)').matches;
+    document.documentElement.setAttribute('data-bs-theme', dark ? 'dark' : 'light');
+  }
+  syncBsTheme();
+  window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', syncBsTheme);
+  new MutationObserver(syncBsTheme).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+
+  /* ------------------------------------------------------------------ *
+   * 1. Box registry: what exists. Adding a box is one entry here plus a
+   *    loader on the server; layouts only ever refer to these ids.
+   * ------------------------------------------------------------------ */
+  var REGISTRY = [
+    { id: 'familyDoctor', title: 'Family Doctor', add: 'Add a family doctor' },
+    { id: 'preventions', title: 'Preventions', add: 'Add a prevention', dot: true },
+    { id: 'ticklers', title: 'Tickler', add: 'Add a tickler' },
+    { id: 'messenger', title: 'Messenger', add: 'Write a message' },
+    { id: 'documents', title: 'Documents', add: 'Upload a document' },
+    { id: 'labs', title: 'Lab Result', add: 'Open the lab requisition' },
+    { id: 'hrm', title: 'HRM Documents', add: 'Open HRM' },
+    { id: 'measurements', title: 'Measurements', add: 'Add measurements' },
+    { id: 'consultations', title: 'Consultations', add: 'Request a consultation' },
+    { id: 'forms', title: 'Forms', add: 'Open a form' },
+    { id: 'eforms', title: 'eForms', add: 'Open an eForm' },
+    { id: 'socialHistory', title: 'Social History', add: 'Add social history', color: 'cpp', plain: true },
+    { id: 'medicalHistory', title: 'Medical History', add: 'Add medical history', color: 'cpp', plain: true },
+    { id: 'concerns', title: 'Ongoing Concerns', add: 'Add an ongoing concern', color: 'cpp', plain: true },
+    { id: 'reminders', title: 'Reminders', add: 'Add a reminder', color: 'cpp', plain: true },
+    { id: 'diseaseRegistry', title: 'Disease Registry', add: 'Add to the disease registry' },
+    { id: 'familyHistory', title: 'Family History', add: 'Add family history' },
+    { id: 'allergies', title: 'Allergies', add: 'Add an allergy' },
+    { id: 'medications', title: 'Medications', add: 'Open Rx' },
+    { id: 'otherMeds', title: 'Other Meds', add: 'Add other meds' },
+    { id: 'riskFactors', title: 'Risk Factors', add: 'Add a risk factor' },
+    { id: 'unresolvedIssues', title: 'Unresolved Issues', add: 'Add an issue' },
+    { id: 'resolvedIssues', title: 'Resolved Issues', add: 'Add an issue' },
+    { id: 'dsAlerts', title: 'Decision Support Alerts', add: 'Open decision support' },
+    { id: 'careTeam', title: 'Health Care Team', add: 'Add a team member' }
+  ];
+  var BY_ID = {};
+  REGISTRY.forEach(function (b) { BY_ID[b.id] = b; });
+  var REGIONS = ['left', 'cpp', 'right'];
+  var REGION_LABELS = { left: 'Left', cpp: 'History', right: 'Right' };
+  var REGION_HEADINGS = { left: 'Left column', cpp: 'History boxes (centre)', right: 'Right column' };
+  /* auto: shown, and an empty box follows the clinic's empty-box rule. always: shown even when empty. */
+  var MODES = { auto: 'Shown', always: 'Always shown', tuck: 'In "More boxes"', off: 'Off' };
+
+  /* ------------------------------------------------------------------ *
+   * 2. Presets: starting points, not the only possible layouts.
+   * ------------------------------------------------------------------ */
+  var DEFAULT_SETTINGS = {
+    expandOnHover: true, emptyBoxes: 'tuck',
+    sizes: { visibleRows: 6, expandRows: 16, rowHeight: 22, leftWidth: 21, rightWidth: 20, expandedWidth: 30, hoverDelay: 250 }
+  };
+  var PRESETS = {
+    familyPractice: {
+      label: 'Family practice',
+      regions: {
+        left: ['familyDoctor', 'preventions', 'ticklers', 'messenger', 'documents', 'labs', 'hrm', 'measurements', 'consultations', 'forms', 'eforms'],
+        cpp: ['socialHistory', 'medicalHistory', 'concerns', 'reminders'],
+        right: ['diseaseRegistry', 'familyHistory', 'allergies', 'medications', 'otherMeds', 'riskFactors', 'unresolvedIssues', 'resolvedIssues', 'dsAlerts', 'careTeam']
+      },
+      modes: {}
+    },
+    eyeCare: {
+      label: 'Eye care (draft)',
+      regions: {
+        left: [],
+        cpp: ['medicalHistory', 'concerns', 'familyHistory', 'reminders'],
+        right: ['allergies', 'medications', 'labs', 'documents', 'consultations', 'measurements', 'forms', 'eforms', 'ticklers',
+          'preventions', 'familyDoctor', 'messenger', 'hrm', 'socialHistory', 'diseaseRegistry', 'otherMeds', 'riskFactors',
+          'unresolvedIssues', 'resolvedIssues', 'dsAlerts', 'careTeam']
+      },
+      modes: { preventions: 'tuck', familyDoctor: 'tuck', messenger: 'tuck', hrm: 'tuck', socialHistory: 'tuck', diseaseRegistry: 'tuck',
+        otherMeds: 'tuck', riskFactors: 'tuck', unresolvedIssues: 'tuck', resolvedIssues: 'tuck', dsAlerts: 'tuck', careTeam: 'tuck' }
+    }
+  };
+
+  /* ------------------------------------------------------------------ *
+   * 3. Normalise: any stored layout becomes a valid one. Unknown ids are
+   *    dropped, missing boxes are appended (tucked), values are clamped.
+   *    The server does the same before it sends the layout.
+   * ------------------------------------------------------------------ */
+  var SIZE_SPECS = [
+    { key: 'visibleRows', label: 'Rows before "more"', cssVar: '--cs-visible-rows', min: 3, max: 12, step: 1, unit: '' },
+    { key: 'expandRows', label: 'Rows when expanded', cssVar: '--cs-expand-rows', min: 8, max: 30, step: 1, unit: '' },
+    { key: 'rowHeight', label: 'Row height', cssVar: '--cs-row-h', min: 18, max: 30, step: 1, unit: 'px' },
+    { key: 'leftWidth', label: 'Left column', cssVar: '--cs-left-w', min: 14, max: 30, step: 1, unit: 'rem' },
+    { key: 'rightWidth', label: 'Right column', cssVar: '--cs-right-w', min: 14, max: 30, step: 1, unit: 'rem' },
+    { key: 'expandedWidth', label: 'Expanded box width', cssVar: '--cs-expanded-w', min: 18, max: 44, step: 1, unit: 'rem' },
+    { key: 'hoverDelay', label: 'Hover delay', cssVar: '--cs-hover-delay', min: 0, max: 800, step: 50, unit: 'ms' }
+  ];
+
+  function clamp(n, lo, hi, dflt) { n = Number(n); return isFinite(n) ? Math.min(hi, Math.max(lo, Math.round(n))) : dflt; }
+
+  function fromPreset(id) {
+    var p = PRESETS[id] || PRESETS.familyPractice;
+    return normalise({ version: 1, preset: PRESETS[id] ? id : 'familyPractice', regions: p.regions, modes: p.modes, rows: {},
+      settings: DEFAULT_SETTINGS });
+  }
+
+  function normalise(raw) {
+    raw = raw && typeof raw === 'object' ? raw : {};
+    var seen = {};
+    var regions = {};
+    REGIONS.forEach(function (r) {
+      var list = raw.regions && Array.isArray(raw.regions[r]) ? raw.regions[r] : [];
+      regions[r] = list.filter(function (id) {
+        if (!BY_ID[id] || seen[id]) return false;
+        seen[id] = true; return true;
+      });
+    });
+    var modes = {};
+    var rows = {};
+    REGISTRY.forEach(function (b) {
+      if (!seen[b.id]) { regions.right.push(b.id); modes[b.id] = 'tuck'; }
+      var m = raw.modes && raw.modes[b.id];
+      if (MODES[m]) modes[b.id] = m; else if (!modes[b.id]) modes[b.id] = 'auto';
+      var r = raw.rows && raw.rows[b.id];
+      if (r !== undefined && r !== null && r !== '') rows[b.id] = clamp(r, 1, 30, 6);
+    });
+    var s = raw.settings || {};
+    var sizes = {};
+    SIZE_SPECS.forEach(function (spec) {
+      sizes[spec.key] = clamp(s.sizes && s.sizes[spec.key], spec.min, spec.max, DEFAULT_SETTINGS.sizes[spec.key]);
+    });
+    return {
+      version: 1,
+      preset: PRESETS[raw.preset] ? raw.preset : 'familyPractice',
+      regions: regions, modes: modes, rows: rows,
+      settings: {
+        expandOnHover: s.expandOnHover !== false,
+        emptyBoxes: ['tuck', 'collapse', 'show'].indexOf(s.emptyBoxes) >= 0 ? s.emptyBoxes : 'tuck',
+        sizes: sizes
+      }
+    };
+  }
+
+  /* ------------------------------------------------------------------ *
+   * 4. Sample data for the two required test cases. Modelled on the dev
+   *    database's demo patients 1 (full) and 4 (minimal). All FAKE.
+   * ------------------------------------------------------------------ */
+  function R(t, d, flags, v) { return { t: t, d: d || '', f: flags || [], v: v || '' }; }
+  var PATIENTS = {
+    full: {
+      name: 'FAKE-Jacky, FAKE-Jones',
+      facts: [['MRP', 'DOCTOR CARLOSDOC'], ['', 'M 41 y'], ['DOB', '1985-06-15'], ['HIN', '9876543225 AB'], ['Phone', '913-265-4870'], ['Next appt', '08-Dec-2026']],
+      data: {
+        familyDoctor: [],
+        preventions: [R('Tdap', 'overdue', ['overdue']), R('Influenza', 'due', ['due']), R('Pneu-C-20', 'due', ['due']), R('Td', 'due', ['due']),
+          R('HPV', 'due', ['due']), R('Pneu-C-13', 'due', ['due']), R('COVID-19', '12-Oct-2025', ['done']), R('Influenza', '03-Nov-2025', ['done']),
+          R('Td', '14-Feb-2016', ['done']), R('Hep B', '22-Jun-2010', ['done'])],
+        ticklers: [R('Call re: cardiology referral', '28-Nov-2026', ['overdue']), R('Review urinalysis with patient', '05-Dec-2026', ['unread']),
+          R('Repeat ALT in 6 months', '30-Mar-2027')],
+        messenger: [],
+        documents: [R('Diagnostic Test Report FAKE-Jacky FAKE-Jones', '29-Jun-2025'), R('Consultant Report FAKE-Jacky FAKE-Jones', '28-Jun-2025'),
+          R('Diagnostic Test Report FAKE-Jacky FAKE-Jones', '28-Jun-2025'), R('Consultant Report FAKE-Jacky FAKE-Jones', '24-Jun-2025'),
+          R('Respiratory Report FAKE-Jacky FAKE-Jones', '24-Jun-2025'), R('Holter Monitor Report', '02-May-2025'), R('Echocardiogram Report', '17-Apr-2025'),
+          R('Referral Letter', '10-Mar-2025')],
+        labs: [R('TROPONIN HS', '14-Nov-2026', ['abn', 'unread']), R('LIPID PANEL', '14-Nov-2026', ['abn']), R('HbA1c', '14-Nov-2026'), R('CBC', '02-Sep-2026'),
+          R('URINALYSIS', '09-Jun-2023', ['abn']), R('URINALYSIS', '09-Jun-2023'), R('URINALYSIS', '09-Jun-2023', ['abn']), R('URINALYSIS', '09-Jun-2023'),
+          R('URINALYSIS', '09-Jun-2023'), R('URINALYSIS', '09-Jun-2023'), R('ELECTROLYTES', '12-Jan-2023'), R('CREATININE', '12-Jan-2023'),
+          R('TSH', '12-Jan-2023'), R('FERRITIN', '30-Mar-2022')],
+        hrm: [R('Synthetic demonstration examination', '25-Jan-2023'), R('Synthetic demonstration examination', '25-Jan-2023'),
+          R('Synthetic demonstration examination', '25-Jan-2023'), R('Synthetic demonstration examination', '25-Jan-2023', ['unread']),
+          R('Synthetic demonstration examination', '25-Jan-2023', ['unread']), R('Synthetic demonstration examination', '25-Jan-2023', ['unread']),
+          R('Synthetic demonstration examination', '25-Jan-2023')],
+        measurements: [R('BP', '14-Nov-2026', ['abn'], '148/92'), R('HR', '14-Nov-2026', [], '88'), R('WT', '14-Nov-2026', [], '84 kg'),
+          R('BMI', '14-Nov-2026', [], '27.4'), R('LDL', '14-Nov-2026', ['abn'], '3.9'), R('A1C', '14-Nov-2026', [], '6.1%'),
+          R('eGFR', '02-Sep-2026', [], '88'), R('ALT', '30-Mar-2022', [], '23')],
+        consultations: [R('Cardiology - FAKE-L, FAKE-Danny', '21-May-2024'), R('Acarology - FAKE-C, FAKE-John', '17-May-2024'),
+          R('Cetology - FAKE-C, FAKE-John', '17-May-2024'), R('Acarology - FAKE-L, FAKE-Danny', '17-May-2024'),
+          R('Cetology - FAKE-L, FAKE-Danny', '16-May-2024'), R('Embryology - FAKE-C, FAKE-John', '09-May-2024'),
+          R('Cardiology - FAKE-L, FAKE-Danny', '02-Feb-2024')],
+        forms: [R('Lab Req 2007', '13-Nov-2026', ['unread']), R('Lab Req 2010', '13-Nov-2026'), R('MMSE', '13-Nov-2026'), R('Rourke', '13-Nov-2026'),
+          R('Rourke2020', '13-Nov-2026'), R('Growth Charts', '25-Mar-2024')],
+        eforms: [],
+        socialHistory: [R('Non-smoker since 2015'), R('Night-shift warehouse worker')],
+        medicalHistory: [R('Hypertension (2019)'), R('Appendectomy (2004)'), R('Atrial ectopy on Holter (2025)')],
+        concerns: [R('Palpitations, worse with caffeine'), R('Raised LDL despite statin')],
+        reminders: [R('Prefers a phone call before 5 pm')],
+        diseaseRegistry: [],
+        familyHistory: [R('Father: MI at 58'), R('Mother: type 2 diabetes')],
+        allergies: [R('METFORMIN', '08-May-2024'), R('MACROLIDES', '08-May-2024')],
+        medications: [R('Ramipril 5 mg PO daily', '', ['longterm']), R('Atorvastatin 40 mg PO qhs', '', ['longterm']), R('Metoprolol 25 mg PO BID', '', ['longterm']),
+          R('Amoxicillin 500 mg PO TID x 7 d', '', ['inactive']), R('Naproxen 250 mg PO PRN', '', ['inactive'])],
+        otherMeds: [R('Vitamin D 1000 IU daily'), R('Omega-3 1 g daily')],
+        riskFactors: [R('Hypertension'), R('Family history of premature CAD')],
+        unresolvedIssues: [], resolvedIssues: [], dsAlerts: [],
+        careTeam: [R('FAKE-provider, FAKE-Anna · Cardiology')]
+      },
+      notes: [
+        { date: '14-Nov-2026 10:20', type: 'face to face encounter with client', text: 'Follow-up of palpitations. Holter showed atrial ectopy only.\nBP 148/92, repeat 144/90. LDL 3.9 on atorvastatin 20 mg.\nPlan: increase atorvastatin to 40 mg, home BP log, review in 4 weeks.', sign: 'Signed on 14-Nov-2026 10:41 by FAKE-Doctor Carlosdoc' },
+        { date: '02-Sep-2026 15:05', type: 'telephone encounter', text: 'Called with CBC and eGFR results, both normal. No new symptoms.', sign: 'Signed on 02-Sep-2026 15:09 by FAKE-Doctor Carlosdoc' },
+        { date: '21-May-2024 17:56', type: 'face to face encounter with client', text: 'Referred to cardiology for intermittent palpitations.\nECG today: sinus rhythm, rate 76.', sign: 'Signed on 21-May-2024 17:58 by FAKE-Doctor Carlosdoc' },
+        { date: '10-Jun-2024 17:03', type: 'Email Note', text: 'Email subject: appointment reminder\nSent to the address on file.', sign: '' }
+      ]
+    },
+    minimal: {
+      name: 'FAKE-Kevin, FAKE-Vastal',
+      facts: [['MRP', 'DOCTOR CARLOSDOC'], ['', 'M 41 y'], ['DOB', '1985-02-03'], ['HIN', 'not on file'], ['Phone', 'not on file'], ['Next appt', 'none']],
+      data: { preventions: [R('Influenza', 'due', ['due']), R('Td', 'due', ['due'])] },
+      notes: []
+    }
+  };
+
+  /* ------------------------------------------------------------------ *
+   * 5. State, stored per viewer (in the real chart: per provider, server side).
+   * ------------------------------------------------------------------ */
+  var STORE_KEY = 'chartspace-mockup-layout-v1';
+  var state = { patient: 'full', config: fromPreset('familyPractice'), open: {} };
+  try {
+    var stored = localStorage.getItem(STORE_KEY);
+    if (stored) state.config = normalise(JSON.parse(stored));
+  } catch (e) { /* no storage or unreadable value: start from the preset */ }
+
+  function save() {
+    try { localStorage.setItem(STORE_KEY, JSON.stringify(state.config)); } catch (e) { /* storage unavailable: keep in memory */ }
+  }
+
+  /* ------------------------------------------------------------------ *
+   * 6. Rendering
+   * ------------------------------------------------------------------ */
+  var root = document.getElementById('cs-root');
+  function el(tag, cls, text) {
+    var n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text !== undefined && text !== null) n.textContent = text;
+    return n;
+  }
+  function boxColor(def) { return 'var(--box-' + (def.color || def.id) + ')'; }
+  function rowsFor(id) { var d = PATIENTS[state.patient].data[id]; return Array.isArray(d) ? d : []; }
+
+  function applySizes() {
+    var s = state.config.settings.sizes;
+    SIZE_SPECS.forEach(function (spec) {
+      var v = s[spec.key];
+      root.style.setProperty(spec.cssVar, spec.unit === 'px' ? (v / 16) + 'rem' : v + spec.unit);
+    });
+    root.style.setProperty('--cs-head-h', 'var(--cs-row-h)');
+    root.classList.toggle('cs-hover-expand', state.config.settings.expandOnHover);
+  }
+
+  function renderRow(def, r) {
+    var li = el('li', 'cs-row');
+    r.f.forEach(function (f) { li.classList.add('is-' + f); });
+    if (def.plain) li.classList.add('is-plain');
+    if (def.dot) li.appendChild(el('span', 'cs-dot'));
+    var a = el('a', 'cs-row-title', r.t);
+    a.href = '#';
+    a.title = r.t;
+    a.setAttribute('data-toast', 'Opens "' + r.t + '" in its viewer, as the legacy box does.');
+    li.appendChild(a);
+    if (r.v) li.appendChild(el('span', 'cs-row-value', r.v));
+    if (r.d) li.appendChild(el('span', 'cs-row-meta', r.d));
+    return li;
+  }
+
+  function renderBox(def, rows, opts) {
+    var visible = state.config.rows[def.id] || state.config.settings.sizes.visibleRows;
+    var empty = rows.length === 0;
+    var collapsed = empty && state.config.settings.emptyBoxes === 'collapse' && state.config.modes[def.id] !== 'always';
+    var shownRows = collapsed ? 0 : Math.max(1, Math.min(rows.length, visible));
+    var more = !collapsed && rows.length > visible;
+
+    var slot = el('div', 'cs-slot');
+    slot.dataset.box = def.id;
+    slot.style.setProperty('--rows', shownRows);
+    slot.style.setProperty('--foot', more ? 1 : 0);
+    slot.style.setProperty('--box-color', boxColor(def));
+    if (more) slot.classList.add('has-more');
+    if (!empty) slot.classList.add('can-expand');
+    if (collapsed) slot.classList.add('is-collapsed');
+    if (state.open[def.id]) slot.classList.add('is-open');
+
+    var box = el('div', 'cs-box');
+    var head = el('div', 'cs-head');
+    var title = el('span', 'cs-title', def.title);
+    head.appendChild(title);
+    if (!empty) {
+      var count = el('span', 'cs-count');
+      count.appendChild(el('span', 'cs-when-closed', more ? visible + ' of ' + rows.length : String(rows.length)));
+      count.appendChild(el('span', 'cs-when-open', String(rows.length)));
+      count.title = more ? 'Showing ' + visible + ' of ' + rows.length : 'Showing all ' + rows.length;
+      head.appendChild(count);
+    }
+    var tuck = el('button', 'cs-hbtn cs-tuck', '−');
+    tuck.type = 'button';
+    tuck.setAttribute('aria-label', 'Move ' + def.title + ' into More boxes');
+    tuck.title = 'Move into "More boxes"';
+    tuck.addEventListener('click', function () { state.config.modes[def.id] = 'tuck'; commit(); toast(def.title + ' moved into "More boxes".'); });
+    head.appendChild(tuck);
+    var add = el('button', 'cs-hbtn', '+');
+    add.type = 'button';
+    add.setAttribute('aria-label', def.add);
+    add.title = def.add;
+    add.setAttribute('data-toast', def.add + ' (opens the existing legacy window).');
+    head.appendChild(add);
+    box.appendChild(head);
+
+    if (!collapsed) {
+      var ul = el('ul', 'cs-rows');
+      if (empty) {
+        var li = el('li', 'cs-row cs-empty-row');
+        li.appendChild(el('span', 'cs-row-title', 'None recorded'));
+        ul.appendChild(li);
+      } else {
+        rows.forEach(function (r) { ul.appendChild(renderRow(def, r)); });
+      }
+      box.appendChild(ul);
+    }
+    if (more) {
+      var btn = el('button', 'cs-more');
+      btn.type = 'button';
+      var hidden = rows.length - visible;
+      var hint = state.config.settings.expandOnHover ? 'hover or click to see all' : 'click to see all';
+      btn.appendChild(el('span', 'cs-when-closed', '▾ ' + hidden + ' more · ' + hint));
+      var openText = rows.length > state.config.settings.sizes.expandRows ? 'Scroll for all ' + rows.length + ' · click to pin' : 'All ' + rows.length + ' shown';
+      btn.appendChild(el('span', 'cs-when-open', slot.classList.contains('is-open') ? '▴ Show less' : openText));
+      btn.setAttribute('aria-expanded', slot.classList.contains('is-open') ? 'true' : 'false');
+      btn.addEventListener('click', function () { state.open[def.id] = !state.open[def.id]; render(); });
+      box.appendChild(btn);
+    }
+    slot.appendChild(box);
+    return slot;
+  }
+
+  function renderMini(def, rows) {
+    var mini = el('div', 'cs-mini');
+    mini.style.setProperty('--box-color', boxColor(def));
+    var head = el('div', 'cs-head');
+    head.appendChild(el('span', 'cs-title', def.title));
+    if (rows.length) head.appendChild(el('span', 'cs-count', String(rows.length)));
+    var show = el('button', 'cs-hbtn cs-show', 'Show in column');
+    show.type = 'button';
+    show.addEventListener('click', function () {
+      state.config.modes[def.id] = rows.length ? 'auto' : 'always';
+      commit();
+      toast(def.title + ' is back in its column.');
+    });
+    head.appendChild(show);
+    mini.appendChild(head);
+    if (rows.length) {
+      var ul = el('ul', 'cs-rows');
+      rows.forEach(function (r) { ul.appendChild(renderRow(def, r)); });
+      mini.appendChild(ul);
+    }
+    return mini;
+  }
+
+  function renderDrawer(region, defs) {
+    var drawer = el('div', 'cs-drawer');
+    var withData = defs.filter(function (d) { return rowsFor(d.id).length > 0; });
+    if (withData.length) drawer.classList.add('has-data');
+    if (state.open['drawer-' + region]) drawer.classList.add('is-open');
+    var panel = drawer;
+    var head = el('div', 'cs-head cs-drawer-head');
+    head.style.setProperty('--box-color', 'var(--cs-drawer-head)');
+    if (withData.length) head.style.setProperty('--box-color', 'var(--cs-alert)');
+    head.appendChild(el('span', 'cs-title', 'More boxes (' + defs.length + ')' + (withData.length ? ' · ' + withData.length + ' with data' : '')));
+    var pin = el('button', 'cs-hbtn', drawer.classList.contains('is-open') ? '▴' : '▾');
+    pin.type = 'button';
+    pin.setAttribute('aria-label', 'Open More boxes');
+    pin.setAttribute('aria-expanded', drawer.classList.contains('is-open') ? 'true' : 'false');
+    pin.addEventListener('click', function () { state.open['drawer-' + region] = !state.open['drawer-' + region]; render(); });
+    head.appendChild(pin);
+    panel.appendChild(head);
+    var chips = el('div', 'cs-chips');
+    defs.forEach(function (d) {
+      var c = el('span', 'cs-chip' + (rowsFor(d.id).length ? ' has-data' : ''), d.title);
+      c.style.setProperty('--box-color', boxColor(d));
+      chips.appendChild(c);
+    });
+    panel.appendChild(chips);
+    var boxes = el('div', 'cs-drawer-boxes');
+    defs.forEach(function (d) { boxes.appendChild(renderMini(d, rowsFor(d.id))); });
+    panel.appendChild(boxes);
+    return drawer;
+  }
+
+  function renderRegion(region) {
+    var host = document.getElementById('cs-region-' + region);
+    host.textContent = '';
+    var cfg = state.config;
+    var tucked = [];
+    var shown = 0;
+    cfg.regions[region].forEach(function (id) {
+      var def = BY_ID[id];
+      var mode = cfg.modes[id];
+      if (mode === 'off') return;
+      var rows = rowsFor(id);
+      if (mode === 'tuck' || (rows.length === 0 && cfg.settings.emptyBoxes === 'tuck' && mode !== 'always')) { tucked.push(def); return; }
+      host.appendChild(renderBox(def, rows));
+      shown++;
+    });
+    if (tucked.length) host.appendChild(renderDrawer(region, tucked));
+    return shown + tucked.length;
+  }
+
+  function renderNotes() {
+    var host = document.getElementById('cs-notes');
+    host.textContent = '';
+    var notes = PATIENTS[state.patient].notes;
+    if (!notes.length) {
+      host.appendChild(el('div', 'cs-notes-empty', 'No encounter notes yet. Notes are written in the legacy eChart for now.'));
+      return;
+    }
+    notes.forEach(function (n) {
+      var card = el('article', 'cs-note');
+      var body = el('div', 'cs-note-body', n.text);
+      if (n.sign) { body.appendChild(document.createTextNode('\n')); body.appendChild(el('span', 'cs-note-sign', '[' + n.sign + ']')); }
+      card.appendChild(body);
+      var bar = el('div', 'cs-note-bar');
+      bar.appendChild(el('span', '', n.type));
+      bar.appendChild(el('span', '', 'Encounter date: ' + n.date));
+      card.appendChild(bar);
+      host.appendChild(card);
+    });
+  }
+
+  function renderPatient() {
+    var p = PATIENTS[state.patient];
+    document.getElementById('cs-name').textContent = p.name;
+    var facts = document.getElementById('cs-facts');
+    facts.textContent = '';
+    p.facts.forEach(function (f) {
+      var s = el('span');
+      if (f[0]) { s.appendChild(el('b', '', f[0])); s.appendChild(document.createTextNode(' ')); }
+      s.appendChild(document.createTextNode(f[1]));
+      facts.appendChild(s);
+    });
+    var src = state.config.preset;
+    document.getElementById('cs-layout-chip').textContent = 'Layout: ' + PRESETS[src].label + (isCustomised() ? ', customised' : '');
+  }
+
+  function isCustomised() {
+    return JSON.stringify(state.config) !== JSON.stringify(fromPreset(state.config.preset));
+  }
+
+  function render() {
+    applySizes();
+    renderPatient();
+    var layout = document.getElementById('cs-layout');
+    var left = renderRegion('left');
+    renderRegion('cpp');
+    var right = renderRegion('right');
+    layout.toggleAttribute('data-empty-left', left === 0);
+    layout.toggleAttribute('data-empty-right', right === 0);
+    renderNotes();
+  }
+
+  /* ------------------------------------------------------------------ *
+   * 7. Config panel
+   * ------------------------------------------------------------------ */
+  function renderConfig() {
+    var cfg = state.config;
+    document.getElementById('cs-opt-hover').checked = cfg.settings.expandOnHover;
+    document.getElementById('cs-opt-empty').value = cfg.settings.emptyBoxes;
+    document.getElementById('cs-preset').value = cfg.preset;
+
+    var sizes = document.getElementById('cs-sizes');
+    sizes.textContent = '';
+    SIZE_SPECS.forEach(function (spec) {
+      var row = el('div', 'cs-size-row');
+      var lab = el('label', '');
+      lab.htmlFor = 'cs-size-' + spec.key;
+      lab.appendChild(document.createTextNode(spec.label));
+      lab.appendChild(el('div', 'cs-var', spec.cssVar));
+      var input = el('input', 'form-range');
+      input.type = 'range'; input.id = 'cs-size-' + spec.key;
+      input.min = spec.min; input.max = spec.max; input.step = spec.step;
+      input.value = cfg.settings.sizes[spec.key];
+      var out = el('output', '', cfg.settings.sizes[spec.key] + spec.unit);
+      out.htmlFor = input.id;
+      input.addEventListener('input', function () {
+        cfg.settings.sizes[spec.key] = Number(input.value);
+        out.textContent = input.value + spec.unit;
+        commit(true);
+      });
+      row.appendChild(lab); row.appendChild(input); row.appendChild(out);
+      sizes.appendChild(row);
+    });
+
+    var tbody = document.getElementById('cs-box-rows');
+    tbody.textContent = '';
+    REGIONS.forEach(function (region) {
+      var hr = el('tr', 'cs-region-label');
+      var td = el('td', '', REGION_HEADINGS[region] + (cfg.regions[region].length ? '' : ' (empty, so it is hidden)')); td.colSpan = 5; hr.appendChild(td);
+      tbody.appendChild(hr);
+      cfg.regions[region].forEach(function (id, idx) {
+        var def = BY_ID[id];
+        var tr = el('tr');
+        var name = el('td');
+        var sw = el('span', 'cs-swatch'); sw.style.setProperty('--box-color', boxColor(def));
+        name.appendChild(sw); name.appendChild(document.createTextNode(def.title));
+        tr.appendChild(name);
+
+        var modeTd = el('td');
+        var mode = el('select', 'form-select form-select-sm');
+        mode.id = 'cs-mode-' + id;
+        mode.setAttribute('aria-label', def.title + ': shows');
+        Object.keys(MODES).forEach(function (m) { var o = el('option', '', MODES[m]); o.value = m; mode.appendChild(o); });
+        mode.value = cfg.modes[id];
+        mode.addEventListener('change', function () { cfg.modes[id] = mode.value; commit(); });
+        modeTd.appendChild(mode); tr.appendChild(modeTd);
+
+        var regTd = el('td');
+        var reg = el('select', 'form-select form-select-sm');
+        reg.id = 'cs-region-' + id;
+        reg.setAttribute('aria-label', def.title + ': column');
+        REGIONS.forEach(function (r) { var o = el('option', '', REGION_LABELS[r]); o.value = r; reg.appendChild(o); });
+        reg.value = region;
+        reg.addEventListener('change', function () {
+          cfg.regions[region] = cfg.regions[region].filter(function (x) { return x !== id; });
+          cfg.regions[reg.value].push(id);
+          commit();
+        });
+        regTd.appendChild(reg); tr.appendChild(regTd);
+
+        var rowsTd = el('td');
+        var rows = el('input', 'form-control form-control-sm');
+        rows.type = 'number'; rows.min = 1; rows.max = 30; rows.id = 'cs-rows-' + id;
+        rows.placeholder = String(cfg.settings.sizes.visibleRows);
+        rows.style.width = '4rem';
+        rows.setAttribute('aria-label', def.title + ': rows before more (blank uses the default)');
+        rows.value = cfg.rows[id] || '';
+        rows.addEventListener('change', function () {
+          if (rows.value === '') delete cfg.rows[id]; else cfg.rows[id] = clamp(rows.value, 1, 30, 6);
+          commit(true);
+        });
+        rowsTd.appendChild(rows); tr.appendChild(rowsTd);
+
+        var moveTd = el('td', 'text-nowrap');
+        [['↑', -1, 'up'], ['↓', 1, 'down']].forEach(function (m) {
+          var b = el('button', 'cs-move', m[0]);
+          b.type = 'button';
+          b.setAttribute('aria-label', 'Move ' + def.title + ' ' + m[2]);
+          var to = idx + m[1];
+          b.disabled = to < 0 || to >= cfg.regions[region].length;
+          b.addEventListener('click', function () {
+            var list = cfg.regions[region];
+            list.splice(idx, 1); list.splice(to, 0, id);
+            commit();
+          });
+          moveTd.appendChild(b);
+        });
+        tr.appendChild(moveTd);
+        tbody.appendChild(tr);
+      });
+    });
+    document.getElementById('cs-json').value = JSON.stringify(cfg, null, 2);
+  }
+
+  function commit(keepPanel) {
+    state.config = normalise(state.config);
+    save();
+    render();
+    if (keepPanel) document.getElementById('cs-json').value = JSON.stringify(state.config, null, 2);
+    else renderConfig();
+  }
+
+  var presetSel = document.getElementById('cs-preset');
+  Object.keys(PRESETS).forEach(function (id) { var o = el('option', '', PRESETS[id].label); o.value = id; presetSel.appendChild(o); });
+  presetSel.addEventListener('change', function () { state.config = fromPreset(presetSel.value); state.open = {}; commit(); });
+  document.getElementById('cs-reset').addEventListener('click', function () { state.config = fromPreset(presetSel.value); state.open = {}; commit(); toast('Layout reset to ' + PRESETS[presetSel.value].label + '.'); });
+  document.getElementById('cs-opt-hover').addEventListener('change', function (e) { state.config.settings.expandOnHover = e.target.checked; commit(); });
+  document.getElementById('cs-opt-empty').addEventListener('change', function (e) { state.config.settings.emptyBoxes = e.target.value; commit(); });
+  document.getElementById('cs-scope').addEventListener('change', function (e) {
+    toast(e.target.value === 'clinic' ? 'In the real chart, only admins can save the clinic default.' : 'Saving to your own layout.');
+  });
+  document.getElementById('cs-patient-pick').addEventListener('change', function (e) { state.patient = e.target.value; state.open = {}; render(); });
+  document.getElementById('cs-copy').addEventListener('click', function () {
+    var ta = document.getElementById('cs-json');
+    var text = ta.value;
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(function () { toast('Layout JSON copied.'); }, function () { ta.select(); toast('Press Ctrl+C to copy the selected JSON.'); });
+    } else { ta.select(); toast('Press Ctrl+C to copy the selected JSON.'); }
+  });
+
+  /* Mockup-only: links and "+" buttons explain what they would open. */
+  var toastEl = document.getElementById('cs-toast');
+  function toast(msg) {
+    document.getElementById('cs-toast-text').textContent = msg;
+    if (window.bootstrap) window.bootstrap.Toast.getOrCreateInstance(toastEl, { delay: 2600 }).show();
+  }
+  root.addEventListener('click', function (e) {
+    var t = e.target.closest('[data-toast]');
+    if (!t) return;
+    e.preventDefault();
+    toast(t.getAttribute('data-toast'));
+  });
+
+  render();
+  renderConfig();
+})();
+</script>
+
+</body>
+</html>

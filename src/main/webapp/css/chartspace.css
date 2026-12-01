@@ -20,46 +20,169 @@
  * https://github.com/carlos-emr/carlos
  */
 
-/* ChartSpace page shell (#4349). Grid tracks use minmax(0,1fr) and children
-   min-width:0 so long text can never force horizontal scroll. */
-.cs-page { padding: 1rem; background: var(--carlos-bg-light); }
-.cs-header { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; margin-bottom: 1rem; }
-.cs-title { font-size: 1.25rem; margin: 0; min-width: 0; overflow-wrap: anywhere; }
-.cs-patient-age { font-weight: 400; color: inherit; margin-left: .25rem; }
-.cs-layout-name { color: var(--bs-secondary-color); font-size: .875rem; }
+/* ChartSpace page shell (#4349). It reads like the legacy encounter page (coloured box headers,
+   dense alternating rows, three columns) on Bootstrap 5.
 
-.cs-layout { display: grid; grid-template-columns: 260px minmax(0, 1fr) 300px; grid-template-areas: "left main right"; gap: 1rem; }
+   Every size is a variable on .cs-page, so a clinic setting can change box sizes without touching
+   this file: --cs-visible-rows (rows a box shows before "more"), --cs-expand-rows (rows an open box
+   shows before it scrolls), --cs-row-h, --cs-head-h, the column widths and the open-box width.
+   chartspace.js reads the two row counts from here. Grid tracks use minmax(0,1fr) and children
+   min-width:0 so long text can never force horizontal scroll. */
+.cs-page {
+  --cs-font-size: .8125rem;
+  --cs-row-h: 1.375rem;
+  --cs-head-h: 1.375rem;
+  --cs-visible-rows: 6;
+  --cs-expand-rows: 16;
+  --cs-left-w: 20rem;
+  --cs-right-w: 20rem;
+  --cs-left-w-wide: 23rem;
+  --cs-right-w-wide: 24rem;
+  --cs-expanded-w: 30rem;
+  --cs-gap: .5rem;
+  --cs-box-gap: .375rem;
+  --cs-hover-delay: 250ms;
+  --cs-anim: 140ms;
+  --cs-patient-bar: #9999ff;
+  --cs-patient-fg: #062c4f;
+  --cs-row-alt: #f4f5f7;
+  --cs-alert: #c00000;
+  --cs-shadow: rgba(16, 24, 40, .22);
+  padding: 0;
+  font-size: var(--cs-font-size);
+  background: var(--bs-body-bg);
+}
+
+/* The legacy box header colours, per block. */
+.cs-block { --cs-box-color: #5a5a5a; }
+.cs-block[data-block="preventions"] { --cs-box-color: #009999; }
+.cs-block[data-block="ticklers"] { --cs-box-color: #e65c00; }
+.cs-block[data-block="documents"] { --cs-box-color: #476bb3; }
+.cs-block[data-block="labs"] { --cs-box-color: #a0509c; }
+.cs-block[data-block="measurements"] { --cs-box-color: #344887; }
+.cs-block[data-block="consultations"] { --cs-box-color: #6c2dc7; }
+.cs-block[data-block="forms"] { --cs-box-color: #917611; }
+.cs-block[data-block="eforms"] { --cs-box-color: #007a00; }
+.cs-block[data-block="allergies"] { --cs-box-color: #c85a17; }
+.cs-block[data-block="medications"] { --cs-box-color: #7d2252; }
+
+/* Patient bar: the legacy eChart's lavender band. */
+.cs-header {
+  display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .75rem;
+  background: var(--cs-patient-bar); color: var(--cs-patient-fg);
+  padding: .25rem 1rem; margin-bottom: var(--cs-gap);
+  position: sticky; top: 0; z-index: 40;
+}
+.cs-title { font-size: 1.05em; font-weight: 700; margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.cs-patient-age { font-weight: 400; color: inherit; margin-left: .25rem; }
+.cs-layout-name { font-size: .92em; background: rgba(255, 255, 255, .35); border-radius: 999px; padding: 0 .5rem; }
+.cs-header .btn { --bs-btn-padding-y: .0625rem; --bs-btn-font-size: .8125rem; }
+#cs-legacy-link, #cs-hidden-toggle.btn-outline-secondary { background: var(--bs-body-bg); }
+@media (max-width: 767.98px) { .cs-header { position: static; } }
+
+.cs-layout {
+  display: grid; grid-template-columns: var(--cs-left-w) minmax(0, 1fr) var(--cs-right-w);
+  grid-template-areas: "left main right"; gap: var(--cs-gap); align-items: start;
+  padding: 0 1rem var(--cs-gap);
+}
 .cs-layout > * { min-width: 0; }
 .cs-side-left { grid-area: left; }
 .cs-main { grid-area: main; }
 .cs-side-right { grid-area: right; }
-@media (min-width: 1460px) { .cs-layout { grid-template-columns: 300px minmax(0, 1fr) 360px; } }
+@media (min-width: 1460px) { .cs-layout { grid-template-columns: var(--cs-left-w-wide) minmax(0, 1fr) var(--cs-right-w-wide); } }
 /* A layout with nothing shown in a side column (Eye care has one sidebar) gives its width to main. */
 @media (min-width: 1200px) {
-  .cs-layout[data-empty-left="true"] { grid-template-columns: minmax(0, 1fr) 300px; grid-template-areas: "main right"; }
+  .cs-layout[data-empty-left="true"] { grid-template-columns: minmax(0, 1fr) var(--cs-right-w); grid-template-areas: "main right"; }
   .cs-layout[data-empty-left="true"] .cs-side-left { display: none; }
-  .cs-layout[data-empty-right="true"] { grid-template-columns: 260px minmax(0, 1fr); grid-template-areas: "left main"; }
+  .cs-layout[data-empty-right="true"] { grid-template-columns: var(--cs-left-w) minmax(0, 1fr); grid-template-areas: "left main"; }
   .cs-layout[data-empty-right="true"] .cs-side-right { display: none; }
   .cs-layout[data-empty-left="true"][data-empty-right="true"] { grid-template-columns: minmax(0, 1fr); grid-template-areas: "main"; }
 }
 @media (min-width: 1460px) {
-  .cs-layout[data-empty-left="true"] { grid-template-columns: minmax(0, 1fr) 360px; }
-  .cs-layout[data-empty-right="true"] { grid-template-columns: 300px minmax(0, 1fr); }
+  .cs-layout[data-empty-left="true"] { grid-template-columns: minmax(0, 1fr) var(--cs-right-w-wide); }
+  .cs-layout[data-empty-right="true"] { grid-template-columns: var(--cs-left-w-wide) minmax(0, 1fr); }
   .cs-layout[data-empty-left="true"][data-empty-right="true"] { grid-template-columns: minmax(0, 1fr); }
 }
 /* Narrower: the left column drops under the main area. Phones: one column, the right column
-   (Allergies, Medications) before the left, so allergies are never pushed below the fold. */
-@media (max-width: 1199.98px) { .cs-layout { grid-template-columns: minmax(0, 1fr) 300px; grid-template-areas: "main right" "left right"; } }
-@media (max-width: 767.98px) { .cs-layout { grid-template-columns: minmax(0, 1fr); grid-template-areas: "main" "right" "left"; } }
+   (Allergies, Medications) before the left, so allergies are never pushed below the fold.
+   An open box is then as wide as its column. */
+@media (max-width: 1199.98px) { .cs-layout { grid-template-columns: minmax(0, 1fr) var(--cs-right-w); grid-template-areas: "main right" "left right"; } }
+@media (max-width: 767.98px) {
+  .cs-layout { grid-template-columns: minmax(0, 1fr); grid-template-areas: "main" "right" "left"; }
+  .cs-page { --cs-expanded-w: 100%; }
+}
 
-.cs-top { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: 1rem; }
+.cs-main { background: var(--bs-tertiary-bg); border: 1px solid var(--bs-border-color); padding: var(--cs-gap); min-height: 12rem; }
+.cs-top { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); column-gap: var(--cs-gap); }
 .cs-top > *, .cs-left > *, .cs-right > *, .cs-hidden-body > * { min-width: 0; }
-.cs-left, .cs-right, .cs-hidden-body { display: flex; flex-direction: column; gap: 1rem; }
+.cs-left, .cs-right, .cs-hidden-body { display: flex; flex-direction: column; }
+.cs-notes-placeholder { border: 1px dashed var(--bs-border-color); background: var(--bs-body-bg); color: var(--bs-secondary-color); padding: 1rem; text-align: center; margin: var(--cs-gap) 0 0; }
 
-.cs-block { background: var(--bs-body-bg); border: 1px solid var(--bs-border-color); border-radius: .5rem; padding: .75rem 1rem; overflow-wrap: anywhere; }
-.cs-block-title { font-size: 1rem; margin: 0 0 .5rem; }
+/* A box. The card (.cs-block) reserves the closed height; the box inside is placed over it, so an
+   open box overlays the boxes below instead of pushing the column. --rows and --foot are set per
+   card by chartspace.js. A card that is loading, empty or in error is not sized. */
+.cs-block { position: relative; margin-bottom: var(--cs-box-gap); overflow-wrap: anywhere; }
+.cs-block.is-sized { height: calc(var(--cs-head-h) + (var(--rows) + var(--foot)) * var(--cs-row-h)); }
+.cs-box { background: var(--bs-body-bg); }
+.cs-block.is-sized > .cs-box {
+  position: absolute; top: 0; left: 0; width: 100%; z-index: 1;
+  transition: width var(--cs-anim) ease 0s, box-shadow var(--cs-anim) ease 0s, z-index 0s linear var(--cs-anim);
+}
+.cs-side-right .cs-block.is-sized > .cs-box { left: auto; right: 0; }
+.cs-block-head {
+  display: flex; align-items: center; gap: .375rem; height: var(--cs-head-h);
+  padding: 0 .5rem; background: var(--cs-box-color); color: #fff; line-height: 1;
+}
+.cs-block-title { flex: 1 1 auto; min-width: 0; margin: 0; font-size: 1em; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cs-block-count { flex: none; font-variant-numeric: tabular-nums; font-size: .92em; white-space: nowrap; }
+.cs-block-count[hidden], .cs-more[hidden] { display: none; }
+.cs-when-open { display: none; }
+.cs-block-body > .cs-state { padding: .25rem .5rem; }
+.cs-block.is-sized .cs-block-body > ul { max-height: calc(var(--rows) * var(--cs-row-h)); overflow: hidden; transition: max-height var(--cs-anim) ease 0s; }
 
-.cs-hidden-panel { margin-top: 1rem; background: var(--bs-body-bg); border: 1px solid var(--bs-secondary-color); border-radius: .5rem; padding: .75rem 1rem; }
+/* Every list row is one line of the same height, like the legacy boxes; long names end in "...". */
+.cs-block-body > ul > li {
+  display: flex; align-items: center; gap: .35rem; height: var(--cs-row-h);
+  padding: 0 .5rem; margin: 0; border: 0; white-space: nowrap; overflow: hidden;
+}
+.cs-block-body > ul > li:nth-child(even) { background: var(--cs-row-alt); }
+.cs-block-body > ul > li > * { min-width: 0; }
+.cs-row-name, .cs-allergy-name, .cs-med-text, .cs-prev-name { flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; }
+.cs-block-body a { text-decoration: none; }
+.cs-block-body a:hover { text-decoration: underline; }
+
+.cs-more {
+  display: flex; align-items: center; justify-content: center; gap: .25rem; width: 100%;
+  height: var(--cs-row-h); padding: 0 .5rem; border: 0; border-top: 1px dashed var(--bs-border-color);
+  background: linear-gradient(to bottom, var(--bs-body-bg), var(--cs-row-alt));
+  color: var(--bs-secondary-color); font-size: .92em; white-space: nowrap; overflow: hidden;
+}
+.cs-more .cs-when-closed::before { content: "\25BE\00A0"; }
+
+/* Open: on hover (the provider's preference), on keyboard focus, or pinned by the "more" bar. */
+.cs-hover-expand .cs-block.has-more:hover > .cs-box,
+.cs-block.has-more:focus-within > .cs-box,
+.cs-block.is-open > .cs-box {
+  z-index: 30; width: max(100%, var(--cs-expanded-w));
+  box-shadow: 0 .5rem 1.5rem var(--cs-shadow), 0 0 0 1px var(--bs-border-color);
+  transition: width var(--cs-anim) ease var(--cs-hover-delay), box-shadow var(--cs-anim) ease var(--cs-hover-delay), z-index 0s linear var(--cs-hover-delay);
+}
+.cs-hover-expand .cs-block.has-more:hover .cs-block-body > ul,
+.cs-block.has-more:focus-within .cs-block-body > ul,
+.cs-block.is-open .cs-block-body > ul {
+  max-height: calc(var(--cs-expand-rows) * var(--cs-row-h)); overflow-y: auto;
+  transition: max-height var(--cs-anim) ease var(--cs-hover-delay);
+}
+.cs-hover-expand .cs-block.has-more:hover .cs-when-closed,
+.cs-block.has-more:focus-within .cs-when-closed,
+.cs-block.is-open .cs-when-closed { display: none; }
+.cs-hover-expand .cs-block.has-more:hover .cs-when-open,
+.cs-block.has-more:focus-within .cs-when-open,
+.cs-block.is-open .cs-when-open { display: inline; }
+/* Boxes in the main area and the hidden panel open downwards only. */
+.cs-main .cs-block > .cs-box, .cs-hidden-body .cs-block > .cs-box { width: 100% !important; }
+
+.cs-hidden-panel { margin: 0 1rem var(--cs-gap); background: var(--bs-body-bg); border: 1px solid var(--bs-secondary-color); padding: .5rem .75rem; }
 .cs-hidden-panel[hidden] { display: none; }
 .cs-hidden-head { display: flex; justify-content: space-between; align-items: center; gap: .5rem; margin-bottom: .5rem; }
 
@@ -70,11 +193,9 @@
 .cs-icon-error::before { content: "\26A0"; }
 .cs-state-no-access, .cs-state-error { font-weight: 600; }
 
-.cs-allergy-list { list-style: none; margin: 0; padding: 0; }
-.cs-allergy { display: flex; flex-wrap: wrap; gap: .25rem .75rem; padding: .35rem 0; border-bottom: 1px solid var(--bs-border-color); overflow-wrap: anywhere; }
-.cs-allergy > * { min-width: 0; overflow-wrap: anywhere; }
+.cs-allergy-list, .cs-med-list, .cs-prev-list, .cs-row-list { list-style: none; margin: 0; padding: 0; }
 .cs-allergy-name { font-weight: 600; }
-.cs-sev { padding: 0 .4rem; border-radius: .25rem; border: 1px solid currentColor; font-size: .875rem; }
+.cs-sev { flex: none; padding: 0 .3rem; border-radius: .25rem; border: 1px solid currentColor; font-size: .75rem; line-height: 1.3; }
 .cs-sev-severe { color: var(--bs-danger-text-emphasis); background: var(--bs-danger-bg-subtle); }
 .cs-sev-moderate { color: var(--bs-warning-text-emphasis); background: var(--bs-warning-bg-subtle); }
 .cs-sev-mild { color: var(--bs-success-text-emphasis); background: var(--bs-success-bg-subtle); }
@@ -82,13 +203,10 @@
 
 /* Medications: one dense line each, as the legacy eChart box. Long-term is emphasised and expired
    dimmed (the legacy colours' meaning); every status is also a text tag, never colour alone. */
-.cs-med-list { list-style: none; margin: 0; padding: 0; }
-.cs-med { display: flex; flex-wrap: wrap; gap: 0 .4rem; padding: .15rem 0; border-bottom: 1px solid var(--bs-border-color); overflow-wrap: anywhere; }
-.cs-med > * { min-width: 0; overflow-wrap: anywhere; }
 .cs-med-longTerm .cs-med-text { font-weight: 600; font-style: italic; }
 .cs-med-expired .cs-med-text { color: var(--bs-secondary-color); }
 .cs-med-discontinued .cs-med-text { text-decoration: line-through; }
-.cs-tag { padding: 0 .3rem; border-radius: .25rem; border: 1px solid currentColor; font-size: .75rem; line-height: 1.4; align-self: center; }
+.cs-tag { flex: none; padding: 0 .3rem; border-radius: .25rem; border: 1px solid currentColor; font-size: .7rem; line-height: 1.3; }
 .cs-tag-longTerm { color: var(--bs-primary-text-emphasis); background: var(--bs-primary-bg-subtle); }
 .cs-tag-expiringSoon { color: var(--bs-warning-text-emphasis); background: var(--bs-warning-bg-subtle); }
 .cs-tag-expired, .cs-tag-discontinued { color: var(--bs-secondary-text-emphasis); background: var(--bs-secondary-bg-subtle); }
@@ -96,11 +214,7 @@
 
 /* Preventions: the legacy box's symbol and colour per state, one dense line each. The symbol's
    shape carries the state too, and the state is in visually-hidden text and the tooltip. */
-.cs-prev-list { list-style: none; margin: 0; padding: 0; }
-.cs-prev { display: flex; gap: .35rem; align-items: baseline; padding: .1rem 0; overflow-wrap: anywhere; }
-.cs-prev > * { min-width: 0; }
 .cs-prev-symbol { flex: none; width: 1.1em; text-align: center; }
-.cs-prev-name { flex: 1 1 auto; }
 .cs-prev-date { flex: none; color: var(--bs-secondary-color); font-variant-numeric: tabular-nums; }
 .cs-prev-due, .cs-prev-timing-review { color: #c00000; font-weight: 600; }
 .cs-prev-up-to-date .cs-prev-symbol { color: #007a00; }
@@ -111,10 +225,6 @@
 /* List block rows (Documents, Labs, Ticklers, Measurements, Consultations, Forms, eForms): the name
    opens the legacy page, a short value follows, the date sits at the end. Abnormal and overdue are
    red and tagged in text; an unread lab is bold, and said in visually-hidden text. */
-.cs-row-list { list-style: none; margin: 0; padding: 0; }
-.cs-row { display: flex; gap: .35rem; align-items: baseline; padding: .1rem 0; overflow-wrap: anywhere; }
-.cs-row > * { min-width: 0; }
-.cs-row-name { flex: 1 1 auto; }
 .cs-row-date { flex: none; color: var(--bs-secondary-color); font-variant-numeric: tabular-nums; }
 .cs-row-value { flex: none; font-weight: 600; font-variant-numeric: tabular-nums; }
 .cs-row-abnormal .cs-row-name, .cs-row-overdue .cs-row-name { color: #c00000; }

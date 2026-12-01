@@ -59,7 +59,7 @@ class EchartDisplayPreferenceUnitTest extends CarlosUnitTestBase {
                     .containsExactly("echart_show_timer", "echart_show_group_document_by_type", "echart_show_DOB",
                             "echart_show_cell", "echart_phone_tel_links", "echart_show_HIN", "echart_email_indicator",
                             "echart_show_fam_doc_widget", "echart_show_ref_doc_widget", "echart_show_ocean",
-                            "echart_open_chartspace");
+                            "echart_open_chartspace", "chartspace_expand_on_hover");
         }
 
         @Test
