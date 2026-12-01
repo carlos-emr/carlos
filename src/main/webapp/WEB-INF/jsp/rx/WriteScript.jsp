@@ -358,6 +358,13 @@
                 return frm.takeOther?.value === '' && Boolean(frm.takeOther.placeholder);
             }
 
+            function clearUnconfirmedQuantitySuggestion() {
+                frm.autoQty.checked = false;
+                frm.sugQtyMin.value = '';
+                frm.sugQtyMax.value = '';
+                setQuantity();
+            }
+
             function calcQty() {
                 var takeMin = frm.takeMin.value;
                 var takeMax = frm.takeMax.value;
@@ -379,9 +386,7 @@
                 var maxQty = ceilDispenseQuantity(takeMax, dailyMax, frm.duration.value, frm.frequencyCode.value, frm.durationUnit.value);
 
                 if (hasUnconfirmedDoseBound()) {
-                    frm.autoQty.checked = false;
-                    frm.sugQtyMin.value = '';
-                    frm.sugQtyMax.value = '';
+                    clearUnconfirmedQuantitySuggestion();
                 } else if (!Number.isFinite(minQty) || !Number.isFinite(maxQty)) {
                     alert('The value entered is invalid.');
                 } else {
@@ -407,6 +412,7 @@
             }
 
             function useQtyMax() {
+                if (hasUnconfirmedDoseBound()) return;
                 var maximum = calcQuantity();
                 if (!Number.isFinite(maximum)) {
                     alert('The value entered is invalid.');
@@ -952,6 +958,10 @@
             }
 
             function refreshSuggestedQuantity() {
+                if (hasUnconfirmedDoseBound()) {
+                    clearUnconfirmedQuantitySuggestion();
+                    return;
+                }
                 var index = frm.frequencyCode.selectedIndex;
                 var minimum = ceilDispenseQuantity(frm.takeMin.value, freqMin[index], frm.duration.value, frm.frequencyCode.value, frm.durationUnit.value);
                 var maximum = ceilDispenseQuantity(frm.takeMax.value, freqMax[index], frm.duration.value, frm.frequencyCode.value, frm.durationUnit.value);
@@ -1522,7 +1532,7 @@
                                                                        onchange="javascript:if( chkQty(this.value) ) {writeScriptDisplay(); customQty(this.value);}"
                                                                        onkeyup="customQty(this.value);" value="<carlos:encode value='<%= thisForm.getQuantity() %>' context="htmlAttribute"/>"/> <input
                                             type=button
-                                            value="<<" onclick=" javascript:useQtyMax();"/>
+                                            name="applySuggestedQuantity" value="<<" onclick="javascript:useQtyMax();"/>
                                         (<fmt:message key="WriteScript.msgCalculated"/>:&nbsp;<span id="lblSugQty"
                                                                                                      style="font-weight: bold"></span>&nbsp;
                                         )&nbsp;<input type="text" name="unitName" size="5"
@@ -1539,6 +1549,7 @@
                                                 while (sugQtyLbl.hasChildNodes()) {
                                                     sugQtyLbl.removeChild(sugQtyLbl.firstChild);
                                                 }
+                                                frm.applySuggestedQuantity.disabled = frm.sugQtyMax.value === '';
                                                 var newSugQty = frm.sugQtyMin.value;
                                                 if (frm.sugQtyMin.value != frm.sugQtyMax.value) {
                                                     newSugQty = frm.sugQtyMin.value + ' - ' + frm.sugQtyMax.value;

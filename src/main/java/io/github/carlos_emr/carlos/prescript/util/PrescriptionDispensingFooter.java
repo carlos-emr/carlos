@@ -520,14 +520,11 @@ public final class PrescriptionDispensingFooter {
             if (footer != null) {
                 String written = text.substring(footer.amountStart(), footer.amountEnd());
                 if (check == DispensingCheck.BEFORE_ISSUE && written.isBlank()) return footer;
-                boolean knownAmount = isRecognizedWrittenQuantity(written, quantity, unit);
                 String writtenRepeats = text.substring(footer.repeatStart(), footer.repeatEnd());
                 // An empty repeat field makes no claim about refills. Its written quantity still needs checking.
-                if (check != DispensingCheck.HISTORICAL_QUANTITY && (knownAmount || written.isEmpty())
-                        && !writtenRepeats.isEmpty()
+                if (check != DispensingCheck.HISTORICAL_QUANTITY && !writtenRepeats.isEmpty()
                         && !Objects.equals(repeats, DoseText.ofNumericText(writtenRepeats))) return footer;
-                if (check != DispensingCheck.HISTORICAL_REPEATS && knownAmount && (StringUtils.isBlank(quantity) || !matchesStoredDispenseAmount(written, quantity, unit)
-                        && !matchesReviewQuantity(written, quantity, unit))) return footer;
+                if (check != DispensingCheck.HISTORICAL_REPEATS && quantityConflicts(written, quantity, unit)) return footer;
                 start = lineStart(text, footer.start());
             } else {
                 Footer conflict = standaloneConflict(text, start, contentEnd, quantity, unit, repeats, check);
@@ -555,13 +552,24 @@ public final class PrescriptionDispensingFooter {
             if (check == DispensingCheck.BEFORE_ISSUE && written.isBlank()) {
                 return new Footer(label, valueStart, valueEnd, end, end, end);
             }
-            if (isRecognizedWrittenQuantity(written, quantity, unit)
-                    && (StringUtils.isBlank(quantity) || !matchesStoredDispenseAmount(written, quantity, unit)
-                            && !matchesReviewQuantity(written, quantity, unit))) {
+            if (quantityConflicts(written, quantity, unit)) {
                 return new Footer(label, valueStart, valueEnd, end, end, end);
             }
         }
         return null;
+    }
+
+    private static boolean quantityConflicts(String written, String quantity, String unit) {
+        String comparison = written;
+        int separator = com.google.common.base.Ascii.toLowerCase(written).indexOf(" of ");
+        if (separator > 0) {
+            // Compare a measured container using the existing package grammar. Keep its written wording.
+            String measured = written.substring(0, separator) + " (" + written.substring(separator + 4).strip() + ")";
+            if (measuredPackageUnit(measured) != null) comparison = measured;
+        }
+        return isRecognizedWrittenQuantity(comparison, quantity, unit)
+                && (StringUtils.isBlank(quantity) || !matchesStoredDispenseAmount(written, quantity, unit)
+                        && !matchesReviewQuantity(comparison, quantity, unit));
     }
 
     private static boolean isRecognizedWrittenQuantity(String written, String quantity, String unit) {

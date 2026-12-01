@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.demographic.cdsimport;
 
+import io.github.carlos_emr.carlos.demographic.cds.contract.CdsNativeExtensionContract;
 import io.github.carlos_emr.carlos.demographic.cdsimport.dto.CdsInputLimitsDto;
 import io.github.carlos_emr.carlos.demographic.cdsimport.dto.CdsRecordDto;
 import io.github.carlos_emr.carlos.demographic.cdsimport.dto.CdsTemporalDto.Precision;
@@ -40,6 +41,16 @@ import static org.assertj.core.api.Assertions.*;
 @Tag("unit")
 class CdsContractCorpusUnitTest {
     @TempDir Path temporary;
+
+    @Test
+    void shouldRejectUnreadablePatientAlertCarriers_withTheReviewCode() {
+        var valid = "{\"version\":1,\"alert\":\"Review\\u0020medication\"}";
+        assertThat(CdsNativeExtensionContract.decodePatientAlert(valid)).isEqualTo("Review medication");
+        for (String invalid : java.util.Arrays.asList(null, "", " ", "{", "{\"version\":1,\"alert\":\"\"}")) {
+            assertThatThrownBy(() -> CdsNativeExtensionContract.decodePatientAlert(invalid)).isInstanceOf(IllegalArgumentException.class)
+                    .hasMessage("CDS_PATIENT_ALERT_CARRIER_INVALID");
+        }
+    }
 
     @Test
     void shouldSealEveryCategoryAndPreserveNativeInputs_whenCompleteWireCorpusIsParsed()

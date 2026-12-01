@@ -32,6 +32,8 @@
 
 package io.github.carlos_emr.carlos.webserv.rest.conversion;
 
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import io.github.carlos_emr.carlos.utility.JsonUtil;
 import io.github.carlos_emr.carlos.commn.model.Favorite;
 import io.github.carlos_emr.carlos.managers.DrugLookUp;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -163,11 +165,19 @@ public class FavoriteConverterImpl extends AbstractConverter<Favorite, FavoriteT
         }
         // Compare the same fields the client could read. Copy the underlying row so a legacy response
         // that omitted ingredient details or projected SQL NULL as zero cannot erase them.
-        if (!io.github.carlos_emr.carlos.utility.JsonUtil.pojoToJson(original, null)
-                .equals(io.github.carlos_emr.carlos.utility.JsonUtil.pojoToJson(submitted, null))) {
+        if (!copyFields(original).equals(copyFields(submitted))) {
             throw new io.github.carlos_emr.carlos.commn.model.Drug.InvalidDoseRangeException();
         }
         return source.copyWithName(name);
+    }
+
+    private static ObjectNode copyFields(FavoriteTo1 favorite) {
+        ObjectNode fields = JsonUtil.pojoToJson(favorite, null);
+        if (fields.get("medicationDetails") instanceof ObjectNode details) {
+            // These are read-only descriptions of the stored ingredient list.
+            details.remove(java.util.List.of("componentDataComplete", "componentDataInvalid"));
+        }
+        return fields;
     }
 
     /**

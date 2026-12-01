@@ -403,6 +403,27 @@ class RxUtilQuantityTextUnitTest {
     }
 
     @Test
+    void shouldCheckTheRefillCountIndependentlyOfWrittenPackageWording() {
+        String written = "Qty:2 bottles of 120 mL Repeats:3";
+        for (String layout : new String[] {written, written.replace(" Repeats:", "\nRepeats:")}) {
+            assertThatThrownBy(() -> PrescriptionDispensingFooter.requireConsistentDispensing(layout, "1", "bottle", 0))
+                    .isInstanceOf(PrescriptionDispensingFooter.ConflictingInstructionsException.class);
+            assertThatThrownBy(() -> PrescriptionDispensingFooter.requireConsistentDispensing(layout, "2", "bottles", 0))
+                    .isInstanceOf(PrescriptionDispensingFooter.ConflictingInstructionsException.class);
+            assertThatThrownBy(() -> PrescriptionDispensingFooter.requireConsistentDispensing(layout, "1", "bottle", 3))
+                    .isInstanceOf(PrescriptionDispensingFooter.ConflictingInstructionsException.class);
+            PrescriptionDispensingFooter.requireConsistentDispensing(layout, "2", "bottles", 3);
+            assertThat(PrescriptionDispensingFooter.conflictingQuantity(layout, "1", "bottle"))
+                    .isEqualTo("2 bottles of 120 mL");
+            assertThat(PrescriptionDispensingFooter.conflictingRepeats(layout, "0")).isEqualTo("3");
+        }
+        String freeText = "Qty:clinic starter pack Repeats:3";
+        assertThatThrownBy(() -> PrescriptionDispensingFooter.requireConsistentDispensing(freeText, "1", "pack", 0))
+                .isInstanceOf(PrescriptionDispensingFooter.ConflictingInstructionsException.class);
+        PrescriptionDispensingFooter.requireConsistentDispensing(freeText, "1", "pack", 3);
+    }
+
+    @Test
     void shouldCheckStandaloneDispensingFields_whenAnOrderIsIssued() {
         PrescriptionDispensingFooter.requireConsistentDispensing("Qty:30tabs Repeats:0", "30", "tablets", 0);
         PrescriptionDispensingFooter.requireConsistentDispensing("Qty:2.5ml Repeats:0", "2.5", "mL", 0);

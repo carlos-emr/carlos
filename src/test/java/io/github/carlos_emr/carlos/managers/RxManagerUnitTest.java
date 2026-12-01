@@ -331,6 +331,22 @@ class RxManagerUnitTest extends RxManagerImpl {
     @DisplayName("addDrug")
     class AddDrug {
         @Test
+        void shouldPreserveMeasuredPackageWording_onlyAfterTheWrittenRefillsAgree() {
+            Drug drug = createTestDrug();
+            drug.setId(null);
+            drug.setQuantity("2");
+            drug.setUnitName("bottles");
+            drug.setRepeat(0);
+            String written = "Take as directed\nQty:2 bottles of 120 mL Repeats:3";
+            drug.setSpecial(written);
+            assertThatThrownBy(() -> addDrug(new LoggedInInfo(), drug)).isInstanceOf(
+                    io.github.carlos_emr.carlos.prescript.util.PrescriptionDispensingFooter.ConflictingInstructionsException.class);
+            assertThat(drug.getId()).isNull();
+            drug.setRepeat(3);
+            assertThat(addDrug(new LoggedInInfo(), drug).getSpecial()).isEqualTo(written);
+        }
+
+        @Test
         void shouldRequireReconciliation_whenAddingAConflictingPrescription() {
             Drug drug = createTestDrug();
             drug.setId(null);

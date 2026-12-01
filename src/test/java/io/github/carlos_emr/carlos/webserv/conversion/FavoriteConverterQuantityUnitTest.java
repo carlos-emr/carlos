@@ -28,6 +28,22 @@ import io.github.carlos_emr.carlos.webserv.rest.conversion.FavoriteConverterImpl
 @DisplayName("FavoriteConverter stored quantity")
 class FavoriteConverterQuantityUnitTest {
 
+    @org.junit.jupiter.api.Test
+    void shouldRefuseAHistoricalCopy_whenTheSessionHasNoProviderIdentity() {
+        var dao = org.mockito.Mockito.mock(io.github.carlos_emr.carlos.commn.dao.FavoriteDao.class);
+        var source = favoriteWithQuantity("1");
+        source.setProviderNo("999998");
+        org.mockito.Mockito.when(dao.find(Integer.valueOf(77))).thenReturn(source);
+        var converter = new FavoriteConverterImpl();
+        org.springframework.test.util.ReflectionTestUtils.setField(converter, "favoriteDao", dao);
+        var dto = new io.github.carlos_emr.carlos.webserv.rest.to.model.FavoriteTo1();
+        dto.setId(77);
+        dto.setTakeMin(2f);
+        dto.setTakeMax(0f);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> converter.getAsDomainObject(new LoggedInInfo(), dto))
+                .isInstanceOf(io.github.carlos_emr.carlos.commn.model.Drug.InvalidDoseRangeException.class);
+    }
+
     @ParameterizedTest
     @CsvSource({"NaN,2", "1,Infinity", "-1,2", "3,2"})
     void shouldRefuseUnrepresentableDoseBounds_beforeConvertingAFavorite(float minimum, float maximum) {

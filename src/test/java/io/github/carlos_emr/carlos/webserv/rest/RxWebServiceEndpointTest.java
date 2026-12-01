@@ -625,6 +625,15 @@ class RxWebServiceEndpointTest extends CarlosRestTestBase {
 
         @Test
         void shouldCopyAnOwnedHistoricalFavoriteFromItsGetResponseWithTheMaximumStillUnknown() throws Exception {
+            assertHistoricalFavoriteCopy("[{\"name\":\"Synthetic ingredient\"}]", false);
+        }
+
+        @Test
+        void shouldCopyAnOwnedCompleteIngredientList_whenTheClientEchoesTheDetailedFavorite() throws Exception {
+            assertHistoricalFavoriteCopy("[{\"name\":\"Synthetic ingredient\",\"strength\":\"2\",\"unit\":\"mg\"}]", true);
+        }
+
+        private void assertHistoricalFavoriteCopy(String components, boolean complete) throws Exception {
             var dao = org.mockito.Mockito.mock(io.github.carlos_emr.carlos.commn.dao.FavoriteDao.class);
             var converter = new io.github.carlos_emr.carlos.webserv.rest.conversion.FavoriteConverterImpl();
             injectDependency(converter, "favoriteDao", dao);
@@ -635,7 +644,7 @@ class RxWebServiceEndpointTest extends CarlosRestTestBase {
             original.setBn("Synthetic product");
             original.setTakeMin(2f);
             org.springframework.test.util.ReflectionTestUtils.setField(original, "takeMax", null);
-            original.setMedicationComponents("[{\"name\":\"Synthetic ingredient\"}]");
+            original.setMedicationComponents(components);
             when(dao.find(Integer.valueOf(77))).thenReturn(original);
             when(mockRxManager.getFavorites("999998")).thenReturn(List.of(original));
             when(mockFavoriteConverter.getAllAsTransferObjects(any(), any())).thenAnswer(inv ->
@@ -653,7 +662,17 @@ class RxWebServiceEndpointTest extends CarlosRestTestBase {
                 }
                 assertThat(returned.get("takeMin").floatValue()).isEqualTo(2f);
                 assertThat(returned.get("takeMax").floatValue()).isZero();
+                if (detailed) assertThat(returned.at("/medicationDetails/componentDataComplete").asBoolean()).isEqualTo(complete);
                 returned.put("favoriteName", "Renamed copy");
+                if (detailed && complete) {
+                    var writable = returned.deepCopy();
+                    ((com.fasterxml.jackson.databind.node.ObjectNode) writable.get("medicationDetails"))
+                            .remove("componentDataComplete");
+                    try (Response write = request().path("/rx/favorites").post(jakarta.ws.rs.client.Entity.json(writable))) {
+                        assertThat(write.getStatus()).as("copy with output-only metadata omitted").isEqualTo(200);
+                    }
+                    org.mockito.Mockito.clearInvocations(mockRxManager);
+                }
                 try (Response write = request().path("/rx/favorites").post(jakarta.ws.rs.client.Entity.json(returned))) {
                     assertThat(write.getStatus()).as("copy from detailed=%s: %s", detailed, write.readEntity(String.class)).isEqualTo(200);
                 }
@@ -666,12 +685,30 @@ class RxWebServiceEndpointTest extends CarlosRestTestBase {
                 assertThat(saved.getValue().getMedicationComponents()).isEqualTo(original.getMedicationComponents());
                 assertThat(original.getName()).isEqualTo("Original");
                 org.mockito.Mockito.clearInvocations(mockRxManager);
-                for (String refusal : List.of("reversed", "changed product", "different owner", "missing source", "unavailable source")) {
+                if (detailed) {
+                    var changed = returned.deepCopy();
+                    ((com.fasterxml.jackson.databind.node.ObjectNode) changed.at("/medicationDetails/components/0"))
+                            .put("unit", "mL");
+                    try (Response write = request().path("/rx/favorites").post(jakarta.ws.rs.client.Entity.json(changed))) {
+                        assertThat(write.getStatus()).isEqualTo(400);
+                    }
+                    org.mockito.Mockito.verify(mockRxManager, org.mockito.Mockito.never()).addFavorite(any());
+                }
+                for (String noName : java.util.Arrays.asList(null, "  ")) {
+                    var unnamed = returned.deepCopy();
+                    unnamed.put("favoriteName", noName);
+                    try (Response write = request().path("/rx/favorites").post(jakarta.ws.rs.client.Entity.json(unnamed))) {
+                        assertThat(write.getStatus()).isEqualTo(400);
+                    }
+                    org.mockito.Mockito.verify(mockRxManager, org.mockito.Mockito.never()).addFavorite(any());
+                }
+                for (String refusal : List.of("reversed", "changed product", "different owner", "missing source", "nonpositive source", "unavailable source")) {
                     var bad = returned.deepCopy();
                     if (refusal.equals("reversed")) bad.put("takeMax", 1);
                     if (refusal.equals("changed product")) bad.put("brandName", "Different");
                     if (refusal.equals("different owner")) original.setProviderNo("other");
                     if (refusal.equals("missing source")) bad.remove("favoriteId");
+                    if (refusal.equals("nonpositive source")) bad.put("favoriteId", 0);
                     if (refusal.equals("unavailable source")) bad.put("favoriteId", 78);
                     try (Response write = request().path("/rx/favorites").post(jakarta.ws.rs.client.Entity.json(bad))) {
                         assertThat(write.getStatus()).as(refusal).isEqualTo(400);

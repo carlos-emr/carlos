@@ -53,6 +53,9 @@ missing maximum and any ingredient information omitted from the default response
 If the original belongs to another provider, the returned fields have changed, or
 two positive bounds are reversed, the request returns HTTP 400 with
 `INVALID_RX_DOSE_RANGE`. To change the regimen, supply reviewed dose bounds.
+The detailed response computes `componentDataComplete` and `componentDataInvalid`
+from the stored ingredient list. A client can omit these flags when copying a
+favourite. Changes to an ingredient name, strength or unit require reviewed dose bounds.
 
 Adding a saved prescription or a staged card to favourites returns HTTP 409 when
 the written instructions specify refills and the structured refill count is

@@ -335,6 +335,10 @@ class BpmhDrugUnitTest {
     @org.junit.jupiter.params.ParameterizedTest
     @org.junit.jupiter.params.provider.CsvSource({
             "Amoxicillin 500mg, 500, mg, Amoxicillin 500mg CAP",
+            "2 mg example, 2, mg, 2 mg example CAP",
+            "Morphine 10 mg/5 mL solution, 10, mg, Morphine 10 mg/5 mL solution CAP",
+            "Example 1/\u00a02mg, 2, mg, Example 1/\u00a02mg 2 mg CAP",
+            "Example 1⁄\u202f2mg, 2, mg, Example 1⁄\u202f2mg 2 mg CAP",
             "Example 5 mIU, 5, MIU, Example 5 mIU 5 MIU CAP",
             "Example 1/2mg, 2.0, mg, Example 1/2mg 2.0 mg CAP",
             "Example 1/2mg, 1, '', Example 1/2mg 1 CAP",

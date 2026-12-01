@@ -130,6 +130,22 @@ class CdsNativeBaselineCodecUnitTest {
     }
 
     @Test
+    void shouldRefuseAnUnknownOrNonIntegerProtocol_whenReadingAStoredBaseline() throws Exception {
+        var row = vector();
+        String receipt = receipt(row, false);
+        String digest = sha(receipt);
+        var keys = io.github.carlos_emr.carlos.demographic.cds.security.CdsNativeBaselineTestKeys.keys();
+        var json = new com.fasterxml.jackson.databind.ObjectMapper();
+        var sealed = json.readTree(CdsNativeBaselineCodec.seal(receipt, digest, List.of(row), keys));
+        for (String protocol : List.of("7", "4294967299", "\"3\"")) {
+            var envelope = (com.fasterxml.jackson.databind.node.ObjectNode) sealed.deepCopy();
+            envelope.set("protocol", json.readTree(protocol));
+            assertThatThrownBy(() -> CdsNativeBaselineCodec.unseal(envelope.toString(), receipt, digest, keys))
+                    .isInstanceOf(IllegalArgumentException.class).hasMessage("CDS_NATIVE_BASELINE_REQUIRES_REVIEW");
+        }
+    }
+
+    @Test
     void shouldRefuseUnsealedTamperedOrRebound_storedWitnesses() throws Exception {
         var row = vector();
         String receipt = receipt(row, false);

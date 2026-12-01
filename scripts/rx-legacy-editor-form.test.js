@@ -295,6 +295,7 @@ test('initial suggestions are calculated without changing stored quantities or i
   let labels = 0;
   const context = {frm, freqMin: [1], freqMax: [2], calculateDuration: () => 14,
     setQuantity() { labels += 1; }};
+  vm.runInNewContext(functionSource('hasUnconfirmedDoseBound', 'function calcQty('), context);
   vm.runInNewContext(functionSource('ceilDispenseQuantity', 'function calcQuantity('), context);
   vm.runInNewContext(functionSource('refreshSuggestedQuantity', 'function pageLoad('), context);
   context.refreshSuggestedQuantity();
@@ -997,6 +998,38 @@ test('an English dispensing label keeps its English companion in a translated ed
     assert.equal(context.replaceQuantityAndRepeats(line), null);
     frm.txtRepeat.value = '0';
     frm.quantity.value = '7';
+  }
+});
+
+test('an unconfirmed dose cannot replace a recorded quantity with the maximum suggestion', () => {
+  for (const action of ['update', 'updateAndPrint']) {
+    const original = 'Test Drug\nTake as directed\nQty:14 Repeats:0';
+    const {context, frm, submissions, alerts} = legacyEditorForRedraw(original);
+    vm.runInNewContext(functionSource('refreshSuggestedQuantity', 'function pageLoad('), context);
+    vm.runInNewContext(functionSource('useQtyMax', 'function regexDebug('), context);
+    frm.takeMin.value = '2';
+    frm.takeMax.value = '0';
+    frm.takeOther = {value: '', placeholder: 'Recorded minimum 2. Maximum unconfirmed.'};
+    frm.quantity.value = '14';
+    frm._rxWrittenPrescription = context.writtenPrescription();
+    context.refreshSuggestedQuantity();
+    assert.equal(frm.sugQtyMin.value, '');
+    assert.equal(frm.sugQtyMax.value, '');
+    context.useQtyMax();
+    assert.equal(frm.quantity.value, '14');
+    context.submitForm(action);
+    assert.deepEqual(alerts, []);
+    assert.equal(submissions.length, 1);
+    assert.match(submissions[0], /Qty:14(?:\s|$)/);
+
+    frm.quantity.value = '18';
+    context.useQtyMax();
+    assert.equal(frm.quantity.value, '18');
+    frm.takeOther.value = '2-3';
+    frm.takeMax.value = '3';
+    context.refreshSuggestedQuantity();
+    context.useQtyMax();
+    assert.equal(String(frm.quantity.value), '21');
   }
 });
 
