@@ -3365,6 +3365,10 @@
             {
               "name": "shouldStoreTheAlertWhole_whenItFillsTheLimitAsTheFormCountsIt(String)[2]",
               "container": "OBEC apply and the patient alert column, on the database"
+            },
+            {
+              "name": "shouldStoreAFullLengthAlertOfFourByteCharactersWhole_forEachSqlMode(String)[2]",
+              "container": "OBEC apply and the patient alert column, on the database"
             }
           ]
         },
