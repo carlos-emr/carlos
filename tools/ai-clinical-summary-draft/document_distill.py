@@ -10,6 +10,7 @@ import citation_repair
 import meaning_checks
 import numeric_repair
 import pertinent_negatives
+import polarity_audit
 import review_repair
 import section_sentences
 import status_words
@@ -377,6 +378,12 @@ def run(config, source, complete, trace=None, *, protect=False):
         audit = complete(payload(config, review_prompt,
                                  dict(content, draft=combined, host_issues=mechanical), AUDIT_SCHEMA))
         issues = mechanical + audit_issues(audit)
+        if polarity_audit.ENABLED:
+            # A narrow second review of polarity only (off by default): see polarity_audit.
+            rows = polarity_audit.content(combined['points'], context['passages'], protected)
+            if rows['points']:
+                issues += polarity_audit.issues(
+                    complete(payload(config, polarity_audit.PROMPT, rows, polarity_audit.SCHEMA)), combined['points'])
         entry.update(draft=copy.deepcopy(combined), issues=issues)
         if not issues:
             return after_approval(combined, result, kinds, entry, source, context, protect, protected)
