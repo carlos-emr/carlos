@@ -33,11 +33,9 @@ import java.awt.FontMetrics;
 import java.awt.Graphics2D;
 
 import java.awt.image.BufferedImage;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 import io.github.carlos_emr.carlos.commn.model.Drug;
-import io.github.carlos_emr.carlos.utility.MiscUtils;
+import io.github.carlos_emr.carlos.prescript.util.PrescriptionDispensingFooter;
 
 import io.github.carlos_emr.CarlosProperties;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -50,26 +48,12 @@ public class RxUtil {
         String special = rx.getSpecial();
         if (special == null || special.trim().length() == 0) return "";
 
+        special = PrescriptionDispensingFooter.removeFrom(special, rx.getQuantity(), rx.getUnitName());
+
         //if prescript has special instruction, remove it from special
         if (rx.getSpecialInstruction() != null && !rx.getSpecialInstruction().equalsIgnoreCase("null") && rx.getSpecialInstruction().trim().length() > 0) {
             special = special.replace(rx.getSpecialInstruction(), "");
         }
-
-        //remove Qty:num
-        String regex1 = "Qty:\\s*[0-9]*\\.?[0-9]*\\s*";
-        String unitName = rx.getUnitName();
-        if (unitName != null && special.indexOf(unitName) != -1) {
-            regex1 += "\\Q" + unitName + "\\E";
-        }
-        Pattern p = Pattern.compile(regex1);
-        Matcher m = p.matcher(special);
-        special = m.replaceAll("");
-
-        //remove Repeats:num from special
-        String regex2 = "Repeats:\\s*[0-9]*\\.?[0-9]*\\s*";
-        p = Pattern.compile(regex2);
-        m = p.matcher(special);
-        special = m.replaceAll("");
 
         //remove brand name
         String regex3 = rx.getBrandName();
@@ -91,12 +75,6 @@ public class RxUtil {
             regex5 = regex5.trim();
             special = special.replace(regex5, "");
         }
-        MiscUtils.getLogger().debug("before trimming mitte=" + special);
-        String regex6 = "Mitte:\\s*[0-9]+\\s*\\w+";
-        p = Pattern.compile(regex6);
-        m = p.matcher(special);
-        special = m.replaceAll("");
-        MiscUtils.getLogger().debug("after trimming mitte special=" + special);
         //assume drug name is before method and drug name is the first part of the instruction.
         String rx_enhance = CarlosProperties.getInstance().getProperty("rx_enhance");
         //rx_enhance changes the behavior by not deleting anything up to the words Take, apply..

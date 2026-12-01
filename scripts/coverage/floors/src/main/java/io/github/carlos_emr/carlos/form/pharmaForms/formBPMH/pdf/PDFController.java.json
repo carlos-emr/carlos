@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/pdf/PDFController.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 92.95774647887323,
+    "instructions": 94.5679012345679,
+    "branches": 100.0,
+    "sourceBlob": "bc22619acde2b0e5ff09b851e2d605dbdf431bdc"
+  },
+  "evidenceSha256": "669a9c0c31ed5f70d4162265b7e744a253ec78e427817ddc64e460d1f8c35c25"
+}

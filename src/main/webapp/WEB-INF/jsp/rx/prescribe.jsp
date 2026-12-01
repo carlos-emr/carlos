@@ -66,6 +66,8 @@
 <%@ page import="java.util.*" %>
 
 <%@ page import="io.github.carlos_emr.CarlosProperties" %>
+<%@ page import="io.github.carlos_emr.carlos.prescript.util.DrugPriceEstimate" %>
+<%@ page import="io.github.carlos_emr.carlos.prescript.util.PrescriptionDispensingFooter" %>
 <%@ page import="io.github.carlos_emr.carlos.prescript.util.RxUtil" %>
 <%@ page import="io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData" %>
 <%@ taglib uri="/WEB-INF/oscar-tag.tld" prefix="oscar" %>
@@ -194,14 +196,9 @@ List<RxPrescriptionData.Prescription> listRxDrugs=(List)request.getAttribute("li
          boolean nonAuthoritative   = rx.isNonAuthoritative();
          boolean nosubs = rx.getNosubs();
          String quantity            = rx.getQuantity();
-         String quantityText="";
-         String unitName=rx.getUnitName();
-         if(unitName==null || unitName.equalsIgnoreCase("null") || unitName.trim().length()==0){
-             quantityText=quantity;
-         }
-         else{
-             quantityText=quantity+" "+rx.getUnitName();
-         }
+         String unitName = rx.getUnitName();
+         String quantityText = PrescriptionDispensingFooter.quantityWithUnit(quantity, unitName);
+         String priceQuantity = DrugPriceEstimate.dispenseQuantity(quantity, unitName, drugForm);
          String duration        = rx.getDuration();
          String method          = rx.getMethod();
          String outsideProvName = rx.getOutsideProviderName();
@@ -362,8 +359,11 @@ List<RxPrescriptionData.Prescription> listRxDrugs=(List)request.getAttribute("li
         <label id="labelQuantity_<carlos:encode value='<%= rand %>' context="htmlAttribute"/>" style="float:left;width:80px;">${i18nQtyMitte}:</label><input
             size="8" <%if (rx.isCustomNote()) {%> disabled <%}%> type="text" id="quantity_<carlos:encode value='<%= rand %>' context="htmlAttribute"/>"
             name="quantity_<carlos:encode value='<%= rand %>' context="htmlAttribute"/>" value="<carlos:encode value='<%= quantityText %>' context="htmlAttribute"/>"
-            onblur="updateQty(this);getCost('cost_<carlos:encode value='<%= rand %>' context="htmlAttribute"/>','<carlos:encode value='<%= rand %>' context="javaScriptAttribute"/>','<carlos:encode value='<%= rx.getRegionalIdentifier() %>' context="javaScriptAttribute"/>',this.value)">
-        <span id="cost_<carlos:encode value='<%= rand %>' context="htmlAttribute"/>" style="margin-left:4px;"></span>
+            oninput="clearDrugPrice('cost_<carlos:encode value='<%= rand %>' context="javaScriptAttribute"/>')"
+            onblur="updateQty(this)">
+        <span id="cost_<carlos:encode value='<%= rand %>' context="htmlAttribute"/>" role="status" style="margin-left:4px;"
+              data-din="<carlos:encode value='<%= rx.getRegionalIdentifier() %>' context="htmlAttribute"/>"
+              data-price-quantity="<carlos:encode value='<%= priceQuantity %>' context="htmlAttribute"/>"></span>
         <label style=""><fmt:message key="WriteScript.msgRepeats"/>:</label><input type="text" size="5" id="repeats_<carlos:encode value='<%= rand %>' context="htmlAttribute"/>"  <%if (rx.isCustomNote()) {%>
                                                disabled <%}%> name="repeats_<carlos:encode value='<%= rand %>' context="htmlAttribute"/>" value="<carlos:encode value='<%= repeats %>' context="htmlAttribute"/>"
                                                onInput="updateLongTerm('<carlos:encode value='<%= rand %>' context="javaScriptAttribute"/>',this)"
@@ -400,8 +400,16 @@ List<RxPrescriptionData.Prescription> listRxDrugs=(List)request.getAttribute("li
            <a tabindex="-1" href="javascript:void(0);" onclick="focusTo('method_<%=rand%>')">${i18nMethod}:</a><a   id="method_<%=rand%>" onclick="focusTo(this.id)" onfocus="lookEdittable(this.id)" onblur="lookNonEdittable(this.id);updateProperty(this.id);"><carlos:encode value='<%= methodStr %>' context="html"/></a>
            <a tabindex="-1" href="javascript:void(0);" onclick="focusTo('route_<%=rand%>')">${i18nRoute}:</a><a id="route_<%=rand%>" onclick="focusTo(this.id)" onfocus="lookEdittable(this.id)" onblur="lookNonEdittable(this.id);updateProperty(this.id);"> <carlos:encode value='<%= routeStr %>' context="html"/></a>
            <a tabindex="-1" href="javascript:void(0);" onclick="focusTo('frequency_<%=rand%>')">${i18nFrequency}:</a><a  id="frequency_<%=rand%>" onclick="focusTo(this.id) " onfocus="lookEdittable(this.id)" onblur="lookNonEdittable(this.id);updateProperty(this.id);"> <carlos:encode value='<%= frequencyStr %>' context="html"/></a>
-           <a tabindex="-1" href="javascript:void(0);" onclick="focusTo('minimum_<%=rand%>')">${i18nMin}:</a><a  id="minimum_<%=rand%>" onclick="focusTo(this.id) " onfocus="lookEdittable(this.id)" onblur="lookNonEdittable(this.id);updateProperty(this.id);"> <carlos:encode value='<%= minimumStr %>' context="html"/></a>
-           <a tabindex="-1" href="javascript:void(0);" onclick="focusTo('maximum_<%=rand%>')">${i18nMax}:</a><a id="maximum_<%=rand%>" onclick="focusTo(this.id) " onfocus="lookEdittable(this.id)" onblur="lookNonEdittable(this.id);updateProperty(this.id);"> <carlos:encode value='<%= maximumStr %>' context="html"/></a>
+           <label for="minimum_<%=rand%>">${i18nMin}:</label>
+           <input type="text" size="6" inputmode="decimal" id="minimum_<%=rand%>"
+                  value="<carlos:encode value='<%= minimumStr %>' context="htmlAttribute"/>" data-stored-dose="<carlos:encode value='<%= minimumStr %>' context="htmlAttribute"/>"
+                  onkeydown="finishDoseOnEnter(event, this)"
+                  onfocus="lookEdittable(this.id)" onblur="lookNonEdittable(this.id);updateProperty(this.id);"/>
+           <label for="maximum_<%=rand%>">${i18nMax}:</label>
+           <input type="text" size="6" inputmode="decimal" id="maximum_<%=rand%>"
+                  value="<carlos:encode value='<%= maximumStr %>' context="htmlAttribute"/>" data-stored-dose="<carlos:encode value='<%= maximumStr %>' context="htmlAttribute"/>"
+                  onkeydown="finishDoseOnEnter(event, this)"
+                  onfocus="lookEdittable(this.id)" onblur="lookNonEdittable(this.id);updateProperty(this.id);"/>
            <a tabindex="-1" href="javascript:void(0);" onclick="focusTo('duration_<%=rand%>')">${i18nDuration}:</a><a  id="duration_<%=rand%>" onclick="focusTo(this.id) " onfocus="lookEdittable(this.id)" onblur="lookNonEdittable(this.id);updateProperty(this.id);"> <carlos:encode value='<%= durationStr %>' context="html"/></a>
            <a tabindex="-1" href="javascript:void(0);" onclick="focusTo('durationUnit_<%=rand%>')">${i18nDurationUnit}:</a><a  id="durationUnit_<%=rand%>" onclick="focusTo(this.id) " onfocus="lookEdittable(this.id)" onblur="lookNonEdittable(this.id);updateProperty(this.id);"> <carlos:encode value='<%= durationUnitStr %>' context="html"/></a>
            <a tabindex="-1" >${i18nQtyMitte}:</a><a tabindex="-1" id="quantityStr_<%=rand%>"> <carlos:encode value='<%= quantityStr %>' context="html"/></a>
@@ -722,7 +730,7 @@ List<RxPrescriptionData.Prescription> listRxDrugs=(List)request.getAttribute("li
 
         <script type="text/javascript">
             document.getElementById('drugName_'+'<%=rand%>').value='<carlos:encode value='<%= drugName %>' context="javaScriptBlock"/>';
-            calculateRxData('<%=rand%>');
+            calculateRxData('<%=rand%>', '<carlos:encode value='<%= priceQuantity %>' context="javaScriptBlock"/>');
             handleEnter=function handleEnter(inField, ev){
                 var charCode;
                 if(ev && ev.which)

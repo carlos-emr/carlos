@@ -352,10 +352,15 @@ async function workflow(session) {
     await field('take').selectOption('1-2');
     await field('unit').selectOption('mL');
     await field('route').selectOption('TOP');
-    await field('cmbDuration').selectOption('2');
+    await field('cmbDuration').selectOption('Other');
+    await field('txtDuration').fill('2.0');
     await field('durationUnit').selectOption('W');
     await field('cmbRepeat').selectOption('3');
-    await field('quantity').fill('37');
+    await field('quantity').fill('1/0');
+    await page.locator('input[onclick="submitForm(\'updateAndPrint\');"]').click();
+    h.assert(await page.locator('#quantityError').isVisible(), 'legacy editor hid an invalid dispense amount');
+    h.assert(await field('quantity').evaluate(input => input === document.activeElement), 'legacy quantity error lost keyboard focus');
+    await field('quantity').fill('2.5');
     await field('unitName').fill(`mL's <&>`);
     await field('prn').check();
     await field('nosubs').check();
@@ -376,7 +381,7 @@ async function workflow(session) {
     await page.waitForLoadState('networkidle');
     const expectedFields = {GCN_SEQNO: '0', customName: legacyName, rxDate, writtenDate, method: 'Apply',
       unit: 'mL', route: 'TOP', frequencyCode: frequency, duration: '2', durationUnit: 'W', repeat: '3',
-      quantity: '37', unitName: `mL's <&>`, special: instructions, longTerm: 'true',
+      quantity: '2.5', unitName: `mL's <&>`, special: instructions, longTerm: 'true',
       patientCompliance: 'false', outsideProviderName: `Dr O'Fixture <&>`, outsideProviderOhip: '123456'};
     for (const [name, expected] of Object.entries(expectedFields)) {
       h.assert(await field(name).inputValue() === expected, `legacy Update lost or rewrote ${name}`);
@@ -426,7 +431,7 @@ async function workflow(session) {
       quantity,unit,unitName,method,route,\`repeat\`,prn,nosubs,long_term,patient_compliance,
       outside_provider_name,outside_provider_ohip,special FROM drugs WHERE demographic_no=${patient}
       AND customName=${h.sqlString(legacyName)}`);
-    const expectedClinical = [rxDate, writtenDate, '1', '2', frequency, '2', 'W', '37', 'mL', `mL's <&>`,
+    const expectedClinical = [rxDate, writtenDate, '1', '2', frequency, '2', 'W', '2.5', 'mL', `mL's <&>`,
       'Apply', 'TOP', '3', '1', '1', '1', '0', `Dr O'Fixture <&>`, '123456', instructions];
     const clinicalColumns = ['rx_date', 'written_date', 'takemin', 'takemax', 'freqcode', 'duration',
       'durunit', 'quantity', 'unit', 'unitName', 'method', 'route', 'repeat', 'prn', 'nosubs', 'long_term',

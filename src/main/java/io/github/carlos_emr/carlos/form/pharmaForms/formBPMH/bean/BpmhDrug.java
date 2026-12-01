@@ -29,6 +29,11 @@
 
 package io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.bean;
 
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import io.github.carlos_emr.carlos.prescript.util.PrescriptionDispensingFooter;
+import io.github.carlos_emr.carlos.utility.DoseText;
+import java.util.Locale;
+import java.util.Set;
 import org.apache.commons.lang3.StringUtils;
 
 /*
@@ -100,63 +105,116 @@ public class BpmhDrug {
     /*
      * Prescription details. Take once per day with food
      */
+    // Compares recorded form and unit labels for display only. The displayed unit retains its source spelling.
+    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "Compares recorded form and unit labels for display only. The displayed unit retains its source spelling.")
     public String getHow() {
-
-        if (this.how != null) {
-            return this.how;
+        if (how == null) {
+            usePrescriptionDirections(null, getSpecial_instruction(),
+                    (!getCustomName().isBlank() && getDosage().isBlank()) || getUnit().equalsIgnoreCase(getDrugForm()) ? getUnit() : null);
         }
+        return how;
+    }
 
-        StringBuilder stringBuilder = new StringBuilder("");
-        String direction = "";
-        String[] specialArray = null;
+    private static final Set<String> HEADING_STRENGTH_UNITS = Set.of(
+            "mg", "mcg", "g", "ml", "l", "iu", "u", "unit", "units", "%");
 
-        if (getSpecial() != null) {
-            // instruction is normally on the second line.
-            specialArray = getSpecial().split("\\n");
-            if ((specialArray != null) && (specialArray.length > 1)) {
-                direction = specialArray[1];
-            }
+    /**
+     * Sets how to the saved administration directions or to a dose assembled from recorded fields.
+     *
+     * @param brandName String holding the recorded product name used to recognize its heading
+     * @param pharmacyInstruction String holding the recorded dispensing instruction
+     * @param doseUnit String identifying the administered dose unit, or null when only the product strength is known
+     */
+    public void usePrescriptionDirections(String brandName, String pharmacyInstruction, String doseUnit) {
+        usePrescriptionDirections(brandName, pharmacyInstruction, doseUnit, getQuantity(), null);
+    }
+
+    /**
+     * Sets how to the saved administration directions or to a dose assembled from recorded fields,
+     * matching generated dispensing footers against the stored quantity and dispense unit.
+     *
+     * @param brandName String holding the recorded product name used to recognize its heading
+     * @param pharmacyInstruction String holding the recorded dispensing instruction
+     * @param doseUnit String identifying the administered dose unit, or null when only the product strength is known
+     * @param dispenseQuantity String holding the stored dispensing quantity, or null when unknown
+     * @param dispenseUnitName String holding the stored dispensing unit, or null when absent
+     */
+    public void usePrescriptionDirections(String brandName, String pharmacyInstruction, String doseUnit,
+                                          String dispenseQuantity, String dispenseUnitName) {
+        String text = StringUtils.defaultString(getSpecial()).replace("\r\n", "\n").replace('\r', '\n');
+        int lineBreak = text.indexOf('\n');
+        String first = lineBreak < 0 ? text : text.substring(0, lineBreak);
+        boolean hasHeading = isMedicationHeading(first, brandName) || isMedicationHeading(first, getCustomName())
+                || isMedicationHeading(first, getGenericName());
+        if (hasHeading) {
+            text = lineBreak < 0 ? "" : text.substring(lineBreak + 1);
         }
-
-        if (!StringUtils.isBlank(direction)) {
-
-            stringBuilder.append(direction);
-
-        } else {
-
-            if (!getMethod().isEmpty()) {
-                stringBuilder.append(getMethod() + " ");
-            }
-            if (!getTakeMin().isEmpty()) {
-                stringBuilder.append(getTakeMin() + " ");
-            }
-            if (!getTakeMax().isEmpty() && !getTakeMax().equals("0") && !getTakeMax().equals(getTakeMin())) {
-                stringBuilder.append("or " + getTakeMax() + " ");
-            }
-            if (!getDrugForm().isEmpty()) {
-                stringBuilder.append(getDrugForm() + " ");
-            }
-
-            if (!getFreqCode().isEmpty()) {
-                stringBuilder.append(getFreqCode() + " ");
-            }
-
-            if (!getRoute().isEmpty()) {
-                stringBuilder.append(getRoute() + " ");
-            }
-
-            if (!getSpecial_instruction().isEmpty()) {
-                stringBuilder.append(getSpecial_instruction() + " ");
-            }
-
-            if (!getCustomInstructions().isEmpty()) {
-                stringBuilder.append(getCustomInstructions());
-            }
+        String withoutFooter = PrescriptionDispensingFooter.beforeFooter(text, dispenseQuantity, dispenseUnitName);
+        boolean hasFooter = !withoutFooter.equals(text);
+        text = withoutFooter;
+        if (hasHeading || hasFooter) text = withoutPharmacyInstruction(text, pharmacyInstruction);
+        if (hasFooter) text = PrescriptionDispensingFooter.removeLimitedUseCodes(text);
+        if (!text.isBlank()) {
+            how = text;
+            return;
         }
+        // An empty how activates the form's existing missing-information indicator.
+        if (getTakeMin().isBlank() || StringUtils.isBlank(doseUnit)) {
+            how = "";
+            return;
+        }
+        String amount = getTakeMin();
+        if (!getTakeMax().isBlank() && !"0".equals(getTakeMax()) && !getTakeMax().equals(amount)) {
+            amount += " to " + getTakeMax();
+        }
+        String unitPart = endsWithUnit(amount, doseUnit) ? "" : doseUnit;
+        how = String.join(" ", java.util.stream.Stream.of(getMethod(), amount, unitPart, getFreqCode(), getRoute(),
+                        Boolean.parseBoolean(getPrn()) ? "as needed" : "")
+                .filter(StringUtils::isNotBlank).toList());
+    }
 
-        setHow(stringBuilder.toString());
+    private static String withoutPharmacyInstruction(String text, String instruction) {
+        if (StringUtils.isBlank(instruction)) return text;
+        String pharmacy = instruction.replace("\r\n", "\n").replace('\r', '\n').stripTrailing();
+        String body = text.stripTrailing();
+        if (body.equals(pharmacy)) return "";
+        String suffix = "\n" + pharmacy;
+        return body.endsWith(suffix) ? body.substring(0, body.length() - suffix.length()) : text;
+    }
 
-        return this.how;
+    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
+    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
+    private static boolean endsWithUnit(String amount, String unit) {
+        String trimmedAmount = amount.stripTrailing();
+        String trimmedUnit = unit.strip();
+        if (trimmedAmount.length() <= trimmedUnit.length()) {
+            return false;
+        }
+        int prefixEnd = trimmedAmount.length() - trimmedUnit.length();
+        return trimmedAmount.substring(prefixEnd).toLowerCase(Locale.ROOT)
+                .equals(trimmedUnit.toLowerCase(Locale.ROOT))
+                && !Character.isLetter(trimmedAmount.codePointBefore(prefixEnd));
+    }
+
+    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
+    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
+    private boolean isMedicationHeading(String first, String name) {
+        if (StringUtils.isBlank(name)) return false;
+        String heading = first.strip();
+        String trimmedName = name.strip();
+        if (heading.equals(trimmedName)) return true;
+        if (!heading.startsWith(trimmedName + " ")) return false;
+        String suffix = heading.substring(trimmedName.length() + 1).strip();
+        String normalizedSuffix = suffix.toLowerCase(Locale.ROOT);
+        String dosageText = getDosage().strip();
+        String dosageWithUnit = (dosageText + " " + getUnit().strip()).strip();
+        if (normalizedSuffix.equals(dosageText.toLowerCase(Locale.ROOT))
+                || normalizedSuffix.equals(dosageWithUnit.toLowerCase(Locale.ROOT))) {
+            return true;
+        }
+        int numberEnd = DoseText.numberEnd(suffix, 0);
+        return numberEnd > 0
+                && HEADING_STRENGTH_UNITS.contains(suffix.substring(numberEnd).strip().toLowerCase(Locale.ROOT));
     }
 
     public void setHow(String how) {

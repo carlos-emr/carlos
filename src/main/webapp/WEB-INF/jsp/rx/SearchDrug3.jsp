@@ -1461,18 +1461,14 @@ function renderRxStage() {
              var url=ctx + "/rx/WriteScript?parameterValue=updateProperty";
              var el=document.getElementById(elementId);
              var data="";
-             var value;
-             if(elementId.match("prnVal_")!=null || elementId.match("repeats_")!=null)
-                 value=el.value;
-             else
-                 value=el.textContent;
+             var value = /^(prnVal|repeats|minimum|maximum)_/.test(elementId) ? el.value : el.textContent;
              // Only the field's latest edit decides its invalid state: a late answer to an older
              // request must not clear or set it over a newer edit, including one refused here.
              var version = (el.carlosPropertyVersion || 0) + 1;
              el.carlosPropertyVersion = version;
              // A Min/Max that is not a number is refused here, on the field, and the card keeps
              // its staged dose; the server refuses it too (400, never the old HTTP 500) (#5003).
-             if (/^(minimum|maximum)_/.test(elementId) && !RxInputValidation.isDoseAmount(value)) {
+             if (/^(minimum|maximum)_/.test(elementId) && !RxInputValidation.isDoseAmount(value, el.dataset.storedDose)) {
                  reportInvalidProperty(el, RxInputValidation.format(jsMsg.doseInvalid, value));
                  return;
              }
@@ -1482,7 +1478,10 @@ function renderRxStage() {
              CarlosAjax.request(url, {method: 'post',parameters:data,synchronous:true,
                  onSuccess: function () {
                      // A corrected value was accepted: the field is no longer invalid.
-                     if (el.carlosPropertyVersion === version) el.removeAttribute('aria-invalid');
+                     if (el.carlosPropertyVersion === version) {
+                         el.removeAttribute('aria-invalid');
+                         if (el.hasAttribute('data-stored-dose') && value.trim()) el.dataset.storedDose = value.trim();
+                     }
                  },
                  onFailure: function (transport) {
                      var error = transport && transport.responseJSON ? transport.responseJSON.error : null;
@@ -1528,11 +1527,16 @@ function renderRxStage() {
     function validateCardProperties() {
         var invalid = document.querySelector('#drugForm [aria-invalid="true"]');
         if (!invalid) return true;
-        var value = /^repeats_/.test(invalid.id) ? invalid.value : invalid.textContent;
         reportInvalidProperty(invalid, RxInputValidation.format(
-            /^repeats_/.test(invalid.id) ? jsMsg.repeatsInvalid : jsMsg.doseInvalid, value));
+            /^repeats_/.test(invalid.id) ? jsMsg.repeatsInvalid : jsMsg.doseInvalid, invalid.value));
         invalid.focus();
         return false;
+    }
+    function finishDoseOnEnter(event, field) {
+        if (event.key === 'Enter') {
+            event.preventDefault();
+            field.blur();
+        }
     }
     function lookNonEdittable(elementId){
         document.getElementById(elementId).className='';
@@ -1721,13 +1725,15 @@ function renderRxStage() {
         });
     }
 
-    function calculateRxData(randomId){
+    function calculateRxData(randomId, initialPriceQuantity){
 	    if(skipParseInstr){
+            refreshDrugPrice(randomId, initialPriceQuantity);
 		    return false;
 	    }
-        var dummie=parseIntr(document.getElementById('instructions_'+randomId));
-        if(dummie)
+        // The staging update will quote the acknowledged quantity after parsing the directions.
+        if (parseIntr(document.getElementById('instructions_'+randomId), true)) {
             updateQty(document.getElementById('quantity_'+randomId));
+        }
     }
    function Delete2(element){
 
@@ -1883,9 +1889,23 @@ function renderRxStage() {
         var data="demoNo="+demoNo+"&showall=<%=showall%>&rand=" +  Math.floor(Math.random()*10001);
         var url= ctx + "/rx/rePrescribe2";
         data += "&method=repcbAllLongTerm";
-        CarlosAjax.updater({success: 'rxText'}, url, {onFailure: reportRefusedRequest, method:'post',parameters:data,insertion: 'bottom',onSuccess:function(transport){
-		        renderRxStage();
-					}
+        var pricePanels = '#rxText [id^="cost_"]';
+        var previouslyStaged;
+        CarlosAjax.updater({success: 'rxText'}, url, {
+            onFailure: reportRefusedRequest, method: 'post', parameters: data, insertion: 'bottom',
+            onSuccess: function () {
+                previouslyStaged = new Set(document.querySelectorAll(pricePanels));
+                renderRxStage();
+            },
+            onComplete: function (transport) {
+                // This path inserts the cards without running their inline calculation scripts.
+                if (!transport.updateSucceeded) return;
+                for (const panel of document.querySelectorAll(pricePanels)) {
+                    if (!previouslyStaged.has(panel)) {
+                        refreshDrugPrice(panel.id.slice('cost_'.length), panel.dataset.priceQuantity);
+                    }
+                }
+            }
 				});
         return false;
     }
@@ -2732,7 +2752,8 @@ function updateQty(element){
         if (!card) return false;
         var calculation = {};
         card._rxCalculation = calculation;
-        var data="parameterValue=updateDrug&randomId="+rand+"&action=updateQty&quantity="+encodeURIComponent(element.value);
+        var submittedQuantity = element.value;
+        var data="parameterValue=updateDrug&randomId="+rand+"&action=updateQty&quantity="+encodeURIComponent(submittedQuantity);
         var url= ctx + "/rx/WriteScript";
 
         var rxMethod="rxMethod_"+rand;
@@ -2766,10 +2787,8 @@ function updateQty(element){
                 document.getElementById(methodStr).textContent=json.method;
                 document.getElementById(routeStr).textContent=json.route;
                 document.getElementById(frequencyStr).textContent=json.frequency;
-                document.getElementById(minimumStr).textContent=json.takeMin;
-                document.getElementById(maximumStr).textContent=json.takeMax;
-                document.getElementById(minimumStr).removeAttribute('aria-invalid');
-                document.getElementById(maximumStr).removeAttribute('aria-invalid');
+                applyCalculatedDose(minimumStr, json.takeMin);
+                applyCalculatedDose(maximumStr, json.takeMax);
                 if(json.duration==null || json.duration=="null"){
                     document.getElementById(durationStr).textContent='';
                 }else{
@@ -2788,11 +2807,23 @@ function updateQty(element){
                 } else{
                     document.getElementById(prnStr).textContent="";document.getElementById(prnVal).value=false;
                 }
-
+                if (element.value === submittedQuantity) refreshDrugPrice(rand, json.priceQuantity);
             }});
         return true;
 }
-    function parseIntr(element){
+    function applyCalculatedDose(id, dose) {
+        var field = document.getElementById(id);
+        var text = dose == null ? '' : String(dose);
+        // JSON numbers already carry the recorded float precision. Expand any exponent for display and blur.
+        if (typeof dose === 'number' && /e/i.test(text)) {
+            text = dose.toLocaleString('en-US', {useGrouping: false, maximumSignificantDigits: 21});
+        }
+        field.value = text;
+        field.dataset.storedDose = text;
+        field.removeAttribute('aria-invalid');
+    }
+
+    function parseIntr(element, deferPrice){
         var elemId=element.id;
         var ar=elemId.split("_");
         var rand=ar[1];
@@ -2835,10 +2866,8 @@ function updateQty(element){
                 document.getElementById(methodStr).textContent=json.method;
                 document.getElementById(routeStr).textContent=json.route;
                 document.getElementById(frequencyStr).textContent=json.frequency;
-                document.getElementById(minimumStr).textContent=json.takeMin;
-                document.getElementById(maximumStr).textContent=json.takeMax;
-                document.getElementById(minimumStr).removeAttribute('aria-invalid');
-                document.getElementById(maximumStr).removeAttribute('aria-invalid');
+                applyCalculatedDose(minimumStr, json.takeMin);
+                applyCalculatedDose(maximumStr, json.takeMax);
                 if(json.duration==null || json.duration=="null"){
                     document.getElementById(durationStr).textContent='';
                 }else{
@@ -2860,7 +2889,7 @@ function updateQty(element){
                         document.getElementById(quantity).value=document.getElementById(quantityStr).textContent+" "+document.getElementById(unitNameStr).textContent;
                     else
                         document.getElementById(quantity).value=document.getElementById(quantityStr).textContent;
-                    
+                    if (!deferPrice) refreshDrugPrice(rand, json.priceQuantity);
                 }                
                 if(json.prn){
                     document.getElementById(prnStr).textContent="prn";document.getElementById(prnVal).value=true;
@@ -2917,23 +2946,47 @@ function updateQty(element){
              CarlosAjax.updater({success: panel}, url, {
                  method: 'get',
                  parameters: params,
+                 onSuccess: function (response) {
+                     checkRxLookupFragment(panel, jsMsg.limitedUseLookupFailed, url, response);
+                 },
                  onFailure: function (response) {
                      showRxLookupError(panel, jsMsg.limitedUseLookupFailed, response.status);
                  }
              });
          }
 
-         function getCost(divId, randomId, din, qty) {
-            var url = ctx + "/rx/ViewDrugPrice";
-            var params = "randomId=" + randomId + "&din=" +encodeURIComponent(din) + "&qty=" +encodeURIComponent(qty);
+         function refreshDrugPrice(randomId, quantity) {
+            var panel = document.getElementById('cost_' + randomId);
+            if (panel && /^[0-9]{8}$/.test(panel.dataset.din)) {
+                getCost(panel.id, randomId, panel.dataset.din, quantity == null ? '' : quantity);
+            }
+         }
+
+         function clearDrugPrice(divId) {
             var costElement = document.getElementById(divId);
-            if (!costElement) return;
-            // A slower response for the previous quantity must not overwrite this price.
-            if (costElement._priceRequest) costElement._priceRequest.abort();
+            if (!costElement) return null;
+            var previousRequest = costElement._priceRequest;
+            costElement._priceRequest = null;
+            if (previousRequest) previousRequest.abort();
             costElement.textContent = '';
+            return costElement;
+         }
+
+         function getCost(divId, randomId, din, qty) {
+            var costElement = clearDrugPrice(divId);
+            if (!costElement) return;
+            var url = ctx + "/rx/ViewDrugPrice";
+            var params = "randomId=" + randomId + "&din=" + encodeURIComponent(din) + "&qty=" + encodeURIComponent(qty);
             var request = CarlosAjax.updater({success: costElement}, url, {
                 method: 'get',
                 parameters: params,
+                onSuccess: function (response) {
+                    if (costElement._priceRequest !== request) {
+                        response.responseText = null;
+                        return;
+                    }
+                    checkRxLookupFragment(costElement, jsMsg.costLookupFailed, url, response);
+                },
                 onFailure: function (response) {
                     if (costElement._priceRequest === request) {
                         showRxLookupError(costElement, jsMsg.costLookupFailed, response.status);
@@ -2944,6 +2997,19 @@ function updateQty(element){
                 }
             });
             costElement._priceRequest = request;
+         }
+
+         function checkRxLookupFragment(panel, message, url, response) {
+             // An expired session can return an HTTP 200 sign-in page. The updater
+             // calls onSuccess before insertion, and skips a null response body.
+             try {
+                 var expected = new URL(url, window.location.href);
+                 var actual = new URL(response.responseURL, window.location.href);
+                 if (response.responseURL && actual.origin === expected.origin && actual.pathname === expected.pathname
+                         && !/<(?:!doctype\s+html|html)\b/i.test(response.responseText || '')) return;
+             } catch (invalidUrl) { /* An unrecognizable landing cannot confirm this lookup. */ }
+             response.responseText = null;
+             showRxLookupError(panel, message);
          }
 
          function showRxLookupError(panel, message, status) {

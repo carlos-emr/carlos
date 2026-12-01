@@ -1,6 +1,6 @@
 {
  "format": 2,
- "migration_sha256": "57b71270fedd520e1ecae64e758b49f02622de28e07157d7a18d34b4673ea2ad",
+ "migration_sha256": "f8cc5b5f8f1fb179093332c6fa3318a385f43da1f33d196bbb5013e0413b6f65",
  "province": "on",
  "schema": {
   "checks": [
@@ -130773,6 +130773,28 @@
     "NO"
    ],
    [
+    "billactivity",
+    "htmlfilename",
+    1,
+    1,
+    "htmlfilename",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "billactivity",
+    "ohipfilename",
+    1,
+    1,
+    "ohipfilename",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
     "billcenter",
     "PRIMARY",
     0,
@@ -131262,6 +131284,17 @@
     0,
     1,
     "htmlfilename",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "billing_on_filename",
+    "disk_id",
+    1,
+    1,
+    "disk_id",
     "A",
     null,
     "BTREE",

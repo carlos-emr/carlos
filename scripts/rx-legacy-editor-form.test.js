@@ -57,21 +57,69 @@ test('legacy editor and stash forms are balanced siblings with distinct action/p
   });
 });
 
+function editorSubmission(quantity, duration = '7.0', unit = 'D', originalQuantity = '30') {
+  const errors = {durationError: {hidden: true}, quantityError: {hidden: true}};
+  const control = value => ({value, setAttribute(name, state) { this[name] = state; }, focus() { this.focused = true; }});
+  const frm = {
+    elements: {action: {value: ''}}, action: '/carlos/rx/writeScript',
+    repeat: {value: ''}, quantity: {...control(quantity), defaultValue: originalQuantity},
+    duration: {value: duration}, txtDuration: control(duration), cmbDuration: control('Other'),
+    durationUnit: {value: unit}, rxDate: {value: '2026-09-28'},
+    submit() { this.submission = {action: this.elements.action.value, repeat: this.repeat.value, quantity: this.quantity.value}; },
+  };
+  const context = {frm, oscarLog() {}, document: {getElementById: id => errors[id]}};
+  vm.runInNewContext(functionSource('submitForm', 'function changeDuration('), context);
+  return {submit: context.submitForm, frm, errors};
+}
+
 for (const action of ['update', 'updateAddAnother', 'updateAndPrint']) {
   test(`legacy ${action} sets its own action control before native form submission`, () => {
-    const actionField = {value: ''};
-    let submitted;
-    const frm = {
-      action: '/carlos/rx/writeScript', // Built-in form.action is not the action control.
-      elements: {action: actionField}, quantity: {value: '30'}, repeat: {value: ''},
-      submit() { submitted = {action: actionField.value, repeat: this.repeat.value}; },
-    };
-    const context = {frm, oscarLog() {}};
-    vm.runInNewContext(functionSource('submitForm', 'function changeDuration('), context);
-    context.submitForm(action);
-    assert.deepEqual(submitted, {action, repeat: 0});
+    for (const qty of ['2', '2.5', '.25', '1/2', '3/04', '1e-3']) {
+      const {submit, frm, errors} = editorSubmission(qty);
+      submit(action);
+      assert.deepEqual(frm.submission, {action, repeat: 0, quantity: qty});
+      assert.equal(errors.quantityError.hidden, true);
+    }
   });
 }
+
+test('legacy Save and Print identifies invalid dispense amounts inline and accepts corrections', () => {
+  assert.doesNotMatch(jsp.match(/<input type="text" name="quantity"[^>]*>/)[0], /onkeypress/);
+  assert.match(jsp, /id="quantityError" role="alert" hidden/);
+  for (const qty of ['', '   ', '1/0', '1/00', '2.5.7', '1/2/3', 'two', '-2']) {
+    const {submit, frm, errors} = editorSubmission(qty);
+    submit('updateAndPrint');
+    assert.equal(frm.submission, undefined);
+    assert.equal(frm.quantity.focused, true);
+    assert.equal(frm.quantity['aria-invalid'], 'true');
+    assert.equal(errors.quantityError.hidden, false);
+    frm.quantity.value = '1/2';
+    submit('updateAndPrint');
+    assert.equal(errors.quantityError.hidden, true);
+    assert.equal(frm.submission.quantity, '1/2');
+  }
+  const halfMonth = editorSubmission('2.5', '0.50', 'M');
+  halfMonth.submit('updateAndPrint');
+  assert.equal(halfMonth.frm.submission.action, 'updateAndPrint');
+  const {submit, frm} = editorSubmission('2 to 3', '', 'D', '2 to 3');
+  submit('updateAndPrint');
+  assert.equal(frm.submission.quantity, '2 to 3');
+});
+
+test('legacy Save and Print reports unrepresentable courses before submitting the form', () => {
+  assert.match(jsp, /id="durationError" role="alert" hidden/);
+  for (const [course, unit] of [['7.5', 'D'], ['seven', 'D'], ['-7', 'D'], ['2147483648', 'D'], ['100000', 'M']]) {
+    const {submit, frm, errors} = editorSubmission('30', course, unit);
+    submit('updateAndPrint');
+    assert.equal(frm.submission, undefined);
+    assert.equal(frm.txtDuration.focused, true);
+    assert.equal(errors.durationError.hidden, false);
+    frm.duration.value = '7.00';
+    submit('updateAndPrint');
+    assert.equal(errors.durationError.hidden, true);
+    assert.equal(frm.submission.action, 'updateAndPrint');
+  }
+});
 
 test('stash edit/delete uses its separate named form and preserves the editor action', () => {
   const editorAction = {value: 'updateAndPrint'};
