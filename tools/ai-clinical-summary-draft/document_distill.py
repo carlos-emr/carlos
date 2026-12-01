@@ -237,10 +237,6 @@ def run(config, source, complete, trace=None, *, protect=False):
                 {'text': text.replace('\r\n', '\n').replace('\r', '\n').strip(), 'evidence_ids': [ref]}
                 for ref, text in context['passages'].items() if ref in protected] + draft['points']}
             combined['points'].sort(key=lambda p: min(int(ref) for ref in p['evidence_ids']))
-            # A pertinent negative the paraphrase dropped ("No fever, no abdo pain") comes back as the document's own
-            # sentence, citing its passage (history sections; no model, nothing removed). Counts only in the trace.
-            combined, negatives_added = pertinent_negatives.add(combined, context, protected)
-            entry['negatives'] = negatives_added
         else:
             combined = draft
         result = resolve(combined, source, context)
@@ -264,6 +260,19 @@ def run(config, source, complete, trace=None, *, protect=False):
         issues = mechanical + audit_issues(audit)
         entry.update(draft=copy.deepcopy(combined), issues=issues)
         if not issues:
+            if protect:
+                # AFTER approval, never before: a pertinent negative the paraphrase dropped ("No fever, no abdo pain")
+                # comes back as the document's own sentence, citing its passage (history sections; no model, nothing
+                # removed). The review must not see these lines: three development runs each showed that a draft
+                # carrying them is refused more often (6 refusals against 1) because the reviewer then asks to merge
+                # the repeats. Counts only in the trace.
+                added, counts = pertinent_negatives.add(combined, context, protected)
+                entry['negatives'] = counts
+                if counts.get('pertinent-negative-added'):
+                    try:
+                        result = resolve(added, source, context)
+                    except ValueError:
+                        entry['negatives'] = dict(counts, refused='resolve')
             return result
         if attempt == 0:
             draft = complete(payload(config, generator,
