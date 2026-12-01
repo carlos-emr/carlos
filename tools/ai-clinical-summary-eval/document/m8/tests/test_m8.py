@@ -469,6 +469,47 @@ class ReviewSheet(unittest.TestCase):
         self.assertIn("not established", text)
 
 
+class HostedDeterminism(unittest.TestCase):
+    config = {"provider": "parasail"}
+    payload = {"model": "m", "temperature": 0, "provider": {"only": ["parasail"], "allow_fallbacks": False,
+                                                           "require_parameters": True, "zdr": True}}
+
+    def test_variant_a_is_exactly_what_is_sent_today_and_the_original_is_not_changed(self):
+        import openrouter_determinism as od
+        before = json.dumps(self.payload, sort_keys=True)
+        self.assertEqual(od.vary(self.payload, self.config, "a", 7, "fp8"), self.payload)
+        od.vary(self.payload, self.config, "c", 7, "fp8")
+        self.assertEqual(json.dumps(self.payload, sort_keys=True), before)
+
+    def test_b_adds_only_the_seed_and_c_also_pins_the_order_and_the_quantization(self):
+        import openrouter_determinism as od
+        b = od.vary(self.payload, self.config, "b", 7, "fp8")
+        self.assertEqual(b["seed"], 7)
+        self.assertEqual(b["provider"], self.payload["provider"])
+        c = od.vary(self.payload, self.config, "c", 7, "fp8")
+        self.assertEqual((c["seed"], c["provider"]["order"], c["provider"]["quantizations"]), (7, ["parasail"], ["fp8"]))
+        self.assertFalse(c["provider"]["allow_fallbacks"])
+        self.assertTrue(c["provider"]["zdr"])
+        self.assertNotIn("quantizations", od.vary(self.payload, self.config, "c", 7, None)["provider"])
+
+    def test_the_report_is_yes_or_no_and_counts_with_no_text(self):
+        import openrouter_determinism as od
+
+        def result(answer, replies, accepted=True):
+            return {"accepted": accepted, "answer_sha256": answer,
+                    "calls": [{"reply_sha256": r, "provider": "Parasail", "model": "fake/model", "cost": 0.001}
+                              for r in replies]}
+
+        report = od.summarize({"a": {1: [result("x", ["r1", "r2"]), result("y", ["r1", "r3"])]},
+                               "b": {1: [result("x", ["r1"]), result("x", ["r1"])],
+                                     2: [result(None, [], False), result("x", ["r1"])]}})
+        self.assertFalse(report["a"]["all_answers_identical"])
+        self.assertEqual((report["b"]["answers_identical"], report["b"]["of"]), (1, 2))
+        self.assertFalse(report["b"]["all_answers_identical"])  # a refused run is not an identical answer
+        self.assertEqual(report["a"]["documents"][0]["providers"], ["Parasail"])
+        self.assertNotIn("key", json.dumps(report).lower().replace("quantization", ""))
+
+
 class FakeOllama(BaseHTTPRequestHandler):
     seen = []
     bodies = []
