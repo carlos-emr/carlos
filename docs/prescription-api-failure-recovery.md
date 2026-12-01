@@ -34,9 +34,13 @@ component list must fit the database's UTF-8 `MEDIUMTEXT` capacity. Overlong inp
 refused before a write. In JSON and XML, an explicitly supplied zero repeat or dose bound
 is distinct from an omitted value on an unchanged medication.
 
-`POST /rx/prescribe?demographicNo=...` retains its existing response shape. The prescription header, earlier medication replacements and source-medication archive changes now share the manager's transaction. Every input and stored source must belong to the prescription patient. A mixed-patient batch is refused before the header is created.
+## Saving one medication
 
-If the server cannot confirm that a new medication was saved, it returns HTTP 500 with a medication response containing `success=false`. Review the patient’s chart before retrying.
+For `POST /rx/new`, a storage or commit failure can produce HTTP 500 with a medication response containing `success=false`. The database may already have committed the medication. Review the patient’s current medications and history before retrying.
+
+## Issuing a prescription
+
+`POST /rx/prescribe?demographicNo=...` retains its existing response shape. The prescription header, earlier medication replacements and source-medication archive changes now share the manager's transaction. Every input and stored source must belong to the prescription patient. A mixed-patient batch is refused before the header is created.
 
 A medication field that exceeds storage capacity returns HTTP 400 with `RX_FIELD_TOO_LONG`. A non-finite dose or a recorded minimum above the recorded maximum returns HTTP 400 with `INVALID_RX_DOSE_RANGE`. Correct the submitted fields before retrying. The response omits the submitted prescription text.
 
@@ -46,7 +50,7 @@ Changing the Long Term checkbox on a CDS-imported prescription updates the exist
 
 A favourite carries its original refill count when it is saved, edited, or used for a new prescription. An unrecorded count stays blank through the editor and REST. An explicitly recorded zero means no refills.
 
-Unexpected storage/commit exceptions propagate through the normal safe REST error boundary. They are not converted to `success: false` or an empty successful prescription. A 5xx response, timeout, disconnected response, or response-conversion failure can mean the outcome is unknown. A commit acknowledgement can be lost after the database commits; even an attempted rollback cannot undo that committed work. Exception class alone cannot tell a remote client whether the write exists.
+For `POST /rx/prescribe`, unexpected storage or commit exceptions propagate through the REST error handler. Clients receive an error response. A 5xx response, timeout, disconnected response, or response-conversion failure can mean the outcome is unknown. A commit acknowledgement can be lost after the database commits; even an attempted rollback cannot undo that committed work. Exception class alone cannot tell a remote client whether the write exists.
 
 Do not automatically retry an uncertain prescription save. The legacy operation has no durable idempotency key, and retrying may create a second prescription and medication set. Retain the patient, provider, submission time and submitted medication details for reconciliation. An authorized caller can inspect `GET /rx/prescriptions?demographicNo=...` and the patient's current medication/history views. Compare the returned prescription/medication IDs and contents before deciding whether another write is necessary. If concurrent or similar prescriptions make the outcome ambiguous, require clinical reconciliation; absence in an incomplete/stale list is not proof of rollback. Never reconcile through logs containing clinical text or by granting another patient's access.
 

@@ -87,7 +87,7 @@ class CdsLegacyProjectionServiceUnitTest {
         var refusal = catchThrowableOfType(() -> service.hasMedicationSourceFields(51), WebApplicationException.class);
         assertThat(refusal.getResponse().getStatus()).isEqualTo(409);
         assertThat(refusal.getResponse().getHeaderString("Cache-Control")).isEqualTo("no-store");
-        assertThat(refusal.getResponse().getEntity()).isInstanceOf(String.class);
+        assertThat(refusal.getResponse().getEntity().toString()).contains("cannot represent", "clinical source view").doesNotContain("51");
     }
 
 }

@@ -271,8 +271,11 @@ public class CdsClinicalNormalizationService {
             }
             if (CdsNativeExtensionContract.MEDICATION_LONG_NAME.equals(name)
                     && archive.name().codePointCount(0, archive.name().length()) > 120) {
-                String heading = archiveNameHeading(archive.name());
-                notes = shown.get("Notes").equals(heading) ? null : shown.get("Notes").substring(heading.length() + 1);
+                String heading = java.util.Objects.equals(notes, shown.get("Notes")) ? archiveNameHeading(archive.name())
+                        : CdsNativeExtensionContract.MEDICATION_LONG_NAME_LABEL + archive.name();
+                if (heading.equals(notes)) notes = null;
+                else if (notes.startsWith(heading + "\n")) notes = notes.substring(heading.length() + 1);
+                else throw new CdsClinicalException("CDS_MEDICATION_NATIVE_FIELD_REQUIRES_REVIEW", "Notes");
             }
             name = archive.name();
             din = archive.din();

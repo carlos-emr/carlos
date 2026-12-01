@@ -2360,7 +2360,7 @@ public final class RxWriteScript2Action extends ActionSupport {
     }
 
     /**
-     * Reads an inline Min/Max dose: a plain non-negative decimal such as {@code 1}, {@code 0.5},
+     * Reads an inline Min/Max dose: a plain positive decimal such as {@code 1}, {@code 0.5},
      * {@code .25} or the {@code 0.33333334} a computed dose is displayed as. Text, signs,
      * exponents, NaN and Infinity are refused; Float.parseFloat accepted some of these and threw
      * on the rest, which surfaced as an HTTP 500 (#5003).

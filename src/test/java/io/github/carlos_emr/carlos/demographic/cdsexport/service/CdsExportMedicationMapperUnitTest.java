@@ -467,7 +467,10 @@ class CdsExportMedicationMapperUnitTest {
         fields.put("unitName", "bottle");
         var result = mapper.candidate(27, medication(fields), List.of(), Map.of());
         assertThat(result.values()).doesNotContainKey(CdsExportMedicationDto.Field.Quantity);
-        assertThat(result.assessments().get(key("unitName")).outcome()).isEqualTo(Outcome.REQUIRES_REVIEW);
+        var unit = result.assessments().get(key("unitName"));
+        assertThat(unit.outcome()).isEqualTo(Outcome.REQUIRES_REVIEW);
+        assertThat(unit.rule()).isEqualTo(quantity == null || quantity.isEmpty()
+                ? "WIRE_TEXT_REQUIRES_REVIEW" : "NUMERIC_QUANTITY_REQUIRES_REVIEW");
     }
 
     @Test

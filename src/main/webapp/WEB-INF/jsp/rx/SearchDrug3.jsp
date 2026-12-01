@@ -1373,8 +1373,9 @@ function renderRxStage() {
                         if (json?.error === 'TREATMENT_TYPE_REQUIRES_REVIEW') alert('${carlos:forJavaScript(msg_reviewTreatmentType)}');
                     }
                 },
-                onFailure: function () {
+                onFailure: function (transport) {
                     checkboxRevertStatus(element);
+                    if (transport && transport.status === 409) refreshDrugProfile();
                 }
             });
             } else {

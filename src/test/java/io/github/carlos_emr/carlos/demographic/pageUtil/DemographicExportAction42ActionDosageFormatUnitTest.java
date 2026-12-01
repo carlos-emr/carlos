@@ -154,6 +154,16 @@ class DemographicExportAction42ActionDosageFormatUnitTest {
             assertThat(entry.getContent()).isEqualTo("2-1 tablet");
         });
 
+        prescription.setUnit(null);
+        prescription.setTakeMin(2);
+        prescription.setTakeMax(2);
+        Cds4MedicationExportSupport.writeMedicationDose(medication, prescription);
+        assertThat(medication.isSetDosage()).isFalse();
+        assertThat(medication.getResidualInfo().getDataElementArray()).anySatisfy(entry -> {
+            assertThat(entry.getName()).isEqualTo("Recorded dose");
+            assertThat(entry.getContent()).isEqualTo("2");
+        });
+
         prescription.setTakeMin(Float.NaN);
         prescription.setTakeMax(1);
         Cds4MedicationExportSupport.writeMedicationDose(medication, prescription);

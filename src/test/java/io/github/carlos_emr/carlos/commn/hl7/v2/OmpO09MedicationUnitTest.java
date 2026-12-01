@@ -45,17 +45,19 @@ class OmpO09MedicationUnitTest {
         assertThat(rxo.getProviderSPharmacyTreatmentInstructions(2).getText().getValue()).isEqualTo(expectedNote);
     }
 
-    @Test
-    void shouldReportBothBoundsWithoutAssigningAStructuredDose_whenTheAdministeredUnitIsUnknown() throws Exception {
+    @ParameterizedTest
+    @CsvSource({"1,2,Dose bounds as recorded: 1-2", "2,2,Dose as recorded: 2"})
+    void shouldReportRecordedAmountsWithoutAssigningAStructuredDose_whenTheAdministeredUnitIsUnknown(
+            float minimum, float maximum, String label) throws Exception {
         Drug drug = new Drug();
-        drug.setTakeMin(1f);
-        drug.setTakeMax(2f);
+        drug.setTakeMin(minimum);
+        drug.setTakeMax(maximum);
         var rxo = new OMP_O09().getORDER().getRXO();
         OmpO09Builder.fillRxo(rxo, drug);
         assertThat(rxo.getRequestedGiveAmountMinimum().getValue()).isNull();
         assertThat(rxo.getRequestedGiveAmountMaximum().getValue()).isNull();
         assertThat(rxo.getProviderSPharmacyTreatmentInstructions(1).getText().getValue())
-                .isEqualTo("Dose bounds as recorded: 1-2. Dose unit unconfirmed.");
+                .isEqualTo(label + ". Dose unit unconfirmed.");
     }
 
     @Test

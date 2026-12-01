@@ -65,13 +65,11 @@ class DrugMedicationHistoryUnitTest {
     }
 
     @Test
-    void shouldRetainTextOnlyDirections_whenBothLegacyDoseBoundsAreUnspecified() {
+    void shouldAllowIssueWithUnspecifiedBounds_whenBothLegacyDoseAmountsAreZero() {
         var order = new io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData.Prescription(0, "999998", 1);
         order.setTakeMin(0);
         order.setTakeMax(0);
-        order.setSpecial("Use as directed by the written taper schedule");
         assertThatCode(order::requireOrderedDose).doesNotThrowAnyException();
-        assertThat(order.getSpecial()).isEqualTo("Use as directed by the written taper schedule");
     }
 
     @ParameterizedTest

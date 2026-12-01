@@ -288,6 +288,30 @@ class CdsSourceContextRestorationUnitTest {
         }
     }
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {false, true})
+    void shouldKeepTheOriginalCommentAfterTheLongBrandName_whenTheCurrentRowProvesItsExactText(boolean controlInName)
+            throws Exception {
+        String name = "Long brand ".repeat(12) + (controlInName ? "A\u000bB" : "AB");
+        String comment = "Take with food\u000bafter lunch";
+        String heading = CdsNativeExtensionContract.MEDICATION_LONG_NAME_LABEL + name;
+        var values = new LinkedHashMap<>(Map.of("DrugName", CdsNativeExtensionContract.MEDICATION_LONG_NAME, "Quantity", "1",
+                "Notes", CdsNativeExtensionContract.xmlElementText(heading + "\n" + comment)));
+        var archive = new CdsNativeExtensionContract.ArchiveRegimen(name, null, "1", null, null, null,
+                null, false, null, true, null);
+        residual(values, 1, CdsNativeExtensionContract.MEDICATION_ARCHIVE_REGIMEN, archive.encode(), "string");
+        residual(values, 2, "DrugName", java.util.Base64.getEncoder().encodeToString(
+                name.getBytes(java.nio.charset.StandardCharsets.UTF_8)), "base64Binary");
+        var row = drug("1", null, null, "0");
+        row.put("BN", name);
+        row.put("comment", comment);
+        residual(values, 3, CdsNativeExtensionContract.MEDICATION_CURRENT_SOURCE, medicationCarrier(row), "string");
+
+        var received = normalization.medication(medication(values));
+        assertThat(received.name()).isEqualTo(name);
+        assertThat(received.providerNotes()).isEqualTo(comment);
+    }
+
     @Test
     void shouldRestoreArchivedDirectionsAndQuantity_whenTheCurrentCarrierOnlyChangesLifecycle() throws Exception {
         var archive = new CdsNativeExtensionContract.ArchiveRegimen("  Test medicine ", " 01234 ", " 1/2 ", "bottle",

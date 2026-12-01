@@ -215,7 +215,7 @@ public final class OmpO09Builder {
         } else if (StringUtils.isBlank(drug.getCdsDoseText()) && Float.isFinite(minimum) && Float.isFinite(maximum)
                 && minimum > 0 && maximum > 0 && (doseUnit == null || maximum < minimum)) {
             String range = minimum == maximum ? DoseText.of(minimum) : DoseText.of(minimum) + "-" + DoseText.of(maximum);
-            String notice = "Dose bounds as recorded: " + RxUtil.recordedDoseText(range, doseUnit)
+            String notice = (minimum == maximum ? "Dose as recorded: " : "Dose bounds as recorded: ") + RxUtil.recordedDoseText(range, doseUnit)
                     + (doseUnit == null ? ". Dose unit unconfirmed." : ". Dose range requires review.");
             rxo.getProviderSPharmacyTreatmentInstructions(instruction).getText().setValue(wireText(notice));
         }

@@ -106,7 +106,7 @@ final class Cds4MedicationExportSupport {
             if (min <= 0 || max <= 0) return;
             String range = min == max ? plainDosage(min) : plainDosage(min) + "-" + plainDosage(max);
             if (unit == null || max < min) {
-                addResidualText(medication, "Recorded dose range", RxUtil.recordedDoseText(range, recordedUnit));
+                addResidualText(medication, min == max ? "Recorded dose" : "Recorded dose range", RxUtil.recordedDoseText(range, recordedUnit));
                 return;
             }
             medication.setDosage(range);

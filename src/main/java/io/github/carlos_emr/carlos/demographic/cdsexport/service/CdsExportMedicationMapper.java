@@ -193,8 +193,9 @@ public final class CdsExportMedicationMapper {
                 values.put(Field.Quantity, shown);
             } else {
                 values.remove(Field.Quantity);
-                if (!freeTextQuantity || dispensingUnit == null)
-                    source.review("unitName", Field.Quantity.name(), "WIRE_TEXT_REQUIRES_REVIEW");
+                String rule = freeTextQuantity && dispensingUnit != null
+                        ? "NUMERIC_QUANTITY_REQUIRES_REVIEW" : "WIRE_TEXT_REQUIRES_REVIEW";
+                source.review("unitName", Field.Quantity.name(), rule);
             }
         }
         duration(source, values);

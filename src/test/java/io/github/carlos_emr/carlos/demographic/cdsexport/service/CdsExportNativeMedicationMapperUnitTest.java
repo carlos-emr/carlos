@@ -722,6 +722,20 @@ class CdsExportNativeMedicationMapperUnitTest {
         assertThat(second.doseUnit()).isEqualTo("t\u0007ab");
     }
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"1/2", "half a bottle"})
+    void shouldRecoverTheExactQuantityAndDispensingUnit_whenOnlyTheNativeCarrierCanRepresentThem(String quantity)
+            throws Exception {
+        var fields = source();
+        fields.put("quantity", quantity);
+        fields.put("unitName", "bottle");
+        var exported = mapper.map(27, prescribed(fields), List.of(), Map.of());
+        assertThat(exported.value().fields()).doesNotContainKey(Field.Quantity);
+        var received = receive(exported);
+        assertThat(received.quantity()).isEqualTo(quantity);
+        assertThat(received.quantityUnit()).isEqualTo("bottle");
+    }
+
     @Test
     void shouldRestoreTheQuantityUnitAndAsNeededFlag_whenTheCarlosImporterReadsTheExport()
             throws Exception {

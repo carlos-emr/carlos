@@ -1599,8 +1599,8 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
         }
 
         @Test
-        @DisplayName("should restore staged dose on blank Min/Max, clear repeats on blank, and validate duration")
-        void shouldRestoreBlankDoseClearBlankRepeatsAndValidateDuration_whenEditedInline() throws Exception {
+        @DisplayName("should restore staged dose and repeats on blank edits, and validate duration")
+        void shouldRestoreBlankDoseAndRepeatsAndValidateDuration_whenEditedInline() throws Exception {
             var session = request.getSession();
             // Blank minimum_ returns restoredValue of staged takeMin without bumping calculationSequence.
             card.setTakeMin(1.5f);
@@ -1630,6 +1630,7 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
 
             // An empty blur restores the recorded refill count and leaves the draft revision intact.
             card.setRepeat(3);
+            String revisionBeforeBlankRepeat = card.getDraftRevision();
             request = new MockHttpServletRequest("POST", "/rx/WriteScript");
             request.setSession(session);
             request.setParameter("demographicNo", String.valueOf(DEMOGRAPHIC_NO));
@@ -1642,8 +1643,9 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
             servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
             assertThat(new RxWriteScript2Action(mockSignatureStampService).updateProperty()).isNull();
             assertThat(card.getRecordedRepeat()).isEqualTo(3);
-            int seqAfterRepeatClear = card.getCalculationSequence();
-            assertThat(seqAfterRepeatClear).isZero();
+            assertThat(card.getDraftRevision()).isEqualTo(revisionBeforeBlankRepeat);
+            int sequenceAfterBlankRepeat = card.getCalculationSequence();
+            assertThat(sequenceAfterBlankRepeat).isZero();
             assertThat(new ObjectMapper().readTree(response.getContentAsString()).path("restoredValue").asText())
                     .isEqualTo("3");
 
@@ -1662,7 +1664,7 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
             servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
             assertThat(new RxWriteScript2Action(mockSignatureStampService).updateProperty()).isNull();
             assertThat(card.isDurationSpecifiedByUser()).isFalse();
-            assertThat(card.getCalculationSequence()).isEqualTo(seqAfterRepeatClear);
+            assertThat(card.getCalculationSequence()).isEqualTo(sequenceAfterBlankRepeat);
 
             request = new MockHttpServletRequest("POST", "/rx/WriteScript");
             request.setSession(session);

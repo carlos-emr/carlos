@@ -359,12 +359,15 @@ public class BpmhFormRetrieve2Action extends ActionSupport {
     /** Read again after rollback so a failed read cannot publish a partial chart or erase the draft. */
     private String redisplayDraft(LoggedInInfo info, int patient, boolean requestedReload) {
         int id = org.apache.commons.lang3.math.NumberUtils.toInt(form.getFormId(), 0);
-        if (!requestedReload) response.setStatus(HttpServletResponse.SC_CONFLICT);
-        request.setAttribute(id == 0 ? "bpmhReviewChanged" : "bpmhHistoryBusy", true);
+        if (!requestedReload) {
+            response.setStatus(HttpServletResponse.SC_CONFLICT);
+            request.setAttribute(id == 0 ? "bpmhReviewChanged" : "bpmhHistoryBusy", true);
+        }
         try {
             var refreshed = inReviewTransaction(() -> prepareForm(info, patient, id));
             request.setAttribute("bpmh", refreshed.getBpmhFormBean());
         } catch (ReviewChanged | InvalidReportedMedication reviewed) {
+            if (requestedReload && reviewed instanceof ReviewChanged) request.setAttribute("bpmhReviewChanged", true);
             request.setAttribute("bpmh", bpmhFormHandler.getBpmhFormBean());
         } catch (MissingHistory missing) {
             response.setStatus(HttpServletResponse.SC_NOT_FOUND);

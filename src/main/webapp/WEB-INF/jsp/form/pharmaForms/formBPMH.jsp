@@ -445,15 +445,15 @@
                             </c:if>
                             <c:if test="${not empty drugs.conflictingWrittenQuantity}">
                                 <div role="note"><strong><fmt:message key="colcamex.formBPMH.review.dispenseConflict">
-                                    <fmt:param value="${carlos:forHtmlContent(drugs.conflictingWrittenQuantity)}"/>
-                                    <fmt:param value="${carlos:forHtmlContent(drugs.conflictingChartQuantity)}"/>
+                                    <fmt:param value="${carlos:forHtml(drugs.conflictingWrittenQuantity)}"/>
+                                    <fmt:param value="${carlos:forHtml(drugs.conflictingChartQuantity)}"/>
                                 </fmt:message></strong></div>
                             </c:if>
                             <c:set var="writtenRepeats" value="${drugs.conflictingWrittenRepeats}"/>
                             <c:if test="${not empty writtenRepeats}">
                                 <div role="note"><strong><fmt:message key="colcamex.formBPMH.review.repeatConflict">
                                     <fmt:param value="${carlos:forHtml(writtenRepeats)}"/>
-                                    <fmt:param value="${carlos:forHtmlContent(drugs.repeat)}"/>
+                                    <fmt:param value="${carlos:forHtml(drugs.repeat)}"/>
                                 </fmt:message></strong></div>
                             </c:if>
                             <c:choose>
@@ -464,10 +464,10 @@
                                     <div><fmt:message key="colcamex.formBPMH.review.directionsUnconfirmed"/></div>
                                     <small><c:choose>
                                         <c:when test="${not empty drugs.recordedMinimumOnly}">
-                                            <fmt:message key="colcamex.formBPMH.review.minimumOnly"><fmt:param value="${carlos:forHtmlContent(drugs.recordedMinimumOnly)}"/></fmt:message>
+                                            <fmt:message key="colcamex.formBPMH.review.minimumOnly"><fmt:param value="${carlos:forHtml(drugs.recordedMinimumOnly)}"/></fmt:message>
                                         </c:when>
                                         <c:otherwise>
-                                            <fmt:message key="colcamex.formBPMH.review.maximumOnly"><fmt:param value="${carlos:forHtmlContent(drugs.recordedMaximumOnly)}"/></fmt:message>
+                                            <fmt:message key="colcamex.formBPMH.review.maximumOnly"><fmt:param value="${carlos:forHtml(drugs.recordedMaximumOnly)}"/></fmt:message>
                                         </c:otherwise>
                                     </c:choose></small>
                                 </c:when>
