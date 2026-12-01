@@ -562,6 +562,34 @@ class CdsExportDocumentReadMariaDbIntegrationTest {
     }
 
     @Test
+    void shouldReadTheLastProgramRestriction_whenAChartsDocumentsSpanTwoPages() {
+        String batch = "ProgramRestriction-" + java.util.UUID.randomUUID();
+        try {
+            // The restriction reader takes 8,192 rows at a time. Only the last document belongs to program 77.
+            assertThat(sql.update(
+                    "insert into document(doctype,restrictToProgram,program_id,status)"
+                            + " select ?,1,if(seq=8193,77,51),'A' from seq_1_to_8193 order by seq", batch))
+                    .isEqualTo(8193);
+            assertThat(sql.update(
+                    "insert into ctl_document(module,module_id,document_no,status)"
+                            + " select 'demographic',?,document_no,'A' from document where doctype=?",
+                    patient, batch)).isEqualTo(8193);
+            var lastDocument = sql.queryForObject(
+                    "select document_no from document where doctype=? and program_id=77", Integer.class, batch);
+
+            var found = restrictions();
+
+            assertThat(found).hasSize(8193).containsEntry(lastDocument, 77);
+            assertThat(found.lastKey()).isEqualTo(lastDocument);
+            assertThat(found.headMap(lastDocument).values()).containsOnly(51);
+        } finally {
+            sql.update("delete c from ctl_document c join document d on d.document_no=c.document_no"
+                    + " where c.module='demographic' and c.module_id=? and d.doctype=?", patient, batch);
+            sql.update("delete from document where doctype=?", batch);
+        }
+    }
+
+    @Test
     void shouldCaptureARestrictedDocument_onlyAfterEveryProgramIsAuthorizedLive()
             throws Exception {
         Long expected = read.execute(status -> documents.countCdsExportRows(patient));
