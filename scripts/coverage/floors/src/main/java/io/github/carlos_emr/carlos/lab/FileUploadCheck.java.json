@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/lab/FileUploadCheck.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "1f214c24d3c97ec8a8f0dce8985bcc6e719665df"
+  },
+  "evidenceSha256": "830ba8d536a29b75c99f995b0505aa5c458e0312ea70d27d974b25e9129db00c"
+}

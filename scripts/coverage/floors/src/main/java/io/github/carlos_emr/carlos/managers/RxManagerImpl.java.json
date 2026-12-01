@@ -3,10 +3,10 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/managers/RxManagerImpl.java",
   "kind": "floor",
   "floor": {
-    "branches": 100.0,
-    "instructions": 100.0,
     "lines": 100.0,
-    "sourceBlob": "3008e24fbcf4562b1d11c68bbc140ccf60dfb056"
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "8a1c60e700ad54a1b5289d5ebc28dc804c29e0aa"
   },
-  "evidenceSha256": "768c5aafc900ae7c0a708709fcec2de87b97be7b6f8e688d44399ee710262901"
+  "evidenceSha256": "830ba8d536a29b75c99f995b0505aa5c458e0312ea70d27d974b25e9129db00c"
 }
