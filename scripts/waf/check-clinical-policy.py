@@ -185,11 +185,23 @@ def build_cases(phrases, corpus, repo=ROOT):
         ("/carlos/formBPMH", ("form.note", "bpmhReportedMedication", "bpmhReportedUse", "bpmhInstruction")),
         ("/carlos/rx/addFavorite2", ("favoriteName",)),
         ("/carlos/rx/addFavoriteWriteScript", ("favoriteName",)),
-        ("/carlos/rx/updateFavorite2", ("favoriteName", "quantity")),
+        ("/carlos/rx/updateFavorite2", ("favoriteName",)),
     ):
         for field in fields:
             for variant, value in variants:
                 cases.append(request_case(f"medication-prose-{route.split('/')[-1]}-{field}-{variant}", 6424, route, field, value))
+    # The favourite editor accepts pack and supply descriptions with full quantity inspection.
+    for name, quantity in (
+        ("plain", "30 tablets"),
+        ("pack-size", "1 bottle (120 mL)"),
+        ("blister-pack", "7 tabs -- blister pack; dispense weekly"),
+        ("calendar-pack", "28 tablets (4 x 7-day blister packs)"),
+        ("weekly-supply", "14 tablets; dispense 7 tablets per week in blister packs"),
+        ("manufacturer-pack", "1 original manufacturer pack; do not split"),
+        ("device-pack", "1 box of 5 pens; keep refrigerated until use"),
+        ("remaining-supply", "2 bottles of 100 mL; supply balance from original pack"),
+    ):
+        cases.append(request_case(f"favourite-quantity-{name}", 6424, "/carlos/rx/updateFavorite2", "quantity", quantity))
     rourke = "/carlos/form/formname"
     identity = (("form_class", "Rourke2020"),)
     cases.append(request_case("rourke-prose", 5400, rourke, "c_birthRemarks", corpus, extra=identity))
@@ -955,7 +967,7 @@ class MechanicsTests(unittest.TestCase):
         routes = [
             ("1146", "/carlos/formBPMH", {"form.note", "bpmhReportedMedication", "bpmhReportedUse", "bpmhInstruction"}),
             ("1147", "/carlos/rx/(?:addFavorite2|addFavoriteWriteScript)", {"favoriteName"}),
-            ("1112", "/carlos/rx/updateFavorite2", {"special", "customName", "favoriteName", "quantity"}),
+            ("1112", "/carlos/rx/updateFavorite2", {"special", "customName", "favoriteName"}),
         ]
         for rule, route, approved_fields in routes:
             with self.subTest(rule=rule):

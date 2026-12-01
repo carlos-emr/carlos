@@ -119,7 +119,7 @@ class ClinicalProseWafExclusionRegressionTest {
                         List.of("form.note", "bpmhReportedMedication", "bpmhReportedUse", "bpmhInstruction")),
                 Arguments.of("1147", "/carlos/rx/(?:addFavorite2|addFavoriteWriteScript)", "POST", List.of("favoriteName")),
                 Arguments.of("1112", "/carlos/rx/updateFavorite2", "POST",
-                        List.of("special", "customName", "favoriteName", "quantity")),
+                        List.of("special", "customName", "favoriteName")),
                 Arguments.of("1113", "/carlos/rx/addAllergy2", "POST", List.of("reactionDescription")),
                 Arguments.of("1114", "/carlos/rx/RxReason", "POST", List.of("comments")),
                 Arguments.of("1115", "/carlos/rx/managePharmacy", "POST", List.of("pharmacyNotes")),
