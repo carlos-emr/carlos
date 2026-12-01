@@ -219,6 +219,24 @@ HL7_CHAIN_LOCK_REQUIRED_CASES = {
 
 
 class MariaDbReportEvidenceTest(unittest.TestCase):
+    def test_flyway_commands_keep_nested_dao_tests_when_selecting_prescription_ownership(self):
+        root = Path(__file__).resolve().parents[2]
+        workflow = (root / '.github/workflows/maven-project.yml').read_text()
+        plan = json.loads((root / 'docs/testing/release-2026.08-verification.json').read_text())
+        checks = {check['id']: check for check in plan['checks']}
+        for lane, title in (
+                ('java-native-flyway', 'Verify critical DAO paths against the Flyway schema'),
+                ('java-native-bc-flyway', 'Verify BC billing, encounter and day-sheet transactions against the Flyway schema')):
+            block = next(step for step in workflow.split('      - name: ') if step.startswith(title + '\n'))
+            hosted = re.search(r'-Dtest=([^\s\'"\\]+)', block).group(1).split(',')
+            release = next(arg.removeprefix('-Dtest=') for arg in checks[lane]['command']
+                           if arg.startswith('-Dtest=')).split(',')
+            for entry_point, selectors in (('GitHub Actions', hosted), ('release verification', release)):
+                with self.subTest(lane=lane, entry_point=entry_point):
+                    self.assertIn('DrugDaoIntegrationTest', selectors)
+                    # A method filter in these multi-class runs causes Surefire to omit nested JUnit tests.
+                    self.assertFalse(any('#' in selector for selector in selectors))
+
     def test_billed_provider_report_requires_both_recorded_cases_on_the_generated_and_ontario_schemas(self):
         family = 'BilledProviderReportDaoIntegrationTest'
         root = Path(__file__).resolve().parents[2]

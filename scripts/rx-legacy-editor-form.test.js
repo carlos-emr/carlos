@@ -57,6 +57,37 @@ test('legacy editor and stash forms are balanced siblings with distinct action/p
   });
 });
 
+test('legacy favourite posts the selected card key, revision and calculation acknowledgement', () => {
+  const form = {action: '/carlos/rx/addFavoriteWriteScript'};
+  const fields = {draftRevision_83: 'selected revision', calculationAck_83: '3',
+    draftRevision_12: 'other revision', calculationAck_12: '7'};
+  const requests = [];
+  const context = {
+    window: {prompt: () => 'Favourite & dose'},
+    document: {getElementById(id) {
+      if (id === 'addFavoriteWriteScriptForm') return form;
+      assert.equal(id, 'frm');
+      return {elements: {namedItem(name) { return {value: fields[name]}; }}};
+    }},
+    FormData: function (submitted) {
+      assert.equal(submitted, form);
+      return [['demographicNo', '1001'], ['randomId', ''], ['favoriteName', '']];
+    },
+    URLSearchParams,
+    CarlosAjax: {request(url, options) { requests.push({url, options}); }},
+  };
+  vm.runInNewContext(functionSource('addFavorite', '</script>'), context);
+  context.addFavorite('83', 'Synthetic drug');
+  assert.equal(requests.length, 1);
+  const {url, options} = requests[0];
+  assert.equal(url, form.action);
+  assert.equal(options.method, 'post');
+  assert.deepEqual(Object.fromEntries(new URLSearchParams(options.parameters)), {
+    demographicNo: '1001', randomId: '83', favoriteName: 'Favourite & dose',
+    parameterValue: 'addFav2', draftRevision: 'selected revision', calculationAck: '3',
+  });
+});
+
 function editorControl(value) {
   return {value, defaultValue: value, setAttribute(name, state) { this[name] = state; }, focus() { this.focused = true; }};
 }

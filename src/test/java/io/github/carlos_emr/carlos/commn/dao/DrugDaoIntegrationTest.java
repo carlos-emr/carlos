@@ -120,6 +120,7 @@ public class DrugDaoIntegrationTest extends CarlosTestBase {
         reason.setDemographicNo(DEMO_NO);
         reason.setProviderNo("FAKE");
         reason.setArchivedFlag(false);
+        reason.setPrimaryReasonFlag(false);
         reason.setCode("SYNTHETIC");
         entityManager.persist(reason);
         drugDao.copyVersionDetails(source.getId(), renewal.getId(), false, false);
