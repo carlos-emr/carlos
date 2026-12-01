@@ -34,7 +34,9 @@ def lines_of(doc: dict) -> list[tuple[str, str, float]]:
         out.append(("letterhead" if number == 0 else "letterhead2", letter, 0 if number else 0))
     out.append(("gap", "", 6))
     for block in doc["blocks"]:
-        if block[0] == "h":
+        if block[0] == "pb":
+            out.append(("pagebreak", "", 0))
+        elif block[0] == "h":
             _, style, heading = block
             out.append((f"h-{style}", heading, 8))
         elif block[0] == "run":
@@ -59,24 +61,34 @@ def render(doc: dict, path: Path) -> int:
     printed = lines_of(doc)
     # First lay the lines out on pages, then draw (the page count goes in every footer).
     pages: list[list[tuple[str, str, float, float]]] = [[]]
-    y = TOP - (16 if doc["fax"] else 0)
+    # A running header (the patient's name on every page of a multi-page fax) takes a line under the fax line.
+    top = TOP - (16 if doc["fax"] else 0) - (16 if doc.get("running") else 0)
+    y = top
     for kind, text, before in printed:
+        if kind == "pagebreak":
+            if pages[-1]:
+                pages.append([])
+                y = top
+            continue
         step = LINE + before + (6 if kind == "letterhead" else 0)
-        if y - step < BOTTOM:
+        # "page_lines": a document that runs onto its second page sooner (a longer letter in a larger type, say).
+        if y - step < BOTTOM or len(pages[-1]) >= doc.get("page_lines", 10_000):
             pages.append([])
-            y = TOP - (16 if doc["fax"] else 0)
+            y = top
         y -= step
         pages[-1].append((kind, text, y, before))
     for number, items in enumerate(pages, 1):
         page = pdf.page()
         if doc["fax"]:
             pdf.text(page, LEFT, layouts.PAGE_H - 36, 7.5, doc["fax"], "F2")
+        if doc.get("running"):
+            pdf.text(page, LEFT, layouts.PAGE_H - (52 if doc["fax"] else 36), 8, doc["running"], "F3")
         for kind, text, y, _before in items:
             if kind == "letterhead":
                 pdf.text(page, LEFT, y, 14, text, "F3")
             elif kind == "letterhead2":
                 pdf.text(page, LEFT, y, 9, text)
-            elif kind in ("h-upper", "h-title_colon", "h-title"):
+            elif kind in ("h-upper", "h-title_colon", "h-title", "h-numbered"):
                 pdf.text(page, LEFT, y, 10, text, "F3")
             elif kind == "h-bold_underlined":
                 pdf.text(page, LEFT, y, 10.5, text, "F3")
@@ -99,10 +111,16 @@ def render(doc: dict, path: Path) -> int:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--out", required=True, type=Path)
+    parser.add_argument("--set", choices=("1", "2"), default="1", help="1: independent_ca_docs (the first blind set), 2: independent_ca2_docs")
     args = parser.parse_args()
     args.out.mkdir(parents=True, exist_ok=True)
     plan = []
-    for doc in docs.DOCS:
+    chosen = docs.DOCS
+    if args.set == "2":
+        import independent_ca2_docs  # noqa: E402
+
+        chosen = independent_ca2_docs.DOCS
+    for doc in chosen:
         path = args.out / f"FAKE-{doc['id']}.pdf"
         pages = render(doc, path)
         styles = sorted({b[1] for b in doc["blocks"] if b[0] == "h"} | ({"run-in"} if any(b[0] == "run" for b in doc["blocks"]) else set()))
