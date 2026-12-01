@@ -29,10 +29,14 @@ const { captureBpmhPrint } = require('./bpmh-form-playwright-checks');
 
 const TIMEOUT = 30000;
 
-function isRxActionPost(response, route, action) {
+function isRxActionPost(response, route, action, parameter = 'action') {
   const request = response.request();
   return request.method() === 'POST' && h.pathOnly(response.url()).endsWith(route)
-    && new URLSearchParams(request.postData() || '').get('action') === action;
+    && new URLSearchParams(request.postData() || '').get(parameter) === action;
+}
+
+function isStashRestore(response) {
+  return isRxActionPost(response, '/rx/WriteScript', 'iterateStash', 'parameterValue');
 }
 
 function consumeSingleExpectedFailure(recorder, status, pathSuffix, responseStart, consoleStart) {
@@ -107,7 +111,7 @@ async function workflow(s) {
     h.assert(String(decBody.calQuantity) === '7.5', `Expected canonical calQuantity 7.5, got ${JSON.stringify(decBody)}`);
 
     const [restored] = await Promise.all([
-      rx.waitForResponse(r => isRxActionPost(r, '/rx/WriteScript', 'iterateStash'), {timeout: TIMEOUT}),
+      rx.waitForResponse(isStashRestore, {timeout: TIMEOUT}),
       rx.reload(),
     ]);
     h.assert(restored.ok(), 'The saved draft could not be reloaded');
@@ -122,10 +126,8 @@ async function workflow(s) {
     }
     await pharmacyInput.fill(pharmacyNote);
     const [pharmacyUpdate] = await Promise.all([
-      rx.waitForResponse(response => response.request().method() === 'POST'
-        && h.pathOnly(response.url()).endsWith('/rx/WriteScript')
-        && new URLSearchParams(response.request().postData() || '').get('parameterValue') === 'updateSpecialInstruction',
-      { timeout: TIMEOUT }),
+      rx.waitForResponse(response => isRxActionPost(response, '/rx/WriteScript',
+        'updateSpecialInstruction', 'parameterValue'), { timeout: TIMEOUT }),
       pharmacyInput.blur(),
     ]);
     const posted = new URLSearchParams(pharmacyUpdate.request().postData());
@@ -407,4 +409,4 @@ async function workflow(s) {
 }
 
 if (require.main === module) runWorkflow('rx-medication-preservation', workflow);
-module.exports = { workflow };
+module.exports = { workflow, isStashRestore };

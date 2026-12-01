@@ -919,5 +919,10 @@ class BpmhForm2HandlerUnitTest {
             }
         }
         assertThat(loader.getBpmhFormBean().isConfirm()).isTrue();
+        for (Boolean recorded : java.util.Arrays.asList(Boolean.FALSE, null)) {
+            saved.setOtcReviewed(recorded);
+            loader.populateFormBean();
+            assertThat(loader.getBpmhFormBean().isConfirm()).isFalse();
+        }
     }
 }

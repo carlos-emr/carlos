@@ -48,7 +48,7 @@ class DrugStrengthUnitTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"mIU/mL,MIU/mL", "mU,MU", "mBq,MBq", "mmol/L,Mmol/L"})
+    @CsvSource({"mIU/mL,MIU/mL", "mU,MU", "mBq,MBq", "mmol/L,Mmol/L", "mIU/mmol,mIU/Mmol"})
     void shouldDistinguishUnitPrefixes_whenCheckingTheLegacyEchoAndMatchingMedicationText(String small, String large) {
         var recorded = new DrugStrength(10f, small);
         org.assertj.core.api.Assertions.assertThatThrownBy(() -> recorded.requireMatchingEcho(10f, large))
@@ -87,6 +87,7 @@ class DrugStrengthUnitTest {
             "'levothyroxine 0.050mg', 'levothyroxine 0.05mg'",
             "'fentanyl 25.0\u00b5g/h', 'fentanyl 25\u00b5g/h'",
             "'fentanyl 25.0\u03bcg/h', 'fentanyl 25\u03bcg/h'",
+            "'Radioactive preparation 10 mBq', 'radioactive preparation 10 mBq'",
             "'Hydrocortisone 1.0%', 'hydrocortisone 1%'"
     })
     @DisplayName("should treat equivalent strength spellings as the same identity text")

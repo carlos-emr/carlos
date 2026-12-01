@@ -1994,9 +1994,10 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
             verify(mockDrugDao, never()).persist(any(Drug.class));
         }
 
-        @Test
-        void shouldIssueTheWrittenPackageSize_whenOnlyTheNumberOfBottlesIsStructured() throws Exception {
-            card.setSpecial("SYNTHETIC DRUG\nTake as directed\nQty:1 bottle (120 mL) Repeats:2");
+        @ParameterizedTest
+        @ValueSource(strings = {"Qty:1 bottle (120 mL) Repeats:2", "Qty:1 bottle (120 mL)"})
+        void shouldIssueTheWrittenPackageSize_whenOnlyTheNumberOfBottlesIsStructured(String footer) throws Exception {
+            card.setSpecial("SYNTHETIC DRUG\nTake as directed\n" + footer);
             io.github.carlos_emr.carlos.prescript.util.RxUtil.normalizeCarriedQuantity(card, "1", "bottle");
             card.setSpecial(io.github.carlos_emr.carlos.prescript.util.RxUtil.trimSpecial(card));
             Drug saved = saveWithQuantity("1 bottle");
