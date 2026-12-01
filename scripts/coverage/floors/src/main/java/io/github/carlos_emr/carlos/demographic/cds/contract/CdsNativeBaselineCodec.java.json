@@ -3,10 +3,10 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cds/contract/CdsNativeBaselineCodec.java",
   "kind": "floor",
   "floor": {
-    "branches": 69.8529411764706,
+    "branches": 71.32352941176471,
     "instructions": 94.73053892215569,
     "lines": 96.7741935483871,
     "sourceBlob": "6aad002aac6c235c6cefbfa7e23c500f212d18ac"
   },
-  "evidenceSha256": "44187ddaaa7bdb727d4147670f47f6c1c01bca3362d41367233d51a1c6581b16"
+  "evidenceSha256": "120088afa6a8e6c9c75f09951f1277d9b625e23fefb4f8b48142fee279fa5163"
 }
