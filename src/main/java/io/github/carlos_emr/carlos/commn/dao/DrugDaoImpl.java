@@ -515,7 +515,9 @@ public class DrugDaoImpl extends AbstractDaoImpl<Drug> implements DrugDao {
     @Override
     public List<Object[]> findDrugsAndPrescriptions(int demographicNo) {
         Query query = entityManager.createQuery(
-                "SELECT d, p FROM Drug d, Prescription p WHERE d.demographicId = :demoId AND d.scriptNo = p.id ORDER BY d.position DESC, d.rxDate DESC, d.id ASC");
+                "SELECT d, p FROM Drug d, Prescription p WHERE d.scriptNo = p.id "
+                        + "AND d.demographicId = :demoId AND p.demographicId = :demoId "
+                        + "ORDER BY d.position DESC, d.rxDate DESC, d.id ASC");
         query.setParameter("demoId", demographicNo);
         return query.getResultList();
     }

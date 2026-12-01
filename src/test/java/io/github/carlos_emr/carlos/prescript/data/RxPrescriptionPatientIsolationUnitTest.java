@@ -26,10 +26,12 @@ import io.github.carlos_emr.carlos.commn.model.Drug;
 import io.github.carlos_emr.carlos.commn.model.Prescription;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
 import java.util.Collections;
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
@@ -52,18 +54,76 @@ class RxPrescriptionPatientIsolationUnitTest extends CarlosUnitTestBase {
         drug.setBrandName("Stored medication");
         Prescription script = new Prescription();
         script.setDemographicId(scriptPatient);
+        script.setDigitalSignatureId(91);
         // Even inconsistent results must be checked before toPrescription overwrites demographicNo.
-        when(dao.findDrugsAndPrescriptionsByScriptNumber(77, 1001))
-                .thenReturn(Collections.singletonList(new Object[] {drug, script}));
+        List<Object[]> pairs = Collections.singletonList(new Object[] {drug, script});
+        when(dao.findDrugsAndPrescriptionsByScriptNumber(77, 1001)).thenReturn(pairs);
+        when(dao.findDrugsAndPrescriptions(1001)).thenReturn(pairs);
 
-        var results = new RxPrescriptionData().getPrescriptionsByScriptNo(77, 1001);
+        var data = new RxPrescriptionData();
+        var byNumber = data.getPrescriptionsByScriptNo(77, 1001);
+        var history = data.getPrescriptionScriptsByPatient(1001);
 
-        assertThat(results).hasSize(expected ? 1 : 0);
+        assertThat(byNumber).as("script by number").hasSize(expected ? 1 : 0);
+        assertThat(history).as("patient script history").hasSize(expected ? 1 : 0);
         if (expected) {
-            assertThat(results.getFirst().getDemographicNo()).isEqualTo(1001);
-            assertThat(results.getFirst().getDrugId()).isEqualTo(55);
-            assertThat(results.getFirst().getBrandName()).isEqualTo("Stored medication");
+            for (var result : List.of(byNumber.getFirst(), history[0])) {
+                assertThat(result.getDemographicNo()).isEqualTo(1001);
+                assertThat(result.getDrugId()).isEqualTo(55);
+                assertThat(result.getBrandName()).isEqualTo("Stored medication");
+                assertThat(result.getDigitalSignatureId()).isEqualTo(91);
+            }
         }
         verify(dao).findDrugsAndPrescriptionsByScriptNumber(77, 1001);
+        verify(dao).findDrugsAndPrescriptions(1001);
+    }
+
+    @Test
+    void shouldKeepTheRecordedDispensingFields_whenLookingUpMedicationByEitherProductCode() {
+        DrugDao dao = mock(DrugDao.class);
+        registerMock(DrugDao.class, dao);
+        Drug drug = new Drug();
+        drug.setId(55);
+        drug.setDemographicId(1001);
+        drug.setAtc("A01AA01");
+        drug.setRegionalIdentifier("12345678");
+        drug.setQuantity("1/2");
+        drug.setUnitName("bottle");
+        when(dao.findByDemographicIdAndAtc(1001, "A01AA01")).thenReturn(List.of(drug));
+        when(dao.findByDemographicIdAndRegion(1001, "12345678")).thenReturn(List.of(drug));
+
+        var data = new RxPrescriptionData();
+        for (var matches : List.of(data.getPrescriptionScriptsByPatientATC(1001, "A01AA01"),
+                data.getPrescriptionScriptsByPatientRegionalIdentifier(1001, "12345678"))) {
+            assertThat(matches).singleElement().satisfies(record -> {
+                assertThat(record.getDrugId()).isEqualTo(55);
+                assertThat(record.getRecordedQuantity()).isEqualTo("1/2");
+                assertThat(record.getRecordedUnitName()).isEqualTo("bottle");
+            });
+        }
+    }
+
+    @Test
+    void shouldIncludeCurrentMedicationAndOmitArchivedRows_inTheActiveProfile() {
+        DrugDao dao = mock(DrugDao.class);
+        registerMock(DrugDao.class, dao);
+        Drug current = new Drug();
+        current.setId(55);
+        current.setDemographicId(1001);
+        current.setLongTerm(true);
+        current.setSpecial("Take as recorded");
+        Drug archived = new Drug();
+        archived.setId(56);
+        archived.setDemographicId(1001);
+        archived.setArchived(true);
+        when(dao.findByDemographicId(1001)).thenReturn(List.of(archived, current));
+
+        var data = new RxPrescriptionData();
+        for (var profile : List.of(data.getActivePrescriptionsByPatient(1001), data.getPrescriptionsByPatientHideDeleted(1001))) {
+            assertThat(profile).singleElement().satisfies(record -> {
+                assertThat(record.getDrugId()).isEqualTo(55);
+                assertThat(record.getSpecial()).isEqualTo("Take as recorded");
+            });
+        }
     }
 }

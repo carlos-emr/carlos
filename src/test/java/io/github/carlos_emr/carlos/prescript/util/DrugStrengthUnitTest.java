@@ -86,6 +86,19 @@ class DrugStrengthUnitTest {
     }
 
     @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "'Drug\t5.0\tmg'|'Drug\t5mg'",
+            "'\u00a05.0\u00a0mg'|'\u00a05mg'",
+            "'Product A + 5.0 mg'|'Product A + 5mg'",
+            "'5.0 mg.'|'5mg.'",
+            "'1 . 5.0 mg'|'1 . 5.0 mg'",
+            "'B12.5.0 mg'|'B12.5.0 mg'"
+    })
+    void shouldNormalizeOnlyASeparateStrength_whenComparingHistoricalProductLabels(String stored, String expected) {
+        assertThat(DrugStrength.identityText(stored)).isEqualTo(expected);
+    }
+
+    @ParameterizedTest
     @CsvSource({
             "'1/2 mg', '0.5 mg'",
             "'5-10 mg', '5 - 10 mg'",

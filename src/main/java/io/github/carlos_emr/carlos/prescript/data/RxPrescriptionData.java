@@ -519,18 +519,8 @@ public class RxPrescriptionData {
      * Limit returned prescriptions to those which have an entry in both drugs and prescription table
      */
     public Prescription[] getPrescriptionScriptsByPatient(int demographicNo) {
-        List<Prescription> lst = new ArrayList<Prescription>();
         DrugDao dao = SpringUtils.getBean(DrugDao.class);
-        var pairs = dao.findDrugsAndPrescriptions(demographicNo);
-        var dispensing = CdsImportedDispenseUnitResolver.resolve(pairs.stream().map(pair -> (Drug) pair[0])
-                .filter(drug -> Integer.valueOf(demographicNo).equals(drug.getDemographicId())).toList());
-        for (Object[] pair : pairs) {
-            Drug drug = (Drug) pair[0];
-            io.github.carlos_emr.carlos.commn.model.Prescription rx = (io.github.carlos_emr.carlos.commn.model.Prescription) pair[1];
-            MiscUtils.getLogger().debug("Looking at drug " + drug + " and prescript " + rx);
-            lst.add(toPrescription(demographicNo, drug, rx, dispensing));
-        }
-        return lst.toArray(new Prescription[lst.size()]);
+        return toPatientScripts(demographicNo, dao.findDrugsAndPrescriptions(demographicNo)).toArray(Prescription[]::new);
     }
 
     private Prescription toPrescription(int demographicNo, Drug drug, io.github.carlos_emr.carlos.commn.model.Prescription rx,
@@ -546,23 +536,26 @@ public class RxPrescriptionData {
     }
 
     public List<Prescription> getPrescriptionsByScriptNo(int script_no, int demographicNo) {
-        List<Prescription> lst = new ArrayList<Prescription>();
         DrugDao dao = SpringUtils.getBean(DrugDao.class);
-        var pairs = dao.findDrugsAndPrescriptionsByScriptNumber(script_no, demographicNo);
-        var dispensing = CdsImportedDispenseUnitResolver.resolve(pairs.stream().map(pair -> (Drug) pair[0])
-                .filter(drug -> Integer.valueOf(demographicNo).equals(drug.getDemographicId())).toList());
-        for (Object[] pair : pairs) {
-            Drug drug = (Drug) pair[0];
-            io.github.carlos_emr.carlos.commn.model.Prescription rx = (io.github.carlos_emr.carlos.commn.model.Prescription) pair[1];
+        return toPatientScripts(demographicNo, dao.findDrugsAndPrescriptionsByScriptNumber(script_no, demographicNo));
+    }
 
-            // Conversion assigns the requested demographic to the DTO. Validate both persisted
-            // owners first so a foreign or inconsistent script can never be relabelled as ours.
-            if (Integer.valueOf(demographicNo).equals(drug.getDemographicId())
-                    && Integer.valueOf(demographicNo).equals(rx.getDemographicId())) {
-                lst.add(toPrescription(demographicNo, drug, rx, dispensing));
-            }
+    private List<Prescription> toPatientScripts(int demographicNo, List<Object[]> pairs) {
+        // Conversion assigns the requested patient to the result. Verify both stored owners before
+        // reading import receipts or attaching print and signature details to a medication.
+        Integer patient = demographicNo;
+        var owned = pairs.stream().filter(pair -> {
+            Drug drug = (Drug) pair[0];
+            var script = (io.github.carlos_emr.carlos.commn.model.Prescription) pair[1];
+            return patient.equals(drug.getDemographicId()) && patient.equals(script.getDemographicId());
+        }).toList();
+        var dispensing = CdsImportedDispenseUnitResolver.resolve(owned.stream().map(pair -> (Drug) pair[0]).toList());
+        List<Prescription> prescriptions = new ArrayList<>(owned.size());
+        for (Object[] pair : owned) {
+            prescriptions.add(toPrescription(demographicNo, (Drug) pair[0],
+                    (io.github.carlos_emr.carlos.commn.model.Prescription) pair[1], dispensing));
         }
-        return lst;
+        return prescriptions;
     }
 
     public Prescription[] getPrescriptionsByPatientHideDeleted(int demographicNo) {

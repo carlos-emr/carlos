@@ -415,6 +415,12 @@ public class DrugDaoIntegrationTest extends CarlosTestBase {
         assertThat(((Prescription) ownedRows.getFirst()[1]).getDemographicId()).isEqualTo(DEMO_NO);
         // The foreign drug's own demographic cannot read a prescription belonging to DEMO_NO.
         assertThat(drugDao.findDrugsAndPrescriptionsByScriptNumber(script.getId(), DEMO_NO_2)).isEmpty();
+
+        assertThat(drugDao.findDrugsAndPrescriptions(DEMO_NO))
+                .extracting(pair -> ((Drug) pair[0]).getId()).containsExactly(owned.getId());
+        assertThat(drugDao.findDrugsAndPrescriptions(DEMO_NO_2)).isEmpty();
+        // The historical medication remains in its own patient's chart for reconciliation.
+        assertThat(drugDao.findByDemographicId(DEMO_NO_2)).extracting(Drug::getId).contains(foreign.getId());
     }
 
     @Test
