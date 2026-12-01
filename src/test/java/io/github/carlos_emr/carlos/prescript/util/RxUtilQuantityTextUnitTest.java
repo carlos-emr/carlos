@@ -44,6 +44,23 @@ class RxUtilQuantityTextUnitTest {
     }
 
     @Test
+    void shouldLeaveDurationUncalculated_whenQuantityOrDoseIsAbsentNonfiniteOrInDifferentUnits() {
+        for (double invalid : new double[] {Double.NaN, Double.NEGATIVE_INFINITY, Double.POSITIVE_INFINITY, -1d}) {
+            assertThat(RxUtil.wholeDurationUnits(invalid, 1d, "OD", "D")).isNull();
+            assertThat(RxUtil.wholeDurationUnits(12d, invalid, "OD", "D")).isNull();
+            assertThat(RxUtil.wholeDurationUnits("12", (float) invalid, "OD", "D")).isNull();
+        }
+        var rx = new RxPrescriptionData.Prescription(0, null, 0);
+        rx.setTakeMax(1f);
+        rx.setFrequencyCode("OD");
+        assertThat(RxUtil.wholeDurationUnits("instructions only", rx, "D")).isNull();
+        assertThat(RxUtil.wholeDurationUnits("12 bottles", rx, "D")).isNull();
+        assertThat(RxUtil.wholeDurationUnits("12", rx, null)).isNull();
+        assertThat(RxUtil.wholeDurationUnits("12", 0f, "OD", "D")).isNull();
+        assertThat(RxUtil.wholeDurationUnits("0", rx, "D")).isEqualTo("0");
+    }
+
+    @Test
     void shouldUseTheRecordedDosePrecision_whenTheDispensedAmountFallsJustShortOfAFullDay() {
         var rx = new RxPrescriptionData.Prescription(0, null, 0);
         rx.setFrequencyCode("OD");

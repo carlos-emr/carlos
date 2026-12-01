@@ -444,6 +444,55 @@ class DemographicExportAction42ActionDosageXmlUnitTest extends DemographicExport
         }
     }
 
+    @Test
+    void shouldCarryTheOriginalBrand_whenTheMedicationOtherwiseHasNoRegimenFacts() {
+        String name = "b".repeat(120) + " XR";
+        var prescription = mock(RxPrescriptionData.Prescription.class);
+        when(prescription.getBrandName()).thenReturn(name);
+        var medication = LegacyXmlBeans.newInstance(cds.MedicationsAndTreatmentsDocument.class,
+                cds.MedicationsAndTreatmentsDocument.type).addNewMedicationsAndTreatments();
+        Cds4MedicationExportSupport.writeName(medication, name);
+        Cds4MedicationExportSupport.writeArchiveRegimen(medication, prescription);
+        assertThat(medication.getDrugName()).isEqualTo("b".repeat(120));
+        assertThat(medication.getResidualInfo().getDataElementArray()).anySatisfy(field -> {
+            assertThat(field.getName()).isEqualTo(CdsNativeExtensionContract.MEDICATION_ARCHIVE_REGIMEN);
+            assertThat(field.getContent()).contains("\"nameField\":\"BN\"");
+        });
+    }
+
+    @Test
+    void shouldCarryTheUnprintableScheduleAndFlag_whenAnAsNeededMedicationNeedsReview() throws Exception {
+        Drug drug = new Drug();
+        drug.setId(93);
+        drug.setBrandName("Schedule test");
+        drug.setFreqCode("BID\u0007night");
+        drug.setPrn(true);
+        drug.setCdsProjectionIncomplete(true);
+        var printed = exportMedication(drug);
+        assertThat(printed.isSetFrequency()).isFalse();
+        assertThat(printed.getResidualInfo().getDataElementArray()).anySatisfy(field -> {
+            assertThat(field.getName()).isEqualTo("Recorded frequency");
+            assertThat(new String(java.util.Base64.getDecoder().decode(field.getContent()), StandardCharsets.UTF_8))
+                    .isEqualTo("BID\u0007night");
+        }).anySatisfy(field -> {
+            assertThat(field.getName()).isEqualTo("Recorded as-needed flag");
+            assertThat(field.getContent()).isEqualTo("true");
+        });
+    }
+
+    @Test
+    void shouldKeepACompleteHistoricalCustomDescription_whenItExceedsTheArchiveField() {
+        String name = "🧪".repeat(2000) + " old wording";
+        var medication = LegacyXmlBeans.newInstance(cds.MedicationsAndTreatmentsDocument.class,
+                cds.MedicationsAndTreatmentsDocument.type).addNewMedicationsAndTreatments();
+        Cds4MedicationExportSupport.writeCustomDescription(medication, name);
+        assertThat(medication.getDrugDescription()).isEqualTo("🧪".repeat(2000));
+        assertThat(medication.getResidualInfo().getDataElementArray()).anySatisfy(field -> {
+            assertThat(field.getName()).isEqualTo("Drug Description");
+            assertThat(field.getContent()).isEqualTo(name);
+        });
+    }
+
     private static Drug importMedication(CdsRecordDto record) throws Exception {
         var target = mock(DrugDao.class);
         org.mockito.Mockito.doAnswer(call -> { ((Drug) call.getArgument(0)).setId(107); return null; }).when(target).persist(org.mockito.ArgumentMatchers.any());

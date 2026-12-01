@@ -814,6 +814,25 @@ class CdsExportMedicationFieldReconcilerUnitTest {
                 .isFalse();
     }
 
+    @Test
+    void shouldRefuseToReconcileAnImportedPrescription_whenItsRetainedNativeBaselineCannotBeRead() throws Exception {
+        var recorded = fixture(baseline(), numbers(), true);
+        var original = recorded.index();
+        var tables = new java.util.HashMap<>(original.tables());
+        var item = tables.get("cds_import_unit").entrySet().iterator().next();
+        var properties = new java.util.HashMap<>(item.getValue().fields());
+        properties.put("native_baseline", "");
+        tables.put("cds_import_unit", Map.of(item.getKey(),
+                new CdsExportCapturedTextRowDto("cds_import_unit", item.getValue().recordKey(), properties)));
+        var index = new CdsExportRetainedIndexDto(original.sourceManifestSha256(), original.metadataRows(), original.metadataBytes(),
+                tables, original.appliedUnits(), original.references(), original.nativeParents(), original.effectiveOptionsByUnit());
+        var incomplete = new Fixture(index, recorded.checked(), recorded.row(), recorded.witness());
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> reconcile(incomplete))
+                .isInstanceOf(java.io.IOException.class)
+                .hasMessage("CDS_EXPORT_MEDICATION_RECONCILIATION_SCOPE_INVALID");
+    }
+
     record Fixture(
             CdsExportRetainedIndexDto index,
             CdsExportRetainedReceiptVerificationDto checked,

@@ -742,6 +742,18 @@ class MedicationDetailsUnitTest {
         }
     }
 
+    @ParameterizedTest
+    @CsvSource(nullValues = "missing", value = {"missing,missing", "A12,missing", "0012,12", "1234567,missing"})
+    void shouldRetainTheExactFavouriteOwner_whenAnOlderClientRequiresANumericProvider(
+            String source, Integer numeric) throws Exception {
+        var favorite = new io.github.carlos_emr.carlos.commn.model.Favorite();
+        favorite.setProviderNo(source);
+        var converted = new io.github.carlos_emr.carlos.webserv.rest.conversion.FavoriteConverterImpl()
+                .getAsTransferObject(null, favorite);
+        assertThat(converted.getProviderIdentifier()).isEqualTo(source);
+        assertThat(converted.getProviderNo()).isEqualTo(numeric);
+    }
+
     @Test
     void shouldKeepIncompleteIngredientsReadable_whenStrengthOrUnitIsMissing() {
         String stored = "[{\"name\":\"Synthetic ingredient\",\"unit\":\"mg\"}]";

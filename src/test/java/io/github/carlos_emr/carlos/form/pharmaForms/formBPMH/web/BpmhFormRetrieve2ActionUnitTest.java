@@ -459,6 +459,28 @@ class BpmhFormRetrieve2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest
+    @ValueSource(strings = {"save", "print"})
+    void shouldReturnTheReviewedDraft_whenTheSubmittingProviderCannotBeIdentified(String method) throws Exception {
+        when(request.getMethod()).thenReturn("POST");
+        when(request.getParameter("method")).thenReturn(method);
+        var posted = new BpmhForm2Bean();
+        posted.setDemographicNo("1001");
+        posted.setFormId("0");
+        posted.setReviewToken("reviewed");
+        filled.setReviewToken("reviewed");
+        action.setForm(posted);
+        when(handler.prepareHistory()).thenThrow(BpmhForm2Handler.MissingHistoryProvider.class);
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+
+        verify(response).setStatus(400);
+        verify(request).setAttribute("bpmhMissingProvider", true);
+        verify(request).setAttribute("bpmh", filled);
+        verify(handler, never()).savePreparedHistory(any());
+        verify(response, never()).getOutputStream();
+    }
+
+    @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void shouldRefuseAnInvalidHistoryId_whenSavingOrPrintingDirectly(boolean print) throws Exception {
         var reviewed = new BpmhForm2Bean();

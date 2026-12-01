@@ -50,6 +50,7 @@ class CdsNativeBaselineCodecUnitTest {
         assertThat(receipt).isEqualTo(original);
         assertThat(encoded).doesNotContain("café", "Literal clinical content");
         assertThat(row.toString()).isEqualTo("CdsNativeRowState[protected]");
+        assertThat(restored.toString()).isEqualTo("CdsNativeBaselineCodec.Document[protected]");
     }
 
     @Test
@@ -64,6 +65,9 @@ class CdsNativeBaselineCodecUnitTest {
             if (cell.sha256() != null) assertThat(sealed).doesNotContain(cell.sha256());
         assertThat(sealed).contains("\"protocol\":4", "\"keyId\":\"test-active\"");
         assertThat(sealed).doesNotContain("\"rows\"", "\"cells\"", "\"bytes\"");
+        var envelope = new com.fasterxml.jackson.databind.ObjectMapper()
+                .readValue(sealed, CdsNativeBaselineCodec.Envelope.class);
+        assertThat(envelope.toString()).isEqualTo("CdsNativeBaselineCodec.Envelope[protected]");
         assertThat(CdsNativeBaselineCodec.unseal(sealed, receipt, sha(receipt), keys).rows())
                 .containsExactly(row);
         assertThat(
