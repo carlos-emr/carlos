@@ -79,6 +79,18 @@ class ConsultationHrmAttachmentPersisterUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldKeepRelationships_whenConsultationOwnerChangesBeforeLock() {
+        var reassigned = new ConsultationRequest();
+        reassigned.setDemographicId(43);
+        when(requests.lockForAttachmentSync(11)).thenReturn(reassigned);
+
+        assertThatThrownBy(() -> persister.detach(info, 11, 7)).isInstanceOf(NoSuchElementException.class);
+
+        verifyNoInteractions(attachments, extensions);
+        logActionMock.verifyNoInteractions();
+    }
+
+    @Test
     void shouldRejectForeignRelationship_withoutMutation() {
         var foreign = row(7, 99, 128);
         when(attachments.find(7)).thenReturn(foreign);

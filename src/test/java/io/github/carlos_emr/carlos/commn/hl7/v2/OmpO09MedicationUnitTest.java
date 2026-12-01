@@ -199,6 +199,22 @@ class OmpO09MedicationUnitTest {
     }
 
     @Test
+    void shouldEncodeFullLengthRecordedDecimals_whenBuildingAnOrder() throws Exception {
+        var drug = new Drug();
+        String quantity = "9".repeat(1024);
+        String duration = "0." + "0".repeat(1021) + "1";
+        drug.setQuantity(quantity);
+        drug.setDuration(duration);
+
+        var order = new OMP_O09().getORDER();
+        OmpO09Builder.fillRxo(order.getRXO(), drug);
+        OmpO09Builder.fillTq1(order, drug);
+
+        assertThat(order.getRXO().getRequestedDispenseAmount().getValue()).isEqualTo(quantity);
+        assertThat(order.getTIMING(0).getTQ1().getServiceDuration().getQuantity().getValue()).isEqualTo(duration);
+    }
+
+    @Test
     void shouldWriteDistinctQuantityDoseAndDuration_whenTheOrderHasARange() throws Exception {
         Drug rangeDrug = new Drug();
         rangeDrug.setUnit("tab");

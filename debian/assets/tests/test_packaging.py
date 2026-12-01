@@ -376,7 +376,7 @@ class TestPostinstLintianBashismOverrides(unittest.TestCase):
         bind_ip = re.search(r'BIND_IP="\$\([^\n]*python3 -c \'\n(.*?)\n\' 2>/dev/null', postinst, re.S)
         self.assertIsNotNone(bind_ip, "BIND_IP normalization command is missing")
         calls = {
-            ast.unparse(node)
+            ast.get_source_segment(body, node)
             for body in (self.nginx_heredoc(), bind_ip.group(1))
             for node in ast.walk(ast.parse(body))
             if isinstance(node, ast.Call)

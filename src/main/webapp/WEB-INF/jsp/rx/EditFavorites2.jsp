@@ -122,7 +122,7 @@
                     const text = field.value.trim();
                     const value = Number(text);
                     return text !== '' && Number.isFinite(value)
-                        && (value >= 0 || (value === -1 && field.defaultValue === '-1'));
+                        && (value >= 0 || (value === -1 && Number(field.defaultValue) === -1));
                 }
                 var frequencyCode = eval('get.fldFrequencyCode' + rowId).value;
                 var duration = eval('get.fldDuration' + rowId).value;
@@ -199,6 +199,8 @@
                             // reporting success or allowing a subsequent navigation.
                             await response.text();
                             if (response.status === 204 && !response.redirected) {
+                                takeMinField.defaultValue = takeMin;
+                                takeMaxField.defaultValue = takeMax;
                                 repeatField.defaultValue = repeat;
                                 success.style.display = "block";
                             } else {

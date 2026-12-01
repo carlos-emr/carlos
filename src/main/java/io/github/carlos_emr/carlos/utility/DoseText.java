@@ -38,8 +38,9 @@ public final class DoseText {
     /** The most digits {@link #ofNumericText(String)} writes on either side of the decimal point. */
     private static final int MAX_PLAIN_DIGITS = 64;
 
-    // Keeps every finite double representable while bounding arbitrary BigDecimal scales.
-    private static final int MAX_DECIMAL_FORMAT_DIGITS = 512;
+    // Keeps every finite double and every plain decimal from the 1024-character prescription
+    // quantity and duration columns representable while bounding arbitrary BigDecimal scales.
+    private static final int MAX_DECIMAL_FORMAT_DIGITS = 1024;
 
     private DoseText() {
     }

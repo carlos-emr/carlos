@@ -84,20 +84,39 @@ test('invalid editing values hide prior saved confirmation without sending a req
 
 test('favorite editor refuses a new negative dose and will echo a recorded unspecified bound', async () => {
   const s = harness(async () => ({status: 204, redirected: false, text: async () => ''}));
-  s.form.fldTakeMin3.defaultValue = '1';
-  s.form.fldTakeMin3.value = '-1';
+  const min = s.form.fldTakeMin3;
+  const max = s.form.fldTakeMax3;
+  min.defaultValue = '1';
+  max.defaultValue = '1';
+  min.value = '-1';
   await s.save();
   assert.equal(s.requests.length, 0);
 
-  s.form.fldTakeMin3.defaultValue = '-1';
-  s.form.fldTakeMin3.value = '-5';
+  min.defaultValue = '-1';
+  min.value = '-5';
   await s.save();
   assert.equal(s.requests.length, 0);
 
-  s.form.fldTakeMin3.value = '-1';
+  min.value = '-1.0';
+  max.value = '2';
   await s.save();
   assert.equal(s.requests.length, 1);
-  assert.equal(new URLSearchParams(s.requests[0].options.body).get('takeMin'), '-1');
+  const body = new URLSearchParams(s.requests[0].options.body);
+  assert.equal(body.get('takeMin'), '-1.0');
+  assert.equal(body.get('takeMax'), '2');
+  assert.equal(max.defaultValue, '2');
+
+  await s.save();
+  assert.equal(s.requests.length, 2, 'the saved spelling still represents the unspecified minimum');
+
+  min.value = '1';
+  await s.save();
+  assert.equal(s.requests.length, 3);
+  assert.equal(min.defaultValue, '1');
+
+  min.value = '-1';
+  await s.save();
+  assert.equal(s.requests.length, 3, 'a later edit cannot restore the unspecified bound');
 });
 
 test('a package favourite can retain an unspecified duration for scheduled use', async () => {

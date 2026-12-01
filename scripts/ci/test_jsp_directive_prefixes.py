@@ -159,10 +159,13 @@ class EncounterIncludeFragmentDirectiveTest(unittest.TestCase):
         if suffix == '.java':
             # Read string literals and comments in order so quotations in comments
             # and comment markers inside paths do not change what is scanned.
-            tokens = re.compile(r'"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\'|//[^\n]*|/\*[\s\S]*?\*/')
+            tokens = re.compile(r'"""(?:\\[\s\S]|"(?!"")|[^"\\])*"""'
+                                r'|"(?:\\.|[^"\\\r\n])*"|\'(?:\\.|[^\'\\\r\n])*\''
+                                r'|//[^\n]*|/\*[\s\S]*?\*/')
             for token in tokens.finditer(text):
-                if token[0].startswith('"') and filename.search(token[0]):
-                    yield text.count('\n', 0, token.start()) + 1
+                if token[0].startswith('"'):
+                    for match in filename.finditer(token[0]):
+                        yield text.count('\n', 0, token.start() + match.start()) + 1
             return
         cleaned = re.sub(r'<!--[\s\S]*?-->', lambda match: re.sub(r'[^\n]', ' ', match[0]), text)
         for match in filename.finditer(cleaned):
@@ -172,9 +175,13 @@ class EncounterIncludeFragmentDirectiveTest(unittest.TestCase):
         xml = ('<!-- encounter-head.jspf -->\n<result name="success">\n'
                '  /WEB-INF/jsp/encounter/includes/encounter-head.jspf\n</result>\n')
         java = ('// getRequestDispatcher("encounter-head.jspf")\nrequest.getRequestDispatcher(\n'
-                '    "/WEB-INF/jsp/encounter/includes/encounter-head.jspf");\n')
+                '    "/WEB-INF/jsp/encounter/includes/encounter-head.jspf");\n'
+                'String markup = """\n'
+                '    <include page="encounter-row-three.jspf"/>\n'
+                '    <include page="encounter-header-bar.jspf"/>\n'
+                '    """;\n')
         self.assertEqual(list(self.non_jsp_reference_lines(xml, '.xml')), [3])
-        self.assertEqual(list(self.non_jsp_reference_lines(java, '.java')), [3])
+        self.assertEqual(list(self.non_jsp_reference_lines(java, '.java')), [3, 5, 6])
 
     def test_fragments_are_not_included_by_any_page(self):
         references = []

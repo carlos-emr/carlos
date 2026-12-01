@@ -643,7 +643,7 @@ public final class RxWriteScript2Action extends ActionSupport {
      *
      * POST-only (405 + {@code Allow: POST} otherwise). Renames a staged custom drug card.
      *
-     * @return {@code null} after a successful save, or {@code NONE} after writing a refusal response
+     * @return {@code NONE} after writing the success or refusal response
      * @throws SecurityException when the caller may not write Rx for the patient
      */
     public String saveCustomName() throws IOException {
