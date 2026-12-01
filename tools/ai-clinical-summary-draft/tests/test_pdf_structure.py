@@ -1,0 +1,104 @@
+# Copyright (c) 2026 CARLOS Contributors. Licensed under GPL-2.0-or-later.
+"""Where a PDF extractor's text begins its sections; synthetic FAKE text only."""
+import sys
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import document_distill as distill  # noqa: E402
+import document_fidelity as fidelity  # noqa: E402
+import document_summary as document  # noqa: E402
+import pdf_structure as pdf  # noqa: E402
+
+LETTER = (
+    "\nPage 1:\nMaplewood Test Family Health Team\nFictional Valley Health Network  |  Tel 613-555-0100\n"
+    "CONFIDENTIAL: this report is for the named patient's care team.\nPage 1 of 1\n"
+    "Presenting Complaint Severe left hip pain affecting mobility.\n"
+    "History of Presenting Complaint Site: Left hip. Onset: Gradual. Symptoms started ~2\n"
+    "yrs ago. Character: Aching, deep pain.\n"
+    "Medications - Paracetamol 500mg PRN - Ibuprofen 400mg PRN\n"
+    "Allergies None\n"
+    "On Examination Alert, NAD. Plan to review the chest if the pain\nrecurs. No signs of effusion.\n"
+    "Observations HR 72 BP 118/76 RR 14\n"
+    "Plan 1. Start ferrous sulfate 200mg OD x 2 wks pre-op. 2. Stop ibuprofen 1 wk\npre-op.\n"
+)
+CLEAN = "Presenting Complaint\nSevere hip pain.\n\nPlan\nReview in clinic."
+
+
+class Cuts(unittest.TestCase):
+    def test_only_text_with_the_extractors_page_markers_is_cut(self):
+        self.assertFalse(pdf.is_pdf_text(CLEAN))
+        self.assertEqual(pdf.cuts(CLEAN), [])
+        self.assertEqual(pdf.pieces(CLEAN), [CLEAN])
+        self.assertTrue(pdf.is_pdf_text(LETTER))
+
+    def test_the_pieces_are_the_text_exactly_nothing_rewritten_or_dropped(self):
+        self.assertEqual(''.join(pdf.pieces(LETTER)), LETTER)
+        self.assertGreater(len(pdf.pieces(LETTER)), 6)
+
+    def test_each_heading_glued_to_its_text_starts_a_piece(self):
+        starts = [piece.lstrip().split(' ')[0] for piece in pdf.pieces(LETTER)]
+        text = [piece for piece in pdf.pieces(LETTER)]
+        for heading in ("Presenting Complaint Severe", "History of Presenting Complaint Site", "Medications - Paracetamol",
+                        "Allergies None", "On Examination Alert", "Observations HR 72", "Plan 1. Start"):
+            self.assertTrue(any(piece.startswith(heading) for piece in text), heading)
+        self.assertTrue(starts)
+
+    def test_a_lower_case_word_after_plan_inside_a_sentence_is_not_a_heading(self):
+        # "Plan to review the chest ..." begins a wrapped line inside the examination paragraph
+        examination = next(p for p in pdf.pieces(LETTER) if p.startswith("On Examination"))
+        self.assertIn("Plan to review the chest", examination)
+
+    def test_the_letterhead_and_the_page_n_of_m_line_are_pieces_of_their_own_apart_from_the_note(self):
+        pieces = pdf.pieces(LETTER)
+        head = next(p for p in pieces if "Maplewood" in p)
+        self.assertNotIn("Presenting Complaint", head)
+        self.assertNotIn("Page 1 of 1", head)
+        self.assertIn("Page 1 of 1\n", pieces)
+
+    def test_a_footer_line_repeated_on_every_page_is_cut_out(self):
+        two = ("\nPage 1:\nHead Line Fictional Clinic\nPage 1 of 2\nPresenting Complaint Cough for 3 days with fever.\n"
+               "Page 2:\nHead Line Fictional Clinic\nPage 2 of 2\nPlan 1. Review in two weeks.\n")
+        pieces = pdf.pieces(two)
+        self.assertEqual(''.join(pieces), two)
+        self.assertTrue(all(p.strip() != "Presenting Complaint Cough for 3 days with fever.\nPage 2:" for p in pieces))
+        self.assertEqual(sum(1 for p in pieces if "Head Line Fictional Clinic" in p and "Presenting" not in p
+                             and "Plan" not in p), 2)
+
+
+class Passages(unittest.TestCase):
+    def test_every_passage_is_an_exact_piece_of_the_text_and_the_text_is_covered(self):
+        passages = document.source_passages(LETTER)
+        # every character is kept (a whitespace-only piece is not a passage, as for any text)
+        self.assertEqual(''.join(passages.values()).strip(), LETTER.strip())
+        for excerpt in passages.values():
+            self.assertIn(excerpt, LETTER)
+        self.assertGreater(len(passages), 6)
+
+    def test_clean_text_is_split_exactly_as_before(self):
+        self.assertEqual(list(document.source_passages(CLEAN).values()),
+                         ["Presenting Complaint\nSevere hip pain.", "Plan\nReview in clinic."])
+
+    def test_the_sections_the_host_copies_whole_are_found_in_glued_form(self):
+        context = distill.source_context(LETTER)
+        protected = {context['passages'][r].split(' ')[0].strip() for r in distill.protected_ids(context)}
+        for heading in ("Medications", "Allergies", "Observations", "Plan"):
+            self.assertIn(heading, protected)
+        selectable = [context['passages'][r] for r in context['passages'] if r not in distill.protected_ids(context)]
+        self.assertTrue(any(p.startswith("Presenting Complaint") for p in selectable))
+        self.assertTrue(any(p.startswith("On Examination") for p in selectable))
+
+    def test_a_pdf_page_is_no_longer_one_protected_block(self):
+        context = distill.source_context(LETTER)
+        self.assertNotEqual(len(context['paragraph_groups']), 1)
+        self.assertGreater(len(context['passages']) - len(distill.protected_ids(context)), 2)
+
+    def test_glued_headings_in_clean_text_change_nothing_for_a_lower_case_continuation(self):
+        for text in ("Plan to review the patient in clinic next week.", "Allergies were reviewed with the family."):
+            self.assertFalse(fidelity.BRIEF_REQUIRED_SECTION.match(text), text)
+        for text in ("Plan 1. Start the drug.", "Allergies None", "Medications - Paracetamol"):
+            self.assertTrue(fidelity.BRIEF_REQUIRED_SECTION.match(text), text)
+
+
+if __name__ == '__main__':
+    unittest.main()

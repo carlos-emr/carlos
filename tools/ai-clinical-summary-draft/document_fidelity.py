@@ -4,6 +4,7 @@ import json
 import re
 
 import document_summary as document
+import pdf_structure
 from validate_artifact import require
 
 EXTRACTIVE_PROMPT = """Select the clinically useful passages from this ONE document for a clinician's summary.
@@ -49,7 +50,10 @@ DEPENDENT_BULLET = re.compile(
     r"subsequently|previously|respectively|despite|although)\b", re.I)
 BRIEF_REQUIRED_SECTION = re.compile(
     r"\s*(?:[-*]\s*)?(?:(?:current\s+)?medications?|(?:drug\s+)?allerg(?:y|ies)|"
-    r"impression|(?:ED\s+)?diagnosis|referral|disposition|transfer|(?:initial\s+)?observations|vital signs|plan|next steps)\s*(?::|\n|$)", re.I)
+    r"impression|(?:ED\s+)?diagnosis|referral|disposition|transfer|(?:initial\s+)?observations|vital signs|plan|next steps)"
+    # The heading may run into its text as a PDF's extracted text writes it ("Plan 1. Start ...", "Allergies None"):
+    # a capital, a digit, a dash or a bracket right after it, never a lower-case word ("Plan to review ...").
+    r"(?:\s*(?::|\n|$)|(?-i:[ \t]+(?=[-0-9A-Z(\[])))", re.I)
 
 # Some synthetic triage notes put identity and clinical fields in a single paragraph.
 # Only split this exact flat field structure; wrapped fields/unknown labels remain together.
@@ -87,10 +91,12 @@ def paragraph_context(source):
     passages = document.source_passages(source)
     groups = []
     cursor = 0
+    # In a PDF extractor's text a section begins where pdf_structure cuts, not at a blank line.
+    cut_at = set(pdf_structure.cuts(source))
     for ref, excerpt in passages.items():
         start = source.find(excerpt, cursor)
         require(start >= cursor, 'Invalid source passage position')
-        if not groups or re.search(r"\r?\n[ \t]*\r?\n", source[cursor:start]):
+        if not groups or re.search(r"\r?\n[ \t]*\r?\n", source[cursor:start]) or start in cut_at:
             groups.append({'ids': [], 'start': start})
         groups[-1]['ids'].append(ref)
         cursor = start + len(excerpt)

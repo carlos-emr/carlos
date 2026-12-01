@@ -8,6 +8,7 @@ import document_fidelity as fidelity
 import document_summary as document
 import citation_repair
 import numeric_repair
+import pdf_structure
 import pertinent_negatives
 import review_repair
 import section_sentences
@@ -177,7 +178,10 @@ def source_context(source):
             groups.append(group)
             if fidelity.needs_retention(unit):
                 mandatory.extend(group)
-    return {'passages': passages, 'paragraph_groups': groups, 'mandatory_ids': mandatory}
+    # A PDF's letterhead, footer and page lines are passages the model is never offered (and the summary never shows).
+    furniture = pdf_structure.boilerplate_lines(source)
+    boilerplate = [ref for ref, text in passages.items() if pdf_structure.is_boilerplate(text, furniture)]
+    return {'passages': passages, 'paragraph_groups': groups, 'mandatory_ids': mandatory, 'boilerplate': boilerplate}
 
 
 NO_STRUCTURE_REFUSAL = ('This document could not be summarised: its sections could not be recognised, '
@@ -190,7 +194,8 @@ HOLLOW_MIN_MEAN_PASSAGE = 500
 
 def hollow_document(source, context):
     """True when a document is long and was split only into long, unlabelled chunks (no recognised sections)."""
-    passages = context['passages']
+    furniture = set(context.get('boilerplate', ()))
+    passages = {ref: text for ref, text in context['passages'].items() if ref not in furniture}
     if not passages or len(source) < HOLLOW_MIN_CHARS:
         return False
     return sum(len(text) for text in passages.values()) / len(passages) >= HOLLOW_MIN_MEAN_PASSAGE
@@ -205,7 +210,8 @@ def protected_ids(context):
     protected = set(context['mandatory_ids'])
     for ref, passage in context['passages'].items():
         if (fidelity.BRIEF_REQUIRED_SECTION.match(passage) or fidelity.FOLLOW_UP.search(passage)
-                or re.match(r"\s*[-*]?\s*(?:Procedure|Past Medical History|Family History|Systems Review|Review of Systems)\s*[:\n]", passage, re.I)
+                or re.match(r"\s*[-*]?\s*(?:Procedure|Past Medical History|Family History|Systems Review|Review of Systems)"
+                            r"(?:\s*[:\n]|(?-i:[ \t]+(?=[-0-9A-Z(\[])))", passage, re.I)
                 or QUALIFIED_NEGATION.search(passage)
                 or fidelity.INLINE_OBSERVATION.search(passage)
                 or (fidelity.TREATMENT_STATUS.search(passage) and fidelity.TREATMENT_DETAIL.search(passage))):
@@ -311,7 +317,9 @@ def run(config, source, complete, trace=None, *, protect=False):
     protected = protected_ids(context) if protect else set()
     content = {'passages': context['passages'], 'required_ids': context['mandatory_ids']}
     generator = CONTEXT_PROMPT if protect else PROMPT
-    selectable = {ref: text for ref, text in context['passages'].items() if ref not in protected}
+    boilerplate = set(context.get('boilerplate', ())) if protect else set()
+    selectable = {ref: text for ref, text in context['passages'].items()
+                  if ref not in protected and ref not in boilerplate}
     if protect:
         content.pop('required_ids')
         content['protected_ids'] = [ref for ref in context['passages'] if ref in protected]
@@ -324,7 +332,8 @@ def run(config, source, complete, trace=None, *, protect=False):
         raise ValueError(NO_STRUCTURE_REFUSAL)
     # A document consisting only of protected sections needs no model selection or paraphrase.
     if protect and not selectable:
-        result = fidelity.resolve({'selected_ids': list(context['passages'])}, context)
+        result = fidelity.resolve({'selected_ids': [ref for ref in context['passages'] if ref not in boilerplate]},
+                                  context)
         document.validate_output(result, source)
         if trace is not None:
             trace.append({'issues': [], 'kinds': [KIND_PROTECTED] * len(result['points']), 'left_out': []})
