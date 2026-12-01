@@ -245,6 +245,50 @@ class Freeze(unittest.TestCase):
             freeze_v2.read_live_heads(["1"], lambda *a, **k: SimpleNamespace(returncode=1, stdout=""))
 
 
+class GatewayLoading(unittest.TestCase):
+    """The candidate run must use the candidate's gateway even when the baseline's was imported first (it was not, once)."""
+    NAMES = ("document_distill", "document_summary", "openrouter_agent")
+
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.saved_path = list(sys.path)
+        self.saved_modules = {n: sys.modules.pop(n) for n in self.NAMES if n in sys.modules}
+        self.dirs = {}
+        for which in ("baseline", "candidate"):
+            folder = Path(self.temp.name) / which / freeze_v2.DRAFT_RELATIVE.rsplit("/", 1)[-1]
+            folder.mkdir(parents=True)
+            for name in self.NAMES:
+                (folder / f"{name}.py").write_text(f"WHICH = {which!r}\n", encoding="utf-8")
+            self.dirs[which] = folder
+        self.addCleanup(self.restore)
+
+    def restore(self):
+        for name in self.NAMES:
+            sys.modules.pop(name, None)
+        sys.modules.update(self.saved_modules)
+        sys.path[:] = self.saved_path
+
+    def test_the_candidate_gateway_replaces_a_baseline_module_imported_earlier(self):
+        sys.path.insert(0, str(self.dirs["baseline"]))
+        import openrouter_agent  # noqa: PLC0415 (the baseline's, as the freeze check imports it)
+        self.assertEqual("baseline", openrouter_agent.WHICH)
+        modules = holdout_runner.load_gateway(self.dirs["candidate"])
+        self.assertEqual(["candidate"] * 3, [m.WHICH for m in modules])
+        self.assertEqual("candidate", sys.modules["openrouter_agent"].WHICH)
+
+    def test_the_baseline_gateway_is_loaded_the_same_way_and_a_second_call_keeps_the_modules(self):
+        first = holdout_runner.load_gateway(self.dirs["baseline"])
+        again = holdout_runner.load_gateway(self.dirs["baseline"])
+        self.assertEqual(["baseline"] * 3, [m.WHICH for m in first])
+        self.assertTrue(all(a is b for a, b in zip(first, again)))
+
+    def test_a_module_that_cannot_come_from_the_named_directory_voids_the_run(self):
+        (self.dirs["candidate"] / "document_summary.py").unlink()
+        with self.assertRaises((SystemExit, ImportError)):
+            holdout_runner.load_gateway(self.dirs["candidate"])
+
+
 class Runner(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()

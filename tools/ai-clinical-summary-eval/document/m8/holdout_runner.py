@@ -36,12 +36,36 @@ import common  # noqa: E402
 import freeze_v2  # noqa: E402
 
 
+def load_gateway(tools):
+    """The gateway modules of `tools` and no others: (document_distill, document_summary, openrouter_agent).
+
+    The freeze check and the document reader import `openrouter_agent` from the eval checkout's own gateway BEFORE the
+    summarizer runs, and Python keeps a module it has imported: a plain `sys.path.insert` then leaves the candidate run on
+    the baseline's code. (The first M8 rehearsal found it: its "candidate" records carried none of the candidate's trace.)
+    So every module that came from a gateway directory (any checkout's `ai-clinical-summary-draft`) other than `tools` is
+    forgotten first, and the modules are refused unless they really come from `tools`. Calling it again for the same
+    `tools` keeps the modules already loaded (it runs once per document)."""
+    import importlib  # noqa: PLC0415
+    wanted = Path(tools).resolve()
+    gateway_directory = freeze_v2.DRAFT_RELATIVE.rsplit("/", 1)[-1]
+    for name, module in list(sys.modules.items()):
+        where = getattr(module, "__file__", None)
+        if where and Path(where).resolve().parent.name == gateway_directory \
+                and Path(where).resolve().parent != wanted:
+            del sys.modules[name]
+    sys.path[:] = [p for p in sys.path if Path(p or ".").resolve().name != gateway_directory or Path(p).resolve() == wanted]
+    if str(wanted) not in sys.path:
+        sys.path.insert(0, str(wanted))
+    modules = tuple(importlib.import_module(name) for name in ("document_distill", "document_summary", "openrouter_agent"))
+    for module in modules:
+        if Path(module.__file__).resolve().parent != wanted:
+            raise SystemExit(f"the gateway module {module.__name__} did not come from {wanted}: the run is void")
+    return modules
+
+
 def summarize_with_openrouter(tools, freeze, body, model_identity):
     """The real summarizer: the gateway of `tools`, the freeze's own model settings. Imported only when it is used."""
-    sys.path.insert(0, str(tools))
-    import document_distill as distill  # noqa: PLC0415
-    import document_summary as document  # noqa: PLC0415
-    import openrouter_agent as agent  # noqa: PLC0415
+    distill, document, agent = load_gateway(tools)
     _, model, provider = model_identity.split(":")[:3]
     settings = freeze.get("model_settings") or {"temperature": 0, "max_tokens": 4096, "timeout_seconds": 90,
                                                 "cache_seconds": 0}
