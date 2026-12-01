@@ -1,6 +1,7 @@
 -- SPDX-License-Identifier: GPL-2.0-or-later
 -- A reviewed BPMH medication list can exceed the 65,535-byte BLOB limit
 -- after instructions, patient-reported use and notes have been serialized.
+-- The ALTER rebuilds formBPMH: stop application nodes and schedule maintenance time first.
 DROP PROCEDURE IF EXISTS carlos_widen_bpmh_drugs_57;
 DELIMITER $$
 CREATE PROCEDURE carlos_widen_bpmh_drugs_57()
