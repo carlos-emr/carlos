@@ -493,7 +493,8 @@ class BpmhFormRetrieve2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"valid", "emptyId", "unexpectedId", "duplicate", "missing", "outOfRange", "mixed", "chartName"})
+    @ValueSource(strings = {"valid", "emptyId", "unexpectedId", "duplicate", "missing", "outOfRange", "mixed", "chartName",
+            "mixedUse", "mixedName", "unknownIndex", "tooManyRows", "omittedChart"})
     void shouldBindClinicalTextToItsReviewedRow_beforeStoringTheMedicationHistory(String shape) throws Exception {
         when(request.getMethod()).thenReturn("POST");
         when(request.getParameter("method")).thenReturn("save");
@@ -506,15 +507,21 @@ class BpmhFormRetrieve2ActionUnitTest extends CarlosUnitTestBase {
         chart.setId("55");
         chart.setReviewedVersion("chart version");
         if ("mixed".equals(shape)) chart.setInstruction("legacy field");
+        if ("mixedUse".equals(shape)) chart.setPatientReportedUse("legacy field");
+        if ("mixedName".equals(shape)) chart.setReportedMedication("legacy field");
         if ("emptyId".equals(shape) || "unexpectedId".equals(shape)) {
             posted.setDrugs(java.util.List.of(chart));
             when(request.getParameter("form.drugs[2].id")).thenReturn("emptyId".equals(shape) ? "" : "57");
         } else {
-            posted.setDrugs(java.util.Arrays.asList(chart, null, new BpmhDrug()));
+            var additional = "omittedChart".equals(shape) ? new BpmhDrug() : null;
+            posted.setDrugs(java.util.Arrays.asList(chart, additional, new BpmhDrug()));
         }
         String[] indices = switch (shape) {
             case "duplicate" -> new String[]{"2", "2"};
             case "outOfRange" -> new String[]{"256", "0"};
+            case "unknownIndex" -> new String[]{"2", "unknown"};
+            case "tooManyRows" -> new String[257];
+            case "omittedChart" -> new String[]{"2", "1"};
             default -> new String[]{"2", "0"};
         };
         when(request.getParameterValues("bpmhRowIndex")).thenReturn(indices);
@@ -536,6 +543,32 @@ class BpmhFormRetrieve2ActionUnitTest extends CarlosUnitTestBase {
             verify(response).setStatus(400);
             verify(handler, never()).savePreparedHistory(any());
         }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"bpmhRowIndex", "bpmhReportedMedication", "bpmhReportedUse", "bpmhInstruction"})
+    void shouldRejectMissingClinicalFields_beforeSavingAnyMedicationHistory(String omitted) throws Exception {
+        when(request.getMethod()).thenReturn("POST");
+        when(request.getParameter("method")).thenReturn("save");
+        var posted = new BpmhForm2Bean();
+        posted.setDemographicNo("1001");
+        posted.setFormId("0");
+        posted.setReviewToken("reviewed");
+        filled.setReviewToken("reviewed");
+        var chart = new BpmhDrug();
+        chart.setId("55");
+        posted.setDrugs(java.util.List.of(chart));
+        action.setForm(posted);
+        var fields = java.util.Map.of("bpmhRowIndex", "0", "bpmhReportedMedication", "",
+                "bpmhReportedUse", "With meals", "bpmhInstruction", "Reviewed");
+        fields.forEach((name, value) -> {
+            if (!name.equals(omitted)) when(request.getParameterValues(name)).thenReturn(new String[]{value});
+        });
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        verify(response).setStatus(400);
+        verify(handler, never()).savePreparedHistory(any());
+        verify(response, never()).getOutputStream();
     }
 
     @Test
