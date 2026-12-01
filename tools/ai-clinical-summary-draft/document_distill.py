@@ -181,7 +181,8 @@ def source_context(source):
     # A PDF's letterhead, footer and page lines are passages the model is never offered (and the summary never shows).
     furniture = pdf_structure.boilerplate_lines(source)
     boilerplate = [ref for ref, text in passages.items() if pdf_structure.is_boilerplate(text, furniture)]
-    return {'passages': passages, 'paragraph_groups': groups, 'mandatory_ids': mandatory, 'boilerplate': boilerplate}
+    return {'passages': passages, 'paragraph_groups': groups, 'mandatory_ids': mandatory, 'boilerplate': boilerplate,
+            'pdf': pdf_structure.is_pdf_text(source)}
 
 
 NO_STRUCTURE_REFUSAL = ('This document could not be summarised: its sections could not be recognised, '

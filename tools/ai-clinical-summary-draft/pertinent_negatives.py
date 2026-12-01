@@ -37,20 +37,35 @@ def words(value):
     return {w.lower() for w in WORD.findall(value)} - STOP
 
 
-def sentences(passage):
-    """The passage's sentences, as exact substrings, without their heading line (the first line of a passage is its label)."""
-    body = passage.split('\n', 1)[1] if '\n' in passage else ''
+# In text a PDF extractor wrote, a line break is only where the page wrapped: a sentence ends at its full stop, and a
+# line starting a bullet starts a new one.
+# (a full stop after a title or an abbreviation - "Dr." "Mrs." "St." "approx." - does not end a sentence)
+SPLIT_WRAPPED = re.compile(
+    r"(?<=[.;])(?<!\bDr\.)(?<!\bMr\.)(?<!\bMs\.)(?<!\bMrs\.)(?<!\bSt\.)(?<!\bapprox\.)(?<!\bvs\.)\s+|\n(?=[ \t]*[-*•][ \t])")
+
+
+def sentences(passage, wrapped=False):
+    """The passage's sentences, as exact substrings, without their heading line (the first line of a passage is its label).
+
+    ``wrapped`` is for a PDF's text (``context['pdf']``): line breaks are the page's wraps, not the note's, so a sentence
+    runs across them and is returned with its line breaks as they are (an exact piece of the text), and the first line is
+    kept (there the heading runs into the first sentence)."""
+    if wrapped:
+        body, split = passage, SPLIT_WRAPPED
+    else:
+        body, split = (passage.split('\n', 1)[1] if '\n' in passage else ''), SPLIT
     found = []
-    for piece in SPLIT.split(body):
-        piece = piece.strip(' \t-•*')
+    for piece in split.split(body):
+        piece = piece.strip(' \t-•*\n') if wrapped else piece.strip(' \t-•*')
         if piece:
             found.append(piece)
     return found
 
 
-def negatives(passage):
+def negatives(passage, wrapped=False):
     """The sentences of ``passage`` that state a negative and record something."""
-    return [s for s in sentences(passage) if NEGATION.search(s) and not EMPTY.search(s) and len(s) <= 800]
+    return [s for s in sentences(passage, wrapped)
+            if NEGATION.search(s) and not EMPTY.search(s) and len(s) <= 800]
 
 
 def stems(value):
@@ -71,17 +86,18 @@ def covered(sentence, carriers):
 def dropped(draft, context, protected=(), scope='history'):
     """``{ref: [sentence, ...]}`` for the passages not copied whole, in document order. ``scope`` is ``history``
     (the complaint, history, review-of-systems, social and allergy sections) or ``all`` (examination too)."""
+    wrapped = bool(context.get('pdf'))
     carriers = [stems(p['text']) for p in draft['points'] if NEGATION.search(p['text'])]
     # Protected passages are shown whole: each of their negatives is said as it is written.
     for ref in protected:
-        carriers.extend(stems(s) for s in negatives(context['passages'][ref]))
+        carriers.extend(stems(s) for s in negatives(context['passages'][ref], wrapped))
     result = {}
     for ref, passage in context['passages'].items():
         if ref in protected:
             continue
         if scope == 'history' and not HISTORY_HEADING.search(passage.split('\n', 1)[0]):
             continue
-        lost = [s for s in negatives(passage) if not covered(s, carriers)]
+        lost = [s for s in negatives(passage, wrapped) if not covered(s, carriers)]
         if lost:
             result[ref] = lost
     return result

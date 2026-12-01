@@ -102,6 +102,39 @@ class OtherClinicsHeadings(unittest.TestCase):
         self.assertEqual(1, len(starts), starts)
 
 
+class WrapAwareAddBack(unittest.TestCase):
+    PAGE = (HEAD + "Details of discussion Procedure explained, including steps involved, expected duration, and\n"
+            "anticipated hospitalisation (5 days). Pre-operative requirements: Cease ibuprofen 48 hours prior to\n"
+            "surgery to minimise bleeding risk. The patient was seen by Dr. Smith and Mrs. Jones in the\nclinic today.\n")
+
+    def test_a_sentence_cut_by_the_pages_wrap_is_found_whole_and_is_an_exact_piece_of_the_text(self):
+        import pertinent_negatives as negatives
+        wrapped = negatives.sentences(self.PAGE, wrapped=True)
+        cease = next(s for s in wrapped if "Cease ibuprofen" in s)
+        self.assertEqual("Pre-operative requirements: Cease ibuprofen 48 hours prior to\nsurgery to minimise bleeding risk.", cease)
+        self.assertIn(cease, self.PAGE)
+        # a title's full stop does not end a sentence
+        self.assertTrue(any("Dr. Smith and Mrs. Jones" in s for s in wrapped))
+        # per line, the same sentence is two fragments, neither with the dose and the instruction together
+        per_line = negatives.sentences(self.PAGE)
+        self.assertFalse(any("Cease ibuprofen" in s and "bleeding risk" in s for s in per_line))
+
+    def test_the_add_back_uses_the_wrap_aware_sentences_for_a_pdfs_text_only(self):
+        import section_sentences as sections
+        context = distill.source_context(self.PAGE)
+        self.assertTrue(context['pdf'])
+        passage = next(r for r, t in context['passages'].items() if t.startswith("Details of discussion"))
+        draft = {'points': [{'text': 'A discussion before an operation.', 'evidence_ids': [passage]}]}
+        added, _ = sections.add(draft, context, protected=set())
+        texts = [p['text'] for p in added['points'][1:]]
+        self.assertTrue(any("Cease ibuprofen 48 hours prior to\nsurgery to minimise bleeding risk." in t for t in texts), texts)
+        for t in texts:
+            self.assertIn(t, self.PAGE)
+        # the same words in clean text (no page markers) are split as before
+        clean = distill.source_context("Details of discussion\nCease ibuprofen 48 hours prior to\nsurgery to minimise bleeding risk.")
+        self.assertFalse(clean['pdf'])
+
+
 class Passages(unittest.TestCase):
     def test_every_passage_is_an_exact_piece_of_the_text_and_the_text_is_covered(self):
         passages = document.source_passages(LETTER)
