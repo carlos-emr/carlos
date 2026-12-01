@@ -152,9 +152,31 @@ class Furniture(unittest.TestCase):
         furniture = pdf.boilerplate_lines(self.FAX)
         self.assertIn("Page 1:", furniture)
         self.assertIn("Page 2 of 2", furniture)
-        self.assertIn("Test Clinic", furniture)
         self.assertIn("Tel 613-555-0141  Fax 613-555-0142", furniture)
         self.assertTrue(any(line.startswith("Confidential: for the named") for line in furniture))
+        # the clinic's name is on one page only: it stays text (a harmless passage), never dropped on a guess
+        self.assertNotIn("Test Clinic", furniture)
+
+    def test_a_line_repeated_on_two_pages_is_furniture_and_one_repeated_inside_a_page_is_not(self):
+        text = ("\nPage 1:\nTest Clinic Imaging Service\nNo fever. No fever.\nImpression: stable.\nPage 1 of 2\n"
+                "\nPage 2:\nTest Clinic Imaging Service\nPlan: review in 6 weeks.\nPage 2 of 2\n")
+        furniture = pdf.boilerplate_lines(text)
+        self.assertIn("Test Clinic Imaging Service", furniture)
+        self.assertNotIn("No fever. No fever.", furniture)
+        self.assertNotIn("Impression: stable.", furniture)
+
+    def test_a_clinical_line_above_a_fax_number_near_the_top_of_a_page_is_kept(self):
+        text = ("\nPage 1:\nTest Clinic\nTel 613-555-0141  Fax 613-555-0142\nImpression: stable.\nPage 1 of 2\n"
+                "\nPage 2:\nPain persists despite naproxen 500 mg twice daily.\nTel 613-555-0141  Fax 613-555-0142\n"
+                "Plan: MRI of the knee.\nPage 2 of 2\n")
+        furniture = pdf.boilerplate_lines(text)
+        self.assertNotIn("Pain persists despite naproxen 500 mg twice daily.", furniture)
+        self.assertNotIn("Plan: MRI of the knee.", furniture)
+        self.assertIn("Tel 613-555-0141  Fax 613-555-0142", furniture)
+
+    def test_a_line_that_says_confidential_but_is_not_a_notice_is_kept(self):
+        text = "\nPage 1:\nThe patient asked that the visit be kept confidential from her employer.\nPage 1 of 1\n"
+        self.assertNotIn("The patient asked that the visit be kept confidential from her employer.", pdf.boilerplate_lines(text))
 
     def test_a_sentence_that_merely_says_fax_is_not_a_letterhead_line(self):
         text = "\nPage 1:\nFax the results to the surgeon when they are back.\nImpression: stable.\nPage 1 of 1\n"

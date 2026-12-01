@@ -74,6 +74,9 @@ MAX_REPEATED_LINE = 160
 # What a letterhead or fax-cover line looks like: "Tel 613-555-0100", "Fax 613-555-0101", "Fax from: ...", a
 # confidentiality notice. (A sentence that merely says "fax the results" has no number after it.)
 CONFIDENTIAL = re.compile(r"\bconfidential\b|\bif received in error\b|\bdestroy (?:it|this)\b", re.I)
+# A confidentiality notice in its usual wording (not any line that happens to say "confidential").
+NOTICE = re.compile(r"\bif received in error\b|\bintended only for\b|\bcontains confidential\b|\bdestroy (?:it|this)\b|"
+                    r"\bconfidential\b[^.\n]*\b(?:fax|report|transmission)\b|\b(?:fax|report|transmission)\b[^.\n]*\bconfidential\b", re.I)
 FURNITURE = re.compile(r"\b(?:Tel|Telephone|Phone|Fax)\b[ .:]*(?:\+?\d[\d\-() ]{6,})|\bFax from:", re.I)
 SHAPES = True   # the format-based heading rules (a label and a colon; a short Title-Case line of its own)
 
@@ -144,35 +147,42 @@ def cuts(source):
 
 
 def boilerplate_lines(source):
-    """The stripped lines that are letterhead, footer or page furniture, never clinical content: the page markers, the
-    ``Page n of m`` lines, the letterhead block at the top of a page (the lines from the page marker to the last line
-    in its first five that LOOKS like a letterhead line: a phone or fax number or "Fax from:"), the confidentiality
-    lines wherever they are, and any short line that repeats on two or more pages.
-    A line is never furniture because of where it sits: the Impression on a page's second half is clinical.
-    Empty for text that is not a PDF's."""
+    """The stripped lines the model is never offered because they are page furniture. THE RULE IS TO DROP LESS: a line is
+    furniture only if it is (1) a page marker or a ``Page n of m`` line, (2) a phone or fax line (a number after Tel,
+    Phone or Fax, or "Fax from:") in the first five lines or the last four lines of its page, (3) a confidentiality
+    notice in its usual wording ("if received in error", "intended only for", "contains confidential"), or (4) a line
+    that appears on two or more DIFFERENT pages. Anything else stays text, whatever it looks like and wherever it sits:
+    a clinic's name on a one-page note stays a (harmless) passage, and a clinical line above a fax number is kept.
+    Missing a furniture line only adds a passage; dropping a clinical line loses content. Empty for text that is not
+    a PDF's."""
     if not is_pdf_text(source):
         return set()
     lines = source.split("\n")
     found = set()
-    for index, line in enumerate(lines):
-        text = line.strip()
-        if PAGE_MARKER.fullmatch(text):
-            found.add(text)
-            ahead = lines[index + 1:index + 6]
-            last = max((i for i, l in enumerate(ahead) if FURNITURE.search(l)), default=None)
-            if last is not None:
-                found.update(l.strip() for l in ahead[:last + 1] if l.strip())
-        elif PAGE_OF.fullmatch(text):
-            found.add(text)
-        elif len(text) <= MAX_REPEATED_LINE and CONFIDENTIAL.search(text):
-            found.add(text)
-    if len(PAGE_MARKER.findall(source)) >= 2:
-        count = {}
-        for line in lines:
-            text = line.strip()
-            if 8 <= len(text) <= MAX_REPEATED_LINE:
-                count[text] = count.get(text, 0) + 1
-        found.update(text for text, n in count.items() if n >= 2)
+    pages, page = [], []
+    for line in lines:
+        if PAGE_MARKER.fullmatch(line.strip()) and page:
+            pages.append(page)
+            page = []
+        page.append(line)
+    pages.append(page)
+    for page in pages:
+        body = [(i, l.strip()) for i, l in enumerate(page) if l.strip()]
+        edge = {i for i, _ in body[:6]} | {i for i, _ in body[-4:]}
+        for i, text in body:
+            if PAGE_MARKER.fullmatch(text) or PAGE_OF.fullmatch(text):
+                found.add(text)
+            elif i in edge and len(text) <= MAX_REPEATED_LINE and FURNITURE.search(text):
+                found.add(text)
+            elif len(text) <= MAX_REPEATED_LINE and NOTICE.search(text):
+                found.add(text)
+    if len(pages) >= 2:
+        seen = {}
+        for page in pages:
+            for text in {l.strip() for l in page}:
+                if 8 <= len(text) <= MAX_REPEATED_LINE:
+                    seen[text] = seen.get(text, 0) + 1
+        found.update(text for text, n in seen.items() if n >= 2)
     return found
 
 
