@@ -114,8 +114,16 @@
                 var favoriteId = eval('get.fldFavoriteId' + rowId).value;
                 var favoriteName = eval('get.fldFavoriteName' + rowId).value;
                 var customName = eval('get.fldCustomName' + rowId).value;
-                var takeMin = eval('get.fldTakeMin' + rowId).value;
-                var takeMax = eval('get.fldTakeMax' + rowId).value;
+                var takeMinField = get['fldTakeMin' + rowId];
+                var takeMaxField = get['fldTakeMax' + rowId];
+                var takeMin = takeMinField.value;
+                var takeMax = takeMaxField.value;
+                function validDose(field) {
+                    const text = field.value.trim();
+                    const value = Number(text);
+                    return text !== '' && Number.isFinite(value)
+                        && (value >= 0 || (value === -1 && field.defaultValue === '-1'));
+                }
                 var frequencyCode = eval('get.fldFrequencyCode' + rowId).value;
                 var duration = eval('get.fldDuration' + rowId).value;
                 var durationUnit = eval('get.fldDurationUnit' + rowId).value;
@@ -133,11 +141,11 @@
                     alert('Please enter a favorite name.');
                     err = true;
                 }
-                if (takeMin.length < 1 || isNaN(takeMin)) {
+                if (!validDose(takeMinField)) {
                     alert('Incorrect entry in field Take Min.');
                     err = true;
                 }
-                if (takeMax.length < 1 || isNaN(takeMax)) {
+                if (!validDose(takeMaxField)) {
                     alert('Incorrect entry in field Take Max.');
                     err = true;
                 }

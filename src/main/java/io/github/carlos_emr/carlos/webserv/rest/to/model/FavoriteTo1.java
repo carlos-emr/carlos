@@ -194,6 +194,7 @@ public class FavoriteTo1 implements Serializable {
         this.frequency = frequency;
     }
 
+    /** Returns the legacy whole-number course, or null when the stored course cannot be expressed as an integer. */
     public Integer getDuration() {
         return duration;
     }
@@ -298,6 +299,7 @@ public class FavoriteTo1 implements Serializable {
         this.noSubstitutions = noSubstitutions;
     }
 
+    /** Returns the legacy whole-number quantity, or null when the stored quantity cannot be expressed as an integer. */
     public Integer getQuantity() {
         return quantity;
     }

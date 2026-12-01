@@ -56,7 +56,7 @@ function fixture() {
 }
 
 for (const action of ['parseIntr', 'updateQty']) {
-  test(action + ' updates the accepted dose for a subsequent unchanged blur', () => {
+  test(action + ' displays and records the server-calculated dose in plain notation', () => {
     const f = fixture();
     f.field('minimum').dataset.storedDose = '1';
     f.context[action](f.field(action === 'parseIntr' ? 'instructions' : 'quantity'));

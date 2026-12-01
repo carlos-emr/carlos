@@ -300,7 +300,7 @@ The full case/acceptance text and required checks are in the JSON matrix.
 | T39 | Patient merge and refusal contracts |
 | T40 | Production JSP and executed JavaScript |
 
-The required `fixture-ci-browser` check reconciles all 17 direct browser fixture
+The required `fixture-ci-browser` check reconciles all 18 direct browser fixture
 commands in `script-regressions.yml` with a source-hashed contract. It requires
 qualified Python/Node/npm, checkout-local locked Playwright, `CARLOS_FIXTURE_CHROMIUM`
 pointing to the locked executable, and `PLAYWRIGHT_BROWSERS_PATH` pointing to its

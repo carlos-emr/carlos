@@ -1313,8 +1313,8 @@ public class EForm extends EFormBase {
             // entity-encoded template value ("Smith &amp; Sons") matches the raw output ("Smith & Sons"), and
             // only the select that holds this database tag is touched. A single select shows the LAST option
             // marked selected, so the template's own default after the matching option would hide the stored
-            // value: it comes out, and only that attribute does. A select with multiple, one without a match
-            // and an empty output are left to the insert alone.
+            // value. Single selects with a non-empty value pick a matching option. For an empty
+            // value, the first option with a value attribute retains the legacy default behavior.
             EFormSelectMarkup.SelectEdit edit = selectEdit(html, pointer, output);
             if (edit == null) return html;
             edit.applyTo(html);

@@ -53,7 +53,7 @@ rewrites none of it:
   ```
 
 REST clients: `quantity` on a drug or a favourite is a whole number. A stored quantity that
-is not one ("2.5", or imported text such as "100 mL") is now omitted from the response;
+is not a whole number ("2.5", or imported text such as "100 mL") is now omitted from the response;
 reading such a drug used to fail the whole request. An update that states no quantity keeps
 that stored quantity and its unit, and the `instructions` text still states it. `strength`
 is now reported for a strength of one digit ("5 mg") and for one stored without a unit. For

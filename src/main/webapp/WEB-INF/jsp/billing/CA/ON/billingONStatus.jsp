@@ -638,18 +638,20 @@
                             <c:if test="${statusModel.multisites}">
                                 <th>SITE</th>
                             </c:if>
-                            <%-- Export reads textContent. Keep JSP indentation out of cell text, including when a value is empty. --%>
+                            <%-- CSV export reads textContent. Keep JSP indentation out of cell text, including when a value is empty. --%>
                             <th class="d-print-none"><a href="#"
                                 onClick="checkAll(document.invoiceForm.invoiceAction)"><fmt:message key="billing.billingStatus.action"/></a></th>
                         </tr>
                         </thead>
                         <tbody>
                         <c:forEach var="bill" items="${statusModel.billRows}" varStatus="rowStat">
+                            <c:set var="demographicPopup">popupPage(800,740,'${carlos:forJavaScript(pageContext.request.contextPath)}/demographic/DemographicEdit?demographic_no=${carlos:forUriComponent(bill.demographicNo)}');return false;</c:set>
+                            <c:set var="invoicePopup">popupPage(800,700,'${carlos:forJavaScript(pageContext.request.contextPath)}/billing/CA/ON/BillingONCorrection?billing_no=${carlos:forUriComponent(bill.invoiceNo)}');nav_colour_swap(this.id, ${fn:length(statusModel.billRows)});return false;</c:set>
                             <tr class="${bill.rowClass}">
                                 <td style="text-align:center"><carlos:encode value='${bill.billingDate}' context='html'/></td>
                                 <td style="text-align:center"><carlos:encode value='${bill.demographicNo}' context='html'/></td>
                                 <td style="text-align:center" class="${statusModel.hideName ? 'd-print-none' : ''}"><a href="#"
-                                    onclick="popupPage(800,740,'${pageContext.request.contextPath}/demographic/DemographicEdit?demographic_no=${carlos:forUriComponent(bill.demographicNo)}');return false;"><carlos:encode value='${bill.demographicName}' context='html'/></a></td>
+                                    onclick="${carlos:forHtmlAttribute(demographicPopup)}"><carlos:encode value='${bill.demographicName}' context='html'/></a></td>
                                 <td style="text-align:center"><carlos:encode value='${bill.facilityNum}' context='html'/></td>
                                 <td style="text-align:center"><carlos:encode value='${bill.status}' context='html'/></td>
                                 <td style="text-align:center"><carlos:encode value='${bill.settleDate}' context='html'/></td>
@@ -660,9 +662,9 @@
                                 <td style="text-align:center"><carlos:encode value='${bill.recId}' context='html'/></td>
                                 <td style="text-align:center"><carlos:encode value='${bill.payProgram}' context='html'/></td>
                                 <td style="text-align:center"><a href="#"
-                                    onclick="popupPage(800,700,'${pageContext.request.contextPath}/billing/CA/ON/BillingONCorrection?billing_no=${carlos:forUriComponent(bill.invoiceNo)}');nav_colour_swap(this.id, ${fn:length(statusModel.billRows)});return false;"><carlos:encode value='${bill.invoiceNo}' context='html'/></a></td>
+                                    onclick="${carlos:forHtmlAttribute(invoicePopup)}"><carlos:encode value='${bill.invoiceNo}' context='html'/></a></td>
                                 <td class="highlightBox"><a id="A${rowStat.index}" href="#"
-                                    onclick="popupPage(800,700,'${pageContext.request.contextPath}/billing/CA/ON/BillingONCorrection?billing_no=${carlos:forUriComponent(bill.invoiceNo)}');nav_colour_swap(this.id, ${fn:length(statusModel.billRows)});return false;">Edit</a> <carlos:encode value='${bill.errorCode}' context='html'/></td>
+                                    onclick="${carlos:forHtmlAttribute(invoicePopup)}">Edit</a> <carlos:encode value='${bill.errorCode}' context='html'/></td>
                                 <td style="text-align:center">$<carlos:encode value='${bill.cash}' context='html'/></td>
                                 <td style="text-align:center">$<carlos:encode value='${bill.debit}' context='html'/></td>
                                 <td style="text-align:center">${bill.qty}</td>

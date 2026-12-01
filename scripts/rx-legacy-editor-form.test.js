@@ -133,6 +133,7 @@ test('legacy Save and Print identifies invalid dispense amounts inline and accep
     frm.quantity.value = '1/2';
     submit('updateAndPrint');
     assert.equal(errors.quantityError.hidden, true);
+    assert.equal(frm.quantity['aria-invalid'], 'false');
     assert.equal(frm.submission.quantity, '1/2');
   }
   const halfMonth = editorSubmission('2.5', '0.50', 'M');

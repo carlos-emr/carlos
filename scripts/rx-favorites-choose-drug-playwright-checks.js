@@ -473,7 +473,7 @@ async function workflow(session) {
     h.assert(/<p role="alert">An earlier version of this prescription was already saved\. The changes you entered afterwards were NOT saved\./.test(editedBody),
       'an edited re-save of a saved legacy Print is not told that its changes were not saved');
     h.assert(sql.value(`SELECT CONCAT(COUNT(*), ':', MAX(quantity)) FROM drugs WHERE demographic_no=${patient}
-      AND customName=${h.sqlString(legacyName)}`) === '1:37', 'the refused edited re-save changed or added a medication');
+      AND customName=${h.sqlString(legacyName)}`) === `1:${expectedFields.quantity}`, 'the refused edited re-save changed or added a medication');
     await page.close();
   });
 

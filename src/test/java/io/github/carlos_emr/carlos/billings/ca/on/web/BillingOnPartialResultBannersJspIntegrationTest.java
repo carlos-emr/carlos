@@ -117,7 +117,7 @@ class BillingOnPartialResultBannersJspIntegrationTest {
         assertThat(banners.get(0).ownText())
                 .contains(view.sentence())
                 .doesNotContain(MISREAD_EM_DASH, REPLACEMENT_CHARACTER, "&#8212;");
-        assertThat(page.body()).doesNotContain(MISREAD_EM_DASH, REPLACEMENT_CHARACTER);
+        assertThat(page.body()).contains("&#8212;").doesNotContain(MISREAD_EM_DASH, REPLACEMENT_CHARACTER);
         // The banner sits above the page's own content, which must still render after it.
         assertThat(html.select(view.landmark())).hasSize(1);
     }

@@ -29,6 +29,7 @@
  */
 const h = require('./lib/playwright-harness');
 const ui = require('./lib/playwright-ui');
+const { columnLength } = require('./lib/boundary-values');
 const { runWorkflow, expectValue } = require('./lib/workflow-session');
 
 const MASTER_LINK = '#appt_table a[href*="SetupDisplayPatientWaitingList"]';
@@ -168,7 +169,8 @@ async function workflow(s) {
     await shot(s.master, 'master-record-edit');
   });
 
-  const firstNote = `${marker} first "quoted" note & detail`;
+  const noteLimit = columnLength(sql, 'waitingList', 'note');
+  const firstNote = `${marker} first "quoted" note & detail`.padEnd(noteLimit, 'x');
   const secondNote = `${marker} note edited again`;
   await s.step('Update Record with a list, note and date adds the patient to the list', async () => {
     // The generic synthetic patient has no postal code; give this owned patient one so
@@ -176,9 +178,31 @@ async function workflow(s) {
     const postal = s.master.locator('form[name="updatedelete"] input[name="postal"]');
     if (await postal.count() > 0 && (await postal.inputValue()).trim() === '') await postal.fill('K1A 0B1');
     await s.master.locator(LIST_SELECT).selectOption(listId);
-    await s.master.locator(NOTE_INPUT).first().fill(firstNote);
+    const note = s.master.locator(NOTE_INPUT).first();
     await s.master.locator(DATE_INPUT).first().fill('2026-03-04');
-    await saveMasterRecord(s.master);
+    const isUpdate = request => request.method() === 'POST'
+      && /\/demographic\/DemographicUpdate$/.test(new URL(request.url()).pathname);
+    const overLimit = firstNote + 'x';
+    await note.fill(overLimit);
+    h.assert(await note.inputValue() === overLimit, 'The note input cut the over-limit value');
+    h.assert(await note.evaluate(field => !field.checkValidity()), 'The note input accepted a value over the limit');
+    let attempted = false;
+    function watchUpdate(request) { attempted ||= isUpdate(request); }
+    s.master.on('request', watchUpdate);
+    try {
+      await s.master.locator('#updateButton input[type="submit"]').first().click();
+      h.assert(!attempted && currentRows().length === 0, 'An over-limit note caused an update');
+    } finally {
+      s.master.off('request', watchUpdate);
+    }
+    await note.fill(firstNote);
+    h.assert(await note.evaluate(field => field.checkValidity()), 'The note input refused the column limit');
+    const [posted] = await Promise.all([
+      s.master.waitForRequest(isUpdate),
+      saveMasterRecord(s.master),
+    ]);
+    h.assert(new URLSearchParams(posted.postData()).get('waiting_list_note') === firstNote,
+      'The posted note differs from the value at the column limit');
     await expectValue(sql, `SELECT COUNT(*) FROM waitingList WHERE listID=${listId} AND demographic_no=${patient}`, '1',
       'Update Record did not write the waiting-list row');
     h.assert(JSON.stringify(currentRows()) === JSON.stringify([[firstNote, '2026-03-04', '1']]),

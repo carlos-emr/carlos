@@ -65,8 +65,9 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
  * finds it is no longer current and files nothing. The locks are database row locks, so a second
  * Tomcat node waits too.</p>
  *
- * <p><b>Repeatable.</b> The measurements of every version of the chain, the report's own included,
- * are archived before the new ones are written, so filing the same report twice leaves one set.</p>
+ * <p><b>Repeatable.</b> The report's prior measurements are archived before the new ones are
+ * written. When the patient is known, filing also archives that patient's measurements from
+ * superseded versions of the same chain.</p>
  *
  * <p><b>After the upload commits.</b> Every upload entry runs its handlers inside a
  * {@code READ_COMMITTED} transaction whose report rows are not yet visible to anyone else, and a
@@ -224,6 +225,7 @@ public class LabMeasurementFilingService {
     private Result attempts(LabMeasurementFilingDto dto, int propagation) {
         TransactionTemplate template = new TransactionTemplate(transactions);
         template.setPropagationBehavior(propagation);
+        template.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
         long backoff = BACKOFF_MILLIS;
         for (int attempt = 1; ; attempt++) {
             try {

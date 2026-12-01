@@ -64,6 +64,7 @@ async function saveViaToolbar(page, label) {
 async function workflow(s) {
   const name = `${s.marker} select prefill`;
   s.cleanup(() => {
+    const savedIds = s.sql.rows('SELECT fdid FROM eform_data WHERE form_name=?', [name]).map(([id]) => id);
     s.sql.execute(`DELETE FROM EFormDocs WHERE fdid IN
       (SELECT fdid FROM eform_data WHERE fid IN (SELECT fid FROM eform WHERE form_name=?))`, [name]);
     s.sql.execute(`DELETE FROM eform_values WHERE fdid IN
@@ -72,6 +73,12 @@ async function workflow(s) {
     s.sql.execute('DELETE FROM eform WHERE form_name=?', [name]);
     h.assert(s.sql.value('SELECT COUNT(*) FROM eform WHERE form_name=?', [name]) === '0',
       'Owned select prefill template remains');
+    h.assert(s.sql.value('SELECT COUNT(*) FROM eform_data WHERE form_name=?', [name]) === '0',
+      'Owned select prefill revisions remain');
+    for (const id of savedIds) {
+      h.assert(s.sql.value('SELECT COUNT(*) FROM eform_values WHERE fdid=?', [id]) === '0',
+        'Owned select prefill values remain');
+    }
   });
 
   s.sql.execute(`INSERT INTO eform (form_name,file_name,subject,form_date,form_time,form_creator,status,

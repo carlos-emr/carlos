@@ -11,6 +11,20 @@
     var revisionHeader = 'X-Carlos-Checklist-Revision';
     var status = document.getElementById('labelUpdateError');
     var search = document.getElementById('referralSearch');
+    var printButton = document.getElementById('printReferralLabels');
+
+    function hold(action) {
+        if (failed || heldAction) return;
+        heldAction = action;
+        printButton.disabled = true;
+    }
+
+    function release() {
+        var action = heldAction;
+        heldAction = null;
+        printButton.disabled = false;
+        return action;
+    }
 
     function render(rows) {
         var body = document.querySelector('#checked_items_tbl tbody');
@@ -28,7 +42,7 @@
     function refuse() {
         sending = false;
         failed = true;
-        heldAction = null;
+        release();
         status.hidden = false;
     }
 
@@ -59,8 +73,7 @@
                 queue.shift();
                 if (queue.length) return sendNext();
                 render(rows);
-                var action = heldAction;
-                heldAction = null;
+                var action = release();
                 if (action) action();
             });
     }
@@ -101,13 +114,13 @@
         event.preventDefault();
         event.stopImmediatePropagation();
         var submitter = event.submitter;
-        if (!failed) heldAction = function () {
+        hold(function () {
             if (form.isConnected) form.requestSubmit(submitter || undefined);
-        };
+        });
     }, true);
-    document.getElementById('printReferralLabels').addEventListener('click', function () {
+    printButton.addEventListener('click', function () {
         function print() { window.location.assign(list.dataset.printUrl); }
         if (!queue.length) print();
-        else if (!failed) heldAction = print;
+        else hold(print);
     });
 }());

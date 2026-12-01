@@ -806,7 +806,7 @@ public class Drug extends AbstractModel<Integer> implements Serializable {
         int amountEnd = DoseText.numberEnd(text, amountStart);
         String suffix = text.substring(amountEnd).stripLeading();
         if (suffix.isEmpty()) return null;
-        if (amountEnd > amountStart && isEmbeddedDispenseUnit(suffix)) return suffix;
+        if (amountEnd > amountStart && isEmbeddedDispenseUnit(suffix) && RxUtil.isDispenseUnit(suffix)) return suffix;
         throw new IllegalArgumentException("The stored dispense unit could not be determined");
     }
 
@@ -907,8 +907,14 @@ public class Drug extends AbstractModel<Integer> implements Serializable {
         float maximum = getTakeMax();
         if (Float.isFinite(minimum) && Float.isFinite(maximum)
                 && minimum >= 0f && maximum >= 0f && (maximum == 0f || minimum <= maximum)) return;
-        if (source != null && hasSameProduct(source)
-                && Objects.equals(takeMin, source.takeMin) && Objects.equals(takeMax, source.takeMax)) return;
+        if (source != null && hasSameProduct(source)) {
+            boolean sameMinimum = Objects.equals(takeMin, source.takeMin);
+            boolean sameMaximum = Objects.equals(takeMax, source.takeMax);
+            if (sameMinimum && sameMaximum) return;
+            // A recorded legacy sentinel remains unspecified when only the other bound changes.
+            if ((sameMinimum && minimum == -1f && RxUtil.isOnlyRecordedDoseBound(maximum, minimum))
+                    || (sameMaximum && maximum == -1f && RxUtil.isOnlyRecordedDoseBound(minimum, maximum))) return;
+        }
         throw new InvalidDoseRangeException();
     }
 

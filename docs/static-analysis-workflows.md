@@ -423,9 +423,8 @@ heap (`java.lang.OutOfMemoryError: Java heap space`). It failed this way on ever
 the failure appeared only after merge.
 
 `pom.xml` sets `sonar.scanner.javaOpts` (`-Xmx8g`). The plugin passes top-level POM properties to the
-engine launcher, so the setting applies to push and pull-request runs alike, and the workflow needs
-no change. If the branch analysis runs out of heap again, raise this value. The hosted runner has
-16 GB, and the Maven JVM that launches the scanner also needs memory.
+engine launcher for full branch runs. The pull-request workflow sets a 4 GB heap for its incremental
+scan so the 16 GB runner has enough memory for Maven and the test processes.
 
 ---
 

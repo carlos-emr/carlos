@@ -105,6 +105,11 @@ public class BillingreferralEdit2Action extends ActionSupport {
     // FindSecBugs XSS_SERVLET: response is JSON/encoded/static/binary/text content, not an HTML XSS sink.
     @SuppressFBWarnings(value = "XSS_SERVLET", justification = "response is JSON/encoded/static/binary/text content, not an HTML XSS sink")
     public String modifyBatch() throws IOException {
+        if (!"POST".equals(request.getMethod())) {
+            response.setHeader("Allow", "POST");
+            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+            return NONE;
+        }
         if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_billing", "w", null)) {
             throw new SecurityException("missing required sec object (_billing write)");
         }
@@ -148,6 +153,11 @@ public class BillingreferralEdit2Action extends ActionSupport {
                     if (!checked) {
                         checkedSpecs.removeIf(entry -> entry.getId() == referralId);
                     } else if (checkedSpecs.stream().noneMatch(entry -> entry.getId() == referralId)) {
+                        if (checkedSpecs.size() >= PrintReferralLabel2Action.MAX_LABELS_PER_BATCH) {
+                            response.sendError(HttpServletResponse.SC_BAD_REQUEST,
+                                    "Select no more than " + PrintReferralLabel2Action.MAX_LABELS_PER_BATCH + " referrals per batch.");
+                            return NONE;
+                        }
                         checkedSpecs.add(specialist);
                     }
                 }

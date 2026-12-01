@@ -128,7 +128,7 @@
             <td class="MainTableRightColumn" valign="top">
 
 
-                <form id="referralSearch" action="<%= request.getContextPath() %>/admin/ManageBillingReferral">
+                <form id="referralSearch" action="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/admin/ManageBillingReferral">
                     <input type="hidden" name="method" value="advancedSearch"/>
                     <input type="text" name="nameQuery" id="nameQuery" placeholder="<fmt:message key='admin.billingreferralAdmin.placeholder.nameOrReferralId'/>"
                            value="<carlos:encode value='<%= name != null ? name : "" %>' context="htmlAttribute"/>">

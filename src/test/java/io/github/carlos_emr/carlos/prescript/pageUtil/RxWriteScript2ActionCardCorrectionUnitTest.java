@@ -399,8 +399,9 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
         "12.5, 12.5, 12.5",
         "0, 0,",
         "'', 0,",
-        "'qs', 0,",
-        "'as directed', 0,"
+        // #6424 preserves authored quantity text on the draft without quoting a price.
+        "'qs', 'qs',",
+        "'as directed', 'as directed',"
     })
     void shouldQuoteTotal_whenDraftAcknowledgesDispenseCount(String entered, String acknowledged, String priceQuantity)
             throws Exception {

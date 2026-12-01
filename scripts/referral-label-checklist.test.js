@@ -63,6 +63,17 @@ test('check, clear and check are acknowledged in click order before batch printi
   assert.equal(f.box.checked, true);
 });
 
+test('a print click cannot replace a held search while an update is in flight', () => {
+  const f = checklist();
+  f.change(true);
+  assert.equal(f.submit(f.element('referralSearch'), 'Search'), true);
+  assert.equal(f.element('printReferralLabels').disabled, true);
+  f.click('printReferralLabels');
+  f.requests[0].resolve([{id: 7, formattedName: 'Fake specialist'}]);
+  assert.deepEqual(f.navigation, ['Search']);
+  assert.equal(f.element('printReferralLabels').disabled, false);
+});
+
 for (const failure of ['timeout', 'unconfirmed selection', 'invalid response']) {
   test(failure + ' cancels held search and paging until the user confirms a retry', () => {
     const f = checklist();

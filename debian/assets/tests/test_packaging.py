@@ -16,6 +16,7 @@ Run (from the repository root):
     python3 -m unittest discover -s debian/assets/tests
 """
 
+import ast
 import importlib.util
 import os
 import re
@@ -370,13 +371,19 @@ class TestPostinstLintianBashismOverrides(unittest.TestCase):
         self.assertIsNotNone(match, "quoted NGINX_DEFAULT_SITE heredoc is missing from the postinst")
         return match.group(1)
 
-    def test_every_override_pattern_occurs_literally_in_the_postinst(self):
+    def test_each_override_matches_an_executable_python_call(self):
         postinst = self.POSTINST.read_text(encoding="utf-8")
-        overrides = self.bashism_overrides()
-        self.assertTrue(overrides)
-        for number, pattern, _scope in overrides:
+        bind_ip = re.search(r'BIND_IP="\$\([^\n]*python3 -c \'\n(.*?)\n\' 2>/dev/null', postinst, re.S)
+        self.assertIsNotNone(bind_ip, "BIND_IP normalization command is missing")
+        calls = {
+            ast.unparse(node)
+            for body in (self.nginx_heredoc(), bind_ip.group(1))
+            for node in ast.walk(ast.parse(body))
+            if isinstance(node, ast.Call)
+        }
+        for number, pattern, _scope in self.bashism_overrides():
             with self.subTest(line=number, pattern=pattern):
-                self.assertIn(pattern, postinst)
+                self.assertTrue(any(call.endswith(pattern) for call in calls), pattern)
 
     def test_overrides_are_scoped_to_the_postinst_and_never_bare_wildcards(self):
         for number, pattern, scope in self.bashism_overrides():
@@ -417,15 +424,21 @@ class TestRulesShipTheConfigurationPreflight(unittest.TestCase):
         self.assertIn("sh $(CURDIR)/debian/build-configuration-preflight.sh $(BUILDDIR)", target.group(0))
         self.assertTrue((ROOT / "debian" / "build-configuration-preflight.sh").is_file())
 
+    def install_recipe(self):
+        target = re.search(r"^override_dh_auto_install:.*?(?=^\S|\Z)", self.rules(), re.S | re.M)
+        self.assertIsNotNone(target)
+        return "\n".join(line for line in target.group(0).splitlines()
+                         if line.startswith("\t") and not line.lstrip().startswith("#"))
+
     def test_wrapper_is_installed_executable_from_a_source_that_exists(self):
         self.assertIn("install -m 0755 debian/assets/bin/carlos-emr-config-preflight $(STAGE)/$(LIBDIR)/",
-                      self.rules())
+                      self.install_recipe())
         self.assertTrue((ROOT / "debian" / "assets" / "bin" / "carlos-emr-config-preflight").is_file())
 
     def test_jar_is_installed_non_executable_under_the_shared_lib_directory(self):
         self.assertIn(
             "install -m 0644 $(BUILDDIR)/carlos-configuration-preflight.jar $(STAGE)/$(SHAREDIR)/lib/",
-            self.rules())
+            self.install_recipe())
         script = (ROOT / "debian" / "build-configuration-preflight.sh").read_text(encoding="utf-8")
         self.assertIn("carlos-configuration-preflight.jar", script)
 

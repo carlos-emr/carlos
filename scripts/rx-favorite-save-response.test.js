@@ -82,6 +82,24 @@ test('invalid editing values hide prior saved confirmation without sending a req
   assert.deepEqual(s.alerts, ['Please enter a favorite name.']);
 });
 
+test('favorite editor refuses a new negative dose and will echo a recorded unspecified bound', async () => {
+  const s = harness(async () => ({status: 204, redirected: false, text: async () => ''}));
+  s.form.fldTakeMin3.defaultValue = '1';
+  s.form.fldTakeMin3.value = '-1';
+  await s.save();
+  assert.equal(s.requests.length, 0);
+
+  s.form.fldTakeMin3.defaultValue = '-1';
+  s.form.fldTakeMin3.value = '-5';
+  await s.save();
+  assert.equal(s.requests.length, 0);
+
+  s.form.fldTakeMin3.value = '-1';
+  await s.save();
+  assert.equal(s.requests.length, 1);
+  assert.equal(new URLSearchParams(s.requests[0].options.body).get('takeMin'), '-1');
+});
+
 test('a package favourite can retain an unspecified duration for scheduled use', async () => {
   const page = harness(async () => ({status: 204, redirected: false, text: async () => ''}));
   page.form.fldDuration3.value = '';

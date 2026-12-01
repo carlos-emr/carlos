@@ -54,7 +54,7 @@ import org.w3c.dom.NodeList;
 class SpringXmlClassReferenceUnitTest {
 
     private static final Path RESOURCES = Path.of("src/main/resources");
-    private static final Pattern CARLOS_CLASS = Pattern.compile("io\\.github\\.carlos_emr\\.[\\w.]*\\.[A-Z][\\w$]*");
+    private static final Pattern CARLOS_CLASS = Pattern.compile("io\\.github\\.carlos_emr\\.(?:\\w+\\.)*[A-Z][\\w$]*");
 
     private static List<Path> springFiles() throws IOException {
         try (Stream<Path> files = Files.list(RESOURCES)) {
