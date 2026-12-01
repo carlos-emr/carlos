@@ -86,6 +86,30 @@ class DocumentSummaryExcerptUnitTest {
     }
 
     @Test
+    void shouldFindAWordBrokenWithAWindowsLineBreak_andWithTheUnicodeHyphen() {
+        String crlf = "Admitted with community-acquired pneu-\r\nmonia. Treated with ceftriaxone.";
+        DocumentSummaryExcerpt.Place place = DocumentSummaryExcerpt.locate(crlf, "Admitted with community-acquired pneumonia");
+        assertThat(place).isNotNull();
+        assertThat(crlf.substring(place.start(), place.end())).isEqualTo("Admitted with community-acquired pneu-\r\nmonia");
+        // U+2010 is a hyphen too, with a space before the break (a PDF's trailing blank).
+        String unicode = "Dr. Casey Placehold‐ \ner, within 1 week.";
+        assertThat(DocumentSummaryExcerpt.isIn(unicode, "Dr. Casey Placeholder, within 1 week")).isTrue();
+        // A bare CR is not a line break here: the line reader splits it, but a split needs a LF.
+        assertThat(DocumentSummaryExcerpt.isIn("Placehold-\rer, within 1 week.", "Placeholder, within 1 week")).isFalse();
+    }
+
+    @Test
+    void shouldLookPastASoftHyphen_whereverItIs() {
+        String source = "The heart fail­ure plan was reviewed by the family doctor.";
+        DocumentSummaryExcerpt.Place place = DocumentSummaryExcerpt.locate(source, "The heart failure plan was reviewed");
+        assertThat(place).isNotNull();
+        assertThat(place.lookedPast()).isTrue();
+        assertThat(source.substring(place.start(), place.end())).isEqualTo("The heart fail­ure plan was reviewed");
+        // An exact copy, soft hyphen and all, still matches as before, without looking past anything.
+        assertThat(DocumentSummaryExcerpt.locate(source, "heart fail­ure plan").lookedPast()).isFalse();
+    }
+
+    @Test
     void shouldNotFindAWord_whenAnotherColumnSitsAfterTheHyphen() {
         // The extraction limit: PDFBox read two columns line by line, so the word's other half is not adjacent. No
         // locator can rebuild "pneumonia" here; the fix belongs to the extractor, not to this check.
