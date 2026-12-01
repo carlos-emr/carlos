@@ -63,16 +63,10 @@ def add(draft, context, protected=(), headings=None, critical=CRITICAL):
                 if len(s) <= negatives.MAX_TEXT and (whole or (critical is not None and critical.search(s)))
                 and not carried(s, carriers)]
         sentences += len(lost)
-        chunk = []
-        for sentence in lost + [None]:
-            if sentence is not None and len(chunk) < negatives.MAX_EVIDENCE \
-                    and len(' '.join(chunk + [sentence])) <= negatives.MAX_TEXT:
-                chunk.append(sentence)
-                continue
-            if chunk:
-                points.append({'text': ' '.join(chunk), 'evidence_ids': [ref]})
-                added += 1
-            chunk = [sentence] if sentence is not None else []
+        # Each added text is an exact piece of the passage (neighbouring sentences keep the separator the note has).
+        for text in negatives.exact_groups(lost, passage):
+            points.append({'text': text, 'evidence_ids': [ref]})
+            added += 1
     if not added:
         return {'points': points}, {}
     points.sort(key=lambda p: min(int(ref) for ref in p['evidence_ids']))
