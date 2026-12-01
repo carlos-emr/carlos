@@ -494,7 +494,9 @@ public class BpmhFormRetrieve2Action extends ActionSupport {
         if (formId == 0) {
             var reviewed = bpmhFormHandler.getBpmhFormBean();
             reviewed.setFormId("0");
-            if (form.getReviewToken() == null || !Objects.equals(form.getReviewToken(), reviewed.getReviewToken())) {
+            if (form.getReviewToken() == null || !Objects.equals(form.getReviewToken(), reviewed.getReviewToken())
+                    || !reviewed.getRemovedReviewRows().isEmpty()
+                    || reviewed.getDrugs() != null && reviewed.getDrugs().stream().anyMatch(BpmhDrug::isReviewChanged)) {
                 throw new ReviewChanged();
             }
             if (hasBlankReportedMedication(reviewed)) {

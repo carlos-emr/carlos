@@ -318,7 +318,7 @@ public final class RxWriteScript2Action extends ActionSupport {
             if (org.apache.commons.lang3.StringUtils.isNotBlank(this.getBrandName())) {
                 if (!Objects.equals(current.getBrandName(), this.getBrandName())
                         || !Objects.equals(current.getGCN_SEQNO(), this.getGCN_SEQNO())) {
-                    rx.setMedicationComponents(null);
+                    rx.clearProductSpecificDetails();
                 }
                 rx.setBrandName(this.getBrandName());
                 rx.setGCN_SEQNO(this.getGCN_SEQNO());
@@ -327,7 +327,7 @@ public final class RxWriteScript2Action extends ActionSupport {
                 String name = this.getCustomName() == null ? current.getCustomName() : this.getCustomName();
                 if (!validCustomName(name, current.isCustomNote())) return reportInvalidDraft();
                 if (!Objects.equals(current.getPrescribingName(), name)) {
-                    rx.setMedicationComponents(null);
+                    rx.clearProductSpecificDetails();
                 }
                 rx.setBrandName(null);
                 rx.setGCN_SEQNO("0");
@@ -370,7 +370,7 @@ public final class RxWriteScript2Action extends ActionSupport {
             String submittedDosage = this.getDosage();
             if (!Objects.toString(submittedDosage, "").equals(Objects.toString(rx.getDosage(), ""))) {
                 rx.setDosage(submittedDosage);
-                rx.setMedicationComponents(null);
+                rx.clearProductSpecificDetails();
             }
             rx.setOutsideProviderName(this.getOutsideProviderName());
             rx.setOutsideProviderOhip(this.getOutsideProviderOhip());
@@ -691,7 +691,7 @@ public final class RxWriteScript2Action extends ActionSupport {
         if (customName.isBlank()) customName = null;
         if (!Objects.equals(org.apache.commons.lang3.StringUtils.trimToNull(rx.getCustomName()),
                 org.apache.commons.lang3.StringUtils.trimToNull(customName))) {
-            rx.setMedicationComponents(null);
+            rx.clearProductSpecificDetails();
         }
         if (!Objects.equals(rx.getCustomName(), customName) || rx.getBrandName() != null || rx.getGenericName() != null) {
             rx.setCustomName(customName);
@@ -991,7 +991,7 @@ public final class RxWriteScript2Action extends ActionSupport {
             customRx.setRoute("");
             customRx.setDosage("");
             customRx.setUnit("");
-            customRx.setMedicationComponents(null);
+            customRx.clearProductSpecificDetails();
             customRx.setGCN_SEQNO("0");
             customRx.setRegionalIdentifier("");
             customRx.setAtcCode("");
@@ -1878,7 +1878,7 @@ public final class RxWriteScript2Action extends ActionSupport {
                             String oldName = rx.getPrescribingName();
                             if (!Objects.equals(org.apache.commons.lang3.StringUtils.trimToNull(oldName),
                                     org.apache.commons.lang3.StringUtils.trimToNull(val))) {
-                                rx.setMedicationComponents(null);
+                                rx.clearProductSpecificDetails();
                             }
                             if (rx.usesCustomNameEditor()) {
                                 rx.setCustomName(org.apache.commons.lang3.StringUtils.trimToNull(val));
@@ -2069,7 +2069,7 @@ public final class RxWriteScript2Action extends ActionSupport {
                             special += newline + rx.getSpecialInstruction();
                         }
                         String footer = PrescriptionDispensingFooter.forIssue(
-                                rx.getSpecial(), rx.isMitte(), dispenseAmount, rx.getUnitName(), rx.getRecordedRepeat());
+                                rx.getSpecial(), rx.isMitte(), dispenseAmount, rx.getUnitName(), rx.getRecordedRepeat(), rx.getCarriedPackageUnit());
                         if (!footer.isEmpty()) special += newline + footer;
                     }
 

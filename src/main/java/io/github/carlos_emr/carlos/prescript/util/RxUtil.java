@@ -859,7 +859,8 @@ public class RxUtil {
             }
         }
         String normalized = DoseText.ofNumericText(quantity);
-        rx.setCarriedDispenseDisplay(normalized, unitName);
+        rx.setCarriedDispenseDisplay(normalized, unitName, PrescriptionDispensingFooter.writtenPackageUnit(
+                rx.getSpecial(), sourceQuantity, sourceUnitName, rx.getRecordedRepeat()));
         // Historical rows have no explicit-course flag. A recorded course that differs from
         // the original time-based supply must survive renewal and subsequent quantity edits.
         long recordedDays = courseDays(rx);
@@ -3221,6 +3222,20 @@ public class RxUtil {
 
     /** Reconciles only the values in a generated dispensing footer, keeping directions, labels and notes verbatim. */
     public static String reconcileDispensingInstructions(Drug original, Drug replacement) {
+        String text = reconcileDispensingFields(original, replacement);
+        if (text == null || WRITTEN_QUANTITY.matcher(text).find() || WRITTEN_REPEATS.matcher(text).find()) return text;
+        // The renewal API returns editable directions without the verified old dispensing line.
+        // Publish its package size on the new order only if the submitted container still matches.
+        String sourcePackage = PrescriptionDispensingFooter.writtenPackageUnit(original.getSpecial(),
+                original.getQuantity(), original.getUnitName(), original.getRepeat());
+        String amount = PrescriptionDispensingFooter.quantityWithPackage(replacement.getQuantity(),
+                replacement.getUnitName(), sourcePackage);
+        if (amount.equals(PrescriptionDispensingFooter.quantityWithUnit(replacement.getQuantity(), replacement.getUnitName()))) return text;
+        String footer = PrescriptionDispensingFooter.forIssue(false, amount, null, replacement.getRepeat());
+        return text.isBlank() ? footer : text + "\n" + footer;
+    }
+
+    private static String reconcileDispensingFields(Drug original, Drug replacement) {
         String text = replacement.getSpecial();
         String oldQuantity = recordedDispenseText(original.getQuantity(), original.getUnitName());
         String quantity = recordedDispenseText(replacement.getQuantity(), replacement.getUnitName());
@@ -3522,11 +3537,9 @@ public class RxUtil {
         if (special == null || special.isBlank()) return "";
         special = special.replace("\r\n", "\n").replace('\r', '\n');
         String quantity = recordedDispenseText(amount, unit);
-        boolean hasWrittenPackage = PrescriptionDispensingFooter.writtenPackageQuantity(special, amount, unit, repeats) != null;
-        String withoutFooter = hasWrittenPackage ? special
-                : PrescriptionDispensingFooter.removeFrom(special, amount, unit, repeats, pharmacy, substitutionRecorded);
+        String withoutFooter = PrescriptionDispensingFooter.removeFrom(special, amount, unit, repeats, pharmacy, substitutionRecorded);
         boolean removedFooter = !special.equals(withoutFooter);
-        special = removedFooter || hasWrittenPackage ? withoutFooter : stripDispensingTrailer(special, quantity, repeats, true);
+        special = removedFooter ? withoutFooter : stripDispensingTrailer(special, quantity, repeats, true);
         if (!removedFooter && hasUnitName(pharmacy)) {
             String note = pharmacy.replace("\r\n", "\n").replace('\r', '\n').stripTrailing();
             special = org.apache.commons.lang3.StringUtils.removeEnd(special.stripTrailing(), "\n" + note);
@@ -3580,10 +3593,9 @@ public class RxUtil {
 
     private static void setResultSpecialQuantityRepeat(RxPrescriptionData.Prescription rx, Drug d) {
         // Imported quantities can carry their unit in the quantity text instead of the unit column.
-        normalizeCarriedQuantity(rx, d.getQuantity(), d.getUnitName());
-
         rx.setRepeat(d.getRepeat() == null ? 0 : d.getRepeat());
         rx.setSpecial(d.getSpecial());
+        normalizeCarriedQuantity(rx, d.getQuantity(), d.getUnitName());
         rx.setSpecial(trimSpecial(rx));
     }
 

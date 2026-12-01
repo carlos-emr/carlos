@@ -959,9 +959,21 @@ public class RxPrescriptionData {
             unitName = source.unitName;
             storedQuantity = source.storedQuantity;
             storedUnitName = source.storedUnitName;
+            carriedPackageUnit = source.carriedPackageUnit;
             unconfirmedDispenseUnit = source.unconfirmedDispenseUnit;
             preserveStoredQuantity = source.preserveStoredQuantity;
             preserveStoredUnitName = source.preserveStoredUnitName;
+        }
+
+        // Verified package wording from the issued prescription, kept only on the staged card.
+        private String carriedPackageUnit;
+
+        public String getCarriedPackageUnit() { return carriedPackageUnit; }
+
+        /** Discards clinical details that belong to a product being replaced on the card. */
+        public void clearProductSpecificDetails() {
+            medicationComponents = null;
+            carriedPackageUnit = null;
         }
 
         private boolean carriedDirections;
@@ -1756,6 +1768,12 @@ public class RxPrescriptionData {
 
         /** Updates the editor's display fields while keeping the source quantity and unit for an unchanged renewal. */
         public void setCarriedDispenseDisplay(String amount, String displayUnit) {
+            setCarriedDispenseDisplay(amount, displayUnit, null);
+        }
+
+        /** Carries the verified package measurement independently of the editable amount and repeats. */
+        public void setCarriedDispenseDisplay(String amount, String displayUnit, String sourcePackageUnit) {
+            carriedPackageUnit = sourcePackageUnit;
             if (amount != null && !amount.isBlank()) quantity = amount;
             unitName = displayUnit;
         }

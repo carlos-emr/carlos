@@ -166,7 +166,8 @@ public final class PrescriptionDispensingFooter {
         String directions;
         if (footer == null) {
             SingleField single = singleField(text);
-            if (single == null || !single.matchesOnlyRecordedField(text, storedQuantity, storedUnitName, repeats)) return text;
+            if (single == null || !single.matchesOnlyRecordedField(text, storedQuantity, storedUnitName, repeats)
+                    && writtenPackageUnit(text, storedQuantity, storedUnitName, repeats) == null) return text;
             directions = withoutFields(text, single.labelStart(), substitutionRecorded ? single.end() : single.valueEnd(), pharmacy, true);
         } else {
             // Preserve a written substitution restriction when the source checkbox cannot carry it forward.
@@ -284,7 +285,8 @@ public final class PrescriptionDispensingFooter {
         if (footer == null) return text;
         String amount = text.substring(footer.amountStart(), footer.amountEnd());
         String count = text.substring(footer.repeatStart(), footer.repeatEnd());
-        return text.substring(0, footer.amountStart()) + (amountChanged ? quantityWithUnit(quantity, unit) : amount)
+        return text.substring(0, footer.amountStart()) + (amountChanged
+                ? quantityWithPackage(quantity, unit, writtenPackageUnit(text, storedQuantity, storedUnit, storedRepeats)) : amount)
                 + text.substring(footer.amountEnd(), footer.repeatStart()) + (repeatsChanged ? Objects.toString(repeats, "") : count)
                 + text.substring(footer.repeatEnd());
     }
@@ -513,7 +515,7 @@ public final class PrescriptionDispensingFooter {
     }
 
     /** A package measurement present only on the written prescription must survive renewal. */
-    static String writtenPackageQuantity(String text, String quantity, String unit, Integer repeats) {
+    static String writtenPackageUnit(String text, String quantity, String unit, Integer repeats) {
         if (text == null || !text.contains(" (")) return null;
         Footer footer = reviewedFooter(text, quantity, unit, repeats);
         String written;
@@ -526,19 +528,43 @@ public final class PrescriptionDispensingFooter {
         }
         int size = written.indexOf(" (");
         String recorded = Objects.toString(RxUtil.recordedDispenseText(quantity, unit), "");
-        return size > 0 && isDispenseAmount(written, null, null)
-                && RxUtil.matchesDispensingQuantity(written.substring(0, size), recorded) ? written : null;
+        int numberEnd = dispenseNumberEnd(written);
+        return numberEnd > 0 && size > numberEnd && isDispenseUnit(written.substring(numberEnd).strip())
+                && (RxUtil.matchesDispensingQuantity(written.substring(0, size), recorded)
+                        || RxUtil.matchesDispensingQuantity(written, recorded))
+                ? written.substring(numberEnd).strip() : null;
+    }
+
+    /** Attaches a verified package size only to another count of the same container. */
+    static String quantityWithPackage(String quantity, String unit, String sourcePackageUnit) {
+        String amount = quantityWithUnit(quantity, unit);
+        if (sourcePackageUnit == null) return amount;
+        int size = sourcePackageUnit.indexOf(" (");
+        int number = dispenseNumberEnd(amount);
+        if (size < 1 || number == 0) return amount;
+        String source = dispenseUnitKey(sourcePackageUnit.substring(0, size).strip());
+        String target = dispenseUnitKey(amount.substring(number).strip());
+        if (!CONTAINER_UNITS.contains(target) || !CONTAINER_UNITS.contains(source)) return amount;
+        boolean same = source.equals(target) || (source + "s").equals(target) || (target + "s").equals(source)
+                || (source + "es").equals(target) || (target + "es").equals(source);
+        return same ? amount + sourcePackageUnit.substring(size) : amount;
     }
 
     /** Formats only the dispensing fields recorded on the order, including an explicit zero. */
     public static String forIssue(boolean mitte, String quantity, String unit, Integer repeats) {
-        return forIssue(null, mitte, quantity, unit, repeats);
+        return forIssue(null, mitte, quantity, unit, repeats, null);
     }
 
     /** Includes a package measurement from the verified written footer when the order fields omit it. */
     public static String forIssue(String directions, boolean mitte, String quantity, String unit, Integer repeats) {
-        String recordedPackage = writtenPackageQuantity(directions, quantity, unit, repeats);
-        String amount = recordedPackage == null ? quantityWithUnit(quantity, unit) : recordedPackage;
+        return forIssue(directions, mitte, quantity, unit, repeats, null);
+    }
+
+    /** Uses the new directions' package size first, then the verified measurement from the staged source. */
+    public static String forIssue(String directions, boolean mitte, String quantity, String unit, Integer repeats,
+                                  String carriedPackageUnit) {
+        String written = writtenPackageUnit(directions, quantity, unit, repeats);
+        String amount = quantityWithPackage(quantity, unit, written != null ? written : carriedPackageUnit);
         String writtenQuantity = amount.isEmpty() ? "" : (mitte ? "Mitte:" : "Qty:") + amount;
         if (repeats == null) return writtenQuantity;
         return (writtenQuantity.isEmpty() ? "" : writtenQuantity + " ") + "Repeats:" + repeats;

@@ -154,7 +154,7 @@ public record DrugStrength(Float amount, String unit) {
      *
      * @param a String first medication text to compare, or {@code null}
      * @param b String second medication text to compare, or {@code null}
-     * @return boolean {@code true} if both inputs are {@code null} or normalize to equal case-insensitive identity text
+     * @return boolean {@code true} if both inputs are {@code null} or their normalized text matches while preserving clinically significant unit-prefix case
      */
     public static boolean sameIdentityText(String a, String b) {
         return sameClinicallyCasedText(identityText(a), identityText(b));

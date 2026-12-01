@@ -536,31 +536,33 @@ test('a follow-up inline edit uses observed server sequence even when reconcilin
   assert.equal(new URLSearchParams(s.requests[1].options.parameters).get('calculationAck'), '2');
 });
 
-test('clearing and leaving Repeats restores the count submitted by the prescription form', () => {
-  const s = cardFields();
-  s.element('set_5', { _rxCalculationPending: false, _rxCalculationErrors: {} });
-  const repeats = s.element('repeats_5', { value: '3', textContent: '', removeAttribute() {} });
-  repeats.value = '';
-  s.context.updateProperty(repeats.id);
-  s.requests[0].options.onSuccess({ status: 200, responseJSON: { restoredValue: '3' } });
-  assert.equal(repeats.value, '3');
-  assert.equal(repeats.textContent, '');
-  const form = s.element('drugForm', { inputs: [repeats] });
-  repeats.name = repeats.id;
-  Object.assign(s.context, {
-    URLSearchParams, FormData: class extends URLSearchParams {
-      constructor(submitted) {
-        assert.equal(submitted, form);
-        super(submitted.inputs.map(input => [input.name, input.value]));
-      }
-    }, validateCardProperties: () => true, validateWrittenDate: () => true, validateRxDate: () => true,
-    checkMedTerm: () => true, setPharmacyId() {}, reportRefusedSave() {},
+for (const [typed, reply, expected] of [['', { restoredValue: '3' }, '3'], ['0', {}, '0']]) {
+  test(`leaving Repeats with ${typed || 'a blank'} submits ${expected} on Save`, () => {
+    const s = cardFields();
+    s.element('set_5', { _rxCalculationPending: false, _rxCalculationErrors: {} });
+    const repeats = s.element('repeats_5', { value: '3', textContent: '', removeAttribute() {} });
+    repeats.value = typed;
+    s.context.updateProperty(repeats.id);
+    s.requests[0].options.onSuccess({ status: 200, responseJSON: reply });
+    assert.equal(repeats.value, expected);
+    assert.equal(repeats.textContent, '');
+    const form = s.element('drugForm', { inputs: [repeats] });
+    repeats.name = repeats.id;
+    Object.assign(s.context, {
+      URLSearchParams, FormData: class extends URLSearchParams {
+        constructor(submitted) {
+          assert.equal(submitted, form);
+          super(submitted.inputs.map(input => [input.name, input.value]));
+        }
+      }, validateCardProperties: () => true, validateWrittenDate: () => true, validateRxDate: () => true,
+      checkMedTerm: () => true, setPharmacyId() {}, reportRefusedSave() {},
+    });
+    const save = slice(searchDrug, 'function updateSaveAllDrugsContinue()', 'function showRxRecoveryNotice(');
+    vm.runInNewContext(save.replace(/<%[\s\S]*?%>/g, ''), s.context);
+    s.context.updateSaveAllDrugsContinue();
+    assert.equal(new URLSearchParams(s.requests.at(-1).options.postBody).get('repeats_5'), expected);
   });
-  const save = slice(searchDrug, 'function updateSaveAllDrugsContinue()', 'function showRxRecoveryNotice(');
-  vm.runInNewContext(save.replace(/<%[\s\S]*?%>/g, ''), s.context);
-  s.context.updateSaveAllDrugsContinue();
-  assert.equal(new URLSearchParams(s.requests.at(-1).options.postBody).get('repeats_5'), '3');
-});
+}
 
 test('blank inline dose restores server staged dose and invalid duration sets aria-invalid', () => {
   const s = cardFields();

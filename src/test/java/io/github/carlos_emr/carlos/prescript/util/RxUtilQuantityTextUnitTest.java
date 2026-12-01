@@ -39,6 +39,26 @@ class RxUtilQuantityTextUnitTest {
         PrescriptionDispensingFooter.requireConsistentDispensing("Repeats:0", null, null, 0);
     }
 
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+        "1 | bottle | 0 | 1 bottle (120 mL)", "2 | bottles | 3 | 2 bottles (120 mL)",
+        "1 | bottle | 2 | 1 bottle (120 mL)"
+    })
+    void shouldCarryOnlyTheVerifiedPackageSizeFromRestRenewal(String quantity, String unit, int repeats, String written) {
+        Drug source = medicationWithDispensing("1", 2, "Use (as directed)\nQty:1 bottle (120 mL) Repeats:2");
+        source.setUnitName("bottle");
+        String directions = RxUtil.renewalDirections(source);
+        assertThat(directions).isEqualTo("Use (as directed)");
+        Drug edited = medicationWithDispensing(quantity, repeats, directions);
+        edited.setUnitName(unit);
+        assertThat(RxUtil.reconcileDispensingInstructions(source, edited))
+                .isEqualTo(directions + "\nQty:" + written + " Repeats:" + repeats);
+        assertThat(source.getSpecial()).endsWith("Qty:1 bottle (120 mL) Repeats:2");
+        edited.setSpecial(source.getSpecial());
+        assertThat(RxUtil.reconcileDispensingInstructions(source, edited))
+                .isEqualTo(directions + "\nQty:" + written + " Repeats:" + repeats);
+    }
+
     @Test
     void shouldKeepAbsentAndEmptyInstructionsDistinct_whenRemovingADispensingFooter() {
         assertThat(RxUtil.stripDispensingTrailer(null, "10 tablets")).isNull();

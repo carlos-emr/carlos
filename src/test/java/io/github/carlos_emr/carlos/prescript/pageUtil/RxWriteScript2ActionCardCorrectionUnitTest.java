@@ -2004,6 +2004,32 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
             assertThat(saved.getSpecial()).isEqualTo("SYNTHETIC DRUG\nTake as directed\nQty:1 bottle (120 mL) Repeats:2");
         }
 
+        @ParameterizedTest
+        @CsvSource(delimiter = '|', value = {
+            "1 bottle | 0 | 1 bottle (120 mL)", "2 bottles | 3 | 2 bottles (120 mL)",
+            "1/2 bottle | 1 | 1/2 bottle (120 mL)", "2 tubes | 0 | 2 tubes",
+            "2 bottles (60 mL) | 1 | 2 bottles (60 mL)", "20 mL | 0 | 20 mL", "2 | 1 | 2"
+        })
+        void shouldIssueEditedDispensingFromACarriedPackage(String quantity, int repeats, String expected) throws Exception {
+            card.setSpecial("SYNTHETIC DRUG\nTake as directed\nQty:1 bottle (120 mL) Repeats:2\nCall before refill");
+            io.github.carlos_emr.carlos.prescript.util.RxUtil.normalizeCarriedQuantity(card, "1", "bottle");
+            card.setSpecial(io.github.carlos_emr.carlos.prescript.util.RxUtil.trimSpecial(card));
+            assertThat(card.getSpecial()).isEqualTo("Take as directed\nCall before refill");
+
+            Drug saved = saveWithQuantity(quantity, Integer.toString(repeats), "SYNTHETIC DRUG");
+            assertThat(saved.getSpecial()).isEqualTo("SYNTHETIC DRUG\nTake as directed\nCall before refill\nQty:" + expected + " Repeats:" + repeats);
+            assertThat(saved.getRepeat()).isEqualTo(repeats);
+        }
+
+        @Test
+        void shouldDiscardTheOldPackageSizeWhenTheProductChanges() throws Exception {
+            card.setSpecial("SYNTHETIC DRUG\nUse as directed\nQty:1 bottle (120 mL) Repeats:2");
+            io.github.carlos_emr.carlos.prescript.util.RxUtil.normalizeCarriedQuantity(card, "1", "bottle");
+            card.setSpecial(io.github.carlos_emr.carlos.prescript.util.RxUtil.trimSpecial(card));
+            Drug saved = saveWithQuantity("2 bottles", "0", "Other synthetic product");
+            assertThat(saved.getSpecial()).isEqualTo("Other synthetic product\nUse as directed\nQty:2 bottles Repeats:0");
+        }
+
         @Test
         void shouldKeepTheNoteAfterTheOldFooterAndIssueTheRenewalWithOneNewQuantity() throws Exception {
             card.setSpecial("SYNTHETIC DRUG\nTake as directed\nQty:1/2 bottle Repeats:2\nCall before refill");
@@ -2269,6 +2295,10 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
         }
 
         private Drug saveWithQuantity(String quantity) throws Exception {
+            return saveWithQuantity(quantity, null, "SYNTHETIC DRUG");
+        }
+
+        private Drug saveWithQuantity(String quantity, String repeats, String product) throws Exception {
             var session = request.getSession();
             request = new MockHttpServletRequest("POST", "/rx/WriteScript");
             request.setSession(session);
@@ -2278,8 +2308,9 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
             servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
             servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
             action = new RxWriteScript2Action(mockSignatureStampService);
-            request.setParameter("drugName_1", "SYNTHETIC DRUG");
+            request.setParameter("drugName_1", product);
             request.setParameter("quantity_1", quantity);
+            if (repeats != null) request.setParameter("repeats_1", repeats);
             request.setParameter("draftRevision_1", card.getDraftRevision());
             try (var _ = mockConstruction(RxPrescriptionData.class,
                     (mock, context) -> when(mock.saveScript(any(), any())).thenReturn("77"))) {

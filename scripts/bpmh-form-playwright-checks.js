@@ -359,7 +359,7 @@ async function workflow(s) {
     const page = await context.newPage();
     try {
       await h.gotoApp(page, s.config.baseUrl, `/formBPMH?demographic_no=${patient}&formId=0`);
-      const row = page.locator('tr').filter({has: page.locator(`input[name$="].id"][value="${missing}"]`)});
+      const row = page.locator('tr').filter({has: page.locator(`input[name="bpmhMedicationId"][value="${missing}"]`)});
       h.assert(await row.count() === 1, 'The medication with missing directions was not listed');
       const how = row.locator('td').nth(1);
       const written = await how.evaluate(cell => Array.from(cell.childNodes)

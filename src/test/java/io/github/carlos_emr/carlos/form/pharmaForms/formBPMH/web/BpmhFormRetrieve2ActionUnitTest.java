@@ -21,6 +21,9 @@ import io.github.carlos_emr.carlos.commn.model.FormBPMH;
 import io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.bean.BpmhDrug;
 import io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.bean.BpmhForm2Bean;
 import io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.business.BpmhForm2Handler;
+import io.github.carlos_emr.carlos.commn.dao.DrugDao;
+import io.github.carlos_emr.carlos.commn.dao.DrugReasonDao;
+import io.github.carlos_emr.carlos.commn.model.Drug;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -546,6 +549,71 @@ class BpmhFormRetrieve2ActionUnitTest extends CarlosUnitTestBase {
         when(request.getParameterValues("bpmhInstruction")).thenReturn(instructions);
     }
 
+    @ParameterizedTest
+    @CsvSource({"save,partial", "print,partial", "save,empty", "print,empty", "save,extra", "print,extra",
+            "save,stale", "print,stale", "save,complete"})
+    void shouldRequireEveryReviewedChartRowBeforeSavingOrPrinting(String method, String submission) throws Exception {
+        int count = switch (submission) {
+            case "empty" -> 0;
+            case "partial" -> 1;
+            case "extra" -> 3;
+            default -> 2;
+        };
+        var dao = org.mockito.Mockito.mock(DrugDao.class);
+        var first = new Drug();
+        first.setId(1);
+        var second = new Drug();
+        second.setId(2);
+        when(dao.findByDemographicId(1001, false)).thenReturn(java.util.List.of(first, second));
+        var chart = new BpmhForm2Handler();
+        chart.setDemographicNo(1001);
+        chart.setDrugDao(dao);
+        chart.setDrugReasonDao(org.mockito.Mockito.mock(DrugReasonDao.class));
+        chart.setBpmhFormBean(new BpmhForm2Bean());
+        chart.setFormBeanDrugList(null);
+
+        var posted = new BpmhForm2Bean();
+        posted.setDemographicNo("1001");
+        posted.setFormId("0");
+        posted.setReviewToken(chart.getBpmhFormBean().getReviewToken());
+        action.setForm(posted);
+        when(request.getMethod()).thenReturn("POST");
+        when(request.getParameter("method")).thenReturn(method);
+        if (count > 0) {
+            postChartRows(count);
+            String[] versions = request.getParameterValues("bpmhReviewedVersion");
+            versions[0] = chart.getBpmhFormBean().getDrugs().get(0).getReviewedVersion();
+            if (count > 1) versions[1] = chart.getBpmhFormBean().getDrugs().get(1).getReviewedVersion();
+            if ("stale".equals(submission)) versions[1] = "another revision";
+        }
+        org.mockito.Mockito.doAnswer(call -> {
+            chart.setBpmhFormBean(handedToHandler);
+            chart.setFormBeanDrugList(null);
+            return null;
+        }).when(handler).populateFormBean();
+        when(handler.getBpmhFormBean()).thenAnswer(call -> chart.getBpmhFormBean());
+
+        if ("complete".equals(submission)) {
+            when(handler.savePreparedHistory(any())).thenReturn(42);
+            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+            verify(handler).savePreparedHistory(any());
+            assertThat(chart.getBpmhFormBean().getDrugs()).extracting(BpmhDrug::getInstruction)
+                    .containsExactly("Instruction 1", "Instruction 2");
+            return;
+        }
+        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        verify(response).setStatus(409);
+        verify(request).setAttribute("bpmhReviewChanged", true);
+        verify(handler, never()).prepareHistory();
+        verify(handler, never()).savePreparedHistory(any());
+        verify(response, never()).getOutputStream();
+        var draft = chart.getBpmhFormBean();
+        assertThat(draft.getReviewToken()).isEqualTo(posted.getReviewToken());
+        if (count > 0) assertThat(draft.getDrugs().get(0).getInstruction()).isEqualTo("Instruction 1");
+        if (count > 2) assertThat(draft.getRemovedReviewRows()).extracting(BpmhDrug::getId).containsExactly("3");
+        else assertThat(draft.getDrugs().get(1).isReviewChanged()).isTrue();
+    }
+
     private static void assertAllChartRows(BpmhForm2Bean bean) {
         assertThat(bean.getDrugs()).hasSize(257);
         for (int i = 0; i < 257; i++) {
@@ -560,7 +628,8 @@ class BpmhFormRetrieve2ActionUnitTest extends CarlosUnitTestBase {
 
     @ParameterizedTest
     @ValueSource(strings = {"save", "duplicateId", "invalidId", "missingVersionList", "shortVersionList",
-            "mixed", "mixedIndex", "chartName", "reportedVersion", "tooManyReported"})
+            "invalidZero", "missingIds", "missingNames", "missingUses", "missingInstructions",
+            "shortNames", "shortUses", "shortInstructions", "mixed", "mixedIndex", "chartName", "reportedVersion", "tooManyReported"})
     void shouldBindEveryChartRowAndRejectAmbiguousSubmissions(String shape) throws Exception {
         when(request.getMethod()).thenReturn("POST");
         when(request.getParameter("method")).thenReturn("save");
@@ -573,6 +642,14 @@ class BpmhFormRetrieve2ActionUnitTest extends CarlosUnitTestBase {
         postChartRows(257);
         String[] ids = request.getParameterValues("bpmhMedicationId");
         switch (shape) {
+            case "invalidZero" -> ids[256] = "0";
+            case "missingIds" -> when(request.getParameterValues("bpmhMedicationId")).thenReturn(null);
+            case "missingNames" -> when(request.getParameterValues("bpmhReportedMedication")).thenReturn(null);
+            case "missingUses" -> when(request.getParameterValues("bpmhReportedUse")).thenReturn(null);
+            case "missingInstructions" -> when(request.getParameterValues("bpmhInstruction")).thenReturn(null);
+            case "shortNames" -> when(request.getParameterValues("bpmhReportedMedication")).thenReturn(new String[1]);
+            case "shortUses" -> when(request.getParameterValues("bpmhReportedUse")).thenReturn(new String[1]);
+            case "shortInstructions" -> when(request.getParameterValues("bpmhInstruction")).thenReturn(new String[1]);
             case "duplicateId" -> ids[256] = ids[0];
             case "invalidId" -> ids[256] = "0001";
             case "missingVersionList" -> when(request.getParameterValues("bpmhReviewedVersion")).thenReturn(null);
