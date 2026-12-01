@@ -562,6 +562,34 @@ class CdsExportDocumentReadMariaDbIntegrationTest {
     }
 
     @Test
+    void shouldReadTheLastProgramRestriction_whenAChartsDocumentsSpanTwoPages() {
+        String batch = "ProgramRestriction-" + java.util.UUID.randomUUID();
+        try {
+            // The restriction reader takes 8,192 rows at a time. Only the last document belongs to program 77.
+            assertThat(sql.update(
+                    "insert into document(doctype,restrictToProgram,program_id,status)"
+                            + " select ?,1,if(seq=8193,77,51),'A' from seq_1_to_8193 order by seq", batch))
+                    .isEqualTo(8193);
+            assertThat(sql.update(
+                    "insert into ctl_document(module,module_id,document_no,status)"
+                            + " select 'demographic',?,document_no,'A' from document where doctype=?",
+                    patient, batch)).isEqualTo(8193);
+            var lastDocument = sql.queryForObject(
+                    "select document_no from document where doctype=? and program_id=77", Integer.class, batch);
+
+            var found = restrictions();
+
+            assertThat(found).hasSize(8193).containsEntry(lastDocument, 77);
+            assertThat(found.lastKey()).isEqualTo(lastDocument);
+            assertThat(found.headMap(lastDocument).values()).containsOnly(51);
+        } finally {
+            sql.update("delete c from ctl_document c join document d on d.document_no=c.document_no"
+                    + " where c.module='demographic' and c.module_id=? and d.doctype=?", patient, batch);
+            sql.update("delete from document where doctype=?", batch);
+        }
+    }
+
+    @Test
     void shouldCaptureARestrictedDocument_onlyAfterEveryProgramIsAuthorizedLive()
             throws Exception {
         Long expected = read.execute(status -> documents.countCdsExportRows(patient));
@@ -642,11 +670,13 @@ class CdsExportDocumentReadMariaDbIntegrationTest {
 
     @Test
     void shouldCaptureAdditionalNativeReviewersAndDocumentRoutes_withThePatientsDocuments() {
+        long reviewTime = java.time.Instant.parse("2026-02-02T17:45:00Z").getEpochSecond();
         sql.update(
                 "insert into DocumentExtraReviewer(id,documentNo,reviewerProviderNo,reviewDateTime)"
-                        + " values(?,?,'989879',CURRENT_TIMESTAMP)",
+                        + " values(?,?,'989879',FROM_UNIXTIME(?))",
                 patient,
-                patient);
+                patient,
+                reviewTime);
         sql.update(
                 "insert into"
                     + " providerLabRouting(id,lab_no,lab_type,provider_no,status,comment,timestamp)"
@@ -665,14 +695,16 @@ class CdsExportDocumentReadMariaDbIntegrationTest {
             var reviewers =
                     context.getBean(
                             io.github.carlos_emr.carlos.commn.dao.CdsExportReviewerReadDao.class);
-            Long extra =
-                    read.execute(
-                            status ->
-                                    reviewers.count(
-                                            CdsExportPatientTableReadSupport.Plan
-                                                    .DOCUMENT_EXTRA_REVIEWERS,
-                                            patient));
+            var extraPlan = CdsExportPatientTableReadSupport.Plan.DOCUMENT_EXTRA_REVIEWERS;
+            Long extra = read.execute(status -> reviewers.count(extraPlan, patient));
             assertThat(extra).isEqualTo(1L);
+            var extraRows = read.execute(status -> reviewers.page(extraPlan, patient, null, 32));
+            assertThat(extraRows).extracting(CdsExportRawRowDto::id).containsExactly((long) patient);
+            var cells = extraRows.getFirst().cells();
+            assertThat(new String(cells.get("reviewerProviderNo").inlineBytes(), StandardCharsets.UTF_8))
+                    .isEqualTo("989879");
+            var exportedTime = new String(cells.get("reviewDateTime").inlineBytes(), StandardCharsets.US_ASCII);
+            assertThat(new java.math.BigDecimal(exportedTime)).isEqualByComparingTo(java.math.BigDecimal.valueOf(reviewTime));
             // Only the DOC route of the patient's own document; document patient + 35 is filed
             // to another chart and the HL7 route is a lab.
             var routes =

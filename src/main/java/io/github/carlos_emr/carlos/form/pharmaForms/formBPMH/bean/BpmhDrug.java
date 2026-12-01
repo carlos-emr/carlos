@@ -29,12 +29,15 @@
 
 package io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.bean;
 
-import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import io.github.carlos_emr.carlos.prescript.util.DrugStrength;
 import io.github.carlos_emr.carlos.prescript.util.PrescriptionDispensingFooter;
-import io.github.carlos_emr.carlos.utility.DoseText;
+import io.github.carlos_emr.carlos.prescript.util.RxUtil;
 import java.util.Locale;
 import java.util.Set;
+import io.github.carlos_emr.carlos.utility.DoseText;
+import io.github.carlos_emr.carlos.webserv.rest.to.model.MedicationDetails;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.math.NumberUtils;
 
 /*
  * Author: Dennis Warren
@@ -49,7 +52,12 @@ import org.apache.commons.lang3.StringUtils;
  *  SPECIAL INSTRUCTIONS : additional instructions
  *
  */
-public class BpmhDrug {
+public class BpmhDrug implements java.io.Serializable {
+
+    private static final long serialVersionUID = 1L;
+
+    private static final Set<String> HEADING_STRENGTH_UNITS = Set.of(
+            "mg", "mcg", "g", "ml", "l", "iu", "u", "unit", "units", "%");
 
     private String id;
     private String demographicId;
@@ -85,8 +93,114 @@ public class BpmhDrug {
 
     private String what;
     private String how;
+    private boolean dispenseUnitUnconfirmed;
+    private String conflictingWrittenQuantity;
+    private String conflictingChartQuantity;
+    private String recordedMinimumOnly;
+    private String recordedMaximumOnly;
     private String why;
     private String instruction;
+    /** Patient-reported medication use recorded during BPMH review, supplementing rather than replacing chart directions. */
+    private String patientReportedUse;
+
+    /** Medication description entered directly on the BPMH form for a patient-reported item with no chart {@code Drug} row. */
+    private String reportedMedication;
+
+    /** Opaque digest of the chart medication row version and rendered BPMH summary that the clinician reviewed. */
+    private String reviewedVersion;
+
+    /** Display flag indicating the underlying chart row changed during review; does not replace {@link #reviewedVersion}. */
+    private boolean reviewChanged;
+
+    /** The review flag is retained in local history and used to display dispensing uncertainty. */
+    @jakarta.xml.bind.annotation.XmlTransient
+    public boolean isDispenseUnitUnconfirmed() {
+        return dispenseUnitUnconfirmed;
+    }
+
+    public void setDispenseUnitUnconfirmed(boolean value) {
+        dispenseUnitUnconfirmed = value;
+    }
+
+    /**
+     * Returns the patient-reported medication use recorded during BPMH reconciliation.
+     *
+     * <p>This value supplements the chart directions displayed in {@link #getHow()} and does not replace them.</p>
+     *
+     * @return String the patient-reported use text, or {@code null} when none was entered
+     */
+    @jakarta.xml.bind.annotation.XmlTransient
+    public String getPatientReportedUse() {
+        return patientReportedUse;
+    }
+
+    /**
+     * Sets the patient-reported medication use recorded during BPMH reconciliation.
+     *
+     * @param patientReportedUse String the patient-reported use text supplementing chart directions, or {@code null}
+     */
+    public void setPatientReportedUse(String patientReportedUse) {
+        this.patientReportedUse = patientReportedUse;
+    }
+
+    /**
+     * Returns the free-text medication name/strength entered for a patient-reported row that has no chart {@code Drug} record.
+     *
+     * @return String the patient-reported medication description, or {@code null} for chart-backed rows
+     */
+    @jakarta.xml.bind.annotation.XmlTransient
+    public String getReportedMedication() {
+        return reportedMedication;
+    }
+
+    /**
+     * Sets the free-text medication name/strength for a patient-reported row that has no chart {@code Drug} record.
+     *
+     * @param reportedMedication String the patient-reported medication description, or {@code null}
+     */
+    public void setReportedMedication(String reportedMedication) {
+        this.reportedMedication = reportedMedication;
+    }
+
+    /**
+     * Returns the version digest of the chart medication row that the clinician reviewed when the BPMH form was loaded.
+     *
+     * @return String the reviewed chart row version digest, or {@code null} for patient-reported or historical rows
+     */
+    @jakarta.xml.bind.annotation.XmlTransient
+    public String getReviewedVersion() {
+        return reviewedVersion;
+    }
+
+    /**
+     * Sets the version digest of the chart medication row that the clinician reviewed.
+     *
+     * @param reviewedVersion String the reviewed chart row version digest, or {@code null}
+     */
+    public void setReviewedVersion(String reviewedVersion) {
+        this.reviewedVersion = reviewedVersion;
+    }
+
+    /**
+     * Returns whether this row should be highlighted as new or changed since the clinician began reviewing the form.
+     *
+     * <p>This is a UI display flag only and does not replace {@link #getReviewedVersion()}.</p>
+     *
+     * @return boolean {@code true} if the chart row changed after review began
+     */
+    @jakarta.xml.bind.annotation.XmlTransient
+    public boolean isReviewChanged() {
+        return reviewChanged;
+    }
+
+    /**
+     * Sets whether this row should be highlighted as new or changed since the clinician began reviewing the form.
+     *
+     * @param reviewChanged boolean {@code true} to mark the row as changed for display without replacing {@link #getReviewedVersion()}
+     */
+    public void setReviewChanged(boolean reviewChanged) {
+        this.reviewChanged = reviewChanged;
+    }
 
     /*
      * Treats what disease or reason?
@@ -105,42 +219,147 @@ public class BpmhDrug {
     /*
      * Prescription details. Take once per day with food
      */
-    // Compares recorded form and unit labels for display only. The displayed unit retains its source spelling.
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "Compares recorded form and unit labels for display only. The displayed unit retains its source spelling.")
     public String getHow() {
         if (how == null) {
             usePrescriptionDirections(null, getSpecial_instruction(),
-                    (!getCustomName().isBlank() && getDosage().isBlank()) || getUnit().equalsIgnoreCase(getDrugForm()) ? getUnit() : null);
+                    (!getCustomName().isBlank() && getDosage().isBlank())
+                            || org.apache.commons.lang3.Strings.CI.equals(getUnit(), getDrugForm()) ? getUnit() : null,
+                    isPrnFlagged());
         }
         return how;
     }
 
-    private static final Set<String> HEADING_STRENGTH_UNITS = Set.of(
-            "mg", "mcg", "g", "ml", "l", "iu", "u", "unit", "units", "%");
+    /** Dispensing quantities that require reconciliation when the historical prescription and chart disagree. */
+    @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+    @jakarta.xml.bind.annotation.XmlTransient
+    public String getConflictingWrittenQuantity() { return conflictingWrittenQuantity; }
 
-    /**
-     * Sets how to the saved administration directions or to a dose assembled from recorded fields.
-     *
-     * @param brandName String holding the recorded product name used to recognize its heading
-     * @param pharmacyInstruction String holding the recorded dispensing instruction
-     * @param doseUnit String identifying the administered dose unit, or null when only the product strength is known
-     */
-    public void usePrescriptionDirections(String brandName, String pharmacyInstruction, String doseUnit) {
-        usePrescriptionDirections(brandName, pharmacyInstruction, doseUnit, getQuantity(), null);
+    public void setConflictingWrittenQuantity(String value) { conflictingWrittenQuantity = value; }
+
+    @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+    @jakarta.xml.bind.annotation.XmlTransient
+    public String getConflictingChartQuantity() { return conflictingChartQuantity; }
+
+    public void setConflictingChartQuantity(String value) { conflictingChartQuantity = value; }
+
+    /** Recorded lower bound shown to the reviewer when the upper bound is unknown. */
+    @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+    @jakarta.xml.bind.annotation.XmlTransient
+    public String getRecordedMinimumOnly() {
+        return recordedMinimumOnly;
+    }
+
+    public void setRecordedMinimumOnly(String value) {
+        recordedMinimumOnly = value;
+    }
+
+    /** Recorded upper bound shown to the reviewer when the lower bound is unknown. */
+    @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+    @jakarta.xml.bind.annotation.XmlTransient
+    public String getRecordedMaximumOnly() {
+        return recordedMaximumOnly;
+    }
+
+    public void setRecordedMaximumOnly(String value) {
+        recordedMaximumOnly = value;
+    }
+
+    /** Compares only the values present in this chart row or saved snapshot. */
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    @jakarta.xml.bind.annotation.XmlTransient
+    public String getConflictingWrittenRepeats() {
+        return PrescriptionDispensingFooter.conflictingRepeats(getSpecial(), getRepeat());
     }
 
     /**
-     * Sets how to the saved administration directions or to a dose assembled from recorded fields,
-     * matching generated dispensing footers against the stored quantity and dispense unit.
+     * Builds the full directions for the English BPMH printout. When {@link #getHow()} is blank,
+     * a chart medication shows a recorded one-sided dose with the other bound marked unconfirmed,
+     * or an availability message if neither bound is known. Recorded quantity and repeat conflicts
+     * follow the directions. A short page-one cell can point to the full text on a continuation
+     * page. Patient-reported entries have their own use field.
      *
-     * @param brandName String holding the recorded product name used to recognize its heading
-     * @param pharmacyInstruction String holding the recorded dispensing instruction
-     * @param doseUnit String identifying the administered dose unit, or null when only the product strength is known
-     * @param dispenseQuantity String holding the stored dispensing quantity, or null when unknown
-     * @param dispenseUnitName String holding the stored dispensing unit, or null when absent
+     * @return String printable directions and any review messages for this row
      */
-    public void usePrescriptionDirections(String brandName, String pharmacyInstruction, String doseUnit,
-                                          String dispenseQuantity, String dispenseUnitName) {
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    @jakarta.xml.bind.annotation.XmlTransient
+    public String getHowForPrint() {
+        String directions = getHow();
+        if (directions.isBlank()) {
+            if (StringUtils.isNotBlank(recordedMinimumOnly)) {
+                directions = "Directions unconfirmed. Recorded minimum: " + recordedMinimumOnly + ". Maximum unconfirmed.";
+            } else if (StringUtils.isNotBlank(recordedMaximumOnly)) {
+                directions = "Directions unconfirmed. Recorded maximum: " + recordedMaximumOnly + ". Minimum unconfirmed.";
+            } else if (StringUtils.isBlank(reportedMedication) && (StringUtils.isNotBlank(id) || StringUtils.isNotBlank(what))) {
+                directions = "Unavailable";
+            }
+        }
+        if (dispenseUnitUnconfirmed) directions += "\nVerify the dispensing unit against the original prescription.";
+        if (conflictingWrittenQuantity != null && conflictingChartQuantity != null) {
+            directions += "\nVerify dispensing quantity. Written: " + conflictingWrittenQuantity + ". Chart: " + conflictingChartQuantity + ".";
+        }
+        String writtenRepeats = getConflictingWrittenRepeats();
+        if (writtenRepeats != null) {
+            directions += "\nVerify repeats. Written: " + writtenRepeats + ". Chart: " + getRepeat() + ".";
+        }
+        return directions;
+    }
+
+    /**
+     * Populates {@code how} from the recorded prescription directions, stripping only recognized Rx envelope lines
+     * (medication heading, generated numeric {@code Qty: ... Repeats: ...} trailer, and duplicate pharmacy instruction)
+     * so authored multi-line and taper steps stay intact.
+     *
+     * <p>When no authored direction line remains, falls back to structured dosing from {@code takeMin}, {@code takeMax},
+     * {@code method}, {@code freqCode}, and {@code route} when both bounds and the administered unit are known.
+     * A partial dose remains available for review with {@code how} empty
+     * (and callers with a recorded {@code cdsDoseText} may then invoke {@link #useRecordedDoseText(String, String, boolean)}).
+     * Always replaces {@code how}.</p>
+     *
+     * @param brandName String brand name used to recognize a generated heading line, or {@code null}
+     * @param pharmacyInstruction String separate pharmacy instruction that may be duplicated in {@code special}, or {@code null}
+     * @param doseUnit String verified administered dose unit to allow structured fallback, or {@code null} when callers
+     *     intend to defer to {@link #useRecordedDoseText(String, String, boolean)} or when no unambiguous dose unit is recorded
+     */
+    public void usePrescriptionDirections(String brandName, String pharmacyInstruction, String doseUnit) {
+        usePrescriptionDirections(brandName, pharmacyInstruction, doseUnit, isPrnFlagged());
+    }
+
+    /**
+     * Populates {@code how} from recorded prescription directions or structured fallback dosing, appending {@code PRN}
+     * to structured fallback output when {@code prn} is {@code true} while leaving authored directions unchanged.
+     *
+     * <p>Callers should pass {@code doseUnit = null} when no unambiguous dose unit is known or when deferring empty
+     * authored directions to the CDS fallback {@link #useRecordedDoseText(String, String, boolean)}. Always replaces
+     * {@code how}.</p>
+     *
+     * @param brandName String brand name used to recognize a generated heading line, or {@code null}
+     * @param pharmacyInstruction String separate pharmacy instruction that may be duplicated in {@code special}, or {@code null}
+     * @param doseUnit String verified administered dose unit for structured fallback, or {@code null}
+     * @param prn boolean {@code true} if the source prescription is marked PRN (as needed)
+     */
+    public void usePrescriptionDirections(String brandName, String pharmacyInstruction, String doseUnit, boolean prn) {
+        usePrescriptionDirections(brandName, pharmacyInstruction, doseUnit, prn, null);
+    }
+
+    /**
+     * Uses recorded directions, recognizing a dispensing trailer by a known unit or package.
+     * Historical free text in the dispense unit column cannot identify a trailer.
+     *
+     * @param brandName String medication heading, or null
+     * @param pharmacyInstruction String separately recorded pharmacy instructions, or null
+     * @param doseUnit String verified administered dose unit, or null
+     * @param prn boolean whether structured fallback directions are as needed
+     * @param dispenseUnit String separately stored dispense unit/package, or null
+     */
+    public void usePrescriptionDirections(String brandName, String pharmacyInstruction, String doseUnit, boolean prn,
+            String dispenseUnit) {
+        usePrescriptionDirections(brandName, pharmacyInstruction, doseUnit, prn, getQuantity(), dispenseUnit);
+    }
+
+    private void usePrescriptionDirections(String brandName, String pharmacyInstruction, String doseUnit, boolean prn,
+            String dispenseQuantity, String dispenseUnit) {
+        recordedMinimumOnly = null;
+        recordedMaximumOnly = null;
         String text = StringUtils.defaultString(getSpecial()).replace("\r\n", "\n").replace('\r', '\n');
         int lineBreak = text.indexOf('\n');
         String first = lineBreak < 0 ? text : text.substring(0, lineBreak);
@@ -149,28 +368,24 @@ public class BpmhDrug {
         if (hasHeading) {
             text = lineBreak < 0 ? "" : text.substring(lineBreak + 1);
         }
-        String withoutFooter = PrescriptionDispensingFooter.beforeFooter(text, dispenseQuantity, dispenseUnitName);
-        boolean hasFooter = !withoutFooter.equals(text);
-        text = withoutFooter;
-        if (hasHeading || hasFooter) text = withoutPharmacyInstruction(text, pharmacyInstruction);
-        if (hasFooter) text = PrescriptionDispensingFooter.removeLimitedUseCodes(text);
+        String trustedUnit = RxUtil.isDispenseUnit(dispenseUnit) ? dispenseUnit : null;
+        conflictingWrittenQuantity = PrescriptionDispensingFooter.conflictingQuantity(text, dispenseQuantity, trustedUnit);
+        conflictingChartQuantity = conflictingWrittenQuantity == null ? null : RxUtil.recordedDispenseText(dispenseQuantity, trustedUnit);
+        int repeats = NumberUtils.toInt(getRepeat(), -1);
+        String body = PrescriptionDispensingFooter.beforeFooter(text, dispenseQuantity, trustedUnit, pharmacyInstruction,
+                repeats < 0 ? null : repeats);
+        boolean hasFooter = !body.equals(text);
+        if (!hasFooter) {
+            String legacyBody = RxUtil.stripDispensingTrailer(text, RxUtil.recordedDispenseText(dispenseQuantity, trustedUnit));
+            hasFooter = !legacyBody.stripTrailing().equals(text.stripTrailing());
+            if (hasFooter || hasHeading) body = withoutPharmacyInstruction(hasFooter ? legacyBody : body, pharmacyInstruction);
+        }
+        text = hasFooter ? PrescriptionDispensingFooter.removeLimitedUseCodes(body) : body;
         if (!text.isBlank()) {
             how = text;
             return;
         }
-        // An empty how activates the form's existing missing-information indicator.
-        if (getTakeMin().isBlank() || StringUtils.isBlank(doseUnit)) {
-            how = "";
-            return;
-        }
-        String amount = getTakeMin();
-        if (!getTakeMax().isBlank() && !"0".equals(getTakeMax()) && !getTakeMax().equals(amount)) {
-            amount += " to " + getTakeMax();
-        }
-        String unitPart = endsWithUnit(amount, doseUnit) ? "" : doseUnit;
-        how = String.join(" ", java.util.stream.Stream.of(getMethod(), amount, unitPart, getFreqCode(), getRoute(),
-                        Boolean.parseBoolean(getPrn()) ? "as needed" : "")
-                .filter(StringUtils::isNotBlank).toList());
+        useStructuredBounds(doseUnit, prn);
     }
 
     private static String withoutPharmacyInstruction(String text, String instruction) {
@@ -182,22 +397,92 @@ public class BpmhDrug {
         return body.endsWith(suffix) ? body.substring(0, body.length() - suffix.length()) : text;
     }
 
-    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    private static boolean endsWithUnit(String amount, String unit) {
-        String trimmedAmount = amount.stripTrailing();
-        String trimmedUnit = unit.strip();
-        if (trimmedAmount.length() <= trimmedUnit.length()) {
-            return false;
-        }
-        int prefixEnd = trimmedAmount.length() - trimmedUnit.length();
-        return trimmedAmount.substring(prefixEnd).toLowerCase(Locale.ROOT)
-                .equals(trimmedUnit.toLowerCase(Locale.ROOT))
-                && !Character.isLetter(trimmedAmount.codePointBefore(prefixEnd));
+    /** Uses a dispensing amount provided separately from the BPMH row. */
+    public void usePrescriptionDirections(String brandName, String pharmacyInstruction, String doseUnit,
+            String dispenseQuantity, String dispenseUnit) {
+        usePrescriptionDirections(brandName, pharmacyInstruction, doseUnit, isPrnFlagged(), dispenseQuantity, dispenseUnit);
     }
 
-    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
+    private void useStructuredBounds(String doseUnit, boolean prn) {
+        double minimum = NumberUtils.toDouble(getTakeMin(), Double.NaN);
+        double maximum = NumberUtils.toDouble(getTakeMax(), Double.NaN);
+        boolean hasMinimum = Double.isFinite(minimum) && minimum > 0;
+        boolean hasMaximum = Double.isFinite(maximum) && maximum > 0;
+        if (hasMinimum && missingBound(getTakeMax(), maximum)) {
+            recordedMinimumOnly = RxUtil.recordedDoseText(getTakeMin(), doseUnit);
+        } else if (hasMaximum && missingBound(getTakeMin(), minimum)) {
+            recordedMaximumOnly = RxUtil.recordedDoseText(getTakeMax(), doseUnit);
+        }
+        if (!hasMinimum || !hasMaximum || minimum > maximum || StringUtils.isBlank(doseUnit)) {
+            how = "";
+            return;
+        }
+        String amount = getTakeMin();
+        if (minimum < maximum) {
+            amount += " to " + getTakeMax();
+        }
+        setStructuredDirections(amount + " " + doseUnit, prn);
+    }
+
+    private static boolean missingBound(String text, double value) {
+        // A null database bound reads as zero. The legacy editor also used -1 for missing.
+        return text.isBlank() || value == 0 || value == -1;
+    }
+
+    /**
+     * Populates {@code how} from a CDS-recorded dose string when authored directions were blank.
+     *
+     * <p>A bare amount or written range uses the separately recorded dose unit.</p>
+     *
+     * @param dose String recorded CDS dose text (must be non-null)
+     * @param doseUnit String verified administered dose unit to append when {@code dose} is unitless, or {@code null}
+     */
+    public void useRecordedDoseText(String dose, String doseUnit) {
+        useRecordedDoseText(dose, doseUnit, isPrnFlagged());
+    }
+
+    /**
+     * Populates {@code how} from a CDS-recorded dose string when authored directions were blank, optionally appending
+     * {@code PRN} when the prescription is flagged as needed. Always replaces {@code how}.
+     *
+     * @param dose String recorded CDS dose text (must be non-null)
+     * @param doseUnit String verified administered dose unit to append when {@code dose} is unitless, or {@code null}
+     * @param prn boolean {@code true} if the source prescription is marked PRN (as needed)
+     */
+    public void useRecordedDoseText(String dose, String doseUnit, boolean prn) {
+        recordedMinimumOnly = null;
+        recordedMaximumOnly = null;
+        setStructuredDirections(RxUtil.recordedDoseText(dose, doseUnit), prn);
+    }
+
+    private boolean isPrnFlagged() {
+        String value = StringUtils.trimToEmpty(getPrn());
+        return Boolean.parseBoolean(value) || org.apache.commons.lang3.Strings.CI.equals("PRN", value);
+    }
+
+    private void setStructuredDirections(String amount, boolean prn) {
+        String frequency = getFreqCode();
+        boolean appendPrn = prn && !hasPrnToken(frequency);
+        how = String.join(" ", java.util.stream.Stream.of(getMethod(), amount, frequency, getRoute(),
+                        appendPrn ? "as needed (PRN)" : null)
+                .filter(StringUtils::isNotBlank).toList());
+    }
+
+    private static boolean hasPrnToken(String text) {
+        if (StringUtils.isBlank(text)) return false;
+        int start = 0;
+        while (start < text.length()) {
+            while (start < text.length() && !Character.isLetterOrDigit(text.charAt(start))) start++;
+            int end = start;
+            while (end < text.length() && Character.isLetterOrDigit(text.charAt(end))) end++;
+            if (org.apache.commons.lang3.Strings.CI.equals("PRN", text.substring(start, end))) {
+                return true;
+            }
+            start = end;
+        }
+        return false;
+    }
+
     private boolean isMedicationHeading(String first, String name) {
         if (StringUtils.isBlank(name)) return false;
         String heading = first.strip();
@@ -225,46 +510,76 @@ public class BpmhDrug {
      * Drug Generic name, Strength, Dose/Delivery
      */
     public String getWhat() {
+        if (StringUtils.isNotBlank(reportedMedication)) {
+            return reportedMedication;
+        }
 
         if (this.what != null) {
             return this.what;
         }
 
-        StringBuilder stringBuilder = new StringBuilder("");
-        String drugName = "";
-        String unit = "";
+        return describeProduct(null);
+    }
 
-        if (!getGenericName().isEmpty()) {
-
-            stringBuilder.append(getGenericName() + " ");
-            drugName = getGenericName();
-
-        } else if (!getCustomName().isEmpty()) { // if generic is null then check for custom
-
-            stringBuilder.append(getCustomName() + " ");
-            drugName = getCustomName();
+    /** Retains the chart product and ordered ingredient strengths in the reviewed and printed summary. */
+    public void useChartProduct(String brandName, String components) {
+        what = describeProduct(brandName);
+        if (components == null) return;
+        MedicationDetails recorded = MedicationDetails.read(null, null, null, components);
+        if (recorded.isComponentDataInvalid()) {
+            what = (what + " (component details unavailable)").strip();
+            return;
         }
+        String details = recorded.getComponents().stream().filter(java.util.Objects::nonNull)
+                .map(item -> String.join(" ", java.util.stream.Stream.of(item.getName(), item.getStrength(), item.getUnit())
+                        .filter(StringUtils::isNotBlank).toList()))
+                .filter(StringUtils::isNotBlank).collect(java.util.stream.Collectors.joining(" + "));
+        if (!details.isEmpty() && !what.equals(details)) what = what.isEmpty() ? details : what + " (" + details + ")";
+    }
 
-
-        if (!drugName.contains(getDosage())) {
-            stringBuilder.append(getDosage() + " ");
+    private String describeProduct(String brandName) {
+        String name = StringUtils.firstNonBlank(getGenericName(), getCustomName(), brandName, "");
+        StringBuilder text = new StringBuilder(StringUtils.defaultString(name));
+        String dosage = getDosage().strip();
+        if (!dosage.isEmpty() && (DoseText.numberEnd(dosage, 0) == dosage.length() || dosage.matches("\\d++(?:\\h++\\d++/\\d++|/\\d++|\\h*+[-–]\\h*+\\d++(?:/\\d++)?+)"))
+                && !getUnit().isBlank()) {
+            // If the product name shows a different strength, keep this recorded amount and its unit together.
+            dosage = (dosage + " " + getUnit()).strip();
         }
-
-        if (!getUnit().isEmpty()) {
-            unit = getUnit();
+        for (String field : java.util.List.of(dosage, getUnit(), getDrugForm())) {
+            if (field.isBlank()) continue;
+            if (!containsProductField(DrugStrength.identityText(text.toString()), DrugStrength.identityText(field))) {
+                if (!text.isEmpty()) text.append(' ');
+                text.append(field);
+            }
         }
+        return text.toString();
+    }
 
-        if (!stringBuilder.toString().contains(unit)) {
-            stringBuilder.append(unit + " ");
+    private static boolean containsProductField(String product, String field) {
+        boolean numeric = Character.isDigit(field.charAt(0)) || field.charAt(0) == '.';
+        String before = numeric ? "[#\\p{L}\\d.\\p{Pd}]" : "[\\p{L}]";
+        String after = numeric ? "(?![\\d.\\p{Pd}])" : "(?![\\p{L}\\d])";
+        if (numeric && DoseText.numberEnd(field, 0) == field.length()) after += "(?!\\h*[/⁄∕])";
+        var matcher = java.util.regex.Pattern.compile("(?<!" + before + ")" + java.util.regex.Pattern.quote(field)
+                + after, java.util.regex.Pattern.CASE_INSENSITIVE | java.util.regex.Pattern.UNICODE_CASE).matcher(product);
+        while (matcher.find()) {
+            if (numeric) {
+                int start = matcher.start();
+                while (start > 0) {
+                    char previous = product.charAt(start - 1);
+                    if (!Character.isWhitespace(previous) && !Character.isSpaceChar(previous)) break;
+                    start--;
+                }
+                if (start > 0 && "/⁄∕".indexOf(product.charAt(start - 1)) >= 0) continue;
+            }
+            if (!DrugStrength.sameIdentityText(matcher.group(), field)) continue;
+            int end = matcher.end();
+            if (end == product.length() || !Character.isLetter(product.codePointAt(end))
+                    || Character.isDigit(field.charAt(field.length() - 1))
+                    && DrugStrength.startsWithStrengthUnit(product, end)) return true;
         }
-
-        if (!getDrugForm().isEmpty()) {
-            stringBuilder.append(getDrugForm());
-        }
-
-        setWhat(stringBuilder.toString());
-
-        return what;
+        return false;
     }
 
     public void setWhat(String what) {

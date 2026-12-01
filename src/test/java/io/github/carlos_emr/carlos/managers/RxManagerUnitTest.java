@@ -38,6 +38,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import io.github.carlos_emr.carlos.commn.dao.DrugDao;
 import io.github.carlos_emr.carlos.commn.dao.DrugDaoImpl;
 import io.github.carlos_emr.carlos.commn.exception.AccessDeniedException;
 import io.github.carlos_emr.carlos.commn.model.AbstractModel;
@@ -64,6 +65,7 @@ class RxManagerUnitTest extends RxManagerImpl {
 
     private Drug mergedDrug = null;
     private int addNewDrugCallCount = 0;
+    private Integer copiedFrom;
 
     @BeforeEach
     void setUp() {
@@ -72,12 +74,172 @@ class RxManagerUnitTest extends RxManagerImpl {
         this.prescriptionManager = new MockPrescriptionManager();
         this.mergedDrug = null;
         this.addNewDrugCallCount = 0;
+        this.copiedFrom = null;
     }
 
     @AfterEach
     void tearDown() {
         this.drugDao = null;
         this.mergedDrug = null;
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"archiveDrug", "discontinue", "updateDrug"})
+    void shouldAuditOnlyRecordIdentifiers_whenChangingAnExistingMedication(String operation) {
+        var info = org.mockito.Mockito.mock(LoggedInInfo.class);
+        org.mockito.Mockito.when(info.getLoggedInProviderNo()).thenReturn("123456");
+        var original = drugDao.find(1);
+        original.setArchived(false);
+        original.setBrandName("Synthetic sensitive medication name");
+        try (var audit = org.mockito.Mockito.mockStatic(io.github.carlos_emr.carlos.log.LogAction.class)) {
+            String identifiers;
+            if ("updateDrug".equals(operation)) {
+                var replacement = createTestDrug();
+                replacement.setId(original.getId());
+                replacement.setDemographicId(1);
+                replacement.setBrandName("Synthetic sensitive replacement name");
+                var result = updateDrug(info, replacement);
+                assertThat(result).isNotNull();
+                identifiers = "drugId=" + result.getId() + " sourceDrugId=" + original.getId();
+            } else {
+                boolean changed = "archiveDrug".equals(operation) ? archiveDrug(info, 1, 1, Drug.REPRESCRIBED)
+                        : discontinue(info, 1, 1, "other");
+                assertThat(changed).isTrue();
+                identifiers = "drugId=1";
+            }
+            audit.verify(() -> io.github.carlos_emr.carlos.log.LogAction.addLogSynchronous(
+                    info, "RxManager." + operation, "providerNo=123456 " + identifiers + " demographicNo=1"));
+        }
+    }
+
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({"update,true,true", "prescribe,true,true", "update,false,false",
+            "prescribe,false,false", "update,true,false", "prescribe,true,false"})
+    void shouldRecheckTheImportedSourceBeforeArchiving_itWhenADetailedOrderIsSubmitted(
+            String operation, boolean details, boolean safe) {
+        var source = createTestDrug();
+        source.setId(7);
+        source.setCdsCurrentness("CURRENT");
+        source.setCdsDoseText("1");
+        source.setCdsProjectionIncomplete(!safe);
+        source.setNoSubs(false);
+        source.setNonAuthoritative(false);
+        source.setUnit("tablet");
+        source.setQuantity("20");
+        source.setSpecial("Take one tablet");
+        var converter = new io.github.carlos_emr.carlos.webserv.rest.conversion.DrugConverterImpl();
+        var wire = converter.getImportedMedication(source);
+        wire.setRxDate(new Date(1_800_000_000_000L));
+        wire.setWrittenDate(wire.getRxDate());
+        // The batch issue contract requires the clinician's intended end date.
+        wire.setEndDate(new Date(1_801_000_000_000L));
+        if (details) {
+            wire.setMedicationDetails(io.github.carlos_emr.carlos.webserv.rest.to.model.MedicationDetails.read(
+                    "20", null, source.getDosage(), source.getMedicationComponents()));
+        }
+        var info = org.mockito.Mockito.mock(LoggedInInfo.class);
+        org.mockito.Mockito.when(info.getLoggedInProviderNo()).thenReturn("12345");
+        var replacement = converter.getAsDomainObject(info, wire);
+        drugDao = org.mockito.Mockito.mock(DrugDao.class);
+        org.mockito.Mockito.when(drugDao.find((Object) Integer.valueOf(7))).thenReturn(source);
+        org.mockito.Mockito.when(drugDao.addNewDrug(replacement)).thenAnswer(invocation -> {
+            replacement.setId(90);
+            return true;
+        });
+        try (var audit = org.mockito.Mockito.mockStatic(io.github.carlos_emr.carlos.log.LogAction.class)) {
+            Runnable write = () -> {
+                if ("update".equals(operation)) updateDrug(info, replacement);
+                else prescribe(info, java.util.List.of(replacement), 1);
+            };
+            if (details && safe) {
+                write.run();
+                assertThat(source.isArchived()).isTrue();
+                assertThat(source.getCdsCurrentness()).isEqualTo("CURRENT");
+                assertThat(source.getSpecial()).isEqualTo("Take one tablet");
+                assertThat(replacement.getId()).isEqualTo(90);
+                assertThat(replacement.getCdsCurrentness()).isNull();
+                assertThat(replacement.getUnitName()).isNull();
+            } else {
+                assertThatThrownBy(write::run).isInstanceOf(
+                        io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsMedicationCompatibilityException.class);
+                assertThat(source.isArchived()).isFalse();
+                org.mockito.Mockito.verify(drugDao, org.mockito.Mockito.never()).addNewDrug(org.mockito.ArgumentMatchers.any());
+            }
+        }
+    }
+
+    @Test
+    void shouldDistinguishAMissingPrescription_andRefuseToDiscontinueAnUnassignedOne() {
+        drugDao = org.mockito.Mockito.mock(DrugDao.class);
+        var info = new LoggedInInfo();
+        assertThatThrownBy(() -> getDrug(info, 999)).isInstanceOf(RxManager.DrugNotFound.class);
+        var unassigned = new Drug();
+        unassigned.setId(9);
+        org.mockito.Mockito.when(drugDao.find(9)).thenReturn(unassigned);
+        assertThat(discontinue(info, 9, 1, "allergy")).isFalse();
+    }
+
+    @Test
+    void shouldKeepAnIndependentDispensingUnit_whenBothLegacyAmountsAreAbsent() {
+        var stored = new Drug();
+        stored.setCustomName("Synthetic medicine");
+        stored.setQuantity(null);
+        stored.setUnitName("bottle");
+        var edited = new Drug();
+        edited.setCustomName("Synthetic medicine");
+        edited.setQuantity(null);
+        edited.preserveUnchangedMedicationValues(stored);
+        assertThat(edited.getQuantity()).isNull();
+        assertThat(edited.getUnitName()).isEqualTo("bottle");
+    }
+
+    @Test
+    void shouldRequireAPatientBeforeAccessingStorage_whenAddingOrUpdatingADrug() {
+        var info = new LoggedInInfo();
+        var missingPatient = new Drug();
+        missingPatient.setDemographicId(null);
+        drugDao = org.mockito.Mockito.mock(DrugDao.class);
+        for (Drug request : java.util.Arrays.asList(null, missingPatient)) {
+            assertThatThrownBy(() -> addDrug(info, request))
+                    .isInstanceOf(IllegalArgumentException.class).hasMessage("A prescription patient is required");
+            assertThatThrownBy(() -> updateDrug(info, request))
+                    .isInstanceOf(IllegalArgumentException.class).hasMessage("A prescription patient is required");
+        }
+        org.mockito.Mockito.verifyNoInteractions(drugDao);
+    }
+
+    @Test
+    void shouldKeepTheFailureCause_whenAnArchiveFailsForReasonsOtherThanAWriteConflict() {
+        var info = new LoggedInInfo();
+        var source = createTestDrug();
+        source.setId(2);
+        source.setDemographicId(1);
+        drugDao = org.mockito.Mockito.mock(DrugDao.class);
+        org.mockito.Mockito.when(drugDao.find(2)).thenReturn(source);
+        var failure = new jakarta.persistence.PersistenceException("storage unavailable");
+        org.mockito.Mockito.when(drugDao.archiveIfActive(org.mockito.ArgumentMatchers.eq(2),
+                org.mockito.ArgumentMatchers.eq(1), org.mockito.ArgumentMatchers.eq(Drug.REPRESCRIBED),
+                org.mockito.ArgumentMatchers.any())).thenThrow(failure);
+
+        assertThatThrownBy(() -> archiveDrug(info, 2, 1, Drug.REPRESCRIBED)).isSameAs(failure);
+        assertThat(source.isArchived()).isFalse();
+    }
+
+    @Test
+    void shouldSignalAConflict_whenMariaDbRejectsAConcurrentArchive() {
+        var info = new LoggedInInfo();
+        var source = createTestDrug();
+        source.setId(2);
+        source.setDemographicId(1);
+        drugDao = org.mockito.Mockito.mock(DrugDao.class);
+        org.mockito.Mockito.when(drugDao.find(2)).thenReturn(source);
+        var failure = new jakarta.persistence.PersistenceException(new java.sql.SQLException("Concurrent archive", "40001", 1213));
+        org.mockito.Mockito.when(drugDao.archiveIfActive(org.mockito.ArgumentMatchers.eq(2),
+                org.mockito.ArgumentMatchers.eq(1), org.mockito.ArgumentMatchers.eq(Drug.REPRESCRIBED),
+                org.mockito.ArgumentMatchers.any())).thenThrow(failure);
+
+        assertThatThrownBy(() -> archiveDrug(info, 2, 1, Drug.REPRESCRIBED)).isInstanceOf(RxSourceVersionValidator.Conflict.class);
+        assertThat(source.isArchived()).isFalse();
     }
 
     @Nested
@@ -168,6 +330,38 @@ class RxManagerUnitTest extends RxManagerImpl {
     @Nested
     @DisplayName("addDrug")
     class AddDrug {
+        @Test
+        void shouldPreserveMeasuredPackageWording_onlyAfterTheWrittenRefillsAgree() {
+            Drug drug = createTestDrug();
+            drug.setId(null);
+            drug.setQuantity("2");
+            drug.setUnitName("bottles");
+            drug.setRepeat(0);
+            String written = "Take as directed\nQty:2 bottles of 120 mL Repeats:3";
+            drug.setSpecial(written);
+            assertThatThrownBy(() -> addDrug(new LoggedInInfo(), drug)).isInstanceOf(
+                    io.github.carlos_emr.carlos.prescript.util.PrescriptionDispensingFooter.ConflictingInstructionsException.class);
+            assertThat(drug.getId()).isNull();
+            drug.setRepeat(3);
+            assertThat(addDrug(new LoggedInInfo(), drug).getSpecial()).isEqualTo(written);
+        }
+
+        @Test
+        void shouldRequireReconciliation_whenAddingAConflictingPrescription() {
+            Drug drug = createTestDrug();
+            drug.setId(null);
+            drug.setQuantity("3");
+            drug.setUnitName("bottles");
+            drug.setRepeat(0);
+            drug.setSpecial("Take as directed\nQty:2 bottles Repeats:0");
+            assertThatThrownBy(() -> addDrug(new LoggedInInfo(), drug))
+                    .isInstanceOf(io.github.carlos_emr.carlos.prescript.util.PrescriptionDispensingFooter.ConflictingInstructionsException.class);
+            assertThat(drug.getId()).isNull();
+
+            drug.setQuantity("2");
+            assertThat(addDrug(new LoggedInInfo(), drug).getSpecial()).endsWith("Qty:2 bottles Repeats:0");
+        }
+
 
         @Test
         @DisplayName("should return drug with generated ID for valid drug")
@@ -180,7 +374,7 @@ class RxManagerUnitTest extends RxManagerImpl {
             Drug result = addDrug(info, drug);
 
             assertThat(result).isNotNull();
-            assertThat(result.getId()).isEqualTo(1);
+            assertThat(result.getId()).isEqualTo(3);
         }
 
         @Test
@@ -198,6 +392,256 @@ class RxManagerUnitTest extends RxManagerImpl {
     @Nested
     @DisplayName("updateDrug")
     class UpdateDrug {
+
+        @ParameterizedTest
+        @org.junit.jupiter.params.provider.CsvSource(nullValues = "NONE", value = {
+            "Qty:7 mL,7,NONE,14,NONE,Qty:14 mL",
+            "Repeats:2,NONE,2,NONE,0,Repeats:0",
+            "Qté/Mitte: 7.00 mL,7,NONE,7,0,Qté/Mitte: 7.00 mL Répétitions:0",
+            "Repite: 0,NONE,0,14,0,Cant/Mitte:14 mL Repite: 0",
+            "Qtd/Mitte:7 mL,7,NONE,14,1,Qtd/Mitte:14 mL Repetições:1",
+            "ponownie: 2,NONE,2,7,1,Ilość/Mitte:7 mL ponownie: 1"
+        })
+        void shouldSaveOnlyVerifiedDispensingChangesAndArchiveTheOriginal_whenOneFieldWasRecorded(
+                String footer, String amount, Integer count, String nextAmount, Integer nextCount, String updatedFooter) {
+            String prefix = "Take as directed\r\n";
+            String suffix = " No Subs\r\nLU Code: 123\r\nContact the clinic next week";
+            Drug source = writtenPrescription(prefix + footer + suffix);
+            source.setQuantity(amount);
+            source.setRepeat(count);
+            var converter = new io.github.carlos_emr.carlos.webserv.rest.conversion.DrugConverterImpl();
+            var actor = new LoggedInInfo();
+            var replacement = converter.getAsDomainObject(actor, converter.getAsTransferObject(actor, source));
+            replacement.setExactMedicationDetails(nextAmount, "mL", null, null);
+            replacement.setRepeat(nextCount);
+            Drug written = updateDrug(actor, replacement);
+            assertThat(written.getSpecial()).isEqualTo(prefix + updatedFooter + suffix);
+            assertThat(written.getFullOutLine()).isEqualTo(Drug.getFullOutLine(written.getSpecial()));
+            assertThat(written.getRepeat()).isEqualTo(nextCount);
+            assertThat(written.getQuantity()).isEqualTo(nextAmount);
+            assertThat(source.getSpecial()).isEqualTo(prefix + footer + suffix);
+            assertThat(source.isArchived()).isTrue();
+        }
+
+        @ParameterizedTest
+        @org.junit.jupiter.params.provider.CsvSource(nullValues = "NONE", value = {
+            "2,bottles,NONE,2 bottles (120 mL)", "2,bottles,0,2 bottles (120 mL) Repeats:0",
+            "2,tubes,NONE,2 tubes", "2,bottles (60 mL),NONE,2 bottles (60 mL)"
+        })
+        void shouldKeepTheSizeOfAnEchoedPackage_whenOnlyItsCountChangesAndRefillsWereUnknown(
+                String quantity, String unit, Integer repeats, String expected) {
+            String before = "Take as directed\r\nQty:1 bottle (120 mL)\r\nCall next week";
+            Drug source = writtenPrescription(before);
+            source.setQuantity("1");
+            source.setUnitName("bottle");
+            source.setRepeat(null);
+            var converter = new io.github.carlos_emr.carlos.webserv.rest.conversion.DrugConverterImpl();
+            var actor = new LoggedInInfo();
+            var replacement = converter.getAsDomainObject(actor, converter.getAsTransferObject(actor, source));
+            replacement.setExactMedicationDetails(quantity, unit, null, null);
+            replacement.setRepeat(repeats);
+            Drug saved = updateDrug(actor, replacement);
+            assertThat(saved.getSpecial()).isEqualTo("Take as directed\r\nQty:" + expected + "\r\nCall next week");
+            assertThat(saved.getRepeat()).isEqualTo(repeats);
+            assertThat(source.getSpecial()).isEqualTo(before);
+            assertThat(source.isArchived()).isTrue();
+        }
+
+        @ParameterizedTest
+        @org.junit.jupiter.params.provider.ValueSource(strings = {
+                "Qty:7 mL Repeats:0", "Qty:7 mL Repeats:0\nUse an amber bottle",
+                "Qté/Mitte: 7 mL\r\nRépétitions: 0 No Subs", "Qty:7 mL Repeats:0\nReview in 7 days"})
+        void shouldUpdateOnlyTheGeneratedDispensingValues_whenReplacingALegacyPrescription(String footer) {
+            Drug source = writtenPrescription("Take as directed\n" + footer);
+            String original = source.getSpecial();
+            var converter = new io.github.carlos_emr.carlos.webserv.rest.conversion.DrugConverterImpl();
+            var actor = new LoggedInInfo();
+            var dto = converter.getAsTransferObject(actor, source);
+            dto.setQuantity(14);
+            dto.setRepeats(2);
+            Drug replacement = updateDrug(actor, converter.getAsDomainObject(actor, dto));
+            String expected = original.replace("7 mL", "14 mL").replace(":0", ":2").replace(": 0", ": 2");
+            assertThat(replacement.getQuantity()).isEqualTo("14");
+            assertThat(replacement.getUnitName()).isEqualTo("mL");
+            assertThat(replacement.getSpecial()).isEqualTo(expected);
+            assertThat(replacement.getFullOutLine()).isEqualTo(Drug.getFullOutLine(expected));
+            assertThat(source.getSpecial()).isEqualTo(original);
+            assertThat(source.isArchived()).isTrue();
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"Qty:7 mL for pickup weekly Repeats:0", "Qty:12 mL Repeats:0",
+                "Qty:7 mL", "Qty:7 mL Repeats:0\nQty:3 mL Repeats:1", "Dispense only 7 mL per visit",
+                "Qty:7 mL Repeats:0\nDispense only 7 mL per visit", "Qty:7 mL Repeats:0 with 3 more on request",
+                "Repeats:0\nQty:7 mL", "Repeats:0", "Previous directions were Qty:7 mL Repeats:0",
+                "Qty:7 mL Repeats:8", "Qty:7 mL Repeats:0 Repeats:0", "Qty:  Repeats:0"})
+        void shouldRequireReconciliationBeforeWriting_whenDispensingInstructionsAreAmbiguous(String text) {
+            Drug source = writtenPrescription("Take as directed\n" + text);
+            var converter = new io.github.carlos_emr.carlos.webserv.rest.conversion.DrugConverterImpl();
+            var actor = new LoggedInInfo();
+            var dto = converter.getAsTransferObject(actor, source);
+            dto.setQuantity(14);
+            assertThatThrownBy(() -> updateDrug(actor, converter.getAsDomainObject(actor, dto)))
+                    .hasMessageContaining("written dispensing instructions");
+            assertThat(source.isArchived()).isFalse();
+            assertThat(addNewDrugCallCount).isZero();
+            dto.setInstructions("Take as directed\nDispense only 14 mL per visit");
+            assertThat(updateDrug(actor, converter.getAsDomainObject(actor, dto)).getSpecial()).isEqualTo(dto.getInstructions());
+        }
+
+        @ParameterizedTest
+        @org.junit.jupiter.params.provider.CsvSource({
+                "7,bottle,3,Qty:7 bottle Repeats:3", "7,,0,Qty:7 Repeats:0", "1/2,bottle,0,Qty:1/2 bottle Repeats:0",
+                "7,mL,0,Qty:7 mL Repeats:0", "7,mL,4,Qty:7 mL Repeats:4"})
+        void shouldReconcileDispensing_whenExactFieldsAreEdited(String amount, String unit, int repeats, String expectedFooter) {
+            Drug source = writtenPrescription("Take as directed\nQty:7 mL Repeats:0");
+            var converter = new io.github.carlos_emr.carlos.webserv.rest.conversion.DrugConverterImpl();
+            var actor = new LoggedInInfo();
+            var dto = converter.getAsTransferObject(actor, source);
+            var incoming = converter.getAsDomainObject(actor, dto);
+            incoming.setExactMedicationDetails(amount, unit, null, null);
+            incoming.setRepeat(repeats);
+            assertThat(updateDrug(actor, incoming).getSpecial()).isEqualTo("Take as directed\n" + expectedFooter);
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"Qty:7 mL Repeats:0", "Repeats:0", "Dispense only 7 mL"})
+        void shouldRejectOmittedDirections_whenTheyContainDispensingInformation(String original) {
+            Drug source = writtenPrescription(original);
+            var converter = new io.github.carlos_emr.carlos.webserv.rest.conversion.DrugConverterImpl();
+            var actor = new LoggedInInfo();
+            var dto = converter.getAsTransferObject(actor, source);
+            dto.setQuantity(14);
+            dto.setInstructions(null);
+            assertThatThrownBy(() -> updateDrug(actor, converter.getAsDomainObject(actor, dto)))
+                    .isInstanceOf(PrescriptionWriteException.class);
+            assertThat(source.isArchived()).isFalse();
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"1E2", "1/0"})
+        void shouldRequireExplicitReconciliation_whenReplacementQuantityIsNotAPlainValidAmount(String quantity) {
+            Drug source = writtenPrescription("Take as directed\nQty:7 mL Repeats:0");
+            var converter = new io.github.carlos_emr.carlos.webserv.rest.conversion.DrugConverterImpl();
+            var actor = new LoggedInInfo();
+            var incoming = converter.getAsDomainObject(actor, converter.getAsTransferObject(actor, source));
+            incoming.setExactMedicationDetails(quantity, "mL", null, null);
+            assertThatThrownBy(() -> updateDrug(actor, incoming)).isInstanceOf(PrescriptionWriteException.class);
+            assertThat(source.isArchived()).isFalse();
+        }
+
+        @Test
+        void shouldKeepTheLimitedUseCode_whenEditingAStoredFractionWithLeadingSpace() {
+            var original = writtenPrescription("Take once\nQty:1/2 bottle Repeats:0 LU Code: 123");
+            original.setExactMedicationDetails(" 1/2", "bottle", original.getDosage(), null);
+            original.setRepeat(0);
+            var replacement = writtenPrescription(original.getSpecial());
+            replacement.setExactMedicationDetails("3/4", "bottle", null, null);
+            replacement.setRepeat(1);
+            replacement.prepareForReplacement(original);
+            assertThat(replacement.getSpecial()).isEqualTo("Take once\nQty:3/4 bottle Repeats:1 LU Code: 123");
+            assertThat(original.getQuantity()).isEqualTo(" 1/2");
+        }
+
+        @Test
+        void shouldAllowAnExplicitQuantityClear_whenTheWrittenFooterIsReconciled() {
+            Drug source = writtenPrescription("Take as directed\nQty:7 mL Repeats:0");
+            var converter = new io.github.carlos_emr.carlos.webserv.rest.conversion.DrugConverterImpl();
+            var actor = new LoggedInInfo();
+            var dto = converter.getAsTransferObject(actor, source);
+            var incoming = converter.getAsDomainObject(actor, dto);
+            incoming.setExactMedicationDetails(null, null, null, null);
+            assertThatThrownBy(() -> updateDrug(actor, incoming)).isInstanceOf(PrescriptionWriteException.class);
+            assertThat(source.isArchived()).isFalse();
+            incoming.setSpecial("Take as directed");
+            Drug written = updateDrug(actor, incoming);
+            assertThat(written.getSpecial()).isEqualTo("Take as directed");
+            assertThat(written.getQuantity()).isNull();
+        }
+
+        @Test
+        void shouldPreserveUnitlessDirections_whenThereIsNoFooter() {
+            Drug source = writtenPrescription(null);
+            var incoming = new Drug();
+            incoming.setGenericName("ASA");
+            incoming.setId(source.getId());
+            incoming.setDemographicId(1);
+            incoming.setQuantity("14");
+            assertThat(updateDrug(new LoggedInInfo(), incoming).getSpecial()).isNull();
+        }
+
+        @ParameterizedTest
+        @ValueSource(booleans = {true, false})
+        void shouldSaveTheConfirmedPackageOnTheNewOrder_whenTheRenewalSendsEmptyDirections(boolean noSubs) {
+            String written = "Qty:1 box (30 tablets) Repeats:0 No Subs";
+            Drug source = writtenPrescription(written);
+            source.setProviderNo("999001");
+            source.setQuantity("1");
+            source.setUnitName("box");
+            source.setNoSubs(true);
+            var converter = new io.github.carlos_emr.carlos.webserv.rest.conversion.DrugConverterImpl();
+            var actor = new LoggedInInfo();
+            var order = converter.getAsTransferObject(actor, source);
+            String directions = io.github.carlos_emr.carlos.prescript.util.RxUtil.renewalDirections(source);
+            assertThat(directions).isEmpty();
+            order.setInstructions(directions);
+            order.setNoSubstitutions(noSubs);
+
+            Drug saved = updateDrug(actor, converter.getAsDomainObject(actor, order));
+            assertThat(saved.getSpecial()).isEqualTo(noSubs ? written : "Qty:1 box (30 tablets) Repeats:0");
+            assertThat(saved.getQuantity()).isEqualTo("1");
+            assertThat(saved.getUnitName()).isEqualTo("box");
+            assertThat(saved.getNoSubs()).isEqualTo(noSubs);
+            assertThat(source.getSpecial()).isEqualTo(written);
+            assertThat(source.isArchived()).isTrue();
+        }
+
+        @Test
+        void shouldKeepThePharmacyNote_whenRefreshingAnInlineLegacyFooter() {
+            Drug source = writtenPrescription("Take as directed Qty:7 mL Repeats:0\nDispense in an amber bottle");
+            var converter = new io.github.carlos_emr.carlos.webserv.rest.conversion.DrugConverterImpl();
+            var actor = new LoggedInInfo();
+            var dto = converter.getAsTransferObject(actor, source);
+            dto.setQuantity(14);
+            Drug written = updateDrug(actor, converter.getAsDomainObject(actor, dto));
+            assertThat(written.getSpecial()).isEqualTo("Take as directed Qty:14 mL Repeats:0\nDispense in an amber bottle");
+        }
+
+        @Test
+        void shouldSaveTheOriginalIngredientsOnTheReplacement_whenOnlyThePharmacyNoteChanges() {
+            var original = writtenPrescription("Take as directed");
+            String ingredients = "  [{\"name\":\"Recorded ingredient\",\"strength\":\"5\",\"unit\":\"mg\"}] ";
+            original.setExactMedicationDetails("7", "mL", "5 mg", ingredients);
+            var converter = new io.github.carlos_emr.carlos.webserv.rest.conversion.DrugConverterImpl();
+            var actor = new LoggedInInfo();
+            var request = converter.getAsTransferObject(actor, original);
+            var exact = new io.github.carlos_emr.carlos.webserv.rest.to.model.MedicationDetails();
+            exact.setDosageText("5 mg");
+            exact.setQuantityText("7");
+            exact.setDispenseUnit("mL");
+            request.setMedicationDetails(exact);
+            request.setAdditionalInstructions("Changed pharmacy note");
+
+            Drug replacement = updateDrug(actor, converter.getAsDomainObject(actor, request));
+
+            assertThat(replacement.getMedicationComponents()).isEqualTo(ingredients);
+            assertThat(replacement.getSpecialInstruction()).isEqualTo("Changed pharmacy note");
+            assertThat(original.isArchived()).isTrue();
+            assertThat(original.getMedicationComponents()).isEqualTo(ingredients);
+        }
+
+        private Drug writtenPrescription(String text) {
+            Drug source = new Drug();
+            source.setId(4);
+            source.setDemographicId(1);
+            source.setGenericName("ASA");
+            source.setQuantity("7");
+            source.setUnitName("mL");
+            source.setRepeat(0);
+            source.setSpecial(text);
+            ((MockDrugDao) drugDao).seed(source);
+            return source;
+        }
 
         @Test
         void shouldRejectStaleVersion_beforeAnyMedicationWrite() {
@@ -225,6 +669,7 @@ class RxManagerUnitTest extends RxManagerImpl {
         @Test
         @DisplayName("should archive old drug and return new version")
         void shouldArchiveOldDrug_andReturnNewVersion() {
+            drugDao.find(1).setArchived(false);
             LoggedInInfo info = new LoggedInInfo();
             Drug drug = new Drug();
             drug.setDemographicId(1);
@@ -235,6 +680,8 @@ class RxManagerUnitTest extends RxManagerImpl {
 
             assertThat(result).isNotNull();
             assertThat(drug.getGenericName()).isEqualTo("ASA");
+            // This replacement dropped the source brand. Its original indications belong only to the source.
+            assertThat(copiedFrom).isNull();
             assertThat(mergedDrug).isNotNull();
             assertThat(mergedDrug.isArchived()).isTrue();
             assertThat(mergedDrug.getArchivedReason()).isEqualTo("represcribed");
@@ -389,11 +836,39 @@ class RxManagerUnitTest extends RxManagerImpl {
             Drug edit = converter.getAsDomainObject(info, dto);
 
             assertThatThrownBy(() -> updateDrug(info, edit))
-                    .isInstanceOf(io.github.carlos_emr.carlos.prescript.util.PrescriptionDispensingFooter.ConflictingInstructionsException.class);
+                    .isInstanceOf(PrescriptionWriteException.class).hasMessageContaining("written dispensing instructions");
             assertThat(stored.isArchived()).isFalse();
             assertThat(stored.getQuantity()).isEqualTo("7");
             assertThat(addNewDrugCallCount).isZero();
             assertThat(mergedDrug).isNull();
+        }
+
+        @Test
+        void shouldCarryEmbeddedDispenseUnit_whenRestReplacesOnlyTheAmount() throws Exception {
+            Drug stored = storedLiquid("2.5 mL", "Take daily\nQty:2.5 mL Repeats:0");
+            stored.setUnitName(null);
+            var info = new LoggedInInfo();
+            var converter = new io.github.carlos_emr.carlos.webserv.rest.conversion.DrugConverterImpl();
+            var dto = converter.getAsTransferObject(info, stored);
+            dto.setQuantity(14);
+            Drug replacement = updateDrug(info, converter.getAsDomainObject(info, dto));
+            assertThat(replacement.getQuantity()).isEqualTo("14");
+            assertThat(replacement.getUnitName()).isEqualTo("mL");
+            assertThat(replacement.getSpecial()).isEqualTo("Take daily\nQty:14 mL Repeats:0");
+        }
+
+        @Test
+        void shouldRefuseArchiving_whenAFooterOnlyEditConflicts() throws Exception {
+            Drug stored = storedLiquid("7", "Take daily\nQty:7 mL Repeats:0");
+            var info = new LoggedInInfo();
+            var converter = new io.github.carlos_emr.carlos.webserv.rest.conversion.DrugConverterImpl();
+            var dto = converter.getAsTransferObject(info, stored);
+            dto.setInstructions("Take daily\nQty:14 mL Repeats:0");
+            Drug replacement = converter.getAsDomainObject(info, dto);
+            assertThatThrownBy(() -> updateDrug(info, replacement))
+                    .isInstanceOf(io.github.carlos_emr.carlos.prescript.util.PrescriptionDispensingFooter.ConflictingInstructionsException.class);
+            assertThat(stored.isArchived()).isFalse();
+            assertThat(addNewDrugCallCount).isZero();
         }
 
         private Drug storedLiquid(String quantity, String directions) {
@@ -781,6 +1256,7 @@ class RxManagerUnitTest extends RxManagerImpl {
         @Test
         @DisplayName("should return null when add fails")
         void shouldReturnNull_whenAddFails() {
+            drugDao.find(1).setArchived(false);
             LoggedInInfo info = new LoggedInInfo();
             Drug drug = new Drug();
             drug.setDemographicId(1);
@@ -851,7 +1327,7 @@ class RxManagerUnitTest extends RxManagerImpl {
         void shouldDiscontinue_withValidReason(String reason) {
             LoggedInInfo info = new LoggedInInfo();
 
-            boolean result = discontinue(info, 1, 1, reason);
+            boolean result = discontinue(info, 2, 1, reason);
 
             assertThat(result).isTrue();
             assertThat(mergedDrug).isNotNull();
@@ -877,7 +1353,9 @@ class RxManagerUnitTest extends RxManagerImpl {
         @DisplayName("should create prescription with single drug")
         void shouldCreatePrescription_withSingleDrug() {
             List<Drug> drugs = new ArrayList<>();
-            drugs.add(createTestDrug());
+            Drug newDrug = createTestDrug();
+            newDrug.setId(null);
+            drugs.add(newDrug);
             LoggedInInfo info = new LoggedInInfo();
 
             PrescriptionDrugs pd = prescribe(info, drugs, 1);
@@ -885,6 +1363,43 @@ class RxManagerUnitTest extends RxManagerImpl {
             assertThat(pd).isNotNull();
             assertThat(pd.drugs).hasSize(1);
             assertThat(pd.prescription).isNotNull();
+        }
+
+        @org.junit.jupiter.params.ParameterizedTest
+        @org.junit.jupiter.params.provider.ValueSource(booleans = {false, true})
+        void shouldRefuseTheWholeBatch_beforeIssuingAnUnchangedHistoricalInvertedRange(boolean echoed) {
+            Drug source = createTestDrug();
+            source.setId(44);
+            source.setTakeMin(3);
+            source.setTakeMax(2);
+            ((MockDrugDao) drugDao).seed(source);
+            Drug renewal = createTestDrug();
+            renewal.setId(44);
+            renewal.recordRestFieldPresence(false, echoed, echoed);
+            if (echoed) {
+                renewal.setTakeMin(3);
+                renewal.setTakeMax(2);
+            }
+            Drug valid = createTestDrug();
+            valid.setId(null);
+            var prescriptions = org.mockito.Mockito.mock(PrescriptionManager.class);
+            prescriptionManager = prescriptions;
+            assertThatThrownBy(() -> prescribe(new LoggedInInfo(), List.of(valid, renewal), 1))
+                    .isInstanceOf(Drug.InvalidDoseRangeException.class);
+            org.mockito.Mockito.verifyNoInteractions(prescriptions);
+            assertThat(source.isArchived()).isFalse();
+            assertThat(addNewDrugCallCount).isZero();
+        }
+
+        @Test
+        void shouldRefuseTheHeader_whenTwoOrdersReplaceTheSameSource() {
+            var prescriptions = org.mockito.Mockito.mock(PrescriptionManager.class);
+            prescriptionManager = prescriptions;
+            java.util.List<Drug> candidates = java.util.List.of(createTestDrug(), createTestDrug());
+            candidates.forEach(candidate -> candidate.setId(2));
+            assertThatThrownBy(() -> prescribe(new LoggedInInfo(), candidates, 1))
+                    .isInstanceOf(RxSourceVersionValidator.Conflict.class);
+            org.mockito.Mockito.verifyNoInteractions(prescriptions);
         }
 
         @Test
@@ -898,7 +1413,9 @@ class RxManagerUnitTest extends RxManagerImpl {
         @Test
         void shouldLeaveMedicationUnwritten_whenThePrescriptionHeaderCannotBeCreated() {
             var info = new LoggedInInfo();
-            var drugs = java.util.List.of(createTestDrug());
+            var freshDrug = createTestDrug();
+            freshDrug.setId(null);
+            var drugs = java.util.List.of(freshDrug);
             assertThat(prescribe(info, drugs, null)).isNull();
             prescriptionManager = org.mockito.Mockito.mock(PrescriptionManager.class);
             assertThatThrownBy(() -> prescribe(info, drugs, 1)).isInstanceOf(PrescriptionWriteException.class);
@@ -912,6 +1429,42 @@ class RxManagerUnitTest extends RxManagerImpl {
             var result = prescribe(new LoggedInInfo(), java.util.List.of(drug), 1);
             assertThat(result.drugs).hasSize(1);
             assertThat(result.drugs.getFirst().getId()).isPositive();
+        }
+
+        @Test
+        void shouldLinkANewOrderAndARenewalToOneHeader_whenTheSourceHasAUnitWithoutAnAmount() {
+            var info = new LoggedInInfo();
+            Drug original = createTestDrug();
+            original.setId(24);
+            original.setQuantity(null);
+            original.setUnitName("mL");
+            ((MockDrugDao) drugDao).seed(original);
+            Drug renewal = createTestDrug();
+            renewal.setId(24);
+            renewal.setQuantity(null);
+            renewal.setUnitName("bottle");
+            Drug fresh = createTestDrug();
+            fresh.setId(-1);
+            fresh.setQuantity("7");
+            fresh.setUnitName("tablet");
+            var orders = List.of(fresh, renewal);
+            var header = org.mockito.Mockito.mock(Prescription.class);
+            org.mockito.Mockito.when(header.getId()).thenReturn(91);
+            prescriptionManager = org.mockito.Mockito.mock(PrescriptionManager.class);
+            org.mockito.Mockito.when(prescriptionManager.createNewPrescription(info, orders, 1)).thenReturn(header);
+
+            var result = prescribe(info, orders, 1);
+
+            org.mockito.Mockito.verify(prescriptionManager).createNewPrescription(info, orders, 1);
+            assertThat(result.prescription).isSameAs(header);
+            assertThat(result.drugs).extracting(Drug::getId).containsExactly(3, 4);
+            assertThat(result.drugs).extracting(Drug::getScriptNo).containsExactly(91, 91);
+            assertThat(result.drugs).extracting(Drug::getQuantity).containsExactly("7", null);
+            assertThat(result.drugs).extracting(Drug::getUnitName).containsExactly("tablet", "bottle");
+            assertThat(original.isArchived()).isTrue();
+            assertThat(original.getArchivedReason()).isEqualTo(Drug.REPRESCRIBED);
+            assertThat(original.getQuantity()).isNull();
+            assertThat(original.getUnitName()).isEqualTo("mL");
         }
 
         @Test
@@ -933,15 +1486,17 @@ class RxManagerUnitTest extends RxManagerImpl {
         @DisplayName("should create prescription with multiple drugs")
         void shouldCreatePrescription_withMultipleDrugs() {
             List<Drug> drugs = new ArrayList<>();
-            drugs.add(createTestDrug());
-            drugs.add(createTestDrug());
-            drugs.add(createTestDrug());
+            for (int i = 0; i < 3; i++) {
+                Drug newDrug = createTestDrug();
+                newDrug.setId(null);
+                drugs.add(newDrug);
+            }
             LoggedInInfo info = new LoggedInInfo();
 
             PrescriptionDrugs pd = prescribe(info, drugs, 1);
 
             assertThat(pd).isNotNull();
-            assertThat(pd.drugs).hasSize(3);
+            assertThat(pd.drugs).extracting(Drug::getId).containsExactly(3, 4, 5);
             assertThat(pd.prescription).isNotNull();
         }
 
@@ -1193,6 +1748,104 @@ class RxManagerUnitTest extends RxManagerImpl {
             assertThat(archiveDrug(info, 20, 1, Drug.REPRESCRIBED)).isFalse();
             assertThat(mergedDrug).isNull();
         }
+
+        @Test
+        @DisplayName("should archive matching drug with lifecycle snapshot and delegate addFavorite")
+        void shouldArchiveMatchingDrugAndDelegateAddFavorite_whenAuthorized() {
+            LoggedInInfo info = new LoggedInInfo();
+            try (var logAction = org.mockito.Mockito.mockStatic(io.github.carlos_emr.carlos.log.LogAction.class)) {
+                assertThat(archiveDrug(info, 2, 1, Drug.REPRESCRIBED)).isTrue();
+            }
+            assertThat(mergedDrug).isNotNull();
+            assertThat(mergedDrug.isArchived()).isTrue();
+            assertThat(mergedDrug.getArchivedReason()).isEqualTo(Drug.REPRESCRIBED);
+            assertThat(org.springframework.test.util.ReflectionTestUtils.getField(
+                    mergedDrug, "archivedBeforeLifecycle")).isEqualTo(false);
+
+            favoriteDao = org.mockito.Mockito.mock(io.github.carlos_emr.carlos.commn.dao.FavoriteDao.class);
+            assertThat(addFavorite(null)).isFalse();
+            var favorite = new io.github.carlos_emr.carlos.commn.model.Favorite();
+            assertThat(addFavorite(favorite)).isTrue();
+            org.mockito.Mockito.verify(favoriteDao).createOrFind(favorite);
+
+            var existingFavorite = new io.github.carlos_emr.carlos.commn.model.Favorite();
+            existingFavorite.setId(42);
+            var duplicateCandidate = new io.github.carlos_emr.carlos.commn.model.Favorite();
+            org.mockito.Mockito.when(favoriteDao.createOrFind(duplicateCandidate)).thenReturn(existingFavorite);
+            assertThat(addFavorite(duplicateCandidate)).isTrue();
+            assertThat(duplicateCandidate.getId()).isEqualTo(42);
+
+            var presetIdCandidate = new io.github.carlos_emr.carlos.commn.model.Favorite();
+            presetIdCandidate.setId(99);
+            org.mockito.Mockito.when(favoriteDao.createOrFind(presetIdCandidate)).thenReturn(presetIdCandidate);
+            assertThat(addFavorite(presetIdCandidate)).isTrue();
+            assertThat(presetIdCandidate.getId()).isEqualTo(99);
+
+            // Already-archived drugs must not have their discontinuation reason overwritten.
+            mergedDrug = null;
+            assertThat(archiveDrug(info, 2, 1, Drug.ARCHIVED_REASON_LT_DISABLED)).isFalse();
+            assertThat(discontinue(info, 2, 1, "other")).isFalse();
+            assertThat(mergedDrug).isNull();
+        }
+
+        @Test
+        @DisplayName("should cover getDrug, rowVersion conflicts, null discontinue reason, and prescribe guards")
+        void shouldCoverGetDrugRowVersionAndPrescribeGuards_inRxManagerImpl() {
+            LoggedInInfo info = new LoggedInInfo();
+            try (var logAction = org.mockito.Mockito.mockStatic(io.github.carlos_emr.carlos.log.LogAction.class)) {
+                assertThat(getDrug(info, 2)).isNotNull();
+            }
+
+            // Null discontinue reason throws UnsupportedOperationException.
+            assertThatThrownBy(() -> discontinue(info, 2, 1, null))
+                    .isInstanceOf(UnsupportedOperationException.class);
+
+            // updateDrug rejects already-archived drug (id=1) and mismatched rowVersion on active drug (id=2).
+            Drug archivedUpdate = createTestDrug();
+            archivedUpdate.setId(1);
+            assertThatThrownBy(() -> updateDrug(info, archivedUpdate))
+                    .isInstanceOf(RxSourceVersionValidator.Conflict.class);
+
+            Drug activeOriginal = drugDao.find(2);
+            activeOriginal.setRowVersion(5L);
+            Drug staleUpdate = createTestDrug();
+            staleUpdate.setId(2);
+            staleUpdate.setRowVersion(4L);
+            assertThatThrownBy(() -> updateDrug(info, staleUpdate))
+                    .isInstanceOf(RxSourceVersionValidator.Conflict.class);
+
+            Drug matchingVersionUpdate = createTestDrug();
+            matchingVersionUpdate.setId(2);
+            matchingVersionUpdate.setRowVersion(5L);
+            assertThat(updateDrug(info, matchingVersionUpdate)).isNotNull();
+
+            // prescribe sanity checks (null info, null/empty drugs, null/negative demoNo).
+            Drug freshDrug = createTestDrug();
+            freshDrug.setId(0);
+            freshDrug.setGenericName("ASA");
+            assertThat(prescribe(null, List.of(freshDrug), 1)).isNull();
+            assertThat(prescribe(info, null, 1)).isNull();
+            assertThat(prescribe(info, List.of(), 1)).isNull();
+            assertThat(prescribe(info, List.of(freshDrug), null)).isNull();
+            assertThat(prescribe(info, List.of(freshDrug), -1)).isNull();
+
+            // Non-positive drug ID is normalized to null for insert.
+            assertThat(prescribe(info, List.of(freshDrug), 1)).isNotNull();
+
+            // createNewPrescription returning null throws PrescriptionWriteException.
+            Drug deniedDemoDrug = createTestDrug();
+            deniedDemoDrug.setId(null);
+            deniedDemoDrug.setDemographicId(11);
+            securityInfoManager = new SecurityInfoManagerImpl() {
+                /** Grants this request access so the test reaches the prescription header failure. */
+                @Override
+                public boolean hasPrivilege(LoggedInInfo l, String o, String p, int d) {
+                    return true;
+                }
+            };
+            assertThatThrownBy(() -> prescribe(info, List.of(deniedDemoDrug), 11))
+                    .isInstanceOf(PrescriptionWriteException.class);
+        }
     }
 
     // =========== HELPER METHODS =================
@@ -1264,7 +1917,22 @@ class RxManagerUnitTest extends RxManagerImpl {
      * Mock drug DAO with two test drugs: Aspirin (archived) and Tylenol (current).
      */
     private class MockDrugDao extends DrugDaoImpl {
+        /** Records the source identifier for assertions. The database tests exercise row copying. */
+        @Override
+        public void copyVersionDetails(int sourceId, int replacementId, boolean sameWritten, boolean sameStart) {
+            copiedFrom = sourceId;
+        }
+
         private final List<Drug> drugs;
+
+        @Override
+        public int archiveIfActive(int drugId, int patient, String reason, Date date) {
+            Drug drug = find(drugId);
+            if (drug == null || !java.util.Objects.equals(drug.getDemographicId(), patient) || drug.isArchived()) return 0;
+            drug.archive(reason, date);
+            mergedDrug = drug;
+            return 1;
+        }
 
         MockDrugDao() {
             drugs = new ArrayList<>();
@@ -1331,7 +1999,7 @@ class RxManagerUnitTest extends RxManagerImpl {
         public boolean addNewDrug(Drug d) {
             addNewDrugCallCount++;
             if ("ASA".equals(d.getGenericName())) {
-                d.setId(1);
+                d.setId(2 + addNewDrugCallCount);
                 return true;
             }
             return false;

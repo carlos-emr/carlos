@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/web/BpmhFormRetrieve2Action.java",
+  "kind": "floor",
+  "floor": {
+    "branches": 85.17241379310344,
+    "instructions": 93.84528514963297,
+    "lines": 93.69085173501577,
+    "sourceBlob": "821b2bfbafbec8274623d59d79bc1d77641d2894"
+  },
+  "evidenceSha256": "9dff3177cce3ac386bad895c735ac6a9a7210f3a5660f144ac5cd56fcd6e50c2"
+}

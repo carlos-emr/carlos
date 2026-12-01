@@ -2,7 +2,7 @@
  "format": 1,
  "kind": "o19-preflight",
  "generator": "scripts/migration/o19/generate_manifests.py",
- "SCHEMA_MAP_VERSION": "o19map-8+f8f4e786",
+ "SCHEMA_MAP_VERSION": "o19map-8+96f81676",
  "O19_PROFILE": "on",
  "SUPPORTED_PROVINCES": [
   "on",
@@ -673,6 +673,9 @@
   },
   "drugs": {
    "dispensingUnits": "`dispensingUnits` IS NOT NULL AND `dispensingUnits` <> ''"
+  },
+  "favorites": {
+   "dispensingUnits": "`dispensingUnits` IS NOT NULL AND `dispensingUnits` <> ''"
   }
  },
  "CHARSET_SCAN": {
@@ -877,7 +880,7 @@
  ],
  "PROFILES": {
   "bc": {
-   "SCHEMA_MAP_VERSION": "o19map-8+553537f8",
+   "SCHEMA_MAP_VERSION": "o19map-8+8d3f9b03",
    "O19_PROFILE": "bc",
    "PATIENT_DATA_TABLES": [
     "DrugDispensing",
@@ -1557,6 +1560,9 @@
      "fileSignature": "`fileSignature` IS NOT NULL AND `fileSignature` <> ''"
     },
     "drugs": {
+     "dispensingUnits": "`dispensingUnits` IS NOT NULL AND `dispensingUnits` <> ''"
+    },
+    "favorites": {
      "dispensingUnits": "`dispensingUnits` IS NOT NULL AND `dispensingUnits` <> ''"
     }
    },

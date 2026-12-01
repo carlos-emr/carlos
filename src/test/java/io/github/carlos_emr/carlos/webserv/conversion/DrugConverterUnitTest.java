@@ -26,11 +26,15 @@
  */
 package io.github.carlos_emr.carlos.webserv.conversion;
 
+import static org.mockito.Mockito.mock;
+
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
+import io.github.carlos_emr.carlos.commn.dao.FavoriteDao;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -42,12 +46,16 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import io.github.carlos_emr.carlos.commn.model.Drug;
+import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.managers.DrugLookUpManager;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.webserv.rest.conversion.DrugConverterImpl;
+import io.github.carlos_emr.carlos.webserv.rest.conversion.FavoriteConverterImpl;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.DrugSearchTo1;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.DrugTo1;
+import io.github.carlos_emr.carlos.webserv.rest.to.model.FavoriteTo1;
+import io.github.carlos_emr.carlos.webserv.rest.to.model.MedicationDetails;
 
 /**
  * Unit tests for {@link DrugConverterImpl}.
@@ -66,11 +74,201 @@ class DrugConverterUnitTest {
     private TestableDrugConverter converter;
     private LoggedInInfo info;
 
+    @Test
+    void shouldValidateProviderAndIntervalWidths_whenAcceptingMedicationRequests() {
+        var info = new LoggedInInfo();
+        var provider = new io.github.carlos_emr.carlos.commn.model.Provider();
+        provider.setProviderNo("ABC1234");
+        info.setLoggedInProvider(provider);
+        var converter = new DrugConverterImpl();
+        var drug = new DrugTo1();
+        drug.setDemographicNo(42);
+        drug.setArchived(false);
+        drug.setPrn(false);
+        drug.setLongTerm(false);
+        drug.setNoSubstitutions(false);
+        assertThatThrownBy(() -> converter.getAsDomainObject(info, drug)).isInstanceOf(MedicationDetails.FieldCapacityException.class);
+        provider.setProviderNo("A001B2");
+        drug.setDispenseIntervalNumber("x".repeat(101));
+        assertThatThrownBy(() -> converter.getAsDomainObject(info, drug)).isInstanceOf(MedicationDetails.FieldCapacityException.class);
+        var favorites = new FavoriteConverterImpl(mock(FavoriteDao.class));
+        assertThatThrownBy(() -> favorites.getAsDomainObject(info, null)).isInstanceOf(jakarta.ws.rs.BadRequestException.class);
+        for (String owner : java.util.List.of("A001B2", "001234", "123456")) {
+            var candidate = new io.github.carlos_emr.carlos.commn.model.Favorite();
+            candidate.setProviderNo(owner);
+            candidate.setName("Recorded product");
+            var transfer = favorites.getAsTransferObject(info, candidate);
+            assertThat(transfer.getProviderIdentifier()).isEqualTo(owner.equals("123456") ? null : owner);
+            assertThat(transfer.getProviderNo()).isEqualTo(owner.equals("A001B2") ? null : Integer.valueOf(owner));
+            transfer.setProviderIdentifier("UNREAL");
+            assertThat(favorites.getAsDomainObject(info, transfer).getProviderNo()).isEqualTo("A001B2");
+        }
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"7", "000007", "A00007"})
+    void shouldExposeExactFavoriteOwnersInBothWireFormats_whenTheIntegerCannotRepresentThem(String owner) throws Exception {
+        var favorite = new io.github.carlos_emr.carlos.webserv.rest.to.model.FavoriteTo1();
+        if (!owner.startsWith("A")) favorite.setProviderNo(7);
+        favorite.setProviderIdentifier(owner);
+        var xml = jakarta.xml.bind.JAXBContext.newInstance(favorite.getClass());
+        var output = new java.io.StringWriter();
+        xml.createMarshaller().marshal(favorite, output);
+        var restored = (io.github.carlos_emr.carlos.webserv.rest.to.model.FavoriteTo1)
+            xml.createUnmarshaller().unmarshal(new java.io.StringReader(output.toString()));
+        var mapper = new com.fasterxml.jackson.databind.ObjectMapper();
+        var json = mapper.readTree(mapper.writeValueAsBytes(favorite));
+        if ("7".equals(owner)) {
+            assertThat(output.toString()).doesNotContain("providerIdentifier");
+            assertThat(json.has("providerIdentifier")).isFalse();
+            assertThat(restored.getProviderNo()).isEqualTo(7);
+        } else {
+            assertThat(restored.getProviderIdentifier()).isEqualTo(owner);
+            assertThat(json.path("providerIdentifier").textValue()).isEqualTo(owner);
+        }
+    }
+
+    @Test
+    void shouldApplyUtf8ByteLimits_whenValidatingMedicationText() {
+        String boundary = "🧪".repeat(4_194_303) + "abc";
+        assertThat(MedicationDetails.requireMediumText(boundary)).isSameAs(boundary);
+        assertThatThrownBy(() -> MedicationDetails.requireMediumText(boundary + "a")).isInstanceOf(MedicationDetails.FieldCapacityException.class);
+        assertThatThrownBy(() -> MedicationDetails.requireMediumText("\uD800")).isInstanceOf(IllegalArgumentException.class);
+    }
+
     @BeforeEach
     void setUp() {
         converter = new TestableDrugConverter();
         converter.setDrugLookUpManager(new MockDrugLookUpManager());
         info = new LoggedInInfo();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"0,false", "-1,false", "7,true", "7,false"})
+    void shouldVerifyAnExactStrengthEchoBeforeWriting_whenIngredientDetailsAreOmittedOrCleared(
+            int drugId, boolean supplyComponents) throws Exception {
+        var provider = new Provider();
+        provider.setProviderNo("999998");
+        info.setLoggedInProvider(provider);
+        var details = new MedicationDetails();
+        details.setDosageText("5 mg");
+        if (supplyComponents) details.setComponents(List.of());
+        var transfer = new DrugTo1();
+        transfer.setDrugId(drugId);
+        transfer.setDemographicNo(42);
+        transfer.setArchived(false);
+        transfer.setPrn(false);
+        transfer.setMedicationDetails(details);
+        transfer.setStrengthUnit("mg");
+        transfer.setStrength(9f);
+
+        if (drugId > 0 && !supplyComponents) {
+            var replacement = converter.getAsDomainObject(info, transfer);
+            assertThatThrownBy(replacement::validateRestStrengthEcho).isInstanceOf(IllegalArgumentException.class)
+                    .hasMessage("Legacy and exact medication strengths disagree");
+        } else {
+            assertThatThrownBy(() -> converter.getAsDomainObject(info, transfer))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessage("Legacy and exact medication strengths disagree");
+        }
+        transfer.setStrength(5f);
+        var matching = converter.getAsDomainObject(info, transfer);
+        matching.validateRestStrengthEcho();
+        assertThat(matching.getDosage()).isEqualTo("5 mg");
+    }
+
+    @Test
+    void shouldRequireASourceAwareConverter_forAnImportedTransfer() {
+        var legacy = org.mockito.Mockito.mock(
+                io.github.carlos_emr.carlos.webserv.rest.conversion.DrugConverter.class,
+                org.mockito.Mockito.CALLS_REAL_METHODS);
+        assertThatThrownBy(() -> legacy.getImportedMedication(new Drug()))
+                .isInstanceOf(io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsMedicationCompatibilityException.class);
+    }
+
+    @Test
+    void shouldValidateTheActualStorageWidthsAndUnrepresentableCourses_forBothRestMedicationTypes() throws Exception {
+        var provider = new Provider();
+        provider.setProviderNo("000001");
+        info.setLoggedInProvider(provider);
+        var drug = new DrugTo1();
+        drug.setDemographicNo(42);
+        drug.setArchived(false);
+        drug.setPrn(false);
+        drug.setLongTerm(false);
+        drug.setNoSubstitutions(false);
+        var favorite = new FavoriteTo1();
+        favorite.setFavoriteName("Example");
+        var favorites = new FavoriteConverterImpl(mock(FavoriteDao.class));
+        for (var field : java.util.Map.of("BrandName", 255, "GenericName", 255, "RegionalIdentifier", 100,
+                "Form", 120, "Route", 120, "Frequency", 120, "DurationUnit", 1).entrySet()) {
+            for (var data : List.of(drug, favorite)) {
+                var setter = data.getClass().getMethod("set" + field.getKey(), String.class);
+                setter.invoke(data, "x".repeat(field.getValue() + 1));
+                assertThatThrownBy(() -> {
+                    if (data == drug) converter.getAsDomainObject(info, drug);
+                    else favorites.getAsDomainObject(info, favorite);
+                }).as(field.getKey()).isInstanceOf(MedicationDetails.FieldCapacityException.class);
+                setter.invoke(data, (Object) null);
+            }
+        }
+        String atc = "x".repeat(21);
+        drug.setAtc(atc);
+        favorite.setAtc(atc);
+        assertThatThrownBy(() -> converter.getAsDomainObject(info, drug)).isInstanceOf(MedicationDetails.FieldCapacityException.class);
+        assertThat(favorites.getAsDomainObject(info, favorite).getAtc()).isEqualTo(atc);
+        drug.setAtc(null);
+        for (String course : List.of("7.5", "2-3", "until finished", "007")) {
+            Drug original = converter.getAsDomainObject(info, drug);
+            original.setDuration(course);
+            drug.setDuration(Drug.legacyDuration(course));
+            var same = converter.getAsDomainObject(info, drug);
+            same.preserveUnchangedMedicationValues(original);
+            assertThat(same.getDuration()).isEqualTo(course);
+            drug.setDuration(9);
+            var changed = converter.getAsDomainObject(info, drug);
+            changed.preserveUnchangedMedicationValues(original);
+            assertThat(changed.getDuration()).isEqualTo("9");
+        }
+        var invalid = new MedicationDetails();
+        invalid.setQuantityText("2.5");
+        drug.setQuantity(3);
+        favorite.setQuantity(3);
+        drug.setMedicationDetails(invalid);
+        favorite.setMedicationDetails(invalid);
+        assertThatThrownBy(() -> converter.getAsDomainObject(info, drug)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> favorites.getAsDomainObject(info, favorite)).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void shouldEnforceTheSameMethodCapacity_whenWritingMedicationsAndFavorites() {
+        var provider = new Provider();
+        provider.setProviderNo("000001");
+        info.setLoggedInProvider(provider);
+        var medication = new DrugTo1();
+        medication.setDemographicNo(42);
+        medication.setArchived(false);
+        medication.setPrn(false);
+        medication.setLongTerm(false);
+        medication.setNoSubstitutions(false);
+        var favorite = new FavoriteTo1();
+        favorite.setFavoriteName("Example");
+        var favorites = new FavoriteConverterImpl(mock(FavoriteDao.class));
+
+        // MariaDB VARCHAR counts Unicode characters, including supplementary code points.
+        String boundary = "m".repeat(49) + "𐐀";
+        for (String valid : List.of("Rub well in", boundary)) {
+            medication.setMethod(valid);
+            favorite.setMethod(valid);
+            assertThat(converter.getAsDomainObject(info, medication).getMethod()).isEqualTo(valid);
+            assertThat(favorites.getAsDomainObject(info, favorite).getMethod()).isEqualTo(valid);
+        }
+        medication.setMethod(boundary + "x");
+        favorite.setMethod(boundary + "x");
+        assertThatThrownBy(() -> converter.getAsDomainObject(info, medication))
+                .isInstanceOf(MedicationDetails.FieldCapacityException.class);
+        assertThatThrownBy(() -> favorites.getAsDomainObject(info, favorite))
+                .isInstanceOf(MedicationDetails.FieldCapacityException.class);
     }
 
     @Nested
@@ -208,6 +406,41 @@ class DrugConverterUnitTest {
             assertThat(d.isNoSubs()).isFalse();
             assertThat(d.getOutsideProviderName()).isEqualTo("foo");
         }
+
+        @Test
+        @DisplayName("should write opt-in medicationDetails without calling DrugRef catalogue")
+        void shouldWriteExactMedicationDetails_withoutCatalogueLookup() {
+            converter.setDrugLookUpManager(new DrugLookUpManager() {
+                @Override
+                public List<DrugSearchTo1> search(String name) {
+                    throw new AssertionError("Catalogue lookup must not run for opt-in medicationDetails writes");
+                }
+            });
+            DrugTo1 t = new DrugTo1();
+            t.setBrandName("aspirin");
+            t.setProviderNo("1");
+            t.setDemographicNo(1);
+            t.setTakeMin(1.0f);
+            t.setTakeMax(1.0f);
+            t.setRepeats(0);
+            t.setPrn(false);
+            t.setArchived(false);
+            t.setLongTerm(false);
+            t.setNoSubstitutions(false);
+            var details = new io.github.carlos_emr.carlos.webserv.rest.to.model.MedicationDetails();
+            details.setQuantityText("7.5");
+            details.setDispenseUnit("mL");
+            details.setDosageText("250 mg/5 mL");
+            t.setMedicationDetails(details);
+
+            Drug d = converter.getAsDomainObject(info, t);
+
+            assertThat(d.getQuantity()).isEqualTo("7.5");
+            assertThat(d.getUnitName()).isEqualTo("mL");
+            assertThat(d.getDosage()).isEqualTo("250 mg/5 mL");
+            assertThat(t.getStrength()).isNull();
+            assertThat(t.getStrengthUnit()).isNull();
+        }
     }
 
     @Nested
@@ -328,7 +561,6 @@ class DrugConverterUnitTest {
             "50 mcg / spray, 50, mcg / spray",
             "25 mcg / patch, 25, mcg / patch",
             "5 mg/kg/day, 5, mg/kg/day",
-            "5 mg / 20, 5, mg",
             "5 mg per protocol, 5, mg",
             "250mg/1E+2mL+20mg, 250, mg/1E+2mL",
             "250 mg/5mL, 250, mg/5mL",
@@ -553,12 +785,12 @@ class DrugConverterUnitTest {
 
         @Test
         @DisplayName("should parse explicit per and defer ambiguous slash via single-argument DrugStrength.fromDosage")
-        void shouldResolveExplicitPerAndDeferAmbiguousSlash_viaSingleArgFromDosage() {
-            var explicitPer = io.github.carlos_emr.carlos.prescript.util.DrugStrength.fromDosage("1 g per 100 g");
+        void shouldResolveExplicitPerAndDeferAmbiguousSlash_whenNoProductEvidenceIsAvailable() {
+            var explicitPer = io.github.carlos_emr.carlos.prescript.util.DrugStrength.fromDosage("1 g per 100 g", (String) null, null);
             assertThat(explicitPer.amount()).isEqualTo(1f);
             assertThat(explicitPer.unit()).isEqualTo("g per 100 g");
 
-            var ambiguousSlash = io.github.carlos_emr.carlos.prescript.util.DrugStrength.fromDosage("1 g/100 g");
+            var ambiguousSlash = io.github.carlos_emr.carlos.prescript.util.DrugStrength.fromDosage("1 g/100 g", (String) null, null);
             assertThat(ambiguousSlash.amount()).isNull();
             assertThat(ambiguousSlash.unit()).isEqualTo("1 g/100 g");
         }
@@ -921,8 +1153,8 @@ class DrugConverterUnitTest {
             t.setStrengthUnit("mg");
 
             org.assertj.core.api.Assertions.assertThatThrownBy(() -> converter.getAsDomainObject(info, t))
-                    .isInstanceOf(io.github.carlos_emr.carlos.webserv.rest.conversion.ConversionException.class)
-                    .hasMessage("Invalid drug strength");
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessage("Invalid medication strength");
         }
 
         @Test
@@ -1008,6 +1240,32 @@ class DrugConverterUnitTest {
 
             assertThat(converter.populateTo1Strength(t, d)).isFalse();
         }
+
+        @Test
+        @DisplayName("should populate strength and unit from stored dosage without overwriting existing transfer fields")
+        void shouldPopulateStrengthFromDosage_whenTransferStrengthIsUnset() {
+            Drug d = new Drug();
+            d.setId(9);
+            d.setDemographicId(1);
+            d.setProviderNo("1");
+            d.setDosage("500 mg");
+
+            DrugTo1 transferred = converter.getAsTransferObject(info, d);
+            assertThat(transferred.getStrength()).isEqualTo(500.0f);
+            assertThat(transferred.getStrengthUnit()).isEqualTo("mg");
+
+            DrugTo1 presetStrength = new DrugTo1();
+            presetStrength.setStrength(250.0f);
+            assertThat(converter.populateStrengthFromDosage(d, presetStrength)).isFalse();
+            assertThat(presetStrength.getStrength()).isEqualTo(250f);
+            assertThat(presetStrength.getStrengthUnit()).isNull();
+
+            DrugTo1 presetUnit = new DrugTo1();
+            presetUnit.setStrengthUnit("mcg");
+            assertThat(converter.populateStrengthFromDosage(d, presetUnit)).isFalse();
+            assertThat(presetUnit.getStrength()).isNull();
+            assertThat(presetUnit.getStrengthUnit()).isEqualTo("mcg");
+        }
     }
 
     /** A drug as a REST client sends it, with every field the converter reads without a null check. */
@@ -1047,6 +1305,11 @@ class DrugConverterUnitTest {
         @Override
         public boolean populateDrugStrength(Drug d, DrugTo1 t) {
             return super.populateDrugStrength(d, t);
+        }
+
+        @Override
+        public Boolean populateStrengthFromDosage(Drug d, DrugTo1 t) {
+            return super.populateStrengthFromDosage(d, t);
         }
 
         @Override

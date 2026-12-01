@@ -250,8 +250,8 @@ async function workflow(s) {
     h.assert((await reasonCell.innerText()).split('\n').map(line => line.trim()).includes(additionalReason),
       'A recorded indication was combined with another diagnosis');
     h.assert(!text.includes('1 to 3 TAB'), 'The product form replaced the administered dose unit');
-    h.assert(await form.locator('input[name^="form.drugs["][name$="].id"]').count() === 18, 'The form lost a medication');
-    h.assert(await form.locator(`input[name="form.drugs[0].id"][value="${drug}"]`).count() === 1, 'The form does not carry the drug');
+    h.assert(await form.locator('input[name="bpmhMedicationId"]').count() === 18, 'The form lost a medication');
+    h.assert(await form.locator(`input[name="bpmhMedicationId"][value="${drug}"]`).count() === 1, 'The form does not carry the drug');
     h.assert(await form.locator('input[name="form.demographicNo"]').inputValue() === patient, 'The form does not carry the patient');
     h.assert(await form.locator('button[name="method"][value="save"]').count() === 1, 'The form offers no Save');
     await h.screenshot(form, s.config.screenshotDir, 'bpmh-new');
@@ -259,7 +259,7 @@ async function workflow(s) {
 
   let saved;
   await s.step('Save stores the form with the note and the drug\'s instruction, and shows the saved form', async () => {
-    await form.locator('textarea[name="form.drugs[0].instruction"]').fill(instruction);
+    await form.locator('#drugInstruction0').fill(instruction);
     await form.locator('textarea[name="form.note"]').fill(note);
     await form.locator('#confirm').check();
     const [response] = await Promise.all([
@@ -306,6 +306,7 @@ async function workflow(s) {
   });
 
   await s.step('Print answers a PDF of the saved form', async () => {
+    const store = process.env.DOCUMENT_DIR || process.env.RX_FAX_DOCUMENT_DIR;
     const pdf = await captureBpmhPrint(form, { patient, saved });
     try { assertBpmhPdf(pdf, { note, instruction, medicationText }); }
     catch (error) {
@@ -315,10 +316,19 @@ async function workflow(s) {
     }
     h.assert(sql.value(`SELECT COUNT(*) FROM formBPMH WHERE demographic_no=${patient}`) === '1', 'Printing the saved form stored another form');
     // The PDF is stamped to a file in the document store only to be streamed; none may be left behind.
-    const store = process.env.DOCUMENT_DIR || process.env.RX_FAX_DOCUMENT_DIR;
     if (store) {
-      const left = require('node:fs').readdirSync(store).filter(name => name.startsWith(`${patient}_`) && name.endsWith('_bpmh_template_marked.pdf'));
-      h.assert(left.length === 0, `Print left ${left.length} stamped PDF(s) of the patient in the document store`);
+      const match = /^inline;\s*filename=(history_bpmh_[A-Za-z0-9_-]+_bpmh_template_marked\.pdf)$/i.exec(pdf.headers['content-disposition'] || '');
+      h.assert(match, 'Print did not identify its stamped PDF');
+      const fs = require('node:fs/promises');
+      h.assert((await fs.stat(store)).isDirectory(), 'BPMH document store must be a directory');
+      const output = require('node:path').join(store, match[1]);
+      try {
+        await fs.access(output);
+      } catch (error) {
+        if (error.code === 'ENOENT') return;
+        throw error;
+      }
+      throw new Error('Print left its stamped PDF in the document store');
     } else {
       console.log('  NOTE bpmh-form: DOCUMENT_DIR is not set, so the document store was not checked for a left-over PDF');
     }
@@ -349,10 +359,15 @@ async function workflow(s) {
     const page = await context.newPage();
     try {
       await h.gotoApp(page, s.config.baseUrl, `/formBPMH?demographic_no=${patient}&formId=0`);
-      const row = page.locator('tr').filter({has: page.locator(`input[name$="].id"][value="${missing}"]`)});
-      h.assert(await row.count() === 1 && !(await row.locator('td').nth(1).innerText()).trim(),
-        'A missing dose acquired directions');
-      h.assert(await page.locator('button[name="method"][value="save"]').count() === 0, 'An incomplete BPMH offered Save');
+      const row = page.locator('tr').filter({has: page.locator(`input[name="bpmhMedicationId"][value="${missing}"]`)});
+      h.assert(await row.count() === 1, 'The medication with missing directions was not listed');
+      const how = row.locator('td').nth(1);
+      const written = await how.evaluate(cell => Array.from(cell.childNodes)
+        .filter(node => node.nodeType === Node.TEXT_NODE).map(node => node.textContent.trim()).filter(Boolean).join(' '));
+      h.assert(written === 'Unavailable', 'Missing directions must be shown as unavailable');
+      const reportedUse = how.getByRole('textbox', { name: 'Patient-reported use' });
+      h.assert(await reportedUse.isVisible() && await reportedUse.inputValue() === '', 'Missing directions acquired reported use');
+      h.assert(await page.locator('button[name="method"][value="save"]').isEnabled(), 'Missing directions alone blocked saving the review');
       h.assert(sourceRows() === before, 'Reading a missing dose changed the source row');
     } finally { await page.close(); }
   });

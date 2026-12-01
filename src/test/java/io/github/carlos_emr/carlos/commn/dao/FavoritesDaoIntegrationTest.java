@@ -80,7 +80,9 @@ public class FavoritesDaoIntegrationTest extends CarlosTestBase {
         entityManager.flush();
         entityManager.clear();
         Favorites otherMapping = favoritesDao.find(id);
+        assertThat(otherMapping.getTakeMin()).isZero();
         assertThat(otherMapping.getTakeMax()).isZero();
+        assertThat(otherMapping.getRepeat()).isZero();
         assertThat(otherMapping.isCustomInstructions()).isFalse();
         otherMapping.setFavoriteName("Renamed again");
         entityManager.flush();
@@ -105,16 +107,20 @@ public class FavoritesDaoIntegrationTest extends CarlosTestBase {
 
         @Test
         @Tag("create")
-        @DisplayName("should store the dispensing flag rather than leaving it to a database default")
+        @DisplayName("should persist the explicit dispensing flag and the recorded medication components")
         void shouldRoundTripDispensingFlag_whenFavoriteIsPersisted() throws Exception {
             Favorites entity = new Favorites();
             EntityDataGenerator.generateTestDataForModelClass(entity);
             entity.setDispenseInternal(true);
+            entity.setMedicationComponents("[{\"name\":\"Amoxicillin\",\"strength\":\"250\",\"unit\":\"mg/5 mL\"}]");
             favoritesDao.persist(entity);
             entityManager.flush();
             entityManager.clear();
 
-            assertThat(favoritesDao.find(entity.getId()).isDispenseInternal()).isTrue();
+            Favorites found = favoritesDao.find(entity.getId());
+            assertThat(found.isDispenseInternal()).isTrue();
+            assertThat(found.getMedicationComponents())
+                    .isEqualTo("[{\"name\":\"Amoxicillin\",\"strength\":\"250\",\"unit\":\"mg/5 mL\"}]");
         }
 
         @Test

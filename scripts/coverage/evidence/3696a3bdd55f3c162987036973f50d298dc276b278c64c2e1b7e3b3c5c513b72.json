@@ -1,0 +1,50 @@
+{
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "baselineCommit": "36e841990ff2e03bf86130895c67ba635b9bd40c",
+  "baselineLane": "Java 25 medication-history PDF rendering, prescribing, favourites, CDS exchange and export safeguards. All 3592 cases in 60 Surefire reports passed. The production and changed test classes match an independent compilation. Existing release requirements are retained.",
+  "baselineReportSha256": "0425a7a8da97f39b72ea48230c7661db657bd0be99914d42a0d91bdb49ee0b84",
+  "baselineSourceTree": "f01243c8f9195a1f642086a02015dd58366ee79d",
+  "baselineTestSourceTree": "049578855fee6846c26bd25cdf477e4e9e6dfa4e",
+  "comparisonSha256": "1b8878451ed40a2c0110979f552a2b03a3886808bb1a3c3198cdc2a6f94936b3",
+  "exclusions": {},
+  "executionDataSha256": "2136e3e71fc1e619df64e95c5b2cc67226c08b1a67f3007b1e7d9e77afcaef8d",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/pdf/PDFController.java": {
+      "branches": 87.86407766990291,
+      "instructions": 95.76629974597799,
+      "lines": 94.5,
+      "sourceBlob": "af71011cf532a3caf8715096368f1fdb56316b23"
+    }
+  },
+  "jacocoCliSha256": "1f2a806225623fbd9f53d1ee0e42a6975323de0adebe01c12fc464ed147d756a",
+  "reconciledPriorFloors": {
+    "src/main/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/pdf/PDFController.java": {
+      "previousEvidenceSha256": "8411c5894807dee19f1389f8d9507f0788a8e0b29f063b7fe40e503cffd0ccd3",
+      "previousSourceBlob": "fe75a784dcbba7643ced4f7234389d2f378af1fc",
+      "previouslyRequired": {
+        "branches": 100.0,
+        "instructions": 98.46153846153847,
+        "lines": 97.77777777777777
+      }
+    }
+  },
+  "releaseComparisonCommit": "3de4b7e87c5ba3f44099ceaeb3cb4cbe31dd1f26",
+  "schemaVersion": 1,
+  "sourceTree": "f01243c8f9195a1f642086a02015dd58366ee79d",
+  "verificationInputs": [
+    {
+      "name": "OTC confirmation and unreviewed prints, verified CDS import receipts through both favourite actions, medication export and prescribing paths",
+      "selectedProductionClassCount": 2,
+      "selectedProductionClassSetSha256": "0134697164ac69f895fa72e4590c0bf7a8cdcb85420c4358c3912443faf84cde",
+      "surefireCaseCounts": {
+        "errors": 0,
+        "failures": 0,
+        "skipped": 0,
+        "tests": 3592
+      },
+      "surefireReportSetSha256": "fe48932adb77431ca7c4296fb766811c63a006b18708b2b9a276a267b2ab3774",
+      "surefireXmlFiles": 60
+    }
+  ],
+  "zeroCoverageWaivers": {}
+}

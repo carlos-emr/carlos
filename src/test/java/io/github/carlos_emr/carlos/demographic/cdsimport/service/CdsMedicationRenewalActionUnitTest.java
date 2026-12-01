@@ -94,6 +94,8 @@ class CdsMedicationRenewalActionUnitTest {
                         mockConstruction(
                                 RxPrescriptionData.class,
                                 (mock, context) -> {
+                                    when(mock.getRenewalSelection(eq(1), eq(List.of(6, 7))))
+                                            .thenReturn(java.util.Map.of(6, nativeSource, 7, importedSource));
                                     when(mock.getPrescription(6)).thenReturn(nativeSource);
                                     when(mock.getPrescription(7)).thenReturn(importedSource);
                                     when(mock.getPrescriptionIfPresent(6)).thenReturn(nativeSource);
@@ -128,6 +130,7 @@ class CdsMedicationRenewalActionUnitTest {
                     };
             assertEquals(ActionSupport.NONE, outcome);
             assertEquals(409, response.getStatus());
+            assertEquals("cds-reconciliation", response.getHeader("X-Carlos-Rx-Review"));
             assertTrue(
                     response.getErrorMessage()
                             .contains(CdsMedicationCompatibilityException.RENEWAL_CODE));
