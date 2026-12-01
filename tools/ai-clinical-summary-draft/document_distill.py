@@ -331,7 +331,8 @@ def run(config, source, complete, trace=None, *, protect=False):
                 # The examination details the paraphrase compressed come back the same way (section_sentences). It
                 # decides from the source note and the model's points only: word overlap and the passage's heading,
                 # never from any list of facts the evaluation holds, so no measure of recall can leak into it.
-                sections, counts = section_sentences.add(current, context, protected)
+                sections, counts = section_sentences.add(current, context, protected,
+                                                         headings=section_sentences.HEADINGS)
                 entry['sections'] = counts
                 if counts.get('section-sentence-points'):
                     try:

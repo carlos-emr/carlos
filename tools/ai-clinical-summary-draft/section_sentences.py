@@ -30,6 +30,10 @@ CRITICAL = re.compile(
     r"discharge\w*|admit\w*|advis\w*|safety[- ]?net\w*|return if|seek|urgent\w*|allerg\w*|diagnos\w*|impression|"
     r"procedure|surgery|operation|osteoarthritis|oa)\b", re.I)
 SHARE = 0.75
+# The product setting for whole sections: None adds only the critical sentences (about +3 % words); ``EXAM`` also
+# adds the examination sections' uncarried sentences (about +13 % in all). A deployment (or an evaluation run) sets
+# it before the first summary; it is never read from a request or a note.
+HEADINGS = None
 NUMBER = re.compile(r"\d+(?:[.,]\d+)?")
 
 
