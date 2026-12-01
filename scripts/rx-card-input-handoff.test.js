@@ -146,7 +146,7 @@ function cardFields() {
 test('saving the focused pharmacy instruction posts the clinical text once with its card revision', () => {
   const s = cardFields();
   const card = s.element('set_5');
-  const input = s.element('siInput_5', {value: 'Keep refrigerated & dispense with a spoon', defaultValue: 'Old note'});
+  const input = s.element('siInput_5', {value: 'Old\nnote', defaultValue: 'Old\nnote'});
   s.element('draftRevision_5', {value: 'revision-five'});
   s.element('calculationAck_5', {value: '2'});
   s.context.document.querySelector = () => null;
@@ -156,6 +156,9 @@ test('saving the focused pharmacy instruction posts the clinical text once with 
     requests.push({url, options});
     options.onSuccess({responseJSON: {calculationSequence: 3}});
   };
+  assert.equal(s.context.validateCardProperties(), true);
+  assert.equal(requests.length, 0);
+  input.value = 'Keep refrigerated.\nDispense weekly & supply a spoon.';
   assert.equal(s.context.validateCardProperties(), true);
   assert.equal(s.context.validateCardProperties(), true);
   assert.equal(requests.length, 1);

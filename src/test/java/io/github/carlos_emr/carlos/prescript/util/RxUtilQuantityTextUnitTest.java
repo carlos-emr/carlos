@@ -459,17 +459,42 @@ class RxUtilQuantityTextUnitTest {
                 "30", "caps", 0)).isInstanceOf(PrescriptionDispensingFooter.ConflictingInstructionsException.class);
     }
 
+    @ParameterizedTest
+    @CsvSource({"tab, tablets", "tabs, tablet", "cap, capsules", "caps, capsule", "patches, patch",
+            "boxes, box", "suppositories, suppository", "ampoules, ampoule", "mois, mois"})
+    void shouldIssueAnEquivalentCountUnit_withoutChangingTheDispensingAmount(String writtenUnit, String storedUnit) {
+        String order = "Use as directed\nQty:2 " + writtenUnit + " Repeats:1";
+        assertThat(PrescriptionDispensingFooter.directionsForIssue(order, "2", storedUnit, 1)).isEqualTo("Use as directed");
+        assertThatThrownBy(() -> PrescriptionDispensingFooter.directionsForIssue(order, "3", storedUnit, 1))
+                .isInstanceOf(PrescriptionDispensingFooter.ConflictingInstructionsException.class);
+    }
+
+    @Test
+    void shouldCompareTheEntireMixedCount_whenTheWrittenFooterOmitsTheDispenseUnit() {
+        for (String amount : java.util.List.of("7 1/2", "7.5", "15/2")) {
+            String instructions = "Take as directed\nQty:" + amount + " Repeats:0";
+            assertThat(PrescriptionDispensingFooter.directionsForIssue(instructions, "7 1/2 tablets", null, 0))
+                    .isEqualTo("Take as directed");
+        }
+        for (String amount : java.util.List.of("7", "7 1/3", "8")) {
+            String instructions = "Take as directed\nQty:" + amount + " Repeats:0";
+            assertThatThrownBy(() -> PrescriptionDispensingFooter.directionsForIssue(instructions, "7 1/2", "tablets", 0))
+                    .isInstanceOf(PrescriptionDispensingFooter.ConflictingInstructionsException.class);
+        }
+    }
+
     @Test
     void shouldRefuseConflictingSpelledOutCountsAboveTen_withoutTreatingClinicalProseAsAPackage() {
         for (String quantity : java.util.List.of("eleven tablets", "twenty-one tablets", "one hundred tablets",
-                "one thousand tablets", "one hundred zero tablets")) {
+                "one thousand tablets", "one hundred zero tablets", "one hundred and tablets",
+                "one two three tablets", "twenty ten tablets", "twenty zero tablets")) {
             String original = "Take daily\nQty:" + quantity;
             assertThatThrownBy(() -> PrescriptionDispensingFooter.directionsForIssue(original, "3", "tablets", 0))
                     .isInstanceOf(PrescriptionDispensingFooter.ConflictingInstructionsException.class);
             assertThat(PrescriptionDispensingFooter.conflictingQuantity(original, "3", "tablets")).isEqualTo(quantity);
         }
         var counts = java.util.Map.of("zero", 0, "eleven", 11, "nineteen", 19, "twenty", 20, "twenty-one", 21,
-                "one hundred", 100, "one hundred and eleven", 111, "nine hundred ninety nine", 999);
+                "one hundred", 100, "one hundred and eleven", 111, "NINE HUNDRED ninety NINE", 999);
         counts.forEach((words, count) -> assertThat(PrescriptionDispensingFooter.conflictingQuantity(
                 "Take daily\nQty:" + words + " tablets", count.toString(), "tabs")).isNull());
         assertThat(PrescriptionDispensingFooter.directionsForIssue("Take daily\nQty:eleven tablets after review",

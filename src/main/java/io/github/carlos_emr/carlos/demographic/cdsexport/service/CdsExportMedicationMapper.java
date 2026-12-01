@@ -25,6 +25,7 @@ import io.github.carlos_emr.carlos.commn.dao.CdsExportPatientTableReadSupport;
 import io.github.carlos_emr.carlos.demographic.cdsexport.dto.*;
 import io.github.carlos_emr.carlos.demographic.cdsexport.dto.CdsExportMedicationDto.Field;
 import io.github.carlos_emr.carlos.demographic.cdsexport.dto.CdsExportFieldAssessmentDto.Outcome;
+import io.github.carlos_emr.carlos.prescript.util.RxUtil;
 import io.github.carlos_emr.carlos.utility.DoseText;
 import java.io.IOException;
 import java.util.ArrayList;
@@ -180,14 +181,13 @@ public final class CdsExportMedicationMapper {
             values.remove(Field.Quantity);
             source.review("quantity", Field.Quantity.name(), "NUMERIC_QUANTITY_REQUIRES_REVIEW");
         }
-        String unit =
-                source.text(
-                        "unit",
-                        Field.DosageUnitOfMeasure.name(),
-                        Field.DosageUnitOfMeasure.maximum());
-        put(values, Field.DosageUnitOfMeasure, unit);
-        String dispensingUnit = source.text("unitName", Field.Quantity.name(), Field.Quantity.maximum());
-        if (source.raw("unitName") != null && !source.raw("unitName").isBlank()) {
+        if (RxUtil.hasUnitName(source.raw("unit"))) {
+            text(source, values, "unit", Field.DosageUnitOfMeasure);
+        } else {
+            source.set("unit", Outcome.ABSENT, "", "NO_RECORDED_UNIT");
+        }
+        if (RxUtil.hasUnitName(source.raw("unitName"))) {
+            String dispensingUnit = source.text("unitName", Field.Quantity.name(), Field.Quantity.maximum());
             String shown = !values.containsKey(Field.Quantity) || dispensingUnit == null ? null : quantity + " " + dispensingUnit.strip();
             if (CdsExportNativeFieldAssessments.legal(shown, Field.Quantity.maximum())) {
                 values.put(Field.Quantity, shown);
@@ -197,6 +197,8 @@ public final class CdsExportMedicationMapper {
                         ? "NUMERIC_QUANTITY_REQUIRES_REVIEW" : "WIRE_TEXT_REQUIRES_REVIEW";
                 source.review("unitName", Field.Quantity.name(), rule);
             }
+        } else {
+            source.set("unitName", Outcome.ABSENT, "", "NO_RECORDED_UNIT");
         }
         duration(source, values);
         for (var pair :

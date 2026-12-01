@@ -335,6 +335,10 @@ class BpmhDrugUnitTest {
     @org.junit.jupiter.params.ParameterizedTest
     @org.junit.jupiter.params.provider.CsvSource({
             "Amoxicillin 500mg, 500, mg, Amoxicillin 500mg CAP",
+            "Example 5 mIU, 5, MIU, Example 5 mIU 5 MIU CAP",
+            "Example 5 MIU, 5, mIU, Example 5 MIU 5 mIU CAP",
+            "Example 5 mIU, 5, miu, Example 5 mIU CAP",
+            "Example 5 mIU and 5 MIU, 5, MIU, Example 5 mIU and 5 MIU CAP",
             "Amlodipine 2.5 mg, 2, mg, Amlodipine 2.5 mg 2 mg CAP",
             "Omega 3, 3, g, Omega 3 3 g CAP", "Tylenol #3, 3, mg, Tylenol #3 3 mg CAP",
             "Penicillin G, 1 1/2, g, Penicillin G 1 1/2 g CAP", "Penicillin G, 1-2, g, Penicillin G 1-2 g CAP",

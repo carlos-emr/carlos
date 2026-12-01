@@ -1735,7 +1735,7 @@ function renderRxStage() {
     function validateCardProperties() {
         // Enter or a programmatic Save can submit while this clinical text box still has focus.
         // Persist the edit through its dedicated POST before submitting the rest of the card.
-        for (const input of document.querySelectorAll('#drugForm input[id^="siInput_"]')) {
+        for (const input of document.querySelectorAll('#drugForm textarea[id^="siInput_"]')) {
             if (typeof input.defaultValue === 'string' && input.value !== input.defaultValue
                     && input.getAttribute('aria-invalid') !== 'true') updateProperty(input.id);
         }

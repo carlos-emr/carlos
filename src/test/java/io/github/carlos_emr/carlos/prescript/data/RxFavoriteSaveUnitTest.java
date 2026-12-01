@@ -255,6 +255,40 @@ class RxFavoriteSaveUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldRequireReconciliationBeforeSavingTheOnlyWrittenRefillCountAsAFavorite() {
+        var dao = mock(FavoriteDao.class);
+        registerMock(FavoriteDao.class, dao);
+        when(dao.createOrFind(any())).thenAnswer(call -> {
+            Favorite saved = call.getArgument(0);
+            saved.setId(42);
+            return saved;
+        });
+        var drug = new Drug();
+        drug.setBrandName("Synthetic product");
+        drug.setQuantity("30");
+        drug.setUnitName("tablets");
+        for (int count : new int[] {0, 3}) {
+            String written = "Take daily\nQty:30 tablets Repeats:" + count;
+            drug.setSpecial(written);
+            drug.setRepeat(null);
+            assertThatThrownBy(() -> RxPrescriptionData.addToFavorites("999998", "Reviewed", drug))
+                    .isInstanceOf(ConflictingInstructionsException.class);
+            verify(dao, never()).createOrFind(any());
+            assertThat(drug.getSpecial()).isEqualTo(written);
+            assertThat(drug.getRepeat()).isNull();
+            drug.setRepeat(count);
+            assertThat(RxPrescriptionData.addToFavorites("999998", "Reviewed", drug)).isTrue();
+            verify(dao).createOrFind(argThat((Favorite favorite) -> favorite.getRecordedRepeat().equals(count)
+                    && "Take daily".equals(favorite.getSpecial())));
+            clearInvocations(dao);
+        }
+        drug.setSpecial("Take daily");
+        drug.setRepeat(null);
+        assertThat(RxPrescriptionData.addToFavorites("999998", "No refill recorded", drug)).isTrue();
+        verify(dao).createOrFind(argThat((Favorite favorite) -> favorite.getRecordedRepeat() == null));
+    }
+
+    @Test
     void shouldCopyMedicationComponents_whenAddingDrugViaStaticAddToFavorites() {
         FavoriteDao dao = mock(FavoriteDao.class);
         registerMock(FavoriteDao.class, dao);

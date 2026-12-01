@@ -543,15 +543,16 @@
             function replaceQuantityAndRepeats(tail, manualMode = null) {
                 // Replace the labeled lines or single-line trailer. A package description can contain
                 // further numbers, none of which are the repeat count.
+                const quantityNumber = /^[ \t]*(?:\d+[ \t]+\d+\/\d+|\d+\/\d+|\d+(?:\.\d+)?|\.\d+)/;
                 function matchQuantitySpan(qtyRest) {
-                    const numMatch = /^[ \t]*(?:\d+[ \t]+\d+\/\d+|\d+\/\d+|\d+(?:\.\d+)?|\.\d+)/.exec(qtyRest);
+                    const numMatch = quantityNumber.exec(qtyRest);
                     if (!numMatch) return null;
                     let spanEnd = numMatch[0].length;
                     const afterNumber = qtyRest.slice(spanEnd);
                     // A comma introducing another digit can be a decimal or grouping separator.
                     if (/^[ \t]*,[ \t]*\d/.test(afterNumber)) return null;
                     // Stored unit fields can contain historical directions. Only replace a recognized package.
-                    const unitMatch = /^[ \t]+(?:tabs?|tablets?|caps?|capsules?|mL|L|g|gm|mg|mcg|µg|units?|drops?|patch(?:es)?|puffs?|inhalations?|inhalers?|box(?:es)?|bottles?|tubes?|vials?|ampoules?|syringes?|pens?|packs?|blister[ \t]+packs?|sachets?|sprays?|suppositor(?:y|ies)|pre-filled\/mL|days?|weeks?|months?|mo|d|w|m)(?=$|[ \t;,(])(?:[ \t]*\(\d+(?:\.\d+)?[ \t]*(?:mL|L|g|gm|mg|mcg|µg|units?|tabs?|tablets?|caps?|capsules?|puffs?|inhalations?|drops?|patch(?:es)?|vials?|ampoules?|syringes?|pens?|packs?|sachets?)\))?/i.exec(afterNumber);
+                    const unitMatch = /^[ \t]+(?:tabs?|tablets?|caps?|capsules?|mL|L|g|gm|mg|mcg|µg|units?|drops?|patch(?:es)?|puffs?|inhalations?|inhalers?|box(?:es)?|bottles?|tubes?|vials?|ampoules?|syringes?|pens?|packs?|blister[ \t]+packs?|sachets?|sprays?|suppositor(?:y|ies)|pre-filled\/mL|days?|weeks?|months?|mo|d|w|m)(?=$|[ \t;,(])(?:[ \t]*\(\d+(?:\.\d+)?[ \t]*(?:mL|L|g|gm|mg|mcg|µg|units?|tabs?|tablets?|caps?|capsules?|puffs?|inhalations?|inhalers?|box(?:es)?|drops?|patch(?:es)?|vials?|ampoules?|syringes?|pens?|packs?|sachets?)\))?/i.exec(afterNumber);
                     if (unitMatch) {
                         spanEnd += unitMatch[0].length;
                     }
@@ -587,13 +588,31 @@
                             return integer + (fraction ? '.' + fraction : '');
                         });
                 }
+                // These tokens have already matched quantityNumber. Compare as fractions so large counts stay exact.
+                function countRatio(number) {
+                    if (number.includes('/')) {
+                        const [top, bottom] = number.split('/');
+                        const parts = top.split(' ');
+                        const denominator = BigInt(bottom);
+                        const numerator = parts.length === 1 ? BigInt(top) : BigInt(parts[0]) * denominator + BigInt(parts[1]);
+                        return [numerator, denominator];
+                    }
+                    const [whole, decimals = ''] = number.split('.');
+                    return [BigInt((whole || '0') + decimals), 10n ** BigInt(decimals.length)];
+                }
                 function matchesWrittenAmount(written, recorded) {
                     const amount = comparable(written);
                     const full = comparable(recorded);
                     if (amount === full) return true;
-                    // A bare count makes no claim about the independently recorded package.
-                    return /^(?:\d+(?: \d+\/\d+|\/\d+|\.\d+)?|\.\d+)$/.test(amount)
-                        && full.startsWith(amount + ' ') && matchQuantitySpan(full) === full.length;
+                    if (matchQuantitySpan(amount) !== amount.length || matchQuantitySpan(full) !== full.length) return false;
+                    const left = quantityNumber.exec(amount)[0];
+                    const right = quantityNumber.exec(full)[0];
+                    const writtenUnit = amount.slice(left.length).trim();
+                    if (writtenUnit && writtenUnit !== full.slice(right.length).trim()) return false;
+                    const [leftCount, leftDenominator] = countRatio(left);
+                    const [rightCount, rightDenominator] = countRatio(right);
+                    return leftDenominator > 0n && rightDenominator > 0n
+                        && leftCount * rightDenominator === rightCount * leftDenominator;
                 }
                 function reconciledAmount(written, count) {
                     const saved = frm._rxWrittenPrescription;
@@ -885,9 +904,10 @@
             }
 
             function appendPrescriptionText(text) {
-                const reconciled = frm._rxManuallyEditedSpecial === frm.special.value;
+                const before = frm.special.value;
                 frm.special.value += text;
-                if (reconciled) frm._rxManuallyEditedSpecial = frm.special.value;
+                if (frm._rxManuallyEditedSpecial === before) frm._rxManuallyEditedSpecial = frm.special.value;
+                if (frm._rxManuallyEditedFields?.directions === before) frm._rxManuallyEditedFields.directions = frm.special.value;
             }
 
             function clearWarning() {

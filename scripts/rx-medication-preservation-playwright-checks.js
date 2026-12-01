@@ -26,6 +26,7 @@ const {
   openRx, stageCustomDrugSettled, saveOnly, clearOwnedPrescriptionRows,
 } = require('./rx-stash-patient-isolation-playwright-checks');
 const { captureBpmhPrint } = require('./bpmh-form-playwright-checks');
+const { stageExisting } = require('./lib/rx-ui-workflow');
 
 const TIMEOUT = 30000;
 
@@ -119,7 +120,7 @@ async function workflow(s) {
     h.assert(['7.5', '7.50'].includes(await qty.inputValue()),
       'Restoring the staged draft replaced the manually entered quantity');
 
-    const pharmacyNote = 'Supply in two packs & keep refrigerated.';
+    const pharmacyNote = 'Keep refrigerated.\nDispense weekly & supply in two packs.';
     const pharmacyInput = rx.locator(`#siInput_${key}`);
     if (!(await pharmacyInput.isVisible())) {
       await rx.locator(`a[onclick*="showHideSpecInst('siAutoComplete_${key}')"]`).click();
@@ -142,6 +143,29 @@ async function workflow(s) {
     await expectValue(sql, `SELECT CONCAT(quantity, '|', COALESCE(unitName, '')) FROM drugs
       WHERE demographic_no=${patient} AND customName=${q(`${marker}-decimal`)}`,
       '7.5|', 'The saved decimal quantity must be 7.5 with the removed dispense unit cleared');
+
+    const source = sql.value(`SELECT drugid FROM drugs WHERE demographic_no=${patient} AND customName=${q(`${marker}-decimal`)} AND archived=0`);
+    h.assert(/^[1-9]\d*$/.test(source), 'The original medication was not saved');
+    await rx.reload();
+    const renewal = await stageExisting(rx, source);
+    const note = rx.locator(`#siInput_${renewal}`);
+    h.assert(await note.inputValue() === pharmacyNote, 'ReRx lost a line break from the recorded pharmacy note');
+    const edits = [];
+    const watchEdit = request => {
+      if (request.method() === 'POST' && h.pathOnly(request.url()).endsWith('/rx/WriteScript')
+          && new URLSearchParams(request.postData() || '').get('parameterValue') === 'updateSpecialInstruction') edits.push(request);
+    };
+    rx.on('request', watchEdit);
+    try {
+      await saveOnly(rx);
+      await rx.locator(`#set_${renewal}`).waitFor({state: 'detached', timeout: TIMEOUT});
+    } finally {
+      rx.off('request', watchEdit);
+    }
+    h.assert(edits.length === 0, 'Saving an untouched renewal posted a pharmacy note edit');
+    await expectValue(sql, `SELECT COUNT(*) FROM drugs WHERE demographic_no=${patient}
+      AND customName=${q(`${marker}-decimal`)} AND BINARY special_instruction=BINARY ${q(pharmacyNote)}`,
+    '2', 'The archived source and issued renewal must retain the exact multiline pharmacy instructions');
   });
 
   // Step 2: Stale-draft 409 conflict shows Reopen button (and keeps Retry hidden)

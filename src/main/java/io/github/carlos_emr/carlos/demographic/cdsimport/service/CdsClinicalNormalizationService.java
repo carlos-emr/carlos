@@ -22,6 +22,7 @@
 package io.github.carlos_emr.carlos.demographic.cdsimport.service;
 
 import com.google.common.base.Ascii;
+import io.github.carlos_emr.carlos.prescript.util.RxUtil;
 import io.github.carlos_emr.carlos.demographic.cdsimport.dto.CdsAllergyDto;
 import io.github.carlos_emr.carlos.demographic.cdsimport.dto.CdsClinicalDiagnosticDto;
 import io.github.carlos_emr.carlos.demographic.cdsimport.dto.CdsImmunizationDto;
@@ -112,7 +113,8 @@ public class CdsClinicalNormalizationService {
             throw new CdsInputException(invalid.code(), "MedicationsAndTreatments/Quantity", invalid.protectedDetail());
         }
         var dispensing = nativeState.dispensing();
-        String quantityUnit = dispensing == null ? null : dispensing.quantityUnit(standardQuantity);
+        String sourceQuantityUnit = dispensing == null ? null : dispensing.quantityUnit(standardQuantity);
+        String quantityUnit = RxUtil.hasUnitName(sourceQuantityUnit) ? sourceQuantityUnit : null;
         var archive = nativeState.archiveRegimen();
         String quantity;
         if (archive == null) {
@@ -126,7 +128,7 @@ public class CdsClinicalNormalizationService {
                     throw new CdsClinicalException("CDS_TARGET_TEXT_CAPACITY_EXCEEDED", "Quantity");
             } else if (dispensing != null && (quantityUnit != null || dispensing.quantity() != null
                     && (standardQuantity != null || !fitsStandardQuantity(dispensing.quantity(), null)))) {
-                quantity = carriedQuantity(standardQuantity, dispensing.quantity(), quantityUnit);
+                quantity = carriedQuantity(standardQuantity, dispensing.quantity(), sourceQuantityUnit);
             } else {
                 quantity = numericText(standardQuantity, "Quantity", false);
             }
@@ -245,6 +247,7 @@ public class CdsClinicalNormalizationService {
         name = exact.get("DrugName");
         dose = exact.get("Dosage");
         doseUnit = exact.get("DosageUnitOfMeasure");
+        if (carried != null && !RxUtil.hasUnitName(carried.unit()) && !RxUtil.hasUnitName(doseUnit)) doseUnit = null;
         form = exact.get("Form");
         route = exact.get("Route");
         frequency = exact.get("Frequency");
@@ -311,7 +314,7 @@ public class CdsClinicalNormalizationService {
             diagnostics.add(new CdsClinicalDiagnosticDto("CDS_RX_COMPONENTS_REQUIRE_REVIEW", "ResidualInfo"));
         }
         boolean unknownUnitOrigin = archive != null && archive.unconfirmedDispenseUnit() != null
-                || dispensing != null && dispensing.copied() == null && quantityUnit == null && !blank(dispensing.unitName())
+                || dispensing != null && dispensing.copied() == null && quantityUnit == null && RxUtil.hasUnitName(dispensing.unitName())
                         && dispensing.unitName().equals(dispensing.unit());
         if (unknownUnitOrigin) diagnostics.add(new CdsClinicalDiagnosticDto(CdsMedicationDto.UNCONFIRMED_DISPENSE_UNIT, "Quantity"));
         boolean requiresReconciliation =

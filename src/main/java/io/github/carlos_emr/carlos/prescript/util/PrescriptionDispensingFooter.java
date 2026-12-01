@@ -6,6 +6,7 @@ package io.github.carlos_emr.carlos.prescript.util;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.carlos.utility.DoseText;
+import com.google.common.base.Ascii;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.Strings;
 
@@ -467,12 +468,9 @@ public final class PrescriptionDispensingFooter {
 
     private static boolean matchesReviewQuantity(String written, String quantity, String unit) {
         String recorded = Objects.toString(RxUtil.recordedDispenseText(quantity, unit), "");
-        if (RxUtil.matchesDispensingQuantity(written, recorded)) return true;
-        if (RxUtil.isBareQuantity(written) && StringUtils.isNotBlank(quantity)) {
-            if (RxUtil.matchesDispensingQuantity(written, quantity)) return true;
-            var packageQuantity = RxUtil.splitLeadingQuantityAndUnit(recorded);
-            if (packageQuantity != null && RxUtil.matchesDispensingQuantity(written, packageQuantity.amount())) return true;
-        }
+        if (RxUtil.matchesDispensingQuantity(written, recorded, true)) return true;
+        if (RxUtil.isBareQuantity(written) && StringUtils.isNotBlank(quantity)
+                && RxUtil.matchesDispensingQuantity(written, quantity)) return true;
         if (numberedPackage(written) != null && matchesStoredDispenseAmount(written, quantity, unit)) return true;
         if (StringUtils.isNotBlank(unit) && RxUtil.isDispenseUnit(unit)
                 && RxUtil.matchesDispensingQuantity(recorded, "")
@@ -615,6 +613,10 @@ public final class PrescriptionDispensingFooter {
     /** Keeps a measured package in a reusable favourite when the separate storage fields contain only a count and container. */
     public static String favoriteDirections(String text, String quantity, String unit, Integer repeats,
                                            boolean noSubstitutions, String carriedPackageUnit) {
+        // A written refill count, including zero, may be the only record of what was prescribed.
+        if (repeats == null && conflictingFooter(text, quantity, unit, null, DispensingCheck.HISTORICAL_REPEATS) != null) {
+            throw new ConflictingInstructionsException();
+        }
         // The written footer can be the only place the favourite can store a bottle or package size.
         if (writtenPackageUnit(text, quantity, unit, repeats) != null) return text;
         String directions = removeFrom(text, quantity, unit, repeats, null, noSubstitutions);
@@ -759,7 +761,7 @@ public final class PrescriptionDispensingFooter {
 
     /** Recognizes a complete English count up to 999 for comparison with an existing dispensing field. */
     private static int writtenCount(String words) {
-        String[] tokens = words.toLowerCase(Locale.ROOT).split("[\\h-]++", 6);
+        String[] tokens = Ascii.toLowerCase(words).split("[\\h-]++", 6);
         int first = QUANTITY_WORDS.indexOf(tokens[0]);
         int offset = 0;
         int hundred = 0;

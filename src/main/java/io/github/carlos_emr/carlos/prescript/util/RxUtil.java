@@ -746,7 +746,7 @@ public class RxUtil {
     }
 
     /** True when the unit name is non-blank and not the legacy placeholder string {@code "null"}. */
-    private static boolean hasUnitName(String unitName) {
+    public static boolean hasUnitName(String unitName) {
         return unitName != null && !unitName.isBlank()
                 && !org.apache.commons.lang3.Strings.CI.equals("null", unitName.strip());
     }
@@ -3468,11 +3468,16 @@ public class RxUtil {
 
     /** Matches complete, recognized dispensing amounts exactly, including equivalent fractions. */
     static boolean matchesDispensingQuantity(String qtyPart, String recorded) {
+        return matchesDispensingQuantity(qtyPart, recorded, false);
+    }
+
+    static boolean matchesDispensingQuantity(String qtyPart, String recorded, boolean allowBareWrittenCount) {
         FooterQuantity written = FooterQuantity.parse(qtyPart, true);
         if (written == null) return false;
         if (recorded.isEmpty()) return true;
         FooterQuantity stored = FooterQuantity.parse(recorded, true);
-        return stored != null && comparableFooterUnit(stored.unit()).equals(comparableFooterUnit(written.unit()))
+        return stored != null && (allowBareWrittenCount && written.unit().isEmpty()
+                || comparableFooterUnit(stored.unit()).equals(comparableFooterUnit(written.unit())))
                 && written.amount().compareValueTo(stored.amount()) == 0;
     }
 

@@ -212,8 +212,12 @@ public final class RxAddFavorite2Action extends ActionSupport {
         }
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         RxRequestedPatientAccess.requirePatient(securityInfoManager, loggedInInfo, drug.getDemographicId(), "_rx", "w");
+        return saveFavorite(() -> RxPrescriptionData.addToFavorites(loggedInInfo.getLoggedInProviderNo(), favoriteName, drug));
+    }
+
+    private boolean saveFavorite(java.util.function.BooleanSupplier save) throws IOException {
         try {
-            if (RxPrescriptionData.addToFavorites(loggedInInfo.getLoggedInProviderNo(), favoriteName, drug)) return true;
+            if (save.getAsBoolean()) return true;
             response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
             return false;
         } catch (io.github.carlos_emr.carlos.prescript.util.PrescriptionDispensingFooter.ConflictingInstructionsException conflict) {
@@ -245,9 +249,7 @@ public final class RxAddFavorite2Action extends ActionSupport {
             response.sendError(HttpServletResponse.SC_CONFLICT);
             return false;
         }
-        if (card.AddToFavorites(provider, name)) return true;
-        response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
-        return false;
+        return saveFavorite(() -> card.AddToFavorites(provider, name));
     }
 
     private String drugId = null;

@@ -7,8 +7,8 @@ new prescription and confirm its directions and dispensing fields.
 
 ## Exact medication details
 
-Add `includeMedicationDetails=true` (case-insensitive `true` or `false`; any other
-non-null value returns HTTP `400` before writes) to medication and favourite reads
+The query parameter `includeMedicationDetails` accepts `true` or `false`, ignoring
+letter case. Other values return HTTP 400. Add `includeMedicationDetails=true` to medication and favourite reads
 (`/rx/drugs*`, `/rx/history`, `/rx/favorites`) or drug-returning writes
 (`/rx/new`, `/rx/update`, `/rx/drug/{drugId}`, `/rx/prescribe`) to receive
 `medicationDetails` in the endpoint's existing format. Drug lists return JSON.
@@ -19,6 +19,14 @@ component list. A malformed stored list sets `componentDataInvalid` on that medi
 The response still contains the other medications and the affected row's original dosage text. Older records can carry exact dosage text and an incomplete
 component list. The read uses the medication record and works during a
 catalogue outage.
+
+`GET /rxlookup/details` accepts the same query parameter. With `includeMedicationDetails=true`,
+the JSON response includes each ingredient’s recorded `rawStrength` and the product’s
+`componentDataComplete` when known. Omitting the parameter or sending `false`
+returns the released lookup format. An invalid value returns HTTP 400 before the
+catalogue lookup. The `/rxlookup/search` summary uses its existing format.
+On `/rx/favorites`, the opt-in also returns `providerIdentifier` when recorded,
+including leading zeros. The default response retains the numeric `providerNo`.
 
 For a write with `medicationDetails`, supply the full details object. A null
 member clears that exact value. On a same-product medication update with unchanged
@@ -31,8 +39,10 @@ omits the object retains the legacy contract. Clients can keep using the
 existing fields. A fractional quantity has an empty legacy integer projection. Quantity text accepts up to
 1,024 characters and the dispensing unit accepts up to 50. Dosage text and the serialized
 component list must fit the database's UTF-8 `MEDIUMTEXT` capacity. Overlong input is
-refused before a write. In JSON and XML, an explicitly supplied zero repeat or dose bound
-is distinct from an omitted value on an unchanged medication.
+refused before a write. In JSON and XML, an omitted refill count preserves the stored count and an
+explicit zero records no refills. On a native medication, a default read can represent
+an unknown dose bound as zero. A default edit preserves the underlying null when
+that zero is returned. A write with `medicationDetails` can explicitly set the bound to zero.
 
 ## Saving one medication
 

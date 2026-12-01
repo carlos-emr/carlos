@@ -26,6 +26,7 @@ import io.github.carlos_emr.carlos.demographic.cds.contract.CdsNativeExtensionCo
 import io.github.carlos_emr.carlos.demographic.cdsexport.dto.*;
 import io.github.carlos_emr.carlos.demographic.cdsexport.dto.CdsExportMedicationDto.Field;
 import io.github.carlos_emr.carlos.demographic.cdsexport.dto.CdsExportFieldAssessmentDto.Outcome;
+import io.github.carlos_emr.carlos.prescript.util.RxUtil;
 import java.io.IOException;
 import java.math.BigInteger;
 import java.util.*;
@@ -195,8 +196,8 @@ public final class CdsExportNativeMedicationMapper {
         // Dosage; a cds_currentness that agrees with the status is its witness; any other
         // value, and a cds_projection_incomplete flag of 1, travels exactly in the residual
         // (UNMAPPED_NATIVE_VALUE is a carried rule) with the rest of the row.
-        if (source.get("cds_currentness") != null && populated(source.get("unitName"))
-                && !source.get("unitName").isBlank()) {
+        String quantityUnit = RxUtil.hasUnitName(source.get("unitName")) ? source.get("unitName") : null;
+        if (source.get("cds_currentness") != null && quantityUnit != null) {
             // An imported row without a matching retained receipt can still contain the old dose-unit copy.
             throw new io.github.carlos_emr.carlos.demographic.cdsexport.support.CdsExportMappingReviewException(
                     "CDS_EXPORT_MEDICATION_DISPENSE_UNIT_REQUIRES_REVIEW");
@@ -400,7 +401,7 @@ public final class CdsExportNativeMedicationMapper {
         details.put("version", 1);
         details.put("fields", source);
         // The declaration also preserves a recorded unit when no amount was supplied.
-        details.put("quantityUnit", source.get("unitName"));
+        details.put("quantityUnit", quantityUnit);
         details.put("exactNumbers", row.exactNumbers());
         // The date-precision rows (year-only or year-month dates) behind this drug's dates.
         details.put(
@@ -509,8 +510,8 @@ public final class CdsExportNativeMedicationMapper {
      * {@code unitName} is the quantity unit and is handled with Quantity.
      */
     static String doseUnit(String unit, String strength, String form) {
-        if (!populated(unit)) return null;
-        String recorded = unit.strip();
+        String recorded = RxUtil.recordedDispenseUnit(unit);
+        if (recorded == null) return null;
         var strengthUnits = new java.util.HashSet<String>();
         if (populated(strength)) {
             var matcher = STRENGTH_UNIT.matcher(strength);

@@ -661,6 +661,45 @@ class CdsExportNativeMedicationMapperUnitTest {
     }
 
     @Test
+    void shouldLeaveLegacyNullUnitPlaceholdersOutOfTheClinicalFieldsOnCds52RoundTrip() throws Exception {
+        for (String doseUnit : List.of("null", "tablet")) {
+            for (String placeholder : List.of("null", " NuLl ")) {
+                var fields = source();
+                fields.put("quantity", "30");
+                fields.put("unit", doseUnit);
+                fields.put("unitName", placeholder);
+                var exported = mapper.map(27, prescribed(fields), List.of(), Map.of());
+                assertThat(exported.value().fields()).containsEntry(Field.Quantity, "30");
+                assertThat(exported.metadata()).contains("\"quantityUnit\":null", "\"unitName\":\"" + placeholder + "\"");
+                var received = receive(exported);
+                assertThat(received.quantity()).isEqualTo("30");
+                assertThat(received.quantityUnit()).isNull();
+                assertThat(received.doseUnit()).isEqualTo("tablet".equals(doseUnit) ? "tablet" : null);
+                var again = new CdsExportPreparedMedicationMapper().map(received);
+                CdsExportMedicationXmlWriter.validate(again);
+                assertThat(again.fields()).containsEntry(Field.Quantity, "30");
+                // Earlier native writers also projected the placeholder in the standard Quantity and declaration.
+                var original = exported.value();
+                var oldFields = new EnumMap<>(original.fields());
+                oldFields.put(Field.Quantity, "30 " + placeholder.strip());
+                oldFields.put(Field.DosageUnitOfMeasure, doseUnit);
+                var oldMedication = new CdsExportMedicationDto(original.written(), original.start(), original.strengthAmount(),
+                        original.strengthUnit(), original.prescriber(), oldFields);
+                var oldMetadata = exported.metadata().replace("\"quantityUnit\":null", "\"quantityUnit\":\"" + placeholder + "\"");
+                var older = receive(new CdsExportNativeMedicationMapper.Result(oldMedication, oldMetadata, Map.of(), false, null));
+                assertThat(older.quantity()).isEqualTo("30");
+                assertThat(older.quantityUnit()).isNull();
+                assertThat(older.doseUnit()).isEqualTo(received.doseUnit());
+                oldFields.put(Field.Quantity, "31 " + placeholder.strip());
+                var contradictory = new CdsExportMedicationDto(original.written(), original.start(), original.strengthAmount(),
+                        original.strengthUnit(), original.prescriber(), oldFields);
+                org.assertj.core.api.Assertions.assertThatThrownBy(() -> receive(new CdsExportNativeMedicationMapper.Result(
+                        contradictory, oldMetadata, Map.of(), false, null))).hasMessageContaining("CDS_MEDICATION_NATIVE_FIELD_REQUIRES_REVIEW");
+            }
+        }
+    }
+
+    @Test
     void shouldWriteAQuantityUnitHoldingACharacterXmlCannotCarry_andRestoreItOnACarlosImport()
             throws Exception {
         // Before: review() held the chart (and a noncharacter, which JSON does not escape, held

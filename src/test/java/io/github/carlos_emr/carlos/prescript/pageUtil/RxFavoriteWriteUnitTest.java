@@ -834,10 +834,17 @@ class RxFavoriteWriteUnitTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"current", "staleRevision", "staleSequence", "missing", "duplicate", "policyAjax", "policyForm"})
+    @ValueSource(strings = {"current", "staleRevision", "staleSequence", "missing", "duplicate", "policyAjax", "policyForm", "writtenRefill"})
     void shouldCopyOnlyTheAcknowledgedMinimumDoseIntoTheFavorite(String submission) throws Exception {
         var bean = openRxForWrite(1001);
-        var card = new RxPrescriptionData.Prescription(0, PROVIDER_NO, 1001);
+        var data = new RxPrescriptionData();
+        stored.setRecordedRepeat(null);
+        var card = data.newPrescription(PROVIDER_NO, 1001, data.getFavorite(FAVORITE_ID));
+        if ("writtenRefill".equals(submission)) {
+            card.setQuantity("30");
+            card.setUnitName("tablets");
+            card.setSpecial("Take daily\nQty:30 tablets Repeats:3");
+        }
         card.setRandomId(42L);
         card.setCustomName("Synthetic medication");
         card.setTakeMin(1);
@@ -868,6 +875,7 @@ class RxFavoriteWriteUnitTest extends CarlosUnitTestBase {
             action.addFav2();
         }
         if (submission.startsWith("policy")) assertThat(response.getHeader("X-Carlos-Rx-Review")).isEqualTo("policy");
+        if ("writtenRefill".equals(submission)) assertThat(response.getHeader("X-Carlos-Rx-Review")).isEqualTo("dispensing");
         if ("current".equals(submission)) {
             var saved = org.mockito.ArgumentCaptor.forClass(Favorite.class);
             verify(favoriteDao).createOrFind(saved.capture());

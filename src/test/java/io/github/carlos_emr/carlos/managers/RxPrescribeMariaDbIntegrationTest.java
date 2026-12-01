@@ -550,8 +550,18 @@ class RxPrescribeMariaDbIntegrationTest {
         contradictory.setSpecial("Use as directed\nQty:2 bottles Repeats:0");
         assertThatThrownBy(() -> manager.prescribe(actor, List.of(drug("first"), contradictory), 42))
                 .isInstanceOf(io.github.carlos_emr.carlos.prescript.util.PrescriptionDispensingFooter.ConflictingInstructionsException.class);
+        var fractional = drug("Fractional supply");
+        fractional.setQuantity("7 1/2");
+        fractional.setUnitName("tablets");
+        fractional.setRepeat(0);
+        fractional.setSpecial("Use as directed\nQty:7 Repeats:0");
+        assertThatThrownBy(() -> manager.prescribe(actor, List.of(fractional), 42))
+                .isInstanceOf(io.github.carlos_emr.carlos.prescript.util.PrescriptionDispensingFooter.ConflictingInstructionsException.class);
         assertThat(count("drugs")).isEqualTo(2);
         assertThat(count("prescription")).isOne();
+        fractional.setSpecial("Use as directed\nQty:7.5 Repeats:0");
+        var result = manager.prescribe(actor, List.of(fractional), 42);
+        assertThat(drugs.find(result.drugs.getFirst().getId()).getQuantity()).isEqualTo("7 1/2");
     }
 
 }

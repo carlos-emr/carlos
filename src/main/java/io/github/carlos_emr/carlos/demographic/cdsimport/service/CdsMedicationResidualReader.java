@@ -25,6 +25,7 @@ import io.github.carlos_emr.carlos.commn.model.CdsClinicalException;
 import io.github.carlos_emr.carlos.demographic.cds.contract.CdsNativeExtensionContract;
 import io.github.carlos_emr.carlos.demographic.cdsimport.dto.*;
 import io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsInputException;
+import io.github.carlos_emr.carlos.prescript.util.RxUtil;
 import java.io.*;
 import java.util.*;
 
@@ -67,12 +68,12 @@ final class CdsMedicationResidualReader {
      */
     record SourceContext(String quantity, String unit, String unitName, String prn, String medicationComponents, String copied, boolean incomplete) {
         /**
-         * The separately recorded dispense unit. A historical equal pair needs independent proof
-         * in the standard Quantity before its unit can be restored.
+         * The source unit used to verify the standard Quantity. A historical equal pair or
+         * literal "null" must be witnessed in that element. A placeholder is never a clinical unit.
          */
         String quantityUnit(String standardQuantity) {
             if (unitName == null || unitName.isBlank() || "1".equals(copied)) return null;
-            if ("0".equals(copied) || !unitName.equals(unit)) return unitName;
+            if (RxUtil.hasUnitName(unitName) && ("0".equals(copied) || !unitName.equals(unit))) return unitName;
             return quantity != null && standardQuantity != null
                     && CdsNativeExtensionContract.isElementTextOf(standardQuantity, quantity + " " + unitName.strip()) ? unitName : null;
         }
@@ -341,7 +342,7 @@ final class CdsMedicationResidualReader {
                 // Some earlier CARLOS transfer files included this column in their source snapshot.
                 String copied = row.has("cds_dispense_unit_copied") ? CdsSourceContextParser.text(row, "cds_dispense_unit_copied") : null;
                 if (copied != null && !"0".equals(copied) && !"1".equals(copied)) throw invalidValue();
-                if (!current && copied == null && row.hasNonNull("cds_currentness") && unit != null && !unit.isBlank()) {
+                if (!current && copied == null && row.hasNonNull("cds_currentness") && RxUtil.hasUnitName(unit)) {
                     // Older native exporters copied unitName to both the declaration and Quantity for
                     // imported rows whose original receipt was unavailable. Neither proves origin.
                     throw invalidValue();
@@ -350,7 +351,8 @@ final class CdsMedicationResidualReader {
                     var declaration = document.get("quantityUnit");
                     if (!declaration.isNull() && !declaration.isTextual()) throw invalidValue();
                     String declaredUnit = declaration.textValue();
-                    if (!Objects.equals(declaredUnit, unit) && !(declaredUnit == null && (current || Objects.equals(unit, dose)))) throw invalidValue();
+                    if (!Objects.equals(declaredUnit, unit) && !(declaredUnit == null
+                            && (current || !RxUtil.hasUnitName(unit) || Objects.equals(unit, dose)))) throw invalidValue();
                     String declaredOrigin = declaredUnit == null ? "1" : "0";
                     if (copied != null && !copied.equals(declaredOrigin)) throw invalidValue();
                     copied = declaredOrigin;

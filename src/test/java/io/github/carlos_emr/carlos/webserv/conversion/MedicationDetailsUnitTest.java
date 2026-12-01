@@ -842,14 +842,18 @@ class MedicationDetailsUnitTest {
                 assertThat(dto.hasSubmittedRepeats()).isEqualTo((mask & 4) != 0);
                 var source = new io.github.carlos_emr.carlos.commn.model.Drug();
                 source.restoreNullDefaultColumns(7);
-                var replacement = new io.github.carlos_emr.carlos.commn.model.Drug();
-                replacement.recordRestFieldPresence(false, dto.hasSubmittedTakeMin(), dto.hasSubmittedTakeMax(), dto.hasSubmittedRepeats());
-                replacement.setRepeat(dto.getRepeats());
-                replacement.setTakeMin(dto.getTakeMin());
-                replacement.setTakeMax(dto.getTakeMax());
-                replacement.setExactMedicationDetails(null, null, null, null);
-                replacement.preserveUnchangedMedicationValues(source);
-                assertThat(replacement.nullDefaultColumnsMask() & 7).isEqualTo(7 ^ mask);
+                for (boolean exactDetails : List.of(false, true)) {
+                    var replacement = new io.github.carlos_emr.carlos.commn.model.Drug();
+                    replacement.recordRestFieldPresence(false, dto.hasSubmittedTakeMin(), dto.hasSubmittedTakeMax(), dto.hasSubmittedRepeats());
+                    replacement.setRepeat(dto.getRepeats());
+                    replacement.setTakeMin(dto.getTakeMin());
+                    replacement.setTakeMax(dto.getTakeMax());
+                    if (exactDetails) replacement.setExactMedicationDetails(null, null, null, null);
+                    replacement.preserveUnchangedMedicationValues(source);
+                    int expectedNulls = exactDetails ? 7 ^ mask : 7 ^ (mask & 4);
+                    assertThat(replacement.nullDefaultColumnsMask() & 7).as("exact details=%s, submitted=%s", exactDetails, mask)
+                            .isEqualTo(expectedNulls);
+                }
             }
         }
     }

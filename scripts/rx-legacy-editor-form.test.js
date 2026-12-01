@@ -653,19 +653,44 @@ test('a route change keeps manually edited dispensing fields visible until Save 
 test('a note-only edit accepts a matching bare count or package alias and refuses conflicting quantities', () => {
   for (const [written, count, unit, accepted] of [
     ['7', '7', 'tabs', true], ['7 tablets', '7', 'tabs', true], ['7 tabs', '7', 'tabs', true],
+    ['7', '7 1/2 tablets', '', false], ['7', '7 1/2', 'tabs', false],
+    ['7 1/2', '7 1/2', 'tabs', true], ['7.5', '7 1/2 tablets', '', true],
+    ['15/2 tablets', '7.5', 'tabs', true], ['1/2', '.5', 'tabs', true],
+    ['2/0', '2', 'tabs', false], ['9007199254740992', '9007199254740993', 'tabs', false],
+    ['7 1/3 tabs', '7 1/2', 'tablets', false], ['7 1/2 capsules', '7 1/2', 'tablets', false],
+    ['2 boxes (6 inhalers)', '2', 'boxes', true], ['2 inhalers (3 boxes)', '2', 'inhalers', true],
+    ['2 boxes (8 inhalers)', '2', 'boxes (6 inhalers)', false],
     ['7', '7 tabs', '', true], ['7 tablets', '7 tabs', '', true], ['7', '7 to 10 tabs', '', false],
     ['2 inhalers', '2', 'inhaler', true], ['30 tabs', '7', 'tabs', false], ['7 capsules', '7', 'tabs', false],
   ]) {
     const original = 'Test Drug\nTake 1 Tabs PO OD for 7 Days\nQty:' + written + ' Repeats:0';
-    const {frm, context, submissions} = legacyEditorForRedraw(original);
-    frm.quantity.value = frm.quantity.defaultValue = count;
+    for (const action of ['update', 'updateAndPrint']) {
+      const {frm, context, submissions, alerts} = legacyEditorForRedraw(original);
+      frm.quantity.value = frm.quantity.defaultValue = count;
+      frm.unitName.value = unit;
+      frm._rxWrittenPrescription = context.writtenPrescription();
+      frm.special.value = original.replace('Take 1', 'With food. Take 1');
+      context.recordManualPrescriptionText(frm.special);
+      context.submitForm(action);
+      assert.deepEqual(submissions, accepted ? [frm.special.value] : [], [action, written, count, unit].join(' / '));
+      assert.deepEqual(alerts, accepted ? [] : ['${carlos:forJavaScript(rxMsgManual)}'], [action, written, count, unit].join(' / '));
+      assert.ok(frm.special.value.includes('Qty:' + written + ' Repeats:0'));
+    }
+  }
+});
+
+test('changing a container count keeps the recorded number of inhalers or boxes in each package', () => {
+  for (const [unit, size] of [['boxes', '6 inhalers'], ['inhalers', '3 boxes']]) {
+    const original = 'Test Drug\nTake 1 Tabs PO OD for 7 Days\nQty:2 ' + unit + ' (' + size + ') Repeats:0';
+    const {frm, context, submissions, alerts} = legacyEditorForRedraw(original);
+    frm.quantity.value = frm.quantity.defaultValue = '2';
     frm.unitName.value = unit;
     frm._rxWrittenPrescription = context.writtenPrescription();
-    frm.special.value = original.replace('Take 1', 'With food. Take 1');
-    context.recordManualPrescriptionText(frm.special);
+    frm.quantity.value = '3';
+    context.replaceScriptDisplay();
     context.submitForm('updateAndPrint');
-    assert.deepEqual(submissions, accepted ? [frm.special.value] : [], [written, count, unit].join(' / '));
-    assert.ok(frm.special.value.includes('Qty:' + written + ' Repeats:0'));
+    assert.deepEqual(submissions, [original.replace('Qty:2', 'Qty:3')]);
+    assert.deepEqual(alerts, []);
   }
 });
 
@@ -713,6 +738,32 @@ for (const wording of ['1 1/2 Tabs PO OD', '30 min before meals 1 Tabs PO OD', '
     assert.equal(submissions.length, 0);
   });
 }
+
+test('a Limited Use code preserves an unresolved written quantity through a structured route change', () => {
+  const original = 'Test Drug\nTake 1 Tabs PO OD for 7 Days\nQty:1 inhaler Repeats:0\n';
+  for (const action of ['update', 'updateAndPrint']) {
+    const {frm, context, select, submissions, alerts} = legacyEditorForRedraw(original);
+    vm.runInNewContext(functionSource('addLuCode', 'function clearWarning('), context);
+    frm.quantity.value = '1';
+    frm.unitName.value = 'inhaler';
+    frm._rxWrittenPrescription = context.writtenPrescription();
+    frm.special.value = original.replace('1 inhaler', '2 inhalers');
+    context.recordManualPrescriptionText(frm.special);
+    context.addLuCode('123');
+    const written = frm.special.value;
+    frm.route = select('SL');
+    context.writeScriptDisplay();
+    context.submitForm(action);
+    assert.deepEqual(submissions, []);
+    assert.deepEqual(alerts, ["${carlos:forJavaScript(rxMsgManual)}"]);
+    assert.equal(frm.special.value, written);
+    frm.quantity.value = '2';
+    frm.special.value = written.replace('Tabs PO', 'Tabs SL');
+    context.recordManualPrescriptionText(frm.special);
+    context.submitForm(action);
+    assert.deepEqual(submissions, [frm.special.value]);
+  }
+});
 
 test('a custom prescription requires reconciliation and an appended LU code keeps a manual correction', () => {
   const original = 'Test Drug\nUse as directed\nQty:7\nRepeats:0';

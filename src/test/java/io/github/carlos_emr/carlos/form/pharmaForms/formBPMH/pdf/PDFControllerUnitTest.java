@@ -752,6 +752,10 @@ class PDFControllerUnitTest {
         french.setQuantity("1/2");
         french.setUnitName("flacon");
         french.setSpecialInstruction("Préparer une plaquette");
+        french.setBrandName("Example 5 mIU");
+        french.setDosage("5");
+        french.setUnit("MIU");
+        french.setDrugForm("TAB");
         french.setSpecial("Prendre 5 mL une fois par jour\r\nPréparer une plaquette\r\nQté/Mitte:1/2 flacon\r\nRépétitions:0 No Subs\r\nLU Code: 123\r\n");
 
         io.github.carlos_emr.carlos.commn.dao.DrugDao drugDao = org.mockito.Mockito.mock(
@@ -771,6 +775,8 @@ class PDFControllerUnitTest {
         handler.setDrugReasonDao(drugReasonDao);
         handler.setDemographicNo(12345);
         handler.setFormBeanDrugList(null);
+        assertThat(handler.getBpmhFormBean().getDrugs()).extracting(BpmhDrug::getWhat)
+                .contains("Example 5 mIU 5 MIU TAB");
         assertThat(handler.getBpmhFormBean().getDrugs()).extracting(BpmhDrug::getHow)
                 .contains("Prendre 5 mL une fois par jour");
 
@@ -782,6 +788,7 @@ class PDFControllerUnitTest {
         try (var pdf = Loader.loadPDF(bytes)) {
             String fullText = new PDFTextStripper().getText(pdf);
             assertThat(fullText)
+                    .contains("Example 5 mIU 5 MIU TAB")
                     .contains("Qty: 7 tablets (1 daily) Repeats: 0")
                     .contains("Qty: 7 hold Repeats: 0")
                     .contains("Take 5 mL three times daily")

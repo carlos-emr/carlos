@@ -362,10 +362,10 @@ List<RxPrescriptionData.Prescription> listRxDrugs=(List)request.getAttribute("li
         <div id="siAutoComplete_<carlos:encode value='<%= rand %>' context="htmlAttribute"/>" <%if (isSpecInstPresent) {%> style="overflow:visible;margin-top:1px;margin-bottom:10px"<%} else {%>
              style="overflow:visible;display:none;margin-top:1px;margin-bottom:10px"<%}%> >
             <label for="siInput_<%=rand%>" class="visually-hidden">${i18nEnterSpecInst}</label>
-            <input id="siInput_<%=rand%>" type="text" size="60"
+            <textarea id="siInput_<%=rand%>" rows="2" cols="60"
                    placeholder="${carlos:forHtmlAttribute(i18nEnterSpecInst)}" style="width:auto"
-                   value="<carlos:encode value='<%= isSpecInstPresent ? specialInstruction : "" %>' context="htmlAttribute"/>"
-                   onchange="updateProperty(this.id)"/>
+                   onchange="updateProperty(this.id)">
+<carlos:encode value='<%= isSpecInstPresent ? specialInstruction : "" %>' context="html"/></textarea>
             <div id="siContainer_<carlos:encode value='<%= rand %>' context="htmlAttribute"/>" style="float:right">
             </div>
             <div style="clear:both;"></div>

@@ -29,6 +29,7 @@
 
 package io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.bean;
 
+import io.github.carlos_emr.carlos.prescript.util.DrugStrength;
 import io.github.carlos_emr.carlos.prescript.util.PrescriptionDispensingFooter;
 import io.github.carlos_emr.carlos.prescript.util.RxUtil;
 import java.util.Locale;
@@ -547,8 +548,7 @@ public class BpmhDrug implements java.io.Serializable {
         }
         for (String field : java.util.List.of(dosage, getUnit(), getDrugForm())) {
             if (field.isBlank()) continue;
-            if (!containsProductField(io.github.carlos_emr.carlos.prescript.util.DrugStrength.identityText(text.toString()),
-                    io.github.carlos_emr.carlos.prescript.util.DrugStrength.identityText(field))) {
+            if (!containsProductField(DrugStrength.identityText(text.toString()), DrugStrength.identityText(field))) {
                 if (!text.isEmpty()) text.append(' ');
                 text.append(field);
             }
@@ -563,10 +563,11 @@ public class BpmhDrug implements java.io.Serializable {
         var matcher = java.util.regex.Pattern.compile("(?<!" + before + ")" + java.util.regex.Pattern.quote(field)
                 + after, java.util.regex.Pattern.CASE_INSENSITIVE | java.util.regex.Pattern.UNICODE_CASE).matcher(product);
         while (matcher.find()) {
+            if (!DrugStrength.sameIdentityText(matcher.group(), field)) continue;
             int end = matcher.end();
             if (end == product.length() || !Character.isLetter(product.codePointAt(end))
                     || Character.isDigit(field.charAt(field.length() - 1))
-                    && io.github.carlos_emr.carlos.prescript.util.DrugStrength.startsWithStrengthUnit(product, end)) return true;
+                    && DrugStrength.startsWithStrengthUnit(product, end)) return true;
         }
         return false;
     }
