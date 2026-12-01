@@ -25,6 +25,31 @@ import org.junit.jupiter.params.provider.CsvSource;
 
 @Tag("unit")
 class MedicationDetailsUnitTest {
+    @ParameterizedTest
+    @CsvSource({"json,50", "xml,50", "json,5.00000001", "xml,5.00000001"})
+    void shouldRefuseAConflictingSingleIngredientAmount_onADetailedEdit(String format, String amount) throws Exception {
+        String json = ",\"components\":[{\"name\":\"Synthetic tablet\",\"strength\":\"" + amount + "\",\"unit\":\"mg\"}]";
+        String xml = "<components><component><name>Synthetic tablet</name><strength>" + amount
+                + "</strength><unit>mg</unit></component></components>";
+        DrugTo1 request = exactIngredientUpdate(format, "5 mg", json, xml);
+        request.setForm("Tablet");
+        request.setStrength(5f);
+        request.setStrengthUnit("mg");
+        var converter = new DrugConverterImpl();
+        var actor = new LoggedInInfo();
+        assertThatThrownBy(() -> converter.getAsDomainObject(actor, request))
+                .isInstanceOf(IllegalArgumentException.class);
+
+        var historical = MedicationDetails.read(null, null, "5 mg", request.getMedicationDetails().encodeComponents());
+        historical.recordImportContext(null, null, false);
+        assertThat(historical.getRequiresReconciliation()).isTrue();
+        assertThat(historical.isComponentDataComplete()).isFalse();
+        assertThat(historical.getDosageText()).isEqualTo("5 mg");
+        assertThat(historical.getComponents().getFirst().getStrength()).isEqualTo(amount);
+        request.getMedicationDetails().getComponents().getFirst().setStrength("5.00");
+        assertThat(converter.getAsDomainObject(actor, request).getMedicationComponents()).contains("5.00");
+    }
+
     @org.junit.jupiter.params.ParameterizedTest
     @org.junit.jupiter.params.provider.CsvSource({
             "40mg/5ml 200mg/5ml, mg/5ml", "50mcg/act 250mcg/act, mcg/act",

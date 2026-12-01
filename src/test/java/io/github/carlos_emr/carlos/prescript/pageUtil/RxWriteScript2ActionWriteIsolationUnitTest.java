@@ -913,13 +913,13 @@ class RxWriteScript2ActionWriteIsolationUnitTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest
-    @CsvSource({"0,2,0,INVALID_RX_DOSE_RANGE", "1,2,1,INVALID_RX_DOSE_RANGE", "1,2,0,INVALID_RX_DOSE"})
+    @CsvSource({"0,0,2,0,INVALID_RX_DOSE_RANGE", "1,1,2,1,INVALID_RX_DOSE_RANGE", "1,1,2,0,INVALID_RX_DOSE"})
     void shouldKeepTheOriginalDraft_whenTheLegacyEditorSubmitsAnInvalidNewRange(
-            float originalMaximum, String minimum, String maximum, String expectedError)
+            float originalMinimum, float originalMaximum, String minimum, String maximum, String expectedError)
             throws Exception {
         bean.clearStash();
         var card = draft(1, "Recorded medication");
-        card.setTakeMin(1);
+        card.setTakeMin(originalMinimum);
         card.setTakeMax(originalMaximum);
         bean.getStashList().add(card);
         request.setParameter("demographicNo", String.valueOf(DEMOGRAPHIC_NO));
@@ -935,7 +935,7 @@ class RxWriteScript2ActionWriteIsolationUnitTest extends CarlosUnitTestBase {
         assertThat(response.getStatus()).isEqualTo(400);
         assertThat(new com.fasterxml.jackson.databind.ObjectMapper().readTree(response.getContentAsString()).get("error").asText())
                 .isEqualTo(expectedError);
-        assertThat(card.getTakeMin()).isEqualTo(1);
+        assertThat(card.getTakeMin()).isEqualTo(originalMinimum);
         assertThat(card.getTakeMax()).isEqualTo(originalMaximum);
         verifyNoInteractions(mockRxManager);
     }

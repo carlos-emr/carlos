@@ -202,7 +202,8 @@ class RxFavoriteWriteUnitTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest
-    @CsvSource({"-1,3,-1,4,true", "1,-1,2,-1,true", "1,3,-2,3,false", "1,3,1,-2,false"})
+    @CsvSource({"-1,3,-1,4,true", "1,-1,2,-1,true", "2,0,3,0,true", "2,4,3,0,false",
+            "0,0,3,0,false", "1,3,-2,3,false", "1,3,1,-2,false"})
     void shouldRetainOnlyAnExistingMissingDoseMarker_whenEditingTheOtherFavouriteBound(
             float oldMinimum, float oldMaximum, String submittedMinimum, String submittedMaximum,
             boolean accepted) throws Exception {
@@ -569,6 +570,32 @@ class RxFavoriteWriteUnitTest extends CarlosUnitTestBase {
         assertThat(stored.getSpecial()).contains("Take as directed").doesNotContain("Repeats:1");
         if ("ABSENT".equals(expectedSize)) assertThat(stored.getSpecial()).doesNotContain("120 mL");
         else assertThat(stored.getSpecial()).contains(expectedSize, "Repeats:3");
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldKeepTheOnlyWrittenRefillCount_whenRenamingAFavourite(boolean ajax) throws Exception {
+        String directions = "Take daily\nQty:21 cap Repeats:3";
+        stored.setQuantity("21");
+        stored.setUnitName("cap");
+        stored.setRecordedRepeat(null);
+        stored.setSpecial(directions);
+        if (ajax) {
+            editParameters(String.valueOf(FAVORITE_ID), "");
+            request.setParameter("special", directions);
+            ajaxEdit();
+        } else {
+            var action = new RxUpdateFavorite2Action();
+            action.setFavoriteId(String.valueOf(FAVORITE_ID));
+            action.setFavoriteName("Renamed");
+            action.setRepeat("");
+            action.setSpecial(directions);
+            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        }
+        assertThat(response.getStatus()).isEqualTo(409);
+        assertThat(response.getHeader("X-Carlos-Rx-Review")).isEqualTo("dispensing");
+        verify(favoriteDao, never()).merge(any());
+        assertThat(stored.getSpecial()).isEqualTo(directions);
     }
 
     @Test

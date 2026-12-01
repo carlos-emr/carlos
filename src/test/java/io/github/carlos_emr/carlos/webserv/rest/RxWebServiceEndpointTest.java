@@ -104,6 +104,30 @@ class RxWebServiceEndpointTest extends CarlosRestTestBase {
     }
 
     @Test
+    void shouldRequireIngredientReconciliation_beforeWritingADetailedPrescription() {
+        var converter = new io.github.carlos_emr.carlos.webserv.rest.conversion.DrugConverterImpl();
+        when(mockDrugConverter.getAsDomainObject(any(), any())).thenAnswer(call ->
+                converter.getAsDomainObject(call.getArgument(0), call.getArgument(1)));
+        var transfer = aspirinTransfer();
+        transfer.setForm("Tablet");
+        transfer.setArchived(false);
+        transfer.setPrn(false);
+        transfer.setStrength(5f);
+        transfer.setStrengthUnit("mg");
+        var details = new io.github.carlos_emr.carlos.webserv.rest.to.model.MedicationDetails();
+        details.setDosageText("5 mg");
+        details.setComponents(List.of(new io.github.carlos_emr.carlos.webserv.rest.to.model.MedicationDetails.Component(
+                "Synthetic ingredient", "50", "mg")));
+        transfer.setMedicationDetails(details);
+        try (Response response = request().path("/rx/update").query("demographicNo", "100")
+                .post(jakarta.ws.rs.client.Entity.json(transfer))) {
+            assertThat(response.getStatus()).isEqualTo(400);
+            assertThat(responseJson(response).at("/code").asText()).isEqualTo("VALIDATION_ERROR");
+        }
+        org.mockito.Mockito.verifyNoInteractions(mockRxManager);
+    }
+
+    @Test
     void shouldReturnClientSafeValidationErrorsBeforeWritingDrugsOrFavorites() throws Exception {
         var oversized = new io.github.carlos_emr.carlos.webserv.rest.to.model.MedicationDetails.FieldCapacityException();
         when(mockDrugConverter.getAsDomainObject(any(), any())).thenThrow(oversized);

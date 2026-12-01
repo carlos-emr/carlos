@@ -402,6 +402,15 @@ class RxUtilQuantityTextUnitTest {
         }
     }
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"Repeats:3.", "Qty:1 bottle Repeats:3.", "Qty:1 bottle\nRepeats:3."})
+    void shouldCheckAnExplicitRefillCountFollowedByAPeriod(String instructions) {
+        assertThatThrownBy(() -> PrescriptionDispensingFooter.requireConsistentDispensing(instructions, "1", "bottle", 0))
+                .isInstanceOf(PrescriptionDispensingFooter.ConflictingInstructionsException.class);
+        assertThat(PrescriptionDispensingFooter.conflictingRepeats(instructions, "0")).isEqualTo("3");
+        PrescriptionDispensingFooter.requireConsistentDispensing(instructions, "1", "bottle", 3);
+    }
+
     @Test
     void shouldCheckTheRefillCountIndependentlyOfWrittenPackageWording() {
         String written = "Qty:2 bottles of 120 mL Repeats:3";

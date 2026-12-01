@@ -300,6 +300,7 @@ public final class CdsNativeExtensionContract {
 
     private static final com.fasterxml.jackson.databind.ObjectMapper NARRATIVE_JSON =
             new com.fasterxml.jackson.databind.ObjectMapper()
+                    .enable(com.fasterxml.jackson.databind.DeserializationFeature.FAIL_ON_READING_DUP_TREE_KEY)
                     .enable(
                             com.fasterxml.jackson.databind.DeserializationFeature
                                     .FAIL_ON_TRAILING_TOKENS);

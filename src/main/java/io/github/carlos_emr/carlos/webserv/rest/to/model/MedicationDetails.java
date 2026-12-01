@@ -14,6 +14,7 @@ import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import io.github.carlos_emr.carlos.prescript.util.DrugStrength;
+import io.github.carlos_emr.carlos.utility.DoseText;
 
 /** Opt-in REST representation. Text retains exactly what the medication record stores. */
 @XmlAccessorType(XmlAccessType.FIELD)
@@ -36,7 +37,7 @@ public class MedicationDetails implements Serializable {
     public void recordImportContext(String currentness, String doseText, boolean needsReview) {
         cdsCurrentness = currentness;
         cdsDoseText = doseText;
-        requiresReconciliation = needsReview;
+        requiresReconciliation = needsReview || Boolean.TRUE.equals(requiresReconciliation);
     }
 
     private String quantityText;
@@ -53,7 +54,8 @@ public class MedicationDetails implements Serializable {
      * Constructs a {@link MedicationDetails} transfer object from stored exact medication fields and optional JSON components.
      *
      * <p>{@code componentDataComplete} is {@code true} only when {@code stored} decodes to a non-empty list where
-     * every component is non-null with a non-blank name, positive numeric strength, and non-blank unit.</p>
+     * every component has a name, positive numeric strength and unit, and a comparable single-ingredient
+     * amount agrees with the product strength.</p>
      *
      * @param quantity String exact stored dispense quantity text, or {@code null}
      * @param dispenseUnit String exact stored dispense unit text, or {@code null}
@@ -74,6 +76,10 @@ public class MedicationDetails implements Serializable {
                     && component.name != null && !component.name.isBlank()
                     && hasNumericStrength(component.strength)
                     && component.unit != null && !component.unit.isBlank());
+        if (details.hasConflictingIngredientAmount()) {
+            details.componentDataComplete = false;
+            details.requiresReconciliation = true;
+        }
         return details;
     }
 
@@ -231,6 +237,23 @@ public class MedicationDetails implements Serializable {
     /** Verifies an echoed strength against its original drug or favourite projection. */
     public void validateStrength(Float legacyStrength, String legacyUnit, DrugStrength projected) {
         projected.requireMatchingEcho(legacyStrength, legacyUnit);
+        if (hasConflictingIngredientAmount()) throw new IllegalArgumentException("Ingredient and product strengths disagree");
+    }
+
+    private boolean hasConflictingIngredientAmount() {
+        if (dosageText == null || components == null || components.size() != 1) return false;
+        Component ingredient = components.getFirst();
+        if (ingredient == null || org.apache.commons.lang3.StringUtils.isAnyBlank(ingredient.strength, ingredient.unit)) return false;
+        String dosage = dosageText.strip();
+        String amount = ingredient.strength.strip();
+        int end = DoseText.numberEnd(dosage, 0);
+        if (end == 0 || !DrugStrength.sameIdentityText(dosage.substring(end), ingredient.unit)
+                || DoseText.numberEnd(amount, 0) != amount.length()) return false;
+        try {
+            return new BigDecimal(dosage.substring(0, end)).compareTo(new BigDecimal(amount)) != 0;
+        } catch (NumberFormatException unrepresentableExponent) {
+            return true;
+        }
     }
 
     /** Refuses explicit fields that cannot be represented in the installed database. */

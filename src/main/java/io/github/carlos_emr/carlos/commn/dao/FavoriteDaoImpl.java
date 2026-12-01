@@ -205,6 +205,7 @@ public class FavoriteDaoImpl extends AbstractDaoImpl<Favorite> implements Favori
             }
             if (Objects.equals(existing.getSpecial(), candidate.getSpecial())
                     && DrugStrength.sameIdentityText(existing.getGn(), candidate.getGn())
+                    && DrugStrength.sameIdentityText(existing.getUnit(), candidate.getUnit())
                     && sameDosage
                     && sameQuantityAndUnit
                     && ((!candidate.hasKnownComponents() && candidate.getMedicationComponents() == null)

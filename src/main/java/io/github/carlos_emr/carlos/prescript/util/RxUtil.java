@@ -1563,7 +1563,7 @@ public class RxUtil {
         ExactAmount minimumDose = ExactAmount.parse(takeMin);
         ExactAmount maximumDose = ExactAmount.parse(takeMax);
         if (maximumDose.compareValueTo(minimumDose) < 0) {
-            rx.setTakeMin(minimumDose.floatValue());
+            rx.setTakeMin(minimumDose.numerator(), minimumDose.denominator());
             rx.setTakeMax(maximumDose.numerator(), maximumDose.denominator());
             rx.setSpecial(instructions);
             var problems = new ArrayList<>(policyViolations);
@@ -1608,7 +1608,7 @@ public class RxUtil {
         }
 
         rx.setTakeMax(maximumDose.numerator(), maximumDose.denominator());
-        rx.setTakeMin(minimumDose.floatValue());
+        rx.setTakeMin(minimumDose.numerator(), minimumDose.denominator());
         rx.setMethod(method);
         rx.setFrequencyCode(frequency);
         rx.setDurationUnit(durationUnit);
@@ -1639,7 +1639,7 @@ public class RxUtil {
         hm.put("quantity", rx.getQuantity());
         hm.put("policyViolations", policyViolations);
 
-        return new DirectionAmounts(maximumDose, courseTotal);
+        return new DirectionAmounts(minimumDose, maximumDose, courseTotal);
     }
 
     /**
@@ -1670,10 +1670,7 @@ public class RxUtil {
         }
         ExactAmount courseTotal = ExactAmount.ZERO;
         long totalDays = 0;
-        float firstTakeMin = 0f;
-        float firstTakeMax = 0f;
-        BigDecimal firstTakeMaxNumerator = null;
-        BigDecimal firstTakeMaxDenominator = null;
+        DirectionAmounts firstDose = DirectionAmounts.UNAVAILABLE;
         String firstFrequency = "";
         String firstMethod = "";
         String firstRoute = "";
@@ -1688,7 +1685,8 @@ public class RxUtil {
                 // as if written: "Apply 2 g bid x 2 weeks then 2 g daily x 2 weeks" stays grams of
                 // cream, and IU after "Take ... po" stays a strength.
                 rx.setSpecial(i == 0 ? segment : inheritContext(segment, firstMethod, firstRoute));
-                ExactAmount segmentTotal = parseDirections(rx).courseTotal();
+                DirectionAmounts amounts = parseDirections(rx);
+                ExactAmount segmentTotal = amounts.courseTotal();
                 if (segmentTotal == null || !rx.isDurationSpecifiedByUser() || rx.getFrequencyCode().isEmpty()
                         || rx.getTakeMax() == 0f) {
                     return false;
@@ -1702,10 +1700,7 @@ public class RxUtil {
                 // "prn" on any segment marks the course, as the whole-text scan did.
                 coursePrn |= rx.getPrn();
                 if (i == 0) {
-                    firstTakeMin = rx.getTakeMin();
-                    firstTakeMax = rx.getTakeMax();
-                    firstTakeMaxNumerator = rx.getTakeMaxNumerator();
-                    firstTakeMaxDenominator = rx.getTakeMaxDenominator();
+                    firstDose = amounts;
                     firstFrequency = rx.getFrequencyCode();
                     firstMethod = rx.getMethod();
                     firstRoute = rx.getRoute();
@@ -1715,12 +1710,8 @@ public class RxUtil {
             // The original text is what is saved and shown, whether or not the segments were read.
             rx.setSpecial(instructions);
         }
-        rx.setTakeMin(firstTakeMin);
-        if (firstTakeMaxNumerator != null && firstTakeMaxDenominator != null) {
-            rx.setTakeMax(firstTakeMaxNumerator, firstTakeMaxDenominator);
-        } else {
-            rx.setTakeMax(firstTakeMax);
-        }
+        rx.setTakeMin(firstDose.minimumDose().numerator(), firstDose.minimumDose().denominator());
+        rx.setTakeMax(firstDose.maximumDose().numerator(), firstDose.maximumDose().denominator());
         rx.setFrequencyCode(firstFrequency);
         rx.setMethod(firstMethod);
         rx.setRoute(firstRoute);
@@ -3070,8 +3061,8 @@ public class RxUtil {
         }
     }
 
-    private record DirectionAmounts(ExactAmount maximumDose, ExactAmount courseTotal) {
-        private static final DirectionAmounts UNAVAILABLE = new DirectionAmounts(ExactAmount.ZERO, null);
+    private record DirectionAmounts(ExactAmount minimumDose, ExactAmount maximumDose, ExactAmount courseTotal) {
+        private static final DirectionAmounts UNAVAILABLE = new DirectionAmounts(ExactAmount.ZERO, ExactAmount.ZERO, null);
     }
 
     /**
@@ -3104,14 +3095,6 @@ public class RxUtil {
 
         int compareValueTo(ExactAmount other) {
             return numerator.multiply(other.denominator).compareTo(other.numerator.multiply(denominator));
-        }
-
-        double doubleValue() {
-            return numerator.divide(denominator, MathContext.DECIMAL64).doubleValue();
-        }
-
-        float floatValue() {
-            return (float) doubleValue();
         }
 
         /** The exact sum of this amount and another. */

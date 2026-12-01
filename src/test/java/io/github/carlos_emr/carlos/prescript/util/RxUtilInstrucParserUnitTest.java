@@ -337,6 +337,7 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
             "1/2 tab PO daily x 7 days | 1 | 2 | 4",
             "1/3 tab PO Q1Week x 3 weeks | 1 | 3 | 1",
             "1/3 tab PO daily x 7 days | 1 | 3 | 3",
+            "1/3 tab PO daily x 90 days | 1 | 3 | 30",
             "1/4 tab PO daily x 9 days | 1 | 4 | 3",
             "2/3 tab PO Q1Week x 6 weeks | 2 | 3 | 4"
         })
@@ -348,6 +349,13 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
             float dose = (float) numerator / denominator;
             assertThat(rx.getTakeMin()).isCloseTo(dose, within(1e-6f));
             assertThat(rx.getTakeMax()).isCloseTo(dose, within(1e-6f));
+            var staged = rx.copyForCalculation();
+            assertThat(staged.getExactTakeMin()).isEqualTo(numerator + "/" + denominator);
+            assertThat(staged.getExactTakeMax()).isEqualTo(staged.getExactTakeMin());
+            staged.setTakeMin(2f);
+            staged.setTakeMax(3f);
+            assertThat(staged.getExactTakeMin()).isNull();
+            assertThat(staged.getExactTakeMax()).isNull();
             assertThat(rx.getQuantity()).isEqualTo(quantity);
         }
 

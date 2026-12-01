@@ -728,7 +728,7 @@ test('editing patient wording or the count retains a size recorded only on the s
   assert.match(frm.special.value, /Qty:2 bottle \(120 mL\) Repeats:0/);
 });
 
-for (const wording of ['1 1/2 Tabs PO OD', '30 min before meals 1 Tabs PO OD', '1 Tabs then 2 Tabs PO OD']) {
+for (const wording of ['1 1/2 Tabs PO OD', '1½ Tabs PO OD', '2⅔ Tabs PO OD', '30 min before meals 1 Tabs PO OD', '1 Tabs then 2 Tabs PO OD']) {
   test('manual reconciliation protects ambiguous dose in ' + wording, () => {
     const original = 'Test Drug\nTake ' + wording + ' for 7 Days\nQty:7\nRepeats:0';
     const {frm, context, submissions} = legacyEditorForRedraw(original);
@@ -738,6 +738,11 @@ for (const wording of ['1 1/2 Tabs PO OD', '30 min before meals 1 Tabs PO OD', '
     context.submitForm('updateAndPrint');
     assert.equal(frm.special.value, original);
     assert.equal(submissions.length, 0);
+    frm.special.value = 'Test Drug\nTake 2 Tabs PO OD for 7 Days\nQty:7\nRepeats:0';
+    context.recordManualPrescriptionText(frm.special);
+    context.submitForm('updateAndPrint');
+    assert.deepEqual(submissions, [frm.special.value]);
+    assert.deepEqual([frm.takeMin.value, frm.takeMax.value], ['2', '2']);
   });
 }
 
@@ -999,6 +1004,30 @@ test('an English dispensing label keeps its English companion in a translated ed
     frm.txtRepeat.value = '0';
     frm.quantity.value = '7';
   }
+});
+
+test('the legacy quantity button uses each unchanged staged ratio and respects a decimal edit', () => {
+  const {frm, context} = legacyEditorForRedraw('Test Drug\nTake 1/3 Tabs PO OD for 90 Days');
+  vm.runInNewContext(functionSource('refreshSuggestedQuantity', 'function pageLoad('), context);
+  vm.runInNewContext(functionSource('useQtyMax', 'function regexDebug('), context);
+  frm.duration.value = '90';
+  for (const field of [frm.takeMin, frm.takeMax]) {
+    field.value = '0.33333334';
+    field.dataset = {recordedDose: field.value, exactDose: '1/3'};
+  }
+  context.refreshSuggestedQuantity();
+  assert.deepEqual([frm.sugQtyMin.value, frm.sugQtyMax.value], [30, 30]);
+  context.useQtyMax();
+  assert.equal(String(frm.quantity.value), '30');
+  frm.takeMax.value = '0.5';
+  context.refreshSuggestedQuantity();
+  assert.deepEqual([frm.sugQtyMin.value, frm.sugQtyMax.value], [30, 45]);
+  context.useQtyMax();
+  assert.equal(String(frm.quantity.value), '45');
+  frm.takeMax.value = '0.33333334';
+  delete frm.takeMax.dataset.exactDose;
+  context.useQtyMax();
+  assert.equal(String(frm.quantity.value), '31');
 });
 
 test('an unconfirmed dose cannot replace a recorded quantity with the maximum suggestion', () => {

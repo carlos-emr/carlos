@@ -856,6 +856,47 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest
+    @CsvSource({"2,0,true", "2,4,false", "0,0,false"})
+    void shouldCarryOnlyAnExistingUnknownMaximum_whenTheFullPageEditsTheMinimum(
+            float previousMinimum, float previousMaximum, boolean accepted) throws Exception {
+        card.setTakeMin(previousMinimum);
+        card.setTakeMax(previousMaximum);
+        request.setParameter("randomId", "1");
+        action.setAction("update");
+        action.setGCN_SEQNO("0");
+        action.setCustomName("SYNTHETIC DRUG");
+        action.setRxDate("2026-11-01");
+        action.setWrittenDate("2026-11-01");
+        action.setTakeMin("3");
+        action.setTakeMax("0");
+        action.setQuantity("30");
+        action.setSpecial("Take as directed. Recorded minimum 3. Maximum unconfirmed.");
+
+        assertThat(action.execute()).isEqualTo(accepted ? "refresh" : RxWriteScript2Action.NONE);
+        assertThat(card.getTakeMin()).isEqualTo(accepted ? 3f : previousMinimum);
+        assertThat(card.getTakeMax()).isEqualTo(previousMaximum);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldClearOnlyAnEstimatedCourse_whenANewOrderChangesToAsNeeded(boolean enteredCourse) throws Exception {
+        card.setTakeMin(1);
+        card.setTakeMax(1);
+        card.setFrequencyCode("OD");
+        action.calculateStagedQuantity(card, "30");
+        assertThat(card.getDuration()).isEqualTo("30");
+        if (enteredCourse) {
+            card.setDuration("12");
+            card.setDurationSpecifiedByUser(true);
+        }
+        request.setParameter("elementId", "prnVal_1");
+        request.setParameter("propertyValue", "true");
+        action.updateProperty();
+        assertThat(card.getPrn()).isTrue();
+        assertThat(card.getDuration()).isEqualTo(enteredCourse ? "12" : null);
+    }
+
+    @ParameterizedTest
     @CsvSource({"0.6666667,45", "0.5,60"})
     void shouldKeepExactFraction_whenLegacyEditorLeavesMaximumUnchanged(String maximum, String days) throws Exception {
         card.setTakeMin(0.5f);

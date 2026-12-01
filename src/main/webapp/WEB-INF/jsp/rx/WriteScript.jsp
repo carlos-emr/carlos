@@ -325,7 +325,7 @@
                 return dur;
             }
 
-            function ceilDispenseQuantity(dose, daily, duration, frequency, durationUnit) {
+            function ceilDispenseQuantity(dose, daily, duration, frequency, durationUnit, exactDose) {
                 // Weekly/monthly counts are stored as floating-point reciprocals in freqMax/Min.
                 var intervals = {Q1WEEK: 7n, Q2WEEK: 14n, Q1MONTH: 30n, Q3MONTH: 90n};
                 var durationScale = {D: 1n, W: 7n, M: 30n}[String(durationUnit || 'D').toUpperCase()] || 1n;
@@ -333,25 +333,37 @@
                 if (!Number.isFinite(daily)) {
                     return undefined;
                 }
-                var numerator = durationScale;
-                var denominator = interval || 1n;
-                for (var value of [dose, interval ? 1 : daily, duration]) {
-                    var text = String(value).trim() || "0";
-                    if (text.length > 64 || !/^(?:\d+(?:\.\d+)?|\.\d+)$/.test(text)) {
-                        return undefined;
-                    }
-                    var parts = text.split(".");
-                    var decimals = parts[1] || "";
-                    numerator *= BigInt((parts[0] || "0") + decimals);
-                    denominator *= 10n ** BigInt(decimals.length);
+                function decimal(value, fromStage) {
+                    const text = String(value).trim() || '0';
+                    if (text.length > 64) return null;
+                    const match = /^(\d+(?:\.\d+)?|\.\d+)(?:E([+-]?\d{1,2}))?$/.exec(text);
+                    if (!match || (match[2] && !fromStage)) return null;
+                    const [whole, decimals = ''] = match[1].split('.');
+                    const scale = decimals.length - Number(match[2] || 0);
+                    return [BigInt((whole || '0') + decimals) * 10n ** BigInt(Math.max(0, -scale)),
+                        10n ** BigInt(Math.max(0, scale))];
                 }
+                const ratio = exactDose ? exactDose.split('/') : [dose, '1'];
+                if (ratio.length !== 2) return undefined;
+                const top = decimal(ratio[0], Boolean(exactDose));
+                const bottom = decimal(ratio[1], Boolean(exactDose));
+                const visits = decimal(interval ? 1 : daily, false);
+                const course = decimal(duration, false);
+                if (!top || !bottom || bottom[0] === 0n || !visits || !course) return undefined;
+                const numerator = durationScale * top[0] * bottom[1] * visits[0] * course[0];
+                const denominator = (interval || 1n) * top[1] * bottom[0] * visits[1] * course[1];
                 var result = Number((numerator + denominator - 1n) / denominator);
                 return Number.isSafeInteger(result) ? result : undefined;
             }
 
+            function suggestedQuantityFor(control, daily) {
+                const exactDose = control.value === control.dataset?.recordedDose ? control.dataset?.exactDose : null;
+                return ceilDispenseQuantity(control.value, daily, frm.duration.value, frm.frequencyCode.value,
+                    frm.durationUnit.value, exactDose);
+            }
+
             function calcQuantity() {
-                return ceilDispenseQuantity(frm.takeMax.value, freqMax[frm.frequencyCode.selectedIndex],
-                    frm.duration.value, frm.frequencyCode.value, frm.durationUnit.value);
+                return suggestedQuantityFor(frm.takeMax, freqMax[frm.frequencyCode.selectedIndex]);
             }
 
             function hasUnconfirmedDoseBound() {
@@ -366,8 +378,6 @@
             }
 
             function calcQty() {
-                var takeMin = frm.takeMin.value;
-                var takeMax = frm.takeMax.value;
                 var freqId = frm.frequencyCode.selectedIndex;
                 var dailyMin = freqMin[freqId];
                 var dailyMax = freqMax[freqId];
@@ -382,8 +392,8 @@
                 frm.duration.value = frm.txtDuration.value;
 
                 // calculate quantity
-                var minQty = ceilDispenseQuantity(takeMin, dailyMin, frm.duration.value, frm.frequencyCode.value, frm.durationUnit.value);
-                var maxQty = ceilDispenseQuantity(takeMax, dailyMax, frm.duration.value, frm.frequencyCode.value, frm.durationUnit.value);
+                var minQty = suggestedQuantityFor(frm.takeMin, dailyMin);
+                var maxQty = suggestedQuantityFor(frm.takeMax, dailyMax);
 
                 if (hasUnconfirmedDoseBound()) {
                     clearUnconfirmedQuantitySuggestion();
@@ -418,7 +428,7 @@
                     alert('The value entered is invalid.');
                     return;
                 }
-                frm.quantity.value = maximum;
+                frm.quantity.value = String(maximum);
 
                 writeScriptDisplay();
             }
@@ -458,7 +468,7 @@
                 const durationEnd = durationStart + duration[0].length;
                 // A mixed dose, a timing/strength number, or a taper has no single safe replacement.
                 const between = line.slice(doseEnd, durationStart).replace(/\bQ(?:\d+(?:-\d+)?H|\d+(?:Week|Month))\b/gi, '');
-                if (/\d/.test(between) || /\bthen\b/i.test(line) || /\n[ \t]*then\b/i.test(body)) {
+                if (/\p{N}/u.test(between) || /\bthen\b/i.test(line) || /\n[ \t]*then\b/i.test(body)) {
                     return cannotRedraw("${carlos:forJavaScript(rxMsgMultiple)}");
                 }
 
@@ -963,8 +973,8 @@
                     return;
                 }
                 var index = frm.frequencyCode.selectedIndex;
-                var minimum = ceilDispenseQuantity(frm.takeMin.value, freqMin[index], frm.duration.value, frm.frequencyCode.value, frm.durationUnit.value);
-                var maximum = ceilDispenseQuantity(frm.takeMax.value, freqMax[index], frm.duration.value, frm.frequencyCode.value, frm.durationUnit.value);
+                var minimum = suggestedQuantityFor(frm.takeMin, freqMin[index]);
+                var maximum = suggestedQuantityFor(frm.takeMax, freqMax[index]);
                 if (Number.isFinite(minimum) && Number.isFinite(maximum)) {
                     frm.sugQtyMin.value = minimum;
                     frm.sugQtyMax.value = maximum;
@@ -1124,6 +1134,7 @@
 
         // define current form
         RxWriteScriptForm thisForm = (RxWriteScriptForm) request.getAttribute("RxWriteScriptForm");
+        RxPrescriptionData.Prescription stagedDose = null;
 
         if (thisForm == null) {
             thisForm = new RxWriteScriptForm();
@@ -1133,6 +1144,7 @@
         if (thisForm != null) {
             if (bean.getStashIndex() > -1) { //new way
                 RxPrescriptionData.Prescription rx = bean.getStashItem(bean.getStashIndex());
+                stagedDose = rx;
     %>
     <%-- Bind this editor to the displayed card, including when another window moves the cursor. --%>
     <input type="hidden" name="randomId" value="<%= rx.getRandomId() %>"/>
@@ -1446,8 +1458,12 @@
                                             <carlos:encode value='<%= freq[i].getFreqCode() %>' context="html"/>
                                         </option>
                                         <%}%>
-                                    </select> <input type="hidden" name="takeMin" id="takeMin" value="<carlos:encode value='<%= thisForm.getTakeMin() %>' context="htmlAttribute"/>"/>
-                                        <input type="hidden" name="takeMax" id="takeMax" value="<carlos:encode value='<%= thisForm.getTakeMax() %>' context="htmlAttribute"/>"/>
+                                    </select> <input type="hidden" name="takeMin" id="takeMin" value="<carlos:encode value='<%= thisForm.getTakeMin() %>' context="htmlAttribute"/>"
+                                            data-recorded-dose="<carlos:encode value='<%= thisForm.getTakeMin() %>' context="htmlAttribute"/>"
+                                            data-exact-dose="<carlos:encode value='<%= stagedDose == null ? null : stagedDose.getExactTakeMin() %>' context="htmlAttribute"/>"/>
+                                        <input type="hidden" name="takeMax" id="takeMax" value="<carlos:encode value='<%= thisForm.getTakeMax() %>' context="htmlAttribute"/>"
+                                            data-recorded-dose="<carlos:encode value='<%= thisForm.getTakeMax() %>' context="htmlAttribute"/>"
+                                            data-exact-dose="<carlos:encode value='<%= stagedDose == null ? null : stagedDose.getExactTakeMax() %>' context="htmlAttribute"/>"/>
                                         <script language=javascript>
                                             var frm = document.forms.frm;
 

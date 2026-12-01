@@ -154,6 +154,29 @@ public class FavoriteDaoIntegrationTest extends CarlosTestBase {
     }
 
     @Test
+    void shouldCompareTheSeparateStrengthUnit_whenQuantitiesHaveEquivalentSpellings() {
+        var milli = new Favorite();
+        milli.setProviderNo("FAVFIX");
+        milli.setName("Synthetic strength unit");
+        milli.setDosage("10");
+        milli.setUnit("mIU");
+        milli.setQuantity("30.0");
+        Favorite savedMilli = dao.createOrFind(milli);
+
+        var mega = new Favorite();
+        mega.setProviderNo("FAVFIX");
+        mega.setName("Synthetic strength unit");
+        mega.setDosage("10");
+        mega.setUnit("MIU");
+        mega.setQuantity("30");
+        Favorite savedMega = dao.createOrFind(mega);
+        assertThat(savedMega.getId()).isNotEqualTo(savedMilli.getId());
+        assertThat(savedMega.getUnit()).isEqualTo("MIU");
+        mega.setQuantity("30.00");
+        assertThat(dao.findDuplicate(mega).getId()).isEqualTo(savedMega.getId());
+    }
+
+    @Test
     void shouldKeepMilliAndMegaInternationalUnitsDistinct_whenSavingFavorites() {
         var milli = favoriteForSave("Synthetic concentration");
         milli.setDosage("10 mIU/mL");

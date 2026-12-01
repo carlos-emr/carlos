@@ -302,7 +302,7 @@ public final class RxWriteScript2Action extends ActionSupport {
             try {
                 Drug.requireOrderableDose(submittedMinimum, submittedMaximum);
                 if (submittedMinimum > 0 && submittedMaximum == 0
-                        && (submittedMinimum != rx.getTakeMin() || submittedMaximum != rx.getTakeMax())) return reportInvalidDoseRange();
+                        && !(rx.getTakeMin() > 0 && rx.getTakeMax() == 0)) return reportInvalidDoseRange();
             } catch (Drug.InvalidDoseRangeException invalid) {
                 return reportInvalidDoseRange();
             }
@@ -336,7 +336,7 @@ public final class RxWriteScript2Action extends ActionSupport {
 
             rx.setRxDate(submittedRxDate);
             rx.setWrittenDate(submittedWrittenDate);
-            rx.setTakeMin(submittedMinimum);
+            if (Float.compare(submittedMinimum, rx.getTakeMin()) != 0) rx.setTakeMin(submittedMinimum);
             if (Float.compare(submittedMaximum, rx.getTakeMax()) != 0) {
                 rx.setTakeMax(submittedMaximum);
             }
@@ -1376,11 +1376,12 @@ public final class RxWriteScript2Action extends ActionSupport {
     private static void deriveDurationKeepingRecordedCourse(RxPrescriptionData.Prescription rx, boolean carriedDispensing) {
         String originalDuration = rx.getDuration();
         String originalUnit = rx.getDurationUnit();
+        boolean wasEstimated = rx.isDurationEstimatedFromQuantity();
         deriveDurationFromQuantity(rx, rx.getQuantity(), rx.getUnitName());
         // A container or volume cannot establish a course from a tablet count. Keep a course
         // carried from the chart across subsequent edits, including an edit that changes its dispensing unit.
         boolean bareCount = !hasDispensingUnit(rx.getUnitName()) && RxUtil.isBareQuantity(rx.getQuantity());
-        if ((carriedDispensing || bareCount) && !rx.isMitte() && rx.getDuration() == null
+        if (!wasEstimated && (carriedDispensing || bareCount) && !rx.isMitte() && rx.getDuration() == null
                 && org.apache.commons.lang3.StringUtils.isNotBlank(originalDuration)
                 && !"0".equals(originalDuration.trim())) {
             rx.setDuration(originalDuration);
@@ -1408,7 +1409,7 @@ public final class RxWriteScript2Action extends ActionSupport {
         }
         String derivedDuration = rx.getPrn() || hasUnit || !(rx.getTakeMin() > 0 && rx.getTakeMax() >= rx.getTakeMin()) ? null
                 : RxUtil.wholeDurationUnits(quantityAmount, rx, resolvedDurationUnit);
-        rx.setDuration(derivedDuration);
+        rx.applyEstimatedDuration(derivedDuration);
         rx.setDurationUnit(derivedDuration == null ? null : resolvedDurationUnit);
     }
 

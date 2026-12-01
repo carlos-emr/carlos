@@ -16,6 +16,11 @@ letter case. Other values return HTTP 400. Add `includeMedicationDetails=true` t
 `dispenseUnit`, `dosageText` and the ordered `components` with each component's
 name, strength text and unit. `componentDataComplete` describes the stored
 component list. A malformed stored list sets `componentDataInvalid` on that medication.
+When one ingredient and the product state different numeric amounts in the same unit,
+a detailed read preserves both original values, reports `componentDataComplete=false`
+and sets `requiresReconciliation=true`. Submitting the conflicting pair returns
+HTTP 400 before the prescription is written. A matching amount can keep its original
+spelling, including trailing zeros.
 The response still contains the other medications and the affected row's original dosage text. Older records can carry exact dosage text and an incomplete
 component list. The read uses the medication record and works during a
 catalogue outage.

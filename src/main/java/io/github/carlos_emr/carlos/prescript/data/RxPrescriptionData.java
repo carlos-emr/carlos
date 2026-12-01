@@ -346,10 +346,10 @@ public class RxPrescriptionData {
         prescription.setBrandName(rePrescribe.getBrandName());
         prescription.setGCN_SEQNO(rePrescribe.getGCN_SEQNO());
         prescription.setCustomName(rePrescribe.getCustomName());
-        prescription.setTakeMin(rePrescribe.getTakeMin());
-        prescription.setTakeMax(rePrescribe.getTakeMax());
+        prescription.copyDoseFrom(rePrescribe);
         prescription.setFrequencyCode(rePrescribe.getFrequencyCode());
         prescription.setDuration(rePrescribe.getDuration());
+        prescription.durationEstimatedFromQuantity = rePrescribe.durationEstimatedFromQuantity;
         prescription.setDurationSpecifiedByUser(rePrescribe.isDurationSpecifiedByUser());
         prescription.setDurationUnit(rePrescribe.getDurationUnit());
         prescription.setQuantity(rePrescribe.getQuantity());
@@ -860,10 +860,7 @@ public class RxPrescriptionData {
             copy.BN = BN;
             copy.GCN_SEQNO = GCN_SEQNO;
             copy.customName = customName;
-            copy.takeMin = takeMin;
-            copy.takeMax = takeMax;
-            copy.takeMaxNumerator = takeMaxNumerator;
-            copy.takeMaxDenominator = takeMaxDenominator;
+            copy.copyDoseFrom(this);
             copy.frequencyCode = frequencyCode;
             copy.duration = duration;
             copy.durationUnit = durationUnit;
@@ -902,6 +899,7 @@ public class RxPrescriptionData {
             copy.special_instruction = special_instruction;
             copy.durationSpecifiedByUser = durationSpecifiedByUser;
             copy.durationFromMitte = durationFromMitte;
+            copy.durationEstimatedFromQuantity = durationEstimatedFromQuantity;
             copy.customNote = customNote;
             copy.nonAuthoritative = nonAuthoritative;
             copy.eTreatmentType = eTreatmentType;
@@ -939,14 +937,12 @@ public class RxPrescriptionData {
             special = calculated.special;
             route = calculated.route;
             method = calculated.method;
-            takeMin = calculated.takeMin;
-            takeMax = calculated.takeMax;
-            takeMaxNumerator = calculated.takeMaxNumerator;
-            takeMaxDenominator = calculated.takeMaxDenominator;
+            copyDoseFrom(calculated);
             duration = calculated.duration;
             durationUnit = calculated.durationUnit;
             durationSpecifiedByUser = calculated.durationSpecifiedByUser;
             durationFromMitte = calculated.durationFromMitte;
+            durationEstimatedFromQuantity = calculated.durationEstimatedFromQuantity;
             frequencyCode = calculated.frequencyCode;
             prn = calculated.prn;
             copyDispenseFieldsFrom(calculated);
@@ -1052,6 +1048,7 @@ public class RxPrescriptionData {
         String customName = null; // custom
         float takeMin = 0;
         float takeMax = 0;
+        private String exactTakeMin;
         private java.math.BigDecimal takeMaxNumerator;
         private java.math.BigDecimal takeMaxDenominator;
         String frequencyCode = null;
@@ -1111,6 +1108,7 @@ public class RxPrescriptionData {
         String special_instruction = null;
         private boolean durationSpecifiedByUser = false;
         private boolean durationFromMitte = false;
+        private boolean durationEstimatedFromQuantity;
         private boolean customNote = false;
         boolean nonAuthoritative = false;
         String eTreatmentType = null;
@@ -1303,6 +1301,7 @@ public class RxPrescriptionData {
         public void setDurationSpecifiedByUser(boolean b) {
             this.durationSpecifiedByUser = b;
             this.durationFromMitte = false;
+            if (b) durationEstimatedFromQuantity = false;
         }
 
         public boolean isDurationFromMitte() {
@@ -1688,8 +1687,32 @@ public class RxPrescriptionData {
             return this.takeMin;
         }
 
+        private void copyDoseFrom(Prescription source) {
+            takeMin = source.takeMin;
+            exactTakeMin = source.exactTakeMin;
+            takeMax = source.takeMax;
+            takeMaxNumerator = source.takeMaxNumerator;
+            takeMaxDenominator = source.takeMaxDenominator;
+        }
+
         public void setTakeMin(float RHS) {
             this.takeMin = RHS;
+            exactTakeMin = null;
+        }
+
+        /** Keeps the authored minimum for the editor's dispensing calculation. */
+        public void setTakeMin(java.math.BigDecimal numerator, java.math.BigDecimal denominator) {
+            if (denominator.signum() <= 0) throw new IllegalArgumentException("Dose denominator must be positive");
+            takeMin = numerator.divide(denominator, java.math.MathContext.DECIMAL64).floatValue();
+            exactTakeMin = numerator + "/" + denominator;
+        }
+
+        /** @return the parsed numerator and denominator, or null when only a numeric minimum is known */
+        public String getExactTakeMin() { return exactTakeMin; }
+
+        /** Returns the staged ratio only when the maximum came from an exact parsed dose. */
+        public String getExactTakeMax() {
+            return takeMaxNumerator == null ? null : takeMaxNumerator + "/" + takeMaxDenominator;
         }
 
         public String getTakeMinString() {
@@ -1745,7 +1768,16 @@ public class RxPrescriptionData {
 
         public void setDuration(String RHS) {
             this.duration = RHS;
+            durationEstimatedFromQuantity = false;
         }
+
+        /** An estimated course can be discarded when a later edit makes it impossible to calculate. */
+        public void applyEstimatedDuration(String estimate) {
+            duration = estimate;
+            durationEstimatedFromQuantity = estimate != null;
+        }
+
+        public boolean isDurationEstimatedFromQuantity() { return durationEstimatedFromQuantity; }
 
         public String getDurationUnit() {
             return this.durationUnit;

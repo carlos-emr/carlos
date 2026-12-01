@@ -334,7 +334,7 @@ public class BpmhForm2Handler {
     }
 
     private static void requireHistoryCapacity(String value, int bytes) {
-        if (value != null && value.getBytes(StandardCharsets.UTF_8).length > bytes) throw new HistoryCapacityExceeded();
+        if (StringUtils.getBytes(value, StandardCharsets.UTF_8).length > bytes) throw new HistoryCapacityExceeded();
     }
 
     private FormBPMH prepareHistory(BpmhForm2Bean bpmhFormBean) {

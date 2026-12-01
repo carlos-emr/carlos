@@ -402,6 +402,18 @@ class CdsExportMedicationCaptureMariaDbIntegrationTest {
                         "BID PRN");
         assertThat(result.preparedPaths()).contains("Quantity", "Frequency/TreatmentType");
         assertThat(result.currentPaths()).isEmpty();
+
+        // The same migrated flag has a numeric JDBC type when boolean projection is disabled.
+        String jdbcUrl = source.getUrl() + (source.getUrl().contains("?") ? "&" : "?") + "tinyInt1isBit=false";
+        try (var connection = java.sql.DriverManager.getConnection(jdbcUrl, source.getUsername(), source.getPassword());
+                var statement = connection.prepareStatement("SELECT archived_before_lifecycle FROM drugs WHERE 1=0");
+                var rows = statement.executeQuery()) {
+            var metadata = rows.getMetaData();
+            var flag = new io.github.carlos_emr.carlos.demographic.cds.contract.CdsNativeRowDigest.Column(
+                    metadata.getColumnName(1), metadata.getColumnTypeName(1), metadata.getPrecision(1), metadata.getScale(1));
+            assertThat(flag.type()).isEqualTo("TINYINT");
+            assertThat(CdsExportMedicationFieldReconcilerUnitTest.preUpgradeSchemaChangedWith(flag)).isFalse();
+        }
     }
 
     private record Reconciled(

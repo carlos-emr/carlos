@@ -31,12 +31,12 @@ public final class PrescriptionDispensingFooter {
             "(?:^|\\h)(?:Qty(?:/Mitte)?|Mitte|Qt\u00e9/Mitte|Cant/Mitte|Qtd/Mitte|Ilo\u015b\u0107/Mitte):", Pattern.CANON_EQ);
     private static final String REPEAT_LABEL = "(?:^|\\h)(?:Repeats|R\u00e9p\u00e9titions|Repite|Repeti\u00e7\u00f5es|ponownie):";
     private static final Pattern REPEAT_FIELD = Pattern.compile(REPEAT_LABEL, Pattern.CANON_EQ);
-    private static final Pattern REPEATS = Pattern.compile(REPEAT_LABEL
-            + "(?:\\h++(?=\\p{Nd}))?+(\\p{Nd}*+)(?:\\h++No Subs)?+\\z", Pattern.CANON_EQ);
+    private static final String REPEAT_COUNT = REPEAT_LABEL + "(?:\\h++(?=\\p{Nd}))?+(\\p{Nd}*+)";
+    private static final Pattern REPEATS = Pattern.compile(REPEAT_COUNT + "(?:\\h++No Subs)?+\\z", Pattern.CANON_EQ);
     // Recognize typed labels when comparing values without treating their spelling as a generated footer.
     private static final int WRITTEN_LABEL_FLAGS = Pattern.CANON_EQ | Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE;
     private static final Pattern WRITTEN_QUANTITY_LABEL = Pattern.compile(QUANTITY_LABEL.pattern(), WRITTEN_LABEL_FLAGS);
-    private static final Pattern WRITTEN_REPEATS = Pattern.compile(REPEATS.pattern(), WRITTEN_LABEL_FLAGS);
+    private static final Pattern WRITTEN_REPEATS = Pattern.compile(REPEAT_COUNT + "\\.?+(?:\\h++No Subs\\.?+)?+\\z", WRITTEN_LABEL_FLAGS);
     private static final Pattern SINGLE_QUANTITY_LABEL = Pattern.compile(QUANTITY_LABEL.pattern(), WRITTEN_LABEL_FLAGS | Pattern.MULTILINE);
     private static final Pattern SINGLE_REPEAT_LABEL = Pattern.compile(REPEAT_LABEL, WRITTEN_LABEL_FLAGS | Pattern.MULTILINE);
     private static final String DECIMAL = "\\d++(?:\\.\\d++)?+";
@@ -495,6 +495,11 @@ public final class PrescriptionDispensingFooter {
         return conflict == null ? null : text.substring(conflict.repeatStart(), conflict.repeatEnd());
     }
 
+    /** Whether an explicitly written refill count disagrees with the proposed value, including a missing one. */
+    public static boolean requiresRefillReconciliation(String text, Integer repeats) {
+        return conflictingFooter(text, null, null, Objects.toString(repeats, null), DispensingCheck.HISTORICAL_REPEATS) != null;
+    }
+
     /** Checks the quantity and repeats before a new prescription or renewal is issued. */
     public static void requireConsistentDispensing(String text, String quantity, String unit, Integer repeats) {
         if (conflictingFooter(text, quantity, unit, Objects.toString(repeats, null), DispensingCheck.BEFORE_ISSUE) != null) {
@@ -622,7 +627,7 @@ public final class PrescriptionDispensingFooter {
     public static String favoriteDirections(String text, String quantity, String unit, Integer repeats,
                                            boolean noSubstitutions, String carriedPackageUnit) {
         // A written refill count, including zero, may be the only record of what was prescribed.
-        if (repeats == null && conflictingFooter(text, quantity, unit, null, DispensingCheck.HISTORICAL_REPEATS) != null) {
+        if (repeats == null && requiresRefillReconciliation(text, null)) {
             throw new ConflictingInstructionsException();
         }
         // The written footer can be the only place the favourite can store a bottle or package size.

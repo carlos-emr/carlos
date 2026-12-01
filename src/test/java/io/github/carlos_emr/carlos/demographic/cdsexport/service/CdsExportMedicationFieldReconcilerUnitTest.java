@@ -1044,7 +1044,9 @@ class CdsExportMedicationFieldReconcilerUnitTest {
 
     @ParameterizedTest
     @org.junit.jupiter.params.provider.CsvSource({
-            "archived_before_lifecycle,BIT,1,0,false", "archived_before_lifecycle,VARCHAR,1,0,true",
+            "archived_before_lifecycle,BIT,1,0,false", "archived_before_lifecycle,TINYINT,1,0,false",
+            "archived_before_lifecycle,TINYINT,3,0,true", "archived_before_lifecycle,TINYINT,1,1,true",
+            "archived_before_lifecycle,VARCHAR,1,0,true",
             "archived_before_lifecycle,BOOLEAN,3,0,true", "archived_date_before_lifecycle,DATETIME,26,6,true",
             "archived_date_before_lifecycle,DATE,19,0,true", "archived_date_before_lifecycle,DATETIME,26,0,true",
             "archived_reason_before_lifecycle,TEXT,100,0,true",
@@ -1053,13 +1055,18 @@ class CdsExportMedicationFieldReconcilerUnitTest {
     })
     void shouldVerifyThePhysicalColumnDefinition_beforeExtendingAnOldReceipt(
             String field, String type, int precision, int scale, boolean drift) {
+        assertThat(preUpgradeSchemaChangedWith(new CdsNativeRowDigest.Column(field, type, precision, scale)))
+                .isEqualTo(drift);
+    }
+
+    static boolean preUpgradeSchemaChangedWith(CdsNativeRowDigest.Column addedColumn) {
         var before = state(baseline(), numbers(), preUpgradeDrugsColumns());
         var current = state(baseline(), numbers());
         var columns = new ArrayList<>(current.columns());
-        int index = CdsExportPatientTableReadSupport.Plan.DRUGS.columns().indexOf(field);
-        columns.set(index, new CdsNativeRowDigest.Column(field, type, precision, scale));
+        int index = CdsExportPatientTableReadSupport.Plan.DRUGS.columns().indexOf(addedColumn.name());
+        columns.set(index, addedColumn);
         var installed = new CdsNativeRowState("drugs", "51", columns, current.cells());
-        assertThat(CdsExportMedicationProjectionEvidence.compare(before, installed).schemaChanged()).isEqualTo(drift);
+        return CdsExportMedicationProjectionEvidence.compare(before, installed).schemaChanged();
     }
 
     private static List<String> preUpgradeDrugsColumns() {

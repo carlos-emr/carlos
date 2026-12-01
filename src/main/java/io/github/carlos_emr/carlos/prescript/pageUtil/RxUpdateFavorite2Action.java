@@ -181,6 +181,10 @@ public final class RxUpdateFavorite2Action extends ActionSupport {
             favorite.setCustomName(name);
         }
         if (directions != null) favorite.setSpecial(directions);
+        if (favorite.getRecordedRepeat() == null
+                && PrescriptionDispensingFooter.requiresRefillReconciliation(favorite.getSpecial(), repeatCount)) {
+            return refuseDispensingConflict();
+        }
         String packageUnit = sameProduct ? PrescriptionDispensingFooter.writtenPackageUnit(favorite.getSpecial(),
                 favorite.getQuantity(), favorite.getUnitName(), favorite.getRecordedRepeat()) : null;
         favorite.removeGeneratedDispensingFooter();
@@ -199,12 +203,16 @@ public final class RxUpdateFavorite2Action extends ActionSupport {
             PrescriptionDispensingFooter.requireConsistentDispensing(
                     favorite.getSpecial(), favorite.getQuantity(), favorite.getUnitName(), favorite.getRecordedRepeat());
         } catch (PrescriptionDispensingFooter.ConflictingInstructionsException conflict) {
-            response.setHeader("X-Carlos-Rx-Review", "dispensing");
-            response.sendError(HttpServletResponse.SC_CONFLICT);
-            return false;
+            return refuseDispensingConflict();
         }
         favorite.Save();
         return true;
+    }
+
+    private boolean refuseDispensingConflict() throws IOException {
+        response.setHeader("X-Carlos-Rx-Review", "dispensing");
+        response.sendError(HttpServletResponse.SC_CONFLICT);
+        return false;
     }
 
     private boolean setDoseBounds(RxPrescriptionData.Favorite favorite, String minText, String maxText) throws IOException {
@@ -221,7 +229,8 @@ public final class RxUpdateFavorite2Action extends ActionSupport {
         if (!Float.isFinite(minimum) || !Float.isFinite(maximum)
                 || minimum < 0 && !(minimum == -1f && favorite.getTakeMin() == -1f)
                 || maximum < 0 && !(maximum == -1f && favorite.getTakeMax() == -1f)
-                || maximum >= 0 && minimum > maximum) {
+                || maximum >= 0 && minimum > maximum
+                    && !(maximum == 0 && favorite.getTakeMax() == 0 && favorite.getTakeMin() > 0)) {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST);
             return false;
         }

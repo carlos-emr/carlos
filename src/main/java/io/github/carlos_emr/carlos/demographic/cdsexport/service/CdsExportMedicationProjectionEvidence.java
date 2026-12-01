@@ -122,7 +122,7 @@ final class CdsExportMedicationProjectionEvidence {
         String type = Ascii.toUpperCase(column.type());
         int precision = column.precision();
         return switch (column.name()) {
-            case "archived_before_lifecycle" -> (type.equals("BOOLEAN") || type.equals("BIT")) && precision == 1;
+            case "archived_before_lifecycle" -> Set.of("BOOLEAN", "BIT", "TINYINT").contains(type) && precision == 1;
             case "archived_date_before_lifecycle" -> type.equals("DATETIME") && precision == 19;
             case "archived_reason_before_lifecycle" -> type.equals("VARCHAR") && precision == 100;
             // MariaDB reports bytes. Connector/J reports the character capacity for utf8mb4.
