@@ -98,7 +98,17 @@ class DocumentSummaryAbsenceUnitTest {
     }
 
     @Test
-    void shouldFlagWhatNoQuoteSaysAbsent_evenWhenOneOfSeveralQuotesStatesAnAbsence() {
+    void shouldNotFlag_whenAQuoteStatesANegativeInChartingShorthand() {
+        // NKDA, NKA, WNL and RAS state a negative finding: a sourced negative is not a claim about silence.
+        String statement = "The document does not mention allergies.";
+        for (String quote : List.of("Allergies: NKDA", "NKA", "Exam WNL", "Examen: RAS", "RAS (rien à signaler)")) {
+            assertThat(DocumentSummaryAbsence.absenceWithoutSource(statement, List.of(quote))).as(quote).isFalse();
+        }
+        assertThat(DocumentSummaryAbsence.absenceWithoutSource(statement, List.of("Review in two weeks."))).isTrue();
+    }
+
+    @Test
+    void shouldNotFlag_whenOneOfSeveralQuotesStatesAnAbsence() {
         // One quote that states an absence is enough: the document does say something about absence.
         assertThat(DocumentSummaryAbsence.absenceWithoutSource("The document does not mention allergies.",
                 List.of("Seen in clinic.", "No known allergies."))).isFalse();
