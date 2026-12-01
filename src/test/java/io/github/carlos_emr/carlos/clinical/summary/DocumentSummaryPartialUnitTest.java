@@ -66,7 +66,8 @@ class DocumentSummaryPartialUnitTest {
         ObjectNode output = answer("Medications and a review are recorded for the patient.",
                 point("Metformin is taken twice daily.", "Metformin 500 mg twice daily."),
                 point("Aspirin is taken daily.", "Aspirin 81 mg daily."));
-        DocumentSummaryRepair.Result result = DocumentSummaryRepair.repair(output, SOURCE);
+        // The left-out machinery with the limit raised (the default limit is none: see the refusal tests).
+        DocumentSummaryRepair.Result result = DocumentSummaryRepair.repair(output, SOURCE, 50);
         assertThat(texts(result.output())).containsExactly("Metformin is taken twice daily.");
         assertThat(result.output().get("leftOut").asInt()).isEqualTo(1);
         assertThat(result.repairs()).containsEntry("evidence_not_found", 1);
@@ -78,7 +79,7 @@ class DocumentSummaryPartialUnitTest {
         ObjectNode output = answer("A result and a review are recorded.",
                 point("Hemoglobin was 128 g/L on admission.", "Hemoglobin 128 g/L on admission."),
                 point("Aspirin is taken daily.", "Aspirin 81 mg daily."));
-        DocumentSummaryRepair.Result result = DocumentSummaryRepair.repair(output, source);
+        DocumentSummaryRepair.Result result = DocumentSummaryRepair.repair(output, source, 50);
         assertThat(texts(result.output())).containsExactly("Hemoglobin was 128 g/L on admission.");
         assertThat(result.output().get("leftOut").asInt()).isEqualTo(1);
     }
@@ -89,7 +90,7 @@ class DocumentSummaryPartialUnitTest {
                 point("Metformin twice daily.", "Metformin 500 mg twice daily.", "Metformin 500 mg twice daily."),
                 point("Warfarin nightly.", "Warfarin 5 mg  nightly."),
                 point("Warfarin nightly.", "Warfarin 5 mg nightly."));
-        DocumentSummaryRepair.Result result = DocumentSummaryRepair.repair(output, SOURCE);
+        DocumentSummaryRepair.Result result = DocumentSummaryRepair.repair(output, SOURCE, 50);
         assertThat(texts(result.output())).containsExactly("Warfarin nightly.");
         assertThat(result.output().get("leftOut").asInt()).isEqualTo(2);
     }
@@ -189,14 +190,14 @@ class DocumentSummaryPartialUnitTest {
         ObjectNode restating = answer("Aspirin is taken daily and metformin twice daily.",
                 point("Metformin twice daily.", "Metformin 500 mg twice daily."),
                 point("Aspirin is taken daily.", "Aspirin 81 mg daily."));
-        DocumentSummaryRepair.Result result = DocumentSummaryRepair.repair(restating, SOURCE);
+        DocumentSummaryRepair.Result result = DocumentSummaryRepair.repair(restating, SOURCE, 50);
         assertThat(result.output().get("leftOut").asInt()).isEqualTo(1);
         assertThat(result.repairs()).containsEntry("overview_restates_left_out", 1);
         // An overview that uses only what the kept points and their quotes say is not counted.
         ObjectNode fine = answer("Metformin is recorded, twice daily.",
                 point("Metformin twice daily.", "Metformin 500 mg twice daily."),
                 point("Aspirin is taken daily.", "Aspirin 81 mg daily."));
-        DocumentSummaryRepair.Result clean = DocumentSummaryRepair.repair(fine, SOURCE);
+        DocumentSummaryRepair.Result clean = DocumentSummaryRepair.repair(fine, SOURCE, 50);
         assertThat(clean.output().get("leftOut").asInt()).isEqualTo(1);
         assertThat(clean.repairs()).doesNotContainKey("overview_restates_left_out");
     }
@@ -246,20 +247,47 @@ class DocumentSummaryPartialUnitTest {
                 point("Metformin was prescribed at 500 mg twice daily.", "Metformin 500 mg twice daily."),
                 point("Aspirin is taken daily.", "Aspirin 81 mg daily."),
                 point("Warfarin 5 mg nightly.", "Warfarin 5 mg nightly."));
-        DocumentSummaryRepair.Result result = DocumentSummaryRepair.repair(output, SOURCE);
+        DocumentSummaryRepair.Result result = DocumentSummaryRepair.repair(output, SOURCE, 50);
         DocumentSummaryService.validate(result.output(), SOURCE);
         assertThat(result.output().get("points")).hasSize(2);
         assertThat(result.output().get("leftOut").asInt()).isEqualTo(1);
     }
 
+    // Ben's rule (1 Dec 2026): ANY dropped point refuses the whole summary. A point shown as the document's own words
+    // is not dropped, so it does not.
     @Test
-    void shouldKeepTheRestOfTheSummary_whenThroughTheService() throws Exception {
+    void shouldRefuseTheWholeSummary_whenAnyPointIsLeftOut() {
         ObjectNode output = answer("Metformin and warfarin are recorded.",
                 point("Metformin twice daily.", "Metformin 500 mg twice daily."),
                 point("Aspirin daily.", "Aspirin 81 mg daily."));
+        assertThat(DocumentSummaryRepair.MAX_POINTS_LEFT_OUT).isZero();
+        assertThatThrownBy(() -> DocumentSummaryRepair.repair(output, SOURCE))
+                .isInstanceOfSatisfying(DocumentSummaryService.RuleRefusal.class,
+                        refusal -> assertThat(refusal.rule()).isEqualTo("points_left_out"))
+                .hasMessageNotContaining("Aspirin");
+        assertThatThrownBy(() -> new DocumentSummaryService(new StubAgent(output)).summarize(SOURCE))
+                .isInstanceOf(ClinicalSummaryGenerationException.class)
+                .hasMessageContaining("points_left_out");
+    }
+
+    @Test
+    void shouldNotRefuse_whenEveryPointIsKeptOrShownAsTheDocumentsOwnWords() throws Exception {
+        ObjectNode output = answer("Metformin and warfarin are recorded.",
+                point("Metformin was prescribed at 500 mg twice daily.", "Metformin 500 mg twice daily."),
+                point("An allergy to penicillin is documented.", "Warfarin 5 mg nightly."),
+                point("Review in clinic on 2027-03-04.", "Review in clinic on 2027-03-04."));
         DocumentSummary summary = new DocumentSummaryService(new StubAgent(output)).summarize(SOURCE);
-        assertThat(summary.points()).hasSize(1);
-        assertThat(summary.leftOut()).isEqualTo(1);
+        assertThat(summary.points()).hasSize(3);
+        assertThat(summary.leftOut()).isZero();
+    }
+
+    @Test
+    void shouldStillAllowARaisedLimit_andNotCountARepeat() {
+        ObjectNode output = answer("Metformin is recorded.",
+                point("Metformin twice daily.", "Metformin 500 mg twice daily."),
+                point("Metformin twice daily.", "Metformin 500 mg twice daily."));
+        // A repeat is said already: not a dropped point, so not a refusal at the default limit either.
+        assertThat(DocumentSummaryRepair.repair(output, SOURCE).output().has("leftOut")).isFalse();
     }
 
     @Test
