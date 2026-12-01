@@ -34,6 +34,12 @@ public final class DocumentSummary {
 
     public String overview() { return value.get("overview").asText(); }
 
+    /**
+     * How many points the model wrote that could not be tied to a line of the document and were left out (0 when
+     * none): the review screen says so, so a smaller summary is never mistaken for a complete one.
+     */
+    public int leftOut() { return value.path("leftOut").asInt(0); }
+
     public List<Map<String, Object>> points() {
         return ClinicalSummaryAgentProtocol.JSON.convertValue(value.get("points"), new TypeReference<>() { });
     }

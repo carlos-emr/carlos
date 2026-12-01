@@ -115,6 +115,7 @@ public final class AiDocumentSummary2Action extends ActionSupport {
                 }
                 request.setAttribute("documentSummaryOverview", summary.overview());
                 request.setAttribute("documentSummaryPoints", summary.points());
+                request.setAttribute("documentSummaryLeftOut", summary.leftOut());
                 request.setAttribute("documentSummaryGenerated", true);
             } catch (ClinicalSummaryGenerationException rejected) {
                 request.setAttribute("documentSummaryError", rejected.getMessage());

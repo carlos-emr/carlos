@@ -98,6 +98,11 @@ public final class DocumentSummaryService {
         if (!hits.isEmpty()) LOG.info("Document summary rule hits (report only): {} over {} points", hits, points);
     }
 
+    /** What a repair did to this summary: rule names and counts only, never a word of the document or the summary. */
+    private static void reportRepairs(java.util.Map<String, Integer> repairs) {
+        if (!repairs.isEmpty()) LOG.info("Document summary repairs: {}", repairs);
+    }
+
     private final ClinicalSummaryAgent agent;
 
     public DocumentSummaryService() { this(ClinicalSummaryAgents.configuredDocument()); }
@@ -128,9 +133,13 @@ public final class DocumentSummaryService {
             if (JSON.writeValueAsBytes(request).length > agent.requestBytes()) {
                 throw new ClinicalSummaryGenerationException("This document is too large for the configured model. No partial summary was generated.");
             }
-            JsonNode output = agent.generate(request);
-            validate(output, text);
-            return new DocumentSummary(output);
+            // The model's answer is checked point by point: a point whose quote is not in the document is left out and
+            // counted, one its quote does not support is shown as the document's own words (flagged), and the serious
+            // failures still refuse the whole summary (DocumentSummaryRepair). What comes out is then validated whole.
+            DocumentSummaryRepair.Result repaired = DocumentSummaryRepair.repair(agent.generate(request), text);
+            validate(repaired.output(), text);
+            reportRepairs(repaired.repairs());
+            return new DocumentSummary(repaired.output());
         } catch (ClinicalSummaryGenerationException expected) {
             throw expected;
         } catch (ClinicalSummaryOutputLimitException truncated) {
@@ -151,7 +160,14 @@ public final class DocumentSummaryService {
 
     // Exact excerpts and lexical overlap are provenance checks, not proof of clinical correctness.
     static void validate(JsonNode output, String source) {
-        ClinicalSummaryAgentProtocol.exactFields(output, Set.of("overview", "points"));
+        // A summary the host repaired may also carry how many points were left out ("leftOut", 1 to 50); a model's own
+        // answer never may (DocumentSummaryRepair reads it with the strict set) and so cannot claim either flag.
+        ClinicalSummaryAgentProtocol.exactFields(output, output.has("leftOut")
+                ? Set.of("overview", "points", "leftOut") : Set.of("overview", "points"));
+        if (output.has("leftOut") && !(output.path("leftOut").isInt()
+                && output.path("leftOut").asInt() >= 1 && output.path("leftOut").asInt() <= 50)) {
+            throw new IllegalArgumentException("Invalid left-out count");
+        }
         String overview = text(output, "overview", 4000);
         JsonNode points = output.path("points");
         if (!points.isArray() || points.isEmpty() || points.size() > 50) {
@@ -162,7 +178,11 @@ public final class DocumentSummaryService {
         java.util.Map<String, Integer> hits = new java.util.TreeMap<>();
         Set<String> documentNumbers = DocumentSummaryNumbers.sourceNumbers(source);
         for (JsonNode point : points) {
-            ClinicalSummaryAgentProtocol.exactFields(point, Set.of("text", "evidence"));
+            ClinicalSummaryAgentProtocol.exactFields(point, point.has("repaired")
+                    ? Set.of("text", "evidence", "repaired") : Set.of("text", "evidence"));
+            if (point.has("repaired") && !point.path("repaired").asBoolean(false)) {
+                throw new IllegalArgumentException("Invalid repaired flag");
+            }
             String statement = text(point, "text", 2000);
             if (!unique.add(normalize(statement))) throw new IllegalArgumentException("Duplicate summary point");
             JsonNode evidence = point.path("evidence");

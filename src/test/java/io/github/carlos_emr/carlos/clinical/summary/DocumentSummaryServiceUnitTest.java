@@ -48,26 +48,33 @@ class DocumentSummaryServiceUnitTest {
     }
 
     @Test
-    void shouldRejectPoints_withInventedEvidenceOrNoOverlap() {
+    void shouldLeaveOutOrQuotePoints_withInventedEvidenceOrNoOverlap() throws Exception {
+        // A quote that is not in the document: that one point is left out and counted, the other stays. (Before the
+        // partial-summary change this refused the whole summary.)
         ObjectNode invented = validOutput();
         ((ObjectNode) invented.path("points").get(0)).putArray("evidence").add("Hb was 102 g/L");
-        assertThatThrownBy(() -> new DocumentSummaryService(new CapturingAgent(invented))
-                .summarize(SOURCE)).isInstanceOf(ClinicalSummaryGenerationException.class)
-                .hasMessageContaining("failed validation");
+        DocumentSummary left = new DocumentSummaryService(new CapturingAgent(invented)).summarize(SOURCE);
+        assertThat(left.points()).extracting(point -> point.get("text")).containsExactly("Repeat blood work was planned.");
+        assertThat(left.leftOut()).isEqualTo(1);
 
+        // A point its own quote does not support: shown as the document's words and flagged, nothing left out.
         ObjectNode unsupported = validOutput();
         ((ObjectNode) unsupported.path("points").get(0)).put("text", "Warfarin was stopped.");
-        assertThatThrownBy(() -> new DocumentSummaryService(new CapturingAgent(unsupported))
-                .summarize(SOURCE)).isInstanceOf(ClinicalSummaryGenerationException.class)
-                .hasMessageContaining("failed validation");
+        DocumentSummary quoted = new DocumentSummaryService(new CapturingAgent(unsupported)).summarize(SOURCE);
+        assertThat(quoted.points().get(0)).containsEntry("text", "“Hb was 92 g/L on 4 May”")
+                .containsEntry("repaired", true);
+        assertThat(quoted.points().get(1)).doesNotContainKey("repaired");
+        assertThat(quoted.leftOut()).isZero();
     }
 
     @Test
-    void shouldRejectInput_whenDuplicateOrOversized() {
+    void shouldDropARepeat_andRejectAnOversizedInput() throws Exception {
+        // A repeated point is dropped (it is said already), not a reason to refuse the summary.
         ObjectNode duplicate = validOutput();
         duplicate.withArray("points").add(duplicate.path("points").get(0).deepCopy());
-        assertThatThrownBy(() -> new DocumentSummaryService(new CapturingAgent(duplicate))
-                .summarize(SOURCE)).isInstanceOf(ClinicalSummaryGenerationException.class);
+        DocumentSummary once = new DocumentSummaryService(new CapturingAgent(duplicate)).summarize(SOURCE);
+        assertThat(once.points()).hasSize(2);
+        assertThat(once.leftOut()).isZero();
 
         CapturingAgent agent = new CapturingAgent(validOutput());
         agent.requestBytes = 16000;
