@@ -74,5 +74,33 @@ class PertinentNegatives(unittest.TestCase):
         self.assertTrue(all(len(p['text']) <= neg.MAX_TEXT for p in after['points']))
 
 
+class ExactGroups(unittest.TestCase):
+    BULLETS = "Social History\n- Non-smoker and no alcohol consumption.\n- No recreational drug use.\n- Lives with parents."
+
+    def test_neighbouring_sentences_are_joined_with_the_separator_the_note_has_between_them(self):
+        found = ['Non-smoker and no alcohol consumption.', 'No recreational drug use.']
+        # the bullets are separate lines: a space would make a text that is not in the note
+        self.assertEqual(neg.exact_groups(['- Non-smoker and no alcohol consumption.'.lstrip('- ')], self.BULLETS),
+                         ['Non-smoker and no alcohol consumption.'])
+        groups = neg.exact_groups(found, "Social History\nNon-smoker and no alcohol consumption.\nNo recreational drug use.")
+        self.assertEqual(groups, ['Non-smoker and no alcohol consumption.\nNo recreational drug use.'])
+        inline = neg.exact_groups(found, "Social History\nNon-smoker and no alcohol consumption. No recreational drug use.")
+        self.assertEqual(inline, ['Non-smoker and no alcohol consumption. No recreational drug use.'])
+
+    def test_sentences_that_are_not_neighbours_stay_separate_points_and_every_text_is_in_the_note(self):
+        passage = "Social History\nNon-smoker. Lives with parents. No recreational drug use."
+        groups = neg.exact_groups(['Non-smoker.', 'No recreational drug use.'], passage)
+        self.assertEqual(groups, ['Non-smoker.', 'No recreational drug use.'])
+        for text in groups:
+            self.assertIn(text, passage)
+
+    def test_bullet_lines_become_one_point_each_when_a_dash_separates_them(self):
+        passage = "Social History\n- Non-smoker and no alcohol consumption.\n- No recreational drug use."
+        groups = neg.exact_groups(['Non-smoker and no alcohol consumption.', 'No recreational drug use.'], passage)
+        self.assertEqual(len(groups), 2)
+        for text in groups:
+            self.assertIn(text, passage)
+
+
 if __name__ == '__main__':
     unittest.main()
