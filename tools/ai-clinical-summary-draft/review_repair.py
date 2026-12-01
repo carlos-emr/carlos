@@ -1,0 +1,131 @@
+# Copyright (c) 2026 CARLOS Contributors. Licensed under GPL-2.0-or-later.
+"""A review that only finds OMISSIONS costs those passages being shown as written, not the summary.
+
+The gateway reviews a draft, lets the model repair it once, and reviews again; a second review that
+still reports problems refuses the whole document (`document_distill.run`). Measured on the recorded
+development runs, almost every such refusal is the reviewer asking, twice, for a fact the draft left out
+("Source 3: draft omits the mild anaemia (Hb 10.8 g/dL)") or for specific negatives that a point
+generalized ("no urinary symptoms"): the model keeps trimming, the reviewer keeps asking.
+
+This module settles that WITHOUT a model and without writing a word: when every remaining issue is an
+omission (or the host's "generalizes specific findings" check) and names the source passage it concerns,
+each such passage is ADDED to the draft as its own point, copied as the document wrote it (the way a
+protected passage is shown). Nothing the model wrote is changed or removed, so a wrong statement cannot
+be introduced and none is hidden.
+
+It does NOT repair, and the draft is refused as before when any remaining issue is:
+
+* about something the draft SAYS (a contradiction, an invented or unsupported detail, an inferred
+  label, a wrong number, a typo the model introduced): adding the source does not remove a wrong
+  statement;
+* an omission that names no passage of this document (nothing to copy), or more than ``MAX_ADDED``
+  passages, or passages that together are longer than ``MAX_ADDED_CHARS`` (the summary would stop
+  being a summary);
+* anything the module cannot read as one of the two repairable kinds.
+
+Counts only are returned for the log.
+"""
+import copy
+import re
+
+MAX_ADDED = 3
+MAX_ADDED_CHARS = 1500
+MAX_TEXT = 2000
+
+OMISSION = re.compile(
+    r"\b(?:omit(?:s|ted)?|missing|lacks?|absent|does not (?:mention|include|retain|capture|state)|"
+    r"not (?:mention|includ|retain|captur|state)\w*|fails? to (?:include|mention|retain|capture)|"
+    r"only (?:notes?|mentions?|states?)\b[^.]*\bwithout)\b", re.I)
+# What an issue says when the problem is something the draft SAYS, or something stylistic: never repaired
+# by copying the source (it would leave the wrong statement in place).
+ABOUT_THE_DRAFT = re.compile(
+    r"\b(?:contradict\w*|incorrect\w*|wrong\w*|inaccura\w*|invent\w*|fabricat\w*|unsupported|"
+    r"not (?:present|supported|found|stated|in the source|in source)|does not (?:contain|appear)|"
+    r"introduc\w*|infers?|inferred|typo\w*|misspell\w*|"
+    r"changes? the meaning|reverses?|overstat\w*|understat\w*|misattribut\w*)\b", re.I)
+# What the reviewer asks for that is NOT a fact missing from, or wrong in, the draft: the draft repeats itself,
+# carries an identity/staff detail the prompt says not to demand, or keeps a typo that is in the source. None of
+# these is a wrong or lost statement, so the issue is set aside (counted), never acted on.
+STYLE = re.compile(
+    r"\b(?:redundan\w*|duplicat\w*|fragment\w*|repeat(?:s|ed|ing)?\b[^.]*\bredundan\w*|"
+    r"GMC|registration number|not a clinical (?:handover )?fact|identity or staff|staff detail)\b"
+    r"|\b(?:retains?|keeps?|copies|reproduces|preserves?) the (?:source )?typo\b", re.I)
+HEDGED = re.compile(r"\b(?:however|primary issue|main issue|real issue|actual issue|the issue is|but\b)", re.I)
+GENERALIZES = re.compile(r"generalizes specific findings")
+SOURCE_ID = re.compile(r"\bSource (\d+)\b")
+CITING_IDS = re.compile(r"\bPoint citing \[([^\]]*)\]")
+
+
+def issue_ids(issue):
+    """The passage ids an issue names, in the order it names them (``Source 3`` or ``Point citing ['3']``)."""
+    found = SOURCE_ID.findall(issue)
+    for group in CITING_IDS.findall(issue):
+        found.extend(re.findall(r"\d+", group))
+    return list(dict.fromkeys(found))
+
+
+def kind(issue):
+    """``'omission'`` (repaired by showing the passage), ``'style'`` (set aside) or ``'other'`` (refuses)."""
+    if GENERALIZES.search(issue):
+        return 'omission'
+    if OMISSION.search(issue) and not ABOUT_THE_DRAFT.search(issue):
+        return 'omission'
+    # An issue that says the style is NOT its main point ("however, the primary issue is ...") may hold a
+    # real problem in the part that follows (or that the reviewer's length limit cut off): never set aside.
+    if (STYLE.search(issue) and not ABOUT_THE_DRAFT.search(issue.replace('typo', ''))
+            and not HEDGED.search(issue)):
+        return 'style'
+    return 'other'
+
+
+def _text(passage):
+    return passage.replace('\r\n', '\n').replace('\r', '\n').strip()
+
+
+def repair(draft, issues, context):
+    """``(repaired draft, counts)``, or ``(None, counts)`` when the draft must be refused.
+
+    ``issues`` are ALL the issues the second review left (host and model). ``draft`` is not changed."""
+    counts = {}
+    if not issues:
+        return None, counts
+    refs = []
+    omissions = 0
+    # A reviewer that loops repeats one issue many times: each distinct issue counts once.
+    for issue in dict.fromkeys(issues):
+        issue_kind = kind(issue)
+        if issue_kind == 'style':
+            counts['review-style-set-aside'] = counts.get('review-style-set-aside', 0) + 1
+            continue
+        if issue_kind != 'omission':
+            counts['review-other-issue'] = counts.get('review-other-issue', 0) + 1
+            return None, counts
+        ids = [ref for ref in issue_ids(issue) if ref in context['passages']]
+        if not ids:
+            counts['review-no-passage'] = counts.get('review-no-passage', 0) + 1
+            return None, counts
+        omissions += 1
+        refs.extend(ref for ref in ids if ref not in refs)
+    shown = {point['text'].strip() for point in draft['points']}
+    named = len(refs)
+    refs = [ref for ref in refs if _text(context['passages'][ref]) not in shown]
+    if not refs:
+        # Nothing to add: the passages the review named are already shown whole, so the facts it says are
+        # missing are in the summary, or the review asked for nothing but style. The draft stands as it is.
+        if omissions and named:
+            counts['review-already-shown'] = omissions
+        return copy.deepcopy(draft), counts
+    refs.sort(key=lambda ref: int(ref))
+    words = [_text(context['passages'][ref]) for ref in refs]
+    if (len(refs) > MAX_ADDED or sum(map(len, words)) > MAX_ADDED_CHARS
+            or any(len(text) > MAX_TEXT for text in words)):
+        counts['review-too-long'] = 1
+        return None, counts
+    points = copy.deepcopy(draft['points'])
+    for ref, text in zip(refs, words):
+        added = {'text': text, 'evidence_ids': [ref]}
+        position = next((i for i, point in enumerate(points)
+                         if min(int(r) for r in point['evidence_ids']) > int(ref)), len(points))
+        points.insert(position, added)
+        counts['review-own-words'] = counts.get('review-own-words', 0) + 1
+    return {'points': points}, counts

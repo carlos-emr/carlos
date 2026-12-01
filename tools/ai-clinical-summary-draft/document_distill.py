@@ -8,6 +8,7 @@ import document_fidelity as fidelity
 import document_summary as document
 import numeric_repair
 import pertinent_negatives
+import review_repair
 from validate_artifact import require
 
 # The mechanical check's own wording for a number in a point that its citations do not hold.
@@ -197,6 +198,24 @@ def protected_ids(context):
     return protected
 
 
+def after_approval(combined, result, entry, source, context, protect, protected):
+    """What happens to a draft once it is accepted (reviewed clean, or settled by ``review_repair``)."""
+    if protect:
+        # AFTER approval, never before: a pertinent negative the paraphrase dropped ("No fever, no abdo pain")
+        # comes back as the document's own sentence, citing its passage (history sections; no model, nothing
+        # removed). The review must not see these lines: three development runs each showed that a draft
+        # carrying them is refused more often (6 refusals against 1) because the reviewer then asks to merge
+        # the repeats. Counts only in the trace.
+        added, counts = pertinent_negatives.add(combined, context, protected)
+        entry['negatives'] = counts
+        if counts.get('pertinent-negative-added'):
+            try:
+                result = resolve(added, source, context)
+            except ValueError:
+                entry['negatives'] = dict(counts, refused='resolve')
+    return result
+
+
 def run(config, source, complete, trace=None, *, protect=False):
     """Call only after full-source disclosure validation. At most two drafts and two reviews.
 
@@ -260,20 +279,24 @@ def run(config, source, complete, trace=None, *, protect=False):
         issues = mechanical + audit_issues(audit)
         entry.update(draft=copy.deepcopy(combined), issues=issues)
         if not issues:
-            if protect:
-                # AFTER approval, never before: a pertinent negative the paraphrase dropped ("No fever, no abdo pain")
-                # comes back as the document's own sentence, citing its passage (history sections; no model, nothing
-                # removed). The review must not see these lines: three development runs each showed that a draft
-                # carrying them is refused more often (6 refusals against 1) because the reviewer then asks to merge
-                # the repeats. Counts only in the trace.
-                added, counts = pertinent_negatives.add(combined, context, protected)
-                entry['negatives'] = counts
-                if counts.get('pertinent-negative-added'):
-                    try:
-                        result = resolve(added, source, context)
-                    except ValueError:
-                        entry['negatives'] = dict(counts, refused='resolve')
-            return result
+            return after_approval(combined, result, entry, source, context, protect, protected)
+        if attempt == 1:
+            # The second review still wants facts the model keeps leaving out: when EVERY remaining issue is
+            # such an omission (or a generalization the host check flags), the named source passages are added
+            # as the document's own words instead of refusing the whole document. Anything about what the draft
+            # says (a contradiction, an invented detail, an inferred label, a typo) still refuses. No model.
+            repaired, counts = review_repair.repair(combined, issues, context)
+            entry['review_repairs'] = counts
+            if repaired is not None:
+                try:
+                    candidate = resolve(repaired, source, context)
+                except ValueError:
+                    candidate = None
+                leftover = [i for i in host_issues(repaired, context) if not review_repair.GENERALIZES.search(i)]
+                if candidate is not None and not leftover:
+                    entry['draft'] = copy.deepcopy(repaired)
+                    return after_approval(repaired, candidate, entry, source, context, protect, protected)
+                entry['review_repairs'] = dict(counts, refused='resolve')
         if attempt == 0:
             draft = complete(payload(config, generator,
                                      dict(draft_content, previous_draft=draft, repair_issues=issues), draft_schema))
