@@ -4236,7 +4236,8 @@
     "PR #6424 verified the medication supply, native residual and staged renewal mappings after the dispensing review. Nullable recorded quantity and repeats stay distinct from zero. Unchanged source evidence is retained. An unverified product reference or malformed current ingredient field cannot restore an old ingredient list.",
     "PR #6424 verified the two existing unit fields, current dispensing-unit edits and clears, and archive strength and direction text after export and re-import. Historic OSCAR data keeps its source wording when the dispensing unit cannot be established.",
     "The archive strength and standard Quantity grammars were rechecked against the bounded fields. The original clinical text and recognized unit rules are preserved.",
-    "Archived medications retain their recorded identity and directions. A later dispensing edit must agree with the archive before its current-source fields can be used. Units with no standard quantity remain identifiable for review."
+    "Archived medications retain their recorded identity and directions. A later dispensing edit must agree with the archive before its current-source fields can be used. Units with no standard quantity remain identifiable for review.",
+    "Default REST edits preserve an unknown native dose bound. An explicit zero in medication details can replace it. A DrugRef transport failure still follows the recorded catalogue error path and now logs bounded diagnostic information."
   ],
   "reviewedImplementationSha256": {
     "src/main/java/io/github/carlos_emr/carlos/casemgmt/dao/CaseManagementIssueDAO.java": "aba5e610d774d19fe4f87e3025539f9b1eb235303bf6d6ac66f598812171c352",
@@ -4251,7 +4252,7 @@
     "src/main/java/io/github/carlos_emr/carlos/commn/model/Contact.java": "d99fcad3390fc32ccc49a5bd6b834ef68ab22ee87c2b2dc665fc340aa18cc1ad",
     "src/main/java/io/github/carlos_emr/carlos/commn/model/Demographic.java": "51e9d8e4027521c18575b5f76e2a452b63ad2fbbd94e045fd2665de4ffc8a399",
     "src/main/java/io/github/carlos_emr/carlos/commn/model/Document.java": "d5f4136f10342873ab4a36513e67c22d10e2e449d4c4ab68bc2d0fea69bf26d5",
-    "src/main/java/io/github/carlos_emr/carlos/commn/model/Drug.java": "0732b72ae9757242b2f05baa6d3a5a4a833b59fb2b4ac0a4ce40943cfc487164",
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/Drug.java": "979979835fa45e43e21f4d4c6e3d97c568aa7467c27395713cfdb58048a5c962",
     "src/main/java/io/github/carlos_emr/carlos/commn/model/PharmacyInfo.java": "de6f091818d30531a93ec6d08e97c84dab5860619c45c10d6986db9440f16bc5",
     "src/main/java/io/github/carlos_emr/carlos/commn/model/ProfessionalContact.java": "f20b8173073ba12f3da1b9dc2bc63708d5a2a9c2d45adf71c04396b85de8c5f1",
     "src/main/java/io/github/carlos_emr/carlos/demographic/cds/contract/CdsAppointmentSourceContract.java": "ae72ee89e45114234a1ac7e5ee7a71f9af745b7eba75692794fef0f73c84c1ae",
@@ -4266,7 +4267,7 @@
     "src/main/java/io/github/carlos_emr/carlos/demographic/cds/contract/CdsPreparedImmunizationDefaults.java": "bddfe1bd827511be2ce7508c31bed412e797cb85a89641a3b538ed171d230a37",
     "src/main/java/io/github/carlos_emr/carlos/demographic/cds/contract/CdsPreparedMedicationDefaults.java": "fef408bf6d6f22e911f067db3e3383d4d09e15adbf39e49ebb0440be78071259",
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/dto/CdsExportDrugReferenceDto.java": "63c5646998e863172ba99db870a0a7774a15659f7f93774c9677bc18f365688b",
-    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDrugReferenceLookupService.java": "1ea04857db4362935c3300058a66594d7d597f70a929ae4ccb0233adf1ec9a04",
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDrugReferenceLookupService.java": "953d4325ab85fe18c984e7e0e2772c27750ab070678ed47e3c1c60a71977b9d8",
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDrugReferenceProjectionService.java": "9a8433dfd313e0988f40f62d1a538deab8fc1b38e5204c2e7b978461a39ae1f3",
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDrugReferenceSourceReader.java": "dc193c28bc19742f05963b9fa4a62a81fde7f95bd44e9d9afee0e69bb44cd3e5",
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportImmunizationFieldReconciler.java": "7b211d6655671a347d02baedd7741a631f3f564053a57a5db34b2777c3f89083",
