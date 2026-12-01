@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (c) 2026 CARLOS Contributors
 """Regression tests for preserving the genuine OSCAR19 dump completion record and importer gating."""
 import importlib.util
 import io

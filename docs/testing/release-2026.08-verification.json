@@ -11670,6 +11670,19 @@
         "T34"
       ]
     },
+    "scripts/migration/o19/export-medication-floats.py": {
+      "reason": "The installed OSCAR19 exporter supplements medication FLOAT values after validating the SQL dump completion boundary. The tests verify that partial dumps stop before clinical value reads and that the genuine completion trailer is retained.",
+      "tests": [
+        "scripts/migration/o19/tests/test_medication_float_export.py"
+      ],
+      "checks": [
+        "o19-generator-python"
+      ],
+      "workstreams": [
+        "T25",
+        "T34"
+      ]
+    },
     "scripts/migration/o19/generate_manifests.py": {
       "reason": "The provincial import version binds the primitive-column rules used when copying SQL NULL. Generator and integrity tests verify the shipped data and rejection of prior incompatible checkpoints.",
       "tests": [

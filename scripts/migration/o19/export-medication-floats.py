@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (c) 2026 CARLOS Contributors
 """Preserve exact OSCAR19 medication FLOAT values in a dump of a quiescent source.
 
 Run on the source with the same read-only connection options as the dump.
