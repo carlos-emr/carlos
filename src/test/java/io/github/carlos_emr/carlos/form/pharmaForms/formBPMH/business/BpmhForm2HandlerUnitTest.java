@@ -619,6 +619,48 @@ class BpmhForm2HandlerUnitTest {
     }
 
     @Test
+    void shouldKeepOnlyEnteredNotes_whenAReviewedDrugBelongsToAnotherChart() {
+        var drugDao = mock(DrugDao.class);
+        when(drugDao.findByDemographicId(1001, false)).thenReturn(List.of());
+        var otherPatientDrug = new Drug();
+        otherPatientDrug.setDemographicId(1002);
+        otherPatientDrug.setBrandName("Product from another chart");
+        when(drugDao.find(99)).thenReturn(otherPatientDrug);
+
+        var moved = new BpmhDrug();
+        moved.setId("99");
+        moved.setWhat("Old posted product");
+        moved.setPatientReportedUse("Patient now takes this with supper");
+        var unidentifiable = new BpmhDrug();
+        unidentifiable.setId("old-id");
+        var instructionOnly = new BpmhDrug();
+        instructionOnly.setInstruction("Confirm at discharge");
+        var useOnly = new BpmhDrug();
+        useOnly.setPatientReportedUse("Taken with breakfast");
+        var form = new BpmhForm2Bean();
+        form.setDrugs(java.util.Arrays.asList(null, new BpmhDrug(), moved, unidentifiable, instructionOnly, useOnly));
+        var handler = new BpmhForm2Handler();
+        handler.setDemographicNo(1001);
+        handler.setBpmhFormBean(form);
+        handler.setDrugDao(drugDao);
+
+        handler.setFormBeanDrugList(null);
+
+        var reviewed = handler.getBpmhFormBean();
+        assertThat(reviewed.getRemovedReviewRows()).extracting(BpmhDrug::getId)
+                .containsExactlyInAnyOrder("99", "old-id");
+        assertThat(reviewed.getRemovedReviewRows()).allSatisfy(row ->
+                assertThat(row.getWhat()).doesNotContain("Product from another chart", "Old posted product"));
+        assertThat(reviewed.getDrugs()).hasSize(3);
+        assertThat(reviewed.getDrugs().subList(0, 2)).containsExactly(instructionOnly, useOnly);
+        var draft = reviewed.getDrugs().get(2);
+        assertThat(draft.getId()).isNull();
+        assertThat(draft.getReportedMedication()).isEmpty();
+        assertThat(draft.getPatientReportedUse()).isEqualTo("Patient now takes this with supper");
+        verify(drugDao, never()).find(0);
+    }
+
+    @Test
     void shouldDetectChangedAllergiesDuringAChartReviewWithoutDependingOnListOrder() {
         var handler = new BpmhForm2Handler();
         handler.setBpmhFormBean(new BpmhForm2Bean());
@@ -894,7 +936,7 @@ class BpmhForm2HandlerUnitTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"000101,101", "A001B2,-1", "7,7"})
+    @CsvSource({"000101,101", "A001B2,-1", "7,7", "123456,123456"})
     void shouldPersistAndRestoreOtcReviewedFlag_acrossFormHistorySnapshot(String exactProvider, int columnValue) {
         var captured = new java.util.concurrent.atomic.AtomicReference<io.github.carlos_emr.carlos.commn.model.FormBPMH>();
         var formDao = mock(io.github.carlos_emr.carlos.commn.dao.FormBPMHDao.class);

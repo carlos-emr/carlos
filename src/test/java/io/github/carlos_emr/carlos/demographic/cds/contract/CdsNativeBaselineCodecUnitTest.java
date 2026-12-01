@@ -237,6 +237,30 @@ class CdsNativeBaselineCodecUnitTest {
     }
 
     @Test
+    void shouldRequireReconciliation_whenTheStoredBaselineIsJsonNull() throws Exception {
+        String references = receipt(vector(), false);
+        String digest = sha(references);
+
+        assertThatThrownBy(() -> CdsNativeBaselineCodec.decode("null", references, digest))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("CDS_NATIVE_BASELINE_REQUIRES_REVIEW");
+    }
+
+    @Test
+    void shouldAcceptRepeatedReferences_onlyWhenTheirDigestsAgree() throws Exception {
+        var row = vector();
+        String references = receipt(row, true);
+        assertThat(CdsNativeBaselineCodec.referenceDigests(references, sha(references)))
+                .containsExactly(java.util.Map.entry(row.table() + "/" + row.id(), row.digest()));
+
+        String conflicting = references.replaceFirst(row.digest(), "0".repeat(64));
+        String digest = sha(conflicting);
+        assertThatThrownBy(() -> CdsNativeBaselineCodec.referenceDigests(conflicting, digest))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("CDS_NATIVE_BASELINE_REQUIRES_REVIEW");
+    }
+
+    @Test
     void shouldRejectMalformedOrCoercedMetadata_withoutDefaultingMissingCellState()
             throws Exception {
         var row = vector();

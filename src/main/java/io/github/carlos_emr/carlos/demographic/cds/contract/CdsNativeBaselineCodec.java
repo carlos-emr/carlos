@@ -189,11 +189,11 @@ public final class CdsNativeBaselineCodec {
                 }
         }
         Document document = JSON.treeToValue(tree, Document.class);
+        verify(document, references, targetDigest);
         if (document.protocol() == 1
                 && document.rows().stream()
                         .flatMap(row -> row.cells().stream())
                         .anyMatch(cell -> cell.exactNumeric() != null)) invalid();
-        verify(document, references, targetDigest);
         return document;
     }
 
