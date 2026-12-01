@@ -1,0 +1,65 @@
+{
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "baselineCommit": "c1bc943f3956512a54a9a0dac87dd99b47dd33b9",
+  "baselineLane": "Java 25 patient-owned drug and prescription joins, database-backed medication history, confirmed and uncertain imported units, prescribing, favourites, REST, and CDS exchange. All 3110 cases across 50 suites passed. Measured class files match an independent compilation. Existing numerical targets are retained.",
+  "baselineReportSha256": "0108d91c6e4778f5ece3f6084c870494cdb298642e76519ee9811a34c0bdd209",
+  "baselineSourceTree": "a1ecfe3bb7c1deaafb93d80fd5d3882430c28066",
+  "baselineTestSourceTree": "92649f676bca1af2f11899b6cd7c1cb6a5824ecf",
+  "comparisonSha256": "fc77acc33fd644583165b5fe5e7fd735f500b03f67660d471f12b37d3b26c81e",
+  "exclusions": {},
+  "executionDataSha256": "981b979857cdabf25c09dcb26eb52fb438eb7c4ec024f433c8ac1ecc90b7c369",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/DrugDaoImpl.java": {
+      "branches": 52.17391304347826,
+      "instructions": 57.10227272727273,
+      "lines": 54.716981132075475,
+      "sourceBlob": "3ba1c83b9e0897778ccfde99d98652bf2611179c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/data/RxPrescriptionData.java": {
+      "branches": 85.59322033898304,
+      "instructions": 96.90239625949737,
+      "lines": 98.21428571428571,
+      "sourceBlob": "9481de34ed1ca8d6cd0609b57a307f5b8a2937ed"
+    }
+  },
+  "jacocoCliSha256": "1f2a806225623fbd9f53d1ee0e42a6975323de0adebe01c12fc464ed147d756a",
+  "reconciledPriorFloors": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/DrugDaoImpl.java": {
+      "previousEvidenceSha256": "6aafc69e63ccb2f5b27112a1e94a8c68c9b3c7dec2cfa4599956611bc3c974c0",
+      "previousSourceBlob": "e16be3e3e0696a97bb3e4f3d07e2a891d19d7812",
+      "previouslyRequired": {
+        "branches": 100.0,
+        "instructions": 100.0,
+        "lines": 100.0
+      }
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/data/RxPrescriptionData.java": {
+      "previousEvidenceSha256": "194175c8bcd1ec0a06cc12528a80a480ee8a944f3668c678cec104174b1fba70",
+      "previousSourceBlob": "ae34fbf628cb772a7ee623529842d94184ecd94f",
+      "previouslyRequired": {
+        "branches": 100.0,
+        "instructions": 100.0,
+        "lines": 100.0
+      }
+    }
+  },
+  "releaseComparisonCommit": "3de4b7e87c5ba3f44099ceaeb3cb4cbe31dd1f26",
+  "schemaVersion": 1,
+  "sourceTree": "a1ecfe3bb7c1deaafb93d80fd5d3882430c28066",
+  "verificationInputs": [
+    {
+      "name": "Patient-owned script history, product code lookups, retained medication wording, imported units, prescribing and CDS exchange",
+      "selectedProductionClassCount": 4,
+      "selectedProductionClassSetSha256": "ba951923e35c985ddb4078a54ac876908a7930c1e2ba413c253f08ddffc5139a",
+      "surefireCaseCounts": {
+        "errors": 0,
+        "failures": 0,
+        "skipped": 0,
+        "tests": 3110
+      },
+      "surefireReportSetSha256": "0bb402ee275eca6f0c7d7ecf32b3f4e2ea737063ad70bcaf41cfed7e25641499",
+      "surefireXmlFiles": 50
+    }
+  ],
+  "zeroCoverageWaivers": {}
+}

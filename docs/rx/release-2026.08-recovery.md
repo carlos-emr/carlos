@@ -110,7 +110,14 @@ Static searches of the release and inspected develop snapshots found no active a
 | `/rx/ViewTopLinks` | Keep the banner gate and TopLinks.jsp, included throughout prescribing/allergy/favourite workflows. Preserve its field-level guards and encoding. |
 | `/rx/ViewUpdateInteractingDrugs` | Already absent from mapping, implementation and result assets on the pinned release and inspected develop heads. Do not recreate it or broaden aliases; preserve the active interaction UI. |
 
-Patient script history and lookup by script number require the medication and the linked prescription to belong to the selected patient. An inconsistent historical link cannot supply print dates or signatures. The medication remains in its own patient’s medication history with its original wording. Reconcile the link against the original prescription before relying on print or signature details.
+Patient script history and lookup by script number require the medication and the linked prescription to belong to the selected patient. An inconsistent historical link cannot supply print dates or signatures. The medication remains in its own patient’s medication history with its original wording. Reconcile the link against the original prescription before relying on print or signature details. A clinic checking an OSCAR database before conversion can count linked records that need this review. The query returns one count and leaves the source rows intact.
+
+```sql
+SELECT COUNT(*) AS prescription_links_to_review
+FROM drugs d JOIN prescription p ON p.script_no = d.script_no
+WHERE d.demographic_no IS NULL OR p.demographic_no IS NULL
+   OR d.demographic_no <> p.demographic_no;
+```
 
 The existing requested-patient gate tests cover the retained patient-scoped wrappers. Qualification must additionally exercise their effective Struts entry points and normal prescribing/allergy/favourite navigation, with two patient tabs and denied access.
 
