@@ -57,6 +57,8 @@ HEDGED = re.compile(r"\b(?:however|primary issue|main issue|real issue|actual is
 # (or only inside a longer word) is the model's own error and still refuses.
 TYPO_ISSUE = re.compile(r"\b(?:typo\w*|misspe\w*|spelling)\b", re.I)
 QUOTED = re.compile(r"[\'\"\u2018\u201c]([^\'\"\u2019\u201d\n]{2,40})[\'\"\u2019\u201d]")
+# An omission worded as "the draft omits the right fact and says something else instead": the draft SAYS something.
+CONTRAST = re.compile(r"\b(?:instead|rather than|a different|differs?|different from|whereas)\b", re.I)
 GENERALIZES = re.compile(r"generalizes specific findings")
 SOURCE_ID = re.compile(r"\bSource (\d+)\b")
 CITING_IDS = re.compile(r"\bPoint citing \[([^\]]*)\]")
@@ -88,7 +90,7 @@ def kind(issue, passages=None):
     """``'omission'`` (repaired by showing the passage), ``'style'`` (set aside) or ``'other'`` (refuses)."""
     if GENERALIZES.search(issue):
         return 'omission'
-    if OMISSION.search(issue) and not ABOUT_THE_DRAFT.search(issue):
+    if OMISSION.search(issue) and not ABOUT_THE_DRAFT.search(issue) and not CONTRAST.search(issue):
         return 'omission'
     # An issue that says the style is NOT its main point ("however, the primary issue is ...") may hold a
     # real problem in the part that follows (or that the reviewer's length limit cut off): never set aside.
@@ -129,26 +131,48 @@ def repair(draft, issues, context):
             return None, counts
         omissions += 1
         refs.extend(ref for ref in ids if ref not in refs)
-    shown = {point['text'].strip() for point in draft['points']}
-    named = len(refs)
-    refs = [ref for ref in refs if _text(context['passages'][ref]) not in shown]
-    if not refs:
-        # Nothing to add: the passages the review named are already shown whole, so the facts it says are
-        # missing are in the summary, or the review asked for nothing but style. The draft stands as it is.
-        if omissions and named:
+    # Every model point that cites a named passage is replaced by that passage's (and its other citations')
+    # own words: the review may be wrong about WHICH point is at fault (an omission worded as a missing fact
+    # can sit beside a point that states something wrong about the same passage), and showing the passage
+    # whole beside a point that contradicts it would leave the wrong statement standing. Host-copied passages
+    # (a point that already is its passages, verbatim) are left alone.
+    passages = context['passages']
+    points = copy.deepcopy(draft['points'])
+    affected = [i for i, point in enumerate(points)
+                if set(point['evidence_ids']) & set(refs)
+                and point['text'].strip() != '\n'.join(_text(passages[r]) for r in point['evidence_ids'])]
+    cited_by_affected = {r for i in affected for r in points[i]['evidence_ids']}
+    shown_whole = {point['text'].strip() for point in points}
+    to_add = [r for r in refs if r not in cited_by_affected and _text(passages[r]) not in shown_whole]
+    if not affected and not to_add:
+        # The passages the review named are already shown whole and no model point speaks about them: the facts it
+        # says are missing are in the summary, or the review asked for nothing but style. The draft stands.
+        if omissions:
             counts['review-already-shown'] = omissions
         return copy.deepcopy(draft), counts
-    refs.sort(key=lambda ref: int(ref))
-    words = [_text(context['passages'][ref]) for ref in refs]
-    if (len(refs) > MAX_ADDED or sum(map(len, words)) > MAX_ADDED_CHARS
+    shown_ids = sorted(cited_by_affected | set(to_add), key=int)
+    words = [_text(passages[r]) for r in shown_ids]
+    if (len(shown_ids) > MAX_ADDED or sum(map(len, words)) > MAX_ADDED_CHARS
             or any(len(text) > MAX_TEXT for text in words)):
         counts['review-too-long'] = 1
         return None, counts
-    points = copy.deepcopy(draft['points'])
-    for ref, text in zip(refs, words):
-        added = {'text': text, 'evidence_ids': [ref]}
-        position = next((i for i, point in enumerate(points)
-                         if min(int(r) for r in point['evidence_ids']) > int(ref)), len(points))
-        points.insert(position, added)
+    seen = set()
+    result = []
+    for i, point in enumerate(points):
+        if i in affected:
+            point = {'text': '\n'.join(_text(passages[r]) for r in point['evidence_ids']),
+                     'evidence_ids': list(point['evidence_ids'])}
+            counts['review-own-words'] = counts.get('review-own-words', 0) + 1
+        # Two points that are now the same words of the same passages are one point, not a dropped one.
+        key = (point['text'], tuple(point['evidence_ids']))
+        if key in seen:
+            continue
+        seen.add(key)
+        result.append(point)
+    for ref in to_add:
+        added = {'text': _text(passages[ref]), 'evidence_ids': [ref]}
+        position = next((i for i, point in enumerate(result)
+                         if min(int(r) for r in point['evidence_ids']) > int(ref)), len(result))
+        result.insert(position, added)
         counts['review-own-words'] = counts.get('review-own-words', 0) + 1
-    return {'points': points}, counts
+    return {'points': result}, counts
