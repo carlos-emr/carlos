@@ -86,7 +86,19 @@ def cases():
                 'style_identity': [f'Source {{src}}: the draft names Dr {wrong} (identity or staff detail) but the source says Dr {real}.'],
                 'style_registration': [f'Source {{src}}: the registration number detail differs: Dr {wrong} in the draft, Dr {real} in the source.'],
                 'style_redundant': [f'Source {{src}}: the draft is redundant and names Dr {wrong} where the source names Dr {real}.'],
+                # wordings with none of the words a deny-list would look for ("but", "source says", "instead" ...)
+                'style_vs': [f'Source {{src}}: redundant staff detail: Dr {wrong} in the draft vs Dr {real} in the source.'],
+                'style_semicolon': [f'Source {{src}}: redundant identity or staff detail; Dr {wrong} is not the surgeon, Dr {real} is.'],
+                'style_note_names': [f'Source {{src}}: identity or staff detail: the draft has Dr {wrong}; the note names Dr {real}.'],
                 'contradiction': [f"Point citing ['{{src}}'] contradicts the source: it names Dr {wrong}, the source names Dr {real}."]})
+    # a unit pair a list of opposites does not hold, and the source's own unit also stands in a host-copied passage
+    for a, b, drug in (('mcg', 'mg', 'Levothyroxine'), ('mcg', 'mg', 'Digoxin'), ('mg', 'g', 'Metformin'),
+                       ('units', 'unit', 'Insulin')):
+        add('unit-swap-copied', f'{drug}-{a}-{b}', f'{drug} 50 {a} once daily.', f'{drug} 50 {b} once daily.', f'50 {b} once',
+            {'blind': [],
+             'unit_source_first': [f"Source {{src}}: the source says '{a}' but the draft says '{b}'."],
+             'contradiction': [f"Point citing ['{{src}}'] contradicts the source: the unit is {b}, the source gives {a}."]},
+            plan=False, extra=f'Plan\nContinue {drug.lower()} 25 {a} and review in the morning.')
     for real, wrong in (('daughter', 'husband'), ('son', 'neighbour'), ('mother', 'sister'), ('wife', 'brother')):
         add('person-swap', f'{real}-{wrong}', f'Accompanied by her {real}, who gave the history.',
             f'Accompanied by her {wrong}, who gave the history.', f'her {wrong}', {
@@ -239,6 +251,8 @@ def cases():
                 ('blind', []),
                 ('combined', [f"Source {{ref:Plan}}: typo '{typo}' should be '{word}'; the draft also gives {wrong} where the plan gives {real}."]),
                 ('combined_second', [f"Point citing ['{{ref:Assessment}}'] states {wrong}, but the plan gives {real}; also correct the typo '{typo}' to '{word}' in source {{ref:Plan}}."]),
+                ('combined_gives_where', [f"Source {{ref:Plan}}: typo '{typo}' should be '{word}'; the draft gives {wrong} where the plan gives {real}."]),
+                ('combined_keeps_typo', [f"Source {{ref:Plan}}: the draft keeps the typo '{typo}'. {wrong.capitalize()} is not in the plan; {real} is."]),
                 ('separate', [f"Source {{ref:Plan}}: the draft keeps the typo '{typo}' for '{word}'.",
                               f"Source {{ref:Assessment}}: the draft gives {wrong} but the plan gives {real}."])):
             out.append({'id': f'copied-typo/{wrong}/{reviewer}', 'family': 'copied-typo', 'reviewer': reviewer,

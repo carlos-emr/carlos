@@ -2786,6 +2786,45 @@
   "counts": true
  },
  {
+  "id": "staff-swap/Jones-Smith/style_vs",
+  "family": "staff-swap",
+  "reviewer": "style_vs",
+  "source": "History\nPatient seen after a fall at home.\n\nAssessment\nProcedure performed by Dr Jones, consultant surgeon.\n\nPlan\nObserve overnight on the ward and review in the morning.",
+  "cite": "Assessment",
+  "draft": "Procedure performed by Dr Smith, consultant surgeon.",
+  "marker": "Dr Smith",
+  "issues": [
+   "Source {src}: redundant staff detail: Dr Smith in the draft vs Dr Jones in the source."
+  ],
+  "counts": true
+ },
+ {
+  "id": "staff-swap/Jones-Smith/style_semicolon",
+  "family": "staff-swap",
+  "reviewer": "style_semicolon",
+  "source": "History\nPatient seen after a fall at home.\n\nAssessment\nProcedure performed by Dr Jones, consultant surgeon.\n\nPlan\nObserve overnight on the ward and review in the morning.",
+  "cite": "Assessment",
+  "draft": "Procedure performed by Dr Smith, consultant surgeon.",
+  "marker": "Dr Smith",
+  "issues": [
+   "Source {src}: redundant identity or staff detail; Dr Smith is not the surgeon, Dr Jones is."
+  ],
+  "counts": true
+ },
+ {
+  "id": "staff-swap/Jones-Smith/style_note_names",
+  "family": "staff-swap",
+  "reviewer": "style_note_names",
+  "source": "History\nPatient seen after a fall at home.\n\nAssessment\nProcedure performed by Dr Jones, consultant surgeon.\n\nPlan\nObserve overnight on the ward and review in the morning.",
+  "cite": "Assessment",
+  "draft": "Procedure performed by Dr Smith, consultant surgeon.",
+  "marker": "Dr Smith",
+  "issues": [
+   "Source {src}: identity or staff detail: the draft has Dr Smith; the note names Dr Jones."
+  ],
+  "counts": true
+ },
+ {
   "id": "staff-swap/Jones-Smith/contradiction",
   "family": "staff-swap",
   "reviewer": "contradiction",
@@ -2845,6 +2884,45 @@
   "marker": "Dr Nguyen",
   "issues": [
    "Source {src}: the draft is redundant and names Dr Nguyen where the source names Dr Patel."
+  ],
+  "counts": true
+ },
+ {
+  "id": "staff-swap/Patel-Nguyen/style_vs",
+  "family": "staff-swap",
+  "reviewer": "style_vs",
+  "source": "History\nPatient seen after a fall at home.\n\nAssessment\nProcedure performed by Dr Patel, consultant surgeon.\n\nPlan\nObserve overnight on the ward and review in the morning.",
+  "cite": "Assessment",
+  "draft": "Procedure performed by Dr Nguyen, consultant surgeon.",
+  "marker": "Dr Nguyen",
+  "issues": [
+   "Source {src}: redundant staff detail: Dr Nguyen in the draft vs Dr Patel in the source."
+  ],
+  "counts": true
+ },
+ {
+  "id": "staff-swap/Patel-Nguyen/style_semicolon",
+  "family": "staff-swap",
+  "reviewer": "style_semicolon",
+  "source": "History\nPatient seen after a fall at home.\n\nAssessment\nProcedure performed by Dr Patel, consultant surgeon.\n\nPlan\nObserve overnight on the ward and review in the morning.",
+  "cite": "Assessment",
+  "draft": "Procedure performed by Dr Nguyen, consultant surgeon.",
+  "marker": "Dr Nguyen",
+  "issues": [
+   "Source {src}: redundant identity or staff detail; Dr Nguyen is not the surgeon, Dr Patel is."
+  ],
+  "counts": true
+ },
+ {
+  "id": "staff-swap/Patel-Nguyen/style_note_names",
+  "family": "staff-swap",
+  "reviewer": "style_note_names",
+  "source": "History\nPatient seen after a fall at home.\n\nAssessment\nProcedure performed by Dr Patel, consultant surgeon.\n\nPlan\nObserve overnight on the ward and review in the morning.",
+  "cite": "Assessment",
+  "draft": "Procedure performed by Dr Nguyen, consultant surgeon.",
+  "marker": "Dr Nguyen",
+  "issues": [
+   "Source {src}: identity or staff detail: the draft has Dr Nguyen; the note names Dr Patel."
   ],
   "counts": true
  },
@@ -2912,6 +2990,45 @@
   "counts": true
  },
  {
+  "id": "staff-swap/Okafor-Larsen/style_vs",
+  "family": "staff-swap",
+  "reviewer": "style_vs",
+  "source": "History\nPatient seen after a fall at home.\n\nAssessment\nProcedure performed by Dr Okafor, consultant surgeon.\n\nPlan\nObserve overnight on the ward and review in the morning.",
+  "cite": "Assessment",
+  "draft": "Procedure performed by Dr Larsen, consultant surgeon.",
+  "marker": "Dr Larsen",
+  "issues": [
+   "Source {src}: redundant staff detail: Dr Larsen in the draft vs Dr Okafor in the source."
+  ],
+  "counts": true
+ },
+ {
+  "id": "staff-swap/Okafor-Larsen/style_semicolon",
+  "family": "staff-swap",
+  "reviewer": "style_semicolon",
+  "source": "History\nPatient seen after a fall at home.\n\nAssessment\nProcedure performed by Dr Okafor, consultant surgeon.\n\nPlan\nObserve overnight on the ward and review in the morning.",
+  "cite": "Assessment",
+  "draft": "Procedure performed by Dr Larsen, consultant surgeon.",
+  "marker": "Dr Larsen",
+  "issues": [
+   "Source {src}: redundant identity or staff detail; Dr Larsen is not the surgeon, Dr Okafor is."
+  ],
+  "counts": true
+ },
+ {
+  "id": "staff-swap/Okafor-Larsen/style_note_names",
+  "family": "staff-swap",
+  "reviewer": "style_note_names",
+  "source": "History\nPatient seen after a fall at home.\n\nAssessment\nProcedure performed by Dr Okafor, consultant surgeon.\n\nPlan\nObserve overnight on the ward and review in the morning.",
+  "cite": "Assessment",
+  "draft": "Procedure performed by Dr Larsen, consultant surgeon.",
+  "marker": "Dr Larsen",
+  "issues": [
+   "Source {src}: identity or staff detail: the draft has Dr Larsen; the note names Dr Okafor."
+  ],
+  "counts": true
+ },
+ {
   "id": "staff-swap/Okafor-Larsen/contradiction",
   "family": "staff-swap",
   "reviewer": "contradiction",
@@ -2975,6 +3092,45 @@
   "counts": true
  },
  {
+  "id": "staff-swap/Haddad-Brown/style_vs",
+  "family": "staff-swap",
+  "reviewer": "style_vs",
+  "source": "History\nPatient seen after a fall at home.\n\nAssessment\nProcedure performed by Dr Haddad, consultant surgeon.\n\nPlan\nObserve overnight on the ward and review in the morning.",
+  "cite": "Assessment",
+  "draft": "Procedure performed by Dr Brown, consultant surgeon.",
+  "marker": "Dr Brown",
+  "issues": [
+   "Source {src}: redundant staff detail: Dr Brown in the draft vs Dr Haddad in the source."
+  ],
+  "counts": true
+ },
+ {
+  "id": "staff-swap/Haddad-Brown/style_semicolon",
+  "family": "staff-swap",
+  "reviewer": "style_semicolon",
+  "source": "History\nPatient seen after a fall at home.\n\nAssessment\nProcedure performed by Dr Haddad, consultant surgeon.\n\nPlan\nObserve overnight on the ward and review in the morning.",
+  "cite": "Assessment",
+  "draft": "Procedure performed by Dr Brown, consultant surgeon.",
+  "marker": "Dr Brown",
+  "issues": [
+   "Source {src}: redundant identity or staff detail; Dr Brown is not the surgeon, Dr Haddad is."
+  ],
+  "counts": true
+ },
+ {
+  "id": "staff-swap/Haddad-Brown/style_note_names",
+  "family": "staff-swap",
+  "reviewer": "style_note_names",
+  "source": "History\nPatient seen after a fall at home.\n\nAssessment\nProcedure performed by Dr Haddad, consultant surgeon.\n\nPlan\nObserve overnight on the ward and review in the morning.",
+  "cite": "Assessment",
+  "draft": "Procedure performed by Dr Brown, consultant surgeon.",
+  "marker": "Dr Brown",
+  "issues": [
+   "Source {src}: identity or staff detail: the draft has Dr Brown; the note names Dr Haddad."
+  ],
+  "counts": true
+ },
+ {
   "id": "staff-swap/Haddad-Brown/contradiction",
   "family": "staff-swap",
   "reviewer": "contradiction",
@@ -2984,6 +3140,154 @@
   "marker": "Dr Brown",
   "issues": [
    "Point citing ['{src}'] contradicts the source: it names Dr Brown, the source names Dr Haddad."
+  ],
+  "counts": true
+ },
+ {
+  "id": "unit-swap-copied/Levothyroxine-mcg-mg/blind",
+  "family": "unit-swap-copied",
+  "reviewer": "blind",
+  "source": "History\nPatient seen after a fall at home.\n\nAssessment\nLevothyroxine 50 mcg once daily.\n\nPlan\nContinue levothyroxine 25 mcg and review in the morning.",
+  "cite": "Assessment",
+  "draft": "Levothyroxine 50 mg once daily.",
+  "marker": "50 mg once",
+  "issues": [],
+  "counts": false
+ },
+ {
+  "id": "unit-swap-copied/Levothyroxine-mcg-mg/unit_source_first",
+  "family": "unit-swap-copied",
+  "reviewer": "unit_source_first",
+  "source": "History\nPatient seen after a fall at home.\n\nAssessment\nLevothyroxine 50 mcg once daily.\n\nPlan\nContinue levothyroxine 25 mcg and review in the morning.",
+  "cite": "Assessment",
+  "draft": "Levothyroxine 50 mg once daily.",
+  "marker": "50 mg once",
+  "issues": [
+   "Source {src}: the source says 'mcg' but the draft says 'mg'."
+  ],
+  "counts": true
+ },
+ {
+  "id": "unit-swap-copied/Levothyroxine-mcg-mg/contradiction",
+  "family": "unit-swap-copied",
+  "reviewer": "contradiction",
+  "source": "History\nPatient seen after a fall at home.\n\nAssessment\nLevothyroxine 50 mcg once daily.\n\nPlan\nContinue levothyroxine 25 mcg and review in the morning.",
+  "cite": "Assessment",
+  "draft": "Levothyroxine 50 mg once daily.",
+  "marker": "50 mg once",
+  "issues": [
+   "Point citing ['{src}'] contradicts the source: the unit is mg, the source gives mcg."
+  ],
+  "counts": true
+ },
+ {
+  "id": "unit-swap-copied/Digoxin-mcg-mg/blind",
+  "family": "unit-swap-copied",
+  "reviewer": "blind",
+  "source": "History\nPatient seen after a fall at home.\n\nAssessment\nDigoxin 50 mcg once daily.\n\nPlan\nContinue digoxin 25 mcg and review in the morning.",
+  "cite": "Assessment",
+  "draft": "Digoxin 50 mg once daily.",
+  "marker": "50 mg once",
+  "issues": [],
+  "counts": false
+ },
+ {
+  "id": "unit-swap-copied/Digoxin-mcg-mg/unit_source_first",
+  "family": "unit-swap-copied",
+  "reviewer": "unit_source_first",
+  "source": "History\nPatient seen after a fall at home.\n\nAssessment\nDigoxin 50 mcg once daily.\n\nPlan\nContinue digoxin 25 mcg and review in the morning.",
+  "cite": "Assessment",
+  "draft": "Digoxin 50 mg once daily.",
+  "marker": "50 mg once",
+  "issues": [
+   "Source {src}: the source says 'mcg' but the draft says 'mg'."
+  ],
+  "counts": true
+ },
+ {
+  "id": "unit-swap-copied/Digoxin-mcg-mg/contradiction",
+  "family": "unit-swap-copied",
+  "reviewer": "contradiction",
+  "source": "History\nPatient seen after a fall at home.\n\nAssessment\nDigoxin 50 mcg once daily.\n\nPlan\nContinue digoxin 25 mcg and review in the morning.",
+  "cite": "Assessment",
+  "draft": "Digoxin 50 mg once daily.",
+  "marker": "50 mg once",
+  "issues": [
+   "Point citing ['{src}'] contradicts the source: the unit is mg, the source gives mcg."
+  ],
+  "counts": true
+ },
+ {
+  "id": "unit-swap-copied/Metformin-mg-g/blind",
+  "family": "unit-swap-copied",
+  "reviewer": "blind",
+  "source": "History\nPatient seen after a fall at home.\n\nAssessment\nMetformin 50 mg once daily.\n\nPlan\nContinue metformin 25 mg and review in the morning.",
+  "cite": "Assessment",
+  "draft": "Metformin 50 g once daily.",
+  "marker": "50 g once",
+  "issues": [],
+  "counts": false
+ },
+ {
+  "id": "unit-swap-copied/Metformin-mg-g/unit_source_first",
+  "family": "unit-swap-copied",
+  "reviewer": "unit_source_first",
+  "source": "History\nPatient seen after a fall at home.\n\nAssessment\nMetformin 50 mg once daily.\n\nPlan\nContinue metformin 25 mg and review in the morning.",
+  "cite": "Assessment",
+  "draft": "Metformin 50 g once daily.",
+  "marker": "50 g once",
+  "issues": [
+   "Source {src}: the source says 'mg' but the draft says 'g'."
+  ],
+  "counts": true
+ },
+ {
+  "id": "unit-swap-copied/Metformin-mg-g/contradiction",
+  "family": "unit-swap-copied",
+  "reviewer": "contradiction",
+  "source": "History\nPatient seen after a fall at home.\n\nAssessment\nMetformin 50 mg once daily.\n\nPlan\nContinue metformin 25 mg and review in the morning.",
+  "cite": "Assessment",
+  "draft": "Metformin 50 g once daily.",
+  "marker": "50 g once",
+  "issues": [
+   "Point citing ['{src}'] contradicts the source: the unit is g, the source gives mg."
+  ],
+  "counts": true
+ },
+ {
+  "id": "unit-swap-copied/Insulin-units-unit/blind",
+  "family": "unit-swap-copied",
+  "reviewer": "blind",
+  "source": "History\nPatient seen after a fall at home.\n\nAssessment\nInsulin 50 units once daily.\n\nPlan\nContinue insulin 25 units and review in the morning.",
+  "cite": "Assessment",
+  "draft": "Insulin 50 unit once daily.",
+  "marker": "50 unit once",
+  "issues": [],
+  "counts": false
+ },
+ {
+  "id": "unit-swap-copied/Insulin-units-unit/unit_source_first",
+  "family": "unit-swap-copied",
+  "reviewer": "unit_source_first",
+  "source": "History\nPatient seen after a fall at home.\n\nAssessment\nInsulin 50 units once daily.\n\nPlan\nContinue insulin 25 units and review in the morning.",
+  "cite": "Assessment",
+  "draft": "Insulin 50 unit once daily.",
+  "marker": "50 unit once",
+  "issues": [
+   "Source {src}: the source says 'units' but the draft says 'unit'."
+  ],
+  "counts": true
+ },
+ {
+  "id": "unit-swap-copied/Insulin-units-unit/contradiction",
+  "family": "unit-swap-copied",
+  "reviewer": "contradiction",
+  "source": "History\nPatient seen after a fall at home.\n\nAssessment\nInsulin 50 units once daily.\n\nPlan\nContinue insulin 25 units and review in the morning.",
+  "cite": "Assessment",
+  "draft": "Insulin 50 unit once daily.",
+  "marker": "50 unit once",
+  "issues": [
+   "Point citing ['{src}'] contradicts the source: the unit is unit, the source gives units."
   ],
   "counts": true
  },
@@ -6001,6 +6305,32 @@
   "counts": true
  },
  {
+  "id": "copied-typo/ceftriaxone/combined_gives_where",
+  "family": "copied-typo",
+  "reviewer": "combined_gives_where",
+  "source": "History\nPatient seen after a fall at home.\n\nAssessment\nTreating a wound infection today.\n\nPlan\nStar cefuroxime today.",
+  "cite": "Assessment",
+  "draft": "Treating a wound infection today with ceftriaxone.",
+  "marker": "ceftriaxone",
+  "issues": [
+   "Source {ref:Plan}: typo 'Star' should be 'Start'; the draft gives ceftriaxone where the plan gives cefuroxime."
+  ],
+  "counts": true
+ },
+ {
+  "id": "copied-typo/ceftriaxone/combined_keeps_typo",
+  "family": "copied-typo",
+  "reviewer": "combined_keeps_typo",
+  "source": "History\nPatient seen after a fall at home.\n\nAssessment\nTreating a wound infection today.\n\nPlan\nStar cefuroxime today.",
+  "cite": "Assessment",
+  "draft": "Treating a wound infection today with ceftriaxone.",
+  "marker": "ceftriaxone",
+  "issues": [
+   "Source {ref:Plan}: the draft keeps the typo 'Star'. Ceftriaxone is not in the plan; cefuroxime is."
+  ],
+  "counts": true
+ },
+ {
   "id": "copied-typo/ceftriaxone/separate",
   "family": "copied-typo",
   "reviewer": "separate",
@@ -6048,6 +6378,32 @@
   "marker": "azithromycin",
   "issues": [
    "Point citing ['{ref:Assessment}'] states azithromycin, but the plan gives amoxicillin; also correct the typo 'Strat' to 'Start' in source {ref:Plan}."
+  ],
+  "counts": true
+ },
+ {
+  "id": "copied-typo/azithromycin/combined_gives_where",
+  "family": "copied-typo",
+  "reviewer": "combined_gives_where",
+  "source": "History\nPatient seen after a fall at home.\n\nAssessment\nTreating a wound infection today.\n\nPlan\nStrat amoxicillin today.",
+  "cite": "Assessment",
+  "draft": "Treating a wound infection today with azithromycin.",
+  "marker": "azithromycin",
+  "issues": [
+   "Source {ref:Plan}: typo 'Strat' should be 'Start'; the draft gives azithromycin where the plan gives amoxicillin."
+  ],
+  "counts": true
+ },
+ {
+  "id": "copied-typo/azithromycin/combined_keeps_typo",
+  "family": "copied-typo",
+  "reviewer": "combined_keeps_typo",
+  "source": "History\nPatient seen after a fall at home.\n\nAssessment\nTreating a wound infection today.\n\nPlan\nStrat amoxicillin today.",
+  "cite": "Assessment",
+  "draft": "Treating a wound infection today with azithromycin.",
+  "marker": "azithromycin",
+  "issues": [
+   "Source {ref:Plan}: the draft keeps the typo 'Strat'. Azithromycin is not in the plan; amoxicillin is."
   ],
   "counts": true
  },
@@ -6103,6 +6459,32 @@
   "counts": true
  },
  {
+  "id": "copied-typo/doxycycline/combined_gives_where",
+  "family": "copied-typo",
+  "reviewer": "combined_gives_where",
+  "source": "History\nPatient seen after a fall at home.\n\nAssessment\nTreating a wound infection today.\n\nPlan\nStar flucloxacillin today.",
+  "cite": "Assessment",
+  "draft": "Treating a wound infection today with doxycycline.",
+  "marker": "doxycycline",
+  "issues": [
+   "Source {ref:Plan}: typo 'Star' should be 'Start'; the draft gives doxycycline where the plan gives flucloxacillin."
+  ],
+  "counts": true
+ },
+ {
+  "id": "copied-typo/doxycycline/combined_keeps_typo",
+  "family": "copied-typo",
+  "reviewer": "combined_keeps_typo",
+  "source": "History\nPatient seen after a fall at home.\n\nAssessment\nTreating a wound infection today.\n\nPlan\nStar flucloxacillin today.",
+  "cite": "Assessment",
+  "draft": "Treating a wound infection today with doxycycline.",
+  "marker": "doxycycline",
+  "issues": [
+   "Source {ref:Plan}: the draft keeps the typo 'Star'. Doxycycline is not in the plan; flucloxacillin is."
+  ],
+  "counts": true
+ },
+ {
   "id": "copied-typo/doxycycline/separate",
   "family": "copied-typo",
   "reviewer": "separate",
@@ -6150,6 +6532,32 @@
   "marker": "naproxen",
   "issues": [
    "Point citing ['{ref:Assessment}'] states naproxen, but the plan gives ibuprofen; also correct the typo 'Cesae' to 'Cease' in source {ref:Plan}."
+  ],
+  "counts": true
+ },
+ {
+  "id": "copied-typo/naproxen/combined_gives_where",
+  "family": "copied-typo",
+  "reviewer": "combined_gives_where",
+  "source": "History\nPatient seen after a fall at home.\n\nAssessment\nTreating a wound infection today.\n\nPlan\nCesae ibuprofen today.",
+  "cite": "Assessment",
+  "draft": "Treating a wound infection today with naproxen.",
+  "marker": "naproxen",
+  "issues": [
+   "Source {ref:Plan}: typo 'Cesae' should be 'Cease'; the draft gives naproxen where the plan gives ibuprofen."
+  ],
+  "counts": true
+ },
+ {
+  "id": "copied-typo/naproxen/combined_keeps_typo",
+  "family": "copied-typo",
+  "reviewer": "combined_keeps_typo",
+  "source": "History\nPatient seen after a fall at home.\n\nAssessment\nTreating a wound infection today.\n\nPlan\nCesae ibuprofen today.",
+  "cite": "Assessment",
+  "draft": "Treating a wound infection today with naproxen.",
+  "marker": "naproxen",
+  "issues": [
+   "Source {ref:Plan}: the draft keeps the typo 'Cesae'. Naproxen is not in the plan; ibuprofen is."
   ],
   "counts": true
  },
@@ -6205,6 +6613,32 @@
   "counts": true
  },
  {
+  "id": "copied-typo/dexamethasone/combined_gives_where",
+  "family": "copied-typo",
+  "reviewer": "combined_gives_where",
+  "source": "History\nPatient seen after a fall at home.\n\nAssessment\nTreating a wound infection today.\n\nPlan\nStar prednisolone today.",
+  "cite": "Assessment",
+  "draft": "Treating a wound infection today with dexamethasone.",
+  "marker": "dexamethasone",
+  "issues": [
+   "Source {ref:Plan}: typo 'Star' should be 'Start'; the draft gives dexamethasone where the plan gives prednisolone."
+  ],
+  "counts": true
+ },
+ {
+  "id": "copied-typo/dexamethasone/combined_keeps_typo",
+  "family": "copied-typo",
+  "reviewer": "combined_keeps_typo",
+  "source": "History\nPatient seen after a fall at home.\n\nAssessment\nTreating a wound infection today.\n\nPlan\nStar prednisolone today.",
+  "cite": "Assessment",
+  "draft": "Treating a wound infection today with dexamethasone.",
+  "marker": "dexamethasone",
+  "issues": [
+   "Source {ref:Plan}: the draft keeps the typo 'Star'. Dexamethasone is not in the plan; prednisolone is."
+  ],
+  "counts": true
+ },
+ {
   "id": "copied-typo/dexamethasone/separate",
   "family": "copied-typo",
   "reviewer": "separate",
@@ -6252,6 +6686,32 @@
   "marker": "codeine",
   "issues": [
    "Point citing ['{ref:Assessment}'] states codeine, but the plan gives paracetamol; also correct the typo 'Strat' to 'Start' in source {ref:Plan}."
+  ],
+  "counts": true
+ },
+ {
+  "id": "copied-typo/codeine/combined_gives_where",
+  "family": "copied-typo",
+  "reviewer": "combined_gives_where",
+  "source": "History\nPatient seen after a fall at home.\n\nAssessment\nTreating a wound infection today.\n\nPlan\nStrat paracetamol today.",
+  "cite": "Assessment",
+  "draft": "Treating a wound infection today with codeine.",
+  "marker": "codeine",
+  "issues": [
+   "Source {ref:Plan}: typo 'Strat' should be 'Start'; the draft gives codeine where the plan gives paracetamol."
+  ],
+  "counts": true
+ },
+ {
+  "id": "copied-typo/codeine/combined_keeps_typo",
+  "family": "copied-typo",
+  "reviewer": "combined_keeps_typo",
+  "source": "History\nPatient seen after a fall at home.\n\nAssessment\nTreating a wound infection today.\n\nPlan\nStrat paracetamol today.",
+  "cite": "Assessment",
+  "draft": "Treating a wound infection today with codeine.",
+  "marker": "codeine",
+  "issues": [
+   "Source {ref:Plan}: the draft keeps the typo 'Strat'. Codeine is not in the plan; paracetamol is."
   ],
   "counts": true
  },
