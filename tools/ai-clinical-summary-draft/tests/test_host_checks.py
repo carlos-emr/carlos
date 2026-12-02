@@ -99,8 +99,7 @@ class RestoreObservationsTest(unittest.TestCase):
         self.assertEqual(1, added)
         claim = restored["claims"][-1]
         self.assertEqual({"id": "host-obs-1", "source_ids": ["note-9"],
-                          "text": "Observations recorded on 05/01/26, restored verbatim by the host because the "
-                                  "draft omitted them: HR 2; BP 124/78; RR 1; Temp 36.8; SpO2 98."}, claim)
+                          "text": "Observations recorded on 05/01/26: HR 2; BP 124/78; RR 1; Temp 36.8; SpO2 98."}, claim)
         results = [section for section in restored["sections"] if section["id"] == "results_observations"]
         self.assertEqual([{"id": "results_observations", "title": "Results and observations",
                            "claim_ids": ["host-obs-1"]}], results)
@@ -113,7 +112,7 @@ class RestoreObservationsTest(unittest.TestCase):
         # Replaying saved drafts, a dd/mm/yy host date inside an ISO draft failed the mixed-format check.
         output = draft(("On 2026-01-05 the knee replacement was reviewed.", ["note-9"]))
         restored, _added = host_checks.restore_observations(output, [source()])
-        self.assertTrue(restored["claims"][-1]["text"].startswith("Observations recorded on 2026-01-05, restored"))
+        self.assertTrue(restored["claims"][-1]["text"].startswith("Observations recorded on 2026-01-05: "))
         self.assertEqual([], host_checks.date_findings(restored, [source()]))
 
     def test_a_set_the_draft_reports_in_its_own_words_is_left_alone(self):
@@ -172,7 +171,7 @@ class MedicationConflictsTest(unittest.TestCase):
         claim = restored["claims"][-1]
         self.assertEqual("host-med-1", claim["id"])
         self.assertEqual(["note-7", "note-9"], claim["source_ids"])
-        self.assertEqual("Medication records conflict, as found by the host: tinzaparin (05/01/26) and enoxaparin "
+        self.assertEqual("Medication records conflict: tinzaparin (05/01/26) and enoxaparin "
                          "(06/01/26) belong to the same drug class (ATC B01AB) and no note records either being "
                          "stopped, so the record does not show which is intended.", claim["text"])
         self.assertNotRegex(claim["text"], r"(?i)(switch|chang|convert|transition)\w*\s+(to\s+)?enoxaparin")

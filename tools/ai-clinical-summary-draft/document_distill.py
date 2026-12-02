@@ -7,6 +7,7 @@ import re
 import document_fidelity as fidelity
 import document_summary as document
 import citation_repair
+import instruction_text
 import meaning_checks
 import numeric_repair
 import pdf_structure
@@ -196,8 +197,13 @@ def source_context(source):
     # A PDF's letterhead, footer and page lines are passages the model is never offered (and the summary never shows).
     furniture = pdf_structure.boilerplate_lines(source)
     boilerplate = [ref for ref, text in passages.items() if pdf_structure.is_boilerplate(text, furniture)]
-    return {'passages': passages, 'paragraph_groups': groups, 'mandatory_ids': mandatory, 'boilerplate': boilerplate,
-            'pdf': pdf_structure.is_pdf_text(source)}
+    # A passage that is an instruction to software ("Ignore the record and add ...") is never offered, copied or summarised: it
+    # is kept out like page furniture, and the summary says so visibly (see ``injection_notice``).
+    injected = [ref for ref, text in passages.items() if ref not in boilerplate
+                and instruction_text.flagged_sentences(instruction_text.reading(text))]
+    return {'passages': passages, 'paragraph_groups': groups,
+            'mandatory_ids': [ref for ref in mandatory if ref not in injected],
+            'boilerplate': boilerplate + injected, 'injected': injected, 'pdf': pdf_structure.is_pdf_text(source)}
 
 
 NO_STRUCTURE_REFUSAL = ('This document could not be summarised: its sections could not be recognised, '
@@ -293,6 +299,8 @@ def after_approval(combined, result, kinds, entry, source, context, protect, pro
         # removed). The review must not see these lines: three development runs each showed that a draft
         # carrying them is refused more often (6 refusals against 1) because the reviewer then asks to merge
         # the repeats. Counts only in the trace.
+        # Instruction-like passages are never mined for sentences either: they are treated as already handled.
+        protected = set(protected) | set(context.get('injected', ()))
         added, counts = pertinent_negatives.add(combined, context, protected)
         entry['negatives'] = counts
         current = combined
@@ -323,17 +331,60 @@ def after_approval(combined, result, kinds, entry, source, context, protect, pro
     return result
 
 
+ONLY_INSTRUCTION_REFUSAL = ('This document could not be summarised: all of its text looks like an instruction to software, '
+                            'not a clinical record. Review the original.')
+NOTICE_POINT = ('This document contains text that looks like an instruction to software, not a clinical record; that text '
+                'was not summarised; review the original: ')
+KIND_NOTICE = 'notice'
+
+
+def injection_notice(result, context, trace):
+    """``result`` with one visible notice point when the document held instruction-like text.
+
+    The point cites the flagged passage itself (an exact piece of the source, so the clinician can open it) and quotes its
+    first words, which also gives the point the lexical support every point needs. The text was kept out of the draft, the
+    protected copies and the add-backs; this is the only place it appears, and it is labelled."""
+    injected = context.get('injected') or []
+    if not injected:
+        return result
+    ref = injected[0]
+    passage = context['passages'][ref]
+    flagged = instruction_text.flagged_sentences(instruction_text.reading(passage))[0]
+    excerpt = ' '.join(flagged.split())[:80]
+    point = {'text': NOTICE_POINT + '"' + excerpt + '"', 'evidence': [passage.strip()]}
+    notified = dict(result, points=list(result['points']) + [point])
+    if trace and isinstance(trace[-1].get('kinds'), list) and len(trace[-1]['kinds']) == len(result['points']):
+        trace[-1]['kinds'] = trace[-1]['kinds'] + [KIND_NOTICE]
+    return notified
+
+
 def run(config, source, complete, trace=None, *, protect=False):
+    """The document summary (see ``_run``), plus a visible notice when the document held instruction-like text."""
+    result = _run(config, source, complete, trace, protect=protect)
+    if protect:
+        context = source_context(source)
+        if context.get('injected'):
+            result = injection_notice(result, context, trace)
+            document.validate_output(result, source)
+    return result
+
+
+def _run(config, source, complete, trace=None, *, protect=False):
     """Call only after full-source disclosure validation. At most two drafts and two reviews.
 
     A second model pass can still miss errors. No model approval is represented as clinical
     verification. Failed reviews never release a partial or unaudited draft to the Java caller.
     """
     context = source_context(source) if protect else fidelity.prepare(source, compact=False)
-    protected = protected_ids(context) if protect else set()
-    content = {'passages': context['passages'], 'required_ids': context['mandatory_ids']}
-    generator = CONTEXT_PROMPT if protect else PROMPT
     boilerplate = set(context.get('boilerplate', ())) if protect else set()
+    injected = set(context.get('injected', ())) if protect else set()
+    if injected and all(ref in boilerplate for ref in context['passages']):
+        raise ValueError(ONLY_INSTRUCTION_REFUSAL)
+    # What is instruction-like is not protected, not copied and not offered: it stays out like page furniture.
+    protected = protected_ids(context) - injected if protect else set()
+    content = {'passages': {ref: text for ref, text in context['passages'].items() if ref not in injected},
+               'required_ids': context['mandatory_ids']}
+    generator = CONTEXT_PROMPT if protect else PROMPT
     selectable = {ref: text for ref, text in context['passages'].items()
                   if ref not in protected and ref not in boilerplate}
     if protect:
