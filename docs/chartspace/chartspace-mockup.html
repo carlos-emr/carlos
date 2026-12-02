@@ -54,6 +54,7 @@
   --box-careTeam: #045228;
   /* cardiology test boxes (no legacy equivalent; kept in the legacy palette's muted range) */
   --box-ecg: #993333;  --box-echo: #7d2252;  --box-est: #a0522d;  --box-secho: #6c2d5c;  --box-holter: #5c3d7a;
+  --box-angio: #8b1a1a;  --box-revasc: #6b3a1f;  --box-arrhythmia: #4b2e83;  --box-tools: #2f4f4f;
 }
 
 /* Size variables: defaults here; the config engine overrides them on #cs-root. */
@@ -515,9 +516,24 @@ mark.cs-hit { background: #ffff66; color: inherit; padding: 0; }
     { id: 'echo', title: 'Echocardiogram', type: 'ECHO', latest: true, add: 'Add an echocardiogram result' },
     { id: 'est', title: 'Exercise Stress Test', type: 'EST', latest: true, add: 'Add an exercise stress test result' },
     { id: 'secho', title: 'Stress Echo', type: 'SECHO', latest: true, add: 'Add a stress echo result' },
-    { id: 'holter', title: 'Holter Monitor', type: 'HOLT', latest: true, add: 'Add a Holter result' }
+    { id: 'holter', title: 'Holter Monitor', type: 'HOLT', latest: true, add: 'Add a Holter result' },
+    /* Cardiology workspace boxes (from the clinic's request for "last angiogram results, echo
+       reports, revascularization status, arrhythmia status" and quick access to the eForms and
+       reports they use). Angiogram is another latest-result measurement type. Revascularization
+       and arrhythmia status are summary lists: where their rows come from (a structured cardiology
+       summary, disease registry codes, or a clinic eForm) is still an open question. */
+    { id: 'angio', title: 'Angiogram', type: 'ANGIO', latest: true, add: 'Add an angiogram result' },
+    { id: 'revasc', title: 'Revascularization', add: 'Add a revascularization' },
+    { id: 'arrhythmia', title: 'Arrhythmia', add: 'Add to arrhythmia status' },
+    /* Tools: the same for every patient (a clinic or provider list, not chart data), so it is never
+       empty. Rows open the eForm, report or calculator; "+" would pin another one. */
+    { id: 'tools', title: 'Cardiology Tools', add: 'Pin an eForm or report', rows: [
+      ['Cardiology Consult Note', 'eForm'], ['Echo Requisition', 'eForm'], ['Holter Requisition', 'eForm'],
+      ['Stress Test Requisition', 'eForm'], ['CHA\u2082DS\u2082-VASc / HAS-BLED', 'calc'], ['Lipid Flowsheet', 'flowsheet'],
+      ['Cardiac Test History', 'report'], ['Letter to Referring Doctor', 'eForm']] }
   ];
   var CARDIAC_TESTS = ['ecg', 'echo', 'est', 'secho', 'holter'];
+  var CARDIO_WORKSPACE = ['angio', 'revasc', 'arrhythmia', 'tools'];
   function allOff(ids) { var m = {}; ids.forEach(function (id) { m[id] = 'off'; }); return m; }
   function merge(a, b) { var m = {}; [a, b].forEach(function (o) { Object.keys(o).forEach(function (k) { m[k] = o[k]; }); }); return m; }
   var BY_ID = {};
@@ -541,15 +557,33 @@ mark.cs-hit { background: #ffff66; color: inherit; padding: 0; }
   var PRESETS = {
     familyPractice: {
       label: 'Default (family practice)', short: 'Default',
-      regions: { left: DEFAULT_LEFT, cpp: DEFAULT_CPP, right: DEFAULT_RIGHT.concat(CARDIAC_TESTS) },
-      modes: allOff(CARDIAC_TESTS)
+      regions: { left: DEFAULT_LEFT, cpp: DEFAULT_CPP, right: DEFAULT_RIGHT.concat(CARDIAC_TESTS, CARDIO_WORKSPACE) },
+      modes: allOff(CARDIAC_TESTS.concat(CARDIO_WORKSPACE))
     },
     /* Cardiology (first version): left and centre as the default; the right column drops every
        default box and shows the latest result of each cardiac test instead. */
     cardiology: {
       label: 'Cardiology', short: 'Cardiology',
-      regions: { left: DEFAULT_LEFT, cpp: DEFAULT_CPP, right: CARDIAC_TESTS.concat(DEFAULT_RIGHT) },
-      modes: allOff(DEFAULT_RIGHT)
+      regions: { left: DEFAULT_LEFT, cpp: DEFAULT_CPP, right: CARDIAC_TESTS.concat(DEFAULT_RIGHT, CARDIO_WORKSPACE) },
+      modes: allOff(DEFAULT_RIGHT.concat(CARDIO_WORKSPACE))
+    },
+    /* Cardiology workspace (draft, from the clinic's email): the specialist's own summary takes the
+       right half, which a GP layout fills with boxes a cardiologist never uses. Wider right column;
+       procedures and rhythm first, then the latest tests, then the meds and allergies that go with
+       them. The left keeps the chart's inbox-type boxes with the clinic's tools on top; GP-only
+       boxes are tucked into "More boxes", not removed. */
+    cardiologyWorkspace: {
+      label: 'Cardiology workspace (draft)', short: 'Cardio workspace',
+      regions: {
+        left: ['tools', 'familyDoctor', 'ticklers', 'documents', 'labs', 'measurements', 'consultations', 'eforms', 'forms',
+          'preventions', 'messenger', 'hrm'],
+        cpp: DEFAULT_CPP,
+        right: ['angio', 'revasc', 'arrhythmia', 'echo', 'ecg', 'est', 'secho', 'holter', 'medications', 'allergies', 'riskFactors',
+          'familyHistory', 'diseaseRegistry', 'otherMeds', 'unresolvedIssues', 'resolvedIssues', 'dsAlerts', 'careTeam']
+      },
+      modes: { tools: 'always', preventions: 'tuck', messenger: 'tuck', hrm: 'tuck', familyHistory: 'tuck', diseaseRegistry: 'tuck',
+        otherMeds: 'tuck', unresolvedIssues: 'tuck', resolvedIssues: 'tuck', dsAlerts: 'tuck', careTeam: 'tuck' },
+      sizes: { leftWidth: 18, rightWidth: 30 }
     },
     eyeCare: {
       label: 'Eye care (draft)', short: 'Eye care',
@@ -560,7 +594,7 @@ mark.cs-hit { background: #ffff66; color: inherit; padding: 0; }
           'preventions', 'familyDoctor', 'messenger', 'hrm', 'socialHistory', 'diseaseRegistry', 'otherMeds', 'riskFactors',
           'unresolvedIssues', 'resolvedIssues', 'dsAlerts', 'careTeam']
       },
-      modes: merge(allOff(CARDIAC_TESTS), { preventions: 'tuck', familyDoctor: 'tuck', messenger: 'tuck', hrm: 'tuck', socialHistory: 'tuck', diseaseRegistry: 'tuck',
+      modes: merge(allOff(CARDIAC_TESTS.concat(CARDIO_WORKSPACE)), { preventions: 'tuck', familyDoctor: 'tuck', messenger: 'tuck', hrm: 'tuck', socialHistory: 'tuck', diseaseRegistry: 'tuck',
         otherMeds: 'tuck', riskFactors: 'tuck', unresolvedIssues: 'tuck', resolvedIssues: 'tuck', dsAlerts: 'tuck', careTeam: 'tuck' })
     }
   };
@@ -596,8 +630,10 @@ mark.cs-hit { background: #ffff66; color: inherit; padding: 0; }
 
   function fromPreset(id) {
     var p = PRESETS[id] || PRESETS.familyPractice;
+    /* A preset may set its own column widths; everything else starts from the defaults. */
+    var settings = merge(DEFAULT_SETTINGS, { sizes: merge(DEFAULT_SETTINGS.sizes, p.sizes || {}) });
     return normalise({ version: 1, preset: PRESETS[id] ? id : 'familyPractice', regions: p.regions, modes: p.modes, rows: {},
-      settings: DEFAULT_SETTINGS });
+      settings: settings });
   }
 
   function normalise(raw) {
@@ -708,7 +744,13 @@ mark.cs-hit { background: #ffff66; color: inherit; padding: 0; }
         echo: [{ d: '17-Apr-2025', rows: [R('LVEF 60%'), R('Mild concentric LVH', '', ['abn']), R('Normal RV size and function'), R('No significant valve disease'), R('RVSP 28 mmHg')] }],
         est: [{ d: '10-Jun-2025', rows: [R('Bruce protocol, 10:30 min, 11.8 METs'), R('Reached 92% of predicted max HR'), R('No ischaemic ST changes'), R('Negative for ischaemia')] }],
         holter: [{ d: '02-May-2025', rows: [R('48 h, sinus rhythm throughout, mean HR 74'), R('Frequent PACs, 2.1% burden', '', ['abn']), R('No pauses over 2 s, no VT'), R('Diary palpitations matched PACs')] },
-          { d: '11-Jan-2023', rows: [R('24 h, sinus rhythm, rare PACs')] }]
+          { d: '11-Jan-2023', rows: [R('24 h, sinus rhythm, rare PACs')] }],
+        angio: [{ d: '20-Aug-2025', rows: [R('Right radial, dominant RCA'), R('Prox LAD 80% stenosis', '', ['abn']), R('LCx mild luminal irregularities'),
+          R('RCA no significant disease'), R('LVEDP 14 mmHg'), R('Plan: PCI to prox LAD (same sitting)')] }],
+        revasc: [R('PCI prox LAD, 1 DES', '20-Aug-2025'), R('Status: complete revascularization'), R('DAPT (ASA + ticagrelor) planned to Aug-2026: review', '', ['overdue']),
+          R('No angina since PCI', '14-Nov-2026')],
+        arrhythmia: [R('Frequent PACs, 2.1% burden', '02-May-2025', ['abn']), R('No AF or flutter documented'), R('Last rhythm: sinus, rate 88', '14-Nov-2026'),
+          R('Anticoagulation: none (not indicated)'), R('No device')]
       },
       notes: [
         { date: '14-Nov-2026 10:20', type: 'face to face encounter with client', text: 'Follow-up of palpitations. Holter showed atrial ectopy only.\nBP 148/92, repeat 144/90. LDL 3.9 on atorvastatin 20 mg.\nPlan: increase atorvastatin to 40 mg, home BP log, review in 4 weeks.', sign: 'Signed on 14-Nov-2026 10:41 by FAKE-Doctor Carlosdoc' },
@@ -772,6 +814,7 @@ mark.cs-hit { background: #ffff66; color: inherit; padding: 0; }
   /* What the box loader returns (the "server"), before search or grouping. */
   function rawRows(id) {
     var d = PATIENTS[state.patient].data[id];
+    if (BY_ID[id].rows) return (Array.isArray(d) ? d : []).concat(BY_ID[id].rows.map(function (x) { return R(x[0], x[1]); }));
     if (!Array.isArray(d)) return [];
     if (!BY_ID[id].latest) return d;
     if (!d.length) return [];
@@ -1603,6 +1646,9 @@ mark.cs-hit { background: #ffff66; color: inherit; padding: 0; }
     /* Keeps the behaviour and size settings; swaps which boxes go where. */
     var settings = state.config.settings;
     state.config = fromPreset(layoutPick.value);
+    /* ...except the column widths, which belong to the layout (the workspace widens the right). */
+    settings.sizes.leftWidth = state.config.settings.sizes.leftWidth;
+    settings.sizes.rightWidth = state.config.settings.sizes.rightWidth;
     state.config.settings = settings;
     state.open = {};
     commit();
