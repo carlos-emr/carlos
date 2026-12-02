@@ -45,7 +45,7 @@ jobs:
           python-version: '3.14'
       - name: Verify exact source and generate the reviewed coverage records
         env:
-          SOURCE_COMMIT: 2ffc2d99afb1980df189c83691c02c2cfe478fb6
+          SOURCE_COMMIT: fddc97da9ee47a6636268b0831a4717cc99c9978
         run: |
           python -m pip install --disable-pip-version-check --require-hashes -r scripts/ci/requirements.txt
           python -m py_compile scripts/ci/test-installed-report-lease-upgrade.py

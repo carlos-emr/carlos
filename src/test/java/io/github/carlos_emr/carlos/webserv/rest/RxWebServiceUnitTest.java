@@ -354,6 +354,7 @@ class RxWebServiceUnitTest {
         source.setNonAuthoritative(false);
         source.setTakeMin(1f);
         source.setTakeMax(1f);
+        source.setSpecial("Take as directed");
         var written = java.sql.Date.valueOf("2024-01-01");
         var start = unknownStart ? null : java.sql.Date.valueOf("2024-02-01");
         var end = java.sql.Date.valueOf("2024-02-28");
@@ -396,12 +397,15 @@ class RxWebServiceUnitTest {
                 var header = new Prescription() {
                     @Override public Integer getId() { return 7; }
                 };
+                header.setDemographicId(1);
+                header.setProviderNo("456");
                 var headers = org.mockito.Mockito.mock(io.github.carlos_emr.carlos.managers.PrescriptionManager.class);
                 org.mockito.Mockito.when(headers.createNewPrescription(
                         org.mockito.ArgumentMatchers.eq(clinician), org.mockito.ArgumentMatchers.anyList(),
                         org.mockito.ArgumentMatchers.eq(1))).thenReturn(header);
                 org.springframework.test.util.ReflectionTestUtils.setField(writer, "prescriptionManager", headers);
-                assertThat(service.prescribe(List.of(detailed), 1).isSuccess()).isTrue();
+                var prescribed = service.prescribe(List.of(detailed), 1);
+                assertThat(prescribed.isSuccess()).as(prescribed.getMessage()).isTrue();
             } else {
                 var updated = service.updateDrug(detailed, 1);
                 assertThat(updated.getDrug()).as(updated.getMessage()).isNotNull();
