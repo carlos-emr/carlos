@@ -22,6 +22,16 @@ jobs:
         with:
           token: ${{ github.token }}
           maven-cache: restore
+      - name: Resolve the JUnit Platform provider
+        run: |
+          for attempt in 1 2 3; do
+            if docker exec carlos-tomcat-dev mvn -U -B -ntp dependency:get \
+                -Dartifact=org.apache.maven.surefire:surefire-junit-platform:3.5.6; then
+              break
+            fi
+            test "$attempt" -lt 3
+            sleep "$((attempt * 15))"
+          done
       - name: Run the affected Java contract tests
         run: |
           docker exec carlos-tomcat-dev mvn -B -ntp \
@@ -29,7 +39,7 @@ jobs:
             -Dtest.reportsDirectory=target/pr-6443-review-reports \
             -Dtest.coverageDirectory=target/pr-6443-review-coverage \
             -Djacoco.destFile=target/pr-6443-review.exec -Djacoco.dataFile=target/pr-6443-review.exec \
-            -DfailIfNoTests=true test jacoco:report
+            -Dtest.forkCount=1 -DfailIfNoTests=true test jacoco:report
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
         with:
           python-version: '3.14'
@@ -56,7 +66,7 @@ jobs:
           checker = import_module("check-coverage-floors")
           git = lambda *args: subprocess.check_output(["git", *args], text=True).strip()
           source = os.environ["SOURCE_COMMIT"]
-          assert git("rev-parse", "HEAD^") == source
+          assert git("diff", "--name-only", source, "HEAD") == ".github/workflows/codex-pr-6443-validation.yml"
           assert git("rev-parse", "HEAD:src/main/java") == git("rev-parse", source + ":src/main/java")
           manifest = Path("scripts/coverage/release-coverage-floors.json")
           before = load_policy(manifest)
