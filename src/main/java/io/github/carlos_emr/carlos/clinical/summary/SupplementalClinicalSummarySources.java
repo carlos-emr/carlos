@@ -97,6 +97,8 @@ final class SupplementalClinicalSummarySources {
     private void labs(LoggedInInfo user, int patient, ObjectNode artifact) {
         ArrayNode claims = section(artifact, "labs", "Recorded laboratory reports");
         Set<Integer> seen = new HashSet<>();
+        int limited = 0;
+        var budget = ClinicalSummaryTextExtractor.ExtractionBudget.forRecords(LAB_MESSAGES_PER_OVERVIEW);
         var manager = beans.labs().get();
         for (var route : beans.labRoutes().get().findByDemographicAndLabType(patient, PatientLabRoutingDao.HL7)) {
             requirePatient(patient, route.getDemographicNo());
@@ -111,7 +113,10 @@ final class SupplementalClinicalSummarySources {
             }
             requirePatient(route.getLabNo(), message.getId());
             ClinicalSummaryTextExtractor.Extract extract;
-            try {
+            if (!budget.tryStart(0)) {
+                limited++;
+                extract = new ClinicalSummaryTextExtractor.Extract("", false, ClinicalSummaryTextExtractor.LIMIT_REASON);
+            } else try {
                 var parser = Factory.getHandler(message);
                 StringBuilder text = new StringBuilder();
                 boolean omitted = false;
@@ -146,6 +151,7 @@ final class SupplementalClinicalSummarySources {
             }
             extracted(artifact, patient, id, "Laboratory report", date(message.getCreated()), extract, claims);
         }
+        limitedRecords(artifact, "labs", limited, LAB_MESSAGES_PER_OVERVIEW);
         for (String type : new String[]{"MDS", "CML", "BCP", "Epsilon"}) {
             for (var route : beans.labRoutes().get().findByDemographicAndLabType(patient, type)) {
                 requirePatient(patient, route.getDemographicNo());
@@ -257,6 +263,8 @@ final class SupplementalClinicalSummarySources {
         ArrayNode claims = section(artifact, "hospital_reports", "Hospital reports");
         Set<Integer> seen = new HashSet<>();
         int skipped = 0;
+        int limited = 0;
+        var budget = ClinicalSummaryTextExtractor.ExtractionBudget.forRecords(HOSPITAL_REPORTS_PER_OVERVIEW);
         for (var route : beans.hrmRoutes().get().findByDemographicNo(String.valueOf(patient))) {
             requirePatient(patient, route.getDemographicNo());
             if (!seen.add(route.getHrmDocumentId())) continue;
@@ -268,7 +276,11 @@ final class SupplementalClinicalSummarySources {
             }
             requirePatient(route.getHrmDocumentId(), document.getId());
             ClinicalSummaryTextExtractor.Extract extract;
-            try {
+            // Parsing a report reads and decodes its stored file: count and time are bounded like documents (F2).
+            if (!budget.tryStart(0)) {
+                limited++;
+                extract = new ClinicalSummaryTextExtractor.Extract("", false, ClinicalSummaryTextExtractor.LIMIT_REASON);
+            } else try {
                 var report = HRMReportParser.parseReport(user, document.getId());
                 StringBuilder text = new StringBuilder();
                 boolean omitted = false;
@@ -288,6 +300,7 @@ final class SupplementalClinicalSummarySources {
             extracted(artifact, patient, "hrm-" + document.getId(), value(document.getDescription()), date(document.getReportDate()), extract, claims);
         }
         skippedRows(artifact, "hospital_reports", skipped);
+        limitedRecords(artifact, "hospital_reports", limited, HOSPITAL_REPORTS_PER_OVERVIEW);
     }
 
     /**
@@ -295,6 +308,19 @@ final class SupplementalClinicalSummarySources {
      * shown as a warning, so a clinician knows the module is incomplete. Cross-patient mismatches are not
      * "unreadable rows": {@link ChartClinicalSummaryProvider#requirePatient} still throws for those.
      */
+    /** Parsing budgets per overview (hospital reports, laboratory messages): the count; the time limit is the extractor's. */
+    static final int HOSPITAL_REPORTS_PER_OVERVIEW = 40;
+    static final int LAB_MESSAGES_PER_OVERVIEW = 200;
+
+    private static void limitedRecords(ObjectNode artifact, String module, int limited, int maximum) {
+        if (limited <= 0) return;
+        warning(artifact, module + "_extraction_limited", limited + " of the " + module.replace('_', ' ')
+                + " were not read for this overview because it reached its reading limit (at most " + maximum
+                + " records or "
+                + ClinicalSummaryTextExtractor.ExtractionBudget.DISPLAY_TIME.toSeconds()
+                + " seconds). Open the originals; this extract is incomplete for this module.");
+    }
+
     private static void skippedRows(ObjectNode artifact, String module, int skipped) {
         if (skipped <= 0) return;
         warning(artifact, module + "_rows_skipped", skipped + " of the " + module.replace('_', ' ')

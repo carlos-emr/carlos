@@ -13,7 +13,9 @@ import io.github.carlos_emr.carlos.commn.model.PatientLabRouting;
 import io.github.carlos_emr.carlos.documentManager.EDoc;
 import io.github.carlos_emr.carlos.documentManager.EDocUtil;
 import io.github.carlos_emr.carlos.encounter.data.EctFormData.PatientForm;
+import io.github.carlos_emr.carlos.hospitalReportManager.HRMReportParser;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentDao;
+import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocument;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToDemographicDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToDemographic;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.Factory;
@@ -253,5 +255,57 @@ class AiClinicalSummaryPrototypeSupplementalSourcesUnitTest extends CarlosUnitTe
         when(hrmRoutes.findByDemographicNo("42")).thenReturn(List.of(foreign));
         assertThatThrownBy(this::load).isInstanceOf(SecurityException.class);
         verifyNoInteractions(hrmDocuments);
+    }
+
+    @Test
+    void shouldParseAtMostTheHospitalReportBudget_andCountTheRest() {
+        when(security.hasPrivilege(user, "_hrm", "r", 42)).thenReturn(true);
+        List<HRMDocumentToDemographic> links = new ArrayList<>();
+        for (int id = 1; id <= SupplementalClinicalSummarySources.HOSPITAL_REPORTS_PER_OVERVIEW + 1; id++) {
+            HRMDocumentToDemographic link = mock(HRMDocumentToDemographic.class);
+            when(link.getDemographicNo()).thenReturn(42);
+            when(link.getHrmDocumentId()).thenReturn(id);
+            links.add(link);
+            HRMDocument report = mock(HRMDocument.class);
+            when(report.getId()).thenReturn(id);
+            // The loader calls find(Object) with the link's Integer id, not find(int).
+            when(hrmDocuments.find((Object) id)).thenReturn(report);
+        }
+        when(hrmRoutes.findByDemographicNo("42")).thenReturn(links);
+        try (var parser = mockStatic(HRMReportParser.class)) {
+            parser.when(() -> HRMReportParser.parseReport(eq(user), any(Integer.class))).thenThrow(new RuntimeException("unreadable"));
+            String view = load().getView().toString();
+            parser.verify(() -> HRMReportParser.parseReport(eq(user), any(Integer.class)),
+                    times(SupplementalClinicalSummarySources.HOSPITAL_REPORTS_PER_OVERVIEW));
+            assertThat(view).contains("hospital_reports_extraction_limited", "1 of the hospital reports were not read");
+            // The report beyond the budget is still listed, as a source that was not extracted.
+            assertThat(view).contains("hrm-41");
+        }
+    }
+
+    @Test
+    void shouldParseAtMostTheLabMessageBudget_andCountTheRest() {
+        when(security.hasPrivilege(user, "_lab", "r", 42)).thenReturn(true);
+        int total = SupplementalClinicalSummarySources.LAB_MESSAGES_PER_OVERVIEW + 1;
+        List<PatientLabRouting> routes = new ArrayList<>();
+        for (int labNo = 1; labNo <= total; labNo++) {
+            PatientLabRouting route = mock(PatientLabRouting.class);
+            when(route.getDemographicNo()).thenReturn(42);
+            when(route.getLabNo()).thenReturn(labNo);
+            when(route.getLabType()).thenReturn("HL7");
+            routes.add(route);
+            Hl7TextMessage message = mock(Hl7TextMessage.class);
+            when(message.getId()).thenReturn(labNo);
+            when(labs.getHl7Message(user, labNo)).thenReturn(message);
+        }
+        when(routing.findByDemographicAndLabType(42, "HL7")).thenReturn(routes);
+        MessageHandler parser = mock(MessageHandler.class);
+        try (var factory = mockStatic(Factory.class)) {
+            factory.when(() -> Factory.getHandler(any(Hl7TextMessage.class))).thenReturn(parser);
+            String view = load().getView().toString();
+            factory.verify(() -> Factory.getHandler(any(Hl7TextMessage.class)),
+                    times(SupplementalClinicalSummarySources.LAB_MESSAGES_PER_OVERVIEW));
+            assertThat(view).contains("labs_extraction_limited", "1 of the labs were not read");
+        }
     }
 }
