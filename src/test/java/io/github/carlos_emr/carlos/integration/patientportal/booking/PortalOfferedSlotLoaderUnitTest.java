@@ -260,11 +260,11 @@ class PortalOfferedSlotLoaderUnitTest {
     void shouldReadOnlyTheOneScheduledDay_forFiftyProvidersOfWhomOneWorks() {
         List<String> fifty = java.util.stream.IntStream.range(100, 150).mapToObj(String::valueOf).toList();
         template(MONDAY, Map.of("09:00", 'B'));
-        // Provider 101 is among them (the template helper stubs 101).
-        List<String> providers = new java.util.ArrayList<>(fifty);
-        providers.add("101");
+        // Provider 101 is among the fifty (the template helper stubs 101), once: a list that named 101 twice would
+        // read its one day twice.
+        assertThat(fifty).containsOnlyOnce("101");
         scheduledOn(MONDAY);
-        assertThat(loader.providersWithOpenTime(providers, MONDAY, MONDAY.plusDays(91), SETTINGS, NOW))
+        assertThat(loader.providersWithOpenTime(fifty, MONDAY, MONDAY.plusDays(91), SETTINGS, NOW))
                 .containsExactly("101");
         verify(schedules, times(1)).getScheduledDays(any(), any(), any());
         verify(schedules, times(1)).getDayWorkSchedule(any(), any());
