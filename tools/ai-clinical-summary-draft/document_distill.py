@@ -57,7 +57,9 @@ normal reviews or identity/staff details. Correcting whitespace is fine; inventi
 diagnosis or interpretation is not. Numeric findings must not acquire an unstated interpretation.
 For each proposed issue verify it is not ALREADY present anywhere in the draft, including conditions
 such as "after admission", "if needed" and "as tolerated". Do not flag faithful paraphrases, shared
-context or an omission twice. Do not output reasoning, discussion, correct facts or stylistic quibbles.
+context or an omission twice. Check every negation: compare each "no", "denies", "without", "negative for", "absent" or
+"not" in a cited passage with the point that cites it, and report a point that states as present what its passage
+states as absent (or the reverse), quoting both. Do not output reasoning, discussion, correct facts or stylistic quibbles.
 Each issue: source ID + concrete missing/wrong fact + required correction, under 60 words.
 If host_issues is nonempty those issues must also be corrected. Otherwise an empty list is valid.
 """
