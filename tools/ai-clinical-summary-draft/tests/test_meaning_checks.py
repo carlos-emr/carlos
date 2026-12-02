@@ -42,6 +42,28 @@ class NegationTest(unittest.TestCase):
         self.assertEqual([], flags(PASSAGES['1'], '1'))
         self.assertEqual([], flags('No fever, no chest pain.', '1'))
 
+    def test_the_other_negation_forms_of_a_note_are_read_too(self):
+        passages = {
+            '1': 'Examination\nNo calf tenderness. Wheeze absent. Fever not present. Pulmonary embolism ruled out. '
+                 'Denies recreational drugs.',
+            '2': 'Mobility\nNo assistance needed.',
+        }
+        for text, phrase in (('Calf tenderness on examination.', 'calf'), ('Wheeze heard on both sides.', 'wheez'),
+                             ('She has a fever.', 'fever'), ('Recreational drug use reported.', 'drug'),
+                             ('Pulmonary embolism confirmed.', 'embol')):
+            with self.subTest(text=text):
+                self.assertTrue(any(phrase in f for f in checks.issues({'text': text, 'evidence_ids': ['1']}, passages)),
+                                text)
+        # a plural and a partial phrase still meet the note's words ("drugs" / "drug", "assistance needed" / "assistance")
+        self.assertTrue(checks.issues({'text': 'Mobilises with assistance.', 'evidence_ids': ['2']}, passages))
+
+    def test_a_list_with_its_negator_anywhere_in_the_sentence_is_not_flagged(self):
+        passages = {'1': 'Examination\nNo peripheral oedema. No wheeze. No signs of DVT.'}
+        self.assertEqual([], checks.issues(
+            {'text': 'Mild distress with laboured breathing and a raised JVP, while peripheral oedema, wheeze and signs '
+                     'of DVT are all absent on a careful examination of the patient today.', 'evidence_ids': ['1']},
+            passages))
+
     def test_a_passage_heading_is_not_a_finding(self):
         passages = {'1': 'Family History\nNo history of CVA or migraines in the family.'}
         self.assertEqual([], checks.issues({'text': 'Family History: none known of CVA.', 'evidence_ids': ['1']}, passages))
