@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/LabMeasurementFilingQueueDao.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 91.80327868852459,
+    "branches": 50.0,
+    "sourceBlob": "94966abb020c79a82756732d3b0ad0f3ed571f0e"
+  },
+  "evidenceSha256": "9aee91a5b0be56a9df25bb802ed3b58fe7459a8ff0905b2913b53ecad8fdb277"
+}
