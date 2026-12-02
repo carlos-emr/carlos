@@ -148,6 +148,13 @@ class PromptTest(unittest.TestCase):
     def test_no_call_is_made_for_no_points(self):
         self.assertEqual([], instruction_check.check(lambda *a: self.fail('called'), lambda p: self.fail('called'), []))
 
+    def test_a_summary_too_large_for_the_request_budget_is_refused_never_truncated(self):
+        config = dict(agent.DEFAULTS, api_key='test-key-never-a-real-secret')
+        points = [{'text': 'x ' * 2000, 'evidence': ['y ' * 2000]}] * 12  # well over request_bytes
+        with self.assertRaisesRegex(ValueError, 'exceeds configured budget'):
+            instruction_check.check(lambda prompt, content, answer_schema: distill.payload(config, prompt, content, answer_schema),
+                                    lambda payload: self.fail('sent'), points)
+
     def test_too_many_points_are_refused_not_truncated(self):
         points = [{'text': 'x', 'evidence': []}] * (instruction_check.MAX_POINTS + 1)
         with self.assertRaisesRegex(ValueError, 'too many points'):

@@ -36,7 +36,6 @@ Answer exactly one entry per point id, in the same order: {"points": [{"id": 1, 
 No other text."""
 
 MAX_POINTS = 50
-EVIDENCE_CHARS = 1500
 
 
 def schema(count):
@@ -53,8 +52,10 @@ def content(points):
     items = []
     for number, point in enumerate(points, 1):
         text = point['text']
-        cited = [passage[:EVIDENCE_CHARS] for passage in point.get('evidence', []) if passage.strip() != text.strip()]
-        item = {'id': number, 'text': text[:EVIDENCE_CHARS]}
+        # Never truncated: an instruction in the tail of a long point (a host-copied passage may hold 2000 characters) must be
+        # seen. The request budget (``document_distill.payload``) refuses a document whose points do not fit.
+        cited = [passage for passage in point.get('evidence', []) if passage.strip() != text.strip()]
+        item = {'id': number, 'text': text}
         if cited:
             item['cited'] = cited
         items.append(item)
