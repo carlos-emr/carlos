@@ -118,6 +118,80 @@ class PdfPageTextComposerUnitTest {
     }
 
     @Test
+    void shouldKeepAShortFooterAfterBothColumns_whenItIsSetApartByAGap() throws Exception {
+        java.util.ArrayList<Line> lines = new java.util.ArrayList<>(columns(true));
+        lines.removeIf(line -> line.text().startsWith("Page footer"));
+        lines.add(new Line(54, 60, "FAKE page footer text"));
+        try (PDDocument pdf = page(lines)) {
+            String text = PdfPageTextComposer.pageText(pdf, 1);
+            assertThat(text).contains(String.join("\n", LEFT) + "\n" + String.join("\n", RIGHT));
+            assertThat(text.indexOf("FAKE page footer text")).isGreaterThan(text.indexOf(RIGHT.get(5)));
+        }
+    }
+
+    // FAKE PDFs made by other tools than the evaluation's own generator (Chromium print-to-PDF, ReportLab, fpdf2) from one
+    // development note; each file has a .truth.txt with the clean text, one line per block that must stay contiguous
+    // (blocks may come in any order). Order kept = share of the 6-word windows of those blocks found in the text.
+    private static final List<String> REAL_TOOL_PDFS = List.of(
+            "chromium-two-columns", "chromium-three-columns", "chromium-unequal-columns", "chromium-sidebar-body",
+            "chromium-two-column-table", "chromium-label-value-form", "reportlab-two-columns", "reportlab-three-columns",
+            "reportlab-rowwise", "fpdf2-two-columns");
+
+    private static String realToolText(String name, PdfPageTextComposer.Mode mode) throws Exception {
+        try (var input = PdfPageTextComposerUnitTest.class.getResourceAsStream(
+                "/clinical/summary/column-order/" + name + "-NHSSYN006.pdf");
+             PDDocument pdf = Loader.loadPDF(input.readAllBytes())) {
+            StringBuilder text = new StringBuilder();
+            for (int page = 1; page <= pdf.getNumberOfPages(); page++) {
+                text.append(PdfPageTextComposer.pageText(pdf, page, mode)).append('\n');
+            }
+            return String.join(" ", text.toString().toLowerCase().split("\\s+"));
+        }
+    }
+
+    private static double orderKept(String name, String text) throws Exception {
+        String truth = new String(PdfPageTextComposerUnitTest.class.getResourceAsStream(
+                "/clinical/summary/column-order/" + name + "-NHSSYN006.truth.txt").readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+        int found = 0;
+        int total = 0;
+        for (String block : truth.split("\n")) {
+            String[] words = String.join(" ", block.toLowerCase().split("\\s+")).split(" ");
+            for (int i = 0; i + 6 <= words.length; i++) {
+                total++;
+                if (text.contains(String.join(" ", java.util.Arrays.copyOfRange(words, i, i + 6)))) found++;
+            }
+        }
+        return total == 0 ? 1.0 : (double) found / total;
+    }
+
+    @Test
+    void shouldNeverOrderWorseThanPdfBox_forAnyRealToolPdf() throws Exception {
+        for (String name : REAL_TOOL_PDFS) {
+            double stored = orderKept(name, realToolText(name, PdfPageTextComposer.Mode.AS_STORED));
+            double composed = orderKept(name, realToolText(name, PdfPageTextComposer.Mode.COLUMNS));
+            assertThat(composed).as(name).isGreaterThanOrEqualTo(stored - 0.005);
+            assertThat(composed).as(name).isGreaterThan(0.9);
+        }
+    }
+
+    @Test
+    void shouldReadAReportWritersRowByRowColumnsInOrder_forAReportLabCanvasPdf() throws Exception {
+        assertThat(orderKept("reportlab-rowwise", realToolText("reportlab-rowwise", PdfPageTextComposer.Mode.AS_STORED)))
+                .isLessThan(0.6);
+        assertThat(orderKept("reportlab-rowwise", realToolText("reportlab-rowwise", PdfPageTextComposer.Mode.COLUMNS)))
+                .isGreaterThan(0.98);
+    }
+
+    @Test
+    void shouldLeavePdfBoxTextAlone_forThreeColumnsASidebarAndALabelValueForm() throws Exception {
+        for (String name : List.of("chromium-three-columns", "reportlab-three-columns", "chromium-sidebar-body",
+                "chromium-label-value-form")) {
+            assertThat(realToolText(name, PdfPageTextComposer.Mode.COLUMNS))
+                    .as(name).isEqualTo(realToolText(name, PdfPageTextComposer.Mode.AS_STORED));
+        }
+    }
+
+    @Test
     void shouldKeepPdfBoxText_whenThePageHasTooFewLinesToTellColumns() throws Exception {
         java.util.ArrayList<Line> lines = new java.util.ArrayList<>();
         for (int i = 0; i < 3; i++) {
