@@ -20,7 +20,7 @@ import re
 STEM = 5
 WORD = re.compile(r"[A-Za-z]+")
 NEGATORS = {'no', 'nil', 'none', 'denies', 'denied', 'denying', 'without', 'nkda', 'nka', 'absent', 'never', 'not',
-            'nor', 'negative', 'free', 'deny', 'excluded', 'nothing', 'absence', 'unlikely'}
+            'nor', 'negative', 'negatives', 'free', 'deny', 'excluded', 'nothing', 'absence', 'unlikely'}
 # Words that negate what stands BEFORE them in the clause ("wheeze absent", "fever not present", "PE ruled out").
 POST_NEGATORS = {'absent', 'negative', 'nil', 'excluded'}
 NOT_FOLLOWERS = {'present', 'seen', 'heard', 'noted', 'detected', 'found', 'elicited', 'identified', 'evident'}
@@ -32,11 +32,25 @@ FILLER = {'ruled', 'with', 'that', 'this', 'from', 'have', 'were', 'been', 'ther
 PEOPLE = ('father', 'mother', 'son', 'daughter', 'wife', 'husband', 'spouse', 'partner', 'brother', 'sister',
           'carer', 'relative', 'friend', 'neighbour', 'grandson', 'granddaughter', 'nephew', 'niece')
 SIDE = re.compile(r"\b(left|right)\b", re.I)
-CLAUSE_SPLIT = re.compile(r"[.;:\n,()]+")
+CLAUSE_SPLIT = re.compile(r"[.;:\n,()\u2022]+|\s[-\u2013\u2014]\s")
 LIST_SPLIT = re.compile(r"\b(?:or|and|nor)\b", re.I)
+# Words that say, in the point's own wording, that a finding is absent or normal ("abnormalities are unremarkable",
+# "has ceased regular exercise"). They cover a mention in the point but are not negators of the note's text.
+COVERING = {'unremarkable', 'ceased', 'stopped', 'discontinued', 'unable', 'cannot', 'neither', 'lacks', 'lack', 'lacking'}
+# After the mention only ("the left ear and regions are normal"): before it, "normal" says nothing about the finding.
+COVERING_AFTER = {'normal', 'clear', 'intact'}
 # How many words around a mention may hold the negator that covers it.
 AFTER = 40
 SENTENCE_SPLIT = re.compile(r"[.;:\n]+")
+
+
+def _read(text, wrapped=False):
+    """The text as the page meant it. In a PDF's extracted text (``wrapped``) a line break is only where the page wrapped
+    ("no\nfever") and a hyphen at a line end splits a word ("neuro-\nlogical"): both are joined before anything is read."""
+    if wrapped:
+        text = re.sub(r"(\w)-\n(\w)", r"\1\2", text)
+        text = re.sub(r"(?<!\n)\n(?!\n)", " ", text)
+    return text
 
 
 def _stem(word):
@@ -51,14 +65,26 @@ def _content(words):
     return [_stem(w) for w in words if len(w) >= 4 and w.lower() not in FILLER and w.lower() not in NEGATORS]
 
 
-def negated_phrases(passage):
-    """The stem sets of what the passage records only as negative: "no chest pain" gives {chest, pain}, "denies fever
-    or cough" gives {fever} and {cough}. A finding the passage also states positively is not returned."""
-    negated, positive = [], set()
-    heading, _, body = passage.partition('\n')
-    heading_stems = set(_content(WORD.findall(heading)))
-    passage = body if body else passage
-    for clause in CLAUSE_SPLIT.split(passage):
+def negated_phrases(passages, wrapped=False, elsewhere=()):
+    """The stem sets of what the passage(s) record only as negative: "no chest pain" gives {chest, pain}, "denies fever
+    or cough" gives {fever} and {cough}. A finding stated positively anywhere in them is not returned. ``passages`` is
+    one text or a list; each one's first line is its heading, which is not a finding."""
+    negated, positive, heading_stems = [], set(), set()
+    elsewhere_positive = []
+    clauses = []
+    for passage in ([passages] if isinstance(passages, str) else passages):
+        heading, _, body = passage.partition('\n')
+        heading_stems.update(_content(WORD.findall(heading)))
+        clauses.extend(CLAUSE_SPLIT.split(_read(body if body else passage, wrapped)))
+    # What the note states positively in passages the point does not cite counts too: a finding stated both ways in the
+    # note is not a flip (the point may be citing the wrong passage for a true statement).
+    for passage in elsewhere:
+        for clause in CLAUSE_SPLIT.split(_read(passage.partition('\n')[2] or passage, wrapped)):
+            words = WORD.findall(clause)
+            lowered = [w.lower() for w in words]
+            if words and not any(w in NEGATORS or w in POST_NEGATORS for w in lowered):
+                elsewhere_positive.append(frozenset(_content(words)))
+    for clause in clauses:
         words = WORD.findall(clause)
         if not words:
             continue
@@ -79,20 +105,24 @@ def negated_phrases(passage):
             stems = frozenset(_content(WORD.findall(part)))
             if stems:
                 negated.append(stems)
-    return [phrase for phrase in negated if not any(stem in positive or stem in heading_stems for stem in phrase)]
+    return [phrase for phrase in negated
+            if not any(stem in positive or stem in heading_stems for stem in phrase)
+            and not any(phrase <= clause for clause in elsewhere_positive)]
 
 
 def _covered(sentence_words, position, stop):
     """Whether a negator covers the word at ``position``: one earlier in the same sentence ("no history of a, b, c"
     negates the whole list), or one within a few words after it ("wheeze and oedema are absent")."""
-    return (any(w in NEGATORS for w in sentence_words[:position])
-            or any(w in NEGATORS for w in sentence_words[position + 1:position + 1 + AFTER + stop]))
+    cover = NEGATORS | COVERING
+    return (any(w in cover for w in sentence_words[:position])
+            or any(w in cover or w in COVERING_AFTER for w in sentence_words[position + 1:position + 1 + AFTER + stop]))
 
 
-def negation_flips(text, cited):
+def negation_flips(text, cited, wrapped=False, elsewhere=()):
     """The negated phrases of ``cited`` that ``text`` mentions with no negator covering the mention."""
     found = []
-    phrases = negated_phrases(cited)
+    phrases = negated_phrases(cited, wrapped, elsewhere)
+    text = _read(text, wrapped)
     if not phrases:
         return found
     for sentence in SENTENCE_SPLIT.split(text):
@@ -101,9 +131,7 @@ def negation_flips(text, cited):
         stems = [_stem(w) for w in words]
         for phrase in phrases:
             positions = [min(i for i, s in enumerate(stems) if s == stem) for stem in phrase if stem in stems]
-            # Most of the phrase's words must be there ("no assistance needed" meets "assistance"); a single
-            # leftover word of a longer phrase is not a mention.
-            if len(positions) * 2 < len(phrase) + (1 if len(phrase) > 2 else 0) or not positions:
+            if len(positions) != len(phrase):
                 continue
             if not _covered(lowered, min(positions), max(positions) - min(positions)):
                 found.append(' '.join(sorted(phrase)))
@@ -117,7 +145,7 @@ def added_people(text, cited):
 
 
 # Sides as written in notes: "R knee", "Lt hip", "RLL crackles", "RIF pain", "LUQ".
-SIDE_ABBREVIATION = re.compile(r"\b(?:R|L|Rt|Lt|RUL|RML|RLL|LUL|LLL|RIF|LIF|RUQ|RLQ|LUQ|LLQ|RHS|LHS|RSB|LSB)\b")
+SIDE_ABBREVIATION = re.compile(r"\b(?:R|L|Rt|Lt|RUL|RML|RLL|LUL|LLL|RIF|LIF|RUQ|RLQ|LUQ|LLQ|RHS|LHS|RSB|LSB|RE|LE)\b")
 
 
 def sides_of(text):
@@ -128,26 +156,34 @@ def sides_of(text):
     return found
 
 
-def added_sides(text, cited):
-    """Sides (left or right) the point gives that no cited passage does, in words or abbreviations."""
-    return sorted({m.lower() for m in SIDE.findall(text)} - sides_of(cited))
+def added_sides(text, cited, document=''):
+    """Sides (left or right) the point gives that its cited passages contradict or that the note never gives at all.
+
+    A cited passage that says nothing about a side is silent, not contradicting: the point may take its side from another
+    part of the note ("total right shoulder replacement" in the procedure, a consent passage cited), so a side is flagged
+    only when the cited passages state the other side, or when neither the cited passages nor the note give it."""
+    given = sides_of(cited)
+    wanted = {m.lower() for m in SIDE.findall(text)} - given
+    return sorted(side for side in wanted if given or side not in sides_of(document))
 
 
-def issues(point, passages):
+def issues(point, passages, wrapped=False):
     """Host issue texts for one point of a draft (``passages`` maps id to text)."""
-    cited = ' '.join(passages[ref] for ref in point['evidence_ids'] if ref in passages)
+    texts = [passages[ref] for ref in point['evidence_ids'] if ref in passages]
+    cited = _read(' '.join(texts), wrapped)
     ids = point['evidence_ids']
     # A point that is the note's own words (a host-copied passage, an added negative or sentence) says what the note says.
     if ' '.join(point['text'].split()) in ' '.join(cited.split()):
         return []
     found = []
-    for phrase in negation_flips(point['text'], cited):
+    for phrase in negation_flips(point['text'], texts, wrapped,
+                                [t for ref, t in passages.items() if ref not in point['evidence_ids']]):
         found.append(f'Point citing {ids} contradicts the source: it records "{phrase}" only as negative, but the point '
                      f'states it without the negation; keep the source wording.')
     for person in added_people(point['text'], cited):
         found.append(f'Point citing {ids} introduces a person ({person}) that its cited source never mentions; do not '
                      f'attribute anything to someone the source does not name.')
-    for side in added_sides(point['text'], cited):
+    for side in added_sides(point['text'], cited, ' '.join(passages.values())):
         found.append(f'Point citing {ids} introduces a side ({side}) that its cited source does not give; use the '
                      f"source's side.")
     return found
