@@ -100,5 +100,64 @@ class NoLeakage(unittest.TestCase):
                          ['draft', 'context', 'protected', 'headings', 'critical'])
 
 
+def added(passages, point='Patient seen today.'):
+    """The texts the step adds to a one-point draft over passages {ref: text} (ref '1' is the point's)."""
+    after, _ = sections.add(draft((point, ['1'])), {'passages': passages})
+    return [p['text'] for p in after['points'] if p['text'] != point]
+
+
+class ReviewOfSixFourFiveOne(unittest.TestCase):
+    """Review of #6451 by agent 4: the abbreviation cut, another person's sentence, and a repeated sentence."""
+
+    def test_a_plan_is_not_cut_at_a_side_letter_or_a_title(self):
+        for passage, wanted in (
+                ("Discussion\nPlan surgery for the L. knee next month. Stop warfarin 5 days before.",
+                 "Plan surgery for the L. knee next month. Stop warfarin 5 days before."),
+                ("Discussion\nRefer to Dr. Singh for follow up in two weeks.", "Refer to Dr. Singh for follow up in two weeks."),
+                ("Discussion\nContinue ramipril approx. 5 mg daily.", "Continue ramipril approx. 5 mg daily.")):
+            with self.subTest(passage=passage):
+                self.assertEqual(added({'1': 'Patient\nFAKE', '2': passage}), [wanted])
+
+    def test_a_sentence_about_another_person_is_not_the_patients_plan(self):
+        for passage in ("Discussion\nThe patient's mother should stop aspirin 75 mg daily before her own surgery.",
+                        "Discussion\nHis father was advised to seek urgent review for chest pain.",
+                        "Discussion\nHer husband will start amoxicillin 500 mg three times daily."):
+            with self.subTest(passage=passage):
+                self.assertEqual(added({'1': 'Patient\nFAKE', '2': passage}), [])
+
+    def test_the_patients_own_plan_next_to_such_a_sentence_still_comes_back(self):
+        passage = "Discussion\nHis mother should stop aspirin 75 mg daily. Start amoxicillin 500 mg three times daily."
+        self.assertEqual(added({'1': 'Patient\nFAKE', '2': passage}), ['Start amoxicillin 500 mg three times daily.'])
+
+    def test_a_plan_sentence_in_two_passages_is_added_once_and_an_unrelated_one_still_comes_back(self):
+        passages = {'1': 'Patient\nFAKE',
+                    '2': 'Discussion\nStart amoxicillin 500 mg three times daily. Hair is brown. Refer to cardiology.',
+                    '3': 'Other notes\nStart amoxicillin 500 mg three times daily.'}
+        texts = added(passages)
+        self.assertEqual(texts, ['Start amoxicillin 500 mg three times daily.', 'Refer to cardiology.'])
+        self.assertEqual(len(texts), len(set(texts)))
+
+    def test_a_sentence_equal_to_a_point_the_draft_already_has_is_not_added_again(self):
+        passages = {'1': 'Patient\nFAKE', '2': 'Discussion\nStart amoxicillin 500 mg three times daily.'}
+        after, counts = sections.add(draft(('Start amoxicillin 500 mg three times daily.', ['2'])), {'passages': passages})
+        self.assertEqual(len(after['points']), 1)
+        self.assertEqual(counts, {})
+
+    def test_the_added_points_pass_the_hosts_duplicate_rule_through_the_document_run(self):
+        import document_distill as distill
+        import openrouter_agent as agent
+
+        def complete(payload):
+            if 'issues' in payload['response_format']['json_schema']['schema']['properties']:
+                return {'issues': []}
+            return {'points': [{'text': 'Seen today with a cough.', 'evidence_ids': ['1']}]}
+        source = ("Presenting Complaint\nSeen today with a cough.\n\nDiscussion\nStart amoxicillin 500 mg three times daily. "
+                  "Hair is brown. Refer to cardiology.\n\nOther notes\nStart amoxicillin 500 mg three times daily.\n")
+        config = dict(agent.DEFAULTS, api_key='test-key-never-a-real-secret')
+        texts = [p['text'] for p in distill.run(config, source, complete, [], protect=True)['points']]
+        self.assertEqual(sum('amoxicillin' in t for t in texts), 1)
+        self.assertTrue(any('cardiology' in t for t in texts))
+
+
 if __name__ == '__main__':
     unittest.main()
