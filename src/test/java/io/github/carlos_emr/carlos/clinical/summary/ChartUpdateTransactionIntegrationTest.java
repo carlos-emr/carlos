@@ -126,6 +126,7 @@ class ChartUpdateTransactionIntegrationTest extends CarlosTestBase {
         var nativeTicklers = new TicklerManagerImpl();
         var security = mock(SecurityInfoManager.class);
         when(security.hasPrivilege(any(), anyString(), anyString(), nullable(String.class))).thenReturn(true);
+        when(security.isAllowedAccessToPatientRecord(any(), any())).thenReturn(true);
         ReflectionTestUtils.setField(nativeTicklers, "securityInfoManager", security);
         ReflectionTestUtils.setField(nativeTicklers, "ticklerDao", ticklerDao);
         // The real TicklerAttachmentService over the test database: its ticklerDocs write joins the
