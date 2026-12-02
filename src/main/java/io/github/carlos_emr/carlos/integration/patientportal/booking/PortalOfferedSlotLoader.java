@@ -188,8 +188,7 @@ public class PortalOfferedSlotLoader {
      */
     private Optional<Map<String, Set<LocalDate>>> scheduledDays(Collection<String> providerNos, LocalDate from,
             LocalDate to) {
-        Optional<Map<String, Set<LocalDate>>> days = scheduleManager.getScheduledDays(providerNos, from, to);
-        return days == null ? Optional.empty() : days;
+        return scheduleManager.getScheduledDays(providerNos, from, to);
     }
 
     /** One provider's scheduled days: {@link #scheduledDays(Collection, LocalDate, LocalDate)} for one. */
