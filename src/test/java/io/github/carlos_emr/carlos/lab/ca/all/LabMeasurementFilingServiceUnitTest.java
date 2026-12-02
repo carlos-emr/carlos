@@ -539,6 +539,25 @@ class LabMeasurementFilingServiceUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldLogTheQueueFailureSeparately_whenDeferringAFailedFilingThrows() {
+        doThrow(new IllegalStateException("private result text")).when(measurementDao).persist(any(Measurement.class));
+        when(filingQueue.deferAfterFailure(eq(101), eq(7), any(), any()))
+                .thenThrow(new IllegalArgumentException("private retry parameters"));
+        inTransactionWithSynchronization();
+        service("101").fileAfterCommit(filing("101", 7, false));
+
+        try (LogCapture log = LogCapture.forLogger(LabMeasurementFilingService.class)) {
+            commit();
+
+            assertThat(log.messages()).anySatisfy(message -> assertThat(message)
+                    .contains("measurements were not filed", "IllegalStateException"));
+            assertThat(log.messages()).anySatisfy(message -> assertThat(message)
+                    .contains("Could not update the pending measurement filing for lab 101", "IllegalArgumentException"));
+            assertThat(log.messages()).noneMatch(message -> message.contains("private"));
+        }
+    }
+
+    @Test
     void shouldNotThrow_whenTheAuditRowItselfFails() {
         doThrow(new IllegalStateException("broken")).when(measurementDao).persist(any(Measurement.class));
         logActionMock.when(() -> LogAction.addLog(anyString(), anyString(), anyString(), anyString(), any(), anyString(),

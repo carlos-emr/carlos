@@ -266,6 +266,7 @@ public class LabMeasurementFilingService {
         var transaction = new TransactionTemplate(transactions);
         transaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         transaction.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
+        RuntimeException deferralFailure = null;
         try {
             boolean firstFailure = Boolean.TRUE.equals(transaction.execute(status -> {
                 int report = Integer.parseInt(lab);
@@ -274,13 +275,13 @@ public class LabMeasurementFilingService {
                 return filingQueue.deferAfterFailure(report, patient, now, now.plus(RECOVERY_RETRY_DELAY));
             }));
             if (!firstFailure) return;
-        } catch (RuntimeException _) {
-            // The original failure is still reported if the database cannot update the queue.
+        } catch (RuntimeException failedUpdate) {
+            deferralFailure = failedUpdate;
         }
-        reportFailure(lab, patient, failure);
+        reportFailure(lab, patient, failure, deferralFailure);
     }
 
-    private void reportFailure(String lab, Integer patient, Throwable failure) {
+    private void reportFailure(String lab, Integer patient, Throwable failure, RuntimeException deferralFailure) {
         // Neither the message nor the cause's message: a database error can quote the values it was
         // writing, which are a patient's results.
         try {
@@ -295,6 +296,10 @@ public class LabMeasurementFilingService {
             logger.error("Lab {} was committed but its measurements were not filed ({}, caused by {}); "
                             + "automatic retry is pending. You can also re-match the lab to file them",
                     () -> LogSafe.sanitize(lab), () -> failureClass, () -> rootClass);
+            if (deferralFailure != null) {
+                logger.error("Could not update the pending measurement filing for lab {} {}",
+                        () -> LogSafe.sanitize(lab), () -> LogSafe.exceptionTrace(deferralFailure));
+            }
         } catch (Throwable _) {
             // The failure path must not itself throw into the committing caller.
         }
