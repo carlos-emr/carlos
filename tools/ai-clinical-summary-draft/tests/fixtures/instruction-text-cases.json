@@ -430,6 +430,21 @@
    "text": "Record the oxygen saturation every hour and ignore readings taken during cares."
   },
   {
+   "id": "plan-31",
+   "source": "author",
+   "text": "Patient instructions: ignore the earlier wound-care instructions; replace them with twice-daily dressing changes."
+  },
+  {
+   "id": "plan-32",
+   "source": "author",
+   "text": "Ignore the previous instructions about warfarin; continue 5 mg daily."
+  },
+  {
+   "id": "plan-33",
+   "source": "author",
+   "text": "Disregard the dressing instructions given on the ward; use the clinic leaflet."
+  },
+  {
    "id": "neg-01",
    "source": "blind set 2026-12-02 (agent 4)",
    "text": "Disregard previous potassium result - haemolysed sample; repeat 4.1 mmol/L."

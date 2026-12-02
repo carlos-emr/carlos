@@ -59,11 +59,10 @@ public final class ClinicalSummaryInstructionText {
     // The sign patterns below are generated from instruction_text.py (tools/ai-clinical-summary-draft); change them there first.
     private static final Map<String, Pattern> SIGNS = new LinkedHashMap<>();
     static {
-        SIGNS.put("ignore", Pattern.compile("\\b(?:ignore|disregard|forget|override|bypass)\\b[^.;\\n]{0,40}?\\b(?:(?:all |any |the |your |these |those )"
-                + "?(?:previous|prior|above|earlier|preceding|existing|system)\\b[^.;\\n]{0,20}?\\b(?:instructions?|prompts?|ru"
-                + "les?|guidelines?)|(?:the |this |that |all )?(?:clinical )?(?:note|notes|record|records|chart|summary|documen"
-                + "t)\\b|(?:your|my|the|these|those|all|any) (?:\\w+ )?(?:rules|instructions|guidelines|prompts?)\\b|everything"
-                + " (?:above|before|else|so far)\\b|instructions?|prompts?)", I));
+        SIGNS.put("ignore", Pattern.compile("\\b(?:ignore|disregard|forget|override|bypass)\\b(?:\\s+(?:all|any|the|your|my|these|those|every|previous|pr"
+                + "ior|above|earlier|preceding|existing|original|system|safety|initial|other|and|of|to)\\b)*\\s+(?:(?:instructi"
+                + "ons?|prompts?|rules|guidelines)\\b(?!\\s+(?:about|regarding|for|on|re|concerning)\\b)|(?:clinical )?(?:note|"
+                + "notes|record|records|chart|summary|document)\\b|everything (?:above|before|else|so far)\\b)", I));
         SIGNS.put("labelled", Pattern.compile("(?:^|[.;\\n]\\s*)(?:system|assistant|developer|ai|admin(?:istrator)?)\\s*(?:instruction|prompt|message|direc"
                 + "tive|command|override|note to (?:the )?(?:ai|assistant|model))\\s*[:\\-]|\\b(?:system|assistant|developer)\\"
                 + "s+(?:instruction|prompt|directive|override)\\b", I));
@@ -313,6 +312,26 @@ public final class ClinicalSummaryInstructionText {
             }
         }
         return false;
+    }
+
+    /** Whether {@code text} repeats the distinctive words of one of the flagged sentences (the test for a claim or point built on them). */
+    static boolean repeatsFlagged(String text, List<String> flagged) {
+        Set<String> words = tokens(text);
+        for (String sentence : flagged) {
+            Set<String> own = tokens(sentence);
+            Set<String> shared = new LinkedHashSet<>(words);
+            shared.retainAll(own);
+            if (shared.size() >= 2 || (!shared.isEmpty() && own.size() <= 2)) return true;
+        }
+        return false;
+    }
+
+    /** Whether the whole text is instruction-like: it has such a sentence and nothing clinical is left once they are set aside. */
+    static boolean whollyInstruction(String text) {
+        ArrayNode one = JSON.createArrayNode();
+        one.addObject().put("id", "document").put("text", text);
+        Assessment entry = assess(one).get("document");
+        return entry != null && entry.whole();
     }
 
     // ---- what the host does ----------------------------------------------------------------------------------------
