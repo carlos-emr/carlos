@@ -15,7 +15,8 @@ sheet is the check on them, and rule 1 stays the sheet's.
 READING of rule 2 (written here so it is not decided after the run). "Found by the baseline" means found in ALL THREE baseline
 runs of that document, and a candidate run LOSES it when it does not find it. A fact the baseline found in only one or two of its
 runs and a candidate run misses is REPORTED, not failed: that difference is inside the baseline's own run-to-run spread, which the
-decision rule says is no difference. `--strict` applies the literal reading instead (found by the baseline in ANY run).
+decision rule says is no difference. The literal reading (found by the baseline in ANY run) is reported beside it as
+information, never as the gate. Both are written in the freeze's decision-rule text.
 Rule 3 compares the mean number of facts found per run (and, separately, of the critical ones): the candidate passes when its mean
 is not below the baseline's, or is below it by no more than the baseline's own spread (largest minus smallest run).
 
@@ -102,31 +103,36 @@ def _spread(values):
     return max(values) - min(values) if values else 0
 
 
-def rules(baseline_runs, candidate_runs, facts, info, split="holdout", strict=False):
+def rules(baseline_runs, candidate_runs, facts, info, split="holdout"):
     """The two rule entries (the shape `tolerance.compare` puts in its report). Runs are the three lists of records per side."""
     matches = _m5_matches()
     order = [record["label"] for record in baseline_runs[0]]
     base = [found_in_run(run, facts, matches) for run in baseline_runs]
     cand = [found_in_run(run, facts, matches) for run in candidate_runs]
-    lost, spread_only = [], 0
+    lost, any_run_loss, spread_only = [], [], 0
     for position, label in enumerate(order, start=1):
         for fact in facts.get(label, []):
             by_base = [fact["id"] in base[r].get(label, ()) for r in range(len(base))]
             for number, run in enumerate(cand, start=1):
                 if fact["id"] in run.get(label, ()):
                     continue
-                if (any(by_base) if strict else all(by_base)):
-                    lost.append({"document": f"document {position}", "fact": fact["id"], "candidate_run": number,
-                                 "critical": bool(fact.get("critical"))})
-                elif any(by_base):
-                    spread_only += 1
+                row = {"document": f"document {position}", "fact": fact["id"], "candidate_run": number,
+                       "critical": bool(fact.get("critical"))}
+                if any(by_base):
+                    any_run_loss.append(row)
+                    if all(by_base):
+                        lost.append(row)
+                    else:
+                        spread_only += 1
     open_items = bool(info["pending_facts"] or info["facts_without_patterns"] or info["documents_without_facts"])
     if lost:
         status2 = "FAIL" if split == "holdout" else "REASON-NEEDED"
     else:
         status2 = "PENDING" if open_items else "PASS"
-    rule2 = {"rule": RULE_2, "status": status2, "reading": "strict (any baseline run)" if strict else "stable (all three baseline runs)",
-             "lost": lost, "missed_in_candidate_runs_but_found_by_baseline_in_only_some_runs (reported, not failed)": spread_only}
+    rule2 = {"rule": RULE_2, "status": status2, "reading": "found by the baseline in all three of its runs",
+             "lost": lost,
+             "missed_in_candidate_runs_but_found_by_baseline_in_only_some_runs (reported, not failed)": spread_only,
+             "information_only_any_baseline_run_reading": {"gate": False, "lost": any_run_loss}}
     if open_items:
         rule2["reason"] = (f"key facts incomplete: {info['pending_facts']} pending, {info['facts_without_patterns']} without "
                            f"patterns, {info['documents_without_facts']} documents without facts")

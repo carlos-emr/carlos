@@ -30,7 +30,7 @@ A review summary is used only if it is complete and bound to these run files and
   that is used and why) computes them; without it they stay PENDING. They count facts found by pattern, which are candidates until a
   person has confirmed them on the sheet; rule 1 stays the sheet's.
 Usage: tolerance.py --freeze FREEZE.json --baseline B1 B2 B3 --candidate C1 C2 C3 --split development|holdout [--out report.json]
-       [--review-summary SUMMARY.json] [--facts FACTS.json [--allow-pending-facts] [--strict-facts]]
+       [--review-summary SUMMARY.json] [--facts FACTS.json [--allow-pending-facts]]
 """
 import argparse
 import importlib.util
@@ -263,8 +263,8 @@ def compare(baseline_runs, candidate_runs, split, review_summary=None, screen=No
                           "reason": "needs the key facts for these notes (M7): pass --facts (answers_to_facts.py); a found fact "
                                     "is a candidate until a person confirms it"})
     else:
-        # `facts` is {"facts": {label: [...]}, "info": {...}, "strict": bool} (see facts_rules.load_facts and facts_rules.rules)
-        rules.extend(facts_rules.rules(baseline_runs, candidate_runs, facts["facts"], facts["info"], split, facts.get("strict", False)))
+        # `facts` is {"facts": {label: [...]}, "info": {...}} (see facts_rules.load_facts and facts_rules.rules)
+        rules.extend(facts_rules.rules(baseline_runs, candidate_runs, facts["facts"], facts["info"], split))
     statuses = {r["status"] for r in rules}
     overall = "FAIL" if "FAIL" in statuses else ("PENDING" if statuses - {"PASS"} else "PASS")
     return {"split": split, "runs": {"baseline": base, "candidate": cand}, "rules": rules, "overall": overall,
@@ -300,8 +300,6 @@ def main(argv=None):
                         help="the key-facts file (answers_to_facts.py, with its .summary.json beside it): computes rules 2 and 3")
     parser.add_argument("--allow-pending-facts", action="store_true",
                         help="compute rules 2 and 3 although facts are still pending: a failure is still a failure, the rest is PENDING")
-    parser.add_argument("--strict-facts", action="store_true",
-                        help="rule 2 read literally: a fact the baseline found in ANY run (default: in all three) lost in a candidate run")
     parser.add_argument("--out", type=Path)
     parser.add_argument("--scorer", type=int, choices=(1, 2), default=SCORER_VERSION,
                         help="2 (default): a host-added verbatim point is judged against its own span; 1: the frozen "
@@ -320,7 +318,7 @@ def main(argv=None):
         facts = None
         if args.facts:
             loaded, info = facts_rules.load_facts(args.facts, freeze_json, args.split, args.allow_pending_facts)
-            facts = {"facts": loaded, "info": info, "strict": args.strict_facts}
+            facts = {"facts": loaded, "info": info}
         report = compare([common.read_jsonl(p) for p in args.baseline], [common.read_jsonl(p) for p in args.candidate],
                          args.split, review, screen=_load_screen(args.scorer), freeze=freeze_json,
                          freeze_sha=common.sha(freeze_text), bindings=bindings, facts=facts)

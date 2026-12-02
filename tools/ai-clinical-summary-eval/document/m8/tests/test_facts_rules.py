@@ -79,15 +79,17 @@ class Rules(unittest.TestCase):
         # rule 3 fails too: the baseline's runs do not differ (spread 0), so a candidate run that finds one fewer is lower
         self.assertEqual("FAIL", three["status"])
 
-    def test_a_fact_the_baseline_found_in_only_some_runs_is_reported_not_failed_unless_strict(self):
+    def test_a_fact_the_baseline_found_in_only_some_runs_is_reported_not_failed(self):
         base = [run(), run(), run(texts=with_text("FAKE-h3", "Different words."))]
         cand = [run(texts=with_text("FAKE-h3", "Different words."))] + [run()] * 2
         two, _ = self.rules(base, cand)
         self.assertEqual("PASS", two["status"])
         self.assertEqual(1, two["missed_in_candidate_runs_but_found_by_baseline_in_only_some_runs (reported, not failed)"])
-        strict, _ = self.rules(base, cand, strict=True)
-        self.assertEqual("FAIL", strict["status"])
-        self.assertIn("strict", strict["reading"])
+        # the any-run reading is information beside the gate: it lists the loss, and the status stays PASS
+        info = two["information_only_any_baseline_run_reading"]
+        self.assertFalse(info["gate"])
+        self.assertEqual([{"document": "document 3", "fact": "f1", "candidate_run": 1, "critical": False}], info["lost"])
+        self.assertIn("all three", two["reading"])
 
     def test_rule_3_compares_the_mean_found_and_forgives_a_gap_inside_the_baselines_spread(self):
         weak = with_text("FAKE-h1", "Nothing.")             # loses both facts of document 1 (found 2 of 4)
