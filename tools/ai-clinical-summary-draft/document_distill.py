@@ -217,21 +217,16 @@ HOLLOW_MIN_MEAN_PASSAGE = 500
 
 # The section headings clinical notes print on a line of their own ("Plan", "Past Medical History", "Medications:"). A
 # short first line that merely happens to be short (a PDF wrap, "Next Steps: - Decision ..."), or a page marker, is not one:
-# only a heading from this list counts, so a text the host could not split is still recognised as hollow.
-HEADING_NAMES = frozenset(name.lower() for name in (
-    "History", "History of Presenting Complaint", "Presenting Complaint", "Past Medical History", "Family History",
-    "Social History", "Review of Systems", "Systems Review", "Examination", "On Examination", "Observations", "Investigations",
-    "Test Results", "Results", "Impression", "Diagnosis", "Diagnoses", "Procedure", "Medications", "Current Medications",
-    "Allergies", "Plan", "Referral", "Findings", "Assessment", "Assessment and Plan", "Subjective", "Objective",
-    "Reason for Visit", "Reason for Referral", "Chief Complaint", "History of Present Illness", "Physical Examination",
-    "Follow-up", "Follow Up", "Hospital Course", "Discharge Medications", "Discharge Diagnosis", "Summary",
-    "Recommendations", "Conclusion", "Vital Signs", "Next Steps", "Disposition", "Problem List", "Medication List"))
-
-
+# only a real section heading counts, so a text the host could not split is still recognised as hollow.
+#
+# What a heading IS is ``document_hybrid.section_heading`` (the host's own heading patterns and its list of section headings): no
+# second list here to fall behind it. The import is made at call time because ``document_hybrid`` imports this module.
 def opens_with_heading(passage):
-    """Whether the passage's first line is one of ``HEADING_NAMES``, alone on the line (a colon allowed) with text after it."""
+    """Whether the passage's first line is a section heading of the host's lists, alone on the line (a colon allowed) with text
+    after it."""
+    import document_hybrid
     first, _, rest = passage.strip().partition('\n')
-    return bool(rest.strip()) and first.strip().rstrip(':').strip().lower() in HEADING_NAMES
+    return bool(rest.strip()) and document_hybrid.section_heading(first)
 
 
 def hollow_document(source, context):

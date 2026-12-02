@@ -81,6 +81,31 @@ class HollowGuardTest(unittest.TestCase):
         context = distill.source_context(source)
         self.assertTrue(distill.hollow_document(source, context))
 
+    FILL = ("The patient reports three days of cough and fever with chills at night and denies chest pain or shortness of breath "
+            "at rest. There has been no recent travel and no sick contacts at home. ")
+
+    def test_a_long_note_with_any_heading_the_host_recognises_is_answered(self):
+        # Review of agent 2 on b450a32ef2: the guard's own heading list was shorter than the host's recogniser.
+        for first, second in [("Initial Observations", "ED Diagnosis"), ("Drug Allergies", "Transfer"),
+                              ("Investigation", "Medication"), ("Reason for Admission", "Course in Hospital"),
+                              ("Labs", "Imaging"), ("Past Surgical History", "Plan"), ("PLAN:", "MEDICATIONS:"),
+                              ("Hospital Course", "Discharge Plan")]:
+            with self.subTest(first=first, second=second):
+                source = f"{first}\n{self.FILL * 4}\n\n{second}\n{self.FILL * 4}"
+                self.assertGreaterEqual(len(source), 1000)
+                self.assertFalse(distill.hollow_document(source, distill.source_context(source)))
+
+    def test_the_host_recogniser_is_the_one_source_of_the_heading_names(self):
+        import document_hybrid
+        for name in ["Presenting complaint", "History of presenting complaint", "Systems review", "Review of systems",
+                     "Past medical history", "Family history", "Social history", "On examination", "Examination",
+                     "Current medications", "Medication", "Drug allergy", "Allergies", "Investigations", "Test results",
+                     "Initial observations", "Vital signs", "ED diagnosis", "Impression", "Procedure", "Referral",
+                     "Disposition", "Transfer", "Plan", "Next steps", "Plan:", "Assessment and Plan", "Labs", "Imaging"]:
+            self.assertTrue(document_hybrid.section_heading(name), name)
+        for line in ["Plan 1. Review in clinic.", "Page 2:", "Next Steps: - Decision to perform", "Smith, John"]:
+            self.assertFalse(document_hybrid.section_heading(line), line)
+
     def test_only_a_listed_heading_alone_on_the_first_line_counts_as_one(self):
         self.assertTrue(distill.opens_with_heading("Plan\n1. Review."))
         self.assertTrue(distill.opens_with_heading("Past Medical History:\nAsthma."))
