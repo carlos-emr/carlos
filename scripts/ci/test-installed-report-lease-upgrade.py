@@ -328,18 +328,29 @@ class TestReportLeaseUpgrade(unittest.TestCase):
     def test_diverted_carlos_wrapper_preserves_the_lease_and_allows_retry(self):
         wrapper = Path("/usr/lib/carlos-emr/carlos-emr-tomcat")
         legacy = b"db_remove_abandoned_timeout=15\n"
-        with tempfile.TemporaryDirectory(dir=wrapper.parent) as directory:
-            diverted = Path(directory) / wrapper.name
-            command = ["/usr/bin/dpkg-divert", "--local", "--rename", "--divert", str(diverted)]
-            subprocess.run(command + ["--add", str(wrapper)], check=True, capture_output=True)
-            try:
-                wrapper.write_bytes(b"#!/bin/bash\nPROPERTIES=/etc/clinic/selected.properties\n")
-                wrapper.chmod(0o755)
-                self.assertIn("could not verify", self.warning_for(legacy))
-            finally:
-                wrapper.unlink(missing_ok=True)
-                subprocess.run(command + ["--remove", str(wrapper)], check=True, capture_output=True)
-        self.assertEqual("", self.warning_for(legacy, expected=b""))
+        with self.temp_dir() as configuration:
+            root = Path(configuration)
+            root.chmod(0o711)
+            properties = root / "carlos.properties"
+            properties.write_bytes(legacy)
+            properties.chmod(0o644)
+            marker = root / ".report-lease-default-migrated"
+            with tempfile.TemporaryDirectory(dir=wrapper.parent) as directory:
+                diverted = Path(directory) / wrapper.name
+                command = ["/usr/bin/dpkg-divert", "--local", "--rename", "--divert", str(diverted)]
+                subprocess.run(command + ["--add", str(wrapper)], check=True, capture_output=True)
+                try:
+                    wrapper.write_bytes(b"#!/bin/bash\nPROPERTIES=/etc/clinic/selected.properties\n")
+                    wrapper.chmod(0o755)
+                    self.assertIn("could not verify", self.configure(properties).stderr)
+                    self.assertEqual(properties.read_bytes(), legacy)
+                    self.assertFalse(marker.exists())
+                finally:
+                    wrapper.unlink(missing_ok=True)
+                    subprocess.run(command + ["--remove", str(wrapper)], check=True, capture_output=True)
+            self.assertEqual(self.configure(properties).stderr, "")
+            self.assertEqual(properties.read_bytes(), b"")
+            self.assertTrue(marker.is_file())
 
     def test_reloads_changed_unit_before_checking_a_retained_lease(self):
         dropins = Path("/run/systemd/system/carlos-emr.service.d")

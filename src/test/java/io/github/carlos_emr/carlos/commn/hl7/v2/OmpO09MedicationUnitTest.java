@@ -2,17 +2,23 @@
 package io.github.carlos_emr.carlos.commn.hl7.v2;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsMedicationReceiptFixture.KEYS;
 import static io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsMedicationReceiptFixture.receipt;
 
 import ca.uhn.hl7v2.model.v26.message.OMP_O09;
 import ca.uhn.hl7v2.parser.PipeParser;
+import io.github.carlos_emr.carlos.commn.dao.CdsImportPreparationDao;
+import io.github.carlos_emr.carlos.commn.dao.CdsImportPreparationDao.MedicationReceipt;
 import io.github.carlos_emr.carlos.commn.dao.DrugDao;
 import io.github.carlos_emr.carlos.commn.model.Drug;
 import io.github.carlos_emr.carlos.demographic.cdsexport.dto.CdsExportDrugReferenceDto;
 import io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportDrugReferenceLookupService;
+import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsImportConfigurationService;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import java.io.IOException;
 import java.util.List;
+import java.util.Set;
+import java.util.function.Consumer;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -453,20 +459,21 @@ class OmpO09MedicationUnitTest {
         old.setArchived(true);
         var drugs = Mockito.mock(DrugDao.class);
         Mockito.when(drugs.findByDemographicId(7)).thenReturn("native".equals(origin) ? List.of(renewal) : List.of(old, renewal));
-        var receipts = Mockito.mock(io.github.carlos_emr.carlos.commn.dao.CdsImportPreparationDao.class);
+        var receipts = Mockito.mock(CdsImportPreparationDao.class);
+        var configuration = Mockito.mock(CdsImportConfigurationService.class);
+        Mockito.when(configuration.nativeBaselineKeys()).thenReturn(KEYS);
         if ("copied".equals(origin) || "explicit".equals(origin)) {
-            var row = receipt(old, "mg", "explicit".equals(origin) ? "mg" : null, false, null);
+            var row = receipt(old, "mg", "explicit".equals(origin) ? "mg" : null, true, "mg");
             Mockito.doAnswer(call -> {
-                call.<java.util.function.Consumer<io.github.carlos_emr.carlos.commn.dao.CdsImportPreparationDao.MedicationReceipt>>getArgument(2)
-                        .accept(row);
+                call.<Consumer<MedicationReceipt>>getArgument(2).accept(row);
                 return null;
-            }).when(receipts).forEachMedicationReceipt(Mockito.eq(7), Mockito.eq(java.util.Set.of("drugs/41")), Mockito.any());
+            }).when(receipts).forEachMedicationReceipt(Mockito.eq(7), Mockito.eq(Set.of("drugs/41")), Mockito.any());
         }
 
         try (var beans = Mockito.mockStatic(SpringUtils.class)) {
             beans.when(() -> SpringUtils.getBean(DrugDao.class)).thenReturn(drugs);
-            beans.when(() -> SpringUtils.getBean(io.github.carlos_emr.carlos.commn.dao.CdsImportPreparationDao.class))
-                    .thenReturn(receipts);
+            beans.when(() -> SpringUtils.getBean(CdsImportPreparationDao.class)).thenReturn(receipts);
+            beans.when(() -> SpringUtils.getBean(CdsImportConfigurationService.class)).thenReturn(configuration);
             var parser = new PipeParser();
             var order = ((OMP_O09) parser.parse(parser.encode(buildPrescription(List.of(renewal))))).getORDER();
             assertThat(order.getRXO().getRequestedDispenseAmount().getValue()).isEqualTo("30");

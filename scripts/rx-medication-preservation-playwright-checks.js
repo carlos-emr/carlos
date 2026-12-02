@@ -26,6 +26,7 @@ const {
   openRx, stageCustomDrugSettled, saveOnly, clearOwnedPrescriptionRows,
 } = require('./rx-stash-patient-isolation-playwright-checks');
 const { captureBpmhPrint } = require('./bpmh-form-playwright-checks');
+const { createUnbookedThrowaway } = require('./lib/gap-provider-fixture');
 const { stageExisting } = require('./lib/rx-ui-workflow');
 
 const TIMEOUT = 30000;
@@ -253,7 +254,8 @@ async function workflow(s) {
     };
 
     const chartProvider = sql.value(`SELECT provider_no FROM provider WHERE provider_no<>${q(provider)}
-      AND status='1' ORDER BY provider_no LIMIT 1`) || '0';
+      AND provider_no NOT IN ('0','-1') AND status='1' ORDER BY provider_no LIMIT 1`)
+      || createUnbookedThrowaway(s).providerNo;
     sql.execute(`UPDATE demographic SET provider_no=${q(chartProvider)} WHERE demographic_no=${patient}`);
     s.cleanup(() => sql.execute(`UPDATE demographic SET provider_no=${q(provider)} WHERE demographic_no=${patient}`));
     const appointment = sql.value(`INSERT INTO appointment (provider_no,appointment_date,start_time,end_time,name,
