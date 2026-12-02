@@ -153,6 +153,9 @@ final class SupplementalClinicalSummarySources {
         ArrayNode claims = section(artifact, "documents", "Chart documents");
         var manager = beans.documents();
         int skipped = 0;
+        int limited = 0;
+        // One budget per overview: a chart with hundreds of large PDFs is not read in full on a page view.
+        var budget = ClinicalSummaryTextExtractor.ExtractionBudget.display();
         // This is the same program/facility-filtered list as the document UI. Public templates
         // are not patient evidence. Recheck the ownership relation before any file access.
         for (var document : EDocUtil.listDocs(user, "demographic", String.valueOf(patient), "all",
@@ -170,7 +173,8 @@ final class SupplementalClinicalSummarySources {
             requirePatient(documentId, ownership.getId().getDocumentNo());
             ClinicalSummaryTextExtractor.Extract extract;
             try {
-                extract = ClinicalSummaryTextExtractor.document(document.getFileName(), document.getContentType());
+                extract = ClinicalSummaryTextExtractor.document(document.getFileName(), document.getContentType(), budget);
+                if (ClinicalSummaryTextExtractor.LIMIT_REASON.equals(extract.reason())) limited++;
             } catch (IOException | IllegalArgumentException | FileValidationException unreadable) {
                 // A stored filename that is not one path component, or resolves outside DOCUMENT_DIR, marks only this
                 // document unavailable; authorization failures are other SecurityExceptions and still propagate.
@@ -180,6 +184,14 @@ final class SupplementalClinicalSummarySources {
                     value(document.getObservationDate()), extract, claims);
         }
         skippedRows(artifact, "documents", skipped);
+        if (limited > 0) {
+            warning(artifact, "documents_extraction_limited", limited + " of the stored documents were not read for this overview "
+                    + "because it reached its reading limit (at most "
+                    + ClinicalSummaryTextExtractor.ExtractionBudget.DISPLAY_DOCUMENTS + " documents, "
+                    + ClinicalSummaryTextExtractor.ExtractionBudget.DISPLAY_BYTES / (1024 * 1024) + " MiB or "
+                    + ClinicalSummaryTextExtractor.ExtractionBudget.DISPLAY_TIME.toSeconds()
+                    + " seconds). Open the originals; this extract is incomplete for documents.");
+        }
     }
 
     private void eforms(LoggedInInfo user, int patient, ObjectNode artifact) {

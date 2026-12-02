@@ -159,6 +159,17 @@ class AiClinicalSummaryPrototypeActionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldDoNoChartWork_whenTheRequestIsAHead() throws Exception {
+        ClinicalSummaryArtifactProvider chart = mock(ClinicalSummaryArtifactProvider.class);
+        when(request.getMethod()).thenReturn("HEAD");
+        when(security.hasPrivilege(user, "_eChart", "r", null)).thenReturn(true);
+        when(request.getParameterValues("demographicNo")).thenReturn(new String[]{"42"});
+        assertThat(new AiClinicalSummaryPrototype2Action(chart).execute()).isEqualTo(ActionSupport.NONE);
+        verify(response).setStatus(200);
+        verifyNoInteractions(chart);
+    }
+
+    @Test
     void shouldDoNoChartWork_whenThePrototypeIsOff() throws Exception {
         ClinicalSummaryArtifactProvider chart = mock(ClinicalSummaryArtifactProvider.class);
         when(properties.getProperty(AiClinicalSummaryPrototype2Action.ENABLED_PROPERTY, "false")).thenReturn("false");

@@ -102,6 +102,11 @@ public final class AiClinicalSummaryPrototype2Action extends ActionSupport {
                 response.sendError(HttpServletResponse.SC_BAD_REQUEST);
                 return NONE;
             }
+            if ("HEAD".equals(request.getMethod())) {
+                // A HEAD carries no body, so it must not cost a chart load: that read every stored document (F2).
+                response.setStatus(HttpServletResponse.SC_OK);
+                return NONE;
+            }
             try {
                 ClinicalSummaryArtifactProvider selected = chartProvider == null
                         ? new ChartClinicalSummaryProvider() : chartProvider;

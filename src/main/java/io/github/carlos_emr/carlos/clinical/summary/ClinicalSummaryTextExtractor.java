@@ -35,20 +35,109 @@ final class ClinicalSummaryTextExtractor {
     // inside DOCUMENT_DIR (canonical-path containment), as for outbound email attachments.
     @SuppressFBWarnings(value = "PATH_TRAVERSAL_IN", justification = "persisted eDoc filename validated as one path component; real-path containment within DOCUMENT_DIR")
     static Extract document(String filename, String contentType) throws IOException {
+        return document(filename, contentType, ExtractionBudget.unlimited());
+    }
+
+    /**
+     * What one chart overview may spend on reading stored documents (#3630 review F2). The display path used to read
+     * every active document of the chart on every view: no count, byte or time limit. A document refused here is
+     * listed as "not extracted" with the reason, so the extract says what it left out.
+     */
+    static final class ExtractionBudget {
+        static final int DISPLAY_DOCUMENTS = 40;
+        static final long DISPLAY_BYTES = 64L * 1024 * 1024;
+        static final Duration DISPLAY_TIME = Duration.ofSeconds(20);
+        private final int maxDocuments;
+        private final long maxBytes;
+        private final long deadlineNanos;
+        private int documents;
+        private long bytes;
+
+        ExtractionBudget(int maxDocuments, long maxBytes, Duration time) {
+            this.maxDocuments = maxDocuments;
+            this.maxBytes = maxBytes;
+            this.deadlineNanos = System.nanoTime() + time.toNanos();
+        }
+
+        static ExtractionBudget display() { return new ExtractionBudget(DISPLAY_DOCUMENTS, DISPLAY_BYTES, DISPLAY_TIME); }
+
+        static ExtractionBudget unlimited() { return new ExtractionBudget(Integer.MAX_VALUE, Long.MAX_VALUE, Duration.ofDays(1)); }
+
+        /** Reserves one document of this size; false (and nothing reserved) when a limit would be passed. */
+        synchronized boolean tryStart(long size) {
+            if (documents >= maxDocuments || bytes + size > maxBytes || !timeLeft()) return false;
+            documents++;
+            bytes += size;
+            return true;
+        }
+
+        boolean timeLeft() { return System.nanoTime() - deadlineNanos < 0; }
+
+        /** False only for {@link #unlimited()}: the display-path page cap does not apply to the other callers. */
+        boolean limited() { return maxDocuments != Integer.MAX_VALUE; }
+    }
+
+    /** Largest stored file the chart overview reads; the generation path never reads documents at all. */
+    private static final int MAX_DISPLAY_FILE_BYTES = 8 * 1024 * 1024;
+    /** Most PDF pages one overview extracts from one document. */
+    private static final int MAX_DISPLAY_PDF_PAGES = 150;
+    static final String LIMIT_REASON = "The overview's document reading limit was reached; open the original.";
+
+    @SuppressFBWarnings(value = "PATH_TRAVERSAL_IN", justification = "persisted eDoc filename validated as one path component; real-path containment within DOCUMENT_DIR")
+    static Extract document(String filename, String contentType, ExtractionBudget budget) throws IOException {
         File directory = PathValidationUtils.resolveConfiguredDirectory(
                 CarlosProperties.getInstance().getProperty("DOCUMENT_DIR"), "DOCUMENT_DIR");
         String safeName = PathValidationUtils.validatePathComponent(filename, "stored document filename");
         File file = PathValidationUtils.validateExistingPath(new File(directory, safeName), directory);
+        String type = mediaType(contentType);
+        long size = file.length();
+        // A repeat view of an unchanged file costs a stat, not a read: the key is the file's size and modification
+        // time, so a replaced file never matches an old entry. Nothing here is written to disk or logged.
+        String key = "file:" + type + ":" + size + ":" + file.lastModified() + ":" + file.getPath();
+        Extract cached = cachedExtract(key);
+        if (cached != null) return cached;
+        if (size > MAX_DISPLAY_FILE_BYTES) return new Extract("", false, "File exceeds the overview's size limit; open the original.");
+        if (!budget.tryStart(size)) return new Extract("", false, LIMIT_REASON);
         try (var input = Files.newInputStream(file.toPath())) {
-            byte[] bytes = input.readNBytes(MAX_FILE_BYTES + 1);
-            if (bytes.length > MAX_FILE_BYTES) return new Extract("", false, "File exceeds the text reader's memory limit; open the original.");
-            return bytes(bytes, contentType);
+            byte[] bytes = input.readNBytes(MAX_DISPLAY_FILE_BYTES + 1);
+            if (bytes.length > MAX_DISPLAY_FILE_BYTES) return new Extract("", false, "File exceeds the overview's size limit; open the original.");
+            Extract extract = read(bytes, type, budget);
+            // A result cut short by the time limit is not the document's text: never remember it.
+            if (!LIMIT_REASON.equals(extract.reason())) rememberExtract(key, extract);
+            return extract;
+        }
+    }
+
+    private static String mediaType(String contentType) {
+        return contentType == null ? "" : contentType.toLowerCase(Locale.ROOT).split(";", 2)[0].strip();
+    }
+
+    private static Extract cachedExtract(String key) {
+        synchronized (CACHE) {
+            Cached cached = CACHE.get(key);
+            if (cached != null && System.nanoTime() - cached.created() < Duration.ofMinutes(15).toNanos()) return cached.extract();
+        }
+        return null;
+    }
+
+    private static void rememberExtract(String key, Extract extract) {
+        int size = 2 * (extract.text().length() + extract.reason().length());
+        if (size > CACHE_BYTES) return;
+        synchronized (CACHE) {
+            Cached previous = CACHE.put(key, new Cached(extract, System.nanoTime(), size));
+            if (previous != null) cachedBytes -= previous.bytes();
+            cachedBytes += size;
+            var oldest = CACHE.values().iterator();
+            while ((CACHE.size() > 64 || cachedBytes > CACHE_BYTES) && oldest.hasNext()) {
+                cachedBytes -= oldest.next().bytes();
+                oldest.remove();
+            }
         }
     }
 
     static Extract bytes(byte[] bytes, String contentType) throws IOException {
         if (bytes.length > MAX_FILE_BYTES) return new Extract("", false, "File exceeds the text reader's memory limit; open the original.");
-        String type = contentType == null ? "" : contentType.toLowerCase(Locale.ROOT).split(";", 2)[0].strip();
+        String type = mediaType(contentType);
         String key;
         try {
             key = type + ":" + HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
@@ -59,7 +148,7 @@ final class ClinicalSummaryTextExtractor {
             Cached cached = CACHE.get(key);
             if (cached != null && System.nanoTime() - cached.created() < Duration.ofMinutes(15).toNanos()) return cached.extract();
         }
-        Extract extract = read(bytes, type);
+        Extract extract = read(bytes, type, ExtractionBudget.unlimited());
         int size = 2 * (extract.text().length() + extract.reason().length());
         if (size <= CACHE_BYTES) {
             synchronized (CACHE) {
@@ -76,17 +165,23 @@ final class ClinicalSummaryTextExtractor {
         return extract;
     }
 
-    private static Extract read(byte[] bytes, String type) throws IOException {
+    private static Extract read(byte[] bytes, String type, ExtractionBudget budget) throws IOException {
         if ("application/pdf".equals(type)) {
             try (PDDocument pdf = Loader.loadPDF(bytes)) {
                 if (!pdf.getCurrentAccessPermission().canExtractContent()) {
                     return new Extract("", false, "PDF does not permit text extraction.");
+                }
+                // The page count is read from the page tree, before any page is rendered to text.
+                if (budget.limited() && pdf.getNumberOfPages() > MAX_DISPLAY_PDF_PAGES) {
+                    return new Extract("", false, "PDF has more pages than the overview reads; open the original.");
                 }
                 PDFTextStripper stripper = new PDFTextStripper();
                 StringBuilder text = new StringBuilder();
                 boolean emptyPage = false;
                 boolean readablePage = false;
                 for (int page = 1; page <= pdf.getNumberOfPages(); page++) {
+                    // Checked between pages, so a long document stops at the limit with nothing partial shown.
+                    if (!budget.timeLeft()) return new Extract("", false, LIMIT_REASON);
                     stripper.setStartPage(page);
                     stripper.setEndPage(page);
                     String body = stripper.getText(pdf);
