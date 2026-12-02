@@ -112,10 +112,12 @@ def negated_phrases(passages, wrapped=False, elsewhere=()):
 
 # Words that start a new, positive clause after a negated list ("denies cough and HAS fever", "no wheeze, fever FOR two days"):
 # a negator before them does not cover what follows them.
-CLAUSE_BREAKERS = {'has', 'have', 'had', 'having', 'reports', 'reported', 'complains', 'presents', 'presented', 'developed',
-                   'but', 'however', 'although', 'though', 'whereas', 'while'}
+# ("reported" is not one: "no reported fever" is a negation.)
+CLAUSE_BREAKERS = {'has', 'have', 'had', 'having', 'reports', 'complains', 'presents', 'but', 'however', 'although', 'though',
+                   'whereas', 'while'}
 DURATION = {'for', 'since', 'day', 'days', 'week', 'weeks', 'month', 'months', 'hour', 'hours', 'yesterday', 'today',
-            'overnight', 'ago'}
+            'overnight', 'ago', 'twice', 'once', 'thrice', 'times', 'daily', 'weekly', 'nightly', 'every', 'each', 'often',
+            'occasionally', 'intermittent', 'intermittently', 'constant', 'constantly', 'recurrent', 'recurrently'}
 
 
 def _covered(sentence_words, position, stop, segments=None):
@@ -190,6 +192,10 @@ def _names_person(person, text):
 SIDE_ABBREVIATION = re.compile(r"\b(?:R|L|Rt|Lt|RUL|RML|RLL|LUL|LLL|RIF|LIF|RUQ|RLQ|LUQ|LLQ|RHS|LHS|RSB|LSB|RE|LE)\b")
 
 
+# The abbreviations that cannot be anything else in a POINT ("L" is a litre, "RE" is "regarding"): lung lobes, quadrants, Rt/Lt.
+UNAMBIGUOUS_SIDE = re.compile(r"\b(?:Rt|Lt|RUL|RML|RLL|LUL|LLL|RIF|LIF|RUQ|RLQ|LUQ|LLQ|RHS|LHS|RSB|LSB)\b")
+
+
 def sides_of(text):
     """The sides a text gives, in words or in the usual abbreviations."""
     found = {m.lower() for m in SIDE.findall(text)}
@@ -205,7 +211,8 @@ def added_sides(text, cited, document=''):
     part of the note ("total right shoulder replacement" in the procedure, a consent passage cited), so a side is flagged
     only when the cited passages state the other side, or when neither the cited passages nor the note give it."""
     given = sides_of(cited)
-    wanted = {m.lower() for m in SIDE.findall(text)} - given
+    wanted = ({m.lower() for m in SIDE.findall(text)}
+              | {'right' if m.startswith('R') else 'left' for m in UNAMBIGUOUS_SIDE.findall(text)}) - given
     return sorted(side for side in wanted if given or side not in sides_of(document))
 
 
