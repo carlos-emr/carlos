@@ -149,11 +149,12 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
 .cs-head {
   height: var(--cs-head-h);
   background: var(--box-color);
-  color: #fff;
+  color: var(--box-fg, #fff);
   display: flex; align-items: center; gap: 0.375rem;
   padding: 0 0.125rem 0 0.25rem;
   line-height: 1;
 }
+.cs-head.is-bold .cs-title { font-weight: 700; }
 .cs-title { font-weight: 400; flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cs-count { font-variant-numeric: tabular-nums; white-space: nowrap; font: inherit; font-size: .92em; color: inherit; background: transparent; border: 0; padding: 0 .25rem; border-radius: 3px; line-height: 1; }
 button.cs-count { background: rgba(255,255,255,.22); }
@@ -241,7 +242,11 @@ button.cs-count .cs-when-closed::after { content: " \25BE"; }
 .cs-drawer.has-data .cs-drawer-head { --box-color: var(--cs-alert); }
 .cs-chips { display: flex; flex-wrap: wrap; gap: .25rem; padding: .125rem .25rem; min-height: var(--cs-row-h); align-content: center; }
 .cs-chip { border: 1px solid var(--cs-border); border-left: .25rem solid var(--box-color); border-radius: 3px; padding: 0 .375rem; line-height: 1.35; color: var(--cs-muted); background: var(--cs-row-bg); white-space: nowrap; }
-.cs-chip.has-data { color: var(--cs-alert); border-color: var(--cs-alert); border-left-color: var(--box-color); background: var(--cs-alert-bg); }
+/* Empty: dashed, grey, italic. Has data: solid red outline, bold red text and its count. */
+.cs-chip:not(.has-data) { border-style: dashed; border-left-style: solid; font-style: italic; opacity: .8; }
+.cs-chip.has-data { color: var(--cs-alert); border-color: var(--cs-alert); border-left-color: var(--box-color); background: var(--cs-alert-bg); font-weight: 700; }
+.cs-chip-n { margin-left: .25rem; padding: 0 .25rem; border-radius: 999px; background: var(--cs-alert); color: #fff; font-size: .9em; }
+.cs-mini.is-empty .cs-head { opacity: .55; }
 .cs-drawer-boxes {
   display: none; position: absolute; top: var(--cs-head-h); left: 0; z-index: 35;
   width: max(100%, var(--cs-expanded-w));
@@ -292,6 +297,37 @@ button.cs-count .cs-when-closed::after { content: " \25BE"; }
 .cs-json { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .75rem; height: 12rem; }
 .cs-toast { position: fixed; z-index: 60; bottom: calc(1rem + env(safe-area-inset-bottom, 0px)); right: max(1rem, env(safe-area-inset-right, 0px)); }
 
+/* ---- Per-box text size (user setting) ---- */
+.cs-slot, .cs-mini { font-size: var(--cs-box-font, inherit); }
+
+/* ---- Search ---- */
+.cs-search { display: flex; align-items: center; gap: .25rem; }
+.cs-search .form-control { font-size: .75rem; padding-block: 0; line-height: 1.4; width: 9rem; max-width: 50vw; min-height: 0; }
+.cs-search-sum { white-space: nowrap; font-variant-numeric: tabular-nums; }
+mark.cs-hit { background: #ffff66; color: inherit; padding: 0; }
+.cs-slot.is-nomatch .cs-head { opacity: .45; }
+.cs-slot.is-nomatch .cs-title::after { content: " \00b7  no match"; }
+.cs-note-hidden { display: none; }
+
+/* ---- Documents grouped by type ---- */
+.cs-row.is-group { background: var(--cs-row-alt); color: var(--cs-fg); font-weight: 700; }
+.cs-row.is-group .cs-row-title { color: inherit; }
+.cs-hbtn.cs-sort { width: auto; font-weight: 400; padding: 0 .25rem; background: rgba(255,255,255,.22); font-size: .92em; }
+
+/* ---- Refresh after an addition: only the changed box reloads ---- */
+.cs-refresh-dot { display: none; }
+.cs-slot.is-refreshing .cs-refresh-dot { display: inline-block; animation: cs-spin .8s linear infinite; }
+@keyframes cs-spin { to { transform: rotate(360deg); } }
+@keyframes cs-flash { from { background: #ffff99; } to { background: var(--cs-row-bg); } }
+.cs-row.is-new { animation: cs-flash 2.6s ease-out; }
+.cs-slot.is-refreshed > .cs-box { outline: 2px solid #ffcc00; }
+
+/* ---- Dialogs (box settings, stand-in popup) ---- */
+.cs-modal { font-family: var(--cs-font-family); font-size: .875rem; }
+.cs-modal .form-label { margin-bottom: .125rem; font-size: .8rem; color: var(--cs-muted); }
+.cs-modal .row + .row { margin-top: .5rem; }
+.cs-modal .form-control-color { width: 3rem; padding: .125rem; }
+
 @media (prefers-reduced-motion: reduce) {
   #cs-root * { transition: none !important; }
 }
@@ -306,14 +342,19 @@ button.cs-count .cs-when-closed::after { content: " \25BE"; }
     <span class="cs-patient-name" id="cs-name"></span>
     <span class="cs-patient-facts" id="cs-facts"></span>
     <span class="cs-bar-tools">
+      <span class="cs-search" role="search">
+        <label class="visually-hidden" for="cs-search">Search this chart</label>
+        <input id="cs-search" type="search" class="form-control form-control-sm" placeholder="Search chart ( / )" autocomplete="off" spellcheck="false">
+        <span class="cs-search-sum" id="cs-search-sum" aria-live="polite"></span>
+      </span>
       <label class="visually-hidden" for="cs-patient-pick">Test patient</label>
       <select id="cs-patient-pick" class="form-select form-select-sm w-auto">
-        <option value="full">Test case: full history</option>
-        <option value="minimal">Test case: minimal history</option>
+        <option value="full">Test: full history</option>
+        <option value="minimal">Test: minimal history</option>
       </select>
       <label class="visually-hidden" for="cs-layout-pick">Layout</label>
       <select id="cs-layout-pick" class="form-select form-select-sm w-auto" title="Switch layout preset"></select>
-      <span class="cs-layout-chip" id="cs-layout-chip" hidden>customised</span>
+      <span class="cs-layout-chip" id="cs-layout-chip" hidden title="This layout has been changed from its preset">edited</span>
       <button type="button" class="btn btn-sm btn-light" data-bs-toggle="offcanvas" data-bs-target="#cs-config" aria-controls="cs-config">Configure layout</button>
     </span>
   </header>
@@ -378,6 +419,10 @@ button.cs-count .cs-when-closed::after { content: " \25BE"; }
       </select>
 
       <h3>Sizes <span class="text-lowercase fw-normal">(clinic variables)</span></h3>
+      <div class="cs-size-row">
+        <label for="cs-font">Font<div class="cs-var">--cs-font-family</div></label>
+        <select id="cs-font" class="form-select form-select-sm"></select><span></span>
+      </div>
       <div id="cs-sizes"></div>
 
       <h3>Boxes</h3>
@@ -393,6 +438,30 @@ button.cs-count .cs-when-closed::after { content: " \25BE"; }
       <textarea id="cs-json" class="form-control cs-json" readonly aria-label="Layout JSON"></textarea>
       <button type="button" class="btn btn-sm btn-outline-secondary mt-2" id="cs-copy">Copy JSON</button>
     </div>
+  </div>
+
+  <div class="modal" id="cs-box-modal" tabindex="-1" data-bs-backdrop="false" aria-labelledby="cs-box-modal-title" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered cs-modal" style="max-width: 24rem"><div class="modal-content shadow">
+      <div class="modal-header py-2"><h2 class="modal-title fs-6" id="cs-box-modal-title">Box settings</h2>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
+      <div class="modal-body" id="cs-box-modal-body"></div>
+      <div class="modal-footer py-1"><span class="small text-body-secondary me-auto">Saved to your layout as you change it.</span>
+        <button type="button" class="btn btn-sm btn-outline-secondary" id="cs-box-reset">Reset this box</button></div>
+    </div></div>
+  </div>
+
+  <div class="modal" id="cs-add-modal" tabindex="-1" aria-labelledby="cs-add-modal-title" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered cs-modal" style="max-width: 26rem"><form class="modal-content" id="cs-add-form">
+      <div class="modal-header py-2"><h2 class="modal-title fs-6" id="cs-add-modal-title">Add</h2>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
+      <div class="modal-body">
+        <p class="small text-body-secondary mb-2">Stands in for the legacy popup window. When it saves, it tells the chart which box changed, and only that box reloads.</p>
+        <div id="cs-add-fields"></div>
+      </div>
+      <div class="modal-footer py-1">
+        <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+        <button type="submit" class="btn btn-sm btn-primary">Save</button></div>
+    </form></div>
   </div>
 
   <div class="cs-toast toast align-items-center border-0 text-bg-dark" id="cs-toast" role="status" aria-live="polite" aria-atomic="true">
@@ -418,7 +487,7 @@ button.cs-count .cs-when-closed::after { content: " \25BE"; }
     { id: 'preventions', title: 'Preventions', add: 'Add a prevention', dot: true },
     { id: 'ticklers', title: 'Tickler', add: 'Add a tickler' },
     { id: 'messenger', title: 'Messenger', add: 'Write a message' },
-    { id: 'documents', title: 'Documents', add: 'Upload a document' },
+    { id: 'documents', title: 'Documents', add: 'Upload a document', sorts: true },
     { id: 'labs', title: 'Lab Result', add: 'Open the lab requisition' },
     { id: 'hrm', title: 'HRM Documents', add: 'Open HRM' },
     { id: 'measurements', title: 'Measurements', add: 'Add measurements' },
@@ -463,7 +532,7 @@ button.cs-count .cs-when-closed::after { content: " \25BE"; }
    * 2. Presets: starting points, not the only possible layouts.
    * ------------------------------------------------------------------ */
   var DEFAULT_SETTINGS = {
-    expandOnHover: true, fitToScreen: true, emptyBoxes: 'tuck',
+    expandOnHover: true, fitToScreen: true, emptyBoxes: 'tuck', font: 'arial',
     sizes: { visibleRows: 6, expandRows: 20, rowHeight: 18, leftWidth: 20, rightWidth: 20, expandedWidth: 30, hoverDelay: 250 }
   };
   var DEFAULT_LEFT = ['familyDoctor', 'preventions', 'ticklers', 'messenger', 'documents', 'labs', 'hrm', 'measurements', 'consultations', 'forms', 'eforms'];
@@ -471,19 +540,19 @@ button.cs-count .cs-when-closed::after { content: " \25BE"; }
   var DEFAULT_RIGHT = ['diseaseRegistry', 'familyHistory', 'allergies', 'medications', 'otherMeds', 'riskFactors', 'unresolvedIssues', 'resolvedIssues', 'dsAlerts', 'careTeam'];
   var PRESETS = {
     familyPractice: {
-      label: 'Default (family practice)',
+      label: 'Default (family practice)', short: 'Default',
       regions: { left: DEFAULT_LEFT, cpp: DEFAULT_CPP, right: DEFAULT_RIGHT.concat(CARDIAC_TESTS) },
       modes: allOff(CARDIAC_TESTS)
     },
     /* Cardiology (first version): left and centre as the default; the right column drops every
        default box and shows the latest result of each cardiac test instead. */
     cardiology: {
-      label: 'Cardiology',
+      label: 'Cardiology', short: 'Cardiology',
       regions: { left: DEFAULT_LEFT, cpp: DEFAULT_CPP, right: CARDIAC_TESTS.concat(DEFAULT_RIGHT) },
       modes: allOff(DEFAULT_RIGHT)
     },
     eyeCare: {
-      label: 'Eye care (draft)',
+      label: 'Eye care (draft)', short: 'Eye care',
       regions: {
         left: [],
         cpp: ['medicalHistory', 'concerns', 'familyHistory', 'reminders'],
@@ -511,6 +580,18 @@ button.cs-count .cs-when-closed::after { content: " \25BE"; }
     { key: 'hoverDelay', label: 'Hover delay', cssVar: '--cs-hover-delay', min: 0, max: 800, step: 50, unit: 'ms' }
   ];
 
+  /* User style settings. Only values from these lists (or a plain #rrggbb colour) are ever applied,
+     so a stored layout can't carry arbitrary CSS. The server would check the same lists. */
+  var FONTS = {
+    arial: { label: 'Arial (legacy)', stack: 'Arial, "Helvetica Neue", Helvetica, sans-serif' },
+    verdana: { label: 'Verdana', stack: 'Verdana, Geneva, sans-serif' },
+    tahoma: { label: 'Tahoma', stack: 'Tahoma, Verdana, sans-serif' },
+    system: { label: 'System font', stack: 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif' }
+  };
+  var TEXT_SIZES = { sm: 'Small (11px)', md: 'Default (12px)', lg: 'Large (13px)', xl: 'Larger (14px)' };
+  var TEXT_REM = { sm: 0.6875, md: 0.75, lg: 0.8125, xl: 0.875 };
+  var HEX = /^#[0-9a-f]{6}$/i;
+
   function clamp(n, lo, hi, dflt) { n = Number(n); return isFinite(n) ? Math.min(hi, Math.max(lo, Math.round(n))) : dflt; }
 
   function fromPreset(id) {
@@ -532,7 +613,14 @@ button.cs-count .cs-when-closed::after { content: " \25BE"; }
     });
     var modes = {};
     var rows = {};
+    var colors = {}, text = {}, boldHead = {}, sort = {};
     REGISTRY.forEach(function (b) {
+      var c = raw.colors && raw.colors[b.id];
+      if (typeof c === 'string' && HEX.test(c)) colors[b.id] = c.toLowerCase();
+      var t = raw.text && raw.text[b.id];
+      if (TEXT_SIZES[t] && t !== 'md') text[b.id] = t;
+      if (raw.boldHead && raw.boldHead[b.id] === true) boldHead[b.id] = true;
+      if (b.sorts && raw.sort && raw.sort[b.id] === 'type') sort[b.id] = 'type';
       if (!seen[b.id]) { regions.right.push(b.id); modes[b.id] = 'tuck'; }
       var m = raw.modes && raw.modes[b.id];
       if (MODES[m]) modes[b.id] = m; else if (!modes[b.id]) modes[b.id] = 'auto';
@@ -548,10 +636,12 @@ button.cs-count .cs-when-closed::after { content: " \25BE"; }
       version: 1,
       preset: PRESETS[raw.preset] ? raw.preset : 'familyPractice',
       regions: regions, modes: modes, rows: rows,
+      colors: colors, text: text, boldHead: boldHead, sort: sort,
       settings: {
         expandOnHover: s.expandOnHover !== false,
         fitToScreen: s.fitToScreen !== false,
         emptyBoxes: ['tuck', 'collapse', 'show'].indexOf(s.emptyBoxes) >= 0 ? s.emptyBoxes : 'tuck',
+        font: FONTS[s.font] ? s.font : 'arial',
         sizes: sizes
       }
     };
@@ -562,6 +652,9 @@ button.cs-count .cs-when-closed::after { content: " \25BE"; }
    *    database's demo patients 1 (full) and 4 (minimal). All FAKE.
    * ------------------------------------------------------------------ */
   function R(t, d, flags, v) { return { t: t, d: d || '', f: flags || [], v: v || '' }; }
+  /* A document row also carries its type (the legacy document categories). */
+  function D(t, d, c, flags) { var r = R(t, d, flags); r.c = c; return r; }
+  var DOC_TYPES = ['Consult', 'Lab', 'Radiology', 'Others'];
   var PATIENTS = {
     full: {
       name: 'FAKE-Jacky, FAKE-Jones',
@@ -574,10 +667,10 @@ button.cs-count .cs-when-closed::after { content: " \25BE"; }
         ticklers: [R('Call re: cardiology referral', '28-Nov-2026', ['overdue']), R('Review urinalysis with patient', '05-Dec-2026', ['unread']),
           R('Repeat ALT in 6 months', '30-Mar-2027')],
         messenger: [],
-        documents: [R('Diagnostic Test Report FAKE-Jacky FAKE-Jones', '29-Jun-2025'), R('Consultant Report FAKE-Jacky FAKE-Jones', '28-Jun-2025'),
-          R('Diagnostic Test Report FAKE-Jacky FAKE-Jones', '28-Jun-2025'), R('Consultant Report FAKE-Jacky FAKE-Jones', '24-Jun-2025'),
-          R('Respiratory Report FAKE-Jacky FAKE-Jones', '24-Jun-2025'), R('Holter Monitor Report', '02-May-2025'), R('Echocardiogram Report', '17-Apr-2025'),
-          R('Referral Letter', '10-Mar-2025')],
+        documents: [D('Diagnostic Test Report FAKE-Jacky FAKE-Jones', '29-Jun-2025', 'Radiology'), D('Consultant Report FAKE-Jacky FAKE-Jones', '28-Jun-2025', 'Consult'),
+          D('Diagnostic Test Report FAKE-Jacky FAKE-Jones', '28-Jun-2025', 'Radiology'), D('Consultant Report FAKE-Jacky FAKE-Jones', '24-Jun-2025', 'Consult'),
+          D('Respiratory Report FAKE-Jacky FAKE-Jones', '24-Jun-2025', 'Lab'), D('Holter Monitor Report', '02-May-2025', 'Others'), D('Echocardiogram Report', '17-Apr-2025', 'Others'),
+          D('Referral Letter', '10-Mar-2025', 'Consult')],
         labs: [R('TROPONIN HS', '14-Nov-2026', ['abn', 'unread']), R('LIPID PANEL', '14-Nov-2026', ['abn']), R('HbA1c', '14-Nov-2026'), R('CBC', '02-Sep-2026'),
           R('URINALYSIS', '09-Jun-2023', ['abn']), R('URINALYSIS', '09-Jun-2023'), R('URINALYSIS', '09-Jun-2023', ['abn']), R('URINALYSIS', '09-Jun-2023'),
           R('URINALYSIS', '09-Jun-2023'), R('URINALYSIS', '09-Jun-2023'), R('ELECTROLYTES', '12-Jan-2023'), R('CREATININE', '12-Jan-2023'),
@@ -636,7 +729,7 @@ button.cs-count .cs-when-closed::after { content: " \25BE"; }
    * 5. State, stored per viewer (in the real chart: per provider, server side).
    * ------------------------------------------------------------------ */
   var STORE_KEY = 'chartspace-mockup-layout-v3';
-  var state = { patient: 'full', config: fromPreset('familyPractice'), open: {} };
+  var state = { patient: 'full', config: fromPreset('familyPractice'), open: {}, query: '' };
   try {
     var stored = localStorage.getItem(STORE_KEY);
     if (stored) state.config = normalise(JSON.parse(stored));
@@ -656,14 +749,72 @@ button.cs-count .cs-when-closed::after { content: " \25BE"; }
     if (text !== undefined && text !== null) n.textContent = text;
     return n;
   }
-  function boxColor(def) { return 'var(--box-' + (def.color || def.id) + ')'; }
-  function rowsFor(id) {
+  function defaultColor(def) {
+    return getComputedStyle(document.documentElement).getPropertyValue('--box-' + (def.color || def.id)).trim() || '#5a5a5a';
+  }
+  function boxColor(def) { return state.config.colors[def.id] || 'var(--box-' + (def.color || def.id) + ')'; }
+  /* White heading text, or black on a light colour the user picked. */
+  function headFg(def) {
+    var c = state.config.colors[def.id];
+    if (!c) return '';
+    var n = parseInt(c.slice(1), 16), r = n >> 16, g = (n >> 8) & 255, b = n & 255;
+    return (0.299 * r + 0.587 * g + 0.114 * b) / 255 > 0.6 ? '#000' : '#fff';
+  }
+  function styleBox(node, head, def) {
+    node.style.setProperty('--box-color', boxColor(def));
+    var fg = headFg(def);
+    if (fg) node.style.setProperty('--box-fg', fg);
+    var t = state.config.text[def.id];
+    if (t) node.style.setProperty('--cs-box-font', TEXT_REM[t] + 'rem');
+    if (state.config.boldHead[def.id]) head.classList.add('is-bold');
+  }
+
+  /* What the box loader returns (the "server"), before search or grouping. */
+  function rawRows(id) {
     var d = PATIENTS[state.patient].data[id];
     if (!Array.isArray(d)) return [];
     if (!BY_ID[id].latest) return d;
     if (!d.length) return [];
     var latest = d[0];   /* newest first, as the server would send it */
     return latest.rows.map(function (r, i) { return R(r.t, i === 0 ? latest.d : '', r.f, r.v); });
+  }
+
+  /* Search: a row matches when its text, value, date or type contains the query. */
+  function matches(parts) {
+    var q = state.query;
+    return !q || parts.join(' ').toLowerCase().indexOf(q) >= 0;
+  }
+  /* Grouped by type: a heading row per type (it takes a row, but isn't counted), dates newest first within each. */
+  function arrange(id, rows) {
+    if (state.config.sort[id] !== 'type' || !rows.length) return rows;
+    var groups = {};
+    rows.forEach(function (r) { var k = r.c || 'Others'; (groups[k] = groups[k] || []).push(r); });
+    var out = [];
+    Object.keys(groups).sort().forEach(function (k) {
+      out.push({ t: k, n: groups[k].length, group: true, f: [], d: '', v: '' });
+      out.push.apply(out, groups[k]);
+    });
+    return out;
+  }
+  function arrangedRows(id) { return arrange(id, rawRows(id)); }
+  function rowsFor(id) {
+    return arrange(id, rawRows(id).filter(function (r) { return matches([r.t, r.v, r.d, r.c || '']); }));
+  }
+  function itemCount(rows) { return rows.filter(function (r) { return !r.group; }).length; }
+
+  /* Text with the search query marked, built from text nodes only (never HTML). */
+  function hl(parent, text) {
+    text = String(text);
+    var q = state.query;
+    var lower = text.toLowerCase();
+    var i = 0, j;
+    while (q && (j = lower.indexOf(q, i)) >= 0) {
+      if (j > i) parent.appendChild(document.createTextNode(text.slice(i, j)));
+      parent.appendChild(el('mark', 'cs-hit', text.slice(j, j + q.length)));
+      i = j + q.length;
+    }
+    if (i < text.length) parent.appendChild(document.createTextNode(text.slice(i)));
+    return parent;
   }
 
   function applySizes() {
@@ -674,57 +825,82 @@ button.cs-count .cs-when-closed::after { content: " \25BE"; }
     });
     root.style.setProperty('--cs-head-h', 'var(--cs-row-h)');
     root.classList.toggle('cs-hover-expand', state.config.settings.expandOnHover);
+    root.style.setProperty('--cs-font-family', FONTS[state.config.settings.font].stack);
   }
 
   function renderRow(def, r) {
+    if (r.group) {
+      var g = el('li', 'cs-row is-group');
+      g.appendChild(el('span', 'cs-row-title', r.t + ' (' + r.n + ')'));
+      return g;
+    }
     var li = el('li', 'cs-row');
     r.f.forEach(function (f) { li.classList.add('is-' + f); });
     if (def.plain) li.classList.add('is-plain');
     if (def.dot) li.appendChild(el('span', 'cs-dot'));
-    var a = el('a', 'cs-row-title', r.t);
+    var a = hl(el('a', 'cs-row-title'), r.t);
     a.href = '#';
     a.title = r.t;
     a.setAttribute('data-toast', 'Opens "' + r.t + '" in its viewer, as the legacy box does.');
     li.appendChild(a);
-    if (r.v) li.appendChild(el('span', 'cs-row-value', r.v));
-    if (r.d) li.appendChild(el('span', 'cs-row-meta', r.d));
+    if (r.v) li.appendChild(hl(el('span', 'cs-row-value'), r.v));
+    if (r.d) li.appendChild(hl(el('span', 'cs-row-meta'), r.d));
     return li;
   }
 
   function renderBox(def, rows, opts) {
     var visible = fit[def.id] || state.config.rows[def.id] || state.config.settings.sizes.visibleRows;
+    opts = opts || {};
     var empty = rows.length === 0;
-    var collapsed = empty && state.config.settings.emptyBoxes === 'collapse' && state.config.modes[def.id] !== 'always';
+    var collapsed = opts.nomatch || (empty && state.config.settings.emptyBoxes === 'collapse' && state.config.modes[def.id] !== 'always');
     var shownRows = collapsed ? 0 : Math.max(1, Math.min(rows.length, visible));
     var more = !collapsed && rows.length > visible;
+    var items = itemCount(rows);
+    var shownItems = itemCount(rows.slice(0, shownRows));
 
     var slot = el('div', 'cs-slot');
     slot.dataset.box = def.id;
     slot.style.setProperty('--rows', shownRows);
-    slot.style.setProperty('--box-color', boxColor(def));
     if (more) slot.classList.add('has-more');
+    if (opts.nomatch) slot.classList.add('is-nomatch');
     if (!empty) slot.classList.add('can-expand');
     if (collapsed) slot.classList.add('is-collapsed');
     if (state.open[def.id]) slot.classList.add('is-open');
 
     var box = el('div', 'cs-box');
     var head = el('div', 'cs-head');
+    styleBox(slot, head, def);
     var title = el('span', 'cs-title', def.title);
     head.appendChild(title);
+    var spin = el('span', 'cs-refresh-dot', '\u21bb');
+    spin.setAttribute('aria-hidden', 'true');
+    head.appendChild(spin);
+    if (def.sorts && rawRows(def.id).length) {
+      var byType = state.config.sort[def.id] === 'type';
+      var sortBtn = el('button', 'cs-hbtn cs-sort', byType ? 'Type' : 'Date');
+      sortBtn.type = 'button';
+      sortBtn.title = byType ? 'Grouped by type. Click to list by date.' : 'Listed by date. Click to group by type.';
+      sortBtn.setAttribute('aria-label', sortBtn.title);
+      sortBtn.addEventListener('click', function () {
+        if (byType) delete state.config.sort[def.id]; else state.config.sort[def.id] = 'type';
+        commit();
+      });
+      head.appendChild(sortBtn);
+    }
     if (!empty) {
       var pinned = slot.classList.contains('is-open');
       var count = el(more ? 'button' : 'span', 'cs-count');
-      count.appendChild(el('span', 'cs-when-closed', more ? visible + ' of ' + rows.length : String(rows.length)));
-      count.appendChild(el('span', 'cs-when-open', pinned ? 'Show less' : String(rows.length)));
+      count.appendChild(el('span', 'cs-when-closed', more ? shownItems + ' of ' + items : String(items)));
+      count.appendChild(el('span', 'cs-when-open', pinned ? 'Show less' : String(items)));
       if (more) {
-        var left = rows.length - visible;
+        var left = items - shownItems;
         count.type = 'button';
         count.setAttribute('aria-expanded', pinned ? 'true' : 'false');
-        count.title = left + ' more. ' + (state.config.settings.expandOnHover ? 'Hover or click' : 'Click') + ' to see all ' + rows.length + '.';
-        count.setAttribute('aria-label', 'Showing ' + visible + ' of ' + rows.length + '. ' + count.title);
+        count.title = left + ' more. ' + (state.config.settings.expandOnHover ? 'Hover or click' : 'Click') + ' to see all ' + items + '.';
+        count.setAttribute('aria-label', 'Showing ' + shownItems + ' of ' + items + '. ' + count.title);
         count.addEventListener('click', function () { state.open[def.id] = !state.open[def.id]; render(); });
       } else {
-        count.title = 'Showing all ' + rows.length;
+        count.title = 'Showing all ' + items;
       }
       head.appendChild(count);
     }
@@ -734,11 +910,17 @@ button.cs-count .cs-when-closed::after { content: " \25BE"; }
     tuck.title = 'Move into "More boxes"';
     tuck.addEventListener('click', function () { state.config.modes[def.id] = 'tuck'; commit(); toast(def.title + ' moved into "More boxes".'); });
     head.appendChild(tuck);
+    var gear = el('button', 'cs-hbtn cs-tuck', '\u2699');
+    gear.type = 'button';
+    gear.setAttribute('aria-label', def.title + ' settings');
+    gear.title = 'Box settings: column, position, items, colour, text size';
+    gear.addEventListener('click', function () { openBoxSettings(def.id); });
+    head.appendChild(gear);
     var add = el('button', 'cs-hbtn', '+');
     add.type = 'button';
     add.setAttribute('aria-label', def.add);
     add.title = def.add;
-    add.setAttribute('data-toast', def.add + ' (opens the existing legacy window).');
+    add.addEventListener('click', function () { openAdd(def); });
     head.appendChild(add);
     box.appendChild(head);
 
@@ -758,9 +940,9 @@ button.cs-count .cs-when-closed::after { content: " \25BE"; }
   }
 
   function renderMini(def, rows) {
-    var mini = el('div', 'cs-mini');
-    mini.style.setProperty('--box-color', boxColor(def));
+    var mini = el('div', 'cs-mini' + (rows.length ? '' : ' is-empty'));
     var head = el('div', 'cs-head');
+    styleBox(mini, head, def);
     head.appendChild(el('span', 'cs-title', def.title));
     if (rows.length) head.appendChild(el('span', 'cs-count', String(rows.length)));
     var show = el('button', 'cs-hbtn cs-show', 'Show in column');
@@ -771,25 +953,32 @@ button.cs-count .cs-when-closed::after { content: " \25BE"; }
       toast(def.title + ' is back in its column.');
     });
     head.appendChild(show);
+    var add = el('button', 'cs-hbtn', '+');
+    add.type = 'button';
+    add.setAttribute('aria-label', def.add);
+    add.title = def.add;
+    add.addEventListener('click', function () { openAdd(def); });
+    head.appendChild(add);
     mini.appendChild(head);
-    if (rows.length) {
-      var ul = el('ul', 'cs-rows');
-      rows.forEach(function (r) { ul.appendChild(renderRow(def, r)); });
-      mini.appendChild(ul);
-    }
+    var ul = el('ul', 'cs-rows');
+    if (rows.length) rows.forEach(function (r) { ul.appendChild(renderRow(def, r)); });
+    else { var none = el('li', 'cs-row cs-empty-row'); none.appendChild(el('span', 'cs-row-title', 'None recorded')); ul.appendChild(none); }
+    mini.appendChild(ul);
     return mini;
   }
 
   function renderDrawer(region, defs) {
     var drawer = el('div', 'cs-drawer');
-    var withData = defs.filter(function (d) { return rowsFor(d.id).length > 0; });
+    /* Boxes with something in them come first, and look different from the empty ones. */
+    defs = defs.slice().sort(function (a, b) { return (rawRows(b.id).length > 0) - (rawRows(a.id).length > 0); });
+    var withData = defs.filter(function (d) { return rawRows(d.id).length > 0; });
     if (withData.length) drawer.classList.add('has-data');
     if (state.open['drawer-' + region]) drawer.classList.add('is-open');
     var panel = drawer;
     var head = el('div', 'cs-head cs-drawer-head');
     head.style.setProperty('--box-color', 'var(--cs-drawer-head)');
     if (withData.length) head.style.setProperty('--box-color', 'var(--cs-alert)');
-    head.appendChild(el('span', 'cs-title', 'More boxes (' + defs.length + ')' + (withData.length ? ' · ' + withData.length + ' with data' : '')));
+    head.appendChild(el('span', 'cs-title', 'More boxes (' + defs.length + ')' + (withData.length ? ' \u00b7 ' + withData.length + ' with data' : ' \u00b7 all empty')));
     var pin = el('button', 'cs-hbtn', drawer.classList.contains('is-open') ? '▴' : '▾');
     pin.type = 'button';
     pin.setAttribute('aria-label', 'Open More boxes');
@@ -799,13 +988,16 @@ button.cs-count .cs-when-closed::after { content: " \25BE"; }
     panel.appendChild(head);
     var chips = el('div', 'cs-chips');
     defs.forEach(function (d) {
-      var c = el('span', 'cs-chip' + (rowsFor(d.id).length ? ' has-data' : ''), d.title);
+      var n = itemCount(rawRows(d.id));
+      var c = el('span', 'cs-chip' + (n ? ' has-data' : ''), d.title);
       c.style.setProperty('--box-color', boxColor(d));
+      c.title = n ? d.title + ': ' + n + ' on file' : d.title + ': nothing recorded';
+      if (n) c.appendChild(el('span', 'cs-chip-n', String(n)));
       chips.appendChild(c);
     });
     panel.appendChild(chips);
     var boxes = el('div', 'cs-drawer-boxes');
-    defs.forEach(function (d) { boxes.appendChild(renderMini(d, rowsFor(d.id))); });
+    defs.forEach(function (d) { boxes.appendChild(renderMini(d, arrangedRows(d.id))); });
     panel.appendChild(boxes);
     return drawer;
   }
@@ -820,8 +1012,16 @@ button.cs-count .cs-when-closed::after { content: " \25BE"; }
       var def = BY_ID[id];
       var mode = cfg.modes[id];
       if (mode === 'off') return;
+      var raw = rawRows(id);
       var rows = rowsFor(id);
-      if (mode === 'tuck' || (rows.length === 0 && cfg.settings.emptyBoxes === 'tuck' && mode !== 'always')) { tucked.push(def); return; }
+      /* While searching, a box with matches is shown in its column even if it is tucked away,
+         and a box with data but no match shrinks to a dimmed title bar. */
+      if (state.query && raw.length) {
+        if (rows.length) { host.appendChild(renderBox(def, rows)); shown++; return; }
+        if (mode === 'tuck') { tucked.push(def); return; }
+        host.appendChild(renderBox(def, [], { nomatch: true })); shown++; return;
+      }
+      if (mode === 'tuck' || (raw.length === 0 && cfg.settings.emptyBoxes === 'tuck' && mode !== 'always')) { tucked.push(def); return; }
       host.appendChild(renderBox(def, rows));
       shown++;
     });
@@ -837,17 +1037,42 @@ button.cs-count .cs-when-closed::after { content: " \25BE"; }
       host.appendChild(el('div', 'cs-notes-empty', 'No encounter notes yet. Notes are written in the legacy eChart for now.'));
       return;
     }
-    notes.forEach(function (n) {
+    var shownNotes = matchingNotes();
+    if (!shownNotes.length) {
+      host.appendChild(el('div', 'cs-notes-empty', 'No notes match "' + state.query + '".'));
+      return;
+    }
+    shownNotes.forEach(function (n) {
       var card = el('article', 'cs-note');
-      var body = el('div', 'cs-note-body', n.text);
-      if (n.sign) { body.appendChild(document.createTextNode('\n')); body.appendChild(el('span', 'cs-note-sign', '[' + n.sign + ']')); }
+      var body = hl(el('div', 'cs-note-body'), n.text);
+      if (n.sign) { body.appendChild(document.createTextNode('\n')); body.appendChild(hl(el('span', 'cs-note-sign'), '[' + n.sign + ']')); }
       card.appendChild(body);
       var bar = el('div', 'cs-note-bar');
-      bar.appendChild(el('span', '', n.type));
-      bar.appendChild(el('span', '', 'Encounter date: ' + n.date));
+      bar.appendChild(hl(el('span'), n.type));
+      bar.appendChild(hl(el('span'), 'Encounter date: ' + n.date));
       card.appendChild(bar);
       host.appendChild(card);
     });
+  }
+
+  function matchingNotes() {
+    return PATIENTS[state.patient].notes.filter(function (n) { return matches([n.text, n.type, n.date, n.sign]); });
+  }
+
+  function renderSearchSummary() {
+    var sum = document.getElementById('cs-search-sum');
+    var typed = document.getElementById('cs-search').value.trim();
+    if (!state.query) { sum.textContent = typed ? 'Keep typing' : ''; return; }
+    var rows = 0, boxes = 0;
+    REGISTRY.forEach(function (b) {
+      if (state.config.modes[b.id] === 'off') return;
+      var m = itemCount(rowsFor(b.id));
+      if (m) { rows += m; boxes++; }
+    });
+    var notes = matchingNotes().length;
+    sum.textContent = rows || notes
+      ? rows + ' in ' + boxes + (boxes === 1 ? ' box' : ' boxes') + ', ' + notes + (notes === 1 ? ' note' : ' notes')
+      : 'No matches';
   }
 
   function renderPatient() {
@@ -990,6 +1215,7 @@ button.cs-count .cs-when-closed::after { content: " \25BE"; }
     layout.toggleAttribute('data-empty-left', left === 0);
     layout.toggleAttribute('data-empty-right', right === 0);
     renderNotes();
+    renderSearchSummary();
   }
 
   /* ------------------------------------------------------------------ *
@@ -1001,6 +1227,7 @@ button.cs-count .cs-when-closed::after { content: " \25BE"; }
     document.getElementById('cs-opt-fit').checked = cfg.settings.fitToScreen;
     document.getElementById('cs-opt-empty').value = cfg.settings.emptyBoxes;
     document.getElementById('cs-preset').value = cfg.preset;
+    document.getElementById('cs-font').value = cfg.settings.font;
 
     var sizes = document.getElementById('cs-sizes');
     sizes.textContent = '';
@@ -1017,7 +1244,7 @@ button.cs-count .cs-when-closed::after { content: " \25BE"; }
       var out = el('output', '', cfg.settings.sizes[spec.key] + spec.unit);
       out.htmlFor = input.id;
       input.addEventListener('input', function () {
-        cfg.settings.sizes[spec.key] = Number(input.value);
+        state.config.settings.sizes[spec.key] = Number(input.value);
         out.textContent = input.value + spec.unit;
         commit(true);
       });
@@ -1069,7 +1296,7 @@ button.cs-count .cs-when-closed::after { content: " \25BE"; }
         rows.setAttribute('aria-label', def.title + ': rows before more (blank uses the default)');
         rows.value = cfg.rows[id] || '';
         rows.addEventListener('change', function () {
-          if (rows.value === '') delete cfg.rows[id]; else cfg.rows[id] = clamp(rows.value, 1, 30, 6);
+          if (rows.value === '') delete state.config.rows[id]; else state.config.rows[id] = clamp(rows.value, 1, 30, 6);
           commit(true);
         });
         rowsTd.appendChild(rows); tr.appendChild(rowsTd);
@@ -1088,6 +1315,12 @@ button.cs-count .cs-when-closed::after { content: " \25BE"; }
           });
           moveTd.appendChild(b);
         });
+        var cog = el('button', 'cs-move', '\u2699');
+        cog.type = 'button';
+        cog.setAttribute('aria-label', 'More settings for ' + def.title);
+        cog.title = 'Colour, text size and more';
+        cog.addEventListener('click', function () { openBoxSettings(id); });
+        moveTd.appendChild(cog);
         tr.appendChild(moveTd);
         tbody.appendChild(tr);
       });
@@ -1103,11 +1336,269 @@ button.cs-count .cs-when-closed::after { content: " \25BE"; }
     else renderConfig();
   }
 
+  /* ------------------------------------------------------------------ *
+   * 8. Box settings dialog: one box's column, position, mode, items,
+   *    heading colour, bold heading, text size and (Documents) order.
+   * ------------------------------------------------------------------ */
+  var boxModalEl = document.getElementById('cs-box-modal');
+  var editing = null;
+
+  function field(labelText, control, help) {
+    var wrap = el('div', 'row align-items-center g-2');
+    var l = el('label', 'col-5 form-label', labelText);
+    l.htmlFor = control.id;
+    var c = el('div', 'col-7');
+    c.appendChild(control);
+    if (help) c.appendChild(el('div', 'form-text mt-0', help));
+    wrap.appendChild(l); wrap.appendChild(c);
+    return wrap;
+  }
+  function selectOf(id, options, value) {
+    var sel = el('select', 'form-select form-select-sm');
+    sel.id = id;
+    Object.keys(options).forEach(function (k) { var o = el('option', '', options[k]); o.value = k; sel.appendChild(o); });
+    sel.value = value;
+    return sel;
+  }
+  function regionOf(id) {
+    return REGIONS.filter(function (r) { return state.config.regions[r].indexOf(id) >= 0; })[0];
+  }
+
+  function buildBoxSettings() {
+    var id = editing, def = BY_ID[id], cfg = state.config;
+    /* Handlers read state.config when they run: every save replaces the layout object. */
+    var body = document.getElementById('cs-box-modal-body');
+    body.textContent = '';
+    document.getElementById('cs-box-modal-title').textContent = def.title + ' box';
+    var region = regionOf(id);
+
+    var col = selectOf('cs-b-col', REGION_HEADINGS, region);
+    col.addEventListener('change', function () {
+      state.config.regions[region] = state.config.regions[region].filter(function (x) { return x !== id; });
+      state.config.regions[col.value].push(id);
+      commit(); buildBoxSettings();
+    });
+    body.appendChild(field('Column', col));
+
+    var list = cfg.regions[region], idx = list.indexOf(id);
+    var pos = el('div', 'd-flex align-items-center gap-1');
+    pos.id = 'cs-b-pos';
+    [['↑ Up', -1], ['↓ Down', 1]].forEach(function (m) {
+      var b = el('button', 'btn btn-sm btn-outline-secondary py-0', m[0]);
+      b.type = 'button';
+      var to = idx + m[1];
+      b.disabled = to < 0 || to >= list.length;
+      b.addEventListener('click', function () { var l = state.config.regions[region]; l.splice(idx, 1); l.splice(to, 0, id); commit(); buildBoxSettings(); });
+      pos.appendChild(b);
+    });
+    pos.appendChild(el('span', 'small text-body-secondary ms-1', (idx + 1) + ' of ' + list.length));
+    body.appendChild(field('Position', pos));
+
+    var mode = selectOf('cs-b-mode', MODES, cfg.modes[id]);
+    mode.addEventListener('change', function () { state.config.modes[id] = mode.value; commit(); });
+    body.appendChild(field('Shows', mode));
+
+    var items = el('input', 'form-control form-control-sm');
+    items.type = 'number'; items.min = 1; items.max = 30; items.id = 'cs-b-items';
+    items.placeholder = 'Fit to screen';
+    items.value = cfg.rows[id] || '';
+    items.addEventListener('change', function () {
+      if (items.value === '') delete state.config.rows[id]; else state.config.rows[id] = clamp(items.value, 1, 30, 6);
+      items.value = state.config.rows[id] || '';
+      commit();
+    });
+    body.appendChild(field('Items to show', items, 'The most rows before "6 of 18". Blank: share the column\'s room.'));
+
+    var colorWrap = el('div', 'd-flex align-items-center gap-1');
+    colorWrap.id = 'cs-b-color-wrap';
+    var color = el('input', 'form-control form-control-sm form-control-color');
+    color.type = 'color'; color.id = 'cs-b-color';
+    color.value = cfg.colors[id] || defaultColor(def);
+    color.setAttribute('aria-label', 'Heading colour');
+    color.addEventListener('input', function () { state.config.colors[id] = color.value; commit(true); });
+    var dflt = el('button', 'btn btn-sm btn-outline-secondary py-0', 'Default');
+    dflt.type = 'button';
+    dflt.disabled = !cfg.colors[id];
+    dflt.addEventListener('click', function () { delete state.config.colors[id]; commit(); buildBoxSettings(); });
+    colorWrap.appendChild(color); colorWrap.appendChild(dflt);
+    body.appendChild(field('Heading colour', colorWrap));
+
+    var bold = el('input', 'form-check-input');
+    bold.type = 'checkbox'; bold.id = 'cs-b-bold';
+    bold.checked = !!cfg.boldHead[id];
+    bold.addEventListener('change', function () { if (bold.checked) state.config.boldHead[id] = true; else delete state.config.boldHead[id]; commit(); });
+    var boldWrap = el('div', 'form-check mb-0'); boldWrap.appendChild(bold);
+    var boldField = field('Bold heading', boldWrap);
+    boldField.querySelector('label').htmlFor = 'cs-b-bold';
+    body.appendChild(boldField);
+
+    var size = selectOf('cs-b-size', TEXT_SIZES, cfg.text[id] || 'md');
+    size.addEventListener('change', function () { if (size.value === 'md') delete state.config.text[id]; else state.config.text[id] = size.value; commit(); });
+    body.appendChild(field('Text size', size));
+
+    if (def.sorts) {
+      var order = selectOf('cs-b-order', { date: 'By date, newest first', type: 'Grouped by type' }, cfg.sort[id] || 'date');
+      order.addEventListener('change', function () { if (order.value === 'type') state.config.sort[id] = 'type'; else delete state.config.sort[id]; commit(); });
+      body.appendChild(field('Order', order));
+    }
+  }
+
+  function openBoxSettings(id) {
+    editing = id;
+    buildBoxSettings();
+    if (window.bootstrap) window.bootstrap.Modal.getOrCreateInstance(boxModalEl).show();
+  }
+  document.getElementById('cs-box-reset').addEventListener('click', function () {
+    var cfg = state.config, id = editing;
+    [cfg.colors, cfg.text, cfg.boldHead, cfg.sort, cfg.rows].forEach(function (m) { delete m[id]; });
+    commit(); buildBoxSettings();
+  });
+
+  /* ------------------------------------------------------------------ *
+   * 9. Refresh after an addition. The legacy Tickler popup already
+   *    broadcasts on a per-patient channel; here every popup does, naming
+   *    the box that changed, and the chart reloads only that box.
+   * ------------------------------------------------------------------ */
+  var CHANNEL = 'carlos_chart_refresh_';
+  function openChannel(patient) {
+    try { return typeof BroadcastChannel === 'function' ? new BroadcastChannel(CHANNEL + patient) : null; } catch (e) { return null; }
+  }
+  Object.keys(PATIENTS).forEach(function (p) {
+    var ch = openChannel(p);
+    if (ch) ch.onmessage = function (e) {
+      if (p === state.patient && e.data && BY_ID[e.data.block]) refreshBlock(e.data.block);
+    };
+  });
+  /* What a popup does after it saves: say which box changed. */
+  function announce(block) {
+    var ch = openChannel(state.patient);
+    if (ch) { ch.postMessage({ block: block }); ch.close(); } else refreshBlock(block);
+  }
+  function slotOf(id) { return document.querySelector('.cs-slot[data-box="' + id + '"]'); }
+  function refreshBlock(id) {
+    var slot = slotOf(id);
+    if (slot) slot.classList.add('is-refreshing');
+    /* In the real chart: one request, encounter/chartspace/block?id=<id>, then redraw that box. */
+    setTimeout(function () {
+      render();
+      var s = slotOf(id);
+      if (s) { s.classList.add('is-refreshed'); setTimeout(function () { s.classList.remove('is-refreshed'); }, 1800); }
+      toast(BY_ID[id].title + ' reloaded by itself. The rest of the chart and the page did not reload.');
+      setTimeout(function () { clearNew(id); }, 2800);
+    }, 400);
+  }
+  function clearNew(id) {
+    var d = PATIENTS[state.patient].data[id] || [];
+    d.forEach(function (r) {
+      (r.rows || [r]).forEach(function (x) { x.f = x.f.filter(function (f) { return f !== 'new'; }); });
+    });
+  }
+
+  function today() {
+    var d = new Date();
+    var mon = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][d.getMonth()];
+    return ('0' + d.getDate()).slice(-2) + '-' + mon + '-' + d.getFullYear();
+  }
+
+  var addModalEl = document.getElementById('cs-add-modal');
+  var adding = null;
+  function input(id, label, opts) {
+    var c = el(opts && opts.area ? 'textarea' : 'input', 'form-control form-control-sm');
+    c.id = id;
+    if (!(opts && opts.area)) c.type = 'text'; else c.rows = 4;
+    if (opts && opts.value) c.value = opts.value;
+    if (opts && opts.required) c.required = true;
+    var w = el('div', 'mb-2');
+    var l = el('label', 'form-label', label); l.htmlFor = id;
+    w.appendChild(l); w.appendChild(c);
+    return w;
+  }
+  function openAdd(def) {
+    adding = def;
+    document.getElementById('cs-add-modal-title').textContent = def.add;
+    var f = document.getElementById('cs-add-fields');
+    f.textContent = '';
+    if (def.latest) {
+      f.appendChild(input('cs-a-date', 'Test date', { value: today(), required: true }));
+      f.appendChild(input('cs-a-text', 'Findings, one per line', { area: true, required: true }));
+    } else {
+      f.appendChild(input('cs-a-text', def.plain ? 'Text' : 'Description', { required: true }));
+      if (def.id === 'measurements') f.appendChild(input('cs-a-value', 'Value'));
+      if (def.sorts) {
+        var w = el('div', 'mb-2');
+        var l = el('label', 'form-label', 'Type'); l.htmlFor = 'cs-a-type';
+        var sel = selectOf('cs-a-type', DOC_TYPES.reduce(function (o, t) { o[t] = t; return o; }, {}), 'Others');
+        w.appendChild(l); w.appendChild(sel); f.appendChild(w);
+      }
+      if (!def.plain) f.appendChild(input('cs-a-date', 'Date', { value: today() }));
+    }
+    if (!def.plain) {
+      var chk = el('div', 'form-check');
+      var cb = el('input', 'form-check-input'); cb.type = 'checkbox'; cb.id = 'cs-a-abn';
+      var cl = el('label', 'form-check-label', def.latest ? 'First finding is abnormal' : 'Abnormal or urgent'); cl.htmlFor = 'cs-a-abn';
+      chk.appendChild(cb); chk.appendChild(cl); f.appendChild(chk);
+    }
+    if (window.bootstrap) window.bootstrap.Modal.getOrCreateInstance(addModalEl).show();
+    setTimeout(function () { var t = document.getElementById('cs-a-text'); if (t) t.focus(); }, 200);
+  }
+  document.getElementById('cs-add-form').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var def = adding;
+    var val = function (id) { var n = document.getElementById(id); return n ? n.value.trim() : ''; };
+    var abn = document.getElementById('cs-a-abn');
+    var flags = ['new'].concat(abn && abn.checked ? ['abn'] : []);
+    var data = PATIENTS[state.patient].data;
+    var list = data[def.id] = Array.isArray(data[def.id]) ? data[def.id] : [];
+    if (def.latest) {
+      var lines = val('cs-a-text').split('\n').map(function (x) { return x.trim(); }).filter(Boolean);
+      if (!lines.length) return;
+      list.unshift({ d: val('cs-a-date'), rows: lines.map(function (t, i) { return R(t, '', i === 0 ? flags : ['new']); }) });
+    } else {
+      if (!val('cs-a-text')) return;
+      var r = R(val('cs-a-text'), def.plain ? '' : val('cs-a-date'), flags, val('cs-a-value'));
+      if (def.sorts) r.c = val('cs-a-type');
+      list.unshift(r);
+    }
+    if (window.bootstrap) window.bootstrap.Modal.getOrCreateInstance(addModalEl).hide();
+    /* The mockup's data stands in for the server; the popup only says which box changed. */
+    announce(def.id);
+  });
+
+  /* ------------------------------------------------------------------ *
+   * 10. Search: filters every box and the notes as you type.
+   *     "/" jumps to the search box; Escape clears it.
+   * ------------------------------------------------------------------ */
+  var searchEl = document.getElementById('cs-search');
+  var searchTimer = null;
+  searchEl.addEventListener('input', function () {
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(function () {
+      var q = searchEl.value.trim().toLowerCase();
+      state.query = q.length >= 2 ? q : '';
+      state.open = {};
+      render();
+    }, 80);
+  });
+  searchEl.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') { searchEl.value = ''; state.query = ''; render(); searchEl.blur(); }
+  });
+  document.addEventListener('keydown', function (e) {
+    var t = e.target;
+    if (e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
+    e.preventDefault();
+    searchEl.focus();
+  });
+
+  var fontSel = document.getElementById('cs-font');
+  Object.keys(FONTS).forEach(function (k) { var o = el('option', '', FONTS[k].label); o.value = k; fontSel.appendChild(o); });
+  fontSel.addEventListener('change', function () { state.config.settings.font = fontSel.value; commit(); });
+
   var presetSel = document.getElementById('cs-preset');
   Object.keys(PRESETS).forEach(function (id) { var o = el('option', '', PRESETS[id].label); o.value = id; presetSel.appendChild(o); });
   presetSel.addEventListener('change', function () { state.config = fromPreset(presetSel.value); state.open = {}; commit(); });
   var layoutPick = document.getElementById('cs-layout-pick');
-  Object.keys(PRESETS).forEach(function (id) { var o = el('option', '', 'Layout: ' + PRESETS[id].label); o.value = id; layoutPick.appendChild(o); });
+  Object.keys(PRESETS).forEach(function (id) { var o = el('option', '', 'Layout: ' + PRESETS[id].short); o.value = id; layoutPick.appendChild(o); });
   layoutPick.addEventListener('change', function () {
     /* Keeps the behaviour and size settings; swaps which boxes go where. */
     var settings = state.config.settings;
@@ -1124,6 +1615,8 @@ button.cs-count .cs-when-closed::after { content: " \25BE"; }
     toast(e.target.value === 'clinic' ? 'In the real chart, only admins can save the clinic default.' : 'Saving to your own layout.');
   });
   document.getElementById('cs-patient-pick').addEventListener('change', function (e) { state.patient = e.target.value; state.open = {}; render(); });
+  /* Box settings apply live; rebuild the panel's table once the dialog closes. */
+  boxModalEl.addEventListener('hidden.bs.modal', function () { renderConfig(); });
   document.getElementById('cs-copy').addEventListener('click', function () {
     var ta = document.getElementById('cs-json');
     var text = ta.value;
