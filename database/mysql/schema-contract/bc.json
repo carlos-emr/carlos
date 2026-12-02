@@ -1,6 +1,6 @@
 {
  "format": 2,
- "migration_sha256": "8fb628e93454011d6fd3fbc86fe04eebce639f77cca64e96d62f5ef9c594fb80",
+ "migration_sha256": "00f99195211bdb86521814769471444edb604cfba10dc8439fb396c06625dafa",
  "province": "bc",
  "schema": {
   "checks": [
@@ -17668,6 +17668,102 @@
     "utf8mb4_general_ci",
     null,
     2
+   ],
+   [
+    "clinical_chart_update_receipt",
+    "accepted_at",
+    "datetime",
+    "NO",
+    null,
+    "",
+    null,
+    null,
+    null,
+    8
+   ],
+   [
+    "clinical_chart_update_receipt",
+    "demographic_no",
+    "int(11)",
+    "NO",
+    null,
+    "",
+    null,
+    null,
+    null,
+    2
+   ],
+   [
+    "clinical_chart_update_receipt",
+    "document_no",
+    "int(11)",
+    "NO",
+    null,
+    "",
+    null,
+    null,
+    null,
+    3
+   ],
+   [
+    "clinical_chart_update_receipt",
+    "kind",
+    "varchar(16)",
+    "NO",
+    null,
+    "",
+    "utf8mb4",
+    "utf8mb4_general_ci",
+    null,
+    5
+   ],
+   [
+    "clinical_chart_update_receipt",
+    "proposal_key",
+    "char(64)",
+    "NO",
+    null,
+    "",
+    "utf8mb4",
+    "utf8mb4_bin",
+    null,
+    1
+   ],
+   [
+    "clinical_chart_update_receipt",
+    "provider_no",
+    "varchar(20)",
+    "NO",
+    null,
+    "",
+    "utf8mb4",
+    "utf8mb4_general_ci",
+    null,
+    4
+   ],
+   [
+    "clinical_chart_update_receipt",
+    "source_hash",
+    "char(64)",
+    "NO",
+    null,
+    "",
+    "utf8mb4",
+    "utf8mb4_bin",
+    null,
+    7
+   ],
+   [
+    "clinical_chart_update_receipt",
+    "target_id",
+    "bigint(20)",
+    "NO",
+    null,
+    "",
+    null,
+    null,
+    null,
+    6
    ],
    [
     "config_Immunization",
@@ -187499,6 +187595,39 @@
     "NO"
    ],
    [
+    "clinical_chart_update_receipt",
+    "PRIMARY",
+    0,
+    1,
+    "proposal_key",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "clinical_chart_update_receipt",
+    "chart_update_patient",
+    1,
+    1,
+    "demographic_no",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "clinical_chart_update_receipt",
+    "chart_update_patient",
+    1,
+    2,
+    "accepted_at",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
     "config_Immunization",
     "PRIMARY",
     0,
@@ -197233,6 +197362,15 @@
     null
    ],
    [
+    "clinical_chart_update_receipt",
+    "PRIMARY",
+    1,
+    "proposal_key",
+    null,
+    null,
+    null
+   ],
+   [
     "config_Immunization",
     "PRIMARY",
     1,
@@ -202279,6 +202417,12 @@
    ],
    [
     "clinic_nbr",
+    "InnoDB",
+    "Dynamic",
+    "utf8mb4_general_ci"
+   ],
+   [
+    "clinical_chart_update_receipt",
     "InnoDB",
     "Dynamic",
     "utf8mb4_general_ci"
