@@ -108,6 +108,30 @@ class PeopleAndSidesTest(unittest.TestCase):
         self.assertEqual([], checks.issues({'text': 'Crackles at the right lower lobe.', 'evidence_ids': ['1']},
                                            {'1': 'Examination\nReduced air entry at RLL.'}))
 
+    # ---- review of #6452 at 2e3860694e (agent 2) ----
+
+    def test_a_negator_earlier_in_the_sentence_does_not_cover_a_later_positive_clause(self):
+        passages = {'1': 'History\nDenies fever.'}
+        for text in ('Cough, no wheeze, fever for two days.', 'Reports no cough and has fever.',
+                     'Denies cough but has fever since yesterday.'):
+            with self.subTest(text=text):
+                self.assertTrue(any('fever' in f for f in checks.issues({'text': text, 'evidence_ids': ['1']}, passages)), text)
+        # the ordinary lists stay covered
+        for text in ('No cough, wheeze or fever.', 'Denies cough, wheeze, fever and chest pain.', 'Cough, no wheeze, no fever.',
+                     'Without cough, fever or wheeze.'):
+            with self.subTest(text=text):
+                self.assertEqual([], checks.issues({'text': text, 'evidence_ids': ['1']}, passages), text)
+
+    def test_relative_is_a_person_only_as_a_noun(self):
+        passages = {'1': 'Examination\nBP 98/60 on standing, 118/72 lying.'}
+        for text in ('Relative hypotension on standing.', 'Relative bradycardia noted.', 'There is a relative lack of power.'):
+            with self.subTest(text=text):
+                self.assertEqual([], [f for f in checks.issues({'text': text, 'evidence_ids': ['1']}, passages)
+                                      if 'person' in f], text)
+        for text in ('A relative reports a fall.', 'His relative brought him in.', 'Relatives are concerned.'):
+            with self.subTest(text=text):
+                self.assertTrue(any('person' in f for f in checks.issues({'text': text, 'evidence_ids': ['1']}, passages)), text)
+
     def test_the_issue_wording_is_never_read_as_an_omission_by_the_review_repair(self):
         import review_repair
         for text in ('Two days of cough with fever and chest pain.', "The patient's father reports a cough.",

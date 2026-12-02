@@ -48,8 +48,8 @@ ABOUT_THE_DRAFT = re.compile(
 # these is a wrong or lost statement, so the issue is set aside (counted), never acted on.
 STYLE = re.compile(
     r"\b(?:redundan\w*|duplicat\w*|fragment\w*|repeat(?:s|ed|ing)?\b[^.]*\bredundan\w*|"
-    r"GMC|registration number|not a clinical (?:handover )?fact|identity or staff|staff detail)\b"
-    r"|\b(?:retains?|keeps?|copies|reproduces|preserves?) (?:the )?(?:source )?typo\b", re.I)
+    r"GMC|registration number|not a clinical (?:handover )?fact|identity or staff|staff detail)\b", re.I)
+RETAINS_TYPO = re.compile(r"\b(?:retains?|keeps?|copies|reproduces|preserves?) (?:the )?(?:source )?typo\b", re.I)
 HEDGED = re.compile(r"\b(?:however|primary issue|main issue|real issue|actual issue|the issue is)\b", re.I)
 # A typo the reviewer reports as the draft's: when the misspelt word it quotes is, whole, in the source passage the
 # issue names, the draft kept the source's own spelling (the notes carry typos such as "Star IV" for "Start IV"):
@@ -60,6 +60,10 @@ QUOTED_WORD = re.compile(r"[\'\"\u2018\u201c]([A-Za-z][\w-]{1,30})[\'\"\u2019\u2
 QUOTED = re.compile(r"[\'\"\u2018\u201c]([^\'\"\u2019\u201d\n]{2,40})[\'\"\u2019\u201d]")
 # An omission worded as "the draft omits the right fact and says something else instead": the draft SAYS something.
 CONTRAST = re.compile(r"\b(?:instead|rather than|a different|differs?|different from|whereas)\b", re.I)
+# An issue that sets what the draft says against what the source says is about the draft, never only about style.
+DISCREPANCY = re.compile(r"\b(?:but|while|whereas|instead|rather|actually|conflicts?|conflicting|mismatch\w*|differs?|"
+                         r"different|wrong|incorrect\w*)\b|\bsource (?:says|states|has|gives|reads|lists|names)\b|"
+                         r"\bdraft (?:names|says|states|gives|lists|has)\b", re.I)
 NUMERIC_ABSENT = re.compile(r"numeric value absent")
 GENERALIZES = re.compile(r"generalizes specific findings")
 SOURCE_ID = re.compile(r"\bSource (\d+)\b")
@@ -102,14 +106,52 @@ def _in_passage(token, text):
     return re.search(r'(?<![\w])' + re.escape(token) + r'(?![\w])', text, re.I) is not None
 
 
-def source_typo(issue, passages):
+# A pair of words that are a CHANGE OF MEANING, not a typo and its correction, however few letters apart they are
+# (hypoglycemia / hyperglycemia are two letters apart; increased / decreased too): never read as "the note's own typo".
+OPPOSITE_PREFIXES = tuple(frozenset(pair) for pair in (
+    ('hypo', 'hyper'), ('in', 'de'), ('a', 'de'), ('pre', 'post'), ('an', 'hyper'), ('ab', 'ad'), ('sub', 'supra'),
+    ('inter', 'intra'), ('pro', 'anti'), ('micro', 'macro'), ('brady', 'tachy'), ('hypo', 'hyper')))
+NEGATING_PREFIXES = ('un', 'non', 'in', 'im', 'ir', 'il', 'dis', 'a', 'an', 'anti', 'de', 'mis')
+OPPOSITE_WORDS = tuple(frozenset(pair) for pair in (
+    ('left', 'right'), ('high', 'low'), ('higher', 'lower'), ('positive', 'negative'), ('present', 'absent'),
+    ('normal', 'abnormal'), ('elevated', 'reduced'), ('raised', 'lowered'), ('up', 'down'), ('before', 'after'),
+    ('with', 'without'), ('no', 'yes'), ('acute', 'chronic'), ('benign', 'malignant'), ('proximal', 'distal'),
+    ('anterior', 'posterior'), ('superior', 'inferior'), ('medial', 'lateral'), ('dorsal', 'ventral'),
+    ('flexion', 'extension'), ('stable', 'unstable'), ('rising', 'falling'), ('improved', 'worsened'),
+    ('improving', 'worsening'), ('start', 'stop'), ('started', 'stopped'), ('increase', 'decrease'),
+    ('hypoglycemia', 'hyperglycemia'), ('hypoglycaemia', 'hyperglycaemia'), ('dysphagia', 'dysphasia'),
+    ('ileum', 'ilium'), ('perineal', 'peroneal'), ('hypotension', 'hypertension'), ('hypokalemia', 'hyperkalemia'),
+    ('hyponatremia', 'hypernatremia'), ('hypocalcemia', 'hypercalcemia')))
+
+
+def opposite(a, b):
+    """Whether two words are opposites or a sound-alike pair of different meaning: a prefix swap (hypo/hyper, in/de, ab/ad),
+    a negating prefix (stable/unstable), or a listed pair. Such a pair is never "a typo and its correction"."""
+    a, b = a.lower().strip('-'), b.lower().strip('-')
+    if frozenset((a, b)) in OPPOSITE_WORDS:
+        return True
+    for pair in OPPOSITE_PREFIXES:
+        for p, q in (tuple(pair), tuple(pair)[::-1]) if len(pair) == 2 else ():
+            if a.startswith(p) and b.startswith(q) and a[len(p):] == b[len(q):]:
+                return True
+    for x, y in ((a, b), (b, a)):
+        if any(y == prefix + x for prefix in NEGATING_PREFIXES) and len(x) >= 3:
+            return True
+    return False
+
+
+def source_typo(issue, passages, draft_text=None):
     """Whether the issue reports a typo that is IN the note: the draft kept the note's own spelling.
 
     Two shapes: the issue says typo/misspelling and the misspelt word it quotes is, as a whole word, in a passage it
     names; or it asks to correct one quoted word to another that differs by one or two letters ("correct 'Star' to
-    'Start'", "'pre-po' ... 'pre-op'") and the first is in the passage. A real change of meaning (left for right) differs
-    by more than two letters and is never set aside; a word the passage does not hold is the model's own error."""
-    if not passages:
+    'Start'", "'pre-po' ... 'pre-op'") and the first is in the passage.
+
+    Both need the draft itself: the misspelt word must stand in the draft as written (the draft KEPT the note's spelling).
+    A word the draft does not contain is no kept typo: it says something else (the source says 'hypoglycemia' and the draft
+    says 'hyperglycemia' is a changed meaning, however few letters apart). The pair must not be an opposite or a sound-alike
+    of another meaning (``opposite``). Without the draft text nothing is read as a typo."""
+    if not passages or not draft_text:
         return False
     named = [passages[ref] for ref in issue_ids(issue) if ref in passages]
     text = '\n'.join(named)
@@ -119,15 +161,18 @@ def source_typo(issue, passages):
     found = TYPO_ISSUE.search(bare)
     if found:
         quoted = QUOTED.findall(bare[found.end():])
-        if quoted and _in_passage(quoted[0], text):
+        if quoted and _in_passage(quoted[0], text) and _in_passage(quoted[0], draft_text):
             return True
     quoted = QUOTED_WORD.findall(bare)  # single words only: a long quoted phrase would misalign the quote pairs
-    return any(len(a) >= 3 and a.lower() != b.lower() and similar(a, b) and _in_passage(a, text)
+    return any(len(a) >= 3 and a.lower() != b.lower() and similar(a, b) and not opposite(a, b)
+               and _in_passage(a, text) and _in_passage(a, draft_text)
                for a, b in zip(quoted, quoted[1:]))
 
 
-def kind(issue, passages=None):
-    """``'omission'`` (repaired by showing the passage), ``'style'`` (set aside) or ``'other'`` (refuses)."""
+def kind(issue, passages=None, draft_text=None):
+    """``'omission'`` (repaired by showing the passage), ``'style'`` (set aside) or ``'other'`` (refuses).
+
+    ``draft_text`` is the text of the draft's points (see ``source_typo``)."""
     if NUMERIC_ABSENT.search(issue):
         # The host's number check ("a numeric value absent from those source passages") is settled by
         # numeric_repair, which knows what kind of number it is; it is not an omission.
@@ -140,9 +185,16 @@ def kind(issue, passages=None):
     # real problem in the part that follows (or that the reviewer's length limit cut off): never set aside.
     if HEDGED.search(issue):
         return 'other'
-    if source_typo(issue, passages):
+    if source_typo(issue, passages, draft_text):
         return 'style'
-    if STYLE.search(issue) and not ABOUT_THE_DRAFT.search(re.sub(r'typo\w*', '', issue, flags=re.I)):
+    # The reviewer itself says the draft keeps the source's own typo: nothing the draft states is changed.
+    if RETAINS_TYPO.search(issue) and not ABOUT_THE_DRAFT.search(re.sub(r'typo\w*', '', issue, flags=re.I)):
+        return 'style'
+    # A style issue that also states a discrepancy ("names Dr Smith but the source says Dr Jones"), quotes a value or holds a
+    # digit is about what the draft SAYS: never set aside.
+    if (STYLE.search(issue) and not ABOUT_THE_DRAFT.search(re.sub(r'typo\w*', '', issue, flags=re.I))
+            and not DISCREPANCY.search(issue) and not CONTRAST.search(issue) and not QUOTED.search(issue)
+            and not re.search(r"\d", SOURCE_ID.sub(' ', re.sub(r"\[[^\]]*\]", ' ', issue)))):
         return 'style'
     return 'other'
 
@@ -160,9 +212,10 @@ def repair(draft, issues, context):
         return None, counts
     refs = []
     omissions = 0
+    draft_text = '\n'.join(point['text'] for point in draft['points'])
     # A reviewer that loops repeats one issue many times: each distinct issue counts once.
     for issue in dict.fromkeys(issues):
-        issue_kind = kind(issue, context['passages'])
+        issue_kind = kind(issue, context['passages'], draft_text)
         if issue_kind == 'style':
             counts['review-style-set-aside'] = counts.get('review-style-set-aside', 0) + 1
             continue

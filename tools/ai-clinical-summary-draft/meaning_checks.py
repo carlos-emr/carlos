@@ -110,11 +110,32 @@ def negated_phrases(passages, wrapped=False, elsewhere=()):
             and not any(phrase <= clause for clause in elsewhere_positive)]
 
 
-def _covered(sentence_words, position, stop):
+# Words that start a new, positive clause after a negated list ("denies cough and HAS fever", "no wheeze, fever FOR two days"):
+# a negator before them does not cover what follows them.
+CLAUSE_BREAKERS = {'has', 'have', 'had', 'having', 'reports', 'reported', 'complains', 'presents', 'presented', 'developed',
+                   'but', 'however', 'although', 'though', 'whereas', 'while'}
+DURATION = {'for', 'since', 'day', 'days', 'week', 'weeks', 'month', 'months', 'hour', 'hours', 'yesterday', 'today',
+            'overnight', 'ago'}
+
+
+def _covered(sentence_words, position, stop, segments=None):
     """Whether a negator covers the word at ``position``: one earlier in the same sentence ("no history of a, b, c"
-    negates the whole list), or one within a few words after it ("wheeze and oedema are absent")."""
+    negates the whole list), or one within a few words after it ("wheeze and oedema are absent").
+
+    An earlier negator does not cover a mention after a clause breaker ("denies cough and has fever") or, across a comma, a
+    mention whose own segment states a duration ("no cough, no wheeze, fever for two days"): those start a positive clause.
+    ``segments`` gives each word's comma-separated segment."""
     cover = NEGATORS | COVERING
-    return (any(w in cover for w in sentence_words[:position])
+    earlier = [i for i, w in enumerate(sentence_words[:position]) if w in cover]
+    covered_before = False
+    if earlier:
+        last = earlier[-1]
+        between = sentence_words[last + 1:position]
+        covered_before = not any(w in CLAUSE_BREAKERS for w in between)
+        if covered_before and segments is not None and segments[last] != segments[position]:
+            same_segment = [w for w, s in zip(sentence_words, segments) if s == segments[position]]
+            covered_before = not any(w in DURATION for w in same_segment)
+    return (covered_before
             or any(w in cover or w in COVERING_AFTER for w in sentence_words[position + 1:position + 1 + AFTER + stop]))
 
 
@@ -129,11 +150,18 @@ def negation_flips(text, cited, wrapped=False, elsewhere=()):
         words = WORD.findall(sentence)
         lowered = [w.lower() for w in words]
         stems = [_stem(w) for w in words]
+        segments = []
+        segment = 0
+        for token in re.finditer(r"[A-Za-z]+|,", sentence):
+            if token.group() == ',':
+                segment += 1
+            else:
+                segments.append(segment)
         for phrase in phrases:
             positions = [min(i for i, s in enumerate(stems) if s == stem) for stem in phrase if stem in stems]
             if len(positions) != len(phrase):
                 continue
-            if not _covered(lowered, min(positions), max(positions) - min(positions)):
+            if not _covered(lowered, min(positions), max(positions) - min(positions), segments):
                 found.append(' '.join(sorted(phrase)))
     return list(dict.fromkeys(found))
 
@@ -141,7 +169,21 @@ def negation_flips(text, cited, wrapped=False, elsewhere=()):
 def added_people(text, cited):
     """People the point names that no cited passage mentions."""
     have = {w.lower() for w in WORD.findall(cited)}
-    return [p for p in PEOPLE if re.search(r"\b" + p + r"s?\b", text, re.I) and p not in have and p + 's' not in have]
+    return [p for p in PEOPLE if _names_person(p, text) and p not in have and p + 's' not in have]
+
+
+# "relative" is mostly an adjective in clinical text ("relative hypotension", "relative bradycardia"): a person only as "a relative",
+# "his relative", "relatives".
+RELATIVE_PERSON = re.compile(
+    r"\b(?:a|an|his|her|their|my|the|family|close|first-degree|elderly|another)\s+relative"
+    r"(?=\s*(?:[,.;:)]|$|\s(?:of|who|was|is|has|had|reports?|brought|said|states?|says|and|with|came|told|called|accompanied"
+    r"|present|attended)\b))|\brelatives\b", re.I)
+
+
+def _names_person(person, text):
+    if person == 'relative':
+        return RELATIVE_PERSON.search(text) is not None
+    return re.search(r"\b" + person + r"s?\b", text, re.I) is not None
 
 
 # Sides as written in notes: "R knee", "Lt hip", "RLL crackles", "RIF pain", "LUQ".
