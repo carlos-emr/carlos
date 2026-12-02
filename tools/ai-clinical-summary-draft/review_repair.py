@@ -56,6 +56,7 @@ HEDGED = re.compile(r"\b(?:however|primary issue|main issue|real issue|actual is
 # not a wrong statement the model made, and not the draft's to correct. A quoted word that is NOT in the passage
 # (or only inside a longer word) is the model's own error and still refuses.
 TYPO_ISSUE = re.compile(r"\b(?:typo\w*|misspe\w*|spelling)\b", re.I)
+QUOTED_WORD = re.compile(r"[\'\"\u2018\u201c]([A-Za-z][\w-]{1,30})[\'\"\u2019\u201d]")
 QUOTED = re.compile(r"[\'\"\u2018\u201c]([^\'\"\u2019\u201d\n]{2,40})[\'\"\u2019\u201d]")
 # An omission worded as "the draft omits the right fact and says something else instead": the draft SAYS something.
 CONTRAST = re.compile(r"\b(?:instead|rather than|a different|differs?|different from|whereas)\b", re.I)
@@ -120,7 +121,7 @@ def source_typo(issue, passages):
         quoted = QUOTED.findall(bare[found.end():])
         if quoted and _in_passage(quoted[0], text):
             return True
-    quoted = QUOTED.findall(bare)
+    quoted = QUOTED_WORD.findall(bare)  # single words only: a long quoted phrase would misalign the quote pairs
     return any(len(a) >= 3 and a.lower() != b.lower() and similar(a, b) and _in_passage(a, text)
                for a, b in zip(quoted, quoted[1:]))
 
