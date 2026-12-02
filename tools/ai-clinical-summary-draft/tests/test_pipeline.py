@@ -85,7 +85,9 @@ class PipelineTest(unittest.TestCase):
         # note-2 is uncited and unexplained. The host says exactly that rather than failing the draft
         # or pretending the model reviewed it.
         unexplained = {"source_id": "note-2", "status": "reviewed_not_cited",
-                       "reason": "note-2: no statement cites this note and the model gave no reason."}
+                       "reason": "note-2: not used in this summary; no statement cites this note and the model "
+                                 "gave no reason."}
+        self.assertIn("not used in this summary", unexplained["reason"])  # said plainly to the reader
         self.assertEqual([own, unexplained], pipeline.complete_coverage(output, sources)["coverage"])
         self.assertEqual(["note-2"], pipeline.unexplained_sources(pipeline.complete_coverage(output, sources)))
         # The schema no longer offers "cited", so a model reviewing a cited source can only mislabel it.
