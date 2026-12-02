@@ -115,8 +115,9 @@ def restore_observations(output, sources):
         for entry in observation_sets(source["text"]):
             if any(reports(text, entry["measurements"]) for text in cited_by):
                 continue
-            text = (f"Observations recorded on {day}, restored verbatim by the host because the draft "
-                    f"omitted them: {entry['text']}.")
+            # The host's own claim is the note's words under a plain label. How it got here (the draft omitted it) is
+            # shown by its ``host-`` id, never by words in the clinician-facing text.
+            text = f"Observations recorded on {day}: {entry['text']}."
             if text in added:
                 if source["id"] not in added[text]["source_ids"]:
                     added[text]["source_ids"].append(source["id"])
@@ -217,7 +218,7 @@ def note_medication_conflicts(output, sources, classes):
                and re.search(REPORTED, claim["text"], re.IGNORECASE) for claim in result["claims"]):
             continue
         described = [f"{name} ({', '.join(dict.fromkeys(dates[i] for i in ids))})" for name, ids in conflict["drugs"].items()]
-        text = ("Medication records conflict, as found by the host: " + " and ".join(described)
+        text = ("Medication records conflict: " + " and ".join(described)
                 + f" belong to the same drug class (ATC {conflict['group']}) and no note records either being "
                 "stopped, so the record does not show which is intended.")
         ids = list(dict.fromkeys(i for listed in conflict["drugs"].values() for i in listed))
