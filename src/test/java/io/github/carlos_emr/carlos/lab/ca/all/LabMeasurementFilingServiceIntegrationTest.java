@@ -155,7 +155,7 @@ public class LabMeasurementFilingServiceIntegrationTest extends LabMeasurementFi
                 return result;
             }
         };
-        LabMeasurementFilingService.executeUpload(upload, status -> {
+        LabMeasurementFilingService.executeWithFiling(upload, status -> {
             service.fileAfterCommit(filing(lab, "ACC-INT-AFTER", result(lab, "5.1", "3767")));
             return null;
         });
@@ -169,7 +169,7 @@ public class LabMeasurementFilingServiceIntegrationTest extends LabMeasurementFi
         int lab = storedReport("ACC-INT-ROLLEDBACK");
         var service = service(String.valueOf(lab));
 
-        LabMeasurementFilingService.executeUpload(new TransactionTemplate(transactions), status -> {
+        LabMeasurementFilingService.executeWithFiling(new TransactionTemplate(transactions), status -> {
             service.fileAfterCommit(filing(lab, "ACC-INT-ROLLEDBACK", result(lab, "5.1", "3767")));
             status.setRollbackOnly();
             return null;

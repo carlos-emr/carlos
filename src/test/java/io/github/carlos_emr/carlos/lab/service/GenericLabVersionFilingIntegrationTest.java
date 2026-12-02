@@ -87,6 +87,7 @@ class GenericLabVersionFilingIntegrationTest extends CarlosTestBase {
     private final List<Integer> reports = new ArrayList<>();
     private TransactionTemplate tx;
     private int patient;
+    private Integer secondPatient;
     private String accession;
     private String oldFilter;
 
@@ -112,18 +113,22 @@ class GenericLabVersionFilingIntegrationTest extends CarlosTestBase {
         tx.executeWithoutResult(status -> {
             em.createNativeQuery("CREATE TABLE IF NOT EXISTS providerLabRoutingLock (lab_no INT PRIMARY KEY)")
                     .executeUpdate();
-            var demo = new Demographic();
-            demo.setFirstName("Synthetic");
-            demo.setLastName(accession);
-            demo.setYearOfBirth("1980");
-            demo.setMonthOfBirth("01");
-            demo.setDateOfBirth("02");
-            demo.setSex("F");
-            demo.setPatientStatus("AC");
-            demo.setProviderNo("999998");
-            demographics.save(demo);
-            patient = demo.getDemographicNo();
+            patient = createPatient("Synthetic");
         });
+    }
+
+    private int createPatient(String firstName) {
+        var demo = new Demographic();
+        demo.setFirstName(firstName);
+        demo.setLastName(accession);
+        demo.setYearOfBirth("1980");
+        demo.setMonthOfBirth("01");
+        demo.setDateOfBirth("02");
+        demo.setSex("F");
+        demo.setPatientStatus("AC");
+        demo.setProviderNo("999998");
+        demographics.save(demo);
+        return demo.getDemographicNo();
     }
 
     @AfterEach
@@ -146,7 +151,8 @@ class GenericLabVersionFilingIntegrationTest extends CarlosTestBase {
                             .setParameter(1, reports).executeUpdate();
                     em.createQuery("delete from Hl7TextMessage h where h.id in ?1").setParameter(1, reports).executeUpdate();
                 }
-                em.createQuery("delete from Demographic d where d.demographicNo=?1").setParameter(1, patient).executeUpdate();
+                var ownedPatients = secondPatient == null ? List.of(patient) : List.of(patient, secondPatient);
+                em.createQuery("delete from Demographic d where d.demographicNo in ?1").setParameter(1, ownedPatients).executeUpdate();
             });
         } finally {
             if (oldFilter == null) CarlosProperties.getInstance().remove("HL7_LAB_MEASUREMENT_FILTER");
@@ -213,7 +219,12 @@ class GenericLabVersionFilingIntegrationTest extends CarlosTestBase {
     }
 
     private List<String> filed() {
-        return tx.execute(status -> measurements.findByDemographicNo(patient).stream().map(Measurement::getDataField).sorted().toList());
+        return filedFor(patient);
+    }
+
+    private List<String> filedFor(int patientNo) {
+        return tx.execute(status -> measurements.findByDemographicNo(patientNo).stream()
+                .map(Measurement::getDataField).sorted().toList());
     }
 
     private long archived() {
@@ -243,6 +254,25 @@ class GenericLabVersionFilingIntegrationTest extends CarlosTestBase {
     }
 
     @Test
+    void shouldFileEachPatientInTheSameUpload_whenTwoReportsReuseAnAccession() {
+        secondPatient = tx.execute(status -> createPatient("Second"));
+        int[] batch = LabMeasurementFilingService.executeWithFiling(tx, status -> {
+            int first = storeAndQueue("7010=5.1:F");
+            int second = store(body("7010=6.2:F"));
+            patients.persist(new PatientLabRouting(second, "HL7", secondPatient));
+            Hl7textResultsData.populateMeasurementsTable(Integer.toString(second), secondPatient.toString());
+            return new int[]{first, second};
+        });
+
+        assertThat(Hl7textResultsData.getMatchingLabs(Integer.toString(batch[0])))
+                .isEqualTo(batch[0] + "," + batch[1]);
+        assertThat(filed()).containsExactly("5.1");
+        assertThat(filedFor(secondPatient)).containsExactly("6.2");
+        assertThat(filingQueue.find(batch[0])).isNull();
+        assertThat(filingQueue.find(batch[1])).isNull();
+    }
+
+    @Test
     void shouldReplayACommittedCorrectionExactlyOnce_whenTheProcessStopsBeforeFiling() {
         ingest("7010=5.1:F");
         var interruptedUpload = new TransactionTemplate(transactions) {
@@ -254,7 +284,7 @@ class GenericLabVersionFilingIntegrationTest extends CarlosTestBase {
         };
         interruptedUpload.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
 
-        org.assertj.core.api.Assertions.assertThatThrownBy(() -> LabMeasurementFilingService.executeUpload(
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> LabMeasurementFilingService.executeWithFiling(
                 interruptedUpload, status -> storeAndQueue("7010=12.7:C")))
                 .isInstanceOf(InternalError.class);
         int correction = reports.getLast();

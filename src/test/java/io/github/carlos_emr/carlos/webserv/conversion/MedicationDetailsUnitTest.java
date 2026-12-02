@@ -1064,6 +1064,39 @@ class MedicationDetailsUnitTest {
     }
 
     @Test
+    void shouldRejectConflictingIngredientStrengthEvenWhenTheReplacementOmitsComponents() {
+        var original = new Drug();
+        original.setId(5);
+        original.setProviderNo("12345");
+        original.setGenericName("Synthetic product");
+        var details = new MedicationDetails();
+        details.setComponents(List.of(new MedicationDetails.Component("Ingredient", "10", "mg")));
+        original.setExactMedicationDetails("30", "tablet", "5 mg", details.encodeComponents());
+        var converter = new io.github.carlos_emr.carlos.webserv.rest.conversion.DrugConverterImpl();
+        var wire = converter.getAsTransferObject(null, original);
+        wire.setStrength(null);
+        wire.setStrengthUnit(null);
+        wire.setQuantity(60);
+        details.setQuantityText("60");
+        details.setDispenseUnit("tablet");
+        details.setDosageText("5 mg");
+        wire.setMedicationDetails(details);
+
+        assertThatThrownBy(() -> converter.getAsDomainObject(null, wire))
+                .isInstanceOf(IllegalArgumentException.class).hasMessage("Ingredient and product strengths disagree");
+        var omitted = new MedicationDetails();
+        omitted.setQuantityText("60");
+        omitted.setDispenseUnit("tablet");
+        omitted.setDosageText("5 mg");
+        wire.setMedicationDetails(omitted);
+
+        assertThatThrownBy(() -> converter.getAsDomainObject(null, wire).prepareForReplacement(original))
+                .isInstanceOf(IllegalArgumentException.class).hasMessage("Ingredient and product strengths disagree");
+        assertThat(original.getQuantity()).isEqualTo("30");
+        assertThat(original.isArchived()).isFalse();
+    }
+
+    @Test
     void shouldReportTheStorageLimit_whenIngredientsExceedTheEncodedByteCapacity() {
         var details = new MedicationDetails();
         details.setComponents(List.of(new MedicationDetails.Component("💊".repeat(4_194_304), null, null)));

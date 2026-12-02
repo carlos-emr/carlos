@@ -325,6 +325,22 @@ class TestReportLeaseUpgrade(unittest.TestCase):
                         backup.replace(script)
         self.assertEqual("", self.warning_for(safe, env_text=env_text))
 
+    def test_diverted_carlos_wrapper_preserves_the_lease_and_allows_retry(self):
+        wrapper = Path("/usr/lib/carlos-emr/carlos-emr-tomcat")
+        legacy = b"db_remove_abandoned_timeout=15\n"
+        with tempfile.TemporaryDirectory(dir=wrapper.parent) as directory:
+            diverted = Path(directory) / wrapper.name
+            command = ["/usr/bin/dpkg-divert", "--local", "--rename", "--divert", str(diverted)]
+            subprocess.run(command + ["--add", str(wrapper)], check=True, capture_output=True)
+            try:
+                wrapper.write_bytes(b"#!/bin/bash\nPROPERTIES=/etc/clinic/selected.properties\n")
+                wrapper.chmod(0o755)
+                self.assertIn("could not verify", self.warning_for(legacy))
+            finally:
+                wrapper.unlink(missing_ok=True)
+                subprocess.run(command + ["--remove", str(wrapper)], check=True, capture_output=True)
+        self.assertEqual("", self.warning_for(legacy, expected=b""))
+
     def test_reloads_changed_unit_before_checking_a_retained_lease(self):
         dropins = Path("/run/systemd/system/carlos-emr.service.d")
         created_directory = not dropins.exists()

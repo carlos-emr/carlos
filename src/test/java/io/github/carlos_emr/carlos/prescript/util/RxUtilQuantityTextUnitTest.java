@@ -225,6 +225,21 @@ class RxUtilQuantityTextUnitTest {
         assertThat(PrescriptionDispensingFooter.directionsForIssue(text, amount, unit, 1)).isEqualTo("Take daily");
     }
 
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"none", "Zero", "no refills", "no repeats"})
+    void shouldReconcileWrittenZeroRefillsThroughTheIssueFormatter(String wording) {
+        String written = "Take with food\nRepeats:" + wording;
+        assertThatThrownBy(() -> PrescriptionDispensingFooter.directionsForIssue(written, "30", "tablet", 3))
+                .isInstanceOf(PrescriptionDispensingFooter.ConflictingInstructionsException.class);
+        assertThatThrownBy(() -> PrescriptionDispensingFooter.directionsForIssue(written, "30", "tablet", null))
+                .isInstanceOf(PrescriptionDispensingFooter.ConflictingInstructionsException.class);
+        assertThat(PrescriptionDispensingFooter.directionsForIssue(written, "30", "tablet", 0))
+                .isEqualTo("Take with food");
+        assertThat(PrescriptionDispensingFooter.directionsForIssue(
+                "Take with food\nQty:30 tablet Repeats:" + wording, "30", "tablet", 0))
+                .isEqualTo("Take with food");
+    }
+
     @Test
     void shouldKeepOnlyPatientDirections_whenTheRecordedRepeatsAloneProveTheFooter() {
         var row = new io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.bean.BpmhDrug();

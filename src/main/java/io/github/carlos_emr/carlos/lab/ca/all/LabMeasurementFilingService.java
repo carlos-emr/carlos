@@ -83,7 +83,7 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
  * entry in the same transaction as its measurement writes. The service replays pending entries
  * after a restart or a failed filing, and logs and audits failures.</p>
  *
- * <p>{@link #executeUpload} starts filing after the upload transaction has released its database
+ * <p>{@link #executeWithFiling} starts filing after the upload or match transaction has released its database
  * connection. Filing stays on the uploading thread and uses its own connection.</p>
  */
 @Service
@@ -124,7 +124,7 @@ public class LabMeasurementFilingService {
     private final UnaryOperator<String> matchingLabs;
     private int recoveryCursor;
 
-    private static final class UploadFiling implements TransactionSynchronization {
+    private static final class CommittedFiling implements TransactionSynchronization {
         final List<Runnable> callbacks = new ArrayList<>();
         boolean committed;
 
@@ -134,15 +134,15 @@ public class LabMeasurementFilingService {
         }
     }
 
-    /** Runs a new, upload-owned transaction, then files its reports after transaction cleanup. */
-    public static <T> T executeUpload(TransactionTemplate transaction, TransactionCallback<T> upload) {
-        var filing = new UploadFiling();
+    /** Runs an owned upload or match transaction, then files its reports after transaction cleanup. */
+    public static <T> T executeWithFiling(TransactionTemplate transaction, TransactionCallback<T> work) {
+        var filing = new CommittedFiling();
         T result = transaction.execute(status -> {
             if (!status.isNewTransaction()) {
-                throw new IllegalStateException("A lab upload must own its transaction");
+                throw new IllegalStateException("Lab filing dispatch requires an owned transaction");
             }
             TransactionSynchronizationManager.registerSynchronization(filing);
-            return upload.doInTransaction(status);
+            return work.doInTransaction(status);
         });
         if (filing.committed) filing.callbacks.forEach(Runnable::run);
         return result;
@@ -216,7 +216,7 @@ public class LabMeasurementFilingService {
         }
         filingQueue.enqueue(Integer.parseInt(dto.labNo()), dto.patient());
         for (var synchronization : TransactionSynchronizationManager.getSynchronizations()) {
-            if (synchronization instanceof UploadFiling filing) {
+            if (synchronization instanceof CommittedFiling filing) {
                 filing.callbacks.add(() -> filedAfterCommit(dto));
                 return;
             }
@@ -399,12 +399,16 @@ public class LabMeasurementFilingService {
         if (Arrays.stream(chain).map(String::trim).map(Integer::valueOf).anyMatch(id -> !routingVersions.contains(id))) {
             throw new IllegalStateException("The resolved lab chain extends beyond the locked reports");
         }
-        // A late historical delivery must not replace the current version's measurements.
-        if (!labNo.equals(Hl7textResultsData.currentVersion(chain, dto.revisionOrdered()))) {
+        // Accessions can be reused by different patients, including across reports in one upload.
+        // Compare only versions with the same locked patient route while retaining revision order.
+        String[] patientChain = Arrays.stream(chain)
+                .filter(version -> labNo.equals(version) || hasCurrentMatch(Integer.parseInt(version.trim()), dto.patient()))
+                .toArray(String[]::new);
+        if (!labNo.equals(Hl7textResultsData.currentVersion(patientChain, dto.revisionOrdered()))) {
             return Result.NOT_CURRENT;
         }
 
-        archive(labNo, dto.patient(), new LinkedHashSet<>(Arrays.asList(chain)));
+        archive(labNo, dto.patient(), new LinkedHashSet<>(Arrays.asList(patientChain)));
         store(dto.measurements());
         return Result.FILED;
     }

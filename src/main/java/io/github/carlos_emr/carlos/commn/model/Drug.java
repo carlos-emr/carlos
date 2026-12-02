@@ -196,8 +196,8 @@ public class Drug extends AbstractModel<Integer> implements Serializable {
     /** Verify after identifying the actual source product, and before writing a new order. */
     public void validateRestStrengthEcho() {
         if (pendingStrengthEcho != null) {
-            MedicationDetails.legacyStrength(dosage, medicationComponents, drugForm, genericName)
-                    .requireMatchingEcho(pendingStrengthEcho.amount(), pendingStrengthEcho.unit());
+            MedicationDetails.validateRecordedDrugStrength(dosage, medicationComponents, drugForm, genericName,
+                    pendingStrengthEcho.amount(), pendingStrengthEcho.unit());
         }
     }
 

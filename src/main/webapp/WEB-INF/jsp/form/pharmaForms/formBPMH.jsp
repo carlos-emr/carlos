@@ -226,21 +226,18 @@
 				</span>
 
 
-                <c:if test="${empty bpmh.formDateFormatted}">
-                    <span class="red">
-                </c:if>
                 <c:if test="${not empty bpmh.formDateFormatted}">
-                    <span>
+                    <span id="bpmhPreparedOn">
+                        <fmt:message key="colcamex.formBPMH.preparedon"/>
+                        ${carlos:forHtml(bpmh.formDateFormatted)}
+                    </span>
                 </c:if>
-
-					<fmt:message key="colcamex.formBPMH.preparedon"/>
-					${carlos:forHtml(bpmh.formDateFormatted)}
-				</span>
-									
-				<span>				
-					<fmt:message key="colcamex.formBPMH.printedon"/>
-					${carlos:forHtml(bpmh.editDateFormatted)}
-				</span>
+                <c:if test="${not empty bpmh.editDateFormatted}">
+                    <span id="bpmhSavedOn">
+                        <fmt:message key="colcamex.formBPMH.savedon"/>
+                        ${carlos:forHtml(bpmh.editDateFormatted)}
+                    </span>
+                </c:if>
 
             </div>
         </header>

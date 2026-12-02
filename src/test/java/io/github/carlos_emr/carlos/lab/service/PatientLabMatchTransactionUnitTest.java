@@ -13,26 +13,26 @@ import io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData;
 import io.github.carlos_emr.carlos.lab.ca.all.upload.ProviderLabRouting;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
-import org.h2.jdbcx.JdbcDataSource;
+import org.apache.commons.dbcp2.BasicDataSource;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.mockito.MockedConstruction;
 import org.mockito.MockedStatic;
-import org.springframework.aop.framework.ProxyFactory;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
-import org.springframework.transaction.annotation.AnnotationTransactionAttributeSource;
-import org.springframework.transaction.interceptor.TransactionInterceptor;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
-/** Uses the service's real Spring transaction advice and H2 commits, with injected write failures. */
+/** Uses the service's Spring transaction manager and H2 commits, with injected write failures. */
 @Tag("unit")
 class PatientLabMatchTransactionUnitTest extends CarlosUnitTestBase {
     private JdbcTemplate jdbc;
+    private BasicDataSource dataSource;
+    private DataSourceTransactionManager transactions;
+    private Runnable queueFiling = () -> {};
     private MrpRoutingService service;
     private MockedStatic<CommonLabResultData> matching;
     private MockedConstruction<CommonLabResultData> versions;
@@ -43,9 +43,13 @@ class PatientLabMatchTransactionUnitTest extends CarlosUnitTestBase {
 
     @BeforeEach
     void setUp() {
-        var ds = new JdbcDataSource();
-        ds.setURL("jdbc:h2:mem:patient-mrp-" + java.util.UUID.randomUUID() + ";DB_CLOSE_DELAY=-1");
-        jdbc = new JdbcTemplate(ds);
+        dataSource = new BasicDataSource();
+        dataSource.setDriverClassName("org.h2.Driver");
+        dataSource.setUrl("jdbc:h2:mem:patient-mrp-" + java.util.UUID.randomUUID() + ";DB_CLOSE_DELAY=-1");
+        dataSource.setMaxTotal(1);
+        dataSource.setMaxWait(java.time.Duration.ofSeconds(1));
+        transactions = new DataSourceTransactionManager(dataSource);
+        jdbc = new JdbcTemplate(dataSource);
         jdbc.execute("create table changes(kind varchar(20), report int)");
         createAndRegisterMock(PatientLabRoutingDao.class);
         var messages = createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao.class);
@@ -63,13 +67,8 @@ class PatientLabMatchTransactionUnitTest extends CarlosUnitTestBase {
         when(providers.getProvider("101")).thenReturn(provider);
         var rules = mock(ProviderLinkingRulesService.class);
         when(rules.isEnabled()).thenReturn(true);
-        var target = new MrpRoutingService(rules, demographics, providers, mock(HrmProviderRoutingService.class));
-        var factory = new ProxyFactory(target);
-        var interceptor = new TransactionInterceptor();
-        interceptor.setTransactionManager(new DataSourceTransactionManager(ds));
-        interceptor.setTransactionAttributeSource(new AnnotationTransactionAttributeSource());
-        factory.addAdvice(interceptor);
-        service = (MrpRoutingService) factory.getProxy();
+        service = new MrpRoutingService(rules, demographics, providers, mock(HrmProviderRoutingService.class),
+                transactions);
         versions = mockConstruction(CommonLabResultData.class, (mock, context) ->
                 when(mock.getMatchingLabsForMutation("555", "HL7")).thenReturn("556,555,556"));
         matching = mockStatic(CommonLabResultData.class);
@@ -79,6 +78,7 @@ class PatientLabMatchTransactionUnitTest extends CarlosUnitTestBase {
             order.verify(routes).lockRoutingReport(555);
             order.verify(routes).lockRoutingReport(556);
             jdbc.update("insert into changes values('patient',555)");
+            queueFiling.run();
             return !failPatient;
         });
         routers = mockConstruction(ProviderLabRouting.class, (mock, context) -> {
@@ -93,11 +93,15 @@ class PatientLabMatchTransactionUnitTest extends CarlosUnitTestBase {
     }
 
     @AfterEach
-    void tearDown() {
+    void tearDown() throws java.sql.SQLException {
         routers.close();
         matching.close();
         versions.close();
-        jdbc.execute("shutdown");
+        try {
+            jdbc.execute("shutdown");
+        } finally {
+            dataSource.close();
+        }
     }
 
     @Test
@@ -117,6 +121,37 @@ class PatientLabMatchTransactionUnitTest extends CarlosUnitTestBase {
                 .isInstanceOf(IllegalStateException.class);
         assertThat(jdbc.queryForObject("select count(*) from changes", Integer.class)).isZero();
         logActionMock.verifyNoInteractions();
+    }
+
+    @Test
+    void shouldReleaseTheManualMatchConnectionBeforeFiling() {
+        var locks = mock(io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoChainLockDao.class);
+        when(locks.lockByLabNumber(555)).thenReturn(new io.github.carlos_emr.carlos.commn.model.Hl7TextInfo());
+        var patients = mock(PatientLabRoutingDao.class);
+        when(patients.findByLabNoAndLabTypeForUpdate(555, "HL7"))
+                .thenReturn(java.util.List.of(new io.github.carlos_emr.carlos.commn.model.PatientLabRouting(555, "HL7", 42)));
+        var queue = mock(io.github.carlos_emr.carlos.commn.dao.LabMeasurementFilingQueueDao.class);
+        when(queue.complete(555, 42)).thenAnswer(call -> {
+            assertThat(jdbc.queryForObject("select count(*) from changes", Integer.class)).isEqualTo(3);
+            jdbc.update("insert into changes values('filing',555)");
+            return true;
+        });
+        var filing = new io.github.carlos_emr.carlos.lab.ca.all.LabMeasurementFilingService(transactions, locks,
+                routes, patients, mock(io.github.carlos_emr.carlos.commn.dao.MeasurementDao.class),
+                mock(io.github.carlos_emr.carlos.commn.dao.MeasurementsExtDao.class),
+                mock(io.github.carlos_emr.carlos.commn.dao.MeasurementsDeletedDao.class), queue);
+        var result = new io.github.carlos_emr.carlos.lab.ca.all.LabMeasurementFilingDto(
+                "555", 42, false, "SYNTHETIC", null, java.util.List.of());
+        queueFiling = () -> filing.fileAfterCommit(result);
+        try (var versions = mockStatic(io.github.carlos_emr.carlos.lab.ca.all.Hl7textResultsData.class, CALLS_REAL_METHODS)) {
+            versions.when(() -> io.github.carlos_emr.carlos.lab.ca.all.Hl7textResultsData.getMatchingLabs("555"))
+                    .thenReturn("555");
+            service.matchPatientLab("555", "HL7", 42, "actor");
+        }
+
+        verify(queue).enqueue(555, 42);
+        verify(queue).complete(555, 42);
+        assertThat(jdbc.queryForObject("select count(*) from changes where kind='filing'", Integer.class)).isEqualTo(1);
     }
 
     @Test

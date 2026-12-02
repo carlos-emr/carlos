@@ -134,6 +134,16 @@ class EFormSelectValueRestoreUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldRestoreTheEnabledChoiceForAnOptionInADisabledGroupWithTheSameValue() {
+        String html = "<select name=\"s\"><optgroup disabled label=\"Archive\">"
+                + "<option id=\"archive\">A&nbsp;B</option></optgroup>"
+                + "<option id=\"active\" selected>A&nbsp;B</option></select>";
+
+        Document reopened = save(html, "s", "A\u00a0B");
+        assertThat(reopened.select("option[selected]").eachAttr("id")).containsExactly("active");
+    }
+
+    @Test
     @DisplayName("should select every submitted option of a multiple select")
     void shouldSelectEverySubmittedOption_forMultipleSelect() {
         String html = "<select name=\"m\" multiple><option>a</option><option value=\"b\">B</option>"

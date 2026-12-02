@@ -2,9 +2,11 @@
 package io.github.carlos_emr.carlos.commn.hl7.v2;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsMedicationReceiptFixture.receipt;
 
 import ca.uhn.hl7v2.model.v26.message.OMP_O09;
 import ca.uhn.hl7v2.parser.PipeParser;
+import io.github.carlos_emr.carlos.commn.dao.DrugDao;
 import io.github.carlos_emr.carlos.commn.model.Drug;
 import io.github.carlos_emr.carlos.demographic.cdsexport.dto.CdsExportDrugReferenceDto;
 import io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportDrugReferenceLookupService;
@@ -24,9 +26,9 @@ class OmpO09MedicationUnitTest {
             "CURRENT,10,,,",
             "CURRENT,1/2,,,Quantity as recorded: 1/2",
             "CURRENT,1/2 tablet,,,Quantity as recorded: 1/2 tablet",
-            "CURRENT,10,bottle,bottle,",
+            "CURRENT,10,bottle,,Dispensing unit unconfirmed. Review original prescription.",
             ",10,tablet,tablet,",
-            "CURRENT,10,tablet,tablet,"
+            "CURRENT,10,tablet,,Dispensing unit unconfirmed. Review original prescription."
     })
     void shouldKeepTheTwoRecordedUnitRoles_whenReadingTheWireMessage(
             String currentness, String quantity, String unitName, String expectedUnit, String expectedNote) throws Exception {
@@ -412,6 +414,71 @@ class OmpO09MedicationUnitTest {
         assertThat(built.getORDER(0).getRXO().getRequestedGiveCode().getText().getValue())
                 .isEqualTo("Compounded Hydrocortisone 1%");
         assertThat(built.getORDER(0).getNTE(0).getComment(0).getValue()).isNotBlank();
+    }
+
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {false, true})
+    void shouldKeepTheRecordedDurationUnitInTheWireFallback_withoutDuplicatingIt(boolean alreadyWritten) throws Exception {
+        var drug = new Drug();
+        drug.setDuration(alreadyWritten ? "1-2 weeks" : "1-2");
+        drug.setDurUnit("W");
+        var parser = new PipeParser();
+
+        var tq1 = ((OMP_O09) parser.parse(parser.encode(buildPrescription(List.of(drug)))))
+                .getORDER().getTIMING(0).getTQ1();
+        assertThat(tq1.getServiceDuration().getQuantity().getValue()).isNull();
+        assertThat(tq1.getTextInstruction().getValue()).isEqualTo("Duration as recorded: 1-2 weeks");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"native,false", "unverified,true", "copied,true", "explicit,false"})
+    void shouldWithholdAnUnprovenDispensingUnit_whenReprintingAnExistingRenewal(String origin, boolean unconfirmed) throws Exception {
+        var renewal = new Drug();
+        renewal.setId(42);
+        renewal.setDemographicId(7);
+        renewal.setCustomName("Synthetic product");
+        renewal.setTakeMin(5f);
+        renewal.setTakeMax(5f);
+        renewal.setUnit("mg");
+        renewal.setQuantity("30");
+        renewal.setUnitName("mg");
+        renewal.setSpecial("Take as directed");
+        var old = new Drug();
+        old.setDemographicId(7);
+        old.setCustomName(renewal.getCustomName());
+        old.setUnit(renewal.getUnit());
+        old.setUnitName(renewal.getUnitName());
+        old.setId(41);
+        old.setCdsCurrentness("CURRENT");
+        old.setArchived(true);
+        var drugs = Mockito.mock(DrugDao.class);
+        Mockito.when(drugs.findByDemographicId(7)).thenReturn("native".equals(origin) ? List.of(renewal) : List.of(old, renewal));
+        var receipts = Mockito.mock(io.github.carlos_emr.carlos.commn.dao.CdsImportPreparationDao.class);
+        if ("copied".equals(origin) || "explicit".equals(origin)) {
+            var row = receipt(old, "mg", "explicit".equals(origin) ? "mg" : null, false, null);
+            Mockito.doAnswer(call -> {
+                call.<java.util.function.Consumer<io.github.carlos_emr.carlos.commn.dao.CdsImportPreparationDao.MedicationReceipt>>getArgument(2)
+                        .accept(row);
+                return null;
+            }).when(receipts).forEachMedicationReceipt(Mockito.eq(7), Mockito.eq(java.util.Set.of("drugs/41")), Mockito.any());
+        }
+
+        try (var beans = Mockito.mockStatic(SpringUtils.class)) {
+            beans.when(() -> SpringUtils.getBean(DrugDao.class)).thenReturn(drugs);
+            beans.when(() -> SpringUtils.getBean(io.github.carlos_emr.carlos.commn.dao.CdsImportPreparationDao.class))
+                    .thenReturn(receipts);
+            var parser = new PipeParser();
+            var order = ((OMP_O09) parser.parse(parser.encode(buildPrescription(List.of(renewal))))).getORDER();
+            assertThat(order.getRXO().getRequestedDispenseAmount().getValue()).isEqualTo("30");
+            assertThat(order.getRXO().getRequestedDispenseUnits().getText().getValue()).isEqualTo(unconfirmed ? null : "mg");
+            var instructions = java.util.Arrays.stream(order.getRXO().getProviderSPharmacyTreatmentInstructions())
+                    .map(field -> field.getText().getValue()).filter(java.util.Objects::nonNull).toList();
+            assertThat(instructions).containsExactlyElementsOf(unconfirmed
+                    ? List.of("Dispensing unit unconfirmed. Review original prescription.") : List.of());
+            var encodedText = order.getNTE(0).getComment(0).getValue();
+            assertThat(new String(java.util.Base64.getDecoder().decode(encodedText), java.nio.charset.StandardCharsets.UTF_8))
+                    .isEqualTo("Take as directed");
+        }
     }
 
     private static OMP_O09 buildPrescription(List<Drug> drugs) throws Exception {

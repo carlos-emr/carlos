@@ -79,7 +79,7 @@ public class MedicationDetails implements Serializable {
                     && component.name != null && !component.name.isBlank()
                     && hasNumericStrength(component.strength)
                     && component.unit != null && !component.unit.isBlank());
-        if (details.hasConflictingIngredientAmount()) {
+        if (hasConflictingIngredientAmount(dosage, details.components)) {
             details.componentDataComplete = false;
             details.requiresReconciliation = true;
         }
@@ -239,11 +239,26 @@ public class MedicationDetails implements Serializable {
 
     /** Verifies an echoed strength against its original drug or favourite projection. */
     public void validateStrength(Float legacyStrength, String legacyUnit, DrugStrength projected) {
-        projected.requireMatchingEcho(legacyStrength, legacyUnit);
-        if (hasConflictingIngredientAmount()) throw new IllegalArgumentException("Ingredient and product strengths disagree");
+        validateStrength(legacyStrength, legacyUnit, projected, dosageText, components);
     }
 
-    private boolean hasConflictingIngredientAmount() {
+    /** Applies the same validation to a replacement whose stored ingredients have been restored. */
+    public static void validateRecordedDrugStrength(String dosage, String stored, String form, String genericName,
+            Float legacyStrength, String legacyUnit) {
+        List<Component> components = recordedComponents(stored);
+        validateStrength(legacyStrength, legacyUnit, projectedDrugStrength(dosage, components, form, genericName),
+                dosage, components);
+    }
+
+    private static void validateStrength(Float legacyStrength, String legacyUnit, DrugStrength projected,
+            String dosageText, List<Component> components) {
+        projected.requireMatchingEcho(legacyStrength, legacyUnit);
+        if (hasConflictingIngredientAmount(dosageText, components)) {
+            throw new IllegalArgumentException("Ingredient and product strengths disagree");
+        }
+    }
+
+    private static boolean hasConflictingIngredientAmount(String dosageText, List<Component> components) {
         if (dosageText == null || components == null || components.size() != 1) return false;
         Component ingredient = components.getFirst();
         if (ingredient == null || org.apache.commons.lang3.StringUtils.isAnyBlank(ingredient.strength, ingredient.unit)) return false;

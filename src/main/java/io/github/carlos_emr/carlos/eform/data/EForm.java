@@ -1151,12 +1151,12 @@ public class EForm extends EFormBase {
      * selects nothing: the template default it replaces is still cleared.</p>
      */
     private static void selectSubmittedOptions(Element select, List<String> submittedValues) {
-        List<Element> options = select.select("option");
+        List<Element> options = EFormSelectMarkup.ownedOptions(select);
         List<String> wanted = select.hasAttr("multiple") ? submittedValues : submittedValues.subList(0, 1);
         Set<Element> chosen = Collections.newSetFromMap(new IdentityHashMap<>());
         for (String value : wanted) {
-            Element match = firstUnclaimedOption(options, value, chosen, true);
-            if (match == null) match = firstUnclaimedOption(options, value, chosen, false);
+            Element match = firstUnclaimedOption(select, options, value, chosen, true);
+            if (match == null) match = firstUnclaimedOption(select, options, value, chosen, false);
             if (match != null) chosen.add(match);
         }
         for (Element option : options) {
@@ -1168,9 +1168,10 @@ public class EForm extends EFormBase {
         }
     }
 
-    private static Element firstUnclaimedOption(List<Element> options, String value, Set<Element> claimed, boolean enabledOnly) {
+    private static Element firstUnclaimedOption(Element select, List<Element> options, String value,
+            Set<Element> claimed, boolean enabledOnly) {
         for (Element option : options) {
-            if (claimed.contains(option) || (enabledOnly && option.hasAttr("disabled"))) continue;
+            if (claimed.contains(option) || (enabledOnly && EFormSelectMarkup.isDisabled(option, select))) continue;
             if (submittedOptionValue(option).equals(value)) return option;
         }
         return null;

@@ -98,7 +98,7 @@ class MrpRoutingServiceUnitTest extends CarlosUnitTestBase {
         demographicDao = mock(DemographicDao.class);
         providerDao = mock(ProviderDao.class);
         hrmRouting = mock(HrmProviderRoutingService.class);
-        service = new MrpRoutingService(rules, demographicDao, providerDao, hrmRouting);
+        service = new MrpRoutingService(rules, demographicDao, providerDao, hrmRouting, mock(org.springframework.transaction.PlatformTransactionManager.class));
     }
 
     @AfterEach

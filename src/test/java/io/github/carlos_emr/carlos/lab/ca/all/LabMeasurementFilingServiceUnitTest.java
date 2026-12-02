@@ -168,9 +168,9 @@ class LabMeasurementFilingServiceUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldRefuseAnUploadThatWouldJoinAnExistingTransaction() {
         var upload = new org.springframework.transaction.support.TransactionTemplate(transactions);
-        assertThatThrownBy(() -> LabMeasurementFilingService.executeUpload(upload, status -> {
+        assertThatThrownBy(() -> LabMeasurementFilingService.executeWithFiling(upload, status -> {
             throw new AssertionError("Joined transaction ran the upload");
-        })).isInstanceOf(IllegalStateException.class).hasMessage("A lab upload must own its transaction");
+        })).isInstanceOf(IllegalStateException.class).hasMessage("Lab filing dispatch requires an owned transaction");
     }
 
     @Test
@@ -199,6 +199,23 @@ class LabMeasurementFilingServiceUnitTest extends CarlosUnitTestBase {
         verify(measurementDao, never()).persist(any(Measurement.class));
         verify(measurementDao, never()).batchRemoveAtomically(anyList());
         verifyNoInteractions(measurementsDeletedDao, measurementsExtDao);
+    }
+
+    @Test
+    void shouldFileBothReportsFromAnUploadThatSharesAnAccessionAcrossPatients() {
+        var second = filing("101", 8, false);
+        when(patientRoutings.findByLabNoAndLabTypeForUpdate(101, "HL7")).thenReturn(List.of(routeTo(8)));
+        var filing = service("100,101");
+        var first = filing("100", 7, false);
+
+        filing.filedAfterCommit(first);
+        filing.filedAfterCommit(second);
+
+        verify(filingQueue).complete(100, 7);
+        verify(filingQueue).complete(101, 8);
+        verify(measurementDao, times(2)).persist(any(Measurement.class));
+        verify(measurementDao).findByValue("lab_no", "100");
+        verify(measurementDao).findByValue("lab_no", "101");
     }
 
     @Test

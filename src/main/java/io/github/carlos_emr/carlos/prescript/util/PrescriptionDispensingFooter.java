@@ -37,7 +37,10 @@ public final class PrescriptionDispensingFooter {
     private static final int WRITTEN_LABEL_FLAGS = Pattern.CANON_EQ | Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE;
     private static final Pattern WRITTEN_QUANTITY_LABEL = Pattern.compile(QUANTITY_LABEL.pattern(), WRITTEN_LABEL_FLAGS);
     private static final String REFILL_TERMINATORS = ".!。！";
-    private static final Pattern WRITTEN_REPEATS = Pattern.compile(REPEAT_COUNT + "[" + REFILL_TERMINATORS
+    private static final String ZERO_REFILL_WORDING = "(?:none|zero|no\\h++(?:refills|repeats))";
+    private static final Pattern ZERO_REFILLS = Pattern.compile(ZERO_REFILL_WORDING, WRITTEN_LABEL_FLAGS);
+    private static final Pattern WRITTEN_REPEATS = Pattern.compile(
+            REPEAT_LABEL + "\\h*+((?:\\p{Nd}++|" + ZERO_REFILL_WORDING + ")?+)[" + REFILL_TERMINATORS
             + "]?+(?:\\h++No Subs\\.?+)?+\\z", WRITTEN_LABEL_FLAGS);
     private static final Pattern NUMERIC_REFILL_START = Pattern.compile("[+−-]?+\\.?+\\p{Nd}");
     private static final Pattern SINGLE_QUANTITY_LABEL = Pattern.compile(QUANTITY_LABEL.pattern(), WRITTEN_LABEL_FLAGS | Pattern.MULTILINE);
@@ -95,7 +98,7 @@ public final class PrescriptionDispensingFooter {
                                     && matchesStoredDispenseAmount(written, quantity, unit))
                             && (matchesStoredDispenseAmount(written, quantity, unit)
                             || matchesReviewQuantity(written, quantity, unit))
-                    : repeats != null && repeats.toString().equals(DoseText.ofNumericText(written));
+                    : repeats != null && repeats.toString().equals(refillCount(written));
         }
 
         boolean matchesOnlyRecordedField(String text, String quantity, String unit, Integer repeats) {
@@ -144,7 +147,8 @@ public final class PrescriptionDispensingFooter {
         int valueEnd = withoutNoSubs(text, valueStart, end);
         valueStart = skipHorizontalSpace(text, valueStart, valueEnd);
         if (valueStart >= valueEnd) return null;
-        if (!hasQuantity && !StringUtils.isNumeric(text.substring(valueStart, valueEnd))) return null;
+        if (!hasQuantity && !StringUtils.isNumeric(text.substring(valueStart, valueEnd))
+                && !ZERO_REFILLS.matcher(text).region(valueStart, valueEnd).matches()) return null;
         return new SingleField(hasQuantity, start, valueStart, valueEnd, end);
     }
 
@@ -407,7 +411,7 @@ public final class PrescriptionDispensingFooter {
         String count = text.substring(candidate.repeatStart(), candidate.repeatEnd());
         return (matchesStoredDispenseAmount(amount, quantity, unit)
                 || StringUtils.isNotBlank(quantity) && matchesReviewQuantity(amount, quantity, unit))
-                && Objects.toString(repeats, "").equals(DoseText.ofNumericText(count));
+                && Objects.toString(repeats, "").equals(refillCount(count));
     }
 
     private static int echoedContentEnd(String text, int start, int end) {
@@ -418,7 +422,7 @@ public final class PrescriptionDispensingFooter {
     }
 
     private static boolean hasAdditionalField(String text, int start, int end, String quantity, String unit) {
-        if (REPEATS.matcher(text).region(start, end).find()) return true;
+        if (WRITTEN_REPEATS.matcher(text).region(start, end).find()) return true;
         Matcher labels = QUANTITY_LABEL.matcher(text).region(start, end);
         int amountStart = -1;
         while (labels.find()) {
@@ -521,7 +525,7 @@ public final class PrescriptionDispensingFooter {
 
     /** A newly written pair of dispensing fields must agree with the proposed order before it is saved. */
     static void requireAuthoredFields(String written, String count, String quantity, String unit, Integer repeats) {
-        if (StringUtils.isBlank(quantity) || repeats == null || !repeats.toString().equals(DoseText.ofNumericText(count))
+        if (StringUtils.isBlank(quantity) || repeats == null || !repeats.toString().equals(refillCount(count))
                 || !matchesStoredDispenseAmount(written, quantity, unit) && !matchesReviewQuantity(written, quantity, unit)) {
             throw new ConflictingInstructionsException();
         }
@@ -540,7 +544,7 @@ public final class PrescriptionDispensingFooter {
                 String writtenRepeats = text.substring(footer.repeatStart(), footer.repeatEnd());
                 // An empty repeat field makes no claim about refills. Its written quantity still needs checking.
                 if (check != DispensingCheck.HISTORICAL_QUANTITY && !writtenRepeats.isEmpty()
-                        && !Objects.equals(repeats, DoseText.ofNumericText(writtenRepeats))) return footer;
+                        && !Objects.equals(repeats, refillCount(writtenRepeats))) return footer;
                 if (check != DispensingCheck.HISTORICAL_REPEATS && quantityConflicts(written, quantity, unit)) return footer;
                 start = lineStart(text, footer.start());
             } else {
@@ -575,13 +579,17 @@ public final class PrescriptionDispensingFooter {
         return null;
     }
 
+    private static String refillCount(String written) {
+        return ZERO_REFILLS.matcher(written).matches() ? "0" : DoseText.ofNumericText(written);
+    }
+
     private static Footer writtenRefillConflict(String text, int start, int end, String repeats) {
         Matcher label = SINGLE_REPEAT_LABEL.matcher(text).region(start, end);
         if (!label.find() || label.start() != start
                 && !WRITTEN_QUANTITY_LABEL.matcher(text).region(start, label.start()).find()) return null;
         Matcher count = WRITTEN_REPEATS.matcher(text).region(label.start(), end);
         if (count.matches()) {
-            if (count.group(1).isEmpty() || Objects.equals(repeats, DoseText.ofNumericText(count.group(1)))) return null;
+            if (count.group(1).isEmpty() || Objects.equals(repeats, refillCount(count.group(1)))) return null;
             return new Footer(start, end, end, count.start(1), count.end(1), end);
         }
         // A numeric field such as "3?" or "3 or 4" records uncertainty. Retain its wording for review.

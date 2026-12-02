@@ -214,7 +214,7 @@ public final class FileUploadCheck {
             // REQUIRED releases the content lock before the caller commits its checksum.
             transaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
             try {
-                return LabMeasurementFilingService.executeUpload(transaction, status -> {
+                return LabMeasurementFilingService.executeWithFiling(transaction, status -> {
                     boolean recorded;
                     try (InputStream in = content.open()) {
                         recorded = isFileRecorded(in);
