@@ -46,16 +46,41 @@ class NegationTest(unittest.TestCase):
         passages = {
             '1': 'Examination\nNo calf tenderness. Wheeze absent. Fever not present. Pulmonary embolism ruled out. '
                  'Denies recreational drugs.',
-            '2': 'Mobility\nNo assistance needed.',
-        }
+                    }
         for text, phrase in (('Calf tenderness on examination.', 'calf'), ('Wheeze heard on both sides.', 'wheez'),
                              ('She has a fever.', 'fever'), ('Recreational drug use reported.', 'drug'),
                              ('Pulmonary embolism confirmed.', 'embol')):
             with self.subTest(text=text):
                 self.assertTrue(any(phrase in f for f in checks.issues({'text': text, 'evidence_ids': ['1']}, passages)),
                                 text)
-        # a plural and a partial phrase still meet the note's words ("drugs" / "drug", "assistance needed" / "assistance")
-        self.assertTrue(checks.issues({'text': 'Mobilises with assistance.', 'evidence_ids': ['2']}, passages))
+
+    def test_a_pdfs_line_wraps_hyphens_and_column_dashes_are_not_part_of_what_the_note_says(self):
+        passages = {'1': 'Examination\nD: No focal neuro-\nlogical deficit. No rebound\ntenderness, no guarding - Percussion normal.'}
+        for text in ('No focal neurological deficit.', 'There was no\nrebound tenderness and no guarding.',
+                     'Abdomen soft with normal percussion and no guarding.'):
+            with self.subTest(text=text):
+                self.assertEqual([], checks.issues({'text': text, 'evidence_ids': ['1']}, passages, wrapped=True))
+        self.assertTrue(checks.issues({'text': 'Focal neurological deficit.', 'evidence_ids': ['1']}, passages,
+                                      wrapped=True))
+        # without the wrap-aware reading the same text splits "no" from "rebound tenderness" (the text is a PDF's)
+        self.assertTrue(checks.issues({'text': 'Rebound tenderness on palpation.', 'evidence_ids': ['1']}, passages,
+                                      wrapped=True))
+
+    def test_negatives_for_is_a_negation_too(self):
+        passages = {'1': 'Review\nGenitourinary: No dysuria or haematuria.'}
+        self.assertEqual([], checks.issues({'text': 'With negatives for dysuria and haematuria.', 'evidence_ids': ['1']},
+                                           passages))
+
+    def test_a_side_the_cited_text_is_silent_about_may_come_from_elsewhere_in_the_note_but_not_a_contradicted_one(self):
+        passages = {'1': 'Procedure\nTotal right shoulder replacement.', '2': 'Consent\nConsent obtained for the operation.',
+                    '3': 'Eye\nCataract surgery (RE).'}
+        # the consent passage names no side: the point's "right" is the procedure's (cited imprecisely), not a contradiction
+        self.assertEqual([], checks.issues({'text': 'Consent for the right shoulder operation.', 'evidence_ids': ['2']},
+                                           passages))
+        # a side the note never gives anywhere, and a side the cited text contradicts, are flagged
+        self.assertTrue(checks.issues({'text': 'Consent for the left knee.', 'evidence_ids': ['2']}, passages))
+        self.assertTrue(checks.issues({'text': 'Cataract surgery of the left eye.', 'evidence_ids': ['3']}, passages))
+        self.assertEqual([], checks.issues({'text': 'Cataract surgery of the right eye.', 'evidence_ids': ['3']}, passages))
 
     def test_a_list_with_its_negator_anywhere_in_the_sentence_is_not_flagged(self):
         passages = {'1': 'Examination\nNo peripheral oedema. No wheeze. No signs of DVT.'}

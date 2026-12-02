@@ -59,7 +59,9 @@ normal reviews or identity/staff details. Correcting whitespace is fine; inventi
 diagnosis or interpretation is not. Numeric findings must not acquire an unstated interpretation.
 For each proposed issue verify it is not ALREADY present anywhere in the draft, including conditions
 such as "after admission", "if needed" and "as tolerated". Do not flag faithful paraphrases, shared
-context or an omission twice. Do not output reasoning, discussion, correct facts or stylistic quibbles.
+context or an omission twice. Check every negation: compare each "no", "denies", "without", "negative for", "absent" or
+"not" in a cited passage with the point that cites it, and report a point that states as present what its passage
+states as absent (or the reverse), quoting both. Do not output reasoning, discussion, correct facts or stylistic quibbles.
 Each issue: source ID + concrete missing/wrong fact + required correction, under 60 words.
 If host_issues is nonempty those issues must also be corrected. Otherwise an empty list is valid.
 """
@@ -139,7 +141,7 @@ def host_issues(draft, context):
                 issues.append(f'Point citing {point["evidence_ids"]} generalizes specific findings into "{phrase}"; retain the specific source findings instead.')
         # The meaning faults the review model misses most (a negation dropped, a statement given to another person, a
         # side the source does not give): exact checks against the cited passages; measured in redteam / catch-rate.
-        issues.extend(meaning_checks.issues(point, context['passages']))
+        issues.extend(meaning_checks.issues(point, context['passages'], wrapped=bool(context.get('pdf'))))
         # The Java host's status_word rule (DocumentSummaryService.statusWordWithoutSupport), so the model is asked to
         # fix a "scheduled"/"booked"/"prescribed"/... its citation never says before the host would refuse the summary.
         status = status_words.issue(point['evidence_ids'], point['text'], evidence)
