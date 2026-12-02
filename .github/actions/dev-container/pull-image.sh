@@ -35,9 +35,23 @@ set -uo pipefail
 error_log=$(mktemp)
 trap 'rm -f "$error_log"' EXIT
 
+pull_image() {
+  local attempt
+  for attempt in 1 2 3; do
+    if docker pull "$IMAGE" 2>"$error_log"; then
+      return 0
+    fi
+    if (( attempt == 3 )) || ! grep -qiE ': (unexpected )?EOF([[:space:]]|$)|HTTP status: (502|503|504)([^0-9]|$)|TLS handshake timeout|connection reset by peer' "$error_log"; then
+      return 1
+    fi
+    echo "Registry connection failed on attempt $attempt of 3, retrying..."
+    sleep "$((attempt * 5))"
+  done
+}
+
 echo "Attempting to pull pre-built image from $IMAGE..."
 # Capture stderr so we can distinguish "not found" from other errors
-if ! docker pull "$IMAGE" 2>"$error_log"; then
+if ! pull_image; then
   echo "pulled=false" >> "$GITHUB_OUTPUT"
   if grep -qiE 'manifest unknown|not found' "$error_log"; then
     echo "reason=not-found" >> "$GITHUB_OUTPUT"

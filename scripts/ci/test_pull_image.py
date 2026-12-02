@@ -10,7 +10,7 @@ SCRIPT = Path(__file__).resolve().parents[2] / '.github/actions/dev-container/pu
 
 
 class PullImageTest(unittest.TestCase):
-    def classify(self, scenario):
+    def classify(self, scenario, expected_pulls=1):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             (root / 'pom.xml').write_text('<project><release>25</release></project>\n')
@@ -18,9 +18,18 @@ class PullImageTest(unittest.TestCase):
             docker.write_text('''#!/bin/bash
 case "$1" in
  pull)
+  echo pull >> "$PULL_ATTEMPTS"
   case "$SCENARIO" in
    missing) echo 'manifest unknown' >&2; exit 1;;
    denied) echo 'access denied' >&2; exit 1;;
+   eof-once)
+    if [ "$(wc -l < "$PULL_ATTEMPTS")" -eq 1 ]; then
+     echo 'Error response from daemon: Head "https://ghcr.io/v2/example/manifests/latest": EOF' >&2
+     exit 1
+    fi;;
+   unavailable)
+    echo 'Error response from daemon: received unexpected HTTP status: 503 Service Unavailable' >&2
+    exit 1;;
   esac;;
  tag) if [ "$SCENARIO" = tag-failure ]; then exit 1; fi;;
  run)
@@ -32,10 +41,16 @@ case "$1" in
 esac
 ''')
             docker.chmod(0o700)
+            sleep = root / 'sleep'
+            sleep.write_text('#!/bin/sh\nexit 0\n')
+            sleep.chmod(0o700)
             output = root / 'output'
+            pull_attempts = root / 'pull-attempts'
             env = {**os.environ, 'PATH': str(root) + os.pathsep + os.environ['PATH'],
-                   'SCENARIO': scenario, 'IMAGE': 'fixture/dev:latest', 'GITHUB_OUTPUT': str(output)}
+                   'SCENARIO': scenario, 'IMAGE': 'fixture/dev:latest', 'GITHUB_OUTPUT': str(output),
+                   'PULL_ATTEMPTS': str(pull_attempts)}
             subprocess.run(['bash', str(SCRIPT)], cwd=root, env=env, check=True, capture_output=True)
+            self.assertEqual(len(pull_attempts.read_text().splitlines()), expected_pulls)
             return dict(line.split('=', 1) for line in output.read_text().splitlines())
 
     def test_matching_jdk_uses_pulled_image(self):
@@ -52,6 +67,12 @@ esac
 
     def test_registry_denial_fails(self):
         self.assertEqual(self.classify('denied'), {'pulled': 'false', 'reason': 'error'})
+
+    def test_registry_eof_retries_the_pull(self):
+        self.assertEqual(self.classify('eof-once', expected_pulls=2), {'pulled': 'true', 'reason': 'success'})
+
+    def test_registry_unavailable_exhausts_retries(self):
+        self.assertEqual(self.classify('unavailable', expected_pulls=3), {'pulled': 'false', 'reason': 'error'})
 
     def test_failed_tag_fails(self):
         self.assertEqual(self.classify('tag-failure'), {'pulled': 'false', 'reason': 'error'})

@@ -75,6 +75,21 @@ runs:
       run: python3 scripts/ci/test_pull_image.py
 
     - name: Log in to Container Registry
+      id: registry-login
+      continue-on-error: true
+      uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
+      with:
+        registry: ghcr.io
+        username: ${{ github.actor }}
+        password: ${{ inputs.token }}
+
+    - name: Pause before retrying registry login
+      if: steps.registry-login.outcome == 'failure'
+      shell: bash
+      run: sleep 5
+
+    - name: Retry login to Container Registry
+      if: steps.registry-login.outcome == 'failure'
       uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
       with:
         registry: ghcr.io
