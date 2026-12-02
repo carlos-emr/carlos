@@ -191,6 +191,68 @@ class PdfPageTextComposerUnitTest {
         }
     }
 
+    /** A table of PAIRS (Problem | Plan): each cell of two lines, a gap of 26 points between rows, both cells on one baseline. */
+    private static List<Line> pairedTable() {
+        String[][] pairs = {
+            {"1. Type 2 diabetes: HbA1c 62 mmol/mol,|above target on metformin 500 mg daily.", "Increase metformin to 1000 mg twice|daily and repeat HbA1c in 3 months."},
+            {"2. Hypertension: BP 148/92 on two|readings, ramipril 5 mg daily.", "Increase ramipril to 10 mg daily,|recheck BP and U&E in 2 weeks."},
+            {"3. Chest infection: cough, fever,|crackles at the right base.", "Start amoxicillin 500 mg three times|daily for 5 days, chest x-ray."},
+            {"4. Low mood: PHQ-9 score of 12,|no thoughts of self harm.", "Offer talking therapy referral and|review in 4 weeks."}};
+        java.util.ArrayList<Line> lines = new java.util.ArrayList<>();
+        lines.add(new Line(54, 740, "Problem list and plan (FAKE) written across the whole width of the page for the title line"));
+        float y = 700;
+        for (String[] pair : pairs) {
+            String[] left = pair[0].split("\\|");
+            String[] right = pair[1].split("\\|");
+            for (int i = 0; i < 2; i++) {
+                lines.add(new Line(54, y - 14 * i, left[i]));
+                lines.add(new Line(312, y - 14 * i, right[i]));
+            }
+            y -= 14 + 26;
+        }
+        return lines;
+    }
+
+    @Test
+    void shouldKeepPdfBoxText_whenThePageIsATableOfPairs() throws Exception {
+        try (PDDocument pdf = page(pairedTable())) {
+            assertThat(PdfPageTextComposer.pageText(pdf, 1))
+                    .isEqualTo(PdfPageTextComposer.pageText(pdf, 1, PdfPageTextComposer.Mode.AS_STORED));
+        }
+    }
+
+    @Test
+    void shouldStillReadTwoColumnsInOrder_whenTheirParagraphsDoNotStartOnTheSameLines() throws Exception {
+        java.util.ArrayList<Line> lines = new java.util.ArrayList<>();
+        lines.add(new Line(54, 740, "Consultation note: respiratory clinic, full width title line across the page and past the middle"));
+        // paragraph breaks (a 26-point gap) fall after row 2 on the left and after row 4 on the right
+        float left = 700;
+        for (int i = 0; i < LEFT.size(); i++) {
+            lines.add(new Line(54, left, LEFT.get(i)));
+            left -= i == 1 ? 14 + 12 : 14;
+        }
+        float right = 700;
+        for (int i = 0; i < RIGHT.size(); i++) {
+            lines.add(new Line(312, right, RIGHT.get(i)));
+            right -= i == 3 ? 14 + 12 : 14;
+        }
+        try (PDDocument pdf = page(lines)) {
+            assertThat(PdfPageTextComposer.pageText(pdf, 1))
+                    .contains(String.join("\n", LEFT) + "\n" + String.join("\n", RIGHT));
+        }
+    }
+
+    @Test
+    void shouldKeepPdfBoxText_forTheRealToolTablesOfPairs() throws Exception {
+        for (String name : List.of("paired-reportlab-grid", "paired-reportlab-nogrid", "paired-chromium")) {
+            try (var input = PdfPageTextComposerUnitTest.class.getResourceAsStream("/clinical/summary/column-order/" + name + ".pdf");
+                 PDDocument pdf = Loader.loadPDF(input.readAllBytes())) {
+                assertThat(PdfPageTextComposer.pageText(pdf, 1)).as(name)
+                        .isEqualTo(PdfPageTextComposer.pageText(pdf, 1, PdfPageTextComposer.Mode.AS_STORED));
+            }
+        }
+    }
+
     @Test
     void shouldKeepPdfBoxText_whenThePageHasTooFewLinesToTellColumns() throws Exception {
         java.util.ArrayList<Line> lines = new java.util.ArrayList<>();

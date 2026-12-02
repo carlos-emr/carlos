@@ -100,6 +100,14 @@ final class PdfPageTextComposer {
      * caller then keeps PDFBox's own text).
      */
     static String compose(List<Word> words) {
+        return compose(words, false);
+    }
+
+    /**
+     * {@code nested} is true when asking whether ONE column of a page is itself two columns (the page is then three columns and is
+     * declined): the table-of-pairs test belongs to the whole page only and is not applied to a column.
+     */
+    private static String compose(List<Word> words, boolean nested) {
         List<List<Word>> rows = rows(words);
         if (rows.size() < MIN_ROWS) return null;
         float minX = Float.MAX_VALUE;
@@ -158,7 +166,10 @@ final class PdfPageTextComposer {
             leftWords.addAll(row.left());
             rightWords.addAll(row.right());
         }
-        if (compose(leftWords) != null || compose(rightWords) != null) return null;
+        if (compose(leftWords, true) != null || compose(rightWords, true) != null) return null;
+        // A table of PAIRS (Problem | Plan, Medication | Instruction): each cell of the left column belongs with the cell beside
+        // it. Reading "all of the left, then all of the right" separates every pair, which is worse than PDFBox's own text.
+        if (!nested && pairedTable(typed)) return null;
         separateTitleAndFooter(rows, typed);
 
         StringBuilder out = new StringBuilder();
@@ -178,6 +189,61 @@ final class PdfPageTextComposer {
     }
 
     private record Row(List<Word> all, List<Word> left, List<Word> right) { }
+
+    /** A gap wider than this many line pitches starts a new block (a table row, a paragraph) in one column. */
+    private static final double PAIR_BLOCK_GAP = 1.4;
+    /** Two block starts on one baseline when they differ by less than this many line pitches. */
+    private static final double PAIR_ALIGNMENT = 0.5;
+
+    /**
+     * Whether the page is a table of pairs rather than two columns of running text: the blocks of the left column (separated by
+     * a gap wider than a line pitch) start at the SAME heights as the blocks of the right column. Two columns of running text
+     * have paragraphs that start wherever their own lengths put them, so their block starts do not line up; a table row
+     * starts both of its cells on one baseline. At least two blocks after the first must line up on each side, and most of them.
+     */
+    static boolean pairedTable(List<Row> typed) {
+        List<Float> left = new ArrayList<>();
+        List<Float> right = new ArrayList<>();
+        for (Row row : typed) {
+            if (row.left() == null) continue;
+            float y = row.all().get(0).y();
+            if (!row.left().isEmpty()) left.add(y);
+            if (!row.right().isEmpty()) right.add(y);
+        }
+        float pitch = Math.min(pitch(left), pitch(right));
+        if (pitch <= 0) return false;
+        List<Float> leftStarts = blockStarts(left, pitch);
+        List<Float> rightStarts = blockStarts(right, pitch);
+        if (leftStarts.size() < 2 || rightStarts.size() < 2) return false;
+        int aligned = 0;
+        for (float y : leftStarts) {
+            for (float other : rightStarts) {
+                if (Math.abs(other - y) <= PAIR_ALIGNMENT * pitch) {
+                    aligned++;
+                    break;
+                }
+            }
+        }
+        return aligned >= 2 && aligned >= 0.7 * Math.min(leftStarts.size(), rightStarts.size());
+    }
+
+    private static float pitch(List<Float> ys) {
+        if (ys.size() < 3) return 0;
+        List<Float> gaps = new ArrayList<>();
+        for (int i = 1; i < ys.size(); i++) gaps.add(ys.get(i) - ys.get(i - 1));
+        // The line pitch is the common SMALL gap: cells of two lines alternate a line gap and a cell gap, so the median would be the cell gap.
+        gaps.sort(Comparator.naturalOrder());
+        return gaps.get(gaps.size() / 4);
+    }
+
+    /** The heights at which a block begins after the first (a gap wider than {@value #PAIR_BLOCK_GAP} line pitches). */
+    private static List<Float> blockStarts(List<Float> ys, float pitch) {
+        List<Float> starts = new ArrayList<>();
+        for (int i = 1; i < ys.size(); i++) {
+            if (ys.get(i) - ys.get(i - 1) > PAIR_BLOCK_GAP * pitch) starts.add(ys.get(i));
+        }
+        return starts;
+    }
 
     /** A gap of more than this many line pitches between two rows is a break between blocks, not between two lines. */
     private static final double BLOCK_GAP = 1.8;
