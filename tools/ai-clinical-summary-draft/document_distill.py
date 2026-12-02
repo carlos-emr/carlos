@@ -7,6 +7,7 @@ import re
 import document_fidelity as fidelity
 import document_summary as document
 import citation_repair
+import copied_issues
 import instruction_text
 import meaning_checks
 import numeric_repair
@@ -493,6 +494,11 @@ def _run(config, source, complete, trace=None, *, protect=False):
         audit = complete(payload(config, review_prompt,
                                  dict(content, draft=combined, host_issues=mechanical), AUDIT_SCHEMA))
         issues = mechanical + audit_issues(audit)
+        # An issue about text the host copied word for word (and checked to be word for word, here) is not the model's to
+        # fix: it is set aside and never sent back to the model as a repair issue (copied_issues).
+        issues, aside = copied_issues.set_aside(issues, combined, kinds, context['passages'], protected, KIND_PROTECTED)
+        if aside:
+            entry['host_copied_issues_set_aside'] = len(aside)
         entry.update(draft=copy.deepcopy(combined), issues=issues)
         if not issues:
             return after_approval(combined, result, kinds, entry, source, context, protect, protected)
