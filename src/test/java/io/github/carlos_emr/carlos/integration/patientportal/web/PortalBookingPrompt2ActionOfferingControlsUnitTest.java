@@ -38,6 +38,7 @@ import io.github.carlos_emr.carlos.integration.patientportal.PatientPortalStaffC
 import io.github.carlos_emr.carlos.integration.patientportal.PortalStaffContextResolver;
 import io.github.carlos_emr.carlos.integration.patientportal.booking.PortalBookingOfferService;
 import io.github.carlos_emr.carlos.integration.patientportal.booking.PortalBookingSettings;
+import io.github.carlos_emr.carlos.integration.patientportal.booking.PortalOfferRefusedException;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -70,7 +71,7 @@ class PortalBookingPrompt2ActionOfferingControlsUnitTest {
     private final LoggedInInfo user = mock(LoggedInInfo.class);
     private final PatientPortalStaffContext staff = new PatientPortalStaffContext("999998", "Synthetic Provider",
             Set.of(PatientPortalStaffContext.PERMISSION_BOOKING_PROMPT_MANAGE));
-    private PortalBookingSettings clinic = new PortalBookingSettings(Set.of('B'), 24, "phone", null, false, 60);
+    private PortalBookingSettings clinic = new PortalBookingSettings(Set.of('B'), 24, "phone", null, true, 60);
     private MockedStatic<ServletActionContext> servlet;
     private MockedStatic<LoggedInInfo> login;
     private MockedStatic<LogAction> audit;
@@ -102,7 +103,8 @@ class PortalBookingPrompt2ActionOfferingControlsUnitTest {
     }
 
     private void execute() throws Exception {
-        new PortalBookingPrompt2Action(security, portal, resolver, offers, () -> clinic).execute();
+        new PortalBookingPrompt2Action(security, portal, resolver, offers, () -> clinic,
+                PortalBookingSettings::syncEnabled).execute();
     }
 
     private JsonNode body() throws Exception {
@@ -155,7 +157,8 @@ class PortalBookingPrompt2ActionOfferingControlsUnitTest {
                 .thenReturn(true);
         when(security.hasPrivilege(any(), eq(PortalStaffContextResolver.OBJECT_BOOKING_PROMPT),
                 eq(SecurityInfoManager.WRITE), eq("123"))).thenReturn(false);
-        new PortalBookingPrompt2Action(security, portal, resolver, offers, () -> clinic).execute();
+        new PortalBookingPrompt2Action(security, portal, resolver, offers, () -> clinic,
+                PortalBookingSettings::syncEnabled).execute();
         assertThat(second.getStatus()).isEqualTo(403);
         verify(offers, never()).offerableProviders(any(), any(), any());
     }
@@ -171,7 +174,8 @@ class PortalBookingPrompt2ActionOfferingControlsUnitTest {
         servlet.when(ServletActionContext::getResponse).thenReturn(second);
         request.setMethod("POST");
         request.setParameter("offerWithinDays", "93");
-        new PortalBookingPrompt2Action(security, portal, resolver, offers, () -> clinic).execute();
+        new PortalBookingPrompt2Action(security, portal, resolver, offers, () -> clinic,
+                PortalBookingSettings::syncEnabled).execute();
         assertThat(second.getStatus()).isEqualTo(400);
         verify(offers, never()).offerableProviders(any(), any(), any());
     }
@@ -215,6 +219,63 @@ class PortalBookingPrompt2ActionOfferingControlsUnitTest {
         JsonNode offering = body().get("offering");
         assertThat(offering.get("mayOffer").asBoolean()).isFalse();
         assertThat(offering.get("codesConfigured").asBoolean()).isFalse();
+    }
+
+    // ---- Booking sync off, and a mode that is no longer enabled (review of #6427) ----
+
+    @Test
+    void shouldSayInThePanelWhetherBookingSyncIsOn_soTheDialogCanKeepTimesOffWhileItIsOff() throws Exception {
+        request.setParameter("method", "panel");
+        clinic = new PortalBookingSettings(Set.of('B'), 24, "phone", null, false, 60);
+        execute();
+        assertThat(body().get("offering").get("syncEnabled").asBoolean()).isFalse();
+
+        response.setCommitted(false);
+        response.reset();
+        clinic = new PortalBookingSettings(Set.of('B'), 24, "phone", null, true, 60);
+        execute();
+        assertThat(body().get("offering").get("syncEnabled").asBoolean()).isTrue();
+    }
+
+    @Test
+    void shouldListNoProviders_andSayWhy_whileBookingSyncIsOff() throws Exception {
+        clinic = new PortalBookingSettings(Set.of('B'), 24, "phone", null, false, 60);
+        execute();
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(body().get("providers")).isEmpty();
+        assertThat(body().get("syncEnabled").asBoolean()).isFalse();
+        verify(offers, never()).offerableProviders(any(), any(), any());
+    }
+
+    private void createWithTimes() {
+        request.setParameter("method", "create");
+        request.setParameter("operationId", "5c3ad2f0-0000-4000-8000-000000000001");
+        request.setParameter("urgency", "routine");
+        request.setParameter("appointmentType", "follow_up");
+        request.setParameter("offerFrom", "101");
+    }
+
+    @Test
+    void shouldRefuseTimesWithNothingSent_whenBookingSyncIsOff() throws Exception {
+        createWithTimes();
+        when(offers.offer(anyString(), eq(123), eq("101"), any(), any(), org.mockito.ArgumentMatchers.anyInt(),
+                anyString(), any(), any())).thenThrow(new PortalOfferRefusedException("sync_off"));
+        execute();
+        assertThat(response.getStatus()).isEqualTo(409);
+        assertThat(body().get("reason").asText()).isEqualTo("sync_off");
+        verify(portal, never()).createBookingPrompt(org.mockito.ArgumentMatchers.anyInt(), any(), any());
+    }
+
+    @Test
+    void shouldRefuseTimesWithNothingSent_whenTheModeTheDialogShowedIsNoLongerEnabled() throws Exception {
+        createWithTimes();
+        request.setParameter("offerVisitMode", "video");
+        when(offers.offer(anyString(), eq(123), eq("101"), any(), any(), org.mockito.ArgumentMatchers.anyInt(),
+                anyString(), any(), eq("video"))).thenThrow(new PortalOfferRefusedException("visit_mode_unavailable"));
+        execute();
+        assertThat(response.getStatus()).isEqualTo(409);
+        assertThat(body().get("reason").asText()).isEqualTo("visit_mode_unavailable");
+        verify(portal, never()).createBookingPrompt(org.mockito.ArgumentMatchers.anyInt(), any(), any());
     }
 
     @Test

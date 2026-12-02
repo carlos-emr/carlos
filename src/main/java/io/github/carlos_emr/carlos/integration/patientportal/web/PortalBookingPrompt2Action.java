@@ -32,6 +32,8 @@ import io.github.carlos_emr.carlos.integration.patientportal.PortalRequestPrepar
 import io.github.carlos_emr.carlos.integration.patientportal.PortalStaffContextResolver;
 import io.github.carlos_emr.carlos.integration.patientportal.booking.PortalBookingOfferService;
 import io.github.carlos_emr.carlos.integration.patientportal.booking.PortalBookingSettings;
+import io.github.carlos_emr.carlos.integration.patientportal.booking.PortalBookingSyncService;
+import io.github.carlos_emr.carlos.integration.patientportal.booking.PortalOfferRefusedException;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -42,6 +44,7 @@ import java.io.IOException;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Set;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 import org.apache.logging.log4j.Logger;
 import org.apache.struts2.ServletActionContext;
@@ -59,6 +62,7 @@ public class PortalBookingPrompt2Action extends PortalJsonAction {
     private final transient PortalStaffContextResolver resolver;
     private final transient PortalBookingOfferService injectedOffers;
     private final transient Supplier<PortalBookingSettings> settings;
+    private final transient Predicate<PortalBookingSettings> syncReady;
     /** Schedule write: an offered time the patient picks becomes a booking. */
     static final String OBJECT_APPOINTMENT = "_appointment";
 
@@ -81,11 +85,22 @@ public class PortalBookingPrompt2Action extends PortalJsonAction {
     PortalBookingPrompt2Action(SecurityInfoManager security, PatientPortalService service,
             PortalStaffContextResolver resolver, PortalBookingOfferService offers,
             Supplier<PortalBookingSettings> settings) {
+        this(security, service, resolver, offers, settings, PortalBookingSyncService::canProcessPicks);
+    }
+
+    /**
+     * {@code syncReady} says whether a patient's pick would be booked (booking sync on, with a working job
+     * key); the service decides the same thing when times are created, this only tells the dialog.
+     */
+    PortalBookingPrompt2Action(SecurityInfoManager security, PatientPortalService service,
+            PortalStaffContextResolver resolver, PortalBookingOfferService offers,
+            Supplier<PortalBookingSettings> settings, Predicate<PortalBookingSettings> syncReady) {
         super(service);
         this.security = security;
         this.resolver = resolver;
         this.injectedOffers = offers;
         this.settings = settings;
+        this.syncReady = syncReady;
     }
 
     /** Looked up only when times are offered, so a prompt without times needs no schedule beans. */
@@ -243,6 +258,9 @@ public class PortalBookingPrompt2Action extends PortalJsonAction {
                         times = offers().offer(creation.operationId(), patient, offer.providerNo(), offer.from(),
                                 offer.to(), offer.count(), session.getLoggedInProviderNo(), clinic,
                                 offer.visitMode());
+                    } catch (PortalOfferRefusedException refused) {
+                        // The clinic's setup, not the request, is why: nothing was stored or sent.
+                        return conflict(response, refused.reason(), refusalMessage(refused.reason()));
                     } catch (IllegalArgumentException reused) {
                         return badRequest(response, "booking prompt request is invalid");
                     }
@@ -320,6 +338,9 @@ public class PortalBookingPrompt2Action extends PortalJsonAction {
         offering.put("mayOffer", security.hasPrivilege(session, OBJECT_APPOINTMENT, SecurityInfoManager.WRITE,
                 String.valueOf(patient)));
         offering.put("codesConfigured", !clinic.offerableCodes().isEmpty());
+        // With booking sync off a time the patient picks would never become an appointment, so the
+        // dialog offers none.
+        offering.put("syncEnabled", syncReady.test(clinic));
         // The clinic's default mode, and the modes staff may choose per request (the default first).
         offering.put("visitMode", clinic.visitMode());
         var modes = offering.putArray("visitModes");
@@ -350,14 +371,25 @@ public class PortalBookingPrompt2Action extends PortalJsonAction {
         ObjectNode payload = newPayload();
         payload.put("ok", true);
         payload.put("codesConfigured", !clinic.offerableCodes().isEmpty());
+        boolean ready = syncReady.test(clinic);
+        payload.put("syncEnabled", ready);
         var items = payload.putArray("providers");
+        // No schedule is read for times that cannot be offered while booking sync cannot process a pick.
         for (PortalBookingOfferService.OfferableProvider provider
-                : offers().offerableProviders(window.from(), window.to(), clinic)) {
+                : ready ? offers().offerableProviders(window.from(), window.to(), clinic)
+                        : List.<PortalBookingOfferService.OfferableProvider>of()) {
             ObjectNode item = items.addObject();
             item.put("providerNo", provider.providerNo());
             item.put("name", provider.name());
         }
         return write(response, HttpServletResponse.SC_OK, payload);
+    }
+
+    /** What staff are told for each reason new times are refused; the dialog also words each in its own language. */
+    private static String refusalMessage(String reason) {
+        return PortalOfferRefusedException.SYNC_OFF.equals(reason)
+                ? "Booking sync is off, so a time the patient picks would never become an appointment. Turn it on, or send the request without times."
+                : "The clinic changed which visit modes can be offered. Refresh the panel and send again.";
     }
 
     private ObjectNode promptJson(PatientPortalBookingPromptDto prompt) {

@@ -271,6 +271,30 @@ class PortalBookingSyncServiceUnitTest {
     }
 
     @Test
+    void shouldProcessPicks_onlyWhenThePortalAndSyncAreOnAndTheJobKeyWorks_andLogNothing() {
+        // The staff dialog and the offer service refuse times that nothing would book (review of #6427).
+        try (LogCapture capture = LogCapture.forLogger(PortalBookingSyncService.class)) {
+            var working = keys(properties(PortalTestKeys.JOB_PRIVATE_KEY, KID));
+            assertThat(PortalBookingSyncService.canProcessPicks(SETTINGS, true, working)).isTrue();
+            assertThat(PortalBookingSyncService.canProcessPicks(SETTINGS, false, working)).isFalse();
+            PortalBookingSettings off = new PortalBookingSettings(SETTINGS.offerableCodes(), SETTINGS.leadHours(),
+                    SETTINGS.visitMode(), SETTINGS.locationCode(), false, SETTINGS.syncIntervalSeconds());
+            assertThat(PortalBookingSyncService.canProcessPicks(off, true, working)).isFalse();
+            // Sync on, but the job's key is missing, invalid, shared with the staff key, or unreadable.
+            assertThat(PortalBookingSyncService.canProcessPicks(SETTINGS, true, keys(properties(null, null)))).isFalse();
+            assertThat(PortalBookingSyncService.canProcessPicks(SETTINGS, true,
+                    keys(properties("FAKE-not-a-real-key-value", KID)))).isFalse();
+            assertThat(PortalBookingSyncService.canProcessPicks(SETTINGS, true,
+                    keys(properties(PortalTestKeys.JOB_PRIVATE_KEY, "primary")))).isFalse();
+            assertThat(PortalBookingSyncService.canProcessPicks(SETTINGS, true, job -> {
+                throw new IllegalStateException("FAKE-unexpected");
+            })).isFalse();
+            // Asked on every dialog load: it writes no log line.
+            assertThat(capture.events()).isEmpty();
+        }
+    }
+
+    @Test
     void shouldStartTheJob_withOneInfoLineNamingItsKeyId() {
         try (LogCapture capture = LogCapture.forLogger(PortalBookingSyncService.class)) {
             PortalJobAssertionSigner job = PortalBookingSyncService.startupJob(SETTINGS, true,

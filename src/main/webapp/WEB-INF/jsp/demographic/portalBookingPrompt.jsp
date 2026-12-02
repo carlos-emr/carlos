@@ -190,6 +190,8 @@
         <span data-message="offer.noOpenTimes"><fmt:message key="portal.booking.offer.noOpenTimes"/></span>
         <span data-message="offer.sentTimes"><fmt:message key="portal.booking.offer.sentTimes"/></span>
         <span data-message="offer.noSchedule"><fmt:message key="portal.booking.offer.noSchedule"/></span>
+        <span data-message="offer.syncOff"><fmt:message key="portal.booking.offer.syncOff"/></span>
+        <span data-message="offer.modeChanged"><fmt:message key="portal.booking.offer.modeChanged"/></span>
     </div>
     <template data-role="withdraw-template">
         <% if (portalMayWrite) { %><button type="button" class="portal-booking-button small"><fmt:message key="portal.booking.withdraw"/></button><% } %>

@@ -53,7 +53,7 @@ class PortalBookingOfferServiceUnitTest {
     private static final ZoneId ZONE = ZoneId.of("America/Toronto");
     private static final Clock CLOCK = Clock.fixed(Instant.parse("2026-10-08T16:00:00Z"), ZONE);
     private static final PortalBookingSettings SETTINGS = new PortalBookingSettings(
-            Set.of('B'), 24, "phone", "main", false, 60);
+            Set.of('B'), 24, "phone", "main", true, 60);
     private static final LocalDate FROM = LocalDate.of(2026, 10, 19);
 
     private final PortalBookingOfferDao offers = mock(PortalBookingOfferDao.class);
@@ -98,9 +98,9 @@ class PortalBookingOfferServiceUnitTest {
                 provider("102", "1", "Zeta", "Zoe"),
                 provider("101", "1", "Alpha", "Ann"),
                 provider("103", "1", "Beta", "Bo")));
-        when(loader.hasOpenTime(eq("101"), eq(FROM), eq(FROM.plusDays(13)), eq(SETTINGS), any())).thenReturn(true);
-        when(loader.hasOpenTime(eq("102"), eq(FROM), eq(FROM.plusDays(13)), eq(SETTINGS), any())).thenReturn(true);
-        when(loader.hasOpenTime(eq("103"), any(), any(), any(), any())).thenReturn(false);
+        // One bulk question for every candidate (not one per provider): 102, 101 and 103 asked together.
+        when(loader.providersWithOpenTime(eq(List.of("102", "101", "103")), eq(FROM), eq(FROM.plusDays(13)),
+                eq(SETTINGS), any())).thenReturn(Set.of("101", "102"));
         assertThat(service.offerableProviders(FROM, FROM.plusDays(13), SETTINGS))
                 .containsExactly(new PortalBookingOfferService.OfferableProvider("101", "Alpha, Ann"),
                         new PortalBookingOfferService.OfferableProvider("102", "Zeta, Zoe"));
@@ -113,15 +113,31 @@ class PortalBookingOfferServiceUnitTest {
                 provider("1234567", "1", "Toolong", "Tia"),
                 provider("1 2", "1", "Spaced", "Sam"),
                 provider(null, "1", "Nameless", "Nan")));
-        when(loader.hasOpenTime(any(), any(), any(), any(), any())).thenReturn(true);
+        when(loader.providersWithOpenTime(any(), any(), any(), any(), any()))
+                .thenReturn(Set.of("101", "1234567", "1 2"));
         assertThat(service.offerableProviders(FROM, FROM.plusDays(13), SETTINGS)).isEmpty();
+        // None of them is a candidate, so none is asked about.
+        verify(loader).providersWithOpenTime(eq(List.of()), any(), any(), any(), any());
+    }
+
+    @Test
+    void shouldAskOnceForAllProviders_whenTheCalendarIsMostlyEmpty() {
+        // 50 active providers, none with a schedule in the window: one question, not fifty.
+        List<io.github.carlos_emr.carlos.commn.model.Provider> fifty = new ArrayList<>();
+        for (int number = 100; number < 150; number++) {
+            fifty.add(provider(String.valueOf(number), "1", "Provider" + number, "Fake"));
+        }
+        when(providers.getActiveProviders(true)).thenReturn(fifty);
+        when(loader.providersWithOpenTime(any(), any(), any(), any(), any())).thenReturn(Set.of());
+        assertThat(service.offerableProviders(FROM, FROM.plusDays(91), SETTINGS)).isEmpty();
+        verify(loader, org.mockito.Mockito.times(1)).providersWithOpenTime(any(), any(), any(), any(), any());
         verify(loader, never()).hasOpenTime(any(), any(), any(), any(), any());
     }
 
     @Test
     void shouldShowTheNumberWhenAProviderHasNoName_andReadNothingWhenNoCodesAreChosen() {
         when(providers.getActiveProviders(true)).thenReturn(List.of(provider("101", "1", " ", null)));
-        when(loader.hasOpenTime(any(), any(), any(), any(), any())).thenReturn(true);
+        when(loader.providersWithOpenTime(any(), any(), any(), any(), any())).thenReturn(Set.of("101"));
         assertThat(service.offerableProviders(FROM, FROM, SETTINGS)).extracting(
                 PortalBookingOfferService.OfferableProvider::name).containsExactly("101");
         PortalBookingSettings none = new PortalBookingSettings(Set.of(), 24, "phone", "main", false, 60);
@@ -231,7 +247,7 @@ class PortalBookingOfferServiceUnitTest {
 
     /** Phone is the clinic default; video and in person are also enabled for a request. */
     private static final PortalBookingSettings SEVERAL_MODES = new PortalBookingSettings(
-            Set.of('B'), 24, "phone", "main", false, 60, List.of("video", "in_person"));
+            Set.of('B'), 24, "phone", "main", true, 60, List.of("video", "in_person"));
 
     @Test
     void shouldStoreTheChosenVisitModeWithEachOffer_andShowIt() {
@@ -249,14 +265,14 @@ class PortalBookingOfferServiceUnitTest {
     }
 
     @Test
-    void shouldStoreNoVisitMode_whenNoneIsChosen_soTheClinicDefaultApplies() {
+    void shouldStoreTheClinicDefaultMode_whenNoneIsChosen_soALaterChangeOfTheDefaultCannotMoveIt() {
         when(offers.findByOperation("operation-1")).thenReturn(List.of());
         when(loader.load(eq("101"), eq(FROM), eq(FROM.plusDays(13)), eq(4), anySet(), eq(SEVERAL_MODES), any()))
                 .thenReturn(List.of(time(19, 9)));
         var slots = service.offer("operation-1", 123, "101", FROM, FROM.plusDays(13), 4, "999998", SEVERAL_MODES);
         ArgumentCaptor<PortalBookingOffer> saved = ArgumentCaptor.forClass(PortalBookingOffer.class);
         verify(offers).persist(saved.capture());
-        assertThat(saved.getValue().getVisitMode()).isNull();
+        assertThat(saved.getValue().getVisitMode()).isEqualTo("phone");
         assertThat(slots).extracting(slot -> slot.visitMode()).containsExactly("phone");
     }
 
@@ -265,9 +281,9 @@ class PortalBookingOfferServiceUnitTest {
         when(offers.findByOperation("operation-1")).thenReturn(List.of());
         // SETTINGS enables only its default, phone.
         assertThatThrownBy(() -> service.offer("operation-1", 123, "101", FROM, FROM, 4, "999998", SETTINGS, "video"))
-                .isInstanceOf(IllegalArgumentException.class);
+                .isInstanceOf(PortalOfferRefusedException.class);
         assertThatThrownBy(() -> service.offer("operation-1", 123, "101", FROM, FROM, 4, "999998", SEVERAL_MODES,
-                "teleport")).isInstanceOf(IllegalArgumentException.class);
+                "teleport")).isInstanceOf(PortalOfferRefusedException.class);
         verify(loader, never()).load(any(), any(), any(), anyInt(), anySet(), any(), any());
         verify(offers, never()).persist(any());
     }
