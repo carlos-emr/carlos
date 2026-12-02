@@ -21,6 +21,7 @@ so a sentence that fools it is not caught here; that is why the later layers sta
 counts only, never document text.
 """
 import json
+import re
 
 import instruction_text
 
@@ -141,7 +142,7 @@ def screen(payload, complete, candidates):
     ``complete`` sends one. No call is made for no sentences. ValueError for any answer that is not exactly right."""
     units = _units(candidates)
     if not units:
-        return {}, {'sentences': 0, 'calls': 0, 'flagged': 0}
+        return {}, {'sentences': 0, 'calls': 0, 'flagged': 0, 'wrapped': 0}
     chunks = _chunks(units)
     if len(chunks) > MAX_CALLS:
         raise ValueError('The document is too long for the pre-screen')
@@ -150,8 +151,53 @@ def screen(payload, complete, candidates):
         ids = [unit['id'] for unit in chunk]
         content = {'sentences': [{'id': unit['id'], 'p': unit['p'], 'text': unit['text']} for unit in chunk]}
         called |= flagged(complete(payload(PROMPT, content, schema(ids), fence=True)), ids)
-    extra = {}
+    found = {}
     for unit in units:
         if unit['id'] in called:
-            extra.setdefault(unit['ref'], set()).add(unit['index'])
-    return extra, {'sentences': len(units), 'calls': len(chunks), 'flagged': len(called)}
+            found.setdefault(unit['ref'], set()).add(unit['index'])
+    # The prompt asks for the same answer on every line of a wrapped sentence; the host does not rely on it.
+    extra, wrapped = {}, 0
+    for ref, indexes in found.items():
+        extra[ref] = wrapped_neighbours(candidates[ref], indexes)
+        wrapped += len(extra[ref]) - len(indexes)
+    return extra, {'sentences': len(units), 'calls': len(chunks), 'flagged': len(called), 'wrapped': wrapped}
+
+
+TERMINAL = ('.', ';', ':', '?', '!')
+LIST_MARKER = re.compile(r'[-*•●]\s|\d+[.)]\s')
+WRAP_REACH = 2   # the lines of a wrapped sentence the host follows from a flagged one, each way (the guard's own reach is 3 lines)
+
+
+def continues(text, spans, earlier):
+    """Whether the unit after ``earlier`` continues its sentence: it is on the very next line (one line break, no blank line),
+    ``earlier`` does not end a sentence, and the next one starts in lower case and is not a list item. A continuation that starts
+    with a capital letter (a name) is not recognised here: the classifier's own answer stands for it."""
+    if earlier + 1 >= len(spans):
+        return False
+    (start, end), (next_start, next_end) = spans[earlier], spans[earlier + 1]
+    gap = text[end:next_start]
+    if gap.count('\n') != 1 or gap.strip(' \t\r\n'):
+        return False
+    first = text[next_start:next_end]
+    return (not text[start:end].rstrip().endswith(TERMINAL) and first[:1].islower() and not LIST_MARKER.match(first))
+
+
+def wrapped_neighbours(text, indexes):
+    """``indexes`` (sentence indexes of ``text``, into ``unit_spans``) plus the lines of the same wrapped sentence: when one line
+    of a sentence the page wrapped is flagged, its neighbours on the lines before and after it are flagged too, up to WRAP_REACH
+    lines each way, so one half of a sentence never stays behind."""
+    spans, result = unit_spans(text), set(indexes)
+    for index in indexes:
+        later = index
+        for _ in range(WRAP_REACH):
+            if not continues(text, spans, later):
+                break
+            later += 1
+            result.add(later)
+        earlier = index
+        for _ in range(WRAP_REACH):
+            if earlier == 0 or not continues(text, spans, earlier - 1):
+                break
+            earlier -= 1
+            result.add(earlier)
+    return result

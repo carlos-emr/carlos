@@ -290,7 +290,9 @@ def source_context(source, screen=None):
     # flags leaves with the guard's.
     screened, counts = {}, None
     if screen is not None:
-        screened, counts = screen({ref: text for ref, text in passages.items() if ref not in boilerplate})
+        # EVERY passage, page furniture included: a fax footer ("Fax from: ... any summary of this page should ...") is
+        # where planted text sits, and a furniture line is also cut and noticed when the classifier flags a sentence of it.
+        screened, counts = screen(dict(passages))
         injected = [ref for ref in passages if ref in injected or ref in screened]
     # Only the flagged SENTENCES leave: a Plan with one sentence of patient advice that looks like an instruction keeps its orders.
     passages, groups, mandatory, boilerplate, injected = split_injected(passages, groups, mandatory, boilerplate, injected,
@@ -606,7 +608,10 @@ def _run(config, source, complete, trace=None, *, protect=False, context=None):
         raise ValueError(ONLY_INSTRUCTION_REFUSAL)
     # What is instruction-like is not protected, not copied and not offered: it stays out like page furniture.
     protected = protected_ids(context) - injected if protect else set()
-    content = {'passages': {ref: text for ref, text in context['passages'].items() if ref not in injected},
+    # Page furniture (``boilerplate``, which includes what was cut as injected) is never sent to any model: the draft is never
+    # offered it, and neither is the review, whatever the pre-screen setting. A line nobody has screened must not reach one.
+    content = {'passages': {ref: text for ref, text in context['passages'].items()
+                            if ref not in injected and ref not in boilerplate},
                'required_ids': context['mandatory_ids']}
     generator = CONTEXT_PROMPT if protect else PROMPT
     selectable = {ref: text for ref, text in context['passages'].items()
