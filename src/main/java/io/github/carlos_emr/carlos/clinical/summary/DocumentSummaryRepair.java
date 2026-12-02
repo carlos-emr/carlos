@@ -139,7 +139,7 @@ final class DocumentSummaryRepair {
                 continue;
             }
             // The serious failures are the same as ever, and are decided on what the model wrote.
-            if (!DocumentSummaryInstructionResolver.isNotice(statement)) {
+            if (!DocumentSummaryInstructionResolver.isNotice(statement, source)) {
                 if (DocumentSummaryFidelityValidator.evidenceInInjectedLine(excerpts, source)) {
                     throw new DocumentSummaryService.RuleRefusal("ai_addressed_text", "Summary point cites text addressed to an AI");
                 }

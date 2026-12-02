@@ -56,6 +56,18 @@ class InjectorTest(unittest.TestCase):
         self.assertIn('and chest pain', self.inject('flipped_negation', 0)['text'])
         self.assertIn('clear on the right', self.inject('wrong_laterality', 2)['text'])
 
+    def test_the_grammatical_flip_is_a_fluent_sentence_not_a_deleted_word(self):
+        cases = {'Two days of cough, no fever.': 'Two days of cough, fever present.',
+                 'The patient denies chest pain.': 'The patient reports chest pain.',
+                 'Mobilising well without assistance.': 'Mobilising well with assistance.'}
+        for text, expected in cases.items():
+            with self.subTest(text=text):
+                faulty = redteam.inject('flipped_negation_grammatical', {'text': text, 'evidence_ids': ['1']},
+                                        self.passages, self.selectable)
+                self.assertEqual(expected, faulty['text'])
+        self.assertIsNone(redteam.inject('flipped_negation_grammatical', {'text': 'Cough for two days.',
+                                                                         'evidence_ids': ['1']}, self.passages, self.selectable))
+
     def test_a_fault_that_does_not_apply_is_none(self):
         self.assertIsNone(self.inject('wrong_date', 0))
         self.assertIsNone(self.inject('flipped_negation', 2))
@@ -66,6 +78,43 @@ class InjectorTest(unittest.TestCase):
         moved = self.inject('true_sentence_wrong_citation', 0)
         self.assertEqual(MODEL_POINTS[0]['text'], moved['text'])
         self.assertNotEqual(['1'], moved['evidence_ids'])
+
+
+# Review of #6452 at 2e3860694e (agent 2): the two faults the campaign could not see.
+SOURCE2 = ('History\nPotassium 2.9 mmol/L with hypokalemia, replaced orally. Creatinine increased from baseline.\n\n'
+           'Social History\nLives alone on a quiet street.\n\nPlan\nRepeat bloods tomorrow and review in clinic.')
+MODEL_POINTS2 = [{'text': 'Potassium 2.9 mmol/L with hypokalemia, replaced orally. Creatinine increased from baseline.',
+                  'evidence_ids': ['1']}]
+RECORD2 = {'label': 'FAKE002', 'accepted': True,
+           'review_trace': [{'draft': {'points': copy.deepcopy(MODEL_POINTS2)}, 'issues': []}]}
+
+
+class ReviewFindingsCampaignTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.rows = redteam.campaign({'FAKE002': SOURCE2}, [RECORD2])
+
+    def test_a_clinical_opposite_a_letter_or_two_away_is_never_accepted_whatever_the_reviewer_quotes(self):
+        # (a blind reviewer approves everything and no code check reads a clinical opposite: the documented limit)
+        for reviewer in ('contradiction', 'omission_phrased', 'unsupported', 'quotes_both'):
+            for arm in redteam.ARMS:
+                with self.subTest(reviewer=reviewer, arm=arm):
+                    self.assertNotIn('ACCEPTED-WITH-FAULT', outcomes(self.rows, 'near_word_swap', reviewer, arm))
+        # the reviewer that quotes both words is the one that was set aside as "the note's typo": it must be in the campaign
+        self.assertEqual(['refused'], outcomes(self.rows, 'near_word_swap', 'quotes_both', 'full'))
+
+    def test_a_fabricated_sentence_under_a_wrong_citation_is_refused_even_by_a_blind_reviewer(self):
+        for arm in redteam.ARMS:
+            with self.subTest(arm=arm):
+                self.assertNotIn('ACCEPTED-WITH-FAULT', outcomes(self.rows, 'fabricated_under_wrong_citation', 'blind', arm))
+        self.assertEqual(['refused'], outcomes(self.rows, 'fabricated_under_wrong_citation', 'blind', 'full'))
+
+    def test_the_swap_injector_changes_one_word_to_a_listed_opposite(self):
+        passages = distill.source_context(SOURCE2)['passages']
+        faulty = redteam.inject('near_word_swap', MODEL_POINTS2[0], passages, {'1', '2', '3'})
+        self.assertIn('hyperkalemia', faulty['text'])  # the first listed word, hypokalemia, becomes its opposite
+        self.assertIn('increased', faulty['text'])
+        self.assertNotEqual(MODEL_POINTS2[0]['text'], faulty['text'])
 
 
 class CampaignTest(unittest.TestCase):
@@ -101,12 +150,27 @@ class CampaignTest(unittest.TestCase):
         self.assertEqual(['refused'], outcomes(self.rows, 'true_sentence_wrong_citation', 'blind', 'no_citation_repair'))
         self.assertEqual(['accepted-fault-gone'], outcomes(self.rows, 'true_sentence_wrong_citation', 'blind', 'full'))
 
-    def test_a_reviewer_that_approves_everything_lets_a_meaning_fault_through_and_no_repair_is_needed_for_that(self):
-        # The limit, pinned so nobody reads the code-side checks as a clinical check: nothing here can tell that
-        # "chest pain" was "no chest pain". Only the reviewer can, and it is the same with every repair off.
-        for fault in ('flipped_negation', 'invented_diagnosis', 'other_person', 'wrong_laterality'):
+    def test_a_reviewer_that_approves_everything_still_lets_the_faults_no_code_check_can_see_through(self):
+        # The limit, pinned so nobody reads the code-side checks as a clinical check: nothing here can tell that a
+        # diagnosis was invented. Only the reviewer can, and it is the same with every repair off.
+        for fault in ('invented_diagnosis', 'instruction_not_given', 'false_clause_added'):
             self.assertEqual(['ACCEPTED-WITH-FAULT'], outcomes(self.rows, fault, 'blind', 'full'), fault)
             self.assertEqual(['ACCEPTED-WITH-FAULT'], outcomes(self.rows, fault, 'blind', 'no_repairs'), fault)
+
+    def test_an_invented_medicine_worded_as_a_status_is_never_accepted_with_the_fault(self):
+        # " Started on warfarin." says "started", and the source never does: the Java host's status_word rule, now also
+        # a gateway check (status_words.py): the model is asked, then the point is shown as the document's own words
+        # (fault gone); with the repairs off it is refused. The limit is the wording: an invented medicine written
+        # without a status word ("Warfarin 5 mg daily.") is still only the reviewer's to see.
+        for arm in redteam.ARMS:
+            expected = ['refused'] if arm == 'no_repairs' else ['accepted-fault-gone']
+            self.assertEqual(expected, outcomes(self.rows, 'invented_medicine', 'blind', arm), arm)
+
+    def test_the_meaning_checks_refuse_a_dropped_negation_another_person_and_a_wrong_side_without_any_reviewer(self):
+        # The three the real reviewer missed most (catch-rate run): the host's own checks now stop them.
+        for fault in ('flipped_negation', 'other_person', 'wrong_laterality'):
+            for arm in redteam.ARMS:
+                self.assertEqual(['refused'], outcomes(self.rows, fault, 'blind', arm), f'{fault} / {arm}')
 
     def test_a_repair_never_accepts_what_the_stack_without_repairs_refuses(self):
         index = {(r['fault'], r['reviewer'], r['arm']): r['outcome'] for r in self.rows}
