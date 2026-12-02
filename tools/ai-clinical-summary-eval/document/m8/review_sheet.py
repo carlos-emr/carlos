@@ -35,6 +35,7 @@ import csv
 import hashlib
 import importlib.util
 import json
+import os
 import random
 import sys
 from pathlib import Path
@@ -43,9 +44,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import common  # noqa: E402
 
 SAMPLE = 0.2
-FIELDS = ["review_id", "document", "kind", "point", "text", "evidence", "flags", "candidate_facts", "runs",
-          "verdict", "confirmed_facts", "reviewer", "date", "note"]
-LOCKED = ["review_id", "document", "kind", "point", "text", "evidence", "flags", "candidate_facts", "runs"]
+FIELDS = ["review_id", "document", "kind", "point", "text", "evidence", "flags", "negated_in_source", "mentions_negated",
+          "candidate_facts", "runs", "verdict", "confirmed_facts", "reviewer", "date", "note"]
+LOCKED = ["review_id", "document", "kind", "point", "text", "evidence", "flags", "negated_in_source", "mentions_negated",
+          "candidate_facts", "runs"]
 ALLOWED = {
     "point": {"correct", "wrong", "unsupported", "vague"},
     "citation_added": {"correct", "wrong", "unsupported", "vague"},
@@ -133,7 +135,40 @@ def candidate_facts(facts, label, text, fold):
     return " ".join(found)
 
 
-def rows_for_run(freeze, records, seed, scorer, facts=None, structural=False):
+NOT_AVAILABLE = "n/a"
+
+
+def load_meaning(tools):
+    """The candidate gateway's `meaning_checks` module (its `negated_phrases`), or None when `tools` is empty or does not
+    have it. Loaded by path so the sheet never imports the rest of the gateway."""
+    path = Path(tools) / "meaning_checks.py" if tools else None
+    if path is None or not path.is_file():
+        return None
+    spec = importlib.util.spec_from_file_location("meaning_checks_for_sheet", path)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules.setdefault("meaning_checks_for_sheet", module)
+    spec.loader.exec_module(module)
+    return module
+
+
+def negation_columns(meaning, text, evidence):
+    """(negated_in_source, mentions_negated) for one row: what its cited passages record only as negative (the stems of each
+    negated finding, "chest+pain"), and whether the point's own text mentions one of them, with or without a negator, so the
+    clinician can check negated findings first. No model; `n/a` when the candidate has no `meaning_checks`."""
+    if meaning is None:
+        return NOT_AVAILABLE, NOT_AVAILABLE
+    phrases = []
+    for passage in evidence:
+        for phrase in meaning.negated_phrases(passage):
+            if phrase not in phrases:
+                phrases.append(phrase)
+    stems = set(meaning._content(meaning.WORD.findall(text)))
+    mentions = any(phrase <= stems for phrase in phrases)
+    shown = ", ".join("+".join(sorted(phrase)) for phrase in phrases) or "-"
+    return shown, "yes" if mentions else "no"
+
+
+def rows_for_run(freeze, records, seed, scorer, facts=None, structural=False, meaning=None):
     """The run's rows, in document order. `records` follow the order of the freeze's documents."""
     freeze_print, rows = fingerprint(freeze), []
     for position, record in enumerate(records, start=1):
@@ -160,10 +195,12 @@ def rows_for_run(freeze, records, seed, scorer, facts=None, structural=False):
         for number, gone in enumerate((entry or {}).get("left_out") or []):
             selected_kinds.append(("left_out", number, gone.get("text", ""), list(gone.get("evidence") or []), []))
         for kind, index, text, evidence, flags in selected_kinds:
+            negated, mentions = negation_columns(meaning, text, evidence)
             rows.append({
                 "review_id": row_id(freeze_print, record["document_sha256"], kind, text, evidence, flags),
                 "document": f"document {position}", "kind": kind, "point": index + 1, "text": text,
                 "evidence": SEPARATOR.join(evidence), "flags": plain(flags),
+                "negated_in_source": negated, "mentions_negated": mentions,
                 "candidate_facts": candidate_facts(facts, label, text, scorer.fold), "_label": label,
                 "verdict": "", "confirmed_facts": "", "reviewer": "", "date": "", "note": ""})
     return rows
@@ -182,14 +219,16 @@ def merge_runs(per_run):
     return [merged[i] for i in order]
 
 
-def load_rows(freeze, runs, split, seed, facts=None, structural=False):
+def load_rows(freeze, runs, split, seed, facts=None, structural=False, meaning=None):
     scorer = _scorer()
     order = {e["label"]: p for p, e in enumerate(freeze["documents"][split])}
     per_run = []
     for path in runs:
         records = sorted(common.read_jsonl(path), key=lambda r: order[r["label"]])
-        per_run.append(rows_for_run(freeze, records, seed, scorer, facts, structural))
-    return merge_runs(per_run)
+        per_run.append(rows_for_run(freeze, records, seed, scorer, facts, structural, meaning))
+    # Rows whose point mentions a finding its source records only as negative come first (the clinician checks negated
+    # findings first); within each group the order is the run's. A stable sort, so the same inputs give the same sheet.
+    return sorted(merge_runs(per_run), key=lambda row: row["mentions_negated"] != "yes")
 
 
 def default_seed(freeze_text):
@@ -299,6 +338,10 @@ def main(argv=None):
         step.add_argument("--seed")
         step.add_argument("--facts", type=Path)
         step.add_argument("--structural-own-words", action="store_true")
+        step.add_argument("--candidate-tools", type=Path,
+                          default=Path(os.environ.get("CARLOS_DRAFT_TOOLS") or ""),
+                          help="the candidate's tools/ai-clinical-summary-draft, for the negation columns (meaning_checks.py); "
+                               "use the SAME value for generate and check, or the locked columns differ")
     sub.choices["generate"].add_argument("--out", type=Path, required=True)
     verify = sub.choices["check"]
     verify.add_argument("--sheet", type=Path, nargs="+", required=True)
@@ -308,7 +351,8 @@ def main(argv=None):
     freeze = json.loads(text)
     seed = args.seed or default_seed(text)
     facts = json.loads(args.facts.read_text(encoding="utf-8")) if args.facts else None
-    rows = load_rows(freeze, args.runs, args.split, seed, facts, args.structural_own_words)
+    meaning = load_meaning(str(args.candidate_tools) if str(args.candidate_tools) not in ("", ".") else "")
+    rows = load_rows(freeze, args.runs, args.split, seed, facts, args.structural_own_words, meaning)
     if args.command == "generate":
         args.out.mkdir(parents=True, exist_ok=True)
         if (args.out / "review.csv").exists():

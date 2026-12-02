@@ -450,12 +450,54 @@ class ReviewSheet(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "added_mystery"):
             self.make(records)
 
-    def make(self, records=None, seed="seed", structural=False, facts=None):
+    def make(self, records=None, seed="seed", structural=False, facts=None, meaning=None):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         path = Path(self.temp.name) / "run1.jsonl"
         path.write_text("\n".join(json.dumps(r) for r in (records or self.records())) + "\n", encoding="utf-8")
-        return review_sheet.load_rows(self.freeze(), [path], "development", seed, facts, structural), path
+        return review_sheet.load_rows(self.freeze(), [path], "development", seed, facts, structural, meaning), path
+
+    @staticmethod
+    def fake_meaning():
+        """A stand-in for the gateway's meaning_checks: 'No chest pain' is the one negated finding."""
+        import re  # noqa: PLC0415
+        return SimpleNamespace(
+            WORD=re.compile(r"[A-Za-z]+"),
+            _content=lambda words: [w.lower()[:5] for w in words if len(w) > 3],
+            negated_phrases=lambda passage: [frozenset({"chest", "pain"})] if "no chest pain" in passage.lower() else [])
+
+    def test_the_negation_columns_mark_a_point_that_mentions_a_negated_finding_and_those_rows_come_first(self):
+        # a point that drops the negator is flagged by the scorer, so it is certainly on the sheet; a document with one
+        # plain point always has that point on the sheet (one row per document)
+        records = [record(label, points=[point("Chest pain for two days.", ["No chest pain for two days."])])
+                   for label in LABELS[:3]]
+        records += [record(label, points=[point("Patient has a cough.", ["Patient has a cough."])]) for label in LABELS[3:5]]
+        rows, _ = self.make(records, meaning=self.fake_meaning())
+        yes = [r for r in rows if r["mentions_negated"] == "yes"]
+        no = [r for r in rows if r["mentions_negated"] == "no"]
+        self.assertTrue(yes and no)
+        self.assertEqual(["yes"] * len(yes) + ["no"] * len(no), [r["mentions_negated"] for r in rows])  # yes first
+        self.assertEqual({"chest+pain"}, {r["negated_in_source"] for r in yes})
+        self.assertEqual({"-"}, {r["negated_in_source"] for r in no})
+
+    def test_without_the_candidates_meaning_checks_the_columns_say_not_available_and_the_order_is_unchanged(self):
+        rows, _ = self.make(meaning=None)
+        self.assertEqual({"n/a"}, {r["mentions_negated"] for r in rows} | {r["negated_in_source"] for r in rows})
+
+    def test_an_edited_negation_column_is_refused_like_any_locked_column(self):
+        records = [record(LABELS[0], points=[point("Chest pain was absent.", ["No chest pain for two days."])])]
+        rows, _ = self.make(records, meaning=self.fake_meaning())
+        edited = [dict(r) for r in rows]
+        edited[0]["mentions_negated"] = "no"
+        with self.assertRaisesRegex(ValueError, "mentions_negated"):
+            review_sheet.check_sheet(review_sheet.read_sheet(self.sheet(edited)), rows)
+
+    def test_load_meaning_reads_the_candidates_module_by_path_and_is_none_without_it(self):
+        with tempfile.TemporaryDirectory() as folder:
+            self.assertIsNone(review_sheet.load_meaning(folder))
+            self.assertIsNone(review_sheet.load_meaning(""))
+            (Path(folder) / "meaning_checks.py").write_text("def negated_phrases(passage):\n    return []\n", encoding="utf-8")
+            self.assertEqual([], review_sheet.load_meaning(folder).negated_phrases("x"))
 
     def test_every_flag_every_special_row_and_one_row_per_document_are_there_and_a_seeded_fifth_of_the_rest(self):
         rows, _ = self.make()
