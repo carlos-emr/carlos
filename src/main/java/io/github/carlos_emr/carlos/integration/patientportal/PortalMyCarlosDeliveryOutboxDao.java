@@ -114,7 +114,7 @@ final class PortalMyCarlosDeliveryOutboxDao {
         });
     }
 
-    /** {@code stagedBy} is the staff member's provider number, kept on the row for the audit trail (V1.0.85). */
+    /** {@code stagedBy} is the staff member's provider number, kept on the row for the audit trail (V1.0.87). */
     long insert(long original, PortalMyCarlosDeliverySnapshot s, byte[] encrypted, String snapshotHash, String stagedBy) {
         return owned(c -> {
             try (var q = c.prepareStatement("INSERT INTO mycarlos_delivery_outbox (original_id,clinic_id,delivery_id,device_key_id,demographic_no,accepted_device_id,acceptance_version,config_sha256,encrypted_snapshot,snapshot_sha256,staged_by_provider_no) VALUES (?,?,?,?,?,?,?,?,?,?,?)", Statement.RETURN_GENERATED_KEYS)) {
