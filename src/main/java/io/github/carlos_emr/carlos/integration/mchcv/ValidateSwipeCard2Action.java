@@ -32,6 +32,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 import org.apache.struts2.interceptor.parameter.StrutsParameter;
@@ -87,20 +88,9 @@ public class ValidateSwipeCard2Action extends ActionSupport {
         }
 
         // Struts merges query and body parameters; track data must only arrive in the body.
-        String query = request.getQueryString();
-        if (query != null) {
-            try {
-                for (String parameter : query.split("&")) {
-                    String key = parameter.split("=", 2)[0];
-                    if ("magneticStripe".equals(java.net.URLDecoder.decode(key, java.nio.charset.StandardCharsets.UTF_8))) {
-                        response.sendError(HttpServletResponse.SC_BAD_REQUEST);
-                        return NONE;
-                    }
-                }
-            } catch (IllegalArgumentException invalidQueryEncoding) {
-                response.sendError(HttpServletResponse.SC_BAD_REQUEST);
-                return NONE;
-            }
+        if (hasInvalidOrTrackQueryString(request)) {
+            response.sendError(HttpServletResponse.SC_BAD_REQUEST);
+            return NONE;
         }
 
         String magneticStripe = this.getMagneticStripe();
@@ -118,6 +108,26 @@ public class ValidateSwipeCard2Action extends ActionSupport {
         request.setAttribute("hcMagneticStripe", hcMagneticStripe);
         request.setAttribute("validationResult", validationResult);
         return SUCCESS;
+    }
+
+    // FindSecBugs SERVLET_QUERY_STRING: inspects the raw query string strictly as a fail-closed defensive guard to reject POST requests carrying magneticStripe (or malformed percent-encoding) in the URL; never echoed, logged, or trusted.
+    @SuppressFBWarnings(value = "SERVLET_QUERY_STRING", justification = "inspects the raw query string strictly as a fail-closed defensive guard to reject POST requests carrying magneticStripe (or malformed percent-encoding) in the URL; never echoed, logged, or trusted")
+    private static boolean hasInvalidOrTrackQueryString(HttpServletRequest request) {
+        String query = request.getQueryString();
+        if (query == null) {
+            return false;
+        }
+        try {
+            for (String parameter : query.split("&")) {
+                String key = parameter.split("=", 2)[0];
+                if ("magneticStripe".equals(java.net.URLDecoder.decode(key, java.nio.charset.StandardCharsets.UTF_8))) {
+                    return true;
+                }
+            }
+            return false;
+        } catch (IllegalArgumentException invalidQueryEncoding) {
+            return true;
+        }
     }
 
     /**

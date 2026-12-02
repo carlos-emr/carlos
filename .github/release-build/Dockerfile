@@ -20,6 +20,7 @@
 # License:
 # This file is part of the CARLOS EMR project and is subject to the licensing
 # terms outlined in the repository's LICENSE file.
+# nosemgrep: java.vulnerable-components.docker-java-image-openjdk-avx512-base64-affected.docker-java-image-openjdk-avx512-base64-affected -- pinned digest contains patched Temurin jdk-25.0.5.1+2 (CVE-2026-114938)
 FROM tomcat:11.0.29-jdk25-temurin@sha256:94e91501407ed6da44f0fce35e20808922fdab488d9a1643994bdcdd4335d1cc
 
 ENV DEBIAN_FRONTEND=noninteractive \

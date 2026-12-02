@@ -12,6 +12,7 @@ import java.util.List;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import org.apache.commons.validator.EmailValidator;
 import org.apache.logging.log4j.Logger;
 
@@ -244,6 +245,8 @@ public class EmailComposeManager {
         }
     }
 
+    // FindSecBugs PATH_TRAVERSAL_IN: new File(filePath) performs no I/O and is immediately canonicalized and restricted to CARLOS-owned temp subtrees by PathValidationUtils.validateApplicationTempPath; only the returned canonical File is passed to NioFileManager.deleteTempFile.
+    @SuppressFBWarnings(value = "PATH_TRAVERSAL_IN", justification = "new File(filePath) performs no I/O and is immediately canonicalized and restricted to CARLOS-owned temp subtrees by PathValidationUtils.validateApplicationTempPath; only the returned canonical File is passed to NioFileManager.deleteTempFile")
     private void discardPreparedAttachment(EmailAttachment attachment) {
         String filePath = attachment == null ? null : attachment.getFilePath();
         if (filePath == null || filePath.isBlank()) {

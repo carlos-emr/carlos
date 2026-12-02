@@ -47,6 +47,8 @@ public class RehabStudyFormDao {
         var query = builder.createQuery(type);
         var form = query.from(type);
         query.select(form).where(builder.equal(form.get("demographicNo"), patient), builder.equal(form.get("id"), id));
+        // Typed JPA CriteriaQuery (not a SQL string); patient and id are Criteria bind parameters.
+        // nosemgrep: java.lang.security.audit.formatted-sql-string-deepsemgrep.formatted-sql-string-deepsemgrep
         var rows = entityManager.createQuery(query).getResultList();
         return rows.isEmpty() ? null : rows.getFirst();
     }
@@ -90,8 +92,11 @@ public class RehabStudyFormDao {
      */
     @Transactional(readOnly = true)
     public Optional<String> findStudyId(int patient) {
-        return entityManager.createQuery("SELECT e.studyId FROM RehabStudyEnrolment e"
-                        + " WHERE e.demographicNo = :patient ORDER BY e.studyId", Integer.class)
+        // Constant JPQL literal with a bound :patient parameter; no string interpolation.
+        // nosemgrep: java.lang.security.audit.formatted-sql-string-deepsemgrep.formatted-sql-string-deepsemgrep
+        return entityManager.createQuery(
+                        "SELECT e.studyId FROM RehabStudyEnrolment e WHERE e.demographicNo = :patient ORDER BY e.studyId",
+                        Integer.class)
                 .setParameter("patient", patient).setMaxResults(1).getResultList().stream()
                 .findFirst().map(String::valueOf);
     }

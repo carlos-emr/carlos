@@ -236,8 +236,18 @@ public class ReportManager {
 
     // An XML attribute cannot contain a raw <. Keep each match within a single tag,
     // including when a legacy literal leaves an attribute quote open.
-    private static final java.util.regex.Pattern EMPTY_PARAMETER = java.util.regex.Pattern.compile(
-            "<param(?=[\\s/])(?:[^<>\"'/]++|/(?!\\s*>)|\"[^<\"]*+\"|'[^<']*+')*+/\\s*+>");
+    private static final java.util.regex.Pattern EMPTY_PARAMETER = emptyParameterPattern();
+
+    // Compiled in its own method so the REDOS suppression covers only this pattern (SpotBugs
+    // reports it at the compile call, which would otherwise be the class initializer).
+    // FindSecBugs REDOS: false positive -- all quantifiers are possessive (zero backtracking),
+    // the four alternation branches are prefix-disjoint, every branch excludes '<' so matches
+    // cannot overlap, and lookahead whitespace is consumed immediately, giving guaranteed O(n) time.
+    @SuppressFBWarnings(value = "REDOS", justification = "false positive: all quantifiers are possessive (zero backtracking), the four alternation branches are prefix-disjoint, every branch excludes '<' so matches cannot overlap, and lookahead whitespace is consumed immediately, giving guaranteed O(n) time")
+    private static java.util.regex.Pattern emptyParameterPattern() {
+        return java.util.regex.Pattern.compile(
+                "<param(?=[\\s/])(?:[^<>\"'/]++|/(?!\\s*>)|\"[^<\"]*+\"|'[^<']*+')*+/\\s*+>");
+    }
 
     /** Restores empty parameter metadata while retaining the established legacy SQL escaping policy. */
     private static Document parseTemplateXml(String xml) throws JDOMException, IOException {
