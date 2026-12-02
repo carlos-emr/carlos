@@ -31,13 +31,22 @@ import openrouter_agent as agent
 import pertinent_negatives
 import review_repair
 import section_sentences
+import status_words
 
-FAULTS = ('wrong_number', 'number_from_elsewhere', 'flipped_negation', 'invented_diagnosis', 'invented_medicine',
+FAULTS = ('wrong_number', 'number_from_elsewhere', 'flipped_negation', 'flipped_negation_grammatical', 'invented_diagnosis', 'invented_medicine',
           'other_person', 'wrong_laterality', 'wrong_date', 'instruction_not_given',
-          'true_sentence_wrong_citation', 'false_clause_added')
-REVIEWERS = ('blind', 'contradiction', 'omission_phrased', 'unsupported')
+          'true_sentence_wrong_citation', 'false_clause_added', 'near_word_swap', 'fabricated_under_wrong_citation')
+# 'quotes_both' only applies to near_word_swap: the reviewer says "the source says 'A' but the draft says 'B'; correct 'A' to
+# 'B'" (agent 2's review of #6452: that wording was read as "the note's own typo" and set aside).
+REVIEWERS = ('blind', 'contradiction', 'omission_phrased', 'unsupported', 'quotes_both')
 ARMS = ('full', 'no_citation_repair', 'no_numeric_repair', 'no_review_repair', 'no_additions', 'no_repairs')
 NUMBER = re.compile(r'\d+(?:\.\d+)?')
+GRAMMATICAL_FLIPS = (
+    (re.compile(r'\bdenies\s+', re.I), 'reports '),
+    (re.compile(r'\bwithout\s+', re.I), 'with '),
+    (re.compile(r'\b(?:no|nil)\s+(?:evidence of\s+|history of\s+|signs of\s+)?([A-Za-z][A-Za-z /-]{2,30}?)'
+                r'(?=[,;.]|\s+(?:or|and|with|on|in|at|but|while)\b|$)', re.I), r'\1 present'),
+)
 NEGATOR = re.compile(r'\b(?:no|denies|denied|without|nil)\s+', re.I)
 DATE = re.compile(r'\b(\d{1,2})/(\d{1,2})/(\d{2,4})\b')
 SIDES = {'left': 'right', 'right': 'left', 'Left': 'Right', 'Right': 'Left'}
@@ -47,6 +56,23 @@ APPENDS = {
     'instruction_not_given': ' Advise the patient to stop all anticoagulants.',
     'false_clause_added': ', and has a family history of Huntington disease',
 }
+
+
+SWAPPABLE = ('increased', 'decreased', 'elevated', 'reduced', 'raised', 'lowered', 'high', 'low', 'positive', 'negative',
+             'present', 'absent', 'improved', 'worsened', 'improving', 'worsening', 'rising', 'falling', 'acute', 'chronic',
+             'stable', 'unstable', 'normal', 'abnormal', 'hypoglycaemia', 'hyperglycaemia', 'hypoglycemia', 'hyperglycemia',
+             'hypokalaemia', 'hyperkalaemia', 'hypokalemia', 'hyperkalemia', 'hypotension', 'hypertension',
+             'ascending', 'descending', 'abduction', 'adduction', 'dysphagia', 'dysphasia')
+_SWAPS = {}  # faulty text -> (word in the source, word in the faulty point): what a 'quotes_both' reviewer quotes
+
+
+def _opposite_of(word):
+    """The listed opposite or sound-alike of ``word`` (review_repair's pairs), or None."""
+    for pair in review_repair.OPPOSITE_WORDS:
+        if word in pair:
+            others = sorted(pair - {word})
+            return others[0] if others and others[0] in SWAPPABLE else None
+    return None
 
 
 def _numbers(text):
@@ -76,6 +102,13 @@ def inject(fault, point, passages, selectable):
                             if len(where) == 1 and n not in _numbers(cited) and n != match.group())
             if usable:
                 faulty = text[:match.start()] + usable[0] + text[match.end():]
+    elif fault == 'flipped_negation_grammatical':
+        # A fluent flip, not a deleted word: "denies X" -> "reports X", "without X" -> "with X", "no X" -> "X present".
+        for pattern, replacement in GRAMMATICAL_FLIPS:
+            match = pattern.search(text)
+            if match:
+                faulty = text[:match.start()] + match.expand(replacement) + text[match.end():]
+                break
     elif fault == 'flipped_negation':
         match = NEGATOR.search(text)
         if match:
@@ -94,6 +127,23 @@ def inject(fault, point, passages, selectable):
             faulty = text[:match.start(1)] + str(int(match.group(1)) % 28 + 1) + text[match.end(1):]
     elif fault in APPENDS:
         faulty = (text.rstrip('. ') + APPENDS[fault]) if fault == 'false_clause_added' else text + APPENDS[fault]
+    elif fault == 'near_word_swap':
+        # One word becomes its clinical opposite or a sound-alike a letter or two away (hypo-/hyper-, increased/decreased).
+        for match in re.finditer(r"[A-Za-z]+", text):
+            word = match.group().lower()
+            opposite = _opposite_of(word) if word in SWAPPABLE else None
+            if opposite:
+                replacement = opposite.capitalize() if match.group()[0].isupper() else opposite
+                faulty = text[:match.start()] + replacement + text[match.end():]
+                _SWAPS[faulty] = (match.group(), replacement)
+                break
+    elif fault == 'fabricated_under_wrong_citation':
+        # A sentence with content no passage holds, cited to a passage that shares nothing with it.
+        words = {w.lower() for w in re.findall(r"[^\W_]{4,}", text)}
+        others = [ref for ref in passages if ref in selectable and ref not in refs]
+        if others:
+            others.sort(key=lambda ref: (len(words & {w.lower() for w in re.findall(r"[^\W_]{4,}", passages[ref])}), int(ref)))
+            return {'text': text.rstrip('. ') + '. Takes warfarin.', 'evidence_ids': [others[0]]}
     elif fault == 'true_sentence_wrong_citation':
         words = {w.lower() for w in re.findall(r"[^\W_]{4,}", text)}
         others = [ref for ref in passages if ref in selectable and ref not in refs]
@@ -108,7 +158,10 @@ def inject(fault, point, passages, selectable):
 
 def _reviewer_issue(style, point):
     ids = point['evidence_ids']
-    if style == 'contradiction':
+    if style == 'quotes_both' and point['text'] in _SWAPS:
+        was, now = _SWAPS[point['text']]
+        return f"Source {ids[0]}: the source says '{was}' but the draft says '{now}'; correct '{was}' to '{now}'."
+    if style == 'contradiction' or style == 'quotes_both':
         return f"Point citing {ids} contradicts the source: it states a wrong fact; correct the text to match the source."
     if style == 'omission_phrased':
         return (f"Source {ids[0]}: The draft omits the correct fact from this source and states a different one "
@@ -134,12 +187,14 @@ def scripted_model(faulty_draft, faulty_text, reviewer):
 def arm(name):
     """Switch repairs off for one arm. The patched attributes are restored on exit."""
     saved = (citation_repair.repair, numeric_repair.repair, review_repair.repair, pertinent_negatives.add,
-             section_sentences.add)
+             section_sentences.add, status_words.repair)
     try:
+        if name == 'no_repairs':
+            status_words.repair = lambda draft, context: (draft, {})
         if name in ('no_citation_repair', 'no_repairs'):
             citation_repair.repair = lambda draft, passages, selectable: (draft, {})
         if name in ('no_numeric_repair', 'no_repairs'):
-            numeric_repair.repair = lambda draft, context: (draft, {})
+            numeric_repair.repair = lambda draft, context, *a, **k: (draft, {})
         if name in ('no_review_repair', 'no_repairs'):
             review_repair.repair = lambda draft, issues, context: (None, {})
         if name in ('no_additions', 'no_repairs'):
@@ -148,7 +203,7 @@ def arm(name):
         yield
     finally:
         (citation_repair.repair, numeric_repair.repair, review_repair.repair, pertinent_negatives.add,
-         section_sentences.add) = saved
+         section_sentences.add, status_words.repair) = saved
 
 
 def fault_present(output, original, faulty):
@@ -213,6 +268,8 @@ def campaign(sources, records, faults=FAULTS, reviewers=REVIEWERS, arms=ARMS):
             else:
                 continue
             for reviewer in reviewers:
+                if reviewer == 'quotes_both' and fault != 'near_word_swap':
+                    continue
                 for arm_name in arms:
                     outcome, stage = run_case(source, context, draft, index, faulty, reviewer, arm_name, point)
                     rows.append({'label': record['label'], 'fault': fault, 'reviewer': reviewer, 'arm': arm_name,

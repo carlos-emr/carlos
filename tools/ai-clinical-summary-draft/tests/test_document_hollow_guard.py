@@ -52,6 +52,68 @@ class HollowGuardTest(unittest.TestCase):
         context = distill.source_context(source)
         self.assertFalse(distill.hollow_document(source + ' ' * 1200, context))
 
+    # ---- review of #6454 (agent 4): a note whose few long sections carry their own headings is a complete note ----
+
+    TWO_LONG_SECTIONS = (
+        "Plan\n" + "\n".join(
+            f"{i}. Continue {drug} as prescribed, review the dose at the next visit and arrange blood tests in four weeks "
+            f"to check the result." for i, drug in enumerate(
+                ["metformin 500 mg twice daily", "ramipril 5 mg daily", "atorvastatin 20 mg at night",
+                 "salbutamol inhaler as needed", "omeprazole 20 mg daily"], 1))
+        + "\n\nMedications\n" + "\n".join(
+            f"- {drug} taken regularly according to the instructions on the box, no missed doses reported by the patient or family."
+            for drug in ["Metformin 500 mg", "Ramipril 5 mg", "Atorvastatin 20 mg", "Salbutamol inhaler", "Omeprazole 20 mg"]))
+
+    def test_a_long_note_of_a_few_long_headed_sections_is_answered_not_refused(self):
+        self.assertGreaterEqual(len(self.TWO_LONG_SECTIONS), 1000)
+        context = distill.source_context(self.TWO_LONG_SECTIONS)
+        self.assertGreaterEqual(sum(len(t) for t in context['passages'].values()) / len(context['passages']), 500)
+        self.assertFalse(distill.hollow_document(self.TWO_LONG_SECTIONS, context))
+        output = distill.run(self.config, self.TWO_LONG_SECTIONS, self.no_call, protect=True)
+        self.assertEqual(['Plan', 'Medications'], [p['text'].split('\n', 1)[0] for p in output['points']])
+
+    def test_the_heading_condition_does_not_rescue_text_the_host_could_not_split(self):
+        # A PDF's wrapped chunks with no heading of the host's lists in them: long runs of sentences are not sections. (Text with a
+        # recognisable heading is cut at it once the structure recovery of #6457 is in; this one has none, so it stays one chunk.)
+        chunk = ("The patient was seen on the ward and the plan for the next days was discussed at length with the family, "
+                 "including the investigations that are needed once she has been stabilised and the people who will visit. " * 3)
+        source = "\nPage 1:\nFictional Valley Health Network (FAKE)\n" + chunk + "\n\n" + chunk
+        context = distill.source_context(source)
+        self.assertTrue(distill.hollow_document(source, context))
+
+    FILL = ("The patient reports three days of cough and fever with chills at night and denies chest pain or shortness of breath "
+            "at rest. There has been no recent travel and no sick contacts at home. ")
+
+    def test_a_long_note_with_any_heading_the_host_recognises_is_answered(self):
+        # Review of agent 2 on b450a32ef2: the guard's own heading list was shorter than the host's recogniser.
+        for first, second in [("Initial Observations", "ED Diagnosis"), ("Drug Allergies", "Transfer"),
+                              ("Investigation", "Medication"), ("Reason for Admission", "Course in Hospital"),
+                              ("Labs", "Imaging"), ("Past Surgical History", "Plan"), ("PLAN:", "MEDICATIONS:"),
+                              ("Hospital Course", "Discharge Plan")]:
+            with self.subTest(first=first, second=second):
+                source = f"{first}\n{self.FILL * 4}\n\n{second}\n{self.FILL * 4}"
+                self.assertGreaterEqual(len(source), 1000)
+                self.assertFalse(distill.hollow_document(source, distill.source_context(source)))
+
+    def test_the_host_recogniser_is_the_one_source_of_the_heading_names(self):
+        import document_hybrid
+        for name in ["Presenting complaint", "History of presenting complaint", "Systems review", "Review of systems",
+                     "Past medical history", "Family history", "Social history", "On examination", "Examination",
+                     "Current medications", "Medication", "Drug allergy", "Allergies", "Investigations", "Test results",
+                     "Initial observations", "Vital signs", "ED diagnosis", "Impression", "Procedure", "Referral",
+                     "Disposition", "Transfer", "Plan", "Next steps", "Plan:", "Assessment and Plan", "Labs", "Imaging"]:
+            self.assertTrue(document_hybrid.section_heading(name), name)
+        for line in ["Plan 1. Review in clinic.", "Page 2:", "Next Steps: - Decision to perform", "Smith, John"]:
+            self.assertFalse(document_hybrid.section_heading(line), line)
+
+    def test_only_a_listed_heading_alone_on_the_first_line_counts_as_one(self):
+        self.assertTrue(distill.opens_with_heading("Plan\n1. Review."))
+        self.assertTrue(distill.opens_with_heading("Past Medical History:\nAsthma."))
+        self.assertFalse(distill.opens_with_heading("Page 2:\nPlan 1. Review."))
+        self.assertFalse(distill.opens_with_heading("Plan 1. Review in clinic."))
+        self.assertFalse(distill.opens_with_heading("Family History Nil relevant\nSystems Review Cardiovascular: none"))
+        self.assertFalse(distill.opens_with_heading("Plan"))   # a heading with nothing after it
+
     def test_the_guard_is_by_structure_only_below_the_length_floor(self):
         context = distill.source_context(PDF_LETTER[:600])
         self.assertFalse(distill.hollow_document(PDF_LETTER[:600], context))
