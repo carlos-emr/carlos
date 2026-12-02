@@ -46,7 +46,7 @@ class ClinicalLinesAreNotFurniture(unittest.TestCase):
             self.assertFalse([line for line in furniture if needle in line], label)
 
     def test_a_repeated_protected_line_does_not_refuse_the_document(self):
-        config = dict(agent.DEFAULTS, api_key="test-key-never-a-real-secret")
+        config = dict(agent.DEFAULTS, prescreen=False, api_key="test-key-never-a-real-secret")
         source = CASES[0][1]
         replies = lambda payload: ({"issues": []} if "issues" in payload["response_format"]["json_schema"]["schema"]["properties"]
                                    else {"points": []})

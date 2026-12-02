@@ -49,9 +49,10 @@ DEFAULTS = {"model": "qwen/qwen3.5-27b", "provider": "siliconflow",
             "host_merge_duplicates": True, "host_repair": True,
             # Off: one extra small model call on the finished document summary (instruction_check.py).
             "instruction_check": False,
-            # Off: a tiny classifier call over the document's sentences BEFORE the summariser runs, and the document fenced as
-            # data in the summariser's requests (prescreen.py). Off until measured.
-            "prescreen": False,
+            # ON (the pilot default, Ben 2 Dec 2026): a tiny classifier call over the document's sentences BEFORE the summariser runs;
+            # a sentence it calls an instruction never reaches the summariser or the review (prescreen.py). Measured on the blind sets:
+            # set 2 injections changed 15 -> 2 runs of 80, set C 32 -> 1; false notices 3 of 84 (set 2) and 14 runs on 8 of 60 notes (set C).
+            "prescreen": True,
             # Off: the document fenced as data in the draft, repair and review requests (prescreen.fence). Separate from
             # prescreen because the fence alone changed the model's answers on some notes (measured 2 Dec).
             "prescreen_fence": False}

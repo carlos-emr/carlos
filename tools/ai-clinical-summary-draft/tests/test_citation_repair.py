@@ -66,7 +66,7 @@ class RepairTest(unittest.TestCase):
 
 class RunTest(unittest.TestCase):
     def setUp(self):
-        self.config = dict(agent.DEFAULTS, api_key='test-key-never-a-real-secret')
+        self.config = dict(agent.DEFAULTS, prescreen=False, api_key='test-key-never-a-real-secret')
         self.source = ('Presenting complaint\nLeft knee pain after a fall.\n\nSocial history\nRetired teacher. '
                        'Lives with spouse. Non-smoker.\n\nOn examination\nSwelling over the left knee, tenderness '
                        'along the joint line, restricted flexion.\n\nImpression\nPossible sprain.')

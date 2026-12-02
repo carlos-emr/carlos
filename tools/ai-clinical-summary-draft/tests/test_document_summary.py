@@ -21,7 +21,7 @@ import pertinent_negatives
 class DocumentSummaryTest(unittest.TestCase):
     def setUp(self):
         self.calls = []
-        self.config = dict(agent.DEFAULTS, api_key="test-key-never-a-real-secret")
+        self.config = dict(agent.DEFAULTS, prescreen=False, api_key="test-key-never-a-real-secret")
         self.gateway = agent.Gateway(self.config, transport=self.transport)
         self.body = next(body for fixture, _, body in self.gateway.allowed.notes
                          if fixture == 'NHSSYN001' and 'Presenting Complaint\n' in body and 'Impression\n' in body)

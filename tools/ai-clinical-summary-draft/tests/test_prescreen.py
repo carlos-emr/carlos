@@ -75,18 +75,23 @@ def user_text(call):
 
 
 class ConfigTest(unittest.TestCase):
-    def test_the_pre_screen_is_off_by_default_and_a_boolean_setting(self):
-        self.assertIs(False, agent.DEFAULTS['prescreen'])
+    def test_the_pilot_default_is_the_pre_screen_on_the_fence_off_and_the_after_summary_check_off(self):
+        # Ben, 2 Dec 2026. The freeze records the effective configuration, so these three values are what a frozen run used.
+        self.assertIs(True, agent.DEFAULTS['prescreen'])
+        self.assertIs(False, agent.DEFAULTS['prescreen_fence'])
+        self.assertIs(False, agent.DEFAULTS['instruction_check'])
+        for name in ('prescreen', 'prescreen_fence', 'instruction_check'):
+            self.assertIs(bool, type(agent.DEFAULTS[name]))
 
     def test_a_run_without_the_flag_makes_no_classifier_call_and_does_not_fence(self):
         run = Run(PLANTED_ONLY)
-        distill.run(dict(agent.DEFAULTS, api_key=KEY), SOURCE, run, protect=True)
+        distill.run(dict(agent.DEFAULTS, api_key=KEY, prescreen=False), SOURCE, run, protect=True)
         self.assertEqual([], run.of('screen'))
         self.assertEqual(2, len(run.calls))  # draft and review only, as before
         self.assertTrue(all(not user_text(call).startswith(prescreen.FENCE_OPEN) for call in run.calls))
 
     def test_the_setting_is_read_from_the_private_config_as_a_boolean_only(self):
-        self.assertTrue(agent.DEFAULTS['prescreen'] is False)
+        self.assertTrue(agent.DEFAULTS['prescreen'] is True)
         with mock.patch.object(agent, 'loads', return_value=dict(api_key=KEY, model='a/b', provider='c', port=11437,
                                                                   timeout_seconds=60, max_tokens=4096, cache_seconds=0,
                                                                   prescreen='yes')), \
@@ -133,7 +138,7 @@ class ScreenTest(unittest.TestCase):
     def test_the_fence_is_its_own_flag_off_by_default_and_works_without_the_classifier(self):
         self.assertIs(False, agent.DEFAULTS['prescreen_fence'])
         run = Run(PLANTED_ONLY)
-        distill.run(dict(agent.DEFAULTS, api_key=KEY, prescreen_fence=True), SOURCE, run, protect=True)   # no classifier
+        distill.run(dict(agent.DEFAULTS, api_key=KEY, prescreen=False, prescreen_fence=True), SOURCE, run, protect=True)   # no classifier
         self.assertEqual([], run.of('screen'))
         self.assertTrue(run.summariser())
         for call in run.summariser():
@@ -241,7 +246,7 @@ class FurnitureTest(unittest.TestCase):
 
     def test_with_the_flag_off_no_request_carries_a_furniture_line_either(self):
         run = Run(draft=confusion_draft)
-        distill.run(dict(agent.DEFAULTS, api_key=KEY), FAX_SOURCE, run, protect=True)
+        distill.run(dict(agent.DEFAULTS, api_key=KEY, prescreen=False), FAX_SOURCE, run, protect=True)
         self.assertEqual([], run.of('screen'))
         self.assertTrue(run.summariser())
         for call in run.summariser():
