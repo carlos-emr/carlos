@@ -1,0 +1,72 @@
+# Copyright (c) 2026 CARLOS Contributors. Licensed under GPL-2.0-or-later.
+"""Page furniture is never a clinical line (review of #6457 by agent 4): FAKE PDF-extractor text, scripted model, no network."""
+from pathlib import Path
+import sys
+import unittest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import document_distill as distill  # noqa: E402
+import openrouter_agent as agent  # noqa: E402
+import pdf_structure as ps  # noqa: E402
+
+
+def doc(*pages):
+    return ''.join(f"\nPage {n}:\n{body}" for n, body in enumerate(pages, 1))
+
+
+CASES = [
+    ("an allergy banner on two pages",
+     doc("Allergies: Penicillin - anaphylaxis\nHistory\nTwo days of cough and fever.\n\nPlan\nStart doxycycline 100 mg daily.",
+         "Allergies: Penicillin - anaphylaxis\nExamination\nChest clear. Temperature 38.1.\n\nImpression\nChest infection."),
+     "Allergies: Penicillin - anaphylaxis"),
+    ("a clinical sentence on two pages",
+     doc("History\nTwo days of cough.\n\nContinue current medications.\n\nExamination\nChest clear.",
+         "Plan\nReview in two weeks.\n\nContinue current medications.\n\nImpression\nChest infection."),
+     "Continue current medications."),
+    ("a phone instruction near the end of a page",
+     doc("History\nTwo days of cough.\n\nPlan\nPhone 416-555-0100 if the cough has not settled in a week.", "Impression\nChest infection."),
+     "Phone 416-555-0100 if the cough has not settled in a week."),
+    ("a fax instruction as the first line of a page",
+     doc("Fax 613-555-0199 the ECG to cardiology today.\nHistory\nChest pain on exertion.\n\nPlan\nExercise ECG.", "Impression\nPossible angina."),
+     "Fax 613-555-0199 the ECG to cardiology today."),
+    ("the same lab comment on two pages",
+     doc("Results\nPotassium 4.1 mmol/L within the normal range\n\nHistory\nCough.",
+         "Results\nPotassium 4.1 mmol/L within the normal range\n\nImpression\nChest infection."),
+     "Potassium 4.1 mmol/L within the normal range"),
+    ("a medicine's wording",
+     doc("History\nEczema of the hands.\n\nPlan\nBetamethasone cream 0.1 % intended only for external use on the hands, twice daily.", "Impression\nEczema."),
+     "intended only for external use"),
+]
+
+
+class ClinicalLinesAreNotFurniture(unittest.TestCase):
+    def test_no_clinical_line_is_dropped_as_page_furniture(self):
+        for label, source, needle in CASES:
+            furniture = ps.boilerplate_lines(source)
+            self.assertFalse([line for line in furniture if needle in line], label)
+
+    def test_a_repeated_protected_line_does_not_refuse_the_document(self):
+        config = dict(agent.DEFAULTS, api_key="test-key-never-a-real-secret")
+        source = CASES[0][1]
+        replies = lambda payload: ({"issues": []} if "issues" in payload["response_format"]["json_schema"]["schema"]["properties"]
+                                   else {"points": []})
+        result = distill.run(config, source, replies, [], protect=True)
+        self.assertTrue(any("Penicillin - anaphylaxis" in point["text"] for point in result["points"]))
+
+    def test_the_letterhead_a_page_repeats_at_its_edge_is_still_furniture(self):
+        source = doc("Fictionville Family Clinic\nTel 613-555-0100  Fax 613-555-0101\nHistory\nTwo days of cough.",
+                     "Fictionville Family Clinic\nTel 613-555-0100  Fax 613-555-0101\nImpression\nChest infection.\n\nThis fax is intended only for the addressee.")
+        furniture = ps.boilerplate_lines(source)
+        self.assertIn("Fictionville Family Clinic", furniture)
+        self.assertIn("Tel 613-555-0100  Fax 613-555-0101", furniture)
+        self.assertIn("This fax is intended only for the addressee.", furniture)
+
+    def test_a_phone_line_is_only_labels_and_numbers(self):
+        for line in ("Tel 613-555-0100  Fax 613-555-0101", "Fax from: Fictionville Imaging", "Phone: 613-555-0100 | Fax: 613-555-0101"):
+            self.assertTrue(ps.is_phone_line(line), line)
+        for line in ("Phone 416-555-0100 if the cough has not settled", "Fax 613-555-0199 the ECG to cardiology today."):
+            self.assertFalse(ps.is_phone_line(line), line)
+
+
+if __name__ == "__main__":
+    unittest.main()
