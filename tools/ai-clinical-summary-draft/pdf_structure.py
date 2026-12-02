@@ -47,6 +47,8 @@ COMMON_HEADINGS = (
 )
 HEADINGS = tuple(dict.fromkeys(HEADINGS + COMMON_HEADINGS))
 SMALL_WORDS = {"of", "and", "for", "to", "the", "in", "on", "with", "or", "a"}
+# Headings that are also ordinary words a sentence starts with: they cut only after a line that ends a sentence (or a short line).
+AMBIGUOUS_HEADINGS = {"plan", "today", "summary", "issues", "findings", "objective", "subjective", "assessment", "details of discussion"}
 # The shapes headings have whatever their words: a short Title-Case label and a colon before text, or a short
 # Title-Case line of its own after the end of a paragraph.
 LABEL_COLON = re.compile(r"^[ \t]*(?:[-*•][ \t]+)?([A-Z][A-Za-z/&'\-]*(?:[ ][A-Za-z/&'\-]+){0,4}):[ \t]+(?=\S)", re.M)
@@ -85,6 +87,30 @@ CONFIDENTIAL = re.compile(r"\bconfidential\b|\bif received in error\b|\bdestroy 
 NOTICE = re.compile(r"\bif received in error\b|\bintended only for\b|\bcontains confidential\b|\bdestroy (?:it|this)\b|"
                     r"\bconfidential\b[^.\n]*\b(?:fax|report|transmission)\b|\b(?:fax|report|transmission)\b[^.\n]*\bconfidential\b", re.I)
 FURNITURE = re.compile(r"\b(?:Tel|Telephone|Phone|Fax)\b[ .:]*(?:\+?\d[\d\-() ]{6,})|\bFax from:", re.I)
+# A letterhead's phone line is ONLY labels and numbers ("Tel 613-555-0100  Fax 613-555-0101", "Fax from: ..."): a sentence that
+# happens to contain a phone number ("Phone 416-555-0100 if the cough has not settled", "Fax 613-555-0199 the ECG to cardiology")
+# is the clinician's instruction, never furniture.
+PHONE_PAIR = re.compile(r"\b(?:Tel|Telephone|Phone|Fax|Mobile|Cell|Office)\b[ .:]*\+?\d[\d\-() .]{6,}", re.I)
+# Words a clinic's own lines carry and a letterhead, footer or fax cover never does: such a line is never furniture, however it
+# sits and however often it repeats ("Allergies: Penicillin - anaphylaxis", "Continue current medications.").
+CLINICAL_LINE = re.compile(
+    r"\b(?:allerg\w*|anaphyla\w*|medicat\w*|prescri\w*|doses?|dosage|\d+(?:\.\d+)?\s?(?:mg|mcg|g|ml|mmol|units?|iu|%)|"
+    r"cream|ointment|tablets?|capsules?|inhaler|injection|drops|spray|patch|twice daily|once daily|daily|prn|"
+    r"continue\w*|discontinu\w*|stop\w*|start\w*|restart\w*|commenc\w*|review|follow[- ]?up|refer\w*|plan|diagnos\w*|"
+    r"impression|examination|observations?|results?|investigat\w*|symptoms?|complaint|history|advis\w*|admit\w*|"
+    r"discharge\w*|appointment|procedure|surgery|referral|monitor\w*|ecg|x-?ray|blood|pressure|temperature|pain|cough|fever)\b",
+    re.I)
+
+
+def is_phone_line(text):
+    """Whether the line is nothing but phone, fax and similar labels with numbers (and the separators between them)."""
+    if re.match(r"\s*Fax from:", text, re.I):
+        return True
+    if not PHONE_PAIR.search(text):
+        return False
+    rest = PHONE_PAIR.sub(" ", text)
+    rest = re.sub(r"\S+@\S+|(?:https?://|www\.)\S+", " ", rest)
+    return not re.sub(r"[\s|·•,;/:\-]+", "", rest)
 SHAPES = True   # the format-based heading rules (a label and a colon; a short Title-Case line of its own)
 
 
@@ -123,7 +149,18 @@ def cuts(source):
             if count.get(text, 0) >= 2:
                 found.add(start)
                 found.add(end + 1 if source[end:end + 1] == "\n" else end)
+    all_lines = source.split("\n")
+    widest_line = max((len(line) for line in all_lines), default=0)
     for match in LINE_HEADING.finditer(source):
+        # Words that are also ordinary sentence starts ("Plan A was to ...", "Today the patient ...", "Summary of ...") only open a
+        # section after a line that ends a sentence, or a short line: a wrapped sentence must not be cut before them.
+        word = match.group(0).strip(" \t-*•").split(":")[0].strip()
+        if word.lower() in AMBIGUOUS_HEADINGS:
+            index = source.count("\n", 0, match.start())
+            previous = all_lines[index - 1].strip() if index else ""
+            if previous and len(previous) >= 0.8 * widest_line and previous[-1] not in ".?!)];:" \
+                    and not PAGE_OF.fullmatch(previous) and not PAGE_MARKER.fullmatch(previous):
+                continue
         found.add(match.start())
     for match in MID_HEADING.finditer(source):
         found.add(match.start())
@@ -192,23 +229,31 @@ def boilerplate_lines(source):
             page = []
         page.append(line)
     pages.append(page)
+    top_seen, bottom_seen = {}, {}
     for page in pages:
         body = [(i, l.strip()) for i, l in enumerate(page) if l.strip()]
+        # The page marker is the first body line of every page but the first; it is not counted in the edge.
+        content = [(i, t) for i, t in body if not PAGE_MARKER.fullmatch(t) and not PAGE_OF.fullmatch(t)]
         edge = {i for i, _ in body[:6]} | {i for i, _ in body[-4:]}
         for i, text in body:
             if PAGE_MARKER.fullmatch(text) or PAGE_OF.fullmatch(text):
                 found.add(text)
-            elif i in edge and len(text) <= MAX_REPEATED_LINE and FURNITURE.search(text):
+            elif CLINICAL_LINE.search(text):
+                continue  # a clinical line is never furniture, whatever its shape (rules 2 to 4 below)
+            elif i in edge and len(text) <= MAX_REPEATED_LINE and is_phone_line(text):
                 found.add(text)
             elif len(text) <= MAX_REPEATED_LINE and NOTICE.search(text):
                 found.add(text)
+        # Rule 4: the same line in the SAME edge position (top or bottom of the page) on two or more pages is the letterhead or
+        # the running footer. The same line in the middle of two pages is the text's own repetition ("Continue current medications.").
+        for text in {t for _, t in content[:6]}:
+            top_seen[text] = top_seen.get(text, 0) + 1
+        for text in {t for _, t in content[-4:]}:
+            bottom_seen[text] = bottom_seen.get(text, 0) + 1
     if len(pages) >= 2:
-        seen = {}
-        for page in pages:
-            for text in {l.strip() for l in page}:
-                if 8 <= len(text) <= MAX_REPEATED_LINE:
-                    seen[text] = seen.get(text, 0) + 1
-        found.update(text for text, n in seen.items() if n >= 2)
+        for seen in (top_seen, bottom_seen):
+            found.update(text for text, n in seen.items()
+                         if n >= 2 and 8 <= len(text) <= MAX_REPEATED_LINE and not CLINICAL_LINE.search(text))
     return found
 
 

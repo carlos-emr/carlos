@@ -557,6 +557,19 @@ def _run(config, source, complete, trace=None, *, protect=False, context=None):
                 resolve(draft, source, context)
             require(all(ref not in protected for p in draft['points'] for ref in p['evidence_ids']),
                     'Generated context cannot replace protected source passages')
+            # The same protected wording on two pages (an allergy banner, a repeated medication line) is copied ONCE: two identical
+            # points are a "Duplicate document point", which would refuse the whole summary. The later passage is then covered by
+            # the first (same words), so it is no longer required.
+            shown, repeated = set(), []
+            for ref, text in context['passages'].items():
+                if ref in protected:
+                    key = ' '.join(re.findall(r'[^\W_]+', document.normalize(text)))
+                    if key in shown:
+                        repeated.append(ref)
+                    shown.add(key)
+            if repeated:
+                protected = protected - set(repeated)
+                context = dict(context, mandatory_ids=[ref for ref in context['mandatory_ids'] if ref not in repeated])
             tagged = [({'text': text.replace('\r\n', '\n').replace('\r', '\n').strip(), 'evidence_ids': [ref]},
                        KIND_PROTECTED) for ref, text in context['passages'].items() if ref in protected]
             tagged += [(point, KIND_MODEL) for point in draft['points']]
