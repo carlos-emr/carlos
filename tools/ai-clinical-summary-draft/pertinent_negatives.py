@@ -13,9 +13,12 @@ Counts only are returned for the log.
 """
 import re
 
+import document_summary as document
+
+# "no" followed by a number or "#" is the abbreviation of "number" ("Phone no. 613-555-0100", "Bed no 4"), not a negation.
 NEGATION = re.compile(
-    r"\b(?:no|nil|none|denies|denied|denying|without|negative\s+for|nkda|nka|absent|never)\b|\bnot\s+(?:in|a|an|"
-    r"having|reported|seen|noted|present|any)\b|\bunremarkable\b", re.I)
+    r"\bno\b(?!\.?\s*[#\d])|\b(?:nil|none|denies|denied|denying|without|negative\s+for|nkda|nka|absent|never)\b|"
+    r"\bnot\s+(?:in|a|an|having|reported|seen|noted|present|any)\b|\bunremarkable\b", re.I)
 # A passage line that records nothing ("Not recorded", "Nil significant" headings are handled by the protected rules).
 EMPTY = re.compile(r"\b(?:not\s+recorded|none\s+recorded|not\s+documented|not\s+known|not\s+stated)\b", re.I)
 STOP = {
@@ -37,35 +40,89 @@ def words(value):
     return {w.lower() for w in WORD.findall(value)} - STOP
 
 
-# In text a PDF extractor wrote, a line break is only where the page wrapped: a sentence ends at its full stop, and a
-# line starting a bullet starts a new one.
-# (a full stop after a title or an abbreviation - "Dr." "Mrs." "St." "approx." - does not end a sentence)
-SPLIT_WRAPPED = re.compile(
-    r"(?<=[.;])(?<!\bDr\.)(?<!\bMr\.)(?<!\bMs\.)(?<!\bMrs\.)(?<!\bSt\.)(?<!\bapprox\.)(?<!\bvs\.)\s+|\n(?=[ \t]*[-*•][ \t])")
+# A full stop after one of these does not end a sentence. Titles never end one ("Dr. Singh"); the others do not when the
+# next word continues the sentence in lower case or with a digit ("pain in R. leg", "Phone no. 613-555-0100", "approx. 5 mg").
+TITLES = {'dr', 'drs', 'mr', 'mrs', 'ms', 'prof', 'st', 'mt'}
+ABBREVIATIONS = {'r', 'l', 'rt', 'lt', 'vs', 'approx', 'incl', 'esp', 'cf', 'fig', 'ref', 'tel', 'ext', 'dept', 'no', 'nos',
+                 'e.g', 'i.e'}
+LAST_TOKEN = re.compile(r"([A-Za-z](?:[A-Za-z.]*[A-Za-z])?)\.$")
 
 
-def sentences(passage, wrapped=False):
-    """The passage's sentences, as exact substrings, without their heading line (the first line of a passage is its label).
+def continues(previous, following):
+    """Whether the full stop that ends ``previous`` is an abbreviation's, so ``following`` is the rest of the sentence."""
+    last = LAST_TOKEN.search(previous.rstrip())
+    start = following.lstrip()[:1]
+    if not last or not start:
+        return False
+    token = last.group(1).lower()
+    if token in TITLES:
+        return True
+    return token in ABBREVIATIONS and (start.islower() or start.isdigit())
 
-    ``wrapped`` is for a PDF's text (``context['pdf']``): line breaks are the page's wraps, not the note's, so a sentence
-    runs across them and is returned with its line breaks as they are (an exact piece of the text), and the first line is
-    kept (there the heading runs into the first sentence)."""
-    if wrapped:
-        body, split = passage, SPLIT_WRAPPED
-    else:
-        body, split = (passage.split('\n', 1)[1] if '\n' in passage else ''), SPLIT
+
+def spans(body):
+    """The (start, end) offsets of the sentences of ``body``: split at a full stop or semicolon plus space and at line breaks,
+    then joined again where the full stop was an abbreviation's (never across a line break)."""
+    pieces, position = [], 0
+    for separator in SPLIT.finditer(body):
+        pieces.append((position, separator.start()))
+        position = separator.end()
+    pieces.append((position, len(body)))
+    merged = []
+    for start, end in pieces:
+        if merged and '\n' not in body[merged[-1][1]:start] and continues(body[merged[-1][0]:merged[-1][1]], body[start:end]):
+            merged[-1] = (merged[-1][0], end)
+        else:
+            merged.append((start, end))
+    return merged
+
+
+def sentences(passage):
+    """The passage's sentences, as exact substrings, without their heading line (the first line of a passage is its label)."""
+    body = passage.split('\n', 1)[1] if '\n' in passage else ''
     found = []
-    for piece in split.split(body):
-        piece = piece.strip(' \t-•*\n') if wrapped else piece.strip(' \t-•*')
+    for start, end in spans(body):
+        piece = body[start:end].strip(' \t-•*')
         if piece:
             found.append(piece)
     return found
 
 
-def negatives(passage, wrapped=False):
+# A sentence about someone else ("His wife denies any chest pain", "Mother has no allergies", "mother should stop aspirin") is
+# not the patient's: shown without its section's heading it would read as the patient's own. Such a sentence is not added
+# (leaving one out only costs a point; the add-back never removes anything). "Family history" is the patient's own record.
+OTHER_PERSON = re.compile(
+    r"\b(?:mother|father|mom|mum|dad|wife|husband|partner|spouse|son|daughter|brother|sister|sibling|siblings|parent|"
+    r"parents|child|children|grand\w+|aunt|uncle|cousin|nephew|niece|relative|relatives|family|neighbou?rs?|friend|"
+    r"friends|carer|caregiver|roommate|flatmate|girlfriend|boyfriend|\w+-in-law)\b", re.I)
+FAMILY_HISTORY = re.compile(r"\bfamily\s+histor(?:y|ies)\b", re.I)
+
+
+def names_another_person(sentence):
+    """Whether ``sentence`` names a relative, a partner or another person (so it may not be about the patient)."""
+    return bool(OTHER_PERSON.search(FAMILY_HISTORY.sub(' ', sentence)))
+
+
+def point_key(text):
+    """What the host's own validation compares to call two points duplicates (``document_summary.validate_output``)."""
+    return ' '.join(re.findall(r"[^\W_]+", document.normalize(text)))
+
+
+def unseen(texts, seen):
+    """The ``texts`` whose key is not in ``seen`` (the first of equal texts is kept); ``seen`` gains their keys. The host
+    refuses a summary with two equal points, which would otherwise drop EVERY point this step adds."""
+    kept = []
+    for text in texts:
+        key = point_key(text)
+        if key not in seen:
+            seen.add(key)
+            kept.append(text)
+    return kept
+
+
+def negatives(passage):
     """The sentences of ``passage`` that state a negative and record something."""
-    return [s for s in sentences(passage, wrapped)
-            if NEGATION.search(s) and not EMPTY.search(s) and len(s) <= 800]
+    return [s for s in sentences(passage) if NEGATION.search(s) and not EMPTY.search(s) and len(s) <= 800]
 
 
 def stems(value):
@@ -86,18 +143,17 @@ def covered(sentence, carriers):
 def dropped(draft, context, protected=(), scope='history'):
     """``{ref: [sentence, ...]}`` for the passages not copied whole, in document order. ``scope`` is ``history``
     (the complaint, history, review-of-systems, social and allergy sections) or ``all`` (examination too)."""
-    wrapped = bool(context.get('pdf'))
     carriers = [stems(p['text']) for p in draft['points'] if NEGATION.search(p['text'])]
     # Protected passages are shown whole: each of their negatives is said as it is written.
     for ref in protected:
-        carriers.extend(stems(s) for s in negatives(context['passages'][ref], wrapped))
+        carriers.extend(stems(s) for s in negatives(context['passages'][ref]))
     result = {}
     for ref, passage in context['passages'].items():
         if ref in protected:
             continue
         if scope == 'history' and not HISTORY_HEADING.search(passage.split('\n', 1)[0]):
             continue
-        lost = [s for s in negatives(passage, wrapped) if not covered(s, carriers)]
+        lost = [s for s in negatives(passage) if not covered(s, carriers) and not names_another_person(s)]
         if lost:
             result[ref] = lost
     return result
@@ -132,8 +188,9 @@ def add(draft, context, protected=(), scope='history'):
         return {'points': [dict(p, evidence_ids=list(p['evidence_ids'])) for p in draft['points']]}, {}
     points = [dict(p, evidence_ids=list(p['evidence_ids'])) for p in draft['points']]
     added = 0
+    seen = {point_key(p['text']) for p in points}
     for ref, found in lost.items():
-        for text in exact_groups(found, context['passages'][ref]):
+        for text in unseen(exact_groups(found, context['passages'][ref]), seen):
             points.append({'text': text, 'evidence_ids': [ref]})
             added += 1
     points.sort(key=lambda p: min(int(r) for r in p['evidence_ids']))
