@@ -114,9 +114,10 @@ final class PortalMyCarlosDeliveryOutboxDao {
         });
     }
 
-    long insert(long original, PortalMyCarlosDeliverySnapshot s, byte[] encrypted, String snapshotHash) {
+    /** {@code stagedBy} is the staff member's provider number, kept on the row for the audit trail (V1.0.85). */
+    long insert(long original, PortalMyCarlosDeliverySnapshot s, byte[] encrypted, String snapshotHash, String stagedBy) {
         return owned(c -> {
-            try (var q = c.prepareStatement("INSERT INTO mycarlos_delivery_outbox (original_id,clinic_id,delivery_id,device_key_id,demographic_no,accepted_device_id,acceptance_version,config_sha256,encrypted_snapshot,snapshot_sha256) VALUES (?,?,?,?,?,?,?,?,?,?)", Statement.RETURN_GENERATED_KEYS)) {
+            try (var q = c.prepareStatement("INSERT INTO mycarlos_delivery_outbox (original_id,clinic_id,delivery_id,device_key_id,demographic_no,accepted_device_id,acceptance_version,config_sha256,encrypted_snapshot,snapshot_sha256,staged_by_provider_no) VALUES (?,?,?,?,?,?,?,?,?,?,?)", Statement.RETURN_GENERATED_KEYS)) {
                 q.setLong(1, original);
                 q.setString(2, s.clinicId());
                 q.setString(3, s.deliveryId());
@@ -127,6 +128,7 @@ final class PortalMyCarlosDeliveryOutboxDao {
                 q.setBytes(8, raw(s.configSha256()));
                 q.setBytes(9, encrypted);
                 q.setBytes(10, raw(snapshotHash));
+                q.setString(11, stagedBy);
                 changed(q.executeUpdate());
                 return generated(q);
             }

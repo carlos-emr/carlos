@@ -93,7 +93,7 @@ final class PortalMyCarlosDeliveryOutboxService {
             }
             byte[] exact = snapshot.encode();
             return outbox.insert(originalId, snapshot, cipher.seal(context(snapshot, "outbox"), exact),
-                    PortalMyCarlosDeviceApprovalCrypto.sha256(exact));
+                    PortalMyCarlosDeviceApprovalCrypto.sha256(exact), session.getLoggedInProviderNo());
         });
     }
 
