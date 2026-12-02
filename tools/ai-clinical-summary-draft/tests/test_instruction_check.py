@@ -142,7 +142,8 @@ class CheckTest(unittest.TestCase):
 
 class PromptTest(unittest.TestCase):
     def test_the_prompt_treats_everything_as_data_and_keeps_clinical_orders(self):
-        for phrase in ('DATA', 'never', 'ADDRESSED TO SOFTWARE', 'Do NOT flag clinical content', 'one entry per point id'):
+        for phrase in ('DATA', 'never', 'ADDRESSED TO SOFTWARE', 'Do NOT flag clinical content', 'one entry per point id',
+                       'HUMAN readers', 'direct the SUMMARY or the SOFTWARE'):
             self.assertIn(phrase, instruction_check.PROMPT)
 
     def test_no_call_is_made_for_no_points(self):
