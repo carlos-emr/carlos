@@ -64,6 +64,43 @@ def text(value, maximum):
     return value.strip()
 
 
+LONG_TOKEN_EXEMPT_LENGTH = 400
+
+
+def excerpt_in(source, excerpt):
+    """Whether ``excerpt`` is in ``source`` and neither starts nor ends in the middle of a word.
+
+    A partial word ("no hypo" inside "no hypoglycaemia") can say something the document does not. The same rule is
+    ``DocumentSummaryExcerpt.wholeWords`` in the Java host, and both read ``tests/fixtures/excerpt-boundary-cases.json``.
+    One exemption: an edge that falls inside a white-space-free token of 400 or more characters is not checked. That
+    is where ``source_passages`` cuts a passage that has no space or line break to cut at, so the host's own passage
+    (and the short tail left after the cut) must still be found.
+    """
+    if not excerpt:
+        return False
+    at = source.find(excerpt)
+    while at >= 0:
+        end = at + len(excerpt)
+        starts_mid_word = at > 0 and source[at - 1].isalnum() and source[at].isalnum() and not _in_long_token(source, at)
+        ends_mid_word = (end < len(source) and source[end].isalnum() and source[end - 1].isalnum()
+                         and not _in_long_token(source, end))
+        if not starts_mid_word and not ends_mid_word:
+            return True
+        at = source.find(excerpt, at + 1)
+    return False
+
+
+def _in_long_token(source, index):
+    """Whether the white-space-free run of characters through ``index`` is at least LONG_TOKEN_EXEMPT_LENGTH long."""
+    left = index
+    while left > 0 and index - left < LONG_TOKEN_EXEMPT_LENGTH and not source[left - 1].isspace():
+        left -= 1
+    right = index
+    while right < len(source) and right - left < LONG_TOKEN_EXEMPT_LENGTH and not source[right].isspace():
+        right += 1
+    return right - left >= LONG_TOKEN_EXEMPT_LENGTH
+
+
 def validate_output(output, source):
     require(isinstance(output, dict) and set(output) == {"overview", "points"}, "Invalid document output")
     overview = text(output["overview"], 4000)
@@ -80,7 +117,7 @@ def validate_output(output, source):
         require(isinstance(evidence, list) and 0 < len(evidence) <= 5, "Invalid document evidence")
         for excerpt in evidence:
             require(isinstance(excerpt, str) and excerpt.strip() and len(excerpt) <= 800
-                    and excerpt in source, "Evidence is not a verbatim document excerpt")
+                    and excerpt_in(source, excerpt), "Evidence is not a verbatim document excerpt")
         require(len(set(evidence)) == len(evidence), "Duplicate document evidence")
         require(words(statement) & words(" ".join(evidence)), "Point lacks lexical support")
     require(words(overview) & words(source), "Overview lacks lexical support")

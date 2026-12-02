@@ -11,7 +11,7 @@ import render_document_comparison as render
 class DocumentComparisonRenderTest(unittest.TestCase):
     def test_report_escapes_generated_text_and_source_with_no_external_assets(self):
         source = agent.committed_notes()[0][0][2]
-        excerpt = source[:200]
+        excerpt = source[:200].rsplit(' ', 1)[0]  # an excerpt never ends in the middle of a word
         point = {'text': 'Summary: ' + excerpt + '<script>alert(1)</script>', 'evidence': [excerpt]}
         report = {'cases': [{'case': 'test', 'text': source}], 'runs': [
             {'case': 'test', 'mode': 'facts', 'accepted': True, 'seconds': 1.2, 'calls': [],

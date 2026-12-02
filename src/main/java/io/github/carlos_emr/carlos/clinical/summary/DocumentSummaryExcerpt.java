@@ -75,8 +75,9 @@ final class DocumentSummaryExcerpt {
     /** The first place of {@code excerpt} in {@code source}, plain first, or null. A blank excerpt is never found. */
     static Place locate(String source, String excerpt) {
         if (excerpt.isEmpty()) return null;
-        int at = source.indexOf(excerpt);
-        if (at >= 0) return new Place(at, at + excerpt.length(), false);
+        for (int at = source.indexOf(excerpt); at >= 0; at = source.indexOf(excerpt, at + 1)) {
+            if (wholeWords(source, excerpt, at, at + excerpt.length())) return new Place(at, at + excerpt.length(), false);
+        }
         List<int[]> splits = splits(source);
         List<int[]> wraps = wraps(source);
         if (splits.isEmpty() && wraps.isEmpty() && source.indexOf(SOFT_HYPHEN) < 0) return null;
@@ -140,8 +141,41 @@ final class DocumentSummaryExcerpt {
             origin[view.length()] = i;
             view.append(source.charAt(i));
         }
-        int at = view.indexOf(excerpt);
-        if (at < 0) return null;
-        return new Place(origin[at], origin[at + excerpt.length() - 1] + 1, true);
+        for (int at = view.indexOf(excerpt); at >= 0; at = view.indexOf(excerpt, at + 1)) {
+            int start = origin[at];
+            int end = origin[at + excerpt.length() - 1] + 1;
+            if (wholeWords(source, excerpt, start, end)) return new Place(start, end, true);
+        }
+        return null;
+    }
+
+    /** The shortest white-space-free token whose edges are exempt from the word-boundary rule (see {@link #wholeWords}). */
+    static final int LONG_TOKEN_EXEMPT_LENGTH = 400;
+
+    /**
+     * Whether an excerpt found at {@code [start, end)} neither starts nor ends in the middle of a word: its first
+     * character is not a letter or digit that follows a letter or digit of the document, and likewise at its end
+     * (a partial word such as "no hypo" inside "no hypoglycaemia" can say something the document does not). One
+     * exemption: an edge inside a white-space-free token of {@link #LONG_TOKEN_EXEMPT_LENGTH} or more characters is
+     * not checked, because that is where the host's own 800-unit passage cut falls when a passage has no space or
+     * line break to cut at ({@code document_summary.source_passages}), and the host's passage, with the short tail
+     * the cut leaves, must still be found. The same rule is kept in {@code document_summary.excerpt_in}, and both
+     * read {@code tests/fixtures/excerpt-boundary-cases.json}.
+     */
+    static boolean wholeWords(String source, String excerpt, int start, int end) {
+        if (start > 0 && Character.isLetterOrDigit(source.charAt(start - 1))
+                && Character.isLetterOrDigit(source.charAt(start)) && !inLongToken(source, start)) return false;
+        return !(end < source.length() && Character.isLetterOrDigit(source.charAt(end))
+                && Character.isLetterOrDigit(source.charAt(end - 1)) && !inLongToken(source, end));
+    }
+
+    /** Whether the white-space-free run of characters through {@code index} is at least the exemption length. */
+    private static boolean inLongToken(String source, int index) {
+        int left = index;
+        while (left > 0 && index - left < LONG_TOKEN_EXEMPT_LENGTH && !Character.isWhitespace(source.charAt(left - 1))) left--;
+        int right = index;
+        while (right < source.length() && right - left < LONG_TOKEN_EXEMPT_LENGTH
+                && !Character.isWhitespace(source.charAt(right))) right++;
+        return right - left >= LONG_TOKEN_EXEMPT_LENGTH;
     }
 }
