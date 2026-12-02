@@ -149,6 +149,17 @@ final class PdfPageTextComposer {
         if (crossing > rows.size() / 4) return null;
         if (both < MIN_TWO_SIDED_ROWS || leftRows < MIN_TWO_SIDED_ROWS || rightRows < MIN_TWO_SIDED_ROWS) return null;
         if (median(leftWidths) < MIN_SEGMENT_SHARE * width || median(rightWidths) < MIN_SEGMENT_SHARE * width) return null;
+        // Three or more columns: a side that is itself two-column. Reading "left, then right" would mix the other two
+        // columns row by row, which is worse than PDFBox's text, so the whole page is left as PDFBox gave it.
+        List<Word> leftWords = new ArrayList<>();
+        List<Word> rightWords = new ArrayList<>();
+        for (Row row : typed) {
+            if (row.left() == null) continue;
+            leftWords.addAll(row.left());
+            rightWords.addAll(row.right());
+        }
+        if (compose(leftWords) != null || compose(rightWords) != null) return null;
+        separateTitleAndFooter(rows, typed);
 
         StringBuilder out = new StringBuilder();
         List<String> leftLines = new ArrayList<>();
@@ -167,6 +178,43 @@ final class PdfPageTextComposer {
     }
 
     private record Row(List<Word> all, List<Word> left, List<Word> right) { }
+
+    /** A gap of more than this many line pitches between two rows is a break between blocks, not between two lines. */
+    private static final double BLOCK_GAP = 1.8;
+
+    /**
+     * A short title above the columns, or a short footer or closing line below them, fits in one column by its width but
+     * is not part of it. When the rows before the first right-hand text, or after the last, are set apart from the
+     * columns by a gap wider than {@value #BLOCK_GAP} line pitches, they are kept in place as full-width rows.
+     */
+    private static void separateTitleAndFooter(List<List<Word>> rows, List<Row> typed) {
+        if (rows.size() < 3) return;
+        List<Float> gaps = new ArrayList<>();
+        for (int i = 1; i < rows.size(); i++) gaps.add(rows.get(i).get(0).y() - rows.get(i - 1).get(0).y());
+        float pitch = median(gaps);
+        if (pitch <= 0) return;
+        int firstRight = -1;
+        int lastRight = -1;
+        for (int i = 0; i < typed.size(); i++) {
+            if (typed.get(i).left() != null && !typed.get(i).right().isEmpty()) {
+                if (firstRight < 0) firstRight = i;
+                lastRight = i;
+            }
+        }
+        if (firstRight < 0) return;
+        for (int i = lastRight + 1; i < typed.size(); i++) {
+            if (rows.get(i).get(0).y() - rows.get(i - 1).get(0).y() > BLOCK_GAP * pitch) {
+                for (int k = i; k < typed.size(); k++) typed.set(k, new Row(typed.get(k).all(), null, null));
+                break;
+            }
+        }
+        for (int i = firstRight - 1; i >= 0; i--) {
+            if (rows.get(i + 1).get(0).y() - rows.get(i).get(0).y() > BLOCK_GAP * pitch) {
+                for (int k = 0; k <= i; k++) typed.set(k, new Row(typed.get(k).all(), null, null));
+                break;
+            }
+        }
+    }
 
     private static void flush(StringBuilder out, List<String> left, List<String> right) {
         for (String line : left) out.append(line).append('\n');
