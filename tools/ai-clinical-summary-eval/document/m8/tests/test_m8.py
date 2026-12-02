@@ -450,6 +450,33 @@ class Freeze(unittest.TestCase):
         self.assertIn("src/main/java/io/github/carlos_emr/carlos/clinical/summary/web/NewAction.java: added since the freeze",
                       self.check(freeze))
 
+    def test_the_struts_files_that_route_to_a_summary_action_are_frozen_and_only_those(self):
+        web = self.root / "src/main/java/io/github/carlos_emr/carlos/clinical/summary/web"
+        web.mkdir(parents=True)
+        (web / "AiDocumentSummary2Action.java").write_text("class A {}\n", encoding="utf-8")
+        classes = self.root / "src/main/webapp/WEB-INF/classes"
+        classes.mkdir(parents=True)
+        (classes / "struts-document.xml").write_text(
+            '<action name="x" class="io.github.carlos_emr.carlos.clinical.summary.web.AiDocumentSummary2Action"/>\n', encoding="utf-8")
+        (classes / "struts-billing.xml").write_text('<action name="b" class="io.github.carlos_emr.carlos.billing.Other2Action"/>\n',
+                                                    encoding="utf-8")
+        self.git("add", "-A")
+        self.git("-c", "user.name=T", "-c", "user.email=t@example.test", "commit", "-q", "-m", "routes")
+        freeze = self.build()
+        self.assertEqual(["src/main/webapp/WEB-INF/classes/struts-document.xml"], list(freeze["candidate"]["files"]["routes"]))
+        self.assertEqual([], self.check(freeze))
+        (classes / "struts-document.xml").write_text(
+            '<action name="x" class="io.github.carlos_emr.carlos.clinical.summary.web.AiDocumentSummary2Action" method="evil"/>\n',
+            encoding="utf-8")
+        self.assertIn("src/main/webapp/WEB-INF/classes/struts-document.xml: changed", self.check(freeze))
+        with self.assertRaisesRegex(ValueError, "uncommitted"):
+            self.build()
+        (classes / "struts-document.xml").write_text("<nothing/>\n", encoding="utf-8")  # the mapping removed: it was frozen, now missing
+        self.assertIn("src/main/webapp/WEB-INF/classes/struts-document.xml: missing", self.check(freeze))
+        self.git("checkout", "--", ".")
+        (classes / "struts-billing.xml").write_text("<changed/>\n", encoding="utf-8")  # an unrelated route file is not the freeze's
+        self.assertEqual([], [p for p in self.check(freeze) if "struts-billing" in p])
+
     def test_the_freeze_records_the_model_settings_and_the_whole_run_configuration_without_the_credential(self):
         freeze = self.build()
         self.assertEqual({"temperature": 0, "max_tokens": 4096, "timeout_seconds": 90, "cache_seconds": 0},

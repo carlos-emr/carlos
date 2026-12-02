@@ -24,6 +24,10 @@ Agent 2's independent review found that the freeze, the runs and the verdicts we
   `reasoning_tokens`, `host_repair` ...). `check` and every run recompute them and refuse a difference; each record carries its
   `config_sha256`. `write` refuses a baseline that is not the code v1 froze (`sha256.draft_tools`), and a baseline run checks it
   again.
+- **The route mapping is frozen.** The `struts*.xml` files under `src/main/webapp/WEB-INF/classes` that name an AI summary action
+  (found by grepping for the class names of the `*2Action` files of `clinical/summary/web`: today `struts-document.xml` and
+  `struts-clinical.xml`) are hashed in `candidate.files.routes`, and a dirty one blocks `write`: which URL reaches which class and
+  method is part of the candidate. Other struts files are not.
 - **The freeze file is pinned.** `freeze_v2.py sha` prints its sha256 for the supervisor to record before the first held-back call;
   a held-back run needs `--expect-freeze-sha256`, and the file must be tracked and unmodified in git (`freeze_v2.pin_problems`).
 - **The files are THE three runs of THEIR side.** `tolerance.py --freeze` and `review_sheet.py` read each record's `code`, `split`,

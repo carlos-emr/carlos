@@ -71,6 +71,25 @@ def file_group(root, relative, patterns, recursive=False):
     return found
 
 
+STRUTS_RELATIVE = "src/main/webapp/WEB-INF/classes"
+WEB_RELATIVE = JAVA_RELATIVE + "/web"
+
+
+def route_files(root):
+    """{relative path: sha256} of the Struts mapping files that name an AI summary action: the `struts*.xml` files of
+    `STRUTS_RELATIVE` that mention the class name of any `*2Action` below the summary package's `web` folder. Only those files
+    (the route to a document summary: which URL reaches which class and method), found by looking, not listed by hand."""
+    web = Path(root) / WEB_RELATIVE
+    names = sorted(path.stem for path in web.glob("*2Action.java")) if web.is_dir() else []
+    found = {}
+    folder = Path(root) / STRUTS_RELATIVE
+    for path in sorted(folder.glob("struts*.xml")) if folder.is_dir() else []:
+        text = path.read_text(encoding="utf-8", errors="replace")
+        if any(f".summary.web.{name}" in text for name in names):
+            found[f"{STRUTS_RELATIVE}/{path.name}"] = common.file_sha(path)
+    return found
+
+
 def candidate_hashes(root):
     """The Java summary chain is hashed RECURSIVELY: the document route's entry points live below the package folder
     (`web/AiDocumentSummary2Action.java` and the other `*2Action` classes, `DocumentSummaryMessages.java`), and so does
@@ -79,6 +98,7 @@ def candidate_hashes(root):
         "gateway": file_group(root, DRAFT_RELATIVE, ("*.py", "*.txt", "*.json")),
         "java": file_group(root, JAVA_RELATIVE, ("*.java",), recursive=True),
         "resources": file_group(root, RESOURCES_RELATIVE, ("*",), recursive=True),
+        "routes": route_files(root),
     }
 
 
@@ -94,7 +114,8 @@ def tooling_hashes():
 
 def dirty_paths(root):
     """Paths under the frozen groups with uncommitted changes (tracked or not): a freeze is of committed files."""
-    status = git(root, "status", "--porcelain", "--", DRAFT_RELATIVE, JAVA_RELATIVE, RESOURCES_RELATIVE)
+    status = git(root, "status", "--porcelain", "--", DRAFT_RELATIVE, JAVA_RELATIVE, RESOURCES_RELATIVE,
+                 f"{STRUTS_RELATIVE}/struts*.xml")
     return [line[3:] for line in status.splitlines() if line.strip()]
 
 
