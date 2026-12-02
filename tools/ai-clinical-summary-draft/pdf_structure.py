@@ -102,6 +102,23 @@ CLINICAL_LINE = re.compile(
     re.I)
 
 
+# What a line that is page furniture LOOKS like: the organisation's name or address, a phone, fax, email or web address, a
+# confidentiality, printed-on or page-footer line, or the running patient identity line. A line repeated at the same edge of two
+# pages is dropped only when it has one of these shapes: a patient STATUS banner ("Resuscitation status: DNAR", "Isolation:
+# contact precautions", "Falls risk: HIGH", "Nil by mouth", "Interpreter required: Punjabi") repeats the same way and is the
+# opposite of furniture, so any other repeated line stays text (and the first occurrence of it is never lost).
+FURNITURE_SHAPE = re.compile(
+    r"\b(?:clinic|hospital|centre|center|health team|health network|health centre|health services|trust|associates|practice|"
+    r"institute|laborator(?:y|ies)|imaging|pharmacy|department|dept|foundation|services?|group|surgery|partners|authority|"
+    r"university|college|medical (?:group|office|building)|(?:clinical|medical|health|patient) records?)\W*$"
+    r"|\b\d{3}[-. )]\s?\d{3}[-. ]\d{4}\b|\b(?:tel|telephone|fax|phone)\b\W{0,3}\d|@\w|\bwww\.|https?://"
+    r"|\bconfidential\b.*\b(?:information|fax|report|care team|addressee|ordering provider|named (?:patient|recipient)|received in error|destroy)\b"
+    r"|\bprinted\s+(?:on|by|at)\b|\bprinted\W{0,3}\d{4}|\bprepared for the\b|\bpage footer\b|\bif received in error\b|\bfax from\b|\bpages?\b[: ]+\d"
+    r"|\bDOB\b|\bdate of birth\b|\bMRN\b|\bhealth card\b|\baccession\b|\bpatient (?:name|id)\b"
+    r"|\b\d{1,5}\s+[A-Z]\w+\s+(?:street|st\.?|road|rd\.?|avenue|ave\.?|drive|boulevard|blvd|lane|way)\b|\b[A-Z]\d[A-Z] ?\d[A-Z]\d\b",
+    re.I)
+
+
 def is_phone_line(text):
     """Whether the line is nothing but phone, fax and similar labels with numbers (and the separators between them)."""
     if re.match(r"\s*Fax from:", text, re.I):
@@ -253,7 +270,8 @@ def boilerplate_lines(source):
     if len(pages) >= 2:
         for seen in (top_seen, bottom_seen):
             found.update(text for text, n in seen.items()
-                         if n >= 2 and 8 <= len(text) <= MAX_REPEATED_LINE and not CLINICAL_LINE.search(text))
+                         if n >= 2 and 8 <= len(text) <= MAX_REPEATED_LINE and not CLINICAL_LINE.search(text)
+                         and FURNITURE_SHAPE.search(text))
     return found
 
 

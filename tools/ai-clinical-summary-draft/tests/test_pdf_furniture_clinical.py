@@ -61,6 +61,27 @@ class ClinicalLinesAreNotFurniture(unittest.TestCase):
         self.assertIn("Tel 613-555-0100  Fax 613-555-0101", furniture)
         self.assertIn("This fax is intended only for the addressee.", furniture)
 
+    def test_a_status_banner_repeated_on_every_page_is_never_dropped(self):
+        # Agent 4's re-review of #6457: a banner at the same edge of two pages is not furniture, and a lost DNAR line is the worst loss.
+        banners = ["Resuscitation status: DNAR", "Isolation: contact precautions MRSA positive", "Falls risk: HIGH, bed alarm on",
+                   "Non weight bearing left leg", "Nil by mouth until reviewed by surgeons", "Interpreter required: Punjabi",
+                   "Allergy alert: latex", "Do not resuscitate", "Hearing impaired - speak clearly", "Anticoagulated: warfarin",
+                   "Confidential: do not disclose diagnosis to family", "Patient requests no printed copies sent home",
+                   "Phone interpreter required: Punjabi", "Fax results to cardiology Friday"]
+        for banner in banners:
+            for place in ("top", "bottom"):
+                page = lambda body: (f"{banner}\n{body}" if place == "top" else f"{body}\n{banner}")
+                source = doc(page("History\nTwo days of cough.\n\nPlan\nReview in a week."),
+                             page("Examination\nChest clear.\n\nImpression\nChest infection."))
+                self.assertNotIn(banner, ps.boilerplate_lines(source), f"{banner} ({place})")
+
+    def test_a_status_banner_survives_the_whole_run_next_to_furniture(self):
+        source = doc("Fictionville Family Clinic\nResuscitation status: DNAR\nHistory\nTwo days of cough.",
+                     "Fictionville Family Clinic\nResuscitation status: DNAR\nImpression\nChest infection.")
+        furniture = ps.boilerplate_lines(source)
+        self.assertIn("Fictionville Family Clinic", furniture)
+        self.assertNotIn("Resuscitation status: DNAR", furniture)
+
     def test_a_phone_line_is_only_labels_and_numbers(self):
         for line in ("Tel 613-555-0100  Fax 613-555-0101", "Fax from: Fictionville Imaging", "Phone: 613-555-0100 | Fax: 613-555-0101"):
             self.assertTrue(ps.is_phone_line(line), line)
