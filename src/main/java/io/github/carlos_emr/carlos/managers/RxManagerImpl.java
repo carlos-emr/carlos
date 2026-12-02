@@ -274,17 +274,8 @@ public class RxManagerImpl implements RxManager {
         CdsMedicationCompatibilityException.requireLegacyCompatible(d);
         if (old.getCdsCurrentness() != null) {
             requireRenewableImport(old, CdsImportedDispenseUnitResolver.resolve(List.of(old)));
-            // Detailed history omits the date anchors. Keep each anchor the client leaves out.
-            if (d.hasDetailedRestOrder() && d.hasSameProduct(old)) {
-                if (d.getRxDate() == null) {
-                    d.setRxDate(old.getRxDate());
-                    d.setStartDateUnknown(old.getStartDateUnknown());
-                }
-                if (d.getWrittenDate() == null) d.setWrittenDate(old.getWrittenDate());
-                if (d.getEndDate() == null) d.setEndDate(old.getEndDate());
-            }
         }
-        d.prepareForReplacement(old);
+        prepareReplacement(d, old);
         return writeReplacement(info, d, old);
     }
 
@@ -314,6 +305,19 @@ public class RxManagerImpl implements RxManager {
 
     private static void requireRenewableImport(Drug source, CdsImportedDispenseUnitResolver dispensing) {
         new RxPrescriptionData().toPrescription(source, source.getDemographicId(), dispensing).requireSafeImportedRenewal();
+    }
+
+    private static void prepareReplacement(Drug replacement, Drug source) {
+        // Detailed imported history omits these dates. Keep each anchor the client leaves out.
+        if (source.getCdsCurrentness() != null && replacement.hasDetailedRestOrder() && replacement.hasSameProduct(source)) {
+            if (replacement.getRxDate() == null) {
+                replacement.setRxDate(source.getRxDate());
+                replacement.setStartDateUnknown(source.getStartDateUnknown());
+            }
+            if (replacement.getWrittenDate() == null) replacement.setWrittenDate(source.getWrittenDate());
+            if (replacement.getEndDate() == null) replacement.setEndDate(source.getEndDate());
+        }
+        replacement.prepareForReplacement(source);
     }
 
     private Drug writeReplacement(LoggedInInfo info, Drug d, Drug old) {
@@ -473,7 +477,7 @@ public class RxManagerImpl implements RxManager {
         // The header and medication rows must snapshot the same reconciled instructions.
         for (Drug candidate : drugs) {
             Drug source = replacements.get(candidate.getId());
-            if (source != null) candidate.prepareForReplacement(source);
+            if (source != null) prepareReplacement(candidate, source);
             else candidate.validateRestStrengthEcho();
             Drug.requireOrderableDose(candidate.getTakeMin(), candidate.getTakeMax());
             PrescriptionDispensingFooter.requireConsistentDispensing(candidate.getSpecial(), candidate.getQuantity(),

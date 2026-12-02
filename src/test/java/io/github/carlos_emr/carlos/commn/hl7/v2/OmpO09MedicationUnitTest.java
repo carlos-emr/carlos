@@ -438,7 +438,7 @@ class OmpO09MedicationUnitTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"native,false", "unverified,true", "copied,true", "explicit,false"})
+    @CsvSource({"native,false", "unrelated,false", "later-native,false", "unverified,true", "copied,true", "explicit,false"})
     void shouldWithholdAnUnprovenDispensingUnit_whenReprintingAnExistingRenewal(String origin, boolean unconfirmed) throws Exception {
         var renewal = new Drug();
         renewal.setId(42);
@@ -455,11 +455,20 @@ class OmpO09MedicationUnitTest {
         old.setCustomName(renewal.getCustomName());
         old.setUnit(renewal.getUnit());
         old.setUnitName(renewal.getUnitName());
-        old.setId(41);
+        old.setId(40);
         old.setCdsCurrentness("CURRENT");
-        old.setArchived(true);
+        if (!"unrelated".equals(origin)) old.archive(Drug.REPRESCRIBED, new java.util.Date());
+        var previousNative = new Drug();
+        previousNative.setId(41);
+        previousNative.setDemographicId(7);
+        previousNative.setCustomName(renewal.getCustomName());
+        previousNative.setUnitName(renewal.getUnitName());
         var drugs = Mockito.mock(DrugDao.class);
-        Mockito.when(drugs.findByDemographicId(7)).thenReturn("native".equals(origin) ? List.of(renewal) : List.of(old, renewal));
+        Mockito.when(drugs.findByDemographicId(7)).thenReturn(switch (origin) {
+            case "native" -> List.of(renewal);
+            case "later-native" -> List.of(old, previousNative, renewal);
+            default -> List.of(old, renewal);
+        });
         var receipts = Mockito.mock(CdsImportPreparationDao.class);
         var configuration = Mockito.mock(CdsImportConfigurationService.class);
         Mockito.when(configuration.nativeBaselineKeys()).thenReturn(KEYS);
@@ -468,7 +477,7 @@ class OmpO09MedicationUnitTest {
             Mockito.doAnswer(call -> {
                 call.<Consumer<MedicationReceipt>>getArgument(2).accept(row);
                 return null;
-            }).when(receipts).forEachMedicationReceipt(Mockito.eq(7), Mockito.eq(Set.of("drugs/41")), Mockito.any());
+            }).when(receipts).forEachMedicationReceipt(Mockito.eq(7), Mockito.eq(Set.of("drugs/" + old.getId())), Mockito.any());
         }
 
         try (var beans = Mockito.mockStatic(SpringUtils.class)) {

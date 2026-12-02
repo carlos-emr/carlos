@@ -173,8 +173,7 @@ class RxWebServiceUnitTest {
                 assertThat(renewal.getExternalProvider()).isNull();
                 assertThat(renewal.getDrugId()).isEqualTo(2);
                 assertThat(renewal.getRxDate()).isEqualTo(renewal.getWrittenDate()).isNotNull();
-                assertThat(renewal.getEndDate()).isNull();
-                renewal.setEndDate(new java.util.Date());
+                assertThat(renewal.getEndDate()).isEqualTo(renewal.getRxDate());
                 var replacement = service.drugConverter.getAsDomainObject(clinician, renewal);
                 replacement.prepareForReplacement(source);
                 assertThat(replacement.getProviderNo()).isEqualTo("456");
@@ -339,8 +338,10 @@ class RxWebServiceUnitTest {
     }
 
     @ParameterizedTest
-    @org.junit.jupiter.params.provider.CsvSource({"none,false", "written,true", "start,true", "end,false"})
-    void shouldPreserveOmittedImportedDatesAndPrecision_whenEditingDetailedHistory(String editedAnchor, boolean unknownStart) throws Exception {
+    @org.junit.jupiter.params.provider.CsvSource({"none,false,false", "written,true,false", "start,true,false", "end,false,false",
+            "none,false,true", "written,true,true", "start,true,true", "end,false,true"})
+    void shouldPreserveOmittedImportedDatesAndPrecision_whenEditingDetailedHistory(
+            String editedAnchor, boolean unknownStart, boolean batch) throws Exception {
         var source = new Drug();
         source.setId(2);
         source.setDemographicId(1);
@@ -391,8 +392,19 @@ class RxWebServiceUnitTest {
             if ("start".equals(editedAnchor)) detailed.setRxDate(edited);
             if ("end".equals(editedAnchor)) detailed.setEndDate(edited);
             service.rxManager = writer;
-            var updated = service.updateDrug(detailed, 1);
-            assertThat(updated.getDrug()).as(updated.getMessage()).isNotNull();
+            if (batch) {
+                var header = new Prescription() {
+                    @Override public Integer getId() { return 7; }
+                };
+                var headers = org.mockito.Mockito.mock(io.github.carlos_emr.carlos.managers.PrescriptionManager.class);
+                org.mockito.Mockito.when(headers.createNewPrescription(
+                        eq(clinician), org.mockito.ArgumentMatchers.anyList(), eq(1))).thenReturn(header);
+                org.springframework.test.util.ReflectionTestUtils.setField(writer, "prescriptionManager", headers);
+                assertThat(service.prescribe(List.of(detailed), 1).isSuccess()).isTrue();
+            } else {
+                var updated = service.updateDrug(detailed, 1);
+                assertThat(updated.getDrug()).as(updated.getMessage()).isNotNull();
+            }
             assertThat(stored.get().getFreqCode()).isEqualTo("BID");
             assertThat(stored.get().getWrittenDate()).isEqualTo("written".equals(editedAnchor) ? edited : written);
             assertThat(stored.get().getRxDate()).isEqualTo("start".equals(editedAnchor) ? edited : start);
@@ -400,6 +412,54 @@ class RxWebServiceUnitTest {
             assertThat(stored.get().getStartDateUnknown()).isEqualTo(unknownStart && !"start".equals(editedAnchor));
             org.mockito.Mockito.verify(dao).copyVersionDetails(2, 3, !"written".equals(editedAnchor), !"start".equals(editedAnchor));
         }
+    }
+
+    @ParameterizedTest
+    @CsvSource({"false,false", "false,true", "true,true"})
+    void shouldCalculateTheCourseDatesForDetailedRenewals(boolean imported, boolean detailed) {
+        var source = new Drug();
+        source.setId(2);
+        source.setDemographicId(1);
+        source.setProviderNo("123");
+        source.setGenericName("Synthetic medication");
+        source.setTakeMin(1f);
+        source.setTakeMax(1f);
+        source.setDuration("1");
+        source.setDurUnit("W");
+        source.setRepeat(1);
+        source.setSpecial("Take as directed");
+        var oldStart = java.sql.Date.valueOf("2024-01-01");
+        var oldEnd = java.sql.Date.valueOf("2024-01-15");
+        source.setRxDate(oldStart);
+        source.setWrittenDate(oldStart);
+        source.setEndDate(oldEnd);
+        if (imported) {
+            source.setCdsCurrentness("CURRENT");
+            source.setCdsDoseText("1");
+            source.setCdsProjectionIncomplete(false);
+            source.setNoSubs(false);
+            source.setNonAuthoritative(false);
+        }
+        service.rxManager = org.mockito.Mockito.mock(RxManager.class);
+        service.drugConverter = new DrugConverterImpl();
+        org.mockito.Mockito.when(service.rxManager.getDrug(clinician, 2)).thenReturn(source);
+        var message = new org.apache.cxf.message.MessageImpl();
+        new org.apache.cxf.message.ExchangeImpl().setInMessage(message);
+        message.put(org.apache.cxf.message.Message.QUERY_STRING, "includeMedicationDetails=" + detailed);
+        try (var chain = org.mockito.Mockito.mockStatic(org.apache.cxf.phase.PhaseInterceptorChain.class)) {
+            chain.when(org.apache.cxf.phase.PhaseInterceptorChain::getCurrentMessage).thenReturn(message);
+            var renewal = service.represcribe(2).getDrug();
+            if (detailed) {
+                assertThat(renewal.getRxDate()).isAfter(oldStart);
+                assertThat(renewal.getWrittenDate()).isEqualTo(renewal.getRxDate());
+                assertThat(renewal.getEndDate()).isEqualTo(org.apache.commons.lang3.time.DateUtils.addDays(renewal.getRxDate(), 14));
+                assertThat(service.drugConverter.getAsDomainObject(clinician, renewal).isCurrent()).isTrue();
+            } else {
+                assertThat(renewal.getRxDate()).isEqualTo(oldStart);
+                assertThat(renewal.getEndDate()).isEqualTo(oldEnd);
+            }
+        }
+        assertThat(source.getEndDate()).isEqualTo(oldEnd);
     }
 
     @Test

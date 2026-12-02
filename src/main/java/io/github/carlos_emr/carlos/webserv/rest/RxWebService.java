@@ -50,6 +50,7 @@ import io.github.carlos_emr.carlos.managers.PrescriptionManager;
 import io.github.carlos_emr.carlos.managers.RxManager;
 import io.github.carlos_emr.carlos.managers.RxManagerImpl;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
 import io.github.carlos_emr.carlos.prescript.util.PrescriptionDispensingFooter;
 import io.github.carlos_emr.carlos.prescription.util.RxUtil;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -633,21 +634,26 @@ public class RxWebService extends AbstractServiceImpl {
         var dispensing = CdsImportedDispenseUnitResolver.resolve(List.of(drug));
         var state = dispensing.state(drug);
         state.requireSafeRenewal();
+        var prescriptionData = new RxPrescriptionData();
+        RxPrescriptionData.Prescription sourceCard = null;
         DrugTo1 renewal;
         if (drug.getCdsCurrentness() != null) {
-            var card = new io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData()
-                    .toPrescription(drug, drug.getDemographicId(), dispensing);
-            card.requireSafeImportedRenewal();
+            sourceCard = prescriptionData.toPrescription(drug, drug.getDemographicId(), dispensing);
+            sourceCard.requireSafeImportedRenewal();
             renewal = transferDrug(info, drug, state, true);
-            renewal.setInstructions(io.github.carlos_emr.carlos.prescript.util.RxUtil.trimSpecial(card));
-            // A new prescription starts today. Source calendar anchors may represent a partial date.
-            var today = io.github.carlos_emr.carlos.prescript.util.RxUtil.Today();
-            renewal.setRxDate(today);
-            renewal.setWrittenDate(today);
+            renewal.setInstructions(io.github.carlos_emr.carlos.prescript.util.RxUtil.trimSpecial(sourceCard));
         } else {
             PrescriptionDispensingFooter.requireConsistentDispensing(drug.getSpecial(), drug.getQuantity(), drug.getUnitName(), drug.getRepeat());
             renewal = transferDrug(info, drug, state, includeDetails);
             renewal.setInstructions(RxUtil.trimSpecial(drug));
+        }
+        if (includeDetails) {
+            if (sourceCard == null) sourceCard = prescriptionData.toPrescription(drug, drug.getDemographicId(), dispensing);
+            var draft = prescriptionData.newPrescription(info.getLoggedInProviderNo(), drug.getDemographicId(), sourceCard);
+            draft.calcEndDate();
+            renewal.setRxDate(draft.getRxDate());
+            renewal.setWrittenDate(draft.getWrittenDate());
+            renewal.setEndDate(draft.getEndDate());
         }
         renewal.setProviderNo(info.getLoggedInProviderNo());
         renewal.setExternalProvider(null);

@@ -162,7 +162,7 @@ public final class OmpO09Builder {
 
     private static Set<Drug> unconfirmedDispenseUnits(List<Drug> drugs) {
         Map<Integer, List<Drug>> historyByPatient = new HashMap<>();
-        Map<Drug, List<Drug>> possibleOrigins = new IdentityHashMap<>();
+        Map<Drug, Drug> possibleOrigins = new IdentityHashMap<>();
         List<Drug> recordedUnits = drugs.stream()
                 .filter(drug -> RxUtil.recordedDispenseUnit(drug.getUnitName()) != null).toList();
         List<Drug> receiptCandidates = new ArrayList<>(recordedUnits);
@@ -171,13 +171,15 @@ public final class OmpO09Builder {
             if (drug.getCdsCurrentness() != null || drug.getId() == null || drug.getDemographicId() == null) continue;
             List<Drug> history = historyByPatient.computeIfAbsent(drug.getDemographicId(),
                     patient -> SpringUtils.getBean(DrugDao.class).findByDemographicId(patient));
-            List<Drug> matches = history.stream().filter(source -> source.getCdsCurrentness() != null
-                    && source.getId() != null && source.getId() < drug.getId()
-                    && Objects.equals(source.getDemographicId(), drug.getDemographicId())
-                    && drug.hasSameProduct(source) && DrugStrength.sameIdentityText(unit, source.getUnitName())).toList();
-            if (!matches.isEmpty()) {
-                possibleOrigins.put(drug, matches);
-                receiptCandidates.addAll(matches);
+            Drug source = history.stream().filter(row -> row.getId() != null && row.getId() < drug.getId()
+                    && Objects.equals(row.getDemographicId(), drug.getDemographicId()) && drug.hasSameProduct(row))
+                    .max(java.util.Comparator.comparingInt(Drug::getId)).orElse(null);
+            // Only the preceding same-product order can supply evidence of a native renewal.
+            if (source != null && source.getCdsCurrentness() != null && source.isArchived()
+                    && Drug.REPRESCRIBED.equals(source.getArchivedReason())
+                    && DrugStrength.sameIdentityText(unit, source.getUnitName())) {
+                possibleOrigins.put(drug, source);
+                receiptCandidates.add(source);
             }
         }
         var evidence = CdsImportedDispenseUnitResolver.resolve(receiptCandidates);
@@ -186,9 +188,9 @@ public final class OmpO09Builder {
             // A historical renewal is native on disk and does not carry the source receipt.
             // A matching earlier CDS record can establish a possible copied unit, never override
             // the quantity or the original prescription text on the order being printed.
+            Drug source = possibleOrigins.get(drug);
             if (evidence.state(drug) != CdsImportedDispenseUnitResolver.State.CONFIRMED
-                    || possibleOrigins.getOrDefault(drug, List.of()).stream()
-                            .anyMatch(source -> evidence.state(source) != CdsImportedDispenseUnitResolver.State.CONFIRMED)) {
+                    || source != null && evidence.state(source) != CdsImportedDispenseUnitResolver.State.CONFIRMED) {
                 unconfirmed.add(drug);
             }
         }
