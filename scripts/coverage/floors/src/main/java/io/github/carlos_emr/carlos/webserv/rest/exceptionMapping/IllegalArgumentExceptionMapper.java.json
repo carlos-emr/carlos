@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/webserv/rest/exceptionMapping/IllegalArgumentExceptionMapper.java",
+  "kind": "floor",
+  "floor": {
+    "branches": 100.0,
+    "instructions": 100.0,
+    "lines": 100.0,
+    "sourceBlob": "d30a07e2c0e7509221a34c090207fd0dd10a2ff1"
+  },
+  "evidenceSha256": "4f3b960f02a8fa1a6448ae65c3ec6d1e218584b211cceb59ab8f2bf138f11cb8"
+}

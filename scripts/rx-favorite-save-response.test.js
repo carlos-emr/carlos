@@ -15,11 +15,16 @@ function harness(fetchResponse) {
     TakeMin: '1', TakeMax: '1', FrequencyCode: 'OD', Duration: '7', DurationUnit: 'W',
     Quantity: '7', Repeat: '0', Nosubs: '', Prn: '', Special: 'Synthetic instructions' };
   const form = Object.fromEntries(Object.entries(values).map(([name, value]) => [`fld${name}3`, { value, checked: false }]));
+  form.fldRepeat3.defaultValue = values.Repeat;
   form.customInstr3 = { checked: false };
   const banner = { style: { display: 'block' } }, requests = [], alerts = [], errors = [];
   const context = {
     URLSearchParams, alert: message => alerts.push(message), console: { error: message => errors.push(message) },
-    document: { forms: { DispForm: form }, getElementById: id => { assert.equal(id, 'saveSuccess_3'); return banner; },
+    document: { forms: { DispForm: form }, getElementById: id => {
+      if (id === 'fldRepeat3') return form.fldRepeat3;
+      assert.equal(id, 'saveSuccess_3');
+      return banner;
+    },
       querySelector: () => ({ value: 'synthetic-csrf' }) },
     fetch: (url, options) => { requests.push({ url, options }); return fetchResponse(); },
   };
@@ -75,4 +80,62 @@ test('invalid editing values hide prior saved confirmation without sending a req
   assert.equal(s.banner.style.display, 'none');
   assert.equal(s.requests.length, 0);
   assert.deepEqual(s.alerts, ['Please enter a favorite name.']);
+});
+
+test('a package favourite can retain an unspecified duration for scheduled use', async () => {
+  const page = harness(async () => ({status: 204, redirected: false, text: async () => ''}));
+  page.form.fldDuration3.value = '';
+  page.form.fldQuantity3.value = '1 inhaler';
+  await page.save();
+  assert.equal(page.requests.length, 1);
+  const body = new URLSearchParams(page.requests[0].options.body);
+  assert.equal(body.get('quantity'), '1 inhaler');
+  assert.equal(body.get('quantityIncludesUnit'), 'true');
+  assert.equal(body.get('duration'), '');
+  assert.equal(body.get('durationUnit'), '');
+  assert.deepEqual(page.alerts, []);
+});
+
+test('favorite editor submits a time-based supply with its unit and an empty course', async () => {
+  const s = harness(async () => ({ status: 204, redirected: false, text: async () => '' }));
+  s.form.fldDuration3.value = '';
+  s.form.fldQuantity3.value = '1.5 weeks';
+  await s.save();
+  assert.deepEqual(s.alerts, []);
+  const body = new URLSearchParams(s.requests[0].options.body);
+  assert.equal(body.get('quantity'), '1.5 weeks');
+  assert.equal(body.get('quantityIncludesUnit'), 'true');
+  assert.equal(body.get('duration'), '');
+  assert.equal(body.get('durationUnit'), '');
+  assert.equal(s.banner.style.display, 'block');
+  assert.ok(jsp.includes('value="<%= SafeEncode.forHtmlAttribute(f.getQuantityWithUnit()) %>"'));
+});
+
+test('favorite editor refuses a nonnumeric supplied course', async () => {
+  const s = harness(() => { throw new Error('must not send'); });
+  s.form.fldDuration3.value = 'several';
+  await s.save();
+  assert.deepEqual(s.alerts, ['Incorrect entry in field Duration.']);
+  assert.equal(s.requests.length, 0);
+});
+
+test('favorite editor distinguishes an absent repeat count from clearing a saved count', async () => {
+  const s = harness(async () => ({ status: 204, redirected: false, text: async () => '' }));
+  const repeat = s.form.fldRepeat3;
+  repeat.value = '';
+  await s.save();
+  assert.equal(s.requests.length, 0);
+  assert.deepEqual(s.alerts, ['Incorrect entry in field Repeat.']);
+
+  repeat.defaultValue = '';
+  await s.save();
+  assert.equal(new URLSearchParams(s.requests.at(-1).options.body).get('repeat'), '');
+
+  repeat.value = '0';
+  await s.save();
+  assert.equal(new URLSearchParams(s.requests.at(-1).options.body).get('repeat'), '0');
+  assert.equal(repeat.defaultValue, '0');
+  repeat.value = '';
+  await s.save();
+  assert.equal(s.requests.length, 2);
 });

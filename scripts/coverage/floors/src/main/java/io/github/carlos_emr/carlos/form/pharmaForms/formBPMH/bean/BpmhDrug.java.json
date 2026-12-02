@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/bean/BpmhDrug.java",
+  "kind": "floor",
+  "floor": {
+    "branches": 100.0,
+    "instructions": 100.0,
+    "lines": 100.0,
+    "sourceBlob": "4bebca1b5940a09b67333fe10d2f176c3234fe87"
+  },
+  "evidenceSha256": "10cb8ff35a644e170e5cd45272ec365d5f956f3be7facf882ce3846eee44554c"
+}

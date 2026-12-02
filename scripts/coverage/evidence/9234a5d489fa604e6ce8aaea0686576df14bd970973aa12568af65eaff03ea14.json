@@ -1,0 +1,87 @@
+{
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "baselineCommit": "51875dfb9885626e0b86adbb4d3ef4fb25423204",
+  "baselineLane": "Java 25 prescribing and clinical exchange tests covered the REST renewal read, replacement conversion and manager write for a verified package with no editable directions. All 5,249 tests represented by 102 Surefire reports passed with zero skips. A real prescription edit persisted the measured package and a blank issuance wrote no prescription on generated, Ontario and BC MariaDB schemas. Independent compilation matched the prescribing source. Existing 100% thresholds are retained.",
+  "baselineReportSha256": "6e81c5bf131adc8562dc19ff35a03fabbd1adc15b9e1c90d447aed52a3aac58e",
+  "baselineSourceTree": "a9b4aabc5c6dda0c8df80eceb61caae716a78f90",
+  "baselineTestSourceTree": "452e233472bbeaa542ff69c919c48083a5d5c720",
+  "comparisonSha256": "84ce431db816c659fd0599092ede140c473046eb90700e1316ac8534cced50a1",
+  "exclusions": {},
+  "executionDataSha256": "e31f4b290dc077bcdeb1f9aef3818821285439a48a582f1aea4fb4aed5b936eb",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/prescript/util/RxUtil.java": {
+      "branches": 90.73529411764706,
+      "instructions": 98.90175126150193,
+      "lines": 99.63503649635037,
+      "sourceBlob": "b827f27e35a9b185dabef8dee74c01fc061ec463"
+    }
+  },
+  "jacocoCliSha256": "1f2a806225623fbd9f53d1ee0e42a6975323de0adebe01c12fc464ed147d756a",
+  "reconciledPriorFloors": {
+    "src/main/java/io/github/carlos_emr/carlos/prescript/util/RxUtil.java": {
+      "previousEvidenceSha256": "08a74eded10fb31767c09d31e88c06070900c6ddd83a2e260bd03590155dc66d",
+      "previousSourceBlob": "ef8ad92ed73e6ca7d29448844361bd4c87fb71d8",
+      "previouslyRequired": {
+        "branches": 100.0,
+        "instructions": 100.0,
+        "lines": 100.0
+      }
+    }
+  },
+  "releaseComparisonCommit": "3de4b7e87c5ba3f44099ceaeb3cb4cbe31dd1f26",
+  "schemaVersion": 1,
+  "sourceTree": "a9b4aabc5c6dda0c8df80eceb61caae716a78f90",
+  "verificationInputs": [
+    {
+      "executionDataSha256": "188b4dc4b6554132f2a34ba47631dec5090af9b5a59d552aa41084c8ec8d3599",
+      "name": "Prescribing, clinical import and export, package-only renewal edits and stored receipt refusal cases",
+      "selectedProductionClassCount": 15,
+      "selectedProductionClassSetSha256": "33c43b08379540dbad89b5ae25433fed43abde52bfc35e77bcf4e216e1a0aaa3",
+      "surefireCaseCounts": {
+        "errors": 0,
+        "failures": 0,
+        "skipped": 0,
+        "tests": 5249
+      },
+      "surefireReportSetSha256": "cf5a87f2dd053d98e58c5cae569df642d68026b416d74ed00d8854f3389b9c2c",
+      "surefireXmlFiles": 102
+    },
+    {
+      "executionDataSha256": "1d1b01fd4b9a7589ebd8aa9dbdc18c36f23f8ec09fa936af41d083595cd2ddf7",
+      "name": "java-native-generated physical package edit, no prescription written for empty directions",
+      "resultLogSha256": "2ff561818e25e008df4784af2b70186947f73b97447f343c2dbf08a70d9d7ad6",
+      "testClass": "io.github.carlos_emr.carlos.managers.RxPrescribeMariaDbIntegrationTest",
+      "testCounts": {
+        "errors": 0,
+        "failures": 0,
+        "skipped": 0,
+        "tests": 1
+      }
+    },
+    {
+      "executionDataSha256": "15b9949c29d050610228b050965d17274d1fe3fcf3546fc10b31472f254c4c8e",
+      "name": "java-native-flyway physical package edit, no prescription written for empty directions",
+      "resultLogSha256": "e6039e1805f7a253dcef1657912c798ba7e14e01a166ac7c0e9ba2f0307c960a",
+      "testClass": "io.github.carlos_emr.carlos.managers.RxPrescribeMariaDbIntegrationTest",
+      "testCounts": {
+        "errors": 0,
+        "failures": 0,
+        "skipped": 0,
+        "tests": 1
+      }
+    },
+    {
+      "executionDataSha256": "f73e5598834f47b8e3bf0e3d334d922a5c2e2fedce8192cdf29d214a4e0e1ca2",
+      "name": "java-native-bc-flyway physical package edit, no prescription written for empty directions",
+      "resultLogSha256": "d5a950b06757295b22a728560e576d4e082dc5f61ac72a1d559eb904edea770b",
+      "testClass": "io.github.carlos_emr.carlos.managers.RxPrescribeMariaDbIntegrationTest",
+      "testCounts": {
+        "errors": 0,
+        "failures": 0,
+        "skipped": 0,
+        "tests": 1
+      }
+    }
+  ],
+  "zeroCoverageWaivers": {}
+}

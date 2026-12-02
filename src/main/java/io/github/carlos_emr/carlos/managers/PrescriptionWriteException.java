@@ -6,6 +6,14 @@ public final class PrescriptionWriteException extends RuntimeException {
     private static final long serialVersionUID = 1L;
 
     public PrescriptionWriteException() {
-        super("Failed to prescribe drugs");
+        this("Failed to prescribe drugs");
+    }
+
+    private PrescriptionWriteException(String message) {
+        super(message);
+    }
+
+    public static PrescriptionWriteException dispensingReconciliationRequired() {
+        return new PrescriptionWriteException("Reconcile the written dispensing instructions with the quantity and repeats before saving.");
     }
 }

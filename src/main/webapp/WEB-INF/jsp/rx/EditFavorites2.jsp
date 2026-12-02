@@ -119,8 +119,10 @@
                 var frequencyCode = eval('get.fldFrequencyCode' + rowId).value;
                 var duration = eval('get.fldDuration' + rowId).value;
                 var durationUnit = eval('get.fldDurationUnit' + rowId).value;
-                var quantity = eval('get.fldQuantity' + rowId).value;
-                var repeat = eval('get.fldRepeat' + rowId).value;
+                var quantityField = eval('get.fldQuantity' + rowId);
+                var quantity = quantityField.value;
+                var repeatField = document.getElementById('fldRepeat' + rowId);
+                var repeat = repeatField.value;
                 var nosubs = eval('get.fldNosubs' + rowId).checked;
                 var prn = eval('get.fldPrn' + rowId).checked;
                 var customInstr = eval('get.customInstr' + rowId).checked;
@@ -139,7 +141,7 @@
                     alert('Incorrect entry in field Take Max.');
                     err = true;
                 }
-                if (duration.length < 1 || isNaN(duration)) {
+                if (duration.trim() && isNaN(duration)) {
                     alert('Incorrect entry in field Duration.');
                     err = true;
                 }
@@ -147,7 +149,7 @@
                     alert('Incorrect entry in field Quantity.');
                     err = true;
                 }
-                if (repeat.length < 1 || isNaN(repeat)) {
+                if (repeat === '' ? repeatField.defaultValue !== '' : !/^\d{1,4}$/.test(repeat)) {
                     alert('Incorrect entry in field Repeat.');
                     err = true;
                 }
@@ -161,8 +163,9 @@
                     params.append('takeMax', takeMax);
                     params.append('frequencyCode', frequencyCode);
                     params.append('duration', duration);
-                    params.append('durationUnit', durationUnit);
+                    params.append('durationUnit', duration.trim() ? durationUnit : '');
                     params.append('quantity', quantity);
+                    params.append('quantityIncludesUnit', 'true');
                     params.append('repeat', repeat);
                     params.append('nosubs', nosubs);
                     params.append('prn', prn);
@@ -188,6 +191,7 @@
                             // reporting success or allowing a subsequent navigation.
                             await response.text();
                             if (response.status === 204 && !response.redirected) {
+                                repeatField.defaultValue = repeat;
                                 success.style.display = "block";
                             } else {
                                 alert("Server Error " + response.status);
@@ -284,7 +288,7 @@
 
                                             for (i = 0; i < favorites.length; i++) {
                                                 f = favorites[i];
-                                                boolean isCustom = "0".equals(f.getGCN_SEQNO());
+                                                boolean isCustom = f.usesCustomNameEditor();
 
                                                 style = "style='background-color:#F5F5F5'";
                                         %>
@@ -311,7 +315,7 @@
                                             <td colspan=5><b>Generic Name:</b><%= SafeEncode.forHtmlContent(f.getGN()) %>
                                             </td>
                                             <td colspan=1>&nbsp; <input type="hidden"
-                                                                        name="fldCustomName<%= i%>" value=""/></td>
+                                                                        name="fldCustomName<%= i%>" value="<%= SafeEncode.forHtmlAttribute(f.getCustomName()) %>"/></td>
                                         </tr>
                                         <% } else { %>
                                         <tr class=tblRow <%= style %> name="record<%= i%>Line2">
@@ -326,10 +330,10 @@
                                         <tr class=tblRow <%= style %> name="record<%= i%>Line3">
                                             <td nowrap><label for="fldTakeMin<%= i%>"><b>Take:</b></label> <input type=text
                                                                            id="fldTakeMin<%= i%>" name="fldTakeMin<%= i%>" class=tblRow size=3
-                                                                           value="<%= f.getTakeMin() %>"/>
+                                                                           value="<%= SafeEncode.forHtmlAttribute(f.getTakeMinString()) %>"/>
                                                 <span>to</span> <label class="rx-favorite-label-hidden" for="fldTakeMax<%= i%>">Maximum dose</label><input
                                                         type=text id="fldTakeMax<%= i%>" name="fldTakeMax<%= i%>" class=tblRow size=3
-                                                        value="<%= f.getTakeMax() %>"/>
+                                                        value="<%= SafeEncode.forHtmlAttribute(f.getTakeMaxString()) %>"/>
                                                 <label class="rx-favorite-label-hidden" for="fldFrequencyCode<%= i%>">Frequency</label><select
                                                         id="fldFrequencyCode<%= i%>" name="fldFrequencyCode<%= i%>" class=tblRow>
                                                     <%
@@ -385,11 +389,12 @@
 
                                             <td nowrap><label for="fldQuantity<%= i%>"><b>Quantity:</b></label> <input type=text
                                                                                id="fldQuantity<%= i%>" name="fldQuantity<%= i%>" class=tblRow
+                                                                               data-has-dispense-unit="<%= io.github.carlos_emr.carlos.prescript.util.RxUtil.recordedDispenseUnit(f.getUnitName()) != null %>"
                                                                                size=5
-                                                                               value="<%= SafeEncode.forHtmlAttribute(f.getQuantity()) %>"/></td>
+                                                                               value="<%= SafeEncode.forHtmlAttribute(f.getQuantityWithUnit()) %>"/></td>
                                             <td></td>
                                             <td><label for="fldRepeat<%= i%>"><b>Repeats:</b></label><input type=text id="fldRepeat<%= i%>" name="fldRepeat<%= i%>"
-                                                                      class=tblRow size=3 value="<%= f.getRepeat() %>"/>
+                                                                      class=tblRow size=3 value="<%= java.util.Objects.toString(f.getRecordedRepeat(), "") %>"/>
                                             </td>
 
                                             <td><label for="fldNosubs<%= i%>"><b>No Subs:</b></label><input type=checkbox
