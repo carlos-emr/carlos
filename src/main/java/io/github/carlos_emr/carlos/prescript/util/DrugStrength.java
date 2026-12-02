@@ -586,7 +586,7 @@ public record DrugStrength(Float amount, String unit) {
     }
 
     private static DenominatorUse sameUnitRatio(float strength, float denominator, boolean concentration, String drugForm) {
-        if (strength >= denominator) return DenominatorUse.STOP;
+        if (strength > denominator) return DenominatorUse.STOP;
         return concentration || hasFormWord(drugForm, BULK_FORMS) ? DenominatorUse.INCLUDE : DenominatorUse.AMBIGUOUS;
     }
 

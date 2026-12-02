@@ -271,7 +271,7 @@
                 // A missing historical amount is distinct from zero. Authored quantities can also be unchanged.
                 if (!amount) return value === '' && frm.quantity.defaultValue === '';
                 if (value === frm.quantity.defaultValue) return true;
-                return /^(?:(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?|\d+\/0*[1-9]\d*)$/.test(amount);
+                return /^(?:\d+(?:\.\d*)?|\.\d+|\d+\/0*[1-9]\d*)$/.test(amount);
             }
 
             function changeDuration() {

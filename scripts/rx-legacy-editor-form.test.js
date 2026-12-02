@@ -108,7 +108,7 @@ function editorSubmission(quantity, duration = '7.0', unit = 'D', originalQuanti
 
 for (const action of ['update', 'updateAddAnother', 'updateAndPrint']) {
   test(`legacy ${action} sets its own action control before native form submission`, () => {
-    for (const qty of ['2', '2.5', '.25', '30', '7.50', '0.5', '.5', '1/2', '3/04', '1e-3']) {
+    for (const qty of ['2', '2.5', '.25', '30', '7.50', '0.5', '.5', '1/2', '3/04', '0.001']) {
       const {submit, frm, errors} = editorSubmission(qty);
       submit(action);
       assert.deepEqual(frm.submission, {action, repeat: '', quantity: qty});
@@ -913,6 +913,18 @@ test('the legacy editor accepts an unchanged unrecorded quantity and rejects a n
   assert.equal(context.chkQty(''), true);
   frm.quantity.defaultValue = '30';
   assert.equal(context.chkQty(''), false);
+});
+
+test('the legacy editor rejects newly typed exponent quantities and keeps a recorded exponent', () => {
+  for (const value of ['1e5', '2E-1', '2E+1']) {
+    const {submit, frm, errors} = editorSubmission(value);
+    submit('updateAndPrint');
+    assert.equal(frm.submission, undefined);
+    assert.equal(errors.quantityError.hidden, false);
+  }
+  const {submit, frm} = editorSubmission('1e5', '7', 'D', '1e5');
+  submit('updateAndPrint');
+  assert.equal(frm.submission.quantity, '1e5');
 });
 
 test('legacy Save and Print edits a verified quantity or count without dropping limits and directions', () => {

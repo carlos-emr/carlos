@@ -75,6 +75,16 @@ class DrugStrengthUnitTest {
     }
 
     @Test
+    void shouldRetainTheDenominatorOfAnEqualMassConcentration() {
+        assertThat(DrugStrength.fromDosage("1 g/1 g", "cream", "Synthetic cream"))
+                .isEqualTo(new DrugStrength(1f, "g/1 g"));
+        assertThat(DrugStrength.fromDosage("1 g per 1 g", "cream", "Synthetic cream"))
+                .isEqualTo(new DrugStrength(1f, "g per 1 g"));
+        assertThat(DrugStrength.fromDosage("1 g/1 g", (String) null, "Synthetic"))
+                .isEqualTo(new DrugStrength(null, "1 g/1 g"));
+    }
+
+    @Test
     void shouldWithholdInvalidRatios_andRecognizeASecondElectrolyteStrength() {
         for (String text : java.util.List.of("50 mg/0 mL", "50 mg/1e50 mL", "50 mg per 0 g", "1000 IU/0 g")) {
             assertThat(DrugStrength.fromDosage(text)).as(text).isEqualTo(new DrugStrength(null, null));
