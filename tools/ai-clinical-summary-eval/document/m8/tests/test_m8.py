@@ -452,6 +452,91 @@ class Freeze(unittest.TestCase):
         self.assertIn("src/main/java/io/github/carlos_emr/carlos/clinical/summary/web/NewAction.java: added since the freeze",
                       self.check(freeze))
 
+    # ---- the screens the clinician sees (#6450, supervisor's request): JSPs, scripts, styles, host-page lines, strings ----
+
+    def make_screens(self):
+        files = {
+            "src/main/webapp/WEB-INF/jsp/documentManager/aiDocumentSummary.jsp": "<p>summary screen</p>\n",
+            "src/main/webapp/WEB-INF/jsp/clinical/aiSummaryPrototype.jsp": "<p>prototype</p>\n",
+            "src/main/webapp/WEB-INF/jsp/documentManager/showDocument.jsp":
+                "<p>a big page</p>\n<a href=\"/AiDocumentSummary?x=1\">Summarize</a>\n<p>more</p>\n",
+            "src/main/webapp/WEB-INF/jsp/documentManager/otherPage.jsp": "<p>unrelated</p>\n",
+            "src/main/webapp/js/ai-document-summary.js": "var a = 1;\n",
+            "src/main/webapp/js/other.js": "var b = 1;\n",
+            "src/main/webapp/css/ai-document-summary.css": "p {}\n",
+            "src/main/resources/oscarResources_en.properties":
+                "documentSummary.title=Summary\nclinical.aiSummaryPrototype.a=A\nunrelated.key=1\nchartUpdates.title=Updates\n",
+            "src/main/resources/oscarResources_fr.properties": "documentSummary.title=Resume\nunrelated.key=2\n"}
+        for relative, content in files.items():
+            path = self.root / relative
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(content, encoding="utf-8")
+        self.git("add", "-A")
+        self.git("-c", "user.name=T", "-c", "user.email=t@example.test", "commit", "-q", "-m", "screens")
+
+    def test_the_screens_are_frozen_by_name_and_an_unrelated_page_script_or_string_is_not(self):
+        self.make_screens()
+        screens = self.build()["candidate"]["files"]["screens"]
+        self.assertEqual(
+            {"jsp:src/main/webapp/WEB-INF/jsp/documentManager/aiDocumentSummary.jsp",
+             "jsp:src/main/webapp/WEB-INF/jsp/clinical/aiSummaryPrototype.jsp",
+             "host:src/main/webapp/WEB-INF/jsp/documentManager/showDocument.jsp",
+             "asset:src/main/webapp/js/ai-document-summary.js", "asset:src/main/webapp/css/ai-document-summary.css",
+             "properties:oscarResources_en.properties", "properties:oscarResources_fr.properties"}, set(screens))
+
+    def test_a_change_to_a_screen_its_script_its_link_or_its_words_moves_the_freeze_and_an_unrelated_change_does_not(self):
+        self.make_screens()
+        freeze = self.build()
+        self.assertEqual([], self.check(freeze))
+        base = "src/main/webapp"
+        for relative, content, named in (
+                (f"{base}/WEB-INF/jsp/documentManager/aiDocumentSummary.jsp", "<p>changed</p>\n",
+                 f"jsp:{base}/WEB-INF/jsp/documentManager/aiDocumentSummary.jsp: changed"),
+                (f"{base}/js/ai-document-summary.js", "var a = 2;\n", f"asset:{base}/js/ai-document-summary.js: changed"),
+                (f"{base}/css/ai-document-summary.css", "p { color: red }\n", f"asset:{base}/css/ai-document-summary.css: changed"),
+                (f"{base}/WEB-INF/jsp/documentManager/showDocument.jsp",
+                 "<p>a big page</p>\n<a href=\"/AiDocumentSummary?x=2\">Summarize</a>\n<p>more</p>\n",
+                 f"host:{base}/WEB-INF/jsp/documentManager/showDocument.jsp: changed"),
+                ("src/main/resources/oscarResources_fr.properties", "documentSummary.title=Resumé\nunrelated.key=2\n",
+                 "properties:oscarResources_fr.properties: changed")):
+            path = self.root / relative
+            original = path.read_text(encoding="utf-8")
+            path.write_text(content, encoding="utf-8")
+            self.assertIn(named, self.check(freeze), relative)
+            path.write_text(original, encoding="utf-8")
+        self.assertEqual([], self.check(freeze))
+        # unrelated edits: another page, another script, a line of the host page that names no screen, an unrelated string
+        for relative, content in (
+                (f"{base}/WEB-INF/jsp/documentManager/otherPage.jsp", "<p>edited</p>\n"),
+                (f"{base}/js/other.js", "var b = 2;\n"),
+                (f"{base}/WEB-INF/jsp/documentManager/showDocument.jsp",
+                 "<p>a different big page</p>\n<a href=\"/AiDocumentSummary?x=1\">Summarize</a>\n<p>more and more</p>\n"),
+                ("src/main/resources/oscarResources_en.properties",
+                 "documentSummary.title=Summary\nclinical.aiSummaryPrototype.a=A\nunrelated.key=99\nchartUpdates.title=Updates\n")):
+            (self.root / relative).write_text(content, encoding="utf-8")
+        self.assertEqual([], self.check(freeze))
+
+    def test_a_new_screen_file_or_string_is_an_addition_the_check_reports(self):
+        self.make_screens()
+        freeze = self.build()
+        (self.root / "src/main/webapp/js/ai-new-panel.js").write_text("var n;\n", encoding="utf-8")
+        (self.root / "src/main/webapp/WEB-INF/jsp/clinical/aiChartUpdate.jsp").write_text("<p>x</p>\n", encoding="utf-8")
+        (self.root / "src/main/resources/oscarResources_en.properties").write_text(
+            "documentSummary.title=Summary\nclinical.aiSummaryPrototype.a=A\nunrelated.key=1\nchartUpdates.title=Updates\n"
+            "documentSummary.extra=New\n", encoding="utf-8")
+        problems = self.check(freeze)
+        self.assertIn("asset:src/main/webapp/js/ai-new-panel.js: added since the freeze", problems)
+        self.assertIn("jsp:src/main/webapp/WEB-INF/jsp/clinical/aiChartUpdate.jsp: added since the freeze", problems)
+        self.assertIn("properties:oscarResources_en.properties: changed", problems)
+
+    def test_an_uncommitted_screen_file_blocks_a_freeze_but_an_uncommitted_unrelated_page_does_not(self):
+        self.make_screens()
+        (self.root / "src/main/webapp/WEB-INF/jsp/documentManager/otherPage.jsp").write_text("<p>edit</p>\n", encoding="utf-8")
+        self.build()  # no exception: the unrelated page is not a frozen file
+        (self.root / "src/main/webapp/js/ai-document-summary.js").write_text("var a = 99;\n", encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "uncommitted"):
+            self.build()
+
     def test_the_struts_files_that_route_to_a_summary_action_are_frozen_and_only_those(self):
         web = self.root / "src/main/java/io/github/carlos_emr/carlos/clinical/summary/web"
         web.mkdir(parents=True)

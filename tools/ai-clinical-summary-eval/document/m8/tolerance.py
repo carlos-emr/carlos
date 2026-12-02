@@ -26,8 +26,11 @@ Nothing here is a clinical judgement. The report always ends with "clinical vali
 The six files must be THE three runs of their side under THIS freeze (`--freeze`): see `common.run_set_problems` (code, split,
 run numbers 1, 2 and 3 once each, freeze hash, identity, configuration, the freeze's documents in its order, the served model).
 A review summary is used only if it is complete and bound to these run files and this freeze (`review_sheet.validate_summary`).
+  Rules 2 and 3 (required facts): `--facts FILE` (see facts_rules.py: the key facts and how a fact is found, the reading of rule 2
+  that is used and why) computes them; without it they stay PENDING. They count facts found by pattern, which are candidates until a
+  person has confirmed them on the sheet; rule 1 stays the sheet's.
 Usage: tolerance.py --freeze FREEZE.json --baseline B1 B2 B3 --candidate C1 C2 C3 --split development|holdout [--out report.json]
-       [--review-summary SUMMARY.json]
+       [--review-summary SUMMARY.json] [--facts FACTS.json [--allow-pending-facts] [--strict-facts]]
 """
 import argparse
 import importlib.util
@@ -37,6 +40,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import common  # noqa: E402
+import facts_rules  # noqa: E402
 import review_sheet  # noqa: E402
 
 RUNS_REQUIRED = 3
@@ -138,7 +142,7 @@ def shape_problems(baseline_runs, candidate_runs):
 
 
 def compare(baseline_runs, candidate_runs, split, review_summary=None, screen=None, freeze=None, freeze_sha=None,
-            bindings=None):
+            bindings=None, facts=None):
     """The rule-by-rule report for three baseline and three candidate runs (lists of records).
 
     Refuses (ValueError, counts and reasons only, never a label) a set of runs that is not the three runs of each side:
@@ -253,10 +257,14 @@ def compare(baseline_runs, candidate_runs, split, review_summary=None, screen=No
             status = "PASS"
         rules.append({"rule": "1 reviewed wrong or unsupported statements", "status": status,
                       "counts": {k: review_summary[k] for k in (*review_sheet.FAILING_COUNTS, "vague", "pending")}})
-    for name in ("2 no required fact the baseline found is lost", "3 required facts found not lower"):
-        rules.append({"rule": name, "status": "PENDING",
-                      "reason": "needs the confirmed key facts for these notes (M7); a found fact is a candidate until a "
-                                "person confirms it"})
+    if facts is None:
+        for name in ("2 no required fact the baseline found is lost", "3 required facts found not lower"):
+            rules.append({"rule": name, "status": "PENDING",
+                          "reason": "needs the key facts for these notes (M7): pass --facts (answers_to_facts.py); a found fact "
+                                    "is a candidate until a person confirms it"})
+    else:
+        # `facts` is {"facts": {label: [...]}, "info": {...}, "strict": bool} (see facts_rules.load_facts and facts_rules.rules)
+        rules.extend(facts_rules.rules(baseline_runs, candidate_runs, facts["facts"], facts["info"], split, facts.get("strict", False)))
     statuses = {r["status"] for r in rules}
     overall = "FAIL" if "FAIL" in statuses else ("PENDING" if statuses - {"PASS"} else "PASS")
     return {"split": split, "runs": {"baseline": base, "candidate": cand}, "rules": rules, "overall": overall,
@@ -288,6 +296,12 @@ def main(argv=None):
     parser.add_argument("--freeze", type=Path, required=True,
                         help="FIXTURE-FREEZE-v2.json: every record must say it was run under THIS file, as that side's run 1, 2 or 3")
     parser.add_argument("--review-summary", type=Path)
+    parser.add_argument("--facts", type=Path,
+                        help="the key-facts file (answers_to_facts.py, with its .summary.json beside it): computes rules 2 and 3")
+    parser.add_argument("--allow-pending-facts", action="store_true",
+                        help="compute rules 2 and 3 although facts are still pending: a failure is still a failure, the rest is PENDING")
+    parser.add_argument("--strict-facts", action="store_true",
+                        help="rule 2 read literally: a fact the baseline found in ANY run (default: in all three) lost in a candidate run")
     parser.add_argument("--out", type=Path)
     parser.add_argument("--scorer", type=int, choices=(1, 2), default=SCORER_VERSION,
                         help="2 (default): a host-added verbatim point is judged against its own span; 1: the frozen "
@@ -302,9 +316,14 @@ def main(argv=None):
     freeze_text = args.freeze.read_text(encoding="utf-8")
     bindings = {"baseline_runs_sha256": sorted(shas[:RUNS_REQUIRED]), "candidate_runs_sha256": sorted(shas[RUNS_REQUIRED:])}
     try:
+        freeze_json = json.loads(freeze_text)
+        facts = None
+        if args.facts:
+            loaded, info = facts_rules.load_facts(args.facts, freeze_json, args.split, args.allow_pending_facts)
+            facts = {"facts": loaded, "info": info, "strict": args.strict_facts}
         report = compare([common.read_jsonl(p) for p in args.baseline], [common.read_jsonl(p) for p in args.candidate],
-                         args.split, review, screen=_load_screen(args.scorer), freeze=json.loads(freeze_text),
-                         freeze_sha=common.sha(freeze_text), bindings=bindings)
+                         args.split, review, screen=_load_screen(args.scorer), freeze=freeze_json,
+                         freeze_sha=common.sha(freeze_text), bindings=bindings, facts=facts)
     except ValueError as refused:
         print(f"REFUSED: {refused}")
         return 2
