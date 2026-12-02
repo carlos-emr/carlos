@@ -10,7 +10,7 @@ SCRIPT = Path(__file__).resolve().parents[2] / '.github/actions/dev-container/pu
 
 
 class PullImageTest(unittest.TestCase):
-    def classify(self, scenario, expected_pulls=1):
+    def classify(self, scenario, expected_pulls=1, *, diagnostic=None):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             (root / 'pom.xml').write_text('<project><release>25</release></project>\n')
@@ -22,9 +22,13 @@ case "$1" in
   case "$SCENARIO" in
    missing) echo 'manifest unknown' >&2; exit 1;;
    denied) echo 'access denied' >&2; exit 1;;
-   eof-once)
+   eof-once|http-429-once|rate-limit-once)
     if [ "$(wc -l < "$PULL_ATTEMPTS")" -eq 1 ]; then
-     echo 'Error response from daemon: Head "https://ghcr.io/v2/example/manifests/latest": EOF' >&2
+     case "$SCENARIO" in
+      eof-once) echo 'Error response from daemon: Get "https://ghcr.io/v2/example/blobs/sha256:abcd?signature=fixture-signature": EOF' >&2;;
+      http-429-once) echo 'Error response from daemon: received unexpected HTTP status: 429' >&2;;
+      rate-limit-once) echo 'Error response from daemon: 429 Too Many Requests' >&2;;
+     esac
      exit 1
     fi;;
    unavailable)
@@ -49,8 +53,12 @@ esac
             env = {**os.environ, 'PATH': str(root) + os.pathsep + os.environ['PATH'],
                    'SCENARIO': scenario, 'IMAGE': 'fixture/dev:latest', 'GITHUB_OUTPUT': str(output),
                    'PULL_ATTEMPTS': str(pull_attempts)}
-            subprocess.run(['bash', str(SCRIPT)], cwd=root, env=env, check=True, capture_output=True)
+            result = subprocess.run(['bash', str(SCRIPT)], cwd=root, env=env, check=True,
+                                    capture_output=True, text=True)
             self.assertEqual(len(pull_attempts.read_text().splitlines()), expected_pulls)
+            self.assertNotIn('fixture-signature', result.stdout)
+            if diagnostic is not None:
+                self.assertIn(diagnostic, result.stdout)
             return dict(line.split('=', 1) for line in output.read_text().splitlines())
 
     def test_matching_jdk_uses_pulled_image(self):
@@ -69,7 +77,15 @@ esac
         self.assertEqual(self.classify('denied'), {'pulled': 'false', 'reason': 'error'})
 
     def test_registry_eof_retries_the_pull(self):
-        self.assertEqual(self.classify('eof-once', expected_pulls=2), {'pulled': 'true', 'reason': 'success'})
+        self.assertEqual(self.classify('eof-once', expected_pulls=2, diagnostic='?[redacted]": EOF'),
+                         {'pulled': 'true', 'reason': 'success'})
+
+    def test_registry_rate_limit_retries_the_pull(self):
+        for scenario, diagnostic in [('http-429-once', 'HTTP status: 429'),
+                                     ('rate-limit-once', '429 Too Many Requests')]:
+            with self.subTest(scenario=scenario):
+                self.assertEqual(self.classify(scenario, expected_pulls=2, diagnostic=diagnostic),
+                                 {'pulled': 'true', 'reason': 'success'})
 
     def test_registry_unavailable_exhausts_retries(self):
         self.assertEqual(self.classify('unavailable', expected_pulls=3), {'pulled': 'false', 'reason': 'error'})
