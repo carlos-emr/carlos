@@ -376,7 +376,15 @@ def replace_points_with_notice(result, indexes, trace=None):
     if aligned:
         trace[-1]['kinds'] = new_kinds
         trace[-1]['instruction_check'] = {'points_removed': len(drop)}
-    return dict(result, points=kept)
+    # The overview is the first point's text (``resolve``): when that point is removed the overview would still show its words.
+    # It becomes the first point that stays and is not the notice (the notice only when nothing else stays).
+    removed_texts = {' '.join(points[index]['text'].split()) for index in drop}
+    replaced = dict(result, points=kept)
+    overview = result.get('overview')
+    if isinstance(overview, str) and ' '.join(overview.split()) in removed_texts:
+        replaced['overview'] = next((point['text'] for point in kept if not point['text'].startswith(NOTICE_POINT)),
+                                    kept[0]['text'])
+    return replaced
 
 
 def run(config, source, complete, trace=None, *, protect=False):
