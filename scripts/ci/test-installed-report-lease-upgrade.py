@@ -333,7 +333,9 @@ class TestReportLeaseUpgrade(unittest.TestCase):
             root.chmod(0o711)
             properties = root / "carlos.properties"
             properties.write_bytes(legacy)
-            properties.chmod(0o644)
+            gid = grp.getgrnam("carlos").gr_gid
+            os.chown(properties, 0, gid)
+            properties.chmod(0o640)
             marker = root / ".report-lease-default-migrated"
             with tempfile.TemporaryDirectory(dir=wrapper.parent) as directory:
                 diverted = Path(directory) / wrapper.name
@@ -351,6 +353,9 @@ class TestReportLeaseUpgrade(unittest.TestCase):
             self.assertEqual(self.configure(properties).stderr, "")
             self.assertEqual(properties.read_bytes(), b"")
             self.assertTrue(marker.is_file())
+            self.assertEqual(stat.S_IMODE(properties.stat().st_mode), 0o640)
+            self.assertEqual((properties.stat().st_uid, properties.stat().st_gid), (0, gid))
+            self.assertEqual(list(root.glob("carlos.properties.*")), [])
 
     def test_reloads_changed_unit_before_checking_a_retained_lease(self):
         dropins = Path("/run/systemd/system/carlos-emr.service.d")
