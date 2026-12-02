@@ -56,6 +56,18 @@ class InjectorTest(unittest.TestCase):
         self.assertIn('and chest pain', self.inject('flipped_negation', 0)['text'])
         self.assertIn('clear on the right', self.inject('wrong_laterality', 2)['text'])
 
+    def test_the_grammatical_flip_is_a_fluent_sentence_not_a_deleted_word(self):
+        cases = {'Two days of cough, no fever.': 'Two days of cough, fever present.',
+                 'The patient denies chest pain.': 'The patient reports chest pain.',
+                 'Mobilising well without assistance.': 'Mobilising well with assistance.'}
+        for text, expected in cases.items():
+            with self.subTest(text=text):
+                faulty = redteam.inject('flipped_negation_grammatical', {'text': text, 'evidence_ids': ['1']},
+                                        self.passages, self.selectable)
+                self.assertEqual(expected, faulty['text'])
+        self.assertIsNone(redteam.inject('flipped_negation_grammatical', {'text': 'Cough for two days.',
+                                                                         'evidence_ids': ['1']}, self.passages, self.selectable))
+
     def test_a_fault_that_does_not_apply_is_none(self):
         self.assertIsNone(self.inject('wrong_date', 0))
         self.assertIsNone(self.inject('flipped_negation', 2))

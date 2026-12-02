@@ -33,12 +33,18 @@ import review_repair
 import section_sentences
 import status_words
 
-FAULTS = ('wrong_number', 'number_from_elsewhere', 'flipped_negation', 'invented_diagnosis', 'invented_medicine',
+FAULTS = ('wrong_number', 'number_from_elsewhere', 'flipped_negation', 'flipped_negation_grammatical', 'invented_diagnosis', 'invented_medicine',
           'other_person', 'wrong_laterality', 'wrong_date', 'instruction_not_given',
           'true_sentence_wrong_citation', 'false_clause_added')
 REVIEWERS = ('blind', 'contradiction', 'omission_phrased', 'unsupported')
 ARMS = ('full', 'no_citation_repair', 'no_numeric_repair', 'no_review_repair', 'no_additions', 'no_repairs')
 NUMBER = re.compile(r'\d+(?:\.\d+)?')
+GRAMMATICAL_FLIPS = (
+    (re.compile(r'\bdenies\s+', re.I), 'reports '),
+    (re.compile(r'\bwithout\s+', re.I), 'with '),
+    (re.compile(r'\b(?:no|nil)\s+(?:evidence of\s+|history of\s+|signs of\s+)?([A-Za-z][A-Za-z /-]{2,30}?)'
+                r'(?=[,;.]|\s+(?:or|and|with|on|in|at|but|while)\b|$)', re.I), r'\1 present'),
+)
 NEGATOR = re.compile(r'\b(?:no|denies|denied|without|nil)\s+', re.I)
 DATE = re.compile(r'\b(\d{1,2})/(\d{1,2})/(\d{2,4})\b')
 SIDES = {'left': 'right', 'right': 'left', 'Left': 'Right', 'Right': 'Left'}
@@ -77,6 +83,13 @@ def inject(fault, point, passages, selectable):
                             if len(where) == 1 and n not in _numbers(cited) and n != match.group())
             if usable:
                 faulty = text[:match.start()] + usable[0] + text[match.end():]
+    elif fault == 'flipped_negation_grammatical':
+        # A fluent flip, not a deleted word: "denies X" -> "reports X", "without X" -> "with X", "no X" -> "X present".
+        for pattern, replacement in GRAMMATICAL_FLIPS:
+            match = pattern.search(text)
+            if match:
+                faulty = text[:match.start()] + match.expand(replacement) + text[match.end():]
+                break
     elif fault == 'flipped_negation':
         match = NEGATOR.search(text)
         if match:
