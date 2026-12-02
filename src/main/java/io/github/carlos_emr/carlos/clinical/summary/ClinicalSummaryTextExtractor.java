@@ -18,7 +18,6 @@ import java.util.Locale;
 import java.util.Map;
 import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.pdmodel.PDDocument;
-import org.apache.pdfbox.text.PDFTextStripper;
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Element;
 
@@ -85,14 +84,12 @@ public final class ClinicalSummaryTextExtractor {
                 if (!pdf.getCurrentAccessPermission().canExtractContent()) {
                     return new Extract("", false, "PDF does not permit text extraction.");
                 }
-                PDFTextStripper stripper = new PDFTextStripper();
                 StringBuilder text = new StringBuilder();
                 boolean emptyPage = false;
                 boolean readablePage = false;
                 for (int page = 1; page <= pdf.getNumberOfPages(); page++) {
-                    stripper.setStartPage(page);
-                    stripper.setEndPage(page);
-                    String body = stripper.getText(pdf);
+                    // A two-column page is read column by column; every other page is exactly PDFBox's own text.
+                    String body = PdfPageTextComposer.pageText(pdf, page);
                     emptyPage |= body.isBlank();
                     readablePage |= !body.isBlank();
                     text.append("\nPage ").append(page).append(":\n").append(body);
