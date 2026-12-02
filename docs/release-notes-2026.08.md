@@ -650,12 +650,13 @@ See [Jasper/OpenPDF migration](jasperreports-openpdf3.md).
     configure runs after these rewrites (`db-users` whenever MariaDB answers) and
     `carlos-emr-provision.service` runs at boot to finish an incomplete install, so a regular file
     loses its named ACL entries and extended attributes there, and other hard links to it keep the old
-    settings. The configure puts back a symlink that `init-config` replaced (it writes the new settings
-    into the managed file in place, and says so if it cannot), but `db-users` then replaces it again.
-    So after a configure that reaches the database, the boot-time provisioner, a configure interrupted
-    after `init-config`, or another `carlos-ctl` command that changes a setting, `carlos.properties` is
-    a regular file holding the live settings: compare it with the managed file and restore the link by
-    hand. A dangling link is left
+    settings. The package does not put a symlink back: after a configure that reaches `init-config` or
+    `db-users`, the boot-time provisioner, or another `carlos-ctl` command that changes a setting,
+    `carlos.properties` is a regular file holding the live settings, and later edits of the managed file
+    do not reach CARLOS: compare the two and restore the link by hand. A `carlos-ctl` that rewrites the
+    file in place under its lock (so the link, inode, ACLs and attributes stay, and a setting committed
+    meanwhile is read, not erased) is the planned fix; the package's `Depends` floor will be raised to it.
+    A dangling link is left
     alone, not replaced by the stock file, and the configure stops until the target is back. If an upgrade is interrupted mid-rewrite, a private
     record `/etc/carlos-emr/carlos.properties.lab-filter-recovery` is left beside the file and
     CARLOS does not start until the next `dpkg --configure -a` (or, when an OSCAR 19 import held the
