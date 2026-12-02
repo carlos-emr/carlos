@@ -46,7 +46,9 @@ DEFAULTS = {"model": "qwen/qwen3.5-27b", "provider": "siliconflow",
             "port": 11437, "timeout_seconds": 420, "max_tokens": 16384, "cache_seconds": 900,
             "temperature": 0.0, "request_bytes": 50000, "reasoning_tokens": 0,
             "section_passes": False, "section_workers": 2,
-            "host_merge_duplicates": True, "host_repair": True}
+            "host_merge_duplicates": True, "host_repair": True,
+            # Off: one extra small model call on the finished document summary (instruction_check.py).
+            "instruction_check": False}
 SECTION_SCOPES = {
     "clinical_overview": "Extract presenting symptoms and relevant past medical, family and social history. "
     "Include all recorded history and relevant negatives. Do not include diagnosis, investigations, examinations, "
@@ -112,7 +114,8 @@ def read_config(path):
             and info.st_uid == os.getuid(), "Config must be an owner-only regular file (chmod 600)")
     config = loads(path.read_text(encoding="utf-8"))
     required = (set(DEFAULTS) - {"temperature", "request_bytes", "reasoning_tokens", "section_passes",
-                               "section_workers", "host_merge_duplicates", "host_repair"}) | {"api_key"}
+                               "section_workers", "host_merge_duplicates", "host_repair",
+                               "instruction_check"}) | {"api_key"}
     require(isinstance(config, dict) and required <= set(config) <= set(DEFAULTS) | {"api_key"},
             "Invalid config fields")
     config = dict(DEFAULTS, **config)  # Existing private key files remain compatible and single-pass.
@@ -133,7 +136,8 @@ def read_config(path):
             and math.isfinite(config["temperature"]) and 0 <= config["temperature"] <= 2,
             "Invalid temperature")
     require(config["reasoning_tokens"] < config["max_tokens"], "Reasoning must leave room for the draft")
-    require(all(type(config[key]) is bool for key in ("section_passes", "host_merge_duplicates", "host_repair")),
+    require(all(type(config[key]) is bool for key in ("section_passes", "host_merge_duplicates", "host_repair",
+                                                      "instruction_check")),
             "Invalid boolean setting")
     return config
 

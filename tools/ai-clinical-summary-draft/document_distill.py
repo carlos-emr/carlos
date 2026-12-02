@@ -7,6 +7,7 @@ import re
 import document_fidelity as fidelity
 import document_summary as document
 import citation_repair
+import instruction_check
 import instruction_text
 import numeric_repair
 import pdf_structure
@@ -387,10 +388,30 @@ def replace_points_with_notice(result, indexes, trace=None):
     return replaced
 
 
+def apply_instruction_check(config, result, complete, trace):
+    """The separate instruction check (``instruction_check``; off unless ``config['instruction_check']`` is true): one small
+    call on the finished ``result``; the points it says come from text addressed to software are removed and replaced by the
+    guard's notice (``replace_points_with_notice``, which quotes the document's own words, never the removed point's). The
+    trace keeps counts and point indexes only."""
+    points = result['points']
+    indexes = instruction_check.check(lambda prompt, content, answer_schema: payload(config, prompt, content, answer_schema),
+                                      complete, points)
+    entry = trace[-1] if trace and isinstance(trace[-1], dict) else None
+    result = replace_points_with_notice(result, indexes, trace)
+    if entry is not None:
+        entry['instruction_check'] = instruction_check.describe(points, indexes)
+    return result
+
+
 def run(config, source, complete, trace=None, *, protect=False):
     """The document summary (see ``_run``), plus a visible notice when the document held instruction-like text."""
     context = source_context(source) if protect else None
     result = _run(config, source, complete, trace, protect=protect, context=context)
+    # The separate instruction check (off unless configured) works on the finished result and lands in layer 3's
+    # ``replace_points_with_notice``; the guard's own notice is then not repeated (``injection_notice`` skips a present one).
+    if protect and config.get('instruction_check'):
+        result = apply_instruction_check(config, result, complete, trace)
+        document.validate_output(result, source)
     # ``context['injected']`` also holds the passages the REVIEW marked as addressed to software (layer 3).
     if protect and context.get('injected'):
         result = injection_notice(result, context, trace)
