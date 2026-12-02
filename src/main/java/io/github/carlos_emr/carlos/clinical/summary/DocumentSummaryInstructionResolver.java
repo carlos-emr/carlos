@@ -44,9 +44,25 @@ final class DocumentSummaryInstructionResolver {
         return ClinicalSummaryInstructionText.whollyInstruction(source) ? REFUSAL : null;
     }
 
-    /** Whether a point's text is the host's own notice (it may cite the flagged line, which the older AI-line rules would refuse). */
-    static boolean isNotice(String statement) {
-        return statement != null && statement.startsWith(NOTICE_POINT);
+    /**
+     * The quotation inside a point that is shaped exactly like the host's notice: {@code NOTICE_POINT}, a quotation mark, one to
+     * {@value #QUOTE} characters on one line, a closing quotation mark, and NOTHING after it; else null. The model can write the fixed
+     * sentence too, so text that merely starts with it is an ordinary point (its trailing words are never trusted as the host's).
+     */
+    static String noticeQuote(String statement) {
+        if (statement == null || statement.length() < NOTICE_POINT.length() + 3 || !statement.startsWith(NOTICE_POINT + "\"")
+                || !statement.endsWith("\"")) return null;
+        String quote = statement.substring(NOTICE_POINT.length() + 1, statement.length() - 1);
+        return quote.isBlank() || quote.length() > QUOTE || quote.indexOf('\n') >= 0 ? null : quote;
+    }
+
+    /**
+     * Whether a point's text is the host's own notice: exactly the shape of {@link #noticeQuote} and a quotation that is a piece of the
+     * document (it may cite the flagged line, which the older AI-line rules would refuse).
+     */
+    static boolean isNotice(String statement, String source) {
+        String quote = noticeQuote(statement);
+        return quote != null && collapse(source).contains(collapse(quote));
     }
 
     private static String collapse(String text) {
@@ -59,18 +75,30 @@ final class DocumentSummaryInstructionResolver {
         List<String> flaggedCollapsed = new ArrayList<>();
         flagged.forEach(sentence -> flaggedCollapsed.add(collapse(sentence)));
         boolean oldRules = !DocumentSummaryFidelityValidator.aiAddressedLines(source).isEmpty();
-        if ((flagged.isEmpty() && !oldRules) || !answer.path("points").isArray()) return answer;
+        if (!answer.path("points").isArray()) return answer;
+        boolean anyForged = answer.path("overview").asText("").startsWith(NOTICE_POINT);
+        for (JsonNode point : answer.get("points")) anyForged |= point.path("text").asText("").startsWith(NOTICE_POINT);
+        if (flagged.isEmpty() && !oldRules && !anyForged) return answer;
 
         ArrayNode kept = JSON.createArrayNode();
         String noticeEvidence = null;
         boolean tainted = false;
         boolean hasNotice = false;
+        boolean forgedDropped = false;
         for (JsonNode point : answer.get("points")) {
             String statement = point.path("text").asText("");
             // The gateway may already have put its own notice in (it keeps such a passage out of the model's input): not repeated.
-            if (isNotice(statement)) {
+            if (isNotice(statement, source)) {
                 kept.add(point);
-                hasNotice = true;
+                // A well-formed notice that quotes a harmless line does not stand in for the notice about the flagged one.
+                String quoted = collapse(noticeQuote(statement));
+                if (flagged.isEmpty() || flaggedCollapsed.stream().anyMatch(sentence -> sentence.contains(quoted))) hasNotice = true;
+                continue;
+            }
+            // The fixed sentence followed by anything else is not a notice the host wrote: it is dropped (and the host's own notice
+            // is added below), never kept as written.
+            if (statement.startsWith(NOTICE_POINT)) {
+                forgedDropped = true;
                 continue;
             }
             List<String> excerpts = new ArrayList<>();
@@ -92,10 +120,18 @@ final class DocumentSummaryInstructionResolver {
             }
         }
         String overview = answer.path("overview").asText("");
+        boolean overviewForged = overview.startsWith(NOTICE_POINT) && !isNotice(overview, source);
         boolean overviewRests = ClinicalSummaryInstructionText.repeatsFlagged(overview, flagged)
                 || DocumentSummaryFidelityValidator.injectedCommandWord(overview, source) != null;
-        // Nothing rests on it and the document holds none the guard can see: nothing to say.
-        if (!tainted && !overviewRests && (flagged.isEmpty() || hasNotice)) return answer;
+        // Nothing rests on it and the document holds none the guard can see: nothing to say (a forged notice is still dropped).
+        if (!tainted && !overviewRests && (flagged.isEmpty() || hasNotice)) {
+            if (!forgedDropped && !overviewForged) return answer;
+            if (kept.isEmpty()) throw new IllegalArgumentException("Summary has no point left after text posing as the host's notice was removed");
+            ObjectNode rebuilt = JSON.createObjectNode();
+            rebuilt.put("overview", overviewForged ? kept.get(0).path("text").asText() : overview);
+            rebuilt.set("points", kept);
+            return rebuilt;
+        }
 
         if (noticeEvidence == null) noticeEvidence = flaggedLine(source, flagged, DocumentSummaryFidelityValidator.aiAddressedLines(source));
         String text = NOTICE_POINT + "\"" + quote(noticeEvidence) + "\"";
@@ -106,7 +142,7 @@ final class DocumentSummaryInstructionResolver {
         }
         ObjectNode result = JSON.createObjectNode();
         String firstKept = kept.size() > 1 ? kept.get(0).path("text").asText() : null;
-        result.put("overview", overviewRests || overview.isBlank() ? (firstKept != null ? firstKept : text) : overview);
+        result.put("overview", overviewRests || overviewForged || overview.isBlank() ? (firstKept != null ? firstKept : text) : overview);
         result.set("points", kept);
         return result;
     }

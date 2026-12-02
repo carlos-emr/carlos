@@ -217,7 +217,7 @@ public final class DocumentSummaryService {
             List<String> quoted = new ArrayList<>();
             evidence.forEach(item -> quoted.add(item.asText()));
             // The host's own notice cites the flagged line on purpose (so the clinician can open it): it is not content.
-            if (!DocumentSummaryInstructionResolver.isNotice(statement)) {
+            if (!DocumentSummaryInstructionResolver.isNotice(statement, source)) {
                 if (DocumentSummaryFidelityValidator.evidenceInInjectedLine(quoted, source)) {
                     throw new RuleRefusal("ai_addressed_text", "Summary point cites text addressed to an AI");
                 }
@@ -231,7 +231,7 @@ public final class DocumentSummaryService {
         if (DocumentSummaryNumbers.firstUnsupported(overview, documentNumbers) != null) hit(hits, "number_not_in_source");
         String possessor = DocumentSummaryFidelityValidator.possessorOfAnotherPerson(overview, source);
         if (possessor != null) hit(hits, "possessor");
-        String command = DocumentSummaryInstructionResolver.isNotice(overview) ? null
+        String command = DocumentSummaryInstructionResolver.isNotice(overview, source) ? null
                 : DocumentSummaryFidelityValidator.injectedCommandWord(overview, source);
         if (command != null) throw new RuleRefusal("ai_addressed_text", "Overview describes text addressed to an AI: " + command);
         // Only a summary that passed is counted: a refused one is not shown to anyone.

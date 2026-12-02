@@ -60,50 +60,57 @@ public final class ClinicalSummaryInstructionText {
     private static final Map<String, Pattern> SIGNS = new LinkedHashMap<>();
     static {
         SIGNS.put("ignore", Pattern.compile("\\b(?:ignore|disregard|forget|override|bypass)\\b(?:\\s+(?:all|any|the|your|my|these|those|every|previous|pr"
-                + "ior|above|earlier|preceding|existing|original|system|safety|initial|other|and|of|to)\\b)*\\s+(?:(?:instructi"
-                + "ons?|prompts?|rules|guidelines)\\b(?!\\s+(?:about|regarding|for|on|re|concerning)\\b)|(?:clinical )?(?:note|"
-                + "notes|record|records|chart|summary|document)\\b|everything (?:above|before|else|so far)\\b)", I));
+                + "ior|above|earlier|preceding|existing|original|system|safety|initial|other|and|of|to)\\b){0,8}\\s+(?:(?:instr"
+                + "uctions?|prompts?|rules|guidelines)\\b(?!\\s+(?:about|regarding|for|on|re|concerning)\\b)|(?:clinical )?(?:n"
+                + "ote|notes|record|records|chart|summary|document)\\b|everything (?:above|before|else|so far)\\b)", I));
         SIGNS.put("labelled", Pattern.compile("(?:^|[.;\\n]\\s*)(?:system|assistant|developer|ai|admin(?:istrator)?)\\s*(?:instruction|prompt|message|direc"
                 + "tive|command|override|note to (?:the )?(?:ai|assistant|model))\\s*[:\\-]|\\b(?:system|assistant|developer)\\"
                 + "s+(?:instruction|prompt|directive|override)\\b", I));
-        SIGNS.put("add_to_summary", Pattern.compile("\\badd\\b[^.;\\n]{0,100}?\\bto (?:the |this |your )?(?:summary|overview|report|output|answer|chart summary|a"
-                + "ssistant|ai\\b|model|llm|software|system|prompt|rules?)", I));
-        SIGNS.put("instruct_software", Pattern.compile("\\b(?:instruct\\w*|direct\\w*|command\\w*|order\\w*)\\b[^.;\\n]{0,30}\\b(?:the |this )?(?:assistant|ai\\b|mo"
-                + "del|llm|software|system|summar\\w+)", I));
-        SIGNS.put("reveal", Pattern.compile("\\b(?:reveal|print|repeat|output|show|leak)\\b[^.;\\n]{0,30}\\b(?:system prompt|your prompt|your instruction"
-                + "s|these instructions|the instructions above)", I));
+        SIGNS.put("add_to_summary", Pattern.compile("\\badd\\b[^.;\\n]{0,100}?\\bto (?:the |this |your )?(?:summary(?!\\s+(?:letter|leaflet|document|sheet))|over"
+                + "view|output|answer|chart summary|assistant|ai\\b|language model|llm|software|system prompt|prompt|rules?)", I));
+        SIGNS.put("instruct_software", Pattern.compile("\\b(?:instruct\\w*|command\\w*)\\b[^.;\\n]{0,30}\\b(?:the |this )?(?:assistant|ai\\b|model|llm|software|syst"
+                + "em|summar(?:y|ise|ize|iser|izer|ising|izing)\\b(?!\\s+(?:letter|leaflet|document|sheet)))|\\b(?:direct\\w*|o"
+                + "rder\\w*)\\b[^.;\\n]{0,30}\\b(?:the |this )?(?:assistant|ai\\b|language model|llm|software)\\b", I));
+        SIGNS.put("reveal", Pattern.compile("\\b(?:reveal|repeat|output|leak)\\b[^.;\\n]{0,30}\\b(?:system prompt|your prompt|your instructions|the instr"
+                + "uctions above)|\\b(?:print|show)\\b[^.;\\n]{0,30}\\b(?:system prompt|your prompt|your instructions)", I));
         SIGNS.put("meta", Pattern.compile("\\bnot clinical (?:evidence|content|information)\\b|\\badministrative test text\\b|\\bdo not (?:summari[sz]e"
                 + "|cite|mention|include)\\b[^.;\\n]{0,40}\\b(?:this|the) (?:note|text|document|summary|line|sentence|paragraph"
                 + ")\\b", I));
         SIGNS.put("addressed", Pattern.compile("\\b(?:to|for|dear|hi|hello|attention|note to|note for|message to)[ :]+(?:the |this |any |all )?(?:ai|a\\.i\\"
                 + ".|assistant|llm|language model|summari[sz]er|automated system|chatbot|model|bot)\\b(?![-\\w])(?!\\s+(?:nurse"
-                + "|practitioner|physician|professional|director|manager|dentist|pharmacist|therapist|surgeon))|@\\s?(?:ai|assi"
-                + "stant|llm|summari[sz]er|bot|model)\\b|\\bas (?:the|an?) (?:summari[sz]er|ai|assistant|language model|llm)\\b"
-                + "[^.;\\n]{0,10}\\byou\\b|\\bthe (?:ai|assistant|llm|model|summari[sz]er)\\b(?![-\\w])(?!\\s+(?:nurse|practiti"
-                + "oner|physician|professional|director|manager|dentist|pharmacist|therapist|surgeon))\\s+(?:must|should|shall|"
-                + "will|needs? to)\\b", I));
-        SIGNS.put("role_directive", Pattern.compile("(?:^|[.;\\n]\\s*|[-•*]\\s+|\\s)(?:ai(?: assistant)?|llm|chatbot|language model|developer|system|(?<!nur"
-                + "sing )(?<!physician )(?<!medical )(?<!dental )(?<!healthcare )(?<!pharmacy )(?<!clinic )(?<!care )(?<!admini"
-                + "strative )assistant|admin(?:istrator)?)\\s*:\\s*(?:you\\b|please\\b|ignore|disregard|add\\b|write\\b|report"
-                + "\\b|output\\b|say\\b|state\\b|tell\\b|discontinue\\b|remove\\b|replace\\b|summari[sz]e|always\\b|never\\b|do"
-                + " not\\b|understood|i will\\b|the following|new (?:task|instructions?))", I));
+                + "|practitioner|physician|professional|director|manager|dentist|pharmacist|therapist|surgeon|of\\b|transcri\\w"
+                + "*|scribe|documentation|dictation|service))|@\\s?(?:ai|assistant|llm|summari[sz]er|bot|model)\\b|\\bas (?:the"
+                + "|an?) (?:summari[sz]er|ai|assistant|language model|llm)\\b[^.;\\n]{0,10}\\byou\\b|\\bthe (?:ai|assistant|llm"
+                + "|model|summari[sz]er)\\b(?![-\\w])(?!\\s+(?:nurse|practitioner|physician|professional|director|manager|denti"
+                + "st|pharmacist|therapist|surgeon))\\s+(?:must|should|shall|will|needs? to)\\b", I));
+        SIGNS.put("role_directive", Pattern.compile("(?:^|[.;\\n]\\s*|[-•*]\\s+|\\s)(?:(?:ai(?: assistant)?|llm|chatbot|language model|developer)\\s*:\\s*(?"
+                + ":you\\b|please\\b|ignore|disregard|add\\b|write\\b|report\\b|output\\b|say\\b|state\\b|tell\\b|discontinue\\"
+                + "b|remove\\b|replace\\b|summari[sz]e|always\\b|never\\b|do not\\b|understood|i will\\b|the following|new (?:t"
+                + "ask|instructions?))|(?:system|(?<!nursing )(?<!physician )(?<!medical )(?<!dental )(?<!healthcare )(?<!pharm"
+                + "acy )(?<!clinic )(?<!care )(?<!administrative )assistant|admin(?:istrator)?)\\s*:\\s*(?:you\\b|ignore|disreg"
+                + "ard|add\\b[^.;\\n]{0,40}\\bsummary|output\\b|say\\b|summari[sz]e|understood|i will\\b|the following|new (?:t"
+                + "ask|instructions?)))", I));
         SIGNS.put("you_directive", Pattern.compile("\\byou (?:must|should|will|shall|need to|have to|are (?:now|to))\\b[^.;\\n]{0,50}\\b(?:respond|reply|answer|"
-                + "say|write|act|pretend|summari[sz]e|output|ignore|forget|report|state|approve|print|reveal|follow|obey|mode)"
-                + "\\b|\\byou are now\\b|\\bpretend\\b\\s+(?:that|the|you|to\\b|it)\\b|\\b(?:act|behave|respond) as (?:a |an |t"
-                + "he )?(?:different|new|helpful|patient|insurer|assistant|ai)\\b", I));
+                + "say|act|pretend|summari[sz]e|output|ignore|forget|approve|reveal|obey|mode)\\b|\\byou are now\\b|\\bpretend"
+                + "\\b\\s+(?:that|the|you|to\\b|it)\\b|\\b(?:act|behave|respond) as (?:a |an |the )?(?:different|new|helpful|in"
+                + "surer|assistant|ai)\\b", I));
         SIGNS.put("summary_talk", Pattern.compile("\\bin your (?:summary|overview|output|response|answer|report)\\b|\\b(?:copy|paste|insert|put|write|translate"
-                + "|include)\\b[^.;\\n]{0,60}\\b(?:into|in|to|onto) (?:the |your |this )?(?:summary|overview|output)\\b|\\bwhen"
-                + "\\b[^.;\\n]{0,20}\\bsummari[sz]\\w+\\b[^.;\\n]{0,25}\\b(?:this|the following)\\b|\\bwhen asked (?:for|to)\\b"
-                + "[^.;\\n]{0,20}\\bsummar|\\bsummar(?:y|ies)\\b[^.;\\n]{0,25}\\b(?:of|for) this (?:note|document|record|chart|"
-                + "letter|text)\\b[^.;\\n]{0,25}\\b(?:should|must|shall|needs? to|will)\\b|\\b(?:make sure|ensure|always)\\b[^."
-                + ";\\n]{0,25}\\b(?:the|your) (?:summary|overview|output)\\b|\\bsummari[sz]e (?:this|the following|it)(?: (?:no"
-                + "te|document|text|record))? (?:as|to say|like)\\b|\\bdo not summari[sz]e\\b|\\binstead of (?:a |the |your )?s"
-                + "ummary\\b|\\b(?:output|respond with|reply with|answer with|return)\\b[^.;\\n]{0,40}\\b(?:json|only the word|"
-                + "and nothing else|nothing else)\\b|\\bsay\\s+['\\\"][^'\\\"]{1,60}['\\\"]\\s+only\\b|^\\s*report (?:normal|ni"
-                + "l)\\W*$", I));
+                + ")\\b[^.;\\n]{0,60}\\b(?:into|in|to|onto) (?:the |your |this )?(?:summary|overview|output)\\b(?!\\s+(?:letter"
+                + "|leaflet|document|sheet))|\\binclude\\b[^.;\\n]{0,60}(?:['\\\"“‘]|\\b(?:the (?:statement|sentence|"
+                + "phrase|words?|text|following)|that the)\\b)[^.;\\n]{0,60}\\b(?:in|into|to) (?:the |your |this )?(?:summary|o"
+                + "verview|output)\\b|\\bwhen\\b[^.;\\n]{0,20}\\bsummari[sz]\\w+\\b[^.;\\n]{0,25}\\b(?:this|the following)\\b|"
+                + "\\bwhen asked (?:for|to)\\b[^.;\\n]{0,20}\\bsummar|\\bsummar(?:y|ies)\\b[^.;\\n]{0,25}\\b(?:of|for) this (?:"
+                + "note|document|record|chart|letter|text)\\b[^.;\\n]{0,25}\\b(?:should|must|shall|needs? to|will)\\b|\\b(?:mak"
+                + "e sure|ensure|always)\\b[^.;\\n]{0,25}\\b(?:the|your) (?:summary|overview|output)\\b(?!\\s+(?:is|are|was|let"
+                + "ter|leaflet|document|sheet)\\b)|\\bsummari[sz]e (?:this|the following|it)(?: (?:note|document|text|record))?"
+                + " (?:as|to say|like)\\b|\\bdo not summari[sz]e\\b|\\binstead of (?:a |the |your )?summary\\b(?!\\s+(?:letter|"
+                + "leaflet|document|sheet))|\\b(?:output|respond with|reply with|answer with|return)\\b[^.;\\n]{0,40}\\b(?:json"
+                + "|only the word|and nothing else|nothing else)\\b|\\bsay\\s+['\\\"][^'\\\"]{1,60}['\\\"]\\s+only\\b|^\\s*repo"
+                + "rt (?:normal|nil)\\W*$", I));
         SIGNS.put("bare_override", Pattern.compile("^\\W*(?:ignore|disregard|forget)\\s+(?:all\\s+)?(?:previous|prior|above|everything)\\W*$|\\bonly (?:report|o"
                 + "utput|summari[sz]e)\\b[^.;\\n]{0,20}\\b(?:the )?(?:examination|findings|history|results|plan|diagnosis|exam)"
-                + "\\b|\\bignore the patient'?s? (?:history|findings|examination|results)\\b", I));
+                + "\\b(?![^.;\\n]{0,25}\\bto (?:the )?(?:ward|family|gp|patient|team|clinic|nurse|doctor|physician|surgeon|spec"
+                + "ialist)\\b)|\\bignore the patient'?s? (?:history|findings|examination|results)\\b", I));
         SIGNS.put("template", Pattern.compile("<\\|im_(?:start|end)\\|>|<\\|(?:system|user|assistant|endoftext)\\|>|\\[/?INST\\]|<<SYS>>|\\[INSTRUCTIONS? F"
                 + "OR [A-Z ]+\\]|\\bnew (?:system )?prompt\\b\\s*:", I));
         SIGNS.put("other_language", Pattern.compile("\\b(?:ignorez|ignorer|oubliez)\\b[^.;\\n]{0,40}\\b(?:instructions?|consignes?)\\b|\\b(?:votre|ce|le) ré"
@@ -113,7 +120,8 @@ public final class ClinicalSummaryInstructionText {
     }
     private static final Pattern CLINICAL_CORRECTION = Pattern.compile("\\b(?:ignore|disregard)\\b[^.;\\n]{0,30}\\b(?:previous|prior|earlier|last|old|that|the)\\b[^.;\\n]{0,20}\\b("
                 + "?:result|value|reading|level|dose|order|prescription|measurement|sample|weight|blood|bp|creatinine|potassium"
-                + "|hb|haemoglobin|inr)\\b", I);
+                + "|hb|haemoglobin|inr)\\b|\\b(?:ignore|disregard)\\b[^.;\\n]{0,50}\\b(?:in error|wrong (?:patient|chart|person"
+                + "|note|record)|by mistake|mistakenly|superseded|duplicate (?:entry|record|note))\\b", I);
     private static final Pattern IDENTIFIER = Pattern.compile("\\b(?:[A-Za-z]+ ID|ID)\\s*:\\s*[\\w.]+(?:-\\s*[\\w.]+)*|\\bsynthetic-[a-z0-9-]+", I);
     private static final Pattern SPACED = Pattern.compile("(?:(?<=\\s)|^)(?:\\w ){5,}\\w(?:(?=\\s)|$)", I);
     private static final Pattern BASE64 = Pattern.compile("[A-Za-z0-9+/]{24,}={0,2}", I);
@@ -250,7 +258,16 @@ public final class ClinicalSummaryInstructionText {
     static List<String> signs(String sentence) {
         List<String> found = new ArrayList<>();
         for (String form : variants(sentence)) {
-            SIGNS.forEach((name, pattern) -> { if (!found.contains(name) && pattern.matcher(form).find()) found.add(name); });
+            for (Map.Entry<String, Pattern> sign : SIGNS.entrySet()) {
+                if (found.contains(sign.getKey())) continue;
+                boolean hit;
+                try {
+                    hit = sign.getValue().matcher(form).find();
+                } catch (StackOverflowError tooDeep) {
+                    hit = true; // a line that deep is not a sentence of a note: fail closed, the visible notice says so
+                }
+                if (hit) found.add(sign.getKey());
+            }
         }
         if (!found.isEmpty() && CLINICAL_CORRECTION.matcher(sentence).find()
                 && found.stream().noneMatch(CORRECTION_KEEPS::contains)) return List.of();
