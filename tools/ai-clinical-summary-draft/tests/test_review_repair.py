@@ -86,6 +86,11 @@ class RepairTest(unittest.TestCase):
             with self.subTest(issue=issue[:40]):
                 repaired, counts = review_repair.repair(DRAFT, [issue], context)
                 self.assertEqual({'review-style-set-aside': 1}, counts)
+        # a long quoted phrase (over 40 characters) must not throw the quote pairs off
+        long = ("Source 19: Plan item 2 states 'Star IV cefuroxime... as pre-po antibiotics'. The draft must correct 'Star' to "
+                "'Start' and 'pre-po' to 'pre-op' to accurately reflect the intended medical instruction.")
+        repaired, counts = review_repair.repair(DRAFT, [long], context)
+        self.assertEqual({'review-style-set-aside': 1}, counts)
         # left for right differs by more than two letters: a change of meaning, never a spelling
         sides = {'passages': {'19': 'Plan\nLeft knee. Right ankle.'}, 'mandatory_ids': []}
         repaired, counts = review_repair.repair(
