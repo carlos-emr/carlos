@@ -42,6 +42,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 class QueryByExampleSqlValidatorUnitTest {
     private static final Set<String> EXPECTED_SECURITY_SENSITIVE_TABLES = Set.of(
             "appdefinition",
+            "appointment_reminder",
             "appuser",
             "casemgmt_note_lock",
             "consent_migration_audit",
