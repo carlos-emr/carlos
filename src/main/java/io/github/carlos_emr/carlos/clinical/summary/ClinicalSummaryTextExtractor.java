@@ -15,11 +15,20 @@ import java.nio.file.Files;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.HexFormat;
+import java.util.List;
+import java.util.zip.InflaterInputStream;
 import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
 import org.apache.pdfbox.Loader;
+import org.apache.pdfbox.cos.COSArray;
+import org.apache.pdfbox.cos.COSBase;
+import org.apache.pdfbox.cos.COSDocument;
+import org.apache.pdfbox.cos.COSName;
+import org.apache.pdfbox.cos.COSObjectKey;
+import org.apache.pdfbox.cos.COSStream;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.text.PDFTextStripper;
 import org.jsoup.Jsoup;
@@ -64,6 +73,11 @@ final class ClinicalSummaryTextExtractor {
 
         static ExtractionBudget display() { return new ExtractionBudget(DISPLAY_DOCUMENTS, DISPLAY_BYTES, DISPLAY_TIME); }
 
+        /** A count and time budget for parsing stored records (hospital reports, laboratory messages): no byte limit. */
+        static ExtractionBudget forRecords(int maxRecords) {
+            return new ExtractionBudget(maxRecords, Long.MAX_VALUE / 2, DISPLAY_TIME);
+        }
+
         static ExtractionBudget unlimited() { return new ExtractionBudget(Integer.MAX_VALUE, Long.MAX_VALUE, Duration.ofDays(1)); }
 
         /** Reserves one document of this size; false (and nothing reserved) when a limit would be passed. */
@@ -85,6 +99,81 @@ final class ClinicalSummaryTextExtractor {
     /** Most PDF pages one overview extracts from one document. */
     private static final int MAX_DISPLAY_PDF_PAGES = 150;
     static final String LIMIT_REASON = "The overview's document reading limit was reached; open the original.";
+    /** Most decoded stream data one PDF may hold at once while the overview reads it. */
+    private static final long MAX_DISPLAY_DECODED_BYTES = 16L * 1024 * 1024;
+    static final String DECODED_LIMIT_REASON = "PDF content expands beyond the overview's limit; open the original.";
+
+    /**
+     * Whether every stream of a loaded PDF would decode to at most {@code limit} bytes in all, before any of them is
+     * decoded for text (#3630 F2). PDFBox 3.0.8 offers no cap on decoded stream size (its stream cache is not the
+     * path a decode takes; a test with a 96 MiB bomb showed it), so the deflate streams are inflated here into a
+     * counter, stopping as soon as the total passes the limit. A stream whose filters this check cannot bound
+     * (LZW, run-length, ASCII85 or ASCIIHex, which can expand or hide a deflate stream) makes the document refused
+     * for the overview; the original stays one click away. Image codecs (DCT, JPX, CCITT, JBIG2) are bounded by
+     * their dimensions and are counted by their stored length.
+     *
+     * <p>Not covered: object streams and cross-reference streams, which PDFBox decodes while it opens the file,
+     * before this check can run.
+     */
+    private static boolean withinDecodedLimit(PDDocument pdf, long limit) {
+        try {
+            COSDocument document = pdf.getDocument();
+            long total = 0;
+            for (COSObjectKey key : new ArrayList<>(document.getXrefTable().keySet())) {
+                if (!(document.getObjectFromPool(key).getObject() instanceof COSStream stream)) continue;
+                long decoded = decodedSize(stream, limit - total);
+                if (decoded < 0) return false;
+                total += decoded;
+            }
+            return true;
+        } catch (RuntimeException unreadable) {
+            return false;
+        }
+    }
+
+    /** The decoded size of one stream if it is at most {@code room}; -1 when it is larger or cannot be bounded. */
+    private static long decodedSize(COSStream stream, long room) {
+        List<String> filters = filterNames(stream.getFilters());
+        if (filters == null) return -1;
+        boolean deflate = false;
+        for (String filter : filters) {
+            switch (filter) {
+                case "FlateDecode", "Fl" -> deflate = true;
+                case "DCTDecode", "DCT", "JPXDecode", "CCITTFaxDecode", "CCF", "JBIG2Decode" -> { }
+                default -> { return -1; }
+            }
+        }
+        if (!deflate) return stream.getLength() <= room ? Math.max(0, stream.getLength()) : -1;
+        // A deflate stream is inflated from its raw bytes only when it is the first filter (the others are image
+        // codecs that follow it).
+        if (!"FlateDecode".equals(filters.get(0)) && !"Fl".equals(filters.get(0))) return -1;
+        try (var inflater = new InflaterInputStream(stream.createRawInputStream())) {
+            byte[] buffer = new byte[8192];
+            long counted = 0;
+            int read;
+            while ((read = inflater.read(buffer)) > 0) {
+                counted += read;
+                if (counted > room) return -1;
+            }
+            return counted;
+        } catch (IOException | RuntimeException corrupt) {
+            return -1;
+        }
+    }
+
+    private static List<String> filterNames(COSBase filters) {
+        if (filters == null) return List.of();
+        if (filters instanceof COSName name) return List.of(name.getName());
+        if (filters instanceof COSArray array) {
+            List<String> names = new ArrayList<>();
+            for (int i = 0; i < array.size(); i++) {
+                if (!(array.getObject(i) instanceof COSName name)) return null;
+                names.add(name.getName());
+            }
+            return names;
+        }
+        return null;
+    }
 
     @SuppressFBWarnings(value = "PATH_TRAVERSAL_IN", justification = "persisted eDoc filename validated as one path component; real-path containment within DOCUMENT_DIR")
     static Extract document(String filename, String contentType, ExtractionBudget budget) throws IOException {
@@ -177,6 +266,10 @@ final class ClinicalSummaryTextExtractor {
                 // The page count is read from the page tree, before any page is rendered to text.
                 if (budget.limited() && pdf.getNumberOfPages() > MAX_DISPLAY_PDF_PAGES) {
                     return new Extract("", false, "PDF has more pages than the overview reads; open the original.");
+                }
+                // No stream is decoded for text until the whole document is known to stay within the decoded limit.
+                if (budget.limited() && !withinDecodedLimit(pdf, MAX_DISPLAY_DECODED_BYTES)) {
+                    return new Extract("", false, DECODED_LIMIT_REASON);
                 }
                 PDFTextStripper stripper = new PDFTextStripper();
                 StringBuilder text = new StringBuilder();

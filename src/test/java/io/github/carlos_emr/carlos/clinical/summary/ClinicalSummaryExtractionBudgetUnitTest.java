@@ -9,14 +9,19 @@ import java.io.ByteArrayOutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.zip.Deflater;
+import java.util.zip.DeflaterOutputStream;
+import org.apache.pdfbox.cos.COSName;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.pdmodel.PDPage;
+import org.apache.pdfbox.pdmodel.common.PDStream;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.mockito.MockedStatic;
 import static io.github.carlos_emr.carlos.clinical.summary.ClinicalSummaryTextExtractor.ExtractionBudget;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
@@ -108,6 +113,96 @@ class ClinicalSummaryExtractionBudgetUnitTest {
             assertThat(result.text()).isEmpty();
             assertThat(result.complete()).isFalse();
             assertThat(result.reason()).contains("more pages than the overview reads");
+        }
+    }
+
+    @Test
+    void shouldStopAtTheDecodedLimit_whenAPdfStreamInflatesFarBeyondItsSize(@TempDir Path root) throws Exception {
+        // A synthetic "decompression bomb": 96 MiB of zero bytes, deflated to well under a megabyte, as the content
+        // stream of the only page. Generated here; nothing else is read or kept.
+        var compressed = new ByteArrayOutputStream();
+        try (var deflate = new DeflaterOutputStream(compressed, new Deflater(Deflater.BEST_COMPRESSION))) {
+            byte[] zeros = new byte[1024 * 1024];
+            for (int block = 0; block < 96; block++) deflate.write(zeros);
+        }
+        assertThat(compressed.size()).isLessThan(1_000_000);
+        Path documents = Files.createDirectory(root.resolve("documents"));
+        try (var pdf = new PDDocument(); var output = new ByteArrayOutputStream()) {
+            var page = new PDPage();
+            pdf.addPage(page);
+            var content = new PDStream(pdf);
+            try (var raw = content.getCOSObject().createRawOutputStream()) {
+                raw.write(compressed.toByteArray());
+            }
+            content.getCOSObject().setItem(COSName.FILTER, COSName.FLATE_DECODE);
+            page.setContents(content);
+            pdf.save(output);
+            Files.write(documents.resolve("budget-bomb.pdf"), output.toByteArray());
+        }
+        CarlosProperties properties = mock(CarlosProperties.class);
+        when(properties.getProperty("DOCUMENT_DIR")).thenReturn(documents.toString());
+        long heapBefore = Runtime.getRuntime().totalMemory() - Runtime.getRuntime().freeMemory();
+        try (MockedStatic<CarlosProperties> settings = mockStatic(CarlosProperties.class)) {
+            settings.when(CarlosProperties::getInstance).thenReturn(properties);
+            var result = ClinicalSummaryTextExtractor.document("budget-bomb.pdf", "application/pdf", ExtractionBudget.display());
+            assertThat(result.text()).isEmpty();
+            assertThat(result.complete()).isFalse();
+            assertThat(result.reason()).isEqualTo(ClinicalSummaryTextExtractor.DECODED_LIMIT_REASON);
+        }
+        // The stream was never decoded in full: far less than its 96 MiB was ever held.
+        long heapAfter = Runtime.getRuntime().totalMemory() - Runtime.getRuntime().freeMemory();
+        assertThat(heapAfter - heapBefore).isLessThan(64L * 1024 * 1024);
+    }
+
+    @Test
+    void shouldLeaveAStreamUnread_whenItsFilterCannotBeBounded(@TempDir Path root) throws Exception {
+        Path documents = Files.createDirectory(root.resolve("documents"));
+        try (var pdf = new PDDocument(); var output = new ByteArrayOutputStream()) {
+            var page = new PDPage();
+            pdf.addPage(page);
+            var content = new PDStream(pdf);
+            try (var raw = content.getCOSObject().createRawOutputStream()) {
+                // RunLengthDecode can expand 64 to 1; this check cannot bound it, so the document is refused.
+                raw.write(new byte[] {(byte) 129, 0, (byte) 128});
+            }
+            content.getCOSObject().setItem(COSName.FILTER, COSName.RUN_LENGTH_DECODE);
+            page.setContents(content);
+            pdf.save(output);
+            Files.write(documents.resolve("budget-runlength.pdf"), output.toByteArray());
+        }
+        CarlosProperties properties = mock(CarlosProperties.class);
+        when(properties.getProperty("DOCUMENT_DIR")).thenReturn(documents.toString());
+        try (MockedStatic<CarlosProperties> settings = mockStatic(CarlosProperties.class)) {
+            settings.when(CarlosProperties::getInstance).thenReturn(properties);
+            var result = ClinicalSummaryTextExtractor.document("budget-runlength.pdf", "application/pdf", ExtractionBudget.display());
+            assertThat(result.text()).isEmpty();
+            assertThat(result.reason()).isEqualTo(ClinicalSummaryTextExtractor.DECODED_LIMIT_REASON);
+        }
+    }
+
+    @Test
+    void shouldStillReadAnOrdinaryPdf_withinTheDecodedLimit(@TempDir Path root) throws Exception {
+        Path documents = Files.createDirectory(root.resolve("documents"));
+        try (var pdf = new PDDocument(); var output = new ByteArrayOutputStream()) {
+            var page = new PDPage();
+            pdf.addPage(page);
+            try (var stream = new org.apache.pdfbox.pdmodel.PDPageContentStream(pdf, page)) {
+                stream.beginText();
+                stream.setFont(new org.apache.pdfbox.pdmodel.font.PDType1Font(
+                        org.apache.pdfbox.pdmodel.font.Standard14Fonts.FontName.HELVETICA), 12);
+                stream.newLineAtOffset(40, 700);
+                stream.showText("Synthetic ordinary note: no known allergies");
+                stream.endText();
+            }
+            pdf.save(output);
+            Files.write(documents.resolve("budget-ordinary.pdf"), output.toByteArray());
+        }
+        CarlosProperties properties = mock(CarlosProperties.class);
+        when(properties.getProperty("DOCUMENT_DIR")).thenReturn(documents.toString());
+        try (MockedStatic<CarlosProperties> settings = mockStatic(CarlosProperties.class)) {
+            settings.when(CarlosProperties::getInstance).thenReturn(properties);
+            var result = ClinicalSummaryTextExtractor.document("budget-ordinary.pdf", "application/pdf", ExtractionBudget.display());
+            assertThat(result.text()).contains("no known allergies");
         }
     }
 }
