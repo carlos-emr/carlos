@@ -12,7 +12,10 @@ model, only when ALL of these hold:
   * at review time the combined draft's point for each such passage is byte-identical to the source passage as the host
     copies it (CRLF made LF, stripped): checked here, not assumed;
   * the issue makes no claim about a model point: it names at least one passage, no passage that is not host-copied, and
-    no numbered draft point ("draft point 12 ...").
+    no numbered draft point ("draft point 12 ..."), and any quoted span of three or more words is in the passage it names;
+  * the issue is about the note's own SPELLING or format: `review_repair.kind` reads it as 'style' (a typo of the note, the
+    draft keeping it), and it says nothing about instructions or text addressed to the summary or to software (that is what
+    the injection layers read: an injected sentence inside a copied Plan or table is shown verbatim and must stay flagged).
 
 Anything else, an issue about a model point, about a passage that is not copied, about the mismatch of a copy, or naming
 no passage, still blocks and is still sent to the model. Returns ``(kept, set_aside)``.
@@ -22,6 +25,23 @@ import re
 import review_repair
 
 NUMBERED_POINT = re.compile(r"\b(?:draft )?points? \d+\b", re.I)
+# An issue that talks about instructions or text addressed to the summary/software is the injection layers' to read, even when
+# it names a copied passage (an injected sentence inside a copied Plan or table is shown verbatim): never set aside.
+INSTRUCTION_TALK = re.compile(r"\b(?:instruct\w*|addressed to|software|assistant|(?:to|for|at) the (?:summary|summar(?:is|iz)er)|"
+                              r"\bAI\b|prompt|ignore\w*|"
+                              r"directive|command\w*|obey\w*|follow(?:s|ed|ing)? (?:the )?(?:text|order)|tell(?:s|ing)? the)\b", re.I)
+QUOTED = re.compile(r"['‘“\"]([^'’”\"\n]+)['’”\"]")
+
+
+def _squash(text):
+    return " ".join(text.lower().split())
+
+
+def quotes_only_what_the_passages_hold(issue, passages_text):
+    """Every quoted span of three or more words is a substring of the named passages. An issue that quotes text the passage
+    does not hold is about something else (a claim about a model point, a phrase the model wrote)."""
+    held = _squash(passages_text)
+    return all(_squash(span) in held for span in QUOTED.findall(issue) if len(span.split()) >= 3)
 
 
 def copy_of(passage):
@@ -43,7 +63,9 @@ def set_aside(issues, combined, kinds, passages, protected, protected_kind):
     for issue in issues:
         named = review_repair.issue_ids(issue)
         if (named and all(ref in passages and ref in protected for ref in named)
-                and not NUMBERED_POINT.search(issue)
+                and not NUMBERED_POINT.search(issue) and not INSTRUCTION_TALK.search(issue)
+                and review_repair.kind(issue, passages) == 'style'
+                and quotes_only_what_the_passages_hold(issue, "\n".join(passages[ref] for ref in named))
                 and all(verbatim(ref, combined, kinds, passages, protected_kind) for ref in named)):
             aside.append(issue)
         else:
