@@ -119,7 +119,7 @@ final class PortalMyCarlosDeliveryOutboxService {
     /**
      * Stages a reading aid as its own outbox row under its own delivery ID, for an original that
      * already has a row for this clinic, device and raw source document, whether that row is still
-     * staged or already sent. Until the outbox has pair columns (V1.0.85, with P4b), the aid is keyed
+     * staged or already sent. Until the outbox has pair columns (a later migration, with P4b), the aid is keyed
      * by its own (clinic, delivery ID, device) like any row, and its relation to the original lives
      * inside its encrypted snapshot (kind in the outer record, {@code pairedOriginalDeliveryId}) and
      * in the signed manifest's pair claims. Each row keeps its own lease, retry and fence. This does
@@ -165,7 +165,7 @@ final class PortalMyCarlosDeliveryOutboxService {
      * (a newer review) is allowed: the device decides which review wins by the signed review time
      * and acknowledges the stale one, so the portal stops offering it. Without a pair column the
      * original's aids are found by scanning the patient's newest rows (two pages) inside the owner
-     * transaction; P4b's V1.0.85 unique (original, kind) key backs this rule later.
+     * transaction; P4b's unique (original, kind) key, in a later migration, backs this rule later.
      */
     private void requireNoLiveTwin(PortalMyCarlosDeliverySnapshot aid) {
         long before = 0;
