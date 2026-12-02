@@ -127,8 +127,10 @@ def complete_coverage(output, sources):
                 "reason": f"{source['id']}: cited by {count} statement{'' if count == 1 else 's'} "
                           "in this draft; recorded by the host."})
         elif not count and source["id"] not in reviewed:
+            # Said plainly: this note is NOT used in the summary the reader is looking at. The wording still ends with
+            # UNEXPLAINED, which is how `unexplained_sources` (and the Java host) recognise the record.
             result["coverage"].append({"source_id": source["id"], "status": "reviewed_not_cited",
-                                       "reason": f"{source['id']}: {UNEXPLAINED}"})
+                                       "reason": f"{source['id']}: not used in this summary; {UNEXPLAINED}"})
     return result
 
 
