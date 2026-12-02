@@ -131,7 +131,7 @@ class AiClinicalSummaryPrototypeActionUnitTest extends CarlosUnitTestBase {
         when(request.getParameterValues("demographicNo")).thenReturn(new String[]{"42"});
         when(chart.load(user, ClinicalSummaryRequest.chart(42))).thenReturn(
                 new SyntheticClinicalSummaryProvider().load(user, ClinicalSummaryRequest.synthetic()));
-        assertThat(new AiClinicalSummaryPrototype2Action(chart).execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(new AiClinicalSummaryPrototype2Action(security, chart, null).execute()).isEqualTo(ActionSupport.SUCCESS);
         verify(chart).load(user, ClinicalSummaryRequest.chart(42));
         verify(request).setAttribute("summaryDemographicNo", 42);
     }
@@ -142,7 +142,7 @@ class AiClinicalSummaryPrototypeActionUnitTest extends CarlosUnitTestBase {
         when(security.hasPrivilege(user, "_eChart", "r", null)).thenReturn(true);
         when(request.getParameterValues("demographicNo")).thenReturn(new String[]{"42"});
         when(chart.load(user, ClinicalSummaryRequest.chart(42))).thenThrow(new java.util.NoSuchElementException());
-        assertThat(new AiClinicalSummaryPrototype2Action(chart).execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(new AiClinicalSummaryPrototype2Action(security, chart, null).execute()).isEqualTo(ActionSupport.NONE);
         verify(response).sendError(404);
         verify(request, never()).setAttribute(anyString(), any());
     }
@@ -153,7 +153,7 @@ class AiClinicalSummaryPrototypeActionUnitTest extends CarlosUnitTestBase {
         when(security.hasPrivilege(user, "_eChart", "r", null)).thenReturn(true);
         when(request.getParameterValues("demographicNo")).thenReturn(new String[]{"42"});
         when(chart.load(user, ClinicalSummaryRequest.chart(42))).thenThrow(new IllegalArgumentException("Hospital report unavailable"));
-        assertThat(new AiClinicalSummaryPrototype2Action(chart).execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(new AiClinicalSummaryPrototype2Action(security, chart, null).execute()).isEqualTo(ActionSupport.NONE);
         verify(response).sendError(500, "The chart extract could not be prepared.");
         verify(request, never()).setAttribute(anyString(), any());
     }
@@ -164,7 +164,7 @@ class AiClinicalSummaryPrototypeActionUnitTest extends CarlosUnitTestBase {
         when(request.getMethod()).thenReturn("HEAD");
         when(security.hasPrivilege(user, "_eChart", "r", null)).thenReturn(true);
         when(request.getParameterValues("demographicNo")).thenReturn(new String[]{"42"});
-        assertThat(new AiClinicalSummaryPrototype2Action(chart).execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(new AiClinicalSummaryPrototype2Action(security, chart, null).execute()).isEqualTo(ActionSupport.NONE);
         verify(response).setStatus(200);
         verifyNoInteractions(chart);
     }
@@ -175,7 +175,7 @@ class AiClinicalSummaryPrototypeActionUnitTest extends CarlosUnitTestBase {
         when(properties.getProperty(AiClinicalSummaryPrototype2Action.ENABLED_PROPERTY, "false")).thenReturn("false");
         when(security.hasPrivilege(user, "_eChart", "r", null)).thenReturn(true);
         when(request.getParameterValues("demographicNo")).thenReturn(new String[]{"42"});
-        assertThat(new AiClinicalSummaryPrototype2Action(chart).execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(new AiClinicalSummaryPrototype2Action(security, chart, null).execute()).isEqualTo(ActionSupport.NONE);
         verify(response).sendError(404);
         verifyNoInteractions(chart);
     }
@@ -202,7 +202,7 @@ class AiClinicalSummaryPrototypeActionUnitTest extends CarlosUnitTestBase {
         try (MockedStatic<SyntheticSummaryScope> scope = mockStatic(SyntheticSummaryScope.class)) {
             scope.when(() -> SyntheticSummaryScope.isEligible(original)).thenReturn(true);
             scope.when(() -> SyntheticSummaryScope.isEligible(fresh)).thenReturn(true);
-            assertThat(new AiClinicalSummaryPrototype2Action(charts, generator).generate()).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(new AiClinicalSummaryPrototype2Action(security, charts, generator).generate()).isEqualTo(ActionSupport.SUCCESS);
         }
         verify(request, never()).setAttribute(eq("summaryGenerated"), any());
         verify(request).setAttribute("summaryArtifact", fresh.getView());
@@ -243,7 +243,7 @@ class AiClinicalSummaryPrototypeActionUnitTest extends CarlosUnitTestBase {
         ClinicalSummaryGenerationService generator = mock(ClinicalSummaryGenerationService.class);
         when(charts.load(user, ClinicalSummaryRequest.chart(42))).thenReturn(
                 new SyntheticClinicalSummaryProvider().load(user, ClinicalSummaryRequest.synthetic()));
-        assertThat(new AiClinicalSummaryPrototype2Action(charts, generator).generate()).isEqualTo(ActionSupport.NONE);
+        assertThat(new AiClinicalSummaryPrototype2Action(security, charts, generator).generate()).isEqualTo(ActionSupport.NONE);
         verify(response).sendError(403);
         verifyNoInteractions(generator);
     }
@@ -258,7 +258,7 @@ class AiClinicalSummaryPrototypeActionUnitTest extends CarlosUnitTestBase {
         when(generator.generate(fixture)).thenReturn(fixture);
         try (MockedStatic<SyntheticSummaryScope> scope = mockStatic(SyntheticSummaryScope.class)) {
             scope.when(() -> SyntheticSummaryScope.isEligible(fixture)).thenReturn(true);
-            assertThat(new AiClinicalSummaryPrototype2Action(charts, generator).generate()).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(new AiClinicalSummaryPrototype2Action(security, charts, generator).generate()).isEqualTo(ActionSupport.SUCCESS);
         }
         verify(charts, times(2)).load(user, ClinicalSummaryRequest.chart(42));
         verify(request).setAttribute("summaryGenerated", true);
@@ -274,7 +274,7 @@ class AiClinicalSummaryPrototypeActionUnitTest extends CarlosUnitTestBase {
         when(generator.generate(fixture)).thenThrow(new ClinicalSummaryGenerationException("Local model unavailable"));
         try (MockedStatic<SyntheticSummaryScope> scope = mockStatic(SyntheticSummaryScope.class)) {
             scope.when(() -> SyntheticSummaryScope.isEligible(fixture)).thenReturn(true);
-            assertThat(new AiClinicalSummaryPrototype2Action(charts, generator).generate()).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(new AiClinicalSummaryPrototype2Action(security, charts, generator).generate()).isEqualTo(ActionSupport.SUCCESS);
         }
         verify(charts, times(2)).load(user, ClinicalSummaryRequest.chart(42));
         verify(request).setAttribute("summaryGenerationError", "Local model unavailable");
@@ -292,7 +292,7 @@ class AiClinicalSummaryPrototypeActionUnitTest extends CarlosUnitTestBase {
         when(generator.generate(fixture)).thenReturn(fixture);
         try (MockedStatic<SyntheticSummaryScope> scope = mockStatic(SyntheticSummaryScope.class)) {
             scope.when(() -> SyntheticSummaryScope.isEligible(fixture)).thenReturn(true);
-            assertThatThrownBy(() -> new AiClinicalSummaryPrototype2Action(charts, generator).generate())
+            assertThatThrownBy(() -> new AiClinicalSummaryPrototype2Action(security, charts, generator).generate())
                     .isInstanceOf(SecurityException.class);
         }
         verify(request, never()).setAttribute(eq("summaryArtifact"), any());

@@ -36,14 +36,6 @@ public final class AiClinicalSummaryPrototype2Action extends ActionSupport {
         this(SpringUtils.getBean(SecurityInfoManager.class), null, null);
     }
 
-    AiClinicalSummaryPrototype2Action(ClinicalSummaryArtifactProvider chartProvider) {
-        this(SpringUtils.getBean(SecurityInfoManager.class), chartProvider, null);
-    }
-
-    AiClinicalSummaryPrototype2Action(ClinicalSummaryArtifactProvider chartProvider, ClinicalSummaryGenerationService generator) {
-        this(SpringUtils.getBean(SecurityInfoManager.class), chartProvider, generator);
-    }
-
     AiClinicalSummaryPrototype2Action(SecurityInfoManager securityInfoManager, ClinicalSummaryArtifactProvider chartProvider,
             ClinicalSummaryGenerationService generator) {
         this.securityInfoManager = securityInfoManager;
