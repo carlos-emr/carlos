@@ -66,6 +66,52 @@ def date_findings(output, sources):
     return findings
 
 
+# A claim that opens with a date and then says the patient presented, was admitted, was diagnosed ...: an event that happened
+# BEFORE the note. The note's own date is the date of the note, not of that event (a ward round's "Presenting complaint:
+# chest pain" is the reason for the admission, not something that happened on the day of the round).
+DATED_EVENT = re.compile(
+    r"^\s*On\s+(?P<date>\d{4}-\d{2}-\d{2}|[A-Z][a-z]+ \d{1,2}(?:, \d{4})?|\d{1,2} [A-Z][a-z]+(?: \d{4})?)\s*,?\s+"
+    r"(?:the patient\s+)?(?P<verb>presented|was admitted|admitted|was diagnosed|diagnosed|developed|first noticed|began)\b(?P<rest>.*)",
+    re.I | re.S)
+DATE_IN_TEXT = re.compile(r"\b\d{4}-\d{2}-\d{2}\b|\b\d{1,2}/\d{1,2}/\d{2,4}\b|\b(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\.? \d{1,2}\b|"
+                          r"\b\d{1,2} (?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\b", re.I)
+RELATIVE_TIME = re.compile(r"\b(?:today|tonight|tomorrow|yesterday|now|ago|this (?:morning|afternoon|evening)|last night|overnight)\b", re.I)
+STOP = frozenset("with that this from were have been and the for which also into".split())
+
+
+def _words(text):
+    return {w for w in re.findall(r"[a-z]{4,}", text.lower()) if w not in STOP}
+
+
+def dated_event_findings(output, sources):
+    """Each claim that puts the note's date in front of an event the cited text describes without a date of its own.
+
+    The cited sentences that share the most words with the claim are read: when none of them carries a date or a relative
+    time word (today, tomorrow, ago, now ...), the date is the NOTE's, borrowed for an event that happened earlier.
+    Deliberately narrow: only the verbs presented, admitted, diagnosed, developed, began; a claim that merely resolves
+    "today" to the note's date is not touched."""
+    texts = {source["id"]: source["text"] for source in sources}
+    findings = []
+    for claim in output["claims"]:
+        found = DATED_EVENT.match(claim["text"])
+        if not found:
+            continue
+        sentences = [piece.strip() for source_id in claim["source_ids"]
+                     for piece in re.split(r"(?<=[.;])\s+|\n+", texts.get(source_id, "")) if piece.strip()]
+        wanted = _words(found.group("rest"))
+        if not wanted or not sentences:
+            continue
+        score = max(len(wanted & _words(s)) for s in sentences)
+        if not score:
+            continue  # nothing of the claim is in its cited text: the lexical and other checks speak to that
+        best = [s for s in sentences if len(wanted & _words(s)) == score]
+        if any(DATE_IN_TEXT.search(s) or RELATIVE_TIME.search(s) for s in best):
+            continue
+        findings.append({"claim_id": claim["id"], "date": found.group("date"), "verb": found.group("verb").lower(),
+                         "source_ids": list(claim["source_ids"])})
+    return findings
+
+
 def observation_sets(text):
     """Clusters of at least three kinds of vital-sign measurement recorded close together."""
     sets, current = [], []
