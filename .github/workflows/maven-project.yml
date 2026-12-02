@@ -163,10 +163,9 @@ jobs:
           retention-days: 14
 
   tests:
-    # Keep the established required test check red if the separate font/cache job fails.
-    # always() prevents a failed dependency from turning this gate into an accepted skip.
+    # Run the font/cache gate after a failed prerequisite and let superseded runs cancel.
     needs: [report-fonts]
-    if: always()
+    if: ${{ !cancelled() }}
     # No dependency on the build job: make install --run-tests compiles from
     # scratch itself, and the Maven cache it restores has a prefix fallback, so
     # waiting for build only added its ~4.5 min to the critical path.
