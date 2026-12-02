@@ -29,6 +29,18 @@ MIN_SHARE = 0.4
 MIN_LEAD = 0.25
 
 
+LONG_WORD = 6
+
+
+def _fully_held(text, wanted, held):
+    """Whether the passage holds every number and every word of ``LONG_WORD`` letters or more of the point (all of its
+    words when it has none that long). ``wanted`` and ``held`` are ``document.words`` sets."""
+    numbers = {w for w in document.words(text) if any(c.isdigit() for c in w)}
+    long_words = {w for w in wanted if len(w) >= LONG_WORD}
+    needed = (long_words | numbers) or wanted
+    return needed <= held
+
+
 def repair(draft, passages, selectable):
     """``(draft, counts)``. ``passages`` maps id to text for the whole document, ``selectable`` is the set of
     ids the model may cite. ``draft`` is not changed."""
@@ -52,6 +64,11 @@ def repair(draft, passages, selectable):
             counts['citation-no-passage'] = counts.get('citation-no-passage', 0) + 1
         elif best[0] - runner_up < MIN_LEAD:
             counts['citation-ambiguous'] = counts.get('citation-ambiguous', 0) + 1
+        elif not _fully_held(point['text'], wanted, document.words(passages[best[1]])):
+            # A point with content the new passage does not hold ("takes warfarin" under a wrong citation, the passage only
+            # holding the atrial fibrillation) is not a mis-cited true sentence: it is refused as before, or given the
+            # model's one repair attempt, never made acceptable by re-pointing it.
+            counts['citation-not-fully-held'] = counts.get('citation-not-fully-held', 0) + 1
         else:
             point['evidence_ids'] = [best[1]]
             counts['citation-repointed'] = counts.get('citation-repointed', 0) + 1
