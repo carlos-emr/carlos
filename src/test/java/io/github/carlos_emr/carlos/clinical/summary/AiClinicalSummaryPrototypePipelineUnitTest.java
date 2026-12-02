@@ -246,7 +246,7 @@ class AiClinicalSummaryPrototypePipelineUnitTest {
         var result = generate(chart(3));
         assertThat(result.getClaimsById()).hasSize(3);
         assertThat(result.getView().get("coverage").toString())
-                .contains("source-1", "source-2", "source-3", "cited by 1 statement in this draft; recorded by the host")
+                .contains("source-1", "source-2", "source-3", "cited by 1 statement in this draft.")
                 .doesNotContain("reviewed_not_cited");
     }
 
@@ -271,7 +271,7 @@ class AiClinicalSummaryPrototypePipelineUnitTest {
         var result = generate(chart(2));
         // The host says exactly what happened; it never describes the note as reviewed by the agent.
         assertThat(result.getView().get("coverage").toString())
-                .contains("source-2: no statement cites this note and the model gave no reason; recorded by the host.");
+                .contains("source-2: no statement cites this note and the model gave no reason.");
         assertThat(result.getView().get("validation").toString())
                 .contains("sources_not_cited_without_reason", "source-2");
     }

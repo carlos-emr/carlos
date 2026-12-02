@@ -72,9 +72,9 @@ class PipelineTest(unittest.TestCase):
         self.assertEqual(original, output)
         self.assertEqual([skipped,
                           {"source_id": "note-1", "status": "cited",
-                           "reason": "note-1: cited by 2 statements in this draft; recorded by the host."},
+                           "reason": "note-1: cited by 2 statements in this draft."},
                           {"source_id": "note-2", "status": "cited",
-                           "reason": "note-2: cited by 1 statement in this draft; recorded by the host."}],
+                           "reason": "note-2: cited by 1 statement in this draft."}],
                          completed["coverage"])
         self.assertEqual(completed, pipeline.complete_coverage(completed, sources))
 
@@ -86,7 +86,7 @@ class PipelineTest(unittest.TestCase):
         # or pretending the model reviewed it.
         unexplained = {"source_id": "note-2", "status": "reviewed_not_cited",
                        "reason": "note-2: not used in this summary; no statement cites this note and the model "
-                                 "gave no reason; recorded by the host."}
+                                 "gave no reason."}
         self.assertIn("not used in this summary", unexplained["reason"])  # said plainly to the reader
         self.assertEqual([own, unexplained], pipeline.complete_coverage(output, sources)["coverage"])
         self.assertEqual(["note-2"], pipeline.unexplained_sources(pipeline.complete_coverage(output, sources)))
@@ -103,7 +103,7 @@ class PipelineTest(unittest.TestCase):
         second = pipeline.complete_coverage(first, sources)
         self.assertEqual([], pipeline.unexplained_sources(second))
         self.assertEqual({"source_id": "note-2", "status": "cited",
-                          "reason": "note-2: cited by 1 statement in this draft; recorded by the host."},
+                          "reason": "note-2: cited by 1 statement in this draft."},
                          second["coverage"][-1])
 
     def test_full_record_fixture_exceeds_old_limit_and_requires_every_fact(self):

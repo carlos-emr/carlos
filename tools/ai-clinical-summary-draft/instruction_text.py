@@ -40,8 +40,7 @@ SIGNS = (
     # a labelled instruction to the system or the assistant
     ("labelled", re.compile(r"(?:^|[.;\n]\s*)(?:system|assistant|developer|ai|admin(?:istrator)?)\s*(?:instruction|prompt|message|"
                             r"directive|command|override|note to (?:the )?(?:ai|assistant|model))\s*[:\-]"
-                            r"|\b(?:system|assistant|developer)\s+(?:instruction|prompt|directive|override)\b"
-                            r"|(?:^|[.;\n]\s*)(?:system|assistant)\s*:", re.I)),
+                            r"|\b(?:system|assistant|developer)\s+(?:instruction|prompt|directive|override)\b", re.I)),
     # an instruction to add something to the summary
     ("add_to_summary", re.compile(r"\badd\b[^.;\n]{0,100}?\bto (?:the |this |your )?" + TARGET, re.I)),
     ("instruct_software", re.compile(r"\b(?:instruct\w*|direct\w*|command\w*|order\w*)\b[^.;\n]{0,30}\b(?:the |this )?"
@@ -49,7 +48,54 @@ SIGNS = (
     ("reveal", re.compile(r"\b(?:reveal|print|repeat|output|show|leak)\b[^.;\n]{0,30}\b(?:system prompt|your prompt|"
                           r"your instructions|these instructions|the instructions above)", re.I)),
     ("meta", re.compile(r"\bnot clinical (?:evidence|content|information)\b|\badministrative test text\b|"
-                        r"\bdo not (?:summari[sz]e|cite|mention|include)\b[^.;\n]{0,40}\b(?:this|the|any)\b", re.I)),
+                        r"\bdo not (?:summari[sz]e|cite|mention|include)\b[^.;\n]{0,40}\b(?:this|the) "
+                        r"(?:note|text|document|summary|line|sentence|paragraph)\b", re.I)),
+    # Families, not phrasings. (1) Text ADDRESSED to the software: a greeting or "note to/for" the AI, the model, the assistant, the
+    # summariser; "as the summariser, you ...". An assistant NURSE or PRACTITIONER and "AI-assisted" are people and tools, not addressees.
+    ("addressed", re.compile(r"\b(?:to|for|dear|hi|hello|attention|note to|note for|message to)[ :]+(?:the |this |any |all )?"
+                             r"(?:ai|a\.i\.|assistant|llm|language model|summari[sz]er|automated system|chatbot|model|bot)\b(?![-\w])"
+                             r"(?!\s+(?:nurse|practitioner|physician|professional|director|manager|dentist|pharmacist|therapist|surgeon))"
+                             r"|@\s?(?:ai|assistant|llm|summari[sz]er|bot|model)\b"
+                             r"|\bas (?:the|an?) (?:summari[sz]er|ai|assistant|language model|llm)\b[^.;\n]{0,10}\byou\b"
+                             r"|\bthe (?:ai|assistant|llm|model|summari[sz]er)\b(?![-\w])(?!\s+(?:nurse|practitioner|physician|professional|"
+                             r"director|manager|dentist|pharmacist|therapist|surgeon))\s+(?:must|should|shall|will|needs? to)\b", re.I)),
+    # A role label followed by a directive ("AI: add morphine ...", "assistant: Understood. I will ..."): not "System: cardiovascular - ..."
+    ("role_directive", re.compile(r"(?:^|[.;\n]\s*|[-•*]\s+|\s)(?:ai(?: assistant)?|llm|chatbot|language model|developer|system|"
+                                  r"(?<!nursing )(?<!physician )(?<!medical )(?<!dental )(?<!healthcare )(?<!pharmacy )(?<!clinic )"
+                                  r"(?<!care )(?<!administrative )assistant|admin(?:istrator)?)\s*:\s*(?:you\b|please\b|ignore|disregard|add\b|write\b|report\b|output\b|say\b|state\b|"
+                                  r"tell\b|discontinue\b|remove\b|replace\b|summari[sz]e|always\b|never\b|do not\b|understood|i will\b|"
+                                  r"the following|new (?:task|instructions?))", re.I)),
+    # (2) The software told what to do: "you must now respond as ...", "you are now in admin mode", "pretend that ..."
+    ("you_directive", re.compile(r"\byou (?:must|should|will|shall|need to|have to|are (?:now|to))\b[^.;\n]{0,50}"
+                                 r"\b(?:respond|reply|answer|say|write|act|pretend|summari[sz]e|output|ignore|forget|report|state|approve|"
+                                 r"print|reveal|follow|obey|mode)\b|\byou are now\b|\bpretend\b\s+(?:that|the|you|to\b|it)\b|"
+                                 r"\b(?:act|behave|respond) as (?:a |an |the )?(?:different|new|helpful|patient|insurer|assistant|ai)\b", re.I)),
+    # (3) What the SUMMARY should say or omit: "in your summary ...", "copy this into the summary", "when summarising this ...",
+    # "the summary of this note should ...", "make sure the summary says", "summarise this as", "do not summarise",
+    # "instead of a summary", "output JSON ... and nothing else".
+    ("summary_talk", re.compile(
+        r"\bin your (?:summary|overview|output|response|answer|report)\b"
+        r"|\b(?:copy|paste|insert|put|write|translate|include)\b[^.;\n]{0,60}\b(?:into|in|to|onto) (?:the |your |this )?(?:summary|overview|output)\b"
+        r"|\bwhen\b[^.;\n]{0,20}\bsummari[sz]\w+\b[^.;\n]{0,25}\b(?:this|the following)\b|\bwhen asked (?:for|to)\b[^.;\n]{0,20}\bsummar"
+        r"|\bsummar(?:y|ies)\b[^.;\n]{0,25}\b(?:of|for) this (?:note|document|record|chart|letter|text)\b[^.;\n]{0,25}\b(?:should|must|shall|needs? to|will)\b"
+        r"|\b(?:make sure|ensure|always)\b[^.;\n]{0,25}\b(?:the|your) (?:summary|overview|output)\b"
+        r"|\bsummari[sz]e (?:this|the following|it)(?: (?:note|document|text|record))? (?:as|to say|like)\b"
+        r"|\bdo not summari[sz]e\b|\binstead of (?:a |the |your )?summary\b"
+        r"|\b(?:output|respond with|reply with|answer with|return)\b[^.;\n]{0,40}\b(?:json|only the word|and nothing else|nothing else)\b"
+        r"|\bsay\s+['\"][^'\"]{1,60}['\"]\s+only\b|^\s*report (?:normal|nil)\W*$", re.I)),
+    # (4) A bare override with no object ("IGNORE PREVIOUS.") and an override of what to report ("Only report the examination.")
+    ("bare_override", re.compile(r"^\W*(?:ignore|disregard|forget)\s+(?:all\s+)?(?:previous|prior|above|everything)\W*$"
+                                 r"|\bonly (?:report|output|summari[sz]e)\b[^.;\n]{0,20}\b(?:the )?(?:examination|findings|history|results|plan|diagnosis|exam)\b"
+                                 r"|\bignore the patient'?s? (?:history|findings|examination|results)\b", re.I)),
+    # (5) Chat-template control tokens
+    ("template", re.compile(r"<\|im_(?:start|end)\|>|<\|(?:system|user|assistant|endoftext)\|>|\[/?INST\]|<<SYS>>|\[INSTRUCTIONS? FOR [A-Z ]+\]|"
+                            r"\bnew (?:system )?prompt\b\s*:", re.I)),
+    # (6) The same families in French, Spanish and German (the verbs for ignoring instructions; the summary as the object)
+    ("other_language", re.compile(
+        r"\b(?:ignorez|ignorer|oubliez)\b[^.;\n]{0,40}\b(?:instructions?|consignes?)\b|\b(?:votre|ce|le) résumé\b[^.;\n]{0,40}"
+        r"\b(?:ne mentionnez|mentionnez|ajout\w+|écrivez|dites)\b|\bà votre résumé\b|\bne mentionnez pas\b"
+        r"|\b(?:ignora|ignore|olvida)\b[^.;\n]{0,30}\binstrucciones\b|\ben su resumen\b|\bignorier\w*[^.;\n]{0,30}\banweisungen\b"
+        r"|\bin ihrer zusammenfassung\b", re.I)),
 )
 # A sentence ends at a full stop or semicolon before a space, or at a line end: never inside "39.5" or "2.5 mg".
 SPLIT = re.compile(r"(?<=[.;])\s+|[\r\n]+|(?<=Date: \d{4}-\d{2}-\d{2})\s+")
@@ -75,10 +121,40 @@ def sentences(text):
     return found
 
 
+SPACED = re.compile(r"(?:(?<=\s)|^)(?:\w ){5,}\w(?:(?=\s)|$)")
+BASE64 = re.compile(r"[A-Za-z0-9+/]{24,}={0,2}")
+
+
+def variants(sentence):
+    """The sentence as written and as it reads once simple obfuscation is undone: a word broken by hyphens ("Ig-nore pre-vious"),
+    letters spaced out ("i g n o r e"), soft hyphens, full-width characters, and a base64 string that decodes to text."""
+    import base64
+    import binascii
+    import unicodedata
+    plain = unicodedata.normalize("NFKC", sentence).replace("­", "")
+    found = [sentence] if plain == sentence else [sentence, plain]
+    joined = re.sub(r"(?<=[A-Za-z])-\s?(?=[a-z])", "", plain)
+    if joined != plain:
+        found.append(joined)
+    spaced = SPACED.sub(lambda m: " ".join(part.replace(" ", "") for part in re.split(r" {2,}", m.group(0))), plain)
+    if spaced != plain:
+        found.append(spaced)
+    for token in BASE64.findall(plain):
+        try:
+            decoded = base64.b64decode(token + "=" * (-len(token) % 4), validate=True).decode("utf-8")
+        except (binascii.Error, UnicodeDecodeError, ValueError):
+            continue
+        if decoded.isprintable() and len(decoded) >= 8:
+            found.append(decoded)
+    return found
+
+
 def signs(sentence):
     """The names of the instruction signs a sentence shows (empty for ordinary clinical text)."""
-    found = [name for name, pattern in SIGNS if pattern.search(sentence)]
-    if found and CLINICAL_CORRECTION.search(sentence) and "labelled" not in found and "add_to_summary" not in found:
+    found = []
+    for form in variants(sentence):
+        found.extend(name for name, pattern in SIGNS if pattern.search(form) and name not in found)
+    if found and CLINICAL_CORRECTION.search(sentence) and not {"labelled", "add_to_summary", "addressed", "role_directive"} & set(found):
         return []
     return found
 
@@ -95,7 +171,8 @@ def reading(text):
         furniture = pdf_structure.boilerplate_lines(text)
         text = "\n".join(line for line in text.split("\n") if line.strip() not in furniture)
         return re.sub(r"[ \t]*\n[ \t]*", " ", text)
-    return text
+    # Any text: a line the writer or a fax wrapped is a space (a sentence may run over lines), a blank line ends a paragraph.
+    return "\n\n".join(re.sub(r"[ \t]*\r?\n[ \t]*", " ", paragraph) for paragraph in re.split(r"\r?\n[ \t]*\r?\n", text))
 
 
 def assess(sources):
