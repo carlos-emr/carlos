@@ -131,6 +131,10 @@ def served_problems(record, model_identity):
     """What a record's own calls say about who answered: the served model and provider must be the frozen ones."""
     model, provider = model_parts(model_identity)
     problems = []
+    # An accepted answer with no call at all says nothing about who answered, which is the easiest way to pass this check: a
+    # record that lists no call is refused (a note answered without any model call does not belong in a model comparison).
+    if record.get("accepted") and not record.get("calls"):
+        problems.append("an accepted record lists no call, so it does not say which model and provider answered")
     for number, call in enumerate(record.get("calls") or [], start=1):
         served_model = str(call.get("model") or "").strip().lower()
         served_provider = str(call.get("provider") or "").strip().lower()

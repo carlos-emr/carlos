@@ -146,7 +146,7 @@ def derived_out(out_dir, freeze_sha256, split, code, number):
 
 
 def preflight(args, freeze_text, check=freeze_v2.check, heads_reader=freeze_v2.read_live_heads,
-              pin=freeze_v2.pin_problems, baseline_check=freeze_v2.baseline_problems,
+              pin=freeze_v2.pin_problems, baseline_check=freeze_v2.baseline_problems_for,
               baseline_config=freeze_v2.config_moved):
     """Everything that must be true before a single note is sent. Returns the parsed freeze, or exits.
 
@@ -166,7 +166,7 @@ def preflight(args, freeze_text, check=freeze_v2.check, heads_reader=freeze_v2.r
                 print(problem)
             sys.exit("the freeze file is not pinned: nothing was sent")
         key = {"freeze_sha256": freeze["_sha256"], "split": args.split, "code": args.code, "run": args.run}
-        refusal = ledger.refusal(ledger.path_for(args.freeze), key)
+        refusal = ledger.refusal(ledger.path_for_sha(freeze["_sha256"]), key)
         if refusal:
             sys.exit(refusal)
         if args.out.exists():
@@ -184,7 +184,7 @@ def preflight(args, freeze_text, check=freeze_v2.check, heads_reader=freeze_v2.r
             sys.exit("MOVED: the freeze no longer matches; nothing was sent")
     if args.code == "baseline":
         # The baseline runs on the code v1 froze and with the configuration frozen for it, whatever the split.
-        problems = list(baseline_check(args.baseline_tools)) + list(baseline_config(freeze, "baseline_run_config", args.baseline_tools))
+        problems = list(baseline_check(freeze, args.baseline_tools)) + list(baseline_config(freeze, "baseline_run_config", args.baseline_tools))
         if problems:
             for problem in problems:
                 print(problem)
@@ -218,7 +218,7 @@ def main(argv=None):
     if args.split == "holdout":
         # The start is written BEFORE the first note is sent: a run that dies halfway still counts as started.
         try:
-            ledger.start(ledger.path_for(args.freeze), {"freeze_sha256": freeze["_sha256"], "split": args.split,
+            ledger.start(ledger.path_for_sha(freeze["_sha256"]), {"freeze_sha256": freeze["_sha256"], "split": args.split,
                                                           "code": args.code, "run": args.run}, args.out.name)
         except ValueError as refused:
             sys.exit(str(refused))

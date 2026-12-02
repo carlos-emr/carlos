@@ -42,7 +42,8 @@ Agent 2's independent review found that the freeze, the runs and the verdicts we
   the host added that is `wrongly_added` and a point that `should_have_stayed` fail the candidate like `wrong` and `unsupported`
   (the freeze's decision rule says so).
 - **One run is one start.** The record file's name is DERIVED (`<freeze sha>-<split>-<code>-run<N>.jsonl` in `--out-dir`; there is no
-  `--out`), `--limit` is refused on the held-back split, and `<freeze>.ledger.jsonl` (append only, `ledger.py`) gets a `start` line
+  `--out`), `--limit` is refused on the held-back split, and `ledgers/<freeze sha256>.ledger.jsonl` beside `ledger.py` (named by the freeze's content, so a copy of the freeze has the same
+  ledger; append only; leave the file uncommitted, it is the run's own record) gets a `start` line
   BEFORE the first note is sent: a second start of the same (freeze, split, code, run) is refused until Ben appends a `reset`
   (`ledger.py reset --by Ben --reason ...`, never run by an agent).
 - **The review sheet can be BLINDED.** With `--baseline-runs` the sheet is built from both sides' runs: a row both sides wrote is one

@@ -309,7 +309,9 @@ class Tolerance(unittest.TestCase):
     def test_a_call_served_by_another_model_or_provider_or_one_that_says_nothing_is_refused(self):
         for calls, message in (([{"model": "fake/other", "provider": "FakeProvider"}], "another model"),
                                ([{"model": "fake/model", "provider": "Elsewhere"}], "another provider"),
-                               ([{"model": "fake/model"}], "did not say"), ([{"provider": "FakeProvider"}], "did not say")):
+                               ([{"model": "fake/model"}], "did not say"), ([{"provider": "FakeProvider"}], "did not say"),
+                               # review of agent 2: an accepted record that lists no call at all says nothing either
+                               ([], "lists no call"), (None, "lists no call")):
             with self.subTest(calls=calls), self.assertRaisesRegex(ValueError, message):
                 self.compare_runs(three("baseline"), three("candidate", calls=calls))
         # a dated variant of the frozen model by the same provider is the same model; a longer name is not
@@ -515,12 +517,38 @@ class Freeze(unittest.TestCase):
         freeze = self.build()
         self.assertEqual([], self.check(freeze, baseline=True))
         (self.baseline / "document_distill.py").write_text("print('a different baseline')\n", encoding="utf-8")
-        self.assertEqual(["baseline document_distill.py: not the code v1 froze"], self.check(freeze, baseline=True))
+        self.assertEqual(["baseline document_distill.py: not the code v1 froze",
+                          "baseline document_distill.py: not the file the freeze recorded"], self.check(freeze, baseline=True))
         self.assertEqual(["baseline document_distill.py: not the code v1 froze"], freeze_v2.baseline_problems(self.baseline, self.v1))
         (self.baseline / "document_distill.py").unlink()
         self.assertEqual(["baseline document_distill.py: missing"], freeze_v2.baseline_problems(self.baseline, self.v1))
         with self.assertRaisesRegex(ValueError, "baseline code is not what v1 froze"):
             self.build()
+
+    def test_every_file_of_the_baseline_gateway_is_in_the_freeze_not_only_the_six_v1_hashed(self):
+        # Review of agent 2 on fbd06eb4eb: validate_artifact.py, host_checks.py, pipeline.py ... are imported by the baseline too.
+        freeze = self.build()
+        self.assertIn("document_distill.py", freeze["baseline_files"])
+        for name in ("validate_artifact.py", "host_checks.py", "extra_module.py"):
+            with self.subTest(name=name):
+                (self.baseline / name).write_text("X = 1\n", encoding="utf-8")
+                self.assertEqual([f"baseline {name}: not in the freeze (a file added to the baseline code)"],
+                                 self.check(freeze, baseline=True))
+                (self.baseline / name).unlink()
+        # an edit of a file only the freeze (not v1) knows about is found; so is its removal
+        freeze = self.build_with_extra("pipeline.py")
+        self.assertEqual([], self.check(freeze, baseline=True))
+        (self.baseline / "pipeline.py").write_text("X = 2\n", encoding="utf-8")
+        self.assertEqual(["baseline pipeline.py: not the file the freeze recorded"], self.check(freeze, baseline=True))
+        (self.baseline / "pipeline.py").unlink()
+        self.assertEqual(["baseline pipeline.py: missing (the freeze recorded it)"], self.check(freeze, baseline=True))
+        # a freeze that records no baseline files is refused when the baseline is checked
+        self.assertEqual(["the freeze records no hashes of the baseline's files (baseline_files)"],
+                         freeze_v2.baseline_problems_for({}, self.baseline, self.v1))
+
+    def build_with_extra(self, name):
+        (self.baseline / name).write_text("X = 1\n", encoding="utf-8")
+        return self.build()
 
     def test_the_freeze_file_must_be_tracked_unmodified_and_the_recorded_one(self):
         freeze = self.build()
@@ -608,8 +636,13 @@ class Runner(unittest.TestCase):
                    for label in LABELS]
         self.freeze = {"documents": {"development": entries, "holdout": entries}, "_sha256": "f" * 64}
         self.lines = []
+        import ledger  # noqa: PLC0415
+        self.saved_ledger_dir = ledger.LEDGER_DIR
+        ledger.LEDGER_DIR = self.dir / "ledgers"   # the tests never write into the checkout
 
     def tearDown(self):
+        import ledger  # noqa: PLC0415
+        ledger.LEDGER_DIR = self.saved_ledger_dir
         self.temp.cleanup()
 
     def go(self, summarize, split="development", limit=0, log=None):
@@ -719,6 +752,7 @@ class Runner(unittest.TestCase):
         path = self.dir / "freeze.json"
         path.write_text("{}", encoding="utf-8")
         book = ledger.path_for(path)
+        self.assertEqual(f"{common.file_sha(path)}.ledger.jsonl", book.name)
         key = {"freeze_sha256": "a" * 64, "split": "holdout", "code": "candidate", "run": 1}
         self.assertIsNone(ledger.refusal(book, key))
         ledger.start(book, key, "name.jsonl")
@@ -747,11 +781,20 @@ class Runner(unittest.TestCase):
         freeze_path = self.dir / "freeze.json"
         freeze_path.write_text("{}", encoding="utf-8")
         text = json.dumps({"candidate": {"pr_heads": {}}})
-        ledger.start(ledger.path_for(freeze_path), {"freeze_sha256": common.sha(text), "split": "holdout", "code": "candidate",
-                                                    "run": 1}, "run1.jsonl")
+        ledger.start(ledger.path_for_sha(common.sha(text)), {"freeze_sha256": common.sha(text), "split": "holdout",
+                                                             "code": "candidate", "run": 1}, "run1.jsonl")
         with self.assertRaisesRegex(SystemExit, "ledger already holds"):
             self.preflight(self.args(split="holdout", holdout_confirmed=True), text)
         self.preflight(self.args(split="holdout", holdout_confirmed=True, run=2), text)  # run 2 is another run
+        # the same freeze content passed from a COPY at another path is the same freeze, so the same ledger
+        other = self.dir / "elsewhere" / "freeze-copy.json"
+        other.parent.mkdir()
+        other.write_text(text, encoding="utf-8")
+        copied = self.args(split="holdout", holdout_confirmed=True)
+        copied.freeze = other
+        with self.assertRaisesRegex(SystemExit, "ledger already holds"):
+            self.preflight(copied, text)
+        self.assertEqual(ledger.path_for(other), ledger.path_for_sha(common.sha(text)))
 
     def test_a_baseline_run_needs_the_frozen_baseline_code_and_configuration(self):
         with self.assertRaisesRegex(SystemExit, "baseline code or configuration"):

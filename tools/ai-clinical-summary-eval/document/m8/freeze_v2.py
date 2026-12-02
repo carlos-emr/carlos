@@ -164,8 +164,31 @@ def current_run_config(candidate_tools, model_identity, settings, config_reader=
     return common.config_snapshot(common.effective_config(agent, model_identity, settings))
 
 
-def baseline_problems(baseline_tools, v1=V1_FILE):
-    """The baseline code against v1's own hashes (`sha256.draft_tools`): a baseline run on any other code is void."""
+BASELINE_SUFFIXES = (".py", ".txt", ".json")
+BASELINE_SKIPPED_DIRS = ("__pycache__", "tests", ".git", "node_modules")
+
+
+def baseline_file_hashes(baseline_tools):
+    """The sha256 of every file the baseline gateway could import or read: the `.py`/`.txt`/`.json` files of its directory and
+    the `.py` files of the packages below it (not tests or caches). v1 hashed six files; the six import more of them
+    (`validate_artifact`, `host_checks`, `pipeline` ...), and a file added next to them is imported just as well."""
+    root = Path(baseline_tools)
+    hashes = {}
+    for directory, subdirectories, names in os.walk(root):
+        subdirectories[:] = sorted(d for d in subdirectories if d not in BASELINE_SKIPPED_DIRS)
+        top_level = Path(directory) == root
+        for name in sorted(names):
+            path = Path(directory) / name
+            if path.suffix == ".py" or (top_level and path.suffix in BASELINE_SUFFIXES):
+                hashes[path.relative_to(root).as_posix()] = common.file_sha(path)
+    return hashes
+
+
+def baseline_problems(baseline_tools, v1=V1_FILE, recorded=None):
+    """The baseline code against v1's own hashes (`sha256.draft_tools`): a baseline run on any other code is void.
+
+    With `recorded` (the freeze's `baseline_files`) EVERY file of the baseline gateway is compared as well: an edited, a missing
+    and an added file are all problems. Without it only v1's six files are checked (the check `build` makes before it records)."""
     first = json.loads(Path(v1).read_text(encoding="utf-8"))
     problems = []
     frozen = (first.get("sha256") or {}).get("draft_tools")
@@ -177,7 +200,24 @@ def baseline_problems(baseline_tools, v1=V1_FILE):
             problems.append(f"baseline {name}: missing")
         elif common.file_sha(path) != digest:
             problems.append(f"baseline {name}: not the code v1 froze")
+    if recorded is not None:
+        now = baseline_file_hashes(baseline_tools)
+        for name in sorted(set(recorded) | set(now)):
+            if name not in now:
+                problems.append(f"baseline {name}: missing (the freeze recorded it)")
+            elif name not in recorded:
+                problems.append(f"baseline {name}: not in the freeze (a file added to the baseline code)")
+            elif now[name] != recorded[name]:
+                problems.append(f"baseline {name}: not the file the freeze recorded")
     return problems
+
+
+def baseline_problems_for(freeze, baseline_tools, v1=V1_FILE):
+    """`baseline_problems` against a freeze: v1's hashes and the freeze's own `baseline_files` (a freeze without them is refused)."""
+    recorded = freeze.get("baseline_files")
+    if not isinstance(recorded, dict) or not recorded:
+        return ["the freeze records no hashes of the baseline's files (baseline_files)"]
+    return baseline_problems(baseline_tools, v1, recorded)
 
 
 def pin_problems(freeze_path, expected_sha256, repo=None):
@@ -243,7 +283,9 @@ def build(candidate_tools, heads, model_identity, v1=V1_FILE, document_text=defa
         # a smaller `request_bytes`, `instruction_check` on, another `reasoning_tokens` ... would change what a document yields.
         "model_settings": settings,
         "run_config": current_run_config(candidate_tools, model_identity, settings, config_reader),
-        "baseline_run_config": current_run_config(baseline, model_identity, settings, config_reader),        "decision_rule": {"text": DECISION_RULE, "sha256": common.sha(DECISION_RULE)},
+        "baseline_run_config": current_run_config(baseline, model_identity, settings, config_reader),
+        "baseline_files": baseline_file_hashes(baseline),
+        "decision_rule": {"text": DECISION_RULE, "sha256": common.sha(DECISION_RULE)},
         "tooling": tooling_hashes(),
         "policy": {
             "a_changed_hash_is_a_new_candidate": True, "the_freeze_is_written_before_any_holdout_output": True,
@@ -277,7 +319,7 @@ def check(freeze, candidate_tools, heads, model_identity, v1=V1_FILE, document_t
     `baseline_tools` the baseline side is checked too: its code against v1's hashes and its own configuration."""
     problems = config_moved(freeze, "run_config", candidate_tools, config_reader)
     if baseline_tools is not None:
-        problems += baseline_problems(baseline_tools, v1) if Path(v1).is_file() else ["v1 changed or is missing"]
+        problems += baseline_problems_for(freeze, baseline_tools, v1) if Path(v1).is_file() else ["v1 changed or is missing"]
         problems += config_moved(freeze, "baseline_run_config", baseline_tools, config_reader)
     if freeze.get("version") != VERSION:
         problems.append("not a version 2 freeze file")

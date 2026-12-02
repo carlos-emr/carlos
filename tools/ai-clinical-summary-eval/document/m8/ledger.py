@@ -8,7 +8,8 @@ are three names. The ledger is keyed by what a run IS (the freeze's sha256, the 
 written BEFORE the first note is sent, so a run that crashed halfway still counts as started: a "second try" of a held-back
 run needs the ledger to say so, and only Ben says so (a `reset` line, which this module never writes on its own).
 
-  <freeze>.ledger.jsonl   one JSON object per line, append only:
+  ledgers/<freeze sha256>.ledger.jsonl   (beside this module; named by the freeze's CONTENT, so a copy of the freeze at another
+  path has the same ledger)   one JSON object per line, append only:
       {"event": "start", "freeze_sha256", "split", "code", "run", "out", "started_utc"}
       {"event": "reset", "freeze_sha256", "split", "code", "run", "by", "reason", "reset_utc"}   (Ben's decision)
 
@@ -28,9 +29,19 @@ import common  # noqa: E402
 KEY = ("freeze_sha256", "split", "code", "run")
 
 
+# One fixed directory, one file per FREEZE CONTENT: a copy of the freeze under another name or path has the same sha256 and so the
+# same ledger (a ledger beside the freeze's path was a new, empty ledger for every copy).
+LEDGER_DIR = Path(__file__).resolve().parent / "ledgers"
+
+
+def path_for_sha(freeze_sha256):
+    if not (isinstance(freeze_sha256, str) and len(freeze_sha256) == 64 and all(c in "0123456789abcdef" for c in freeze_sha256)):
+        raise ValueError("the ledger is named by the freeze's full sha256")
+    return LEDGER_DIR / f"{freeze_sha256}.ledger.jsonl"
+
+
 def path_for(freeze_path):
-    path = Path(freeze_path)
-    return path.with_name(path.name + ".ledger.jsonl")
+    return path_for_sha(common.file_sha(freeze_path))
 
 
 def entries(ledger):
@@ -65,6 +76,7 @@ def refusal(ledger, key):
 def _append(ledger, entry):
     """One line, appended and flushed to disk before the caller goes on (O_APPEND: two writers cannot overwrite each other)."""
     line = (json.dumps(entry, sort_keys=True) + "\n").encode("utf-8")
+    Path(ledger).parent.mkdir(parents=True, exist_ok=True)
     descriptor = os.open(str(ledger), os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o644)
     try:
         os.write(descriptor, line)
