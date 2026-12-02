@@ -20,8 +20,11 @@ import re
 STEM = 5
 WORD = re.compile(r"[A-Za-z]+")
 NEGATORS = {'no', 'nil', 'none', 'denies', 'denied', 'denying', 'without', 'nkda', 'nka', 'absent', 'never', 'not',
-            'nor', 'negative', 'free', 'deny', 'excluded', 'nothing'}
-FILLER = {'with', 'that', 'this', 'from', 'have', 'were', 'been', 'there', 'their', 'which', 'when', 'than', 'then',
+            'nor', 'negative', 'free', 'deny', 'excluded', 'nothing', 'absence', 'unlikely'}
+# Words that negate what stands BEFORE them in the clause ("wheeze absent", "fever not present", "PE ruled out").
+POST_NEGATORS = {'absent', 'negative', 'nil', 'excluded'}
+NOT_FOLLOWERS = {'present', 'seen', 'heard', 'noted', 'detected', 'found', 'elicited', 'identified', 'evident'}
+FILLER = {'ruled', 'with', 'that', 'this', 'from', 'have', 'were', 'been', 'there', 'their', 'which', 'when', 'than', 'then',
           'also', 'other', 'into', 'over', 'upon', 'history', 'known', 'evidence', 'signs', 'sign', 'any', 'and',
           'for', 'the', 'was', 'has', 'had', 'are', 'but', 'her', 'his', 'she', 'its', 'reported', 'noted', 'seen',
           'present', 'normal', 'recent', 'current', 'previous', 'patient', 'some', 'associations', 'association',
@@ -32,12 +35,16 @@ SIDE = re.compile(r"\b(left|right)\b", re.I)
 CLAUSE_SPLIT = re.compile(r"[.;:\n,()]+")
 LIST_SPLIT = re.compile(r"\b(?:or|and|nor)\b", re.I)
 # How many words around a mention may hold the negator that covers it.
-AFTER = 10
+AFTER = 40
 SENTENCE_SPLIT = re.compile(r"[.;:\n]+")
 
 
 def _stem(word):
-    return word.lower()[:STEM]
+    """The word's first five letters, with a plural "s" dropped first ("drugs" and "drug" meet)."""
+    word = word.lower()
+    if len(word) > 4 and word.endswith('s') and not word.endswith('ss'):
+        word = word[:-1]
+    return word[:STEM]
 
 
 def _content(words):
@@ -57,11 +64,18 @@ def negated_phrases(passage):
             continue
         lowered = [w.lower() for w in words]
         head = next((i for i, w in enumerate(lowered[:3]) if w in NEGATORS), None)
-        if head is None:
+        # "wheeze absent", "fever not present", "embolism ruled out": the negator FOLLOWS what it negates.
+        tail = next((i for i, w in enumerate(lowered) if i > 0 and (
+            w in POST_NEGATORS or w == 'ruled'
+            or (w == 'not' and i + 1 < len(lowered) and lowered[i + 1] in NOT_FOLLOWERS))), None)
+        if tail is not None:
+            parts = LIST_SPLIT.split(' '.join(words[:tail]))
+        elif head is not None:
+            parts = LIST_SPLIT.split(' '.join(words[head + 1:]))
+        else:
             positive.update(_content(words))
             continue
-        rest = ' '.join(words[head + 1:])
-        for part in LIST_SPLIT.split(rest):
+        for part in parts:
             stems = frozenset(_content(WORD.findall(part)))
             if stems:
                 negated.append(stems)
@@ -87,7 +101,9 @@ def negation_flips(text, cited):
         stems = [_stem(w) for w in words]
         for phrase in phrases:
             positions = [min(i for i, s in enumerate(stems) if s == stem) for stem in phrase if stem in stems]
-            if len(positions) != len(phrase):
+            # Most of the phrase's words must be there ("no assistance needed" meets "assistance"); a single
+            # leftover word of a longer phrase is not a mention.
+            if len(positions) * 2 < len(phrase) + (1 if len(phrase) > 2 else 0) or not positions:
                 continue
             if not _covered(lowered, min(positions), max(positions) - min(positions)):
                 found.append(' '.join(sorted(phrase)))
