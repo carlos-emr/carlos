@@ -25,6 +25,11 @@ What it demonstrates, and where each piece stands in the real page:
 | Sizes as variables (`--cs-visible-rows`, `--cs-row-h`, column widths, open-box width, hover delay) | Yes, with sliders | Variables in place; no clinic setting writes them yet |
 | Each box shown, always shown, tucked away or off; moved between columns; reordered | Yes | Presets only (`ChartSpacePreset`) |
 | Cardiology preset: left and centre as the default; the right column shows only the most recent ECG, ECHO, EST, SECHO and HOLT measurement (one finding per row), and a test with no result follows the empty-box rule. Switch with "Layout:" in the patient bar | Yes | Not yet (needs a measurement-type box loader and a `CARDIOLOGY` preset) |
+| A box reloads by itself after something is added: the popup says which box changed on a per-patient `BroadcastChannel` (as the legacy Tickler popup already does) and only that box is fetched again | Yes ("+" opens a stand-in for the popup) | Not yet |
+| Search the chart: filters every box and the notes as you type and marks the matches; tucked boxes with matches come back into their column, boxes with nothing matching shrink to a dimmed title bar. `/` jumps to it, Escape clears it | Yes | Not yet |
+| Documents listed by date or grouped by type (Consult, Lab, Radiology, Others), toggled in the box header and remembered in the layout | Yes | Not yet |
+| Per-box settings (the ⚙ in each box header): column, position, items to show, heading colour, bold heading, text size; and a font for the whole page. Only listed values or a `#rrggbb` colour are kept | Yes | Not yet |
+| "More boxes" tells empty boxes from boxes with data: dashed grey italic for empty, solid red with a count for data, data first; its title says "all empty" or "N with data" | Yes | Not yet |
 | Empty boxes: tucked into "More boxes", collapsed to the title bar, or shown empty | Yes | Tucked into the "Hidden" panel |
 | "More boxes": a box of boxes at the end of a column that opens on hover | Yes | Not yet (the "Hidden" button) |
 | History (CPP) boxes and read-only encounter notes in the centre | Yes | Placeholder text; next to build |
