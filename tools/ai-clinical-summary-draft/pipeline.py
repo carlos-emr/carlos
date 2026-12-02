@@ -5,6 +5,8 @@ import copy
 import json
 
 import host_checks
+import instruction_text
+import overview_addback
 from validate_artifact import require
 
 REQUEST_BYTES = 16000  # Mirrors ClinicalSummaryAgent.requestBytes().
@@ -176,9 +178,15 @@ def merge(outputs, sources):
 
 
 def finish(output, sources):
-    """Apply the host guarantees to a whole draft: omitted observations, unreported conflicts, then citations."""
-    restored, _added = host_checks.restore_observations(output, sources)
-    restored, _added = host_checks.note_medication_conflicts(restored, sources, host_checks.configured_classes())
+    """Apply the host guarantees to a whole draft: text that is an instruction to software is quarantined (no claim is built
+    on it and the source gets a visible notice), then omitted observations, unreported conflicts, then citations."""
+    output, _notices = instruction_text.quarantine(output, sources)
+    # A source that is nothing but such text is not read for observations or medication conflicts either.
+    usable = instruction_text.usable(sources)
+    restored, _added = host_checks.restore_observations(output, usable)
+    restored, _added = host_checks.note_medication_conflicts(restored, usable, host_checks.configured_classes())
+    # The negatives and the arranged follow-up the claims left out come back as the notes' own sentences.
+    restored, _added = overview_addback.add(restored, usable)
     return complete_coverage(restored, sources)
 
 
@@ -191,6 +199,8 @@ def generate(sources, prompt, schema, infer, validate_part, request_bytes=REQUES
             output = infer(part)
         except OutputLimitError:
             return [item for smaller in split(part) for item in run(smaller)]
+        # A claim that cites a source the model itself marked "excluded" contradicts that review: refused here.
+        output = instruction_text.refuse_excluded_citations(output)
         output = complete_coverage(output, part)
         validate_part(part, output)
         return [output]

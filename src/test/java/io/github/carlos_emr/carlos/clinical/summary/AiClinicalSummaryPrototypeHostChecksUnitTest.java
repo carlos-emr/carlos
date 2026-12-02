@@ -115,8 +115,7 @@ class AiClinicalSummaryPrototypeHostChecksUnitTest {
         assertThat(output).isEqualTo(original);
         JsonNode claim = restored.get("claims").get(1);
         assertThat(claim.get("id").asText()).isEqualTo("host-obs-1");
-        assertThat(claim.get("text").asText()).isEqualTo("Observations recorded on 05/01/26, restored verbatim by the host "
-                + "because the draft omitted them: HR 2; BP 124/78; RR 1; Temp 36.8; SpO2 98.");
+        assertThat(claim.get("text").asText()).isEqualTo("Observations recorded on 05/01/26: HR 2; BP 124/78; RR 1; Temp 36.8; SpO2 98.");
         assertThat(claim.get("source_ids")).containsExactly(JSON.getNodeFactory().textNode("note-9"));
         JsonNode results = restored.get("sections").get(1);
         assertThat(results.get("id").asText()).isEqualTo("results_observations");
@@ -130,7 +129,7 @@ class AiClinicalSummaryPrototypeHostChecksUnitTest {
     void writesTheRestoredStatementInTheDateFormatTheDraftAlreadyUses() {
         ObjectNode restored = ClinicalSummaryHostChecks.restoreObservations(
                 draft("On 2026-01-05 the knee replacement was reviewed.", "note-9"), sources("note-9", "2026-01-05", BLOCK));
-        assertThat(restored.get("claims").get(1).get("text").asText()).startsWith("Observations recorded on 2026-01-05, restored");
+        assertThat(restored.get("claims").get(1).get("text").asText()).startsWith("Observations recorded on 2026-01-05: ");
     }
 
     @Test
@@ -231,7 +230,7 @@ class AiClinicalSummaryPrototypeHostChecksUnitTest {
         ObjectNode noted = ClinicalSummaryHostChecks.noteMedicationConflicts(output, sources, CLASSES);
         JsonNode claim = noted.get("claims").get(2);
         assertThat(claim.get("id").asText()).isEqualTo("host-med-1");
-        assertThat(claim.get("text").asText()).isEqualTo("Medication records conflict, as found by the host: tinzaparin (05/01/26) "
+        assertThat(claim.get("text").asText()).isEqualTo("Medication records conflict: tinzaparin (05/01/26) "
                 + "and enoxaparin (06/01/26) belong to the same drug class (ATC B01AB) and no note records either being stopped, "
                 + "so the record does not show which is intended.");
         assertThat(noted.get("sections").get(0).get("claim_ids").toString()).isEqualTo("[\"c1\",\"host-med-1\"]");
