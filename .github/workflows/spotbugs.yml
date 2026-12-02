@@ -101,9 +101,11 @@ jobs:
           set -o pipefail
           run_spotbugs() {
             # Use the plugin coordinates from the active POM profile and avoid
-            # plugin-prefix metadata lookups. Bound Maven's Retry-After waits.
+            # plugin-prefix metadata lookups. Bound delays for Resolver and Wagon.
             docker exec -e MAVEN_OPTS=-Xmx4g carlos-tomcat-dev mvn \
-              -B -ntp -Daether.connector.http.retryHandler.intervalMax=10000 \
+              -B -ntp -V \
+              -Daether.connector.http.retryHandler.intervalMax=10000 \
+              -Dmaven.wagon.httpconnectionManager.maxBackoffSeconds=10 \
               compile com.github.spotbugs:spotbugs-maven-plugin:spotbugs \
               -Pspotbugs,skip-dependency-lock \
               -Dspotbugs.maxHeapMb=4096 \
@@ -115,10 +117,12 @@ jobs:
           if run_spotbugs 2>&1 | tee "$log"; then
             exit 0
           fi
-          if ! grep -Eq 'repo\.maven\.apache\.org/maven2.*status( code)?: 429([^0-9]|$)' "$log"; then
+          central_host='(repo\.maven\.apache\.org|repo1\.maven\.org)/maven2'
+          rate_limit='(status( code)?:?[[:space:]]+429|HTTP(/[0-9.]+)?[[:space:]]+429|429[[:space:]]+Too Many Requests)([^0-9]|$)'
+          if ! grep -Eiq "$central_host.*$rate_limit" "$log"; then
             exit 1
           fi
-          echo "::warning::Maven Central rate-limited SpotBugs. Retrying via repo1.maven.org."
+          echo "::warning::Maven Central rate-limited SpotBugs. Retrying via the Google Cloud Maven Central mirror."
           run_spotbugs --settings .github/spotbugs/maven-alternate-central-settings.xml
 
       - name: Resolve SpotBugs XML report path
