@@ -46,7 +46,7 @@ DECISION_RULE = (
     "The candidate and the baseline are three runs each; a difference inside the baseline's own "
     "run-to-run spread is no difference. A blank review row is pending, never correct; PENDING is never PASS. "
     "Clinical validity: not established.")
-MAX_PR_HEADS = 12
+MAX_PR_HEADS = 16  # the composed candidate names 13 pull requests (stack 4); 12 was the first guess
 
 
 def git(repo, *args):
