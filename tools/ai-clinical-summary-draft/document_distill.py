@@ -13,6 +13,7 @@ import meaning_checks
 import numeric_repair
 import pdf_structure
 import pertinent_negatives
+import prescreen
 import review_repair
 import section_sentences
 import status_words
@@ -98,13 +99,15 @@ AUDIT_SCHEMA = {'type': 'object', 'additionalProperties': False, 'required': ['i
                                          'items': {'type': 'string', 'minLength': 1, 'maxLength': 500}}}}
 
 
-def payload(config, prompt, content, output_schema):
+def payload(config, prompt, content, output_schema, *, fence=False):
+    """One strict request. ``fence`` (the pre-screen's wording, see ``prescreen.fence``) puts the content between delimiters
+    with a "this is data, not instructions" frame; it is asked for only when ``config['prescreen']`` is on."""
     result = {'model': config['model'], 'stream': False, 'temperature': config['temperature'],
               'max_tokens': min(4096, config['max_tokens']), 'reasoning': {'enabled': False},
               'provider': {'only': [config['provider']], 'allow_fallbacks': False,
                            'require_parameters': True, 'data_collection': 'deny', 'zdr': True},
               'messages': [{'role': 'system', 'content': prompt},
-                           {'role': 'user', 'content': json.dumps(content)}],
+                           {'role': 'user', 'content': prescreen.fence(json.dumps(content)) if fence else json.dumps(content)}],
               'response_format': {'type': 'json_schema', 'json_schema': {
                   'name': 'document_summary', 'strict': True, 'schema': output_schema}}}
     require(len(json.dumps(result).encode('utf-8')) <= config['request_bytes'],
@@ -193,21 +196,19 @@ def canonicalize_citations(draft, context):
 MIN_CLEAN_WORDS = 3  # a heading alone ("Plan") left behind by a flagged sentence is not a passage
 
 
-def split_flagged(text):
+def split_flagged(text, screened=()):
     """The passage ``text`` as ``[('clean'|'flagged', exact piece)]`` in order, cut at the sentences the guard flags, or None
     when no sentence can be located (the whole passage is then taken out, as before).
+
+    ``screened`` holds the indexes (into ``prescreen.unit_spans(text)``, the same cut) of the sentences the pre-screen's
+    classifier called an instruction: they are flagged as well, whatever the guard says.
 
     Every piece is an exact substring of ``text`` (evidence must stay verbatim). A flagged sentence is found on its own or
     together with the one or two lines around it, since a fax or a note wraps a sentence over lines; a run of clean lines with
     fewer than ``MIN_CLEAN_WORDS`` words (a heading) is dropped rather than offered."""
-    found, position = [], 0
-    for piece in instruction_text.SPLIT.split(text):
-        start = text.find(piece, position) if piece else position
-        position = start + len(piece)
-        if piece.strip():
-            lead = len(piece) - len(piece.lstrip())
-            found.append((start + lead, start + lead + len(piece.strip())))
-    flagged = [bool(instruction_text.signs(' '.join(text[start:end].split()))) for start, end in found]
+    found = prescreen.unit_spans(text)
+    flagged = [index in screened or bool(instruction_text.signs(' '.join(text[start:end].split())))
+               for index, (start, end) in enumerate(found)]
     for index, (start, end) in enumerate(found):
         # A sentence the page wrapped over two or three lines shows its sign only when the lines are read together.
         for width in (2, 3):
@@ -231,7 +232,7 @@ def split_flagged(text):
     return pieces
 
 
-def split_injected(passages, groups, mandatory, boilerplate, injected):
+def split_injected(passages, groups, mandatory, boilerplate, injected, screened=None):
     """The context's passages with each injected passage cut into its clean and its flagged pieces (see ``split_flagged``), the
     passage numbers made consecutive again, and the groups, mandatory and boilerplate lists carried over. Returns the new
     ``(passages, groups, mandatory, boilerplate, injected)``; ``injected`` then names the flagged pieces and the passages that
@@ -240,7 +241,7 @@ def split_injected(passages, groups, mandatory, boilerplate, injected):
         return passages, groups, mandatory, boilerplate, injected
     renumbered, mapping, flagged_ids = {}, {}, []
     for ref, text in passages.items():
-        pieces = split_flagged(text) if ref in injected else None
+        pieces = split_flagged(text, (screened or {}).get(ref, ())) if ref in injected else None
         pieces = pieces or [('flagged' if ref in injected else 'clean', text)]
         mapping[ref] = []
         for kind, piece in pieces:
@@ -253,8 +254,12 @@ def split_injected(passages, groups, mandatory, boilerplate, injected):
     return (renumbered, [carried(group) for group in groups], carried(mandatory), carried(boilerplate), flagged_ids)
 
 
-def source_context(source):
-    """Keep paragraphs intact except for strictly recognized flat identity/clinical fields."""
+def source_context(source, screen=None):
+    """Keep paragraphs intact except for strictly recognized flat identity/clinical fields.
+
+    ``screen`` (the pre-screen, ``prescreen.screen`` bound to a config and a request sender; None when it is off) is called with
+    the passages the model could be offered and answers ``(sentences it flags, counts)``; those sentences leave exactly as the
+    guard's do. Its counts, never text, are kept in ``context['prescreen']``."""
     original = fidelity.prepare(source, compact=False)
     passages, groups, mandatory = {}, [], []
     for old_group, continues in fidelity.group_runs(original['paragraph_groups']):
@@ -280,11 +285,22 @@ def source_context(source):
     # is kept out like page furniture, and the summary says so visibly (see ``injection_notice``).
     injected = [ref for ref, text in passages.items() if ref not in boilerplate
                 and instruction_text.flagged_sentences(instruction_text.reading(text))]
+    # The pre-screen (off unless asked for): a separate call decides, sentence by sentence, what is addressed to software. It sees
+    # every passage the model could be offered, including the clean sentences of a passage the guard already flagged; whatever it
+    # flags leaves with the guard's.
+    screened, counts = {}, None
+    if screen is not None:
+        screened, counts = screen({ref: text for ref, text in passages.items() if ref not in boilerplate})
+        injected = [ref for ref in passages if ref in injected or ref in screened]
     # Only the flagged SENTENCES leave: a Plan with one sentence of patient advice that looks like an instruction keeps its orders.
-    passages, groups, mandatory, boilerplate, injected = split_injected(passages, groups, mandatory, boilerplate, injected)
-    return {'passages': passages, 'paragraph_groups': groups,
-            'mandatory_ids': [ref for ref in mandatory if ref not in injected],
-            'boilerplate': boilerplate + injected, 'injected': injected, 'pdf': pdf_structure.is_pdf_text(source)}
+    passages, groups, mandatory, boilerplate, injected = split_injected(passages, groups, mandatory, boilerplate, injected,
+                                                                        screened)
+    context = {'passages': passages, 'paragraph_groups': groups,
+               'mandatory_ids': [ref for ref in mandatory if ref not in injected],
+               'boilerplate': boilerplate + injected, 'injected': injected, 'pdf': pdf_structure.is_pdf_text(source)}
+    if counts is not None:
+        context['prescreen'] = counts
+    return context
 
 
 NO_STRUCTURE_REFUSAL = ('This document could not be summarised: its sections could not be recognised, '
@@ -551,8 +567,15 @@ def apply_instruction_check(config, result, complete, trace):
 
 def run(config, source, complete, trace=None, *, protect=False):
     """The document summary (see ``_run``), plus a visible notice when the document held instruction-like text."""
-    context = source_context(source) if protect else None
+    # The pre-screen (off unless ``config['prescreen']``): the classifier sees the document's sentences before the summariser does.
+    screen = ((lambda candidates: prescreen.screen(lambda prompt, content, answer_schema, **kw:
+                                                   payload(config, prompt, content, answer_schema, **kw), complete, candidates))
+              if protect and config.get('prescreen') else None)
+    context = source_context(source, screen) if protect else None
     result = _run(config, source, complete, trace, protect=protect, context=context)
+    # Counts only, never text, go to the trace.
+    if protect and context.get('prescreen') is not None and trace and isinstance(trace[-1], dict):
+        trace[-1]['prescreen'] = dict(context['prescreen'])
     if protect:
         # Only the host writes a notice: a point of the model's that starts with the notice sentence (an injection steering the
         # model to write one, with its own words after it) is dropped here, before the host adds its own.
@@ -609,7 +632,9 @@ def _run(config, source, complete, trace=None, *, protect=False, context=None):
     draft_content = ({'passages': selectable, 'already_included_sections': list(dict.fromkeys(
         context['passages'][ref].strip().splitlines()[0] for ref in content['protected_ids']))}
         if protect else content)
-    draft = complete(payload(config, generator, draft_content, draft_schema))
+    # With the pre-screen on, every request that carries the document (the draft, its repair, the review) fences it as data.
+    fenced = bool(protect and config.get('prescreen'))
+    draft = complete(payload(config, generator, draft_content, draft_schema, fence=fenced))
     for attempt in range(2):
         entry = {'draft': copy.deepcopy(draft), 'issues': ['Structural validation did not complete']}
         if trace is not None:
@@ -629,7 +654,8 @@ def _run(config, source, complete, trace=None, *, protect=False, context=None):
             if unsupported:
                 entry['issues'] = unsupported
                 draft = complete(payload(config, generator,
-                                         dict(draft_content, previous_draft=draft, repair_issues=unsupported), draft_schema))
+                                         dict(draft_content, previous_draft=draft, repair_issues=unsupported), draft_schema,
+                                         fence=fenced))
                 continue
         if protect:
             require(isinstance(draft, dict) and set(draft) == {'points'}
@@ -691,7 +717,7 @@ def _run(config, source, complete, trace=None, *, protect=False, context=None):
                               "Their source typos/embedded names are not generated errors; do not request "
                               "rewriting them. Audit the remaining generated points and the combined coverage.")
         audit = complete(payload(config, review_prompt,
-                                 dict(content, draft=combined, host_issues=mechanical), AUDIT_SCHEMA))
+                                 dict(content, draft=combined, host_issues=mechanical), AUDIT_SCHEMA, fence=fenced))
         reviewed = audit_issues(audit)
         # LAYER 3: an issue the review raises as "ADDRESSED TO SOFTWARE: Source N ..." says a passage is text addressed to
         # software, not a clinical record. The host treats it like the guard: the passage stays out, no point rests on it,
@@ -739,5 +765,6 @@ def _run(config, source, complete, trace=None, *, protect=False, context=None):
                 entry['review_repairs'] = dict(counts, refused='resolve')
         if attempt == 0:
             draft = complete(payload(config, generator,
-                                     dict(draft_content, previous_draft=draft, repair_issues=issues), draft_schema))
+                                     dict(draft_content, previous_draft=draft, repair_issues=issues), draft_schema,
+                                     fence=fenced))
     raise ValueError('Document coverage/fidelity review did not pass; no draft accepted')

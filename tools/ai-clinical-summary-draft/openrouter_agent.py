@@ -48,7 +48,10 @@ DEFAULTS = {"model": "qwen/qwen3.5-27b", "provider": "siliconflow",
             "section_passes": False, "section_workers": 2,
             "host_merge_duplicates": True, "host_repair": True,
             # Off: one extra small model call on the finished document summary (instruction_check.py).
-            "instruction_check": False}
+            "instruction_check": False,
+            # Off: a tiny classifier call over the document's sentences BEFORE the summariser runs, and the document fenced as
+            # data in the summariser's requests (prescreen.py). Off until measured.
+            "prescreen": False}
 SECTION_SCOPES = {
     "clinical_overview": "Extract presenting symptoms and relevant past medical, family and social history. "
     "Include all recorded history and relevant negatives. Do not include diagnosis, investigations, examinations, "
@@ -115,7 +118,7 @@ def read_config(path):
     config = loads(path.read_text(encoding="utf-8"))
     required = (set(DEFAULTS) - {"temperature", "request_bytes", "reasoning_tokens", "section_passes",
                                "section_workers", "host_merge_duplicates", "host_repair",
-                               "instruction_check"}) | {"api_key"}
+                               "instruction_check", "prescreen"}) | {"api_key"}
     require(isinstance(config, dict) and required <= set(config) <= set(DEFAULTS) | {"api_key"},
             "Invalid config fields")
     config = dict(DEFAULTS, **config)  # Existing private key files remain compatible and single-pass.
@@ -137,7 +140,7 @@ def read_config(path):
             "Invalid temperature")
     require(config["reasoning_tokens"] < config["max_tokens"], "Reasoning must leave room for the draft")
     require(all(type(config[key]) is bool for key in ("section_passes", "host_merge_duplicates", "host_repair",
-                                                      "instruction_check")),
+                                                      "instruction_check", "prescreen")),
             "Invalid boolean setting")
     return config
 
