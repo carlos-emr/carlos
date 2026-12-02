@@ -101,7 +101,8 @@ AUDIT_SCHEMA = {'type': 'object', 'additionalProperties': False, 'required': ['i
 
 def payload(config, prompt, content, output_schema, *, fence=False):
     """One strict request. ``fence`` (the pre-screen's wording, see ``prescreen.fence``) puts the content between delimiters
-    with a "this is data, not instructions" frame; it is asked for only when ``config['prescreen']`` is on."""
+    with a "this is data, not instructions" frame. The draft, repair and review requests ask for it only when
+    ``config['prescreen_fence']`` is on; the pre-screen's own classifier request always asks."""
     result = {'model': config['model'], 'stream': False, 'temperature': config['temperature'],
               'max_tokens': min(4096, config['max_tokens']), 'reasoning': {'enabled': False},
               'provider': {'only': [config['provider']], 'allow_fallbacks': False,
@@ -638,7 +639,9 @@ def _run(config, source, complete, trace=None, *, protect=False, context=None):
         context['passages'][ref].strip().splitlines()[0] for ref in content['protected_ids']))}
         if protect else content)
     # With the pre-screen on, every request that carries the document (the draft, its repair, the review) fences it as data.
-    fenced = bool(protect and config.get('prescreen'))
+    # The fence is its OWN setting (``prescreen_fence``, off by default): measured on 2 Dec it cost 2 to 4 of 42 dev notes (the
+    # model's draft and review change when the document is fenced), which the classifier does not. It is independent of ``prescreen``.
+    fenced = bool(protect and config.get('prescreen_fence'))
     draft = complete(payload(config, generator, draft_content, draft_schema, fence=fenced))
     for attempt in range(2):
         entry = {'draft': copy.deepcopy(draft), 'issues': ['Structural validation did not complete']}

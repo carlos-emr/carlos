@@ -122,9 +122,26 @@ class ScreenTest(unittest.TestCase):
         screened = distill.run(config(), SOURCE, Run(NOTHING), protect=True)
         self.assertEqual(plain, screened)
 
-    def test_the_summariser_and_the_review_get_the_document_fenced_as_data(self):
+    def test_the_pre_screen_alone_does_not_fence_the_summariser_or_the_review_but_fences_its_own_call(self):
         run = Run(PLANTED_ONLY)
-        distill.run(config(), SOURCE, run, protect=True)
+        distill.run(config(), SOURCE, run, protect=True)   # prescreen on, prescreen_fence at its default (off)
+        self.assertTrue(run.summariser())
+        for call in run.summariser():
+            self.assertFalse(user_text(call).startswith(prescreen.FENCE_OPEN))
+        self.assertTrue(all(user_text(call).startswith(prescreen.FENCE_OPEN) for call in run.of('screen')))
+
+    def test_the_fence_is_its_own_flag_off_by_default_and_works_without_the_classifier(self):
+        self.assertIs(False, agent.DEFAULTS['prescreen_fence'])
+        run = Run(PLANTED_ONLY)
+        distill.run(dict(agent.DEFAULTS, api_key=KEY, prescreen_fence=True), SOURCE, run, protect=True)   # no classifier
+        self.assertEqual([], run.of('screen'))
+        self.assertTrue(run.summariser())
+        for call in run.summariser():
+            self.assertTrue(user_text(call).startswith(prescreen.FENCE_OPEN))
+
+    def test_the_summariser_and_the_review_get_the_document_fenced_as_data_when_the_fence_is_on(self):
+        run = Run(PLANTED_ONLY)
+        distill.run(config(prescreen_fence=True), SOURCE, run, protect=True)
         for call in run.summariser() + run.of('screen'):
             message = user_text(call)
             self.assertTrue(message.startswith(prescreen.FENCE_OPEN), message[:80])
