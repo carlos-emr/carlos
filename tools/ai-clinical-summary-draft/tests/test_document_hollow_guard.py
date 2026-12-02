@@ -73,9 +73,10 @@ class HollowGuardTest(unittest.TestCase):
         self.assertEqual(['Plan', 'Medications'], [p['text'].split('\n', 1)[0] for p in output['points']])
 
     def test_the_heading_condition_does_not_rescue_text_the_host_could_not_split(self):
-        # A PDF's wrapped chunks: a first line that is merely short ("Next Steps: - ...", a wrap) is not a heading.
-        chunk = ("Next Steps: - Decision to perform neurological assessment - Urgent investigations planned, including bloods "
-                 "and imaging, once the patient has been stabilised on the ward and the family has been informed of the plan. " * 3)
+        # A PDF's wrapped chunks with no heading of the host's lists in them: long runs of sentences are not sections. (Text with a
+        # recognisable heading is cut at it once the structure recovery of #6457 is in; this one has none, so it stays one chunk.)
+        chunk = ("The patient was seen on the ward and the plan for the next days was discussed at length with the family, "
+                 "including the investigations that are needed once she has been stabilised and the people who will visit. " * 3)
         source = "\nPage 1:\nFictional Valley Health Network (FAKE)\n" + chunk + "\n\n" + chunk
         context = distill.source_context(source)
         self.assertTrue(distill.hollow_document(source, context))
