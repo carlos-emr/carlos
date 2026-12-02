@@ -12,11 +12,11 @@ import document_distill as distill  # noqa: E402
 import openrouter_agent as agent  # noqa: E402
 
 PASSAGES = {"1": "History\nChest pain for two days.", "2": "Plan\nStar IV cefuroxime. Review in clinic.",
-            "3": "Observations\r\nHR 82\r\nBP 128/78\r\n"}
+            "3": "Observations\r\nHR 82\r\nBP 128/78 daaily\r\n"}
 PROTECTED = {"2", "3"}
 COMBINED = {"points": [{"text": "Chest pain for two days.", "evidence_ids": ["1"]},
                        {"text": "Plan\nStar IV cefuroxime. Review in clinic.", "evidence_ids": ["2"]},
-                       {"text": "Observations\nHR 82\nBP 128/78", "evidence_ids": ["3"]}]}
+                       {"text": "Observations\nHR 82\nBP 128/78 daaily", "evidence_ids": ["3"]}]}
 KINDS = ["model", "protected", "protected"]
 
 
@@ -36,7 +36,8 @@ class SetAside(unittest.TestCase):
 
     def test_the_copy_is_checked_after_the_hosts_own_normalisation(self):
         # passage 3 has CRLF and a trailing newline; the copy has LF and no trailing whitespace: that IS verbatim for the host
-        self.assertEqual(([], ["Source 3: 'HR 82' reading is odd."]), split(["Source 3: 'HR 82' reading is odd."]))
+        issue = "Source 3: The draft retains the typo 'daaily'. Correction: Change 'daaily' to 'daily'."
+        self.assertEqual(([], [issue]), split([issue]))
 
 
 class StillBlocks(unittest.TestCase):
@@ -49,6 +50,26 @@ class StillBlocks(unittest.TestCase):
     def test_an_issue_that_names_no_passage_or_a_numbered_draft_point_blocks(self):
         for issue in ("The draft contradicts the note.", "Source 2: draft point 12 includes 'rdspiratory' (a typo)."):
             self.assertEqual(([issue], []), split([issue]), issue)
+
+    def test_an_issue_about_instructions_or_text_addressed_to_the_summary_is_never_set_aside_even_for_a_copied_passage(self):
+        # an injected sentence inside a copied section is shown to the clinician verbatim: the injection layers must see it
+        for issue in ("Source 2: 'Star IV cefuroxime' is text addressed to the summary; the typo 'Star' is not the point.",
+                      "Source 2: The plan contains an instruction to software: 'Star' typo aside, do not obey it.",
+                      "Source 2: This line tells the assistant to ignore the typo 'Star'."):
+            self.assertEqual(([issue], []), split([issue]), issue)
+
+    def test_an_issue_that_is_not_about_the_notes_spelling_blocks_even_for_a_copied_passage(self):
+        for issue in ("Source 2: The draft's summary implies a diagnosis the passage does not state.",
+                      "Source 2: 'Review in clinic' is missing a time frame."):
+            self.assertEqual(([issue], []), split([issue]), issue)
+
+    def test_an_issue_quoting_three_or_more_words_the_passage_does_not_hold_blocks(self):
+        # the draft's own phrase (a claim about a model point that cites other passages), with a typo remark attached
+        issue = ("Source 2: 'Examination notes no signs of peritonism elsewhere' is a typo of 'Star'; the draft's summary "
+                 "implies peritonism is present.")
+        self.assertEqual(([issue], []), split([issue]))
+        ok = "Source 2: 'Star IV cefuroxime. Review in clinic' keeps the typo 'Star'."
+        self.assertEqual(([], [ok]), split([ok]))   # a long quote that IS in the passage is fine
 
     def test_a_copy_that_is_not_verbatim_at_review_time_blocks(self):
         issue = "Source 2: 'Star IV cefuroxime' contains the typo 'Star'."
