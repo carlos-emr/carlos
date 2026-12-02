@@ -215,12 +215,38 @@ HOLLOW_MIN_CHARS = 1000
 HOLLOW_MIN_MEAN_PASSAGE = 500
 
 
+# The section headings clinical notes print on a line of their own ("Plan", "Past Medical History", "Medications:"). A
+# short first line that merely happens to be short (a PDF wrap, "Next Steps: - Decision ..."), or a page marker, is not one:
+# only a heading from this list counts, so a text the host could not split is still recognised as hollow.
+HEADING_NAMES = frozenset(name.lower() for name in (
+    "History", "History of Presenting Complaint", "Presenting Complaint", "Past Medical History", "Family History",
+    "Social History", "Review of Systems", "Systems Review", "Examination", "On Examination", "Observations", "Investigations",
+    "Test Results", "Results", "Impression", "Diagnosis", "Diagnoses", "Procedure", "Medications", "Current Medications",
+    "Allergies", "Plan", "Referral", "Findings", "Assessment", "Assessment and Plan", "Subjective", "Objective",
+    "Reason for Visit", "Reason for Referral", "Chief Complaint", "History of Present Illness", "Physical Examination",
+    "Follow-up", "Follow Up", "Hospital Course", "Discharge Medications", "Discharge Diagnosis", "Summary",
+    "Recommendations", "Conclusion", "Vital Signs", "Next Steps", "Disposition", "Problem List", "Medication List"))
+
+
+def opens_with_heading(passage):
+    """Whether the passage's first line is one of ``HEADING_NAMES``, alone on the line (a colon allowed) with text after it."""
+    first, _, rest = passage.strip().partition('\n')
+    return bool(rest.strip()) and first.strip().rstrip(':').strip().lower() in HEADING_NAMES
+
+
 def hollow_document(source, context):
-    """True when a document is long and was split only into long, unlabelled chunks (no recognised sections)."""
+    """True when a document is long and was split only into long, unlabelled chunks (no recognised sections).
+
+    A note whose sections carry their own headings is never hollow, however long its few sections are (a two-section
+    "Plan" and "Medications" note of 1,400 characters is a complete note): the rule is for text the host could not split,
+    where fewer than half of the passages open with a heading."""
     passages = context['passages']
     if not passages or len(source) < HOLLOW_MIN_CHARS:
         return False
-    return sum(len(text) for text in passages.values()) / len(passages) >= HOLLOW_MIN_MEAN_PASSAGE
+    if sum(len(text) for text in passages.values()) / len(passages) < HOLLOW_MIN_MEAN_PASSAGE:
+        return False
+    headed = sum(1 for text in passages.values() if opens_with_heading(text))
+    return headed * 2 < len(passages)
 
 
 QUALIFIED_NEGATION = re.compile(
