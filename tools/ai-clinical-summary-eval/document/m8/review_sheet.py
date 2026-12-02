@@ -29,6 +29,12 @@ without printing a name. Usage:
   review_sheet.py generate --freeze F --runs R1 [R2 R3] --split holdout|development --out DIR [--seed S] [--facts FILE]
   review_sheet.py check --freeze F --runs R1 [R2 R3] --split ... --sheet SHEET [SHEET2] [--seed S] [--out SUMMARY.json]
 Two runs after the first only get the rows that differ from the earlier runs (the same row text is one row).
+
+For a reviewer who works from paper (a BLINDED sheet only; see review_print.py):
+  review_sheet.py print --sheet DIR/review.csv --out DIR/print.html [--hints]
+  review_sheet.py import --sheet DIR/review.csv --typed TYPED.csv --code SHEETCODE --reviewer NAME --date D --out DIR/filled.csv
+`print` writes one page file (print it from a browser); `import` turns the verdicts typed from the paper into a filled sheet that
+`check` reads. Neither needs the freeze, the runs or the key.
 """
 import argparse
 import csv
@@ -525,7 +531,41 @@ def validated_runs(freeze, freeze_sha, split, code, paths):
         raise ValueError("the run files are not that side's runs of this freeze: " + "; ".join(problems[:6]))
 
 
+def paper(argv):
+    """`print` and `import`: the blinded sheet on paper and the typed verdicts back (see review_print.py). They read only the
+    sheet, never the freeze, the runs or the key."""
+    import review_print  # noqa: E402  (a module that imports this one)
+    parser = argparse.ArgumentParser(prog="review_sheet.py", description=review_print.__doc__,
+                                     formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = parser.add_subparsers(dest="command", required=True)
+    printer = sub.add_parser("print", help="a printable page file for a blinded review.csv")
+    printer.add_argument("--sheet", type=Path, required=True)
+    printer.add_argument("--out", type=Path, required=True)
+    printer.add_argument("--hints", action="store_true", help="also print the sheet's own flags and negated-finding hint")
+    importer = sub.add_parser("import", help="typed verdicts from the paper -> the filled review.csv that `check` reads")
+    importer.add_argument("--sheet", type=Path, required=True, help="the generated blinded review.csv")
+    importer.add_argument("--typed", type=Path, required=True, help="CSV: row, verdict[, comment, facts]")
+    importer.add_argument("--code", required=True, help="the sheet code printed on every page")
+    importer.add_argument("--reviewer", required=True)
+    importer.add_argument("--date", required=True)
+    importer.add_argument("--out", type=Path, required=True)
+    args = parser.parse_args(argv)
+    try:
+        if args.command == "print":
+            result = review_print.run_print(args.sheet, args.out, args.hints)
+        else:
+            result = review_print.run_import(args.sheet, args.typed, args.code, args.reviewer, args.date, args.out)
+    except ValueError as refused:
+        print(f"REFUSED: {refused}")
+        return 2
+    print(json.dumps(result, sort_keys=True))
+    return 0
+
+
 def main(argv=None):
+    argv = list(sys.argv[1:] if argv is None else argv)
+    if argv and argv[0] in ("print", "import"):
+        return paper(argv)
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest="command", required=True)
     for name in ("generate", "check"):
