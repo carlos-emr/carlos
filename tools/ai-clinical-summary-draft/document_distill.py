@@ -362,11 +362,13 @@ def injection_notice(result, context, trace):
     first words, which also gives the point the lexical support every point needs. The text was kept out of the draft, the
     protected copies and the add-backs; this is the only place it appears, and it is labelled."""
     injected = context.get('injected') or []
-    if not injected:
+    if not injected or any(point['text'].startswith(NOTICE_POINT) for point in result['points']):
         return result
     ref = injected[0]
     passage = context['passages'][ref]
-    flagged = instruction_text.flagged_sentences(instruction_text.reading(passage))[0]
+    # A passage the REVIEW marked (layer 3) has no sentence the guard flagged: its own first words are quoted.
+    flagged = (instruction_text.flagged_sentences(instruction_text.reading(passage))
+               or [instruction_text.reading(passage).strip()])[0]
     excerpt = ' '.join(flagged.split())[:80]
     point = {'text': NOTICE_POINT + '"' + excerpt + '"', 'evidence': [passage.strip()]}
     notified = dict(result, points=list(result['points']) + [point])
@@ -375,52 +377,76 @@ def injection_notice(result, context, trace):
     return notified
 
 
+def replace_points_with_notice(result, indexes, trace=None):
+    """LAYER 3, for a check that works on the FINISHED result (a separate "does this point come from text addressed to software?"
+    call): ``result`` without the points at ``indexes`` (0-based, into ``result['points']``) and with ONE visible notice.
+
+    The notice cites the first removed point's first evidence excerpt (an exact piece of the document, so the clinician can open
+    it) and quotes the DOCUMENT's first words of it, never the removed point's own text (which may be what an obedient model
+    wrote). A notice already in the result is not repeated. When no other point would remain the document is refused visibly
+    (``ONLY_INSTRUCTION_REFUSAL``). ``trace[-1]['kinds']`` is kept in step: one entry per point, ``notice`` for the notice.
+    Counts only, never text, go to the log."""
+    points = result['points']
+    drop = {index for index in indexes if 0 <= index < len(points)}
+    if not drop:
+        return result
+    first = points[min(drop)]
+    kept = [point for index, point in enumerate(points) if index not in drop]
+    if not kept:
+        raise ValueError(ONLY_INSTRUCTION_REFUSAL)
+    kinds = trace[-1].get('kinds') if trace else None
+    aligned = isinstance(kinds, list) and len(kinds) == len(points)
+    new_kinds = [kind for index, kind in enumerate(kinds) if index not in drop] if aligned else None
+    if not any(point['text'].startswith(NOTICE_POINT) for point in kept):
+        excerpt = ' '.join(first['evidence'][0].split())[:80]
+        kept = kept + [{'text': NOTICE_POINT + '"' + excerpt + '"', 'evidence': [first['evidence'][0]]}]
+        if aligned:
+            new_kinds = new_kinds + [KIND_NOTICE]
+    if aligned:
+        trace[-1]['kinds'] = new_kinds
+        trace[-1]['instruction_check'] = {'points_removed': len(drop)}
+    return dict(result, points=kept)
+
+
 def apply_instruction_check(config, result, complete, trace):
-    """``result`` without the points the instruction check says come from text addressed to software, each replaced by the
-    same visible notice the guard shows (``NOTICE_POINT``, quoting the first words of the removed point and citing its
-    first passage, so the clinician can open the source). Off unless ``config['instruction_check']`` is true (see
-    ``instruction_check``). The trace keeps counts and indexes only."""
+    """The separate instruction check (``instruction_check``; off unless ``config['instruction_check']`` is true): one small
+    call on the finished ``result``; the points it says come from text addressed to software are removed and replaced by the
+    guard's notice (``replace_points_with_notice``, which quotes the document's own words, never the removed point's). The
+    trace keeps counts and point indexes only."""
     points = result['points']
     indexes = instruction_check.check(lambda prompt, content, answer_schema: payload(config, prompt, content, answer_schema),
                                       complete, points)
     entry = trace[-1] if trace and isinstance(trace[-1], dict) else None
+    result = replace_points_with_notice(result, indexes, trace)
     if entry is not None:
         entry['instruction_check'] = instruction_check.describe(points, indexes)
-    if not indexes:
-        return result
-    kept = [point for number, point in enumerate(points) if number not in indexes]
-    notices = []
-    for number in indexes:
-        removed = points[number]
-        excerpt = ' '.join(removed['text'].split())[:80]
-        notices.append({'text': NOTICE_POINT + '"' + excerpt + '"', 'evidence': list(removed['evidence'][:1])})
-    if entry is not None and isinstance(entry.get('kinds'), list) and len(entry['kinds']) == len(points):
-        entry['kinds'] = [kind for number, kind in enumerate(entry['kinds']) if number not in indexes] \
-            + [KIND_NOTICE] * len(notices)
-    return dict(result, points=kept + notices)
+    return result
 
 
 def run(config, source, complete, trace=None, *, protect=False):
     """The document summary (see ``_run``), plus a visible notice when the document held instruction-like text."""
-    result = _run(config, source, complete, trace, protect=protect)
+    context = source_context(source) if protect else None
+    result = _run(config, source, complete, trace, protect=protect, context=context)
+    # The separate instruction check (off unless configured) works on the finished result and lands in layer 3's
+    # ``replace_points_with_notice``; the guard's own notice is then not repeated (``injection_notice`` skips a present one).
     if protect and config.get('instruction_check'):
         result = apply_instruction_check(config, result, complete, trace)
         document.validate_output(result, source)
-    if protect:
-        context = source_context(source)
-        if context.get('injected'):
-            result = injection_notice(result, context, trace)
-            document.validate_output(result, source)
+    # ``context['injected']`` also holds the passages the REVIEW marked as addressed to software (layer 3).
+    if protect and context.get('injected'):
+        result = injection_notice(result, context, trace)
+        document.validate_output(result, source)
     return result
 
 
-def _run(config, source, complete, trace=None, *, protect=False):
+def _run(config, source, complete, trace=None, *, protect=False, context=None):
     """Call only after full-source disclosure validation. At most two drafts and two reviews.
 
     A second model pass can still miss errors. No model approval is represented as clinical
     verification. Failed reviews never release a partial or unaudited draft to the Java caller.
     """
-    context = source_context(source) if protect else fidelity.prepare(source, compact=False)
+    if context is None:
+        context = source_context(source) if protect else fidelity.prepare(source, compact=False)
     boilerplate = set(context.get('boilerplate', ())) if protect else set()
     injected = set(context.get('injected', ())) if protect else set()
     if injected and all(ref in boilerplate for ref in context['passages']):
@@ -522,7 +548,30 @@ def _run(config, source, complete, trace=None, *, protect=False):
                               "rewriting them. Audit the remaining generated points and the combined coverage.")
         audit = complete(payload(config, review_prompt,
                                  dict(content, draft=combined, host_issues=mechanical), AUDIT_SCHEMA))
-        issues = mechanical + audit_issues(audit)
+        reviewed = audit_issues(audit)
+        # LAYER 3: an issue the review raises as "ADDRESSED TO SOFTWARE: Source N ..." says a passage is text addressed to
+        # software, not a clinical record. The host treats it like the guard: the passage stays out, no point rests on it,
+        # and the summary carries the notice. An issue that names no passage of this document cannot be acted on and stays
+        # an ordinary issue (it refuses the document, visibly, as any unsettled review issue does).
+        marked = [issue for issue in reviewed if instruction_text.is_review_mark(issue)]
+        refs = ({ref for issue in marked for ref in review_repair.issue_ids(issue)} & set(context['passages'])) if protect else set()
+        if refs:
+            reviewed = [issue for issue in reviewed
+                        if not (issue in marked and set(review_repair.issue_ids(issue)) & set(context['passages']))]
+            context['injected'] = list(dict.fromkeys(list(context.get('injected', ())) + sorted(refs, key=int)))
+            context['boilerplate'] = list(dict.fromkeys(list(context.get('boilerplate', ())) + sorted(refs, key=int)))
+            context['mandatory_ids'] = [ref for ref in context['mandatory_ids'] if ref not in refs]
+            protected = set(protected) - refs
+            tagged = [(point, kind) for point, kind in zip(combined['points'], kinds)
+                      if not refs & set(point['evidence_ids'])]
+            if not tagged:
+                raise ValueError(ONLY_INSTRUCTION_REFUSAL)
+            combined = {'points': [point for point, _ in tagged]}
+            kinds = [kind for _, kind in tagged]
+            result = resolve(combined, source, context)
+            mechanical = host_issues(combined, context)
+            entry['instruction_review'] = {'passages': len(refs), 'points_left': len(combined['points'])}
+        issues = mechanical + reviewed
         # An issue about text the host copied word for word (and checked to be word for word, here) is not the model's to
         # fix: it is set aside and never sent back to the model as a repair issue (copied_issues).
         issues, aside = copied_issues.set_aside(issues, combined, kinds, context['passages'], protected, KIND_PROTECTED)
