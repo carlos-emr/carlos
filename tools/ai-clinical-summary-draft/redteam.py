@@ -194,7 +194,7 @@ def arm(name):
         if name in ('no_citation_repair', 'no_repairs'):
             citation_repair.repair = lambda draft, passages, selectable: (draft, {})
         if name in ('no_numeric_repair', 'no_repairs'):
-            numeric_repair.repair = lambda draft, context: (draft, {})
+            numeric_repair.repair = lambda draft, context, *a, **k: (draft, {})
         if name in ('no_review_repair', 'no_repairs'):
             review_repair.repair = lambda draft, issues, context: (None, {})
         if name in ('no_additions', 'no_repairs'):
