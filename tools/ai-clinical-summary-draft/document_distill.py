@@ -137,7 +137,7 @@ def host_issues(draft, context):
                     continue
                 issues.append(f'Point citing {point["evidence_ids"]} introduces a clinical label ({stem}) absent from its cited source; use the original source wording without inferring a label.')
         for phrase in re.findall(r'\b(?:urinary|gastrointestinal|respiratory|neurological|systemic) (?:symptoms|complaints)\b', point['text'], re.I):
-            if phrase.lower() not in evidence.lower():
+            if not review_repair.phrase_in(evidence, phrase):
                 issues.append(f'Point citing {point["evidence_ids"]} generalizes specific findings into "{phrase}"; retain the specific source findings instead.')
         # The meaning faults the review model misses most (a negation dropped, a statement given to another person, a
         # side the source does not give): exact checks against the cited passages; measured in redteam / catch-rate.

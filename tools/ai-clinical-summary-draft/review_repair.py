@@ -73,18 +73,56 @@ def issue_ids(issue):
     return list(dict.fromkeys(found))
 
 
+def similar(a, b, limit=2):
+    """Whether two short words differ by at most ``limit`` single-letter edits (a typo and its correction)."""
+    a, b = a.lower(), b.lower()
+    if a == b or abs(len(a) - len(b)) > limit:
+        return a == b
+    previous = list(range(len(b) + 1))
+    for i, ca in enumerate(a, 1):
+        current = [i]
+        for j, cb in enumerate(b, 1):
+            current.append(min(previous[j] + 1, current[j - 1] + 1, previous[j - 1] + (ca != cb)))
+        previous = current
+    return previous[-1] <= limit
+
+
+def phrase_in(evidence, phrase):
+    """Whether ``phrase`` ("urinary symptoms") is in the evidence, allowing a typo in its first word ("urinafy symptoms"):
+    the note's own spelling is not a generalization."""
+    if phrase.lower() in evidence.lower():
+        return True
+    first, _, rest = phrase.partition(' ')
+    return any(rest.lower() == word2.lower() and similar(first, word1, 2)
+               for word1, word2 in re.findall(r"(?=\b([A-Za-z]+)\s+([A-Za-z]+)\b)", evidence))
+
+
+def _in_passage(token, text):
+    return re.search(r'(?<![\w])' + re.escape(token) + r'(?![\w])', text, re.I) is not None
+
+
 def source_typo(issue, passages):
-    """Whether the issue reports a typo whose misspelt word is, as a whole word, in a passage it names."""
-    found = TYPO_ISSUE.search(issue)
-    if not found or not passages:
-        return False
-    # The first quoted word AFTER the word "typo" (an id such as ['5'] before it is quoted too).
-    quoted = QUOTED.findall(issue[found.end():])
-    if not quoted:
+    """Whether the issue reports a typo that is IN the note: the draft kept the note's own spelling.
+
+    Two shapes: the issue says typo/misspelling and the misspelt word it quotes is, as a whole word, in a passage it
+    names; or it asks to correct one quoted word to another that differs by one or two letters ("correct 'Star' to
+    'Start'", "'pre-po' ... 'pre-op'") and the first is in the passage. A real change of meaning (left for right) differs
+    by more than two letters and is never set aside; a word the passage does not hold is the model's own error."""
+    if not passages:
         return False
     named = [passages[ref] for ref in issue_ids(issue) if ref in passages]
     text = '\n'.join(named)
-    return bool(text) and re.search(r'(?<!\w)' + re.escape(quoted[0]) + r'(?!\w)', text) is not None
+    if not text:
+        return False
+    bare = re.sub(r"\[[^\]]*\]", ' ', issue)  # an id such as ['19'] is quoted too
+    found = TYPO_ISSUE.search(bare)
+    if found:
+        quoted = QUOTED.findall(bare[found.end():])
+        if quoted and _in_passage(quoted[0], text):
+            return True
+    quoted = QUOTED.findall(bare)
+    return any(len(a) >= 3 and a.lower() != b.lower() and similar(a, b) and _in_passage(a, text)
+               for a, b in zip(quoted, quoted[1:]))
 
 
 def kind(issue, passages=None):

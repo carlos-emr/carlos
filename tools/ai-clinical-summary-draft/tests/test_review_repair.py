@@ -73,6 +73,33 @@ class RepairTest(unittest.TestCase):
         repaired, counts = review_repair.repair(DRAFT, ["The draft contains a typo 'Star'."], context)
         self.assertIsNone(repaired)
 
+    def test_a_request_to_correct_a_word_the_note_itself_misspells_is_set_aside_a_real_change_is_not(self):
+        # NHSSYN004's plan, as the real reviewer worded it on a stack-3 rehearsal (the note says "Star IV", "pre-po").
+        context = {'passages': {'19': 'Plan\nPrepare for appendectomy later today. Star IV cefuroxime as pre-po antibiotics.'},
+                   'mandatory_ids': []}
+        for issue in ("Source 19: Plan item 2 states 'Star IV cefuroxime...'. The draft must correct 'Star' to 'Start' as this "
+                      "is a clear transcription error in the source text.",
+                      "Source 19: Plan item 2 states 'pre-po antibiotics'. The draft must correct 'pre-po' to 'pre-op' as "
+                      "'pre-po' is a clear typo in the source text.",
+                      "Point citing ['19'] contains the error 'Star' instead of 'Start'; source text has 'Star' but this is a "
+                      "generated draft error requiring correction to 'Start'."):
+            with self.subTest(issue=issue[:40]):
+                repaired, counts = review_repair.repair(DRAFT, [issue], context)
+                self.assertEqual({'review-style-set-aside': 1}, counts)
+        # left for right differs by more than two letters: a change of meaning, never a spelling
+        sides = {'passages': {'19': 'Plan\nLeft knee. Right ankle.'}, 'mandatory_ids': []}
+        repaired, counts = review_repair.repair(
+            DRAFT, ["Point citing ['19'] contains the error 'left' instead of 'right'; fix it."], sides)
+        self.assertIsNone(repaired)
+
+    def test_a_note_s_own_misspelt_category_word_is_not_a_generalization_but_a_missing_word_is(self):
+        context = {'passages': {'1': 'History\nNo diarrhoea or urinafy symptoms.', '2': 'History\nNo diarrhoea or chest symptoms.'},
+                   'mandatory_ids': []}
+        point = {'text': 'No diarrhoea or urinary symptoms.', 'evidence_ids': ['1']}
+        self.assertEqual([], [i for i in distill.host_issues({'points': [point]}, context) if 'generalizes' in i])
+        point = {'text': 'No diarrhoea or urinary symptoms.', 'evidence_ids': ['2']}
+        self.assertEqual(1, len([i for i in distill.host_issues({'points': [point]}, context) if 'generalizes' in i]))
+
     def test_a_reviewer_that_says_the_draft_keeps_the_sources_typo_asks_for_nothing_wrong(self):
         issue = "Source 3: Missing the Hb interpretation (1.2 g/dL is likely a typo, but draft retains source typo)."
         repaired, counts = review_repair.repair(DRAFT, [issue], CONTEXT)
