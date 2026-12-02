@@ -123,7 +123,8 @@ class OpenRouterTest(unittest.TestCase):
             coverage = reviewed.run(dict(self.request, sources=sources))['output']['coverage']
         self.assertEqual({'note-1': 'cited', 'note-2': 'reviewed_not_cited'},
                          {entry['source_id']: entry['status'] for entry in coverage})
-        self.assertIn('recorded by the host', coverage[[e['source_id'] for e in coverage].index('note-1')]['reason'])
+        self.assertIn('cited by', coverage[[e['source_id'] for e in coverage].index('note-1')]['reason'])
+        self.assertNotIn('by the host', json.dumps(coverage))
         self.assertIn('Repeats note-1.', coverage[[e['source_id'] for e in coverage].index('note-2')]['reason'])
         # A note the model neither cited nor explained is recorded as such, not a reason to fail the draft.
         with patch('overview_addback.add', lambda output, sources: (output, {})):

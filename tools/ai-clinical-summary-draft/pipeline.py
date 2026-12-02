@@ -85,7 +85,7 @@ def plan(sources, prompt, schema, request_bytes=REQUEST_BYTES):
     return batches
 
 
-UNEXPLAINED = "no statement cites this note and the model gave no reason; recorded by the host."
+UNEXPLAINED = "no statement cites this note and the model gave no reason."
 
 
 def unexplained_sources(output):
@@ -125,7 +125,7 @@ def complete_coverage(output, sources):
             result["coverage"].append({
                 "source_id": source["id"], "status": "cited",
                 "reason": f"{source['id']}: cited by {count} statement{'' if count == 1 else 's'} "
-                          "in this draft; recorded by the host."})
+                          "in this draft."})
         elif not count and source["id"] not in reviewed:
             result["coverage"].append({"source_id": source["id"], "status": "reviewed_not_cited",
                                        "reason": f"{source['id']}: {UNEXPLAINED}"})
