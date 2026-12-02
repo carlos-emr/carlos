@@ -13,6 +13,7 @@ import numeric_repair
 import pdf_structure
 import pertinent_negatives
 import review_repair
+import review_typos
 import section_sentences
 import status_words
 from validate_artifact import require
@@ -493,6 +494,12 @@ def _run(config, source, complete, trace=None, *, protect=False):
         audit = complete(payload(config, review_prompt,
                                  dict(content, draft=combined, host_issues=mechanical), AUDIT_SCHEMA))
         issues = mechanical + audit_issues(audit)
+        # An issue whose only content is a typo in the NOTE (or that says itself that nothing needs changing) is not a
+        # reason to refuse or to ask for a rewrite: a summary must not silently correct the note (review_typos).
+        aside = [issue for issue in issues if review_typos.non_blocking(issue, context['passages'])]
+        if aside:
+            issues = [issue for issue in issues if issue not in aside]
+            entry['typo_issues_set_aside'] = len(aside)
         entry.update(draft=copy.deepcopy(combined), issues=issues)
         if not issues:
             return after_approval(combined, result, kinds, entry, source, context, protect, protected)
