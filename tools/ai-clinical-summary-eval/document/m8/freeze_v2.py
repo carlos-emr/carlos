@@ -90,15 +90,65 @@ def route_files(root):
     return found
 
 
+SCREEN_JSP_RELATIVE = "src/main/webapp/WEB-INF/jsp"
+SCREEN_ASSETS = (("src/main/webapp/js", "ai-*.js"), ("src/main/webapp/css", "ai-*.css"))
+# A JSP that links to one of the AI screens is a HOST page (the document viewer's Summarize button, the chart header, the log
+# report's filter): only its lines that mention these names are hashed, so an unrelated edit of a big page does not move the freeze.
+SCREEN_LINK_MARKERS = ("AiDocumentSummary", "aiDocumentSummary", "AiSummaryPrototype", "aiSummaryPrototype",
+                       "AiChartUpdate", "aiChartUpdate", "AiReviewedDocumentSummary")
+# The words the screens show, in every locale: the `oscarResources_*.properties` lines whose key starts with one of these. The
+# whole file is not hashed (every other feature's string lives there); a change to one of these lines is.
+SCREEN_PROPERTY_PREFIXES = ("clinical.aiSummaryPrototype.", "documentSummary.", "chartUpdates.", "admin.logReport.content.ai")
+PROPERTIES_RELATIVE = "src/main/resources"
+
+
+def _is_screen_jsp(name):
+    lowered = name.lower()
+    return lowered.startswith("ai") and ("summary" in lowered or "chartupdate" in lowered)
+
+
+def screen_files(root):
+    """``(hashes, paths)`` of what the clinician sees: found by looking, not listed by hand, so a new screen file is an addition
+    the check reports. `jsp:` the AI screens' own JSPs (`ai*Summary*`, `ai*ChartUpdate*`) whole; `asset:` every `ai-*.js` and
+    `ai-*.css`; `host:` the lines of any other JSP that link to a screen; `properties:` per locale file, the screen strings."""
+    base = Path(root)
+    hashes, paths = {}, []
+    jsp_root = base / SCREEN_JSP_RELATIVE
+    for path in sorted(jsp_root.rglob("*.jsp")) if jsp_root.is_dir() else []:
+        relative = path.relative_to(base).as_posix()
+        if _is_screen_jsp(path.name):
+            hashes[f"jsp:{relative}"] = common.file_sha(path)
+            paths.append(relative)
+            continue
+        lines = [line for line in path.read_text(encoding="utf-8", errors="replace").splitlines()
+                 if any(marker in line for marker in SCREEN_LINK_MARKERS)]
+        if lines:
+            hashes[f"host:{relative}"] = common.sha("\n".join(lines))
+            paths.append(relative)
+    for folder, pattern in SCREEN_ASSETS:
+        for path in sorted((base / folder).glob(pattern)) if (base / folder).is_dir() else []:
+            relative = path.relative_to(base).as_posix()
+            hashes[f"asset:{relative}"] = common.file_sha(path)
+            paths.append(relative)
+    for path in sorted((base / PROPERTIES_RELATIVE).glob("oscarResources_*.properties")):
+        lines = sorted(line.strip() for line in path.read_text(encoding="utf-8", errors="replace").splitlines()
+                       if line.startswith(SCREEN_PROPERTY_PREFIXES))
+        hashes[f"properties:{path.name}"] = common.sha("\n".join(lines))
+        paths.append(path.relative_to(base).as_posix())
+    return hashes, paths
+
+
 def candidate_hashes(root):
     """The Java summary chain is hashed RECURSIVELY: the document route's entry points live below the package folder
     (`web/AiDocumentSummary2Action.java` and the other `*2Action` classes, `DocumentSummaryMessages.java`), and so does
-    anything a later change adds there."""
+    anything a later change adds there. `screens` is what the clinician sees: the AI screens' JSPs, scripts and styles, the lines of
+    the pages that link to them and their strings in every locale (see `screen_files`)."""
     return {
         "gateway": file_group(root, DRAFT_RELATIVE, ("*.py", "*.txt", "*.json")),
         "java": file_group(root, JAVA_RELATIVE, ("*.java",), recursive=True),
         "resources": file_group(root, RESOURCES_RELATIVE, ("*",), recursive=True),
         "routes": route_files(root),
+        "screens": screen_files(root)[0],
     }
 
 
@@ -114,8 +164,10 @@ def tooling_hashes():
 
 def dirty_paths(root):
     """Paths under the frozen groups with uncommitted changes (tracked or not): a freeze is of committed files."""
+    # The screen files too (an uncommitted edit of a screen JSP, script, style or a locale file is not part of a freeze); only the
+    # files `screen_files` found, each as a whole file (a locale file with any uncommitted edit counts as dirty).
     status = git(root, "status", "--porcelain", "--", DRAFT_RELATIVE, JAVA_RELATIVE, RESOURCES_RELATIVE,
-                 f"{STRUTS_RELATIVE}/struts*.xml")
+                 f"{STRUTS_RELATIVE}/struts*.xml", *screen_files(root)[1])
     return [line[3:] for line in status.splitlines() if line.strip()]
 
 
