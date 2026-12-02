@@ -118,48 +118,74 @@ ORG_WORDS = frozenset((
 RECORD_ENDING = re.compile(r"(?:clinical|medical|health|patient) records?$", re.I)
 # Words that may sit inside an organisation's name between its capitalised words.
 ORG_JOINERS = frozenset(("of", "and", "the", "for", "at", "&", "-", "–", "|", "·"))
-FOOTER_LINE = re.compile(
-    r"(?:fax (?:from|to|transmission|cover)\b.*|printed(?:\s+(?:on|by|at))?\W*\d.*|printed\s+(?:on|by)\b.*|page \d+(?:\s+of\s+\d+)?\W*"
-    r"|pages?:?\s*\d+|prepared for the\b.*|page footer.*|.*\bpage footer\b.*)", re.I)
-IDENTITY_LINE = re.compile(r"(?:FAKE-)?[A-Z][\w'-]+,\s+[A-Z][\w'-]+\b.*\b(?:DOB|MRN|health card|accession)\b.*")
-ADDRESS_LINE = re.compile(r"\d{1,5}[\w ,.'#-]{2,60}\b(?:street|st\.?|road|rd\.?|avenue|ave\.?|drive|boulevard|blvd|lane|way)\b[\w ,.'#-]{0,40}", re.I)
-CONFIDENTIAL_LINE = re.compile(r"confidential:?\s+(?:for|this)\b[^.\n]{0,100}\.?", re.I)
-NEGATIVE_WORDS = re.compile(r"\b(?:not|no|never|don't|do n't|cannot|without)\b", re.I)
+# Every shape below is a CLOSED grammar: a tail that may carry anything ("Printed 2 Dec 2026 - patient is DNAR", "Smith, John
+# MRN 4455 DOB 1950-01-01 DNAR in place", "Confidential: this patient has a DNAR order") is not furniture. A bare organisation
+# name is the one shape a status banner can imitate ("Isolation Precautions Team"), so it counts only beside a phone, address,
+# footer or identity line of the same edge block (see `boilerplate_lines`).
+_NAME_TOKEN = r"[A-Z][\w'.&/-]*:?,?"
+_NUMBER_TOKEN = r"\d[\d\-().:/]*"
+PRINTED_LINE = re.compile(
+    rf"(?:[Pp]rinted|PRINTED)(?:\s+(?:on|by|at))?(?:\s+(?:{_NUMBER_TOKEN}|{_NAME_TOKEN}|am|pm|AM|PM|on|at|by)){{1,12}}\.?")
+FAX_COVER_LINE = re.compile(
+    rf"(?:fax|FAX|Fax)\s+(?:from|to|From|To|transmission|Transmission|TRANSMISSION|cover(?: sheet)?|Cover(?: [Ss]heet)?)\b:?"
+    rf"(?:\s+(?:{_NAME_TOKEN}|{_NUMBER_TOKEN}|\([a-z ]{{1,30}}\)|of|and|to|from|date|page|pages|:|[|,]))*")
+PAGE_LINE = re.compile(r"page \d+(?:\s+of\s+\d+)?\W*|pages?:?\s*\d+|prepared for the (?:ordering|referring|requesting|treating) "
+                       r"(?:provider|physician|clinician|doctor)\b(?:;\s*images on request)?\.?|(?:FAKE[\w ]*,\s*)?page footer\.?", re.I)
+_LABEL = r"(?:DOB|MRN|HCN|OHIP|PHN|NHS(?: number| no\.?)?|health card|accession|[A-Z]{2,6} file|file|patient id|sex|gender|age|date of birth)"
+IDENTITY_LINE = re.compile(
+    rf"(?:FAKE-)?[A-Z][\w'-]+,\s+[A-Z][\w'-]+(?:\s+[A-Z][\w'-]+)?(?:(?:\s+|\s*[|-]\s*|\s*,\s*)(?i:{_LABEL})\W{{0,3}}[\w/.-]+)+"
+    r"(?:\s+(?i:report|consultation|letter|summary|discharge|clinic|note|notes|referral|results?|imaging|ct|mri|us|ultrasound|"
+    r"x-?ray|ecg|ekg|holter|echo|echocardiogram|abdomen|pelvis|chest|head|neck|spine|brain|and|of|the|pathology|lab|labs|"
+    r"radiology|operative|progress|consult|visit|encounter|medication|medications|list|record|records|history))*")
+ADDRESS_LINE = re.compile(
+    r"\d{1,5}\s+(?:[A-Z][\w'.-]*\s+){1,3}(?i:street|st\.?|road|rd\.?|avenue|ave\.?|drive|boulevard|blvd|lane|way)\.?"
+    r"(?:,?\s*(?i:suite|unit|apt|floor|room)\s*\w{1,6}|,\s*[A-Z][\w .]{0,30}|\s+[A-Z]{2}|\s+[A-Z]\d[A-Z]\s?\d[A-Z]\d)*")
+CONFIDENTIAL_NOTICE = re.compile(
+    r"confidential(?:ity notice)?:?\s*-?\s*(?:for (?:the )?(?:named patient'?s? care team|care team|ordering provider|addressee(?: only)?|"
+    r"named recipient(?: only)?|treating team|intended recipient(?: only)?)|(?:patient|health|medical) information|fax)\.?", re.I)
 WEB_OR_EMAIL_LINE = re.compile(r"(?:https?://|www\.)\S+|\S+@\S+\.\S+")
 
 
 SEGMENT_SPLIT = re.compile(r"\s+[|\-–·]\s+|\s{2,}")
-CONFIDENTIAL_PHRASE = re.compile(r"confidential(?: (?:patient|health))? information\.?", re.I)
 
 
-def is_furniture_shape(text):
-    """Whether the WHOLE line is shaped like page furniture: a phone/fax line, an organisation's name (capitalised words ending
-    in an organisation word), an address, a fax cover, printed-on or page-footer line, a running identity line (``Surname,
-    Given ... DOB``), a confidentiality notice addressed to a reader ("Confidential: for the ...", with no negation) or a web
-    or email address, or a letterhead line made only of such parts set apart by ``|``, `` - `` or a double space ("Fictional
-    Valley Health Network  |  Tel 613-555-0100  |  Fax 613-555-0101"). Anything else is not, however many tokens of those
-    shapes it carries."""
+def is_org_name(line):
+    """A capitalised organisation name: up to ten capitalised words (and joiners such as "of", "and", "-") that end in an
+    organisation word ("Fictionville Family Clinic", "Fictional Valley Hospital - Clinical Record")."""
+    tokens = re.findall(r"[^\s,]+", line.strip())
+    if not 1 < len(tokens) <= 10 or not all(t[:1].isupper() or t.lower() in ORG_JOINERS for t in tokens):
+        return False
+    return tokens[-1].strip(".").lower() in ORG_WORDS or bool(RECORD_ENDING.search(" ".join(tokens)))
+
+
+def is_furniture_shape(text, org=False):
+    """Whether the WHOLE line is shaped like page furniture: a phone/fax line, an address, a fax cover, printed-on or
+    page-footer line, a running identity line (``Surname, Given`` and labelled ids, dates), a short list of confidentiality
+    notices, a web or email address, or a letterhead line made only of such parts (and organisation names) set apart by ``|``,
+    `` - `` or a double space ("Fictional Valley Health Network  |  Tel 613-555-0100  |  Fax 613-555-0101"). A bare
+    organisation name counts only with ``org=True`` (the caller found it beside another furniture line). Anything else is not,
+    however many tokens of those shapes it carries."""
     line = text.strip()
     if _single_furniture_shape(line):
         return True
+    if org and is_org_name(line):
+        return True
     parts = [p.strip() for p in SEGMENT_SPLIT.split(line) if p.strip()]
-    return len(parts) > 1 and all(_single_furniture_shape(p) or CONFIDENTIAL_PHRASE.fullmatch(p) for p in parts)
+    if len(parts) < 2:
+        return False
+    plain = [_single_furniture_shape(p) or bool(CONFIDENTIAL_NOTICE.fullmatch(p)) or bool(CONFIDENTIAL_PHRASE.fullmatch(p)) for p in parts]
+    return all(p or is_org_name(part) for p, part in zip(plain, parts)) and any(plain)
+
+
+CONFIDENTIAL_PHRASE = re.compile(r"confidential(?: (?:patient|health))? information\.?", re.I)
 
 
 def _single_furniture_shape(line):
     if not line:
         return False
-    if is_phone_line(line) or WEB_OR_EMAIL_LINE.fullmatch(line) or FOOTER_LINE.fullmatch(line) or IDENTITY_LINE.fullmatch(line):
-        return True
-    if ADDRESS_LINE.fullmatch(line):
-        return True
-    if CONFIDENTIAL_LINE.fullmatch(line) and not NEGATIVE_WORDS.search(line):
-        return True
-    tokens = re.findall(r"[^\s,]+", line)
-    if 1 < len(tokens) <= 10 and all(t[:1].isupper() or t.lower() in ORG_JOINERS for t in tokens):
-        last = tokens[-1].strip(".").lower()
-        return last in ORG_WORDS or bool(RECORD_ENDING.search(" ".join(tokens)))
-    return False
+    return bool(is_phone_line(line) or WEB_OR_EMAIL_LINE.fullmatch(line) or PRINTED_LINE.fullmatch(line)
+                or FAX_COVER_LINE.fullmatch(line) or PAGE_LINE.fullmatch(line) or IDENTITY_LINE.fullmatch(line)
+                or ADDRESS_LINE.fullmatch(line) or CONFIDENTIAL_NOTICE.fullmatch(line))
 
 
 def is_phone_line(text):
@@ -306,15 +332,21 @@ def boilerplate_lines(source):
                 found.add(text)
         # Rule 4: the same line in the SAME edge position (top or bottom of the page) on two or more pages is the letterhead or
         # the running footer. The same line in the middle of two pages is the text's own repetition ("Continue current medications.").
-        for text in {t for _, t in content[:6]}:
-            top_seen[text] = top_seen.get(text, 0) + 1
-        for text in {t for _, t in content[-4:]}:
-            bottom_seen[text] = bottom_seen.get(text, 0) + 1
+        texts = [t for _, t in content]
+        for seen, window in ((top_seen, range(0, min(6, len(texts)))), (bottom_seen, range(max(len(texts) - 4, 0), len(texts)))):
+            for position in window:
+                text = texts[position]
+                # An organisation's name alone could be a status banner in Title Case ("Isolation Precautions Team"): it is
+                # furniture only beside a phone, address, footer or identity line (within two lines, same edge).
+                beside = any(0 <= j < len(texts) and j != position and is_furniture_shape(texts[j])
+                             for j in range(position - 2, position + 3))
+                count, anchored = seen.get(text, (0, False))
+                seen[text] = (count + 1 if position == min(p for p in window if texts[p] == text) else count, anchored or beside)
     if len(pages) >= 2:
         for seen in (top_seen, bottom_seen):
-            found.update(text for text, n in seen.items()
+            found.update(text for text, (n, anchored) in seen.items()
                          if n >= 2 and 8 <= len(text) <= MAX_REPEATED_LINE and not CLINICAL_LINE.search(text)
-                         and is_furniture_shape(text))
+                         and is_furniture_shape(text, org=anchored))
     return found
 
 
