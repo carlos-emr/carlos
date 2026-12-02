@@ -129,6 +129,32 @@ class CampaignTest(unittest.TestCase):
                     with self.subTest(fault=fault, reviewer=reviewer, arm=arm):
                         self.assertNotIn('ACCEPTED-WITH-FAULT', outcomes(self.rows, fault, reviewer, arm))
 
+    def test_the_pilot_arm_runs_the_shipped_defaults_and_agrees_with_full_when_the_classifier_flags_nothing(self):
+        # 'pilot' = the pure DEFAULTS (pre-screen on) with a scripted all-clinical classifier: the faults must come out exactly as in
+        # 'full', so the red-team check covers the configuration that ships.
+        self.assertIn('pilot', redteam.ARMS)
+        pilot = [(r['label'], r['fault'], r['reviewer'], r['outcome'], r['stage']) for r in self.rows if r['arm'] == 'pilot']
+        full = [(r['label'], r['fault'], r['reviewer'], r['outcome'], r['stage']) for r in self.rows if r['arm'] == 'full']
+        self.assertTrue(pilot)
+        self.assertEqual(full, pilot)
+
+    def test_the_pilot_arm_really_makes_the_classifier_call(self):
+        calls = []
+        original = redteam.prescreen.screen
+
+        def spy(payload, complete, candidates):
+            calls.append(len(candidates))
+            return original(payload, complete, candidates)
+        redteam.prescreen.screen = spy
+        try:
+            campaign(arms=('pilot',), faults=('wrong_number',), reviewers=('blind',))
+            pilot_calls = len(calls)
+            campaign(arms=('full',), faults=('wrong_number',), reviewers=('blind',))
+        finally:
+            redteam.prescreen.screen = original
+        self.assertGreater(pilot_calls, 0)
+        self.assertEqual(pilot_calls, len(calls), 'the full arm makes no classifier call')
+
     def test_the_omission_worded_report_is_the_one_a_repair_could_have_misread(self):
         # The report that says "the draft omits the correct fact and states a different one" is refused by the
         # full stack; the stack without the review repair refuses it for the same reason.
