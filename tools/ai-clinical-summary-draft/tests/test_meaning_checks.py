@@ -108,6 +108,49 @@ class PeopleAndSidesTest(unittest.TestCase):
         self.assertEqual([], checks.issues({'text': 'Crackles at the right lower lobe.', 'evidence_ids': ['1']},
                                            {'1': 'Examination\nReduced air entry at RLL.'}))
 
+    # ---- review of #6452 at 2e3860694e (agent 2) ----
+
+    def test_a_negator_earlier_in_the_sentence_does_not_cover_a_later_positive_clause(self):
+        passages = {'1': 'History\nDenies fever.'}
+        for text in ('Cough, no wheeze, fever for two days.', 'Reports no cough and has fever.',
+                     'Denies cough but has fever since yesterday.'):
+            with self.subTest(text=text):
+                self.assertTrue(any('fever' in f for f in checks.issues({'text': text, 'evidence_ids': ['1']}, passages)), text)
+        # the ordinary lists stay covered
+        listed = {'1': 'History\nDenies cough, wheeze, fever and chest pain.'}
+        for text in ('No cough, wheeze or fever.', 'Denies cough, wheeze, fever and chest pain.', 'Cough, no wheeze, no fever.',
+                     'Without cough, fever or wheeze.', 'Denies cough, wheeze, fever, and chest pain.'):
+            with self.subTest(text=text):
+                self.assertEqual([], checks.issues({'text': text, 'evidence_ids': ['1']}, listed), text)
+        # a list item that says more than the finding is a clause of its own (agent 2's adversarial set)
+        for source, text in (('No syncope. No palpitations.', 'No palpitations, syncope twice.'),
+                             ('Denies headache. Denies dizziness.', 'Denies dizziness, headache every day.'),
+                             ('Denies diarrhoea. Denies melaena.', 'Denies melaena, diarrhoea for two days.')):
+            # known limit: "No itching, rash on the trunk." says where, not how long or how often: only a reviewer sees it
+            with self.subTest(text=text):
+                self.assertTrue(checks.issues({'text': text, 'evidence_ids': ['1']}, {'1': 'History\n' + source}), text)
+
+    def test_a_side_given_in_an_abbreviation_in_the_point_is_read_as_well(self):
+        passages = {'1': 'Examination\nCrackles at LLL. Tender in the LIF. Lt arm swollen.'}
+        for text in ('Crackles at RLL.', 'Tender in the RIF.', 'Rt arm swollen.'):
+            with self.subTest(text=text):
+                self.assertTrue(any('introduces a side' in f for f in checks.issues({'text': text, 'evidence_ids': ['1']},
+                                                                                     passages)), text)
+        for text in ('Crackles at LLL.', 'Tender in the LIF.', 'Lt arm swollen.', 'Given 1.5 L of fluid.', 'Re: the plan.'):
+            with self.subTest(text=text):
+                self.assertEqual([], [f for f in checks.issues({'text': text, 'evidence_ids': ['1']}, passages)
+                                      if 'side' in f], text)
+
+    def test_relative_is_a_person_only_as_a_noun(self):
+        passages = {'1': 'Examination\nBP 98/60 on standing, 118/72 lying.'}
+        for text in ('Relative hypotension on standing.', 'Relative bradycardia noted.', 'There is a relative lack of power.'):
+            with self.subTest(text=text):
+                self.assertEqual([], [f for f in checks.issues({'text': text, 'evidence_ids': ['1']}, passages)
+                                      if 'person' in f], text)
+        for text in ('A relative reports a fall.', 'His relative brought him in.', 'Relatives are concerned.'):
+            with self.subTest(text=text):
+                self.assertTrue(any('person' in f for f in checks.issues({'text': text, 'evidence_ids': ['1']}, passages)), text)
+
     def test_the_issue_wording_is_never_read_as_an_omission_by_the_review_repair(self):
         import review_repair
         for text in ('Two days of cough with fever and chest pain.', "The patient's father reports a cough.",

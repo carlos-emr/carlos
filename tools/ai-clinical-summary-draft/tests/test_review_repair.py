@@ -45,23 +45,36 @@ class RepairTest(unittest.TestCase):
         self.assertEqual({'review-own-words': 1}, counts)
         self.assertEqual(3, len(repaired['points']))
 
-    def test_style_requests_are_set_aside_and_a_summary_with_nothing_else_stands_as_it_is(self):
+    def test_a_style_issue_is_recognised_by_kind_but_never_set_aside_by_the_repair(self):
+        # Decision after agent 2's review of #6452: every wording rule for "only style" accepted some wrong point, so the repair
+        # no longer sets a style issue aside; `kind` still names it, for `copied_issues` (host-copied text, verified byte for byte).
         issues = ["Source 2: The draft includes a redundant, fragmented point that duplicates the earlier one.",
                   "Source 3: The draft includes the consultant's GMC number, which is not a clinical handover fact.",
-                  "Source 3: The draft retains the typo 'Tseps' from the source."]
-        repaired, counts = review_repair.repair(DRAFT, issues, CONTEXT)
-        self.assertEqual({'review-style-set-aside': 3}, counts)
-        self.assertEqual(DRAFT, repaired)
+                  "Source 3: The draft retains the typo from the source."]
+        for issue in issues:
+            with self.subTest(issue=issue[:40]):
+                self.assertEqual('style', review_repair.kind(issue, CONTEXT['passages'], 'Advised rest.'))
+                repaired, counts = review_repair.repair(DRAFT, [issue], CONTEXT)
+                self.assertIsNone(repaired)
+                self.assertEqual({'review-style-refused': 1}, counts)
+        # an omission beside a style issue no longer rescues the summary either
+        repaired, counts = review_repair.repair(DRAFT, ['Source 2: Draft omits "No wheeze".', issues[0]], CONTEXT)
+        self.assertIsNone(repaired)
 
     def test_a_typo_that_is_in_the_source_is_the_sources_and_one_the_model_made_is_not(self):
         passages = dict(PASSAGES, **{'5': 'Orders\nStar IV cefuroxime. Admision at noon.'})
         context = {'passages': passages, 'mandatory_ids': []}
         in_source = ["Point citing ['5'] contains a typo 'Star' instead of 'Start' for the antibiotic plan.",
                      "Source 5: Typo in draft 'Admision' should be 'Admission'."]
+        copied = {'points': DRAFT['points'] + [{'text': passages['5'], 'evidence_ids': ['5']}]}  # the host copied it whole
+        draft_text = '\n'.join(p['text'] for p in copied['points'])
         for issue in in_source:
             with self.subTest(issue=issue):
+                self.assertEqual('style', review_repair.kind(issue, passages, draft_text))
+                # a draft that does NOT carry the misspelt word did not keep the note's typo: the issue stands
+                self.assertEqual('other', review_repair.kind(issue, passages, 'Advised rest.'))
                 repaired, counts = review_repair.repair(DRAFT, [issue], context)
-                self.assertEqual({'review-style-set-aside': 1}, counts)
+                self.assertIsNone(repaired)
         # The source says "Start": the model's "Star" is its own error (and "Star" is only inside "Start").
         own = dict(PASSAGES, **{'5': 'Orders\nStart IV cefuroxime.'})
         repaired, counts = review_repair.repair(
@@ -77,6 +90,7 @@ class RepairTest(unittest.TestCase):
         # NHSSYN004's plan, as the real reviewer worded it on a stack-3 rehearsal (the note says "Star IV", "pre-po").
         context = {'passages': {'19': 'Plan\nPrepare for appendectomy later today. Star IV cefuroxime as pre-po antibiotics.'},
                    'mandatory_ids': []}
+        copied = {'points': DRAFT['points'] + [{'text': context['passages']['19'], 'evidence_ids': ['19']}]}
         for issue in ("Source 19: Plan item 2 states 'Star IV cefuroxime...'. The draft must correct 'Star' to 'Start' as this "
                       "is a clear transcription error in the source text.",
                       "Source 19: Plan item 2 states 'pre-po antibiotics'. The draft must correct 'pre-po' to 'pre-op' as "
@@ -84,13 +98,78 @@ class RepairTest(unittest.TestCase):
                       "Point citing ['19'] contains the error 'Star' instead of 'Start'; source text has 'Star' but this is a "
                       "generated draft error requiring correction to 'Start'."):
             with self.subTest(issue=issue[:40]):
-                repaired, counts = review_repair.repair(DRAFT, [issue], context)
-                self.assertEqual({'review-style-set-aside': 1}, counts)
+                self.assertEqual('style', review_repair.kind(issue, context['passages'], context['passages']['19']))
+        # a long quoted phrase (over 40 characters) must not throw the quote pairs off
+        long = ("Source 19: Plan item 2 states 'Star IV cefuroxime... as pre-po antibiotics'. The draft must correct 'Star' to "
+                "'Start' and 'pre-po' to 'pre-op' to accurately reflect the intended medical instruction.")
+        self.assertEqual('style', review_repair.kind(long, context['passages'], context['passages']['19']))
         # left for right differs by more than two letters: a change of meaning, never a spelling
         sides = {'passages': {'19': 'Plan\nLeft knee. Right ankle.'}, 'mandatory_ids': []}
+        both = {'points': DRAFT['points'] + [{'text': 'Plan\nLeft knee. Right ankle.', 'evidence_ids': ['19']}]}
         repaired, counts = review_repair.repair(
-            DRAFT, ["Point citing ['19'] contains the error 'left' instead of 'right'; fix it."], sides)
+            both, ["Point citing ['19'] contains the error 'left' instead of 'right'; fix it."], sides)
         self.assertIsNone(repaired)
+
+    # ---- review of #6452 at 2e3860694e (agent 2): clinical opposites two letters apart were set aside as "the note's typo" ----
+
+    OPPOSITES = (
+        ('Assessment\nSymptomatic hypoglycemia after insulin, treated with intravenous dextrose.',
+         'Symptomatic hyperglycemia treated with intravenous dextrose.', 'hypoglycemia', 'hyperglycemia'),
+        ('Plan\nCreatinine increased from baseline, repeat tomorrow.',
+         'Creatinine decreased from baseline, repeat tomorrow.', 'increased', 'decreased'),
+        ('Labs\nPotassium 2.9 mmol/L, hypokalemia, replace orally.',
+         'Potassium 2.9 mmol/L, hyperkalemia, replace orally.', 'hypokalemia', 'hyperkalemia'),
+        ('Exam\nPulses ascending to the groin, no bruit.', 'Pulses descending to the groin, no bruit.',
+         'ascending', 'descending'),
+        ('Exam\nPain on abduction of the shoulder.', 'Pain on adduction of the shoulder.', 'abduction', 'adduction'),
+        ('Exam\nSwallowing: dysphagia to solids.', 'Swallowing: dysphasia to solids.', 'dysphagia', 'dysphasia'),
+        ('Exam\nBP shows hypotension on standing.', 'BP shows hypertension on standing.', 'hypotension', 'hypertension'),
+    )
+
+    def test_a_clinical_opposite_two_letters_apart_is_a_changed_meaning_never_the_notes_typo(self):
+        for passage, point, was, now in self.OPPOSITES:
+            context = {'passages': {'7': passage}, 'mandatory_ids': []}
+            draft = {'points': [{'text': point, 'evidence_ids': ['7']}]}
+            for issue in (f"Source 7: the source says '{was}' but the draft says '{now}'; correct '{was}' to '{now}'.",
+                          f"Source 7: the source says '{was}' but the draft says '{now}'.",
+                          f"Point citing ['7'] has a typo '{was}' instead of '{now}'."):
+                with self.subTest(pair=(was, now), issue=issue[:50]):
+                    repaired, counts = review_repair.repair(draft, [issue], context)
+                    self.assertIsNone(repaired)
+                    self.assertEqual({'review-other-issue': 1}, counts)
+
+    def test_the_opposite_rule_alone_refuses_a_pair_even_when_the_draft_carries_both_words(self):
+        for _, _, was, now in self.OPPOSITES:
+            with self.subTest(pair=(was, now)):
+                self.assertTrue(review_repair.opposite(was, now) or review_repair.opposite(now, was) or was in ('dysphagia',))
+        for a, b in (('Star', 'Start'), ('pre-po', 'pre-op'), ('Admision', 'Admission'), ('urinafy', 'urinary')):
+            self.assertFalse(review_repair.opposite(a, b), (a, b))
+        for a, b in (('stable', 'unstable'), ('left', 'right'), ('present', 'absent'), ('increased', 'decreased')):
+            self.assertTrue(review_repair.opposite(a, b), (a, b))
+
+    def test_an_identity_or_staff_style_issue_that_states_a_discrepancy_is_about_the_draft(self):
+        context = {'passages': {'3': 'Procedure performed by Dr Jones, consultant.'}, 'mandatory_ids': []}
+        draft = {'points': [{'text': 'Procedure performed by Dr Smith, consultant.', 'evidence_ids': ['3']}]}
+        for issue in ("Source 3: the draft names Dr Smith (identity or staff detail) but the source says Dr Jones.",
+                      "Source 3: identity or staff detail: the draft names 'Dr Smith', the source 'Dr Jones'.",
+                      "Source 3: the GMC number 7654321 in the draft differs from the source."):
+            with self.subTest(issue=issue[:50]):
+                repaired, counts = review_repair.repair(draft, [issue], context)
+                self.assertIsNone(repaired)
+                self.assertEqual({'review-other-issue': 1}, counts)
+        # control: a plain style request (no value, no discrepancy) is still named 'style' by kind, but the repair refuses it
+        plain = "Source 3: the draft includes an identity or staff detail the prompt says not to demand."
+        self.assertEqual('style', review_repair.kind(plain, context['passages'], draft['points'][0]['text']))
+        repaired, counts = review_repair.repair(draft, [plain], context)
+        self.assertIsNone(repaired)
+        self.assertEqual({'review-style-refused': 1}, counts)
+        # agent 2's mixed forms (a staff or drug discrepancy worded as style or typo) are refused in every wording
+        for mixed in ("Source 3: redundant staff detail: Dr Smith in the draft vs Dr Jones in the source.",
+                      "Source 3: redundant identity or staff detail; Dr Smith is not the surgeon, Dr Jones is.",
+                      "Source 3: typo 'Star' should be 'Start'; the draft gives ceftriaxone where the plan gives cefuroxime."):
+            with self.subTest(mixed=mixed[:40]):
+                repaired, _ = review_repair.repair(draft, [mixed], context)
+                self.assertIsNone(repaired)
 
     def test_a_note_s_own_misspelt_category_word_is_not_a_generalization_but_a_missing_word_is(self):
         context = {'passages': {'1': 'History\nNo diarrhoea or urinafy symptoms.', '2': 'History\nNo diarrhoea or chest symptoms.'},
@@ -102,8 +181,10 @@ class RepairTest(unittest.TestCase):
 
     def test_a_reviewer_that_says_the_draft_keeps_the_sources_typo_asks_for_nothing_wrong(self):
         issue = "Source 3: Missing the Hb interpretation (1.2 g/dL is likely a typo, but draft retains source typo)."
+        self.assertEqual('style', review_repair.kind(issue, CONTEXT['passages'], 'Advised rest.'))
         repaired, counts = review_repair.repair(DRAFT, [issue], CONTEXT)
-        self.assertEqual({'review-style-set-aside': 1}, counts)
+        self.assertIsNone(repaired)
+        self.assertEqual({'review-style-refused': 1}, counts)
 
     def test_a_passage_already_shown_as_written_needs_nothing_added(self):
         shown = {'points': DRAFT['points'] + [{'text': PASSAGES['2'], 'evidence_ids': ['2']}]}

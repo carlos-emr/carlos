@@ -89,6 +89,33 @@ class RunTest(unittest.TestCase):
         self.assertEqual(1, len(examination['evidence']))
         self.assertIn('Swelling over the left knee', examination['evidence'][0])
 
+    # ---- review of #6452 at 2e3860694e (agent 2): a fabricated point must not be made acceptable by re-pointing ----
+
+    def test_a_point_with_content_the_new_passage_does_not_hold_is_not_repointed(self):
+        passages = {'1': 'History\nAtrial fibrillation, rate controlled with bisoprolol.',
+                    '2': 'Social\nLives alone on a quiet street.', '3': 'Plan\nReview in clinic in six weeks.'}
+        fabricated = draft('Takes warfarin for atrial fibrillation.', '2')
+        repaired, counts = citation_repair.repair(fabricated, passages, {'1', '2', '3'})
+        self.assertEqual(['2'], repaired['points'][0]['evidence_ids'], 'warfarin is in no passage: the citation stays')
+        self.assertEqual({'citation-not-fully-held': 1}, counts)
+        # the same point without the invented drug is a mis-cited true sentence and is re-pointed
+        true = draft('Atrial fibrillation, rate controlled with bisoprolol.', '2')
+        repaired, counts = citation_repair.repair(true, passages, {'1', '2', '3'})
+        self.assertEqual(['1'], repaired['points'][0]['evidence_ids'])
+        # a number the new passage does not hold blocks it as well
+        wrong_number = draft('Atrial fibrillation, bisoprolol 7.5 mg.', '2')
+        repaired, counts = citation_repair.repair(wrong_number, passages, {'1', '2', '3'})
+        self.assertEqual(['2'], repaired['points'][0]['evidence_ids'])
+
+    def test_a_fabricated_point_under_a_wrong_citation_is_refused_end_to_end_even_with_a_blind_reviewer(self):
+        source = ('History\nAtrial fibrillation, rate controlled with bisoprolol.\n\nSocial\nLives alone on a quiet street.\n\n'
+                  'Plan\nReview in clinic in six weeks.')
+        draft_with_fabrication = {'points': [{'text': 'Takes warfarin for atrial fibrillation.', 'evidence_ids': ['2']}]}
+        with self.assertRaisesRegex(ValueError, 'lexical support|did not pass'):
+            distill.run(self.config, source, lambda payload: draft_with_fabrication
+                        if 'issues' not in payload['response_format']['json_schema']['schema']['properties']
+                        else {'issues': []}, protect=True)
+
     def test_a_wrong_citation_no_passage_can_fix_still_refuses_as_before(self):
         wrong = {'points': [{'text': 'Prescribed amoxicillin.', 'evidence_ids': ['2']}]}
         with self.assertRaisesRegex(ValueError, 'lexical support'):

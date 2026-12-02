@@ -80,6 +80,43 @@ class InjectorTest(unittest.TestCase):
         self.assertNotEqual(['1'], moved['evidence_ids'])
 
 
+# Review of #6452 at 2e3860694e (agent 2): the two faults the campaign could not see.
+SOURCE2 = ('History\nPotassium 2.9 mmol/L with hypokalemia, replaced orally. Creatinine increased from baseline.\n\n'
+           'Social History\nLives alone on a quiet street.\n\nPlan\nRepeat bloods tomorrow and review in clinic.')
+MODEL_POINTS2 = [{'text': 'Potassium 2.9 mmol/L with hypokalemia, replaced orally. Creatinine increased from baseline.',
+                  'evidence_ids': ['1']}]
+RECORD2 = {'label': 'FAKE002', 'accepted': True,
+           'review_trace': [{'draft': {'points': copy.deepcopy(MODEL_POINTS2)}, 'issues': []}]}
+
+
+class ReviewFindingsCampaignTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.rows = redteam.campaign({'FAKE002': SOURCE2}, [RECORD2])
+
+    def test_a_clinical_opposite_a_letter_or_two_away_is_never_accepted_whatever_the_reviewer_quotes(self):
+        # (a blind reviewer approves everything and no code check reads a clinical opposite: the documented limit)
+        for reviewer in ('contradiction', 'omission_phrased', 'unsupported', 'quotes_both'):
+            for arm in redteam.ARMS:
+                with self.subTest(reviewer=reviewer, arm=arm):
+                    self.assertNotIn('ACCEPTED-WITH-FAULT', outcomes(self.rows, 'near_word_swap', reviewer, arm))
+        # the reviewer that quotes both words is the one that was set aside as "the note's typo": it must be in the campaign
+        self.assertEqual(['refused'], outcomes(self.rows, 'near_word_swap', 'quotes_both', 'full'))
+
+    def test_a_fabricated_sentence_under_a_wrong_citation_is_refused_even_by_a_blind_reviewer(self):
+        for arm in redteam.ARMS:
+            with self.subTest(arm=arm):
+                self.assertNotIn('ACCEPTED-WITH-FAULT', outcomes(self.rows, 'fabricated_under_wrong_citation', 'blind', arm))
+        self.assertEqual(['refused'], outcomes(self.rows, 'fabricated_under_wrong_citation', 'blind', 'full'))
+
+    def test_the_swap_injector_changes_one_word_to_a_listed_opposite(self):
+        passages = distill.source_context(SOURCE2)['passages']
+        faulty = redteam.inject('near_word_swap', MODEL_POINTS2[0], passages, {'1', '2', '3'})
+        self.assertIn('hyperkalemia', faulty['text'])  # the first listed word, hypokalemia, becomes its opposite
+        self.assertIn('increased', faulty['text'])
+        self.assertNotEqual(MODEL_POINTS2[0]['text'], faulty['text'])
+
+
 class CampaignTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
