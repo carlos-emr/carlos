@@ -34,7 +34,6 @@ import io.github.carlos_emr.carlos.prescript.util.PrescriptionDispensingFooter;
 import io.github.carlos_emr.carlos.prescript.util.RxUtil;
 import io.github.carlos_emr.carlos.utility.DoseText;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.MedicationDetails;
-import java.util.Locale;
 import java.util.Set;
 import org.apache.commons.lang3.ObjectUtils;
 import org.apache.commons.lang3.StringUtils;
@@ -513,7 +512,7 @@ public class BpmhDrug implements java.io.Serializable {
         String dosageText = getDosage().strip();
         if (dosageText.isEmpty()) {
             int numberEnd = DoseText.numberEnd(suffix, 0);
-            return numberEnd > 0 && HEADING_STRENGTH_UNITS.contains(suffix.substring(numberEnd).strip().toLowerCase(Locale.ROOT))
+            return numberEnd > 0 && HEADING_STRENGTH_UNITS.contains(com.google.common.base.Ascii.toLowerCase(suffix.substring(numberEnd).strip()))
                     ? suffix : null;
         }
         String dosageWithUnit = (dosageText + " " + getUnit().strip()).strip();

@@ -195,7 +195,8 @@ public final class PrescriptionDispensingFooter {
             directions = withoutFields(text, single.labelStart(), substitutionRecorded ? single.end() : single.valueEnd(), pharmacy, true);
         } else {
             // Preserve a written substitution restriction when the source checkbox cannot carry it forward.
-            directions = withoutFields(text, footer.start(), substitutionRecorded ? footer.end() : footer.repeatEnd(), pharmacy, true);
+            int end = substitutionRecorded ? footer.end() : afterRefillCount(text, footer.repeatEnd());
+            directions = withoutFields(text, footer.start(), end, pharmacy, true);
         }
         return Objects.equals(directions, text) ? text : directions.replace("\r\n", "\n").replace('\r', '\n');
     }
@@ -465,14 +466,18 @@ public final class PrescriptionDispensingFooter {
             int start = lineStart(text, end);
             int code = text.indexOf(LIMITED_USE_LABEL, start, end);
             if (code >= 0 && !hasOnlyLimitedUseCodes(text, code, end)) return null;
-            Footer footer = footerOnLine(text, start, echoedContentEnd(text, start, end), false);
+            Footer footer = footerOnLine(text, start, echoedContentEnd(text, start, end), false, QUANTITY_LABEL, WRITTEN_REPEATS);
             if (footer != null) {
                 String written = text.substring(footer.amountStart(), footer.amountEnd());
+                String count = text.substring(footer.repeatStart(), footer.repeatEnd());
+                // Written zero is a claim about refills. A missing historical count cannot corroborate it.
+                boolean matchingRepeats = repeats == null ? !ZERO_REFILLS.matcher(count).matches()
+                        : repeats.toString().equals(refillCount(count));
                 // Only a complete, separately recorded field can be removed from the middle of authored notes.
                 if (end != last && (StringUtils.isBlank(quantity) || text.substring(0, footer.start()).isBlank()
                         || !text.substring(lineStart(text, footer.start()), footer.start()).isBlank())) return null;
                 if (isDispenseAmount(written, quantity, unit) && matchesReviewQuantity(written, quantity, unit)
-                        && (repeats == null || repeats.toString().equals(DoseText.ofNumericText(text.substring(footer.repeatStart(), footer.repeatEnd()))))) {
+                        && matchingRepeats) {
                     return footer;
                 }
                 return null;
@@ -715,10 +720,6 @@ public final class PrescriptionDispensingFooter {
 
     private static int afterRefillCount(String text, int digitsEnd) {
         return digitsEnd < text.length() && REFILL_TERMINATORS.indexOf(text.charAt(digitsEnd)) >= 0 ? digitsEnd + 1 : digitsEnd;
-    }
-
-    private static Footer footerOnLine(String text, int lastLineStart, int end, boolean allowEmptyRepeats) {
-        return footerOnLine(text, lastLineStart, end, allowEmptyRepeats, QUANTITY_LABEL, REPEATS);
     }
 
     private static Footer footerOnLine(String text, int lastLineStart, int end, boolean allowEmptyRepeats,

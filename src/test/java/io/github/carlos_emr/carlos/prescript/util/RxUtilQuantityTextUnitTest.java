@@ -238,6 +238,12 @@ class RxUtilQuantityTextUnitTest {
         assertThat(PrescriptionDispensingFooter.directionsForIssue(
                 "Take with food\nQty:30 tablet Repeats:" + wording, "30", "tablet", 0))
                 .isEqualTo("Take with food");
+        String paired = "Take with food\nQty:30 tablet Repeats:" + wording + ". No Subs";
+        assertThat(PrescriptionDispensingFooter.removeFrom(paired, "30", "tablet", 0, null, false))
+                .isEqualTo("Take with food\nNo Subs");
+        assertThat(PrescriptionDispensingFooter.removeFrom(paired, "30", "tablet", 0)).isEqualTo("Take with food");
+        assertThat(PrescriptionDispensingFooter.removeFrom(paired, "30", "tablet", 3)).isEqualTo(paired);
+        assertThat(PrescriptionDispensingFooter.removeFrom(paired, "30", "tablet", null)).isEqualTo(paired);
     }
 
     @Test

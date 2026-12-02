@@ -30,6 +30,7 @@ class OmpO09MedicationUnitTest {
     @ParameterizedTest
     @CsvSource({
             "CURRENT,10,,,",
+            "CURRENT,10,null,,",
             "CURRENT,1/2,,,Quantity as recorded: 1/2",
             "CURRENT,1/2 tablet,,,Quantity as recorded: 1/2 tablet",
             "CURRENT,10,bottle,,Dispensing unit unconfirmed. Review original prescription.",

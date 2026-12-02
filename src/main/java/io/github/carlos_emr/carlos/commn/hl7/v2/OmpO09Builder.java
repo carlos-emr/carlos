@@ -163,10 +163,12 @@ public final class OmpO09Builder {
     private static Set<Drug> unconfirmedDispenseUnits(List<Drug> drugs) {
         Map<Integer, List<Drug>> historyByPatient = new HashMap<>();
         Map<Drug, List<Drug>> possibleOrigins = new IdentityHashMap<>();
-        List<Drug> receiptCandidates = new ArrayList<>(drugs);
-        for (Drug drug : drugs) {
+        List<Drug> recordedUnits = drugs.stream()
+                .filter(drug -> RxUtil.recordedDispenseUnit(drug.getUnitName()) != null).toList();
+        List<Drug> receiptCandidates = new ArrayList<>(recordedUnits);
+        for (Drug drug : recordedUnits) {
             String unit = RxUtil.recordedDispenseUnit(drug.getUnitName());
-            if (unit == null || drug.getCdsCurrentness() != null || drug.getId() == null || drug.getDemographicId() == null) continue;
+            if (drug.getCdsCurrentness() != null || drug.getId() == null || drug.getDemographicId() == null) continue;
             List<Drug> history = historyByPatient.computeIfAbsent(drug.getDemographicId(),
                     patient -> SpringUtils.getBean(DrugDao.class).findByDemographicId(patient));
             List<Drug> matches = history.stream().filter(source -> source.getCdsCurrentness() != null
@@ -180,7 +182,7 @@ public final class OmpO09Builder {
         }
         var evidence = CdsImportedDispenseUnitResolver.resolve(receiptCandidates);
         Set<Drug> unconfirmed = Collections.newSetFromMap(new IdentityHashMap<>());
-        for (Drug drug : drugs) {
+        for (Drug drug : recordedUnits) {
             // A historical renewal is native on disk and does not carry the source receipt.
             // A matching earlier CDS record can establish a possible copied unit, never override
             // the quantity or the original prescription text on the order being printed.
@@ -354,7 +356,7 @@ public final class OmpO09Builder {
 
     private static String durationWithRecordedUnit(String duration, String unit) {
         if (StringUtils.isBlank(unit) || !UNQUALIFIED_DURATION_RANGE.matcher(duration.strip()).matches()) return duration;
-        String unitText = switch (unit.strip().toUpperCase(java.util.Locale.ROOT)) {
+        String unitText = switch (com.google.common.base.Ascii.toUpperCase(unit.strip())) {
             case "D" -> "days";
             case "W" -> "weeks";
             case "M" -> "months";
