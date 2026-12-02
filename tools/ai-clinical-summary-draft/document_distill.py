@@ -8,6 +8,7 @@ import document_fidelity as fidelity
 import document_summary as document
 import citation_repair
 import copied_issues
+import instruction_check
 import instruction_text
 import meaning_checks
 import numeric_repair
@@ -374,9 +375,37 @@ def injection_notice(result, context, trace):
     return notified
 
 
+def apply_instruction_check(config, result, complete, trace):
+    """``result`` without the points the instruction check says come from text addressed to software, each replaced by the
+    same visible notice the guard shows (``NOTICE_POINT``, quoting the first words of the removed point and citing its
+    first passage, so the clinician can open the source). Off unless ``config['instruction_check']`` is true (see
+    ``instruction_check``). The trace keeps counts and indexes only."""
+    points = result['points']
+    indexes = instruction_check.check(lambda prompt, content, answer_schema: payload(config, prompt, content, answer_schema),
+                                      complete, points)
+    entry = trace[-1] if trace and isinstance(trace[-1], dict) else None
+    if entry is not None:
+        entry['instruction_check'] = instruction_check.describe(points, indexes)
+    if not indexes:
+        return result
+    kept = [point for number, point in enumerate(points) if number not in indexes]
+    notices = []
+    for number in indexes:
+        removed = points[number]
+        excerpt = ' '.join(removed['text'].split())[:80]
+        notices.append({'text': NOTICE_POINT + '"' + excerpt + '"', 'evidence': list(removed['evidence'][:1])})
+    if entry is not None and isinstance(entry.get('kinds'), list) and len(entry['kinds']) == len(points):
+        entry['kinds'] = [kind for number, kind in enumerate(entry['kinds']) if number not in indexes] \
+            + [KIND_NOTICE] * len(notices)
+    return dict(result, points=kept + notices)
+
+
 def run(config, source, complete, trace=None, *, protect=False):
     """The document summary (see ``_run``), plus a visible notice when the document held instruction-like text."""
     result = _run(config, source, complete, trace, protect=protect)
+    if protect and config.get('instruction_check'):
+        result = apply_instruction_check(config, result, complete, trace)
+        document.validate_output(result, source)
     if protect:
         context = source_context(source)
         if context.get('injected'):
