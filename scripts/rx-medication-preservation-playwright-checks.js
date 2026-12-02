@@ -224,9 +224,9 @@ async function workflow(s) {
         severity_of_reaction,onset_of_reaction,life_stage,position,lastUpdateDate,providerNo,nonDrug)
       VALUES (${patient},CURDATE(),${q(`FAKE ${tag} latex`)},0,'hives',0,NULL,0,'2','1','A',0,NOW(),${q(provider)},0)`);
     const prnDrugId = sql.value(`INSERT INTO drugs (provider_no,demographic_no,rx_date,end_date,written_date,customName,special,archived,archived_reason,
-        create_date,position,lastUpdateDate,dispenseInternal,method,takemin,takemax,unit,freqcode,route,prn,quantity,duration,durunit,dosage)
+        create_date,position,lastUpdateDate,dispenseInternal,method,takemin,takemax,unit,freqcode,route,prn,quantity,duration,durunit)
       VALUES (${q(provider)},${patient},CURDATE(),DATE_ADD(CURDATE(),INTERVAL 30 DAY),CURDATE(),${q(`FAKE ${tag} ibuprofen`)},
-        ${q(`FAKE ${tag} ibuprofen 200 mg`)},0,'',NOW(),1,NOW(),0,'Take',1,2,'TAB','Q6H','PO',1,'30','30','D','200 mg'); SELECT LAST_INSERT_ID()`);
+        ${q(`FAKE ${tag} ibuprofen 200 mg`)},0,'',NOW(),1,NOW(),0,'Take',1,2,'TAB','Q6H','PO',1,'30','30','D'); SELECT LAST_INSERT_ID()`);
     h.assert(/^[1-9]\d*$/.test(prnDrugId), 'PRN drug fixture was not created');
 
     const partialName = `FAKE ${tag} partial dose`;
@@ -269,7 +269,9 @@ async function workflow(s) {
     h.assert(await bpmh.locator('#bpmhPreparedOn, #bpmhSavedOn').count() === 0,
       'The unsaved history displayed dates from the earlier appointment');
     const prnRow = bpmh.locator('#bpmhMedicationRows tr').filter({ hasText: `FAKE ${tag} ibuprofen` });
-    h.assert((await prnRow.innerText()).includes('as needed (PRN)'), 'BPMH structured directions did not include PRN for PRN drug');
+    const prnDetails = await prnRow.innerText();
+    h.assert(prnDetails.includes('200 mg') && prnDetails.includes('Take 1 to 2 TAB Q6H PO as needed (PRN)'),
+      'The ibuprofen row lost its written strength or its recorded dose, frequency, route or PRN');
 
     await verifyHistoricalRows(bpmh);
     const draftNote = `${marker} reconciliation draft note`;

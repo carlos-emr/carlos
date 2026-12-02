@@ -261,6 +261,29 @@ class BpmhDrugUnitTest {
     }
 
     @Test
+    void shouldRetainWrittenStrengthAndRenderRecordedDirectionsForAHeadingWithoutChartStrength() {
+        drug.setCustomName("Synthetic ibuprofen");
+        drug.setDosage(null);
+        drug.setUnit("TAB");
+        drug.setMethod("Take");
+        drug.setTakeMin("1");
+        drug.setTakeMax("2");
+        drug.setFreqCode("Q6H");
+        drug.setRoute("PO");
+        drug.setSpecial("Synthetic ibuprofen 200 mg");
+        drug.useChartProduct(null, null);
+
+        drug.usePrescriptionDirections(null, null, "TAB", true);
+
+        assertThat(drug.getWhat()).contains("Synthetic ibuprofen", "200 mg");
+        assertThat(drug.getHow()).isEqualTo("Take 1 to 2 TAB Q6H PO as needed (PRN)");
+
+        drug.setSpecial("Synthetic ibuprofen 200 mg with food");
+        drug.usePrescriptionDirections(null, null, "TAB", true);
+        assertThat(drug.getHow()).isEqualTo("Synthetic ibuprofen 200 mg with food");
+    }
+
+    @Test
     void shouldPreserveDispensingDirections_whenTrailerContainsUnrecognizedWords() {
         for (String text : java.util.List.of("dispense weekly", "hold", "then stop", "tablets daily", "tablets (1 daily)")) {
             String directions = "Take one tablet daily\nQty:7 " + text + " Repeats:0";

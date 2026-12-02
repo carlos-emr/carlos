@@ -34,6 +34,9 @@ import io.github.carlos_emr.carlos.prescript.util.PrescriptionDispensingFooter;
 import io.github.carlos_emr.carlos.prescript.util.RxUtil;
 import io.github.carlos_emr.carlos.utility.DoseText;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.MedicationDetails;
+import java.util.Locale;
+import java.util.Set;
+import org.apache.commons.lang3.ObjectUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.math.NumberUtils;
 
@@ -53,6 +56,8 @@ import org.apache.commons.lang3.math.NumberUtils;
 public class BpmhDrug implements java.io.Serializable {
 
     private static final long serialVersionUID = 1L;
+    private static final Set<String> HEADING_STRENGTH_UNITS = Set.of(
+            "mg", "mcg", "g", "ml", "l", "iu", "u", "unit", "units", "%");
 
     private String id;
     private String demographicId;
@@ -358,10 +363,15 @@ public class BpmhDrug implements java.io.Serializable {
         String text = StringUtils.defaultString(getSpecial()).replace("\r\n", "\n").replace('\r', '\n');
         int lineBreak = text.indexOf('\n');
         String first = lineBreak < 0 ? text : text.substring(0, lineBreak);
-        boolean hasHeading = isMedicationHeading(first, brandName) || isMedicationHeading(first, getCustomName())
-                || isMedicationHeading(first, getGenericName());
+        String headingStrength = ObjectUtils.firstNonNull(medicationHeadingStrength(first, brandName),
+                medicationHeadingStrength(first, getCustomName()), medicationHeadingStrength(first, getGenericName()));
+        boolean hasHeading = headingStrength != null;
         if (hasHeading) {
             text = lineBreak < 0 ? "" : text.substring(lineBreak + 1);
+            if (!headingStrength.isEmpty() && !containsProductField(DrugStrength.identityText(getWhat()),
+                    DrugStrength.identityText(headingStrength))) {
+                what = (getWhat() + " " + headingStrength).strip();
+            }
         }
         String trustedUnit = RxUtil.isDispenseUnit(dispenseUnit) ? dispenseUnit : null;
         conflictingWrittenQuantity = PrescriptionDispensingFooter.conflictingQuantity(text, dispenseQuantity, trustedUnit);
@@ -492,17 +502,23 @@ public class BpmhDrug implements java.io.Serializable {
         return false;
     }
 
-    private boolean isMedicationHeading(String first, String name) {
-        if (StringUtils.isBlank(name)) return false;
+    /** Returns a heading's unrecorded written strength, empty for an already represented heading, or null. */
+    private String medicationHeadingStrength(String first, String name) {
+        if (StringUtils.isBlank(name)) return null;
         String heading = first.strip();
         String trimmedName = name.strip();
-        if (heading.equals(trimmedName)) return true;
-        if (!heading.startsWith(trimmedName + " ")) return false;
+        if (heading.equals(trimmedName)) return "";
+        if (!heading.startsWith(trimmedName + " ")) return null;
         String suffix = heading.substring(trimmedName.length() + 1).strip();
         String dosageText = getDosage().strip();
-        if (dosageText.isEmpty()) return false;
+        if (dosageText.isEmpty()) {
+            int numberEnd = DoseText.numberEnd(suffix, 0);
+            return numberEnd > 0 && HEADING_STRENGTH_UNITS.contains(suffix.substring(numberEnd).strip().toLowerCase(Locale.ROOT))
+                    ? suffix : null;
+        }
         String dosageWithUnit = (dosageText + " " + getUnit().strip()).strip();
-        return DrugStrength.sameIdentityText(suffix, dosageText) || DrugStrength.sameIdentityText(suffix, dosageWithUnit);
+        return DrugStrength.sameIdentityText(suffix, dosageText) || DrugStrength.sameIdentityText(suffix, dosageWithUnit)
+                ? "" : null;
     }
 
     public void setHow(String how) {
