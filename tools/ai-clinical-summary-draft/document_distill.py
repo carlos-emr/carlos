@@ -7,11 +7,13 @@ import re
 import document_fidelity as fidelity
 import document_summary as document
 import citation_repair
+import meaning_checks
 import numeric_repair
 import pdf_structure
 import pertinent_negatives
 import review_repair
 import section_sentences
+import status_words
 from validate_artifact import require
 
 # The mechanical check's own wording for a number in a point that its citations do not hold.
@@ -134,6 +136,14 @@ def host_issues(draft, context):
         for phrase in re.findall(r'\b(?:urinary|gastrointestinal|respiratory|neurological|systemic) (?:symptoms|complaints)\b', point['text'], re.I):
             if phrase.lower() not in evidence.lower():
                 issues.append(f'Point citing {point["evidence_ids"]} generalizes specific findings into "{phrase}"; retain the specific source findings instead.')
+        # The meaning faults the review model misses most (a negation dropped, a statement given to another person, a
+        # side the source does not give): exact checks against the cited passages; measured in redteam / catch-rate.
+        issues.extend(meaning_checks.issues(point, context['passages']))
+        # The Java host's status_word rule (DocumentSummaryService.statusWordWithoutSupport), so the model is asked to
+        # fix a "scheduled"/"booked"/"prescribed"/... its citation never says before the host would refuse the summary.
+        status = status_words.issue(point['evidence_ids'], point['text'], evidence)
+        if status:
+            issues.append(status)
     return issues
 
 
@@ -380,6 +390,16 @@ def run(config, source, complete, trace=None, *, protect=False):
             repaired, repairs = numeric_repair.repair(combined, context)
             entry['repairs'] = repairs
             if repairs and repaired['points']:
+                kinds = kinds_after_repair(combined, repaired, kinds)
+                combined = repaired
+                result = resolve(combined, source, context)
+                mechanical = host_issues(combined, context)
+        # The same for a status word the point's citations never use (the Java host's status_word repair): after the
+        # model's own attempt, the point is shown as the document's own words instead of costing the summary.
+        if attempt == 1 and any(status_words.MARK in issue for issue in mechanical):
+            repaired, counts = status_words.repair(combined, context)
+            entry['status_repairs'] = counts
+            if counts.get('status-own-words') and repaired['points']:
                 kinds = kinds_after_repair(combined, repaired, kinds)
                 combined = repaired
                 result = resolve(combined, source, context)
