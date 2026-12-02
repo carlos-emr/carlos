@@ -233,18 +233,36 @@ public class ConsultationManagerImpl implements ConsultationManager {
 
         List<ConsultationRequestSearchResult> results = search(loggedInInfo, filter);
         boolean outstanding = false;
+        Date now = new Date();
         for (ConsultationRequestSearchResult result : results) {
-            if (result.getReferralDate() != null) {
-                Calendar cal = Calendar.getInstance();
-                cal.setTime(result.getReferralDate());
-                cal.roll(Calendar.MONTH, true);
-                if (new Date().after(cal.getTime())) {
-                    outstanding = true;
-                    break;
-                }
+            if (isMoreThanOneMonthOld(result.getReferralDate(), now)) {
+                outstanding = true;
+                break;
             }
         }
         return outstanding;
+    }
+
+    /**
+     * Whether a request referred on {@code referralDate} is more than one calendar month old at {@code now}.
+     *
+     * <p>The month is ADDED to the referral date. This used {@code Calendar.roll(Calendar.MONTH, true)}, which
+     * does not carry into the year: a referral made in December rolled to January of the SAME year, so every
+     * December referral counted as outstanding the moment it was made (found on 2 Dec 2026, when
+     * {@code ConsultationManagerUnitTest} "a referral from today" started failing).
+     *
+     * @param referralDate when the request was referred; null never counts as outstanding
+     * @param now the instant to compare with, passed in so the check can be tested on any date
+     * @return true when {@code now} is after {@code referralDate} plus one month
+     */
+    static boolean isMoreThanOneMonthOld(Date referralDate, Date now) {
+        if (referralDate == null) {
+            return false;
+        }
+        Calendar cal = Calendar.getInstance();
+        cal.setTime(referralDate);
+        cal.add(Calendar.MONTH, 1);
+        return now.after(cal.getTime());
     }
 
     /**

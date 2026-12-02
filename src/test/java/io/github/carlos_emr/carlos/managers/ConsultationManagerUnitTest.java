@@ -1112,6 +1112,57 @@ public class ConsultationManagerUnitTest extends CarlosUnitTestBase {
             // Then
             assertThat(outstanding).isFalse();
         }
+
+        /** A fixed local date-time, so these checks give the same answer on any day the suite runs. */
+        private Date at(int year, int month, int day, int hour) {
+            Calendar cal = Calendar.getInstance();
+            cal.clear();
+            cal.set(year, month - 1, day, hour, 0, 0);
+            return cal.getTime();
+        }
+
+        @Test
+        @DisplayName("should not count a December referral as outstanding on the day it is made")
+        void shouldNotBeOutstanding_whenReferredInDecemberAndCheckedTheSameDay() {
+            // Calendar.roll(MONTH) took December to January of the SAME year, so this was true.
+            assertThat(ConsultationManagerImpl.isMoreThanOneMonthOld(at(2026, 12, 2, 9), at(2026, 12, 2, 17))).isFalse();
+            assertThat(ConsultationManagerImpl.isMoreThanOneMonthOld(at(2026, 12, 15, 9), at(2026, 12, 31, 23))).isFalse();
+        }
+
+        @Test
+        @DisplayName("should carry the month into the next year for a late-December referral")
+        void shouldBeOutstandingOnlyAfterTheNextYearsMonth_whenReferredLateInDecember() {
+            Date referred = at(2026, 12, 31, 9);
+            assertThat(ConsultationManagerImpl.isMoreThanOneMonthOld(referred, at(2027, 1, 5, 9))).isFalse();
+            assertThat(ConsultationManagerImpl.isMoreThanOneMonthOld(referred, at(2027, 1, 31, 8))).isFalse();
+            assertThat(ConsultationManagerImpl.isMoreThanOneMonthOld(referred, at(2027, 2, 1, 9))).isTrue();
+        }
+
+        @Test
+        @DisplayName("should be outstanding only strictly after one month")
+        void shouldBeOutstandingOnlyStrictlyAfterOneMonth_whenCheckedAtTheBoundary() {
+            Date referred = at(2026, 11, 2, 12);
+            assertThat(ConsultationManagerImpl.isMoreThanOneMonthOld(referred, at(2026, 12, 2, 12))).isFalse();
+            assertThat(ConsultationManagerImpl.isMoreThanOneMonthOld(referred, at(2026, 12, 2, 13))).isTrue();
+        }
+
+        @Test
+        @DisplayName("should treat a missing referral date as not outstanding")
+        void shouldNotBeOutstanding_whenTheReferralDateIsMissing() {
+            assertThat(ConsultationManagerImpl.isMoreThanOneMonthOld(null, at(2026, 12, 2, 12))).isFalse();
+        }
+
+        @Test
+        @DisplayName("should give the same answers in every month of the year")
+        void shouldAgreeWithPlainDateArithmetic_whenReferredOnTheFirstOfEveryMonth() {
+            for (int month = 1; month <= 12; month++) {
+                Date referred = at(2026, month, 1, 9);
+                Date justBefore = at(2026, month, 28, 9);
+                Date longAfter = month == 12 ? at(2027, 1, 15, 9) : at(2026, month + 1, 15, 9);
+                assertThat(ConsultationManagerImpl.isMoreThanOneMonthOld(referred, justBefore)).as("month %d, 28th", month).isFalse();
+                assertThat(ConsultationManagerImpl.isMoreThanOneMonthOld(referred, longAfter)).as("month %d, mid next month", month).isTrue();
+            }
+        }
     }
 
     /**
