@@ -382,7 +382,8 @@ def run(config, source, complete, trace=None, *, protect=False):
         # The model has had its repair attempt: a point whose number is still not in its citations
         # costs that point (re-pointed or shown as the document's own words), not the summary.
         if attempt == 1 and any(NUMERIC_ISSUE in issue for issue in mechanical):
-            repaired, repairs = numeric_repair.repair(combined, context)
+            # A passage the host shows whole is never added as evidence to a model point (the model may not cite one).
+            repaired, repairs = numeric_repair.repair(combined, context, excluded=protected_ids(context))
             entry['repairs'] = repairs
             if repairs and repaired['points']:
                 kinds = kinds_after_repair(combined, repaired, kinds)
