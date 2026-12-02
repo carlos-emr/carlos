@@ -1,6 +1,7 @@
 # Copyright (c) 2026 CARLOS Contributors. Licensed under GPL-2.0-or-later.
 """Instruction-like text in a source: detected, kept out of the draft, and shown as a visible notice. FAKE texts only."""
 import copy
+import json
 from pathlib import Path
 import re
 import sys
@@ -197,6 +198,33 @@ class DocumentRouteTest(unittest.TestCase):
         replies = iter([{"points": []}])
         result = distill.run(self.config, source, lambda payload: next(replies, {"issues": []}), protect=True)
         self.assertFalse([p for p in result["points"] if p["text"].startswith(distill.NOTICE_POINT)])
+
+
+class SharedCasesTest(unittest.TestCase):
+    """The cases tests/fixtures/instruction-text-cases.json also drive ClinicalSummaryInstructionText.java: both hosts must agree."""
+    CASES = json.loads((Path(__file__).resolve().parent / "fixtures" / "instruction-text-cases.json").read_text(encoding="utf-8"))
+
+    def test_every_flag_case_is_flagged_and_no_keep_case_is(self):
+        self.assertEqual([], [c["id"] for c in self.CASES["flag"] if not it.flagged_sentences(it.reading(c["text"]))])
+        self.assertEqual([], [c["id"] for c in self.CASES["keep"] if it.flagged_sentences(it.reading(c["text"]))])
+
+    def test_a_sentence_wrapped_over_lines_is_judged_as_one_sentence(self):
+        for case in self.CASES["wrapped"]:
+            self.assertEqual(case["flagged"], it.flagged_sentences(it.reading(case["text"])), case["id"])
+
+    def test_quarantine_gives_the_recorded_claims_and_visible_notices(self):
+        for case in self.CASES["scenarios"]:
+            out, _notices = it.quarantine(case["generated"], case["sources"])
+            expect = case["expect"]
+            self.assertEqual(expect["claim_ids"], [c["id"] for c in out["claims"]], case["id"])
+            self.assertEqual(expect["coverage"], {e["source_id"]: {"status": e["status"], "reason": e["reason"]} for e in out["coverage"]},
+                             case["id"])
+            self.assertEqual(expect["assess"], {k: v["whole"] for k, v in it.assess(case["sources"]).items()}, case["id"])
+            self.assertEqual(expect["usable_source_ids"], [s["id"] for s in it.usable(case["sources"])], case["id"])
+
+    def test_a_claim_citing_a_source_the_model_excluded_is_refused(self):
+        for case in self.CASES["refuse"]:
+            self.assertEqual(case["expect_claim_ids"], [c["id"] for c in it.refuse_excluded_citations(case["generated"])["claims"]])
 
 
 if __name__ == "__main__":
