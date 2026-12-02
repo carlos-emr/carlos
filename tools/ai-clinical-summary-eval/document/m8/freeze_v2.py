@@ -38,9 +38,10 @@ DECISION_RULE = (
     "Candidate v1 passes only if: (1) no reviewed wrong or unsupported statement, no point shown as the document's own words "
     "that a reviewer judged misleading, no sentence or passage the host added that a reviewer judged wrongly added, and no point "
     "left out that a reviewer judged should have stayed (any reviewer, any run); (2) no required fact the baseline found "
-    "in all three of its runs of that document is missing from any candidate run (a fact the baseline found in only one "
-    "or two of its runs is reported, not failed; the any-baseline-run reading is reported beside it as information, "
-    "never as the gate); (3) required facts found not lower than the baseline on the held-back notes: the candidate's mean "
+    "in all three of its runs of that document is missing from any candidate run, and no fact the baseline found in "
+    "at least one run is found in none of the candidate's three runs (a fact the baseline found in only one or two of its "
+    "runs that some candidate run misses while another finds it is reported, not failed; the any-baseline-run reading is "
+    "reported beside it as information, never as the gate); (3) required facts found not lower than the baseline on the held-back notes: the candidate's mean "
     "facts found per run is not below the baseline's mean by more than the baseline's own spread (largest minus smallest "
     "run), for all required facts and for the critical ones separately; (4) whole-summary "
     "refusals: the candidate's worst run no worse than the baseline's worst run, points shown as the document's own words "
@@ -51,6 +52,10 @@ DECISION_RULE = (
     "runs refused in all three candidate runs (one or two refusals are reported, not failed). "
     "The candidate and the baseline are three runs each; a difference inside the baseline's own "
     "run-to-run spread is no difference. A blank review row is pending, never correct; PENDING is never PASS. "
+    "The screens are frozen by their own files and strings (the AI screens' JSPs, ai-*.js, ai-*.css, the lines of host pages "
+    "that link to them, and the keys clinical.aiSummaryPrototype., documentSummary., chartUpdates. and "
+    "admin.logReport.content.ai in every locale); the shared keys they also use (global.btnClose, global.btnBack, "
+    "dms.incomingDocs.*) are NOT frozen. "
     "Clinical validity: not established.")
 MAX_PR_HEADS = 16  # the composed candidate names 13 pull requests (stack 4); 12 was the first guess
 

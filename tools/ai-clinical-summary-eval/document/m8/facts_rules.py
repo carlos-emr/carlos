@@ -12,11 +12,13 @@ case-insensitive search; the patterns are escaped, so a number such as 12.5 is l
 fact is a CANDIDATE until a person has confirmed it on the clinician's sheet (`confirmed_facts`): this tool counts candidates, the
 sheet is the check on them, and rule 1 stays the sheet's.
 
-READING of rule 2 (written here so it is not decided after the run). "Found by the baseline" means found in ALL THREE baseline
-runs of that document, and a candidate run LOSES it when it does not find it. A fact the baseline found in only one or two of its
-runs and a candidate run misses is REPORTED, not failed: that difference is inside the baseline's own run-to-run spread, which the
-decision rule says is no difference. The literal reading (found by the baseline in ANY run) is reported beside it as
-information, never as the gate. Both are written in the freeze's decision-rule text.
+READING of rule 2 (written here so it is not decided after the run). A candidate run LOSES a fact the baseline found in ALL THREE
+of its runs of that document when it does not find it. A fact the baseline found in only one or two of its runs is also LOST when
+the candidate finds it in NONE of its three runs (a candidate that never finds what the baseline sometimes finds is not run-to-run
+noise: agent 2's review of #6450, decided 2 Dec 2026). A fact the baseline found in only some runs that a candidate run misses,
+while another candidate run finds it, is REPORTED, not failed: that is inside the baseline's own spread, which the decision rule
+says is no difference. The literal reading (missed in any candidate run by a fact found in ANY baseline run) is reported beside
+it as information, never as the gate. All of this is written in the freeze's decision-rule text.
 Rule 3 compares the mean number of facts found per run (and, separately, of the critical ones): the candidate passes when its mean
 is not below the baseline's, or is below it by no more than the baseline's own spread (largest minus smallest run).
 
@@ -113,23 +115,28 @@ def rules(baseline_runs, candidate_runs, facts, info, split="holdout"):
     for position, label in enumerate(order, start=1):
         for fact in facts.get(label, []):
             by_base = [fact["id"] in base[r].get(label, ()) for r in range(len(base))]
-            for number, run in enumerate(cand, start=1):
-                if fact["id"] in run.get(label, ()):
-                    continue
-                row = {"document": f"document {position}", "fact": fact["id"], "candidate_run": number,
-                       "critical": bool(fact.get("critical"))}
-                if any(by_base):
-                    any_run_loss.append(row)
-                    if all(by_base):
-                        lost.append(row)
-                    else:
-                        spread_only += 1
+            missed = [number for number, run in enumerate(cand, start=1) if fact["id"] not in run.get(label, ())]
+            critical = bool(fact.get("critical"))
+            if not any(by_base) or not missed:
+                continue
+            if all(by_base):
+                lost.extend({"document": f"document {position}", "fact": fact["id"], "candidate_run": n, "critical": critical}
+                            for n in missed)
+            elif len(missed) == len(cand):
+                # found by the baseline in some of its runs, and in NONE of the candidate's: not run-to-run noise
+                lost.append({"document": f"document {position}", "fact": fact["id"], "candidate_run": "all three",
+                             "critical": critical, "why": "the baseline found it in some runs; the candidate in none"})
+            else:
+                spread_only += len(missed)
+            any_run_loss.extend({"document": f"document {position}", "fact": fact["id"], "candidate_run": n,
+                                 "critical": critical} for n in missed)
     open_items = bool(info["pending_facts"] or info["facts_without_patterns"] or info["documents_without_facts"])
     if lost:
         status2 = "FAIL" if split == "holdout" else "REASON-NEEDED"
     else:
         status2 = "PENDING" if open_items else "PASS"
-    rule2 = {"rule": RULE_2, "status": status2, "reading": "found by the baseline in all three of its runs",
+    rule2 = {"rule": RULE_2, "status": status2, "reading": "lost: found by the baseline in all three of its runs and missed in a candidate run, or found by the "
+                        "baseline in any run and found by the candidate in none",
              "lost": lost,
              "missed_in_candidate_runs_but_found_by_baseline_in_only_some_runs (reported, not failed)": spread_only,
              "information_only_any_baseline_run_reading": {"gate": False, "lost": any_run_loss}}

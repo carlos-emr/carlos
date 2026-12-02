@@ -91,6 +91,35 @@ class Rules(unittest.TestCase):
         self.assertEqual([{"document": "document 3", "fact": "f1", "candidate_run": 1, "critical": False}], info["lost"])
         self.assertIn("all three", two["reading"])
 
+    def test_a_fact_the_baseline_found_in_some_runs_and_the_candidate_never_finds_is_lost(self):
+        """Agent 2's one-document case: found by the baseline in 2 of 3 runs, by the candidate in 0 of 3. The mean gap (0.67)
+        is inside the baseline's own spread (1), so rule 3 alone would let it through; rule 2 must not."""
+        facts = {"FAKE-h1": [FACTS["FAKE-h1"][0]]}
+        miss = {"FAKE-h1": "Nothing relevant."}
+        base = [run(texts=miss), run(), run()]
+        # candidate runs miss it every time (0 of 3); the baseline found it in 2 of 3
+        two, three = facts_rules.rules([r[:1] for r in base], [r[:1] for r in [run(texts=miss)] * 3], facts,
+                                       dict(INFO, facts=1), "holdout")
+        self.assertEqual("FAIL", two["status"])
+        self.assertEqual([{"document": "document 1", "fact": "f1", "candidate_run": "all three", "critical": True,
+                           "why": "the baseline found it in some runs; the candidate in none"}], two["lost"])
+        self.assertEqual("PASS", three["status"])     # the mean gap is inside the baseline's spread: only rule 2 catches it
+
+    def test_a_fact_the_baseline_found_in_some_runs_that_a_candidate_run_misses_while_another_finds_it_is_not_lost(self):
+        facts = {"FAKE-h1": [FACTS["FAKE-h1"][0]]}
+        miss = {"FAKE-h1": "Nothing relevant."}
+        base = [[run(texts=miss)[0]], [run()[0]], [run()[0]]]
+        cand = [[run(texts=miss)[0]], [run()[0]], [run()[0]]]
+        two, _ = facts_rules.rules(base, cand, facts, dict(INFO, facts=1), "holdout")
+        self.assertEqual(("PASS", []), (two["status"], two["lost"]))
+        self.assertEqual(1, two["missed_in_candidate_runs_but_found_by_baseline_in_only_some_runs (reported, not failed)"])
+
+    def test_a_fact_the_baseline_never_found_is_not_lost_when_the_candidate_misses_it_too(self):
+        facts = {"FAKE-h1": [FACTS["FAKE-h1"][0]]}
+        miss = {"FAKE-h1": "Nothing relevant."}
+        two, _ = facts_rules.rules([[run(texts=miss)[0]]] * 3, [[run(texts=miss)[0]]] * 3, facts, dict(INFO, facts=1), "holdout")
+        self.assertEqual(("PASS", []), (two["status"], two["lost"]))
+
     def test_rule_3_compares_the_mean_found_and_forgives_a_gap_inside_the_baselines_spread(self):
         weak = with_text("FAKE-h1", "Nothing.")             # loses both facts of document 1 (found 2 of 4)
         # baseline 4, 4, 4: spread 0; candidate 2, 2, 2: lower than the baseline's mean by 2 > 0 -> FAIL
