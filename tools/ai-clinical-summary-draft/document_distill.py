@@ -150,6 +150,21 @@ def host_issues(draft, context):
     return issues
 
 
+LEXICAL_ISSUE = 'shares no word with the passages it cites'
+
+
+def lexical_issues(draft, context):
+    """One issue per point of a canonical draft whose text shares no word with the passages it cites (the host's
+    `document_summary.validate_output` would refuse it: "Point lacks lexical support")."""
+    found = []
+    for point in draft['points']:
+        cited = ' '.join(context['passages'][ref] for ref in point['evidence_ids'])
+        if not document.words(point['text']) & document.words(cited):
+            found.append(f'Point citing {point["evidence_ids"]} {LEXICAL_ISSUE}; cite the passage that states it, '
+                         f'or use the cited passage\'s own words.')
+    return found
+
+
 def audit_issues(audit):
     require(isinstance(audit, dict) and set(audit) == {'issues'}, 'Invalid document audit')
     issues = audit['issues']
@@ -419,9 +434,22 @@ def _run(config, source, complete, trace=None, *, protect=False):
         draft, citations = citation_repair.repair(draft, context['passages'], set(selectable))
         if citations:
             entry['citations'] = citations
+        # A point that shares no word with the passages it cites cannot pass the host's validation, and until now that
+        # refused the document on the FIRST draft, before the model's one repair attempt (an extracted PDF's systems
+        # review cited for a lumbar puncture result, say). The model is told which point and asked once to cite the
+        # passage that states it; a second draft that still fails is refused exactly as before.
+        if attempt == 0:
+            unsupported = lexical_issues(draft, context)
+            if unsupported:
+                entry['issues'] = unsupported
+                draft = complete(payload(config, generator,
+                                         dict(draft_content, previous_draft=draft, repair_issues=unsupported), draft_schema))
+                continue
         if protect:
             require(isinstance(draft, dict) and set(draft) == {'points'}
                     and isinstance(draft['points'], list), 'Invalid distilled draft')
+            require(draft['points'] or protected,
+                    'The model returned no points and the document has no passage the host copies')
             if draft['points']:
                 resolve(draft, source, context)
             require(all(ref not in protected for p in draft['points'] for ref in p['evidence_ids']),
