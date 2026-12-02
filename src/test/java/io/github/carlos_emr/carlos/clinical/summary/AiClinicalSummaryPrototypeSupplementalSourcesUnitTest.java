@@ -58,7 +58,8 @@ class AiClinicalSummaryPrototypeSupplementalSourcesUnitTest extends CarlosUnitTe
 
     private ClinicalSummaryArtifact load() {
         new SupplementalClinicalSummarySources(security, new SupplementalClinicalSummarySources.Beans(
-                measurements, routing, labs, documents, forms, hrmRoutes, hrmDocuments, null, null, null, null)).append(user, 42, chart);
+                () -> measurements, () -> routing, () -> labs, () -> documents, () -> forms, () -> hrmRoutes, () -> hrmDocuments,
+                null, null, null, null)).append(user, 42, chart);
         return new ClinicalSummaryArtifact(chart);
     }
 

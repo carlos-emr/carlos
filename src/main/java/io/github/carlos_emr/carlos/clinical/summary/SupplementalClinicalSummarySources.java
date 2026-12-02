@@ -31,25 +31,29 @@ import java.util.HashSet;
 import java.util.Objects;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.function.Supplier;
 import static io.github.carlos_emr.carlos.clinical.summary.ChartClinicalSummaryProvider.*;
 
 /** Patient-scoped clinical source readers. Every module checks its own read permission before lookup. */
 final class SupplementalClinicalSummarySources {
     /**
      * The collaborators of every module reader, handed in by the constructor (CLAUDE.md: constructor injection
-     * for new code). {@link #fromSpring()} is the one place a bean is looked up, for the no-argument production path.
+     * for new code). They are suppliers because a module whose read access is denied must look up nothing:
+     * a bean is fetched only when its module is read. {@link #fromSpring()} is the one place a bean is looked up,
+     * for the no-argument production path.
      */
-    record Beans(MeasurementDao measurements, PatientLabRoutingDao labRoutes, LabManager labs, DocumentManager documents,
-            FormsManager forms, HRMDocumentToDemographicDao hrmRoutes, HRMDocumentDao hrmDocuments,
-            PreventionManager preventions, DxresearchDAO problems, ConsultationRequestDao consultationRequests,
-            ConsultResponseDao consultationResponses) {
+    record Beans(Supplier<MeasurementDao> measurements, Supplier<PatientLabRoutingDao> labRoutes, Supplier<LabManager> labs,
+            Supplier<DocumentManager> documents, Supplier<FormsManager> forms,
+            Supplier<HRMDocumentToDemographicDao> hrmRoutes, Supplier<HRMDocumentDao> hrmDocuments,
+            Supplier<PreventionManager> preventions, Supplier<DxresearchDAO> problems,
+            Supplier<ConsultationRequestDao> consultationRequests, Supplier<ConsultResponseDao> consultationResponses) {
         static Beans fromSpring() {
-            return new Beans(SpringUtils.getBean(MeasurementDao.class), SpringUtils.getBean(PatientLabRoutingDao.class),
-                    SpringUtils.getBean(LabManager.class), SpringUtils.getBean(DocumentManager.class),
-                    SpringUtils.getBean(FormsManager.class), SpringUtils.getBean(HRMDocumentToDemographicDao.class),
-                    SpringUtils.getBean(HRMDocumentDao.class), SpringUtils.getBean(PreventionManager.class),
-                    SpringUtils.getBean(DxresearchDAO.class), SpringUtils.getBean(ConsultationRequestDao.class),
-                    SpringUtils.getBean(ConsultResponseDao.class));
+            return new Beans(() -> SpringUtils.getBean(MeasurementDao.class), () -> SpringUtils.getBean(PatientLabRoutingDao.class),
+                    () -> SpringUtils.getBean(LabManager.class), () -> SpringUtils.getBean(DocumentManager.class),
+                    () -> SpringUtils.getBean(FormsManager.class), () -> SpringUtils.getBean(HRMDocumentToDemographicDao.class),
+                    () -> SpringUtils.getBean(HRMDocumentDao.class), () -> SpringUtils.getBean(PreventionManager.class),
+                    () -> SpringUtils.getBean(DxresearchDAO.class), () -> SpringUtils.getBean(ConsultationRequestDao.class),
+                    () -> SpringUtils.getBean(ConsultResponseDao.class));
         }
     }
 
@@ -81,7 +85,7 @@ final class SupplementalClinicalSummarySources {
 
     private void measurements(int patient, ObjectNode artifact) {
         ArrayNode claims = section(artifact, "measurements", "Recorded measurements and vital signs");
-        for (var measurement : beans.measurements().findByDemographicNo(patient)) {
+        for (var measurement : beans.measurements().get().findByDemographicNo(patient)) {
             requirePatient(patient, measurement.getDemographicId());
             String text = "Measurement: " + value(measurement.getType()) + "\nValue: " + value(measurement.getDataField())
                     + "\nMeasuring instruction: " + value(measurement.getMeasuringInstruction())
@@ -93,8 +97,8 @@ final class SupplementalClinicalSummarySources {
     private void labs(LoggedInInfo user, int patient, ObjectNode artifact) {
         ArrayNode claims = section(artifact, "labs", "Recorded laboratory reports");
         Set<Integer> seen = new HashSet<>();
-        var manager = beans.labs();
-        for (var route : beans.labRoutes().findByDemographicAndLabType(patient, PatientLabRoutingDao.HL7)) {
+        var manager = beans.labs().get();
+        for (var route : beans.labRoutes().get().findByDemographicAndLabType(patient, PatientLabRoutingDao.HL7)) {
             requirePatient(patient, route.getDemographicNo());
             requirePatient(PatientLabRoutingDao.HL7, route.getLabType());
             if (!seen.add(route.getLabNo())) continue;
@@ -143,7 +147,7 @@ final class SupplementalClinicalSummarySources {
             extracted(artifact, patient, id, "Laboratory report", date(message.getCreated()), extract, claims);
         }
         for (String type : new String[]{"MDS", "CML", "BCP", "Epsilon"}) {
-            for (var route : beans.labRoutes().findByDemographicAndLabType(patient, type)) {
+            for (var route : beans.labRoutes().get().findByDemographicAndLabType(patient, type)) {
                 requirePatient(patient, route.getDemographicNo());
                 requirePatient(type, route.getLabType());
                 extracted(artifact, patient, "lab-" + type + "-" + route.getLabNo(), "Legacy laboratory report", date(route.getCreated()),
@@ -154,7 +158,7 @@ final class SupplementalClinicalSummarySources {
 
     private void documents(LoggedInInfo user, int patient, ObjectNode artifact) {
         ArrayNode claims = section(artifact, "documents", "Chart documents");
-        var manager = beans.documents();
+        var manager = beans.documents().get();
         int skipped = 0;
         int limited = 0;
         // One budget per overview: a chart with hundreds of large PDFs is not read in full on a page view.
@@ -199,7 +203,7 @@ final class SupplementalClinicalSummarySources {
 
     private void eforms(LoggedInInfo user, int patient, ObjectNode artifact) {
         ArrayNode claims = section(artifact, "eforms", "Stored electronic forms");
-        for (var form : beans.forms().findByDemographicId(user, patient)) {
+        for (var form : beans.forms().get().findByDemographicId(user, patient)) {
             requirePatient(patient, form.getDemographicId());
             if (!form.isCurrent()) continue;
             extracted(artifact, patient, "eform-" + form.getId(), value(form.getFormName()), date(form.getFormDate()),
@@ -210,7 +214,7 @@ final class SupplementalClinicalSummarySources {
     private void forms(LoggedInInfo user, int patient, ObjectNode artifact) {
         ArrayNode claims = section(artifact, "forms", "Stored encounter forms");
         int skipped = 0;
-        for (var form : beans.forms().getEncounterFormsbyDemographicNumber(user, patient, true, false)) {
+        for (var form : beans.forms().get().getEncounterFormsbyDemographicNumber(user, patient, true, false)) {
             requirePatient(String.valueOf(patient), form.getDemoNo());
             String table = form.getTable();
             int formId;
@@ -253,10 +257,10 @@ final class SupplementalClinicalSummarySources {
         ArrayNode claims = section(artifact, "hospital_reports", "Hospital reports");
         Set<Integer> seen = new HashSet<>();
         int skipped = 0;
-        for (var route : beans.hrmRoutes().findByDemographicNo(String.valueOf(patient))) {
+        for (var route : beans.hrmRoutes().get().findByDemographicNo(String.valueOf(patient))) {
             requirePatient(patient, route.getDemographicNo());
             if (!seen.add(route.getHrmDocumentId())) continue;
-            var document = beans.hrmDocuments().find(route.getHrmDocumentId());
+            var document = beans.hrmDocuments().get().find(route.getHrmDocumentId());
             if (document == null) {
                 // A link whose report was deleted or never imported: this row only, never the whole overview.
                 skipped++;
@@ -299,7 +303,7 @@ final class SupplementalClinicalSummarySources {
 
     private void preventions(LoggedInInfo user, int patient, ObjectNode artifact) {
         ArrayNode claims = section(artifact, "preventions", "Preventions and immunizations");
-        for (var prevention : beans.preventions().getPreventionsByDemographicNo(user, patient)) {
+        for (var prevention : beans.preventions().get().getPreventionsByDemographicNo(user, patient)) {
             requirePatient(patient, prevention.getDemographicId());
             if (prevention.isDeleted()) continue;
             StringBuilder text = new StringBuilder("Prevention: ").append(value(prevention.getPreventionType()))
@@ -315,7 +319,7 @@ final class SupplementalClinicalSummarySources {
 
     private void problems(int patient, ObjectNode artifact) {
         ArrayNode claims = section(artifact, "problems", "Recorded problem registry");
-        var dao = beans.problems();
+        var dao = beans.problems().get();
         for (var problem : dao.findNonDeletedByDemographicNo(patient)) {
             requirePatient(patient, problem.getDemographicNo());
             String text = "Recorded problem: " + value(dao.getDescription(problem.getCodingSystem(), problem.getDxresearchCode()))
@@ -327,7 +331,7 @@ final class SupplementalClinicalSummarySources {
 
     private void consultations(int patient, ObjectNode artifact) {
         ArrayNode claims = section(artifact, "consultations", "Consultation requests and responses");
-        for (var consult : beans.consultationRequests().findByDemographicNo(patient)) {
+        for (var consult : beans.consultationRequests().get().findByDemographicNo(patient)) {
             requirePatient(patient, consult.getDemographicId());
             String text = "Referral reason: " + value(consult.getReasonForReferral())
                     + "\nClinical information: " + value(consult.getClinicalInfo())
@@ -340,7 +344,7 @@ final class SupplementalClinicalSummarySources {
                     + "\nFollow-up: " + date(consult.getFollowUpDate());
             record(artifact, patient, "consult-request-" + consult.getId(), "Consultation request", date(consult.getReferralDate()), text, claims);
         }
-        for (var consult : beans.consultationResponses().findByDemographicNo(patient)) {
+        for (var consult : beans.consultationResponses().get().findByDemographicNo(patient)) {
             requirePatient(patient, consult.getDemographicNo());
             String text = "Referral reason: " + value(consult.getReferralReason())
                     + "\nClinical information: " + value(consult.getClinicalInfo())
