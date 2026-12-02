@@ -217,8 +217,14 @@ def repair(draft, issues, context):
     for issue in dict.fromkeys(issues):
         issue_kind = kind(issue, context['passages'], draft_text)
         if issue_kind == 'style':
-            counts['review-style-set-aside'] = counts.get('review-style-set-aside', 0) + 1
-            continue
+            # Not set aside here any more (agent 2's review of #6452, the decision of the supervisor): every wording rule for
+            # "this issue is only about style / the note's own typo" was found to accept a wrong point in some phrasing
+            # (opposites a letter or two apart, a staff name, a drug beside a typo, a unit). A style issue refuses like any other
+            # unsettled issue. Measured on the recorded accepted answers this costs at most one refusal per 40-document run.
+            # The one case that stays settled lives in ``copied_issues``: an issue about a passage the HOST copied word for word
+            # (verified byte for byte there) is never sent to the model, and ``kind`` is how it recognises such an issue.
+            counts['review-style-refused'] = counts.get('review-style-refused', 0) + 1
+            return None, counts
         if issue_kind != 'omission':
             counts['review-other-issue'] = counts.get('review-other-issue', 0) + 1
             return None, counts
