@@ -147,6 +147,28 @@ class AiClinicalSummaryPrototypeActionUnitTest extends CarlosUnitTestBase {
         verify(request, never()).setAttribute(anyString(), any());
     }
 
+    @Test
+    void shouldAnswerPlainly_whenAChartSourceCannotBeReadOnTheDisplayPath() throws Exception {
+        ClinicalSummaryArtifactProvider chart = mock(ClinicalSummaryArtifactProvider.class);
+        when(security.hasPrivilege(user, "_eChart", "r", null)).thenReturn(true);
+        when(request.getParameterValues("demographicNo")).thenReturn(new String[]{"42"});
+        when(chart.load(user, ClinicalSummaryRequest.chart(42))).thenThrow(new IllegalArgumentException("Hospital report unavailable"));
+        assertThat(new AiClinicalSummaryPrototype2Action(chart).execute()).isEqualTo(ActionSupport.NONE);
+        verify(response).sendError(500, "The chart extract could not be prepared.");
+        verify(request, never()).setAttribute(anyString(), any());
+    }
+
+    @Test
+    void shouldDoNoChartWork_whenThePrototypeIsOff() throws Exception {
+        ClinicalSummaryArtifactProvider chart = mock(ClinicalSummaryArtifactProvider.class);
+        when(properties.getProperty(AiClinicalSummaryPrototype2Action.ENABLED_PROPERTY, "false")).thenReturn("false");
+        when(security.hasPrivilege(user, "_eChart", "r", null)).thenReturn(true);
+        when(request.getParameterValues("demographicNo")).thenReturn(new String[]{"42"});
+        assertThat(new AiClinicalSummaryPrototype2Action(chart).execute()).isEqualTo(ActionSupport.NONE);
+        verify(response).sendError(404);
+        verifyNoInteractions(chart);
+    }
+
     private void enableGeneration() {
         when(request.getMethod()).thenReturn("POST");
         when(security.hasPrivilege(user, "_eChart", "r", null)).thenReturn(true);

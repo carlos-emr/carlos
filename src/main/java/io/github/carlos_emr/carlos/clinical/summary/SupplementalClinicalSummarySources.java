@@ -152,11 +152,18 @@ final class SupplementalClinicalSummarySources {
     private void documents(LoggedInInfo user, int patient, ObjectNode artifact) {
         ArrayNode claims = section(artifact, "documents", "Chart documents");
         var manager = beans.documents();
+        int skipped = 0;
         // This is the same program/facility-filtered list as the document UI. Public templates
         // are not patient evidence. Recheck the ownership relation before any file access.
         for (var document : EDocUtil.listDocs(user, "demographic", String.valueOf(patient), "all",
                 EDocUtil.PRIVATE, EDocUtil.EDocSort.OBSERVATIONDATE, "active")) {
-            int documentId = Integer.parseInt(document.getDocId());
+            int documentId;
+            try {
+                documentId = Integer.parseInt(document.getDocId());
+            } catch (NumberFormatException notANumber) {
+                skipped++;
+                continue;
+            }
             var ownership = manager.getCtlDocumentByDocumentId(user, documentId);
             if (ownership == null || !ownership.isDemographicDocument()) throw new SecurityException("Document scope unavailable");
             requirePatient(patient, ownership.getId().getModuleId());
@@ -172,6 +179,7 @@ final class SupplementalClinicalSummarySources {
             extracted(artifact, patient, "document-" + documentId, value(document.getDescription()),
                     value(document.getObservationDate()), extract, claims);
         }
+        skippedRows(artifact, "documents", skipped);
     }
 
     private void eforms(LoggedInInfo user, int patient, ObjectNode artifact) {
@@ -186,18 +194,30 @@ final class SupplementalClinicalSummarySources {
 
     private void forms(LoggedInInfo user, int patient, ObjectNode artifact) {
         ArrayNode claims = section(artifact, "forms", "Stored encounter forms");
+        int skipped = 0;
         for (var form : beans.forms().getEncounterFormsbyDemographicNumber(user, patient, true, false)) {
             requirePatient(String.valueOf(patient), form.getDemoNo());
             String table = form.getTable();
-            if (table == null || !table.matches("form[A-Za-z0-9_]+")) throw new SecurityException("Unknown form storage");
-            String id = table + "-" + Integer.parseInt(form.getFormId());
+            int formId;
+            try {
+                formId = Integer.parseInt(form.getFormId());
+            } catch (NumberFormatException notANumber) {
+                skipped++;
+                continue;
+            }
+            // A custom or damaged table name cannot be read safely: this row only, counted below.
+            if (table == null || !table.matches("form[A-Za-z0-9_]+")) {
+                skipped++;
+                continue;
+            }
+            String id = table + "-" + formId;
             var reader = new FrmRecordFactory().factory(table.substring(4));
             ClinicalSummaryTextExtractor.Extract extract;
             if (reader == null) {
                 extract = new ClinicalSummaryTextExtractor.Extract("", false, "No text reader is available for this form; open the original.");
             } else {
                 try {
-                    var fields = reader.getFormRecord(user, patient, Integer.parseInt(form.getFormId()));
+                    var fields = reader.getFormRecord(user, patient, formId);
                     requirePatient(String.valueOf(patient), fields.getProperty("demographic_no"));
                     StringBuilder text = new StringBuilder();
                     for (String key : new TreeSet<>(fields.stringPropertyNames())) {
@@ -211,16 +231,22 @@ final class SupplementalClinicalSummarySources {
             }
             extracted(artifact, patient, id, value(form.getFormName()), value(form.getCreated()), extract, claims);
         }
+        skippedRows(artifact, "forms", skipped);
     }
 
     private void hospitalReports(LoggedInInfo user, int patient, ObjectNode artifact) {
         ArrayNode claims = section(artifact, "hospital_reports", "Hospital reports");
         Set<Integer> seen = new HashSet<>();
+        int skipped = 0;
         for (var route : beans.hrmRoutes().findByDemographicNo(String.valueOf(patient))) {
             requirePatient(patient, route.getDemographicNo());
             if (!seen.add(route.getHrmDocumentId())) continue;
             var document = beans.hrmDocuments().find(route.getHrmDocumentId());
-            if (document == null) throw new IllegalArgumentException("Hospital report unavailable");
+            if (document == null) {
+                // A link whose report was deleted or never imported: this row only, never the whole overview.
+                skipped++;
+                continue;
+            }
             requirePatient(route.getHrmDocumentId(), document.getId());
             ClinicalSummaryTextExtractor.Extract extract;
             try {
@@ -242,6 +268,18 @@ final class SupplementalClinicalSummarySources {
             }
             extracted(artifact, patient, "hrm-" + document.getId(), value(document.getDescription()), date(document.getReportDate()), extract, claims);
         }
+        skippedRows(artifact, "hospital_reports", skipped);
+    }
+
+    /**
+     * One unreadable row must not take the overview down. The count (never an id, a table name or any text) is
+     * shown as a warning, so a clinician knows the module is incomplete. Cross-patient mismatches are not
+     * "unreadable rows": {@link ChartClinicalSummaryProvider#requirePatient} still throws for those.
+     */
+    private static void skippedRows(ObjectNode artifact, String module, int skipped) {
+        if (skipped <= 0) return;
+        warning(artifact, module + "_rows_skipped", skipped + " of the " + module.replace('_', ' ')
+                + " records could not be read and were skipped. Open the originals; this extract is incomplete for this module.");
     }
 
     private void preventions(LoggedInInfo user, int patient, ObjectNode artifact) {

@@ -12,6 +12,10 @@ import io.github.carlos_emr.carlos.commn.model.Measurement;
 import io.github.carlos_emr.carlos.commn.model.PatientLabRouting;
 import io.github.carlos_emr.carlos.documentManager.EDoc;
 import io.github.carlos_emr.carlos.documentManager.EDocUtil;
+import io.github.carlos_emr.carlos.encounter.data.EctFormData.PatientForm;
+import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentDao;
+import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToDemographicDao;
+import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToDemographic;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.Factory;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.MessageHandler;
 import io.github.carlos_emr.carlos.managers.DocumentManager;
@@ -36,6 +40,8 @@ class AiClinicalSummaryPrototypeSupplementalSourcesUnitTest extends CarlosUnitTe
     private final LabManager labs = mock(LabManager.class);
     private final FormsManager forms = mock(FormsManager.class);
     private final DocumentManager documents = mock(DocumentManager.class);
+    private final HRMDocumentToDemographicDao hrmRoutes = mock(HRMDocumentToDemographicDao.class);
+    private final HRMDocumentDao hrmDocuments = mock(HRMDocumentDao.class);
     private ObjectNode chart;
 
     @BeforeEach
@@ -52,7 +58,7 @@ class AiClinicalSummaryPrototypeSupplementalSourcesUnitTest extends CarlosUnitTe
 
     private ClinicalSummaryArtifact load() {
         new SupplementalClinicalSummarySources(security, new SupplementalClinicalSummarySources.Beans(
-                measurements, routing, labs, documents, forms, null, null, null, null, null, null)).append(user, 42, chart);
+                measurements, routing, labs, documents, forms, hrmRoutes, hrmDocuments, null, null, null, null)).append(user, 42, chart);
         return new ClinicalSummaryArtifact(chart);
     }
 
@@ -170,5 +176,59 @@ class AiClinicalSummaryPrototypeSupplementalSourcesUnitTest extends CarlosUnitTe
             assertThat(view).contains("source_extraction_incomplete", "document-8",
                     "Document content is unavailable or unreadable; open the original.");
         }
+    }
+
+    @Test
+    void shouldSkipOnlyThatReport_whenHrmLinkPointsAtADeletedDocument() {
+        when(security.hasPrivilege(user, "_hrm", "r", 42)).thenReturn(true);
+        HRMDocumentToDemographic dangling = mock(HRMDocumentToDemographic.class);
+        when(dangling.getDemographicNo()).thenReturn(42);
+        when(dangling.getHrmDocumentId()).thenReturn(9);
+        when(hrmRoutes.findByDemographicNo("42")).thenReturn(List.of(dangling));
+        when(hrmDocuments.find(9)).thenReturn(null);
+        String view = load().getView().toString();
+        assertThat(view).contains("hospital_reports_rows_skipped", "1 of the hospital reports records could not be read");
+        assertThat(view).doesNotContain("hrm-9");
+    }
+
+    @Test
+    void shouldSkipOnlyThoseForms_whenTableNameOrFormIdIsUnreadable() {
+        when(security.hasPrivilege(user, "_form", "r", 42)).thenReturn(true);
+        PatientForm customTable = mock(PatientForm.class);
+        when(customTable.getDemoNo()).thenReturn("42");
+        when(customTable.getTable()).thenReturn("form;drop table");
+        when(customTable.getFormId()).thenReturn("5");
+        PatientForm notANumber = mock(PatientForm.class);
+        when(notANumber.getDemoNo()).thenReturn("42");
+        when(notANumber.getTable()).thenReturn("formOk");
+        when(notANumber.getFormId()).thenReturn("abc");
+        when(forms.getEncounterFormsbyDemographicNumber(user, 42, true, false)).thenReturn(List.of(customTable, notANumber));
+        String view = load().getView().toString();
+        assertThat(view).contains("forms_rows_skipped", "2 of the forms records could not be read");
+        // The warning carries a count only: no table name, no form id.
+        assertThat(view).doesNotContain("form;drop table", "formOk-");
+    }
+
+    @Test
+    void shouldSkipOnlyThatDocument_whenItsIdIsNotANumber() {
+        when(security.hasPrivilege(user, "_edoc", "r", 42)).thenReturn(true);
+        EDoc document = mock(EDoc.class);
+        when(document.getDocId()).thenReturn("not-a-number");
+        try (var list = mockStatic(EDocUtil.class)) {
+            list.when(() -> EDocUtil.listDocs(user, "demographic", "42", "all", EDocUtil.PRIVATE,
+                    EDocUtil.EDocSort.OBSERVATIONDATE, "active")).thenReturn(new ArrayList<>(List.of(document)));
+            assertThat(load().getView().toString()).contains("documents_rows_skipped", "1 of the documents records could not be read");
+        }
+        verifyNoInteractions(documents);
+    }
+
+    @Test
+    void shouldStillRefuseTheChart_whenAnHrmLinkBelongsToAnotherPatient() {
+        when(security.hasPrivilege(user, "_hrm", "r", 42)).thenReturn(true);
+        HRMDocumentToDemographic foreign = mock(HRMDocumentToDemographic.class);
+        when(foreign.getDemographicNo()).thenReturn(43);
+        when(hrmRoutes.findByDemographicNo("42")).thenReturn(List.of(foreign));
+        assertThatThrownBy(this::load).isInstanceOf(SecurityException.class);
+        verifyNoInteractions(hrmDocuments);
     }
 }

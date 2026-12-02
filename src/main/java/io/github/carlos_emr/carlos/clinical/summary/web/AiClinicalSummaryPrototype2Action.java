@@ -144,6 +144,11 @@ public final class AiClinicalSummaryPrototype2Action extends ActionSupport {
             } catch (NoSuchElementException missing) {
                 response.sendError(HttpServletResponse.SC_NOT_FOUND);
                 return NONE;
+            } catch (IllegalArgumentException unreadable) {
+                // A chart source this build cannot read (the per-row cases are handled where they occur) must end
+                // in a plain answer, not in the Struts error page; the message of the exception is never shown.
+                response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "The chart extract could not be prepared.");
+                return NONE;
             }
             request.setAttribute("summaryDemographicNo", demographicNo);
         }
