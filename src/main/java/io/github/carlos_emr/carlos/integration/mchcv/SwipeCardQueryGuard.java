@@ -47,7 +47,7 @@ final class SwipeCardQueryGuard {
                 }
             }
             return false;
-        } catch (IllegalArgumentException invalidQueryEncoding) {
+        } catch (IllegalArgumentException _) {
             return true;
         }
     }
