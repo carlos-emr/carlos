@@ -2,10 +2,10 @@
   "format": 1,
   "profiles": {
     "on": {
-      "physicalContractSha256": "84bd6e3dba3ee51d7394bdc557b5940912f67048f08df1e375e3773945ca71e5"
+      "physicalContractSha256": "47662d3df53b2b9da2fe6fd05009987b132656f1534a570c885569aff55cf71b"
     },
     "bc": {
-      "physicalContractSha256": "2d898533ecc9c3e391052a46c6e31a85e6dc6c89ec22a236e5978aa3eb6ff2b5"
+      "physicalContractSha256": "62c4b41d4b683d6cb6bf2d43313ca5ffd7a74e7e7a58f2aee2497f92220df052"
     }
   },
   "tables": {
@@ -179,6 +179,7 @@
     "clinic": "REFERENCE",
     "clinic_location": "REFERENCE",
     "clinic_nbr": "REFERENCE",
+    "clinical_chart_update_receipt": "OPERATIONAL",
     "config_Immunization": "REFERENCE",
     "consentType": "REFERENCE",
     "consultResponseDoc": "DOCUMENT",
@@ -1282,6 +1283,7 @@
     "casemgmt_tmpsave": "maintainer decision \u2014 autosaved drafts are not part of the signed record.",
     "client_image": "Exported as a CARLOS data-summary Report (data summary (embedded photo)): every column of each patient row is rendered with its exact value. CDS 5.2 has no photo element; carry it in the data-summary PDF (or as a binary Report \u2014 maintainer decision).",
     "client_referral": "Exported as a CARLOS data-summary Report (data summary): every column of each patient row is rendered with its exact value. Service history with free-text clinical context (like admission notes, ruled clinical remainder); no CDS element.",
+    "clinical_chart_update_receipt": "Reviewed chart update receipt: a durable replay guard for an AI-assisted chart update a clinician accepted (a proposal key, the chart, the document, the accepting provider, the kind and id of the record it created, a source hash and a time). It holds no clinical prose: the accepted content lives in the clinician-approved target record, which exports through its own tables. A guard of this installation, not a patient clinical occurrence.",
     "consultResponseDoc": "Exported as a CARLOS data-summary Report (consultation): every column of each patient row is rendered with its exact value. Attachment references of the parent response; listed on its Report.",
     "consultationRequestExt": "Exported as a CARLOS data-summary Report (consultation): every column of each patient row is rendered with its exact value. Extra fields of the parent request; rendered inside its Report.",
     "consultationRequestExtArchive": "Exported as a CARLOS data-summary Report (consultation): every column of each patient row is rendered with its exact value. Extension values copied with an archived request version (consultationRequestArchiveId); rendered inside that version's Report.",
