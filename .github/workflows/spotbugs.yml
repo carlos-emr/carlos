@@ -98,17 +98,28 @@ jobs:
       - name: Build and run SpotBugs
         id: run_spotbugs
         run: |
-          docker exec carlos-tomcat-dev bash -c "
-            echo '========================================='
-            echo 'Compiling and running SpotBugs analysis'
-            echo '========================================='
-            export MAVEN_OPTS=\"-Xmx4g\"
-            mvn -B compile spotbugs:spotbugs \
+          set -o pipefail
+          run_spotbugs() {
+            # Use the plugin coordinates from the active POM profile and avoid
+            # plugin-prefix metadata lookups. Bound Maven's Retry-After waits.
+            docker exec -e MAVEN_OPTS=-Xmx4g carlos-tomcat-dev mvn \
+              -B -ntp -Daether.connector.http.retryHandler.intervalMax=10000 \
+              compile com.github.spotbugs:spotbugs-maven-plugin:spotbugs \
               -Pspotbugs,skip-dependency-lock \
               -Dspotbugs.maxHeapMb=4096 \
               -DskipTests \
-              -T 1C
-          "
+              -T 1C "$@"
+          }
+          log=$(mktemp)
+          trap 'rm -f "$log"' EXIT
+          if run_spotbugs 2>&1 | tee "$log"; then
+            exit 0
+          fi
+          if ! grep -Eq 'repo\.maven\.apache\.org/maven2.*status( code)?: 429([^0-9]|$)' "$log"; then
+            exit 1
+          fi
+          echo "::warning::Maven Central rate-limited SpotBugs. Retrying via repo1.maven.org."
+          run_spotbugs --settings .github/spotbugs/maven-alternate-central-settings.xml
 
       - name: Resolve SpotBugs XML report path
         id: resolve_spotbugs_report
