@@ -78,6 +78,21 @@ class PipelineTest(unittest.TestCase):
                          completed["coverage"])
         self.assertEqual(completed, pipeline.complete_coverage(completed, sources))
 
+    def test_a_note_the_model_reviewed_and_did_not_cite_is_also_labelled_not_used_and_its_reason_is_kept(self):
+        sources = [{"id": "note-1"}, {"id": "note-2"}]
+        reviewed = {"source_id": "note-2", "status": "reviewed_not_cited", "reason": "note-2: Admission and discharge dates."}
+        output = {"claims": [{"id": "c1", "text": "A.", "source_ids": ["note-1"]}], "sections": [],
+                  "coverage": [{"source_id": "note-1", "status": "cited", "reason": "History."}, reviewed]}
+        entry = next(e for e in pipeline.complete_coverage(output, sources)["coverage"] if e["source_id"] == "note-2")
+        self.assertEqual("note-2: not used in this summary; Admission and discharge dates.", entry["reason"])
+        again = pipeline.complete_coverage(pipeline.complete_coverage(output, sources), sources)
+        self.assertEqual(entry, next(e for e in again["coverage"] if e["source_id"] == "note-2"))  # not repeated
+        # an excluded note (the injection guard's) and a cited one are left alone
+        output["coverage"] = [{"source_id": "note-1", "status": "cited", "reason": "History."},
+                              {"source_id": "note-2", "status": "excluded", "reason": "note-2: excluded."}]
+        kept = pipeline.complete_coverage(output, sources)["coverage"]
+        self.assertEqual("note-2: excluded.", next(e for e in kept if e["source_id"] == "note-2")["reason"])
+
     def test_a_models_own_review_is_kept_and_an_unexplained_uncited_source_is_recorded_as_such(self):
         sources = [{"id": "note-1"}, {"id": "note-2"}]
         own = {"source_id": "note-1", "status": "cited", "reason": "Admission history."}
