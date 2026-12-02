@@ -398,7 +398,8 @@ class RxWebServiceUnitTest {
                 };
                 var headers = org.mockito.Mockito.mock(io.github.carlos_emr.carlos.managers.PrescriptionManager.class);
                 org.mockito.Mockito.when(headers.createNewPrescription(
-                        eq(clinician), org.mockito.ArgumentMatchers.anyList(), eq(1))).thenReturn(header);
+                        org.mockito.ArgumentMatchers.eq(clinician), org.mockito.ArgumentMatchers.anyList(),
+                        org.mockito.ArgumentMatchers.eq(1))).thenReturn(header);
                 org.springframework.test.util.ReflectionTestUtils.setField(writer, "prescriptionManager", headers);
                 assertThat(service.prescribe(List.of(detailed), 1).isSuccess()).isTrue();
             } else {
