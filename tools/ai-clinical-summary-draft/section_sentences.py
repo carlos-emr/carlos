@@ -60,16 +60,19 @@ def add(draft, context, protected=(), headings=None, critical=CRITICAL):
     carriers.extend(profile(context['passages'][ref]) for ref in protected)
     points = [dict(p, evidence_ids=list(p['evidence_ids'])) for p in draft['points']]
     sentences = added = 0
+    # The host refuses a summary with two equal points: an equal text (by its own key) is added once, the first.
+    seen = {negatives.point_key(p['text']) for p in points}
     for ref, passage in context['passages'].items():
         if ref in protected:
             continue
         whole = headings is not None and headings.search(passage.split('\n', 1)[0])
+        # A sentence naming a relative or another person ("his mother should stop aspirin") is not the patient's plan.
         lost = [s for s in negatives.sentences(passage, wrapped)
                 if len(s) <= negatives.MAX_TEXT and (whole or (critical is not None and critical.search(s)))
-                and not carried(s, carriers)]
+                and not carried(s, carriers) and not negatives.names_another_person(s)]
         sentences += len(lost)
         # Each added text is an exact piece of the passage (neighbouring sentences keep the separator the note has).
-        for text in negatives.exact_groups(lost, passage):
+        for text in negatives.unseen(negatives.exact_groups(lost, passage), seen):
             points.append({'text': text, 'evidence_ids': [ref]})
             added += 1
     if not added:
