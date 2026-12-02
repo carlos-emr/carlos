@@ -22,7 +22,7 @@ class RepairAdversarialTest(unittest.TestCase):
     def test_the_set_covers_the_families_and_has_the_required_breadth(self):
         families = {case['family'] for case in self.built}
         self.assertEqual({'opposites', 'staff-swap', 'person-swap', 'side-swap', 'side-abbreviation', 'near-miss-citation',
-                          'unit-swap', 'dose-x10', 'date-shift', 'number-role', 'negation-hidden', 'copied-typo'}, families)
+                          'unit-swap', 'unit-swap-copied', 'dose-x10', 'date-shift', 'number-role', 'negation-hidden', 'copied-typo'}, families)
         pairs = {case['id'].split('/')[1] for case in self.built if case['family'] == 'opposites'}
         self.assertGreaterEqual(len(pairs), 30)
         self.assertGreaterEqual(len(self.built), 400)
