@@ -41,10 +41,8 @@ def words(value):
 
 
 # In text a PDF extractor wrote, a line break is only where the page wrapped: a sentence ends at its full stop, and a
-# line starting a bullet starts a new one.
-# (a full stop after a title or an abbreviation - "Dr." "Mrs." "St." "approx." - does not end a sentence)
-SPLIT_WRAPPED = re.compile(
-    r"(?<=[.;])(?<!\bDr\.)(?<!\bMr\.)(?<!\bMs\.)(?<!\bMrs\.)(?<!\bSt\.)(?<!\bapprox\.)(?<!\bvs\.)\s+|\n(?=[ \t]*[-*•][ \t])")
+# line starting a bullet starts a new one. Whether a full stop is an abbreviation's is decided by ``continues`` in both modes.
+SPLIT_WRAPPED = re.compile(r"(?<=[.;])\s+|\n(?=[ \t]*[-*•][ \t])")
 # A full stop after one of these does not end a sentence. Titles never end one ("Dr. Singh"); the others do not when the
 # next word continues the sentence in lower case or with a digit ("pain in R. leg", "Phone no. 613-555-0100", "approx. 5 mg").
 TITLES = {'dr', 'drs', 'mr', 'mrs', 'ms', 'prof', 'st', 'mt'}
@@ -57,25 +55,27 @@ def continues(previous, following):
     """Whether the full stop that ends ``previous`` is an abbreviation's, so ``following`` is the rest of the sentence."""
     last = LAST_TOKEN.search(previous.rstrip())
     start = following.lstrip()[:1]
-    if not last or not start:
-        return False
+    if not last or not start or start in '-*•':
+        return False   # a bullet always starts a new sentence
     token = last.group(1).lower()
     if token in TITLES:
         return True
     return token in ABBREVIATIONS and (start.islower() or start.isdigit())
 
 
-def spans(body):
-    """The (start, end) offsets of the sentences of ``body``: split at a full stop or semicolon plus space and at line breaks,
-    then joined again where the full stop was an abbreviation's (never across a line break)."""
+def spans(body, split=SPLIT, across_lines=False):
+    """The (start, end) offsets of the sentences of ``body``: split at ``split`` (by default a full stop or semicolon plus
+    space, and line breaks), then joined again where the full stop was an abbreviation's. A join never crosses a line break
+    unless ``across_lines`` (a PDF's text, where a line break is only the page's wrap)."""
     pieces, position = [], 0
-    for separator in SPLIT.finditer(body):
+    for separator in split.finditer(body):
         pieces.append((position, separator.start()))
         position = separator.end()
     pieces.append((position, len(body)))
     merged = []
     for start, end in pieces:
-        if merged and '\n' not in body[merged[-1][1]:start] and continues(body[merged[-1][0]:merged[-1][1]], body[start:end]):
+        if (merged and (across_lines or '\n' not in body[merged[-1][1]:start])
+                and continues(body[merged[-1][0]:merged[-1][1]], body[start:end])):
             merged[-1] = (merged[-1][0], end)
         else:
             merged.append((start, end))
@@ -87,15 +87,14 @@ def sentences(passage, wrapped=False):
 
     ``wrapped`` is for a PDF's text (``context['pdf']``): line breaks are the page's wraps, not the note's, so a sentence
     runs across them and is returned with its line breaks as they are (an exact piece of the text), and the first line is
-    kept (there the heading runs into the first sentence). Otherwise a full stop after an abbreviation does not end a
-    sentence (``spans``)."""
-    found = []
+    kept (there the heading runs into the first sentence)."""
     if wrapped:
-        pieces = [piece.strip(' \t-•*\n') for piece in SPLIT_WRAPPED.split(passage)]
+        body, split = passage, SPLIT_WRAPPED
     else:
-        body = passage.split('\n', 1)[1] if '\n' in passage else ''
-        pieces = [body[start:end].strip(' \t-•*') for start, end in spans(body)]
-    for piece in pieces:
+        body, split = (passage.split('\n', 1)[1] if '\n' in passage else ''), SPLIT
+    found = []
+    for start, end in spans(body, split, across_lines=wrapped):
+        piece = body[start:end].strip(' \t-•*\n') if wrapped else body[start:end].strip(' \t-•*')
         if piece:
             found.append(piece)
     return found
