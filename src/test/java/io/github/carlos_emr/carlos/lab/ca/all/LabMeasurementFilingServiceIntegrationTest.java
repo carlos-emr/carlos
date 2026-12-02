@@ -191,6 +191,36 @@ public class LabMeasurementFilingServiceIntegrationTest extends LabMeasurementFi
 
         assertThat(filedElsewhere(lab)).isEmpty();
         assertThat(filingQueue.find(lab)).isNotNull();
+        var now = java.time.Instant.now();
+        assertThat(filingQueue.pendingAfter(lab - 1, now, 10)).noneMatch(row -> row.getId() == lab);
+        assertThat(filingQueue.pendingAfter(lab - 1, now.plusSeconds(901), 10)).anyMatch(row -> row.getId() == lab);
+
+        new TransactionTemplate(transactions).executeWithoutResult(status -> {
+            var row = entityManager.createQuery("select p.lastUpdateUser, p.lastUpdateDate "
+                            + "from PendingLabMeasurementFiling p where p.labNo = :lab", Object[].class)
+                    .setParameter("lab", lab).getSingleResult();
+            assertThat(row[0]).isEqualTo("system");
+            assertThat(row[1]).isInstanceOf(java.time.Instant.class);
+            filingQueue.enqueue(lab, PATIENT + 1);
+        });
+        assertThat(filingQueue.pendingAfter(lab - 1, java.time.Instant.now(), 10))
+                .anyMatch(row -> row.getId() == lab && row.getPatient() == PATIENT + 1);
+    }
+
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void shouldDiscardPendingFiling_whenTheReportInformationWasRemoved() {
+        int lab = storedReport("ACC-INT-MISSING-REPORT");
+        new TransactionTemplate(transactions).executeWithoutResult(status -> {
+            filingQueue.enqueue(lab, PATIENT);
+            entityManager.createQuery("delete from Hl7TextInfo h where h.labNumber = :lab")
+                    .setParameter("lab", lab).executeUpdate();
+        });
+
+        service(String.valueOf(lab)).recoverPendingFilings();
+
+        assertThat(filingQueue.find(lab)).isNull();
+        assertThat(filedElsewhere(lab)).isEmpty();
     }
 
     @Test

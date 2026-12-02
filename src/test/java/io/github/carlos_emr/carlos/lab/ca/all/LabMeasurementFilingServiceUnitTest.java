@@ -101,6 +101,8 @@ class LabMeasurementFilingServiceUnitTest extends CarlosUnitTestBase {
         measurementsDeletedDao = mock(MeasurementsDeletedDao.class);
         filingQueue = mock(LabMeasurementFilingQueueDao.class);
         when(filingQueue.complete(anyInt(), org.mockito.ArgumentMatchers.nullable(Integer.class))).thenReturn(true);
+        when(filingQueue.deferAfterFailure(anyInt(), org.mockito.ArgumentMatchers.nullable(Integer.class), any(), any()))
+                .thenReturn(true);
         when(locks.lockByLabNumber(anyInt())).thenReturn(new Hl7TextInfo());
         // A stored measurement has its own id: the extensions name it, and one attached to the wrong
         // measurement would show.

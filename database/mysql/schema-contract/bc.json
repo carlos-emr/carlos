@@ -1,6 +1,6 @@
 {
  "format": 2,
- "migration_sha256": "592f427b3983c30b5c8af4aaa08c08413f6517b0b227e4332d12e328dfd73ef4",
+ "migration_sha256": "0968ccc83d52bd44949c70eb6dad02b110ad8b655945834e590963f100a69147",
  "province": "bc",
  "schema": {
   "checks": [
@@ -165623,6 +165623,42 @@
     null,
     null,
     1
+   ],
+   [
+    "labMeasurementFilingQueue",
+    "lastUpdateDate",
+    "timestamp",
+    "NO",
+    "current_timestamp()",
+    "",
+    null,
+    null,
+    null,
+    5
+   ],
+   [
+    "labMeasurementFilingQueue",
+    "lastUpdateUser",
+    "varchar(100)",
+    "NO",
+    "'system'",
+    "",
+    "utf8mb4",
+    "utf8mb4_general_ci",
+    null,
+    4
+   ],
+   [
+    "labMeasurementFilingQueue",
+    "next_attempt_at",
+    "timestamp",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    3
    ],
    [
     "labMeasurementFilingQueue",

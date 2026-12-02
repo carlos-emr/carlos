@@ -4,7 +4,11 @@
  */
 package io.github.carlos_emr.carlos.commn.dao;
 
+import java.time.Instant;
 import java.util.List;
+import java.util.Objects;
+
+import jakarta.persistence.LockModeType;
 
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Propagation;
@@ -23,8 +27,10 @@ public class LabMeasurementFilingQueueDao extends AbstractDaoImpl<PendingLabMeas
     @NativeSql({"labMeasurementFilingQueue"})
     @Transactional(propagation = Propagation.MANDATORY)
     public void enqueue(int labNo, Integer patient) {
-        entityManager.createNativeQuery("INSERT INTO labMeasurementFilingQueue (lab_no, patient_no) VALUES (?1, ?2) "
-                        + "ON DUPLICATE KEY UPDATE patient_no=?2")
+        entityManager.createNativeQuery("INSERT INTO labMeasurementFilingQueue "
+                        + "(lab_no, patient_no, lastUpdateUser, lastUpdateDate) VALUES (?1, ?2, 'system', CURRENT_TIMESTAMP) "
+                        + "ON DUPLICATE KEY UPDATE patient_no=?2, next_attempt_at=NULL, "
+                        + "lastUpdateUser='system', lastUpdateDate=CURRENT_TIMESTAMP")
                 .setParameter(1, labNo)
                 .setParameter(2, patient == null ? 0 : patient)
                 .executeUpdate();
@@ -40,10 +46,29 @@ public class LabMeasurementFilingQueueDao extends AbstractDaoImpl<PendingLabMeas
                 .executeUpdate() == 1;
     }
 
-    public List<PendingLabMeasurementFiling> pendingAfter(int labNo, int limit) {
-        return entityManager.createQuery("from PendingLabMeasurementFiling p where p.labNo > :lab order by p.labNo",
+    /** Prunes a pending row if the uploaded report no longer has its information record. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean discardIfReportInfoMissing(int labNo, Integer patient) {
+        return entityManager.createQuery("delete from PendingLabMeasurementFiling p "
+                        + "where p.labNo = :lab and p.patientNo = :patient "
+                        + "and not exists (select h.id from Hl7TextInfo h where h.labNumber = :lab)")
+                .setParameter("lab", labNo)
+                .setParameter("patient", patient == null ? 0 : patient)
+                .executeUpdate() == 1;
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean deferAfterFailure(int labNo, Integer patient, Instant now, Instant retryAt) {
+        var filing = entityManager.find(PendingLabMeasurementFiling.class, labNo, LockModeType.PESSIMISTIC_WRITE);
+        return filing != null && Objects.equals(patient, filing.getPatient()) && filing.deferUntil(now, retryAt);
+    }
+
+    public List<PendingLabMeasurementFiling> pendingAfter(int labNo, Instant now, int limit) {
+        return entityManager.createQuery("from PendingLabMeasurementFiling p where p.labNo > :lab "
+                        + "and (p.nextAttemptAt is null or p.nextAttemptAt <= :now) order by p.labNo",
                         PendingLabMeasurementFiling.class)
                 .setParameter("lab", labNo)
+                .setParameter("now", now)
                 .setMaxResults(limit)
                 .getResultList();
     }

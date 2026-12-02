@@ -97,6 +97,7 @@ public class LabMeasurementFilingService {
     /** The wait before the second attempt; doubled for the third. */
     static final long BACKOFF_MILLIS = 50;
     private static final int RECOVERY_BATCH_SIZE = 64;
+    private static final java.time.Duration RECOVERY_RETRY_DELAY = java.time.Duration.ofMinutes(15);
 
     /** How a filing transaction ended. */
     enum Result {
@@ -240,13 +241,13 @@ public class LabMeasurementFilingService {
             if (failure instanceof VirtualMachineError error) {
                 throw error;
             }
-            reportFailure(dto.labNo(), dto.patient(), failure);
+            deferFailedFiling(dto.labNo(), dto.patient(), failure);
         }
     }
 
     /** Called by the application's scheduler. A persistently failing report cannot block later ones. */
     public synchronized void recoverPendingFilings() {
-        var pending = filingQueue.pendingAfter(recoveryCursor, RECOVERY_BATCH_SIZE);
+        var pending = filingQueue.pendingAfter(recoveryCursor, java.time.Instant.now(), RECOVERY_BATCH_SIZE);
         for (var filing : pending) {
             if (Thread.currentThread().isInterrupted()) return;
             String lab = filing.getId().toString();
@@ -254,11 +255,29 @@ public class LabMeasurementFilingService {
                 String patient = java.util.Objects.toString(filing.getPatient(), "0");
                 filedAfterCommit(Hl7textResultsData.readMeasurementFiling(lab, patient));
             } catch (RuntimeException unreadable) {
-                reportFailure(lab, filing.getPatient(), unreadable);
+                deferFailedFiling(lab, filing.getPatient(), unreadable);
             }
             recoveryCursor = filing.getId();
         }
         if (pending.size() < RECOVERY_BATCH_SIZE) recoveryCursor = 0;
+    }
+
+    private void deferFailedFiling(String lab, Integer patient, Throwable failure) {
+        var transaction = new TransactionTemplate(transactions);
+        transaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        transaction.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
+        try {
+            boolean firstFailure = Boolean.TRUE.equals(transaction.execute(status -> {
+                int report = Integer.parseInt(lab);
+                if (filingQueue.discardIfReportInfoMissing(report, patient)) return false;
+                var now = java.time.Instant.now();
+                return filingQueue.deferAfterFailure(report, patient, now, now.plus(RECOVERY_RETRY_DELAY));
+            }));
+            if (!firstFailure) return;
+        } catch (RuntimeException _) {
+            // The original failure is still reported if the database cannot update the queue.
+        }
+        reportFailure(lab, patient, failure);
     }
 
     private void reportFailure(String lab, Integer patient, Throwable failure) {
