@@ -229,8 +229,10 @@ class Furniture(unittest.TestCase):
         self.assertNotIn("Test Clinic", furniture)
 
     def test_a_line_repeated_on_two_pages_is_furniture_and_one_repeated_inside_a_page_is_not(self):
-        text = ("\nPage 1:\nTest Clinic Imaging Service\nNo fever. No fever.\nImpression: stable.\nPage 1 of 2\n"
-                "\nPage 2:\nTest Clinic Imaging Service\nPlan: review in 6 weeks.\nPage 2 of 2\n")
+        # (the letterhead's name counts as furniture beside its phone line; a bare organisation name alone stays text, see
+        # test_pdf_furniture_clinical)
+        text = ("\nPage 1:\nTest Clinic Imaging Service\nTel 613-555-0141  Fax 613-555-0142\nNo fever. No fever.\nImpression: stable.\nPage 1 of 2\n"
+                "\nPage 2:\nTest Clinic Imaging Service\nTel 613-555-0141  Fax 613-555-0142\nPlan: review in 6 weeks.\nPage 2 of 2\n")
         furniture = pdf.boilerplate_lines(text)
         self.assertIn("Test Clinic Imaging Service", furniture)
         self.assertNotIn("No fever. No fever.", furniture)

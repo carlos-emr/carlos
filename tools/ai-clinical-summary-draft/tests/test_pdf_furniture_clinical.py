@@ -105,15 +105,41 @@ class ClinicalLinesAreNotFurniture(unittest.TestCase):
                  "214 Harbour Street, Suite 300, Fictionville ON  K0X 0A0", "Fax from: FGH ED   Page 1 of 2   Printed 2026-02-14 03:32",
                  "Confidential: for the addressee only."]
         for line in lines:
-            source = doc(f"{line}\nHistory\nTwo days of cough.", f"{line}\nImpression\nChest infection.")
+            source = doc(f"{line}\nTel 613-555-0100  Fax 613-555-0101\nHistory\nTwo days of cough.",
+                         f"{line}\nTel 613-555-0100  Fax 613-555-0101\nImpression\nChest infection.")
             self.assertIn(line, ps.boilerplate_lines(source), line)
 
     def test_a_status_banner_survives_the_whole_run_next_to_furniture(self):
-        source = doc("Fictionville Family Clinic\nResuscitation status: DNAR\nHistory\nTwo days of cough.",
-                     "Fictionville Family Clinic\nResuscitation status: DNAR\nImpression\nChest infection.")
+        source = doc("Fictionville Family Clinic\nTel 613-555-0100  Fax 613-555-0101\nResuscitation status: DNAR\nHistory\nTwo days of cough.",
+                     "Fictionville Family Clinic\nTel 613-555-0100  Fax 613-555-0101\nResuscitation status: DNAR\nImpression\nChest infection.")
         furniture = ps.boilerplate_lines(source)
         self.assertIn("Fictionville Family Clinic", furniture)
         self.assertNotIn("Resuscitation status: DNAR", furniture)
+
+    def test_a_bare_organisation_name_is_furniture_only_beside_another_furniture_line(self):
+        # "Isolation Precautions Team" has an organisation's shape and is a status banner: alone, it stays text.
+        banners = ["Isolation Precautions Team", "Nil By Mouth Service", "Do Not Resuscitate Order Dept"]
+        for banner in banners:
+            alone = doc(f"{banner}\nHistory\nTwo days of cough.", f"{banner}\nImpression\nChest infection.")
+            self.assertNotIn(banner, ps.boilerplate_lines(alone), banner)
+        beside = doc("Fictionville Family Clinic\n214 Harbour Street, Suite 300\nHistory\nCough.",
+                     "Fictionville Family Clinic\n214 Harbour Street, Suite 300\nImpression\nChest infection.")
+        self.assertIn("Fictionville Family Clinic", ps.boilerplate_lines(beside))
+
+    def test_a_banner_with_a_furniture_shaped_start_and_a_free_tail_is_still_a_banner(self):
+        # Agent 4's third re-review of #6457: identity, printed, fax and confidential lines whose tail carries a status.
+        banners = [
+            "Confidential: this patient has a DNAR order in place", "Confidential: this patient is under police protection",
+            "CONFIDENTIAL: this patient is a staff member", "Confidential: for the care team - patient is HIV positive",
+            "Smith, John  MRN 4455  DOB 1950-01-01  DNAR in place", "FAKE-Doe, Jane DOB 1950-01-01 MRN 77 ALLERGY: penicillin anaphylaxis",
+            "Smith, John - DOB 1950-01-01 - Falls risk HIGH", "Printed 2 Dec 2026 - patient is DNAR",
+            "Fax to the Infection Control Department 613-555-0100", "Page 2 - patient is on contact isolation",
+            "See 12 Oak Street ward for isolation", "Page footer: Patient is DNAR"]
+        for banner in banners:
+            for place in ("top", "bottom"):
+                page = lambda body: (f"{banner}\n{body}" if place == "top" else f"{body}\n{banner}")
+                source = doc(*(page("History\nTwo days of cough.\n\nPlan\nStart doxycycline.") for _ in range(3)))
+                self.assertNotIn(banner, ps.boilerplate_lines(source), f"{banner} ({place})")
 
     def test_a_phone_line_is_only_labels_and_numbers(self):
         for line in ("Tel 613-555-0100  Fax 613-555-0101", "Fax from: Fictionville Imaging", "Phone: 613-555-0100 | Fax: 613-555-0101"):
