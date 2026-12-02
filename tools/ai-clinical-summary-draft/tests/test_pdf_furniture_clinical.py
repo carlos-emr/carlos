@@ -61,6 +61,60 @@ class ClinicalLinesAreNotFurniture(unittest.TestCase):
         self.assertIn("Tel 613-555-0100  Fax 613-555-0101", furniture)
         self.assertIn("This fax is intended only for the addressee.", furniture)
 
+    def test_a_status_banner_repeated_on_every_page_is_never_dropped(self):
+        # Agent 4's re-review of #6457: a banner at the same edge of two pages is not furniture, and a lost DNAR line is the worst loss.
+        banners = ["Resuscitation status: DNAR", "Isolation: contact precautions MRSA positive", "Falls risk: HIGH, bed alarm on",
+                   "Non weight bearing left leg", "Nil by mouth until reviewed by surgeons", "Interpreter required: Punjabi",
+                   "Allergy alert: latex", "Do not resuscitate", "Hearing impaired - speak clearly", "Anticoagulated: warfarin",
+                   "Confidential: do not disclose diagnosis to family", "Patient requests no printed copies sent home",
+                   "Phone interpreter required: Punjabi", "Fax results to cardiology Friday"]
+        for banner in banners:
+            for place in ("top", "bottom"):
+                page = lambda body: (f"{banner}\n{body}" if place == "top" else f"{body}\n{banner}")
+                source = doc(page("History\nTwo days of cough.\n\nPlan\nReview in a week."),
+                             page("Examination\nChest clear.\n\nImpression\nChest infection."))
+                self.assertNotIn(banner, ps.boilerplate_lines(source), f"{banner} ({place})")
+
+    def test_a_banner_that_also_carries_a_furniture_token_is_still_a_banner(self):
+        # Agent 4's second re-review of #6457: a token of furniture shape inside a banner does not make the line furniture.
+        banners = [
+            "Resuscitation status: DNAR - see form, MRN 4455", "DNAR in place (DOB on wristband checked)",
+            "Interpreter required: Punjabi - line 416-555-0199", "Interpreter booked: Phone 416-555-0100",
+            "Isolation: contact precautions - Infection Control Department aware",
+            "Nil by mouth until reviewed by the surgical team at Fictional General Hospital",
+            "Falls risk: HIGH, bed alarm on, call the ward desk on ext 4412",
+            "Confidential: do not disclose information to family",
+            "Confidential - patient has asked that no information is given to the husband",
+            "Do not discuss results with the patient's employer: confidential to the care team",
+            "Patient name alert: two patients with the same surname on this ward",
+            "Date of birth differs between systems, verify identity before any procedure",
+            "Health card expired - ask the patient for the new card",
+            "Risk of harm to staff: lone working not permitted, see Psychiatry Department",
+            "Needs two person assist; contact Physiotherapy Services if unsure",
+            "Printed copy given to patient - do not give a second copy", "Page the on-call doctor 3 for any change"]
+        for banner in banners:
+            for place in ("top", "bottom"):
+                page = lambda body: (f"{banner}\n{body}" if place == "top" else f"{body}\n{banner}")
+                source = doc(*(page(f"History\nTwo days of cough.\n\nPlan\nStart doxycycline, page {n}.") for n in range(3)))
+                self.assertNotIn(banner, ps.boilerplate_lines(source), f"{banner} ({place})")
+
+    def test_furniture_made_of_several_furniture_parts_is_still_furniture(self):
+        lines = ["Fictional Valley Health Network  |  Tel 613-555-0100  |  Fax 613-555-0101",
+                 "Fictionville Regional Cancer Centre  -  confidential patient information", "Maplewood Test Family Health Team",
+                 "Fictional Valley Hospital - Clinical Record", "FAKE-Haddad, Omar   DOB 1967-05-18   Accession 0000-FAKE   CT abdomen",
+                 "214 Harbour Street, Suite 300, Fictionville ON  K0X 0A0", "Fax from: FGH ED   Page 1 of 2   Printed 2026-02-14 03:32",
+                 "Confidential: for the addressee only."]
+        for line in lines:
+            source = doc(f"{line}\nHistory\nTwo days of cough.", f"{line}\nImpression\nChest infection.")
+            self.assertIn(line, ps.boilerplate_lines(source), line)
+
+    def test_a_status_banner_survives_the_whole_run_next_to_furniture(self):
+        source = doc("Fictionville Family Clinic\nResuscitation status: DNAR\nHistory\nTwo days of cough.",
+                     "Fictionville Family Clinic\nResuscitation status: DNAR\nImpression\nChest infection.")
+        furniture = ps.boilerplate_lines(source)
+        self.assertIn("Fictionville Family Clinic", furniture)
+        self.assertNotIn("Resuscitation status: DNAR", furniture)
+
     def test_a_phone_line_is_only_labels_and_numbers(self):
         for line in ("Tel 613-555-0100  Fax 613-555-0101", "Fax from: Fictionville Imaging", "Phone: 613-555-0100 | Fax: 613-555-0101"):
             self.assertTrue(ps.is_phone_line(line), line)
