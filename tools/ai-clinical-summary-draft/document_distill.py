@@ -8,11 +8,13 @@ import document_fidelity as fidelity
 import document_summary as document
 import citation_repair
 import instruction_text
+import meaning_checks
 import numeric_repair
 import pdf_structure
 import pertinent_negatives
 import review_repair
 import section_sentences
+import status_words
 from validate_artifact import require
 
 # The mechanical check's own wording for a number in a point that its citations do not hold.
@@ -57,7 +59,9 @@ normal reviews or identity/staff details. Correcting whitespace is fine; inventi
 diagnosis or interpretation is not. Numeric findings must not acquire an unstated interpretation.
 For each proposed issue verify it is not ALREADY present anywhere in the draft, including conditions
 such as "after admission", "if needed" and "as tolerated". Do not flag faithful paraphrases, shared
-context or an omission twice. Do not output reasoning, discussion, correct facts or stylistic quibbles.
+context or an omission twice. Check every negation: compare each "no", "denies", "without", "negative for", "absent" or
+"not" in a cited passage with the point that cites it, and report a point that states as present what its passage
+states as absent (or the reverse), quoting both. Do not output reasoning, discussion, correct facts or stylistic quibbles.
 Each issue: source ID + concrete missing/wrong fact + required correction, under 60 words.
 If host_issues is nonempty those issues must also be corrected. Otherwise an empty list is valid.
 """
@@ -133,9 +137,32 @@ def host_issues(draft, context):
                     continue
                 issues.append(f'Point citing {point["evidence_ids"]} introduces a clinical label ({stem}) absent from its cited source; use the original source wording without inferring a label.')
         for phrase in re.findall(r'\b(?:urinary|gastrointestinal|respiratory|neurological|systemic) (?:symptoms|complaints)\b', point['text'], re.I):
-            if phrase.lower() not in evidence.lower():
+            if not review_repair.phrase_in(evidence, phrase):
                 issues.append(f'Point citing {point["evidence_ids"]} generalizes specific findings into "{phrase}"; retain the specific source findings instead.')
+        # The meaning faults the review model misses most (a negation dropped, a statement given to another person, a
+        # side the source does not give): exact checks against the cited passages; measured in redteam / catch-rate.
+        issues.extend(meaning_checks.issues(point, context['passages'], wrapped=bool(context.get('pdf'))))
+        # The Java host's status_word rule (DocumentSummaryService.statusWordWithoutSupport), so the model is asked to
+        # fix a "scheduled"/"booked"/"prescribed"/... its citation never says before the host would refuse the summary.
+        status = status_words.issue(point['evidence_ids'], point['text'], evidence)
+        if status:
+            issues.append(status)
     return issues
+
+
+LEXICAL_ISSUE = 'shares no word with the passages it cites'
+
+
+def lexical_issues(draft, context):
+    """One issue per point of a canonical draft whose text shares no word with the passages it cites (the host's
+    `document_summary.validate_output` would refuse it: "Point lacks lexical support")."""
+    found = []
+    for point in draft['points']:
+        cited = ' '.join(context['passages'][ref] for ref in point['evidence_ids'])
+        if not document.words(point['text']) & document.words(cited):
+            found.append(f'Point citing {point["evidence_ids"]} {LEXICAL_ISSUE}; cite the passage that states it, '
+                         f'or use the cited passage\'s own words.')
+    return found
 
 
 def audit_issues(audit):
@@ -267,13 +294,35 @@ HOLLOW_MIN_CHARS = 1000
 HOLLOW_MIN_MEAN_PASSAGE = 500
 
 
+# The section headings clinical notes print on a line of their own ("Plan", "Past Medical History", "Medications:"). A
+# short first line that merely happens to be short (a PDF wrap, "Next Steps: - Decision ..."), or a page marker, is not one:
+# only a real section heading counts, so a text the host could not split is still recognised as hollow.
+#
+# What a heading IS is ``document_hybrid.section_heading`` (the host's own heading patterns and its list of section headings): no
+# second list here to fall behind it. The import is made at call time because ``document_hybrid`` imports this module.
+def opens_with_heading(passage):
+    """Whether the passage's first line is a section heading of the host's lists, alone on the line (a colon allowed) with text
+    after it."""
+    import document_hybrid
+    first, _, rest = passage.strip().partition('\n')
+    return bool(rest.strip()) and document_hybrid.section_heading(first)
+
+
 def hollow_document(source, context):
-    """True when a document is long and was split only into long, unlabelled chunks (no recognised sections)."""
+    """True when a document is long and was split only into long, unlabelled chunks (no recognised sections).
+
+    A note whose sections carry their own headings is never hollow, however long its few sections are (a two-section
+    "Plan" and "Medications" note of 1,400 characters is a complete note): the rule is for text the host could not split,
+    where fewer than half of the passages open with a heading. A PDF's furniture passages (letterhead, footer) are not
+    counted."""
     furniture = set(context.get('boilerplate', ()))
     passages = {ref: text for ref, text in context['passages'].items() if ref not in furniture}
     if not passages or len(source) < HOLLOW_MIN_CHARS:
         return False
-    return sum(len(text) for text in passages.values()) / len(passages) >= HOLLOW_MIN_MEAN_PASSAGE
+    if sum(len(text) for text in passages.values()) / len(passages) < HOLLOW_MIN_MEAN_PASSAGE:
+        return False
+    headed = sum(1 for text in passages.values() if opens_with_heading(text))
+    return headed * 2 < len(passages)
 
 
 QUALIFIED_NEGATION = re.compile(
@@ -550,9 +599,22 @@ def _run(config, source, complete, trace=None, *, protect=False, context=None):
         draft, citations = citation_repair.repair(draft, context['passages'], set(selectable))
         if citations:
             entry['citations'] = citations
+        # A point that shares no word with the passages it cites cannot pass the host's validation, and until now that
+        # refused the document on the FIRST draft, before the model's one repair attempt (an extracted PDF's systems
+        # review cited for a lumbar puncture result, say). The model is told which point and asked once to cite the
+        # passage that states it; a second draft that still fails is refused exactly as before.
+        if attempt == 0:
+            unsupported = lexical_issues(draft, context)
+            if unsupported:
+                entry['issues'] = unsupported
+                draft = complete(payload(config, generator,
+                                         dict(draft_content, previous_draft=draft, repair_issues=unsupported), draft_schema))
+                continue
         if protect:
             require(isinstance(draft, dict) and set(draft) == {'points'}
                     and isinstance(draft['points'], list), 'Invalid distilled draft')
+            require(draft['points'] or protected,
+                    'The model returned no points and the document has no passage the host copies')
             if draft['points']:
                 resolve(draft, source, context)
             require(all(ref not in protected for p in draft['points'] for ref in p['evidence_ids']),
@@ -587,6 +649,16 @@ def _run(config, source, complete, trace=None, *, protect=False, context=None):
             repaired, repairs = numeric_repair.repair(combined, context)
             entry['repairs'] = repairs
             if repairs and repaired['points']:
+                kinds = kinds_after_repair(combined, repaired, kinds)
+                combined = repaired
+                result = resolve(combined, source, context)
+                mechanical = host_issues(combined, context)
+        # The same for a status word the point's citations never use (the Java host's status_word repair): after the
+        # model's own attempt, the point is shown as the document's own words instead of costing the summary.
+        if attempt == 1 and any(status_words.MARK in issue for issue in mechanical):
+            repaired, counts = status_words.repair(combined, context)
+            entry['status_repairs'] = counts
+            if counts.get('status-own-words') and repaired['points']:
                 kinds = kinds_after_repair(combined, repaired, kinds)
                 combined = repaired
                 result = resolve(combined, source, context)
