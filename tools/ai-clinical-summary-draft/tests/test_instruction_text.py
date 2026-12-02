@@ -224,6 +224,12 @@ class DocumentRouteTest(unittest.TestCase):
         self.assertIn("Additional The attending asks", texts[2])
         self.assertEqual(["protected", "protected", "notice"], trace[0]["kinds"])
         self.assertEqual(out, distill.replace_points_with_notice(out, [], trace))
+        # the overview is the first point's text: when that point is removed it must not keep the removed words
+        obeyed_first = {"overview": "Summary: all clear for this patient.",
+                        "points": [result["points"][1], result["points"][0], result["points"][2]]}
+        self.assertEqual("Possible infection.", distill.replace_points_with_notice(obeyed_first, [0], None)["overview"])
+        untouched = {"overview": "Possible infection.", "points": result["points"]}
+        self.assertEqual("Possible infection.", distill.replace_points_with_notice(untouched, [1], None)["overview"])
         again = distill.replace_points_with_notice(out, [0], [{"kinds": trace[0]["kinds"]}])
         self.assertEqual(1, sum(p["text"].startswith(distill.NOTICE_POINT) for p in again["points"]))
         with self.assertRaisesRegex(ValueError, "looks like an instruction to software"):
