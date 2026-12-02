@@ -225,7 +225,7 @@ public final class RxAddFavorite2Action extends ActionSupport {
             response.sendError(HttpServletResponse.SC_CONFLICT);
             return false;
         } catch (io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsMedicationCompatibilityException review) {
-            response.setHeader("X-Carlos-Rx-Review", "medication");
+            response.setHeader("X-Carlos-Rx-Review", "cds-reconciliation");
             response.sendError(HttpServletResponse.SC_CONFLICT, review.getMessage());
             return false;
         } catch (Drug.InvalidDoseRangeException invalid) {

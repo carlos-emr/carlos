@@ -106,7 +106,7 @@ public class LabMeasurementFilingConcurrencyIntegrationTest extends LabMeasureme
 
     private LabMeasurementFilingService service(Hl7TextInfoChainLockDao chainLocks, String chain) {
         return new LabMeasurementFilingService(transactions, chainLocks, routingLocks, patientRoutings, measurementDao, measurementsExtDao,
-                measurementsDeletedDao, lab -> chain);
+                measurementsDeletedDao, filingQueue, lab -> chain);
     }
 
     @Override

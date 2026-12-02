@@ -63,7 +63,8 @@ class CmlCorrectedVersionUnitTest extends CarlosUnitTestBase {
         route.setDemographicNo(101);
         lenient().when(patientRoutings.findByLabNoAndLabTypeForUpdate(12, "HL7")).thenReturn(List.of(route));
         registerMock(LabMeasurementFilingService.class, new LabMeasurementFilingService(
-                transactions, chainLocks, routingLocks, patientRoutings, measurements, extensions, deleted));
+                transactions, chainLocks, routingLocks, patientRoutings, measurements, extensions, deleted,
+                mock(io.github.carlos_emr.carlos.commn.dao.LabMeasurementFilingQueueDao.class)));
         when(chainLocks.lockByLabNumber(anyInt())).thenReturn(new Hl7TextInfo());
         // The report's own row, which names the accession and filler number that lock its chain.
         when(((Hl7TextInfoDao) mockedBeans.get(Hl7TextInfoDao.class)).findLabId(anyInt())).thenReturn(new Hl7TextInfo());

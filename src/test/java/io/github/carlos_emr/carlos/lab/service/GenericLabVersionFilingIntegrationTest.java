@@ -29,12 +29,14 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionCallback;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoDao;
 import io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao;
+import io.github.carlos_emr.carlos.commn.dao.LabMeasurementFilingQueueDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
 import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao;
@@ -43,6 +45,7 @@ import io.github.carlos_emr.carlos.commn.model.Hl7TextInfo;
 import io.github.carlos_emr.carlos.commn.model.Hl7TextMessage;
 import io.github.carlos_emr.carlos.commn.model.Measurement;
 import io.github.carlos_emr.carlos.commn.model.PatientLabRouting;
+import io.github.carlos_emr.carlos.lab.ca.all.LabMeasurementFilingService;
 import io.github.carlos_emr.carlos.lab.ca.all.Hl7textResultsData;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.DefaultGenericHandler;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.Factory;
@@ -76,6 +79,8 @@ class GenericLabVersionFilingIntegrationTest extends CarlosTestBase {
     @Autowired Hl7TextMessageDao messages;
     @Autowired Hl7TextInfoDao infos;
     @Autowired DemographicDao demographics;
+    @Autowired LabMeasurementFilingService filing;
+    @Autowired LabMeasurementFilingQueueDao filingQueue;
     @PersistenceContext(unitName = "entityManagerFactory") EntityManager em;
 
     private final Map<Field, Object> saved = new LinkedHashMap<>();
@@ -137,6 +142,8 @@ class GenericLabVersionFilingIntegrationTest extends CarlosTestBase {
                     em.createNativeQuery("delete from providerLabRoutingLock where lab_no in (:reports)")
                             .setParameter("reports", reports).executeUpdate();
                     em.createQuery("delete from Hl7TextInfo h where h.labNumber in ?1").setParameter(1, reports).executeUpdate();
+                    em.createQuery("delete from PendingLabMeasurementFiling p where p.labNo in ?1")
+                            .setParameter(1, reports).executeUpdate();
                     em.createQuery("delete from Hl7TextMessage h where h.id in ?1").setParameter(1, reports).executeUpdate();
                 }
                 em.createQuery("delete from Demographic d where d.demographicNo=?1").setParameter(1, patient).executeUpdate();
@@ -195,12 +202,14 @@ class GenericLabVersionFilingIntegrationTest extends CarlosTestBase {
 
     /** Stores, routes and schedules the filing in the order {@code MessageUploader} does. */
     private int ingest(String... observations) {
-        return tx.execute(transaction -> {
-            int report = store(body(observations));
-            patients.persist(new PatientLabRouting(report, "HL7", patient));
-            Hl7textResultsData.populateMeasurementsTable(Integer.toString(report), Integer.toString(patient));
-            return report;
-        });
+        return tx.execute(transaction -> storeAndQueue(observations));
+    }
+
+    private int storeAndQueue(String... observations) {
+        int report = store(body(observations));
+        patients.persist(new PatientLabRouting(report, "HL7", patient));
+        Hl7textResultsData.populateMeasurementsTable(Integer.toString(report), Integer.toString(patient));
+        return report;
     }
 
     private List<String> filed() {
@@ -231,6 +240,35 @@ class GenericLabVersionFilingIntegrationTest extends CarlosTestBase {
         // ... and it is still the newest delivery: flowsheets get the corrected value, not 9.5.
         assertThat(filed()).containsExactly("12.7", "5.1", "6.2", "7.3", "8.4");
         assertThat(archived()).isEqualTo(5);
+    }
+
+    @Test
+    void shouldReplayACommittedCorrectionExactlyOnce_whenTheProcessStopsBeforeFiling() {
+        ingest("7010=5.1:F");
+        var interruptedUpload = new TransactionTemplate(transactions) {
+            @Override
+            public <T> T execute(TransactionCallback<T> callback) {
+                super.execute(callback);
+                throw new InternalError("synthetic stop after the upload commit");
+            }
+        };
+        interruptedUpload.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> LabMeasurementFilingService.executeUpload(
+                interruptedUpload, status -> storeAndQueue("7010=12.7:C")))
+                .isInstanceOf(InternalError.class);
+        int correction = reports.getLast();
+        assertThat(filingQueue.find(correction).getPatient()).isEqualTo(patient);
+        assertThat(filed()).containsExactly("5.1");
+
+        filing.recoverPendingFilings();
+        assertThat(filed()).containsExactly("12.7");
+        assertThat(archived()).isEqualTo(1);
+        assertThat(filingQueue.find(correction)).isNull();
+
+        filing.recoverPendingFilings();
+        assertThat(filed()).containsExactly("12.7");
+        assertThat(archived()).isEqualTo(1);
     }
 
     @Test

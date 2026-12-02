@@ -2,10 +2,9 @@
 package io.github.carlos_emr.carlos.lab.service;
 
 import io.github.carlos_emr.carlos.commn.dao.*;
+import io.github.carlos_emr.carlos.commn.model.Hl7TextMessage;
 import io.github.carlos_emr.carlos.commn.model.Measurement;
 import io.github.carlos_emr.carlos.lab.ca.all.Hl7textResultsData;
-import io.github.carlos_emr.carlos.lab.ca.all.parsers.Factory;
-import io.github.carlos_emr.carlos.lab.ca.all.parsers.MessageHandler;
 import io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -25,7 +24,6 @@ class PatientMatchMeasurementsUnitTest extends CarlosUnitTestBase {
     private MeasurementDao measurements;
     private MockedConstruction<CommonLabResultData> versions;
     private MockedStatic<Hl7textResultsData> hl7;
-    private MockedStatic<Factory> handlers;
     private Object previousPatientRoutingDao;
 
     @BeforeEach
@@ -37,15 +35,18 @@ class PatientMatchMeasurementsUnitTest extends CarlosUnitTestBase {
         createAndRegisterMock(ConsultDocsDao.class);
         createAndRegisterMock(ConsultResponseDocDao.class);
         createAndRegisterMock(Hl7TextInfoDao.class);
+        var messages = createAndRegisterMock(Hl7TextMessageDao.class);
+        var message = new Hl7TextMessage();
+        message.setType("MDS");
+        when(messages.find(556)).thenReturn(message);
         createAndRegisterMock(EFormDocsDao.class);
         measurements = createAndRegisterMock(MeasurementDao.class);
         versions = mockConstruction(CommonLabResultData.class, (mock, context) ->
                 when(mock.getMatchingLabs("555", "HL7")).thenReturn("556,555"));
-        handlers = mockStatic(Factory.class);
-        handlers.when(() -> Factory.getHandler("556")).thenReturn(mock(MessageHandler.class));
-        hl7 = mockStatic(Hl7textResultsData.class, CALLS_REAL_METHODS);
-        hl7.when(() -> Hl7textResultsData.populateMeasurementsTable(anyString(), anyString()))
-                .thenAnswer(call -> null);
+        hl7 = mockStatic(Hl7textResultsData.class, invocation -> {
+            if ("populateMeasurementsTable".equals(invocation.getMethod().getName())) return null;
+            return invocation.callRealMethod();
+        });
         previousPatientRoutingDao = ReflectionTestUtils.getField(CommonLabResultData.class, "patientLabRoutingDao");
         ReflectionTestUtils.setField(CommonLabResultData.class, "patientLabRoutingDao", patientRouting);
     }
@@ -54,7 +55,6 @@ class PatientMatchMeasurementsUnitTest extends CarlosUnitTestBase {
     void tearDown() {
         ReflectionTestUtils.setField(CommonLabResultData.class, "patientLabRoutingDao", previousPatientRoutingDao);
         hl7.close();
-        handlers.close();
         versions.close();
     }
 
@@ -111,5 +111,6 @@ class PatientMatchMeasurementsUnitTest extends CarlosUnitTestBase {
         when(measurements.findByValue("lab_no", "556")).thenReturn(List.of(value));
         doThrow(new IllegalStateException("database failure")).when(measurements).reassignLabPatient(value, "556", 42);
         assertThat(CommonLabResultData.updatePatientLabRouting("555", "42", "HL7")).isFalse();
+        verify(measurements).reassignLabPatient(value, "556", 42);
     }
 }

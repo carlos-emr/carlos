@@ -78,7 +78,7 @@ class DrugStrengthUnitTest {
     void shouldWithholdInvalidRatios_andRecognizeASecondElectrolyteStrength() {
         for (String text : java.util.List.of("50 mg/0 mL", "50 mg/1e50 mL", "50 mg per 0 g", "1000 IU/0 g")) {
             assertThat(DrugStrength.fromDosage(text)).as(text).isEqualTo(new DrugStrength(null, null));
-            assertThat(DrugStrength.fromDosage(text, "solution", "Test")).as(text).isEqualTo(new DrugStrength(null, null));
+            assertThat(DrugStrength.fromDosage(text, "solution", "Test")).as(text).isEqualTo(new DrugStrength(null, text));
         }
         for (var strength : java.util.List.of(DrugStrength.fromDosage("20 mEq / 10 mmol"),
                 DrugStrength.fromDosage("20 mEq / 10 mmol", "tablet", "Test"))) {
@@ -227,6 +227,16 @@ class DrugStrengthUnitTest {
         DrugStrength grouped = DrugStrength.fromDosage("1,000 mg");
         assertThat(grouped.amount()).isNull();
         assertThat(grouped.unit()).isNull();
+    }
+
+    @Test
+    void shouldRoundTripInvalidConcentrationsAsText_withoutAssigningAStrength() {
+        for (String dosage : java.util.List.of("5 mg/0 mL", "50 mg/0.00 g")) {
+            DrugStrength response = DrugStrength.fromDosage(dosage, (String) null, null);
+            assertThat(response.amount()).isNull();
+            assertThat(response.unit()).isEqualTo(dosage);
+            assertThat(new DrugStrength(response.amount(), response.unit()).dosageText()).isEqualTo(dosage);
+        }
     }
 
     @Test

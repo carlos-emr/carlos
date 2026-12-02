@@ -146,7 +146,7 @@ public class FavoriteConverterImpl extends AbstractConverter<Favorite, FavoriteT
 
     }
 
-    /** Only a copy of the provider's recorded favourite may keep a minimum without a known maximum. */
+    /** Copies a provider's own one-sided favourite, preserving its unreported bound. */
     private Favorite copyHistoricalRange(LoggedInInfo info, FavoriteTo1 submitted) throws ConversionException {
         var source = submitted.getId() == null || submitted.getId() <= 0 ? null : favoriteDao.find(submitted.getId());
         String provider = info.getLoggedInProviderNo();
@@ -157,6 +157,11 @@ public class FavoriteConverterImpl extends AbstractConverter<Favorite, FavoriteT
         if (name == null || name.isBlank()) throw new IllegalArgumentException("A favorite name is required");
         var original = getAsTransferObject(info, source);
         original.setFavoriteName(name);
+        boolean replaceMaximum = source.getTakeMin() == -1f && RxUtil.isOnlyRecordedDoseBound(source.getTakeMax(), source.getTakeMin())
+                && submitted.getTakeMin() == -1f;
+        if (replaceMaximum) {
+            original.setTakeMax(submitted.getTakeMax());
+        }
         if (submitted.getMedicationDetails() == null) {
             original.setProviderIdentifier(null);
         } else {
@@ -168,7 +173,11 @@ public class FavoriteConverterImpl extends AbstractConverter<Favorite, FavoriteT
         if (!copyFields(original).equals(copyFields(submitted))) {
             throw new io.github.carlos_emr.carlos.commn.model.Drug.InvalidDoseRangeException();
         }
-        return source.copyWithName(name);
+        Favorite copy = source.copyWithName(name);
+        if (replaceMaximum) {
+            copy.setTakeMax(submitted.getTakeMax());
+        }
+        return copy;
     }
 
     private static ObjectNode copyFields(FavoriteTo1 favorite) {

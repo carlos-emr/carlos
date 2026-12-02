@@ -139,7 +139,14 @@ public class Hl7textResultsData {
      *                               Nothing has been archived when it is thrown
      */
     public static void populateMeasurementsTable(String lab_no, String demographic_no) {
-        String labNo = lab_no.trim();
+        LabMeasurementFilingDto filing = readMeasurementFiling(lab_no.trim(), demographic_no);
+        // Looked up here, in the method, never held in a static field: a static field would resolve at
+        // class load, before the Spring context exists in tests and with more than one context.
+        SpringUtils.getBean(LabMeasurementFilingService.class).fileAfterCommit(filing);
+    }
+
+    /** Builds filing data from the stored report, including when an upload is recovered after restart. */
+    static LabMeasurementFilingDto readMeasurementFiling(String labNo, String demographicNo) {
         MessageHandler h = Factory.getHandler(labNo);
         if (h == null) {
             // Refuse before the previous version's measurements are archived: with nothing
@@ -155,16 +162,13 @@ public class Hl7textResultsData {
         // The chain check ("absent from its chain", "not the current version"), the archive of the
         // replaced versions' values and the filing itself run in LabMeasurementFilingService, under
         // the chain's row locks (#6391), after the upload that called this has committed.
-        LabMeasurementFilingDto filing = new LabMeasurementFilingDto(
+        return new LabMeasurementFilingDto(
                 labNo,
-                patientNumber(demographic_no),
+                patientNumber(demographicNo),
                 h instanceof io.github.carlos_emr.carlos.lab.ca.all.parsers.CMLHandler,
                 own.getAccessionNumber(),
                 own.getFillerOrderNum(),
-                buildFiledMeasurements(h, labNo, demographic_no));
-        // Looked up here, in the method, never held in a static field: a static field would resolve at
-        // class load, before the Spring context exists in tests and with more than one context.
-        SpringUtils.getBean(LabMeasurementFilingService.class).fileAfterCommit(filing);
+                buildFiledMeasurements(h, labNo, demographicNo));
     }
 
     /** The matched patient's number, or {@code null} when the caller supplied none that can be compared. */

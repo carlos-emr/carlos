@@ -138,6 +138,7 @@ class BpmhForm2HandlerUnitTest {
         Drug drug = new Drug();
         drug.setId(55);
         drug.setCustomName("FAKE atorvastatin");
+        drug.setDosage("20 mg");
         drug.setSpecial("FAKE atorvastatin 20 mg\nTake 1 tablet daily");
         DrugDao drugDao = mock(DrugDao.class);
         when(drugDao.findByDemographicId(1001, false)).thenReturn(List.of(drug));
@@ -273,6 +274,8 @@ class BpmhForm2HandlerUnitTest {
     @Test
     void shouldUseRecordedDoseUnit_whenProductFormDiffers() {
         Drug drug = structuredDrug(5, 5);
+        drug.setDosage(null);
+        drug.setSpecial(drug.getCustomName());
         drug.setUnit("mg");
         assertThat(formRowFor(drug).getHow()).isEqualTo("Take 5 mg BID PO");
     }
@@ -329,6 +332,7 @@ class BpmhForm2HandlerUnitTest {
     void shouldUseTheRecordedCdsUnit_whenProductFormAndStrengthDiffer() {
         Drug drug = structuredDrug(5, 5);
         drug.setDosage("10 mg");
+        drug.setSpecial("FAKE metoprolol 10 mg");
         drug.setUnit("mL");
         drug.setCdsDoseText("5 mL");
         assertThat(formRowFor(drug).getHow()).isEqualTo("Take 5 mL BID PO");
@@ -358,6 +362,7 @@ class BpmhForm2HandlerUnitTest {
     void shouldFallbackToCdsDoseText_whenFloatDoseIsAbsent(String cdsDose, String unit, String expectedHow) {
         Drug drug = structuredDrug(0, 0);
         drug.setDosage("10 mg");
+        drug.setSpecial("FAKE metoprolol 10 mg");
         drug.setUnit(unit);
         drug.setCdsDoseText(cdsDose);
         assertThat(formRowFor(drug).getHow()).isEqualTo(expectedHow);
@@ -579,6 +584,7 @@ class BpmhForm2HandlerUnitTest {
         Drug drug = new Drug();
         drug.setId(56);
         drug.setCustomName("FAKE metoprolol");
+        drug.setDosage("25 mg");
         // One line only: no direction line for "How I take it" to read.
         drug.setSpecial("FAKE metoprolol 25 mg");
         drug.setMethod("Take");
@@ -615,6 +621,7 @@ class BpmhForm2HandlerUnitTest {
         Drug drug = new Drug();
         drug.setId(55);
         drug.setCustomName("FAKE atorvastatin");
+        drug.setDosage("20 mg");
         drug.setSpecial("FAKE atorvastatin 20 mg\nTake 1 tablet daily");
         DrugDao drugDao = mock(DrugDao.class);
         when(drugDao.findByDemographicId(1001, false)).thenReturn(List.of(drug));

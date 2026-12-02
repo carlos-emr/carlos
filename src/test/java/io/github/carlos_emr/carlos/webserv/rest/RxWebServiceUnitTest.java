@@ -338,8 +338,9 @@ class RxWebServiceUnitTest {
         }
     }
 
-    @Test
-    void shouldPreserveImportedDatesAndPrecision_whenEditingAnotherFieldFromDetailedHistory() throws Exception {
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({"none,false", "written,true", "start,true", "end,false"})
+    void shouldPreserveOmittedImportedDatesAndPrecision_whenEditingDetailedHistory(String editedAnchor, boolean unknownStart) throws Exception {
         var source = new Drug();
         source.setId(2);
         source.setDemographicId(1);
@@ -352,9 +353,14 @@ class RxWebServiceUnitTest {
         source.setNonAuthoritative(false);
         source.setTakeMin(1f);
         source.setTakeMax(1f);
-        source.setWrittenDate(java.sql.Date.valueOf("2024-01-01"));
-        source.setRxDate(java.sql.Date.valueOf("2024-02-01"));
-        source.setEndDate(java.sql.Date.valueOf("2024-02-28"));
+        var written = java.sql.Date.valueOf("2024-01-01");
+        var start = unknownStart ? null : java.sql.Date.valueOf("2024-02-01");
+        var end = java.sql.Date.valueOf("2024-02-28");
+        var edited = java.sql.Date.valueOf("2024-02-15");
+        source.setWrittenDate(written);
+        source.setRxDate(start);
+        source.setStartDateUnknown(unknownStart);
+        source.setEndDate(end);
         service.rxManager = org.mockito.Mockito.mock(RxManager.class);
         service.drugConverter = new DrugConverterImpl();
         org.mockito.Mockito.when(service.rxManager.getDrugs(clinician, 1, RxManager.ALL)).thenReturn(List.of(source));
@@ -381,14 +387,18 @@ class RxWebServiceUnitTest {
             assertThat(detailed.getRxDate()).isNull();
             assertThat(detailed.getEndDate()).isNull();
             detailed.setFrequency("BID");
+            if ("written".equals(editedAnchor)) detailed.setWrittenDate(edited);
+            if ("start".equals(editedAnchor)) detailed.setRxDate(edited);
+            if ("end".equals(editedAnchor)) detailed.setEndDate(edited);
             service.rxManager = writer;
             var updated = service.updateDrug(detailed, 1);
             assertThat(updated.getDrug()).as(updated.getMessage()).isNotNull();
             assertThat(stored.get().getFreqCode()).isEqualTo("BID");
-            assertThat(stored.get().getWrittenDate()).isEqualTo(source.getWrittenDate());
-            assertThat(stored.get().getRxDate()).isEqualTo(source.getRxDate());
-            assertThat(stored.get().getEndDate()).isEqualTo(java.sql.Date.valueOf("2024-02-28"));
-            org.mockito.Mockito.verify(dao).copyVersionDetails(2, 3, true, true);
+            assertThat(stored.get().getWrittenDate()).isEqualTo("written".equals(editedAnchor) ? edited : written);
+            assertThat(stored.get().getRxDate()).isEqualTo("start".equals(editedAnchor) ? edited : start);
+            assertThat(stored.get().getEndDate()).isEqualTo("end".equals(editedAnchor) ? edited : end);
+            assertThat(stored.get().getStartDateUnknown()).isEqualTo(unknownStart && !"start".equals(editedAnchor));
+            org.mockito.Mockito.verify(dao).copyVersionDetails(2, 3, !"written".equals(editedAnchor), !"start".equals(editedAnchor));
         }
     }
 

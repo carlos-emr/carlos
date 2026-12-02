@@ -743,14 +743,15 @@ class RxFavoriteWriteUnitTest extends CarlosUnitTestBase {
         assertThat(favourite.getGN()).isEqualTo(generic);
     }
 
-    private enum DispenseUnitSource { NATIVE, CONFIRMED_IMPORT, HISTORICAL_DOSE_COPY, UNCONFIRMED_IMPORT }
+    private enum DispenseUnitSource { NATIVE, CONFIRMED_IMPORT, HISTORICAL_DOSE_COPY, UNCONFIRMED_IMPORT, NON_AUTHORITATIVE_IMPORT }
 
     @ParameterizedTest(name = "saved prescription, {0}, AJAX={1}")
     @CsvSource({
             "NATIVE,false", "NATIVE,true",
             "CONFIRMED_IMPORT,false", "CONFIRMED_IMPORT,true",
             "HISTORICAL_DOSE_COPY,false", "HISTORICAL_DOSE_COPY,true",
-            "UNCONFIRMED_IMPORT,false", "UNCONFIRMED_IMPORT,true"
+            "UNCONFIRMED_IMPORT,false", "UNCONFIRMED_IMPORT,true",
+            "NON_AUTHORITATIVE_IMPORT,false", "NON_AUTHORITATIVE_IMPORT,true"
     })
     void shouldCopyOnlyAConfirmedDispenseUnit_whenSavingAPrescriptionAsAFavourite(
             DispenseUnitSource source, boolean ajax) throws Exception {
@@ -766,7 +767,11 @@ class RxFavoriteWriteUnitTest extends CarlosUnitTestBase {
         drug.setSpecial("Use as directed");
         drug.setQuantity("2");
         drug.setUnit("puff");
-        String storedUnit = source == DispenseUnitSource.CONFIRMED_IMPORT ? "canister" : "puff";
+        String storedUnit = switch (source) {
+            case CONFIRMED_IMPORT -> "canister";
+            case NON_AUTHORITATIVE_IMPORT -> null;
+            default -> "puff";
+        };
         drug.setUnitName(storedUnit);
         drug.setRepeat(null);
         if (source != DispenseUnitSource.NATIVE) {
@@ -774,7 +779,7 @@ class RxFavoriteWriteUnitTest extends CarlosUnitTestBase {
             drug.setCdsDoseText("1");
             drug.setCdsProjectionIncomplete(false);
             drug.setNoSubs(false);
-            drug.setNonAuthoritative(false);
+            drug.setNonAuthoritative(source == DispenseUnitSource.NON_AUTHORITATIVE_IMPORT);
             drug.setTakeMin(1f);
             drug.setTakeMax(1f);
         }
@@ -808,9 +813,13 @@ class RxFavoriteWriteUnitTest extends CarlosUnitTestBase {
         }
         action.execute();
 
-        if (source == DispenseUnitSource.NATIVE) verifyNoInteractions(receipts);
+        if (source == DispenseUnitSource.NATIVE || storedUnit == null) verifyNoInteractions(receipts);
         else verify(receipts).forEachMedicationReceipt(eq(1001), eq(java.util.Set.of("drugs/77")), any());
-        if (source == DispenseUnitSource.UNCONFIRMED_IMPORT) {
+        if (source == DispenseUnitSource.NON_AUTHORITATIVE_IMPORT) {
+            assertThat(response.getStatus()).isEqualTo(409);
+            assertThat(response.getHeader("X-Carlos-Rx-Review")).isEqualTo("cds-reconciliation");
+            verifyNoInteractions(favoriteDao);
+        } else if (source == DispenseUnitSource.UNCONFIRMED_IMPORT) {
             assertThat(response.getStatus()).isEqualTo(409);
             assertThat(response.getHeader("X-Carlos-Rx-Review")).isEqualTo("dispensing");
             verifyNoInteractions(favoriteDao);

@@ -1,6 +1,6 @@
 {
  "format": 2,
- "migration_sha256": "f7787e1cf83646156f64123262571f9d5560e1b5c3e7ef04b2d2c215ff69052a",
+ "migration_sha256": "c0de1ecbb3b993626338b169cfe6f473a4e3320735ec0bae75dd3f96456f4359",
  "province": "on",
  "schema": {
   "checks": [
@@ -116401,6 +116401,30 @@
     3
    ],
    [
+    "labMeasurementFilingQueue",
+    "lab_no",
+    "int(11)",
+    "NO",
+    null,
+    "",
+    null,
+    null,
+    null,
+    1
+   ],
+   [
+    "labMeasurementFilingQueue",
+    "patient_no",
+    "int(11)",
+    "NO",
+    null,
+    "",
+    null,
+    null,
+    null,
+    2
+   ],
+   [
     "labPatientPhysicianInfo",
     "accession_num",
     "varchar(64)",
@@ -136820,6 +136844,17 @@
     "NO"
    ],
    [
+    "labMeasurementFilingQueue",
+    "PRIMARY",
+    0,
+    1,
+    "lab_no",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
     "labPatientPhysicianInfo",
     "PRIMARY",
     0,
@@ -143899,6 +143934,24 @@
     null
    ],
    [
+    "labMeasurementFilingQueue",
+    "PRIMARY",
+    1,
+    "lab_no",
+    null,
+    null,
+    null
+   ],
+   [
+    "labMeasurementFilingQueue",
+    "fk_lab_measurement_filing_message",
+    1,
+    "lab_no",
+    "$self",
+    "hl7TextMessage",
+    "lab_id"
+   ],
+   [
     "labPatientPhysicianInfo",
     "PRIMARY",
     1,
@@ -145717,6 +145770,13 @@
     "incomingLabRulesType_ibfk_1",
     "incomingLabRules",
     "CASCADE",
+    "CASCADE"
+   ],
+   [
+    "labMeasurementFilingQueue",
+    "fk_lab_measurement_filing_message",
+    "hl7TextMessage",
+    "RESTRICT",
     "CASCADE"
    ],
    [
@@ -147719,6 +147779,12 @@
    ],
    [
     "joint_admissions",
+    "InnoDB",
+    "Dynamic",
+    "utf8mb4_general_ci"
+   ],
+   [
+    "labMeasurementFilingQueue",
     "InnoDB",
     "Dynamic",
     "utf8mb4_general_ci"

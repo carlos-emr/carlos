@@ -123,7 +123,8 @@ class Hl7textResultsDataUnitTest extends CarlosUnitTestBase {
         route.setDemographicNo(42);
         lenient().when(patientRoutings.findByLabNoAndLabTypeForUpdate(anyInt(), eq("HL7"))).thenReturn(List.of(route));
         registerMock(LabMeasurementFilingService.class, new LabMeasurementFilingService(
-                transactions, chainLocks, routingLocks, patientRoutings, measurementDao, extensions, deleted));
+                transactions, chainLocks, routingLocks, patientRoutings, measurementDao, extensions, deleted,
+                mock(io.github.carlos_emr.carlos.commn.dao.LabMeasurementFilingQueueDao.class)));
         when(chainLocks.lockByLabNumber(anyInt())).thenReturn(new io.github.carlos_emr.carlos.commn.model.Hl7TextInfo());
         // The report's own row, which names the accession and filler number that lock its chain.
         var infos = (io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoDao) mockedBeans.get(

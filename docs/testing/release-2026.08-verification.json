@@ -10747,12 +10747,37 @@
         "T28"
       ]
     },
+    "database/mysql/migration/common/V1.0.59.62__queue_lab_measurement_filing.sql": {
+      "reason": "Both provincial schemas store pending filing with the HL7 report. The interruption test replays a committed correction and verifies that it replaces the earlier result exactly once.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/lab/service/GenericLabVersionFilingIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportSourceCatalogueUnitTest.java"
+      ],
+      "checks": ["java-native-flyway", "java-native-bc-flyway", "java-all"],
+      "workstreams": ["T04", "T14"]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/LabMeasurementFilingQueueDao.java": {
+      "reason": "Upload rollback removes the pending entry. Filing rollback restores it. Recovery retires it with the corrected result in a single transaction.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/lab/ca/all/LabMeasurementFilingServiceIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/lab/service/GenericLabVersionFilingIntegrationTest.java"
+      ],
+      "checks": ["java-all"],
+      "workstreams": ["T14", "T28"]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/PendingLabMeasurementFiling.java": {
+      "reason": "Recovery reloads a pending report and its expected patient scope from the database.",
+      "tests": ["src/test/java/io/github/carlos_emr/carlos/lab/service/GenericLabVersionFilingIntegrationTest.java"],
+      "checks": ["java-all"],
+      "workstreams": ["T14", "T28"]
+    },
     "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/LabMeasurementFilingService.java": {
-      "reason": "Filing locks the source and routing rows before checking the current version and patient match. It archives and writes measurements atomically, retries lock failures with fresh entities, and runs after the upload connection is released.",
+      "reason": "Filing locks the source and routing rows before checking the current version and patient match. It archives and writes measurements atomically, retries lock failures with fresh entities, and recovers pending work after interruption.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/lab/ca/all/LabMeasurementFilingServiceUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/lab/ca/all/LabMeasurementFilingServiceIntegrationTest.java",
         "src/test/java/io/github/carlos_emr/carlos/lab/ca/all/LabMeasurementFilingConcurrencyIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/lab/service/GenericLabVersionFilingIntegrationTest.java",
         "src/test/java/io/github/carlos_emr/carlos/commn/dao/Hl7TextInfoChainLockMariaDbIntegrationTest.java",
         "scripts/lab-measurement-filing-playwright-checks.js"
       ],

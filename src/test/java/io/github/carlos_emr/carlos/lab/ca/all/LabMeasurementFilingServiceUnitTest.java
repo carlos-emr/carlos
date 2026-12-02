@@ -47,6 +47,7 @@ import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoChainLockDao;
+import io.github.carlos_emr.carlos.commn.dao.LabMeasurementFilingQueueDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementsDeletedDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementsExtDao;
@@ -76,6 +77,7 @@ class LabMeasurementFilingServiceUnitTest extends CarlosUnitTestBase {
     private MeasurementDao measurementDao;
     private MeasurementsExtDao measurementsExtDao;
     private MeasurementsDeletedDao measurementsDeletedDao;
+    private LabMeasurementFilingQueueDao filingQueue;
 
     @BeforeEach
     void setUp() {
@@ -97,6 +99,8 @@ class LabMeasurementFilingServiceUnitTest extends CarlosUnitTestBase {
         measurementDao = mock(MeasurementDao.class);
         measurementsExtDao = mock(MeasurementsExtDao.class);
         measurementsDeletedDao = mock(MeasurementsDeletedDao.class);
+        filingQueue = mock(LabMeasurementFilingQueueDao.class);
+        when(filingQueue.complete(anyInt(), org.mockito.ArgumentMatchers.nullable(Integer.class))).thenReturn(true);
         when(locks.lockByLabNumber(anyInt())).thenReturn(new Hl7TextInfo());
         // A stored measurement has its own id: the extensions name it, and one attached to the wrong
         // measurement would show.
@@ -124,7 +128,7 @@ class LabMeasurementFilingServiceUnitTest extends CarlosUnitTestBase {
         }).toList();
         when(locks.lockByFillerOrderNumber("FILL-1")).thenReturn(reports);
         return new LabMeasurementFilingService(transactions, locks, routingLocks, patientRoutings, measurementDao, measurementsExtDao,
-                measurementsDeletedDao, lab -> chain);
+                measurementsDeletedDao, filingQueue, lab -> chain);
     }
 
     private static PatientLabRouting routeTo(int patient) {
@@ -157,6 +161,14 @@ class LabMeasurementFilingServiceUnitTest extends CarlosUnitTestBase {
         for (TransactionSynchronization synchronization : TransactionSynchronizationManager.getSynchronizations()) {
             synchronization.afterCommit();
         }
+    }
+
+    @Test
+    void shouldRefuseAnUploadThatWouldJoinAnExistingTransaction() {
+        var upload = new org.springframework.transaction.support.TransactionTemplate(transactions);
+        assertThatThrownBy(() -> LabMeasurementFilingService.executeUpload(upload, status -> {
+            throw new AssertionError("Joined transaction ran the upload");
+        })).isInstanceOf(IllegalStateException.class).hasMessage("A lab upload must own its transaction");
     }
 
     @Test
@@ -470,8 +482,10 @@ class LabMeasurementFilingServiceUnitTest extends CarlosUnitTestBase {
 
         service.fileAfterCommit(filing("101", 7, false));
 
+        verify(filingQueue).enqueue(101, 7);
         verifyNoInteractions(locks, measurementDao, measurementsExtDao);
         commit();
+        verify(filingQueue).complete(101, 7);
         verify(measurementDao).persist(any(Measurement.class));
     }
 

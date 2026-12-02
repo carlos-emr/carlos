@@ -294,32 +294,28 @@ public class EForm extends EFormBase {
     }
 
     public void setAction(boolean unset) {
-        // sets action= in the form
+        var startTag = EFormSelectMarkup.firstLiveFormStartTag(this.formHtml);
+        if (startTag == null) return;
         StringBuilder html = new StringBuilder(this.formHtml);
-        int index = StringBuilderUtils.indexOfIgnoreCase(html, "<form", 0);
-        int endtag = html.indexOf(">", index + 1);
-        // Remove existing action, method, and name attributes from the form tag.
-        if (index < 0) return;
+        int index = startTag.start().pos();
+        int endtag = startTag.end().pos() - 1;
 
         int pointer, pointer2;
         while (((pointer = StringBuilderUtils.indexOfIgnoreCase(html, " action=", index)) >= 0) && (pointer < endtag)) {
             pointer2 = nextSpot(html, pointer + 1);
             html = html.delete(pointer, pointer2);
-            endtag = html.indexOf(">", index + 1);
+            endtag -= pointer2 - pointer;
         }
         while (((pointer = StringBuilderUtils.indexOfIgnoreCase(html, " method=", index)) >= 0) && (pointer < endtag)) {
             pointer2 = nextSpot(html, pointer + 1);
             html = html.delete(pointer, pointer2);
-            endtag = html.indexOf(">", index + 1);
+            endtag -= pointer2 - pointer;
         }
         pointer = StringBuilderUtils.indexOfIgnoreCase(html, " name=", index);
         String name = "name=\"saveEForm\" ";
         if ((pointer >= 0) && (pointer < endtag)) {
-            pointer2 = nextSpot(html, pointer + 1);
-            endtag = html.indexOf(">", index + 1);
             name = "";
         }
-        if (index < 0) return;
         if (unset) {
             this.formHtml = html.toString();
             return;
@@ -340,7 +336,7 @@ public class EForm extends EFormBase {
     public void setSubmissionToken(String token) {
         String parameter = io.github.carlos_emr.carlos.eform.EFormSubmissionGuard.PARAMETER;
         getDocument().select("input[name=" + parameter + "]").remove();
-        Element form = getDocument().selectFirst("form");
+        Element form = EFormSelectMarkup.firstLiveForm(getDocument());
         if (form != null) {
             form.appendElement(INPUT_TAG).attr("type", HIDDEN_INPUT_TYPE).attr("name", parameter).attr(VALUE_ATTRIBUTE, token);
         }
@@ -1768,7 +1764,7 @@ public class EForm extends EFormBase {
      * @param subject the subject to supply; {@code null} is treated as empty
      */
     public void ensureSubjectInput(String subject) {
-        Element form = getDocument().selectFirst("form");
+        Element form = EFormSelectMarkup.firstLiveForm(getDocument());
         if (form != null && form.selectFirst("[name=subject]") == null) {
             // Jsoup escapes attribute values when serializing; keep the original text here.
             form.appendElement(INPUT_TAG).attr("type", HIDDEN_INPUT_TYPE).attr("name", "subject")
@@ -1806,7 +1802,7 @@ public class EForm extends EFormBase {
      * a duplicate id.
      */
     public void ensureNewFormInput() {
-        Element form = getDocument().selectFirst("form");
+        Element form = EFormSelectMarkup.firstLiveForm(getDocument());
         if (form == null) {
             return;
         }

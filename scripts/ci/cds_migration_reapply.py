@@ -326,18 +326,41 @@ def verify_medication_default_expressions(folder: Path, execute):
 
 
 def verify_medication_comment_literals(folder: Path, execute):
-    """Exercise widening with apostrophes and backslashes in existing schema comments."""
+    """Replay with the caller's backslash mode and verify the stored comment and default bytes."""
+    maria_db = 'mariadb' in execute('SELECT VERSION()')[0].lower()
     comment = "O'Neil " + chr(92) + "original"
-    literal = "'" + comment.replace("'", "''") + "'"
+    default = "O'" + chr(92) + 'N'
     prefix = "SET SESSION sql_mode='STRICT_ALL_TABLES,NO_BACKSLASH_ESCAPES';\n"
-    execute(prefix + f"ALTER TABLE formBPMH MODIFY drugs BLOB COMMENT {literal}, "
-            f"MODIFY note VARCHAR(40) COMMENT {literal}; "
-            f"ALTER TABLE favorites MODIFY unit VARCHAR(5) COMMENT {literal}; "
-            f"ALTER TABLE drugs MODIFY method VARCHAR(30) COMMENT {literal}")
-    for version in (57, 59, 60, 61):
-        migration = next(folder.glob(f'V1.0.59.{version}__*.sql')).read_text()
-        execute(prefix + migration)
-        execute(prefix + migration)
+    for expression in (False, True):
+        # MySQL canonicalizes expression defaults with backslash escapes. Enable them when
+        # creating test expressions and writing the rows even though the migration caller disables them.
+        def quote(value):
+            if not maria_db:
+                value = value.replace(chr(92), chr(92) * 2)
+            return "'" + value.replace("'", "''") + "'"
+
+        literal = quote(comment)
+        value = quote(default)
+        default_sql = f"(CONCAT({value}, ''))" if expression else value
+        binary_sql = f"(CAST({default_sql} AS BINARY))" if not maria_db else default_sql
+        setup_mode = prefix if maria_db else "SET SESSION sql_mode='STRICT_ALL_TABLES';\n"
+        execute(setup_mode + f"ALTER TABLE formBPMH MODIFY drugs BLOB DEFAULT {binary_sql} COMMENT {literal}, "
+                f"MODIFY note VARCHAR(40) DEFAULT {default_sql} COMMENT {literal}; "
+                f"ALTER TABLE favorites MODIFY unit VARCHAR(5) DEFAULT {default_sql} COMMENT {literal}; "
+                f"ALTER TABLE drugs MODIFY method VARCHAR(30) DEFAULT {default_sql} COMMENT {literal}")
+        for attempt in range(2):
+            for version in (57, 59, 60, 61):
+                migration = next(folder.glob(f'V1.0.59.{version}__*.sql')).read_text()
+                if execute(prefix + migration + "\nSELECT FIND_IN_SET('NO_BACKSLASH_ESCAPES', @@SESSION.sql_mode) > 0") != ['1']:
+                    raise RuntimeError('Medication widening did not restore the caller SQL mode')
+            key = 911 + 2 * expression + attempt
+            execute(setup_mode + f"INSERT INTO formBPMH (id) VALUES ({key}); INSERT INTO drugs (id) VALUES ({key}); "
+                    f"INSERT INTO favorites (customName) VALUES ('default-{key}')")
+            expected_default = default.encode().hex().upper()
+            if (execute(f'SELECT HEX(drugs), HEX(note) FROM formBPMH WHERE id={key}') != [f'{expected_default}\t{expected_default}']
+                    or execute(f'SELECT HEX(method) FROM drugs WHERE id={key}') != [expected_default]
+                    or execute(f"SELECT HEX(unit) FROM favorites WHERE customName='default-{key}'") != [expected_default]):
+                raise RuntimeError('Medication widening changed a default with an apostrophe and backslash')
     rows = execute("SELECT COLUMN_NAME, DATA_TYPE, HEX(COLUMN_COMMENT) "
                    "FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND "
                    "((TABLE_NAME='formBPMH' AND COLUMN_NAME IN ('drugs','note')) OR "

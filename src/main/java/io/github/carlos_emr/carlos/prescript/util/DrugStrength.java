@@ -497,8 +497,7 @@ public record DrugStrength(Float amount, String unit) {
             unitEnd = token.end();
         }
         return switch (use) {
-            case INVALID -> UNKNOWN;
-            case AMBIGUOUS -> new DrugStrength(null, text);
+            case INVALID, AMBIGUOUS -> new DrugStrength(null, text);
             case INCLUDE, STOP -> new DrugStrength(strength, text.substring(unit.start(), unitEnd));
         };
     }

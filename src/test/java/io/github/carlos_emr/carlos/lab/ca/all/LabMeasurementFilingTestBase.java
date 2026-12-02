@@ -6,6 +6,7 @@ package io.github.carlos_emr.carlos.lab.ca.all;
 
 import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao;
+import io.github.carlos_emr.carlos.commn.dao.LabMeasurementFilingQueueDao;
 import io.github.carlos_emr.carlos.commn.model.Hl7TextInfo;
 import io.github.carlos_emr.carlos.commn.model.PatientLabRouting;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
@@ -34,6 +35,8 @@ abstract class LabMeasurementFilingTestBase extends CarlosTestBase {
     protected ProviderLabRoutingDao routingLocks;
     @Autowired
     protected PatientLabRoutingDao patientRoutings;
+    @Autowired
+    protected LabMeasurementFilingQueueDao filingQueue;
     @PersistenceContext(unitName = "entityManagerFactory")
     protected EntityManager entityManager;
 
@@ -106,6 +109,8 @@ abstract class LabMeasurementFilingTestBase extends CarlosTestBase {
             entityManager.createQuery("delete from Hl7TextInfo h where h.labNumber in :labs")
                     .setParameter("labs", labNumbers).executeUpdate();
             entityManager.createQuery("delete from PatientLabRouting r where r.labNo in :labs and r.labType='HL7'")
+                    .setParameter("labs", labNumbers).executeUpdate();
+            entityManager.createQuery("delete from PendingLabMeasurementFiling p where p.labNo in :labs")
                     .setParameter("labs", labNumbers).executeUpdate();
             entityManager.createNativeQuery("delete from providerLabRoutingLock where lab_no in (:labs)")
                     .setParameter("labs", labNumbers).executeUpdate();

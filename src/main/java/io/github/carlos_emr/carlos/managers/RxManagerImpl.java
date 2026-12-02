@@ -274,13 +274,14 @@ public class RxManagerImpl implements RxManager {
         CdsMedicationCompatibilityException.requireLegacyCompatible(d);
         if (old.getCdsCurrentness() != null) {
             requireRenewableImport(old, CdsImportedDispenseUnitResolver.resolve(List.of(old)));
-            // Detailed history leaves source date anchors out of the DTO. An unrelated edit
-            // keeps the anchors so writeReplacement can also copy their precision records.
-            if (d.hasDetailedRestOrder() && d.hasSameProduct(old)
-                    && d.getRxDate() == null && d.getWrittenDate() == null && d.getEndDate() == null) {
-                d.setRxDate(old.getRxDate());
-                d.setWrittenDate(old.getWrittenDate());
-                d.setEndDate(old.getEndDate());
+            // Detailed history omits the date anchors. Keep each anchor the client leaves out.
+            if (d.hasDetailedRestOrder() && d.hasSameProduct(old)) {
+                if (d.getRxDate() == null) {
+                    d.setRxDate(old.getRxDate());
+                    d.setStartDateUnknown(old.getStartDateUnknown());
+                }
+                if (d.getWrittenDate() == null) d.setWrittenDate(old.getWrittenDate());
+                if (d.getEndDate() == null) d.setEndDate(old.getEndDate());
             }
         }
         d.prepareForReplacement(old);

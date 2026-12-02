@@ -608,6 +608,47 @@ class BpmhDrugUnitTest {
     }
 
     @Test
+    void shouldPrintStructuredDirections_whenOnlyTheSeparatelyRecordedDispensingInstructionIsDuplicated() {
+        drug.setTakeMin("1");
+        drug.setTakeMax("1");
+        drug.setFreqCode("daily");
+        drug.setMethod("Take");
+        String pharmacy = "Dispense in blister packs";
+        drug.setSpecial(pharmacy);
+        drug.setSpecial_instruction(pharmacy);
+        drug.usePrescriptionDirections(null, drug.getSpecial_instruction(), "tablet");
+        assertThat(drug.getHowForPrint()).isEqualTo("Take 1 tablet daily");
+        assertThat(drug.getSpecial_instruction()).isEqualTo(pharmacy);
+
+        String shared = "Take with food";
+        drug.setSpecial(shared);
+        drug.setSpecial_instruction(shared);
+        drug.usePrescriptionDirections(null, drug.getSpecial_instruction(), "tablet");
+        assertThat(drug.getHowForPrint()).isEqualTo(shared);
+
+        drug.setSpecial(pharmacy);
+        drug.setSpecial_instruction(null);
+        drug.usePrescriptionDirections(null, drug.getSpecial_instruction(), "tablet");
+        assertThat(drug.getHowForPrint()).isEqualTo(pharmacy);
+    }
+
+    @Test
+    void shouldPrintAConflictingStrengthHeading_andStripOnlyAMatchingStrength() {
+        drug.setDosage("5.0");
+        drug.setUnit("mg");
+        for (String strength : java.util.List.of("50 mg", "5 mL")) {
+            String directions = "Synthetic " + strength + "\nTake once daily";
+            drug.setSpecial(directions);
+            drug.usePrescriptionDirections("Synthetic", null, null);
+            assertThat(drug.getHowForPrint()).isEqualTo(directions);
+        }
+
+        drug.setSpecial("Synthetic 5mg\nTake once daily");
+        drug.usePrescriptionDirections("Synthetic", null, null);
+        assertThat(drug.getHowForPrint()).isEqualTo("Take once daily");
+    }
+
+    @Test
     void shouldStripContainerUnitsAndPharmacyNotes_whenHeadingsOrFootersArePresent() {
         drug.setSpecial("AMOXICILLIN\nTake 5 mL TID\nDispense oral syringe\nQty:1 bottle (120 mL) Repeats:0");
         drug.usePrescriptionDirections("AMOXICILLIN", "Dispense oral syringe", null);

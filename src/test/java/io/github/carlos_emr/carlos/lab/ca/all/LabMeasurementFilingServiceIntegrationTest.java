@@ -67,7 +67,7 @@ public class LabMeasurementFilingServiceIntegrationTest extends LabMeasurementFi
 
     private LabMeasurementFilingService service(String chain) {
         return new LabMeasurementFilingService(transactions, locks, routingLocks, patientRoutings, measurementDao, measurementsExtDao,
-                measurementsDeletedDao, lab -> chain);
+                measurementsDeletedDao, filingQueue, lab -> chain);
     }
 
 
@@ -176,6 +176,7 @@ public class LabMeasurementFilingServiceIntegrationTest extends LabMeasurementFi
         });
 
         assertThat(filedElsewhere(lab)).isEmpty();
+        assertThat(filingQueue.find(lab)).isNull();
     }
 
     @Test
@@ -189,6 +190,7 @@ public class LabMeasurementFilingServiceIntegrationTest extends LabMeasurementFi
                 filing(lab, "ACC-INT-BROKEN", result(lab, "5.1", "3767"), result(lab, "5.2", "x".repeat(70_000)))));
 
         assertThat(filedElsewhere(lab)).isEmpty();
+        assertThat(filingQueue.find(lab)).isNotNull();
     }
 
     @Test
@@ -249,7 +251,7 @@ public class LabMeasurementFilingServiceIntegrationTest extends LabMeasurementFi
             return invocation.getMethod().invoke(measurementsExtDao, invocation.getArguments());
         });
         var flakyService = new LabMeasurementFilingService(transactions, locks, routingLocks, patientRoutings, measurementDao, flakyExtDao,
-                measurementsDeletedDao, id -> String.valueOf(lab));
+                measurementsDeletedDao, filingQueue, id -> String.valueOf(lab));
 
         var outcome = flakyService.file(filing(lab, "ACC-INT-LOCK-RETRY",
                 result(lab, "5.1", "3767"), result(lab, "5.2", "3767")));

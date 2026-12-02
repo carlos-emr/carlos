@@ -91,6 +91,13 @@ class FavoriteConverterQuantityUnitTest {
         assertThat(copy.recordedTakeMin()).isEqualTo(-1f);
         assertThat(copy.recordedTakeMax()).isEqualTo(3f);
         transfer.setTakeMax(2f);
+        var adjustedCopy = converter.getAsDomainObject(actor, transfer);
+        assertThat(adjustedCopy.recordedTakeMin()).isEqualTo(-1f);
+        assertThat(adjustedCopy.recordedTakeMax()).isEqualTo(2f);
+        assertThat(adjustedCopy.getQuantity()).isEqualTo(source.getQuantity());
+        assertThat(source.recordedTakeMax()).isEqualTo(3f);
+
+        transfer.setInstructions("Other instructions");
         org.assertj.core.api.Assertions.assertThatThrownBy(() -> converter.getAsDomainObject(actor, transfer))
                 .isInstanceOf(io.github.carlos_emr.carlos.commn.model.Drug.InvalidDoseRangeException.class);
     }

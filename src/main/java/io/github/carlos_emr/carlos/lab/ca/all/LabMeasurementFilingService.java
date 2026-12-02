@@ -38,6 +38,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import org.springframework.transaction.support.TransactionTemplate;
 
 import io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoChainLockDao;
+import io.github.carlos_emr.carlos.commn.dao.LabMeasurementFilingQueueDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementsDeletedDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementsExtDao;
@@ -78,9 +79,9 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
  * locking read inside it would wait on a concurrent upload's own uncommitted row: a deadlock that
  * rolls back the whole upload. {@link #fileAfterCommit} therefore files in a NEW transaction
  * ({@code REQUIRES_NEW}, REPEATABLE READ) once the upload has committed. A failure there cannot
- * undo the upload: it is retried, logged at ERROR and audited, and never thrown. There is no repair
- * path other than a user re-matching the lab, so the log and the audit row are how an operator finds
- * a lab left without measurements.</p>
+ * undo the upload. The upload commits a pending filing with its checksum, and filing retires that
+ * entry in the same transaction as its measurement writes. The service replays pending entries
+ * after a restart or a failed filing, and logs and audits failures.</p>
  *
  * <p>{@link #executeUpload} starts filing after the upload transaction has released its database
  * connection. Filing stays on the uploading thread and uses its own connection.</p>
@@ -95,6 +96,7 @@ public class LabMeasurementFilingService {
 
     /** The wait before the second attempt; doubled for the third. */
     static final long BACKOFF_MILLIS = 50;
+    private static final int RECOVERY_BATCH_SIZE = 64;
 
     /** How a filing transaction ended. */
     enum Result {
@@ -105,7 +107,9 @@ public class LabMeasurementFilingService {
         /** The report no longer has the expected patient match: nothing was archived or filed. */
         PATIENT_CHANGED,
         /** The report is gone (its upload was cleaned up before this ran): nothing was written. */
-        LAB_REMOVED
+        LAB_REMOVED,
+        /** This pending filing has already been processed or its patient match has changed. */
+        NO_PENDING_FILING
     }
 
     private final PlatformTransactionManager transactions;
@@ -115,7 +119,9 @@ public class LabMeasurementFilingService {
     private final MeasurementDao measurementDao;
     private final MeasurementsExtDao measurementsExtDao;
     private final MeasurementsDeletedDao measurementsDeletedDao;
+    private final LabMeasurementFilingQueueDao filingQueue;
     private final UnaryOperator<String> matchingLabs;
+    private int recoveryCursor;
 
     private static final class UploadFiling implements TransactionSynchronization {
         final List<Runnable> callbacks = new ArrayList<>();
@@ -127,17 +133,18 @@ public class LabMeasurementFilingService {
         }
     }
 
-    /** Runs an upload-owned transaction, then files its reports after transaction cleanup. */
+    /** Runs a new, upload-owned transaction, then files its reports after transaction cleanup. */
     public static <T> T executeUpload(TransactionTemplate transaction, TransactionCallback<T> upload) {
         var filing = new UploadFiling();
-        try {
-            return transaction.execute(status -> {
-                TransactionSynchronizationManager.registerSynchronization(filing);
-                return upload.doInTransaction(status);
-            });
-        } finally {
-            if (filing.committed) filing.callbacks.forEach(Runnable::run);
-        }
+        T result = transaction.execute(status -> {
+            if (!status.isNewTransaction()) {
+                throw new IllegalStateException("A lab upload must own its transaction");
+            }
+            TransactionSynchronizationManager.registerSynchronization(filing);
+            return upload.doInTransaction(status);
+        });
+        if (filing.committed) filing.callbacks.forEach(Runnable::run);
+        return result;
     }
 
     // Two constructors: Spring is told which one builds the bean (without this it finds no default
@@ -150,9 +157,10 @@ public class LabMeasurementFilingService {
             PatientLabRoutingDao patientRoutings,
             MeasurementDao measurementDao,
             MeasurementsExtDao measurementsExtDao,
-            MeasurementsDeletedDao measurementsDeletedDao) {
+            MeasurementsDeletedDao measurementsDeletedDao,
+            LabMeasurementFilingQueueDao filingQueue) {
         this(transactions, locks, routingLocks, patientRoutings, measurementDao, measurementsExtDao, measurementsDeletedDao,
-                Hl7textResultsData::getMatchingLabs);
+                filingQueue, Hl7textResultsData::getMatchingLabs);
     }
 
     /** For tests: the chain of a report, as a comma-separated list of lab numbers. */
@@ -164,6 +172,7 @@ public class LabMeasurementFilingService {
             MeasurementDao measurementDao,
             MeasurementsExtDao measurementsExtDao,
             MeasurementsDeletedDao measurementsDeletedDao,
+            LabMeasurementFilingQueueDao filingQueue,
             UnaryOperator<String> matchingLabs) {
         this.transactions = transactions;
         this.locks = locks;
@@ -172,6 +181,7 @@ public class LabMeasurementFilingService {
         this.measurementDao = measurementDao;
         this.measurementsExtDao = measurementsExtDao;
         this.measurementsDeletedDao = measurementsDeletedDao;
+        this.filingQueue = filingQueue;
         this.matchingLabs = matchingLabs;
     }
 
@@ -185,9 +195,9 @@ public class LabMeasurementFilingService {
      */
     Result file(LabMeasurementFilingDto dto) {
         if (TransactionSynchronizationManager.isActualTransactionActive()) {
-            return fileInTransaction(dto);
+            return fileInTransaction(dto, false);
         }
-        return attempts(dto, TransactionDefinition.PROPAGATION_REQUIRED);
+        return attempts(dto, TransactionDefinition.PROPAGATION_REQUIRED, false);
     }
 
     /**
@@ -203,6 +213,7 @@ public class LabMeasurementFilingService {
             file(dto);
             return;
         }
+        filingQueue.enqueue(Integer.parseInt(dto.labNo()), dto.patient());
         for (var synchronization : TransactionSynchronizationManager.getSynchronizations()) {
             if (synchronization instanceof UploadFiling filing) {
                 filing.callbacks.add(() -> filedAfterCommit(dto));
@@ -220,7 +231,7 @@ public class LabMeasurementFilingService {
     /** What runs after the commit: never throws, except for a {@link VirtualMachineError}. */
     void filedAfterCommit(LabMeasurementFilingDto dto) {
         try {
-            Result result = attempts(dto, TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+            Result result = attempts(dto, TransactionDefinition.PROPAGATION_REQUIRES_NEW, true);
             if (result == Result.LAB_REMOVED) {
                 logger.info("Lab {} was removed before its measurements were filed; nothing was filed",
                         () -> LogSafe.sanitize(dto.labNo()));
@@ -229,11 +240,28 @@ public class LabMeasurementFilingService {
             if (failure instanceof VirtualMachineError error) {
                 throw error;
             }
-            reportFailure(dto, failure);
+            reportFailure(dto.labNo(), dto.patient(), failure);
         }
     }
 
-    private void reportFailure(LabMeasurementFilingDto dto, Throwable failure) {
+    /** Called by the application's scheduler. A persistently failing report cannot block later ones. */
+    public synchronized void recoverPendingFilings() {
+        var pending = filingQueue.pendingAfter(recoveryCursor, RECOVERY_BATCH_SIZE);
+        for (var filing : pending) {
+            if (Thread.currentThread().isInterrupted()) return;
+            String lab = filing.getId().toString();
+            try {
+                String patient = java.util.Objects.toString(filing.getPatient(), "0");
+                filedAfterCommit(Hl7textResultsData.readMeasurementFiling(lab, patient));
+            } catch (RuntimeException unreadable) {
+                reportFailure(lab, filing.getPatient(), unreadable);
+            }
+            recoveryCursor = filing.getId();
+        }
+        if (pending.size() < RECOVERY_BATCH_SIZE) recoveryCursor = 0;
+    }
+
+    private void reportFailure(String lab, Integer patient, Throwable failure) {
         // Neither the message nor the cause's message: a database error can quote the values it was
         // writing, which are a patient's results.
         try {
@@ -246,14 +274,14 @@ public class LabMeasurementFilingService {
             String failureClass = failure.getClass().getName();
             String rootClass = root.getClass().getName();
             logger.error("Lab {} was committed but its measurements were not filed ({}, caused by {}); "
-                            + "re-match the lab to file them",
-                    () -> LogSafe.sanitize(dto.labNo()), () -> failureClass, () -> rootClass);
+                            + "automatic retry is pending. You can also re-match the lab to file them",
+                    () -> LogSafe.sanitize(lab), () -> failureClass, () -> rootClass);
         } catch (Throwable _) {
             // The failure path must not itself throw into the committing caller.
         }
         try {
-            LogAction.addLog(Provider.SYSTEM_PROVIDER_NO, LogConst.UPDATE, LogConst.CON_HL7_LAB, dto.labNo(),
-                    null, dto.patient() == null ? null : String.valueOf(dto.patient()),
+            LogAction.addLog(Provider.SYSTEM_PROVIDER_NO, LogConst.UPDATE, LogConst.CON_HL7_LAB, lab,
+                    null, patient == null ? null : String.valueOf(patient),
                     "lab measurement filing failed");
         } catch (Throwable _) {
             // The audit row is best effort here; the ERROR line above is the record that remains.
@@ -261,14 +289,14 @@ public class LabMeasurementFilingService {
     }
 
     /** One transaction per attempt; a lock failure is retried with a short backoff. */
-    private Result attempts(LabMeasurementFilingDto dto, int propagation) {
+    private Result attempts(LabMeasurementFilingDto dto, int propagation, boolean pending) {
         TransactionTemplate template = new TransactionTemplate(transactions);
         template.setPropagationBehavior(propagation);
         template.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
         long backoff = BACKOFF_MILLIS;
         for (int attempt = 1; ; attempt++) {
             try {
-                return template.execute(status -> fileInTransaction(dto));
+                return template.execute(status -> fileInTransaction(dto, pending));
             } catch (RuntimeException lockFailure) {
                 if (!isLockFailure(lockFailure) || attempt >= MAX_ATTEMPTS) {
                     throw lockFailure;
@@ -315,7 +343,7 @@ public class LabMeasurementFilingService {
     /**
      * The filing itself, in the caller's transaction. Locks first, then reads, then writes.
      */
-    Result fileInTransaction(LabMeasurementFilingDto dto) {
+    private Result fileInTransaction(LabMeasurementFilingDto dto, boolean pending) {
         String labNo = dto.labNo().trim();
         int report = Integer.parseInt(labNo);
         // Locks BEFORE any plain read: under REPEATABLE READ a locking read does not open the
@@ -326,12 +354,16 @@ public class LabMeasurementFilingService {
         locks.lockByFillerOrderNumber(dto.fillerOrderNumber()).forEach(row -> routingVersions.add(row.getLabNumber()));
         Hl7TextInfo own = locks.lockByLabNumber(report);
         if (own == null) {
+            if (pending) filingQueue.complete(report, dto.patient());
             return Result.LAB_REMOVED;
         }
         // The accession and filler-order rows cover the chain before a snapshot is opened.
         // Matchers take routing locks in this same numeric order.
         routingVersions.add(report);
         routingVersions.forEach(routingLocks::lockRoutingReport);
+        if (pending && !filingQueue.complete(report, dto.patient())) {
+            return Result.NO_PENDING_FILING;
+        }
         if (!hasCurrentMatch(report, dto.patient())) {
             return Result.PATIENT_CHANGED;
         }

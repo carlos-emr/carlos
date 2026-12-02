@@ -161,7 +161,8 @@ class CdsImportedDispenseUnitResolverIntegrationTest extends CarlosTestBase {
         for (int i = 0; i < 65; i++) {
             String key = hash("unrelated-" + i);
             var unit = new CdsImportUnit();
-            unit.setId(key);
+            // These unrelated receipts sort before the requested drug and fill the first page.
+            unit.setId(String.format("%064x", i + 1));
             unit.setRunId(run);
             unit.setPatientKey(patientKey);
             unit.setUnitKey(key);

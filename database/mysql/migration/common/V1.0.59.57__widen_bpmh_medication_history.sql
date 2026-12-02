@@ -2,6 +2,9 @@
 -- A reviewed BPMH medication list can exceed the 65,535-byte BLOB limit
 -- after instructions, patient-reported use and notes have been serialized.
 DROP PROCEDURE IF EXISTS carlos_widen_bpmh_drugs_57;
+-- Routines retain their creation mode. Reparse stored defaults with backslash escapes enabled.
+SET @carlos_widen_sql_mode = @@SESSION.sql_mode;
+SET SESSION sql_mode = TRIM(BOTH ',' FROM REPLACE(CONCAT(',', @carlos_widen_sql_mode, ','), ',NO_BACKSLASH_ESCAPES,', ','));
 DELIMITER $$
 CREATE PROCEDURE carlos_widen_bpmh_drugs_57()
 SQL SECURITY INVOKER
@@ -11,7 +14,6 @@ BEGIN
     DECLARE expression_sql TEXT DEFAULT '';
     DECLARE cursor_pos, escape_pos INT DEFAULT 1;
     DECLARE escaped_char CHAR(1);
-    DECLARE no_backslash_escapes BOOLEAN DEFAULT FIND_IN_SET('NO_BACKSLASH_ESCAPES', @@SESSION.sql_mode) > 0;
     SELECT DATA_TYPE, CHARACTER_SET_NAME, COLLATION_NAME, IS_NULLABLE, COLUMN_DEFAULT, COLUMN_COMMENT, EXTRA
       INTO original_type, old_charset, old_collation, nullable, original_default, old_comment, old_extra
       FROM information_schema.COLUMNS
@@ -47,18 +49,16 @@ BEGIN
             CASE WHEN original_default IS NULL THEN ''
                  WHEN LOCATE('mariadb', LOWER(VERSION())) > 0 THEN CONCAT(' DEFAULT ', original_default)
                  WHEN old_extra = 'DEFAULT_GENERATED' THEN CONCAT(' DEFAULT (', original_default, ')')
-                 ELSE CONCAT(' DEFAULT (CAST(', IF(no_backslash_escapes,
-                         CONCAT(CHAR(39), REPLACE(original_default, CHAR(39), CHAR(39,39)), CHAR(39)),
-                         QUOTE(original_default)), ' AS BINARY))') END,
-            IF(COALESCE(old_comment, '') = '', '', CONCAT(' COMMENT ', IF(no_backslash_escapes,
-                    CONCAT(CHAR(39), REPLACE(old_comment, CHAR(39), CHAR(39,39)), CHAR(39)),
-                    QUOTE(old_comment)))));
+                 ELSE CONCAT(' DEFAULT (CAST(', QUOTE(original_default), ' AS BINARY))') END,
+            IF(COALESCE(old_comment, '') = '', '', CONCAT(' COMMENT ', QUOTE(old_comment))));
         PREPARE bpmh_widen_stmt FROM @bpmh_widen_ddl;
         EXECUTE bpmh_widen_stmt;
         DEALLOCATE PREPARE bpmh_widen_stmt;
     END IF;
 END$$
 DELIMITER ;
+SET SESSION sql_mode = @carlos_widen_sql_mode;
+SET @carlos_widen_sql_mode = NULL;
 CALL carlos_widen_bpmh_drugs_57();
 DROP PROCEDURE carlos_widen_bpmh_drugs_57;
 SET @bpmh_widen_ddl = NULL;

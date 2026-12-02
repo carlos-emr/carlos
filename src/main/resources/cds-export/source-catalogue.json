@@ -2,10 +2,10 @@
   "format": 1,
   "profiles": {
     "on": {
-      "physicalContractSha256": "edb4f85d3d2e3f0e46db3be56e6c47da7e446efb2c5a34a078020c4a79d31ebf"
+      "physicalContractSha256": "9115fb5c4ed5cf98019f60770a420b5c16ff4a7bbeabf14e35140f78f1095247"
     },
     "bc": {
-      "physicalContractSha256": "f200932733ac633a7d2f61d70f87392b67450263ab3f536af986aed9e7b3e39a"
+      "physicalContractSha256": "d2695486551a8e3b00d736cb7e959c6bdfd275c2717aab43d4c1470398352bdc"
     }
   },
   "tables": {
@@ -362,6 +362,7 @@
     "indicatorTemplate": "REFERENCE",
     "issue": "MAPPED_SOURCE",
     "joint_admissions": "DOCUMENT",
+    "labMeasurementFilingQueue": "OPERATIONAL",
     "labPatientPhysicianInfo": "DOCUMENT",
     "labReportInformation": "DOCUMENT",
     "labRequestReportLink": "DOCUMENT",
@@ -1258,6 +1259,7 @@
     "providerExt": "Provider/system configuration, access/resource scheduling, secret or concurrency metadata; not a patient clinical occurrence.",
     "providerLabRoutingFavorites": "Provider/system configuration, access/resource scheduling, secret or concurrency metadata; not a patient clinical occurrence.",
     "providerLabRoutingLock": "Provider/system configuration, access/resource scheduling, secret or concurrency metadata; not a patient clinical occurrence.",
+    "labMeasurementFilingQueue": "Pending chart-filing work uses a stored HL7 report ID and its expected live patient match. Report content, current patient routing and filed measurements retain independent capture and coverage.",
     "providerbillcenter": "Financial claim/insurance/billing data are outside patient XML under guide 18.1.4.2; no clinical diagnosis is inferred from a billing code.",
     "radetail": "Financial claim/insurance/billing data are outside patient XML under guide 18.1.4.2; no clinical diagnosis is inferred from a billing code.",
     "raheader": "Financial claim/insurance/billing data are outside patient XML under guide 18.1.4.2; no clinical diagnosis is inferred from a billing code.",
