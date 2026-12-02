@@ -93,7 +93,6 @@ public class RehabStudyFormDao {
     @Transactional(readOnly = true)
     public Optional<String> findStudyId(int patient) {
         // Constant JPQL literal with a bound :patient parameter; no string interpolation.
-        // nosemgrep: java.lang.security.audit.formatted-sql-string-deepsemgrep.formatted-sql-string-deepsemgrep
         return entityManager.createQuery(
                         "SELECT e.studyId FROM RehabStudyEnrolment e WHERE e.demographicNo = :patient ORDER BY e.studyId",
                         Integer.class)

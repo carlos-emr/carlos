@@ -245,8 +245,6 @@ public class EmailComposeManager {
         }
     }
 
-    // FindSecBugs PATH_TRAVERSAL_IN: new File(filePath) performs no I/O and is immediately canonicalized and restricted to CARLOS-owned temp subtrees by PathValidationUtils.validateApplicationTempPath; only the returned canonical File is passed to NioFileManager.deleteTempFile.
-    @SuppressFBWarnings(value = "PATH_TRAVERSAL_IN", justification = "new File(filePath) performs no I/O and is immediately canonicalized and restricted to CARLOS-owned temp subtrees by PathValidationUtils.validateApplicationTempPath; only the returned canonical File is passed to NioFileManager.deleteTempFile")
     private void discardPreparedAttachment(EmailAttachment attachment) {
         String filePath = attachment == null ? null : attachment.getFilePath();
         if (filePath == null || filePath.isBlank()) {
@@ -255,7 +253,7 @@ public class EmailComposeManager {
         File owned;
         try {
             // The checked, canonical file is the one deleted, never the path as stored.
-            owned = PathValidationUtils.validateApplicationTempPath(new File(filePath));
+            owned = validatePreparedAttachmentPath(filePath);
         } catch (SecurityException _) {
             return;
         }
@@ -264,6 +262,12 @@ public class EmailComposeManager {
         } catch (RuntimeException e) {
             logger.warn("A prepared email attachment could not be deleted; causeType={}", e.getClass().getName());
         }
+    }
+
+    @SuppressFBWarnings(value = "PATH_TRAVERSAL_IN", justification = "File construction performs no I/O. "
+            + "The validator returns a canonical path within a CARLOS-owned temp subtree.")
+    private static File validatePreparedAttachmentPath(String filePath) {
+        return PathValidationUtils.validateApplicationTempPath(new File(filePath));
     }
 
     /** One attachment type's render loop, filling that type's list. */

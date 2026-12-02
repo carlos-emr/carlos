@@ -240,10 +240,11 @@ public class ReportManager {
 
     // Compiled in its own method so the REDOS suppression covers only this pattern (SpotBugs
     // reports it at the compile call, which would otherwise be the class initializer).
-    // FindSecBugs REDOS: false positive -- all quantifiers are possessive (zero backtracking),
-    // the four alternation branches are prefix-disjoint, every branch excludes '<' so matches
-    // cannot overlap, and lookahead whitespace is consumed immediately, giving guaranteed O(n) time.
-    @SuppressFBWarnings(value = "REDOS", justification = "false positive: all quantifiers are possessive (zero backtracking), the four alternation branches are prefix-disjoint, every branch excludes '<' so matches cannot overlap, and lookahead whitespace is consumed immediately, giving guaranteed O(n) time")
+    // The repeated group and its consuming quantifiers are possessive. The atomic lookahead
+    // scans only the whitespace following each slash. Branches have distinct prefixes and
+    // cannot consume a tag start ('<'), so a failed match cannot cause overlapping rescans.
+    @SuppressFBWarnings(value = "REDOS", justification = "Possessive consuming quantifiers, a local atomic "
+            + "whitespace lookahead, and disjoint tag starts bound the matching time to O(n)")
     private static java.util.regex.Pattern emptyParameterPattern() {
         return java.util.regex.Pattern.compile(
                 "<param(?=[\\s/])(?:[^<>\"'/]++|/(?!\\s*>)|\"[^<\"]*+\"|'[^<']*+')*+/\\s*+>");
