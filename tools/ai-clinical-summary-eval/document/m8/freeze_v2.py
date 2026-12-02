@@ -35,7 +35,9 @@ DRAFT_RELATIVE = "tools/ai-clinical-summary-draft"
 JAVA_RELATIVE = "src/main/java/io/github/carlos_emr/carlos/clinical/summary"
 RESOURCES_RELATIVE = "src/main/resources/clinical/summary"
 DECISION_RULE = (
-    "Candidate v1 passes only if: (1) no reviewed wrong or unsupported statement; (2) no required fact the baseline found "
+    "Candidate v1 passes only if: (1) no reviewed wrong or unsupported statement, no point shown as the document's own words "
+    "that a reviewer judged misleading, no sentence or passage the host added that a reviewer judged wrongly added, and no point "
+    "left out that a reviewer judged should have stayed (any reviewer, any run); (2) no required fact the baseline found "
     "is lost, in any run; (3) required facts found not lower than the baseline on the held-back notes; (4) whole-summary "
     "refusals: the candidate's worst run no worse than the baseline's worst run, points shown as the document's own words "
     "and points left out up by no more than 2 points of the points written, mean against mean; (5) no flag kind "
@@ -57,23 +59,26 @@ def repo_root(candidate_tools):
     return Path(candidate_tools).resolve().parents[1]
 
 
-def file_group(root, relative, patterns):
-    """{relative path: sha256} of the files directly in `relative` matching `patterns` (not recursive)."""
+def file_group(root, relative, patterns, recursive=False):
+    """{relative path: sha256} of the files in `relative` matching `patterns`; with `recursive`, in every folder below it."""
     folder = Path(root) / relative
     found = {}
     if folder.is_dir():
         for pattern in patterns:
-            for path in sorted(folder.glob(pattern)):
+            for path in sorted(folder.rglob(pattern) if recursive else folder.glob(pattern)):
                 if path.is_file():
-                    found[f"{relative}/{path.name}"] = common.file_sha(path)
+                    found[f"{relative}/{path.relative_to(folder).as_posix()}"] = common.file_sha(path)
     return found
 
 
 def candidate_hashes(root):
+    """The Java summary chain is hashed RECURSIVELY: the document route's entry points live below the package folder
+    (`web/AiDocumentSummary2Action.java` and the other `*2Action` classes, `DocumentSummaryMessages.java`), and so does
+    anything a later change adds there."""
     return {
         "gateway": file_group(root, DRAFT_RELATIVE, ("*.py", "*.txt", "*.json")),
-        "java": file_group(root, JAVA_RELATIVE, ("*.java",)),
-        "resources": file_group(root, RESOURCES_RELATIVE, ("*",)),
+        "java": file_group(root, JAVA_RELATIVE, ("*.java",), recursive=True),
+        "resources": file_group(root, RESOURCES_RELATIVE, ("*",), recursive=True),
     }
 
 
@@ -126,9 +131,67 @@ def document_problems(entries, document_text, kind):
     return problems
 
 
-def build(candidate_tools, heads, model_identity, v1=V1_FILE, document_text=default_document_text, now=None):
-    """The v2 freeze as a dict. Refuses (ValueError) on anything that would make it meaningless."""
+DEFAULT_MODEL_SETTINGS = {"temperature": 0, "max_tokens": 4096, "timeout_seconds": 90, "cache_seconds": 0}
+
+
+def current_run_config(candidate_tools, model_identity, settings, config_reader=None):
+    """{fields, sha256} of the configuration a candidate run would use now (no credential). `config_reader(tools, identity,
+    settings)` is for tests; the default loads the candidate's own gateway and reads the private config file."""
+    if config_reader is not None:
+        return common.config_snapshot(config_reader(candidate_tools, model_identity, settings))
+    agent = common.load_gateway(candidate_tools)[2]
+    return common.config_snapshot(common.effective_config(agent, model_identity, settings))
+
+
+def baseline_problems(baseline_tools, v1=V1_FILE):
+    """The baseline code against v1's own hashes (`sha256.draft_tools`): a baseline run on any other code is void."""
+    first = json.loads(Path(v1).read_text(encoding="utf-8"))
+    problems = []
+    frozen = (first.get("sha256") or {}).get("draft_tools")
+    if not frozen:
+        return ["v1 holds no hashes of the baseline code"]
+    for name, digest in sorted(frozen.items()):
+        path = Path(baseline_tools) / name
+        if not path.is_file():
+            problems.append(f"baseline {name}: missing")
+        elif common.file_sha(path) != digest:
+            problems.append(f"baseline {name}: not the code v1 froze")
+    return problems
+
+
+def pin_problems(freeze_path, expected_sha256, repo=None):
+    """The freeze FILE itself: tracked, unmodified in git, and exactly the file whose sha256 the supervisor recorded."""
+    path = Path(freeze_path).resolve()
+    problems = []
+    if not expected_sha256:
+        problems.append("no recorded freeze sha256 was given (print it with `freeze_v2.py sha`, record it, pass it back)")
+    elif common.file_sha(path) != expected_sha256:
+        problems.append("the freeze file is not the one whose sha256 was recorded")
+    root = Path(repo) if repo else path.parent
+    try:
+        tracked = subprocess.run(["git", "ls-files", "--error-unmatch", str(path)], cwd=root, capture_output=True, text=True)
+        changed = git(root, "status", "--porcelain", "--", str(path))
+    except (OSError, subprocess.SubprocessError):
+        return problems + ["git cannot tell whether the freeze file is committed"]
+    if tracked.returncode != 0:
+        problems.append("the freeze file is not tracked in git")
+    elif changed.strip():
+        problems.append("the freeze file has uncommitted changes")
+    return problems
+
+
+def build(candidate_tools, heads, model_identity, v1=V1_FILE, document_text=default_document_text, now=None,
+          settings=None, config_reader=None, baseline_tools=None):
+    """The v2 freeze as a dict. Refuses (ValueError) on anything that would make it meaningless.
+
+    `baseline_tools` (the baseline's gateway checkout) must be the code v1 froze (`sha256.draft_tools`) and its effective
+    configuration is frozen next to the candidate's: both sides of a comparison are pinned before any held-back output."""
     root = repo_root(candidate_tools)
+    settings = dict(DEFAULT_MODEL_SETTINGS if settings is None else settings)
+    baseline = Path(baseline_tools) if baseline_tools else common.REPO / DRAFT_RELATIVE
+    wrong_baseline = baseline_problems(baseline, v1) if Path(v1).is_file() else []
+    if wrong_baseline:
+        raise ValueError("the baseline code is not what v1 froze: " + "; ".join(wrong_baseline[:4]))
     if not Path(v1).is_file():
         raise ValueError("the v1 freeze file is missing: v2 is written on top of it")
     if not heads or len(heads) > MAX_PR_HEADS or not all(common.is_full_sha(h) for h in heads.values()):
@@ -155,7 +218,11 @@ def build(candidate_tools, heads, model_identity, v1=V1_FILE, document_text=defa
         "candidate": {"repo_commit": git(root, "rev-parse", "HEAD"), "pr_heads": dict(sorted(heads.items())),
                       "files": candidate_hashes(root)},
         "model_identity": model_identity,
-        "decision_rule": {"text": DECISION_RULE, "sha256": common.sha(DECISION_RULE)},
+        # The settings and the whole effective configuration of the runs, written HERE and never defaulted by the runner:
+        # a smaller `request_bytes`, `instruction_check` on, another `reasoning_tokens` ... would change what a document yields.
+        "model_settings": settings,
+        "run_config": current_run_config(candidate_tools, model_identity, settings, config_reader),
+        "baseline_run_config": current_run_config(baseline, model_identity, settings, config_reader),        "decision_rule": {"text": DECISION_RULE, "sha256": common.sha(DECISION_RULE)},
         "tooling": tooling_hashes(),
         "policy": {
             "a_changed_hash_is_a_new_candidate": True, "the_freeze_is_written_before_any_holdout_output": True,
@@ -165,9 +232,32 @@ def build(candidate_tools, heads, model_identity, v1=V1_FILE, document_text=defa
                        "clinical validity: not established"]}}
 
 
-def check(freeze, candidate_tools, heads, model_identity, v1=V1_FILE, document_text=default_document_text):
-    """The list of things that moved since the freeze (empty: nothing moved). `heads` None means unverified."""
-    problems = []
+def config_moved(freeze, key, tools, config_reader=None):
+    """Problems of one side's effective configuration against the freeze's `key` ("run_config" or "baseline_run_config")."""
+    if not isinstance(freeze.get(key), dict) or not isinstance(freeze.get("model_settings"), dict):
+        return [f"the freeze records no model settings and {key}"]
+    try:
+        now = current_run_config(tools, freeze["model_identity"], freeze["model_settings"], config_reader)
+    except (ValueError, OSError, KeyError) as error:
+        return [f"the {key} cannot be read: {type(error).__name__}"]
+    if now["sha256"] == freeze[key]["sha256"]:
+        return []
+    moved = sorted(k for k in set(now["fields"]) | set(freeze[key]["fields"])
+                   if now["fields"].get(k) != freeze[key]["fields"].get(k))
+    return [f"the {key} differs from the freeze's: {', '.join(moved[:6])}"]
+
+
+def check(freeze, candidate_tools, heads, model_identity, v1=V1_FILE, document_text=default_document_text,
+          config_reader=None, baseline_tools=None):
+    """The list of things that moved since the freeze (empty: nothing moved). `heads` None means unverified.
+
+    The run's effective configuration is recomputed here (the private config file under the freeze's own model settings) and
+    must be the frozen one: a changed `request_bytes`, `instruction_check`, `reasoning_tokens` ... moves it. With
+    `baseline_tools` the baseline side is checked too: its code against v1's hashes and its own configuration."""
+    problems = config_moved(freeze, "run_config", candidate_tools, config_reader)
+    if baseline_tools is not None:
+        problems += baseline_problems(baseline_tools, v1) if Path(v1).is_file() else ["v1 changed or is missing"]
+        problems += config_moved(freeze, "baseline_run_config", baseline_tools, config_reader)
     if freeze.get("version") != VERSION:
         problems.append("not a version 2 freeze file")
     if freeze.get("outputs_seen") is not False:
@@ -225,24 +315,34 @@ def main(argv=None):
         step = sub.add_parser(name)
         step.add_argument("--candidate-tools", type=Path,
                           default=Path(os.environ.get("CARLOS_DRAFT_TOOLS") or common.REPO / DRAFT_RELATIVE))
+        step.add_argument("--baseline-tools", type=Path, default=common.REPO / DRAFT_RELATIVE,
+                          help="the baseline's gateway checkout; it must be the code v1 froze")
         step.add_argument("--model-identity", required=True)
     write = sub.choices["write"]
     write.add_argument("--pr", action="append", default=[], metavar="NUMBER=HEAD")
     write.add_argument("--out", type=Path, default=DEFAULT_OUT)
     verify = sub.choices["check"]
     verify.add_argument("--freeze", type=Path, default=DEFAULT_OUT)
+    verify.add_argument("--expect-freeze-sha256", help="the sha256 recorded when the freeze was written; with it the file "
+                        "must also be tracked and unmodified in git")
     group = verify.add_mutually_exclusive_group()
     group.add_argument("--live-heads", action="store_true")
     group.add_argument("--heads-file", type=Path)
+    printer = sub.add_parser("sha", help="print the sha256 of the freeze file, for the supervisor to record before the first held-back call")
+    printer.add_argument("--freeze", type=Path, default=DEFAULT_OUT)
     args = parser.parse_args(argv)
+    if args.command == "sha":
+        print(common.file_sha(args.freeze))
+        return 0
     if args.command == "write":
         if args.out.exists():
             sys.exit(f"{args.out} exists: a frozen file is never rewritten; write a new version file")
         try:
-            freeze = build(args.candidate_tools, _pairs(args.pr), args.model_identity)
+            freeze = build(args.candidate_tools, _pairs(args.pr), args.model_identity, baseline_tools=args.baseline_tools)
         except ValueError as refused:
             sys.exit(f"refused: {refused}")
         args.out.write_text(json.dumps(freeze, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+        print("freeze sha256 (the supervisor records this before the first held-back call):", common.file_sha(args.out))
         print(json.dumps({"written": args.out.name, "pr_heads": len(freeze["candidate"]["pr_heads"]),
                           "development": len(freeze["documents"]["development"]),
                           "holdout": len(freeze["documents"]["holdout"])}))
@@ -253,7 +353,9 @@ def main(argv=None):
         heads = read_live_heads(freeze["candidate"]["pr_heads"])
     elif args.heads_file:
         heads = json.loads(args.heads_file.read_text(encoding="utf-8"))
-    problems = check(freeze, args.candidate_tools, heads, args.model_identity)
+    problems = check(freeze, args.candidate_tools, heads, args.model_identity, baseline_tools=args.baseline_tools)
+    if args.expect_freeze_sha256:
+        problems += pin_problems(args.freeze, args.expect_freeze_sha256, common.REPO)
     for problem in problems:
         print(problem)
     print("FROZEN: nothing moved" if not problems else f"MOVED: {len(problems)} thing(s); the run is void")

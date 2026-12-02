@@ -19,8 +19,14 @@ the freeze, two more times for the baseline code. This script is one run of the 
 the baseline's, `--baseline-tools`. Build and test on DEVELOPMENT data only; the held-back split runs once the freeze is
 written and the supervisor has the decision. The credential is read by openrouter_agent from its private config and is
 never printed or written here.
-Usage: holdout_runner.py --freeze FILE --split development --code candidate --run 1 --out FILE.jsonl
-       --model-identity ID --candidate-tools PATH [--live-heads | --heads-file F] [--limit N]
+The held-back split is started once per (freeze, code, run): the record file's name is DERIVED from the freeze's sha256, the
+split, the code and the run number (`--out-dir`, no `--out`), `--limit` is refused, the freeze file must be the committed one whose
+sha256 the supervisor recorded (`--expect-freeze-sha256`), and `<freeze>.ledger.jsonl` gets a `start` line BEFORE the first note is
+sent (a second start needs Ben's `reset`, see ledger.py). Every run also refuses a run configuration (the private config file under
+the freeze's own model settings) that is not the frozen one, and a baseline that is not the code v1 froze.
+Usage: holdout_runner.py --freeze FILE --split development --code candidate --run 1 --out-dir DIR
+       --model-identity ID --candidate-tools PATH [--baseline-tools PATH] [--expect-freeze-sha256 SHA]
+       [--live-heads | --heads-file F] [--limit N (development only)]
 """
 import argparse
 import json
@@ -34,45 +40,23 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import common  # noqa: E402
 import freeze_v2  # noqa: E402
+import ledger  # noqa: E402
 
 
-def load_gateway(tools):
-    """The gateway modules of `tools` and no others: (document_distill, document_summary, openrouter_agent).
-
-    The freeze check and the document reader import `openrouter_agent` from the eval checkout's own gateway BEFORE the
-    summarizer runs, and Python keeps a module it has imported: a plain `sys.path.insert` then leaves the candidate run on
-    the baseline's code. (The first M8 rehearsal found it: its "candidate" records carried none of the candidate's trace.)
-    So every module that came from a gateway directory (any checkout's `ai-clinical-summary-draft`) other than `tools` is
-    forgotten first, and the modules are refused unless they really come from `tools`. Calling it again for the same
-    `tools` keeps the modules already loaded (it runs once per document)."""
-    import importlib  # noqa: PLC0415
-    wanted = Path(tools).resolve()
-    gateway_directory = freeze_v2.DRAFT_RELATIVE.rsplit("/", 1)[-1]
-    for name, module in list(sys.modules.items()):
-        where = getattr(module, "__file__", None)
-        if where and Path(where).resolve().parent.name == gateway_directory \
-                and Path(where).resolve().parent != wanted:
-            del sys.modules[name]
-    sys.path[:] = [p for p in sys.path if Path(p or ".").resolve().name != gateway_directory or Path(p).resolve() == wanted]
-    if str(wanted) not in sys.path:
-        sys.path.insert(0, str(wanted))
-    modules = tuple(importlib.import_module(name) for name in ("document_distill", "document_summary", "openrouter_agent"))
-    for module in modules:
-        if Path(module.__file__).resolve().parent != wanted:
-            raise SystemExit(f"the gateway module {module.__name__} did not come from {wanted}: the run is void")
-    return modules
+load_gateway = common.load_gateway  # kept under its old name: the tests and the rehearsal scripts call it here
 
 
-def summarize_with_openrouter(tools, freeze, body, model_identity):
-    """The real summarizer: the gateway of `tools`, the freeze's own model settings. Imported only when it is used."""
+def summarize_with_openrouter(tools, freeze, body, model_identity, code="candidate"):
+    """The real summarizer: the gateway of `tools`, the freeze's own model settings AND its whole run configuration.
+
+    The configuration is rebuilt here from the private config file under the freeze's `model_settings` (never defaulted: a
+    freeze without them is refused) and must hash to the freeze's `run_config`: a changed `request_bytes`,
+    `instruction_check`, `reasoning_tokens` ... sends nothing. Its hash goes on every record (`config_sha256`)."""
     distill, document, agent = load_gateway(tools)
-    _, model, provider = model_identity.split(":")[:3]
-    settings = freeze.get("model_settings") or {"temperature": 0, "max_tokens": 4096, "timeout_seconds": 90,
-                                                "cache_seconds": 0}
-    config = dict(agent.read_config(agent.runtime_directory() / "openrouter/config.json"), model=model,
-                  provider=provider, cache_seconds=settings["cache_seconds"],
-                  timeout_seconds=settings["timeout_seconds"], temperature=settings["temperature"],
-                  max_tokens=settings["max_tokens"])
+    config = common.effective_config(agent, model_identity, freeze.get("model_settings"))
+    snapshot = common.config_snapshot(config)
+    if snapshot["sha256"] != (freeze.get(common.config_key(code)) or {}).get("sha256"):
+        raise SystemExit("the run configuration differs from the freeze's: nothing was sent")
     notes, _ = agent.committed_notes()
     request = {"contract_version": 1, "request_id": str(uuid.uuid4()), "workflow": "single-document-summary",
                "data_classification": "clinical-document", "instructions": document.PROMPT,
@@ -93,11 +77,14 @@ def summarize_with_openrouter(tools, freeze, body, model_identity):
     try:
         output = distill.run(config, body, gateway.complete, trace, protect=True)
         document.validate_output(output, body)
-        return {"accepted": True, "output": output, "calls": calls, "review_trace": trace}
+        return {"accepted": True, "output": output, "calls": calls, "review_trace": trace,
+                "config_sha256": snapshot["sha256"]}
     except agent.pipeline.OutputLimitError:
-        return {"accepted": False, "error": "output limit", "calls": calls, "review_trace": trace}
+        return {"accepted": False, "error": "output limit", "calls": calls, "review_trace": trace,
+                "config_sha256": snapshot["sha256"]}
     except (ValueError, OSError, agent.UpstreamError) as error:
-        return {"accepted": False, "error": str(error)[:300], "calls": calls, "review_trace": trace}
+        return {"accepted": False, "error": str(error)[:300], "calls": calls, "review_trace": trace,
+                "config_sha256": snapshot["sha256"]}
 
 
 def run(freeze, split, code, number, out, summarize, document_text, model_identity, limit=0, log=None, say=print):
@@ -152,13 +139,36 @@ def run(freeze, split, code, number, out, summarize, document_text, model_identi
     return summary
 
 
-def preflight(args, freeze_text, check=freeze_v2.check, heads_reader=freeze_v2.read_live_heads):
-    """Everything that must be true before a single note is sent. Returns the parsed freeze, or exits."""
+def derived_out(out_dir, freeze_sha256, split, code, number):
+    """The record file's name is DERIVED from what the run is (freeze, split, code, run number), never chosen: `run1.jsonl`,
+    `run1-again.jsonl` and `run1-third-try.jsonl` cannot be three runs of the same thing."""
+    return Path(out_dir) / f"{freeze_sha256[:16]}-{split}-{code}-run{number}.jsonl"
+
+
+def preflight(args, freeze_text, check=freeze_v2.check, heads_reader=freeze_v2.read_live_heads,
+              pin=freeze_v2.pin_problems, baseline_check=freeze_v2.baseline_problems,
+              baseline_config=freeze_v2.config_moved):
+    """Everything that must be true before a single note is sent. Returns the parsed freeze, or exits.
+
+    Sets `args.out` (the derived record file) and, for the held-back split, refuses: no `--confirm`, a `--limit`, a freeze
+    file that is not the committed, recorded one, and a run the ledger already holds a start of."""
     freeze = json.loads(freeze_text)
     freeze["_sha256"] = common.sha(freeze_text)
+    args.out = derived_out(args.out_dir, freeze["_sha256"], args.split, args.code, args.run)
     if args.split == "holdout":
         if not args.holdout_confirmed:
             sys.exit("the held-back notes need --holdout-confirmed, after the freeze and the supervisor's decision")
+        if getattr(args, "limit", 0):
+            sys.exit("--limit is refused on the held-back split: a few notes sent again and again would let a better run be kept")
+        pinned = pin(args.freeze, getattr(args, "expect_freeze_sha256", None))
+        if pinned:
+            for problem in pinned:
+                print(problem)
+            sys.exit("the freeze file is not pinned: nothing was sent")
+        key = {"freeze_sha256": freeze["_sha256"], "split": args.split, "code": args.code, "run": args.run}
+        refusal = ledger.refusal(ledger.path_for(args.freeze), key)
+        if refusal:
+            sys.exit(refusal)
         if args.out.exists():
             sys.exit(f"{args.out.name} exists: a held-back run is never resumed or overwritten")
     heads = None
@@ -172,16 +182,27 @@ def preflight(args, freeze_text, check=freeze_v2.check, heads_reader=freeze_v2.r
             for problem in problems:
                 print(problem)
             sys.exit("MOVED: the freeze no longer matches; nothing was sent")
+    if args.code == "baseline":
+        # The baseline runs on the code v1 froze and with the configuration frozen for it, whatever the split.
+        problems = list(baseline_check(args.baseline_tools)) + list(baseline_config(freeze, "baseline_run_config", args.baseline_tools))
+        if problems:
+            for problem in problems:
+                print(problem)
+            sys.exit("the baseline code or configuration is not the frozen one; nothing was sent")
     return freeze
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    # allow_abbrev=False: `--out` must not be read as a short form of `--out-dir` (the record file's name is derived, never chosen)
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter, allow_abbrev=False)
     parser.add_argument("--freeze", type=Path, default=freeze_v2.DEFAULT_OUT)
     parser.add_argument("--split", choices=("development", "holdout"), required=True)
     parser.add_argument("--code", choices=("candidate", "baseline"), required=True)
     parser.add_argument("--run", type=int, choices=(1, 2, 3), required=True)
-    parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--out-dir", type=Path, required=True,
+                        help="where the record file goes; its NAME is derived from the freeze, split, code and run number")
+    parser.add_argument("--expect-freeze-sha256",
+                        help="the freeze file's sha256 as the supervisor recorded it (`freeze_v2.py sha`); needed on the held-back split")
     parser.add_argument("--model-identity", required=True)
     parser.add_argument("--candidate-tools", type=Path,
                         default=Path(os.environ.get("CARLOS_DRAFT_TOOLS") or common.REPO / freeze_v2.DRAFT_RELATIVE))
@@ -193,8 +214,16 @@ def main(argv=None):
     args = parser.parse_args(argv)
     freeze = preflight(args, args.freeze.read_text(encoding="utf-8"))
     tools = args.candidate_tools if args.code == "candidate" else args.baseline_tools
+    args.out.parent.mkdir(parents=True, exist_ok=True)
+    if args.split == "holdout":
+        # The start is written BEFORE the first note is sent: a run that dies halfway still counts as started.
+        try:
+            ledger.start(ledger.path_for(args.freeze), {"freeze_sha256": freeze["_sha256"], "split": args.split,
+                                                          "code": args.code, "run": args.run}, args.out.name)
+        except ValueError as refused:
+            sys.exit(str(refused))
     summary = run(freeze, args.split, args.code, args.run, args.out,
-                  lambda body: summarize_with_openrouter(tools, freeze, body, args.model_identity),
+                  lambda body: summarize_with_openrouter(tools, freeze, body, args.model_identity, args.code),
                   freeze_v2.default_document_text, args.model_identity, args.limit, common.RUNS_LOG)
     print(json.dumps(summary))
     return 1 if summary["incomplete"] else 0

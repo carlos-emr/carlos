@@ -59,7 +59,14 @@ ALLOWED = {
     "added_sentence": {"rightly_added", "wrongly_added"},
     "added_passage": {"rightly_added", "wrongly_added"},
 }
-FAILING = {"wrong", "unsupported"}
+# The verdicts that fail the candidate (rule 1), in the order a row is counted under them. A host-added line that a reviewer
+# calls wrongly added, a quote that misleads and a point that should have stayed are decided to fail BEFORE the run, not
+# after: the freeze's decision rule says so.
+FAILING_COUNTS = ("wrong", "unsupported", "quote_misleading", "wrongly_added", "should_have_stayed")
+FAILING = set(FAILING_COUNTS)
+SUMMARY_COUNTS = ("rows", "reviewers", "wrong", "unsupported", "vague", "pending", "quote_misleading", "should_have_stayed",
+                  "wrongly_added", "correct", "other_ok")
+SUMMARY_SCHEMA = 2
 PLAIN = {
     "NUMBER_NOT_IN_QUOTE": "a number the quote lacks",
     "NEGATION_MISMATCH": "a negative on one side only",
@@ -219,13 +226,24 @@ def merge_runs(per_run):
     return [merged[i] for i in order]
 
 
+def covered_records(freeze, path, split):
+    """The run file's records, refused unless they are EXACTLY the freeze's documents of the split, in its order, each once.
+    (A run file with a record removed used to give a sheet without it, and `check` was satisfied: the removed record could
+    have been a wrong answer.)"""
+    records = common.read_jsonl(path)
+    wanted = [e["document_sha256"] for e in freeze["documents"][split]]
+    if len(records) != len(wanted):
+        raise ValueError(f"a run file has {len(records)} records for {len(wanted)} documents: a record is missing or repeated")
+    if [r.get("document_sha256") for r in records] != wanted:
+        raise ValueError("a run file does not hold the freeze's documents, in the freeze's order")
+    return records
+
+
 def load_rows(freeze, runs, split, seed, facts=None, structural=False, meaning=None):
     scorer = _scorer()
-    order = {e["label"]: p for p, e in enumerate(freeze["documents"][split])}
     per_run = []
     for path in runs:
-        records = sorted(common.read_jsonl(path), key=lambda r: order[r["label"]])
-        per_run.append(rows_for_run(freeze, records, seed, scorer, facts, structural, meaning))
+        per_run.append(rows_for_run(freeze, covered_records(freeze, path, split), seed, scorer, facts, structural, meaning))
     # Rows whose point mentions a finding its source records only as negative come first (the clinician checks negated
     # findings first); within each group the order is the run's. A stable sort, so the same inputs give the same sheet.
     return sorted(merge_runs(per_run), key=lambda row: row["mentions_negated"] != "yes")
@@ -262,12 +280,13 @@ def write_sheet(path, rows):
         writer.writerows(rows)
 
 
-def read_sheet(path):
+def read_sheet(path, fields=None):
+    fields = fields or FIELDS
     with open(path, newline="", encoding="utf-8") as source:
         reader = csv.DictReader(source)
         if reader.fieldnames is None or len(set(reader.fieldnames)) != len(reader.fieldnames):
             raise ValueError("duplicate or missing review columns")
-        if set(reader.fieldnames) != set(FIELDS):
+        if set(reader.fieldnames) != set(fields):
             raise ValueError("the review columns are not the sheet's")
         rows = []
         for row in reader:
@@ -301,30 +320,209 @@ def check_sheet(rows, current):
     return verdicts
 
 
-def summarize(current, per_sheet):
-    """Counts only. A row counts `wrong` if ANY reviewer said so; it is pending if ANY reviewer left it blank
-    (or a sheet lacks it)."""
-    summary = {"rows": len(current), "reviewers": len(per_sheet), "wrong": 0, "unsupported": 0, "vague": 0,
-               "pending": 0, "quote_misleading": 0, "should_have_stayed": 0, "wrongly_added": 0,
+def summarize(current, per_sheet, binding=None):
+    """Counts only. A row counts under the FIRST failing verdict any reviewer gave it (wrong, unsupported, quote_misleading,
+    wrongly_added, should_have_stayed: one of them fails the candidate even while other rows are pending); otherwise it is
+    pending if ANY reviewer left it blank (or a sheet lacks it).
+
+    The summary carries the `binding` it was made under (the freeze, the split, the run files and the sheets, by sha256):
+    `tolerance.py` accepts a summary only for those, and refuses one with a key missing."""
+    summary = {"schema": SUMMARY_SCHEMA, "rows": len(current), "reviewers": len(per_sheet), "wrong": 0, "unsupported": 0,
+               "vague": 0, "pending": 0, "quote_misleading": 0, "should_have_stayed": 0, "wrongly_added": 0,
                "correct": 0, "other_ok": 0}
     for row in current:
         said = [sheet.get(row["review_id"], "") for sheet in per_sheet]
-        if any(v == "wrong" for v in said):
-            summary["wrong"] += 1
-        elif any(v == "unsupported" for v in said):
-            summary["unsupported"] += 1
+        failing = next((name for name in FAILING_COUNTS if name in said), None)
+        if failing:
+            summary[failing] += 1
         elif any(not v for v in said) or not said:
             summary["pending"] += 1
+        elif "vague" in said:
+            summary["vague"] += 1
         else:
-            for name in ("vague", "quote_misleading", "should_have_stayed", "wrongly_added"):
-                if name in said:
-                    summary[name] += 1
-                    break
-            else:
-                summary["correct" if row["kind"] in ("point", "citation_added") else "other_ok"] += 1
-    summary["fails_the_candidate"] = bool(summary["wrong"] or summary["unsupported"])
+            summary["correct" if row["kind"] in ("point", "citation_added") else "other_ok"] += 1
+    summary["fails_the_candidate"] = any(summary[name] for name in FAILING_COUNTS)
+    summary["binding"] = dict(binding or {})
     summary["statement"] = "clinical validity: not established"
     return summary
+
+
+def validate_summary(summary, bindings, freeze_sha, split):
+    """Refuse (ValueError) a review summary that is not COMPLETE and BOUND to these run files and this freeze.
+
+    A summary with no keys, `{"rows": 0}`, or `{"wrong": 0}` is not "nothing wrong, nothing pending": rule 1 reads only a
+    summary `check` wrote, with every count present, at least one row and one reviewer, counts that add up to the rows, and a
+    binding equal to the freeze's sha256, the split and the sha256 of the candidate's (and, for a blinded sheet, the
+    baseline's) three run files."""
+    if not isinstance(summary, dict):
+        raise ValueError("the review summary is not a summary")
+    missing = [k for k in (*SUMMARY_COUNTS, "schema", "binding", "fails_the_candidate") if k not in summary]
+    if missing:
+        raise ValueError(f"the review summary lacks keys: {missing}")
+    if summary["schema"] != SUMMARY_SCHEMA:
+        raise ValueError("the review summary is of another version")
+    for key in SUMMARY_COUNTS:
+        if type(summary[key]) is not int or summary[key] < 0:
+            raise ValueError(f"the review summary's {key} is not a count")
+    if summary["rows"] < 1 or summary["reviewers"] < 1:
+        raise ValueError("the review summary has no rows or no reviewer")
+    parts = ("wrong", "unsupported", "quote_misleading", "should_have_stayed", "wrongly_added", "vague", "pending", "correct",
+             "other_ok")
+    if sum(summary[k] for k in parts) != summary["rows"]:
+        raise ValueError("the review summary's counts do not add up to its rows")
+    if summary["fails_the_candidate"] != any(summary[k] for k in FAILING_COUNTS):
+        raise ValueError("the review summary's verdict does not follow from its counts")
+    binding = summary["binding"]
+    if bindings is None or freeze_sha is None or not isinstance(binding, dict):
+        raise ValueError("a review summary is bound to the run files and the freeze, and they were not given")
+    if binding.get("freeze_sha256") != freeze_sha or binding.get("split") != split:
+        raise ValueError("the review summary was made for another freeze or split")
+    if sorted(binding.get("candidate_runs_sha256") or []) != list(bindings["candidate_runs_sha256"]):
+        raise ValueError("the review summary was made for other candidate run files")
+    if binding.get("blinded") and sorted(binding.get("baseline_runs_sha256") or []) != list(bindings["baseline_runs_sha256"]):
+        raise ValueError("the review summary was made for other baseline run files")
+
+
+# ---- the BLINDED sheet: both sides' rows mixed, the key apart ----------------------------------------------------------------
+#
+# The candidate-only sheet names the candidate's behaviour (`kind` words such as `added_negative`, the `runs` column, the
+# cover), so a reviewer who knows what the candidate adds reads it differently. The blinded sheet is built from the
+# baseline's AND the candidate's runs: a row that both sides produced is ONE row, the order is a seeded shuffle that does not
+# group by side, and the columns that would say which side wrote a row (`kind`, `runs`, `point` number) are not on it. Which
+# side wrote each row, and the kind, are in a separate key file the reviewers never see; `check` reads it. One verdict
+# vocabulary for every row: correct, wrong, unsupported, vague, misleading.
+BLIND_FIELDS = ["review_id", "document", "text", "evidence", "flags", "negated_in_source", "mentions_negated", "facts",
+                "verdict", "confirmed_facts", "reviewer", "date", "note"]
+BLIND_LOCKED = ["review_id", "document", "text", "evidence", "flags", "negated_in_source", "mentions_negated", "facts"]
+BLIND_VERDICTS = {"correct", "wrong", "unsupported", "vague", "misleading"}
+
+
+def blind_id(freeze_print, row):
+    """The row's content-bound id WITHOUT its kind or side: the same row from both sides has the same id."""
+    return common.sha(common.canonical({"document": row["document"], "text": row["text"], "evidence": row["evidence"],
+                                        "flags": row["flags"], "blinded": True, **freeze_print}))
+
+
+def blind_rows(freeze, baseline_paths, candidate_paths, split, seed, facts=None, structural=False, meaning=None):
+    """``(sheet rows, key)``: the rows of both sides mixed and shuffled, and the key {review_id: {arms, kinds, runs}}.
+
+    A row only the candidate has (a host-added sentence, a point shown as the note's own words) carries no mark on the sheet
+    that says so. Rows for points the candidate LEFT OUT cannot be blinded (a left-out point exists on one side only and is
+    the thing being judged): they are refused here, to be reviewed on the candidate-only sheet."""
+    scorer = _scorer()
+    freeze_print = fingerprint(freeze)
+    merged = {}
+    for arm, paths in (("baseline", baseline_paths), ("candidate", candidate_paths)):
+        for number, path in enumerate(paths, start=1):
+            records = covered_records(freeze, path, split)
+            for row in rows_for_run(freeze, records, seed, scorer, facts, structural, meaning):
+                if row["kind"] == "left_out":
+                    raise ValueError("the candidate left a point out: that row cannot be blinded; use the candidate-only sheet")
+                rid = blind_id(freeze_print, row)
+                entry = merged.setdefault(rid, {"row": row, "arms": set(), "kinds": set(), "runs": {"baseline": [], "candidate": []}})
+                entry["arms"].add(arm)
+                entry["kinds"].add(row["kind"])
+                if number not in entry["runs"][arm]:
+                    entry["runs"][arm].append(number)
+    ordered = sorted(merged, key=lambda rid: (merged[rid]["row"]["mentions_negated"] != "yes", common.sha(f"{seed}:{rid}")))
+    rows, key = [], {}
+    for rid in ordered:
+        row = merged[rid]["row"]
+        rows.append({"review_id": rid, "document": row["document"], "text": row["text"], "evidence": row["evidence"],
+                     "flags": row["flags"], "negated_in_source": row["negated_in_source"],
+                     "mentions_negated": row["mentions_negated"], "facts": row["candidate_facts"], "verdict": "",
+                     "confirmed_facts": "", "reviewer": "", "date": "", "note": ""})
+        key[rid] = {"arms": sorted(merged[rid]["arms"]), "kinds": sorted(merged[rid]["kinds"]), "runs": merged[rid]["runs"]}
+    return rows, key
+
+
+def blind_cover(rows, seed, split):
+    return "\n".join([
+        f"# Review sheet ({split})", "",
+        "Clinical validity: **not established**. Every note is FAKE and synthetic.", "",
+        f"{len(rows)} rows. Sampling seed: `{seed}`. Every flagged point and every special row is here; of the others, **about "
+        "one in five** (a seeded sample, so a rare error among the rest can be missed). The rows are in no particular order "
+        "and you are not told which summary produced which.", "",
+        "For each row write ONE word in `verdict` (blank means not yet reviewed, never correct):", "",
+        "- `correct`: the text says what its quoted passage says", "",
+        "- `wrong`: it says something the passage contradicts or does not say", "",
+        "- `unsupported`: nothing in the passage supports it", "",
+        "- `misleading`: the words are the note's, but shown here they would mislead (or a sentence added from the note "
+        "should not be there)", "",
+        "- `vague`: it is not wrong, but too loose to rely on", "",
+        "One `wrong`, `unsupported` or `misleading` in the candidate's summary fails it. A right sentence is not a confirmed "
+        "required fact: tick facts in `confirmed_facts` only from the row's `facts`. Write your name in `reviewer`.", ""])
+
+
+def check_blind_sheet(sheet_rows, current):
+    """The blinded sheet's check: the same refusals as `check_sheet`, one verdict vocabulary; {review_id: verdict}."""
+    expected = {row["review_id"]: row for row in current}
+    seen, verdicts = set(), {}
+    for row in sheet_rows:
+        rid = row["review_id"]
+        if rid in seen:
+            raise ValueError("duplicate review row")
+        seen.add(rid)
+        if rid not in expected:
+            raise ValueError("unknown review row (a stale row, or one from another run or candidate)")
+        for field in BLIND_LOCKED:
+            if row.get(field) != str(expected[rid][field]):
+                raise ValueError(f"an edited review row: {field} differs from the generated sheet")
+        verdict = (row.get("verdict") or "").strip().lower()
+        if verdict and verdict not in BLIND_VERDICTS:
+            raise ValueError(f"verdict {verdict!r} is not one of {sorted(BLIND_VERDICTS)}")
+        confirmed = (row.get("confirmed_facts") or "").strip()
+        if confirmed and confirmed != "-" and not set(confirmed.split()) <= set(expected[rid]["facts"].split()):
+            raise ValueError("a confirmed fact the row's facts do not name")
+        verdicts[rid] = verdict
+    return verdicts
+
+
+def normalised_verdict(verdict, kinds):
+    """The blinded `misleading` read by what the row is: a misleading quote, a wrongly added line, or (a plain point) wrong."""
+    if verdict != "misleading":
+        return verdict
+    if "own_words" in kinds:
+        return "quote_misleading"
+    if any(kind.startswith("added_") for kind in kinds):
+        return "wrongly_added"
+    return "wrong"
+
+
+def summarize_blind(rows, per_sheet, key, binding):
+    """The summary of a blinded sheet: rule 1 reads the CANDIDATE's rows (a row both sides produced counts for the candidate);
+    what the reviewers said about rows only the baseline produced is reported apart, as information."""
+    candidate_rows, baseline_only = [], []
+    for row in rows:
+        entry = key[row["review_id"]]
+        shaped = {"review_id": row["review_id"], "kind": "own_words" if "own_words" in entry["kinds"] else "point"}
+        (candidate_rows if "candidate" in entry["arms"] else baseline_only).append((shaped, entry["kinds"]))
+    normalised = [{r["review_id"]: normalised_verdict(sheet.get(r["review_id"], ""), kinds) for r, kinds in candidate_rows
+                   + baseline_only} for sheet in per_sheet]
+    summary = summarize([r for r, _ in candidate_rows], normalised, dict(binding, blinded=True))
+    info = summarize([r for r, _ in baseline_only], normalised, None) if baseline_only else None
+    summary["baseline_only_rows"] = {name: (info or {}).get(name, 0) for name in ("rows", *FAILING_COUNTS, "vague", "pending")}
+    return summary
+
+
+def validated_runs(freeze, freeze_sha, split, code, paths):
+    """Refuse run files that are not that side's own runs of THIS freeze: the records' code, split, run, freeze hash, identity,
+    configuration and served model are read, each file must be a different file with a different run number."""
+    problems = []
+    seen_shas, seen_runs = set(), set()
+    for position, path in enumerate(paths, start=1):
+        digest = common.file_sha(path)
+        if digest in seen_shas:
+            problems.append(f"{code} file {position} repeats another file")
+        seen_shas.add(digest)
+        records = common.read_jsonl(path)
+        number = next(iter({r.get("run") for r in records}), None)
+        if number in seen_runs:
+            problems.append(f"{code} file {position} repeats run {number}")
+        seen_runs.add(number)
+        problems += [f"{code} file {position}: {p}" for p in common.run_problems(records, freeze, freeze_sha, split, code, number)]
+    if problems:
+        raise ValueError("the run files are not that side's runs of this freeze: " + "; ".join(problems[:6]))
 
 
 def main(argv=None):
@@ -342,31 +540,72 @@ def main(argv=None):
                           default=Path(os.environ.get("CARLOS_DRAFT_TOOLS") or ""),
                           help="the candidate's tools/ai-clinical-summary-draft, for the negation columns (meaning_checks.py); "
                                "use the SAME value for generate and check, or the locked columns differ")
+    for name in ("generate", "check"):
+        sub.choices[name].add_argument("--baseline-runs", type=Path, nargs="+",
+                                       help="the baseline's run files: with them the sheet is BLINDED (both sides mixed, the key apart)")
+        sub.choices[name].add_argument("--unblinded", action="store_true",
+                                       help="the candidate-only sheet, with its kind and runs columns (not blinded)")
     sub.choices["generate"].add_argument("--out", type=Path, required=True)
     verify = sub.choices["check"]
     verify.add_argument("--sheet", type=Path, nargs="+", required=True)
+    verify.add_argument("--key", type=Path, help="the blinded sheet's key.json (never given to the reviewers)")
     verify.add_argument("--out", type=Path)
     args = parser.parse_args(argv)
     text = args.freeze.read_text(encoding="utf-8")
     freeze = json.loads(text)
+    freeze_sha = common.sha(text)
     seed = args.seed or default_seed(text)
     facts = json.loads(args.facts.read_text(encoding="utf-8")) if args.facts else None
     meaning = load_meaning(str(args.candidate_tools) if str(args.candidate_tools) not in ("", ".") else "")
-    rows = load_rows(freeze, args.runs, args.split, seed, facts, args.structural_own_words, meaning)
+    blinded = not args.unblinded
+    if blinded and not args.baseline_runs:
+        sys.exit("a blinded sheet is built from the baseline's runs as well: give --baseline-runs (or --unblinded)")
+    try:
+        validated_runs(freeze, freeze_sha, args.split, "candidate", args.runs)
+        if blinded:
+            validated_runs(freeze, freeze_sha, args.split, "baseline", args.baseline_runs)
+            rows, key = blind_rows(freeze, args.baseline_runs, args.runs, args.split, seed, facts, args.structural_own_words, meaning)
+        else:
+            rows = load_rows(freeze, args.runs, args.split, seed, facts, args.structural_own_words, meaning)
+    except ValueError as refused:
+        print(f"REFUSED: {refused}")
+        return 2
     if args.command == "generate":
         args.out.mkdir(parents=True, exist_ok=True)
         if (args.out / "review.csv").exists():
             sys.exit("review.csv exists: a sheet in use is never overwritten")
-        write_sheet(args.out / "review.csv", rows)
-        (args.out / "cover.md").write_text(cover(rows, seed, args.split, len(args.runs)), encoding="utf-8")
-        print(json.dumps({"rows": len(rows), "seed": seed}))
+        if blinded:
+            with (args.out / "review.csv").open("w", newline="", encoding="utf-8") as target:
+                writer = csv.DictWriter(target, fieldnames=BLIND_FIELDS, extrasaction="ignore")
+                writer.writeheader()
+                writer.writerows(rows)
+            (args.out / "key.json").write_text(json.dumps({"rows": key, "seed": seed, "freeze_sha256": freeze_sha}, indent=1,
+                                                         sort_keys=True) + "\n", encoding="utf-8")
+            (args.out / "cover.md").write_text(blind_cover(rows, seed, args.split), encoding="utf-8")
+        else:
+            write_sheet(args.out / "review.csv", rows)
+            (args.out / "cover.md").write_text(cover(rows, seed, args.split, len(args.runs)), encoding="utf-8")
+        print(json.dumps({"rows": len(rows), "seed": seed, "blinded": blinded}))
         return 0
+    binding = {"freeze_sha256": freeze_sha, "split": args.split,
+               "candidate_runs_sha256": sorted(common.file_sha(p) for p in args.runs),
+               "baseline_runs_sha256": sorted(common.file_sha(p) for p in (args.baseline_runs or [])),
+               "sheets_sha256": sorted(common.file_sha(p) for p in args.sheet)}
     try:
-        sheets = [check_sheet(read_sheet(path), rows) for path in args.sheet]
+        if blinded:
+            if not args.key:
+                sys.exit("--key (the blinded sheet's key.json) is needed to check a blinded sheet")
+            key_file = json.loads(args.key.read_text(encoding="utf-8"))
+            if key_file.get("freeze_sha256") != freeze_sha or set(key_file["rows"]) != {r["review_id"] for r in rows}:
+                raise ValueError("the key is not the key of this sheet")
+            sheets = [check_blind_sheet(read_sheet(path, BLIND_FIELDS), rows) for path in args.sheet]
+            summary = summarize_blind(rows, sheets, key_file["rows"], binding)
+        else:
+            sheets = [check_sheet(read_sheet(path), rows) for path in args.sheet]
+            summary = summarize(rows, sheets, binding)
     except ValueError as refused:
         print(f"REFUSED: {refused}")
         return 2
-    summary = summarize(rows, sheets)
     if args.out:
         args.out.write_text(json.dumps(summary, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     print(json.dumps(summary, sort_keys=True))

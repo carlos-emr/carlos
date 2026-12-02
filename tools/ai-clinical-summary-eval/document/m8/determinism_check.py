@@ -28,6 +28,22 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import common  # noqa: E402
+
+LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1"}
+
+
+def is_local_url(url):
+    """Whether the URL's HOST is this machine. A prefix test is not that: `http://127.0.0.1@attacker.example` (the host is
+    after the `@`) and `http://127.0.0.1.attacker.example` both start with `http://127.0.0.1`. The URL is parsed: http(s)
+    only, no user information, and the hostname is exactly 127.0.0.1, localhost or ::1."""
+    from urllib.parse import urlparse  # noqa: PLC0415
+    try:
+        parts = urlparse(str(url))
+        host = parts.hostname
+        parts.port  # noqa: B018 (raises ValueError on a malformed port)
+    except ValueError:
+        return False
+    return parts.scheme in ("http", "https") and host in LOCAL_HOSTS and parts.username is None and parts.password is None
 import freeze_v2  # noqa: E402
 
 DEFAULT_URL = "http://127.0.0.1:11434"
@@ -82,7 +98,7 @@ def check(freeze, url, model, count, document_text, system, fetch=http_json, clo
             lengths.append(len(content))
         documents.append({"document": f"development document {position}", "identical": answers[0] == answers[1],
                           "answer_sha256": answers, "characters": lengths, "seconds": seconds})
-    return {"model": model, "digest": models[model].get("digest"), "url_is_local": url.startswith("http://127.0.0.1"),
+    return {"model": model, "digest": models[model].get("digest"), "url_is_local": is_local_url(url),
             "options": dict(OPTIONS), "documents": documents,
             "deterministic": all(d["identical"] for d in documents),
             "note": "the model under these options, one machine at one moment; not the whole pipeline",

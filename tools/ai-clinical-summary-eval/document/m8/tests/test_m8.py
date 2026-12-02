@@ -45,9 +45,51 @@ def run(refused=(), seconds=2.0, points=None, **extra):
     return [record(label, label not in refused, seconds, points, **extra) for label in LABELS]
 
 
+FREEZE_SHA = "f" * 64
+IDENTITY = "openrouter:fake/model:fakeprovider:temp0"
+CONFIG_SHAS = {"candidate": "c" * 64, "baseline": "b" * 64}
+RUN_SHAS = {"candidate": ["c1" * 32, "c2" * 32, "c3" * 32], "baseline": ["b1" * 32, "b2" * 32, "b3" * 32]}
+
+
+def frozen(split="development"):
+    """A freeze with the fields the run checks read (the documents are the six synthetic ones)."""
+    entries = [{"label": label, "fixture": label, "note_index": 0, "document_sha256": common.sha(label)} for label in LABELS]
+    return {"documents": {"development": entries, "holdout": entries}, "model_identity": IDENTITY,
+            "run_config": {"sha256": CONFIG_SHAS["candidate"]}, "baseline_run_config": {"sha256": CONFIG_SHAS["baseline"]}}
+
+
+def provenance(side, number, split="development", **over):
+    """One run's records as the runner writes them: code, split, run, freeze hash, identity, configuration, served model.
+    `side` is the side the file is SUPPOSED to be (it picks the configuration hash); `over` may say it is something else."""
+    base = dict(code=side, split=split, run=number, freeze_sha256=FREEZE_SHA, model_identity=IDENTITY,
+                config_sha256=CONFIG_SHAS[side], calls=[{"model": "fake/model", "provider": "FakeProvider"}])
+    base.update(over)
+    return run(**base)
+
+
+def three(code, split="development", **over):
+    return [provenance(code, n, split, **over) for n in (1, 2, 3)]
+
+
+def make_summary(**counts):
+    """A review summary as `review_sheet.check` writes it: every count, adding up, bound to the runs and the freeze."""
+    parts = dict.fromkeys(("wrong", "unsupported", "vague", "pending", "quote_misleading", "should_have_stayed",
+                           "wrongly_added", "other_ok"), 0)
+    parts.update(correct=10)
+    parts.update(counts)
+    summary = {"schema": 2, **parts, "rows": sum(parts.values()), "reviewers": 1}
+    summary["fails_the_candidate"] = any(parts[k] for k in review_sheet.FAILING_COUNTS)
+    summary["binding"] = {"freeze_sha256": FREEZE_SHA, "split": "development", "blinded": False,
+                          "candidate_runs_sha256": sorted(RUN_SHAS["candidate"]), "baseline_runs_sha256": [],
+                          "sheets_sha256": ["s" * 64]}
+    summary["statement"] = "clinical validity: not established"
+    return summary
+
+
 class Tolerance(unittest.TestCase):
     def report(self, base, cand, split="development", review=None):
-        return tolerance.compare(base, cand, split, review)
+        bindings = {"candidate_runs_sha256": sorted(RUN_SHAS["candidate"]), "baseline_runs_sha256": sorted(RUN_SHAS["baseline"])}
+        return tolerance.compare(base, cand, split, review, freeze_sha=FREEZE_SHA, bindings=bindings)
 
     def rule(self, report, prefix):
         return next(r for r in report["rules"] if r["rule"].startswith(prefix))
@@ -156,9 +198,60 @@ class Tolerance(unittest.TestCase):
 
     def test_the_review_summary_decides_rule_1(self):
         base = [run()] * 3
-        self.assertEqual(self.rule(self.report(base, base, review={"wrong": 1}), "1")["status"], "FAIL")
-        self.assertEqual(self.rule(self.report(base, base, review={"pending": 2}), "1")["status"], "PENDING")
-        self.assertEqual(self.rule(self.report(base, base, review={}), "1")["status"], "PASS")
+        self.assertEqual(self.rule(self.report(base, base, review=make_summary(wrong=1, correct=9)), "1")["status"], "FAIL")
+        self.assertEqual(self.rule(self.report(base, base, review=make_summary(pending=2, correct=8)), "1")["status"], "PENDING")
+        self.assertEqual(self.rule(self.report(base, base, review=make_summary()), "1")["status"], "PASS")
+
+    def test_a_quote_that_misleads_a_wrongly_added_line_and_a_point_that_should_have_stayed_fail_rule_1_too(self):
+        base = [run()] * 3
+        for field in ("quote_misleading", "wrongly_added", "should_have_stayed", "unsupported"):
+            with self.subTest(field=field):
+                review = make_summary(**{field: 1, "correct": 9})
+                self.assertEqual(self.rule(self.report(base, base, review=review), "1")["status"], "FAIL", field)
+
+    # ---- review of #6450 (agent 2): rule 1 must be bound to the sheet, the runs and the freeze ----
+
+    def test_an_empty_partial_or_unrelated_review_summary_is_refused_not_read_as_nothing_wrong(self):
+        base = [run()] * 3
+        for summary in ({}, {"rows": 0}, {"wrong": 0}, {"pending": 0, "wrong": 0, "unsupported": 0}):
+            with self.subTest(summary=summary), self.assertRaisesRegex(ValueError, "lacks keys"):
+                self.report(base, base, review=summary)
+        complete = make_summary()
+        for field in ("binding", "schema", "pending", "fails_the_candidate"):
+            broken = {k: v for k, v in complete.items() if k != field}
+            with self.subTest(missing=field), self.assertRaisesRegex(ValueError, "lacks keys"):
+                self.report(base, base, review=broken)
+        with self.assertRaisesRegex(ValueError, "no rows"):
+            self.report(base, base, review=make_summary(correct=0))
+        with self.assertRaisesRegex(ValueError, "add up"):
+            self.report(base, base, review=dict(make_summary(), rows=99))
+        with self.assertRaisesRegex(ValueError, "follow from"):
+            self.report(base, base, review=dict(make_summary(wrong=1, correct=9), fails_the_candidate=False))
+        with self.assertRaisesRegex(ValueError, "not a count"):
+            self.report(base, base, review=dict(make_summary(), wrong="0"))
+
+    def test_a_review_summary_made_for_other_runs_another_freeze_or_another_split_is_refused(self):
+        base = [run()] * 3
+        other_runs = make_summary()
+        other_runs["binding"]["candidate_runs_sha256"] = ["0" * 64] * 3
+        with self.assertRaisesRegex(ValueError, "other candidate run files"):
+            self.report(base, base, review=other_runs)
+        other_freeze = make_summary()
+        other_freeze["binding"]["freeze_sha256"] = "e" * 64
+        with self.assertRaisesRegex(ValueError, "another freeze or split"):
+            self.report(base, base, review=other_freeze)
+        with self.assertRaisesRegex(ValueError, "another freeze or split"):
+            self.report(base, base, "holdout", review=make_summary())
+        unbound = make_summary()
+        unbound["binding"] = {}
+        with self.assertRaisesRegex(ValueError, "another freeze or split"):
+            self.report(base, base, review=unbound)
+        with self.assertRaisesRegex(ValueError, "were not given"):
+            tolerance.compare(base, base, "development", make_summary())  # no bindings: it cannot be bound
+        blinded = make_summary()
+        blinded["binding"].update(blinded=True, baseline_runs_sha256=["0" * 64] * 3)
+        with self.assertRaisesRegex(ValueError, "other baseline run files"):
+            self.report(base, base, review=blinded)
 
     def test_it_needs_three_runs_each_over_the_same_documents(self):
         with self.assertRaises(ValueError):
@@ -166,6 +259,64 @@ class Tolerance(unittest.TestCase):
         other = [record("FAKE-other")]
         with self.assertRaises(ValueError):
             self.report([run()] * 3, [other, other, other])
+
+    # ---- review of #6450 (agent 2): the files must be THE three runs of THEIR side ----
+
+    def compare_runs(self, base, cand, split="development"):
+        return tolerance.compare(base, cand, split, freeze=frozen(), freeze_sha=FREEZE_SHA)
+
+    def test_three_proper_runs_of_each_side_are_accepted(self):
+        report = self.compare_runs(three("baseline"), three("candidate"))
+        self.assertEqual("PENDING", report["overall"])
+
+    def test_the_same_run_three_times_is_not_three_runs(self):
+        once = provenance("baseline", 1)
+        with self.assertRaisesRegex(ValueError, "numbered"):
+            self.compare_runs([once] * 3, three("candidate"))
+        again = provenance("candidate", 1)
+        with self.assertRaisesRegex(ValueError, "numbered"):
+            self.compare_runs(three("baseline"), [again] * 3)
+        with self.assertRaisesRegex(ValueError, "numbered"):
+            self.compare_runs(three("baseline"), [provenance("candidate", n) for n in (1, 1, 2)])
+
+    def test_records_of_another_side_split_freeze_identity_or_configuration_are_refused(self):
+        for over, message in ((dict(code="candidate"), "carry code"), (dict(split="holdout"), "carry split"),
+                              (dict(freeze_sha256="e" * 64), "carry freeze_sha256"),
+                              (dict(model_identity="openrouter:other/model:fakeprovider:temp0"), "carry model_identity"),
+                              (dict(config_sha256="0" * 64), "freeze's configuration")):
+            with self.subTest(over=over):
+                swapped = [provenance("baseline", n, **over) for n in (1, 2, 3)]
+                with self.assertRaisesRegex(ValueError, message):
+                    self.compare_runs(swapped, three("candidate"))
+        with self.assertRaisesRegex(ValueError, "carry code"):
+            self.compare_runs(three("baseline"), [provenance("baseline", n) for n in (1, 2, 3)])
+
+    def test_a_run_missing_a_record_a_repeated_document_or_another_order_is_refused(self):
+        def damaged(mutate):
+            runs = three("candidate")
+            mutate(runs[1])
+            return runs
+        for mutate, message in ((lambda r: r.pop(), "records for"), (lambda r: r.__setitem__(5, dict(r[0])), "appears twice"),
+                                (lambda r: r.reverse(), "same documents in the same order"),
+                                (lambda r: r.__setitem__(slice(0, 2), [r[1], r[0]]), "same documents in the same order")):
+            with self.subTest(message=message), self.assertRaisesRegex(ValueError, message):
+                self.compare_runs(three("baseline"), damaged(mutate))
+        unrelated = three("candidate")
+        unrelated[2] = [dict(r, label="OTHER-" + r["label"], document_sha256=common.sha("other" + r["label"])) for r in unrelated[2]]
+        with self.assertRaisesRegex(ValueError, "same documents in the same order"):
+            self.compare_runs(three("baseline"), unrelated)
+
+    def test_a_call_served_by_another_model_or_provider_or_one_that_says_nothing_is_refused(self):
+        for calls, message in (([{"model": "fake/other", "provider": "FakeProvider"}], "another model"),
+                               ([{"model": "fake/model", "provider": "Elsewhere"}], "another provider"),
+                               ([{"model": "fake/model"}], "did not say"), ([{"provider": "FakeProvider"}], "did not say")):
+            with self.subTest(calls=calls), self.assertRaisesRegex(ValueError, message):
+                self.compare_runs(three("baseline"), three("candidate", calls=calls))
+        # a dated variant of the frozen model by the same provider is the same model; a longer name is not
+        ok = three("candidate", calls=[{"model": "fake/model-20261201", "provider": "fakeprovider"}])
+        self.compare_runs(three("baseline"), ok)
+        with self.assertRaisesRegex(ValueError, "another model"):
+            self.compare_runs(three("baseline"), three("candidate", calls=[{"model": "fake/model-large", "provider": "FakeProvider"}]))
 
     def test_the_rendered_report_names_no_label(self):
         text = tolerance.render(self.report([run(refused=[LABELS[0]])] * 3, [run()] * 3))
@@ -190,13 +341,25 @@ class Freeze(unittest.TestCase):
         self.tools = self.root / "tools/ai-clinical-summary-draft"
         self.texts = {"d1": "FAKE development note", "h1": "FAKE held-back note"}
         entry = lambda key: {"label": key, "fixture": key, "note_index": 0, "document_sha256": common.sha(self.texts[key])}
+        # the baseline's gateway checkout (outside the candidate's repo) and the hashes v1 froze for it
+        self.baseline = Path(self.temp.name + "-baseline") / "ai-clinical-summary-draft"
+        self.baseline.mkdir(parents=True)
+        self.addCleanup(lambda: __import__("shutil").rmtree(self.baseline.parent, ignore_errors=True))
+        (self.baseline / "document_distill.py").write_text("print('baseline')\n", encoding="utf-8")
         self.v1 = self.root / "v1.json"
         self.v1.write_text(json.dumps({"sha256": {"development_documents": [entry("d1")],
-                                                  "holdout_documents": [entry("h1")]},
+                                                  "holdout_documents": [entry("h1")],
+                                                  "draft_tools": {"document_distill.py": common.file_sha(
+                                                      self.baseline / "document_distill.py")}},
                                        "policy": {"holdout_rule_sha256": "r"}}), encoding="utf-8")
         self.heads = {"5656": "a" * 40, "6442": "b" * 40}
         self.identity = "openrouter:fake/model:fakeprovider:temp0"
         self.text = lambda entry: self.texts[entry["fixture"]]
+        # the private config file the runner would read, by side: only these fields are in the effective configuration
+        self.private = {"api_key": "SECRET-NEVER-IN-A-FREEZE", "request_bytes": 50000, "instruction_check": False,
+                        "reasoning_tokens": 0, "host_repair": True}
+        self.reader = lambda tools, identity, settings: {**self.private, "model": "fake/model", "provider": "fakeprovider",
+                                                         **settings}
 
     def tearDown(self):
         self.temp.cleanup()
@@ -204,12 +367,14 @@ class Freeze(unittest.TestCase):
     def git(self, *args):
         subprocess.run(["git", *args], cwd=self.root, check=True, capture_output=True)
 
-    def build(self):
-        return freeze_v2.build(self.tools, self.heads, self.identity, self.v1, self.text)
+    def build(self, **over):
+        return freeze_v2.build(self.tools, self.heads, self.identity, self.v1, self.text, config_reader=self.reader,
+                               baseline_tools=self.baseline, **over)
 
-    def check(self, freeze, heads=None, identity=None, v1=None):
+    def check(self, freeze, heads=None, identity=None, v1=None, baseline=False):
         return freeze_v2.check(freeze, self.tools, self.heads if heads is None else heads, identity or self.identity,
-                               v1 or self.v1, self.text)
+                               v1 or self.v1, self.text, config_reader=self.reader,
+                               baseline_tools=self.baseline if baseline else None)
 
     def test_a_fresh_freeze_checks_clean_and_says_no_output_was_seen(self):
         freeze = self.build()
@@ -233,7 +398,7 @@ class Freeze(unittest.TestCase):
         self.assertEqual(self.check(freeze, heads={"5656": "a" * 40, "6442": "c" * 40}), ["#6442 moved"])
         self.assertIn("the model identity differs from the freeze", self.check(freeze, identity="openrouter:other"))
         self.assertIn("the pull request heads could not be verified", freeze_v2.check(
-            freeze, self.tools, None, self.identity, self.v1, self.text))
+            freeze, self.tools, None, self.identity, self.v1, self.text, config_reader=self.reader))
 
     def test_a_changed_document_a_changed_v1_and_an_edited_rule_are_refused(self):
         freeze = self.build()
@@ -263,6 +428,92 @@ class Freeze(unittest.TestCase):
         self.texts["d1"] = "not what v1 froze"
         with self.assertRaisesRegex(ValueError, "do not match"):
             self.build()
+
+    # ---- review of #6450 (agent 2) ----
+
+    def test_a_java_file_below_the_summary_package_folder_is_frozen_too(self):
+        web = self.root / "src/main/java/io/github/carlos_emr/carlos/clinical/summary/web"
+        web.mkdir(parents=True)
+        entry_point = web / "AiDocumentSummary2Action.java"
+        entry_point.write_text("class A {}\n", encoding="utf-8")
+        self.git("add", "-A")
+        self.git("-c", "user.name=T", "-c", "user.email=t@example.test", "commit", "-q", "-m", "web")
+        freeze = self.build()
+        self.assertIn("src/main/java/io/github/carlos_emr/carlos/clinical/summary/web/AiDocumentSummary2Action.java",
+                      freeze["candidate"]["files"]["java"])
+        self.assertEqual([], self.check(freeze))
+        entry_point.write_text("class A { /* changed after the freeze */ }\n", encoding="utf-8")
+        self.assertIn("src/main/java/io/github/carlos_emr/carlos/clinical/summary/web/AiDocumentSummary2Action.java: changed",
+                      self.check(freeze))
+        entry_point.write_text("class A {}\n", encoding="utf-8")
+        (web / "NewAction.java").write_text("class N {}\n", encoding="utf-8")
+        self.assertIn("src/main/java/io/github/carlos_emr/carlos/clinical/summary/web/NewAction.java: added since the freeze",
+                      self.check(freeze))
+
+    def test_the_freeze_records_the_model_settings_and_the_whole_run_configuration_without_the_credential(self):
+        freeze = self.build()
+        self.assertEqual({"temperature": 0, "max_tokens": 4096, "timeout_seconds": 90, "cache_seconds": 0},
+                         freeze["model_settings"])
+        fields = freeze["run_config"]["fields"]
+        self.assertEqual((50000, False, 0), (fields["request_bytes"], fields["instruction_check"], fields["reasoning_tokens"]))
+        self.assertNotIn("api_key", fields)
+        self.assertNotIn("SECRET-NEVER-IN-A-FREEZE", json.dumps(freeze))
+        self.assertEqual(common.sha(common.canonical(fields)), freeze["run_config"]["sha256"])
+        self.assertEqual([], self.check(freeze))
+
+    def test_a_changed_run_configuration_is_named_and_moves_the_freeze(self):
+        freeze = self.build()
+        for field, value in (("request_bytes", 9000), ("instruction_check", True), ("reasoning_tokens", 4096),
+                             ("host_repair", False)):
+            with self.subTest(field=field):
+                changed = dict(self.private)
+                changed[field] = value
+                reader = lambda tools, identity, settings, changed=changed: {**changed, "model": "fake/model",  # noqa: E731
+                                                                              "provider": "fakeprovider", **settings}
+                problems = freeze_v2.check(freeze, self.tools, self.heads, self.identity, self.v1, self.text, config_reader=reader)
+                self.assertEqual([f"the run_config differs from the freeze's: {field}"], problems)
+        # the credential is not part of it: a new key does not move the freeze
+        rotated = lambda tools, identity, settings: {**self.private, "api_key": "another", "model": "fake/model",  # noqa: E731
+                                                     "provider": "fakeprovider", **settings}
+        self.assertEqual([], freeze_v2.check(freeze, self.tools, self.heads, self.identity, self.v1, self.text, config_reader=rotated))
+
+    def test_a_freeze_without_settings_or_configuration_is_refused_and_the_settings_are_never_defaulted(self):
+        freeze = self.build()
+        stripped = {k: v for k, v in freeze.items() if k not in ("model_settings", "run_config")}
+        self.assertTrue(any("records no model settings" in p for p in self.check(stripped)))
+        with self.assertRaisesRegex(ValueError, "never defaulted"):
+            common.effective_config(SimpleNamespace(read_config=lambda p: {}, runtime_directory=lambda: Path(".")), self.identity, {})
+
+    def test_the_baseline_code_must_be_the_code_v1_froze_and_its_configuration_the_frozen_one(self):
+        freeze = self.build()
+        self.assertEqual([], self.check(freeze, baseline=True))
+        (self.baseline / "document_distill.py").write_text("print('a different baseline')\n", encoding="utf-8")
+        self.assertEqual(["baseline document_distill.py: not the code v1 froze"], self.check(freeze, baseline=True))
+        self.assertEqual(["baseline document_distill.py: not the code v1 froze"], freeze_v2.baseline_problems(self.baseline, self.v1))
+        (self.baseline / "document_distill.py").unlink()
+        self.assertEqual(["baseline document_distill.py: missing"], freeze_v2.baseline_problems(self.baseline, self.v1))
+        with self.assertRaisesRegex(ValueError, "baseline code is not what v1 froze"):
+            self.build()
+
+    def test_the_freeze_file_must_be_tracked_unmodified_and_the_recorded_one(self):
+        freeze = self.build()
+        path = self.root / "FIXTURE-FREEZE-v2.json"
+        path.write_text(json.dumps(freeze, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+        recorded = common.file_sha(path)
+        self.assertIn("not tracked in git", " ".join(freeze_v2.pin_problems(path, recorded, self.root)))
+        self.git("add", "-A")
+        self.git("-c", "user.name=T", "-c", "user.email=t@example.test", "commit", "-q", "-m", "freeze")
+        self.assertEqual([], freeze_v2.pin_problems(path, recorded, self.root))
+        self.assertTrue(any("no recorded freeze sha256" in p for p in freeze_v2.pin_problems(path, None, self.root)))
+        self.assertTrue(any("not the one whose sha256" in p for p in freeze_v2.pin_problems(path, "0" * 64, self.root)))
+        path.write_text(path.read_text(encoding="utf-8") + " ", encoding="utf-8")
+        problems = " ".join(freeze_v2.pin_problems(path, recorded, self.root))
+        self.assertIn("uncommitted changes", problems)
+        self.assertIn("not the one whose sha256", problems)
+        # a second freeze file written beforehand does not pass as the recorded one
+        other = self.root / "FIXTURE-FREEZE-other.json"
+        other.write_text(json.dumps(dict(freeze, frozen_utc="2026-01-01T00:00:00Z")), encoding="utf-8")
+        self.assertTrue(freeze_v2.pin_problems(other, recorded, self.root))
 
     def test_live_heads_come_from_gh_and_a_failure_is_an_error_not_a_guess(self):
         calls = []
@@ -379,28 +630,120 @@ class Runner(unittest.TestCase):
         self.assertEqual(summary["documents"], 4)
 
     def args(self, **over):
-        base = dict(split="development", code="candidate", out=self.dir / "x.jsonl", holdout_confirmed=False,
-                    live_heads=False, heads_file=None, candidate_tools=Path("."), model_identity="id")
+        base = dict(split="development", code="candidate", run=1, out_dir=self.dir, freeze=self.dir / "freeze.json",
+                    expect_freeze_sha256="e" * 64, holdout_confirmed=False, live_heads=False, heads_file=None,
+                    candidate_tools=Path("."), baseline_tools=Path("."), model_identity="id", limit=0)
         return SimpleNamespace(**{**base, **over})
 
+    def preflight(self, args, text=None, check=lambda *a: [], pin=lambda *a: [], baseline_check=lambda *a: [],
+                  baseline_config=lambda *a: []):
+        text = text or json.dumps({"candidate": {"pr_heads": {}}})
+        return holdout_runner.preflight(args, text, check, pin=pin, baseline_check=baseline_check, baseline_config=baseline_config)
+
     def test_the_held_back_split_needs_confirmation_and_never_overwrites(self):
-        text = json.dumps({"candidate": {"pr_heads": {}}})
         with self.assertRaises(SystemExit):
-            holdout_runner.preflight(self.args(split="holdout"), text, lambda *a: [])
+            self.preflight(self.args(split="holdout"))
         confirmed = self.args(split="holdout", holdout_confirmed=True)
-        holdout_runner.preflight(confirmed, text, lambda *a: [])
+        self.preflight(confirmed)
         confirmed.out.write_text("", encoding="utf-8")
         with self.assertRaises(SystemExit):
-            holdout_runner.preflight(confirmed, text, lambda *a: [])
+            self.preflight(confirmed)
 
     def test_a_moved_freeze_stops_a_candidate_or_held_back_run_before_anything_is_sent(self):
+        moved = lambda *a: ["#6442 moved"]  # noqa: E731
+        with self.assertRaises(SystemExit):
+            self.preflight(self.args(), check=moved)
+        with self.assertRaises(SystemExit):
+            self.preflight(self.args(code="baseline", split="holdout", holdout_confirmed=True), check=moved)
+        self.preflight(self.args(code="baseline"), check=moved)  # development baseline: the candidate chain is not what it runs
+
+    # ---- review of #6450 (agent 2): one-shot means one start of a run, not one file name ----
+
+    def test_the_record_files_name_is_derived_from_the_freeze_split_code_and_run_never_chosen(self):
+        first = self.args(split="holdout", holdout_confirmed=True)
+        self.preflight(first)
+        second = self.args(split="holdout", holdout_confirmed=True, run=2)
+        self.preflight(second)
+        third = self.args(split="holdout", holdout_confirmed=True, code="baseline")
+        self.preflight(third)
+        names = {first.out.name, second.out.name, third.out.name}
+        self.assertEqual(3, len(names))
+        self.assertTrue(first.out.name.endswith("-holdout-candidate-run1.jsonl"))
+        self.assertEqual(self.dir, first.out.parent)
+        self.assertEqual(first.out, holdout_runner.derived_out(self.dir, common.sha(json.dumps({"candidate": {"pr_heads": {}}})),
+                                                               "holdout", "candidate", 1))
+    def test_there_is_no_out_option_and_no_limit_on_the_held_back_split(self):
+        with self.assertRaises(SystemExit):
+            holdout_runner.main(["--split", "development", "--code", "candidate", "--run", "1", "--model-identity", "x",
+                                 "--out", "run1-again.jsonl"])  # --out is gone: the name is derived
+        for limit in (1, 5):
+            with self.subTest(limit=limit), self.assertRaisesRegex(SystemExit, "--limit is refused"):
+                self.preflight(self.args(split="holdout", holdout_confirmed=True, limit=limit))
+        self.preflight(self.args(limit=2))  # development: allowed
+
+    def test_the_freeze_file_must_be_pinned_before_a_held_back_note_is_sent(self):
+        unpinned = lambda *a: ["the freeze file is not tracked in git"]  # noqa: E731
+        with self.assertRaisesRegex(SystemExit, "not pinned"):
+            self.preflight(self.args(split="holdout", holdout_confirmed=True), pin=unpinned)
+        self.preflight(self.args(split="holdout", holdout_confirmed=True))  # pinned (the stub finds nothing wrong)
+
+    def test_the_ledger_is_written_before_the_first_call_and_a_second_start_is_refused_until_ben_resets_it(self):
+        import ledger  # noqa: PLC0415
+        path = self.dir / "freeze.json"
+        path.write_text("{}", encoding="utf-8")
+        book = ledger.path_for(path)
+        key = {"freeze_sha256": "a" * 64, "split": "holdout", "code": "candidate", "run": 1}
+        self.assertIsNone(ledger.refusal(book, key))
+        ledger.start(book, key, "name.jsonl")
+        self.assertIn("a start of holdout candidate run 1", ledger.refusal(book, key))
+        with self.assertRaises(ValueError):
+            ledger.start(book, key, "run1-again.jsonl")
+        self.assertIsNone(ledger.refusal(book, dict(key, run=2)))           # another run number is another run
+        self.assertIsNone(ledger.refusal(book, dict(key, code="baseline")))  # so is the baseline's
+        self.assertIsNone(ledger.refusal(book, dict(key, freeze_sha256="b" * 64)))
+        with self.assertRaises(ValueError):
+            ledger.reset(book, key, "", "")  # a reset names who decided it and why
+        ledger.reset(book, key, "Ben", "the provider failed before the first answer")
+        self.assertIsNone(ledger.refusal(book, key))
+        ledger.start(book, key, "second.jsonl")
+        self.assertIsNotNone(ledger.refusal(book, key))
+        lines = common.read_jsonl(book)
+        self.assertEqual(["start", "reset", "start"], [e["event"] for e in lines])
+        self.assertTrue(all("text" not in e and "label" not in e for e in lines))
+        # a reset line with no name is not a reset
+        with book.open("a", encoding="utf-8") as handle:
+            handle.write(json.dumps(dict(key, event="reset")) + "\n")
+        self.assertIsNotNone(ledger.refusal(book, key))
+
+    def test_preflight_refuses_a_held_back_run_the_ledger_already_holds(self):
+        import ledger  # noqa: PLC0415
+        freeze_path = self.dir / "freeze.json"
+        freeze_path.write_text("{}", encoding="utf-8")
         text = json.dumps({"candidate": {"pr_heads": {}}})
-        with self.assertRaises(SystemExit):
-            holdout_runner.preflight(self.args(), text, lambda *a: ["#6442 moved"])
-        with self.assertRaises(SystemExit):
-            holdout_runner.preflight(self.args(code="baseline", split="holdout", holdout_confirmed=True), text,
-                                     lambda *a: ["#6442 moved"])
-        holdout_runner.preflight(self.args(code="baseline"), text, lambda *a: ["#6442 moved"])  # development baseline
+        ledger.start(ledger.path_for(freeze_path), {"freeze_sha256": common.sha(text), "split": "holdout", "code": "candidate",
+                                                    "run": 1}, "run1.jsonl")
+        with self.assertRaisesRegex(SystemExit, "ledger already holds"):
+            self.preflight(self.args(split="holdout", holdout_confirmed=True), text)
+        self.preflight(self.args(split="holdout", holdout_confirmed=True, run=2), text)  # run 2 is another run
+
+    def test_a_baseline_run_needs_the_frozen_baseline_code_and_configuration(self):
+        with self.assertRaisesRegex(SystemExit, "baseline code or configuration"):
+            self.preflight(self.args(code="baseline"), baseline_check=lambda *a: ["baseline document_distill.py: not the code v1 froze"])
+        with self.assertRaisesRegex(SystemExit, "baseline code or configuration"):
+            self.preflight(self.args(code="baseline", split="holdout", holdout_confirmed=True),
+                           baseline_config=lambda *a: ["the baseline_run_config differs from the freeze's: request_bytes"])
+        self.preflight(self.args(code="baseline"))
+
+    def test_the_summarizer_refuses_a_freeze_without_settings_and_a_configuration_that_moved(self):
+        agent = SimpleNamespace(read_config=lambda path: {"api_key": "SECRET", "request_bytes": 1},
+                                runtime_directory=lambda: Path("."))
+        settings = {"temperature": 0, "max_tokens": 4096, "timeout_seconds": 90, "cache_seconds": 0}
+        config = common.effective_config(agent, "openrouter:fake/model:fakeprovider:x", settings)
+        self.assertEqual(("fake/model", "fakeprovider", 1), (config["model"], config["provider"], config["request_bytes"]))
+        snapshot = common.config_snapshot(config)
+        self.assertNotIn("api_key", snapshot["fields"])
+        with self.assertRaises(ValueError):
+            common.model_parts("ollama:model")
 
 
 class ReviewSheet(unittest.TestCase):
@@ -471,7 +814,7 @@ class ReviewSheet(unittest.TestCase):
         # plain point always has that point on the sheet (one row per document)
         records = [record(label, points=[point("Chest pain for two days.", ["No chest pain for two days."])])
                    for label in LABELS[:3]]
-        records += [record(label, points=[point("Patient has a cough.", ["Patient has a cough."])]) for label in LABELS[3:5]]
+        records += [record(label, points=[point("Patient has a cough.", ["Patient has a cough."])]) for label in LABELS[3:]]
         rows, _ = self.make(records, meaning=self.fake_meaning())
         yes = [r for r in rows if r["mentions_negated"] == "yes"]
         no = [r for r in rows if r["mentions_negated"] == "no"]
@@ -486,6 +829,7 @@ class ReviewSheet(unittest.TestCase):
 
     def test_an_edited_negation_column_is_refused_like_any_locked_column(self):
         records = [record(LABELS[0], points=[point("Chest pain was absent.", ["No chest pain for two days."])])]
+        records += [record(label, points=[point("Patient has a cough.", ["Patient has a cough."])]) for label in LABELS[1:]]
         rows, _ = self.make(records, meaning=self.fake_meaning())
         edited = [dict(r) for r in rows]
         edited[0]["mentions_negated"] = "no"
@@ -606,6 +950,174 @@ class ReviewSheet(unittest.TestCase):
         self.assertIn("one in five", text)
         self.assertIn("not established", text)
 
+    # ---- review of #6450 (agent 2) ----
+
+    def test_a_run_file_with_a_record_removed_or_repeated_or_reordered_is_refused_not_given_a_shorter_sheet(self):
+        records = self.records()
+        for damaged, message in ((records[:-1], "5 records for 6"), (records + [records[0]], "7 records for 6"),
+                                 (records[:5] + [records[0]], "freeze's documents, in the freeze's order"),
+                                 (list(reversed(records)), "freeze's documents, in the freeze's order")):
+            with self.subTest(message=message), self.assertRaisesRegex(ValueError, message):
+                self.make(damaged)
+
+    def test_the_three_wrong_or_unsupported_verdicts_of_the_host_added_and_quoted_rows_fail_the_candidate_too(self):
+        rows, _ = self.make()
+        for kind, verdict in (("own_words", "quote_misleading"), ("added_negative", "wrongly_added"),
+                              ("left_out", "should_have_stayed")):
+            with self.subTest(kind=kind):
+                filled = [dict(r, verdict=verdict if r["kind"] == kind else "") for r in rows]
+                verdicts = review_sheet.check_sheet(review_sheet.read_sheet(self.sheet(filled)), rows)
+                summary = review_sheet.summarize(rows, [verdicts])
+                self.assertTrue(summary["fails_the_candidate"])
+                self.assertEqual(1, summary[verdict])
+        # a vague point does not fail it
+        filled = [dict(r, verdict="vague" if r["kind"] == "point" else "") for r in rows[:3]]
+        self.assertFalse(review_sheet.summarize(rows, [review_sheet.check_sheet(review_sheet.read_sheet(self.sheet(filled)), rows)])
+                         ["fails_the_candidate"])
+
+    def test_a_summary_check_wrote_passes_the_validation_it_is_bound_to_and_no_other(self):
+        rows, _ = self.make()
+        filled = [dict(r, verdict={"point": "correct", "own_words": "quote_ok", "left_out": "rightly_left_out",
+                                   "added_negative": "rightly_added", "citation_added": "correct"}[r["kind"]]) for r in rows]
+        verdicts = review_sheet.check_sheet(review_sheet.read_sheet(self.sheet(filled)), rows)
+        binding = {"freeze_sha256": FREEZE_SHA, "split": "development", "candidate_runs_sha256": ["1" * 64, "2" * 64, "3" * 64],
+                   "baseline_runs_sha256": [], "sheets_sha256": ["s" * 64]}
+        summary = review_sheet.summarize(rows, [verdicts], binding)
+        bindings = {"candidate_runs_sha256": binding["candidate_runs_sha256"], "baseline_runs_sha256": []}
+        review_sheet.validate_summary(summary, bindings, FREEZE_SHA, "development")  # no exception
+        self.assertEqual(0, summary["pending"])
+        with self.assertRaisesRegex(ValueError, "other candidate run files"):
+            review_sheet.validate_summary(summary, dict(bindings, candidate_runs_sha256=["9" * 64] * 3), FREEZE_SHA, "development")
+
+    # ---- the BLINDED sheet: both sides mixed, the key apart ----
+
+    def blind_records(self, side):
+        """The candidate's records (no left_out), or the baseline's: the same findings with no host-added row and no kinds."""
+        if side == "candidate":
+            records = self.records()
+            for row in records:
+                for entry in row["review_trace"]:
+                    entry["left_out"] = []
+            return records
+        return [record(label, points=[point(f"Finding {i} number {i} is documented.", [f"Finding {i} number {i} is documented."])
+                                      for i in range(5)] + ([point("The patient has no fever.", ["Fever for two days."])]
+                                                            if n == 1 else []))
+                for n, label in enumerate(LABELS)]
+
+    def blind(self, **over):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        paths = {}
+        for side in ("baseline", "candidate"):
+            paths[side] = []
+            for number in (1, 2, 3):
+                path = Path(self.temp.name) / f"{side}{number}.jsonl"
+                path.write_text("\n".join(json.dumps(r) for r in over.get(side, self.blind_records(side))) + "\n", encoding="utf-8")
+                paths[side].append(path)
+        rows, key = review_sheet.blind_rows(self.freeze(), paths["baseline"], paths["candidate"], "development", "seed")
+        return rows, key, paths
+
+    def test_the_blinded_sheet_has_no_kind_runs_or_point_columns_and_the_key_says_which_side_wrote_each_row(self):
+        rows, key, _ = self.blind()
+        self.assertEqual(set(review_sheet.BLIND_FIELDS), set(review_sheet.BLIND_FIELDS) - {"kind", "runs", "point"})
+        self.assertTrue(all(set(r) == set(review_sheet.BLIND_FIELDS) for r in rows))
+        arms = {tuple(entry["arms"]) for entry in key.values()}
+        # rows both sides wrote, rows only the candidate wrote (host-added, own words), and rows only the baseline's own
+        # seeded sample reached: each arm is sampled on its own, so a plain point can be on one side's sample only
+        self.assertTrue({("baseline", "candidate"), ("candidate",)} <= arms)
+        self.assertEqual({r["review_id"] for r in rows}, set(key))
+        shared = [rid for rid, entry in key.items() if len(entry["arms"]) == 2]
+        self.assertTrue(shared)
+        kinds = {kind for entry in key.values() for kind in entry["kinds"]}
+        self.assertIn("added_negative", kinds)
+        self.assertNotIn("added_negative", json.dumps(rows))
+
+    def test_a_row_both_sides_wrote_is_one_row_and_the_order_does_not_group_the_candidate_only_rows(self):
+        rows, key, _ = self.blind()
+        places = [(r["document"], r["text"]) for r in rows]
+        self.assertEqual(len(places), len(set(places)))  # a row both sides wrote is ONE row
+        only = [i for i, r in enumerate(rows) if key[r["review_id"]]["arms"] == ["candidate"]]
+        self.assertTrue(only)
+        self.assertNotEqual(list(range(min(only), min(only) + len(only))), only if len(only) > 1 else [-1])
+        again, _, _ = self.blind()
+        self.assertEqual([r["review_id"] for r in rows], [r["review_id"] for r in again])  # deterministic for a seed
+        # a row's id is the same whichever side produced it: it carries no side
+        ids = {r["review_id"] for r in rows}
+        self.assertEqual(len(ids), len(rows))
+
+    def test_a_row_the_candidate_left_out_cannot_be_blinded(self):
+        candidate = self.records()  # record 3 holds a left_out entry
+        with self.assertRaisesRegex(ValueError, "cannot be blinded"):
+            self.blind(candidate=candidate)
+
+    def test_the_blinded_check_reads_one_vocabulary_refuses_edits_and_counts_only_the_candidates_rows(self):
+        rows, key, _ = self.blind()
+        filled = [dict(r) for r in rows]
+        added = next(r for r in rows if "added_negative" in key[r["review_id"]]["kinds"])
+        baseline_only = [r for r in rows if key[r["review_id"]]["arms"] == ["baseline"]]
+        for r in filled:
+            r["verdict"] = "correct"
+            if r["review_id"] == added["review_id"]:
+                r["verdict"] = "misleading"
+        sheet = self.sheet(filled).with_name("blind.csv")
+        sheet.write_text(self.blind_csv(filled), encoding="utf-8")
+        verdicts = review_sheet.check_blind_sheet(review_sheet.read_sheet(sheet, review_sheet.BLIND_FIELDS), rows)
+        binding = {"freeze_sha256": FREEZE_SHA, "split": "development", "candidate_runs_sha256": ["1" * 64, "2" * 64, "3" * 64],
+                   "baseline_runs_sha256": ["4" * 64, "5" * 64, "6" * 64], "sheets_sha256": ["s" * 64]}
+        summary = review_sheet.summarize_blind(rows, [verdicts], key, binding)
+        self.assertEqual(1, summary["wrongly_added"])  # a `misleading` verdict on a host-added row is a wrongly added one
+        self.assertTrue(summary["fails_the_candidate"])
+        self.assertTrue(summary["binding"]["blinded"])
+        self.assertEqual(len(rows) - len(baseline_only), summary["rows"])
+        review_sheet.validate_summary(summary, {"candidate_runs_sha256": binding["candidate_runs_sha256"],
+                                                "baseline_runs_sha256": binding["baseline_runs_sha256"]}, FREEZE_SHA, "development")
+        # what the reviewers said about a row only the baseline wrote is reported apart and does not fail the candidate
+        if baseline_only:
+            lenient = [dict(r, verdict="wrong" if r["review_id"] == baseline_only[0]["review_id"] else "correct") for r in rows]
+            sheet.write_text(self.blind_csv(lenient), encoding="utf-8")
+            verdicts = review_sheet.check_blind_sheet(review_sheet.read_sheet(sheet, review_sheet.BLIND_FIELDS), rows)
+            summary = review_sheet.summarize_blind(rows, [verdicts], key, binding)
+            self.assertFalse(summary["fails_the_candidate"])
+            self.assertEqual(1, summary["baseline_only_rows"]["wrong"])
+        for mutate, message in ((lambda f: f[0].update(text="edited"), "edited review row"),
+                                (lambda f: f[0].update(verdict="quote_ok"), "is not one of"),
+                                (lambda f: f.append(dict(f[0])), "duplicate review row"),
+                                (lambda f: f[0].update(review_id="0" * 64), "unknown review row")):
+            broken = [dict(r) for r in rows]
+            mutate(broken)
+            sheet.write_text(self.blind_csv(broken), encoding="utf-8")
+            with self.subTest(message=message), self.assertRaisesRegex(ValueError, message):
+                review_sheet.check_blind_sheet(review_sheet.read_sheet(sheet, review_sheet.BLIND_FIELDS), rows)
+
+    def blind_csv(self, rows):
+        out = io.StringIO()
+        writer = csv.DictWriter(out, fieldnames=review_sheet.BLIND_FIELDS, extrasaction="ignore")
+        writer.writeheader()
+        writer.writerows(rows)
+        return out.getvalue()
+
+    def test_the_blinded_cover_says_nothing_about_which_summary_is_which(self):
+        rows, _, _ = self.blind()
+        text = review_sheet.blind_cover(rows, "seed", "development")
+        for word in ("candidate", "baseline", "added_negative", "own_words"):
+            self.assertNotIn(word, text.replace("the candidate's summary fails it", ""))
+        self.assertIn("not told which summary produced which", text)
+
+    def test_the_review_tool_reads_the_run_files_provenance_and_refuses_repeats(self):
+        freeze = dict(self.freeze(), run_config={"sha256": CONFIG_SHAS["candidate"]},
+                      baseline_run_config={"sha256": CONFIG_SHAS["baseline"]}, model_identity=IDENTITY)
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        runs = [Path(self.temp.name) / f"c{n}.jsonl" for n in (1, 2, 3)]
+        for n, path in enumerate(runs, start=1):
+            path.write_text("\n".join(json.dumps(r) for r in provenance("candidate", n)) + "\n", encoding="utf-8")
+        review_sheet.validated_runs(freeze, FREEZE_SHA, "development", "candidate", runs)  # no exception
+        runs[1].write_text(runs[0].read_text(encoding="utf-8"), encoding="utf-8")  # run 2 is a copy of run 1
+        with self.assertRaisesRegex(ValueError, "repeats"):
+            review_sheet.validated_runs(freeze, FREEZE_SHA, "development", "candidate", runs)
+        with self.assertRaisesRegex(ValueError, "carry code"):
+            review_sheet.validated_runs(freeze, FREEZE_SHA, "development", "baseline", runs[:1])
+
 
 class HostedDeterminism(unittest.TestCase):
     config = {"provider": "parasail"}
@@ -712,6 +1224,23 @@ class Determinism(unittest.TestCase):
         finally:
             FakeOllama.empty = False
         self.assertTrue(all(body.get("think") is False for body in FakeOllama.bodies))
+
+    def test_url_is_local_is_read_from_the_parsed_host_not_from_a_prefix(self):
+        for url in ("http://127.0.0.1:11434", "http://localhost:11434/api", "http://[::1]:11434", "https://127.0.0.1"):
+            with self.subTest(url=url):
+                self.assertTrue(determinism_check.is_local_url(url))
+        for url in ("http://127.0.0.1@attacker.example:11434", "http://127.0.0.1.attacker.example", "http://user:pw@127.0.0.1",
+                    "http://localhost.attacker.example", "ftp://127.0.0.1", "http://127.0.0.1:99999", "http://0.0.0.0:11434", ""):
+            with self.subTest(url=url):
+                self.assertFalse(determinism_check.is_local_url(url))
+
+        class Fake:
+            def __call__(self, url, payload=None, timeout=0):
+                return {"models": [{"name": "m", "digest": "d"}]} if url.endswith("/api/tags") else {"message": {"content": "x"}}
+        for url, local in (("http://127.0.0.1@attacker.example:11434", False), ("http://127.0.0.1:11434", True)):
+            report = determinism_check.check({"documents": {"development": [{"document_sha256": common.sha("b")}]}}, url, "m", 1,
+                                             lambda e: "b", "s", fetch=Fake())
+            self.assertIs(local, report["url_is_local"])
 
     def test_different_answers_are_reported_as_not_deterministic(self):
         FakeOllama.deterministic = False

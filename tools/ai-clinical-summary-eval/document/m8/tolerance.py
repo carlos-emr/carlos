@@ -23,7 +23,10 @@ never by its label, and quotes no answer, so it can be run on the held-back note
   facts: PENDING here unless `--review-summary` (from review_sheet.py check) supplies rule 1.
 
 Nothing here is a clinical judgement. The report always ends with "clinical validity: not established".
-Usage: tolerance.py --baseline B1 B2 B3 --candidate C1 C2 C3 --split development|holdout [--out report.json]
+The six files must be THE three runs of their side under THIS freeze (`--freeze`): see `common.run_set_problems` (code, split,
+run numbers 1, 2 and 3 once each, freeze hash, identity, configuration, the freeze's documents in its order, the served model).
+A review summary is used only if it is complete and bound to these run files and this freeze (`review_sheet.validate_summary`).
+Usage: tolerance.py --freeze FREEZE.json --baseline B1 B2 B3 --candidate C1 C2 C3 --split development|holdout [--out report.json]
        [--review-summary SUMMARY.json]
 """
 import argparse
@@ -34,6 +37,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import common  # noqa: E402
+import review_sheet  # noqa: E402
 
 RUNS_REQUIRED = 3
 OWN_WORDS_RISE_LIMIT = 0.02  # 2 points of the points written
@@ -117,18 +121,43 @@ def difference(candidate, baseline, band):
     return "higher" if gap > 0 else "lower"
 
 
-def compare(baseline_runs, candidate_runs, split, review_summary=None, screen=None):
-    """The rule-by-rule report for three baseline and three candidate runs (lists of records)."""
+def shape_problems(baseline_runs, candidate_runs):
+    """What is wrong with the six runs as a SET, whatever the freeze: every one of them covers the SAME documents, in the
+    SAME order, each once. (Checking only run 1 of each side let a run 2 that answered document 1 twice and never
+    document 6, or six unrelated documents, be compared.)"""
+    problems = []
+    order = [r.get("label") for r in baseline_runs[0]]
+    if len(set(order)) != len(order):
+        problems.append("a document appears twice in a run")
+    for side, runs in (("baseline", baseline_runs), ("candidate", candidate_runs)):
+        for number, records in enumerate(runs, start=1):
+            labels = [r.get("label") for r in records]
+            if labels != order:
+                problems.append(f"{side} run {number} does not cover the same documents in the same order (or misses one)")
+    return problems
+
+
+def compare(baseline_runs, candidate_runs, split, review_summary=None, screen=None, freeze=None, freeze_sha=None,
+            bindings=None):
+    """The rule-by-rule report for three baseline and three candidate runs (lists of records).
+
+    Refuses (ValueError, counts and reasons only, never a label) a set of runs that is not the three runs of each side:
+    always when they do not cover the same documents in the same order; and, when the `freeze` and its sha256 are given
+    (the CLI always gives them), when the records' own `code`, `split`, `run`, `freeze_sha256`, `model_identity`,
+    `config_sha256`, documents and served model are not the freeze's, or a run number is repeated. A review summary is
+    used only if it is complete and bound to these runs and this freeze (`bindings`, see `review_sheet.validate_summary`)."""
     if len(baseline_runs) != RUNS_REQUIRED or len(candidate_runs) != RUNS_REQUIRED:
         raise ValueError(f"{RUNS_REQUIRED} baseline runs and {RUNS_REQUIRED} candidate runs are required")
+    problems = shape_problems(baseline_runs, candidate_runs)
+    if freeze is not None:
+        problems += common.run_set_problems(baseline_runs, freeze, freeze_sha, split, "baseline")
+        problems += common.run_set_problems(candidate_runs, freeze, freeze_sha, split, "candidate")
+    if problems:
+        raise ValueError("the run files are not the three runs of each side: " + "; ".join(problems[:8]))
     screen = screen or _load_screen()
     order = [r["label"] for r in baseline_runs[0]]
     base = [run_metrics(r, screen) for r in baseline_runs]
     cand = [run_metrics(r, screen) for r in candidate_runs]
-    for runs in (baseline_runs, candidate_runs):
-        sizes = {len(r) for r in runs}
-        if len(sizes) != 1 or set(r["label"] for r in runs[0]) != set(order):
-            raise ValueError("every run must cover the same documents")
     rules = []
 
     base_refused = [m["refused"] for m in base]
@@ -214,14 +243,16 @@ def compare(baseline_runs, candidate_runs, split, review_summary=None, screen=No
         rules.append({"rule": "1 reviewed wrong or unsupported statements", "status": "PENDING",
                       "reason": "the review sheet is not filled in (review_sheet.py check)"})
     else:
-        if review_summary.get("wrong", 0) or review_summary.get("unsupported", 0):
+        # An empty, partial or unrelated summary is NOT "nothing wrong, nothing pending": it is refused.
+        review_sheet.validate_summary(review_summary, bindings, freeze_sha, split)
+        if any(review_summary[k] for k in review_sheet.FAILING_COUNTS):
             status = "FAIL"
-        elif review_summary.get("pending", 0):
+        elif review_summary["pending"]:
             status = "PENDING"
         else:
             status = "PASS"
         rules.append({"rule": "1 reviewed wrong or unsupported statements", "status": status,
-                      "counts": {k: review_summary.get(k, 0) for k in ("wrong", "unsupported", "vague", "pending")}})
+                      "counts": {k: review_summary[k] for k in (*review_sheet.FAILING_COUNTS, "vague", "pending")}})
     for name in ("2 no required fact the baseline found is lost", "3 required facts found not lower"):
         rules.append({"rule": name, "status": "PENDING",
                       "reason": "needs the confirmed key facts for these notes (M7); a found fact is a candidate until a "
@@ -254,6 +285,8 @@ def main(argv=None):
     parser.add_argument("--baseline", nargs=RUNS_REQUIRED, type=Path, required=True)
     parser.add_argument("--candidate", nargs=RUNS_REQUIRED, type=Path, required=True)
     parser.add_argument("--split", choices=("development", "holdout"), required=True)
+    parser.add_argument("--freeze", type=Path, required=True,
+                        help="FIXTURE-FREEZE-v2.json: every record must say it was run under THIS file, as that side's run 1, 2 or 3")
     parser.add_argument("--review-summary", type=Path)
     parser.add_argument("--out", type=Path)
     parser.add_argument("--scorer", type=int, choices=(1, 2), default=SCORER_VERSION,
@@ -261,8 +294,20 @@ def main(argv=None):
                              "v1 screen, for comparison only")
     args = parser.parse_args(argv)
     review = json.loads(args.review_summary.read_text(encoding="utf-8")) if args.review_summary else None
-    report = compare([common.read_jsonl(p) for p in args.baseline], [common.read_jsonl(p) for p in args.candidate],
-                     args.split, review, screen=_load_screen(args.scorer))
+    paths = [*args.baseline, *args.candidate]
+    shas = [common.file_sha(p) for p in paths]
+    if len({p.resolve() for p in paths}) != len(paths) or len(set(shas)) != len(shas):
+        print("REFUSED: the six run files are not six different files (the same file, or the same bytes, named twice)")
+        return 2
+    freeze_text = args.freeze.read_text(encoding="utf-8")
+    bindings = {"baseline_runs_sha256": sorted(shas[:RUNS_REQUIRED]), "candidate_runs_sha256": sorted(shas[RUNS_REQUIRED:])}
+    try:
+        report = compare([common.read_jsonl(p) for p in args.baseline], [common.read_jsonl(p) for p in args.candidate],
+                         args.split, review, screen=_load_screen(args.scorer), freeze=json.loads(freeze_text),
+                         freeze_sha=common.sha(freeze_text), bindings=bindings)
+    except ValueError as refused:
+        print(f"REFUSED: {refused}")
+        return 2
     report["scorer_version"] = args.scorer
     _strip_for_output(report, hide_labels=True)
     if args.out:

@@ -13,16 +13,56 @@ tested on development data and on synthetic records. Clinical validity: not esta
 | `review_sheet.py generate` / `check` | The clinician's CSV (and a cover page): every flagged point, a seeded fifth of the others, at least one per document, every point left out, every point shown as the document's own words, every added negative. Rows are content-bound (`review_id`); `check` refuses an edited, stale, duplicate or unknown row, a duplicate column and a verdict not allowed for the kind of row, treats a blank as pending, and fails the candidate on one `wrong` or `unsupported` (any of two reviewers). |
 | `determinism_check.py` | Two identical requests per development note to the local Ollama model, compared by sha256. Only a model already on the host (it reads `/api/tags` first); no code path pulls, creates or deletes. Prints identical or not, lengths and times, never an answer. |
 
+## What the run is bound to (review of #6450, taken over from agent 1 by agent 4)
+
+Agent 2's independent review found that the freeze, the runs and the verdicts were not bound to each other. Now:
+
+- **The freeze covers the whole chain.** The Java summary chain is hashed recursively (the `web/*2Action` entry points of the
+  document route, `DocumentSummaryMessages`, anything added below the package folder), and so are the resources. The freeze records
+  the `model_settings` (never defaulted by the runner) and the whole effective run configuration of BOTH sides (`run_config`,
+  `baseline_run_config`: the private config file under those settings, without the credential: `request_bytes`, `instruction_check`,
+  `reasoning_tokens`, `host_repair` ...). `check` and every run recompute them and refuse a difference; each record carries its
+  `config_sha256`. `write` refuses a baseline that is not the code v1 froze (`sha256.draft_tools`), and a baseline run checks it
+  again.
+- **The freeze file is pinned.** `freeze_v2.py sha` prints its sha256 for the supervisor to record before the first held-back call;
+  a held-back run needs `--expect-freeze-sha256`, and the file must be tracked and unmodified in git (`freeze_v2.pin_problems`).
+- **The files are THE three runs of THEIR side.** `tolerance.py --freeze` and `review_sheet.py` read each record's `code`, `split`,
+  `run`, `freeze_sha256`, `model_identity`, `config_sha256` and documents and refuse: a run number repeated or not 1, 2, 3; the same
+  file or bytes twice; documents that are not the freeze's, in its order, once each (a record missing, repeated or reordered);
+  a record of another code, split, freeze, identity or configuration; a call served by another model or provider than the freeze's
+  (or one that does not say; a dated variant of the same model is the same model).
+- **Rule 1 is bound.** `review_sheet.py check --out` writes a summary with every count, a `schema`, and a `binding` (the freeze's
+  sha256, the split, the sha256 of the candidate's and the baseline's run files, and of the sheets). `tolerance.py` refuses a summary
+  that lacks a key, has no row or no reviewer, whose counts do not add up, or whose binding is another freeze, split or run files:
+  `{}`, `{"rows": 0}` and `{"wrong": 0}` are refused, not read as "nothing wrong". A quote that misleads (`quote_misleading`), a line
+  the host added that is `wrongly_added` and a point that `should_have_stayed` fail the candidate like `wrong` and `unsupported`
+  (the freeze's decision rule says so).
+- **One run is one start.** The record file's name is DERIVED (`<freeze sha>-<split>-<code>-run<N>.jsonl` in `--out-dir`; there is no
+  `--out`), `--limit` is refused on the held-back split, and `<freeze>.ledger.jsonl` (append only, `ledger.py`) gets a `start` line
+  BEFORE the first note is sent: a second start of the same (freeze, split, code, run) is refused until Ben appends a `reset`
+  (`ledger.py reset --by Ben --reason ...`, never run by an agent).
+- **The review sheet can be BLINDED.** With `--baseline-runs` the sheet is built from both sides' runs: a row both sides wrote is one
+  row, the order is a seeded shuffle, there is no `kind`, `runs` or `point` column and the cover says nothing about sides; the
+  side and kind of each row are in `key.json` (not for the reviewers), and `check --key` reads them. One verdict vocabulary:
+  correct, wrong, unsupported, vague, misleading. Rule 1 counts the candidate's rows; what was said about baseline-only rows is
+  reported apart. A row the candidate left out cannot be blinded (use `--unblinded`, the candidate-only sheet).
+- `determinism_check.py`'s `url_is_local` is read from the parsed host (127.0.0.1, localhost or ::1; no user information), not from
+  a prefix.
+
 ## The order on freeze day
 
 1. Every pull request of the chain green at its recorded head (`gh pr checks`); the heads read, not remembered.
-2. `freeze_v2.py write --pr 5656=... --pr 6442=... --pr 6444=... --pr 6445=... --pr 6447=... --pr 6448=... --model-identity ...`
-   in a clean checkout of the candidate. Commit the file. **This comes before any held-back output exists.**
-3. Three candidate runs: `holdout_runner.py --split holdout --code candidate --run 1 --out ... --holdout-confirmed --live-heads`, then 2 and 3.
-4. Two more baseline runs on the same notes (`--code baseline`), only after the freeze, so the baseline is not seen before the
-   candidate is fixed.
-5. `review_sheet.py generate` for the candidate's runs (the sheet for a clinician), `tolerance.py` for the counts.
-6. When the sheet is back: `review_sheet.py check --out summary.json`, then `tolerance.py --review-summary summary.json`.
+2. `freeze_v2.py write --pr 5656=... --pr 6442=... --pr 6444=... --pr 6445=... --pr 6447=... --pr 6448=... --model-identity ... --baseline-tools ...`
+   in a clean checkout of the candidate. Commit the file, run `freeze_v2.py sha --freeze FILE`, and have the supervisor RECORD that
+   sha256. **This comes before any held-back output exists.**
+3. Three candidate runs: `holdout_runner.py --split holdout --code candidate --run 1 --out-dir DIR --holdout-confirmed
+   --expect-freeze-sha256 <recorded> --live-heads`, then 2 and 3 (no `--limit`; each run is started once: see the ledger).
+4. Three baseline runs on the same notes (`--code baseline`, `--baseline-tools` the code v1 froze), only after the freeze, so the
+   baseline is not seen before the candidate is fixed.
+5. `review_sheet.py generate --runs C1 C2 C3 --baseline-runs B1 B2 B3 --freeze F --split holdout --out DIR` (the BLINDED sheet and
+   its `key.json`; give the reviewers `review.csv` and `cover.md` only), `tolerance.py --freeze F` for the counts.
+6. When the sheet is back: `review_sheet.py check ... --sheet S [S2] --key key.json --out summary.json`, then
+   `tolerance.py --freeze F --review-summary summary.json` (the summary is bound to these run files and this freeze).
 
 ## Record fields the sheet and the tolerance read
 
