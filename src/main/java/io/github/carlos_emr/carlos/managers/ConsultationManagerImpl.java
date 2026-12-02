@@ -230,19 +230,21 @@ public class ConsultationManagerImpl implements ConsultationManager {
         filter.setSortDir(SORTDIR.asc);
 
         List<ConsultationRequestSearchResult> results = search(loggedInInfo, filter);
-        boolean outstanding = false;
+        Date now = new Date();
         for (ConsultationRequestSearchResult result : results) {
-            if (result.getReferralDate() != null) {
-                Calendar cal = Calendar.getInstance();
-                cal.setTime(result.getReferralDate());
-                cal.roll(Calendar.MONTH, true);
-                if (new Date().after(cal.getTime())) {
-                    outstanding = true;
-                    break;
-                }
+            Date referralDate = result.getReferralDate();
+            if (referralDate != null && isReferralOverdue(referralDate, now)) {
+                return true;
             }
         }
-        return outstanding;
+        return false;
+    }
+
+    static boolean isReferralOverdue(Date referralDate, Date asOf) {
+        Calendar deadline = Calendar.getInstance();
+        deadline.setTime(referralDate);
+        deadline.add(Calendar.MONTH, 1);
+        return asOf.after(deadline.getTime());
     }
 
     @Override

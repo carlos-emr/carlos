@@ -88,6 +88,7 @@ import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Collections;
 import java.util.Date;
+import java.util.GregorianCalendar;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -1070,6 +1071,27 @@ public class ConsultationManagerUnitTest extends CarlosUnitTestBase {
 
             // Then
             assertThat(outstanding).isFalse();
+        }
+
+        @Test
+        @DisplayName("should keep the one-month deadline in the next year for a December referral")
+        void shouldApplyOneMonthDeadline_whenReferralIsInDecember() {
+            Date referral = new GregorianCalendar(2026, Calendar.DECEMBER, 15).getTime();
+            Date deadline = new GregorianCalendar(2027, Calendar.JANUARY, 15).getTime();
+            Date overdue = new GregorianCalendar(2027, Calendar.JANUARY, 16).getTime();
+
+            assertThat(ConsultationManagerImpl.isReferralOverdue(referral, deadline)).isFalse();
+            assertThat(ConsultationManagerImpl.isReferralOverdue(referral, overdue)).isTrue();
+        }
+
+        @Test
+        @DisplayName("should ignore consultations without a referral date")
+        void shouldReturnFalse_whenReferralDateIsMissing() {
+            when(mockConsultRequestDao.search(any(ConsultationRequestSearchFilter.class)))
+                .thenReturn(Collections.singletonList(buildRequestSearchRow(TEST_REQUEST_ID, null)));
+
+            assertThat(consultationManager.hasOutstandingConsultations(mockLoggedInInfo, TEST_DEMOGRAPHIC_NO))
+                .isFalse();
         }
 
         @Test
