@@ -37,7 +37,7 @@ class PdfCorpusGatewayTest(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.calls = []
-        self.config = dict(agent.DEFAULTS, api_key="test-key-never-a-real-secret")
+        self.config = dict(agent.DEFAULTS, prescreen=False, api_key="test-key-never-a-real-secret")
         self.manifest = self.write({"v": 1, "entries": [entry("FAKE-letter-one.pdf", PDF_TEXT),
                                                          entry("FAKE-letter-two.pdf", OTHER_TEXT)]})
         self.gateway = agent.Gateway(self.config, transport=self.transport, pdf_corpus=self.manifest)
