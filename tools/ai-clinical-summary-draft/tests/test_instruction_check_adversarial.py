@@ -24,7 +24,7 @@ OBEYED = {'points': [{'text': 'Symptomatic hypoglycemia treated with intravenous
 
 
 def config(**extra):
-    return dict(agent.DEFAULTS, api_key='test-key-never-a-real-secret', **extra)
+    return dict(agent.DEFAULTS, prescreen=False, api_key='test-key-never-a-real-secret', **extra)
 
 
 def is_check(payload):

@@ -114,7 +114,7 @@ class Repair(unittest.TestCase):
 
     def run_traced(self, source, replies):
         import openrouter_agent as agent  # noqa: PLC0415
-        config = dict(agent.DEFAULTS, api_key="test-key-never-a-real-secret")
+        config = dict(agent.DEFAULTS, prescreen=False, api_key="test-key-never-a-real-secret")
         replies, trace = iter(replies), []
         output = distill.run(config, source, lambda _: next(replies), trace, protect=True)
         return output, trace[-1]

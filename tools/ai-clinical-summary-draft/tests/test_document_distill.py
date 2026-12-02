@@ -14,7 +14,7 @@ import openrouter_agent as agent
 class DocumentDistillTest(unittest.TestCase):
     def setUp(self):
         self.source = 'Impression\nPossible infection.\n\nPlan\nStart drug A 1 mg daily if needed.'
-        self.config = dict(agent.DEFAULTS, api_key='test-key-never-a-real-secret', provider='parasail')
+        self.config = dict(agent.DEFAULTS, prescreen=False, api_key='test-key-never-a-real-secret', provider='parasail')
         self.draft = {'points': [
             {'text': 'Possible infection.', 'evidence_ids': ['1']},
             {'text': 'Plan: start drug A 1 mg daily if needed.', 'evidence_ids': ['2']}]}
@@ -99,7 +99,7 @@ class DocumentDistillTest(unittest.TestCase):
 
 class BalancedDocumentTest(unittest.TestCase):
     def setUp(self):
-        self.config = dict(agent.DEFAULTS, api_key='test-key-never-a-real-secret')
+        self.config = dict(agent.DEFAULTS, prescreen=False, api_key='test-key-never-a-real-secret')
         self.source = ('History\nConfused for three days.\n\nImpression\nPossible infection.\n\n'
                        'Observations\nHR 112\nBP 96/60\n\nPlan\nStart drug A 1 mg daily if needed.')
         self.context = {'points': [{'text': 'Confusion for three days.', 'evidence_ids': ['1']}]}

@@ -231,7 +231,7 @@ def run_case(source, context, draft, index, faulty, reviewer, arm_name, original
     """``(outcome, stage)`` for one fault, reviewer and arm."""
     faulty_draft = copy.deepcopy(draft)
     faulty_draft['points'][index] = copy.deepcopy(faulty)
-    config = dict(agent.DEFAULTS, api_key='test-key-never-a-real-secret')
+    config = dict(agent.DEFAULTS, prescreen=False, api_key='test-key-never-a-real-secret')
     trace = []
     with arm(arm_name):
         try:

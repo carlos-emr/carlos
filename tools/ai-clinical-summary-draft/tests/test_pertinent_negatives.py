@@ -254,7 +254,7 @@ class ThroughTheDocumentRun(unittest.TestCase):
             if 'issues' in payload['response_format']['json_schema']['schema']['properties']:
                 return {'issues': []}
             return {'points': [{'text': 'Seen today with a cough.', 'evidence_ids': ['1']}]}
-        config = dict(agent.DEFAULTS, api_key='test-key-never-a-real-secret')
+        config = dict(agent.DEFAULTS, prescreen=False, api_key='test-key-never-a-real-secret')
         return [p['text'] for p in distill.run(config, source, complete, [], protect=True)['points']]
 
     SOURCE = ("Presenting Complaint\nSeen today with a cough.\n\nSymptom Review\n{review}\n\nSocial History\n{social}\n")

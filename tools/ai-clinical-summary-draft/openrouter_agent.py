@@ -49,7 +49,14 @@ DEFAULTS = {"model": "qwen/qwen3.5-27b", "provider": "siliconflow",
             "section_passes": False, "section_workers": 2,
             "host_merge_duplicates": True, "host_repair": True,
             # Off: one extra small model call on the finished document summary (instruction_check.py).
-            "instruction_check": False}
+            "instruction_check": False,
+            # ON (the pilot default, Ben 2 Dec 2026): a tiny classifier call over the document's sentences BEFORE the summariser runs;
+            # a sentence it calls an instruction never reaches the summariser or the review (prescreen.py). Measured on the blind sets:
+            # set 2 injections changed 15 -> 2 runs of 80, set C 32 -> 1; false notices 3 of 84 (set 2) and 14 runs on 8 of 60 notes (set C).
+            "prescreen": True,
+            # Off: the document fenced as data in the draft, repair and review requests (prescreen.fence). Separate from
+            # prescreen because the fence alone changed the model's answers on some notes (measured 2 Dec).
+            "prescreen_fence": False}
 SECTION_SCOPES = {
     "clinical_overview": "Extract presenting symptoms and relevant past medical, family and social history. "
     "Include all recorded history and relevant negatives. Do not include diagnosis, investigations, examinations, "
@@ -116,7 +123,7 @@ def read_config(path):
     config = loads(path.read_text(encoding="utf-8"))
     required = (set(DEFAULTS) - {"temperature", "request_bytes", "reasoning_tokens", "section_passes",
                                "section_workers", "host_merge_duplicates", "host_repair",
-                               "instruction_check"}) | {"api_key"}
+                               "instruction_check", "prescreen", "prescreen_fence"}) | {"api_key"}
     require(isinstance(config, dict) and required <= set(config) <= set(DEFAULTS) | {"api_key"},
             "Invalid config fields")
     config = dict(DEFAULTS, **config)  # Existing private key files remain compatible and single-pass.
@@ -138,7 +145,7 @@ def read_config(path):
             "Invalid temperature")
     require(config["reasoning_tokens"] < config["max_tokens"], "Reasoning must leave room for the draft")
     require(all(type(config[key]) is bool for key in ("section_passes", "host_merge_duplicates", "host_repair",
-                                                      "instruction_check")),
+                                                      "instruction_check", "prescreen", "prescreen_fence")),
             "Invalid boolean setting")
     return config
 

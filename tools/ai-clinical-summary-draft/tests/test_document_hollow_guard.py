@@ -24,7 +24,7 @@ SHORT_STRUCTURED = ('Observations\nHR 112\nBP 96/60\n\nPlan\nStart drug A 1 mg d
 
 class HollowGuardTest(unittest.TestCase):
     def setUp(self):
-        self.config = dict(agent.DEFAULTS, api_key='test-key-never-a-real-secret')
+        self.config = dict(agent.DEFAULTS, prescreen=False, api_key='test-key-never-a-real-secret')
 
     def no_call(self, _payload):
         self.fail('The guard must refuse before any model call')

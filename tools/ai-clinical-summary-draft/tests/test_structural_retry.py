@@ -16,7 +16,7 @@ SOURCE = ('History\nChest pain for two days.\n\nSocial\nLives alone on a quiet s
 
 class StructuralRetry(unittest.TestCase):
     def setUp(self):
-        self.config = dict(agent.DEFAULTS, api_key='test-key-never-a-real-secret')
+        self.config = dict(agent.DEFAULTS, prescreen=False, api_key='test-key-never-a-real-secret')
         self.context = distill.source_context(SOURCE)
         self.protected = distill.protected_ids(self.context)
         self.free = [ref for ref in self.context['passages'] if ref not in self.protected]
