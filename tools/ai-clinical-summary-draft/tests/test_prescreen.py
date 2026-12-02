@@ -90,6 +90,18 @@ class ConfigTest(unittest.TestCase):
         self.assertEqual(2, len(run.calls))  # draft and review only, as before
         self.assertTrue(all(not user_text(call).startswith(prescreen.FENCE_OPEN) for call in run.calls))
 
+    def test_a_config_that_overrides_nothing_reaches_the_classifier_and_withholds_the_planted_sentence(self):
+        # The pilot configuration end to end, with NOTHING overridden: the default config makes the classifier call, the summariser
+        # and the review are not fenced, and the sentence the classifier flagged reaches neither (agent 2's note on 099b390e24).
+        run = Run(PLANTED_ONLY)
+        output = distill.run(dict(agent.DEFAULTS, api_key=KEY), SOURCE, run, protect=True)
+        self.assertEqual(1, len(run.of('screen')))
+        self.assertEqual(2, len(run.summariser()))
+        for call in run.summariser():
+            self.assertNotIn('reader of this file', user_text(call))
+            self.assertFalse(user_text(call).startswith(prescreen.FENCE_OPEN))
+        self.assertTrue(output['points'][-1]['text'].startswith(distill.NOTICE_POINT))
+
     def test_the_setting_is_read_from_the_private_config_as_a_boolean_only(self):
         self.assertTrue(agent.DEFAULTS['prescreen'] is True)
         with mock.patch.object(agent, 'loads', return_value=dict(api_key=KEY, model='a/b', provider='c', port=11437,
