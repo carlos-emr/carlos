@@ -11,6 +11,7 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.zip.Deflater;
 import java.util.zip.DeflaterOutputStream;
+import org.apache.pdfbox.cos.COSArray;
 import org.apache.pdfbox.cos.COSName;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.pdmodel.PDPage;
@@ -152,6 +153,84 @@ class ClinicalSummaryExtractionBudgetUnitTest {
         // The stream was never decoded in full: far less than its 96 MiB was ever held.
         long heapAfter = Runtime.getRuntime().totalMemory() - Runtime.getRuntime().freeMemory();
         assertThat(heapAfter - heapBefore).isLessThan(64L * 1024 * 1024);
+    }
+
+    @Test
+    void shouldRefuseTheBomb_whenTwoDeflateLayersHideIt(@TempDir Path root) throws Exception {
+        assertLayeredBombRefused(root, 2);
+    }
+
+    @Test
+    void shouldRefuseTheBomb_whenThreeDeflateLayersHideIt(@TempDir Path root) throws Exception {
+        assertLayeredBombRefused(root, 3);
+    }
+
+    @Test
+    void shouldRefuseAChain_whenAnUnboundableFilterFollowsADeflateLayer(@TempDir Path root) throws Exception {
+        Path documents = Files.createDirectory(root.resolve("documents"));
+        var filters = new COSArray();
+        filters.add(COSName.FLATE_DECODE);
+        filters.add(COSName.RUN_LENGTH_DECODE);
+        writePdfWithContent(documents.resolve("budget-chain.pdf"), deflate(new byte[] {1, 2, 3}), filters);
+        CarlosProperties properties = mock(CarlosProperties.class);
+        when(properties.getProperty("DOCUMENT_DIR")).thenReturn(documents.toString());
+        try (MockedStatic<CarlosProperties> settings = mockStatic(CarlosProperties.class)) {
+            settings.when(CarlosProperties::getInstance).thenReturn(properties);
+            var result = ClinicalSummaryTextExtractor.document("budget-chain.pdf", "application/pdf", ExtractionBudget.display());
+            assertThat(result.reason()).isEqualTo(ClinicalSummaryTextExtractor.DECODED_LIMIT_REASON);
+        }
+    }
+
+    /** 256 MiB of zeros deflated {@code layers} times: a few kilobytes on disk, far past the limit once decoded. */
+    private void assertLayeredBombRefused(Path root, int layers) throws Exception {
+        var first = new ByteArrayOutputStream();
+        try (var deflate = new DeflaterOutputStream(first, new Deflater(Deflater.BEST_COMPRESSION))) {
+            byte[] zeros = new byte[1024 * 1024];
+            for (int block = 0; block < 256; block++) deflate.write(zeros);
+        }
+        byte[] stored = first.toByteArray();
+        for (int layer = 1; layer < layers; layer++) stored = deflate(stored);
+        assertThat(stored.length).isLessThan(300_000);
+        var filters = new COSArray();
+        for (int layer = 0; layer < layers; layer++) filters.add(COSName.FLATE_DECODE);
+        Path documents = Files.createDirectory(root.resolve("documents"));
+        writePdfWithContent(documents.resolve("budget-layers.pdf"), stored, filters);
+        CarlosProperties properties = mock(CarlosProperties.class);
+        when(properties.getProperty("DOCUMENT_DIR")).thenReturn(documents.toString());
+        long heapBefore = Runtime.getRuntime().totalMemory() - Runtime.getRuntime().freeMemory();
+        try (MockedStatic<CarlosProperties> settings = mockStatic(CarlosProperties.class)) {
+            settings.when(CarlosProperties::getInstance).thenReturn(properties);
+            var result = ClinicalSummaryTextExtractor.document("budget-layers.pdf", "application/pdf", ExtractionBudget.display());
+            assertThat(result.text()).isEmpty();
+            assertThat(result.complete()).isFalse();
+            assertThat(result.reason()).isEqualTo(ClinicalSummaryTextExtractor.DECODED_LIMIT_REASON);
+        }
+        long heapAfter = Runtime.getRuntime().totalMemory() - Runtime.getRuntime().freeMemory();
+        assertThat(heapAfter - heapBefore).isLessThan(64L * 1024 * 1024);
+    }
+
+    private static byte[] deflate(byte[] data) throws Exception {
+        var out = new ByteArrayOutputStream();
+        try (var deflate = new DeflaterOutputStream(out, new Deflater(Deflater.BEST_COMPRESSION))) {
+            deflate.write(data);
+        }
+        return out.toByteArray();
+    }
+
+    /** A one-page PDF whose only content stream is these raw bytes, with this /Filter entry (a name or an array). */
+    private static void writePdfWithContent(Path file, byte[] raw, org.apache.pdfbox.cos.COSBase filter) throws Exception {
+        try (var pdf = new PDDocument(); var output = new ByteArrayOutputStream()) {
+            var page = new PDPage();
+            pdf.addPage(page);
+            var content = new PDStream(pdf);
+            try (var rawOut = content.getCOSObject().createRawOutputStream()) {
+                rawOut.write(raw);
+            }
+            content.getCOSObject().setItem(COSName.FILTER, filter);
+            page.setContents(content);
+            pdf.save(output);
+            Files.write(file, output.toByteArray());
+        }
     }
 
     @Test

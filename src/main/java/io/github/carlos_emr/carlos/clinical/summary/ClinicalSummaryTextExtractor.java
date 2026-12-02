@@ -8,7 +8,9 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 import java.io.File;
+import java.io.FilterInputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -135,29 +137,67 @@ final class ClinicalSummaryTextExtractor {
     private static long decodedSize(COSStream stream, long room) {
         List<String> filters = filterNames(stream.getFilters());
         if (filters == null) return -1;
-        boolean deflate = false;
+        // The chain must be some deflate layers from the start, then (optionally) image codecs. Every deflate layer is
+        // inflated, one inside the next, and each layer's output is held to the limit, so [FlateDecode FlateDecode]
+        // cannot hide a bomb behind a first layer that looks small. Anything else in the chain (LZW, run-length,
+        // ASCII85, ASCIIHex, a deflate after an image codec) cannot be bounded here.
+        int layers = 0;
+        boolean imageCodec = false;
         for (String filter : filters) {
             switch (filter) {
-                case "FlateDecode", "Fl" -> deflate = true;
-                case "DCTDecode", "DCT", "JPXDecode", "CCITTFaxDecode", "CCF", "JBIG2Decode" -> { }
+                case "FlateDecode", "Fl" -> {
+                    if (imageCodec) return -1;
+                    layers++;
+                }
+                case "DCTDecode", "DCT", "JPXDecode", "CCITTFaxDecode", "CCF", "JBIG2Decode" -> imageCodec = true;
                 default -> { return -1; }
             }
         }
-        if (!deflate) return stream.getLength() <= room ? Math.max(0, stream.getLength()) : -1;
-        // A deflate stream is inflated from its raw bytes only when it is the first filter (the others are image
-        // codecs that follow it).
-        if (!"FlateDecode".equals(filters.get(0)) && !"Fl".equals(filters.get(0))) return -1;
-        try (var inflater = new InflaterInputStream(stream.createRawInputStream())) {
+        if (layers == 0) return stream.getLength() <= room ? Math.max(0, stream.getLength()) : -1;
+        try (InputStream chain = inflateLayers(stream.createRawInputStream(), layers, room)) {
             byte[] buffer = new byte[8192];
             long counted = 0;
             int read;
-            while ((read = inflater.read(buffer)) > 0) {
-                counted += read;
-                if (counted > room) return -1;
-            }
+            while ((read = chain.read(buffer)) > 0) counted += read;
             return counted;
         } catch (IOException | RuntimeException corrupt) {
             return -1;
+        }
+    }
+
+    /** {@code raw} inflated {@code layers} times, each layer's output limited to {@code room} bytes (an IOException past it). */
+    private static InputStream inflateLayers(InputStream raw, int layers, long room) {
+        InputStream in = raw;
+        for (int layer = 0; layer < layers; layer++) in = new LimitedInputStream(new InflaterInputStream(in), room);
+        return in;
+    }
+
+    /** Fails with an IOException once more than the allowed number of bytes has been read through it. */
+    private static final class LimitedInputStream extends FilterInputStream {
+        private long left;
+
+        LimitedInputStream(InputStream in, long limit) {
+            super(in);
+            this.left = limit;
+        }
+
+        @Override
+        public int read() throws IOException {
+            int value = super.read();
+            if (value >= 0) spend(1);
+            return value;
+        }
+
+        @Override
+        public int read(byte[] buffer, int offset, int length) throws IOException {
+            int read = super.read(buffer, offset, length);
+            if (read > 0) spend(read);
+            return read;
+        }
+
+        private void spend(long bytes) throws IOException {
+            left -= bytes;
+            if (left < 0) throw new IOException("Decoded PDF stream limit reached");
         }
     }
 
