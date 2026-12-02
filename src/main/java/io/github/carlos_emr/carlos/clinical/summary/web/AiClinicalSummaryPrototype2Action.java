@@ -23,20 +23,27 @@ import java.util.NoSuchElementException;
 /** Read-only view with explicit, validated demographic scope. No artifact-path or model parameters. */
 public final class AiClinicalSummaryPrototype2Action extends ActionSupport {
     public static final String ENABLED_PROPERTY = "clinical.ai_summary_prototype.enabled";
-    private final SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final SecurityInfoManager securityInfoManager;
     private final ClinicalSummaryArtifactProvider provider = new SyntheticClinicalSummaryProvider();
     private final ClinicalSummaryArtifactProvider chartProvider;
     private final ClinicalSummaryGenerationService generator;
 
+    /** Struts creates the action with no arguments; this is the one place its bean is looked up. */
     public AiClinicalSummaryPrototype2Action() {
-        this(null);
+        this(SpringUtils.getBean(SecurityInfoManager.class), null, null);
     }
 
     AiClinicalSummaryPrototype2Action(ClinicalSummaryArtifactProvider chartProvider) {
-        this(chartProvider, null);
+        this(SpringUtils.getBean(SecurityInfoManager.class), chartProvider, null);
     }
 
     AiClinicalSummaryPrototype2Action(ClinicalSummaryArtifactProvider chartProvider, ClinicalSummaryGenerationService generator) {
+        this(SpringUtils.getBean(SecurityInfoManager.class), chartProvider, generator);
+    }
+
+    AiClinicalSummaryPrototype2Action(SecurityInfoManager securityInfoManager, ClinicalSummaryArtifactProvider chartProvider,
+            ClinicalSummaryGenerationService generator) {
+        this.securityInfoManager = securityInfoManager;
         this.chartProvider = chartProvider;
         this.generator = generator;
     }
