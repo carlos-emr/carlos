@@ -99,6 +99,7 @@
                 <interceptor-ref name="alias"/>
                 <interceptor-ref name="servletConfig"/>
                 <interceptor-ref name="httpMethod"/>
+                <interceptor-ref name="actionExtension"/>
                 <interceptor-ref name="i18n"/>
                 <interceptor-ref name="csp">
                     <param name="disabled">false</param>
@@ -140,6 +141,7 @@
                 <interceptor-ref name="carlosException"/>
                 <interceptor-ref name="servletConfig"/>
                 <interceptor-ref name="httpMethod"/>
+                <interceptor-ref name="actionExtension"/>
                 <interceptor-ref name="prepare"/>
                 <interceptor-ref name="checkbox"/>
                 <interceptor-ref name="datetime"/>

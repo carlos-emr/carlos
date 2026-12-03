@@ -218,11 +218,11 @@
   }, {
     "groupId" : "com.github.ben-manes.caffeine",
     "artifactId" : "caffeine",
-    "version" : "3.2.4",
+    "version" : "3.3.1",
     "scope" : "compile",
     "type" : "jar",
     "optional" : false,
-    "integrity" : "sha512:aSPRuCbjcjqdWLCSYmBFvbrEjdkedYs7eBZN4xEFA1NDFF0UwgoAtiZYt9Hf8qXPt0dbIAzGMNzZZ8RzLCYo7g=="
+    "integrity" : "sha512:bNXvw/LUqlix8PaFAzR6cwWUqdMIKQ6Uoc0qAaGrB1VEfjBbCDcO1rZjEVg+ZyjGNYwTmAjNCj20gB23MR+WdQ=="
   }, {
     "groupId" : "com.github.javaparser",
     "artifactId" : "javaparser-core",
@@ -1106,19 +1106,19 @@
   }, {
     "groupId" : "org.apache.struts",
     "artifactId" : "struts2-core",
-    "version" : "7.4.0",
+    "version" : "7.5.1",
     "scope" : "compile",
     "type" : "jar",
     "optional" : false,
-    "integrity" : "sha512:B7FDF4SybGSnyu+iSSUscMwS6pGbZIIuRDavuWSS8HPpyhAL0H034Qkz3Urn/G3nbvsoIuvlpuOmTcfcKnvGqg=="
+    "integrity" : "sha512:rARK72h3cddx2AA81bXzLovCkng79/9LvBJhtrDUJn7XSuxS5K6eE4PRVRhY6X9LnfW950QuUM6If8WFLGoxvQ=="
   }, {
     "groupId" : "org.apache.struts",
     "artifactId" : "struts2-spring-plugin",
-    "version" : "7.4.0",
+    "version" : "7.5.1",
     "scope" : "compile",
     "type" : "jar",
     "optional" : false,
-    "integrity" : "sha512:B8+EmlzlgOluoDvjEwcRQIKSZOzoGFqHGMD4SeylYs42Ef5bpU8kkEifLdgQ8q4ybKwMcktxlDLOXBSO6HsmUQ=="
+    "integrity" : "sha512:6QUYYbQxxcjdFS3KOwL4yoRwPGr/FJZFCaYwZhOss6FBfToxiPokznq1wLAognOGya7hHygJsI9xEUHbF82X/g=="
   }, {
     "groupId" : "org.apache.tomcat.embed",
     "artifactId" : "tomcat-embed-core",
@@ -2291,11 +2291,11 @@
   }, {
     "groupId" : "org.webjars",
     "artifactId" : "webjars-locator-lite",
-    "version" : "1.1.4",
+    "version" : "1.1.5",
     "scope" : "compile",
     "type" : "jar",
     "optional" : false,
-    "integrity" : "sha512:ANqT84UJQaC8rpkXKweTLjVxVG+8RpjGJSflnS453USXJMy5lphmnPbOjxCPSxz/RGkTIxGdAovhIZkR+s0PwA=="
+    "integrity" : "sha512:F3T9bNdlqGTLzChwY7R36thVP1S5OGXg/vsCPvyjG6Jte8iHfZ3JNINgCTIzB0b8hgw08wLzpmwh+P1UM0Lbug=="
   }, {
     "groupId" : "org.xhtmlrenderer",
     "artifactId" : "flying-saucer-core",
