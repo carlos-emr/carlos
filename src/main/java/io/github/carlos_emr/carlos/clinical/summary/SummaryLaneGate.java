@@ -27,6 +27,9 @@ import java.util.concurrent.TimeUnit;
  * <p>The gate holds the model server, not a feature: it is taken per model call, not per document, so a background
  * job never holds the model for more than one call and is asked again before each next step. Ollama's own queue is
  * first in, first out, which is why the order is decided here and the server gets one call at a time per slot.
+ * That holds for the direct Ollama adapter. Through a gateway ({@code agent=http}) one call is the gateway's whole
+ * document pipeline (pre-screen, draft, review), so one permit covers several model steps, and closing the connection
+ * frees CARLOS but does not stop the gateway's own model calls until it next writes (an L1 follow-up).
  *
  * <p>The lane travels with the thread, like {@link GenerationDeadline}: a background worker enters
  * {@link Lane#BACKGROUND} for its whole job, and a pipeline's worker threads enter the lane of the thread that
@@ -85,7 +88,8 @@ public final class SummaryLaneGate {
      *
      * @param maxWaitMillis how long the caller may wait; the call's own timeout or the generation's time left
      * @return a permit to close when the model call ends (try-with-resources)
-     * @throws ModelServerBusyException when no slot came free in time (a fixed message for the clinician)
+     * @throws ModelServerBusyException when no slot came free in time (a fixed message for the clinician). For a
+     *     background caller this means "try later", not a failure of the work: clinicians kept the model busy.
      * @throws InterruptedException when the waiting thread is interrupted
      */
     Permit acquire(long maxWaitMillis) throws ModelServerBusyException, InterruptedException {
@@ -166,7 +170,10 @@ public final class SummaryLaneGate {
         for (Permit permit : held) {
             if (permit.lane == Lane.BACKGROUND && permit.markCancelled()) {
                 cancellations++;
-                permit.runCancelHook();
+                Runnable hook = permit.onCancel;
+                // Not under this monitor: disconnect() may drain a response body, and every caller of the gate would wait
+                // for it. A hook registered after this point runs at registration instead (Permit#onCancel).
+                if (hook != null) Thread.startVirtualThread(() -> Permit.runSafely(hook));
             }
         }
     }
@@ -229,10 +236,6 @@ public final class SummaryLaneGate {
             if (cancelled) return false;
             cancelled = true;
             return true;
-        }
-
-        private void runCancelHook() {
-            if (onCancel != null) runSafely(onCancel);
         }
 
         private static void runSafely(Runnable hook) {
