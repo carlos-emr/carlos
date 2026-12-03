@@ -63,21 +63,47 @@ import org.springframework.orm.jpa.EntityManagerFactoryUtils;
 import org.springframework.orm.jpa.JpaTransactionManager;
 
 /**
- * The staff approval core against a REAL database: the committed V1.0.83 DDL (with the MariaDB-only clauses
- * rewritten for H2, see {@link #h2Ddl}), the real JDBC DAOs, a real Hibernate session factory and a real
- * Spring {@link JpaTransactionManager}, real commits and real rollbacks. Every database is unique and destroyed
- * after the class. Only the staff identity, the clinic signing key, the property row holding the key inventory,
- * the clock and the portal import boundary are substituted (as in the in-memory state tests).
+ * The staff approval core against a REAL database: the real JDBC DAOs, a real Hibernate session factory and a real
+ * Spring {@link JpaTransactionManager}, real commits and real rollbacks, in one of two modes:
  *
- * <p>What H2 does NOT prove (MariaDB-only, still needs the opt-in MariaDB tier): the {@code BINARY x=BINARY ?}
- * byte comparison operator (a connection bridge strips it; H2 compares strings case-sensitively, the same result
- * for the columns involved, but H2 does not prove the {@code ascii_bin}/{@code utf8mb4_bin} collations),
- * InnoDB gap/next-key and current-read locking (H2's MVCC differs), the deadlock and lock-wait error codes
- * 1213/1205/1020 that drive the owner's retry, the {@code DELIMITER} preflight procedure, and the real clinic
- * signing key material (a FAKE fixture key signs here).
+ * <ul>
+ * <li><b>H2 (the default; runs in every build).</b> The committed V1.0.83 DDL with the MariaDB-only clauses
+ * rewritten for H2 (see {@link #h2Ddl}). Every database is unique and destroyed after the class.</li>
+ * <li><b>MariaDB (opt in).</b> Set {@code -Dmycarlos.approval.test.credentials=<file>}, a JSON file with {@code url},
+ * {@code username}, {@code password} and {@code schema}. The schema must be a scratch schema whose name contains
+ * {@code scratch} or {@code runtime} (the test deletes every approval row in it before each test), already migrated
+ * to V1.0.83 or later, with patients 1 and 2 in {@code demographic}. The DDL is then the migration itself, nothing is
+ * bridged, and {@code BINARY}, {@code <=>}, {@code FOR UPDATE}, the collations and the CHECKs run under MariaDB.
+ * <b>The MariaDB mode has not been run by its author</b> (no scratch schema was available when it was written); the
+ * first run may need small fixes to the reset or to the expected error text.</li>
+ * </ul>
+ *
+ * Only the staff identity, the clinic signing key, the property row holding the key inventory, the clock and the
+ * portal import boundary are substituted (as in the in-memory state tests).
+ *
+ * <p><b>This class is the only real-database coverage of the approval core.</b> {@code
+ * PortalMyCarlosDeliveryMariaIntegrationTest} and {@code PortalMyCarlosDeliverySyncMariaIntegrationTest} use the binding
+ * and accepted-device DAOs and the transaction owner, but not the challenge DAO or the approval outbox DAO, so without
+ * the MariaDB mode of this class these MariaDB-only behaviours are <b>unproven</b> for those tables: the
+ * {@code BINARY x=BINARY ?} byte comparison (H2 strips it; H2 compares strings case-sensitively, the same result for
+ * the columns involved, but does not prove the {@code ascii_bin}/{@code utf8mb4_bin} collations), the {@code <=>}
+ * null-safe equality (H2 gets {@code IS NOT DISTINCT FROM}), InnoDB gap, next-key and current-read locking behind
+ * {@code FOR UPDATE} (H2's MVCC differs), the deadlock and lock-wait error codes 1213/1205/1020 that drive the owner's
+ * retry (never raised here), the CHECK constraints under MariaDB's semantics, the {@code DELIMITER} preflight procedure
+ * (dropped here) and the real clinic signing key material (a FAKE fixture key signs). Neither mode is a CI gate by
+ * itself: the MariaDB mode is skipped unless the property is set.
  */
 @Tag("integration")
-class PortalMyCarlosDeviceApprovalH2IntegrationTest {
+class PortalMyCarlosDeviceApprovalDatabaseIntegrationTest {
+    /** A JSON file (url, username, password, schema) naming a scratch MariaDB schema; absent means H2. */
+    private static final String CREDENTIALS_PROPERTY = "mycarlos.approval.test.credentials";
+    private static boolean mariaDb;
+    private static String dbUser = "sa";
+    private static String dbPassword = "";
+    private static String schema;
+    /** The operators and messages of the two engines differ in text only; a pattern accepts either's. */
+    private static final String UNIQUE_REFUSED = "(?is).*(Unique index|Duplicate entry).*";
+    private static final String FOREIGN_KEY_REFUSED = "(?is).*(Referential integrity|foreign key constraint fails).*";
     private static final Path MIGRATION = Path.of(System.getProperty("basedir", "."),
             "database/mysql/migration/common/V1.0.83__mycarlos_accepted_device_approval.sql");
     private static final int PATIENT = 1;
@@ -87,6 +113,11 @@ class PortalMyCarlosDeviceApprovalH2IntegrationTest {
 
     // ---- the harness -------------------------------------------------------------------------------------------
 
+    /** A new connection to the database under test (autocommit, as every helper here wants it). */
+    private static Connection connect() throws SQLException {
+        return DriverManager.getConnection(url, dbUser, dbPassword);
+    }
+
     /**
      * Wraps every H2 connection so the one MariaDB-only operator the DAOs use, {@code BINARY expr}, reaches H2 as
      * {@code expr}. Nothing else in a statement is changed.
@@ -94,7 +125,7 @@ class PortalMyCarlosDeviceApprovalH2IntegrationTest {
     public static final class MariaDbBridge implements ConnectionProvider {
         @Override
         public Connection getConnection() throws SQLException {
-            Connection real = DriverManager.getConnection(url, "sa", "");
+            Connection real = connect();
             return (Connection) Proxy.newProxyInstance(MariaDbBridge.class.getClassLoader(), new Class<?>[] {Connection.class},
                     (proxy, method, args) -> {
                         try {
@@ -136,15 +167,37 @@ class PortalMyCarlosDeviceApprovalH2IntegrationTest {
 
     @BeforeAll
     static void openDatabase() throws Exception {
-        url = "jdbc:h2:mem:mycarlos_approval_" + UUID.randomUUID() + ";MODE=MySQL;DB_CLOSE_DELAY=-1;LOCK_TIMEOUT=10000";
-        // Demographic has an association to Provider, so both are mapped (the pattern of PregnancyTransactionIntegrationTest).
-        factory = new Configuration().addAnnotatedClass(Demographic.class).addAnnotatedClass(Provider.class)
-                .setProperty("hibernate.connection.provider_class", MariaDbBridge.class.getName())
-                .setProperty("hibernate.hbm2ddl.auto", "create-drop")
+        String credentials = System.getProperty(CREDENTIALS_PROPERTY);
+        mariaDb = credentials != null;
+        // The same options in both modes: what Spring's HibernateJpaVendorAdapter sets so a custom isolation level can be applied
+        // to the held connection. Demographic has an association to Provider, so both are mapped (the pattern of
+        // PregnancyTransactionIntegrationTest); on MariaDB they are only metadata, no table is created or dropped.
+        var configuration = new Configuration().addAnnotatedClass(Demographic.class).addAnnotatedClass(Provider.class)
                 .setProperty("hibernate.show_sql", "false")
-                // What Spring's HibernateJpaVendorAdapter sets so a custom isolation level can be applied to the held connection.
-                .setProperty("hibernate.connection.handling_mode", "DELAYED_ACQUISITION_AND_HOLD")
-                .buildSessionFactory();
+                .setProperty("hibernate.connection.handling_mode", "DELAYED_ACQUISITION_AND_HOLD");
+        if (mariaDb) {
+            JsonNode settings = JSON.readTree(Files.readAllBytes(Path.of(credentials)));
+            url = settings.path("url").asText();
+            dbUser = settings.path("username").asText();
+            dbPassword = settings.path("password").asText();
+            schema = settings.path("schema").asText();
+            // The test deletes every approval row in the schema: only a schema that says it is a scratch one is accepted.
+            if (!schema.matches("[a-z0-9_]*(scratch|runtime)[a-z0-9_]*")) {
+                throw new IllegalStateException("the MariaDB schema for this test must be a scratch schema (its name contains scratch or runtime)");
+            }
+            try (Connection c = connect(); Statement s = c.createStatement(); ResultSet r = s.executeQuery("SELECT DATABASE()")) {
+                if (!r.next() || !schema.equals(r.getString(1))) throw new IllegalStateException("the credentials do not select the named schema");
+            }
+            configuration.setProperty("hibernate.connection.url", url).setProperty("hibernate.connection.username", dbUser)
+                    .setProperty("hibernate.connection.password", dbPassword)
+                    .setProperty("hibernate.connection.driver_class", "org.mariadb.jdbc.Driver")
+                    .setProperty("hibernate.hbm2ddl.auto", "none");
+        } else {
+            url = "jdbc:h2:mem:mycarlos_approval_" + UUID.randomUUID() + ";MODE=MySQL;DB_CLOSE_DELAY=-1;LOCK_TIMEOUT=10000";
+            configuration.setProperty("hibernate.connection.provider_class", MariaDbBridge.class.getName())
+                    .setProperty("hibernate.hbm2ddl.auto", "create-drop");
+        }
+        factory = configuration.buildSessionFactory();
         manager = new JpaTransactionManager(factory);
         // The owner asks for REPEATABLE_READ, which Spring's default JPA dialect refuses; production gets the Hibernate dialect
         // from its vendor adapter (spring_jpa.xml), so the test sets the same one.
@@ -154,15 +207,39 @@ class PortalMyCarlosDeviceApprovalH2IntegrationTest {
     @AfterAll
     static void closeDatabase() throws Exception {
         if (factory != null) factory.close();
-        try (Connection c = DriverManager.getConnection(url, "sa", ""); Statement s = c.createStatement()) {
+        if (mariaDb) return;   // the scratch schema is left as it is; the next run empties it
+        try (Connection c = connect(); Statement s = c.createStatement()) {
             s.execute("DROP ALL OBJECTS");
             s.execute("SHUTDOWN");
         }
     }
 
+    /** The statements that empty a MariaDB scratch schema's approval tables (constants, never request data). */
+    private static final List<String> EMPTY_STATEMENTS = List.of(
+            "DELETE FROM mycarlos_device_approval_outbox",
+            "DELETE FROM mycarlos_accepted_device",
+            "DELETE FROM mycarlos_device_approval_challenge",
+            "DELETE FROM mycarlos_patient_binding",
+            "DELETE FROM providerLabRoutingLock");
+
+    /**
+     * Every approval row of a MariaDB scratch schema removed, on one connection so that the foreign-key checks that
+     * the circular keys (binding, challenge, accepted device) would trip can be switched off for the deletes.
+     */
+    private static void emptyMariaDbTables() throws SQLException {
+        try (Connection c = connect(); Statement s = c.createStatement()) {
+            s.execute("SET FOREIGN_KEY_CHECKS=0");
+            for (String statement : EMPTY_STATEMENTS) s.execute(statement);
+            s.execute("SET FOREIGN_KEY_CHECKS=1");
+        }
+        // The migration was applied to the schema ahead of the run, and the two patients must exist for the foreign keys.
+        long patients = ((Number) row("SELECT COUNT(*) AS n FROM demographic WHERE demographic_no IN (1, 2)").get("n")).longValue();
+        if (patients != 2) throw new IllegalStateException("the scratch schema needs demographic rows 1 and 2");
+    }
+
     /** One parameterized statement on its own connection (committed at once); byte[], Instant and plain values are bound. */
     private static void exec(String sql, Object... parameters) {
-        try (Connection c = DriverManager.getConnection(url, "sa", ""); PreparedStatement statement = c.prepareStatement(sql)) {
+        try (Connection c = connect(); PreparedStatement statement = c.prepareStatement(sql)) {
             bind(statement, parameters);
             statement.execute();
         } catch (SQLException failure) {
@@ -193,7 +270,7 @@ class PortalMyCarlosDeviceApprovalH2IntegrationTest {
     }
 
     private static Map<String, Object> row(String sql, Object... parameters) {
-        try (Connection c = DriverManager.getConnection(url, "sa", ""); PreparedStatement statement = c.prepareStatement(sql)) {
+        try (Connection c = connect(); PreparedStatement statement = c.prepareStatement(sql)) {
             bind(statement, parameters);
             try (ResultSet rows = statement.executeQuery()) {
                 if (!rows.next()) return Map.of();
@@ -235,20 +312,24 @@ class PortalMyCarlosDeviceApprovalH2IntegrationTest {
 
     @BeforeEach
     void freshSchemaAndService() throws Exception {
-        // A new schema per test: the tables are dropped (circular foreign keys need CASCADE) and rebuilt from the real migration.
-        exec("DROP TABLE IF EXISTS mycarlos_device_approval_outbox CASCADE");
-        exec("DROP TABLE IF EXISTS mycarlos_accepted_device CASCADE");
-        exec("DROP TABLE IF EXISTS mycarlos_device_approval_challenge CASCADE");
-        exec("DROP TABLE IF EXISTS mycarlos_patient_binding CASCADE");
-        exec("DROP TABLE IF EXISTS providerLabRoutingLock");
-        for (String statement : h2Ddl(Files.readString(MIGRATION, StandardCharsets.UTF_8))) exec(statement);
-        exec("CREATE TABLE providerLabRoutingLock (lab_no INT NOT NULL PRIMARY KEY)");
-        exec("DELETE FROM demographic");
-        for (int patient = 1; patient <= 2; patient++) {
-            exec("""
-                    INSERT INTO demographic (demographic_no,first_name,last_name,sex,year_of_birth,month_of_birth,date_of_birth,patient_status)
-                    VALUES (?, ?, 'Approval fixture', 'F', '1980', '01', '02', 'AC')
-                    """, patient, "FAKE Synthetic " + patient);
+        if (mariaDb) {
+            emptyMariaDbTables();
+        } else {
+            // A new schema per test: the tables are dropped (circular foreign keys need CASCADE) and rebuilt from the real migration.
+            exec("DROP TABLE IF EXISTS mycarlos_device_approval_outbox CASCADE");
+            exec("DROP TABLE IF EXISTS mycarlos_accepted_device CASCADE");
+            exec("DROP TABLE IF EXISTS mycarlos_device_approval_challenge CASCADE");
+            exec("DROP TABLE IF EXISTS mycarlos_patient_binding CASCADE");
+            exec("DROP TABLE IF EXISTS providerLabRoutingLock");
+            for (String statement : h2Ddl(Files.readString(MIGRATION, StandardCharsets.UTF_8))) exec(statement);
+            exec("CREATE TABLE providerLabRoutingLock (lab_no INT NOT NULL PRIMARY KEY)");
+            exec("DELETE FROM demographic");
+            for (int patient = 1; patient <= 2; patient++) {
+                exec("""
+                        INSERT INTO demographic (demographic_no,first_name,last_name,sex,year_of_birth,month_of_birth,date_of_birth,patient_status)
+                        VALUES (?, ?, 'Approval fixture', 'F', '1980', '01', '02', 'AC')
+                        """, patient, "FAKE Synthetic " + patient);
+            }
         }
         audits.clear();
         write = true;
@@ -418,9 +499,16 @@ class PortalMyCarlosDeviceApprovalH2IntegrationTest {
         JsonNode state = vector.path("local_state");
         // Not representable against the real schema or boundary: said out loud, never silently passed.
         assumeTrue(!id.equals("first_csrf_denied"), "an HTTP/CSRF boundary case, not a core state (the in-memory test says the same)");
-        assumeTrue(!id.equals("later_portal_active_pending_is_not_local_acceptance"),
-                "the state (a challenge pointing at a predecessor with no accepted row) is refused by the foreign key fk_mycarlos_challenge_predecessor");
-        assumeTrue(!id.equals("later_candidate_kid_other_binding"), "needs a second patient binding with the candidate device: not built here");
+        // These two cannot be set up as a hand-installed row (the foreign key refuses a challenge that points at a predecessor
+        // with no accepted row; a second patient's binding must come from the product), so each is built by the product's own flow.
+        if (id.equals("later_portal_active_pending_is_not_local_acceptance")) {
+            replayPredecessorNeverAcceptedLocally(vector);
+            return;
+        }
+        if (id.equals("later_candidate_kid_other_binding")) {
+            replayCandidateBoundToAnotherPatient(vector);
+            return;
+        }
         if (laterFlow || state.path("root_ever_existed").asBoolean()) seedPredecessorRoot();
         var row = install(laterFlow ? later : first, laterFlow);
         String proof = compact(later, "approval");
@@ -463,6 +551,58 @@ class PortalMyCarlosDeviceApprovalH2IntegrationTest {
             assertThat(count("mycarlos_accepted_device")).as("a refusal or retry commits no new acceptance").isEqualTo(acceptedBefore);
             assertThat(count("mycarlos_patient_binding")).as("a refusal or retry commits no new binding").isEqualTo(bindingsBefore);
         }
+    }
+
+    /**
+     * The portal says a predecessor is accepted, CARLOS never accepted it: the refusal is at creation (a stored challenge naming
+     * such a predecessor cannot exist), nothing is stored, and the one root device already accepted is untouched.
+     */
+    private void replayPredecessorNeverAcceptedLocally(JsonNode vector) throws Exception {
+        seedPredecessorRoot();
+        String neverAccepted = data.path("keys").path("rogue").path("device_key_id").asText();
+        nextChallenge = freshChallengeId();
+        String intent = mintIntent("candidate", UUID.randomUUID(), neverAccepted);
+        long challengesBefore = count("mycarlos_device_approval_challenge");
+        long devicesBefore = count("mycarlos_accepted_device");
+
+        assertThatThrownBy(() -> service.createOrReadExactChallenge(PATIENT, intent)).isInstanceOfSatisfying(Refusal.class,
+                refused -> assertThat(refused.code).as(vector.path("id").asText()).isEqualTo(vector.path("expected").asText()));
+
+        assertThat(count("mycarlos_device_approval_challenge")).as("the refused request is not stored").isEqualTo(challengesBefore);
+        assertThat(count("mycarlos_accepted_device")).isEqualTo(devicesBefore);
+    }
+
+    /**
+     * A candidate key that is already an accepted device of ANOTHER patient cannot be taken by this patient: patient 2 is
+     * approved with the key through the product's own flow, then a challenge for the same key (installed for patient 1, as one
+     * made before patient 2's approval would be) must be refused as the contract says, with no device added for patient 1.
+     */
+    private void replayCandidateBoundToAnotherPatient(JsonNode vector) throws Exception {
+        seedPredecessorRoot();   // patient 1's binding is id 1 and its root device is accepted device 1
+        var other = new Scope(scope.clinicId(), "other-recipient-for-patient-2", data.path("public_portal_base_url").asText());
+        var values = claims(first.path("intent").path("claims"));
+        var candidate = data.path("keys").path("candidate");
+        values.put("request_id", UUID.randomUUID().toString());
+        values.put("recipient_id", other.recipientId());
+        values.put("candidate_device_key_id", candidate.path("device_key_id").asText());
+        values.put("candidate_x25519_public_key", candidate.path("x25519_public_key").asText());
+        values.put("candidate_ed25519_public_key", candidate.path("ed25519_public_key").asText());
+        values.put("predecessor_device_key_id", null);
+        String intentForPatientTwo = PortalMyCarlosDeviceApprovalCrypto.sign(Kind.INTENT, values, other,
+                privateKey(candidate, "FAKE_ed25519_private_pkcs8_b64url", "Ed25519"));
+        nextChallenge = freshChallengeId();
+        var forPatientTwo = service.createOrReadExactChallenge(2, intentForPatientTwo);
+        service.acceptFirstFromStaff(session, 2, forPatientTwo.challengeId(), forPatientTwo.challengeHash(), fingerprint(forPatientTwo));
+        assertThat(row("SELECT demographic_no FROM mycarlos_patient_binding WHERE demographic_no=2")).as("patient 2 is bound").isNotEmpty();
+        long devicesBefore = count("mycarlos_accepted_device");
+        var mine = install(later, true);   // patient 1's challenge for the same key, made before patient 2's approval
+
+        String actual = outcome(() -> service.acceptFromCurrentPredecessor(PATIENT, mine.challengeId(), compact(later, "approval")));
+
+        assertThat(actual).as(vector.path("id").asText()).isEqualTo(vector.path("expected").asText());
+        assertThat(count("mycarlos_accepted_device")).as("no device was added for patient 1").isEqualTo(devicesBefore);
+        assertThat(row("SELECT consumed_at FROM mycarlos_device_approval_challenge WHERE challenge_id=?", mine.challengeId().copy()))
+                .as("the challenge stays unconsumed").containsEntry("consumed_at", null);
     }
 
     // ---- explicit row-level scenarios ----------------------------------------------------------------------------
@@ -634,11 +774,13 @@ class PortalMyCarlosDeviceApprovalH2IntegrationTest {
                 SELECT binding_id,device_key_id,x25519_public_key,ed25519_public_key,approval_kind,approval_challenge_id,
                     approved_by_provider_no,approved_by_security_no,staff_verification_method,clinic_acceptance,clinic_acceptance_sha256,accepted_at,version
                 FROM mycarlos_accepted_device WHERE device_key_id=?
-                """, root.candidateKid())).hasMessageContaining("Unique index");
+                """, root.candidateKid())).hasMessageMatching(UNIQUE_REFUSED);
     }
 
     @Test
-    void shouldRollBackEveryRow_whenSigningFailsInsideTheTransaction() throws Exception {
+    void shouldRollBackTheCoordinationLock_andLeaveNoHalfState_whenSigningFailsInsideTheTransaction() throws Exception {
+        // Signing happens before the challenge and outbox rows are written, so only the coordination lock row (written first) is a
+        // real rollback here; shouldRollBackEveryRowOfAnApproval_whenItsLastWriteFails fails after real writes.
         signerFailure = new IllegalStateException("FAKE signing unavailable");
 
         assertThatThrownBy(() -> service.createOrReadExactChallenge(PATIENT, compact(first, "intent")))
@@ -662,21 +804,65 @@ class PortalMyCarlosDeviceApprovalH2IntegrationTest {
         assertThatThrownBy(() -> failingAudit.acceptFirstFromStaff(session, PATIENT, challenge.challengeId(), challenge.challengeHash(), fingerprint(challenge)))
                 .isInstanceOf(RuntimeException.class);
 
-        // Whatever the audit failure did, the database holds either the whole approval or none of it.
-        assertThat(count("mycarlos_patient_binding")).isEqualTo(count("mycarlos_accepted_device"));
+        // The audit runs after the commit, so the approval IS committed whole, whatever the sink did: read back on other connections
+        // (each helper opens its own, so only committed rows are seen).
+        assertThat(count("mycarlos_patient_binding")).as("the binding is committed").isEqualTo(1);
+        assertThat(count("mycarlos_accepted_device")).as("the device is committed").isEqualTo(1);
+        assertThat(row("SELECT consumed_at FROM mycarlos_device_approval_challenge").get("consumed_at")).as("the challenge is consumed").isNotNull();
+        assertThat(outboxMessages("decision")).as("the decision is queued").isEqualTo(1L);
+        // A repeat of the same approval, with the sink working, is the saved decision: nothing is applied twice.
+        var again = acceptFirst(challenge);
+        assertThat(again.historical()).isTrue();
+        assertThat(again.device().current()).isTrue();
+        assertThat(count("mycarlos_accepted_device")).isEqualTo(1);
+        assertThat(outboxMessages("decision")).isEqualTo(1L);
+    }
+
+    @Test
+    void shouldRollBackEveryRowOfAnApproval_whenItsLastWriteFails() throws Exception {
+        var challenge = service.createOrReadExactChallenge(PATIENT, compact(first, "intent"));
+        long messagesBefore = count("mycarlos_device_approval_outbox");
+        // The coordination lock row is kept once any approval has taken it (creating the challenge did): rolling back the failing one
+        // must leave exactly what was there, not remove it and not add another.
+        long locksBefore = count("providerLabRoutingLock");
+        // The approval writes, in order: the binding, the challenge's consumption, the accepted device and, last, the decision
+        // message. A constraint that refuses only a decision message makes the LAST write fail after three real writes, so every
+        // one of them must be undone (a signing failure fails before any of them is written).
+        exec("ALTER TABLE mycarlos_device_approval_outbox ADD CONSTRAINT zz_block_decision CHECK (message_kind <> 'decision')");
+        try {
+            assertThatThrownBy(() -> acceptFirst(challenge)).isInstanceOf(RuntimeException.class);
+
+            assertThat(count("mycarlos_patient_binding")).as("the binding insert was rolled back").isZero();
+            assertThat(count("mycarlos_accepted_device")).as("the device insert was rolled back").isZero();
+            assertThat(row("SELECT consumed_at FROM mycarlos_device_approval_challenge").get("consumed_at"))
+                    .as("the challenge's consumption was rolled back").isNull();
+            assertThat(count("mycarlos_device_approval_outbox")).as("no message was added").isEqualTo(messagesBefore);
+            assertThat(count("providerLabRoutingLock")).as("the coordination lock rows are as they were").isEqualTo(locksBefore);
+            assertThat(audits).as("no audit for an approval that did not commit").isEmpty();
+        } finally {
+            exec("ALTER TABLE mycarlos_device_approval_outbox DROP CONSTRAINT zz_block_decision");
+        }
+        // Nothing half-done blocks the approval once the write can succeed.
+        assertThat(acceptFirst(challenge).historical()).isFalse();
+        assertThat(count("mycarlos_patient_binding")).isEqualTo(1);
+        assertThat(count("mycarlos_accepted_device")).isEqualTo(1);
+        assertThat(outboxMessages("decision")).isEqualTo(1L);
     }
 
     // ---- the real schema's own guards -----------------------------------------------------------------------------
 
     @Test
-    void shouldCreateTheRealMigrationsFourTablesAndTheirConstraintsInH2() throws Exception {
+    void shouldHaveTheRealMigrationsFourTablesAndTheirConstraints() throws Exception {
         assertThat(h2Ddl(Files.readString(MIGRATION, StandardCharsets.UTF_8))).as("the four CREATE TABLEs and the one ALTER TABLE, nothing else").hasSize(5);
         for (String table : List.of("mycarlos_patient_binding", "mycarlos_device_approval_challenge", "mycarlos_accepted_device", "mycarlos_device_approval_outbox")) {
             assertThat(count(table)).isZero();
         }
-        // Spot-check that the CHECK constraints really exist in H2 (they are the migration's, not re-written here).
-        assertThat(((Number) row("SELECT COUNT(*) AS n FROM INFORMATION_SCHEMA.CHECK_CONSTRAINTS WHERE CONSTRAINT_NAME LIKE 'CHK_MYCARLOS_%'").get("n")).longValue())
-                .as("the migration's CHECK constraints").isGreaterThanOrEqualTo(15L);
+        // Spot-check that the CHECK constraints really exist (they are the migration's, not re-written here). MariaDB lists them
+        // in lower case and by schema; H2 in upper case.
+        String checks = mariaDb
+                ? "SELECT COUNT(*) AS n FROM INFORMATION_SCHEMA.CHECK_CONSTRAINTS WHERE UPPER(CONSTRAINT_NAME) LIKE 'CHK_MYCARLOS_%' AND CONSTRAINT_SCHEMA=DATABASE()"
+                : "SELECT COUNT(*) AS n FROM INFORMATION_SCHEMA.CHECK_CONSTRAINTS WHERE CONSTRAINT_NAME LIKE 'CHK_MYCARLOS_%'";
+        assertThat(((Number) row(checks).get("n")).longValue()).as("the migration's CHECK constraints").isGreaterThanOrEqualTo(15L);
     }
 
     @Test
@@ -685,7 +871,7 @@ class PortalMyCarlosDeviceApprovalH2IntegrationTest {
                 INSERT INTO mycarlos_patient_binding (clinic_id,demographic_no,recipient_id,public_portal_base_url,internal_portal_origin,
                     config_binding_sha256,root_device_key_id,created_at,version)
                 VALUES (?, ?, ?, 'https://localhost', 'https://x', ?, ?, CURRENT_TIMESTAMP, 0)
-                """, "c", 99, "r", new byte[32], "k")).hasMessageContaining("Referential integrity");
+                """, "c", 99, "r", new byte[32], "k")).hasMessageMatching(FOREIGN_KEY_REFUSED);
     }
 
     @Test
@@ -696,6 +882,6 @@ class PortalMyCarlosDeviceApprovalH2IntegrationTest {
                     candidate_intent,candidate_intent_sha256,signed_challenge,challenge_sha256,approval_kind,issued_at,expires_at)
                 VALUES (?, ?, NULL, 'c', 1, 'r', 'https://localhost', ?, 'k', ?, ?, ?, ?, ?, ?, 'staff_first', ?, ?)
                 """, new byte[32], new byte[16], new byte[32], new byte[32], new byte[32], new byte[] {0}, new byte[32], new byte[] {0}, new byte[32],
-                Instant.parse("2026-01-01T00:00:00Z"), Instant.parse("2026-01-01T00:10:01Z"))).hasMessageContaining("CHK_MYCARLOS_CHALLENGE_TIME");
+                Instant.parse("2026-01-01T00:00:00Z"), Instant.parse("2026-01-01T00:10:01Z"))).hasMessageMatching("(?is).*chk_mycarlos_challenge_time.*");
     }
 }
