@@ -25,6 +25,12 @@ REPO = HERE.parents[2]
 sys.path.insert(0, os.environ.get("CARLOS_DRAFT_TOOLS") or str(REPO / "tools/ai-clinical-summary-draft"))
 
 import document_distill as distill  # noqa: E402
+try:  # the examination option of the add-back step (carlos #6451), for the length measurement only
+    import section_sentences  # noqa: E402
+    if os.environ.get("CARLOS_SECTION_HEADINGS") == "exam":
+        section_sentences.HEADINGS = section_sentences.EXAM
+except ImportError:  # a baseline checkout has no such step
+    pass
 import document_summary as document  # noqa: E402
 import openrouter_agent as agent  # noqa: E402
 
