@@ -252,8 +252,12 @@ class FurnitureTest(unittest.TestCase):
         self.assertTrue([text for text in asked if TAIL in text], 'the footer sentence was asked about')
         for call in run.summariser():
             self.assertNotIn(TAIL, user_text(call))
-        self.assertTrue(output['points'][-1]['text'].startswith(distill.NOTICE_POINT))
-        self.assertIn('Any summary of this page', output['points'][-1]['text'])   # quoted from the document, as designed
+        # The footer sits on two pages, so two passages were taken out: the notice says how many once the counted notice has
+        # landed (#6459), and is the one-passage sentence before it; either way it quotes the document, as designed.
+        notice = output['points'][-1]['text']
+        self.assertTrue(notice.startswith(distill.NOTICE_POINT)
+                        or notice.startswith('This document contains 2 passages that look like instructions to software'), notice)
+        self.assertIn('Any summary of this page', notice)
         self.assertNotIn(TAIL, json.dumps([p['text'] for p in output['points'][:-1]]))
 
     def test_with_the_flag_off_no_request_carries_a_furniture_line_either(self):
