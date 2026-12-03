@@ -1122,75 +1122,75 @@
   }, {
     "groupId" : "org.apache.tomcat.embed",
     "artifactId" : "tomcat-embed-core",
-    "version" : "11.0.27",
+    "version" : "11.0.29",
     "scope" : "test",
     "type" : "jar",
     "optional" : false,
-    "integrity" : "sha512:ic9YxNIB2xO5fd4hp2pSSxRwzXnnGXpDsbYtTevxep9UnU4z94UBMxoha8Ij/6Mr4/Ln0N0gIeW4fHcQEacOug=="
+    "integrity" : "sha512:3tIaETrl8WE7+G2/amavQV6qfZmEBSVtfbNa8Vn8yGzbWDQzqzn1+MayZs1b2vux7BB1Gy1aFQ/5lQK9wu/uqw=="
   }, {
     "groupId" : "org.apache.tomcat.embed",
     "artifactId" : "tomcat-embed-el",
-    "version" : "11.0.27",
+    "version" : "11.0.29",
     "scope" : "test",
     "type" : "jar",
     "optional" : false,
-    "integrity" : "sha512:1kkELeWNb2Nu+unDhAHBwFnAugtCEKmC7Bx6jVtsntzuUcU4/2r6JcgTEDcHczUBQreKiGI43JN642tHM0vbIw=="
+    "integrity" : "sha512:tQMIVgrjEy8KX5JZgRvlUTEmu6oTTVIIT1RyUTM4kXW/rriWaTwgePdVz4IRh5OpgI5HoBGDELop0Fltw0EUug=="
   }, {
     "groupId" : "org.apache.tomcat.embed",
     "artifactId" : "tomcat-embed-jasper",
-    "version" : "11.0.27",
+    "version" : "11.0.29",
     "scope" : "test",
     "type" : "jar",
     "optional" : false,
-    "integrity" : "sha512:+VRb6b57nEDLZXkC0Wt1BkQmCALwqqdeJduCMWK3f8SW5E8JmKQgrz0SNt3bFo2WZq1cTGMfIgtPLPoJXdmeKA=="
+    "integrity" : "sha512:kVhuNwCkCwTRQfIsMm37d+J8b31vG/vO8P1++6YyNVhm1XdQbulYAjgHEsLYVtfSkDLqiyyAf5db26n5cVBjhw=="
   }, {
     "groupId" : "org.apache.tomcat",
     "artifactId" : "tomcat-annotations-api",
-    "version" : "11.0.27",
+    "version" : "11.0.29",
     "scope" : "test",
     "type" : "jar",
     "optional" : false,
-    "integrity" : "sha512:0znOVm9Rw60TJKyC4o4+c0w/uomsETkhyzqXcSnqu4ylJRY18xyOs9lY7zsCh6nwkDgHiPVPVdYHcLRE6eaSNQ=="
+    "integrity" : "sha512:LS0rDHuXSLofiVE645eHG84mqdOtWfeeuOeWkqm+Q23xxlzPQAZPs0ME0g22hnG2vzsDTOyFqagh1olsW6VTNw=="
   }, {
     "groupId" : "org.apache.tomcat",
     "artifactId" : "tomcat-coyote",
-    "version" : "11.0.27",
+    "version" : "11.0.29",
     "scope" : "provided",
     "type" : "jar",
     "optional" : false,
-    "integrity" : "sha512:bbK9BoKhWCDPAPJVkqM7M7xBbvfuHTDb5Ic7XwlibUkuq8wJ0p6oq2LlTbC/3zgAHhzgCWpdQmu+tPDMIwEyrQ=="
+    "integrity" : "sha512:Lnaj6nfKzuRnU138DQaDONKjKDvjE4b3ZO9jUfwRHmD0y+Ek8jOZKz7IrDQUU0/TfYMYOw240uy0ZT2E6uNGsw=="
   }, {
     "groupId" : "org.apache.tomcat",
     "artifactId" : "tomcat-jni",
-    "version" : "11.0.27",
+    "version" : "11.0.29",
     "scope" : "provided",
     "type" : "jar",
     "optional" : false,
-    "integrity" : "sha512:pzxNCSiIO8WkMmIa2ZF8MiTzjmmcRdTJH2Eghix2FtDvq5dYw6R8cDboFNfEIBPcAsojOOLDvuAN089xTNugGw=="
+    "integrity" : "sha512:Ntram1M6RXhRPcpO3vx4MjEV1uj/YrP/Qnu6q3/uxaJx9Jp+s9ANtFTETHetzE+0KJFt2eMok6+DcVjTyAcAbA=="
   }, {
     "groupId" : "org.apache.tomcat",
     "artifactId" : "tomcat-juli",
-    "version" : "11.0.27",
+    "version" : "11.0.29",
     "scope" : "provided",
     "type" : "jar",
     "optional" : false,
-    "integrity" : "sha512:oEQ/d5t8TNkaKXt/6lRh48T+wl9RxP9tPAbcQzsuTst0TIEgZ7JAZheVUhBrFvrlLGj7TjGegUqrArLtYVjQfQ=="
+    "integrity" : "sha512:eFkPsGfaROHmumpYKHkOVVKPm9qCbPEWIp0EYOAgwd6gaUs5vrHREOIuwX1loC6FwkqduraLpN1suMa5flvzsQ=="
   }, {
     "groupId" : "org.apache.tomcat",
     "artifactId" : "tomcat-servlet-api",
-    "version" : "11.0.27",
+    "version" : "11.0.29",
     "scope" : "provided",
     "type" : "jar",
     "optional" : false,
-    "integrity" : "sha512:+WnntJuZXoV/Ja+bH91j7Phap6sc2SEFyXJPEHV53Ui2lxxPoRXIfDrgXFwFuXR9ba8PsnzWEGm7ud6cpRznhg=="
+    "integrity" : "sha512:cto5VkHW6918zV/Ddk1+VghNxcyXKiCrtwnj5sl13babNuo1lkaoas5N0RVB3DaKqeFMSS/hHdPPogl04Le3yg=="
   }, {
     "groupId" : "org.apache.tomcat",
     "artifactId" : "tomcat-util",
-    "version" : "11.0.27",
+    "version" : "11.0.29",
     "scope" : "provided",
     "type" : "jar",
     "optional" : false,
-    "integrity" : "sha512:o9bVqJgeJQqWlGldFaiZUOJCrlwrMjnB/61xpoAeKdoBPKtOTIXP6gWOsMLhRPgsaDL8tNaNhJDezLN1+vCQgA=="
+    "integrity" : "sha512:/YMzvTx0KKYkR5+GAITDqZkrIOimjpo8ueUr851hI77EWRxi92Xp8+EsbtKlk9ZCKglvyuK13ii6h1NAGq/b8w=="
   }, {
     "groupId" : "org.apache.velocity",
     "artifactId" : "velocity-engine-core",

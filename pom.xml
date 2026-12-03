@@ -342,7 +342,7 @@
         <!-- Version of the provided-scope Tomcat artifacts we compile against. The servlet
              container actually deployed against is a deployment concern (see the Dockerfile
              base image); this property does not constrain the runtime. -->
-        <tomcat.version>11.0.27</tomcat.version>
+        <tomcat.version>11.0.29</tomcat.version>
         <!-- Bouncy Castle -->
         <bouncycastle.version>1.86</bouncycastle.version>
         <!-- JasperReports -->
