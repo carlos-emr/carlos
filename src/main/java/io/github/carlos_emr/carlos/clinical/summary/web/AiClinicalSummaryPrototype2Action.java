@@ -1,7 +1,11 @@
-/* Copyright (c) 2026 CARLOS Contributors. Licensed under GPL-2.0-or-later. */
+/*
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ * Copyright (C) 2026 CARLOS Contributors
+ */
 package io.github.carlos_emr.carlos.clinical.summary.web;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
 import io.github.carlos_emr.carlos.clinical.summary.ClinicalSummaryArtifact;
 import io.github.carlos_emr.carlos.clinical.summary.ChartClinicalSummaryProvider;
 import io.github.carlos_emr.carlos.clinical.summary.ClinicalSummaryArtifactProvider;
@@ -23,20 +27,19 @@ import java.util.NoSuchElementException;
 /** Read-only view with explicit, validated demographic scope. No artifact-path or model parameters. */
 public final class AiClinicalSummaryPrototype2Action extends ActionSupport {
     public static final String ENABLED_PROPERTY = "clinical.ai_summary_prototype.enabled";
-    private final SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final SecurityInfoManager securityInfoManager;
     private final ClinicalSummaryArtifactProvider provider = new SyntheticClinicalSummaryProvider();
     private final ClinicalSummaryArtifactProvider chartProvider;
     private final ClinicalSummaryGenerationService generator;
 
+    /** Struts creates the action with no arguments; this is the one place its bean is looked up. */
     public AiClinicalSummaryPrototype2Action() {
-        this(null);
+        this(SpringUtils.getBean(SecurityInfoManager.class), null, null);
     }
 
-    AiClinicalSummaryPrototype2Action(ClinicalSummaryArtifactProvider chartProvider) {
-        this(chartProvider, null);
-    }
-
-    AiClinicalSummaryPrototype2Action(ClinicalSummaryArtifactProvider chartProvider, ClinicalSummaryGenerationService generator) {
+    AiClinicalSummaryPrototype2Action(SecurityInfoManager securityInfoManager, ClinicalSummaryArtifactProvider chartProvider,
+            ClinicalSummaryGenerationService generator) {
+        this.securityInfoManager = securityInfoManager;
         this.chartProvider = chartProvider;
         this.generator = generator;
     }
@@ -95,10 +98,20 @@ public final class AiClinicalSummaryPrototype2Action extends ActionSupport {
                 response.sendError(HttpServletResponse.SC_BAD_REQUEST);
                 return NONE;
             }
+            if ("HEAD".equals(request.getMethod())) {
+                // A HEAD carries no body, so it must not cost a chart load: that read every stored document (F2).
+                response.setStatus(HttpServletResponse.SC_OK);
+                return NONE;
+            }
+            // The chart window's CAISI program, the way the other eChart modules resolve it: the window's signed
+            // chartContext when the link carries one, otherwise the program captured for THIS patient when the eChart
+            // was opened. The session-wide "case_program_id" is not used (nothing on the eChart path sets it, and it
+            // could name another patient's program). Null means no authorized context: the notes are left out.
+            String program = ChartProgramContext.resolve(request);
             try {
                 ClinicalSummaryArtifactProvider selected = chartProvider == null
                         ? new ChartClinicalSummaryProvider() : chartProvider;
-                artifact = selected.load(user, ClinicalSummaryRequest.chart(demographicNo));
+                artifact = selected.load(user, ClinicalSummaryRequest.chart(demographicNo, program));
                 boolean eligible = SyntheticSummaryScope.isEligible(artifact);
                 request.setAttribute("summaryGenerationEnabled", generationEnabled);
                 request.setAttribute("summaryGenerationAllowed", generationEnabled && eligible);
@@ -112,7 +125,7 @@ public final class AiClinicalSummaryPrototype2Action extends ActionSupport {
                         ClinicalSummaryArtifact draft = (generator == null ? new ClinicalSummaryGenerationService() : generator)
                                 .generate(artifact);
                         // Recheck access and freshness after the potentially long-running model request.
-                        ClinicalSummaryArtifact fresh = selected.load(user, ClinicalSummaryRequest.chart(demographicNo));
+                        ClinicalSummaryArtifact fresh = selected.load(user, ClinicalSummaryRequest.chart(demographicNo, program));
                         if (!SyntheticSummaryScope.isEligible(fresh)
                                 || !artifact.getView().get("sources").equals(fresh.getView().get("sources"))
                                 || !artifact.getView().get("patient_context").equals(fresh.getView().get("patient_context"))) {
@@ -124,18 +137,23 @@ public final class AiClinicalSummaryPrototype2Action extends ActionSupport {
                         request.setAttribute("summaryGenerated", true);
                     } catch (ClinicalSummaryGenerationException rejected) {
                         // Even a failed request must not render a stale snapshot after access has changed.
-                        artifact = selected.load(user, ClinicalSummaryRequest.chart(demographicNo));
+                        artifact = selected.load(user, ClinicalSummaryRequest.chart(demographicNo, program));
                         request.setAttribute("summaryGenerationAllowed", SyntheticSummaryScope.isEligible(artifact));
                         request.setAttribute("summaryGenerationError", rejected.getMessage());
                         LogAction.addLogSynchronous(user, "ClinicalSummary.generateRejected", "demographicNo=" + demographicNo);
                     } catch (IllegalArgumentException configuration) {
-                        artifact = selected.load(user, ClinicalSummaryRequest.chart(demographicNo));
+                        artifact = selected.load(user, ClinicalSummaryRequest.chart(demographicNo, program));
                         request.setAttribute("summaryGenerationAllowed", SyntheticSummaryScope.isEligible(artifact));
                         request.setAttribute("summaryGenerationError", "The summary agent is not configured correctly. The chart extract is unchanged.");
                     }
                 }
             } catch (NoSuchElementException missing) {
                 response.sendError(HttpServletResponse.SC_NOT_FOUND);
+                return NONE;
+            } catch (IllegalArgumentException unreadable) {
+                // A chart source this build cannot read (the per-row cases are handled where they occur) must end
+                // in a plain answer, not in the Struts error page; the message of the exception is never shown.
+                response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "The chart extract could not be prepared.");
                 return NONE;
             }
             request.setAttribute("summaryDemographicNo", demographicNo);
