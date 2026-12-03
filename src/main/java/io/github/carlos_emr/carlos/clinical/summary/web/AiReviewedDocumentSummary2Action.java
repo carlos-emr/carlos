@@ -5,7 +5,11 @@ import io.github.carlos_emr.carlos.clinical.summary.ClinicalSummaryAgents;
 import io.github.carlos_emr.carlos.clinical.summary.ClinicalSummaryGenerationException;
 import io.github.carlos_emr.carlos.clinical.summary.DocumentSummaryReviewContext;
 import io.github.carlos_emr.carlos.clinical.summary.DocumentSummaryReviewSession;
+import io.github.carlos_emr.carlos.clinical.summary.DocumentSummary;
 import io.github.carlos_emr.carlos.clinical.summary.DocumentSummaryService;
+import io.github.carlos_emr.carlos.clinical.summary.Origin;
+import io.github.carlos_emr.carlos.clinical.summary.SavedDocumentSummaryService;
+import io.github.carlos_emr.carlos.clinical.summary.ScheduledSummaryStatusResolver;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
@@ -32,14 +36,29 @@ public final class AiReviewedDocumentSummary2Action extends ActionSupport {
     private final DocumentSummaryReviewContext context;
     private final DocumentSummaryService suppliedGenerator;
     private final String suppliedModelIdentity;
+    /** Saved summaries (S2), for opening one prepared in the background (S4); null when not wired (tests). */
+    private final SavedDocumentSummaryService saved;
+    /** The background preparation labels (S4); null when not wired (tests). */
+    private final ScheduledSummaryStatusResolver preparation;
+    private final java.util.function.BooleanSupplier savedEnabled;
 
     public AiReviewedDocumentSummary2Action() {
-        this(SpringUtils.getBean(DocumentSummaryReviewContext.class), null, null);
+        this(SpringUtils.getBean(DocumentSummaryReviewContext.class), null, null,
+                SpringUtils.getBean(SavedDocumentSummaryService.class),
+                SpringUtils.getBean(ScheduledSummaryStatusResolver.class), SavedDocumentSummaryService::isEnabled);
     }
     AiReviewedDocumentSummary2Action(DocumentSummaryReviewContext context, DocumentSummaryService generator, String modelIdentity) {
+        this(context, generator, modelIdentity, null, null, () -> false);
+    }
+    AiReviewedDocumentSummary2Action(DocumentSummaryReviewContext context, DocumentSummaryService generator, String modelIdentity,
+            SavedDocumentSummaryService saved, ScheduledSummaryStatusResolver preparation,
+            java.util.function.BooleanSupplier savedEnabled) {
         this.context = context;
         this.suppliedGenerator = generator;
         this.suppliedModelIdentity = modelIdentity;
+        this.saved = saved;
+        this.preparation = preparation;
+        this.savedEnabled = savedEnabled;
     }
     @Override public String execute() throws Exception { return handle("view"); }
     public String generate() throws Exception { return handle("generate"); }
@@ -103,6 +122,11 @@ public final class AiReviewedDocumentSummary2Action extends ActionSupport {
                         io.github.carlos_emr.carlos.clinical.summary.DocumentSummaryReviewBinding.unreviewedNotice(snapshot.noticeLanguage()));
             }
             request.setAttribute("documentSummaryTitle", snapshot.metadata().title());
+            if ("view".equals(operation) && preparation != null) {
+                // A state line only (S4): the page's Generate button opens the prepared draft, unreviewed-warning first.
+                request.setAttribute("documentSummaryPrepared", preparation.forDocument(actor, documentId,
+                        snapshot.scope().patientId()).filter(ScheduledSummaryStatusResolver.DocumentLabel.PREPARED::equals).isPresent());
+            }
             request.setAttribute("documentSummaryReviewWorkflow", true);
             // The sender stack is an explicit integration dependency, never implied by review.
             request.setAttribute("documentSummaryDeliveryReady", false);
@@ -121,13 +145,21 @@ public final class AiReviewedDocumentSummary2Action extends ActionSupport {
                     model = agent.displayName();
                 }
                 final var auditActor = actor;
+                final var summarizer = generator;
+                // A summary prepared in the background (S4) is used only for exactly the captured bytes, this pipeline
+                // and this model; it then passes the same binding.prepare source check as a fresh one. Otherwise the
+                // model is called as before. The review cap still counts it: it bounds held originals, not model time.
+                DocumentSummaryReviewSession.DraftMaker maker = (originalSha256, text) -> {
+                    var prepared = preparedDraft(auditActor, snapshot, summarizer, originalSha256);
+                    return prepared.isPresent() ? prepared.get() : summarizer.summarize(text);
+                };
                 try {
                     pending = DocumentSummaryReviewSession.generate(snapshot.scope(), snapshot.metadata(),
                             () -> {
                                 // Called only once the cap has admitted this request, before any model call.
                                 audit(auditActor, "DocumentSummary.reviewGenerate", snapshot.scope());
                                 return context.read(snapshot);
-                            }, generator, model, actor, snapshot.noticeLanguage());
+                            }, maker, model, actor, snapshot.noticeLanguage());
                 } catch (DocumentSummaryReviewSession.CapacityFullException refused) {
                     // A refusal is its own audit row, never a generation that did not happen.
                     audit(auditActor, "DocumentSummary.reviewGenerateRefused", snapshot.scope());
@@ -283,6 +315,34 @@ public final class AiReviewedDocumentSummary2Action extends ActionSupport {
     }
 
     /** The audit row names the document and the patient; the note carries no document text. */
+    /**
+     * The summary prepared in the background for exactly the captured bytes, if saved summaries are on and one exists
+     * (S4). Only {@link Origin#SCHEDULED} rows: an interactive one is the plain route's. {@code findCurrent} checks the
+     * owner, the viewer's rights and the opt-out and writes its own view row; this adds one naming the reviewed route.
+     * Any failure but a denial falls back to a model call: it can cost time, never show the wrong summary.
+     */
+    private java.util.Optional<DocumentSummary> preparedDraft(LoggedInInfo actor,
+            DocumentSummaryReviewContext.Snapshot snapshot, DocumentSummaryService summarizer, String originalSha256) {
+        if (saved == null || !savedEnabled.getAsBoolean()) return java.util.Optional.empty();
+        try {
+            var key = summarizer.savedSummaryKey(snapshot.scope().documentId(), originalSha256, snapshot.noticeLanguage());
+            if (key.isEmpty()) return java.util.Optional.empty();
+            var current = saved.findCurrent(actor, key.get(), java.util.EnumSet.of(Origin.SCHEDULED));
+            if (current.isEmpty()) return java.util.Optional.empty();
+            var scope = snapshot.scope();
+            LogAction.addLogSynchronous(actor, "DocumentSummary.reviewOpenPrepared", AUDIT_CONTENT,
+                    Integer.toString(scope.documentId()), scope.patientId(),
+                    "documentId=" + scope.documentId() + ";savedSummary=" + current.get().id() + ";origin=" + current.get().origin());
+            return java.util.Optional.of(current.get().shown().toSummary());
+        } catch (SecurityException denied) {
+            throw denied;
+        } catch (IOException | RuntimeException unavailable) {
+            org.apache.logging.log4j.LogManager.getLogger(AiReviewedDocumentSummary2Action.class)
+                    .warn("No prepared summary for a review; summarising now ({})", unavailable.getClass().getSimpleName());
+            return java.util.Optional.empty();
+        }
+    }
+
     private static void audit(LoggedInInfo actor, String action, io.github.carlos_emr.carlos.clinical.summary.DocumentSummaryReviewBinding.Scope scope) {
         LogAction.addLogSynchronous(actor, action, AUDIT_CONTENT, Integer.toString(scope.documentId()),
                 scope.patientId(), "documentId=" + scope.documentId());
