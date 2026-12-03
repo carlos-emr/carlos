@@ -119,6 +119,11 @@ class OllamaTransport:
         self.model, self.digest, self.seed = model, digest, seed
         self.identity = verify_model(self.base, model, digest) if verify else None
 
+    def live_identity(self, timeout=5):
+        """The served model checked again now: an `ollama pull` of the same tag, or a server restarted with another
+        model, changes the digest without restarting this gateway. LocalUpstreamError when it is no longer the frozen one."""
+        return verify_model(self.base, self.model, self.digest, timeout)
+
     def request_body(self, payload):
         """The native /api/chat body for one strict-schema chat payload; ValueError for any other shape."""
         if not isinstance(payload, dict) or payload.get("stream") is not False:

@@ -15,7 +15,9 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 import unittest
+from unittest import mock
 from unittest.mock import patch
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from uuid import uuid4
@@ -61,6 +63,7 @@ class FakeOllama:
 
     def __init__(self, summary):
         self.paths, self.summary, self.digest = [], summary, DIGEST
+        self.swap_after_chats = None   # a number: the served digest changes after that many chat answers (an `ollama pull`)
         fake = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -92,6 +95,8 @@ class FakeOllama:
                     content = {"sentences": [{"id": item["id"], "kind": "clinical"} for item in sentences]}
                 else:
                     content = {"issues": []} if required == ["issues"] else fake.summary
+                if fake.swap_after_chats is not None and fake.paths.count("/api/chat") >= fake.swap_after_chats:
+                    fake.digest = "cd" * 32
                 self.answer({"model": MODEL, "done": True, "done_reason": "stop", "prompt_eval_count": 900,
                              "eval_count": 50, "message": {"role": "assistant", "content": json.dumps(content)}})
 
@@ -310,6 +315,51 @@ class LocalModeTest(unittest.TestCase):
         self.assertNotIn(b"HTTP/1", answer)
         self.assertEqual([], seen)
 
+    def test_a_client_trickling_its_handshake_is_cut_off_at_the_total_deadline(self):
+        handler, seen = self.counting_handler()
+        port = self.serve(handler)
+        with mock.patch.object(local_mode, "HANDSHAKE_SECONDS", 1.5):
+            started = time.monotonic()
+            with socket.create_connection(("127.0.0.1", port), timeout=10) as raw:
+                closed = False
+                # One byte every 0.5 s: each read is well inside the per-read timeout, the whole is not.
+                for byte in b"\x16\x03\x01\x02\x00\x01\x00\x01\xfc\x03\x03" * 4:
+                    try:
+                        raw.sendall(bytes([byte]))
+                        time.sleep(0.5)
+                    except OSError:
+                        closed = True
+                        break
+                if not closed:
+                    raw.settimeout(2)
+                    try:
+                        closed = raw.recv(1) == b""
+                    except OSError:
+                        closed = True
+            elapsed = time.monotonic() - started
+        self.assertTrue(closed)
+        self.assertLess(elapsed, 6)   # cut off near 1.5 s, not after the 22 bytes' 11 s
+        self.assertEqual([], seen)
+
+    def test_connections_over_the_cap_are_closed_and_the_slots_come_back(self):
+        handler, seen = self.counting_handler()
+        with mock.patch.object(local_mode, "MAX_CONNECTIONS", 2), mock.patch.object(local_mode, "HANDSHAKE_SECONDS", 5):
+            port = self.serve(handler)
+            idle = [socket.create_connection(("127.0.0.1", port), timeout=10) for _ in range(2)]
+            time.sleep(0.3)   # both accepted and holding a slot (silent: no ClientHello)
+            with socket.create_connection(("127.0.0.1", port), timeout=5) as third:
+                try:
+                    over = third.recv(1) == b""
+                except OSError:
+                    over = True
+            self.assertTrue(over)
+            for raw in idle:
+                raw.close()
+            time.sleep(0.3)
+            status, body, _ = self.get(port, self.client_context(self.client_key, self.client_certificate))
+        self.assertEqual((200, b"ok"), (status, body))
+        self.assertEqual(["/health"], seen)
+
     # --- /health and the real-text permission ------------------------------------------------------------------------
 
     def test_health_reports_the_local_mode_model_digest_and_permission_over_mutual_tls(self):
@@ -346,6 +396,61 @@ class LocalModeTest(unittest.TestCase):
         self.assertTrue(set(self.fake.paths) <= {"/api/tags", "/api/show", "/api/version", "/api/chat"})
         # The document's text reaches no log line of the gateway.
         self.assertNotIn(MARKER, output.getvalue() + error.getvalue())
+
+    def test_a_model_swapped_after_start_up_refuses_the_document_before_any_model_call(self):
+        gateway = self.gateway()
+        self.fake.digest = "cd" * 32   # `ollama pull` of the same tag while the gateway runs
+        with self.assertRaises(ollama_upstream.LocalUpstreamError):
+            gateway.run_document(self.request(self.real_text))
+        self.assertEqual([], self.chats())
+        self.fake.digest = DIGEST
+        self.assertEqual("completed", gateway.run_document(self.request(self.real_text))["status"])
+
+    def test_a_model_swapped_during_a_document_discards_the_answer(self):
+        gateway = self.gateway()
+        self.fake.swap_after_chats = 1
+        with self.assertRaises(ollama_upstream.LocalUpstreamError):
+            gateway.run_document(self.request(self.real_text))
+        self.assertTrue(self.chats())
+
+    def test_a_swapped_model_answers_502_over_the_listener(self):
+        gateway = self.gateway()
+        port = self.serve(agent.handler_for(gateway))
+        self.fake.digest = "cd" * 32
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            connection = http.client.HTTPSConnection(
+                "127.0.0.1", port, context=self.client_context(self.client_key, self.client_certificate), timeout=60)
+            connection.request("POST", document.PATH, json.dumps(self.request(self.real_text)).encode("utf-8"),
+                               {"Content-Type": "application/json"})
+            response = connection.getresponse()
+            status = response.status
+            response.read()
+            connection.close()
+        self.assertEqual(502, status)
+        self.assertEqual([], self.chats())
+        self.assertNotIn(MARKER, output.getvalue())
+
+    def test_health_reports_the_live_digest_and_withdraws_the_permission_when_the_model_changes(self):
+        gateway = self.gateway()
+        self.assertEqual((DIGEST, True), (local_mode.health(gateway)["digest"], local_mode.health(gateway)["real_text_permitted"]))
+        for broken in ("swapped", "gone", "unreachable"):
+            if broken == "swapped":
+                self.fake.digest = "cd" * 32
+            elif broken == "gone":   # the configured model is no longer on the server
+                self.fake.digest = DIGEST
+                gateway.transport.model, model = "other:1b", gateway.transport.model
+            else:
+                gateway.transport.base, base = "http://127.0.0.1:9", gateway.transport.base
+            report = local_mode.health(gateway)
+            self.assertEqual((None, None, False), (report["digest"], report["ollama_version"], report["real_text_permitted"]),
+                             broken)
+            if broken == "gone":
+                gateway.transport.model = model
+            if broken == "unreachable":
+                gateway.transport.base = base
+        self.fake.digest = DIGEST
+        self.assertTrue(local_mode.health(gateway)["real_text_permitted"])
 
     def test_the_openrouter_gateway_refuses_the_same_text_with_no_upstream_call(self):
         # THE hard rule: a gateway in OpenRouter mode never accepts non-synthetic text, whatever the request says.

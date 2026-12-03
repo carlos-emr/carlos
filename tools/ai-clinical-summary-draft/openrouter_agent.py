@@ -559,11 +559,18 @@ class Gateway:
         self.deadline = self.clock() + 540
         document_summary.validate_request(request, self.allowed.notes, self.config["request_bytes"],
                                           real_text_permitted=self.real_text_permitted)
+        if self.real_text_permitted:
+            # The frozen model, checked live before the first call (agent 1's L1 S1): a model pulled or swapped since
+            # start-up refuses the document (502) instead of summarising it on unmeasured weights.
+            self.transport.live_identity()
         try:
             output = document_distill.run(self.config, request["sources"][0]["text"],
                                           self.complete, protect=True, attest=attested if required else None)
         except pipeline.OutputLimitError:
             raise UpstreamError("Document completion exceeded its output limit; no draft accepted") from None
+        if self.real_text_permitted:
+            # And again after the last call: an answer produced across a swap is discarded, never returned.
+            self.transport.live_identity()
         document_summary.validate_output(output, request["sources"][0]["text"])
         response = {"contract_version": 1, "request_id": request["request_id"],
                     "status": "completed", "output": output}

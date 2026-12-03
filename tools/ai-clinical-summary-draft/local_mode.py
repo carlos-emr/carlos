@@ -21,6 +21,7 @@ from pathlib import Path
 import socket
 import ssl
 import stat
+import threading
 from http.server import ThreadingHTTPServer
 
 import ollama_upstream
@@ -32,6 +33,7 @@ RESOURCES = ROOT.parents[1] / "src/main/resources/clinical/summary"
 PRIVATE_NETWORKS = tuple(ipaddress.ip_network(network) for network in
                          ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "fc00::/7"))
 HANDSHAKE_SECONDS = 10
+MAX_CONNECTIONS = 8   # CARLOS sends one document at a time; a few more for /health and a second clinician
 REQUIRED = frozenset({"upstream", "model", "ollama_url", "ollama_digest", "seed", "listen_address", "port",
                       "tls_certificate", "tls_key", "client_certificate", "client_certificate_sha256"})
 # The tunable settings the OpenRouter mode also has; model, provider and port are set above or here.
@@ -128,6 +130,13 @@ def server_context(config):
     return context
 
 
+def _shut(raw):
+    try:
+        raw.shutdown(socket.SHUT_RDWR)
+    except OSError:
+        pass
+
+
 class MutualTLSServer(ThreadingHTTPServer):
     """The handshake and the client pin check run in each connection's own thread, before any request byte is read."""
 
@@ -136,15 +145,41 @@ class MutualTLSServer(ThreadingHTTPServer):
         self.address_family = socket.AF_INET6 if ":" in address else socket.AF_INET
         self.context = server_context(config)
         self.client_pin = config["client_certificate_sha256"]
+        # At most MAX_CONNECTIONS connections are handled at once (agent 1's L1 S2): any host on the LAN can open TCP
+        # connections, and ThreadingHTTPServer alone starts a thread for each without limit.
+        self.slots = threading.BoundedSemaphore(MAX_CONNECTIONS)
         super().__init__((address, config["port"]), handler)
 
+    def process_request(self, request, client_address):
+        if not self.slots.acquire(blocking=False):
+            self.shutdown_request(request)   # Over the cap: closed before any thread or byte.
+            return
+        try:
+            super().process_request(request, client_address)
+        except BaseException:
+            self.slots.release()
+            raise
+
+    def process_request_thread(self, request, client_address):
+        try:
+            super().process_request_thread(request, client_address)
+        finally:
+            self.slots.release()
+
     def finish_request(self, request, client_address):
+        # The socket timeout bounds each read; the timer bounds the WHOLE handshake, so a client that trickles its
+        # ClientHello a byte at a time is cut off at HANDSHAKE_SECONDS rather than holding a slot indefinitely.
         request.settimeout(HANDSHAKE_SECONDS)
+        cutoff = threading.Timer(HANDSHAKE_SECONDS, _shut, args=(request,))
+        cutoff.daemon = True
+        cutoff.start()
         try:
             connection = self.context.wrap_socket(request, server_side=True)
-        except (ssl.SSLError, OSError):
-            request.close()  # No certificate, the wrong CA, TLS 1.2, or plain HTTP: nothing was read.
+        except (ssl.SSLError, OSError, ValueError):
+            request.close()  # No certificate, the wrong CA, TLS 1.2, plain HTTP, or too slow: nothing was read.
             return
+        finally:
+            cutoff.cancel()
         try:
             presented = connection.getpeercert(binary_form=True) or b""
             if hashlib.sha256(presented).hexdigest() != self.client_pin:
@@ -175,9 +210,15 @@ def code_identity():
 
 def health(gateway):
     """The fixed report CARLOS checks before it sends real text. No document data, no paths, no keys."""
-    identity = getattr(gateway.transport, "identity", None) or {}
+    # The model is checked live at every report (agent 1's L1 S1): the digest is the one the local server serves now, and a
+    # model that is gone, swapped or remote reports no digest and real_text_permitted false, so CARLOS sends nothing.
+    try:
+        live = gateway.transport.live_identity() if gateway.real_text_permitted else None
+    except ollama_upstream.LocalUpstreamError:
+        live = None
     return {"service": "carlos-clinic-ai-gateway", "mode": "local", "upstream": PROVIDER,
-            "model": gateway.config["model"], "digest": gateway.config["ollama_digest"],
-            "ollama_version": identity.get("ollama_version"), "num_ctx": ollama_upstream.NUM_CTX,
-            "prescreen": gateway.config["prescreen"] is True, "real_text_permitted": gateway.real_text_permitted,
+            "model": gateway.config["model"], "digest": live["digest"] if live else None,
+            "ollama_version": live.get("ollama_version") if live else None, "num_ctx": ollama_upstream.NUM_CTX,
+            "prescreen": gateway.config["prescreen"] is True,
+            "real_text_permitted": bool(gateway.real_text_permitted and live),
             "code_sha256": code_identity()}
