@@ -32,6 +32,8 @@ import document_summary
 import prescreen
 import chart_updates
 import host_checks
+import local_mode
+import ollama_upstream
 import pipeline
 from run import build_artifact
 from validate_artifact import SECTION_TITLES, index, references, require, validate_generated
@@ -121,11 +123,15 @@ def read_config(path):
     require(stat.S_ISREG(info.st_mode) and not info.st_mode & 0o077
             and info.st_uid == os.getuid(), "Config must be an owner-only regular file (chmod 600)")
     config = loads(path.read_text(encoding="utf-8"))
+    # The clinic AI machine (design v2): a local model, a mutual-TLS listener, never an OpenRouter key.
+    # Chosen only by this private file; nothing in a request can choose it.
+    if isinstance(config, dict) and config.get("upstream") == local_mode.UPSTREAM:
+        return local_mode.read_config(config, DEFAULTS, validate_settings)
+    require(isinstance(config, dict) and config.pop("upstream", "openrouter") == "openrouter", "Unknown upstream")
     required = (set(DEFAULTS) - {"temperature", "request_bytes", "reasoning_tokens", "section_passes",
                                "section_workers", "host_merge_duplicates", "host_repair",
                                "instruction_check", "prescreen", "prescreen_fence"}) | {"api_key"}
-    require(isinstance(config, dict) and required <= set(config) <= set(DEFAULTS) | {"api_key"},
-            "Invalid config fields")
+    require(required <= set(config) <= set(DEFAULTS) | {"api_key"}, "Invalid config fields")
     config = dict(DEFAULTS, **config)  # Existing private key files remain compatible and single-pass.
     require(isinstance(config["api_key"], str)
             and re.fullmatch(r"[A-Za-z0-9_-]{20,256}", config["api_key"]), "Invalid API key format")
@@ -133,6 +139,12 @@ def read_config(path):
             and re.fullmatch(r"[a-z0-9._-]+/[a-z0-9._-]+", config["model"]), "Use an explicit model ID")
     require(isinstance(config["provider"], str)
             and re.fullmatch(r"[a-z0-9/_-]+", config["provider"]), "Use an explicit provider slug")
+    validate_settings(config)
+    return config  # No "upstream" key: absent means OpenRouter, so this mode's config is byte-identical to before.
+
+
+def validate_settings(config):
+    """The numeric and boolean settings both upstreams share."""
     # The response deadline's ceiling stays inside the 540-second gateway budget.
     for field, minimum, maximum in (("port", 1024, 65535), ("timeout_seconds", 10, 480),
                                      ("max_tokens", 1024, 32768), ("cache_seconds", 0, 900),
@@ -147,7 +159,6 @@ def read_config(path):
     require(all(type(config[key]) is bool for key in ("section_passes", "host_merge_duplicates", "host_repair",
                                                       "instruction_check", "prescreen", "prescreen_fence")),
             "Invalid boolean setting")
-    return config
 
 
 class NoRedirect(HTTPRedirectHandler):
@@ -314,6 +325,9 @@ def read_response(response, deadline):
 
 
 def api_request(config, endpoint, payload=None):
+    # A clinic-AI-machine config can reach real document text, so it may never reach OpenRouter: refused before any
+    # request is built, whatever transport a future change wires in.
+    require(config.get("upstream", "openrouter") == "openrouter", "A local-model gateway never calls OpenRouter")
     require(endpoint in ("key", "chat/completions"), "Unsupported API operation")
     request = Request(API + endpoint,
                       data=None if payload is None else json.dumps(payload).encode("utf-8"),
@@ -411,6 +425,15 @@ class Gateway:
         self.cache_bytes = 0
         self.cache_hits = 0
         self._run = threading.local()  # A host may send a long chart's passes side by side.
+        # Real (non-synthetic) document text is accepted only by a gateway that a private config put in clinic-AI-machine
+        # mode AND whose transport is a verified loopback local model for that same model. Decided once, here; no request,
+        # route or later setting changes it. The chart routes keep the synthetic check in every mode.
+        self.real_text_permitted = (
+            self.config.get("upstream") == local_mode.UPSTREAM
+            and isinstance(transport, ollama_upstream.OllamaTransport)
+            and transport.identity is not None
+            and transport.model == self.config.get("model")
+            and transport.digest == self.config.get("ollama_digest"))
 
     @property
     def deadline(self):
@@ -534,7 +557,8 @@ class Gateway:
             raise prescreen.PrescreenFailed("off")
         attested = {}
         self.deadline = self.clock() + 540
-        document_summary.validate_request(request, self.allowed.notes, self.config["request_bytes"])
+        document_summary.validate_request(request, self.allowed.notes, self.config["request_bytes"],
+                                          real_text_permitted=self.real_text_permitted)
         try:
             output = document_distill.run(self.config, request["sources"][0]["text"],
                                           self.complete, protect=True, attest=attested if required else None)
@@ -732,6 +756,11 @@ def handler_for(gateway):
             self.wfile.write(raw)
 
         def do_GET(self):
+            if gateway.config.get("upstream") == local_mode.UPSTREAM:
+                # What CARLOS checks before it sends real text (design v2 section 3): fixed fields, no document data.
+                self.respond(200 if self.path == "/health" else 404,
+                             local_mode.health(gateway) if self.path == "/health" else {"error": "Not found"})
+                return
             self.respond(200 if self.path == "/health" else 404,
                          {"service": "carlos-openrouter-synthetic", "model": gateway.config["model"],
                           "provider": gateway.config["provider"],
@@ -779,7 +808,7 @@ def handler_for(gateway):
             except DeadlineExceeded as error:
                 print(str(error), flush=True)
                 self.respond(504, {"error": "deadline"})
-            except UpstreamError as error:
+            except (UpstreamError, ollama_upstream.LocalUpstreamError) as error:
                 print(str(error), flush=True)  # Fixed diagnostics, never upstream body or credential.
                 self.respond(502, {"error": "Model service unavailable; see local gateway status"})
             except (ValueError, TypeError, KeyError, OSError):
@@ -824,6 +853,27 @@ def main():
             print(f"Saved private configuration to {path}. Key was not printed.")
             return
         config = read_config(path)
+        if config.get("upstream") == local_mode.UPSTREAM:
+            # The clinic AI machine: the model is checked (listed, frozen digest, not cloud or remote) before any listener
+            # opens, and the only listener is mutual TLS at the configured private address.
+            transport = ollama_upstream.OllamaTransport(config["ollama_url"], config["model"], config["ollama_digest"],
+                                                        config["seed"])
+            if args.command == "check":
+                print(f"Local model verified: {config['model']} digest {config['ollama_digest'][:12]}; "
+                      f"Ollama {transport.identity['ollama_version']}. No document text was sent.")
+                return
+            require(args.command == "serve", "configure writes an OpenRouter config; write a local config by hand")
+            gateway = Gateway(config, transport=transport)
+            require(gateway.real_text_permitted, "The local model could not be verified")
+            with local_mode.MutualTLSServer(config, handler_for(gateway)) as server:
+                print(f"Clinic AI gateway (local model): {config['listen_address']}:{config['port']} mutual TLS / "
+                      f"{config['model']}@{config['ollama_digest'][:12]}; pre-screen on. Keep this terminal open.",
+                      flush=True)
+                try:
+                    server.serve_forever()
+                except KeyboardInterrupt:
+                    pass
+            return
         if args.command == "check":
             result = api_request(config, "key")
             require(isinstance(result.get("data"), dict), "Invalid key-check response")
@@ -838,9 +888,11 @@ def main():
                 server.serve_forever()
             except KeyboardInterrupt:
                 pass
-    except (OSError, ValueError, TypeError, KeyError, UpstreamError) as error:
+    except (OSError, ValueError, TypeError, KeyError, UpstreamError, ollama_upstream.LocalUpstreamError) as error:
         # Config/OS exceptions can contain private content; only upstream's fixed messages are safe.
-        message = str(error) if isinstance(error, UpstreamError) else "Check the config, permissions, fixture files and port availability."
+        safe = (UpstreamError, ollama_upstream.LocalUpstreamError, local_mode.ConfigError)  # fixed texts only
+        message = (str(error) if isinstance(error, safe)
+                   else "Check the config, permissions, fixture files and port availability.")
         parser.exit(1, message + "\n")
 
 
