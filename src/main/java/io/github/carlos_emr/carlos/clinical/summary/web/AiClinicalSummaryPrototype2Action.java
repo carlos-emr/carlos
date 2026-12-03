@@ -5,6 +5,7 @@
 package io.github.carlos_emr.carlos.clinical.summary.web;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
 import io.github.carlos_emr.carlos.clinical.summary.ClinicalSummaryArtifact;
 import io.github.carlos_emr.carlos.clinical.summary.ChartClinicalSummaryProvider;
 import io.github.carlos_emr.carlos.clinical.summary.ClinicalSummaryArtifactProvider;
@@ -102,10 +103,15 @@ public final class AiClinicalSummaryPrototype2Action extends ActionSupport {
                 response.setStatus(HttpServletResponse.SC_OK);
                 return NONE;
             }
+            // The chart window's CAISI program, the way the other eChart modules resolve it: the window's signed
+            // chartContext when the link carries one, otherwise the program captured for THIS patient when the eChart
+            // was opened. The session-wide "case_program_id" is not used (nothing on the eChart path sets it, and it
+            // could name another patient's program). Null means no authorized context: the notes are left out.
+            String program = ChartProgramContext.resolve(request);
             try {
                 ClinicalSummaryArtifactProvider selected = chartProvider == null
                         ? new ChartClinicalSummaryProvider() : chartProvider;
-                artifact = selected.load(user, ClinicalSummaryRequest.chart(demographicNo));
+                artifact = selected.load(user, ClinicalSummaryRequest.chart(demographicNo, program));
                 boolean eligible = SyntheticSummaryScope.isEligible(artifact);
                 request.setAttribute("summaryGenerationEnabled", generationEnabled);
                 request.setAttribute("summaryGenerationAllowed", generationEnabled && eligible);
@@ -119,7 +125,7 @@ public final class AiClinicalSummaryPrototype2Action extends ActionSupport {
                         ClinicalSummaryArtifact draft = (generator == null ? new ClinicalSummaryGenerationService() : generator)
                                 .generate(artifact);
                         // Recheck access and freshness after the potentially long-running model request.
-                        ClinicalSummaryArtifact fresh = selected.load(user, ClinicalSummaryRequest.chart(demographicNo));
+                        ClinicalSummaryArtifact fresh = selected.load(user, ClinicalSummaryRequest.chart(demographicNo, program));
                         if (!SyntheticSummaryScope.isEligible(fresh)
                                 || !artifact.getView().get("sources").equals(fresh.getView().get("sources"))
                                 || !artifact.getView().get("patient_context").equals(fresh.getView().get("patient_context"))) {
@@ -131,12 +137,12 @@ public final class AiClinicalSummaryPrototype2Action extends ActionSupport {
                         request.setAttribute("summaryGenerated", true);
                     } catch (ClinicalSummaryGenerationException rejected) {
                         // Even a failed request must not render a stale snapshot after access has changed.
-                        artifact = selected.load(user, ClinicalSummaryRequest.chart(demographicNo));
+                        artifact = selected.load(user, ClinicalSummaryRequest.chart(demographicNo, program));
                         request.setAttribute("summaryGenerationAllowed", SyntheticSummaryScope.isEligible(artifact));
                         request.setAttribute("summaryGenerationError", rejected.getMessage());
                         LogAction.addLogSynchronous(user, "ClinicalSummary.generateRejected", "demographicNo=" + demographicNo);
                     } catch (IllegalArgumentException configuration) {
-                        artifact = selected.load(user, ClinicalSummaryRequest.chart(demographicNo));
+                        artifact = selected.load(user, ClinicalSummaryRequest.chart(demographicNo, program));
                         request.setAttribute("summaryGenerationAllowed", SyntheticSummaryScope.isEligible(artifact));
                         request.setAttribute("summaryGenerationError", "The summary agent is not configured correctly. The chart extract is unchanged.");
                     }

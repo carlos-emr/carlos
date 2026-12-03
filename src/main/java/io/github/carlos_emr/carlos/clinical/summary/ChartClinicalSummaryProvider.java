@@ -64,7 +64,7 @@ public final class ChartClinicalSummaryProvider implements ClinicalSummaryArtifa
     @Override
     public ClinicalSummaryArtifact load(LoggedInInfo user, ClinicalSummaryRequest request) {
         if (request == null || request.demographicNo() == null || request.demographicNo() <= 0
-                || !request.equals(ClinicalSummaryRequest.chart(request.demographicNo()))) {
+                || !request.equals(ClinicalSummaryRequest.chart(request.demographicNo(), request.program()))) {
             throw new IllegalArgumentException("Explicit demographic scope required");
         }
         int demographicNo = request.demographicNo();
@@ -144,10 +144,13 @@ public final class ChartClinicalSummaryProvider implements ClinicalSummaryArtifa
         }
 
         ArrayNode noteClaims = section(artifact, "notes", "Signed encounter note history");
-        Object program = user.getSession() == null ? null : user.getSession().getAttribute("case_program_id");
+        // The program comes from the request, resolved by the caller from the chart window's context (#3630 reviewer 2).
+        // The session's "case_program_id" is no longer set on the eChart path and, being session-wide, could name
+        // another patient's program, so it is not read here.
+        Object program = request.program();
         // Never fall back to unfiltered notes when the chart's server-side program context is missing.
         if (program == null || !program.toString().matches("[1-9][0-9]{0,8}")) {
-            warning(artifact, "notes_unavailable", "Notes are not included: an authorized chart program context is required. Open the patient eChart before this overview.");
+            warning(artifact, "notes_unavailable", "Notes are not included: an authorized chart program context is required. Open this overview from the patient's eChart.");
         } else {
             List<CaseManagementNote> candidates = notes.getNotes(String.valueOf(demographicNo));
             for (CaseManagementNote note : candidates) {
