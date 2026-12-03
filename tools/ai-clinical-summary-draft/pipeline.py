@@ -86,6 +86,7 @@ def plan(sources, prompt, schema, request_bytes=REQUEST_BYTES):
 
 
 UNEXPLAINED = "no statement cites this note and the model gave no reason."
+NOT_USED = "not used in this summary"  # what the reader is told about a note no statement cites
 
 
 def unexplained_sources(output):
@@ -127,8 +128,18 @@ def complete_coverage(output, sources):
                 "reason": f"{source['id']}: cited by {count} statement{'' if count == 1 else 's'} "
                           "in this draft."})
         elif not count and source["id"] not in reviewed:
+            # Said plainly: this note is NOT used in the summary the reader is looking at. The wording still ends with
+            # UNEXPLAINED, which is how `unexplained_sources` (and the Java host) recognise the record.
             result["coverage"].append({"source_id": source["id"], "status": "reviewed_not_cited",
-                                       "reason": f"{source['id']}: {UNEXPLAINED}"})
+                                       "reason": f"{source['id']}: {NOT_USED}; {UNEXPLAINED}"})
+    # A note the model reviewed and chose not to cite says so too, in front of the model's own reason (kept): the reader
+    # must see that this note is not in the summary, whatever the reason ("excluded" notes are the guard's and say their own).
+    for entry in result["coverage"]:
+        if (isinstance(entry, dict) and entry.get("status") == "reviewed_not_cited"
+                and NOT_USED not in str(entry.get("reason", ""))):
+            reason = str(entry.get("reason", ""))
+            lead = f"{entry.get('source_id')}: "
+            entry["reason"] = f"{lead}{NOT_USED}; {reason[len(lead):] if reason.startswith(lead) else reason}"
     return result
 
 
