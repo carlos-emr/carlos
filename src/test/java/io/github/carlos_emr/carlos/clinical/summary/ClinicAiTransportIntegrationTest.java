@@ -63,13 +63,13 @@ class ClinicAiTransportIntegrationTest {
     private KeyStore clientStore;
     private X509Certificate clientCertificate;
 
-    private static KeyPair ecKeys() throws Exception {
+    static KeyPair ecKeys() throws Exception {
         KeyPairGenerator generator = KeyPairGenerator.getInstance("EC");
         generator.initialize(new ECGenParameterSpec("secp256r1"));
         return generator.generateKeyPair();
     }
 
-    private static X509Certificate certificate(KeyPair keys, String cn, String ip, Instant from, Instant to) throws Exception {
+    static X509Certificate certificate(KeyPair keys, String cn, String ip, Instant from, Instant to) throws Exception {
         X500Name name = new X500Name("CN=" + cn);
         JcaX509v3CertificateBuilder builder = new JcaX509v3CertificateBuilder(name, BigInteger.valueOf(System.nanoTime()),
                 Date.from(from), Date.from(to), name, keys.getPublic());
@@ -80,11 +80,11 @@ class ClinicAiTransportIntegrationTest {
                 builder.build(new JcaContentSignerBuilder("SHA256withECDSA").build(keys.getPrivate())));
     }
 
-    private static X509Certificate current(KeyPair keys, String cn, String ip) throws Exception {
+    static X509Certificate current(KeyPair keys, String cn, String ip) throws Exception {
         return certificate(keys, cn, ip, Instant.now().minusSeconds(60), Instant.now().plusSeconds(3600));
     }
 
-    private static String pin(KeyPair keys) throws Exception {
+    static String pin(KeyPair keys) throws Exception {
         return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(keys.getPublic().getEncoded()));
     }
 
