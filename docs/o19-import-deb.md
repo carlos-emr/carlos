@@ -450,6 +450,7 @@ Findings that can proceed with the clinic's sign-off name an explicit
 | `content-transfer` | the restored staging schema does not match the content digests the clinic took before the dump |
 | `no-content-digests` | the transfer's content could not be fully verified (usually: no content digests were shipped) |
 | `content-migration` | a preserved copy, or a copied row's twin, holds the right number of rows but not the same values |
+| `consent-changes` | patient consent records would be stored differently from the clinic's OSCAR 19 record (see [Consent records the import changes](#consent-records-the-import-changes)) |
 
 The standalone assessment can evaluate only seven of them (`archived-forms`,
 `unknown-as-archive`, `olis-gone`, `dropped-columns`, `carry-credentials`,
@@ -757,7 +758,10 @@ gate has no override.
    and `roles-details.txt`. When a value check finds rows that disagree, the
    report gives the count and `content-details.txt` (root-only) gives their
    primary keys — a key joins straight back to a patient, an appointment or
-   a bill, so it stays out of the shareable document. A failed verification
+   a bill, so it stays out of the shareable document.
+   When the import changed any consent records, `consent-details.txt`
+   (root-only) lists the patients, and the clinic has to re-confirm them: see
+   [Consent records the import changes](#consent-records-the-import-changes). A failed verification
    lists its first 40 problems in the report and in `report.txt`, then says
    how many more there are; the full list is in `verify-problems.txt`
    (root-only) beside them. When P0's pristine sweep refuses a target
@@ -896,6 +900,91 @@ dispensing records, CAISI beds/rooms, PHR copies, Integrator consents,
 report-runner templates, OLIS preferences. The preflight report enumerates
 exactly which of these hold rows for a given clinic — that list is the
 clinic's sign-off.
+
+## Consent records the import changes
+
+Whether CARLOS treats a patient as having consented depends on these rows:
+`PatientConsentManager.hasPatientConsented` is true only when the patient has
+a **live** record for the consent type and that record is not an opt-out. A
+patient with no live record is treated as **not consenting**. The
+consent-filtered data feeds (prescriptions, allergies, measurements,
+appointments) and the demographic consent check all ask it.
+
+CARLOS allows one live record per patient and consent type (a unique key,
+added by migration `V1.0.59.30`); OSCAR 19 has no such rule in its database.
+So the import has to choose, by fixed rules, and every rule leans the same
+way: when the data is unclear, the patient is treated as **not having
+consented**. No record is removed.
+
+| Clinic's OSCAR 19 record | Stored in CARLOS as |
+|---|---|
+| Live, decision recorded, the only one for that patient and type | unchanged |
+| Live, decision empty (`optout` is NULL) | an opt-out, retired |
+| Live, and the patient has another live record of the same type | one stays live, the others are retired |
+| `deleted` is NULL | deleted |
+| Deleted in OSCAR 19 | deleted |
+| `explicit` is NULL | implied (0) |
+
+Which duplicate stays live is decided in this order: an opt-out before an
+opt-in, explicit before implied, dated before undated, newest edit first,
+highest id first. The application's own lookup (`ConsentDaoImpl`) and
+migration `V1.0.59.30` use the same order, so the three agree; changing it
+for the import alone would leave a patient treated differently depending on
+how their record arrived.
+
+**The outcome worth a deliberate decision.** A patient who opted out in 2019
+and opted back in during 2022, with both records live, keeps the 2019 opt-out;
+the 2022 opt-in is retired. Their most recent recorded wish is set aside, and
+they stop receiving what they agreed to until someone records the consent
+again. The opposite choice (newest wins) risks contacting or sharing data for
+a patient who had refused. The first is a loss of service; the second is a
+privacy breach, which is why the rules lean as they do. Most clinics will see
+zero or a small count: the application always writes a decision and updates a
+patient's existing record, so empty decisions and duplicates come from rows
+written outside it (direct SQL, another import, a fork). These rules were
+reviewed and agreed in carlos-emr/carlos#6482.
+
+### What the operator does
+
+When the copy would change any consent row (every row with a reason, which
+includes a NULL `explicit` filled as implied), the import **stops before the
+Consent copy** and prints the counts. A clinic with nothing to change is not
+asked. Agree the rules with the clinic's privacy contact first: this flag is
+the per-import sign-off that the clinic knows they are being applied to its
+records. Then resume with it:
+
+```
+carlos-ctl import-o19 --resume --accept consent-changes ...
+```
+
+After the copy the import:
+
+- writes `consent-details.txt` in the import workspace (root-only, 0600): one
+  line per changed consent row, with the patient, the consent type, the reason
+  (`null_flag` or `duplicate_retired`), what the clinic's row held (`prior_*`,
+  NULL where it held no value) and what is stored now. It names patients, so
+  the report carries the counts and this file carries the rows;
+- keeps the same prior values in `Consent_migration_audit` in the EMR database
+  (`migration = 'o19_import'`, one row per consent row and reason, under the
+  id the target holds), so the evidence for a consent decision is backed up
+  with the consent. The values also stay in `o19_archive.Consent__live`, which
+  is a separate schema the nightly database backup does not dump.
+
+**Hand `consent-details.txt` to the clinic before `--cleanup`**, which retires
+it with the other run files. The clinic should re-confirm each listed
+patient's consent after go-live; that is the remedy for the 2019/2022 case.
+The list can be rebuilt from the EMR database at any time:
+
+```sql
+select c.demographic_no, c.consent_type_id, c.explicit, c.optout, c.deleted,
+       a.reason, a.prior_explicit, a.prior_optout, a.prior_deleted
+from Consent c
+join Consent_migration_audit a on a.consent_id = c.id
+where a.migration = 'o19_import'
+order by c.demographic_no, c.consent_type_id, c.id;
+```
+
+The audit rows are kept as long as the consent rows they describe.
 
 ## Historical Ontario billing filenames
 
