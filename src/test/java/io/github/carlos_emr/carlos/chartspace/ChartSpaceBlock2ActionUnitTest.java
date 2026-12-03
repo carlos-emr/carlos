@@ -44,6 +44,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -71,6 +72,8 @@ class ChartSpaceBlock2ActionUnitTest {
     private CaseManagementManager caseManagementManager;
     private AllergyBlockLoader loader;
     private ChartSpaceBlock2Action action;
+    // The legacy navbar gate's role checks: every box allowed unless a test says otherwise.
+    private ChartSpaceRoleChecks roles;
 
     @BeforeEach
     void setUp() {
@@ -83,6 +86,8 @@ class ChartSpaceBlock2ActionUnitTest {
         session.setAttribute(SESSION_KEY, info);
         ActionContext.of().withServletRequest(request).withServletResponse(response).bind();
         securityInfoManager = mock(SecurityInfoManager.class);
+        roles = mock(ChartSpaceRoleChecks.class);
+        when(roles.hasReadAccess(anyString(), anyString())).thenReturn(true);
         caseManagementManager = mock(CaseManagementManager.class);
         // Everything the validator checks after _eChart r is granted here; each test still grants _eChart itself.
         when(info.getLoggedInProviderNo()).thenReturn("999998");
@@ -94,7 +99,7 @@ class ChartSpaceBlock2ActionUnitTest {
         // A mock does not run interface default methods; the endpoint calls load(context).
         when(loader.load(any(ChartSpaceBlockContext.class))).thenCallRealMethod();
         action = new ChartSpaceBlock2Action(new ChartSpaceRequestValidator(securityInfoManager, caseManagementManager),
-                new ChartSpaceBlockResolver(List.of(loader)));
+                new ChartSpaceBlockResolver(List.of(loader)), roles);
         request.setParameter("id", AllergyBlockLoader.BLOCK_ID);
     }
 
@@ -164,7 +169,7 @@ class ChartSpaceBlock2ActionUnitTest {
         when(medications.load(info, 2)).thenReturn(new MedicationBlockDto(BlockStatus.OK, List.of(
                 new MedicationBlockDto.Item("FAKE BRAND", "FAKE DRUG 1 TID", true, true, false, false, false))));
         action = new ChartSpaceBlock2Action(new ChartSpaceRequestValidator(securityInfoManager, caseManagementManager),
-                new ChartSpaceBlockResolver(List.of(loader, medications)));
+                new ChartSpaceBlockResolver(List.of(loader, medications)), roles);
         request.setParameter("demographicNo", "2");
         request.setParameter("id", MedicationBlockLoader.BLOCK_ID);
         allowEChartRead();
@@ -186,7 +191,7 @@ class ChartSpaceBlock2ActionUnitTest {
         when(roleAware.blockId()).thenReturn("roleAware");
         when(roleAware.load(any(ChartSpaceBlockContext.class))).thenReturn(new RowBlockDto(BlockStatus.EMPTY, List.of()));
         action = new ChartSpaceBlock2Action(new ChartSpaceRequestValidator(securityInfoManager, caseManagementManager),
-                new ChartSpaceBlockResolver(List.of(roleAware)));
+                new ChartSpaceBlockResolver(List.of(roleAware)), roles);
         request.setParameter("demographicNo", "2");
         request.setParameter("id", "roleAware");
         allowEChartRead();
@@ -211,7 +216,7 @@ class ChartSpaceBlock2ActionUnitTest {
         when(plain.blockId()).thenReturn("plain");
         when(plain.load(any(ChartSpaceBlockContext.class))).thenReturn(new RowBlockDto(BlockStatus.EMPTY, List.of()));
         action = new ChartSpaceBlock2Action(new ChartSpaceRequestValidator(securityInfoManager, caseManagementManager),
-                new ChartSpaceBlockResolver(List.of(history, plain)));
+                new ChartSpaceBlockResolver(List.of(history, plain)), roles);
         request.setParameter("demographicNo", "2");
         allowEChartRead();
 
@@ -222,6 +227,35 @@ class ChartSpaceBlock2ActionUnitTest {
 
         verify(history).load(new ChartSpaceBlockContext(info, 2, "doctor,999998", "10016"));
         verify(plain).load(new ChartSpaceBlockContext(info, 2, "doctor,999998", null));
+    }
+
+    @Test
+    void shouldAnswerNoAccessWithoutLoading_whenTheLegacyNavbarGateDeniesTheBox() throws Exception {
+        request.getSession().setAttribute("userrole", "receptionist");
+        request.getSession().setAttribute("user", "999998");
+        when(roles.hasReadAccess("_allergies", "receptionist,999998")).thenReturn(false);
+        request.setParameter("demographicNo", "2");
+        allowEChartRead();
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+
+        assertThat(JSON.readTree(response.getContentAsString()).get("status").asText()).isEqualTo("NO_ACCESS");
+        verify(loader, never()).load(any(), anyInt());
+    }
+
+    @Test
+    void shouldGateEveryBoxWithALegacyNavbarCommand_butNotTheHistoryBoxes() {
+        assertThat(LegacyNavbarCommands.gateObject(MedicationBlockLoader.BLOCK_ID)).contains("_rx");
+        assertThat(LegacyNavbarCommands.gateObject(DecisionSupportBlockLoader.BLOCK_ID)).contains("_guidelines");
+        assertThat(LegacyNavbarCommands.gateObject(FamilyDoctorBlockLoader.BLOCK_ID)).contains("_fdoc");
+        assertThat(LegacyNavbarCommands.gateObject(ChartSpaceCppBlocks.SOCIAL_HISTORY)).isEmpty();
+        assertThat(LegacyNavbarCommands.gateObject(null)).isEmpty();
+        // Every built block is gated, except the history boxes, which check "_" + issue code themselves.
+        java.util.Set<String> history = java.util.Set.of(ChartSpaceCppBlocks.SOCIAL_HISTORY, ChartSpaceCppBlocks.MEDICAL_HISTORY,
+                ChartSpaceCppBlocks.CONCERNS, ChartSpaceCppBlocks.REMINDERS, ChartSpaceCppBlocks.FAMILY_HISTORY,
+                ChartSpaceCppBlocks.OTHER_MEDS, ChartSpaceCppBlocks.RISK_FACTORS);
+        assertThat(LegacyNavbarCommands.blockIds()).containsExactlyInAnyOrderElementsOf(
+                ChartSpaceTestBlocks.BUILT.stream().filter(id -> !history.contains(id)).toList());
     }
 
     @Test
