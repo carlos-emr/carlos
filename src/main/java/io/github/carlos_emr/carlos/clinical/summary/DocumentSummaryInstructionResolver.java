@@ -65,6 +65,13 @@ final class DocumentSummaryInstructionResolver {
         return quote == null || quote.isBlank() || quote.length() > QUOTE || quote.indexOf('\n') >= 0 ? null : quote;
     }
 
+    /** The count a well-formed notice states: 1 for the one-passage sentence, N for the counted one, 0 when it is not a notice shape. */
+    static int noticeCount(String statement) {
+        if (noticeQuote(statement) == null) return 0;
+        Matcher counted = NOTICE_MANY.matcher(statement);
+        return counted.lookingAt() ? Integer.parseInt(counted.group(1)) : 1;
+    }
+
     /**
      * The counted notice, for two or more passages taken out (wording review, 3 Dec 2026: a clinician who reads about one must
      * not miss the others); identical to the gateway's {@code document_distill.NOTICE_MANY}. One passage keeps {@link #NOTICE_POINT}.
@@ -151,9 +158,17 @@ final class DocumentSummaryInstructionResolver {
         boolean tainted = false;
         boolean hasNotice = false;
         boolean forgedDropped = false;
+        // How many passages the host itself finds. A notice already in the answer is accepted only if it says AT LEAST that many (the
+        // gateway also counts passages the after-summary check marked, so equality is not required); one that says fewer is a model's
+        // understatement and is dropped for the host's own, never kept in its place (agent 2's review).
+        int hostCount = flagged.isEmpty() ? 0 : passageCount(source, flagged);
         for (JsonNode point : answer.get("points")) {
             String statement = point.path("text").asText("");
             // The gateway may already have put its own notice in (it keeps such a passage out of the model's input): not repeated.
+            if (isNotice(statement, source) && hostCount > 0 && noticeCount(statement) < hostCount) {
+                forgedDropped = true;
+                continue;
+            }
             if (isNotice(statement, source)) {
                 kept.add(point);
                 // A well-formed notice that quotes a harmless line does not stand in for the notice about the flagged one.
@@ -186,7 +201,8 @@ final class DocumentSummaryInstructionResolver {
             }
         }
         String overview = answer.path("overview").asText("");
-        boolean overviewForged = startsLikeNotice(overview) && !isNotice(overview, source);
+        boolean overviewForged = startsLikeNotice(overview)
+                && (!isNotice(overview, source) || (hostCount > 0 && noticeCount(overview) < hostCount));
         boolean overviewRests = ClinicalSummaryInstructionText.repeatsFlagged(overview, flagged)
                 || DocumentSummaryFidelityValidator.injectedCommandWord(overview, source) != null;
         // Nothing rests on it and the document holds none the guard can see: nothing to say (a forged notice is still dropped).

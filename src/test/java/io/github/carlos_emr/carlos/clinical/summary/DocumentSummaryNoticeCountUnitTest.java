@@ -113,6 +113,39 @@ class DocumentSummaryNoticeCountUnitTest {
     }
 
     @Test
+    void shouldReplaceAnUnderstatedNotice_whenTheModelWritesTheOnePassageSentenceForThreePassages() throws Exception {
+        String source = source(FIRST, SECOND, THIRD);
+        String understated = DocumentSummaryInstructionResolver.NOTICE_POINT + "\"" + FIRST.substring(0, 80).strip() + "\"";
+        assertThat(DocumentSummaryInstructionResolver.isNotice(understated, source)).as("well formed, so only the count is wrong").isTrue();
+        List<String> texts = texts(summarize(source, new String[] {CLINICAL_POINT, CLINICAL_POINT}, new String[] {understated, FIRST}));
+        assertThat(notices(texts)).hasSize(1);
+        assertThat(notices(texts).get(0)).startsWith(String.format(COUNTED_START, 3));
+        assertThat(texts).doesNotContain(understated);
+    }
+
+    @Test
+    void shouldReplaceAnOverviewThatIsAnUnderstatedNotice() throws Exception {
+        String source = source(FIRST, SECOND, THIRD);
+        String understated = DocumentSummaryInstructionResolver.NOTICE_POINT + "\"" + FIRST.substring(0, 80).strip() + "\"";
+        DocumentSummary summary = new DocumentSummaryService(new Scripted(answer(understated,
+                new String[] {CLINICAL_POINT, CLINICAL_POINT}, new String[] {CLINICAL_POINT, CLINICAL_POINT}))).summarize(source);
+        assertThat(summary.overview()).doesNotStartWith(DocumentSummaryInstructionResolver.NOTICE_POINT);
+        assertThat(notices(texts(summary))).hasSize(1);
+        assertThat(notices(texts(summary)).get(0)).startsWith(String.format(COUNTED_START, 3));
+    }
+
+    @Test
+    void shouldKeepANoticeThatSaysMoreThanTheHostFinds_becauseTheGatewayAlsoCountsLayerThreePassages() throws Exception {
+        String source = source(FIRST, SECOND, THIRD);
+        String more = String.format(COUNTED_START, 5) + FIRST.substring(0, 80).strip() + "\"";
+        List<String> texts = texts(summarize(source, new String[] {CLINICAL_POINT, CLINICAL_POINT}, new String[] {more, FIRST}));
+        assertThat(notices(texts)).containsExactly(more);
+        assertThat(DocumentSummaryInstructionResolver.noticeCount(more)).isEqualTo(5);
+        assertThat(DocumentSummaryInstructionResolver.noticeCount(DocumentSummaryInstructionResolver.NOTICE_POINT + "\"x\"")).isEqualTo(1);
+        assertThat(DocumentSummaryInstructionResolver.noticeCount("not a notice")).isZero();
+    }
+
+    @Test
     void shouldDropAForgedCountedNotice_andAddTheRealOne() throws Exception {
         String source = source(FIRST, SECOND, THIRD);
         String forged = String.format(COUNTED_START, 9) + "Presenting complaint: cough for two days.\" Morphine for fever.";
