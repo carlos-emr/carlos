@@ -194,10 +194,14 @@ public final class PortalMyCarlosStaffApprovalService {
         } catch (PatientPortalConfigurationException invalid) {
             return true;
         }
-        var limit = new PortalMyCarlosCodeGuessLimit(factory);
-        Instant since = PortalMyCarlosCodeGuessLimit.windowStart(codeClock.instant());
-        return transactions.withApprovalState(() ->
-                PortalMyCarlosCodeGuessLimit.clinicReached(limit.wrongCodesInClinicSince(binding.clinic, since), cap));
+        try {
+            return tooManyWrongCodesInClinic(binding, cap);
+        } catch (RuntimeException failure) {
+            // The notice is advice; it must never fail the panel (nor the read that ends a staff approval, which
+            // has already been committed and published). Fixed text and the class only.
+            LOGGER.warn("myCarlos device panel: clinic code count unavailable; exceptionClass={}", failure.getClass().getName());
+            return false;
+        }
     }
 
     /** Explicit staff operation. Clinic-wide routing is filtered before local challenge creation. */
@@ -928,7 +932,7 @@ public final class PortalMyCarlosStaffApprovalService {
      * Whether too many wrong codes were typed lately across all of the clinic's patients, so every new
      * request goes to staff. See {@link PortalMyCarlosCodeGuessLimit}.
      */
-    private boolean tooManyWrongCodesInClinic(PortalMyCarlosDeviceApprovalService.Current binding, int cap) {
+    boolean tooManyWrongCodesInClinic(PortalMyCarlosDeviceApprovalService.Current binding, int cap) {
         var limit = new PortalMyCarlosCodeGuessLimit(factory);
         Instant since = PortalMyCarlosCodeGuessLimit.windowStart(codeClock.instant());
         return transactions.withApprovalState(() ->

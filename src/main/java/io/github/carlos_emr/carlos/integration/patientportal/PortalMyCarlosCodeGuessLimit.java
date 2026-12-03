@@ -45,8 +45,8 @@ final class PortalMyCarlosCodeGuessLimit {
     /** The CARLOS property that sets the clinic-wide cap; unset or blank is {@link #DEFAULT_MAX_WRONG_CODES_PER_CLINIC}. */
     static final String CLINIC_CAP_PROPERTY = "mycarlos.approval.clinic_wrong_code_cap";
     /**
-     * The lowest cap accepted: twice the per-patient limit, so that one patient's typing cannot close the
-     * emailed route for the whole clinic.
+     * The lowest cap accepted: twice the per-patient limit, so that one patient's typing is unlikely to close the
+     * emailed route for the whole clinic (codes typed on requests still open past the patient's limit count too).
      */
     static final int MIN_CLINIC_CAP = 2 * MAX_WRONG_CODES;
     /**

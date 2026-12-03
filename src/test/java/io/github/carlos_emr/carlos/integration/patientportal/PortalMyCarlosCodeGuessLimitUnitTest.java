@@ -35,8 +35,9 @@ import org.junit.jupiter.api.Test;
 
 /**
  * The limits on wrong device codes (clinic code v1, mycarlos#141), per patient and clinic-wide, and the order in
- * which a first device is left for staff. The SQL that counts the wrong codes, and the job around it, run against
- * MariaDB in {@code PortalMyCarlosDeviceCodeSyncMariaIntegrationTest}.
+ * which a first device is left for staff. The job around them runs against MariaDB in
+ * {@code PortalMyCarlosDeviceCodeSyncMariaIntegrationTest}; the two SQL counts themselves
+ * ({@code wrongCodesSince}, {@code wrongCodesInClinicSince}) are not yet run by any test.
  *
  * @since 2026-12-03
  */
