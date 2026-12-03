@@ -443,5 +443,36 @@ class TestRulesShipTheConfigurationPreflight(unittest.TestCase):
         self.assertIn("carlos-configuration-preflight.jar", script)
 
 
+class TestControlDeclaresTheJvmFontLibraries(unittest.TestCase):
+    """#6485: the JVM font manager's native libraries stay explicit Depends.
+
+    libharfbuzz0b and libfreetype6 are only Recommends of openjdk-25-jre-headless,
+    so on a --no-install-recommends install they would arrive solely through the
+    renderer's libpango-1.0-0 chain. Without them libfontmanager.so cannot load
+    and every Jasper, OpenPDF and AWT font call fails.
+    """
+
+    CONTROL = ROOT / "debian" / "control"
+    LIBRARIES = ("libharfbuzz0b", "libfreetype6")
+
+    def carlos_emr_depends(self):
+        stanza = next(s for s in self.CONTROL.read_text(encoding="utf-8").split("\n\n")
+                      if re.search(r"^Package: carlos-emr$", s, re.M))
+        block = re.search(r"^Depends:\n((?: .*\n?|#.*\n?)*)", stanza, re.M)
+        self.assertIsNotNone(block)
+        names = []
+        for line in block.group(1).splitlines():
+            line = line.strip()
+            if line and not line.startswith("#"):
+                names.extend(part.split()[0] for part in line.rstrip(",").split("|"))
+        return names
+
+    def test_font_libraries_are_explicit_depends_of_carlos_emr(self):
+        depends = self.carlos_emr_depends()
+        for library in self.LIBRARIES:
+            with self.subTest(library=library):
+                self.assertIn(library, depends)
+
+
 if __name__ == "__main__":
     unittest.main()

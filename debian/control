@@ -158,6 +158,13 @@ Depends:
 # glyphs missing rather than failing loudly.
  fontconfig,
  fonts-dejavu-core,
+# The JVM font manager (libfontmanager.so: Jasper reports, OpenPDF, AWT) links
+# libharfbuzz and libfreetype at run time. They are only Recommends of
+# openjdk-25-jre-headless, and on a --no-install-recommends install they would
+# otherwise arrive only through libpango-1.0-0 above; without them the font
+# manager fails to initialise and every report and PDF call breaks.
+ libharfbuzz0b,
+ libfreetype6,
 # apparmor supplies apparmor_parser, which the postinst uses to load the profile
 # that makes Chromium's own sandbox usable on this distribution.
  apparmor
