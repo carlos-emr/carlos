@@ -1034,7 +1034,7 @@ class RxWriteScript2ActionWriteIsolationUnitTest extends CarlosUnitTestBase {
                     .when(card).Save("9001");
         } else {
             doReturn(!"refused".equals(failure)).when(card).Save("9001");
-            when(mockRxManager.archiveDrug(any(), eq(55), eq(DEMOGRAPHIC_NO), anyString()))
+            when(mockRxManager.archiveDrug(any(), eq(55), eq(DEMOGRAPHIC_NO), anyString(), any()))
                     .thenThrow(new IllegalStateException("archive unavailable"));
         }
         try (var data = org.mockito.Mockito.mockConstruction(RxPrescriptionData.class,
@@ -1053,6 +1053,32 @@ class RxWriteScript2ActionWriteIsolationUnitTest extends CarlosUnitTestBase {
             assertThat(data.constructed()).hasSize(2);
             verify(data.constructed().getLast()).saveScript(mockLoggedInInfo, bean);
         }
+    }
+
+    /** Issue #6480: CDS renewal history pairs a replacement with its source by second. */
+    @Test
+    void shouldArchiveTheRenewedSourceAtTheCardsCreationTime_whenTheStashIsSaved() throws Exception {
+        bean.clearStash();
+        RxPrescriptionData.Prescription card = spy(draft(1, "first"));
+        card.setDrugReferenceId(55);
+        bean.getStashList().add(card);
+        bean.addReRxDrugIdList("55");
+        request.setParameter("demographicNo", String.valueOf(DEMOGRAPHIC_NO));
+        request.setParameter("drugName_1", "first");
+        request.setParameter("clearSaved", "true");
+        submitDraftRevision("1");
+        registerMock(io.github.carlos_emr.carlos.commn.dao.DrugDao.class, mock(io.github.carlos_emr.carlos.commn.dao.DrugDao.class));
+        java.util.Date created = new java.util.Date(1767225599999L);
+        doReturn(true).when(card).Save("9001");
+        doReturn(created).when(card).getSavedCreateDate();
+        // Stop the save at the archive so the fixture needs no audit or print collaborators.
+        when(mockRxManager.archiveDrug(any(), eq(55), eq(DEMOGRAPHIC_NO), anyString(), any()))
+                .thenThrow(new IllegalStateException("archive observed"));
+        try (var data = org.mockito.Mockito.mockConstruction(RxPrescriptionData.class,
+                (mock, context) -> when(mock.saveScript(mockLoggedInInfo, bean)).thenReturn("9001"))) {
+            action.updateSaveAllDrugs();
+        }
+        verify(mockRxManager).archiveDrug(any(), eq(55), eq(DEMOGRAPHIC_NO), eq(io.github.carlos_emr.carlos.commn.model.Drug.REPRESCRIBED), eq(created));
     }
 
     /** Runs the real Spring completion callbacks for mocked database writes. */

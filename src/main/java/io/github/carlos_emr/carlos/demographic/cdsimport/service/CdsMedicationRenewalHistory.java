@@ -244,8 +244,9 @@ public final class CdsMedicationRenewalHistory {
         if (origin != Origin.NONE && isCopySource(order)) {
             Integer replacement = replacements.get(order.getId());
             if (replacement == null) {
-                // Writes can insert the new row and archive its source on opposite sides of a
-                // database second. Without an identified replacement, a matching row is unresolved.
+                // Rows written before #6480 could insert the new row and archive its source on
+                // opposite sides of a database second; newer writes archive at the replacement's
+                // create_date. Without an identified replacement, a matching row is unresolved.
                 var variants = unresolved.computeIfAbsent(product, ignored -> new ArrayList<>());
                 final Origin sourceOrigin = origin;
                 var archives = variants.stream().filter(prior -> matches(prior.example, order) && prior.example.hasSameProduct(order))
