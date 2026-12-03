@@ -171,26 +171,30 @@ public class HttpMethodGuardFilter implements Filter {
      * <p>A route belongs here only when its read paths never carry one of the listed parameters, so a
      * bare GET (opening the page, filtering a list) still passes.</p>
      */
-    public static final Map<String, Set<String>> MUTATION_INTENT_PARAMS_BY_ROUTE = Map.of(
-            "/admin/AuditLogPurge", Set.of("dateBegin"),
-            "/rx/favoriteGroups", Set.of("command"),
+    public static final Map<String, Set<String>> MUTATION_INTENT_PARAMS_BY_ROUTE = Map.ofEntries(
+            Map.entry("/admin/AuditLogPurge", Set.of("dateBegin")),
+            Map.entry("/rx/favoriteGroups", Set.of("command")),
             // providerPrivilege.jsp: submit=Add|Delete writes a privilege row, buttonUpdate merges one.
-            "/admin/ProviderPrivilege", Set.of("submit", "buttonUpdate"),
+            Map.entry("/admin/ProviderPrivilege", Set.of("submit", "buttonUpdate")),
             // providerRole.jsp: submit (a localized Add or Delete), buttonUpdate and
             // buttonSetPrimaryRole each change a provider's role.
-            "/admin/ProviderRole", Set.of("submit", "buttonUpdate", "buttonSetPrimaryRole"),
+            Map.entry("/admin/ProviderRole", Set.of("submit", "buttonUpdate", "buttonSetPrimaryRole")),
             // ViewMessage.jsp's Delete button; reply, replyAll and forward only open the compose page.
-            "/messenger/HandleMessages", Set.of("delete"),
+            Map.entry("/messenger/HandleMessages", Set.of("delete")),
             // Select Forms: forward=add|delete|up|down reorders the encounter form list (#3377).
-            "/form/select", Set.of("forward"),
+            Map.entry("/form/select", Set.of("forward")),
             // Generate Teleplan File: providers (the Create Report form's physician) writes an MSP batch; the menu
             // item and the year archive links open the page without it (#4439 D3).
-            "/billing/CA/BC/GenerateTeleplanFile", Set.of("providers"),
+            Map.entry("/billing/CA/BC/GenerateTeleplanFile", Set.of("providers")),
             // Key Manager Create Key: createKey.jsp creates a key pair for any request that names a
             // service; the Create New Key button opens the form without it (#6321).
-            "/admin/ViewKeygenCreateKey", Set.of("name"),
+            Map.entry("/admin/ViewKeygenCreateKey", Set.of("name")),
             // Dashboard administration renders on GET; operation is present only on its mutation forms.
-            "/web/dashboard/admin/DashboardManager", Set.of("operation")
+            Map.entry("/web/dashboard/admin/DashboardManager", Set.of("operation")),
+            // Lab forwarding rules: operation=update|clear|remove rewrites a provider's rules; the Inbox
+            // and Administration links open the page with providerNo only (#3059, finding 107).
+            Map.entry("/oscarMDS/ForwardingRules", Set.of("operation")),
+            Map.entry("/admin/ForwardingRules", Set.of("operation"))
     );
 
     /** {@link #MUTATION_INTENT_PARAMS_BY_ROUTE} with every path and name lowercased, for lookup. */

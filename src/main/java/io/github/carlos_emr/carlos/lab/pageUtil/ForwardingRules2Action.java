@@ -65,6 +65,19 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
+/**
+ * Lab forwarding rules for one provider: the Inbox's Forwarding Rules page
+ * ({@code oscarMDS/ForwardingRules}) and Administration's Lab Forwarding Rules
+ * ({@code admin/ForwardingRules}).
+ *
+ * <p>A request without {@code operation} only opens the page. {@code operation=update},
+ * {@code clear} or {@code remove} rewrites the provider's {@code incomingLabRules} and must be a
+ * POST: CSRFGuard does not check GET, and neither the route name nor a {@code method} parameter
+ * matches {@code HttpMethodGuardFilter}'s generic write rules, so a GET or HEAD carrying
+ * {@code operation} is refused here with 405 before anything is read or stored (#3059, finding
+ * 107). The filter's {@code MUTATION_INTENT_PARAMS_BY_ROUTE} lists both routes with
+ * {@code operation} as a backstop.</p>
+ */
 public class ForwardingRules2Action extends ActionSupport {
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
 
@@ -81,6 +94,13 @@ public class ForwardingRules2Action extends ActionSupport {
 
     public String execute()
             throws ServletException, IOException {
+        // The write is keyed on the parameter's presence, not its value: an unknown operation writes
+        // nothing today, but a link that names one is never a page view either.
+        if (request.getParameter("operation") != null && !"POST".equals(request.getMethod())) {
+            response.setHeader("Allow", "POST");
+            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+            return NONE;
+        }
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_lab", "w", null)) {
             throw new SecurityException("missing required sec object (_lab)");
