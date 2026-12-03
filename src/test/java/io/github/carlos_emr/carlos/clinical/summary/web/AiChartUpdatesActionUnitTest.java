@@ -289,8 +289,8 @@ class AiChartUpdatesActionUnitTest extends CarlosUnitTestBase {
         logActionMock.verify(() -> LogAction.addLogSynchronous(user, "ChartUpdates.accept",
                 LogConst.CON_AI_CHART_UPDATE, "42", 3001, "documentId=42,kind=tickler,targetId=123"), times(1));
         logActionMock.verify(() -> LogAction.addLogSynchronous(any(), anyString(), contains("Clinician edit"),
-                anyString(), any(), anyString()), never());
-        logActionMock.verify(() -> LogAction.addLogSynchronous(any(), anyString(), anyString(), anyString(), any(),
+                anyString(), nullable(Integer.class), anyString()), never());
+        logActionMock.verify(() -> LogAction.addLogSynchronous(any(), anyString(), anyString(), anyString(), nullable(Integer.class),
                 contains("Clinician edit")), never());
         logActionMock.verify(() -> LogAction.addLogSynchronous(any(), anyString(), anyString()), never());
     }
