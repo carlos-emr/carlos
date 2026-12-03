@@ -439,6 +439,9 @@ class AiDocumentSummaryActionUnitTest extends CarlosUnitTestBase {
         verify(summarizer, never()).summarize(anyString());
         verify(request).setAttribute("documentSummaryOptedOut", true);
         verify(request).setAttribute("documentSummaryAllowed", false);
+        verify(request).setAttribute("documentSummaryReviewAvailable", false);
+        // Checked before the file is read: an opted-out patient's document is not even text-extracted (review b).
+        reader.verifyNoInteractions();
         // The last word on chart updates is "off", whatever the three flags said earlier on the page.
         var chartUpdates = org.mockito.ArgumentCaptor.forClass(Object.class);
         verify(request, org.mockito.Mockito.atLeastOnce()).setAttribute(eq("chartUpdatesEnabled"), chartUpdates.capture());

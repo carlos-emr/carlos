@@ -135,7 +135,7 @@ public class ChartUpdateContext {
         if (!security.isAllowedAccessToPatientRecord(user, patient)) deny();
         // Proposals made from a document are an AI summary of it: a patient's opt-out refuses them too (Ben: the opt-out
         // covers every summary), before the chart or the document is read.
-        if (optOut.summariesRefused(patient)) throw new IllegalStateException(SavedDocumentSummaryService.OPTED_OUT_MESSAGE);
+        if (optOut.summariesRefused(patient)) throw new SavedDocumentSummaryService.SummariesRefusedException();
         Demographic demographic = entityManager.find(Demographic.class, patient);
         if (demographic == null) deny();
         if (!"true".equals(CarlosProperties.getInstance().getProperty("program_domain.show_echart", "false"))

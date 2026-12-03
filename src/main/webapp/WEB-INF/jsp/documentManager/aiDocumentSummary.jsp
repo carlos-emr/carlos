@@ -38,7 +38,7 @@
     </section>
     <p><a href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/documentManager/ManageDocument?method=display&amp;doc_no=${carlos:forHtmlAttribute(documentSummaryId)}"><fmt:message key="documentSummary.review.openOriginal"/></a></p>
 </c:if>
-<p class="alert alert-info"><carlos:encode value="${documentSummaryExtraction}"/></p>
+<c:if test="${not empty documentSummaryExtraction}"><p class="alert alert-info"><carlos:encode value="${documentSummaryExtraction}"/></p></c:if>
 <c:if test="${not empty documentSummaryError}">
     <p class="alert alert-danger" role="alert"><carlos:encode value="${documentSummaryError}"/></p>
 </c:if>

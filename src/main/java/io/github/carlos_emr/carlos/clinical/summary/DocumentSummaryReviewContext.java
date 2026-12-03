@@ -71,7 +71,7 @@ public class DocumentSummaryReviewContext {
                 || !security.isAllowedAccessToPatientRecord(actor, patient)) deny();
         // Ben: a patient's opt-out stops every document summary. Checked for every operation of this route, before the
         // patient record, the document or its file is read, whatever clinical_summary.saved.enabled says.
-        if (optOut.summariesRefused(patient)) throw new IllegalStateException(SavedDocumentSummaryService.OPTED_OUT_MESSAGE);
+        if (optOut.summariesRefused(patient)) throw new SavedDocumentSummaryService.SummariesRefusedException();
         var demographic = demographics.getDemographic(actor, Integer.valueOf(patient));
         if (demographic == null || SyntheticSummaryScope.fixtureId(demographic).isEmpty()) {
             throw new IllegalStateException("This review trial accepts only the verified synthetic patient fixtures.");

@@ -110,11 +110,22 @@ public final class AiDocumentSummary2Action extends ActionSupport {
         }
         var document = authorizedDocument(user, documentId);
         DocumentSummaryMessages.prepare(request);
+        request.setAttribute("documentSummaryId", documentId);
+        boolean optedOut = saved != null && saved.summariesRefused(document.patientId());
+        request.setAttribute("documentSummaryReviewAvailable",
+                !optedOut && io.github.carlos_emr.carlos.clinical.summary.DocumentSummaryReviewContext.enabled());
+        if (optedOut) {
+            // Ben: a patient's opt-out stops every document summary, this button and chart updates included, whether or
+            // not saved summaries are switched on. Checked before the file is read: an opted-out patient's document is
+            // not even text-extracted for AI. Nothing is generated or shown.
+            request.setAttribute("documentSummaryTitle", document.title());
+            request.setAttribute("documentSummaryOptedOut", true);
+            request.setAttribute("documentSummaryAllowed", false);
+            request.setAttribute("chartUpdatesEnabled", false);
+            return SUCCESS;
+        }
         String contentUnavailable = DocumentSummaryMessages.text(request, "documentSummary.contentUnavailable");
         ClinicalSummaryTextExtractor.Extract extract = extract(document.filename(), document.contentType(), contentUnavailable);
-        request.setAttribute("documentSummaryId", documentId);
-        request.setAttribute("documentSummaryReviewAvailable",
-                io.github.carlos_emr.carlos.clinical.summary.DocumentSummaryReviewContext.enabled());
         // Same three flags as the eChart header, layout and document report, plus readable text.
         request.setAttribute("chartUpdatesEnabled",
                 ChartUpdateContext.enabled() && extract.complete() && !extract.text().isBlank());
@@ -123,14 +134,6 @@ public final class AiDocumentSummary2Action extends ActionSupport {
         request.setAttribute("documentSummaryAllowed", !extract.text().isBlank());
         boolean savedOn = saved != null
                 && "true".equals(properties.getProperty(SavedDocumentSummaryService.ENABLED_PROPERTY, "false"));
-        if (saved != null && saved.summariesRefused(document.patientId())) {
-            // Ben: a patient's opt-out stops every document summary, this button and chart updates included, whether or
-            // not saved summaries are switched on. Nothing is generated or shown.
-            request.setAttribute("documentSummaryOptedOut", true);
-            request.setAttribute("documentSummaryAllowed", false);
-            request.setAttribute("chartUpdatesEnabled", false);
-            return SUCCESS;
-        }
         Optional<DocumentSummaryKey> savedKey = savedOn ? savedKey(documentId, document.patientId()) : Optional.empty();
         if (savedKey.isPresent()) {
             // Reopening the page, or pressing the button again, never runs the model twice for the same bytes.

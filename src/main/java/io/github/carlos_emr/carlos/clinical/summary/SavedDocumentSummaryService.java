@@ -253,6 +253,15 @@ public class SavedDocumentSummaryService {
     /** Ben's wording, shown wherever a summary route refuses an opted-out patient. */
     public static final String OPTED_OUT_MESSAGE = "AI summaries are turned off for this patient.";
 
+    /** A route refusing an opted-out patient; pages show the localized opt-out wording for it, not "unavailable". */
+    public static final class SummariesRefusedException extends IllegalStateException {
+        private static final long serialVersionUID = 1L;
+
+        public SummariesRefusedException() {
+            super(OPTED_OUT_MESSAGE);
+        }
+    }
+
     /**
      * Whether every AI summary of this patient's documents must be refused: the plain and reviewed summary routes, and
      * chart-update proposals made from a document. Ben: the opt-out covers every summary. So it is read whether or not
