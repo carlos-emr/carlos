@@ -21,39 +21,73 @@
  */
 package io.github.carlos_emr.carlos.chartspace;
 
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
- * Where each ChartSpace block sits: the row above the notes ({@code top}, at most four), the left
- * and right columns, and the hidden panel. Lists are block ids in display order.
+ * A ChartSpace layout (#4349): where each box sits and how it is shown. This is the JSON the page
+ * receives and the document stored in {@code chartspace_layout} for a clinic default or a
+ * provider's own layout.
  *
- * <p>This is the layout format the page receives as JSON and the one a provider's own layout will
- * be stored in. The page re-validates it ({@code chartspace-layout.js normalizeLayout}): an id the
- * page has no block for is dropped, a duplicate keeps its first place, and a fifth top block moves
- * to the right column. {@code version} lets a stored layout be upgraded when the format changes.</p>
+ * <p>Regions are box ids in display order: the row above the notes ({@code top}, at most
+ * {@link ChartSpaceLayoutValidator#TOP_MAX}), the left column and the right column. A box id is a
+ * built-in block's id or the id of one of the layout's {@link #widgets()}. A box's mode (shown,
+ * always shown, in "More boxes", off) and display settings are in {@link #boxes()}; a box with no
+ * entry there has the defaults.</p>
  *
- * @param version the format version, {@link #CURRENT_VERSION} for layouts written now
- * @param top     the blocks above the notes
+ * <p>Only {@link ChartSpaceLayoutValidator} builds a layout from outside data. The page checks it
+ * again ({@code chartspace-layout.js normalizeLayout}), so neither side trusts the other.</p>
+ *
+ * <p>Format history: version 1 held the regions and a {@code hidden} list and was never stored;
+ * version 2 replaced {@code hidden} with per-box modes and added box settings and widgets.</p>
+ *
+ * @param version the format version, {@link #CURRENT_VERSION}
+ * @param preset  the id of the {@link ChartSpacePreset} the layout started from, for its name
+ * @param top     the boxes above the notes
  * @param left    the left column
  * @param right   the right column
- * @param hidden  blocks in the hidden panel
+ * @param boxes   settings of the boxes that differ from the defaults, by box id
+ * @param widgets the layout's own widgets, by widget id
  * @since 2026-11-30
  */
-public record ChartSpaceLayout(int version, List<String> top, List<String> left, List<String> right,
-                               List<String> hidden) {
+public record ChartSpaceLayout(int version, String preset, List<String> top, List<String> left, List<String> right,
+                               Map<String, ChartSpaceBoxSettings> boxes, Map<String, ChartSpaceWidget> widgets) {
 
-    /** The format this code writes. */
-    public static final int CURRENT_VERSION = 1;
+    /** The format this code reads and writes. */
+    public static final int CURRENT_VERSION = 2;
 
     public ChartSpaceLayout {
         top = top == null ? List.of() : List.copyOf(top);
         left = left == null ? List.of() : List.copyOf(left);
         right = right == null ? List.of() : List.copyOf(right);
-        hidden = hidden == null ? List.of() : List.copyOf(hidden);
+        // Insertion order is kept so the stored JSON is stable from one save to the next.
+        boxes = boxes == null ? Map.of() : java.util.Collections.unmodifiableMap(new LinkedHashMap<>(boxes));
+        widgets = widgets == null ? Map.of() : java.util.Collections.unmodifiableMap(new LinkedHashMap<>(widgets));
     }
 
-    /** A current-format layout. */
-    public static ChartSpaceLayout of(List<String> top, List<String> left, List<String> right, List<String> hidden) {
-        return new ChartSpaceLayout(CURRENT_VERSION, top, left, right, hidden);
+    /**
+     * A built-in layout: regions and box modes, no widgets.
+     *
+     * @param preset the preset's id
+     * @param top    the boxes above the notes
+     * @param left   the left column
+     * @param right  the right column
+     * @param modes  boxes whose mode is not {@link ChartSpaceBoxMode#AUTO}
+     * @return a current-format layout
+     */
+    public static ChartSpaceLayout preset(String preset, List<String> top, List<String> left, List<String> right,
+                                          Map<String, ChartSpaceBoxMode> modes) {
+        Map<String, ChartSpaceBoxSettings> boxes = new LinkedHashMap<>();
+        modes.forEach((id, mode) -> boxes.put(id, ChartSpaceBoxSettings.of(mode)));
+        return new ChartSpaceLayout(CURRENT_VERSION, preset, top, left, right, boxes, Map.of());
+    }
+
+    /**
+     * @param id a box id
+     * @return the box's settings, or {@link ChartSpaceBoxSettings#DEFAULT} when it has none
+     */
+    public ChartSpaceBoxSettings box(String id) {
+        return boxes.getOrDefault(id, ChartSpaceBoxSettings.DEFAULT);
     }
 }

@@ -25,71 +25,117 @@
  * regions a block lands in once its load status is known. No DOM access, so it
  * can be tested with node --test.
  *
- * The layout itself comes from the server (ChartSpaceLayoutService: the
- * provider's choice, else the clinic default, else Family practice); this file
- * only validates it and places blocks by their load status.
+ * The layout comes from the server (ChartSpaceLayoutService: the provider's own,
+ * else the clinic default, else Family practice; ChartSpaceLayoutValidator has
+ * already checked it). This file checks it again against the blocks this page
+ * has, and places blocks by their mode and load status:
+ *   auto   - in its region; an EMPTY block moves to the hidden panel
+ *   always - in its region even when EMPTY
+ *   tuck   - in the hidden panel ("More boxes")
+ *   off    - not shown while it is empty; patient data is never hidden
+ *            silently, so an off block that loads with data (OK) goes to the
+ *            hidden panel. It is loaded for that reason.
  */
 (function (root) {
   'use strict';
 
   var TOP_MAX = 4;
-  // The legacy eChart's regions: the row of boxes above the notes, the left
-  // and right columns, plus the hidden panel.
-  var REGIONS = ['top', 'left', 'right', 'hidden'];
-  // The regions blocks are shown in; an EMPTY block in one moves to hidden.
+  // The legacy eChart's regions: the row of boxes above the notes and the left
+  // and right columns. The hidden panel holds tucked and empty blocks.
   var VISIBLE = ['top', 'left', 'right'];
+  var MODES = ['auto', 'always', 'tuck', 'off'];
 
   function asArray(value) {
     return Array.isArray(value) ? value : [];
   }
 
+  function modeOf(source, id) {
+    var boxes = source.boxes && typeof source.boxes === 'object' ? source.boxes : {};
+    var box = Object.prototype.hasOwnProperty.call(boxes, id) ? boxes[id] : null;
+    var mode = box && typeof box === 'object' ? box.mode : null;
+    return MODES.indexOf(mode) === -1 ? 'auto' : mode;
+  }
+
   /**
-   * Returns a fresh layout containing only known ids, each at most once (the
-   * first region in top, left, right, hidden order wins). Top is capped at TOP_MAX;
-   * overflow goes to the start of right. Never mutates its input.
+   * Returns a fresh layout { top, left, right, hidden, off, modes } with only
+   * known ids, each at most once (the first of top, left, right wins). Top is
+   * capped at TOP_MAX; overflow goes to the start of right. A tucked block is in
+   * hidden and an off block in off, not in its region; modes holds every placed
+   * block's mode. An older layout's "hidden" list counts as tucked. Never
+   * mutates its input.
    */
   function normalizeLayout(raw, knownIds) {
     var known = asArray(knownIds);
     var source = raw && typeof raw === 'object' ? raw : {};
     var seen = Object.create(null);
-    var out = { top: [], left: [], right: [], hidden: [] };
+    var placed = { top: [], left: [], right: [] };
+    var out = { top: [], left: [], right: [], hidden: [], off: [], modes: {} };
 
-    REGIONS.forEach(function (region) {
+    VISIBLE.forEach(function (region) {
       asArray(source[region]).forEach(function (id) {
         if (known.indexOf(id) === -1 || seen[id]) {
           return;
         }
         seen[id] = true;
-        out[region].push(id);
+        placed[region].push(id);
       });
     });
-
-    if (out.top.length > TOP_MAX) {
-      out.right = out.top.slice(TOP_MAX).concat(out.right);
-      out.top = out.top.slice(0, TOP_MAX);
+    if (placed.top.length > TOP_MAX) {
+      placed.right = placed.top.slice(TOP_MAX).concat(placed.right);
+      placed.top = placed.top.slice(0, TOP_MAX);
     }
+
+    VISIBLE.forEach(function (region) {
+      placed[region].forEach(function (id) {
+        var mode = modeOf(source, id);
+        out.modes[id] = mode;
+        if (mode === 'tuck') {
+          out.hidden.push(id);
+        } else if (mode === 'off') {
+          out.off.push(id);
+        } else {
+          out[region].push(id);
+        }
+      });
+    });
+    asArray(source.hidden).forEach(function (id) {
+      if (known.indexOf(id) === -1 || seen[id]) {
+        return;
+      }
+      seen[id] = true;
+      out.modes[id] = 'tuck';
+      out.hidden.push(id);
+    });
     return out;
   }
 
   /**
-   * Applies load statuses to a layout. Only EMPTY blocks are auto-hidden:
-   * NO_ACCESS, ERROR and LOADING stay visible so "no access" is never mistaken
-   * for "no data". hiddenHasData is true when a hidden block holds data (OK),
-   * so the UI can flag it.
+   * Applies load statuses to a normalized layout. Only EMPTY blocks are
+   * auto-hidden, and not an "always" one: NO_ACCESS, ERROR and LOADING stay
+   * visible so "no access" is never mistaken for "no data". An off block is in
+   * hidden once it has loaded with data (OK), otherwise in no region.
+   * hiddenHasData is true when a hidden block holds data (OK), so the UI can
+   * flag it.
    */
   function partition(layout, statuses) {
     var state = statuses || {};
     var src = layout || {};
+    var modes = src.modes || {};
     var out = { top: [], left: [], right: [], hidden: asArray(src.hidden).slice() };
 
     VISIBLE.forEach(function (region) {
       asArray(src[region]).forEach(function (id) {
-        if (state[id] === 'EMPTY') {
+        if (state[id] === 'EMPTY' && modes[id] !== 'always') {
           out.hidden.push(id);
         } else {
           out[region].push(id);
         }
       });
+    });
+    asArray(src.off).forEach(function (id) {
+      if (state[id] === 'OK') {
+        out.hidden.push(id);
+      }
     });
 
     out.hiddenHasData = out.hidden.some(function (id) {

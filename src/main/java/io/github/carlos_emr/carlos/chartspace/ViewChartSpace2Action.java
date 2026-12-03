@@ -69,8 +69,6 @@ public class ViewChartSpace2Action extends ActionSupport {
     private final transient ChartSpaceLayoutService layoutService;
     private final transient EchartDisplayPreferenceResolver displayPreferences;
 
-    private static final com.fasterxml.jackson.databind.ObjectMapper JSON = new com.fasterxml.jackson.databind.ObjectMapper();
-
     /**
      * Creates the action for Struts-managed instantiation paths, resolving
      * collaborators from the Spring context.
@@ -124,9 +122,10 @@ public class ViewChartSpace2Action extends ActionSupport {
         // The layout this provider sees (#4349): their choice, else the clinic default, else the
         // built-in default. The page receives it as JSON and re-validates it.
         ChartSpaceLayoutService.Resolved layout = layoutService.resolve(validated.get().loggedInInfo().getLoggedInProviderNo());
-        request.setAttribute("csLayoutJson", JSON.writeValueAsString(layout.preset().layout()));
+        request.setAttribute("csLayoutJson", ChartSpaceLayoutValidator.toJson(layout.layout()));
         request.setAttribute("csLayoutLabelKey", layout.preset().labelKey());
         request.setAttribute("csLayoutSource", layout.source().name());
+        request.setAttribute("csLayoutCustomised", layout.customised());
         request.setAttribute("csExpandOnHover", displayPreferences
                 .resolve(validated.get().loggedInInfo().getLoggedInProviderNo()).chartSpaceExpandOnHover());
         // The way back to the legacy eChart for the same encounter (#4349); the JSP encodes it.

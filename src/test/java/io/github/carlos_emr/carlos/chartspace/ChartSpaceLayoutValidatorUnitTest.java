@@ -1,0 +1,300 @@
+/**
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ *
+ * This software is published under the GPL GNU General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 2
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.chartspace;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import java.util.List;
+import java.util.stream.Stream;
+
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
+import org.junit.jupiter.params.provider.ValueSource;
+
+/**
+ * Unit tests for {@link ChartSpaceLayoutValidator} (#4349): the only way a submitted or stored
+ * layout becomes a {@link ChartSpaceLayout}.
+ *
+ * @since 2026-12-03
+ */
+@Tag("unit")
+@DisplayName("ChartSpaceLayoutValidator")
+class ChartSpaceLayoutValidatorUnitTest {
+
+    private final ChartSpaceLayoutValidator validator = new ChartSpaceLayoutValidator(ChartSpaceTestBlocks.resolver(),
+            List.of(ChartSpaceTestBlocks.widgetType("latestResult", false), ChartSpaceTestBlocks.widgetType("ocean", true)));
+
+    private ChartSpaceLayout parse(String json) {
+        return validator.parse(json).orElseThrow();
+    }
+
+    private static List<String> placed(ChartSpaceLayout layout) {
+        return Stream.of(layout.top(), layout.left(), layout.right()).flatMap(List::stream).toList();
+    }
+
+    @Nested
+    @DisplayName("refusing a document")
+    class Refusing {
+
+        @ParameterizedTest
+        @NullAndEmptySource
+        @ValueSource(strings = {" ", "{", "[]", "\"text\"", "{\"left\":[]}", "{\"version\":1,\"left\":[]}",
+                "{\"version\":\"2\"}", "{\"version\":2.0}", "{\"version\":3}"})
+        @DisplayName("should refuse no text, bad JSON, a non-object and any version but the current one")
+        void shouldRefuse_forUnreadableOrOtherVersion(String json) {
+            assertThat(validator.parse(json)).isEmpty();
+        }
+
+        @Test
+        @DisplayName("should refuse a document longer than the limit before parsing it")
+        void shouldRefuse_whenTooLong() {
+            String padding = " ".repeat(ChartSpaceLayoutValidator.MAX_JSON_LENGTH);
+            assertThat(validator.parse("{\"version\":2}" + padding)).isEmpty();
+        }
+    }
+
+    @Nested
+    @DisplayName("regions")
+    class Regions {
+
+        @Test
+        @DisplayName("should drop unknown and repeated ids, the first of top, left and right winning")
+        void shouldDropUnknownAndRepeatedIds_firstRegionWins() {
+            ChartSpaceLayout layout = parse("{\"version\":2,\"top\":[\"labs\",\"bogus\"],"
+                    + "\"left\":[\"labs\",\"ticklers\",7,null],\"right\":[\"ticklers\",\"<img>\",\"allergies\"]}");
+
+            assertThat(layout.top()).containsExactly("labs");
+            assertThat(layout.left()).containsExactly("ticklers");
+            assertThat(layout.right()).startsWith("allergies");
+        }
+
+        @Test
+        @DisplayName("should keep at most four boxes on top and move the rest to the start of the right column")
+        void shouldCapTop_andMoveOverflowRight() {
+            ChartSpaceLayout layout = parse("{\"version\":2,\"top\":[\"labs\",\"forms\",\"eforms\",\"ticklers\","
+                    + "\"documents\",\"measurements\"],\"right\":[\"allergies\"]}");
+
+            assertThat(layout.top()).containsExactly("labs", "forms", "eforms", "ticklers");
+            assertThat(layout.right()).startsWith("documents", "measurements", "allergies");
+        }
+
+        @Test
+        @DisplayName("should put every block the layout leaves out at the end of the right column, in More boxes")
+        void shouldTuckUnplacedBlocks_atEndOfRight() {
+            ChartSpaceLayout layout = parse("{\"version\":2,\"left\":[\"labs\"]}");
+
+            assertThat(placed(layout)).containsExactlyInAnyOrderElementsOf(ChartSpaceTestBlocks.BUILT);
+            assertThat(layout.right()).doesNotContain("labs");
+            layout.right().forEach(id -> assertThat(layout.box(id).mode()).as(id).isEqualTo(ChartSpaceBoxMode.TUCK));
+            assertThat(layout.box("labs")).isEqualTo(ChartSpaceBoxSettings.DEFAULT);
+        }
+
+        @Test
+        @DisplayName("should ignore regions that are not arrays and fields it does not know")
+        void shouldIgnoreBadRegionsAndUnknownFields() {
+            ChartSpaceLayout layout = parse("{\"version\":2,\"top\":\"labs\",\"left\":{},\"hidden\":[\"labs\"],\"css\":\"x\"}");
+
+            assertThat(layout.top()).isEmpty();
+            assertThat(layout.left()).isEmpty();
+            assertThat(placed(layout)).containsExactlyInAnyOrderElementsOf(ChartSpaceTestBlocks.BUILT);
+        }
+
+        @Test
+        @DisplayName("should keep the preset a layout started from, or Family practice when unknown")
+        void shouldKeepKnownPreset_orDefault() {
+            assertThat(parse("{\"version\":2,\"preset\":\"eyeCare\"}").preset()).isEqualTo("eyeCare");
+            assertThat(parse("{\"version\":2,\"preset\":\"../x\"}").preset()).isEqualTo("familyPractice");
+            assertThat(parse("{\"version\":2}").preset()).isEqualTo("familyPractice");
+        }
+    }
+
+    @Nested
+    @DisplayName("box settings")
+    class Boxes {
+
+        @Test
+        @DisplayName("should keep valid settings, lower-casing the colour")
+        void shouldKeepValidSettings() {
+            ChartSpaceBoxSettings labs = parse("{\"version\":2,\"left\":[\"labs\"],\"boxes\":{\"labs\":"
+                    + "{\"mode\":\"always\",\"rows\":12,\"color\":\"#A0509C\",\"text\":\"lg\",\"bold\":true}}}").box("labs");
+
+            assertThat(labs).isEqualTo(new ChartSpaceBoxSettings(ChartSpaceBoxMode.ALWAYS, 12, "#a0509c", "lg", true));
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {
+                "{\"mode\":\"hidden\"}", "{\"mode\":1}", "{\"rows\":0}", "{\"rows\":31}", "{\"rows\":2.5}",
+                "{\"rows\":\"8\"}", "{\"color\":\"red\"}", "{\"color\":\"#abc\"}",
+                "{\"color\":\"#abcdef;background:url(x)\"}", "{\"text\":\"md\"}", "{\"text\":\"huge\"}",
+                "{\"bold\":\"true\"}", "{\"bold\":false}", "\"tuck\"", "[]"})
+        @DisplayName("should fall back to the default for any value outside the lists")
+        void shouldFallBackToDefault_forValuesOutsideTheLists(String settings) {
+            ChartSpaceLayout layout = parse("{\"version\":2,\"left\":[\"labs\"],\"boxes\":{\"labs\":" + settings + "}}");
+
+            assertThat(layout.box("labs")).isEqualTo(ChartSpaceBoxSettings.DEFAULT);
+            assertThat(layout.boxes()).doesNotContainKey("labs");
+        }
+
+        @Test
+        @DisplayName("should keep settings only for boxes the layout places")
+        void shouldDropSettings_forUnplacedOrUnknownBoxes() {
+            ChartSpaceLayout layout = parse("{\"version\":2,\"left\":[\"labs\"],\"boxes\":{\"bogus\":{\"rows\":5},"
+                    + "\"labs\":{\"rows\":5}}}");
+
+            assertThat(layout.boxes()).doesNotContainKey("bogus");
+            assertThat(layout.box("labs").rows()).isEqualTo(5);
+        }
+
+        @Test
+        @DisplayName("should write only what differs from the defaults")
+        void shouldWriteOnlyChangedSettings() {
+            String json = ChartSpaceLayoutValidator.toJson(parse(
+                    "{\"version\":2,\"left\":[\"labs\",\"forms\"],\"boxes\":{\"labs\":{\"rows\":5},\"forms\":{\"mode\":\"auto\"}}}"));
+
+            assertThat(json).contains("\"labs\":{\"mode\":\"auto\",\"rows\":5}").doesNotContain("\"forms\":{")
+                    .doesNotContain("null");
+        }
+    }
+
+    @Nested
+    @DisplayName("widgets")
+    class Widgets {
+
+        @Test
+        @DisplayName("should keep a widget of a registered type with accepted settings, placed like a box")
+        void shouldKeepValidWidget() {
+            ChartSpaceLayout layout = parse("{\"version\":2,\"right\":[\"w1\",\"allergies\"],\"widgets\":{\"w1\":"
+                    + "{\"type\":\"latestResult\",\"title\":\"Last Holter\",\"settings\":{\"code\":\"HOLT\",\"x\":1}}}}");
+
+            assertThat(layout.right()).startsWith("w1", "allergies");
+            assertThat(layout.widgets()).containsOnlyKeys("w1");
+            assertThat(layout.widgets().get("w1")).isEqualTo(new ChartSpaceWidget("latestResult", "Last Holter",
+                    java.util.Map.of("code", "HOLT")));
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {
+                "\"w1\":{\"type\":\"nope\",\"settings\":{\"code\":\"ECG\"}}",
+                "\"w1\":{\"type\":\"latestResult\",\"settings\":{\"code\":\"DROP TABLE\"}}",
+                "\"w1\":{\"type\":\"latestResult\"}",
+                "\"labs\":{\"type\":\"latestResult\",\"settings\":{\"code\":\"ECG\"}}",
+                "\"w0\":{\"type\":\"latestResult\",\"settings\":{\"code\":\"ECG\"}}",
+                "\"w1x\":{\"type\":\"latestResult\",\"settings\":{\"code\":\"ECG\"}}",
+                "\"w1\":\"latestResult\""})
+        @DisplayName("should drop a widget with an unknown type, refused settings or a bad id, and its box")
+        void shouldDropInvalidWidget(String widget) {
+            ChartSpaceLayout layout = parse("{\"version\":2,\"right\":[\"w1\",\"w0\",\"w1x\"],\"widgets\":{" + widget + "}}");
+
+            assertThat(layout.widgets()).isEmpty();
+            assertThat(placed(layout)).containsExactlyInAnyOrderElementsOf(ChartSpaceTestBlocks.BUILT);
+        }
+
+        @Test
+        @DisplayName("should keep only the first widget of a one-per-layout type")
+        void shouldKeepFirstOnly_ofOnePerLayoutType() {
+            ChartSpaceLayout layout = parse("{\"version\":2,\"right\":[\"w1\",\"w2\"],\"widgets\":{"
+                    + "\"w1\":{\"type\":\"ocean\",\"settings\":{\"code\":\"ECG\"}},"
+                    + "\"w2\":{\"type\":\"ocean\",\"settings\":{\"code\":\"ECG\"}}}}");
+
+            assertThat(layout.widgets()).containsOnlyKeys("w1");
+            assertThat(layout.right()).doesNotContain("w2");
+        }
+
+        @Test
+        @DisplayName("should keep a title as plain text: control characters and runs of spaces collapsed, length capped")
+        void shouldCleanTitle_toPlainCappedText() {
+            String long_ = "x".repeat(ChartSpaceLayoutValidator.MAX_TITLE_LENGTH + 10);
+            ChartSpaceLayout layout = parse("{\"version\":2,\"right\":[\"w1\",\"w2\"],\"widgets\":{"
+                    + "\"w1\":{\"type\":\"latestResult\",\"title\":\"  Last\\u0000\\n  <b>Holter</b> \",\"settings\":{\"code\":\"HOLT\"}},"
+                    + "\"w2\":{\"type\":\"latestResult\",\"title\":\"" + long_ + "\",\"settings\":{\"code\":\"ECG\"}}}}");
+
+            // Markup is kept as text: the page renders titles with textContent, never as HTML.
+            assertThat(layout.widgets().get("w1").title()).isEqualTo("Last <b>Holter</b>");
+            assertThat(layout.widgets().get("w2").title()).hasSize(ChartSpaceLayoutValidator.MAX_TITLE_LENGTH);
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"\"\"", "\"   \"", "7", "null"})
+        @DisplayName("should use the type's own title when none is given")
+        void shouldUseDefaultTitle_whenNoneGiven(String title) {
+            ChartSpaceLayout layout = parse("{\"version\":2,\"right\":[\"w1\"],\"widgets\":{\"w1\":"
+                    + "{\"type\":\"latestResult\",\"title\":" + title + ",\"settings\":{\"code\":\"ECG\"}}}}");
+
+            assertThat(layout.widgets().get("w1").title()).isEqualTo("Latest ECG");
+        }
+
+        @Test
+        @DisplayName("should keep at most the maximum number of widgets")
+        void shouldCapWidgetCount() {
+            StringBuilder widgets = new StringBuilder();
+            for (int i = 1; i <= ChartSpaceLayoutValidator.MAX_WIDGETS + 5; i++) {
+                widgets.append(i == 1 ? "" : ",").append("\"w").append(i)
+                        .append("\":{\"type\":\"latestResult\",\"settings\":{\"code\":\"ECG\"}}");
+            }
+
+            assertThat(parse("{\"version\":2,\"widgets\":{" + widgets + "}}").widgets())
+                    .hasSize(ChartSpaceLayoutValidator.MAX_WIDGETS);
+        }
+
+        @Test
+        @DisplayName("should tuck a widget that no region places")
+        void shouldTuckUnplacedWidget() {
+            ChartSpaceLayout layout = parse("{\"version\":2,\"widgets\":{\"w3\":"
+                    + "{\"type\":\"latestResult\",\"settings\":{\"code\":\"ECG\"}}}}");
+
+            assertThat(layout.right()).contains("w3");
+            assertThat(layout.box("w3").mode()).isEqualTo(ChartSpaceBoxMode.TUCK);
+        }
+    }
+
+    @Nested
+    @DisplayName("round trip and widget types")
+    class RoundTrip {
+
+        @Test
+        @DisplayName("should read back exactly what it wrote")
+        void shouldReadBackWhatItWrote() {
+            ChartSpaceLayout layout = parse("{\"version\":2,\"preset\":\"eyeCare\",\"top\":[\"forms\"],\"left\":[\"labs\"],"
+                    + "\"right\":[\"w1\",\"allergies\"],\"boxes\":{\"labs\":{\"mode\":\"off\",\"color\":\"#123456\"}},"
+                    + "\"widgets\":{\"w1\":{\"type\":\"latestResult\",\"settings\":{\"code\":\"ECG\"}}}}");
+
+            assertThat(parse(ChartSpaceLayoutValidator.toJson(layout))).isEqualTo(layout);
+        }
+
+        @Test
+        @DisplayName("should refuse to start with an invalid or repeated widget type id")
+        void shouldRefuseInvalidOrRepeatedTypeIds() {
+            ChartSpaceBlockResolver blocks = ChartSpaceTestBlocks.resolver();
+            assertThatThrownBy(() -> new ChartSpaceLayoutValidator(blocks,
+                    List.of(ChartSpaceTestBlocks.widgetType("Bad Id", false))))
+                    .isInstanceOf(IllegalStateException.class);
+            assertThatThrownBy(() -> new ChartSpaceLayoutValidator(blocks,
+                    List.of(ChartSpaceTestBlocks.widgetType("ocean", true), ChartSpaceTestBlocks.widgetType("ocean", false))))
+                    .isInstanceOf(IllegalStateException.class);
+        }
+    }
+}

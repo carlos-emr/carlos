@@ -338,6 +338,12 @@ class MutatorActionGetRejectionContractUnitTest {
                         "io.github.carlos_emr.carlos.admin.web.ClinicNbrManage2Action",
                         "_admin",
                         "w"),
+                // Saves or resets a ChartSpace layout (#4349); _pref w for a provider's own, _admin w for
+                // the clinic's.
+                Arguments.of(
+                        "io.github.carlos_emr.carlos.chartspace.ChartSpaceLayout2Action",
+                        "_pref",
+                        "w"),
                 Arguments.of(
                         "io.github.carlos_emr.carlos.admin.web.SecurityAddSecurity2Action",
                         "_admin",
@@ -1310,6 +1316,7 @@ class MutatorActionGetRejectionContractUnitTest {
                     "io.github.carlos_emr.carlos.provider.web.ProviderProperty2Action",
                     "io.github.carlos_emr.carlos.admin.web.EchartDisplaySettings2Action",
                     "io.github.carlos_emr.carlos.admin.web.LabDisplaySettings2Action",
+                    "io.github.carlos_emr.carlos.chartspace.ChartSpaceLayout2Action",
                     "io.github.carlos_emr.carlos.admin.web.AdminNewGroup2Action",
                     // appt slice: AppointmentType2Action is the only migrated mutator; the appt
                     // package is

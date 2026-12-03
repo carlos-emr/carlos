@@ -1,6 +1,6 @@
 {
  "format": 2,
- "migration_sha256": "22bc2c2459e47298b31762f0c6c5b8da2cdd3bddfb5fcd0d0cd181fdc03fd4f8",
+ "migration_sha256": "13fad5ffc34d7d84c4aa7c62e5103d117d3559fbe310ec69520e6741a7c85cd6",
  "province": "bc",
  "schema": {
   "checks": [
@@ -23,6 +23,11 @@
     "billing_filename_import",
     "billing_filename_reason",
     "`reason` in ('unchanged','collision')"
+   ],
+   [
+    "chartspace_layout",
+    "chk_chartspace_layout_owner",
+    "`scope` = 'clinic' and `provider_no` = '' or `scope` = 'provider' and `provider_no` <> ''"
    ],
    [
     "o19_imported_signature_owner",
@@ -17147,6 +17152,78 @@
     "utf8mb4_unicode_ci",
     null,
     11
+   ],
+   [
+    "chartspace_layout",
+    "id",
+    "int(11)",
+    "NO",
+    null,
+    "auto_increment",
+    null,
+    null,
+    null,
+    1
+   ],
+   [
+    "chartspace_layout",
+    "lastUpdateDate",
+    "datetime(6)",
+    "NO",
+    null,
+    "",
+    null,
+    null,
+    null,
+    6
+   ],
+   [
+    "chartspace_layout",
+    "lastUpdateUser",
+    "varchar(6)",
+    "NO",
+    null,
+    "",
+    "utf8mb4",
+    "utf8mb4_general_ci",
+    null,
+    5
+   ],
+   [
+    "chartspace_layout",
+    "layout_json",
+    "text",
+    "NO",
+    null,
+    "",
+    "utf8mb4",
+    "utf8mb4_general_ci",
+    null,
+    4
+   ],
+   [
+    "chartspace_layout",
+    "provider_no",
+    "varchar(6)",
+    "NO",
+    "''",
+    "",
+    "utf8mb4",
+    "utf8mb4_general_ci",
+    null,
+    3
+   ],
+   [
+    "chartspace_layout",
+    "scope",
+    "varchar(10)",
+    "NO",
+    null,
+    "",
+    "utf8mb4",
+    "utf8mb4_general_ci",
+    null,
+    2
    ],
    [
     "client_image",
@@ -185555,6 +185632,39 @@
     "NO"
    ],
    [
+    "chartspace_layout",
+    "PRIMARY",
+    0,
+    1,
+    "id",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "chartspace_layout",
+    "uq_chartspace_layout_owner",
+    0,
+    1,
+    "scope",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "chartspace_layout",
+    "uq_chartspace_layout_owner",
+    0,
+    2,
+    "provider_no",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
     "client_image",
     "PRIMARY",
     0,
@@ -194815,6 +194925,33 @@
     null
    ],
    [
+    "chartspace_layout",
+    "PRIMARY",
+    1,
+    "id",
+    null,
+    null,
+    null
+   ],
+   [
+    "chartspace_layout",
+    "uq_chartspace_layout_owner",
+    1,
+    "scope",
+    null,
+    null,
+    null
+   ],
+   [
+    "chartspace_layout",
+    "uq_chartspace_layout_owner",
+    2,
+    "provider_no",
+    null,
+    null,
+    null
+   ],
+   [
     "client_image",
     "PRIMARY",
     1,
@@ -199623,6 +199760,12 @@
     "InnoDB",
     "Dynamic",
     "utf8mb4_unicode_ci"
+   ],
+   [
+    "chartspace_layout",
+    "InnoDB",
+    "Dynamic",
+    "utf8mb4_general_ci"
    ],
    [
     "client_image",

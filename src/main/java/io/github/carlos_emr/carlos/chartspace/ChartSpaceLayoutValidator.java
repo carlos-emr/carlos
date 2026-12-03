@@ -1,0 +1,288 @@
+/**
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ *
+ * This software is published under the GPL GNU General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 2
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.chartspace;
+
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Component;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.regex.Pattern;
+
+/**
+ * Turns a submitted or stored ChartSpace layout into a valid {@link ChartSpaceLayout} (#4349). It is
+ * the only way outside data becomes a layout: the save endpoint runs it before storing, and the
+ * layout service runs it again on every read, so a row edited in the database is never trusted.
+ *
+ * <p>Nothing here is rejected for being unknown; it is dropped, so a layout saved by a later
+ * release (a box or widget type this server does not have) still opens. What is kept:</p>
+ * <ul>
+ *   <li>box ids of registered blocks and of the layout's own valid widgets, each once (the first of
+ *       top, left, right wins), with at most {@link #TOP_MAX} on top and the rest moved to the start
+ *       of the right column, as the page does;</li>
+ *   <li>per box: a known {@link ChartSpaceBoxMode}, rows from {@link #MIN_ROWS} to {@link #MAX_ROWS},
+ *       a {@code #rrggbb} heading colour, a text size from {@link #TEXT_SIZES} and a bold heading;
+ *       anything else falls back to the default;</li>
+ *   <li>at most {@link #MAX_WIDGETS} widgets with an id like {@code w12}, a registered type that
+ *       accepts their settings, at most one of a one-per-layout type, and a plain-text title.</li>
+ * </ul>
+ * <p>A registered block or widget the layout does not place is added to the end of the right column
+ * in "More boxes", so a block added in a later release is found, not lost.</p>
+ *
+ * <p>Refused outright (empty result): no text, more than {@link #MAX_JSON_LENGTH} characters, not a
+ * JSON object, or a {@code version} other than {@link ChartSpaceLayout#CURRENT_VERSION}.</p>
+ *
+ * @since 2026-12-03
+ */
+@Component
+public class ChartSpaceLayoutValidator {
+
+    /** Boxes allowed in the row above the notes, as on the legacy eChart. */
+    public static final int TOP_MAX = 4;
+    /** Longest layout document accepted, in characters. A full layout is a few kilobytes. */
+    public static final int MAX_JSON_LENGTH = 32_768;
+    /** Longest widget title, in characters. */
+    public static final int MAX_TITLE_LENGTH = 40;
+    /** Most widgets one layout may hold. */
+    public static final int MAX_WIDGETS = 40;
+    /** Fewest rows a box may be set to show. */
+    public static final int MIN_ROWS = 1;
+    /** Most rows a box may be set to show. */
+    public static final int MAX_ROWS = 30;
+    /** Text sizes a box may use; the default size is stored as no setting. */
+    public static final Set<String> TEXT_SIZES = Set.of("sm", "lg", "xl");
+
+    static final Pattern WIDGET_ID = Pattern.compile("w[1-9][0-9]{0,5}");
+    private static final Pattern COLOR = Pattern.compile("#[0-9a-fA-F]{6}");
+    private static final Pattern CONTROL = Pattern.compile("\\p{Cc}");
+    private static final Pattern SPACES = Pattern.compile("\\s+");
+    private static final ObjectMapper JSON = new ObjectMapper();
+
+    private final ChartSpaceBlockResolver blocks;
+    private final Map<String, ChartSpaceWidgetType> widgetTypes;
+
+    /**
+     * @param blocks      the registered blocks
+     * @param widgetTypes the registered widget types, none until a widget type is built
+     */
+    @Autowired
+    public ChartSpaceLayoutValidator(ChartSpaceBlockResolver blocks, ObjectProvider<ChartSpaceWidgetType> widgetTypes) {
+        this(blocks, widgetTypes.orderedStream().toList());
+    }
+
+    /**
+     * @param blocks      the registered blocks
+     * @param widgetTypes the registered widget types
+     * @throws IllegalStateException when a type id is invalid or used twice
+     */
+    public ChartSpaceLayoutValidator(ChartSpaceBlockResolver blocks, List<ChartSpaceWidgetType> widgetTypes) {
+        this.blocks = blocks;
+        Map<String, ChartSpaceWidgetType> byId = new LinkedHashMap<>();
+        for (ChartSpaceWidgetType type : widgetTypes) {
+            String id = type.typeId();
+            if (id == null || !ChartSpaceBlockResolver.BLOCK_ID.matcher(id).matches()) {
+                throw new IllegalStateException("Invalid ChartSpace widget type id from " + type.getClass().getName());
+            }
+            if (byId.putIfAbsent(id, type) != null) {
+                throw new IllegalStateException("Duplicate ChartSpace widget type id: " + id);
+            }
+        }
+        this.widgetTypes = Collections.unmodifiableMap(byId);
+    }
+
+    /**
+     * @param json a layout document as submitted or stored; may be {@code null}
+     * @return the valid layout, or empty when the document is refused outright
+     */
+    public Optional<ChartSpaceLayout> parse(String json) {
+        if (json == null || json.isBlank() || json.length() > MAX_JSON_LENGTH) {
+            return Optional.empty();
+        }
+        JsonNode root;
+        try {
+            root = JSON.readTree(json);
+        } catch (JsonProcessingException e) {
+            return Optional.empty();
+        }
+        if (root == null || !root.isObject()) {
+            return Optional.empty();
+        }
+        JsonNode version = root.get("version");
+        if (version == null || !version.isInt() || version.intValue() != ChartSpaceLayout.CURRENT_VERSION) {
+            return Optional.empty();
+        }
+        return Optional.of(clean(root));
+    }
+
+    /**
+     * Checks a layout built in code (a preset) against the blocks this server has.
+     *
+     * @param layout a layout
+     * @return the same layout without unknown boxes, and with every registered box placed
+     */
+    public ChartSpaceLayout normalise(ChartSpaceLayout layout) {
+        return clean(JSON.valueToTree(layout));
+    }
+
+    /**
+     * @param layout a valid layout
+     * @return its JSON, as stored and as sent to the page
+     */
+    public static String toJson(ChartSpaceLayout layout) {
+        try {
+            return JSON.writeValueAsString(layout);
+        } catch (JsonProcessingException e) {
+            // Records of strings, numbers and maps always serialize; this would be a programming error.
+            throw new IllegalStateException("ChartSpace layout could not be written as JSON", e);
+        }
+    }
+
+    private ChartSpaceLayout clean(JsonNode root) {
+        String preset = ChartSpacePreset.fromId(text(root.get("preset"))).orElse(ChartSpacePreset.DEFAULT).id();
+        Map<String, ChartSpaceWidget> widgets = widgets(root.get("widgets"));
+
+        Set<String> known = new LinkedHashSet<>(blocks.blockIds());
+        known.addAll(widgets.keySet());
+        Set<String> placed = new HashSet<>();
+        List<String> top = ids(root.get("top"), known, placed);
+        List<String> left = ids(root.get("left"), known, placed);
+        List<String> right = ids(root.get("right"), known, placed);
+        if (top.size() > TOP_MAX) {
+            List<String> overflow = new ArrayList<>(top.subList(TOP_MAX, top.size()));
+            overflow.addAll(right);
+            right = overflow;
+            top = new ArrayList<>(top.subList(0, TOP_MAX));
+        }
+
+        Map<String, ChartSpaceBoxSettings> boxes = new LinkedHashMap<>();
+        JsonNode submittedBoxes = root.get("boxes");
+        for (List<String> region : List.of(top, left, right)) {
+            for (String id : region) {
+                ChartSpaceBoxSettings settings = box(submittedBoxes == null ? null : submittedBoxes.get(id));
+                if (!settings.isDefault()) {
+                    boxes.put(id, settings);
+                }
+            }
+        }
+        // A registered box the layout does not place (a block added in a later release, or a
+        // widget left out of every region) waits in "More boxes" instead of being lost.
+        for (String id : known) {
+            if (!placed.contains(id)) {
+                right.add(id);
+                boxes.put(id, ChartSpaceBoxSettings.of(ChartSpaceBoxMode.TUCK));
+            }
+        }
+        return new ChartSpaceLayout(ChartSpaceLayout.CURRENT_VERSION, preset, top, left, right, boxes, widgets);
+    }
+
+    private static List<String> ids(JsonNode region, Set<String> known, Set<String> placed) {
+        List<String> ids = new ArrayList<>();
+        if (region == null || !region.isArray()) {
+            return ids;
+        }
+        for (JsonNode item : region) {
+            String id = item.isTextual() ? item.textValue() : null;
+            if (id != null && known.contains(id) && placed.add(id)) {
+                ids.add(id);
+            }
+        }
+        return ids;
+    }
+
+    private static ChartSpaceBoxSettings box(JsonNode node) {
+        if (node == null || !node.isObject()) {
+            return ChartSpaceBoxSettings.DEFAULT;
+        }
+        ChartSpaceBoxMode mode = ChartSpaceBoxMode.fromId(text(node.get("mode"))).orElse(ChartSpaceBoxMode.AUTO);
+        JsonNode rowsNode = node.get("rows");
+        Integer rows = rowsNode != null && rowsNode.isIntegralNumber() && rowsNode.canConvertToInt()
+                && rowsNode.intValue() >= MIN_ROWS && rowsNode.intValue() <= MAX_ROWS ? rowsNode.intValue() : null;
+        String color = text(node.get("color"));
+        color = color != null && COLOR.matcher(color).matches() ? color.toLowerCase(Locale.ROOT) : null;
+        String text = text(node.get("text"));
+        // Set.of rejects a null lookup, so test for it first.
+        text = text != null && TEXT_SIZES.contains(text) ? text : null;
+        JsonNode boldNode = node.get("bold");
+        Boolean bold = boldNode != null && boldNode.isBoolean() && boldNode.booleanValue() ? Boolean.TRUE : null;
+        return new ChartSpaceBoxSettings(mode, rows, color, text, bold);
+    }
+
+    private Map<String, ChartSpaceWidget> widgets(JsonNode node) {
+        Map<String, ChartSpaceWidget> widgets = new LinkedHashMap<>();
+        if (node == null || !node.isObject()) {
+            return widgets;
+        }
+        Set<String> singles = new HashSet<>();
+        for (Map.Entry<String, JsonNode> entry : node.properties()) {
+            if (widgets.size() >= MAX_WIDGETS) {
+                break;
+            }
+            String id = entry.getKey();
+            JsonNode value = entry.getValue();
+            // A widget id never shadows a block id, whatever blocks a later release adds.
+            if (!WIDGET_ID.matcher(id).matches() || blocks.blockIds().contains(id) || !value.isObject()) {
+                continue;
+            }
+            ChartSpaceWidgetType type = widgetTypes.get(text(value.get("type")));
+            if (type == null || (type.onePerLayout() && !singles.add(type.typeId()))) {
+                continue;
+            }
+            Optional<Map<String, Object>> settings = type.cleanSettings(value.get("settings"));
+            if (settings.isEmpty()) {
+                continue;
+            }
+            String title = title(value.get("title"));
+            widgets.put(id, new ChartSpaceWidget(type.typeId(),
+                    title.isEmpty() ? type.defaultTitle(settings.get()) : title, settings.get()));
+        }
+        return widgets;
+    }
+
+    /** Plain text only: control characters removed, white space collapsed, at most MAX_TITLE_LENGTH characters. */
+    static String title(JsonNode node) {
+        String raw = text(node);
+        if (raw == null) {
+            return "";
+        }
+        String title = SPACES.matcher(CONTROL.matcher(raw).replaceAll(" ")).replaceAll(" ").trim();
+        if (title.codePointCount(0, title.length()) > MAX_TITLE_LENGTH) {
+            title = title.substring(0, title.offsetByCodePoints(0, MAX_TITLE_LENGTH)).trim();
+        }
+        return title;
+    }
+
+    private static String text(JsonNode node) {
+        return node != null && node.isTextual() ? node.textValue() : null;
+    }
+}

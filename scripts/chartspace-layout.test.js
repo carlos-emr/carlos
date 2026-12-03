@@ -5,70 +5,109 @@ const test = require('node:test');
 const { TOP_MAX, normalizeLayout, partition } =
   require('../src/main/webapp/js/chartspace/chartspace-layout.js');
 
+// The regions only, for comparing placements without the modes map.
+function regions(out) {
+  return { top: out.top, left: out.left, right: out.right, hidden: out.hidden, off: out.off };
+}
+const NONE = { top: [], left: [], right: [], hidden: [], off: [] };
+
 test('normalizeLayout drops unknown ids and duplicates, first region wins', () => {
-  const out = normalizeLayout({ top: ['a', 'x'], right: ['a', 'b'], hidden: ['b'] }, ['a', 'b']);
-  assert.deepEqual(out, { top: ['a'], left: [], right: ['b'], hidden: [] });
+  const out = normalizeLayout({ top: ['a', 'x'], right: ['a', 'b'] }, ['a', 'b']);
+  assert.deepEqual(regions(out), { ...NONE, top: ['a'], right: ['b'] });
+  assert.deepEqual(out.modes, { a: 'auto', b: 'auto' });
 });
 
 test('normalizeLayout caps top at 4 and moves the overflow to the start of right', () => {
   const out = normalizeLayout(
-    { top: ['a', 'b', 'c', 'd', 'e'], right: ['f'], hidden: [] },
+    { top: ['a', 'b', 'c', 'd', 'e'], right: ['f'] },
     ['a', 'b', 'c', 'd', 'e', 'f']);
   assert.equal(TOP_MAX, 4);
   assert.deepEqual(out.top, ['a', 'b', 'c', 'd']);
   assert.deepEqual(out.right, ['e', 'f']);
 });
 
-test('normalizeLayout tolerates missing or non-array regions', () => {
-  assert.deepEqual(normalizeLayout(null, ['a']), { top: [], left: [], right: [], hidden: [] });
-  assert.deepEqual(normalizeLayout({ top: 'a', left: {}, right: 7 }, ['a']), { top: [], left: [], right: [], hidden: [] });
+test('normalizeLayout tolerates missing or non-array regions and boxes', () => {
+  assert.deepEqual(regions(normalizeLayout(null, ['a'])), NONE);
+  assert.deepEqual(regions(normalizeLayout({ top: 'a', left: {}, right: 7, boxes: 'x' }, ['a'])), NONE);
+  assert.deepEqual(normalizeLayout({ right: ['a'], boxes: { a: 'tuck' } }, ['a']).modes, { a: 'auto' });
 });
 
 test('normalizeLayout returns a fresh object and never mutates the server layout', () => {
-  const server = Object.freeze({ version: 1, top: [], left: [], right: Object.freeze(['allergies', 'medications']), hidden: [] });
+  const server = Object.freeze({ version: 2, top: [], left: [], right: Object.freeze(['allergies', 'medications']) });
   const out = normalizeLayout(server, ['allergies']);
   assert.notEqual(out.right, server.right);
-  assert.deepEqual(out, { top: [], left: [], right: ['allergies'], hidden: [] }, 'the version field is not a region');
+  assert.deepEqual(regions(out), { ...NONE, right: ['allergies'] }, 'the version field is not a region');
   out.right.push('zzz');
   assert.deepEqual(server.right, ['allergies', 'medications']);
 });
 
+test('normalizeLayout sends tucked blocks to hidden and off blocks to off, keeping each mode', () => {
+  const out = normalizeLayout({
+    left: ['a', 'b'], right: ['c', 'd', 'e'],
+    boxes: { a: { mode: 'tuck' }, c: { mode: 'off' }, d: { mode: 'always' }, e: { mode: 'bogus' } }
+  }, ['a', 'b', 'c', 'd', 'e']);
+  assert.deepEqual(regions(out), { ...NONE, left: ['b'], right: ['d', 'e'], hidden: ['a'], off: ['c'] });
+  assert.deepEqual(out.modes, { a: 'tuck', b: 'auto', c: 'off', d: 'always', e: 'auto' });
+});
+
+test('normalizeLayout reads an older layout\'s hidden list as tucked', () => {
+  const out = normalizeLayout({ right: ['a'], hidden: ['b', 'a', 'x'] }, ['a', 'b']);
+  assert.deepEqual(regions(out), { ...NONE, right: ['a'], hidden: ['b'] });
+  assert.equal(out.modes.b, 'tuck');
+});
+
 test('partition auto-hides EMPTY blocks but never NO_ACCESS, ERROR or LOADING', () => {
   const out = partition(
-    { top: [], right: ['a', 'b', 'c', 'd'], hidden: [] },
+    normalizeLayout({ right: ['a', 'b', 'c', 'd'] }, ['a', 'b', 'c', 'd']),
     { a: 'EMPTY', b: 'NO_ACCESS', c: 'ERROR', d: 'LOADING' });
   assert.deepEqual(out.right, ['b', 'c', 'd']);
   assert.deepEqual(out.hidden, ['a']);
   assert.equal(out.hiddenHasData, false);
 });
 
+test('partition keeps an "always" block in its column even when EMPTY', () => {
+  const out = partition(normalizeLayout({ left: ['a'], boxes: { a: { mode: 'always' } } }, ['a']), { a: 'EMPTY' });
+  assert.deepEqual(out.left, ['a']);
+  assert.deepEqual(out.hidden, []);
+});
+
+test('partition never hides data silently: an off block with data goes to hidden, an empty one nowhere', () => {
+  const layout = normalizeLayout({ right: ['a', 'b', 'c'], boxes: { a: { mode: 'off' }, b: { mode: 'off' }, c: { mode: 'off' } } },
+    ['a', 'b', 'c']);
+  const out = partition(layout, { a: 'OK', b: 'EMPTY', c: 'LOADING' });
+  assert.deepEqual(out.hidden, ['a']);
+  assert.deepEqual(out.right, []);
+  assert.equal(out.hiddenHasData, true);
+});
+
 test('partition flags hiddenHasData only when a hidden block has data', () => {
-  const layout = { top: [], right: [], hidden: ['a'] };
+  const layout = normalizeLayout({ right: ['a'], boxes: { a: { mode: 'tuck' } } }, ['a']);
   assert.equal(partition(layout, { a: 'OK' }).hiddenHasData, true);
   assert.equal(partition(layout, { a: 'EMPTY' }).hiddenHasData, false);
 });
 
 test('normalizeLayout keeps ids that collide with Object.prototype members', () => {
   const out = normalizeLayout(
-    { top: ['constructor', 'toString'], right: ['a'], hidden: [] },
+    { top: ['constructor', 'toString'], right: ['a'], boxes: {} },
     ['constructor', 'toString', 'a']);
-  assert.deepEqual(out, { top: ['constructor', 'toString'], left: [], right: ['a'], hidden: [] });
+  assert.deepEqual(regions(out), { ...NONE, top: ['constructor', 'toString'], right: ['a'] });
+  assert.deepEqual(out.modes, { constructor: 'auto', toString: 'auto', a: 'auto' }, 'no inherited mode is read');
 });
 
 test('normalizeLayout keeps the left column, in order, between top and right', () => {
-  const out = normalizeLayout({ top: ['t'], left: ['b', 'a', 't'], right: ['a', 'r'], hidden: [] }, ['t', 'a', 'b', 'r']);
-  assert.deepEqual(out, { top: ['t'], left: ['b', 'a'], right: ['r'], hidden: [] });
+  const out = normalizeLayout({ top: ['t'], left: ['b', 'a', 't'], right: ['a', 'r'] }, ['t', 'a', 'b', 'r']);
+  assert.deepEqual(regions(out), { ...NONE, top: ['t'], left: ['b', 'a'], right: ['r'] });
 });
 
 test('partition auto-hides an EMPTY block of the left column too', () => {
-  const out = partition({ top: [], left: ['a', 'b'], right: [], hidden: [] }, { a: 'EMPTY', b: 'OK' });
+  const out = partition(normalizeLayout({ left: ['a', 'b'] }, ['a', 'b']), { a: 'EMPTY', b: 'OK' });
   assert.deepEqual(out.left, ['b']);
   assert.deepEqual(out.hidden, ['a']);
 });
 
 test('the layout module keeps no preset of its own: the server sends the layout', () => {
   assert.equal(require('../src/main/webapp/js/chartspace/chartspace-layout.js').PRESET, undefined);
-  assert.deepEqual(normalizeLayout(undefined, ['allergies']), { top: [], left: [], right: [], hidden: [] });
+  assert.deepEqual(regions(normalizeLayout(undefined, ['allergies'])), NONE);
 });
 
 test('chartSpace.jsp keeps the presentation contract', () => {
