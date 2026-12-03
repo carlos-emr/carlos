@@ -60,7 +60,7 @@ class AiClinicalSummaryPrototypeTextExtractionUnitTest {
         var result = ClinicalSummaryTextExtractor.bytes(bytes, "application/pdf");
         assertThat(result.text()).contains("no penicillin allergy", "aspirin discontinued", "Page 3");
         assertThat(result.complete()).isFalse();
-        assertThat(result.reason()).contains("pages have no readable text");
+        assertThat(result.reason()).contains("Page 2 had no readable text").contains("not in this summary");
     }
 
     @Test

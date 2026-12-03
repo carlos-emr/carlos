@@ -236,6 +236,32 @@ public final class ClinicalSummaryTextExtractor {
         return extract;
     }
 
+    /** Most page numbers named in the disclosure; beyond it the rest are counted ("and 4 more"), so the sentence stays short. */
+    private static final int MAX_NAMED_PAGES = 10;
+
+    /**
+     * What the clinician is told about a PDF's text: which pages had none, so a scanned page is never silently absent from a
+     * summary ("Pages 3 and 7 had no readable text ... and are not in this summary"). Page numbers only, never document text.
+     */
+    static String pdfReason(List<Integer> emptyPages, boolean readablePage) {
+        String visual = "Images, handwriting and visual layout require review of the original.";
+        if (emptyPages.isEmpty()) return "PDF text was extracted from every page. " + visual;
+        if (!readablePage) return "No page of this PDF had readable text (a scan, for example), so nothing was read. Open the original.";
+        boolean one = emptyPages.size() == 1;
+        return (one ? "Page " : "Pages ") + pageList(emptyPages) + " had no readable text (a scan, for example) and " + (one ? "is" : "are") + " not in this summary. " + visual;
+    }
+
+    /** {@code 3}, {@code 3 and 7}, {@code 2, 4 and 6}; past {@value #MAX_NAMED_PAGES} pages the first ten and "and N more". */
+    private static String pageList(List<Integer> pages) {
+        if (pages.size() > MAX_NAMED_PAGES) {
+            return String.join(", ", pages.subList(0, MAX_NAMED_PAGES).stream().map(String::valueOf).toList())
+                    + " and " + (pages.size() - MAX_NAMED_PAGES) + " more";
+        }
+        if (pages.size() == 1) return String.valueOf(pages.get(0));
+        List<String> names = pages.stream().map(String::valueOf).toList();
+        return String.join(", ", names.subList(0, names.size() - 1)) + " and " + names.get(names.size() - 1);
+    }
+
     private static Extract read(byte[] bytes, String type, ExtractionBudget budget) throws IOException {
         if ("application/pdf".equals(type)) {
             // PDFBox can be made to decode a stream while it only opens the file (an object stream holding the page
@@ -256,14 +282,14 @@ public final class ClinicalSummaryTextExtractor {
                     return new Extract("", false, DECODED_LIMIT_REASON);
                 }
                 StringBuilder text = new StringBuilder();
-                boolean emptyPage = false;
+                List<Integer> emptyPages = new ArrayList<>();
                 boolean readablePage = false;
                 for (int page = 1; page <= pdf.getNumberOfPages(); page++) {
                     // Checked between pages, so a long document stops at the limit with nothing partial shown.
                     if (!budget.timeLeft()) return new Extract("", false, LIMIT_REASON);
                     // A two-column page is read column by column; every other page is exactly PDFBox's own text.
                     String body = PdfPageTextComposer.pageText(pdf, page);
-                    emptyPage |= body.isBlank();
+                    if (body.isBlank()) emptyPages.add(page);
                     readablePage |= !body.isBlank();
                     text.append("\nPage ").append(page).append(":\n").append(body);
                     if (text.length() > MAX_FILE_BYTES) return new Extract("", false, "Extracted text exceeds the reader's memory limit; open the original.");
@@ -273,9 +299,8 @@ public final class ClinicalSummaryTextExtractor {
                 if (!readablePage && pdf.getNumberOfPages() > 0) {
                     return new Extract("", false, NO_TEXT_LAYER);
                 }
-                return new Extract(readablePage ? text.toString() : "", false, emptyPage
-                        ? "One or more pages have no readable text. Images, handwriting and visual layout require review of the original."
-                        : "PDF text was extracted from every page. Images, handwriting and visual layout require review of the original.");
+                // Some pages have text: the disclosure names the ones that have none.
+                return new Extract(readablePage ? text.toString() : "", false, pdfReason(emptyPages, readablePage));
             }
         }
         if ("text/plain".equals(type) || "text/html".equals(type)) {
