@@ -284,6 +284,52 @@ class PortalMyCarlosDeliveryAidStageUnitTest {
         verifyNoInteractions(f.client);
     }
 
+    // An approval check that throws is "not approved": the aid is fenced or refused, the original is untouched, and the log
+    // names only the exception class.
+
+    @Test void shouldFenceTheAidAtClaim_andLogOnlyTheClass_whenTheApprovalCheckThrows() {
+        var b = f.original(B_ID, 11); var c = f.aid(C_ID, 12, b);
+        long originalRow = f.service.stageOriginal(f.staff, b.copy(), b.snapshot());
+        long aidRow = f.service.stageAid(f.staff, c.copy(), c.snapshot());
+        var throwing = f.serviceWithApprovals((aid, original) -> { throw new IllegalStateException("FAKE-PATIENT-secret detail"); });
+        try (var logs = io.github.carlos_emr.carlos.test.logging.LogCapture.forLogger(PortalMyCarlosDeliveryOutboxService.class)) {
+            assertNull(throwing.claim(aidRow));
+            assertEquals("fenced", f.rows.get(aidRow).state());
+            assertEquals(1, logs.messages().size());
+            assertTrue(logs.messages().get(0).contains("java.lang.IllegalStateException"));
+            assertFalse(logs.messages().get(0).contains("FAKE-PATIENT"));
+        }
+        // The original claims as ever: it is never asked.
+        assertNotNull(throwing.claim(originalRow));
+        assertEquals("staged", f.rows.get(originalRow).state());
+    }
+
+    @Test void shouldFenceTheAidAndUploadNothing_whenTheApprovalCheckThrowsBeforeTheUpload() {
+        var b = f.original(B_ID, 11); var c = f.aid(C_ID, 12, b);
+        f.service.stageOriginal(f.staff, b.copy(), b.snapshot());
+        long aidRow = f.service.stageAid(f.staff, c.copy(), c.snapshot());
+        int[] asks = {0};
+        // Answers at the claim (the first ask here), then fails before the upload (the second).
+        var flaky = f.serviceWithApprovals((aid, original) -> {
+            if (++asks[0] == 2) throw new IllegalStateException("FAKE-store-down");
+            return true;
+        });
+        assertEquals(PortalMyCarlosDeliveryOutboxService.SendResult.FENCED, flaky.send(aidRow));
+        assertEquals("fenced", f.rows.get(aidRow).state());
+        assertEquals(2, asks[0]);
+        verifyNoInteractions(f.client);
+    }
+
+    @Test void shouldRefuseTheAidAtStaging_andKeepTheOriginal_whenTheApprovalCheckThrows() {
+        var b = f.original(B_ID, 11); var c = f.aid(C_ID, 12, b);
+        var throwing = f.serviceWithApprovals((aid, original) -> { throw new IllegalStateException("FAKE-store-down"); });
+        var result = throwing.stageWithAid(f.staff, b.copy(), b.snapshot(), c.copy(), c.snapshot());
+        assertEquals(PortalMyCarlosDeliveryOutboxService.AidResult.REFUSED, result.aid());
+        assertEquals(PortalMyCarlosDeliveryOutboxService.AidRefusal.UNAVAILABLE, result.reason());
+        assertEquals(1, f.rows.size());
+        assertEquals("staged", f.rows.get(result.originalRowId()).state());
+    }
+
     @Test void shouldAskTheApprovalOnceAtEachStep_whenTheAidIsSent() {
         var b = f.original(B_ID, 11); var c = f.aid(C_ID, 12, b);
         f.service.stageOriginal(f.staff, b.copy(), b.snapshot());
@@ -488,6 +534,12 @@ class PortalMyCarlosDeliveryAidStageUnitTest {
         PortalMyCarlosDeliveryOutboxService serviceWithNoApprovals() {
             return new PortalMyCarlosDeliveryOutboxService(transactions, bindings, devices, outbox, cipher,
                     () -> cfg, portal, client, security, Clock.fixed(Instant.ofEpochSecond(CREATED), ZoneOffset.UTC));
+        }
+
+        /** The same service with the given reading-aid approvals wired. */
+        PortalMyCarlosDeliveryOutboxService serviceWithApprovals(PortalMyCarlosReadingAidApprovals approvals) {
+            return new PortalMyCarlosDeliveryOutboxService(transactions, bindings, devices, outbox, cipher,
+                    () -> cfg, portal, client, security, Clock.fixed(Instant.ofEpochSecond(CREATED), ZoneOffset.UTC), approvals);
         }
 
         private void requireOwner() { assertTrue(owned, "DAO operation outside the single owner"); }

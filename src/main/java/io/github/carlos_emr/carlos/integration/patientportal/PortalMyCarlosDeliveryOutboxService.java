@@ -8,12 +8,14 @@ import io.github.carlos_emr.carlos.integration.patientportal.PortalMyCarlosDeliv
 import io.github.carlos_emr.carlos.integration.patientportal.PortalMyCarlosDeviceApprovalService.Current;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.MiscUtils;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.util.Arrays;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.function.Supplier;
+import org.apache.logging.log4j.Logger;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /**
@@ -21,6 +23,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
  * unregistered until schema/keyring/operator setup is complete; no scheduler or default-on switch.
  */
 final class PortalMyCarlosDeliveryOutboxService {
+    private static final Logger LOGGER = MiscUtils.getLogger();
     static final String OBJECT = "_mycarlos_delivery";
     private final PortalMyCarlosDeviceApprovalTransactions transactions;
     private final PortalMyCarlosPatientBindingDao bindings;
@@ -231,7 +234,19 @@ final class PortalMyCarlosDeliveryOutboxService {
         var original = outbox.find(s.clinicId(), s.pairedOriginalDeliveryId(), s.device().kid());
         if (original.isEmpty() || !pairable(original.get().state())) throw unavailable();
         var originalSnapshot = load(original.get());
-        if (originalSnapshot.readingAid() || !aidApprovals.stillApproved(s, originalSnapshot)) throw unavailable();
+        if (originalSnapshot.readingAid()) throw unavailable();
+        boolean approved;
+        try {
+            approved = aidApprovals.stillApproved(s, originalSnapshot);
+        } catch (RuntimeException failed) {
+            // An approval check that cannot answer is "not approved": the caller fences the aid (claim, upload) or
+            // refuses it (staging) instead of letting the exception leave the row staged to retry every sweep. Log the
+            // exception class only: its message or cause may carry the patient, the document or the summary.
+            LOGGER.warn("myCarlos reading-aid approval check failed; the aid is treated as not approved; exceptionClass={}",
+                    failed.getClass().getName());
+            throw unavailable();
+        }
+        if (!approved) throw unavailable();
     }
 
     /**

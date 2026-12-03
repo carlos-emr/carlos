@@ -27,7 +27,11 @@ interface PortalMyCarlosReadingAidApprovals {
      * @param aid the aid's own snapshot (patient, device, signer, the hash of the aid JSON, the original's delivery id)
      * @param original the snapshot of the original it reads: its document hash and raw source document
      * @return true only when a clinician approval exists for exactly this patient, this original document
-     *     (by hash) and this summary, and has not been withdrawn or superseded; any doubt is false
+     *     (by hash) and this summary, and has not been withdrawn or superseded; any doubt is false.
+     *     An implementation should answer false rather than throw. If it throws anyway, the outbox treats
+     *     the aid as not approved: it fences the aid at claim and before the upload and refuses it at
+     *     staging (never the original), and logs only the exception's class name, so a failing approval
+     *     store can neither send an aid nor leave its row retrying until it expires.
      */
     boolean stillApproved(PortalMyCarlosDeliverySnapshot aid, PortalMyCarlosDeliverySnapshot original);
 
