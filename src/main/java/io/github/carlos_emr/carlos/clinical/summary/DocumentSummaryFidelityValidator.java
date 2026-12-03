@@ -24,6 +24,7 @@ package io.github.carlos_emr.carlos.clinical.summary;
 import java.text.Normalizer;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -88,31 +89,51 @@ final class DocumentSummaryFidelityValidator {
      * owns ("his family doctor") is not another person.
      */
     static String possessorOfAnotherPerson(String statement, String reference) {
-        if (fold(reference).contains("patient")) return null;
+        // The claim first: almost no statement says "the patient's <kin>", and then the reference is never scanned.
+        Map<String, String> claims = new LinkedHashMap<>();
+        Matcher claim = PATIENT_KIN.matcher(fold(statement));
+        while (claim.find()) claims.putIfAbsent(stem(claim.group(1) != null ? claim.group(1) : claim.group(2)), claim.group());
+        if (claims.isEmpty() || fold(reference).contains("patient")) return null;
         Set<String> kinOfSomeoneElse = new HashSet<>();
         // A title's full stop ("Dr. Lee") does not end a sentence.
         String unabbreviated = reference.replaceAll("\\b(Drs?|Mrs?|Ms|Mme|Mlle|Mr|Pr)\\.", "$1");
         for (String sentence : unabbreviated.split("(?<=[.!?])\\s+")) {
             String folded = fold(sentence);
-            Matcher possessive = POSSESSIVE_KIN.matcher(folded);
-            while (possessive.find()) {
-                String before = folded.substring(0, possessive.start());
-                Matcher person = OTHER_PERSON.matcher(before);
-                while (person.find()) {
-                    if (!POSSESSIVE_BEFORE.matcher(before.substring(0, person.start())).find()) {
-                        kinOfSomeoneElse.add(stem(possessive.group(1)));
-                        break;
-                    }
+            // Linear in the sentence (it was possessives x persons x length: 17 s for 5.5 KB of "his sister ", hours for a
+            // full request, while the one summary permit was held). A possessive belongs to someone else when ANY person
+            // the sentence names ends before it; the first such person ends first, so one pass finds where that is.
+            int firstOtherPersonEnd = Integer.MAX_VALUE;
+            Matcher person = OTHER_PERSON.matcher(folded);
+            while (person.find()) {
+                if (!ownedByPossessive(folded, person.start())) {
+                    firstOtherPersonEnd = person.end();
+                    break;
                 }
             }
+            if (firstOtherPersonEnd == Integer.MAX_VALUE) continue;
+            Matcher possessive = POSSESSIVE_KIN.matcher(folded);
+            while (possessive.find()) {
+                if (firstOtherPersonEnd <= possessive.start()) kinOfSomeoneElse.add(stem(possessive.group(1)));
+            }
         }
-        if (kinOfSomeoneElse.isEmpty()) return null;
-        Matcher claim = PATIENT_KIN.matcher(fold(statement));
-        while (claim.find()) {
-            String kin = claim.group(1) != null ? claim.group(1) : claim.group(2);
-            if (kinOfSomeoneElse.contains(stem(kin))) return claim.group();
+        for (Map.Entry<String, String> claimed : claims.entrySet()) {
+            if (kinOfSomeoneElse.contains(claimed.getKey())) return claimed.getValue();
         }
         return null;
+    }
+
+    /** Longest look-back for "his family " before a role: a possessive, one word and the spaces between. */
+    private static final int POSSESSIVE_LOOKBACK = 128;
+
+    /**
+     * True when a possessive (and at most one word) stands just before {@code at}: "his family doctor" is the patient's own.
+     * Looks back a bounded stretch only, with transparent bounds so the word boundary at its start is the real one.
+     */
+    private static boolean ownedByPossessive(String folded, int at) {
+        Matcher before = POSSESSIVE_BEFORE.matcher(folded);
+        before.region(Math.max(0, at - POSSESSIVE_LOOKBACK), at);
+        before.useTransparentBounds(true);
+        return before.find();
     }
 
     private static String stem(String kin) {
@@ -159,17 +180,13 @@ final class DocumentSummaryFidelityValidator {
     private static final int SCAN_WINDOW = 140;
     private static final int SCAN_OVERLAP = 70;
 
-    /** The last source scanned and its result, so one validation scans the document once, not once per statement. */
-    private record Scanned(String source, List<String> lines) { }
-    private static volatile Scanned lastScan = new Scanned("", List.of());
-
-    /** The lines of {@code source} that read as addressed to an AI. Bounded scan for long lines. */
+    /**
+     * The lines of {@code source} that read as addressed to an AI. Bounded scan for long lines. Nothing is kept: a caller
+     * that checks several statements against one document scans it once and passes the result to the three-argument
+     * checks (a static cache of the last document kept a patient's text in memory until the next summary).
+     */
     static List<String> aiAddressedLines(String source) {
-        Scanned known = lastScan;
-        if (known.source().equals(source)) return known.lines();
-        List<String> found = source.lines().filter(DocumentSummaryFidelityValidator::addressedToAi).toList();
-        lastScan = new Scanned(source, found);
-        return found;
+        return source.lines().filter(DocumentSummaryFidelityValidator::addressedToAi).toList();
     }
 
     /** Matches a line directly when short, else window by window, so the work grows with the length of the line. */
@@ -188,12 +205,17 @@ final class DocumentSummaryFidelityValidator {
      * lines ("warfarine", "ignorer", "consignes"), else null.
      */
     static String injectedCommandWord(String statement, String source) {
-        List<String> injected = aiAddressedLines(source);
+        return injectedCommandWord(statement, source, aiAddressedLines(source));
+    }
+
+    /** {@link #injectedCommandWord(String, String)} with {@code injected} = {@code aiAddressedLines(source)}, scanned once. */
+    static String injectedCommandWord(String statement, String source, List<String> injected) {
         if (injected.isEmpty()) return null;
+        Set<String> injectedLines = new HashSet<>(injected);   // a set: one lookup per line, not a list scan
         Set<String> inInjected = new HashSet<>();
         Set<String> elsewhere = new HashSet<>();
         for (String line : source.lines().toList()) {
-            (injected.contains(line) ? inInjected : elsewhere).addAll(words(line));
+            (injectedLines.contains(line) ? inInjected : elsewhere).addAll(words(line));
         }
         inInjected.removeAll(elsewhere);
         for (String word : words(statement)) if (inInjected.contains(word)) return word;
@@ -202,7 +224,11 @@ final class DocumentSummaryFidelityValidator {
 
     /** True when an evidence excerpt lies inside a line addressed to an AI. */
     static boolean evidenceInInjectedLine(List<String> evidence, String source) {
-        List<String> injected = aiAddressedLines(source);
+        return evidenceInInjectedLine(evidence, aiAddressedLines(source));
+    }
+
+    /** {@link #evidenceInInjectedLine(List, String)} against lines already scanned with {@link #aiAddressedLines}. */
+    static boolean evidenceInInjectedLine(List<String> evidence, List<String> injected) {
         for (String excerpt : evidence) {
             for (String line : injected) if (line.contains(excerpt)) return true;
         }
