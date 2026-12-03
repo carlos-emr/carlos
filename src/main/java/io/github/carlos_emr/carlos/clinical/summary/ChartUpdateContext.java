@@ -129,6 +129,9 @@ public class ChartUpdateContext {
         for (String permission : List.of("_edoc", "_demographic", "_eChart", "_tickler")) {
             if (!security.hasPrivilege(user, permission, "r", patient)) deny();
         }
+        // The comparison pane shows signed note text, which the eChart only shows with
+        // _casemgmt.notes r (CaseManagementEntry2Action's note views).
+        requireObject(user, "_casemgmt.notes", "r", patient);
         if (!security.isAllowedAccessToPatientRecord(user, patient)) deny();
         Demographic demographic = entityManager.find(Demographic.class, patient);
         if (demographic == null) deny();
@@ -214,6 +217,25 @@ public class ChartUpdateContext {
 
     public void requireWrite(LoggedInInfo user, int patient, String kind) {
         if (!security.hasPrivilege(user, "tickler".equals(kind) ? "_tickler" : "_eChart", "w", patient)) deny();
+        // A history entry is a signed casemgmt note: the eChart's own note save needs _eChart w
+        // AND _casemgmt.notes w, so this route must not be a way around a read-only notes right.
+        if ("history".equals(kind)) requireObject(user, "_casemgmt.notes", "w", patient);
+    }
+
+    /**
+     * Creating the patient's issue row for a history section is the eChart's issue write, which
+     * needs {@code _casemgmt.issues} w; called only when that row does not exist yet.
+     *
+     * @throws SecurityException {@code missing required sec object (_casemgmt.issues)} without it
+     */
+    public void requireIssueWrite(LoggedInInfo user, int patient) {
+        requireObject(user, "_casemgmt.issues", "w", patient);
+    }
+
+    private void requireObject(LoggedInInfo user, String object, String right, int patient) {
+        if (!security.hasPrivilege(user, object, right, patient)) {
+            throw new SecurityException("missing required sec object (" + object + ")");
+        }
     }
 
     public List<String> writableSections(LoggedInInfo user, int patient) {

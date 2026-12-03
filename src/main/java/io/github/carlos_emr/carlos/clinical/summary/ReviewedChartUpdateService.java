@@ -168,6 +168,8 @@ public class ReviewedChartUpdateService {
         String patient = String.valueOf(snapshot.patientId());
         var patientIssue = notes.getIssueByIssueCode(patient, destination);
         if (patientIssue == null) {
+            // A new issue row is an issue write; the transaction rolls back everything before it.
+            context.requireIssueWrite(user, snapshot.patientId());
             patientIssue = new CaseManagementIssue();
             patientIssue.setDemographic_no(snapshot.patientId());
             patientIssue.setIssue_id(issue.getId());

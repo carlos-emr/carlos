@@ -70,7 +70,7 @@ class ChartUpdateContextUnitTest extends CarlosUnitTestBase {
         when(user.getSession()).thenReturn(session);
         session.setAttribute("case_program_id", "10016");
         when(security.hasPrivilege(user, "_edoc", "r", null)).thenReturn(true);
-        for (String permission : List.of("_edoc", "_demographic", "_eChart", "_tickler")) {
+        for (String permission : List.of("_edoc", "_demographic", "_eChart", "_tickler", "_casemgmt.notes")) {
             when(security.hasPrivilege(user, permission, "r", 3001)).thenReturn(true);
         }
         when(security.isAllowedAccessToPatientRecord(user, 3001)).thenReturn(true);
@@ -221,6 +221,32 @@ class ChartUpdateContextUnitTest extends CarlosUnitTestBase {
                 .thenReturn(new ClinicalSummaryTextExtractor.Extract("Truncated source", false, "Too long"));
         assertThatThrownBy(() -> context.load(user, 42)).hasMessageContaining("Complete readable");
     }
+    @Test void shouldRequireNoteReadPermission_beforeShowingChartNotes() {
+        when(security.hasPrivilege(user, "_casemgmt.notes", "r", 3001)).thenReturn(false);
+        assertThatThrownBy(() -> context.load(user, 42)).isInstanceOf(SecurityException.class)
+                .hasMessage("missing required sec object (_casemgmt.notes)");
+        reader.verifyNoInteractions();
+        verifyNoInteractions(notes, ticklers);
+    }
+
+    @Test void shouldRequireNoteWritePermission_forHistoryButNotForReminders() {
+        when(security.hasPrivilege(user, "_eChart", "w", 3001)).thenReturn(true);
+        when(security.hasPrivilege(user, "_tickler", "w", 3001)).thenReturn(true);
+        assertThatCode(() -> context.requireWrite(user, 3001, "tickler")).doesNotThrowAnyException();
+        verify(security, never()).hasPrivilege(user, "_casemgmt.notes", "w", 3001);
+        assertThatThrownBy(() -> context.requireWrite(user, 3001, "history")).isInstanceOf(SecurityException.class)
+                .hasMessage("missing required sec object (_casemgmt.notes)");
+        when(security.hasPrivilege(user, "_casemgmt.notes", "w", 3001)).thenReturn(true);
+        assertThatCode(() -> context.requireWrite(user, 3001, "history")).doesNotThrowAnyException();
+    }
+
+    @Test void shouldRequireIssueWritePermission_forANewPatientIssue() {
+        assertThatThrownBy(() -> context.requireIssueWrite(user, 3001)).isInstanceOf(SecurityException.class)
+                .hasMessage("missing required sec object (_casemgmt.issues)");
+        when(security.hasPrivilege(user, "_casemgmt.issues", "w", 3001)).thenReturn(true);
+        assertThatCode(() -> context.requireIssueWrite(user, 3001)).doesNotThrowAnyException();
+    }
+
     @Test void shouldRequireSectionPrivileges_forEachNewDestination() {
         when(security.hasPrivilege(user, "_eChart", "w", 3001)).thenReturn(true);
         var section = new io.github.carlos_emr.carlos.model.security.Secobjprivilege();
