@@ -139,8 +139,15 @@ test('chartSpace.jsp keeps the presentation contract', () => {
   // like the stylesheet links, and nothing else is loaded (the inline init block has no src).
   const scriptSrcs = Array.from(jsp.matchAll(/<script\s+src="([^"]*)"/g), (m) => m[1]);
   const SCRIPTS = ['chartspace-layout.js', 'chartspace-edit.js', 'chartspace-editor.js', 'chartspace-block-fetch.js', 'chartspace-allergies.js',
-    'chartspace-medications.js', 'chartspace-preventions.js', 'chartspace-rows.js', 'chartspace.js'];
-  assert.deepEqual(scriptSrcs, SCRIPTS
+    'chartspace-medications.js', 'chartspace-preventions.js', 'chartspace-rows.js', 'chartspace-ocean.js', 'chartspace.js'];
+  // The Ocean toolbar's loader and its jQuery, only behind csOceanScript, with the host URI-encoded.
+  const ocean = /<c:if test="\$\{csOceanScript\}">([\s\S]*?)<\/c:if>/.exec(jsp)[1];
+  assert.deepEqual(Array.from(ocean.matchAll(/<script\s+(?:id="mainScript"\s+)?src="([^"]*)"/g), (m) => m[1]), [
+    '${carlos:forHtmlAttribute(pageContext.request.contextPath)}/library/jquery/jquery-3.7.1.min.js',
+    '${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/custom/ocean/cme.js']);
+  assert.ok(ocean.includes('ocean-host="${carlos:forUriComponent(csOceanHost)}"'));
+  assert.ok(ocean.indexOf("window.section = 'chartspace'") < ocean.indexOf('cme.js'), 'section named before the loader');
+  assert.deepEqual(scriptSrcs.filter((src) => !ocean.includes(src)), SCRIPTS
     .map((f) => '${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/' + f));
   // The shared block request loads before the blocks that use it, and the shell last.
   const order = SCRIPTS.map((f) => jsp.indexOf('/js/chartspace/' + f));
@@ -179,9 +186,10 @@ test('CSS styles the patient age as normal-weight, name-coloured text', () => {
 test('JSP declares the core taglib only for the layout controls, and no redundant setLocale', () => {
   const jsp = readJsp();
   assert.equal(jsp.split('prefix="c"').length - 1, 1, 'core taglib declared once');
-  // Every core tag guards a layout control or the CSRF bootstrap behind csCanEditLayout/csCanSaveClinicLayout.
+  // Every core tag guards a layout control or the CSRF bootstrap behind csCanEditLayout/csCanSaveClinicLayout,
+  // or the Ocean toolbar's loader behind csOceanScript.
   const tests = Array.from(jsp.matchAll(/<c:if test="\$\{([^}]*)\}">/g), (m) => m[1]);
-  assert.deepEqual(tests, ['csCanEditLayout', 'csCanSaveClinicLayout', 'csCanEditLayout']);
+  assert.deepEqual(tests, ['csCanEditLayout', 'csCanSaveClinicLayout', 'csCanEditLayout', 'csOceanScript']);
   assert.ok(!/<c:(?!if\b)/.test(jsp.replace(/<\/c:if>/g, '')), 'only c:if is used');
   assert.ok(!jsp.includes('fmt:setLocale'), 'no fmt:setLocale');
 });

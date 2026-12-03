@@ -115,7 +115,7 @@ class ChartSpaceLayoutValidatorUnitTest {
 
         @Test
         @DisplayName("should ignore regions that are not arrays and fields it does not know")
-        void shouldIgnoreBadRegionsAndUnknownFields() {
+        void shouldIgnoreBadRegions_withUnknownFields() {
             ChartSpaceLayout layout = parse("{\"version\":2,\"top\":\"labs\",\"left\":{},\"hidden\":[\"labs\"],\"css\":\"x\"}");
 
             assertThat(layout.top()).isEmpty();
@@ -138,7 +138,7 @@ class ChartSpaceLayoutValidatorUnitTest {
 
         @Test
         @DisplayName("should keep valid settings, lower-casing the colour")
-        void shouldKeepValidSettings() {
+        void shouldKeepSettings_whenValid() {
             ChartSpaceBoxSettings labs = parse("{\"version\":2,\"left\":[\"labs\"],\"boxes\":{\"labs\":"
                     + "{\"mode\":\"always\",\"rows\":12,\"color\":\"#A0509C\",\"text\":\"lg\",\"bold\":true}}}").box("labs");
 
@@ -171,7 +171,7 @@ class ChartSpaceLayoutValidatorUnitTest {
 
         @Test
         @DisplayName("should write only what differs from the defaults")
-        void shouldWriteOnlyChangedSettings() {
+        void shouldWriteSettings_onlyWhenChanged() {
             String json = ChartSpaceLayoutValidator.toJson(parse(
                     "{\"version\":2,\"left\":[\"labs\",\"forms\"],\"boxes\":{\"labs\":{\"rows\":5},\"forms\":{\"mode\":\"auto\"}}}"));
 
@@ -186,7 +186,7 @@ class ChartSpaceLayoutValidatorUnitTest {
 
         @Test
         @DisplayName("should keep a widget of a registered type with accepted settings, placed like a box")
-        void shouldKeepValidWidget() {
+        void shouldKeepWidget_whenValid() {
             ChartSpaceLayout layout = parse("{\"version\":2,\"right\":[\"w1\",\"allergies\"],\"widgets\":{\"w1\":"
                     + "{\"type\":\"latestResult\",\"title\":\"Last Holter\",\"settings\":{\"code\":\"HOLT\",\"x\":1}}}}");
 
@@ -206,7 +206,7 @@ class ChartSpaceLayoutValidatorUnitTest {
                 "\"w1x\":{\"type\":\"latestResult\",\"settings\":{\"code\":\"ECG\"}}",
                 "\"w1\":\"latestResult\""})
         @DisplayName("should drop a widget with an unknown type, refused settings or a bad id, and its box")
-        void shouldDropInvalidWidget(String widget) {
+        void shouldDropWidget_whenInvalid(String widget) {
             ChartSpaceLayout layout = parse("{\"version\":2,\"right\":[\"w1\",\"w0\",\"w1x\"],\"widgets\":{" + widget + "}}");
 
             assertThat(layout.widgets()).isEmpty();
@@ -249,7 +249,7 @@ class ChartSpaceLayoutValidatorUnitTest {
 
         @Test
         @DisplayName("should keep at most the maximum number of widgets")
-        void shouldCapWidgetCount() {
+        void shouldCapWidgets_atTheLimit() {
             StringBuilder widgets = new StringBuilder();
             for (int i = 1; i <= ChartSpaceLayoutValidator.MAX_WIDGETS + 5; i++) {
                 widgets.append(i == 1 ? "" : ",").append("\"w").append(i)
@@ -262,7 +262,7 @@ class ChartSpaceLayoutValidatorUnitTest {
 
         @Test
         @DisplayName("should tuck a widget that no region places")
-        void shouldTuckUnplacedWidget() {
+        void shouldTuckWidget_whenUnplaced() {
             ChartSpaceLayout layout = parse("{\"version\":2,\"widgets\":{\"w3\":"
                     + "{\"type\":\"latestResult\",\"settings\":{\"code\":\"ECG\"}}}}");
 
@@ -277,7 +277,7 @@ class ChartSpaceLayoutValidatorUnitTest {
 
         @Test
         @DisplayName("should read back exactly what it wrote")
-        void shouldReadBackWhatItWrote() {
+        void shouldReadBack_whatItWrote() {
             ChartSpaceLayout layout = parse("{\"version\":2,\"preset\":\"eyeCare\",\"top\":[\"forms\"],\"left\":[\"labs\"],"
                     + "\"right\":[\"w1\",\"allergies\"],\"boxes\":{\"labs\":{\"mode\":\"off\",\"color\":\"#123456\"}},"
                     + "\"widgets\":{\"w1\":{\"type\":\"latestResult\",\"settings\":{\"code\":\"ECG\"}}}}");
@@ -287,7 +287,7 @@ class ChartSpaceLayoutValidatorUnitTest {
 
         @Test
         @DisplayName("should refuse to start with an invalid or repeated widget type id")
-        void shouldRefuseInvalidOrRepeatedTypeIds() {
+        void shouldRefuseTypeIds_whenInvalidOrRepeated() {
             ChartSpaceBlockResolver blocks = ChartSpaceTestBlocks.resolver();
             assertThatThrownBy(() -> new ChartSpaceLayoutValidator(blocks,
                     List.of(ChartSpaceTestBlocks.widgetType("Bad Id", false))))

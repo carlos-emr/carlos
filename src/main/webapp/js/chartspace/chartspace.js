@@ -201,6 +201,12 @@
         blocks[id] = cs.rowBlock(id);
         titles[id] = typeof widget.title === 'string' ? widget.title : '';
         widgetTypes[id] = widget.type;
+      } else if (widget && widget.type === 'ocean' && typeof cs.oceanBlock === 'function'
+          && !Object.prototype.hasOwnProperty.call(blocks, id)) {
+        // The box the Ocean toolbar draws itself into (chartspace-ocean.js).
+        blocks[id] = cs.oceanBlock(id, !!(options.ocean && options.ocean.shown));
+        titles[id] = typeof widget.title === 'string' ? widget.title : '';
+        widgetTypes[id] = widget.type;
       }
     });
     var layout = cs.layout.normalizeLayout(serverLayout, Object.keys(blocks));

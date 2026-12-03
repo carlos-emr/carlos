@@ -222,7 +222,7 @@ class ChartSpaceLayout2ActionUnitTest {
 
     @Test
     @DisplayName("should reset only the provider's own layout")
-    void shouldResetProviderLayout() throws Exception {
+    void shouldResetLayout_forProviderScope() throws Exception {
         grant("_pref");
         ask("reset", "provider");
 
@@ -235,7 +235,7 @@ class ChartSpaceLayout2ActionUnitTest {
 
     @Test
     @DisplayName("should reset the clinic default")
-    void shouldResetClinicLayout() throws Exception {
+    void shouldResetLayout_forClinicScope() throws Exception {
         grant("_admin");
         ask("reset", "clinic");
 

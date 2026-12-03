@@ -114,7 +114,7 @@ class CppNoteBlockLoaderUnitTest {
 
     @Test
     @DisplayName("should cap a very long note's tooltip")
-    void shouldCapLongTooltip() {
+    void shouldCapTooltip_whenLong() {
         when(notes.getActiveNotes(info, "2", new String[]{"7"})).thenReturn(List.of(note("x".repeat(5000))));
 
         assertThat(load(null).items().get(0).hint()).hasSize(CppNoteBlockLoader.MAX_HINT_LENGTH + 1).endsWith("…");
@@ -184,7 +184,7 @@ class CppNoteBlockLoaderUnitTest {
 
     @Test
     @DisplayName("should ask the endpoint for the chart's program")
-    void shouldNeedProgram() {
+    void shouldNeedProgram_forCppBoxes() {
         assertThat(loader.needsProgram()).isTrue();
     }
 

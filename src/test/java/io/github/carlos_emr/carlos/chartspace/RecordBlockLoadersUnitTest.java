@@ -118,7 +118,7 @@ class RecordBlockLoadersUnitTest {
 
         @Test
         @DisplayName("should be empty without a recorded family doctor, and no access without _demographic")
-        void shouldBeEmptyOrNoAccess() {
+        void shouldBeEmpty_orNoAccess() {
             when(security.hasPrivilege(info, "_demographic", "r", "2")).thenReturn(true);
             when(doctors.familyDoctorName(any(), any())).thenReturn("");
             assertThat(loader.load(info, 2).status()).isEqualTo(BlockStatus.EMPTY);
@@ -134,7 +134,7 @@ class RecordBlockLoadersUnitTest {
 
         @Test
         @DisplayName("should list linked messages newest first, each opening the message")
-        void shouldListMessagesNewestFirst() {
+        void shouldListMessages_newestFirst() {
             MessagingManager messaging = mock(MessagingManager.class);
             when(security.hasPrivilege(info, "_msg", "r", null)).thenReturn(true);
             when(messaging.getMessagesLinkedToDemographic(info, 2)).thenReturn(List.of(
@@ -197,7 +197,7 @@ class RecordBlockLoadersUnitTest {
 
         @Test
         @DisplayName("should read only full or partial dates")
-        void shouldReadOnlyDates() {
+        void shouldReadDates_only() {
             assertThat(DiseaseRegistryBlockLoader.day("null")).isNull();
             assertThat(DiseaseRegistryBlockLoader.startDate("2019-05")).isEqualTo("2019-05");
             assertThat(DiseaseRegistryBlockLoader.startDate("<b>")).isEmpty();
@@ -214,7 +214,7 @@ class RecordBlockLoadersUnitTest {
 
         @Test
         @DisplayName("should list professional contacts, starring those without consent, leaving personal ones out")
-        void shouldListProfessionalContacts() {
+        void shouldListContacts_whenProfessional() {
             DemographicContactDao links = mock(DemographicContactDao.class);
             ContactDao contacts = mock(ContactDao.class);
             Contact pharmacist = new Contact();

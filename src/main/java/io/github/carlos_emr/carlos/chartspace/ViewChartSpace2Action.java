@@ -25,7 +25,9 @@ import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferenceResolver;
+import io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferences;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -136,8 +138,21 @@ public class ViewChartSpace2Action extends ActionSupport {
         LoggedInInfo loggedIn = validated.get().loggedInInfo();
         request.setAttribute("csCanEditLayout", securityInfoManager.hasPrivilege(loggedIn, "_pref", "w", null));
         request.setAttribute("csCanSaveClinicLayout", securityInfoManager.hasPrivilege(loggedIn, "_admin", "w", null));
-        request.setAttribute("csExpandOnHover", displayPreferences
-                .resolve(validated.get().loggedInInfo().getLoggedInProviderNo()).chartSpaceExpandOnHover());
+        EchartDisplayPreferences preferences = displayPreferences.resolve(validated.get().loggedInInfo().getLoggedInProviderNo());
+        request.setAttribute("csExpandOnHover", preferences.chartSpaceExpandOnHover());
+        // Ocean (#4349), with the legacy eChart's switches: cme_js=ocean loads the toolbar's loader
+        // script; the clinic's Show Ocean setting and the provider's Display OCEAN UI preference decide
+        // whether a page offers it the #ocean_placeholder. The loader is only included when the
+        // layout has an Ocean widget to host it and the toolbar may show, so otherwise nothing is
+        // loaded from Ocean.
+        boolean oceanWidget = layout.layout().widgets().values().stream()
+                .anyMatch(widget -> OceanWidgetType.TYPE_ID.equals(widget.type()));
+        boolean oceanConfigured = "ocean".equals(CarlosProperties.getInstance().getProperty("cme_js"));
+        boolean oceanShown = oceanConfigured && displayPreferences.isOceanShown(preferences);
+        request.setAttribute("csOceanConfigured", oceanConfigured);
+        request.setAttribute("csOceanShown", oceanShown);
+        request.setAttribute("csOceanScript", oceanWidget && oceanShown);
+        request.setAttribute("csOceanHost", CarlosProperties.getInstance().getProperty("ocean_host", ""));
         // The way back to the legacy eChart for the same encounter (#4349); the JSP encodes it.
         request.setAttribute("csLegacyChartUrl", ChartViewRoute.legacyUrl(request.getContextPath(),
                 validated.get().demographicNo(), request));

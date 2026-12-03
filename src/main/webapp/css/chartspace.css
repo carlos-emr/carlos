@@ -74,6 +74,7 @@
 .cs-block[data-block="consultations"] { --cs-box-color: #6c2dc7; }
 .cs-block[data-block="forms"] { --cs-box-color: #917611; }
 .cs-block[data-block="eforms"] { --cs-box-color: #008000; }
+.cs-block[data-widget-type="ocean"] { --cs-box-color: #1d6fa5; }
 .cs-block[data-block="allergies"] { --cs-box-color: #c85a17; }
 .cs-block[data-block="medications"] { --cs-box-color: #7d2252; }
 /* The history boxes: the legacy CPP brown above the notes, and the legacy right-column colours. */
@@ -377,4 +378,11 @@
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; }
+}
+
+/* The Ocean widget: the toolbar draws itself into #ocean_placeholder (chartspace-ocean.js). */
+.cs-ocean {
+  min-height: 1.5rem;
+  padding: .125rem .25rem;
+  overflow-x: auto;
 }
