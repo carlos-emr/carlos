@@ -1112,6 +1112,40 @@ public class ConsultationManagerUnitTest extends CarlosUnitTestBase {
             // Then
             assertThat(outstanding).isFalse();
         }
+
+        @Test
+        @DisplayName("should return false when December referral is checked later in the same December")
+        void shouldReturnFalse_whenDecemberReferralCheckedWithinSameMonth() {
+            // Given - December referral checked 5 days later in December (regression for Calendar.roll wrapping to January of same year)
+            Calendar referralCal = Calendar.getInstance();
+            referralCal.set(2026, Calendar.DECEMBER, 15, 10, 0, 0);
+            referralCal.set(Calendar.MILLISECOND, 0);
+
+            Calendar referenceCal = Calendar.getInstance();
+            referenceCal.set(2026, Calendar.DECEMBER, 20, 10, 0, 0);
+            referenceCal.set(Calendar.MILLISECOND, 0);
+
+            // When / Then
+            assertThat(ConsultationManagerImpl.isReferralOlderThanOneMonth(referralCal.getTime(), referenceCal.getTime()))
+                .isFalse();
+        }
+
+        @Test
+        @DisplayName("should return true when December referral exceeds one month in the following January")
+        void shouldReturnTrue_whenDecemberReferralExceedsOneMonthInFollowingJanuary() {
+            // Given - December 15 referral checked on January 16 of the following year
+            Calendar referralCal = Calendar.getInstance();
+            referralCal.set(2026, Calendar.DECEMBER, 15, 10, 0, 0);
+            referralCal.set(Calendar.MILLISECOND, 0);
+
+            Calendar referenceCal = Calendar.getInstance();
+            referenceCal.set(2027, Calendar.JANUARY, 16, 10, 0, 0);
+            referenceCal.set(Calendar.MILLISECOND, 0);
+
+            // When / Then
+            assertThat(ConsultationManagerImpl.isReferralOlderThanOneMonth(referralCal.getTime(), referenceCal.getTime()))
+                .isTrue();
+        }
     }
 
     /**

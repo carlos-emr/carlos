@@ -232,19 +232,36 @@ public class ConsultationManagerImpl implements ConsultationManager {
         filter.setSortDir(SORTDIR.asc);
 
         List<ConsultationRequestSearchResult> results = search(loggedInInfo, filter);
+        Date now = new Date();
         boolean outstanding = false;
         for (ConsultationRequestSearchResult result : results) {
-            if (result.getReferralDate() != null) {
-                Calendar cal = Calendar.getInstance();
-                cal.setTime(result.getReferralDate());
-                cal.roll(Calendar.MONTH, true);
-                if (new Date().after(cal.getTime())) {
-                    outstanding = true;
-                    break;
-                }
+            if (isReferralOlderThanOneMonth(result.getReferralDate(), now)) {
+                outstanding = true;
+                break;
             }
         }
         return outstanding;
+    }
+
+    /**
+     * Checks whether a consultation referral date is strictly more than one calendar month
+     * earlier than the supplied reference date, advancing across year boundaries (for example,
+     * December into the following January).
+     *
+     * @param referralDate Date the consultation referral date to evaluate; may be {@code null}
+     * @param referenceDate Date the comparison timestamp (typically current time); may be {@code null}
+     * @return boolean {@code true} if both dates are non-null and {@code referenceDate} is strictly
+     *         after {@code referralDate} plus one calendar month; {@code false} otherwise
+     */
+    static boolean isReferralOlderThanOneMonth(Date referralDate, Date referenceDate) {
+        if (referralDate == null || referenceDate == null) {
+            return false;
+        }
+        Calendar cal = Calendar.getInstance();
+        cal.setTime(referralDate);
+        // Advance across year boundaries so December referrals roll forward into January of the next year.
+        cal.add(Calendar.MONTH, 1);
+        return referenceDate.after(cal.getTime());
     }
 
     /**
