@@ -214,11 +214,11 @@ class BundledPreventionApCoverageUnitTest {
         assertThat(TAGS_WITHOUT_A_CARLOS_CODE.keySet()).isSubsetOf(codesReadByTag.keySet());
 
         List<String> failures = new ArrayList<>();
-        codesReadByTag.forEach((tag, codes) -> {
-            boolean readsCarlosCode = codes.stream().anyMatch(itemLayouts::containsKey);
+        codesReadByTag.forEach((tag, readCodes) -> {
+            boolean readsCarlosCode = readCodes.stream().anyMatch(itemLayouts::containsKey);
             boolean exempt = TAGS_WITHOUT_A_CARLOS_CODE.containsKey(tag);
             if (!readsCarlosCode && !exempt) {
-                failures.add(tag + " reads no code CARLOS records (it reads " + codes + ")");
+                failures.add(tag + " reads no code CARLOS records (it reads " + readCodes + ")");
             } else if (readsCarlosCode && exempt) {
                 failures.add(tag + " now reads a CARLOS code; remove it from TAGS_WITHOUT_A_CARLOS_CODE");
             }
@@ -233,7 +233,7 @@ class BundledPreventionApCoverageUnitTest {
         List<String> unread = new ArrayList<>();
         itemLayouts.forEach((item, layout) -> {
             if (SCREENING_LAYOUTS.contains(layout) || IMMUNIZATIONS_WITHOUT_A_TAG.containsKey(item)) return;
-            boolean read = codesReadByTag.values().stream().anyMatch(codes -> codes.contains(item));
+            boolean read = codesReadByTag.values().stream().anyMatch(readCodes -> readCodes.contains(item));
             if (!read) unread.add(item);
         });
         assertThat(unread)
@@ -249,9 +249,9 @@ class BundledPreventionApCoverageUnitTest {
         List<String> failures = new ArrayList<>();
         renames.forEach((legacy, current) -> {
             if (RENAMES_TAGS_DO_NOT_FOLLOW.containsKey(legacy)) return;
-            codesReadByTag.forEach((tag, codes) -> {
-                if (codes.contains(legacy) != codes.contains(current)) {
-                    failures.add(tag + (codes.contains(legacy) ? " reads " + legacy + " but not " + current
+            codesReadByTag.forEach((tag, readCodes) -> {
+                if (readCodes.contains(legacy) != readCodes.contains(current)) {
+                    failures.add(tag + (readCodes.contains(legacy) ? " reads " + legacy + " but not " + current
                             : " reads " + current + " but not " + legacy) + " (the import renames "
                             + legacy + " to " + current + ")");
                 }
@@ -268,7 +268,8 @@ class BundledPreventionApCoverageUnitTest {
                 .map(DatabaseAP::getApName)
                 .toList();
         assertThat(bracketTags).isEmpty();
-        assertThat(codesReadByTag).allSatisfy((tag, codes) -> assertThat(codes).doesNotContain(BRACKET_CONTROL));
+        assertThat(codesReadByTag).isNotEmpty()
+                .allSatisfy((tag, readCodes) -> assertThat(readCodes).doesNotContain(BRACKET_CONTROL));
     }
 
     @Test
