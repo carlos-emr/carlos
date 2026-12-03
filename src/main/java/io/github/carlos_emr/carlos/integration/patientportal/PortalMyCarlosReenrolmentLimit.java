@@ -28,6 +28,8 @@ final class PortalMyCarlosReenrolmentLimit {
     static final String AUDIT_LIMITED = "code.limited_reenrol";
     /** The audit action for a device accepted by code on a patient's existing binding. */
     static final String AUDIT_REENROLLED = "code.reenrolled";
+    /** The audit action for a device a staff member accepted in person on a patient's existing binding. */
+    static final String AUDIT_STAFF_REENROLLED = "staff.reenrolled";
 
     private PortalMyCarlosReenrolmentLimit() {}
 

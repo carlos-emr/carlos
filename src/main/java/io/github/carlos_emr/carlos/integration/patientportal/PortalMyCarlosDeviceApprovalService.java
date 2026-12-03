@@ -123,8 +123,15 @@ final class PortalMyCarlosDeviceApprovalService {
         @Override public String toString() { return "ApprovalConfiguration[REDACTED]";
         }
     }
-    record Decision(PortalMyCarlosAcceptedDevice device, boolean historical) {
+    /**
+     * An approval's outcome. {@code reenrolled} is true only for a fresh acceptance that replaced a patient's
+     * devices on their existing binding (no predecessor, not the binding's first key); never for a replay.
+     */
+    record Decision(PortalMyCarlosAcceptedDevice device, boolean historical, boolean reenrolled) {
         Decision { Objects.requireNonNull(device);
+        }
+        Decision(PortalMyCarlosAcceptedDevice device, boolean historical) {
+            this(device, historical, false);
         }
         @Override public String toString() { return "ApprovalDecision[REDACTED]";
         }
@@ -615,7 +622,7 @@ final class PortalMyCarlosDeviceApprovalService {
         // A device that is not the binding's first and has no predecessor was approved as a re-enrolment.
         boolean reenrolled = approval == null && !binding.rootKid().equals(row.candidateKid());
         afterCommit(new Audit(cfg.clinic, binding.id(), device.id(), reenrolled ? "reenrolled" : "accepted", actor == null ? null : actor.provider()));
-        return new Decision(device, false);
+        return new Decision(device, false, reenrolled);
     }
 
     /**

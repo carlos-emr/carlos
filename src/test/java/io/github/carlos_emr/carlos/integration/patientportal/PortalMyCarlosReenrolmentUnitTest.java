@@ -124,6 +124,7 @@ class PortalMyCarlosReenrolmentUnitTest {
             var row = codeChallenge(f);
             var decision = f.service.acceptFromCode(1, row.challengeId(), challenge -> true);
             assertFalse(decision.historical());
+            assertTrue(decision.reenrolled());
             var device = decision.device();
             assertEquals("code", device.kind());
             assertEquals(before.id(), device.bindingId());
@@ -149,6 +150,7 @@ class PortalMyCarlosReenrolmentUnitTest {
         try (var reads = new Reads(f)) {
             var row = f.service.createOrReadExactChallenge(1, compact(f.first, "intent"));
             var decision = f.acceptFirst(row);
+            assertTrue(decision.reenrolled());
             assertEquals("staff_first", decision.device().kind());
             assertEquals(before.id(), decision.device().bindingId());
             assertEquals("in_person_device_comparison", decision.device().staffMethod());
@@ -162,7 +164,7 @@ class PortalMyCarlosReenrolmentUnitTest {
     void shouldKeepTheFirstDeviceAudit_whenItIsNotAReenrolment() throws Exception {
         var f = new Fixture();
         var row = codeChallenge(f);
-        f.service.acceptFromCode(1, row.challengeId(), challenge -> true);
+        assertFalse(f.service.acceptFromCode(1, row.challengeId(), challenge -> true).reenrolled());
         assertEquals(List.of("accepted"), f.audits.stream().map(PortalMyCarlosDeviceApprovalService.Audit::operation).toList());
     }
 
@@ -206,6 +208,9 @@ class PortalMyCarlosReenrolmentUnitTest {
             int signs = f.signs.get();
             var again = f.service.acceptFromCode(1, row.challengeId(), challenge -> true);
             assertTrue(again.historical());
+            // A replay is not a second re-enrolment: no second audit row from the code job.
+            assertTrue(first.reenrolled());
+            assertFalse(again.reenrolled());
             assertEquals(first.device(), again.device());
             assertEquals(signs, f.signs.get());
             assertTrue(f.audits.isEmpty());

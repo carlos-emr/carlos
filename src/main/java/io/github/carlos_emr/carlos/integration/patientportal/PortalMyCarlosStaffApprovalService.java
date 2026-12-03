@@ -313,6 +313,7 @@ public final class PortalMyCarlosStaffApprovalService {
                 new Bytes(HexFormat.of().parseHex(expectedHash)), exactFingerprint, codeMatchedFor("code_and_staff"));
         var row = transactions.withApprovalState(() -> new PortalMyCarlosDeviceApprovalChallengeDao(factory)
                 .findByChallengeForUpdate(result.device().challengeId()).orElseThrow());
+        if (result.reenrolled()) auditStaffReenrolment(info, row);
         var client = client(portal);
         publish(row, "challenge", client);
         publish(row, "decision", client);
@@ -633,10 +634,11 @@ public final class PortalMyCarlosStaffApprovalService {
         try {
             var core = core(systemSource(patient, fence));
             if (code.matchedAt() != null && "code".equals(code.policy())) {
-                if (!core.acceptFromCode(patient, challenge.challengeId(), codeMatchedFor("code")).historical()) {
+                var decision = core.acceptFromCode(patient, challenge.challengeId(), codeMatchedFor("code"));
+                if (!decision.historical()) {
                     counts[4]++;
-                    // A challenge made for a patient who already had a binding replaces a device that is gone.
-                    auditCode(challenge.bindingId() != null ? PortalMyCarlosReenrolmentLimit.AUDIT_REENROLLED : "code.accepted", challenge);
+                    // A device accepted on the patient's existing binding replaces devices that are all gone.
+                    auditCode(decision.reenrolled() ? PortalMyCarlosReenrolmentLimit.AUDIT_REENROLLED : "code.accepted", challenge);
                 }
             } else if (code.refusedAt() != null) {
                 if (core.endCodeChallenge(patient, challenge.challengeId(), "code_attempts")) {
@@ -1083,6 +1085,22 @@ public final class PortalMyCarlosStaffApprovalService {
     /** One audit row as the system provider; the request id only, never a code or device key. */
     private static void auditCode(String event, PortalMyCarlosDeviceApprovalChallenge challenge) {
         auditCodeEvent(event, challenge.requestId().toString(), challenge.demographicNo());
+    }
+
+    /**
+     * One audit row for a device a staff member accepted in person on a patient's existing binding (a re-enrolment,
+     * #6475 item 7.4), as the code route's {@code code.reenrolled}: the approving provider, the request id and the
+     * patient number. Never a device key, fingerprint or name. Written after the acceptance committed.
+     */
+    private static void auditStaffReenrolment(LoggedInInfo info, PortalMyCarlosDeviceApprovalChallenge challenge) {
+        var row = new io.github.carlos_emr.carlos.commn.model.OscarLog();
+        row.setProviderNo(info.getLoggedInProviderNo());
+        row.setAction(PortalJob.DEVICE_APPROVAL_SYNC.logAction(PortalMyCarlosReenrolmentLimit.AUDIT_STAFF_REENROLLED));
+        row.setContent("staff: in-person device comparison");
+        row.setContentId(challenge.requestId().toString());
+        row.setDemographicId(challenge.demographicNo());
+        row.setData("");
+        io.github.carlos_emr.carlos.log.LogAction.addLogSynchronous(row);
     }
 
     /** The same row for an event with no challenge yet (a request left for staff): the portal's request sequence number only. */
