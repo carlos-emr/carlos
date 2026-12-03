@@ -149,7 +149,8 @@ class AiDocumentSummaryJspRegressionTest {
     void shouldLabelSummaryAsAiMade_inEveryLocale() throws IOException {
         java.util.Map<String, String> aiWord = java.util.Map.of("en", "AI", "fr", "IA", "es", "IA", "pl", "AI", "pt_BR", "IA");
         java.util.List<String> keys = java.util.List.of("documentSummary.title", "documentSummary.warning",
-                "documentSummary.overview", "documentSummary.generate", "documentSummary.pending");
+                "documentSummary.warningReviewed", "documentSummary.overview", "documentSummary.generate",
+                "documentSummary.pending", "documentSummary.summarize", "documentSummary.review.prepare");
         for (var locale : aiWord.entrySet()) {
             java.util.Properties bundle = bundle(locale.getKey());
             for (String key : keys) {
@@ -163,7 +164,20 @@ class AiDocumentSummaryJspRegressionTest {
         assertThat(english.getProperty("documentSummary.warning"))
                 .contains("AI-generated", "can be wrong or leave things out", "against the original document",
                         "clinical judgement before acting");
+        // After a recorded review the banner keeps the same caution but no longer says no one has checked it.
+        assertThat(english.getProperty("documentSummary.warningReviewed"))
+                .contains("AI-generated", "can be wrong or leave things out", "does not make it correct",
+                        "against the original document", "clinical judgement before acting")
+                .doesNotContain("no one has checked");
         assertThat(english.getProperty("documentSummary.overview")).isEqualTo("AI overview");
+        // The Polish entry button must not call the draft verified ("zweryfikowane").
+        assertThat(bundle("pl").getProperty("documentSummary.review.prepare")).doesNotContain("zweryfik");
+        // The banner shows on every route, the reviewed (pilot) route included, with the reviewed variant there.
+        String source = Files.readString(AI_DOCUMENT_SUMMARY_JSP, StandardCharsets.UTF_8);
+        assertThat(source).contains("<p id=\"document-summary-ai-notice\" class=\"alert alert-warning\">",
+                "<c:when test=\"${documentSummaryReviewWorkflow and documentSummaryReviewed}\"><fmt:message key=\"documentSummary.warningReviewed\"/></c:when>",
+                "<c:otherwise><fmt:message key=\"documentSummary.warning\"/></c:otherwise>");
+        assertThat(source).doesNotContain("<c:if test=\"${not documentSummaryReviewWorkflow}\"><p class=\"alert alert-warning\">");
         // The review records the clinician's own statement; nothing says the summary was verified.
         assertThat(english.getProperty("documentSummary.review.recorded")).contains("not that the summary is correct");
         for (String key : java.util.List.of("documentSummary.points", "documentSummary.evidence", "documentSummary.review.record",

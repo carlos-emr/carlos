@@ -1,6 +1,6 @@
 # Single-document summary prototype
 
-Document Manager's **Summarize** button opens a preview of one authorized file. A separate
+Document Manager's **AI summary** button opens a preview of one authorized file. A separate
 **Create AI draft** POST produces key points with expandable verbatim excerpts.
 An optional, initially collapsed overview avoids repeating the same text in the default view. The original stays open in its existing window. No summary is saved to the
 chart. Extraction warnings remain visible alongside the draft.
@@ -18,7 +18,7 @@ clinical.ai_summary_generation.enabled=true
 ```
 
 Restart CARLOS after changing properties. Open an active patient document in Document Manager,
-select **Summarize**, then **Create AI draft**. Existing `_edoc` read rights and
+select **AI summary**, then **Create AI draft**. Existing `_edoc` read rights and
 Document Manager's facility/program visibility filters apply. Non-patient, hidden, deleted,
 and outbound-email archive documents are not eligible. The POST is protected by the existing
 CSRFGuard filter. Generation is limited to one concurrent document per application instance.
