@@ -183,7 +183,7 @@ class AiClinicalSummaryPrototypeActionUnitTest extends CarlosUnitTestBase {
                 LogConst.CON_AI_CLINICAL_SUMMARY, null, 42, "demographicNo=42"));
         logActionMock.verify(() -> LogAction.addLogSynchronous(any(), anyString(), anyString()), never());
         logActionMock.verify(() -> LogAction.addLogSynchronous(any(), anyString(), contains("Changed note"),
-                any(), any(), anyString()), never());
+                any(), nullable(Integer.class), anyString()), never());
     }
 
     @ParameterizedTest
