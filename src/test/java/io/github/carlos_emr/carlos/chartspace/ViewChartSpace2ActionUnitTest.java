@@ -233,6 +233,90 @@ class ViewChartSpace2ActionUnitTest {
         assertThat(request.getAttribute("csExpandOnHover")).isEqualTo(Boolean.FALSE);
     }
 
+    /** Runs the page with cme_js set as given (null for unset), restoring the clinic's value after. */
+    private void executeWithCmeJs(String cmeJs) throws Exception {
+        io.github.carlos_emr.CarlosProperties properties = io.github.carlos_emr.CarlosProperties.getInstance();
+        String original = properties.getProperty("cme_js");
+        try {
+            if (cmeJs == null) {
+                properties.remove("cme_js");
+            } else {
+                properties.setProperty("cme_js", cmeJs);
+            }
+            assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        } finally {
+            if (original == null) {
+                properties.remove("cme_js");
+            } else {
+                properties.setProperty("cme_js", original);
+            }
+        }
+    }
+
+    private void givenOceanWidgetLayout() {
+        ChartSpaceLayout preset = ChartSpacePreset.EYE_CARE.layout();
+        java.util.List<String> right = new java.util.ArrayList<>(preset.right());
+        right.add(0, "w1");
+        ChartSpaceLayout withOcean = new ChartSpaceLayout(preset.version(), preset.preset(), preset.top(), preset.left(),
+                right, preset.boxes(), java.util.Map.of("w1", new ChartSpaceWidget(OceanWidgetType.TYPE_ID, "Ocean", java.util.Map.of())));
+        when(layoutService.resolve("999998")).thenReturn(new ChartSpaceLayoutService.Resolved(
+                withOcean, ChartSpaceLayoutService.Source.PROVIDER, true));
+    }
+
+    @Test
+    void shouldLoadTheOceanToolbar_whenConfiguredShownAndTheLayoutHasAnOceanWidget() throws Exception {
+        request.setParameter("demographicNo", "2");
+        when(securityInfoManager.hasPrivilege(any(), eq("_eChart"), eq("r"), eq("2"))).thenReturn(true);
+        when(displayPreferences.isOceanShown(any())).thenReturn(true);
+        givenOceanWidgetLayout();
+
+        executeWithCmeJs("ocean");
+
+        assertThat(request.getAttribute("csOceanConfigured")).isEqualTo(true);
+        assertThat(request.getAttribute("csOceanShown")).isEqualTo(true);
+        assertThat(request.getAttribute("csOceanScript")).isEqualTo(true);
+    }
+
+    @Test
+    void shouldNotLoadTheOceanToolbar_whenTheLayoutHasNoOceanWidget() throws Exception {
+        request.setParameter("demographicNo", "2");
+        when(securityInfoManager.hasPrivilege(any(), eq("_eChart"), eq("r"), eq("2"))).thenReturn(true);
+        when(displayPreferences.isOceanShown(any())).thenReturn(true);
+
+        executeWithCmeJs("ocean");
+
+        assertThat(request.getAttribute("csOceanShown")).isEqualTo(true);
+        assertThat(request.getAttribute("csOceanScript")).isEqualTo(false);
+    }
+
+    @Test
+    void shouldNotLoadTheOceanToolbar_whenTheProviderOrClinicTurnedItOff() throws Exception {
+        request.setParameter("demographicNo", "2");
+        when(securityInfoManager.hasPrivilege(any(), eq("_eChart"), eq("r"), eq("2"))).thenReturn(true);
+        when(displayPreferences.isOceanShown(any())).thenReturn(false);
+        givenOceanWidgetLayout();
+
+        executeWithCmeJs("ocean");
+
+        assertThat(request.getAttribute("csOceanConfigured")).isEqualTo(true);
+        assertThat(request.getAttribute("csOceanShown")).isEqualTo(false);
+        assertThat(request.getAttribute("csOceanScript")).isEqualTo(false);
+    }
+
+    @Test
+    void shouldNotOfferOcean_whenTheClinicHasNotConfiguredIt() throws Exception {
+        request.setParameter("demographicNo", "2");
+        when(securityInfoManager.hasPrivilege(any(), eq("_eChart"), eq("r"), eq("2"))).thenReturn(true);
+        when(displayPreferences.isOceanShown(any())).thenReturn(true);
+        givenOceanWidgetLayout();
+
+        executeWithCmeJs(null);
+
+        assertThat(request.getAttribute("csOceanConfigured")).isEqualTo(false);
+        assertThat(request.getAttribute("csOceanShown")).isEqualTo(false);
+        assertThat(request.getAttribute("csOceanScript")).isEqualTo(false);
+    }
+
     @Test
     void shouldResolveNoLayout_whenThePatientCheckFails() {
         request.setParameter("demographicNo", "2");

@@ -142,7 +142,7 @@ class ChartSpaceStoredLayoutDaoIntegrationTest {
 
     @Test
     @DisplayName("should delete only the named owner's row, and report whether one was there")
-    void shouldDeleteOnlyNamedOwner() {
+    void shouldDelete_onlyTheNamedOwner() {
         inTransaction(dao -> {
             dao.saveClinic("{}", "1001");
             dao.saveProvider("1002", "{}");
@@ -163,7 +163,7 @@ class ChartSpaceStoredLayoutDaoIntegrationTest {
 
     @Test
     @DisplayName("should refuse a missing, blank or over-long provider before touching the database")
-    void shouldRefuseInvalidProvider() {
+    void shouldRefuse_whenProviderInvalid() {
         try (var em = factory.createEntityManager()) {
             ChartSpaceStoredLayoutDaoImpl dao = dao(em);
             assertThatThrownBy(() -> dao.findProvider(null)).isInstanceOf(NullPointerException.class);

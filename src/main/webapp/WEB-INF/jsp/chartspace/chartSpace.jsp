@@ -36,6 +36,9 @@
            (ChartSpaceLayoutService), its name's bundle key and who chose it; csLayoutCustomised
            (Boolean) is true when it was customised on the page rather than a preset. csExpandOnHover
            (Boolean) is the provider's "Expand ChartSpace Boxes on Hover" preference.
+  csOceanConfigured / csOceanShown / csOceanScript (Boolean), csOceanHost: Ocean is configured
+           (cme_js=ocean), may show for this provider (clinic setting and Display OCEAN UI), and the
+           layout has an Ocean widget, so the toolbar loader is included with the clinic's host.
   csCanEditLayout / csCanSaveClinicLayout (Boolean): whether the provider may change their own
            layout (_pref w) and the clinic default (_admin w); the page then offers the layout
            controls and includes the CSRF bootstrap, since saving is an AJAX POST
@@ -163,6 +166,8 @@
 <fmt:message key="chartspace.edit.widgetLatest" var="csEdit_widgetLatest"/>
 <fmt:message key="chartspace.edit.widgetFindings" var="csEdit_widgetFindings"/>
 <fmt:message key="chartspace.edit.widgetLinks" var="csEdit_widgetLinks"/>
+<fmt:message key="chartspace.edit.widgetOcean" var="csEdit_widgetOcean"/>
+<fmt:message key="chartspace.chartSpace.oceanOff" var="csOceanOff"/>
 <fmt:message key="chartspace.edit.widgetTitle" var="csEdit_widgetTitle"/>
 <fmt:message key="chartspace.edit.widgetSearch" var="csEdit_widgetSearch"/>
 <fmt:message key="chartspace.edit.widgetChoices" var="csEdit_widgetChoices"/>
@@ -261,7 +266,19 @@
 <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-medications.js"></script>
 <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-preventions.js"></script>
 <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-rows.js"></script>
+<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-ocean.js"></script>
 <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace.js"></script>
+<%-- Ocean (#4349): the legacy eChart's toolbar loader, only when the layout has an Ocean widget and
+     Ocean may show (ViewChartSpace2Action). It needs jQuery, waits up to ten seconds for the widget's
+     #ocean_placeholder, then loads the toolbar from the clinic's Ocean host (ocean_host).
+     The toolbar waits for the legacy eChart's notes (#notCPP) unless the page names its own
+     "section", so ChartSpace names itself; Ocean only treats "consultation" specially. --%>
+<c:if test="${csOceanScript}">
+<script>window.section = 'chartspace';</script>
+<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/library/jquery/jquery-3.7.1.min.js"></script>
+<script id="mainScript" src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/custom/ocean/cme.js"
+        ocean-host="${carlos:forUriComponent(csOceanHost)}"></script>
+</c:if>
 <script>
     document.addEventListener('DOMContentLoaded', function () {
         window.ChartSpace.init({
@@ -276,6 +293,11 @@
             canSaveClinic: ${csCanSaveClinicLayout ? 'true' : 'false'},
             layoutSource: '${carlos:forJavaScript(csLayoutSource)}',
             layoutCustomised: ${csLayoutCustomised ? 'true' : 'false'},
+            // Ocean: configured offers the widget in "Add a widget"; shown lets its box host the toolbar.
+            ocean: {
+                configured: ${csOceanConfigured ? 'true' : 'false'},
+                shown: ${csOceanShown ? 'true' : 'false'}
+            },
             i18n: {
                 btnHidden: '${carlos:forJavaScript(csBtnHidden)}',
                 msgHiddenHasData: '${carlos:forJavaScript(csMsgHiddenHasData)}',
@@ -283,6 +305,7 @@
                 msgEmpty: '${carlos:forJavaScript(csMsgEmpty)}',
                 msgNoAccess: '${carlos:forJavaScript(csMsgNoAccess)}',
                 msgError: '${carlos:forJavaScript(csMsgError)}',
+                oceanOff: '${carlos:forJavaScript(csOceanOff)}',
                 announceLoaded: '${carlos:forJavaScript(csAnnounceLoaded)}',
                 announceEmpty: '${carlos:forJavaScript(csAnnounceEmpty)}',
                 announceNoAccess: '${carlos:forJavaScript(csAnnounceNoAccess)}',
@@ -336,6 +359,7 @@
                     widgetLatest: '${carlos:forJavaScript(csEdit_widgetLatest)}',
                     widgetFindings: '${carlos:forJavaScript(csEdit_widgetFindings)}',
                     widgetLinks: '${carlos:forJavaScript(csEdit_widgetLinks)}',
+                    widgetOcean: '${carlos:forJavaScript(csEdit_widgetOcean)}',
                     widgetTitle: '${carlos:forJavaScript(csEdit_widgetTitle)}',
                     widgetSearch: '${carlos:forJavaScript(csEdit_widgetSearch)}',
                     widgetChoices: '${carlos:forJavaScript(csEdit_widgetChoices)}',

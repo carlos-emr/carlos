@@ -550,12 +550,22 @@
 
     // ---- Add a widget -------------------------------------------------------------------
 
-    // What each data widget is built from: a measurement type, several, or eForms.
+    // What each widget is built from: a measurement type, several, or eForms. Ocean has nothing to
+    // choose: the toolbar draws itself.
     var WIDGETS = {
       latestResult: { list: 'measurements', many: false },
       findings: { list: 'measurements', many: true },
-      links: { list: 'eforms', many: true }
+      links: { list: 'eforms', many: true },
+      ocean: { list: null, many: false }
     };
+
+    /** Ocean is offered once the clinic has it configured, and only while the layout has none. */
+    function offersOcean() {
+      var widgets = page.layout().widgets || {};
+      return !!(options.ocean && options.ocean.configured) && !Object.keys(widgets).some(function (id) {
+        return widgets[id] && widgets[id].type === 'ocean';
+      });
+    }
     var addButton = doc.getElementById('cs-layout-add-widget');
     var adder = el('dialog', 'cs-dialog cs-adder');
     adder.setAttribute('aria-labelledby', 'cs-adder-title');
@@ -596,8 +606,11 @@
       heading.id = 'cs-adder-title';
       form.appendChild(heading);
 
-      var type = select('cs-w-type', [['latestResult', t.widgetLatest], ['findings', t.widgetFindings], ['links', t.widgetLinks]],
-        'latestResult');
+      var typeChoices = [['latestResult', t.widgetLatest], ['findings', t.widgetFindings], ['links', t.widgetLinks]];
+      if (offersOcean()) {
+        typeChoices.push(['ocean', t.widgetOcean]);
+      }
+      var type = select('cs-w-type', typeChoices, 'latestResult');
       form.appendChild(field(t.widgetType, type));
       var column = select('cs-w-column', [['top', t.columnTop], ['left', t.columnLeft], ['right', t.columnRight]], 'right');
       form.appendChild(field(t.column, column));
@@ -615,7 +628,8 @@
       search.id = 'cs-w-search';
       search.type = 'search';
       search.setAttribute('autocomplete', 'off');
-      form.appendChild(field(t.widgetSearch, search));
+      var searchField = field(t.widgetSearch, search);
+      form.appendChild(searchField);
       var choices = el('fieldset', 'cs-choices');
       choices.id = 'cs-w-choices';
       var legend = el('legend', 'visually-hidden', t.widgetChoices || '');
@@ -655,7 +669,8 @@
         if (type.value === 'latestResult' && picked.length) {
           title.value = picked[0].getAttribute('data-label');
         } else {
-          title.value = type.value === 'findings' ? (t.widgetFindings || '') : type.value === 'links' ? (t.widgetLinks || '') : '';
+          title.value = type.value === 'findings' ? (t.widgetFindings || '') : type.value === 'links' ? (t.widgetLinks || '')
+            : type.value === 'ocean' ? (t.widgetOcean || '') : '';
         }
       }
 
@@ -674,6 +689,13 @@
         var spec = WIDGETS[type.value];
         while (list.firstChild) {
           list.removeChild(list.firstChild);
+        }
+        searchField.hidden = !spec.list;
+        choices.hidden = !spec.list;
+        if (!spec.list) {
+          message.textContent = '';
+          suggestTitle();
+          return;
         }
         message.textContent = t.widgetLoading || '';
         choicesFor(spec.list).then(function (items) {
@@ -708,16 +730,18 @@
       form.addEventListener('submit', function (event) {
         event.preventDefault();
         var picked = chosen();
-        if (!picked.length) {
+        var ocean = type.value === 'ocean';
+        if (!ocean && !picked.length) {
           message.textContent = t.widgetPickOne || '';
           return;
         }
-        var settings = type.value === 'latestResult' ? { mtype: picked[0].value }
-          : type.value === 'findings' ? { mtypes: picked.map(function (input) { return input.value; }) }
-            : { eforms: picked.map(function (input) { return parseInt(input.value, 10); }) };
+        var settings = ocean ? {}
+          : type.value === 'latestResult' ? { mtype: picked[0].value }
+            : type.value === 'findings' ? { mtypes: picked.map(function (input) { return input.value; }) }
+              : { eforms: picked.map(function (input) { return parseInt(input.value, 10); }) };
         var added = edit.addWidget(page.layout(), {
           type: type.value,
-          title: title.value.trim() || picked[0].getAttribute('data-label'),
+          title: title.value.trim() || (ocean ? (t.widgetOcean || '') : picked[0].getAttribute('data-label')),
           settings: settings
         }, column.value);
         if (!added) {

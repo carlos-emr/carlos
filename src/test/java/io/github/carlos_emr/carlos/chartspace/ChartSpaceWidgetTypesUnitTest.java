@@ -124,7 +124,7 @@ class ChartSpaceWidgetTypesUnitTest {
 
         @Test
         @DisplayName("should keep a measurement type the clinic has, and refuse anything else")
-        void shouldKeepKnownTypeOnly() throws Exception {
+        void shouldKeepType_onlyWhenKnown() throws Exception {
             assertThat(widget.cleanSettings(json("{\"mtype\":\"ECG\",\"x\":1}"))).contains(Map.of("mtype", "ECG"));
             for (String bad : new String[]{"{\"mtype\":\"BOGUS\"}", "{\"mtype\":7}", "{}", "[]", "null",
                     "{\"mtype\":\"" + "A".repeat(LatestResultWidgetType.MAX_CODE_LENGTH + 1) + "\"}"}) {
@@ -152,7 +152,7 @@ class ChartSpaceWidgetTypesUnitTest {
 
         @Test
         @DisplayName("should be empty without a reading, and no access without _measurement")
-        void shouldBeEmptyOrNoAccess() {
+        void shouldBeEmpty_orNoAccess() {
             assertThat(widget.load(context(), Map.of("mtype", "ECG")).status()).isEqualTo(BlockStatus.EMPTY);
 
             when(security.hasPrivilege(info, "_measurement", "r", "2")).thenReturn(false);
@@ -173,7 +173,7 @@ class ChartSpaceWidgetTypesUnitTest {
 
         @Test
         @DisplayName("should keep the clinic's types once each, up to the limit")
-        void shouldKeepKnownTypesOnce() throws Exception {
+        void shouldKeepTypes_onceWhenKnown() throws Exception {
             assertThat(widget.cleanSettings(json("{\"mtypes\":[\"CAC\",\"BOGUS\",\"CAC\",7,\"HOLT\"]}")))
                     .contains(Map.of("mtypes", List.of("CAC", "HOLT")));
             assertThat(widget.cleanSettings(json("{\"mtypes\":[\"BOGUS\"]}"))).isEmpty();
@@ -231,7 +231,7 @@ class ChartSpaceWidgetTypesUnitTest {
         @ParameterizedTest
         @ValueSource(strings = {"{\"eforms\":[\"3\"]}", "{\"eforms\":[4]}", "{\"eforms\":[99]}", "{\"eforms\":[-3]}", "{\"eforms\":3}"})
         @DisplayName("should refuse anything but active eForms of the clinic")
-        void shouldRefuseInactiveOrUnknown(String settings) throws Exception {
+        void shouldRefuseEForms_whenInactiveOrUnknown(String settings) throws Exception {
             assertThat(widget.cleanSettings(json(settings))).isEmpty();
         }
 
@@ -262,7 +262,7 @@ class ChartSpaceWidgetTypesUnitTest {
 
         @Test
         @DisplayName("should offer each measurement code once, by display name")
-        void shouldOfferEachCodeOnce() {
+        void shouldOfferEachCode_once() {
             when(types.findAllOrderByName()).thenReturn(List.of(type("HOLT", "Holter monitor"), type("HOLT", "Holter (24 h)"),
                     type("ECG", ""), type(" ", "Blank code")));
 
@@ -291,7 +291,7 @@ class ChartSpaceWidgetTypesUnitTest {
 
         @Test
         @DisplayName("should read back a stored widget through the real types")
-        void shouldRoundTripStoredWidget() {
+        void shouldRoundTrip_forStoredWidget() {
             ChartSpaceLayoutValidator validator = new ChartSpaceLayoutValidator(ChartSpaceTestBlocks.resolver(),
                     List.of(new LatestResultWidgetType(security, measurements), new FindingsWidgetType(security, measurements)));
 
@@ -302,6 +302,46 @@ class ChartSpaceWidgetTypesUnitTest {
             assertThat(layout.orElseThrow().widgets().get("w1").title()).isEqualTo("Holter monitor");
             assertThat(layout.orElseThrow().widgets().get("w2").settings()).isEqualTo(Map.of("mtypes", List.of("CAC")));
             assertThat(validator.parse(ChartSpaceLayoutValidator.toJson(layout.orElseThrow()))).isEqualTo(layout);
+        }
+    }
+
+    /** The Ocean widget: a box the toolbar draws itself into, so it has nothing to choose or load. */
+    @Nested
+    @DisplayName("Ocean")
+    class Ocean {
+
+        @Test
+        @DisplayName("should store no settings, whatever was submitted")
+        void shouldStoreNoSettings_whateverWasSubmitted() throws Exception {
+            OceanWidgetType type = new OceanWidgetType();
+
+            assertThat(type.cleanSettings(JSON.readTree("{\"host\":\"https://example.invalid\"}"))).contains(Map.of());
+            assertThat(type.cleanSettings(null)).contains(Map.of());
+            assertThat(type.defaultTitle(Map.of())).isEqualTo("Ocean");
+        }
+
+        @Test
+        @DisplayName("should keep one Ocean widget per layout")
+        void shouldKeepOneOceanWidget_perLayout() {
+            ChartSpaceLayoutValidator validator = new ChartSpaceLayoutValidator(ChartSpaceTestBlocks.resolver(),
+                    List.of(new OceanWidgetType()));
+
+            ChartSpaceLayout layout = validator.parse("{\"version\":2,\"right\":[\"w1\",\"w2\"],\"widgets\":{"
+                    + "\"w1\":{\"type\":\"ocean\",\"title\":\"\",\"settings\":{}},"
+                    + "\"w2\":{\"type\":\"ocean\",\"title\":\"Again\",\"settings\":{}}}}").orElseThrow();
+
+            assertThat(layout.widgets()).containsOnlyKeys("w1");
+            assertThat(layout.widgets().get("w1").title()).isEqualTo("Ocean");
+            assertThat(layout.right()).contains("w1").doesNotContain("w2");
+        }
+
+        @Test
+        @DisplayName("should answer empty, since the page draws the box itself")
+        void shouldAnswerEmpty_whenLoaded() {
+            ChartSpaceBlockData data = new OceanWidgetType().load(
+                    new ChartSpaceBlockContext(info, 2, ""), Map.of());
+
+            assertThat(data.status()).isEqualTo(BlockStatus.EMPTY);
         }
     }
 }
