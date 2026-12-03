@@ -156,7 +156,7 @@ class ChartUpdateContextUnitTest extends CarlosUnitTestBase {
                 LogConst.CON_AI_CHART_UPDATE, "42", 3001, "documentId=42,demographicNo=3001"));
         logActionMock.verify(() -> LogAction.addLogSynchronous(any(), anyString(), anyString()), never());
         logActionMock.verify(() -> LogAction.addLogSynchronous(any(), anyString(), contains("symptoms"),
-                anyString(), any(), anyString()), never());
+                anyString(), nullable(Integer.class), anyString()), never());
     }
 
     @Test void shouldExcludeReminders_deniedByProgramRoleAccess() {
