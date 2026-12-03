@@ -34,6 +34,8 @@
   --cs-link: #0000ff;
   --cs-alert: #ff0000;
   --cs-alert-bg: #fff0f0;
+  --cs-warn: #f2b600;
+  --cs-warn-fg: #3d2e00;
   --cs-longterm: #0000ff;
   --cs-patient-bar: #9999ff;
   --cs-patient-fg: #003e5d;
@@ -54,7 +56,7 @@
   --box-careTeam: #045228;
   /* cardiology test boxes (no legacy equivalent; kept in the legacy palette's muted range) */
   --box-ecg: #993333;  --box-echo: #7d2252;  --box-est: #a0522d;  --box-secho: #6c2d5c;  --box-holter: #5c3d7a;
-  --box-angio: #8b1a1a;  --box-revasc: #6b3a1f;  --box-arrhythmia: #4b2e83;  --box-tools: #2f4f4f;
+  --box-angio: #8b1a1a;  --box-otherCardiac: #4b2e83;
 }
 
 /* Size variables: defaults here; the config engine overrides them on #cs-root. */
@@ -68,8 +70,8 @@
   --cs-left-w: 20%;
   --cs-right-w: 20%;
   --cs-expanded-w: 30rem;
-  --cs-gap: 0.25rem;
-  --cs-box-gap: 0.125rem;
+  --cs-gap: 0.125rem;
+  --cs-box-gap: 0.0625rem;
   --cs-hover-delay: 250ms;
   --cs-anim: 140ms;
 }
@@ -92,7 +94,7 @@ body { background: var(--cs-page-bg); color: var(--cs-fg); }
   padding-block: 0.125rem;
   padding-left: max(16px, env(safe-area-inset-left, 0px));
   padding-right: max(16px, env(safe-area-inset-right, 0px));
-  display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 1rem;
+  display: flex; flex-wrap: wrap; align-items: center; gap: 0.125rem 0.75rem;
   position: sticky; top: env(safe-area-inset-top, 0px); z-index: 40;
 }
 body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 50; background: var(--cs-patient-bar); }
@@ -151,8 +153,8 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
   height: var(--cs-head-h);
   background: var(--box-color);
   color: var(--box-fg, #fff);
-  display: flex; align-items: center; gap: 0.375rem;
-  padding: 0 0.125rem 0 0.25rem;
+  display: flex; align-items: center; gap: 0.25rem;
+  padding: 0 0.0625rem 0 0.1875rem;
   line-height: 1;
 }
 .cs-head.is-bold .cs-title { font-weight: 700; }
@@ -181,8 +183,8 @@ button.cs-count .cs-when-closed::after { content: " \25BE"; }
 }
 .cs-row {
   height: var(--cs-row-h);
-  display: flex; align-items: center; gap: 0.25rem;
-  padding: 0 0.25rem;
+  display: flex; align-items: center; gap: 0.1875rem;
+  padding: 0 0.125rem;
   background: var(--cs-row-bg);
   white-space: nowrap;
 }
@@ -240,13 +242,20 @@ button.cs-count .cs-when-closed::after { content: " \25BE"; }
 /* ---- Box of boxes ("More boxes") ---- */
 .cs-drawer { position: relative; margin-bottom: var(--cs-box-gap); background: var(--cs-row-bg); border: 1px solid var(--cs-border); }
 .cs-drawer-head { --box-color: var(--cs-drawer-head); }
-.cs-drawer.has-data .cs-drawer-head { --box-color: var(--cs-alert); }
-.cs-chips { display: flex; flex-wrap: wrap; gap: .25rem; padding: .125rem .25rem; min-height: var(--cs-row-h); align-content: center; }
+.cs-chips { display: flex; flex-wrap: wrap; gap: .1875rem; padding: .0625rem .125rem; min-height: var(--cs-row-h); align-content: center; }
 .cs-chip { border: 1px solid var(--cs-border); border-left: .25rem solid var(--box-color); border-radius: 3px; padding: 0 .375rem; line-height: 1.35; color: var(--cs-muted); background: var(--cs-row-bg); white-space: nowrap; }
-/* Empty: dashed, grey, italic. Has data: solid red outline, bold red text and its count. */
-.cs-chip:not(.has-data) { border-style: dashed; border-left-style: solid; font-style: italic; opacity: .8; }
-.cs-chip.has-data { color: var(--cs-alert); border-color: var(--cs-alert); border-left-color: var(--box-color); background: var(--cs-alert-bg); font-weight: 700; }
-.cs-chip-n { margin-left: .25rem; padding: 0 .25rem; border-radius: 999px; background: var(--cs-alert); color: #fff; font-size: .9em; }
+/* Empty: dashed, faded, italic. Has data: solid, normal text, a yellow side and a count badge.
+   Grey and yellow rather than red: red in this chart means an abnormal result. */
+.cs-chip:not(.has-data) { border-style: dashed; border-left-style: solid; font-style: italic; opacity: .7; }
+.cs-chip.has-data { color: var(--cs-fg); border-left-color: var(--cs-warn); }
+.cs-chip-n { margin-left: .25rem; padding: 0 .25rem; border-radius: 999px; background: var(--cs-warn); color: var(--cs-warn-fg); font-size: .9em; font-weight: 700; }
+.cs-warn-mark { color: var(--cs-warn); }
+/* Dragging a box to another place */
+.cs-head[draggable="true"], .cs-chip[draggable="true"] { cursor: grab; }
+.cs-dragging-src { opacity: .4; }
+.cs-drop-before { box-shadow: 0 -2px 0 0 var(--cs-focus); }
+.cs-drop-after { box-shadow: 0 2px 0 0 var(--cs-focus); }
+.cs-drop-zone { outline: 2px dashed var(--cs-focus); outline-offset: -2px; }
 .cs-mini.is-empty .cs-head { opacity: .55; }
 .cs-drawer-boxes {
   display: none; position: absolute; top: var(--cs-head-h); left: 0; z-index: 35;
@@ -517,23 +526,12 @@ mark.cs-hit { background: #ffff66; color: inherit; padding: 0; }
     { id: 'est', title: 'Exercise Stress Test', type: 'EST', latest: true, add: 'Add an exercise stress test result' },
     { id: 'secho', title: 'Stress Echo', type: 'SECHO', latest: true, add: 'Add a stress echo result' },
     { id: 'holter', title: 'Holter Monitor', type: 'HOLT', latest: true, add: 'Add a Holter result' },
-    /* Cardiology workspace boxes (from the clinic's request for "last angiogram results, echo
-       reports, revascularization status, arrhythmia status" and quick access to the eForms and
-       reports they use). Angiogram is another latest-result measurement type. Revascularization
-       and arrhythmia status are summary lists: where their rows come from (a structured cardiology
-       summary, disease registry codes, or a clinic eForm) is still an open question. */
     { id: 'angio', title: 'Angiogram', type: 'ANGIO', latest: true, add: 'Add an angiogram result' },
-    { id: 'revasc', title: 'Revascularization', add: 'Add a revascularization' },
-    { id: 'arrhythmia', title: 'Arrhythmia', add: 'Add to arrhythmia status' },
-    /* Tools: the same for every patient (a clinic or provider list, not chart data), so it is never
-       empty. Rows open the eForm, report or calculator; "+" would pin another one. */
-    { id: 'tools', title: 'Cardiology Tools', add: 'Pin an eForm or report', rows: [
-      ['Cardiology Consult Note', 'eForm'], ['Echo Requisition', 'eForm'], ['Holter Requisition', 'eForm'],
-      ['Stress Test Requisition', 'eForm'], ['CHA\u2082DS\u2082-VASc / HAS-BLED', 'calc'], ['Lipid Flowsheet', 'flowsheet'],
-      ['Cardiac Test History', 'report'], ['Letter to Referring Doctor', 'eForm']] }
+    /* Other cardiac findings: every cardiac result that has no box of its own (calcium score, carotid
+       doppler, ABI, cardiac MRI...), newest first. Which measurement types count is a clinic list. */
+    { id: 'otherCardiac', title: 'Other Cardiac Findings', add: 'Add a cardiac finding' }
   ];
-  var CARDIAC_TESTS = ['ecg', 'echo', 'est', 'secho', 'holter'];
-  var CARDIO_WORKSPACE = ['angio', 'revasc', 'arrhythmia', 'tools'];
+  var CARDIAC_TESTS = ['ecg', 'echo', 'est', 'secho', 'holter', 'angio', 'otherCardiac'];
   function allOff(ids) { var m = {}; ids.forEach(function (id) { m[id] = 'off'; }); return m; }
   function merge(a, b) { var m = {}; [a, b].forEach(function (o) { Object.keys(o).forEach(function (k) { m[k] = o[k]; }); }); return m; }
   var BY_ID = {};
@@ -557,33 +555,16 @@ mark.cs-hit { background: #ffff66; color: inherit; padding: 0; }
   var PRESETS = {
     familyPractice: {
       label: 'Default (family practice)', short: 'Default',
-      regions: { left: DEFAULT_LEFT, cpp: DEFAULT_CPP, right: DEFAULT_RIGHT.concat(CARDIAC_TESTS, CARDIO_WORKSPACE) },
-      modes: allOff(CARDIAC_TESTS.concat(CARDIO_WORKSPACE))
+      regions: { left: DEFAULT_LEFT, cpp: DEFAULT_CPP, right: DEFAULT_RIGHT.concat(CARDIAC_TESTS) },
+      modes: allOff(CARDIAC_TESTS)
     },
-    /* Cardiology (first version): left and centre as the default; the right column drops every
-       default box and shows the latest result of each cardiac test instead. */
+    /* Cardiology: the left column and history boxes as the default, without the GP-only ones
+       (preventions, social and medical history, ongoing concerns); the right column drops every
+       default box and shows the latest result of each cardiac test, then other cardiac findings. */
     cardiology: {
       label: 'Cardiology', short: 'Cardiology',
-      regions: { left: DEFAULT_LEFT, cpp: DEFAULT_CPP, right: CARDIAC_TESTS.concat(DEFAULT_RIGHT, CARDIO_WORKSPACE) },
-      modes: allOff(DEFAULT_RIGHT.concat(CARDIO_WORKSPACE))
-    },
-    /* Cardiology workspace (draft, from the clinic's email): the specialist's own summary takes the
-       right half, which a GP layout fills with boxes a cardiologist never uses. Wider right column;
-       procedures and rhythm first, then the latest tests, then the meds and allergies that go with
-       them. The left keeps the chart's inbox-type boxes with the clinic's tools on top; GP-only
-       boxes are tucked into "More boxes", not removed. */
-    cardiologyWorkspace: {
-      label: 'Cardiology workspace (draft)', short: 'Cardio workspace',
-      regions: {
-        left: ['tools', 'familyDoctor', 'ticklers', 'documents', 'labs', 'measurements', 'consultations', 'eforms', 'forms',
-          'preventions', 'messenger', 'hrm'],
-        cpp: DEFAULT_CPP,
-        right: ['angio', 'revasc', 'arrhythmia', 'echo', 'ecg', 'est', 'secho', 'holter', 'medications', 'allergies', 'riskFactors',
-          'familyHistory', 'diseaseRegistry', 'otherMeds', 'unresolvedIssues', 'resolvedIssues', 'dsAlerts', 'careTeam']
-      },
-      modes: { tools: 'always', preventions: 'tuck', messenger: 'tuck', hrm: 'tuck', familyHistory: 'tuck', diseaseRegistry: 'tuck',
-        otherMeds: 'tuck', unresolvedIssues: 'tuck', resolvedIssues: 'tuck', dsAlerts: 'tuck', careTeam: 'tuck' },
-      sizes: { leftWidth: 18, rightWidth: 30 }
+      regions: { left: DEFAULT_LEFT, cpp: DEFAULT_CPP, right: CARDIAC_TESTS.concat(DEFAULT_RIGHT) },
+      modes: allOff(DEFAULT_RIGHT.concat(['preventions', 'socialHistory', 'medicalHistory', 'concerns']))
     },
     eyeCare: {
       label: 'Eye care (draft)', short: 'Eye care',
@@ -594,7 +575,7 @@ mark.cs-hit { background: #ffff66; color: inherit; padding: 0; }
           'preventions', 'familyDoctor', 'messenger', 'hrm', 'socialHistory', 'diseaseRegistry', 'otherMeds', 'riskFactors',
           'unresolvedIssues', 'resolvedIssues', 'dsAlerts', 'careTeam']
       },
-      modes: merge(allOff(CARDIAC_TESTS.concat(CARDIO_WORKSPACE)), { preventions: 'tuck', familyDoctor: 'tuck', messenger: 'tuck', hrm: 'tuck', socialHistory: 'tuck', diseaseRegistry: 'tuck',
+      modes: merge(allOff(CARDIAC_TESTS), { preventions: 'tuck', familyDoctor: 'tuck', messenger: 'tuck', hrm: 'tuck', socialHistory: 'tuck', diseaseRegistry: 'tuck',
         otherMeds: 'tuck', riskFactors: 'tuck', unresolvedIssues: 'tuck', resolvedIssues: 'tuck', dsAlerts: 'tuck', careTeam: 'tuck' })
     }
   };
@@ -630,10 +611,8 @@ mark.cs-hit { background: #ffff66; color: inherit; padding: 0; }
 
   function fromPreset(id) {
     var p = PRESETS[id] || PRESETS.familyPractice;
-    /* A preset may set its own column widths; everything else starts from the defaults. */
-    var settings = merge(DEFAULT_SETTINGS, { sizes: merge(DEFAULT_SETTINGS.sizes, p.sizes || {}) });
     return normalise({ version: 1, preset: PRESETS[id] ? id : 'familyPractice', regions: p.regions, modes: p.modes, rows: {},
-      settings: settings });
+      settings: DEFAULT_SETTINGS });
   }
 
   function normalise(raw) {
@@ -746,11 +725,9 @@ mark.cs-hit { background: #ffff66; color: inherit; padding: 0; }
         holter: [{ d: '02-May-2025', rows: [R('48 h, sinus rhythm throughout, mean HR 74'), R('Frequent PACs, 2.1% burden', '', ['abn']), R('No pauses over 2 s, no VT'), R('Diary palpitations matched PACs')] },
           { d: '11-Jan-2023', rows: [R('24 h, sinus rhythm, rare PACs')] }],
         angio: [{ d: '20-Aug-2025', rows: [R('Right radial, dominant RCA'), R('Prox LAD 80% stenosis', '', ['abn']), R('LCx mild luminal irregularities'),
-          R('RCA no significant disease'), R('LVEDP 14 mmHg'), R('Plan: PCI to prox LAD (same sitting)')] }],
-        revasc: [R('PCI prox LAD, 1 DES', '20-Aug-2025'), R('Status: complete revascularization'), R('DAPT (ASA + ticagrelor) planned to Aug-2026: review', '', ['overdue']),
-          R('No angina since PCI', '14-Nov-2026')],
-        arrhythmia: [R('Frequent PACs, 2.1% burden', '02-May-2025', ['abn']), R('No AF or flutter documented'), R('Last rhythm: sinus, rate 88', '14-Nov-2026'),
-          R('Anticoagulation: none (not indicated)'), R('No device')]
+          R('RCA no significant disease'), R('LVEDP 14 mmHg'), R('PCI to prox LAD, 1 DES (same sitting)')] }],
+        otherCardiac: [R('Coronary calcium score 112 (CT)', '03-Feb-2025', ['abn']), R('Carotid doppler: <50% stenosis bilaterally', '28-Jan-2025'),
+          R('ABI 1.05 R, 1.08 L', '28-Jan-2025'), R('Cardiac MRI: no late gadolinium enhancement', '12-Sep-2024')]
       },
       notes: [
         { date: '14-Nov-2026 10:20', type: 'face to face encounter with client', text: 'Follow-up of palpitations. Holter showed atrial ectopy only.\nBP 148/92, repeat 144/90. LDL 3.9 on atorvastatin 20 mg.\nPlan: increase atorvastatin to 40 mg, home BP log, review in 4 weeks.', sign: 'Signed on 14-Nov-2026 10:41 by FAKE-Doctor Carlosdoc' },
@@ -814,7 +791,6 @@ mark.cs-hit { background: #ffff66; color: inherit; padding: 0; }
   /* What the box loader returns (the "server"), before search or grouping. */
   function rawRows(id) {
     var d = PATIENTS[state.patient].data[id];
-    if (BY_ID[id].rows) return (Array.isArray(d) ? d : []).concat(BY_ID[id].rows.map(function (x) { return R(x[0], x[1]); }));
     if (!Array.isArray(d)) return [];
     if (!BY_ID[id].latest) return d;
     if (!d.length) return [];
@@ -1003,6 +979,7 @@ mark.cs-hit { background: #ffff66; color: inherit; padding: 0; }
     add.addEventListener('click', function () { openAdd(def); });
     head.appendChild(add);
     mini.appendChild(head);
+    mini.dataset.box = def.id;
     var ul = el('ul', 'cs-rows');
     if (rows.length) rows.forEach(function (r) { ul.appendChild(renderRow(def, r)); });
     else { var none = el('li', 'cs-row cs-empty-row'); none.appendChild(el('span', 'cs-row-title', 'None recorded')); ul.appendChild(none); }
@@ -1020,8 +997,12 @@ mark.cs-hit { background: #ffff66; color: inherit; padding: 0; }
     var panel = drawer;
     var head = el('div', 'cs-head cs-drawer-head');
     head.style.setProperty('--box-color', 'var(--cs-drawer-head)');
-    if (withData.length) head.style.setProperty('--box-color', 'var(--cs-alert)');
-    head.appendChild(el('span', 'cs-title', 'More boxes (' + defs.length + ')' + (withData.length ? ' \u00b7 ' + withData.length + ' with data' : ' \u00b7 all empty')));
+    var t = head.appendChild(el('span', 'cs-title', 'More boxes (' + defs.length + ')'));
+    if (withData.length) {
+      t.appendChild(document.createTextNode(' \u00b7 '));
+      t.appendChild(el('span', 'cs-warn-mark', '\u25b2'));
+      t.appendChild(document.createTextNode(' ' + withData.length + ' with data'));
+    } else t.appendChild(document.createTextNode(' \u00b7 all empty'));
     var pin = el('button', 'cs-hbtn', drawer.classList.contains('is-open') ? '▴' : '▾');
     pin.type = 'button';
     pin.setAttribute('aria-label', 'Open More boxes');
@@ -1033,6 +1014,7 @@ mark.cs-hit { background: #ffff66; color: inherit; padding: 0; }
     defs.forEach(function (d) {
       var n = itemCount(rawRows(d.id));
       var c = el('span', 'cs-chip' + (n ? ' has-data' : ''), d.title);
+      c.dataset.box = d.id;
       c.style.setProperty('--box-color', boxColor(d));
       c.title = n ? d.title + ': ' + n + ' on file' : d.title + ': nothing recorded';
       if (n) c.appendChild(el('span', 'cs-chip-n', String(n)));
@@ -1068,8 +1050,7 @@ mark.cs-hit { background: #ffff66; color: inherit; padding: 0; }
       host.appendChild(renderBox(def, rows));
       shown++;
     });
-    if (tucked.length) host.appendChild(renderDrawer(region, tucked));
-    return shown + tucked.length;
+    return { shown: shown, tucked: tucked };
   }
 
   function renderNotes() {
@@ -1248,15 +1229,109 @@ mark.cs-hit { background: #ffff66; color: inherit; padding: 0; }
     });
   });
 
+  /* ------------------------------------------------------------------ *
+   * Drag and drop: drag a box by its title bar (or a "More boxes" chip) to
+   * any place in the left or right column or the history boxes, or onto
+   * "More boxes" to tuck it away. The ⚙ dialog's Column and Position do the
+   * same from the keyboard.
+   * ------------------------------------------------------------------ */
+  var dragId = null;
+  function enableDrag() {
+    document.querySelectorAll('#cs-layout .cs-slot > .cs-box > .cs-head, #cs-layout .cs-mini > .cs-head, #cs-layout .cs-chip').forEach(function (h) {
+      h.setAttribute('draggable', 'true');
+      if (!h.title) h.title = 'Drag to move this box';
+    });
+  }
+  function dragSource(t) { var n = t.closest && t.closest('.cs-slot, .cs-mini, .cs-chip'); return n && n.dataset.box; }
+  function clearDropMarks() {
+    document.querySelectorAll('.cs-drop-before, .cs-drop-after, .cs-drop-zone').forEach(function (n) { n.classList.remove('cs-drop-before', 'cs-drop-after', 'cs-drop-zone'); });
+  }
+  /* Where a drop lands: the drawer, or before/after a box in a column. */
+  function dropTarget(e) {
+    var drawer = e.target.closest('.cs-drawer');
+    if (drawer) return { drawer: drawer };
+    var host = e.target.closest('#cs-region-left, #cs-region-right, #cs-region-cpp');
+    if (!host) return null;
+    var region = host.id.replace('cs-region-', '');
+    var slot = e.target.closest('.cs-slot');
+    if (slot && slot.dataset.box !== dragId) {
+      var r = slot.getBoundingClientRect();
+      return { region: region, host: host, slot: slot, after: e.clientY > r.top + r.height / 2 };
+    }
+    return { region: region, host: host };
+  }
+  var layoutEl = document.getElementById('cs-layout');
+  layoutEl.addEventListener('dragstart', function (e) {
+    dragId = dragSource(e.target);
+    if (!dragId) return;
+    e.dataTransfer.effectAllowed = 'move';
+    e.dataTransfer.setData('text/plain', BY_ID[dragId].title);
+    /* No hover-open while dragging: an opening box would cover the drop places. */
+    document.getElementById('cs-root').classList.remove('cs-hover-expand');
+    state.open = {};
+    var src = e.target.closest('.cs-slot, .cs-mini, .cs-chip');
+    setTimeout(function () { if (src) src.classList.add('cs-dragging-src'); }, 0);
+  });
+  layoutEl.addEventListener('dragover', function (e) {
+    if (!dragId) return;
+    var t = dropTarget(e);
+    if (!t) return;
+    e.preventDefault();
+    clearDropMarks();
+    if (t.drawer) t.drawer.classList.add('cs-drop-zone');
+    else if (t.slot) t.slot.classList.add(t.after ? 'cs-drop-after' : 'cs-drop-before');
+    else t.host.classList.add('cs-drop-zone');
+  });
+  layoutEl.addEventListener('drop', function (e) {
+    if (!dragId) return;
+    var t = dropTarget(e);
+    if (!t) return;
+    e.preventDefault();
+    var id = dragId, cfg = state.config;
+    if (t.drawer) {
+      cfg.modes[id] = 'tuck';
+      toast(BY_ID[id].title + ' moved to "More boxes".');
+    } else {
+      REGIONS.forEach(function (r) { cfg.regions[r] = cfg.regions[r].filter(function (x) { return x !== id; }); });
+      var list = cfg.regions[t.region];
+      var at = t.slot ? list.indexOf(t.slot.dataset.box) + (t.after ? 1 : 0) : list.length;
+      /* Dropped on the empty space below the boxes: after the last box that is showing. */
+      if (!t.slot) {
+        var shownIds = Array.prototype.map.call(t.host.querySelectorAll(':scope > .cs-slot'), function (n) { return n.dataset.box; });
+        if (shownIds.length) at = list.indexOf(shownIds[shownIds.length - 1]) + 1;
+      }
+      list.splice(Math.max(0, at), 0, id);
+      /* An empty box dropped into a column stays there ("always shown"); otherwise the empty-box
+         rule would tuck it straight back into "More boxes". */
+      if (!rawRows(id).length) cfg.modes[id] = 'always';
+      else if (cfg.modes[id] === 'tuck' || cfg.modes[id] === 'off') cfg.modes[id] = 'auto';
+      toast(BY_ID[id].title + ' moved to the ' + REGION_LABELS[t.region].toLowerCase() + (t.region === 'cpp' ? ' boxes.' : ' column.'));
+    }
+    dragId = null;
+    clearDropMarks();
+    commit();
+  });
+  layoutEl.addEventListener('dragend', function () {
+    dragId = null;
+    clearDropMarks();
+    document.querySelectorAll('.cs-dragging-src').forEach(function (n) { n.classList.remove('cs-dragging-src'); });
+    applySizes();
+  });
+
   function renderAll() {
     applySizes();
     renderPatient();
     var layout = document.getElementById('cs-layout');
     var left = renderRegion('left');
-    renderRegion('cpp');
+    var cpp = renderRegion('cpp');
     var right = renderRegion('right');
-    layout.toggleAttribute('data-empty-left', left === 0);
-    layout.toggleAttribute('data-empty-right', right === 0);
+    /* One "More boxes" for the whole page, at the end of the right column. Each box keeps its own
+       column in the layout, so "Show in column" puts it back where it was. */
+    var tucked = left.tucked.concat(cpp.tucked, right.tucked);
+    if (tucked.length) document.getElementById('cs-region-right').appendChild(renderDrawer('all', tucked));
+    layout.toggleAttribute('data-empty-left', left.shown === 0);
+    layout.toggleAttribute('data-empty-right', right.shown + tucked.length === 0);
+    enableDrag();
     renderNotes();
     renderSearchSummary();
   }
@@ -1646,9 +1721,6 @@ mark.cs-hit { background: #ffff66; color: inherit; padding: 0; }
     /* Keeps the behaviour and size settings; swaps which boxes go where. */
     var settings = state.config.settings;
     state.config = fromPreset(layoutPick.value);
-    /* ...except the column widths, which belong to the layout (the workspace widens the right). */
-    settings.sizes.leftWidth = state.config.settings.sizes.leftWidth;
-    settings.sizes.rightWidth = state.config.settings.sizes.rightWidth;
     state.config.settings = settings;
     state.open = {};
     commit();
