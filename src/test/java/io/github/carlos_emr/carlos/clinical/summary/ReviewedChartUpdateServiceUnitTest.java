@@ -266,6 +266,44 @@ class ReviewedChartUpdateServiceUnitTest {
         verify(notes).saveNote(any(), argThat(note -> note.getIssues().iterator().next().getIssue_id() == 7L), any(), any(), isNull(), any());
     }
 
+    @Test void shouldRejectHistory_whenNoteWritePermissionIsRevoked() {
+        prepare("history");
+        doThrow(new SecurityException("missing required sec object (_casemgmt.notes)")).when(context).requireWrite(user, 3001, "history");
+        assertThatThrownBy(() -> apply(approval("Lives alone", "", "", "SocHistory"))).isInstanceOf(SecurityException.class);
+        verifyNoInteractions(receipts, ticklers, notes);
+    }
+
+    @Test void shouldCreateNoPatientIssueOrNote_whenIssueWritePermissionIsRevoked() {
+        prepare("history");
+        var issue = new Issue();
+        issue.setId(7L); issue.setRole("doctor");
+        when(notes.getIssueByCode("MedHistory")).thenReturn(issue);
+        doThrow(new SecurityException("missing required sec object (_casemgmt.issues)")).when(context).requireIssueWrite(user, 3001);
+        assertThatThrownBy(() -> apply(approval("Hypertension", "", "", "MedHistory")))
+                .isInstanceOf(SecurityException.class).hasMessage("missing required sec object (_casemgmt.issues)");
+        verify(notes, never()).saveCaseIssue(any());
+        verify(notes, never()).saveNote(any(), any(), any(), any(), any(), any());
+        verify(receipts, never()).save(any());
+        verifyNoInteractions(ticklers);
+    }
+
+    @Test void shouldNotAskForIssueWrite_whenThePatientIssueExists() {
+        prepare("history");
+        var issue = new Issue();
+        issue.setId(7L); issue.setRole("doctor");
+        when(notes.getIssueByCode("MedHistory")).thenReturn(issue);
+        var existing = new io.github.carlos_emr.carlos.casemgmt.model.CaseManagementIssue();
+        existing.setIssue_id(7L); existing.setIssue(issue);
+        when(notes.getIssueByIssueCode("3001", "MedHistory")).thenReturn(existing);
+        when(notes.saveNote(any(), any(), any(), any(), isNull(), any())).thenAnswer(call -> {
+            ((CaseManagementNote) call.getArgument(1)).setId(456L);
+            return "";
+        });
+        assertThat(apply(approval("Hypertension", "", "", "MedHistory")).target()).isEqualTo(456);
+        verify(context, never()).requireIssueWrite(any(), anyInt());
+        verify(notes, never()).saveCaseIssue(any());
+    }
+
     @Test void shouldRejectSectionWrite_whenPermissionIsRevoked() {
         prepare("history");
         doThrow(new SecurityException()).when(context).requireSectionWrite(user, 3001, "SocHistory");
