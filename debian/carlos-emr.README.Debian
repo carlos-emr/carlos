@@ -883,6 +883,20 @@ the restart runs after every package in the transaction is configured. apt
 returns only after the application (and DrugRef, if installed) answers, so a
 `carlos-ctl check` straight afterwards reflects the finished system.
 
+Tomcat itself is NOT part of this package and is not updated by it. The EMR
+runs on Ubuntu's own Tomcat 11 libraries (libtomcat11-java, tomcat11-common),
+so Tomcat security fixes reach you through Ubuntu's security updates, not
+through a CARLOS release. The package requires at least
+11.0.27~us1-0ubuntu1~26.04.1, the Tomcat 11.0.27 build Ubuntu 26.04 ships;
+fixes from later upstream releases (11.0.29 and after) arrive when Ubuntu
+backports them. Keep the resolute-security pocket enabled
+(unattended-upgrades does this by default) and, if you apply updates by
+hand, include Tomcat:
+    sudo apt-get update
+    sudo apt-get install --only-upgrade libtomcat11-java tomcat11-common
+    sudo carlos-ctl restart
+The restart matters: the running JVM keeps the old jars until it restarts.
+
 Upgrading from 2026.08.0-alpha13 or earlier: the eForm renderer, then its own
 package, is now part of carlos-emr, and no transitional package is shipped,
 so apt must remove the old renderer package. Run the upgrade WITHOUT
