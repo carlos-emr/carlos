@@ -236,6 +236,24 @@ public class SavedDocumentSummaryService {
         return removed;
     }
 
+    /** @return {@code true} when {@link #ENABLED_PROPERTY} is {@code true} */
+    public static boolean isEnabled() {
+        return "true".equals(io.github.carlos_emr.CarlosProperties.getInstance().getProperty(ENABLED_PROPERTY, "false"));
+    }
+
+    /**
+     * The hook the Document Manager calls when a document is deleted or moved to another patient: with the feature
+     * off it touches nothing (the tables may not exist), otherwise as {@link #withdrawForDocument}. It joins the
+     * caller's transaction, so a move and its withdrawal commit or roll back together.
+     *
+     * @param formerOwner the patient the document belonged to before the change
+     * @return how many went
+     */
+    @Transactional
+    public int withdrawDocumentIfEnabled(int documentNo, int formerOwner, SavedSummaryWithdrawalListener.Reason reason) {
+        return isEnabled() ? withdrawForDocument(documentNo, formerOwner, reason) : 0;
+    }
+
     /** Hard-deletes every saved summary of the patient. @return how many went */
     @Transactional
     public int withdrawForPatient(int demographicNo, SavedSummaryWithdrawalListener.Reason reason) {

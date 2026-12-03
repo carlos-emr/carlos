@@ -235,6 +235,20 @@ class SavedDocumentSummaryServiceUnitTest {
         assertThat(withdrawals).hasSize(1);
     }
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({"true,0", "false,1", ",1"})
+    void shouldWithdrawOnlyWithTheFeatureOn_whenTheDocumentManagerCallsTheHook(String flag, int left) throws Exception {
+        save();
+        var properties = mock(io.github.carlos_emr.CarlosProperties.class);
+        when(properties.getProperty(SavedDocumentSummaryService.ENABLED_PROPERTY, "false")).thenReturn(flag == null ? "false" : flag);
+        try (MockedStatic<io.github.carlos_emr.CarlosProperties> settings = Mockito.mockStatic(io.github.carlos_emr.CarlosProperties.class)) {
+            settings.when(io.github.carlos_emr.CarlosProperties::getInstance).thenReturn(properties);
+            service.withdrawDocumentIfEnabled(DOCUMENT, PATIENT, SavedSummaryWithdrawalListener.Reason.DOCUMENT_MOVED);
+        }
+        assertThat(dao.rows).hasSize(left);
+        assertThat(withdrawals).hasSize(1 - left);
+    }
+
     /** The table in memory, with the DAO's contract: idempotent on the key, versioned approval. */
     private static final class FakeDao extends SavedDocumentSummaryDao {
         final List<StoredRow> rows = new ArrayList<>();
