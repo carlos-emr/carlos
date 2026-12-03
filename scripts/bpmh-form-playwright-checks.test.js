@@ -6,6 +6,7 @@ const path = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
 const h = require('./lib/playwright-harness');
+const { medicationSnapshot } = require('./lib/medication-snapshot');
 const x = require('./lib/export-content-helpers');
 const { captureBpmhPrint, assertBpmhPdf, retainBpmhPdf } = require('./bpmh-form-playwright-checks');
 
@@ -13,6 +14,14 @@ const endpoint = 'https://carlos.test/carlos/formBPMH';
 const patient = '123', saved = '37';
 const note = 'FAKE-PW1234567890abcdef reconciled with the patient';
 const instruction = 'FAKE-PW1234567890abcdef continue at discharge';
+
+test('medication snapshots require a valid digest for every source row', () => {
+  const snapshot = rows => medicationSnapshot(statement => statement.includes('information_schema.COLUMNS')
+    ? [['drugid', 'int'], ['takemin', 'float']] : rows, patient);
+  const valid = [['4', 'a'.repeat(64)]];
+  assert.equal(snapshot(valid), JSON.stringify(valid));
+  assert.throws(() => snapshot([['4', null]]), /missing its identity or digest/);
+});
 
 // A complete, generated PDF lets the controls exercise actual Poppler extraction without external fixtures.
 function pdf(lines = [note, instruction], { continuation = true, fontSize = 10, xPosition = 40 } = {}) {
@@ -36,7 +45,7 @@ function pdf(lines = [note, instruction], { continuation = true, fontSize = 10, 
 function fixture({ bytes = pdf(), status = 200, type = 'application/pdf', fields, method = 'POST' } = {}) {
   const state = { clicks: 0, fetches: 0, aborts: 0, disposals: 0, removed: false, fulfilled: [] };
   const frame = {};
-  const response = { status: () => status, headers: () => ({ 'content-type': type, 'content-disposition': 'inline; filename=bpmh.pdf' }),
+  const response = { status: () => status, headers: () => ({ 'content-type': type, 'content-disposition': 'inline; filename=history_bpmh_123_bpmh_template_marked.pdf' }),
     body: async () => bytes, dispose: async () => { state.disposals++; } };
   const request = { url: () => endpoint, method: () => method, isNavigationRequest: () => true, frame: () => frame,
     postData: () => fields || new URLSearchParams({ method: 'print', 'form.demographicNo': patient, 'form.formId': saved }).toString() };
@@ -201,12 +210,22 @@ test('actual Print step accepts a native inline response and checks both saved P
   for (const bytes of [pdf(), pdf([note]), pdf([instruction])]) {
     const f = fixture({ bytes }), cleanups = [];
     const directory = x.scratchDir(); cleanups.push(() => fs.rmSync(directory, { recursive: true, force: true }));
-    const sandbox = { h, x, form: f.page, patient, saved, note, instruction, captureBpmhPrint, assertBpmhPdf, retainBpmhPdf, require,
-      process: { env: {} }, console: { log() {} },
+    const sandbox = { h, x, form: f.page, patient, saved, note, instruction, medicationText: [], captureBpmhPrint, assertBpmhPdf, retainBpmhPdf, require,
+      process: { env: {DOCUMENT_DIR: directory} }, console: { log() {} },
       sql: { value: () => '1' }, s: { config: { screenshotDir: directory }, step: async (_, body) => body(), cleanup: cleanup => cleanups.push(cleanup) } };
     try {
       const work = vm.runInNewContext(`(async () => { ${source.slice(start, end)} })()`, sandbox);
-      if (bytes.equals(pdf())) { await work; assert.equal(f.state.clicks, 1); assert.equal(f.state.fetches, 1); }
+      if (bytes.equals(pdf())) {
+        fs.writeFileSync(path.join(directory, 'history_bpmh_999_bpmh_template_marked.pdf'), '');
+        await work;
+        assert.equal(f.state.clicks, 1);
+        assert.equal(f.state.fetches, 1);
+        sandbox.process.env.DOCUMENT_DIR = path.join(directory, 'missing');
+        await assert.rejects(vm.runInNewContext('(async () => { ' + source.slice(start, end) + ' })()', sandbox), {code: 'ENOENT'});
+        sandbox.process.env.DOCUMENT_DIR = directory;
+        fs.writeFileSync(path.join(directory, 'history_bpmh_123_bpmh_template_marked.pdf'), '');
+        await assert.rejects(vm.runInNewContext(`(async () => { ${source.slice(start, end)} })()`, sandbox), /left its stamped PDF/);
+      }
       else {
         await assert.rejects(work, /printed PDF lost/);
         assert.deepEqual(fs.readFileSync(path.join(directory, 'bpmh-native-print.pdf')), bytes);
@@ -222,9 +241,82 @@ test('artifact retention failure cannot replace the original missing-instruction
   const start = source.indexOf("  await s.step('Print answers a PDF of the saved form', async () => {");
   const end = source.indexOf("\n  await s.step('GET and HEAD carrying the save", start);
   const f = fixture({ bytes: pdf([note]) }), artifactFailure = new Error('renderer failed');
-  const sandbox = { h, x, form: f.page, patient, saved, note, instruction, captureBpmhPrint, assertBpmhPdf,
+  const sandbox = { h, x, form: f.page, patient, saved, note, instruction, medicationText: [], captureBpmhPrint, assertBpmhPdf,
     retainBpmhPdf: () => { throw artifactFailure; }, require, process: { env: {} },
     sql: { value: () => '1' }, s: { config: { screenshotDir: '/tmp' }, step: async (_, body) => body() } };
   const work = vm.runInNewContext(`(async () => { ${source.slice(start, end)} })()`, sandbox);
   await assert.rejects(work, error => error.errors?.[0].message.includes('saved drug instruction') && error.errors[1] === artifactFailure);
+});
+
+test('BPMH draft textareas preserve leading newlines when redisplayed', () => {
+  const {parseFragment} = require('parse5');
+  const jsp = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/form/pharmaForms/formBPMH.jsp'), 'utf8');
+  const fields = [...jsp.matchAll(/<textarea name="([^"]+)"[^>]*>[\s\S]*?<\/textarea>/g)]
+    .filter(([markup]) => markup.includes('${carlos:'));
+  assert.deepEqual(fields.map(([, name]) => name), ['bpmhReportedUse', 'bpmhInstruction', 'form.note']);
+  for (const [markup, name] of fields) {
+    for (const draft of ['', 'No leading newline', '\nFirst line', '\n\nTwo blank lines']) {
+      const rendered = markup.replace(/\$\{carlos:[^}]+\}/, () => draft);
+      const textarea = parseFragment(rendered).childNodes[0];
+      assert.equal(textarea.childNodes.map(node => node.value).join(''), draft, name);
+    }
+  }
+});
+
+test('formBPMH submits 257 chart medicines and counts only patient-reported additions', () => {
+  const jsp = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/form/pharmaForms/formBPMH.jsp'), 'utf8');
+  const start = jsp.indexOf("const rows = document.getElementById('bpmhMedicationRows');");
+  const end = jsp.indexOf('$("#editFamilyDr").click(', start);
+  assert.ok(start > 0 && end > start);
+
+  const listeners = {};
+  const entries = Array.from({ length: 257 }, (_, i) => ({ chartId: String(i + 1) }));
+  function reportedRow() {
+    const input = {
+      attrs: {}, focus() { this.focused = true; },
+      setAttribute(k, v) { this.attrs[k] = v; }, removeAttribute(k) { delete this.attrs[k]; },
+      setCustomValidity(message) { this.validity = message; }, reportValidity() { this.reported = true; },
+    };
+    return { input, querySelector: selector => selector === '[name="bpmhReportedMedication"]' && input };
+  }
+  const form = { addEventListener(event, fn) { listeners[event] = fn; } };
+  const add = { addEventListener(event, fn) { listeners.add = fn; } };
+  const rows = {
+    dataset: { rowLimitMessage: 'Translated patient-reported medication limit' },
+    closest: () => form, append: row => entries.push(row),
+    addEventListener(event, fn) { listeners.remove = fn; },
+    querySelectorAll(selector) {
+      const inputs = entries.filter(entry => entry.input).map(entry => entry.input);
+      if (selector === 'input[name="bpmhReportedMedication"]:not([type="hidden"])') return inputs;
+      if (selector === '[data-bpmh-limit-invalid]') return inputs.filter(input => input.attrs['data-bpmh-limit-invalid']);
+      throw new Error('Unexpected row selector ' + selector);
+    },
+  };
+  const template = { content: { cloneNode: reportedRow } };
+  vm.runInNewContext(jsp.slice(start, end), { document: { getElementById: id => ({
+    bpmhMedicationRows: rows, bpmhAddReportedMedication: add, bpmhReportedMedicationTemplate: template,
+  }[id]) } });
+  function submits() {
+    let allowed = true;
+    listeners.submit({ preventDefault() { allowed = false; } });
+    return allowed;
+  }
+  assert.equal(add.disabled, false);
+  assert.equal(submits(), true);
+  for (let i = 0; i < 256; i++) listeners.add();
+  assert.ok(entries.at(-1).input.focused);
+  assert.equal(add.disabled, true);
+  assert.equal(submits(), true);
+  listeners.add();
+  assert.equal(entries.length, 257 + 256);
+
+  const excess = reportedRow();
+  entries.push(excess);
+  assert.equal(submits(), false);
+  assert.equal(excess.input.validity, rows.dataset.rowLimitMessage);
+  assert.equal(excess.input.reported, true);
+  listeners.remove({ target: { closest: () => ({ closest: () => ({ remove: () => entries.splice(257, 1) }) }) } });
+  assert.equal(excess.input.validity, '');
+  assert.equal(submits(), true);
+  assert.equal(entries.filter(row => row.chartId).length, 257);
 });

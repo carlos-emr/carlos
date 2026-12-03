@@ -101,6 +101,7 @@ public final class QueryByExampleSqlValidator {
             "emailconfig",
             "emaillog",
             "fax_config",
+            "labmeasurementfilingqueue",
             "oceansetting",
             "o19_imported_signature_owner",
             "oscarcommlocations",

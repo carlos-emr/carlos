@@ -803,6 +803,7 @@ class CommonLabResultDataAcknowledgeUnitTest extends CarlosUnitTestBase {
             hl7.when(() -> Hl7textResultsData.getMatchingLabs("42")).thenThrow(failure);
             assertThat(CommonLabResultData.latestVisibleVersions(List.of(first, second)))
                     .containsExactly(first, second);
+            hl7.when(() -> Hl7textResultsData.getMatchingLabsForPatientMatch("41")).thenThrow(failure);
             assertThatThrownBy(() -> new CommonLabResultData().getMatchingLabsForMutation("41", "HL7"))
                     .isSameAs(failure);
             assertThatThrownBy(() -> new CommonLabResultData().getMatchingLabs("41", "HL7"))
@@ -827,6 +828,7 @@ class CommonLabResultDataAcknowledgeUnitTest extends CarlosUnitTestBase {
             assertThat(logs.messages()).anyMatch(message -> message.contains("aggregate count withheld"));
             assertThat(logs.messages().toString()).doesNotContain("PRIVATE_SOURCE_CONTENT");
             assertThat(logs.events()).allMatch(event -> event.getThrown() == null);
+            hl7.when(() -> Hl7textResultsData.getMatchingLabsForPatientMatch("41")).thenThrow(failure);
             assertThatThrownBy(() -> new CommonLabResultData().getMatchingLabsForMutation("41", "HL7"))
                     .isSameAs(failure);
         }

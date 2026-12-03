@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsMedicationRenewalHistory.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 99.58677685950413,
+    "branches": 76.98412698412699,
+    "sourceBlob": "0204088c0ef676a2841c4325453fdcad7a5ad025"
+  },
+  "evidenceSha256": "dfe01543a310b38da4aebe995f7594047c7b78cddab8d8601fecf379c99de368"
+}

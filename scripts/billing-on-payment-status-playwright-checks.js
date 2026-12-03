@@ -60,7 +60,7 @@ async function openAdminFrame(s, route, ready, admin) {
 /** The bill-list rows of the report that link to one owned invoice. */
 function reportRows(frame, headerId) {
   return frame.locator('#bListTable tbody tr').filter({
-    has: frame.locator(`a[onclick*="BillingONCorrection?billing_no=${headerId}'"]`),
+    has: frame.locator(`a[href$="/billing/CA/ON/BillingONCorrection?billing_no=${headerId}"]`),
   });
 }
 
@@ -172,7 +172,7 @@ async function workflow(s) {
 
   await s.step('Save & settle from the report moves the PAT bill to status S with paid equal to the total', async () => {
     await search({ statusId: 'statusTypeBillPatient' });
-    const link = reportRows(report, pat.headerId).locator(`a[onclick*="BillingONCorrection?billing_no=${pat.headerId}'"]`).first();
+    const link = reportRows(report, pat.headerId).locator(`a[href$="/billing/CA/ON/BillingONCorrection?billing_no=${pat.headerId}"]`).first();
     const correction = await s.popup(admin, link, 'billing-correction');
     await correction.locator('form[action$="/billing/CA/ON/UpdateBillingONCorrection"]').waitFor({ state: 'visible' });
     // The report opens the correction in window "billcorrection" and the correction

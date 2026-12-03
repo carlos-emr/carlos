@@ -77,9 +77,7 @@
                 RxPrescriptionData.Prescription rx = bean.getStashItem2(Integer.parseInt(randomId));
                 if (rx != null) {
                     renderedHistory = true;
-                    String drugName = rx.getBrandName();
-                    if (drugName == null || drugName.equalsIgnoreCase("null") || drugName.trim().length() == 0)
-                        drugName = rx.getCustomName();
+                    String drugName = rx.getPrescribingName();
                     List<HashMap<String, String>> listMedHistory = (List<HashMap<String, String>>) bean.getListMedHistory();
                     // The action always sets a list, but a null here would throw out of the
                     // loop below and be swallowed by the catch at the foot of the page --
@@ -130,25 +128,21 @@
     <%if (instructionExist && specialInstructionExist) {%>
     <tr>
         <td align="left" style=""><a id="mhInst_<%=i%>" href="javascript:void(0);"
-                                     onclick="parent.addInstruction(this.innerHTML,'<carlos:encode value='<%= randomId %>' context="javaScriptAttribute"/>');parent.addSpecialInstruction(document.getElementById('mhSpecInst_<%=i%>').innerHTML,'<carlos:encode value='<%= randomId %>' context="javaScriptAttribute"/>');parent.mb.hide();"><carlos:encode value='<%= ins %>' context="html"/>
-        </a></td>
+                                     onclick="parent.addInstruction(this.textContent,'<carlos:encode value='<%= randomId %>' context="javaScriptAttribute"/>');parent.addSpecialInstruction(document.getElementById('mhSpecInst_<%=i%>').textContent,'<carlos:encode value='<%= randomId %>' context="javaScriptAttribute"/>');parent.mb.hide();"><carlos:encode value='<%= ins %>' context="html"/></a></td>
         <td align="left" style=""><a id="mhSpecInst_<%=i%>" href="javascript:void(0);"
-                                     onclick="parent.addSpecialInstruction(this.innerHTML,'<carlos:encode value='<%= randomId %>' context="javaScriptAttribute"/>');parent.mb.hide();"><carlos:encode value='<%= specIns %>' context="html"/>
-        </a></td>
+                                     onclick="parent.addSpecialInstruction(this.textContent,'<carlos:encode value='<%= randomId %>' context="javaScriptAttribute"/>');parent.mb.hide();"><carlos:encode value='<%= specIns %>' context="html"/></a></td>
     </tr>
     <%} else if (instructionExist && !specialInstructionExist) {%>
     <tr>
         <td align="left" style=""><a id="mhInst_<%=i%>" href="javascript:void(0);"
-                                     onclick="parent.addInstruction(this.innerHTML,'<carlos:encode value='<%= randomId %>' context="javaScriptAttribute"/>');parent.mb.hide();"><carlos:encode value='<%= ins %>' context="html"/>
-        </a></td>
+                                     onclick="parent.addInstruction(this.textContent,'<carlos:encode value='<%= randomId %>' context="javaScriptAttribute"/>');parent.mb.hide();"><carlos:encode value='<%= ins %>' context="html"/></a></td>
         <td>&nbsp;</td>
     </tr>
     <%} else if (!instructionExist && specialInstructionExist) {%>
     <tr>
         <td>&nbsp;</td>
         <td align="left" style=""><a id="mhSpecInst_<%=i%>" href="javascript:void(0);"
-                                     onclick="parent.addSpecialInstruction(this.innerHTML,'<carlos:encode value='<%= randomId %>' context="javaScriptAttribute"/>');parent.mb.hide();"><carlos:encode value='<%= specIns %>' context="html"/>
-        </a></td>
+                                     onclick="parent.addSpecialInstruction(this.textContent,'<carlos:encode value='<%= randomId %>' context="javaScriptAttribute"/>');parent.mb.hide();"><carlos:encode value='<%= specIns %>' context="html"/></a></td>
     </tr>
     <%}%>
     <%

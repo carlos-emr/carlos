@@ -62,7 +62,7 @@ session alive. Its rules (issue #5305):
 
 #### `SessionHeartbeat2Action`
 - Location: `io.github.carlos_emr.carlos.status.action.SessionHeartbeat2Action`
-- Lightweight JSON action: returns `{"valid": true}` or `{"valid": false}`
+- Returns `{"valid": true}` or `{"valid": false}`. A valid session awaiting facility selection also returns `"facilitySelectionPending": true`.
 - Called with `?autoRefresh=true` to bypass `UserActivityFilter` activity tracking
 - Added to LoginFilter's `EXEMPT_URLS` (accessible without auth) and `EXEMPT_URLS_FOR_REQUEST_TIMEOUT` (doesn't reset inactivity timer)
 

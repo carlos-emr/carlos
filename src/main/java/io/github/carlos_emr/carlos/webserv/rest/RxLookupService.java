@@ -124,6 +124,7 @@ public class RxLookupService extends AbstractServiceImpl {
             throw new SecurityException("missing required sec object (_rx)");
         }
 
+        boolean includeDetails = RxWebService.includeMedicationDetails();
         DrugLookupResponse resp = new DrugLookupResponse();
 
         DrugSearchTo1 drug;
@@ -135,7 +136,10 @@ public class RxLookupService extends AbstractServiceImpl {
             drug = this.drugLookUpManager.details(s);
 
             if (drug != null) {
-
+                if (!includeDetails) {
+                    drug.setComponentDataComplete(null);
+                    for (var component : drug.getComponents()) component.setRawStrength(null);
+                }
                 l.add(drug);
                 resp.setDrugs(l);
                 resp.setSuccess(true);

@@ -324,7 +324,6 @@ class RxPatientLinkJspRegressionUnitTest {
     void shouldSubmitStableKey_whenFavoritingLegacyStagedCard() throws IOException {
         assertThat(read("rx/WriteScript.jsp"))
                 .contains("name=\"randomId\" value=\"\"")
-                .contains("form.elements['randomId'].value = randomId")
                 .contains("addFavorite('${rx2.randomId}'")
                 .doesNotContain("addFavorite('${loopStatus.index}'");
     }

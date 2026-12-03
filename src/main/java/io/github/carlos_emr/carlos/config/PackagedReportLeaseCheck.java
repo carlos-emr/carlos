@@ -152,11 +152,31 @@ public final class PackagedReportLeaseCheck {
      * </ul>
      * Property values must never reach package logs.
      *
-     * @param args String[] installed WEB-INF/classes directory, managed properties file, and optional candidate file
+     * @param args installed WEB-INF/classes directory, managed properties file, and optional candidate file.
+     *             In the installed package, the Python launcher verifies systemd and Tomcat and
+     *             passes --selected, the classes directory, the managed file, the verified selected
+     *             file, and an optional candidate. The direct Java checks support standalone diagnostics.
      */
     public static void main(String[] args) {
-        System.exit(status(args, Path.of(System.getProperty("user.home"), PROPERTIES_FILE_NAME),
-                LaunchConfig.fromSystemProperties()));
+        Path home = Path.of(System.getProperty("user.home"), PROPERTIES_FILE_NAME);
+        System.exit(commandStatus(args, home));
+    }
+
+    private static int commandStatus(String[] args, Path home) {
+        if (args.length == 0 || !"--selected".equals(args[0])) {
+            return status(args, home, LaunchConfig.fromSystemProperties());
+        }
+        if (args.length != 4 && args.length != 5) {
+            return STATUS_UNVERIFIABLE;
+        }
+        try {
+            Path classes = Path.of(args[1]);
+            Path managed = Path.of(args[2]);
+            Path candidate = args.length == 5 ? Path.of(args[4]) : null;
+            return checkTimeout(classes, managed, candidate, new LaunchResolution(classes, Path.of(args[3]), home));
+        } catch (IOException | RuntimeException _) {
+            return STATUS_UNVERIFIABLE;
+        }
     }
 
     static int status(String[] args, Path home) {
@@ -170,35 +190,40 @@ public final class PackagedReportLeaseCheck {
         try {
             Path packagedClasses = Path.of(args[0]);
             Path managed = Path.of(args[1]);
+            Path candidate = args.length == 3 ? Path.of(args[2]) : null;
             LaunchResolution selection = resolveLaunch(packagedClasses, managed, home, launch);
-            boolean selectsManaged = resolvesToManaged(managed, selection.properties())
-                    && sameFile(packagedClasses, selection.classes());
-            Properties defaults = PackagedConfigurationPreflight.readFile(
-                    selection.classes().resolve("jdbc-defaults.properties"));
-            defaults.putAll(PackagedConfigurationPreflight.readFile(
-                    selection.classes().resolve(PROPERTIES_FILE_NAME)));
-            Properties installed = PackagedConfigurationPreflight.readFile(selection.properties());
-            Properties overrides = new Properties();
-            if (!Files.notExists(selection.home()) && !Files.isSameFile(selection.properties(), selection.home())) {
-                overrides = PackagedConfigurationPreflight.readFile(selection.home());
-            }
-            if (configuredTimeout(defaults, installed, overrides) != 15) {
-                return selectsManaged ? STATUS_OK : STATUS_SEPARATE_OK;
-            }
-            if (selectsManaged && args.length == 3 && !overrides.containsKey(KEY)) {
-                // Removing the physical line must remove exactly this logical property.
-                // Reject duplicate/escaped keys and lines belonging to a continued value.
-                Properties candidate = PackagedConfigurationPreflight.readFile(Path.of(args[2]));
-                if (installed.remove(KEY) != null && installed.equals(candidate)
-                        && configuredTimeout(defaults, candidate, overrides) == 360) {
-                    return STATUS_MIGRATE;
-                }
-            }
-            return selectsManaged ? STATUS_MANAGED_FIFTEEN : STATUS_SEPARATE_FIFTEEN;
+            return checkTimeout(packagedClasses, managed, candidate, selection);
         } catch (IOException | RuntimeException _) {
             // Spring diagnostics may contain the referenced property's value.
             return STATUS_UNVERIFIABLE;
         }
+    }
+
+    private static int checkTimeout(Path packagedClasses, Path managed, Path candidate, LaunchResolution selection)
+            throws IOException {
+        boolean selectsManaged = resolvesToManaged(managed, selection.properties())
+                && sameFile(packagedClasses, selection.classes());
+        Properties defaults = PackagedConfigurationPreflight.readFile(
+                selection.classes().resolve("jdbc-defaults.properties"));
+        defaults.putAll(PackagedConfigurationPreflight.readFile(selection.classes().resolve(PROPERTIES_FILE_NAME)));
+        Properties installed = PackagedConfigurationPreflight.readFile(selection.properties());
+        Properties overrides = new Properties();
+        if (!Files.notExists(selection.home()) && !Files.isSameFile(selection.properties(), selection.home())) {
+            overrides = PackagedConfigurationPreflight.readFile(selection.home());
+        }
+        if (configuredTimeout(defaults, installed, overrides) != 15) {
+            return selectsManaged ? STATUS_OK : STATUS_SEPARATE_OK;
+        }
+        if (selectsManaged && candidate != null && !overrides.containsKey(KEY)) {
+            // Removing the physical line must remove exactly this logical property.
+            // Reject duplicate/escaped keys and lines belonging to a continued value.
+            Properties proposed = PackagedConfigurationPreflight.readFile(candidate);
+            if (installed.remove(KEY) != null && installed.equals(proposed)
+                    && configuredTimeout(defaults, proposed, overrides) == 360) {
+                return STATUS_MIGRATE;
+            }
+        }
+        return selectsManaged ? STATUS_MANAGED_FIFTEEN : STATUS_SEPARATE_FIFTEEN;
     }
 
     private static LaunchResolution resolveLaunch(
