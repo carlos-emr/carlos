@@ -1,4 +1,7 @@
-/* Copyright (c) 2026 CARLOS Contributors. Licensed under GPL-2.0-or-later. */
+/*
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ * Copyright (C) 2026 CARLOS Contributors
+ */
 package io.github.carlos_emr.carlos.clinical.summary;
 
 import com.fasterxml.jackson.core.JsonParser;
@@ -70,7 +73,8 @@ final class ClinicalSummaryAgentProtocol {
                 .toURL().openConnection(Proxy.NO_PROXY);
         connection.setInstanceFollowRedirects(false);
         connection.setConnectTimeout(3000);
-        connection.setReadTimeout(timeoutMs);
+        // Under a generation deadline the call never outlives it: the read timeout is cut to the time left (#3630 F3).
+        connection.setReadTimeout(GenerationDeadline.clamp(timeoutMs));
         connection.setRequestMethod(body == null ? "GET" : "POST");
         if (body != null) {
             connection.setRequestProperty("Content-Type", "application/json");
@@ -87,11 +91,19 @@ final class ClinicalSummaryAgentProtocol {
                 throw new IOException("Agent request rejected");
             }
             try (InputStream input = connection.getInputStream()) {
-                byte[] bytes = input.readNBytes(MAX_RESPONSE_BYTES + 1);
-                if (bytes.length > MAX_RESPONSE_BYTES) {
-                    throw new IOException("Agent response too large");
+                // Read in chunks so a body that trickles in cannot outlast the generation deadline: a read timeout
+                // limits each read, not the whole body.
+                java.io.ByteArrayOutputStream collected = new java.io.ByteArrayOutputStream();
+                byte[] chunk = new byte[8192];
+                int read;
+                while ((read = input.read(chunk, 0, (int) Math.min(chunk.length, MAX_RESPONSE_BYTES + 1L - collected.size()))) > 0) {
+                    collected.write(chunk, 0, read);
+                    if (collected.size() > MAX_RESPONSE_BYTES) {
+                        throw new IOException("Agent response too large");
+                    }
+                    GenerationDeadline.check();
                 }
-                return JSON.readTree(bytes);
+                return JSON.readTree(collected.toByteArray());
             }
         } finally {
             connection.disconnect();
