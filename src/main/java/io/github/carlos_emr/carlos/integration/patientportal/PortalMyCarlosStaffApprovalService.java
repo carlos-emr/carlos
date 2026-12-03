@@ -535,7 +535,13 @@ public final class PortalMyCarlosStaffApprovalService {
                     // not counted as wrong: the follow-up ends that request instead.
                     if (current.open() && sent.codeR() != null && row.pending() && now.isBefore(row.expiresAt())
                             && PortalMyCarlosClinicCode.sameKey(key, current.keyId().copy())) {
-                        boolean right = PortalMyCarlosClinicCode.matches(key, current.keyId().copy(),
+                        // Past the patient's limit of wrong codes over the day no code is accepted, a right
+                        // one included: it counts as wrong, so the request ends at its fifth, and the
+                        // patient's next request goes to staff (PortalMyCarlosCodeGuessLimit).
+                        boolean closed = PortalMyCarlosCodeGuessLimit.reached(new PortalMyCarlosCodeGuessLimit(factory)
+                                .wrongCodesSince(binding.clinic, row.demographicNo(),
+                                        PortalMyCarlosCodeGuessLimit.windowStart(now)));
+                        boolean right = !closed && PortalMyCarlosClinicCode.matches(key, current.keyId().copy(),
                                 current.mac().copy(), row.requestId().toString(), sent.codeR());
                         var next = right ? current.matched(now) : current.wrong(now);
                         codes.update(current, next);
@@ -648,12 +654,14 @@ public final class PortalMyCarlosStaffApprovalService {
         String saved = journal.record(binding, request, null);
         if (saved != null && !"prepared".equals(saved)) return;
         if (saved == null) {
-            String fallback = !policy.byCode() ? STAFF_ONLY
-                    : codeNotSentRecently(binding, patient) ? CODE_NOT_SENT_EARLIER
-                    : mail.reach(patient).fallback();
+            String fallback = staffFallback(policy, () -> codeNotSentRecently(binding, patient),
+                    () -> tooManyWrongCodes(binding, patient), () -> mail.reach(patient).fallback());
             if (fallback != null) {
                 // Fixed text and a fixed reason only: no address, patient or request.
                 LOGGER.info("myCarlos device approval goes to staff: {}", fallback);
+                if (PortalMyCarlosCodeGuessLimit.REASON.equals(fallback)) {
+                    auditCodeEvent("code.limited", Long.toString(request.sequence()), patient);
+                }
                 return;
             }
         }
@@ -836,6 +844,30 @@ public final class PortalMyCarlosStaffApprovalService {
         emailRetries.remove(challenge.challengeId());
     }
 
+    /**
+     * Why a first device goes to staff instead of getting a code, or null when it may get one. The first
+     * reason that holds wins, and each later check is made only when the earlier ones did not hold (they
+     * cost a database read or a mail lookup).
+     */
+    static String staffFallback(PortalMyCarlosApprovalPolicy policy, java.util.function.BooleanSupplier codeNotSentRecently,
+            java.util.function.BooleanSupplier tooManyWrongCodes, java.util.function.Supplier<String> reachFallback) {
+        if (!policy.byCode()) return STAFF_ONLY;
+        if (codeNotSentRecently.getAsBoolean()) return CODE_NOT_SENT_EARLIER;
+        if (tooManyWrongCodes.getAsBoolean()) return PortalMyCarlosCodeGuessLimit.REASON;
+        return reachFallback.get();
+    }
+
+    /**
+     * Whether too many wrong codes were typed for this patient lately (over a rolling day, across all their
+     * requests), so their next request goes to staff. See {@link PortalMyCarlosCodeGuessLimit}.
+     */
+    private boolean tooManyWrongCodes(PortalMyCarlosDeviceApprovalService.Current binding, int patient) {
+        var limit = new PortalMyCarlosCodeGuessLimit(factory);
+        Instant since = PortalMyCarlosCodeGuessLimit.windowStart(codeClock.instant());
+        return transactions.withApprovalState(() ->
+                PortalMyCarlosCodeGuessLimit.reached(limit.wrongCodesSince(binding.clinic, patient, since)));
+    }
+
     /** Whether a code for this patient could not be emailed lately, so their next request goes to staff. */
     private boolean codeNotSentRecently(PortalMyCarlosDeviceApprovalService.Current binding, int patient) {
         var challenges = new PortalMyCarlosDeviceApprovalChallengeDao(factory);
@@ -945,12 +977,17 @@ public final class PortalMyCarlosStaffApprovalService {
 
     /** One audit row as the system provider; the request id only, never a code or device key. */
     private static void auditCode(String event, PortalMyCarlosDeviceApprovalChallenge challenge) {
+        auditCodeEvent(event, challenge.requestId().toString(), challenge.demographicNo());
+    }
+
+    /** The same row for an event with no challenge yet (a request left for staff): the portal's request sequence number only. */
+    private static void auditCodeEvent(String event, String contentId, int patient) {
         var row = new io.github.carlos_emr.carlos.commn.model.OscarLog();
         row.setProviderNo(io.github.carlos_emr.carlos.commn.model.Provider.SYSTEM_PROVIDER_NO);
         row.setAction(PortalJob.DEVICE_APPROVAL_SYNC.logAction(event));
         row.setContent("system: device code");
-        row.setContentId(challenge.requestId().toString());
-        row.setDemographicId(challenge.demographicNo());
+        row.setContentId(contentId);
+        row.setDemographicId(patient);
         row.setData("");
         io.github.carlos_emr.carlos.log.LogAction.addLogSynchronous(row);
     }

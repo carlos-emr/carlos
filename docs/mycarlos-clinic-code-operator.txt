@@ -39,7 +39,8 @@ Each run, in this order:
    email footer is required but not set), record access restricted (the
    patient's record is privacy-locked against the system provider), or
    earlier code email not sent (a code for this patient could not be emailed
-   in the last 24 hours, see step 3). A send that fails later logs
+   in the last 24 hours, see step 3), or too many wrong codes lately (see
+   "Wrong codes over a day" below). A send that fails later logs
    "myCarlos device code email was not sent: <reason>" the same way;
 3. follows up the code requests of the last 15 minutes: a code not yet sent
    is sent again (a failing send waits 30 s, then twice as long each time, at
@@ -52,6 +53,25 @@ Each run, in this order:
    most) and the device offers a new one. For the next 24 hours that
    patient's first-device requests go to staff, as for a patient with no
    usable chart email.
+Wrong codes over a day. The secret part of a code is six digits and one
+request allows five wrong tries, so a limit on one request alone is not
+enough: a patient could be asked for new requests without end. The job adds up
+the wrong codes on all of a patient's code requests issued in the last 24
+hours (each request's wrong_attempts; no column or table of its own). At 10 or
+more:
+  - the patient's next first-device request is left for staff (log reason
+    "too many wrong codes lately", and one audit row, action
+    <device approval sync>.code.limited, with the portal's request sequence
+    number and the patient number only);
+  - a code submitted for a request still open is not accepted, a right one
+    included: it counts as a wrong code, so that request ends at its fifth
+    (reason code_attempts), and nothing is approved by code for that patient.
+Staff approval is not affected. Once the oldest of the wrong codes is more
+than 24 hours old the count falls and the patient is offered a code again.
+The window is counted from each request's issue time; a request lives 10
+minutes, so it is the rolling day to within that. The limit is 10 wrong codes
+(PortalMyCarlosCodeGuessLimit.MAX_WRONG_CODES).
+
 Each of the first two passes reads at most 50 pages of 20 per run; a longer
 backlog is read over the next runs, and codes are always settled first.
 A portal call that fails stops only its own pass, so a listing the portal
