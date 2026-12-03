@@ -94,8 +94,9 @@ class ClinicalSummaryPdfEmptyPagesUnitTest {
         var result = read(3, Set.of(1, 2, 3));
         assertThat(result.text()).isEmpty();
         assertThat(result.complete()).isFalse();
-        assertThat(result.reason()).isEqualTo(
-                "No page of this PDF had readable text (a scan, for example), so nothing was read. Open the original.");
+        // On #3630 alone this is the sentence below; on the chain #6454's NO_TEXT_LAYER answers first ("a scanned or image-only
+        // document"). Either says it is a scan and neither claims the PDF was read, so the test holds in both places.
+        assertThat(result.reason()).contains("scan").doesNotContain("extracted from every page").doesNotContain("not in this summary");
     }
 
     @Test
