@@ -1,4 +1,7 @@
-/* Copyright (c) 2026 CARLOS Contributors. Licensed under GPL-2.0-or-later. */
+/*
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ * Copyright (C) 2026 CARLOS Contributors
+ */
 package io.github.carlos_emr.carlos.clinical.summary;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -23,17 +26,45 @@ import java.util.Date;
 import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.Objects;
+import java.util.function.Supplier;
 
 /** Read-only, request-local chart extract. No model calls, persisted artifacts, or clinical inference. */
 public final class ChartClinicalSummaryProvider implements ClinicalSummaryArtifactProvider {
-    private final SecurityInfoManager security = SpringUtils.getBean(SecurityInfoManager.class);
-    private final DemographicManager demographics = SpringUtils.getBean(DemographicManager.class);
-    private final CaseManagementManager notes = SpringUtils.getBean(CaseManagementManager.class);
+    private final SecurityInfoManager security;
+    private final DemographicManager demographics;
+    private final CaseManagementManager notes;
+    private final RxManager prescriptions;
+    private final AllergyDao allergies;
+    private final Supplier<SupplementalClinicalSummarySources> supplemental;
+
+    /**
+     * Production path: the Struts action builds this with no arguments, so this is the one place the beans are
+     * looked up (the legacy no-argument-constructor form CLAUDE.md allows). The supplemental readers are built
+     * when a chart is loaded, as before, so a request that fails early looks up nothing more.
+     */
+    public ChartClinicalSummaryProvider() {
+        this(SpringUtils.getBean(SecurityInfoManager.class), SpringUtils.getBean(DemographicManager.class),
+                SpringUtils.getBean(CaseManagementManager.class), SpringUtils.getBean(RxManager.class),
+                SpringUtils.getBean(AllergyDao.class), null);
+    }
+
+    /** Test and composition constructor; a null {@code supplemental} means the Spring-backed readers. */
+    ChartClinicalSummaryProvider(SecurityInfoManager security, DemographicManager demographics, CaseManagementManager notes,
+            RxManager prescriptions, AllergyDao allergies, SupplementalClinicalSummarySources supplemental) {
+        this.security = security;
+        this.demographics = demographics;
+        this.notes = notes;
+        this.prescriptions = prescriptions;
+        this.allergies = allergies;
+        this.supplemental = supplemental == null
+                ? () -> new SupplementalClinicalSummarySources(security, SupplementalClinicalSummarySources.Beans.fromSpring())
+                : () -> supplemental;
+    }
 
     @Override
     public ClinicalSummaryArtifact load(LoggedInInfo user, ClinicalSummaryRequest request) {
         if (request == null || request.demographicNo() == null || request.demographicNo() <= 0
-                || !request.equals(ClinicalSummaryRequest.chart(request.demographicNo()))) {
+                || !request.equals(ClinicalSummaryRequest.chart(request.demographicNo(), request.program()))) {
             throw new IllegalArgumentException("Explicit demographic scope required");
         }
         int demographicNo = request.demographicNo();
@@ -77,7 +108,7 @@ public final class ChartClinicalSummaryProvider implements ClinicalSummaryArtifa
 
         ArrayNode medicationClaims = section(artifact, "medications", "Recorded prescription history");
         if (security.hasPrivilege(user, "_rx", "r", demographicNo)) {
-            for (Drug drug : SpringUtils.getBean(RxManager.class).getDrugs(user, demographicNo, RxStatus.ALL)) {
+            for (Drug drug : prescriptions.getDrugs(user, demographicNo, RxStatus.ALL)) {
                 requirePatient(demographicNo, drug.getDemographicId());
                 if (drug.isDeleted()) {
                     continue;
@@ -99,7 +130,7 @@ public final class ChartClinicalSummaryProvider implements ClinicalSummaryArtifa
 
         ArrayNode allergyClaims = section(artifact, "allergies", "Recorded allergy history");
         if (security.hasPrivilege(user, "_allergy", "r", demographicNo)) {
-            for (Allergy allergy : SpringUtils.getBean(AllergyDao.class).findAllergies(demographicNo)) {
+            for (Allergy allergy : allergies.findAllergies(demographicNo)) {
                 requirePatient(demographicNo, allergy.getDemographicNo());
                 String text = "Allergy: " + value(allergy.getDescription())
                         + "\nRecorded reaction: " + value(allergy.getReaction())
@@ -113,10 +144,13 @@ public final class ChartClinicalSummaryProvider implements ClinicalSummaryArtifa
         }
 
         ArrayNode noteClaims = section(artifact, "notes", "Signed encounter note history");
-        Object program = user.getSession() == null ? null : user.getSession().getAttribute("case_program_id");
+        // The program comes from the request, resolved by the caller from the chart window's context (#3630 reviewer 2).
+        // The session's "case_program_id" is no longer set on the eChart path and, being session-wide, could name
+        // another patient's program, so it is not read here.
+        Object program = request.program();
         // Never fall back to unfiltered notes when the chart's server-side program context is missing.
         if (program == null || !program.toString().matches("[1-9][0-9]{0,8}")) {
-            warning(artifact, "notes_unavailable", "Notes are not included: an authorized chart program context is required. Open the patient eChart before this overview.");
+            warning(artifact, "notes_unavailable", "Notes are not included: an authorized chart program context is required. Open this overview from the patient's eChart.");
         } else {
             List<CaseManagementNote> candidates = notes.getNotes(String.valueOf(demographicNo));
             for (CaseManagementNote note : candidates) {
@@ -136,7 +170,7 @@ public final class ChartClinicalSummaryProvider implements ClinicalSummaryArtifa
             }
             warning(artifact, "note_scope", "Notes are filtered using CARLOS program, role and configured facility access. Unsigned, archived, locked, blank or unclassified-role notes are omitted. All eligible latest note revisions are included without a count or text-length cutoff.");
         }
-        new SupplementalClinicalSummarySources(security).append(user, demographicNo, artifact);
+        supplemental.get().append(user, demographicNo, artifact);
         return new ClinicalSummaryArtifact(artifact);
     }
 
