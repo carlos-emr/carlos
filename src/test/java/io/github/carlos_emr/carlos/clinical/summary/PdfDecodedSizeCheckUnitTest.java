@@ -23,6 +23,7 @@ import org.junit.jupiter.api.io.TempDir;
 import org.mockito.MockedStatic;
 import static io.github.carlos_emr.carlos.clinical.summary.ClinicalSummaryTextExtractor.ExtractionBudget;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
@@ -134,6 +135,53 @@ class PdfDecodedSizeCheckUnitTest {
             assertThat(result.text()).isEmpty();
             assertThat(result.reason()).isEqualTo(ClinicalSummaryTextExtractor.DECODED_LIMIT_REASON);
         }
+    }
+
+    /** The reviewed summary reads bytes it already holds; that entry point used to open any PDF with no limit at all. */
+    @Test
+    void shouldRefuseABombThroughTheInMemoryEntryPoint_thatTheReviewedRouteUses() throws Exception {
+        byte[] pdf = pageTreeInsideAnObjectStream(256);
+        long heapBefore = Runtime.getRuntime().totalMemory() - Runtime.getRuntime().freeMemory();
+        var result = ClinicalSummaryTextExtractor.bytes(pdf, "application/pdf");
+        assertThat(result.text()).isEmpty();
+        assertThat(result.complete()).isFalse();
+        assertThat(result.reason()).isEqualTo(ClinicalSummaryTextExtractor.DECODED_LIMIT_REASON);
+        assertThat(Runtime.getRuntime().totalMemory() - Runtime.getRuntime().freeMemory() - heapBefore).isLessThan(64L * MIB);
+    }
+
+    /**
+     * The reviewed route's exact-bytes capture (DocumentSummaryReviewBinding.captureOwned) extracts through the in-memory
+     * entry point: a bomb is captured as unreadable, and no review draft can be prepared from it, so no model is asked.
+     */
+    @Test
+    void shouldCaptureABombAsUnreadable_andRefuseToPrepareAReviewFromIt() throws Exception {
+        byte[] pdf = pageTreeInsideAnObjectStream(256);
+        var scope = new DocumentSummaryReviewBinding.Scope("FAKE-clinic", 7, 11);
+        var metadata = new DocumentSummaryReviewBinding.Metadata("FAKE-bomb.pdf", "application/pdf", "FAKE bomb", 1234L);
+        var summary = ClinicalSummaryAgentProtocol.JSON.createObjectNode().put("overview", "FAKE object stream document.");
+        summary.putArray("points").addObject().put("text", "FAKE object stream document.")
+                .putArray("evidence").add("FAKE object stream document.");
+        try (var captured = DocumentSummaryReviewBinding.captureOwned(scope, metadata, pdf)) {
+            // SHA-256 of the empty string: nothing was extracted from the bomb.
+            assertThat(captured.source().extractedTextSha256())
+                    .isEqualTo("e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855");
+            assertThatThrownBy(() -> new DocumentSummaryReviewBinding().prepare(captured.source(),
+                    new DocumentSummary(summary), "FAKE-local-test", "en"))
+                    .isInstanceOf(IllegalStateException.class).hasMessageContaining("Readable source text is required");
+        }
+    }
+
+    @Test
+    void shouldRefuseMoreThan150Pages_throughTheInMemoryEntryPoint() throws Exception {
+        byte[] pdf;
+        try (var document = new PDDocument(); var output = new ByteArrayOutputStream()) {
+            for (int page = 0; page < 151; page++) document.addPage(new PDPage());
+            document.save(output);
+            pdf = output.toByteArray();
+        }
+        var result = ClinicalSummaryTextExtractor.bytes(pdf, "application/pdf");
+        assertThat(result.text()).isEmpty();
+        assertThat(result.reason()).contains("more pages");
     }
 
     @Test
