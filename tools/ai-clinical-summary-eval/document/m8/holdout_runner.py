@@ -24,6 +24,11 @@ split, the code and the run number (`--out-dir`, no `--out`), `--limit` is refus
 sha256 the supervisor recorded (`--expect-freeze-sha256`), and `<freeze>.ledger.jsonl` gets a `start` line BEFORE the first note is
 sent (a second start needs Ben's `reset`, see ledger.py). Every run also refuses a run configuration (the private config file under
 the freeze's own model settings) that is not the frozen one, and a baseline that is not the code v1 froze.
+`--code local --ollama-url http://127.0.0.1:<port>` (plan D2: the local run gates the pilot) runs the candidate's code on
+the clinic AI machine through L1's `ollama_upstream.OllamaTransport`, imported from the candidate's own gateway directory,
+so it measures the transport the pilot runs. Its configuration is rebuilt from the freeze (`local_run_config`); it refuses
+a freeze without `local_confirmation`, a run number the freeze does not allow, and a model whose digest or Ollama version is
+not the freeze's (checked at the start, and again before and after every document: a change mid-run voids the run).
 Usage: holdout_runner.py --freeze FILE --split development --code candidate --run 1 --out-dir DIR
        --model-identity ID --candidate-tools PATH [--baseline-tools PATH] [--expect-freeze-sha256 SHA]
        [--live-heads | --heads-file F] [--limit N (development only)]
@@ -87,7 +92,83 @@ def summarize_with_openrouter(tools, freeze, body, model_identity, code="candida
                 "config_sha256": snapshot["sha256"]}
 
 
-def run(freeze, split, code, number, out, summarize, document_text, model_identity, limit=0, log=None, say=print):
+def load_local_transport(tools):
+    """L1's `ollama_upstream` from the candidate's own gateway directory (the code the pilot runs), never another copy."""
+    import importlib  # noqa: PLC0415
+    load_gateway(tools)  # forgets gateway modules of any other checkout and puts `tools` first on the path
+    module = importlib.import_module("ollama_upstream")
+    if Path(module.__file__).resolve().parent != Path(tools).resolve():
+        raise SystemExit(f"ollama_upstream did not come from {Path(tools).resolve()}: the run is void")
+    return module
+
+
+class LocalModel:
+    """The frozen local model behind L1's transport, checked at the start and again before and after every document.
+
+    A digest or version that is not the freeze's at the start sends nothing; one that changes during the run voids the run
+    (it is never counted as a refusal, and the ledger already holds its start)."""
+
+    def __init__(self, tools, freeze, url, upstream=None):
+        self.upstream = upstream or load_local_transport(tools)
+        confirmation = freeze["local_confirmation"]
+        parts = common.local_parts(confirmation["identity"])
+        self.version = confirmation["ollama_version"]
+        try:
+            # verify=True: listed with exactly the frozen digest, not remote, not a cloud model (L1, before any call)
+            self.transport = self.upstream.OllamaTransport(url, parts["model"], parts["digest"], parts["seed"])
+        except (ValueError, self.upstream.LocalUpstreamError) as refused:
+            raise SystemExit(f"the local model is not the frozen one: {refused}; nothing was sent") from None
+        self.confirm("at the start; nothing was sent", self.transport.identity)
+
+    def confirm(self, when, identity=None):
+        try:
+            identity = identity or self.transport.live_identity()
+        except self.upstream.LocalUpstreamError as changed:
+            raise SystemExit(f"the local model is no longer the frozen one ({changed}) {when}: the run is void") from None
+        if identity.get("digest") != self.transport.digest or identity.get("ollama_version") != self.version:
+            raise SystemExit(f"the local model's digest or Ollama version is not the freeze's {when}: the run is void")
+
+
+def summarize_with_local(tools, freeze, body, model):
+    """The candidate's gateway on the frozen local model: the configuration is rebuilt from the freeze (no private file and
+    no credential on the AI machine) and must hash to the freeze's `local_run_config`."""
+    distill, document, agent = load_gateway(tools)
+    config = common.local_config(freeze)
+    snapshot = common.config_snapshot(config)
+    if snapshot["sha256"] != (freeze.get("local_run_config") or {}).get("sha256"):
+        raise SystemExit("the local run configuration differs from the freeze's: nothing was sent")
+    notes, _ = agent.committed_notes()
+    request = {"contract_version": 1, "request_id": str(uuid.uuid4()), "workflow": "single-document-summary",
+               "data_classification": "clinical-document", "instructions": document.PROMPT,
+               "output_schema": document.SCHEMA, "sources": [{"id": "document", "title": "Document", "text": body}]}
+    document.validate_request(request, notes, config["request_bytes"])  # committed synthetic notes only, as hosted
+    calls = []
+
+    def transport(cfg, endpoint, payload):
+        response = model.transport(cfg, endpoint, payload)
+        calls.append({"provider": response.get("provider"), "model": response.get("model"),
+                      "usage": response.get("usage"),
+                      "finish_reason": (response.get("choices") or [{}])[0].get("finish_reason")})
+        return response
+
+    gateway = agent.Gateway(config, transport=transport)
+    gateway.deadline = time.monotonic() + 540  # the candidate's deadline, unchanged: a slow host is reported, not excused
+    trace = []
+    model.confirm("before a document")
+    try:
+        output = distill.run(config, body, gateway.complete, trace, protect=True)
+        document.validate_output(output, body)
+        result = {"accepted": True, "output": output}
+    except agent.pipeline.OutputLimitError:
+        result = {"accepted": False, "error": "output limit"}
+    except (ValueError, OSError, agent.UpstreamError, model.upstream.LocalUpstreamError) as error:
+        result = {"accepted": False, "error": str(error)[:300]}
+    model.confirm("after a document")
+    return {**result, "calls": calls, "review_trace": trace, "config_sha256": snapshot["sha256"]}
+
+
+def run(freeze, split, code, number, out, summarize, document_text, model_identity, limit=0, log=None, say=print,
+        log_extra=""):
     """One run. `summarize(body) -> {accepted, output|error, calls, review_trace}`; returns the counts."""
     entries = freeze["documents"][split]
     done = set()
@@ -133,7 +214,7 @@ def run(freeze, split, code, number, out, summarize, document_text, model_identi
     if log is not None:
         line = (f"{datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')} agent1 m8-{code}-run{number} "
                 f"{model_identity} split={split} documents={fresh} answered={answered} calls={calls_total} "
-                f"cost_usd={cost:.5f} seconds={summary['seconds']}\n")
+                f"cost_usd={cost:.5f} seconds={summary['seconds']}{log_extra}\n")
         with log.open("a", encoding="utf-8") as handle:
             handle.write(line)
     return summary
@@ -155,6 +236,16 @@ def preflight(args, freeze_text, check=freeze_v2.check, heads_reader=freeze_v2.r
     freeze = json.loads(freeze_text)
     freeze["_sha256"] = common.sha(freeze_text)
     args.out = derived_out(args.out_dir, freeze["_sha256"], args.split, args.code, args.run)
+    if args.code == "local":
+        confirmation = freeze.get("local_confirmation")
+        if not isinstance(confirmation, dict):
+            sys.exit("the freeze records no local model (local_confirmation): nothing was sent")
+        if not getattr(args, "ollama_url", None):
+            sys.exit("--code local needs --ollama-url http://127.0.0.1:<port> (the AI machine's loopback Ollama)")
+        if args.run > confirmation.get("runs_allowed", 0):
+            sys.exit(f"the freeze allows {confirmation.get('runs_allowed')} local run(s): run {args.run} is refused")
+    elif getattr(args, "ollama_url", None):
+        sys.exit("--ollama-url is for --code local only: the hosted runs never call a local model")
     if args.split == "holdout":
         if not args.holdout_confirmed:
             sys.exit("the held-back notes need --holdout-confirmed, after the freeze and the supervisor's decision")
@@ -176,7 +267,14 @@ def preflight(args, freeze_text, check=freeze_v2.check, heads_reader=freeze_v2.r
         heads = heads_reader(freeze["candidate"]["pr_heads"])
     elif args.heads_file:
         heads = json.loads(args.heads_file.read_text(encoding="utf-8"))
-    if args.code == "candidate" or args.split == "holdout":
+    if args.code == "local":
+        # Every split: the local run is the candidate's code, on the AI machine, against the frozen local identity.
+        problems = check(freeze, args.candidate_tools, heads, args.model_identity, code="local")
+        if problems:
+            for problem in problems:
+                print(problem)
+            sys.exit("MOVED: the freeze no longer matches; nothing was sent")
+    elif args.code == "candidate" or args.split == "holdout":
         problems = check(freeze, args.candidate_tools, heads, args.model_identity)
         if problems:
             for problem in problems:
@@ -197,7 +295,9 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter, allow_abbrev=False)
     parser.add_argument("--freeze", type=Path, default=freeze_v2.DEFAULT_OUT)
     parser.add_argument("--split", choices=("development", "holdout"), required=True)
-    parser.add_argument("--code", choices=("candidate", "baseline"), required=True)
+    parser.add_argument("--code", choices=("candidate", "baseline", "local"), required=True,
+                        help="local: the candidate's code on the clinic AI machine's frozen Ollama model (the gating run)")
+    parser.add_argument("--ollama-url", help="--code local only: http://127.0.0.1:<port>, a loopback IP literal")
     parser.add_argument("--run", type=int, choices=(1, 2, 3), required=True)
     parser.add_argument("--out-dir", type=Path, required=True,
                         help="where the record file goes; its NAME is derived from the freeze, split, code and run number")
@@ -213,7 +313,16 @@ def main(argv=None):
     parser.add_argument("--limit", type=int, default=0)
     args = parser.parse_args(argv)
     freeze = preflight(args, args.freeze.read_text(encoding="utf-8"))
-    tools = args.candidate_tools if args.code == "candidate" else args.baseline_tools
+    tools = args.baseline_tools if args.code == "baseline" else args.candidate_tools
+    log_extra = ""
+    if args.code == "local":
+        # The model is verified BEFORE the ledger's start: a wrong digest or version is refused with nothing started or sent.
+        local = LocalModel(tools, freeze, args.ollama_url)
+        summarize = lambda body: summarize_with_local(tools, freeze, body, local)  # noqa: E731
+        log_extra = (f" host={freeze['ai_machine']['asset_tag']} ollama={local.version}"
+                     f" digest={local.transport.digest[:12]}")
+    else:
+        summarize = lambda body: summarize_with_openrouter(tools, freeze, body, args.model_identity, args.code)  # noqa: E731
     args.out.parent.mkdir(parents=True, exist_ok=True)
     if args.split == "holdout":
         # The start is written BEFORE the first note is sent: a run that dies halfway still counts as started.
@@ -222,9 +331,8 @@ def main(argv=None):
                                                           "code": args.code, "run": args.run}, args.out.name)
         except ValueError as refused:
             sys.exit(str(refused))
-    summary = run(freeze, args.split, args.code, args.run, args.out,
-                  lambda body: summarize_with_openrouter(tools, freeze, body, args.model_identity, args.code),
-                  freeze_v2.default_document_text, args.model_identity, args.limit, common.RUNS_LOG)
+    summary = run(freeze, args.split, args.code, args.run, args.out, summarize,
+                  freeze_v2.default_document_text, args.model_identity, args.limit, common.RUNS_LOG, log_extra=log_extra)
     print(json.dumps(summary))
     return 1 if summary["incomplete"] else 0
 
