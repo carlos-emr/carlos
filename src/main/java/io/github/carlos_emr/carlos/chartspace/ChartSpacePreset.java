@@ -36,30 +36,38 @@ import java.util.Optional;
 public enum ChartSpacePreset {
 
     /**
-     * The legacy eChart's arrangement: the four history boxes above the notes; Preventions, Ticklers,
-     * Documents, Labs, Measurements, Consultations, Forms and eForms on the left; Family History,
-     * Allergies, Medications, Other Meds and Risk Factors on the right. The default for a clinic that
-     * has chosen nothing.
+     * The legacy eChart's arrangement: the four history boxes above the notes; Family Doctor,
+     * Preventions, Ticklers, Messenger, Documents, Labs, HRM, Measurements, Consultations, Forms and
+     * eForms on the left; Disease Registry, Family History, Allergies, Medications, Other Meds, Risk
+     * Factors, the issue lists, Decision Support Alerts and the Health Care Team on the right. The
+     * default for a clinic that has chosen nothing.
      */
     FAMILY_PRACTICE("familyPractice",
             List.of("socialHistory", "medicalHistory", "concerns", "reminders"),
-            List.of("preventions", "ticklers", "documents", "labs", "measurements", "consultations", "forms", "eforms"),
-            List.of("familyHistory", "allergies", "medications", "otherMeds", "riskFactors"),
+            List.of("familyDoctor", "preventions", "ticklers", "messenger", "documents", "labs", "hrm", "measurements",
+                    "consultations", "forms", "eforms"),
+            List.of("diseaseRegistry", "familyHistory", "allergies", "medications", "otherMeds", "riskFactors",
+                    "unresolvedIssues", "resolvedIssues", "dsAlerts", "careTeam"),
             Map.of()),
 
     /**
      * Eye care, a first draft from the clinical feedback on #4064 and #4342: one sidebar instead of
-     * two, the eye-relevant history above the notes, and Preventions, Social History, Other Meds and
-     * Risk Factors in "More boxes" as not relevant to an eye visit. The eye-specific
+     * two, the eye-relevant history above the notes, and the boxes not relevant to an eye visit in
+     * "More boxes". The eye-specific
      * blocks (Ocular Medications, Ocular History, IOP) are added here as they are built.
      */
     EYE_CARE("eyeCare",
             List.of("medicalHistory", "concerns", "familyHistory", "reminders"),
             List.of(),
             List.of("allergies", "medications", "labs", "documents", "consultations", "measurements", "forms",
-                    "eforms", "ticklers", "preventions", "socialHistory", "otherMeds", "riskFactors"),
-            Map.of("preventions", ChartSpaceBoxMode.TUCK, "socialHistory", ChartSpaceBoxMode.TUCK,
-                    "otherMeds", ChartSpaceBoxMode.TUCK, "riskFactors", ChartSpaceBoxMode.TUCK));
+                    "eforms", "ticklers", "preventions", "socialHistory", "otherMeds", "riskFactors", "familyDoctor",
+                    "messenger", "hrm", "diseaseRegistry", "unresolvedIssues", "resolvedIssues", "dsAlerts", "careTeam"),
+            Map.ofEntries(Map.entry("preventions", ChartSpaceBoxMode.TUCK), Map.entry("socialHistory", ChartSpaceBoxMode.TUCK),
+                    Map.entry("otherMeds", ChartSpaceBoxMode.TUCK), Map.entry("riskFactors", ChartSpaceBoxMode.TUCK),
+                    Map.entry("familyDoctor", ChartSpaceBoxMode.TUCK), Map.entry("messenger", ChartSpaceBoxMode.TUCK),
+                    Map.entry("hrm", ChartSpaceBoxMode.TUCK), Map.entry("diseaseRegistry", ChartSpaceBoxMode.TUCK),
+                    Map.entry("unresolvedIssues", ChartSpaceBoxMode.TUCK), Map.entry("resolvedIssues", ChartSpaceBoxMode.TUCK),
+                    Map.entry("dsAlerts", ChartSpaceBoxMode.TUCK), Map.entry("careTeam", ChartSpaceBoxMode.TUCK)));
 
     /** The layout used when neither the provider nor the clinic has chosen one. */
     public static final ChartSpacePreset DEFAULT = FAMILY_PRACTICE;

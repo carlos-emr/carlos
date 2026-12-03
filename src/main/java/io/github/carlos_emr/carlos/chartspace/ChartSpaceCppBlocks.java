@@ -47,7 +47,7 @@ public class ChartSpaceCppBlocks {
     private static CppNoteBlockLoader box(String blockId, String issueCode, String objectPrivilege,
                                           SecurityInfoManager security, CaseManagementManager notes) {
         return new CppNoteBlockLoader(blockId, issueCode, objectPrivilege, security, notes,
-                new CppNoteBlockLoader.LegacyRoleChecks());
+                ChartSpaceRoleChecks.legacy());
     }
 
     @Bean

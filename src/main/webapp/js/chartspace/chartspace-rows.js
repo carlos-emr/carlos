@@ -39,7 +39,8 @@
 
   var LIST_BLOCKS = ['documents', 'labs', 'ticklers', 'measurements', 'consultations', 'forms', 'eforms',
     // The history boxes (CppNoteBlockLoader): one note per row, read-only, no link.
-    'socialHistory', 'medicalHistory', 'concerns', 'reminders', 'familyHistory', 'otherMeds', 'riskFactors'];
+    'socialHistory', 'medicalHistory', 'concerns', 'reminders', 'familyHistory', 'otherMeds', 'riskFactors',
+    'familyDoctor', 'messenger', 'hrm', 'diseaseRegistry', 'unresolvedIssues', 'resolvedIssues', 'dsAlerts', 'careTeam'];
   var STATES = ['OK', 'EMPTY', 'NO_ACCESS'];
   var STATE_MESSAGE = { EMPTY: 'msgEmpty', NO_ACCESS: 'msgNoAccess', ERROR: 'msgError' };
   var STATE_ICON = { EMPTY: 'cs-icon-empty', NO_ACCESS: 'cs-icon-no-access', ERROR: 'cs-icon-error' };

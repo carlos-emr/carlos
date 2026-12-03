@@ -85,6 +85,14 @@
 <fmt:message key="chartspace.chartSpace.titleFamilyHistory" var="csTitleFamilyHistory"/>
 <fmt:message key="chartspace.chartSpace.titleOtherMeds" var="csTitleOtherMeds"/>
 <fmt:message key="chartspace.chartSpace.titleRiskFactors" var="csTitleRiskFactors"/>
+<fmt:message key="chartspace.chartSpace.titleFamilyDoctor" var="csTitleFamilyDoctor"/>
+<fmt:message key="chartspace.chartSpace.titleMessenger" var="csTitleMessenger"/>
+<fmt:message key="chartspace.chartSpace.titleHrm" var="csTitleHrm"/>
+<fmt:message key="chartspace.chartSpace.titleDiseaseRegistry" var="csTitleDiseaseRegistry"/>
+<fmt:message key="chartspace.chartSpace.titleUnresolvedIssues" var="csTitleUnresolvedIssues"/>
+<fmt:message key="chartspace.chartSpace.titleResolvedIssues" var="csTitleResolvedIssues"/>
+<fmt:message key="chartspace.chartSpace.titleDsAlerts" var="csTitleDsAlerts"/>
+<fmt:message key="chartspace.chartSpace.titleCareTeam" var="csTitleCareTeam"/>
 <fmt:message key="chartspace.chartSpace.flagAbnormal" var="csFlagAbnormal"/>
 <fmt:message key="chartspace.chartSpace.flagUrgent" var="csFlagUrgent"/>
 <fmt:message key="chartspace.chartSpace.flagUnread" var="csFlagUnread"/>
@@ -324,7 +332,15 @@
                     reminders: '${carlos:forJavaScript(csTitleReminders)}',
                     familyHistory: '${carlos:forJavaScript(csTitleFamilyHistory)}',
                     otherMeds: '${carlos:forJavaScript(csTitleOtherMeds)}',
-                    riskFactors: '${carlos:forJavaScript(csTitleRiskFactors)}'
+                    riskFactors: '${carlos:forJavaScript(csTitleRiskFactors)}',
+                    familyDoctor: '${carlos:forJavaScript(csTitleFamilyDoctor)}',
+                    messenger: '${carlos:forJavaScript(csTitleMessenger)}',
+                    hrm: '${carlos:forJavaScript(csTitleHrm)}',
+                    diseaseRegistry: '${carlos:forJavaScript(csTitleDiseaseRegistry)}',
+                    unresolvedIssues: '${carlos:forJavaScript(csTitleUnresolvedIssues)}',
+                    resolvedIssues: '${carlos:forJavaScript(csTitleResolvedIssues)}',
+                    dsAlerts: '${carlos:forJavaScript(csTitleDsAlerts)}',
+                    careTeam: '${carlos:forJavaScript(csTitleCareTeam)}'
                 },
                 flags: {
                     ABNORMAL: '${carlos:forJavaScript(csFlagAbnormal)}',

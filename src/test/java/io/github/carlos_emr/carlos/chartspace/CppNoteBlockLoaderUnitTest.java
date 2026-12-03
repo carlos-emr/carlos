@@ -65,7 +65,7 @@ class CppNoteBlockLoaderUnitTest {
     private LoggedInInfo info;
     private SecurityInfoManager security;
     private CaseManagementManager notes;
-    private CppNoteBlockLoader.RoleChecks roles;
+    private ChartSpaceRoleChecks roles;
     private CppNoteBlockLoader loader;
 
     @BeforeEach
@@ -75,7 +75,7 @@ class CppNoteBlockLoaderUnitTest {
         security = mock(SecurityInfoManager.class);
         when(security.hasPrivilege(info, "_casemgmt.notes", "r", "2")).thenReturn(true);
         notes = mock(CaseManagementManager.class);
-        roles = mock(CppNoteBlockLoader.RoleChecks.class);
+        roles = mock(ChartSpaceRoleChecks.class);
         when(roles.hasReadAccess("_RiskFactors", ROLES)).thenReturn(true);
         when(roles.hasObjectPrivilege("_newCasemgmt.riskFactors", ROLES)).thenReturn(true);
         Issue issue = new Issue();
