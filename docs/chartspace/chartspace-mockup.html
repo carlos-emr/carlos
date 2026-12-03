@@ -57,6 +57,8 @@
   /* cardiology test boxes (no legacy equivalent; kept in the legacy palette's muted range) */
   --box-ecg: #993333;  --box-echo: #7d2252;  --box-est: #a0522d;  --box-secho: #6c2d5c;  --box-holter: #5c3d7a;
   --box-angio: #8b1a1a;  --box-otherCardiac: #4b2e83;
+  /* widgets a provider adds: one default colour per widget type */
+  --box-w-latest: #5c3d7a;  --box-w-findings: #4b2e83;  --box-w-links: #2f4f4f;  --box-w-ocean: #1d5f7a;
 }
 
 /* Size variables: defaults here; the config engine overrides them on #cs-root. */
@@ -208,7 +210,7 @@ button.cs-count .cs-when-closed::after { content: " \25BE"; }
 
 
 /* Expanded: on hover (when the setting is on), on keyboard focus, or pinned by a click. */
-#cs-root.cs-hover-expand .cs-slot.can-expand:hover > .cs-box,
+.cs-slot.can-expand.is-hover > .cs-box,
 .cs-slot.can-expand:focus-within > .cs-box,
 .cs-slot.is-open > .cs-box {
   z-index: 30;
@@ -218,7 +220,7 @@ button.cs-count .cs-when-closed::after { content: " \25BE"; }
   box-shadow: 0 0.5rem 1.5rem var(--cs-shadow), 0 0 0 1px var(--cs-border);
   transition: top var(--cs-anim) ease var(--cs-hover-delay), width var(--cs-anim) ease var(--cs-hover-delay), box-shadow var(--cs-anim) ease var(--cs-hover-delay), z-index 0s linear var(--cs-hover-delay);
 }
-#cs-root.cs-hover-expand .cs-slot.can-expand:hover .cs-rows,
+.cs-slot.can-expand.is-hover .cs-rows,
 .cs-slot.can-expand:focus-within .cs-rows,
 .cs-slot.is-open .cs-rows {
   /* --cs-open-rows (set by placeOpen) is never more than the window can hold. */
@@ -227,13 +229,15 @@ button.cs-count .cs-when-closed::after { content: " \25BE"; }
   -webkit-mask-image: none; mask-image: none;
   transition: max-height var(--cs-anim) ease var(--cs-hover-delay);
 }
-#cs-root.cs-hover-expand .cs-slot.can-expand:hover .cs-count .cs-when-closed,
+.cs-slot.can-expand.is-hover .cs-count .cs-when-closed,
 .cs-slot.can-expand:focus-within .cs-count .cs-when-closed,
 .cs-slot.is-open .cs-count .cs-when-closed { display: none; }
-#cs-root.cs-hover-expand .cs-slot.can-expand:hover .cs-count .cs-when-open,
+.cs-slot.can-expand.is-hover .cs-count .cs-when-open,
 .cs-slot.can-expand:focus-within .cs-count .cs-when-open,
 .cs-slot.is-open .cs-count .cs-when-open { display: inline; }
 .cs-col-main .cs-slot > .cs-box { width: 100% !important; }
+/* Hover-open waits in script (the hover delay starts on the title bar), so it then opens at once. */
+#cs-root .cs-slot.is-hover > .cs-box, #cs-root .cs-slot.is-hover .cs-rows { transition-delay: 0s; }
 
 /* Empty-box treatments */
 .cs-slot.is-collapsed .cs-head { opacity: .72; }
@@ -274,7 +278,7 @@ button.cs-count .cs-when-closed::after { content: " \25BE"; }
 /* display can't transition, so the hover delay is an animation that holds the list hidden first */
 @keyframes cs-reveal { from { visibility: hidden; } to { visibility: visible; } }
 #cs-root.cs-hover-expand .cs-drawer:hover .cs-drawer-boxes { display: block; animation: cs-reveal 0s linear var(--cs-hover-delay) both; }
-.cs-drawer:focus-within .cs-drawer-boxes, .cs-drawer.is-open .cs-drawer-boxes { display: block; animation: none; }
+.cs-drawer:focus-within .cs-drawer-boxes, .cs-drawer.is-open .cs-drawer-boxes, .cs-drawer.is-held .cs-drawer-boxes { display: block; animation: none; }
 
 /* ---- Centre: history boxes then read-only notes ---- */
 .cs-cpp { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--cs-gap); }
@@ -287,6 +291,25 @@ button.cs-count .cs-when-closed::after { content: " \25BE"; }
 .cs-note-body { padding: .125rem .25rem; white-space: pre-wrap; max-width: 120ch; line-height: 1.35; }
 .cs-note-sign { color: var(--cs-muted); font-style: italic; }
 .cs-note-bar { background: var(--cs-note-bar); color: #fff; display: flex; flex-wrap: wrap; justify-content: space-between; gap: .25rem 1rem; padding: 0 .25rem; font-variant-numeric: tabular-nums; }
+.cs-note.is-unsigned .cs-note-sign { color: var(--cs-due); font-style: normal; }
+/* New note: the legacy editor's essentials */
+.cs-col-main { display: flex; flex-direction: column; }
+.cs-col-main > * { flex: 0 0 auto; }
+#cs-notes { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+.cs-editor { background: var(--cs-note-bg); border: 1px solid var(--cs-border); margin-bottom: .375rem; }
+.cs-editor-top { display: flex; flex-wrap: wrap; align-items: center; gap: .125rem .375rem; padding: .0625rem .1875rem; }
+.cs-editor-top .form-select { font-size: inherit; padding-block: 0; min-height: 0; line-height: 1.4; }
+.cs-editor-text { display: block; width: 100%; border: 0; border-top: 1px solid var(--cs-border); padding: .125rem .25rem; font: inherit; line-height: 1.35; resize: vertical; min-height: calc(4 * 1.35em + .25rem); color: var(--cs-fg); background: var(--cs-note-bg); }
+.cs-editor-text:focus { outline: 2px solid var(--cs-focus); outline-offset: -2px; }
+.cs-editor-bar { justify-content: flex-end; align-items: center; padding: .0625rem .1875rem; }
+.cs-editor-bar button { border: 1px solid rgba(255,255,255,.55); background: transparent; color: #fff; font: inherit; padding: 0 .5rem; border-radius: 3px; line-height: 1.4; }
+.cs-editor-bar button:hover, .cs-editor-bar button:focus-visible { background: rgba(255,255,255,.18); }
+.cs-editor-bar .cs-enc-status { margin-right: auto; opacity: .85; }
+/* Row detail on hover: the full text, date and what the box knows about the item */
+.cs-tip { position: fixed; z-index: 70; max-width: min(28rem, calc(100vw - 8px)); padding: .1875rem .375rem; border-radius: 3px;
+  background: #1f1f1f; color: #fff; font: 0.75rem/1.4 var(--cs-font-family); white-space: pre-line; pointer-events: none; box-shadow: 0 .25rem .75rem var(--cs-shadow); }
+.cs-tip b { font-weight: 700; }
+.cs-checks { max-height: 11rem; overflow-y: auto; border: 1px solid var(--cs-border); border-radius: 3px; padding: .25rem .5rem; }
 .cs-notes-empty { border: 1px dashed var(--cs-border); padding: 1.25rem; text-align: center; color: var(--cs-muted); background: var(--cs-note-bg); }
 
 /* ---- Config panel ---- */
@@ -375,9 +398,23 @@ mark.cs-hit { background: #ffff66; color: inherit; padding: 0; }
       <div class="cs-cpp" id="cs-region-cpp"></div>
       <div class="cs-notes-head">
         <h2>Encounter notes</h2>
-        <span class="cs-readonly">Read only</span>
-        <a href="#" class="ms-auto" data-toast="Opens the legacy eChart in a new tab, where notes are written.">Write a note in the legacy eChart</a>
+        <span class="cs-readonly" title="Saved notes can't be changed here">Past notes read only</span>
       </div>
+      <form class="cs-editor" id="cs-editor" aria-label="New encounter note">
+        <div class="cs-editor-top">
+          <label for="cs-enc-type">Encounter type</label>
+          <select id="cs-enc-type" class="form-select form-select-sm w-auto"></select>
+          <span class="ms-auto" id="cs-enc-date"></span>
+        </div>
+        <label class="visually-hidden" for="cs-enc-text">New note</label>
+        <textarea id="cs-enc-text" class="cs-editor-text" rows="4" spellcheck="true"></textarea>
+        <div class="cs-note-bar cs-editor-bar">
+          <span class="cs-enc-status" id="cs-enc-status" aria-live="polite"></span>
+          <button type="submit" value="save">Save</button>
+          <button type="submit" value="sign">Sign &amp; Save</button>
+          <button type="submit" value="bill">Sign, Save &amp; Bill</button>
+        </div>
+      </form>
       <div id="cs-notes"></div>
     </section>
     <aside class="cs-col-right" id="cs-region-right" aria-label="Right column"></aside>
@@ -421,6 +458,11 @@ mark.cs-hit { background: #ffff66; color: inherit; padding: 0; }
         <label class="form-check-label" for="cs-opt-fit">Fit columns to the screen</label>
         <div class="form-text mt-0">Each side column shares the window's height among its boxes, so the last box is always on screen. Off: every box shows the same number of rows and the column scrolls.</div>
       </div>
+      <div class="form-check form-switch mb-2">
+        <input class="form-check-input" type="checkbox" role="switch" id="cs-opt-ocean">
+        <label class="form-check-label" for="cs-opt-ocean">Show Ocean <span class="text-body-secondary">(clinic setting)</span></label>
+        <div class="form-text mt-0">The real page reads Administration &gt; eChart Display Settings, as the legacy eChart does. Off: an Ocean widget says so instead of loading the toolbar.</div>
+      </div>
       <label class="form-label small mb-1" for="cs-opt-empty">Boxes with nothing in them</label>
       <select id="cs-opt-empty" class="form-select form-select-sm mb-1">
         <option value="tuck">Tuck into "More boxes"</option>
@@ -442,6 +484,8 @@ mark.cs-hit { background: #ffff66; color: inherit; padding: 0; }
           <tbody id="cs-box-rows"></tbody>
         </table>
       </div>
+      <button type="button" class="btn btn-sm btn-outline-primary mt-2" id="cs-add-widget">Add a widget…</button>
+      <div class="form-text">Latest result, findings, links or Ocean. A widget is saved in the layout as its type and settings.</div>
 
       <h3>Stored layout</h3>
       <p class="small text-body-secondary mb-1">What the server would save for this provider. Only ids and settings; no patient data.</p>
@@ -473,6 +517,19 @@ mark.cs-hit { background: #ffff66; color: inherit; padding: 0; }
         <button type="submit" class="btn btn-sm btn-primary">Save</button></div>
     </form></div>
   </div>
+
+  <div class="modal" id="cs-widget-modal" tabindex="-1" aria-labelledby="cs-widget-modal-title" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered cs-modal" style="max-width: 28rem"><form class="modal-content" id="cs-widget-form">
+      <div class="modal-header py-2"><h2 class="modal-title fs-6" id="cs-widget-modal-title">Add a widget</h2>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
+      <div class="modal-body" id="cs-widget-fields"></div>
+      <div class="modal-footer py-1">
+        <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+        <button type="submit" class="btn btn-sm btn-primary">Add widget</button></div>
+    </form></div>
+  </div>
+
+  <div class="cs-tip" id="cs-tip" role="tooltip" hidden></div>
 
   <div class="cs-toast toast align-items-center border-0 text-bg-dark" id="cs-toast" role="status" aria-live="polite" aria-atomic="true">
     <div class="d-flex"><div class="toast-body" id="cs-toast-text"></div>
@@ -521,26 +578,80 @@ mark.cs-hit { background: #ffff66; color: inherit; padding: 0; }
     /* Cardiology test boxes. Each reads one measurement type and shows only the most recent
        result, one finding per row. No result of that type: the box is empty and follows the
        clinic's empty-box rule. */
-    { id: 'ecg', title: 'ECG', type: 'ECG', latest: true, add: 'Add an ECG result' },
-    { id: 'echo', title: 'Echocardiogram', type: 'ECHO', latest: true, add: 'Add an echocardiogram result' },
-    { id: 'est', title: 'Exercise Stress Test', type: 'EST', latest: true, add: 'Add an exercise stress test result' },
-    { id: 'secho', title: 'Stress Echo', type: 'SECHO', latest: true, add: 'Add a stress echo result' },
-    { id: 'holter', title: 'Holter Monitor', type: 'HOLT', latest: true, add: 'Add a Holter result' },
-    { id: 'angio', title: 'Angiogram', type: 'ANGIO', latest: true, add: 'Add an angiogram result' },
+    { id: 'ecg', title: 'ECG', kind: 'latest', mtype: 'ECG', add: 'Add an ECG result' },
+    { id: 'echo', title: 'Echocardiogram', kind: 'latest', mtype: 'ECHO', add: 'Add an echocardiogram result' },
+    { id: 'est', title: 'Exercise Stress Test', kind: 'latest', mtype: 'EST', add: 'Add an exercise stress test result' },
+    { id: 'secho', title: 'Stress Echo', kind: 'latest', mtype: 'SECHO', add: 'Add a stress echo result' },
+    { id: 'holter', title: 'Holter Monitor', kind: 'latest', mtype: 'HOLT', add: 'Add a Holter result' },
+    { id: 'angio', title: 'Angiogram', kind: 'latest', mtype: 'ANGIO', add: 'Add an angiogram result' },
     /* Other cardiac findings: every cardiac result that has no box of its own (calcium score, carotid
        doppler, ABI, cardiac MRI...), newest first. Which measurement types count is a clinic list. */
-    { id: 'otherCardiac', title: 'Other Cardiac Findings', add: 'Add a cardiac finding' }
+    { id: 'otherCardiac', title: 'Other Cardiac Findings', kind: 'findings', mtypes: ['CAC', 'CAROT', 'ABI', 'CMRI', 'MIBI'], add: 'Add a cardiac finding' }
   ];
   var CARDIAC_TESTS = ['ecg', 'echo', 'est', 'secho', 'holter', 'angio', 'otherCardiac'];
   function allOff(ids) { var m = {}; ids.forEach(function (id) { m[id] = 'off'; }); return m; }
   function merge(a, b) { var m = {}; [a, b].forEach(function (o) { Object.keys(o).forEach(function (k) { m[k] = o[k]; }); }); return m; }
-  var BY_ID = {};
-  REGISTRY.forEach(function (b) { BY_ID[b.id] = b; });
+  var BUILTIN = {};
+  REGISTRY.forEach(function (b) { BUILTIN[b.id] = b; });
+
+  /* ------------------------------------------------------------------ *
+   * 1b. Widgets. A widget is a type plus settings, so one type makes many
+   *     boxes ("Latest result" + ECG, + HOLT, ...). The built-in boxes above
+   *     are widgets with fixed settings; a provider's own are stored in the
+   *     layout as { id: { type, title, settings } }. Settings are only ever
+   *     values from these lists, checked again by the server.
+   * ------------------------------------------------------------------ */
+  /* Measurement types the clinic has defined (real chart: the measurementType table). */
+  var MTYPES = { ECG: 'ECG', ECHO: 'Echocardiogram', EST: 'Exercise stress test', SECHO: 'Stress echo', HOLT: 'Holter monitor',
+    ANGIO: 'Angiogram', CAC: 'Coronary calcium score', CAROT: 'Carotid doppler', ABI: 'Ankle-brachial index', CMRI: 'Cardiac MRI',
+    MIBI: 'Nuclear stress test' };
+  /* What a Links widget can offer (real chart: the clinic's eForms, reports and calculators). */
+  var LINKS = { consultNote: ['Cardiology Consult Note', 'eForm'], echoReq: ['Echo Requisition', 'eForm'], holterReq: ['Holter Requisition', 'eForm'],
+    estReq: ['Stress Test Requisition', 'eForm'], chads: ['CHA\u2082DS\u2082-VASc / HAS-BLED', 'calculator'], lipid: ['Lipid Flowsheet', 'flowsheet'],
+    testHistory: ['Cardiac Test History', 'report'], referralLetter: ['Letter to Referring Doctor', 'eForm'] };
+  /* Stand-ins for Ocean's toolbar, which the real page loads from the clinic's Ocean host. */
+  var OCEAN_ACTIONS = [['Send an eReferral', 'Ocean', 'Opens Ocean eReferral for this patient'], ['Send a form or questionnaire', 'Ocean', 'Sends an Ocean eForm to the patient'],
+    ['Message the patient', 'Ocean', 'Secure patient message through Ocean'], ['Online booking', 'Ocean', 'The patient\'s Ocean booking link']];
+  var WIDGET_TYPES = {
+    latest: { label: 'Latest result', help: 'The most recent result of one measurement type, one finding per row.' },
+    findings: { label: 'Findings', help: 'The latest result of each of several measurement types, newest first.' },
+    links: { label: 'Links', help: 'eForms, reports and calculators, one click each. The same for every patient.', tool: true },
+    ocean: { label: 'Ocean', help: "Ocean's toolbar, where the clinic's Show Ocean setting is on. One per layout.", tool: true, single: true }
+  };
+  function has(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }
+  /* A stored widget, cleaned: unknown types, unknown settings and empty lists are refused. */
+  function cleanWidget(w) {
+    if (!w || typeof w !== 'object' || !has(WIDGET_TYPES, w.type)) return null;
+    var st = w.settings && typeof w.settings === 'object' ? w.settings : {};
+    function pick(list, from) { return (Array.isArray(list) ? list : []).filter(function (k, i, a) { return typeof k === 'string' && has(from, k) && a.indexOf(k) === i; }); }
+    var out = { type: w.type, title: '', settings: {} };
+    if (w.type === 'latest') { if (typeof st.mtype !== 'string' || !has(MTYPES, st.mtype)) return null; out.settings.mtype = st.mtype; }
+    if (w.type === 'findings') { out.settings.mtypes = pick(st.mtypes, MTYPES); if (!out.settings.mtypes.length) return null; }
+    if (w.type === 'links') { out.settings.links = pick(st.links, LINKS); if (!out.settings.links.length) return null; }
+    out.title = String(w.title || '').replace(/\s+/g, ' ').trim().slice(0, 40) || defaultTitle(out);
+    return out;
+  }
+  function defaultTitle(w) { return w.type === 'latest' ? MTYPES[w.settings.mtype] : WIDGET_TYPES[w.type].label; }
+  /* A stored widget as a box definition, the same shape as a built-in one. */
+  function widgetDef(id, w) {
+    var d = { id: id, title: w.title, kind: w.type, custom: true, color: 'w-' + w.type, tool: !!WIDGET_TYPES[w.type].tool };
+    if (w.type === 'latest') { d.mtype = w.settings.mtype; d.add = 'Add a result: ' + MTYPES[d.mtype]; }
+    if (w.type === 'findings') { d.mtypes = w.settings.mtypes; d.add = 'Add a finding'; }
+    if (w.type === 'links') d.links = w.settings.links;
+    return d;
+  }
+  function defOf(id, cfg) {
+    if (has(BUILTIN, id)) return BUILTIN[id];
+    cfg = cfg || state.config;
+    return cfg && cfg.widgets && has(cfg.widgets, id) ? widgetDef(id, cfg.widgets[id]) : null;
+  }
+  function allIds(cfg) { return Object.keys(BUILTIN).concat(Object.keys(cfg.widgets || {})); }
   var REGIONS = ['left', 'cpp', 'right'];
   var REGION_LABELS = { left: 'Left', cpp: 'History', right: 'Right' };
   var REGION_HEADINGS = { left: 'Left column', cpp: 'History boxes (centre)', right: 'Right column' };
   /* auto: shown, and an empty box follows the clinic's empty-box rule. always: shown even when empty. */
-  var MODES = { auto: 'Shown', always: 'Always shown', tuck: 'In "More boxes"', off: 'Off' };
+  /* off: hidden only while empty. A box with data is never hidden silently; it waits in "More boxes". */
+  var MODES = { auto: 'Shown', always: 'Always shown', tuck: 'In "More boxes"', off: 'Off (in "More boxes" if it has data)' };
 
   /* ------------------------------------------------------------------ *
    * 2. Presets: starting points, not the only possible layouts.
@@ -617,19 +728,27 @@ mark.cs-hit { background: #ffff66; color: inherit; padding: 0; }
 
   function normalise(raw) {
     raw = raw && typeof raw === 'object' ? raw : {};
+    var widgets = {};
+    if (raw.widgets && typeof raw.widgets === 'object') Object.keys(raw.widgets).forEach(function (id) {
+      var w = /^w[0-9]{1,6}$/.test(id) ? cleanWidget(raw.widgets[id]) : null;
+      if (!w) return;
+      if (WIDGET_TYPES[w.type].single && Object.keys(widgets).some(function (k) { return widgets[k].type === w.type; })) return;
+      widgets[id] = w;
+    });
+    var known = { widgets: widgets };
     var seen = {};
     var regions = {};
     REGIONS.forEach(function (r) {
       var list = raw.regions && Array.isArray(raw.regions[r]) ? raw.regions[r] : [];
       regions[r] = list.filter(function (id) {
-        if (!BY_ID[id] || seen[id]) return false;
+        if (!defOf(id, known) || seen[id]) return false;
         seen[id] = true; return true;
       });
     });
     var modes = {};
     var rows = {};
     var colors = {}, text = {}, boldHead = {}, sort = {};
-    REGISTRY.forEach(function (b) {
+    allIds(known).map(function (id) { return defOf(id, known); }).forEach(function (b) {
       var c = raw.colors && raw.colors[b.id];
       if (typeof c === 'string' && HEX.test(c)) colors[b.id] = c.toLowerCase();
       var t = raw.text && raw.text[b.id];
@@ -650,13 +769,14 @@ mark.cs-hit { background: #ffff66; color: inherit; padding: 0; }
     return {
       version: 1,
       preset: PRESETS[raw.preset] ? raw.preset : 'familyPractice',
-      regions: regions, modes: modes, rows: rows,
+      regions: regions, modes: modes, rows: rows, widgets: widgets,
       colors: colors, text: text, boldHead: boldHead, sort: sort,
       settings: {
         expandOnHover: s.expandOnHover !== false,
         fitToScreen: s.fitToScreen !== false,
         emptyBoxes: ['tuck', 'collapse', 'show'].indexOf(s.emptyBoxes) >= 0 ? s.emptyBoxes : 'tuck',
         font: FONTS[s.font] ? s.font : 'arial',
+        showOcean: s.showOcean !== false,
         sizes: sizes
       }
     };
@@ -666,7 +786,8 @@ mark.cs-hit { background: #ffff66; color: inherit; padding: 0; }
    * 4. Sample data for the two required test cases. Modelled on the dev
    *    database's demo patients 1 (full) and 4 (minimal). All FAKE.
    * ------------------------------------------------------------------ */
-  function R(t, d, flags, v) { return { t: t, d: d || '', f: flags || [], v: v || '' }; }
+  /* A row: text, date, flags, value, and x: the detail shown when the row is hovered. */
+  function R(t, d, flags, v, x) { return { t: t, d: d || '', f: flags || [], v: v || '', x: x || '' }; }
   /* A document row also carries its type (the legacy document categories). */
   function D(t, d, c, flags) { var r = R(t, d, flags); r.c = c; return r; }
   var DOC_TYPES = ['Consult', 'Lab', 'Radiology', 'Others'];
@@ -703,7 +824,9 @@ mark.cs-hit { background: #ffff66; color: inherit; padding: 0; }
           R('Cardiology - FAKE-L, FAKE-Danny', '02-Feb-2024')],
         forms: [R('Lab Req 2007', '13-Nov-2026', ['unread']), R('Lab Req 2010', '13-Nov-2026'), R('MMSE', '13-Nov-2026'), R('Rourke', '13-Nov-2026'),
           R('Rourke2020', '13-Nov-2026'), R('Growth Charts', '25-Mar-2024')],
-        eforms: [],
+        eforms: [R('Cardiology Consult Note', '14-Nov-2026', [], '', 'Subject: palpitations follow-up, Holter reviewed'),
+          R('Echo Requisition', '10-Mar-2025', [], '', 'Subject: LVH on ECG, assess LV function'),
+          R('Holter Requisition', '10-Mar-2025', [], '', 'Subject: 48 h Holter for palpitations')],
         socialHistory: [R('Non-smoker since 2015'), R('Night-shift warehouse worker')],
         medicalHistory: [R('Hypertension (2019)'), R('Appendectomy (2004)'), R('Atrial ectopy on Holter (2025)')],
         concerns: [R('Palpitations, worse with caffeine'), R('Raised LDL despite statin')],
@@ -726,8 +849,11 @@ mark.cs-hit { background: #ffff66; color: inherit; padding: 0; }
           { d: '11-Jan-2023', rows: [R('24 h, sinus rhythm, rare PACs')] }],
         angio: [{ d: '20-Aug-2025', rows: [R('Right radial, dominant RCA'), R('Prox LAD 80% stenosis', '', ['abn']), R('LCx mild luminal irregularities'),
           R('RCA no significant disease'), R('LVEDP 14 mmHg'), R('PCI to prox LAD, 1 DES (same sitting)')] }],
-        otherCardiac: [R('Coronary calcium score 112 (CT)', '03-Feb-2025', ['abn']), R('Carotid doppler: <50% stenosis bilaterally', '28-Jan-2025'),
-          R('ABI 1.05 R, 1.08 L', '28-Jan-2025'), R('Cardiac MRI: no late gadolinium enhancement', '12-Sep-2024')]
+        /* other cardiac measurement types (read by the "Other Cardiac Findings" findings widget) */
+        'test:CAC': [{ d: '03-Feb-2025', rows: [R('112 Agatston, 68th percentile', '', ['abn']), R('LAD 96, LCx 16, RCA 0')] }],
+        'test:CAROT': [{ d: '28-Jan-2025', rows: [R('<50% stenosis bilaterally'), R('Antegrade vertebral flow')] }],
+        'test:ABI': [{ d: '28-Jan-2025', rows: [R('1.05 R, 1.08 L'), R('Normal')] }],
+        'test:CMRI': [{ d: '12-Sep-2024', rows: [R('No late gadolinium enhancement'), R('LVEF 61%, mild LVH')] }]
       },
       notes: [
         { date: '14-Nov-2026 10:20', type: 'face to face encounter with client', text: 'Follow-up of palpitations. Holter showed atrial ectopy only.\nBP 148/92, repeat 144/90. LDL 3.9 on atorvastatin 20 mg.\nPlan: increase atorvastatin to 40 mg, home BP log, review in 4 weeks.', sign: 'Signed on 14-Nov-2026 10:41 by FAKE-Doctor Carlosdoc' },
@@ -743,6 +869,30 @@ mark.cs-hit { background: #ffff66; color: inherit; padding: 0; }
       notes: []
     }
   };
+
+  /* Test results are kept by measurement type, so any widget can read any type. */
+  Object.keys(PATIENTS).forEach(function (p) {
+    var data = PATIENTS[p].data, tests = PATIENTS[p].tests = {};
+    REGISTRY.forEach(function (b) { if (b.kind === 'latest' && data[b.id]) { tests[b.mtype] = data[b.id]; delete data[b.id]; } });
+    Object.keys(data).forEach(function (k) { if (k.indexOf('test:') === 0) { tests[k.slice(5)] = data[k]; delete data[k]; } });
+  });
+  /* Hover detail for the sample rows (in the real chart, each loader sends it). */
+  function details(list, xs) { xs.forEach(function (x, i) { if (x && list[i]) list[i].x = x; }); }
+  (function () {
+    var d = PATIENTS.full.data;
+    details(d.consultations, ['To FAKE-Dr FAKE-Morrow (Cardiology)\nStatus: completed, report received\nReason: intermittent palpitations',
+      'To FAKE-Dr FAKE-Hollis (Acarology)\nStatus: booked 03-Jun-2024', 'To FAKE-Dr FAKE-Quint (Cetology)\nStatus: waiting for appointment',
+      'To FAKE-Dr FAKE-Hollis (Acarology)\nStatus: cancelled', 'To FAKE-Dr FAKE-Quint (Cetology)\nStatus: completed',
+      'To FAKE-Dr FAKE-Abel (Embryology)\nStatus: completed', 'To FAKE-Dr FAKE-Morrow (Cardiology)\nStatus: completed\nReason: chest pain on exertion']);
+    details(d.medications, ['Ramipril 5 mg PO once daily\nQty 90, 3 repeats \u00b7 started 08-May-2024 \u00b7 long-term\nPrescribed by FAKE-Doctor Carlosdoc',
+      'Atorvastatin 40 mg PO at bedtime\nQty 90, 3 repeats \u00b7 increased from 20 mg 14-Nov-2026 \u00b7 long-term',
+      'Metoprolol tartrate 25 mg PO twice daily\nQty 180, 3 repeats \u00b7 started 21-May-2024 \u00b7 long-term',
+      'Amoxicillin 500 mg PO three times daily for 7 days\nQty 21 \u00b7 ended 15-Feb-2025', 'Naproxen 250 mg PO as needed for pain\nQty 30 \u00b7 stopped 02-Sep-2026']);
+    details(d.ticklers, ['Assigned to FAKE-Doctor Carlosdoc by FAKE-Reception Desk\nPriority: high', 'Assigned to FAKE-Doctor Carlosdoc\nUnread', 'Assigned to FAKE-Nurse FAKE-Lane']);
+    details(d.labs, ['High-sensitivity troponin 18 ng/L (H)\nFrom FAKE-Community Lab \u00b7 not yet acknowledged', 'LDL 3.9 mmol/L (H), HDL 1.1, TG 1.8\nFrom FAKE-Community Lab',
+      'HbA1c 6.1%\nFrom FAKE-Community Lab', 'CBC within normal limits\nFrom FAKE-Community Lab']);
+    details(d.documents, ['Chest X-ray: no acute findings\nRadiology \u00b7 from FAKE-General Hospital', 'Cardiology consult: palpitations, atrial ectopy\nConsult \u00b7 from FAKE-Dr FAKE-Morrow']);
+  })();
 
   /* ------------------------------------------------------------------ *
    * 5. State, stored per viewer (in the real chart: per provider, server side).
@@ -788,15 +938,46 @@ mark.cs-hit { background: #ffff66; color: inherit; padding: 0; }
     if (state.config.boldHead[def.id]) head.classList.add('is-bold');
   }
 
-  /* What the box loader returns (the "server"), before search or grouping. */
-  function rawRows(id) {
-    var d = PATIENTS[state.patient].data[id];
-    if (!Array.isArray(d)) return [];
-    if (!BY_ID[id].latest) return d;
-    if (!d.length) return [];
-    var latest = d[0];   /* newest first, as the server would send it */
-    return latest.rows.map(function (r, i) { return R(r.t, i === 0 ? latest.d : '', r.f, r.v); });
+  /* What the box loader returns (the "server"), before search or grouping. Each widget type reads
+     its own source: a chart list, the latest result of a measurement type, several types, a fixed
+     list of links, or Ocean. */
+  var MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  function dateKey(text) {
+    var m = /^(\d{2})-(\w{3})-(\d{4})/.exec(text || '');
+    return m ? Number(m[3]) * 10000 + MONTHS.indexOf(m[2]) * 100 + Number(m[1]) : 0;
   }
+  function latestOf(mtype) { var l = (PATIENTS[state.patient].tests || {})[mtype]; return l && l.length ? l[0] : null; }
+  function rawRows(id) {
+    var def = defOf(id);
+    if (!def) return [];
+    if (def.kind === 'latest') {
+      var latest = latestOf(def.mtype);   /* newest first, as the server would send it */
+      if (!latest) return [];
+      return latest.rows.map(function (r, i) { return R(r.t, i === 0 ? latest.d : '', r.f, r.v, MTYPES[def.mtype] + ' \u00b7 ' + latest.d); });
+    }
+    if (def.kind === 'findings') {
+      return def.mtypes.map(function (m) {
+        var l = latestOf(m);
+        if (!l) return null;
+        var abn = l.rows.some(function (r) { return r.f.indexOf('abn') >= 0; });
+        var fresh = l.rows.some(function (r) { return r.f.indexOf('new') >= 0; });
+        var row = R(MTYPES[m] + ': ' + l.rows[0].t, l.d, (abn ? ['abn'] : []).concat(fresh ? ['new'] : []), '',
+          l.rows.map(function (r) { return r.t; }).join('\n'));
+        row.k = dateKey(l.d);
+        return row;
+      }).filter(Boolean).sort(function (a, b) { return b.k - a.k; });
+    }
+    if (def.kind === 'links') return def.links.map(function (k) { return R(LINKS[k][0], LINKS[k][1]); });
+    if (def.kind === 'ocean') {
+      return state.config.settings.showOcean
+        ? OCEAN_ACTIONS.map(function (a) { return R(a[0], a[1], [], '', a[2]); })
+        : [R('Ocean is turned off for this clinic', '', ['inactive'], '', 'Administration > eChart Display Settings > Show Ocean')];
+    }
+    var d = PATIENTS[state.patient].data[id];
+    return Array.isArray(d) ? d : [];
+  }
+  /* Chart data, as opposed to a tool's fixed rows: what "never hide data silently" protects. */
+  function hasData(id) { var def = defOf(id); return !!def && !def.tool && rawRows(id).length > 0; }
 
   /* Search: a row matches when its text, value, date or type contains the query. */
   function matches(parts) {
@@ -859,7 +1040,8 @@ mark.cs-hit { background: #ffff66; color: inherit; padding: 0; }
     if (def.dot) li.appendChild(el('span', 'cs-dot'));
     var a = hl(el('a', 'cs-row-title'), r.t);
     a.href = '#';
-    a.title = r.t;
+    /* Hover (or keyboard focus) shows the whole row and its detail; a click opens the item. */
+    li.dataset.tip = [r.t + (r.v ? ' \u00b7 ' + r.v : ''), r.d, r.x].filter(Boolean).join('\n');
     a.setAttribute('data-toast', 'Opens "' + r.t + '" in its viewer, as the legacy box does.');
     li.appendChild(a);
     if (r.v) li.appendChild(hl(el('span', 'cs-row-value'), r.v));
@@ -915,7 +1097,7 @@ mark.cs-hit { background: #ffff66; color: inherit; padding: 0; }
         var left = items - shownItems;
         count.type = 'button';
         count.setAttribute('aria-expanded', pinned ? 'true' : 'false');
-        count.title = left + ' more. ' + (state.config.settings.expandOnHover ? 'Hover or click' : 'Click') + ' to see all ' + items + '.';
+        count.title = left + ' more. ' + (state.config.settings.expandOnHover ? 'Hover the title bar or click' : 'Click') + ' to see all ' + items + '.';
         count.setAttribute('aria-label', 'Showing ' + shownItems + ' of ' + items + '. ' + count.title);
         count.addEventListener('click', function () { state.open[def.id] = !state.open[def.id]; render(); });
       } else {
@@ -940,7 +1122,7 @@ mark.cs-hit { background: #ffff66; color: inherit; padding: 0; }
     add.setAttribute('aria-label', def.add);
     add.title = def.add;
     add.addEventListener('click', function () { openAdd(def); });
-    head.appendChild(add);
+    if (def.add) head.appendChild(add);
     box.appendChild(head);
 
     if (!collapsed) {
@@ -977,7 +1159,7 @@ mark.cs-hit { background: #ffff66; color: inherit; padding: 0; }
     add.setAttribute('aria-label', def.add);
     add.title = def.add;
     add.addEventListener('click', function () { openAdd(def); });
-    head.appendChild(add);
+    if (def.add) head.appendChild(add);
     mini.appendChild(head);
     mini.dataset.box = def.id;
     var ul = el('ul', 'cs-rows');
@@ -990,8 +1172,8 @@ mark.cs-hit { background: #ffff66; color: inherit; padding: 0; }
   function renderDrawer(region, defs) {
     var drawer = el('div', 'cs-drawer');
     /* Boxes with something in them come first, and look different from the empty ones. */
-    defs = defs.slice().sort(function (a, b) { return (rawRows(b.id).length > 0) - (rawRows(a.id).length > 0); });
-    var withData = defs.filter(function (d) { return rawRows(d.id).length > 0; });
+    defs = defs.slice().sort(function (a, b) { return hasData(b.id) - hasData(a.id); });
+    var withData = defs.filter(function (d) { return hasData(d.id); });
     if (withData.length) drawer.classList.add('has-data');
     if (state.open['drawer-' + region]) drawer.classList.add('is-open');
     var panel = drawer;
@@ -1012,11 +1194,12 @@ mark.cs-hit { background: #ffff66; color: inherit; padding: 0; }
     panel.appendChild(head);
     var chips = el('div', 'cs-chips');
     defs.forEach(function (d) {
-      var n = itemCount(rawRows(d.id));
+      var n = hasData(d.id) ? itemCount(rawRows(d.id)) : 0;
       var c = el('span', 'cs-chip' + (n ? ' has-data' : ''), d.title);
       c.dataset.box = d.id;
       c.style.setProperty('--box-color', boxColor(d));
-      c.title = n ? d.title + ': ' + n + ' on file' : d.title + ': nothing recorded';
+      c.title = n ? d.title + ': ' + n + ' on file' + (state.config.modes[d.id] === 'off' ? ' (turned off, but it has data)' : '')
+        : d.tool ? d.title + ' (tool)' : d.title + ': nothing recorded';
       if (n) c.appendChild(el('span', 'cs-chip-n', String(n)));
       chips.appendChild(c);
     });
@@ -1034,10 +1217,11 @@ mark.cs-hit { background: #ffff66; color: inherit; padding: 0; }
     var tucked = [];
     var shown = 0;
     cfg.regions[region].forEach(function (id) {
-      var def = BY_ID[id];
+      var def = defOf(id);
       var mode = cfg.modes[id];
-      if (mode === 'off') return;
       var raw = rawRows(id);
+      /* Off hides a box only while it is empty: one with data waits in "More boxes". */
+      if (mode === 'off') { if (hasData(id)) tucked.push(def); return; }
       var rows = rowsFor(id);
       /* While searching, a box with matches is shown in its column even if it is tucked away,
          and a box with data but no match shrinks to a dimmed title bar. */
@@ -1067,7 +1251,7 @@ mark.cs-hit { background: #ffff66; color: inherit; padding: 0; }
       return;
     }
     shownNotes.forEach(function (n) {
-      var card = el('article', 'cs-note');
+      var card = el('article', 'cs-note' + (n.unsigned ? ' is-unsigned' : ''));
       var body = hl(el('div', 'cs-note-body'), n.text);
       if (n.sign) { body.appendChild(document.createTextNode('\n')); body.appendChild(hl(el('span', 'cs-note-sign'), '[' + n.sign + ']')); }
       card.appendChild(body);
@@ -1088,8 +1272,7 @@ mark.cs-hit { background: #ffff66; color: inherit; padding: 0; }
     var typed = document.getElementById('cs-search').value.trim();
     if (!state.query) { sum.textContent = typed ? 'Keep typing' : ''; return; }
     var rows = 0, boxes = 0;
-    REGISTRY.forEach(function (b) {
-      if (state.config.modes[b.id] === 'off') return;
+    allIds(state.config).map(function (id) { return defOf(id); }).forEach(function (b) {
       var m = itemCount(rowsFor(b.id));
       if (m) { rows += m; boxes++; }
     });
@@ -1173,6 +1356,10 @@ mark.cs-hit { background: #ffff66; color: inherit; padding: 0; }
     if (Object.keys(fit).length) renderAll();
     document.querySelectorAll('.cs-slot.is-open').forEach(placeOpen);
     document.querySelectorAll('.cs-drawer.is-open').forEach(placeDrawer);
+    /* The centre column fits the window too; its notes scroll inside it. */
+    var main = document.querySelector('.cs-col-main');
+    var fitMain = state.config.settings.fitToScreen && !window.matchMedia('(max-width: 40rem)').matches;
+    main.style.maxHeight = fitMain ? Math.max(200, window.innerHeight - (main.getBoundingClientRect().top + window.scrollY) - 4) + 'px' : '';
   }
 
   var resizeTimer = null;
@@ -1261,16 +1448,30 @@ mark.cs-hit { background: #ffff66; color: inherit; padding: 0; }
     return { region: region, host: host };
   }
   var layoutEl = document.getElementById('cs-layout');
+  /* A box dragged out of the hover-opened "More boxes" panel: the first quick move leaves the panel
+     before the browser starts the drag, the panel closes, and the drag is cancelled. So the panel
+     stays open while the button is held down in it. */
+  layoutEl.addEventListener('mousedown', function (e) {
+    var d = e.target.closest && e.target.closest('.cs-drawer');
+    if (d && e.button === 0) d.classList.add('is-held');
+  });
+  document.addEventListener('mouseup', function () {
+    document.querySelectorAll('.cs-drawer.is-held').forEach(function (d) { d.classList.remove('is-held'); });
+  });
   layoutEl.addEventListener('dragstart', function (e) {
     dragId = dragSource(e.target);
     if (!dragId) return;
     e.dataTransfer.effectAllowed = 'move';
-    e.dataTransfer.setData('text/plain', BY_ID[dragId].title);
-    /* No hover-open while dragging: an opening box would cover the drop places. */
-    document.getElementById('cs-root').classList.remove('cs-hover-expand');
-    state.open = {};
+    e.dataTransfer.setData('text/plain', defOf(dragId).title);
+    /* No hover-open while dragging: an opening box would cover the drop places. This waits until
+       the drag has started: hiding the dragged element (a box inside the open "More boxes"
+       panel) during dragstart makes the browser cancel the drag. */
     var src = e.target.closest('.cs-slot, .cs-mini, .cs-chip');
-    setTimeout(function () { if (src) src.classList.add('cs-dragging-src'); }, 0);
+    setTimeout(function () {
+      root.classList.remove('cs-hover-expand');
+      document.querySelectorAll('.cs-slot.is-hover, .cs-drawer.is-open, .cs-drawer.is-held').forEach(function (x) { x.classList.remove('is-hover', 'is-open', 'is-held'); });
+      if (src) src.classList.add('cs-dragging-src');
+    }, 0);
   });
   layoutEl.addEventListener('dragover', function (e) {
     if (!dragId) return;
@@ -1290,7 +1491,7 @@ mark.cs-hit { background: #ffff66; color: inherit; padding: 0; }
     var id = dragId, cfg = state.config;
     if (t.drawer) {
       cfg.modes[id] = 'tuck';
-      toast(BY_ID[id].title + ' moved to "More boxes".');
+      toast(defOf(id).title + ' moved to "More boxes".');
     } else {
       REGIONS.forEach(function (r) { cfg.regions[r] = cfg.regions[r].filter(function (x) { return x !== id; }); });
       var list = cfg.regions[t.region];
@@ -1305,7 +1506,7 @@ mark.cs-hit { background: #ffff66; color: inherit; padding: 0; }
          rule would tuck it straight back into "More boxes". */
       if (!rawRows(id).length) cfg.modes[id] = 'always';
       else if (cfg.modes[id] === 'tuck' || cfg.modes[id] === 'off') cfg.modes[id] = 'auto';
-      toast(BY_ID[id].title + ' moved to the ' + REGION_LABELS[t.region].toLowerCase() + (t.region === 'cpp' ? ' boxes.' : ' column.'));
+      toast(defOf(id).title + ' moved to the ' + REGION_LABELS[t.region].toLowerCase() + (t.region === 'cpp' ? ' boxes.' : ' column.'));
     }
     dragId = null;
     clearDropMarks();
@@ -1342,6 +1543,7 @@ mark.cs-hit { background: #ffff66; color: inherit; padding: 0; }
   function renderConfig() {
     var cfg = state.config;
     document.getElementById('cs-opt-hover').checked = cfg.settings.expandOnHover;
+    document.getElementById('cs-opt-ocean').checked = cfg.settings.showOcean;
     document.getElementById('cs-opt-fit').checked = cfg.settings.fitToScreen;
     document.getElementById('cs-opt-empty').value = cfg.settings.emptyBoxes;
     document.getElementById('cs-preset').value = cfg.preset;
@@ -1377,11 +1579,11 @@ mark.cs-hit { background: #ffff66; color: inherit; padding: 0; }
       var td = el('td', '', REGION_HEADINGS[region] + (cfg.regions[region].length ? '' : ' (empty, so it is hidden)')); td.colSpan = 5; hr.appendChild(td);
       tbody.appendChild(hr);
       cfg.regions[region].forEach(function (id, idx) {
-        var def = BY_ID[id];
+        var def = defOf(id);
         var tr = el('tr');
         var name = el('td');
         var sw = el('span', 'cs-swatch'); sw.style.setProperty('--box-color', boxColor(def));
-        name.appendChild(sw); name.appendChild(document.createTextNode(def.title));
+        name.appendChild(sw); name.appendChild(document.createTextNode(def.title + (def.custom ? ' (widget)' : '')));
         tr.appendChild(name);
 
         var modeTd = el('td');
@@ -1483,7 +1685,7 @@ mark.cs-hit { background: #ffff66; color: inherit; padding: 0; }
   }
 
   function buildBoxSettings() {
-    var id = editing, def = BY_ID[id], cfg = state.config;
+    var id = editing, def = defOf(id), cfg = state.config;
     /* Handlers read state.config when they run: every save replaces the layout object. */
     var body = document.getElementById('cs-box-modal-body');
     body.textContent = '';
@@ -1554,6 +1756,23 @@ mark.cs-hit { background: #ffff66; color: inherit; padding: 0; }
     size.addEventListener('change', function () { if (size.value === 'md') delete state.config.text[id]; else state.config.text[id] = size.value; commit(); });
     body.appendChild(field('Text size', size));
 
+    if (def.custom) {
+      var w = cfg.widgets[id];
+      var what = WIDGET_TYPES[w.type].label + (w.type === 'latest' ? ': ' + MTYPES[w.settings.mtype]
+        : w.type === 'findings' ? ': ' + w.settings.mtypes.map(function (m) { return MTYPES[m]; }).join(', ')
+        : w.type === 'links' ? ': ' + w.settings.links.length + ' links' : '');
+      var info = el('div', 'small text-body-secondary mt-2', 'Widget \u00b7 ' + what);
+      body.appendChild(info);
+      var rm = el('button', 'btn btn-sm btn-outline-danger mt-2', 'Remove this widget');
+      rm.type = 'button';
+      rm.addEventListener('click', function () {
+        delete state.config.widgets[id];
+        commit();   /* before closing: closing the dialog redraws the panel from the layout */
+        if (window.bootstrap) window.bootstrap.Modal.getOrCreateInstance(boxModalEl).hide();
+        toast(def.title + ' widget removed.');
+      });
+      body.appendChild(rm);
+    }
     if (def.sorts) {
       var order = selectOf('cs-b-order', { date: 'By date, newest first', type: 'Grouped by type' }, cfg.sort[id] || 'date');
       order.addEventListener('change', function () { if (order.value === 'type') state.config.sort[id] = 'type'; else delete state.config.sort[id]; commit(); });
@@ -1584,7 +1803,7 @@ mark.cs-hit { background: #ffff66; color: inherit; padding: 0; }
   Object.keys(PATIENTS).forEach(function (p) {
     var ch = openChannel(p);
     if (ch) ch.onmessage = function (e) {
-      if (p === state.patient && e.data && BY_ID[e.data.block]) refreshBlock(e.data.block);
+      if (p === state.patient && e.data && defOf(e.data.block)) refreshBlock(e.data.block);
     };
   });
   /* What a popup does after it saves: say which box changed. */
@@ -1601,14 +1820,16 @@ mark.cs-hit { background: #ffff66; color: inherit; padding: 0; }
       render();
       var s = slotOf(id);
       if (s) { s.classList.add('is-refreshed'); setTimeout(function () { s.classList.remove('is-refreshed'); }, 1800); }
-      toast(BY_ID[id].title + ' reloaded by itself. The rest of the chart and the page did not reload.');
+      toast(defOf(id).title + ' reloaded by itself. The rest of the chart and the page did not reload.');
       setTimeout(function () { clearNew(id); }, 2800);
     }, 400);
   }
   function clearNew(id) {
-    var d = PATIENTS[state.patient].data[id] || [];
-    d.forEach(function (r) {
-      (r.rows || [r]).forEach(function (x) { x.f = x.f.filter(function (f) { return f !== 'new'; }); });
+    var p = PATIENTS[state.patient];
+    [p.data[id] || []].concat(Object.keys(p.tests).map(function (k) { return p.tests[k]; })).forEach(function (list) {
+      list.forEach(function (r) {
+        (r.rows || [r]).forEach(function (x) { x.f = x.f.filter(function (f) { return f !== 'new'; }); });
+      });
     });
   }
 
@@ -1636,7 +1857,14 @@ mark.cs-hit { background: #ffff66; color: inherit; padding: 0; }
     document.getElementById('cs-add-modal-title').textContent = def.add;
     var f = document.getElementById('cs-add-fields');
     f.textContent = '';
-    if (def.latest) {
+    if (def.kind === 'latest' || def.kind === 'findings') {
+      if (def.kind === 'findings') {
+        var tw = el('div', 'mb-2');
+        var tl = el('label', 'form-label', 'Test'); tl.htmlFor = 'cs-a-mtype';
+        tw.appendChild(tl);
+        tw.appendChild(selectOf('cs-a-mtype', def.mtypes.reduce(function (o, m) { o[m] = MTYPES[m]; return o; }, {}), def.mtypes[0]));
+        f.appendChild(tw);
+      }
       f.appendChild(input('cs-a-date', 'Test date', { value: today(), required: true }));
       f.appendChild(input('cs-a-text', 'Findings, one per line', { area: true, required: true }));
     } else {
@@ -1653,7 +1881,7 @@ mark.cs-hit { background: #ffff66; color: inherit; padding: 0; }
     if (!def.plain) {
       var chk = el('div', 'form-check');
       var cb = el('input', 'form-check-input'); cb.type = 'checkbox'; cb.id = 'cs-a-abn';
-      var cl = el('label', 'form-check-label', def.latest ? 'First finding is abnormal' : 'Abnormal or urgent'); cl.htmlFor = 'cs-a-abn';
+      var cl = el('label', 'form-check-label', def.mtype || def.mtypes ? 'First finding is abnormal' : 'Abnormal or urgent'); cl.htmlFor = 'cs-a-abn';
       chk.appendChild(cb); chk.appendChild(cl); f.appendChild(chk);
     }
     if (window.bootstrap) window.bootstrap.Modal.getOrCreateInstance(addModalEl).show();
@@ -1665,9 +1893,11 @@ mark.cs-hit { background: #ffff66; color: inherit; padding: 0; }
     var val = function (id) { var n = document.getElementById(id); return n ? n.value.trim() : ''; };
     var abn = document.getElementById('cs-a-abn');
     var flags = ['new'].concat(abn && abn.checked ? ['abn'] : []);
-    var data = PATIENTS[state.patient].data;
-    var list = data[def.id] = Array.isArray(data[def.id]) ? data[def.id] : [];
-    if (def.latest) {
+    var isTest = def.kind === 'latest' || def.kind === 'findings';
+    var store = isTest ? PATIENTS[state.patient].tests : PATIENTS[state.patient].data;
+    var key = isTest ? (def.kind === 'latest' ? def.mtype : val('cs-a-mtype')) : def.id;
+    var list = store[key] = Array.isArray(store[key]) ? store[key] : [];
+    if (isTest) {
       var lines = val('cs-a-text').split('\n').map(function (x) { return x.trim(); }).filter(Boolean);
       if (!lines.length) return;
       list.unshift({ d: val('cs-a-date'), rows: lines.map(function (t, i) { return R(t, '', i === 0 ? flags : ['new']); }) });
@@ -1680,6 +1910,175 @@ mark.cs-hit { background: #ffff66; color: inherit; padding: 0; }
     if (window.bootstrap) window.bootstrap.Modal.getOrCreateInstance(addModalEl).hide();
     /* The mockup's data stands in for the server; the popup only says which box changed. */
     announce(def.id);
+  });
+
+  /* ------------------------------------------------------------------ *
+   * 9b. Add a widget: pick a type, then its settings. The result is one
+   *     entry in the layout's "widgets", placed at the top of a column.
+   * ------------------------------------------------------------------ */
+  var widgetModalEl = document.getElementById('cs-widget-modal');
+  function hasWidgetType(type) { var w = state.config.widgets; return Object.keys(w).some(function (k) { return w[k].type === type; }); }
+  function checkList(name, options, checked) {
+    var wrap = el('div', 'cs-checks');
+    wrap.setAttribute('role', 'group');
+    Object.keys(options).forEach(function (k) {
+      var id = 'cs-w-' + name + '-' + k;
+      var d = el('div', 'form-check');
+      var cb = el('input', 'form-check-input'); cb.type = 'checkbox'; cb.id = id; cb.name = name; cb.value = k; cb.checked = checked.indexOf(k) >= 0;
+      var l = el('label', 'form-check-label', Array.isArray(options[k]) ? options[k][0] + ' (' + options[k][1] + ')' : options[k] + ' (' + k + ')');
+      l.htmlFor = id;
+      d.appendChild(cb); d.appendChild(l); wrap.appendChild(d);
+    });
+    return wrap;
+  }
+  function spaced(node) { node.classList.add('mb-2'); return node; }
+  function buildWidgetForm(type) {
+    var f = document.getElementById('cs-widget-fields');
+    f.textContent = '';
+    var types = {};
+    Object.keys(WIDGET_TYPES).forEach(function (k) { types[k] = WIDGET_TYPES[k].label + (WIDGET_TYPES[k].single && hasWidgetType(k) ? ' (already added)' : ''); });
+    var sel = selectOf('cs-w-type', types, type);
+    sel.addEventListener('change', function () { buildWidgetForm(sel.value); });
+    f.appendChild(spaced(field('Type', sel, WIDGET_TYPES[type].help)));
+    if (type === 'latest') {
+      f.appendChild(spaced(field('Measurement type', selectOf('cs-w-mtype', Object.keys(MTYPES).reduce(function (o, k) { o[k] = MTYPES[k] + ' (' + k + ')'; return o; }, {}), 'MIBI'))));
+    } else if (type === 'findings') {
+      var g = el('div', 'mb-2'); g.appendChild(el('div', 'form-label', 'Measurement types'));
+      g.appendChild(checkList('mtypes', MTYPES, ['CAC', 'CAROT', 'ABI'])); f.appendChild(g);
+    } else if (type === 'links') {
+      var g2 = el('div', 'mb-2'); g2.appendChild(el('div', 'form-label', 'Links'));
+      g2.appendChild(checkList('links', LINKS, ['consultNote', 'echoReq', 'holterReq', 'chads'])); f.appendChild(g2);
+    } else if (type === 'ocean') {
+      f.appendChild(el('p', 'small text-body-secondary mb-2', hasWidgetType('ocean') ? 'This layout already has the Ocean widget.'
+        : 'On the real page this box loads Ocean\'s own toolbar from the clinic\'s Ocean host, as the legacy eChart does. Here it shows stand-ins.'));
+    }
+    var title = el('input', 'form-control form-control-sm');
+    title.id = 'cs-w-title'; title.maxLength = 40; title.placeholder = 'Default: the type or test name';
+    f.appendChild(spaced(field('Title', title)));
+    f.appendChild(field('Column', selectOf('cs-w-col', REGION_HEADINGS, 'right')));
+  }
+  document.getElementById('cs-add-widget').addEventListener('click', function () {
+    buildWidgetForm('latest');
+    if (window.bootstrap) window.bootstrap.Modal.getOrCreateInstance(widgetModalEl).show();
+  });
+  document.getElementById('cs-widget-form').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var type = document.getElementById('cs-w-type').value;
+    if (WIDGET_TYPES[type].single && hasWidgetType(type)) { toast('This layout already has the ' + WIDGET_TYPES[type].label + ' widget.'); return; }
+    var checked = function (name) { return Array.prototype.map.call(document.querySelectorAll('input[name="' + name + '"]:checked'), function (c) { return c.value; }); };
+    var settings = {};
+    if (type === 'latest') settings.mtype = document.getElementById('cs-w-mtype').value;
+    if (type === 'findings') settings.mtypes = checked('mtypes');
+    if (type === 'links') settings.links = checked('links');
+    var w = cleanWidget({ type: type, title: document.getElementById('cs-w-title').value, settings: settings });
+    if (!w) { toast('Pick at least one.'); return; }
+    var n = 1;
+    while (state.config.widgets['w' + n]) n++;
+    var id = 'w' + n, col = document.getElementById('cs-w-col').value;
+    state.config.widgets[id] = w;
+    state.config.regions[col].unshift(id);
+    state.config.modes[id] = 'always';
+    if (window.bootstrap) window.bootstrap.Modal.getOrCreateInstance(widgetModalEl).hide();
+    commit();
+    toast(w.title + ' added to the top of the ' + REGION_HEADINGS[col].toLowerCase() + '.');
+  });
+
+  /* ------------------------------------------------------------------ *
+   * 9c. Hover. A box opens from its title bar (after the hover delay) and
+   *     stays open while the pointer is over it. Its rows are then free for
+   *     their own hover detail, and a click on a row opens the item.
+   * ------------------------------------------------------------------ */
+  var hoverTimer = null;
+  var HEAD_SEL = '.cs-slot.can-expand > .cs-box > .cs-head';
+  root.addEventListener('mouseover', function (e) {
+    if (!root.classList.contains('cs-hover-expand') || dragId) return;
+    var head = e.target.closest && e.target.closest(HEAD_SEL);
+    if (!head) return;
+    var slot = head.parentNode.parentNode;
+    if (slot.classList.contains('is-hover')) return;
+    clearTimeout(hoverTimer);
+    hoverTimer = setTimeout(function () {
+      if (!slot.isConnected) return;
+      document.querySelectorAll('.cs-slot.is-hover').forEach(function (x) { if (x !== slot) x.classList.remove('is-hover'); });
+      placeOpen(slot);
+      slot.classList.add('is-hover');
+    }, state.config.settings.sizes.hoverDelay);
+  });
+  root.addEventListener('mouseout', function (e) {
+    var head = e.target.closest && e.target.closest(HEAD_SEL);
+    if (head && !(e.relatedTarget && head.contains(e.relatedTarget))) clearTimeout(hoverTimer);
+    var box = e.target.closest && e.target.closest('.cs-slot.is-hover > .cs-box');
+    if (box && !(e.relatedTarget && box.contains(e.relatedTarget))) box.parentNode.classList.remove('is-hover');
+  });
+
+  /* Row detail: the whole row (never cut off), its date and what the loader knows about it. */
+  var tip = document.getElementById('cs-tip');
+  var tipTimer = null;
+  function hideTip() { clearTimeout(tipTimer); tip.hidden = true; }
+  function showTip(row) {
+    if (!row.isConnected || !row.dataset.tip) return;
+    tip.textContent = row.dataset.tip;
+    tip.hidden = false;
+    var r = row.getBoundingClientRect();
+    var w = tip.offsetWidth, h = tip.offsetHeight;
+    var left = Math.min(Math.max(4, r.left), window.innerWidth - w - 4);
+    var top = r.bottom + 2;
+    if (top + h > window.innerHeight - 4) top = Math.max(4, r.top - h - 2);
+    tip.style.left = left + 'px';
+    tip.style.top = top + 'px';
+  }
+  root.addEventListener('mouseover', function (e) {
+    var row = e.target.closest && e.target.closest('.cs-row[data-tip]');
+    if (!row || dragId || (e.relatedTarget && row.contains(e.relatedTarget))) return;
+    clearTimeout(tipTimer);
+    tipTimer = setTimeout(function () { showTip(row); }, 350);
+  });
+  root.addEventListener('mouseout', function (e) {
+    var row = e.target.closest && e.target.closest('.cs-row[data-tip]');
+    if (row && !(e.relatedTarget && row.contains(e.relatedTarget))) hideTip();
+  });
+  root.addEventListener('focusin', function (e) { var row = e.target.closest && e.target.closest('.cs-row[data-tip]'); if (row) showTip(row); else hideTip(); });
+  root.addEventListener('focusout', hideTip);
+  ['click', 'dragstart'].forEach(function (t) { root.addEventListener(t, hideTip); });
+  window.addEventListener('scroll', hideTip, true);
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') hideTip(); });
+
+  /* ------------------------------------------------------------------ *
+   * 9d. New encounter note: the legacy editor's essentials (encounter type,
+   *     the "[date .: ]" stamp, Save / Sign & Save / Sign, Save & Bill).
+   *     On the real page this is the legacy editor itself, brought in.
+   *     Saved notes stay read only.
+   * ------------------------------------------------------------------ */
+  var ENC_TYPES = ['face to face encounter with client', 'telephone encounter with client', 'video encounter with client',
+    'email encounter with client', 'encounter without client'];
+  var encType = document.getElementById('cs-enc-type');
+  var encText = document.getElementById('cs-enc-text');
+  var encStatus = document.getElementById('cs-enc-status');
+  ENC_TYPES.forEach(function (t) { var o = el('option', '', t); o.value = t; encType.appendChild(o); });
+  function nowTime() { var d = new Date(); return ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2); }
+  function stamp() { return '[' + today() + ' .: ]\n'; }
+  function resetEditor() {
+    encText.value = stamp();
+    encStatus.textContent = 'New note';
+    document.getElementById('cs-enc-date').textContent = 'Encounter date: ' + today();
+  }
+  resetEditor();
+  encText.addEventListener('input', function () { encStatus.textContent = 'Not saved yet'; });
+  document.getElementById('cs-patient-pick').addEventListener('change', resetEditor);
+  document.getElementById('cs-editor').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var how = e.submitter ? e.submitter.value : 'save';
+    var text = encText.value.trim();
+    if (!text || text === stamp().trim()) { toast('Type the note first.'); encText.focus(); return; }
+    var when = today() + ' ' + nowTime();
+    var who = 'FAKE-Doctor Carlosdoc';
+    PATIENTS[state.patient].notes.unshift({ date: when, type: encType.value, text: text, unsigned: how === 'save',
+      sign: (how === 'save' ? 'Saved, not signed, on ' : 'Signed on ') + when + ' by ' + who });
+    resetEditor();
+    renderNotes();
+    renderSearchSummary();
+    toast(how === 'bill' ? 'Signed and saved. On the real page the billing screen opens next for this encounter.'
+      : how === 'sign' ? 'Note signed and saved.' : 'Note saved. It stays unsigned until it is signed.');
   });
 
   /* ------------------------------------------------------------------ *
@@ -1720,13 +2119,21 @@ mark.cs-hit { background: #ffff66; color: inherit; padding: 0; }
   layoutPick.addEventListener('change', function () {
     /* Keeps the behaviour and size settings; swaps which boxes go where. */
     var settings = state.config.settings;
+    var old = state.config;
     state.config = fromPreset(layoutPick.value);
+    /* ...and the provider's own widgets, at the top of the same columns. */
+    REGIONS.forEach(function (r) {
+      var mine = old.regions[r].filter(function (id) { return has(old.widgets, id); });
+      mine.forEach(function (id) { state.config.widgets[id] = old.widgets[id]; state.config.modes[id] = old.modes[id]; });
+      state.config.regions[r] = mine.concat(state.config.regions[r]);
+    });
     state.config.settings = settings;
     state.open = {};
     commit();
   });
   document.getElementById('cs-reset').addEventListener('click', function () { state.config = fromPreset(presetSel.value); state.open = {}; commit(); toast('Layout reset to ' + PRESETS[presetSel.value].label + '.'); });
   document.getElementById('cs-opt-hover').addEventListener('change', function (e) { state.config.settings.expandOnHover = e.target.checked; commit(); });
+  document.getElementById('cs-opt-ocean').addEventListener('change', function (e) { state.config.settings.showOcean = e.target.checked; commit(); });
   document.getElementById('cs-opt-fit').addEventListener('change', function (e) { state.config.settings.fitToScreen = e.target.checked; commit(); });
   document.getElementById('cs-opt-empty').addEventListener('change', function (e) { state.config.settings.emptyBoxes = e.target.value; commit(); });
   document.getElementById('cs-scope').addEventListener('change', function (e) {

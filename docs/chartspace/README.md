@@ -20,10 +20,10 @@ What it demonstrates, and where each piece stands in the real page:
 | Three columns at every width but a phone, legacy font and row height (12px Arial, 18px rows) | Yes | Yes |
 | Fit columns to the screen: each side column shares the window height among its boxes (every box with rows gets one, then one more in turn), so the last box is on screen without scrolling; taller windows show more rows | Yes, with a switch | Yes, always on wider than a phone |
 | "6 of 18 ▾" in the header (the button that opens the box) and a faded last row, so a box that is showing everything looks different from one that isn't, without an extra row | Yes | Yes |
-| Expand a box on hover (overlays the boxes below, widens toward the centre), with a provider setting to turn it off | Yes | Yes: Preferences > eChart > "Expand ChartSpace Boxes on Hover" |
+| Expand a box on hover (overlays the boxes below, widens toward the centre), with a provider setting to turn it off. In the mockup a box opens only from its title bar (or the "6 of 18 ▾" count) and stays open while the pointer is over it, so the rows are free for their own hover | Yes | Yes, but from anywhere on the box: Preferences > eChart > "Expand ChartSpace Boxes on Hover" |
 | An open box stays inside the window: down when it fits, otherwise moved up just enough (never above the patient bar), and capped at the rows the window can hold with the rest scrolling inside it; the "More boxes" drawer opens upwards at the bottom of a column | Yes | Boxes yes (no drawer yet) |
 | Sizes as variables (`--cs-visible-rows`, `--cs-row-h`, column widths, open-box width, hover delay) | Yes, with sliders | Variables in place; no clinic setting writes them yet |
-| Each box shown, always shown, tucked away or off; moved between columns and reordered by dragging its title bar (or a "More boxes" chip) to either side column or the history boxes, or onto "More boxes" to tuck it; the ⚙ dialog does the same from the keyboard | Yes | Presets only (`ChartSpacePreset`) |
+| Each box shown, always shown, tucked away or off; moved between columns and reordered by dragging its title bar (or a "More boxes" chip) to either side column or the history boxes, or onto "More boxes" to tuck it; the ⚙ dialog does the same from the keyboard. Data is never hidden silently: "off" hides a box only while it is empty, and one with data waits in "More boxes" | Yes | Presets only (`ChartSpacePreset`) |
 | Cardiology preset: the left column and history boxes as the default without the GP-only ones (preventions, social history, medical history, ongoing concerns); the right column shows only the most recent ECG, ECHO, EST, SECHO, HOLT and ANGIO measurement (one finding per row), then "Other Cardiac Findings" (every other cardiac result, newest first). A test with no result follows the empty-box rule. Switch with "Layout:" in the patient bar | Yes | Not yet (needs a measurement-type box loader, a clinic list of "other" cardiac types and a `CARDIOLOGY` preset) |
 | A box reloads by itself after something is added: the popup says which box changed on a per-patient `BroadcastChannel` (as the legacy Tickler popup already does) and only that box is fetched again | Yes ("+" opens a stand-in for the popup) | Not yet |
 | Search the chart: filters every box and the notes as you type and marks the matches; tucked boxes with matches come back into their column, boxes with nothing matching shrink to a dimmed title bar. `/` jumps to it, Escape clears it | Yes | Not yet |
@@ -32,11 +32,16 @@ What it demonstrates, and where each piece stands in the real page:
 | "More boxes" tells empty boxes from boxes with data without using red (red means an abnormal result): empty ones are dashed and faded, ones with data are solid with a yellow side and a count badge, data first; its title shows a yellow ▲ and "N with data", or "all empty" | Yes | Not yet |
 | Empty boxes: tucked into "More boxes", collapsed to the title bar, or shown empty | Yes | Tucked into the "Hidden" panel |
 | "More boxes": one box of boxes for the whole page, at the end of the right column, that opens on hover; each tucked box remembers its own column | Yes | Not yet (the "Hidden" button) |
-| History (CPP) boxes and read-only encounter notes in the centre | Yes | Placeholder text; next to build |
+| Row detail on hover: the whole row (never cut off by "…"), its date, and what the loader knows about it, such as the consultant and status of a consultation, the full prescription, or an eForm's subject. A click opens the item | Yes | Not yet (each loader needs to send the detail) |
+| Widgets: a box is a widget type plus settings, so one type makes many boxes. Types: Latest result (one measurement type), Findings (the latest of several types), Links (eForms, reports, calculators) and Ocean. The built-in boxes are widgets with fixed settings; a provider adds their own from "Add a widget…", and they are stored in the layout as `widgets: { id: { type, title, settings } }`. Only listed types and settings are kept, and they carry over when the layout is switched | Yes | Not yet (loaders that take settings) |
+| Ocean widget: Ocean's toolbar in a box, shown only where the clinic's "Show Ocean" eChart setting is on, as in the legacy eChart (`CustomInterfaceTag`, `ocean_host`). One per layout | Stand-in rows | Not yet |
+| History (CPP) boxes and encounter notes in the centre; saved notes are read only, and the notes scroll inside the column | Yes | Placeholder text; next to build |
+| New note: the legacy editor's essentials above the notes: encounter type, the "[date .: ]" stamp, Save, Sign & Save, and Sign, Save & Bill | Stand-in | Not yet (the legacy editor is to be brought in for now) |
 | Per-provider layout with a clinic default | Scope selector | Yes (`ChartSpaceLayoutService`) |
 
 The stored-layout JSON shown at the bottom of the mockup's configuration panel is the proposed
-shape for a provider's own layout: box ids, per-box mode and row count, and the size settings.
+shape for a provider's own layout: box ids, per-box mode and row count, their own widgets, and the
+size settings.
 It never contains patient data.
 
 ## Test patients
