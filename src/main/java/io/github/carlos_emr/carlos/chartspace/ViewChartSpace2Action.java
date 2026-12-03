@@ -23,6 +23,8 @@ package io.github.carlos_emr.carlos.chartspace;
 
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferenceResolver;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.servlet.http.HttpServletRequest;
@@ -68,6 +70,7 @@ public class ViewChartSpace2Action extends ActionSupport {
     private final transient DemographicManager demographicManager;
     private final transient ChartSpaceLayoutService layoutService;
     private final transient EchartDisplayPreferenceResolver displayPreferences;
+    private final transient SecurityInfoManager securityInfoManager;
 
     /**
      * Creates the action for Struts-managed instantiation paths, resolving
@@ -78,7 +81,7 @@ public class ViewChartSpace2Action extends ActionSupport {
     public ViewChartSpace2Action() {
         this(SpringUtils.getBean(ChartSpaceRequestValidator.class), SpringUtils.getBean(DemographicManager.class),
                 SpringUtils.getBean(ChartSpaceLayoutService.class),
-                SpringUtils.getBean(EchartDisplayPreferenceResolver.class));
+                SpringUtils.getBean(EchartDisplayPreferenceResolver.class), SpringUtils.getBean(SecurityInfoManager.class));
     }
 
     /**
@@ -88,15 +91,18 @@ public class ViewChartSpace2Action extends ActionSupport {
      * @param demographicManager privilege-aware patient lookup for the page header
      * @param layoutService the layout the provider sees: theirs, the clinic default or the built-in one
      * @param displayPreferences the provider's eChart display settings (ChartSpace hover behaviour)
+     * @param securityInfoManager whether the provider may change their own layout or the clinic's
      */
     @Autowired
     public ViewChartSpace2Action(ChartSpaceRequestValidator validator, DemographicManager demographicManager,
                                  ChartSpaceLayoutService layoutService,
-                                 EchartDisplayPreferenceResolver displayPreferences) {
+                                 EchartDisplayPreferenceResolver displayPreferences,
+                                 SecurityInfoManager securityInfoManager) {
         this.validator = validator;
         this.demographicManager = demographicManager;
         this.layoutService = layoutService;
         this.displayPreferences = displayPreferences;
+        this.securityInfoManager = securityInfoManager;
     }
 
     @Override
@@ -126,6 +132,10 @@ public class ViewChartSpace2Action extends ActionSupport {
         request.setAttribute("csLayoutLabelKey", layout.preset().labelKey());
         request.setAttribute("csLayoutSource", layout.source().name());
         request.setAttribute("csLayoutCustomised", layout.customised());
+        // Which layout controls the page offers; the save endpoint checks the same privileges again.
+        LoggedInInfo loggedIn = validated.get().loggedInInfo();
+        request.setAttribute("csCanEditLayout", securityInfoManager.hasPrivilege(loggedIn, "_pref", "w", null));
+        request.setAttribute("csCanSaveClinicLayout", securityInfoManager.hasPrivilege(loggedIn, "_admin", "w", null));
         request.setAttribute("csExpandOnHover", displayPreferences
                 .resolve(validated.get().loggedInInfo().getLoggedInProviderNo()).chartSpaceExpandOnHover());
         // The way back to the legacy eChart for the same encounter (#4349); the JSP encodes it.

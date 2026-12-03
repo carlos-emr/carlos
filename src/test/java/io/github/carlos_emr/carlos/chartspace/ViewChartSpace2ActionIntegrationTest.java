@@ -91,6 +91,7 @@ class ViewChartSpace2ActionIntegrationTest extends CarlosWebTestBase {
         when(caseManagementManager.isClientInProgramDomain(anyString(), anyString())).thenReturn(true);
         // The no-arg constructor resolves the validator through SpringUtils.
         replaceSpringUtilsBean(ChartSpaceRequestValidator.class, new ChartSpaceRequestValidator(mockSecurityInfoManager, caseManagementManager));
+        replaceSpringUtilsBean(io.github.carlos_emr.carlos.managers.SecurityInfoManager.class, mockSecurityInfoManager);
         demographicManager = mock(DemographicManager.class);
         when(demographicManager.getDemographic(any(LoggedInInfo.class), anyInt()))
                 .thenReturn(new Demographic(2, "FAKE-Given", "FAKE-Family"));

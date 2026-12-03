@@ -44,6 +44,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
@@ -97,7 +98,7 @@ class ViewChartSpace2ActionUnitTest {
         displayPreferences = mock(EchartDisplayPreferenceResolver.class);
         when(displayPreferences.resolve("999998")).thenReturn(EchartDisplayPreferences.fromStoredValues(java.util.Map.of()));
         action = new ViewChartSpace2Action(new ChartSpaceRequestValidator(securityInfoManager, caseManagementManager),
-                demographicManager, layoutService, displayPreferences);
+                demographicManager, layoutService, displayPreferences, securityInfoManager);
     }
 
     private static Demographic fakePatient() {
@@ -196,6 +197,18 @@ class ViewChartSpace2ActionUnitTest {
         assertThat(request.getAttribute("csLayoutLabelKey")).isEqualTo("chartspace.layout.eyeCare");
         assertThat(request.getAttribute("csLayoutSource")).isEqualTo("PROVIDER");
         assertThat(request.getAttribute("csLayoutCustomised")).isEqualTo(true);
+    }
+
+    @Test
+    void shouldOfferLayoutEditing_onlyWithTheMatchingPrivileges() throws Exception {
+        request.setParameter("demographicNo", "2");
+        when(securityInfoManager.hasPrivilege(any(), eq("_eChart"), eq("r"), eq("2"))).thenReturn(true);
+        when(securityInfoManager.hasPrivilege(any(), eq("_pref"), eq("w"), isNull())).thenReturn(true);
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+
+        assertThat(request.getAttribute("csCanEditLayout")).isEqualTo(true);
+        assertThat(request.getAttribute("csCanSaveClinicLayout")).isEqualTo(false);
     }
 
     @Test

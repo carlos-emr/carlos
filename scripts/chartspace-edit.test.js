@@ -1,0 +1,88 @@
+/* SPDX-License-Identifier: GPL-2.0-or-later */
+const assert = require('node:assert/strict');
+const test = require('node:test');
+
+const edit = require('../src/main/webapp/js/chartspace/chartspace-edit.js');
+
+const BASE = Object.freeze({
+  version: 2, preset: 'familyPractice',
+  top: [], left: ['preventions', 'ticklers', 'labs'], right: ['allergies', 'medications'],
+  boxes: { labs: { mode: 'tuck' } }, widgets: {}
+});
+
+test('moveTo puts a box before another one in a different column and leaves the input alone', () => {
+  const out = edit.moveTo(BASE, 'allergies', 'left', 'ticklers', true);
+  assert.deepEqual(out.left, ['preventions', 'allergies', 'ticklers', 'labs']);
+  assert.deepEqual(out.right, ['medications']);
+  assert.deepEqual(BASE.left, ['preventions', 'ticklers', 'labs'], 'input unchanged');
+});
+
+test('moveTo appends at the end when there is no box to go before', () => {
+  assert.deepEqual(edit.moveTo(BASE, 'ticklers', 'right', null, true).right, ['allergies', 'medications', 'ticklers']);
+  assert.deepEqual(edit.moveTo(BASE, 'ticklers', 'right', 'nope', true).right, ['allergies', 'medications', 'ticklers']);
+});
+
+test('moveTo takes a box out of More boxes: shown with data, always shown when empty', () => {
+  assert.equal(edit.moveTo(BASE, 'labs', 'right', null, true).boxes.labs, undefined, 'auto is the default');
+  assert.deepEqual(edit.moveTo(BASE, 'labs', 'right', null, false).boxes.labs, { mode: 'always' });
+  assert.deepEqual(edit.moveTo(BASE, 'ticklers', 'right', null, false).boxes.ticklers, { mode: 'always' });
+});
+
+test('moveTo refuses a fifth box above the notes but reorders within a full top row', () => {
+  const full = Object.assign({}, BASE, { top: ['a', 'b', 'c', 'd'] });
+  assert.equal(edit.moveTo(full, 'ticklers', 'top', null, true), null);
+  assert.deepEqual(edit.moveTo(full, 'd', 'top', 'a', true).top, ['d', 'a', 'b', 'c']);
+});
+
+test('moveTo ignores an unknown box or region', () => {
+  assert.deepEqual(edit.moveTo(BASE, 'bogus', 'left', null, true).left, BASE.left);
+  assert.deepEqual(edit.moveTo(BASE, 'ticklers', 'hidden', null, true).left, BASE.left);
+});
+
+test('moveBy moves one place and stops at either end', () => {
+  assert.deepEqual(edit.moveBy(BASE, 'ticklers', -1).left, ['ticklers', 'preventions', 'labs']);
+  assert.deepEqual(edit.moveBy(BASE, 'ticklers', 1).left, ['preventions', 'labs', 'ticklers']);
+  assert.deepEqual(edit.moveBy(BASE, 'preventions', -1).left, BASE.left);
+  assert.deepEqual(edit.moveBy(BASE, 'labs', 1).left, BASE.left);
+});
+
+test('setSetting keeps allowed values and drops the entry once only defaults are left', () => {
+  let out = edit.setSetting(BASE, 'ticklers', 'color', '#FF6600');
+  out = edit.setSetting(out, 'ticklers', 'rows', '4');
+  out = edit.setSetting(out, 'ticklers', 'bold', true);
+  out = edit.setSetting(out, 'ticklers', 'text', 'lg');
+  assert.deepEqual(out.boxes.ticklers, { color: '#ff6600', rows: 4, bold: true, text: 'lg', mode: 'auto' });
+  ['color', 'rows', 'bold', 'text'].forEach((key) => { out = edit.setSetting(out, 'ticklers', key, null); });
+  assert.equal(out.boxes.ticklers, undefined);
+});
+
+test('setSetting resets a value outside the lists to the default, as the server would', () => {
+  const bad = [['color', 'red'], ['color', '#abc'], ['rows', 0], ['rows', 31], ['rows', 2.5], ['text', 'md'],
+    ['text', 'huge'], ['bold', 'true'], ['mode', 'hidden']];
+  bad.forEach(([key, value]) => {
+    assert.equal(edit.setSetting(BASE, 'ticklers', key, value).boxes.ticklers, undefined, key + '=' + value);
+  });
+  assert.deepEqual(edit.setSetting(BASE, 'labs', 'mode', 'hidden').boxes.labs, undefined, 'an unknown mode resets to shown');
+});
+
+test('setSetting ignores a box the layout does not place and an unknown setting', () => {
+  assert.deepEqual(edit.setSetting(BASE, 'bogus', 'rows', 5).boxes, BASE.boxes);
+  assert.deepEqual(edit.setSetting(BASE, 'ticklers', 'css', 'x').boxes, BASE.boxes);
+});
+
+test('settingsOf fills in defaults and never reads inherited keys', () => {
+  assert.deepEqual(edit.settingsOf(BASE, 'labs'), { mode: 'tuck', rows: undefined, color: undefined, text: undefined, bold: false });
+  assert.equal(edit.settingsOf(BASE, 'constructor').mode, 'auto');
+});
+
+test('resetBox returns a box to its defaults without moving it', () => {
+  const out = edit.resetBox(BASE, 'labs');
+  assert.equal(out.boxes.labs, undefined);
+  assert.deepEqual(out.left, BASE.left);
+});
+
+test('textOn picks black on light colours and white on dark ones', () => {
+  assert.equal(edit.textOn('#ffff99'), '#000000');
+  assert.equal(edit.textOn('#7d2252'), '#ffffff');
+  assert.equal(edit.textOn('red'), '');
+});

@@ -4,7 +4,7 @@
  *
  * Supports only what chartspace.js and chartspace-allergies.js use:
  * createElement, getElementById (attached nodes only), className, textContent
- * (assigning replaces all children), appendChild (re-parents), removeChild,
+ * (assigning replaces all children), appendChild and insertBefore (re-parent), removeChild,
  * firstChild, parentNode, set/get/has/removeAttribute, hidden, disabled,
  * focus() + document.activeElement, contains, addEventListener, and
  * querySelector('.modal.show') -> null. Any other selector throws so an
@@ -70,6 +70,22 @@ class FakeElement {
       child.parentNode.removeChild(child);
     }
     this.childNodes.push(child);
+    child.parentNode = this;
+    return child;
+  }
+
+  insertBefore(child, ref) {
+    if (ref === null || ref === undefined) {
+      return this.appendChild(child);
+    }
+    if (child.parentNode) {
+      child.parentNode.removeChild(child);
+    }
+    const at = this.childNodes.indexOf(ref);
+    if (at === -1) {
+      throw new Error('insertBefore: reference is not a child');
+    }
+    this.childNodes.splice(at, 0, child);
     child.parentNode = this;
     return child;
   }

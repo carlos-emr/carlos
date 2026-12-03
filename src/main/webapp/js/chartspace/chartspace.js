@@ -142,6 +142,26 @@
     return { rows: rows, shift: shift };
   }
 
+  /**
+   * Puts nodes into parent in the given order, after any children it does not manage (a heading),
+   * moving a node only when it is out of place. Moving a node drops keyboard focus inside it and
+   * cancels a drag that started on it, so a re-placement that changes nothing must touch nothing.
+   */
+  function order(parent, nodes) {
+    var managed = nodes.slice();
+    var kids = parent.children || [];
+    var at = 0;
+    while (at < kids.length && managed.indexOf(kids[at]) === -1 && !kids[at].getAttribute('data-block')) {
+      at++;
+    }
+    managed.forEach(function (node, index) {
+      var current = parent.children[at + index] || null;
+      if (current !== node) {
+        parent.insertBefore(node, current);
+      }
+    });
+  }
+
   /** Rows a block rendered: every renderer draws its items as the one list in its body. */
   function itemCount(body) {
     var kids = body.children || [];
@@ -163,8 +183,11 @@
     // window.ChartSpace.blocks. Only the blocks the layout places are built and
     // loaded, so a registered block the layout leaves out costs no request.
     var blocks = cs.blocks || {};
-    // The provider's layout, sent by the server; validated here against the blocks this page has.
-    var layout = cs.layout.normalizeLayout(options.layout, Object.keys(blocks));
+    // The provider's layout document as the server sent it (ChartSpaceLayout), kept so that edits
+    // on the page (chartspace-editor.js) change it and save it; layout is it checked against the
+    // blocks this page has and split by mode.
+    var serverLayout = options.layout || {};
+    var layout = cs.layout.normalizeLayout(serverLayout, Object.keys(blocks));
     var layoutEl = doc.getElementById('cs-layout');
     // Off blocks load too: one that turns out to hold data is shown in the hidden
     // panel, because patient data is never hidden silently.
@@ -177,6 +200,9 @@
       hidden: doc.getElementById('cs-hidden-body')
     };
     var toggle = doc.getElementById('cs-hidden-toggle');
+    // "More boxes": the toggle is the drawer's title bar; chips name the boxes inside it.
+    var drawer = doc.getElementById('cs-drawer');
+    var chips = doc.getElementById('cs-drawer-chips');
     var panel = doc.getElementById('cs-hidden-panel');
     var closeBtn = doc.getElementById('cs-hidden-close');
     var panelTitle = doc.getElementById('cs-hidden-title');
@@ -185,6 +211,8 @@
     var announcer = doc.getElementById('cs-announcer');
     var statuses = {};
     var cards = {};
+    var boxes = {};
+    var chipEls = {};
     var bodies = {};
     var counts = {};
     var mores = {};
@@ -204,6 +232,7 @@
       card.setAttribute('aria-busy', 'true');
       var box = el('div', 'cs-box');
       var head = el('div', 'cs-block-head');
+      boxes[id] = box;
       head.appendChild(el('h3', 'cs-block-title', titles[id] || ''));
       var count = el('span', 'cs-block-count');
       count.hidden = true;
@@ -245,6 +274,46 @@
       node.appendChild(el('span', 'cs-when-open', openText));
     }
 
+    function boxSettings(id) {
+      var all = serverLayout.boxes && typeof serverLayout.boxes === 'object' ? serverLayout.boxes : {};
+      var box = Object.prototype.hasOwnProperty.call(all, id) ? all[id] : null;
+      return box && typeof box === 'object' ? box : {};
+    }
+
+    /** The box's own "rows to show" setting, or 0 for the default. */
+    function ownRows(id) {
+      var rows = boxSettings(id).rows;
+      return typeof rows === 'number' && rows >= 1 ? rows : 0;
+    }
+
+    function gapOf(node) {
+      return root.getComputedStyle ? (parseFloat(root.getComputedStyle(node).marginBottom) || 0) : 0;
+    }
+
+    /**
+     * Applies a box's display settings (heading colour, text size, bold heading) to its inner box,
+     * not to the card, whose class and style the sizing code owns. Values were checked by the
+     * server and again here: only a #rrggbb colour and the listed sizes are used.
+     */
+    function styleBox(id) {
+      var box = boxes[id];
+      if (!box || !box.style || typeof box.style.setProperty !== 'function') {
+        return; // no styling outside a real browser (tests)
+      }
+      var settings = boxSettings(id);
+      var color = typeof settings.color === 'string' && /^#[0-9a-f]{6}$/i.test(settings.color) ? settings.color : '';
+      if (color) {
+        box.style.setProperty('--cs-box-color', color);
+        box.style.setProperty('--cs-box-fg', cs.edit ? cs.edit.textOn(color) : '#ffffff');
+      } else {
+        box.style.removeProperty('--cs-box-color');
+        box.style.removeProperty('--cs-box-fg');
+      }
+      var sizes = { sm: 'cs-text-sm', lg: 'cs-text-lg', xl: 'cs-text-xl' };
+      box.className = 'cs-box' + (sizes[settings.text] ? ' ' + sizes[settings.text] : '')
+        + (settings.bold === true ? ' cs-bold-head' : '');
+    }
+
     function setPinned(id, pinned) {
       var card = cards[id];
       var base = card.className.replace(/\s*is-open\b/g, '');
@@ -263,7 +332,7 @@
       var card = cards[id];
       var total = statuses[id] === 'OK' ? itemCount(bodies[id]) : 0;
       var pinned = card.className.indexOf('is-open') !== -1;
-      var shown = fitRows[id] || visibleRows;
+      var shown = fitRows[id] || ownRows(id) || visibleRows;
       var hasMore = total > shown;
       card.className = 'cs-block' + (total ? ' is-sized' : '') + (hasMore ? ' has-more' : '') + (pinned && hasMore ? ' is-open' : '');
       if (!total) {
@@ -346,12 +415,16 @@
         var total = statuses[id] === 'OK' ? itemCount(bodies[id]) : 0;
         if (total) {
           fitted.push(id);
-          totals.push(total);
+          // A box's own row setting caps its share of the column.
+          totals.push(Math.min(total, ownRows(id) || total));
           room -= card.querySelector('.cs-block-head').getBoundingClientRect().height + gap;
         } else {
           room -= card.getBoundingClientRect().height + gap; // loading, empty or no-access message
         }
       });
+      if (host === regions.right && drawer && drawer.offsetParent) {
+        room -= drawer.getBoundingClientRect().height + gapOf(drawer);
+      }
       var rows = allocateRows(totals, Math.floor(room / rowPx));
       fitted.forEach(function (id, index) {
         fitRows[id] = rows[index];
@@ -362,7 +435,26 @@
       return !panel.hidden;
     }
 
+    /**
+     * "More boxes" opens over the page, below its title bar when there is room, otherwise above it,
+     * and never taller than the window allows (it scrolls inside).
+     */
+    function placeDrawer() {
+      if (!drawer || !drawer.getBoundingClientRect || typeof root.innerHeight !== 'number' || !panel.style) {
+        return;
+      }
+      var r = drawer.getBoundingClientRect();
+      var below = root.innerHeight - r.bottom - EDGE_PX;
+      var above = r.top - EDGE_PX;
+      var up = below < 240 && above > below;
+      drawer.classList.toggle('opens-up', up);
+      panel.style.setProperty('--cs-drawer-max', Math.max(120, up ? above : below) + 'px');
+    }
+
     function setOpen(open) {
+      if (open) {
+        placeDrawer();
+      }
       panel.hidden = !open;
       toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
     }
@@ -371,10 +463,16 @@
       var count = parts.hidden.length;
       var hasData = parts.hiddenHasData;
       toggle.setAttribute('data-has-data', hasData ? 'true' : 'false');
-      toggle.className = 'btn btn-sm ' + (hasData ? 'btn-danger' : 'btn-outline-secondary');
       toggle.textContent = (i18n.btnHidden || '') + ' (' + count + ')';
       if (hasData) {
-        toggle.appendChild(el('span', 'cs-hidden-flag', i18n.msgHiddenHasData || ''));
+        // Grey with a yellow mark, not red: red in the chart means an abnormal result.
+        var withData = parts.hidden.filter(function (id) {
+          return statuses[id] === 'OK';
+        }).length;
+        var flag = el('span', 'cs-hidden-flag');
+        flag.appendChild(el('span', 'cs-warn-mark', '\u25B2'));
+        flag.appendChild(el('span', '', ' ' + fmt(i18n.msgHiddenHasData, [withData])));
+        toggle.appendChild(flag);
       }
       if (count === 0) {
         toggle.disabled = true;
@@ -386,21 +484,78 @@
       }
     }
 
+    /**
+     * One chip per box in "More boxes", boxes with data first: solid with a yellow side and the
+     * number of records, or dashed and faded when empty. The toggle opens the boxes themselves; when
+     * the provider may edit the layout, a chip can also be dragged back into a column.
+     */
+    function updateChips(parts) {
+      if (!chips) {
+        return;
+      }
+      var ordered = parts.hidden.slice().sort(function (a, b) {
+        return (statuses[b] === 'OK') - (statuses[a] === 'OK');
+      });
+      // Chips are kept and updated, not rebuilt, so one being dragged is never replaced.
+      ordered.forEach(function (id) {
+        var n = statuses[id] === 'OK' ? itemCount(bodies[id]) : 0;
+        var chip = chipEls[id];
+        if (!chip) {
+          chip = chipEls[id] = el('span', 'cs-chip');
+          chip.setAttribute('data-block', id);
+          if (options.canEdit) {
+            // A chip can be dragged back into a column (chartspace-editor.js).
+            chip.setAttribute('draggable', 'true');
+          }
+        }
+        var label = (titles[id] || '') + (n ? ' ' + n : '');
+        if (chip.getAttribute('data-label') !== label) {
+          chip.setAttribute('data-label', label);
+          chip.className = 'cs-chip' + (n ? ' has-data' : '');
+          chip.textContent = titles[id] || '';
+          if (n) {
+            chip.appendChild(el('span', 'cs-chip-n', String(n)));
+          }
+        }
+      });
+      Object.keys(chipEls).forEach(function (id) {
+        if (ordered.indexOf(id) === -1 && chipEls[id].parentNode) {
+          chips.removeChild(chipEls[id]);
+        }
+      });
+      order(chips, ordered.map(function (id) {
+        return chipEls[id];
+      }));
+      if (drawer) {
+        drawer.hidden = parts.hidden.length === 0;
+      }
+    }
+
     function place() {
       var parts = cs.layout.partition(layout, statuses);
       var focusWasInPanel = panel.contains(doc.activeElement);
+      var placed = {};
       ['top', 'left', 'right', 'hidden'].forEach(function (region) {
         parts[region].forEach(function (id) {
-          if (cards[id].parentNode !== regions[region]) {
-            regions[region].appendChild(cards[id]);
-          }
+          placed[id] = true;
         });
+        order(regions[region], parts[region].map(function (id) {
+          return cards[id];
+        }));
+      });
+      // An off block without data, or one an edit turned off, leaves the page.
+      ids.forEach(function (id) {
+        if (!placed[id] && cards[id].parentNode) {
+          cards[id].parentNode.removeChild(cards[id]);
+        }
       });
       updateToggle(parts);
-      // A side column with nothing shown gives its width to the main area.
+      updateChips(parts);
+      // A side column with nothing shown gives its width to the main area. The right column also
+      // holds "More boxes", so it stays while that has anything in it.
       if (layoutEl) {
         layoutEl.setAttribute('data-empty-left', parts.left.length ? 'false' : 'true');
-        layoutEl.setAttribute('data-empty-right', parts.right.length ? 'false' : 'true');
+        layoutEl.setAttribute('data-empty-right', parts.right.length || parts.hidden.length ? 'false' : 'true');
       }
       if (focusWasInPanel && !panel.contains(doc.activeElement)) {
         toggle.focus();
@@ -422,7 +577,37 @@
       }
     }
 
+    /**
+     * Shows a changed layout document (an edit on the page, or the server's answer to a save or
+     * reset) without reloading any block: re-checks it, re-styles the boxes and re-places them.
+     */
+    function relayout(next) {
+      serverLayout = next || {};
+      layout = cs.layout.normalizeLayout(serverLayout, Object.keys(blocks));
+      ids.forEach(styleBox);
+      place();
+      fit();
+    }
+
+    ids.forEach(styleBox);
     place();
+
+    if (options.canEdit && cs.editor) {
+      cs.editor.attach({
+        doc: doc,
+        options: options,
+        cards: cards,
+        regions: regions,
+        drawer: drawer,
+        layout: function () {
+          return serverLayout;
+        },
+        relayout: relayout,
+        hasData: function (id) {
+          return statuses[id] === 'OK';
+        }
+      });
+    }
 
     if (typeof root.addEventListener === 'function') {
       var resizeTimer = null;
@@ -447,6 +632,10 @@
         settle(id, 'ERROR', 0);
       });
     });
+
+    if (drawer) {
+      drawer.addEventListener('mouseenter', placeDrawer);
+    }
 
     toggle.addEventListener('click', function () {
       if (toggle.disabled) {

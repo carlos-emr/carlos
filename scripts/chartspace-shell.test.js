@@ -13,7 +13,7 @@ const ALLERGIES_PATH = path.join(JS_DIR, 'chartspace-allergies.js');
 
 const I18N = {
   btnHidden: 'Hidden',
-  msgHiddenHasData: 'contains data',
+  msgHiddenHasData: '{0} with data',
   msgLoading: 'Loading…',
   msgEmpty: 'No records',
   msgNoAccess: 'You do not have access to this section',
@@ -35,11 +35,14 @@ const I18N = {
 function buildPage() {
   const doc = new FakeDocument();
   const b = doc.body;
-  make(doc, b, 'button', { id: 'cs-hidden-toggle', 'aria-expanded': 'false', 'data-has-data': 'false', disabled: true });
   make(doc, b, 'section', { id: 'cs-top' });
   make(doc, b, 'section', { id: 'cs-left' });
   make(doc, b, 'section', { id: 'cs-right' });
-  const panel = make(doc, b, 'section', { id: 'cs-hidden-panel', hidden: true });
+  // "More boxes": the toggle is the drawer's title bar, then the chips, then the panel.
+  const drawer = make(doc, b, 'div', { id: 'cs-drawer', hidden: true });
+  make(doc, drawer, 'button', { id: 'cs-hidden-toggle', 'aria-expanded': 'false', 'data-has-data': 'false', disabled: true });
+  make(doc, drawer, 'div', { id: 'cs-drawer-chips' });
+  const panel = make(doc, drawer, 'section', { id: 'cs-hidden-panel', hidden: true });
   make(doc, panel, 'h2', { id: 'cs-hidden-title', tabindex: '-1' });
   make(doc, panel, 'button', { id: 'cs-hidden-close' });
   make(doc, panel, 'div', { id: 'cs-hidden-body' });
@@ -107,6 +110,38 @@ test('an EMPTY block moves to the hidden panel, enables the toggle and is announ
   assert.match(toggle.textContent, /\(1\)/);
   assert.equal(toggle.getAttribute('data-has-data'), 'false');
   assert.equal($('cs-announcer').textContent, 'Allergies: no records, moved to hidden sections');
+});
+
+test('More boxes shows a chip per box inside it: faded when empty, never draggable without editing', async () => {
+  const { $ } = await startShell({ status: 'EMPTY', items: [] });
+  assert.equal($('cs-drawer').hidden, false, 'the drawer appears once it holds a box');
+  const chips = byClass($('cs-drawer-chips'), 'cs-chip');
+  assert.equal(chips.length, 1);
+  assert.equal(chips[0].textContent, 'Allergies');
+  assert.equal(chips[0].getAttribute('data-block'), 'allergies');
+  assert.doesNotMatch(chips[0].className, /has-data/);
+  assert.equal(chips[0].getAttribute('draggable'), null);
+});
+
+test('a tucked box with data gets a counted chip and the toggle says how many have data', async () => {
+  const { $ } = await startShell(OK_JSON, undefined,
+    { layout: { version: 2, right: ['allergies'], boxes: { allergies: { mode: 'tuck' } } }, canEdit: true });
+  const chip = byClass($('cs-drawer-chips'), 'cs-chip')[0];
+  assert.match(chip.className, /\bhas-data\b/);
+  assert.deepEqual(byText(chip, 'cs-chip-n'), ['2']);
+  assert.equal(chip.getAttribute('draggable'), 'true', 'draggable when the provider may edit the layout');
+  const toggle = $('cs-hidden-toggle');
+  assert.equal(toggle.getAttribute('data-has-data'), 'true');
+  assert.match(toggle.textContent, /Hidden \(1\).*1 with data/);
+});
+
+test('an off box with no data stays out of the page; with data it waits in More boxes', async () => {
+  const off = { version: 2, right: ['allergies'], boxes: { allergies: { mode: 'off' } } };
+  const empty = await startShell({ status: 'EMPTY', items: [] }, undefined, { layout: off });
+  assert.equal(empty.card, undefined, 'no card anywhere in the page');
+  assert.equal(empty.$('cs-drawer').hidden, true);
+  const withData = await startShell(OK_JSON, undefined, { layout: off });
+  assert.equal(withData.card.parentNode, withData.$('cs-hidden-body'));
 });
 
 test('a NO_ACCESS block stays visible and is announced', async () => {
