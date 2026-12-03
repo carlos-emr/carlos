@@ -1,0 +1,220 @@
+/**
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ *
+ * This software is published under the GPL GNU General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 2
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.chartspace;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
+import io.github.carlos_emr.carlos.casemgmt.model.Issue;
+import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+
+import java.util.List;
+import java.util.Map;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
+import org.junit.jupiter.params.provider.ValueSource;
+
+/**
+ * Unit tests for {@link CppNoteBlockLoader} and the beans of {@link ChartSpaceCppBlocks} (#4349):
+ * the history boxes read what the legacy CPP boxes read, with the same checks.
+ *
+ * @since 2026-12-03
+ */
+@Tag("unit")
+@DisplayName("ChartSpace history boxes")
+class CppNoteBlockLoaderUnitTest {
+
+    private static final String ROLES = "doctor,999998";
+
+    private LoggedInInfo info;
+    private SecurityInfoManager security;
+    private CaseManagementManager notes;
+    private CppNoteBlockLoader.RoleChecks roles;
+    private CppNoteBlockLoader loader;
+
+    @BeforeEach
+    void setUp() {
+        info = mock(LoggedInInfo.class);
+        when(info.getLoggedInProviderNo()).thenReturn("999998");
+        security = mock(SecurityInfoManager.class);
+        when(security.hasPrivilege(info, "_casemgmt.notes", "r", "2")).thenReturn(true);
+        notes = mock(CaseManagementManager.class);
+        roles = mock(CppNoteBlockLoader.RoleChecks.class);
+        when(roles.hasReadAccess("_RiskFactors", ROLES)).thenReturn(true);
+        when(roles.hasObjectPrivilege("_newCasemgmt.riskFactors", ROLES)).thenReturn(true);
+        Issue issue = new Issue();
+        issue.setId(7L);
+        when(notes.getIssueInfoByCode(eq("999998"), any(String[].class))).thenReturn(List.of(issue));
+        loader = new CppNoteBlockLoader("riskFactors", "RiskFactors", "_newCasemgmt.riskFactors", security, notes, roles);
+    }
+
+    private static CaseManagementNote note(String text) {
+        CaseManagementNote note = new CaseManagementNote();
+        note.setNote(text);
+        return note;
+    }
+
+    private RowBlockDto load(String program) {
+        return loader.load(new ChartSpaceBlockContext(info, 2, ROLES, program));
+    }
+
+    @Test
+    @DisplayName("should list the issue's active notes, first line as the row and the whole note as its tooltip")
+    void shouldListActiveNotes_firstLineAsRow() {
+        when(notes.getActiveNotes(info, "2", new String[]{"7"})).thenReturn(List.of(
+                note("Smoker, 20 pack-years\nQuit 2015"), note("  "), note("Family history of premature CAD")));
+
+        RowBlockDto dto = load(null);
+
+        assertThat(dto.status()).isEqualTo(BlockStatus.OK);
+        assertThat(dto.items()).extracting(RowBlockDto.Row::title)
+                .containsExactly("Smoker, 20 pack-years …", "Family history of premature CAD");
+        assertThat(dto.items().get(0).hint()).isEqualTo("Smoker, 20 pack-years\nQuit 2015");
+        assertThat(dto.items()).allSatisfy(row -> {
+            assertThat(row.path()).as("read-only: no link").isEmpty();
+            assertThat(row.date()).isEmpty();
+        });
+    }
+
+    @Test
+    @DisplayName("should cap a very long note's tooltip")
+    void shouldCapLongTooltip() {
+        when(notes.getActiveNotes(info, "2", new String[]{"7"})).thenReturn(List.of(note("x".repeat(5000))));
+
+        assertThat(load(null).items().get(0).hint()).hasSize(CppNoteBlockLoader.MAX_HINT_LENGTH + 1).endsWith("…");
+    }
+
+    @Test
+    @DisplayName("should filter by the chart's program when there is one")
+    void shouldFilterByProgram_whenThereIsOne() {
+        List<CaseManagementNote> all = List.of(note("kept"), note("filtered out"));
+        when(notes.getActiveNotes(info, "2", new String[]{"7"})).thenReturn(all);
+        when(notes.filterNotes(info, "999998", all, "10016")).thenReturn(List.of(all.get(0)));
+
+        assertThat(load("10016").items()).extracting(RowBlockDto.Row::title).containsExactly("kept");
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = {"0", " "})
+    @DisplayName("should not filter by program without one, as the legacy box")
+    void shouldNotFilter_withoutProgram(String program) {
+        when(notes.getActiveNotes(info, "2", new String[]{"7"})).thenReturn(List.of(note("a")));
+
+        assertThat(load(program).items()).hasSize(1);
+        verify(notes, never()).filterNotes(any(), anyString(), any(), anyString());
+    }
+
+    @Test
+    @DisplayName("should answer no access without _casemgmt.notes for the patient, reading nothing")
+    void shouldAnswerNoAccess_withoutNotesPrivilege() {
+        when(security.hasPrivilege(info, "_casemgmt.notes", "r", "2")).thenReturn(false);
+
+        assertThat(load(null).status()).isEqualTo(BlockStatus.NO_ACCESS);
+        verify(notes, never()).getActiveNotes(any(LoggedInInfo.class), anyString(), any());
+    }
+
+    @Test
+    @DisplayName("should answer no access without the role-based read of the issue")
+    void shouldAnswerNoAccess_withoutIssueRead() {
+        when(roles.hasReadAccess("_RiskFactors", ROLES)).thenReturn(false);
+
+        assertThat(load(null).status()).isEqualTo(BlockStatus.NO_ACCESS);
+    }
+
+    @Test
+    @DisplayName("should answer no access without the box's _newCasemgmt object privilege")
+    void shouldAnswerNoAccess_withoutObjectPrivilege() {
+        when(roles.hasObjectPrivilege("_newCasemgmt.riskFactors", ROLES)).thenReturn(false);
+
+        assertThat(load(null).status()).isEqualTo(BlockStatus.NO_ACCESS);
+    }
+
+    @Test
+    @DisplayName("should answer no access without the request's role names")
+    void shouldAnswerNoAccess_withoutRoleNames() {
+        assertThat(loader.load(info, 2).status()).isEqualTo(BlockStatus.NO_ACCESS);
+    }
+
+    @Test
+    @DisplayName("should be empty when the issue does not exist or has no notes")
+    void shouldBeEmpty_whenNoIssueOrNoNotes() {
+        when(notes.getActiveNotes(info, "2", new String[]{"7"})).thenReturn(List.of());
+        assertThat(load(null).status()).isEqualTo(BlockStatus.EMPTY);
+
+        when(notes.getIssueInfoByCode(eq("999998"), any(String[].class))).thenReturn(List.of());
+        assertThat(load(null).status()).isEqualTo(BlockStatus.EMPTY);
+    }
+
+    @Test
+    @DisplayName("should ask the endpoint for the chart's program")
+    void shouldNeedProgram() {
+        assertThat(loader.needsProgram()).isTrue();
+    }
+
+    @Test
+    @DisplayName("should register one box per CPP issue with the legacy box's object privilege")
+    void shouldRegisterOneBoxPerIssue_withLegacyPrivileges() {
+        ChartSpaceCppBlocks config = new ChartSpaceCppBlocks();
+        Map<String, CppNoteBlockLoader> boxes = Stream.of(
+                        config.socialHistoryBlock(security, notes), config.medicalHistoryBlock(security, notes),
+                        config.concernsBlock(security, notes), config.remindersBlock(security, notes),
+                        config.familyHistoryBlock(security, notes), config.otherMedsBlock(security, notes),
+                        config.riskFactorsBlock(security, notes))
+                .map(CppNoteBlockLoader.class::cast)
+                .collect(Collectors.toMap(CppNoteBlockLoader::blockId, Function.identity()));
+
+        assertThat(boxes).hasSize(7);
+        assertThat(boxes.get("socialHistory").issueCode()).isEqualTo("SocHistory");
+        assertThat(boxes.get("medicalHistory").issueCode()).isEqualTo("MedHistory");
+        assertThat(boxes.get("concerns").issueCode()).isEqualTo("Concerns");
+        assertThat(boxes.get("reminders").issueCode()).isEqualTo("Reminders");
+        assertThat(boxes.get("familyHistory").issueCode()).isEqualTo("FamHistory");
+        assertThat(boxes.get("otherMeds").issueCode()).isEqualTo("OMeds");
+        assertThat(boxes.get("riskFactors").issueCode()).isEqualTo("RiskFactors");
+        assertThat(boxes.get("medicalHistory").objectPrivilege()).isEqualTo("_newCasemgmt.medicalHistory");
+        assertThat(boxes.get("familyHistory").objectPrivilege()).isEqualTo("_newCasemgmt.familyHistory");
+        assertThat(boxes.get("otherMeds").objectPrivilege()).isEqualTo("_newCasemgmt.otherMeds");
+        assertThat(boxes.get("riskFactors").objectPrivilege()).isEqualTo("_newCasemgmt.riskFactors");
+        assertThat(Stream.of("socialHistory", "concerns", "reminders").map(id -> boxes.get(id).objectPrivilege()))
+                .containsOnlyNulls();
+        // Every id is a valid block id, so the resolver accepts them all together.
+        assertThat(new ChartSpaceBlockResolver(List.copyOf(boxes.values())).blockIds()).hasSize(7);
+    }
+}

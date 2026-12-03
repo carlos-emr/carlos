@@ -38,11 +38,14 @@ import java.util.Optional;
  */
 final class ChartSpaceTestBlocks {
 
-    /** The ids of the blocks built so far, in the Family practice order. */
+    /** The ids of the blocks built so far. */
     static final List<String> BUILT = List.of(PreventionBlockLoader.BLOCK_ID, TicklerBlockLoader.BLOCK_ID,
             DocumentBlockLoader.BLOCK_ID, LabBlockLoader.BLOCK_ID, MeasurementBlockLoader.BLOCK_ID,
             ConsultationBlockLoader.BLOCK_ID, FormBlockLoader.BLOCK_ID, EFormBlockLoader.BLOCK_ID,
-            AllergyBlockLoader.BLOCK_ID, MedicationBlockLoader.BLOCK_ID);
+            AllergyBlockLoader.BLOCK_ID, MedicationBlockLoader.BLOCK_ID,
+            ChartSpaceCppBlocks.SOCIAL_HISTORY, ChartSpaceCppBlocks.MEDICAL_HISTORY, ChartSpaceCppBlocks.CONCERNS,
+            ChartSpaceCppBlocks.REMINDERS, ChartSpaceCppBlocks.FAMILY_HISTORY, ChartSpaceCppBlocks.OTHER_MEDS,
+            ChartSpaceCppBlocks.RISK_FACTORS);
 
     private ChartSpaceTestBlocks() {
     }

@@ -78,6 +78,13 @@
 <fmt:message key="chartspace.chartSpace.titleConsultations" var="csTitleConsultations"/>
 <fmt:message key="chartspace.chartSpace.titleForms" var="csTitleForms"/>
 <fmt:message key="chartspace.chartSpace.titleEForms" var="csTitleEForms"/>
+<fmt:message key="chartspace.chartSpace.titleSocialHistory" var="csTitleSocialHistory"/>
+<fmt:message key="chartspace.chartSpace.titleMedicalHistory" var="csTitleMedicalHistory"/>
+<fmt:message key="chartspace.chartSpace.titleConcerns" var="csTitleConcerns"/>
+<fmt:message key="chartspace.chartSpace.titleReminders" var="csTitleReminders"/>
+<fmt:message key="chartspace.chartSpace.titleFamilyHistory" var="csTitleFamilyHistory"/>
+<fmt:message key="chartspace.chartSpace.titleOtherMeds" var="csTitleOtherMeds"/>
+<fmt:message key="chartspace.chartSpace.titleRiskFactors" var="csTitleRiskFactors"/>
 <fmt:message key="chartspace.chartSpace.flagAbnormal" var="csFlagAbnormal"/>
 <fmt:message key="chartspace.chartSpace.flagUrgent" var="csFlagUrgent"/>
 <fmt:message key="chartspace.chartSpace.flagUnread" var="csFlagUnread"/>
@@ -310,7 +317,14 @@
                     measurements: '${carlos:forJavaScript(csTitleMeasurements)}',
                     consultations: '${carlos:forJavaScript(csTitleConsultations)}',
                     forms: '${carlos:forJavaScript(csTitleForms)}',
-                    eforms: '${carlos:forJavaScript(csTitleEForms)}'
+                    eforms: '${carlos:forJavaScript(csTitleEForms)}',
+                    socialHistory: '${carlos:forJavaScript(csTitleSocialHistory)}',
+                    medicalHistory: '${carlos:forJavaScript(csTitleMedicalHistory)}',
+                    concerns: '${carlos:forJavaScript(csTitleConcerns)}',
+                    reminders: '${carlos:forJavaScript(csTitleReminders)}',
+                    familyHistory: '${carlos:forJavaScript(csTitleFamilyHistory)}',
+                    otherMeds: '${carlos:forJavaScript(csTitleOtherMeds)}',
+                    riskFactors: '${carlos:forJavaScript(csTitleRiskFactors)}'
                 },
                 flags: {
                     ABNORMAL: '${carlos:forJavaScript(csFlagAbnormal)}',

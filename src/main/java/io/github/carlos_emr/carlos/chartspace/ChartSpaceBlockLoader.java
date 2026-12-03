@@ -68,4 +68,14 @@ public interface ChartSpaceBlockLoader {
     default ChartSpaceBlockData load(ChartSpaceBlockContext context) {
         return load(context.loggedInInfo(), context.demographicNo());
     }
+
+    /**
+     * @return {@code true} for a block whose legacy box filters by the chart's CAISI program (the
+     *         history boxes, the issue lists); the endpoint then resolves the program into
+     *         {@link ChartSpaceBlockContext#programId()}, which costs database reads, so other
+     *         blocks do not ask for it
+     */
+    default boolean needsProgram() {
+        return false;
+    }
 }

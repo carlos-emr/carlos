@@ -76,6 +76,11 @@
 .cs-block[data-block="eforms"] { --cs-box-color: #008000; }
 .cs-block[data-block="allergies"] { --cs-box-color: #c85a17; }
 .cs-block[data-block="medications"] { --cs-box-color: #7d2252; }
+/* The history boxes: the legacy CPP brown above the notes, and the legacy right-column colours. */
+.cs-block:is([data-block="socialHistory"], [data-block="medicalHistory"], [data-block="concerns"], [data-block="reminders"]) { --cs-box-color: #996633; }
+.cs-block[data-block="familyHistory"] { --cs-box-color: #006600; }
+.cs-block[data-block="otherMeds"] { --cs-box-color: #306754; }
+.cs-block[data-block="riskFactors"] { --cs-box-color: #993333; }
 
 /* Patient bar: the legacy eChart's lavender band. */
 .cs-header {
@@ -119,7 +124,9 @@
 }
 
 .cs-main { background: var(--cs-bg); border: 1px solid var(--cs-border); padding: var(--cs-gap); min-height: 12rem; }
-.cs-top { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); column-gap: var(--cs-gap); }
+/* The history boxes sit two by two above the notes, as on the legacy page (at most four). */
+.cs-top { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--cs-gap); }
+@media (max-width: 639.98px) { .cs-top { grid-template-columns: minmax(0, 1fr); } }
 .cs-top > *, .cs-left > *, .cs-right > *, .cs-hidden-body > * { min-width: 0; }
 .cs-left, .cs-right, .cs-hidden-body { display: flex; flex-direction: column; }
 .cs-notes-placeholder { border: 1px dashed var(--cs-border); background: var(--cs-bg); color: var(--cs-muted); padding: 1rem; text-align: center; margin: var(--cs-gap) 0 0; }
@@ -159,6 +166,9 @@
 .cs-block-body > ul > li:nth-child(even) { background: var(--cs-row-alt); }
 /* As on the legacy page, a whole row (date included) is link blue, or red when abnormal or overdue. */
 .cs-row, .cs-allergy, .cs-med { color: var(--cs-link); }
+/* History notes are read-only text, black as in the legacy boxes, not links. */
+.cs-block:is([data-block="socialHistory"], [data-block="medicalHistory"], [data-block="concerns"], [data-block="reminders"],
+  [data-block="familyHistory"], [data-block="otherMeds"], [data-block="riskFactors"]) .cs-row { color: var(--cs-fg); }
 .cs-block-body > ul > li > * { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .cs-row-name, .cs-allergy-name, .cs-med-text, .cs-prev-name { flex: 1 1 auto; }
 .cs-allergy-reaction { flex: 0 1 auto; color: var(--cs-muted); }

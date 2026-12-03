@@ -197,6 +197,34 @@ class ChartSpaceBlock2ActionUnitTest {
     }
 
     @Test
+    void shouldPassTheChartsProgram_onlyToBlocksThatFilterByIt() throws Exception {
+        // The program this session captured for patient 2 (ChartProgramContext.remember).
+        request.getSession().setAttribute(
+                io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext.class.getName() + ".2", "10016");
+        request.getSession().setAttribute("userrole", "doctor");
+        request.getSession().setAttribute("user", "999998");
+        ChartSpaceBlockLoader history = mock(ChartSpaceBlockLoader.class);
+        when(history.blockId()).thenReturn("history");
+        when(history.needsProgram()).thenReturn(true);
+        when(history.load(any(ChartSpaceBlockContext.class))).thenReturn(new RowBlockDto(BlockStatus.EMPTY, List.of()));
+        ChartSpaceBlockLoader plain = mock(ChartSpaceBlockLoader.class);
+        when(plain.blockId()).thenReturn("plain");
+        when(plain.load(any(ChartSpaceBlockContext.class))).thenReturn(new RowBlockDto(BlockStatus.EMPTY, List.of()));
+        action = new ChartSpaceBlock2Action(new ChartSpaceRequestValidator(securityInfoManager, caseManagementManager),
+                new ChartSpaceBlockResolver(List.of(history, plain)));
+        request.setParameter("demographicNo", "2");
+        allowEChartRead();
+
+        request.setParameter("id", "history");
+        action.execute();
+        request.setParameter("id", "plain");
+        action.execute();
+
+        verify(history).load(new ChartSpaceBlockContext(info, 2, "doctor,999998", "10016"));
+        verify(plain).load(new ChartSpaceBlockContext(info, 2, "doctor,999998", null));
+    }
+
+    @Test
     void shouldReturn404WithoutLoading_whenBlockIdIsMissing() throws Exception {
         request.removeParameter("id");
         request.setParameter("demographicNo", "2");
