@@ -33,6 +33,8 @@ import org.springframework.beans.factory.config.ConfigurableBeanFactory;
 import org.springframework.context.annotation.Scope;
 import org.springframework.stereotype.Component;
 
+import java.io.IOException;
+import java.util.List;
 import java.util.Optional;
 
 /**
@@ -62,6 +64,7 @@ public class ChartSpaceBlock2Action extends ActionSupport {
 
     private final transient ChartSpaceRequestValidator validator;
     private final transient ChartSpaceBlockResolver blocks;
+    private final transient ChartSpaceRoleChecks roles;
 
     public ChartSpaceBlock2Action() {
         this(SpringUtils.getBean(ChartSpaceRequestValidator.class),
@@ -70,8 +73,14 @@ public class ChartSpaceBlock2Action extends ActionSupport {
 
     @Autowired
     public ChartSpaceBlock2Action(ChartSpaceRequestValidator validator, ChartSpaceBlockResolver blocks) {
+        this(validator, blocks, ChartSpaceRoleChecks.legacy());
+    }
+
+    /** Test seam: {@code roles} replaces the legacy role checks of the navbar gate. */
+    ChartSpaceBlock2Action(ChartSpaceRequestValidator validator, ChartSpaceBlockResolver blocks, ChartSpaceRoleChecks roles) {
         this.validator = validator;
         this.blocks = blocks;
+        this.roles = roles;
     }
 
     /**
@@ -104,6 +113,13 @@ public class ChartSpaceBlock2Action extends ActionSupport {
             return NONE;
         }
 
+        // The legacy page's gate on every navbar box (LegacyNavbarCommands): a role denied the box's
+        // object sees "no access", whatever the box's own privileges, and nothing is read.
+        Optional<String> gate = LegacyNavbarCommands.gateObject(loader.get().blockId());
+        if (gate.isPresent() && !roles.hasReadAccess(gate.get(), roleNames(request))) {
+            return write(response, new RowBlockDto(BlockStatus.NO_ACCESS, List.of()));
+        }
+
         // The chart's program, as the legacy chart window would use it: the program captured for this
         // patient in this session, else the provider's default available program. Read only; this
         // never issues a chart context or widens what the program filter lets through.
@@ -111,9 +127,12 @@ public class ChartSpaceBlock2Action extends ActionSupport {
                 ? ChartProgramContext.resolveForPrint(request, validated.get().loggedInInfo()) : null;
         ChartSpaceBlockData data = loader.get().load(new ChartSpaceBlockContext(validated.get().loggedInInfo(),
                 validated.get().demographicNo(), roleNames(request), programId));
+        return write(response, data);
+    }
+
+    private String write(HttpServletResponse response, ChartSpaceBlockData data) throws IOException {
         // Serialize before touching the response so a failure still yields a clean error, not half a body.
         byte[] body = JSON.writeValueAsBytes(data);
-
         response.setContentType("application/json;charset=UTF-8");
         response.setHeader("Cache-Control", "no-store");
         response.getOutputStream().write(body);
