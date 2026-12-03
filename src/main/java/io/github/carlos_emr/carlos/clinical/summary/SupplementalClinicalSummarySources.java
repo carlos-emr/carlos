@@ -85,13 +85,23 @@ final class SupplementalClinicalSummarySources {
 
     private void measurements(int patient, ObjectNode artifact) {
         ArrayNode claims = section(artifact, "measurements", "Recorded measurements and vital signs");
+        var budget = new RecordBudget(MEASUREMENTS_PER_OVERVIEW);
         for (var measurement : beans.measurements().get().findByDemographicNo(patient)) {
+            // The ownership check comes first and covers every row, read or not: a row of another patient is never skipped.
             requirePatient(patient, measurement.getDemographicId());
+            if (!budget.admit()) {
+                if (budget.listLeftOut()) {
+                    extracted(artifact, patient, "measurement-" + measurement.getId(), "Measurement",
+                            date(measurement.getDateObserved()), leftOutExtract(), claims);
+                }
+                continue;
+            }
             String text = "Measurement: " + value(measurement.getType()) + "\nValue: " + value(measurement.getDataField())
                     + "\nMeasuring instruction: " + value(measurement.getMeasuringInstruction())
                     + "\nComments: " + value(measurement.getComments());
             record(artifact, patient, "measurement-" + measurement.getId(), "Measurement", date(measurement.getDateObserved()), text, claims);
         }
+        budget.warn(artifact, "measurements");
     }
 
     private void labs(LoggedInInfo user, int patient, ObjectNode artifact) {
@@ -209,17 +219,28 @@ final class SupplementalClinicalSummarySources {
 
     private void eforms(LoggedInInfo user, int patient, ObjectNode artifact) {
         ArrayNode claims = section(artifact, "eforms", "Stored electronic forms");
+        var budget = new RecordBudget(EFORMS_PER_OVERVIEW);
         for (var form : beans.forms().get().findByDemographicId(user, patient)) {
             requirePatient(patient, form.getDemographicId());
             if (!form.isCurrent()) continue;
+            // Parsing a stored form's HTML is the cost: only an admitted record has its data read and parsed.
+            if (!budget.admit()) {
+                if (budget.listLeftOut()) {
+                    extracted(artifact, patient, "eform-" + form.getId(), value(form.getFormName()), date(form.getFormDate()),
+                            leftOutExtract(), claims);
+                }
+                continue;
+            }
             extracted(artifact, patient, "eform-" + form.getId(), value(form.getFormName()), date(form.getFormDate()),
                     ClinicalSummaryTextExtractor.html(form.getFormData()), claims);
         }
+        budget.warn(artifact, "eforms");
     }
 
     private void forms(LoggedInInfo user, int patient, ObjectNode artifact) {
         ArrayNode claims = section(artifact, "forms", "Stored encounter forms");
         int skipped = 0;
+        var budget = new RecordBudget(FORMS_PER_OVERVIEW);
         for (var form : beans.forms().get().getEncounterFormsbyDemographicNumber(user, patient, true, false)) {
             requirePatient(String.valueOf(patient), form.getDemoNo());
             String table = form.getTable();
@@ -236,6 +257,13 @@ final class SupplementalClinicalSummarySources {
                 continue;
             }
             String id = table + "-" + formId;
+            // Reading a form's record is a database query per form: only an admitted record gets a reader and a read.
+            if (!budget.admit()) {
+                if (budget.listLeftOut()) {
+                    extracted(artifact, patient, id, value(form.getFormName()), value(form.getCreated()), leftOutExtract(), claims);
+                }
+                continue;
+            }
             var reader = new FrmRecordFactory().factory(table.substring(4));
             ClinicalSummaryTextExtractor.Extract extract;
             if (reader == null) {
@@ -257,6 +285,7 @@ final class SupplementalClinicalSummarySources {
             extracted(artifact, patient, id, value(form.getFormName()), value(form.getCreated()), extract, claims);
         }
         skippedRows(artifact, "forms", skipped);
+        budget.warn(artifact, "forms");
     }
 
     private void hospitalReports(LoggedInInfo user, int patient, ObjectNode artifact) {
@@ -303,14 +332,66 @@ final class SupplementalClinicalSummarySources {
         limitedRecords(artifact, "hospital_reports", limited, HOSPITAL_REPORTS_PER_OVERVIEW);
     }
 
-    /**
-     * One unreadable row must not take the overview down. The count (never an id, a table name or any text) is
-     * shown as a warning, so a clinician knows the module is incomplete. Cross-patient mismatches are not
-     * "unreadable rows": {@link ChartClinicalSummaryProvider#requirePatient} still throws for those.
-     */
     /** Parsing budgets per overview (hospital reports, laboratory messages): the count; the time limit is the extractor's. */
     static final int HOSPITAL_REPORTS_PER_OVERVIEW = 40;
     static final int LAB_MESSAGES_PER_OVERVIEW = 200;
+
+    /*
+     * The same budget for the other modules (#3630 F2): a count per module, plus the extractor's time limit, so no
+     * module is read without a bound on every page view. The caps are far above a normal chart (a long-lived chart
+     * has tens of encounter forms, up to a few hundred eForms, and, for a patient on a flowsheet, a few thousand
+     * measurements over ten years); a chart past one is shown with a warning that says so and the original is one
+     * click away. They are also the only thing standing between a page view and an unbounded read of a module whose
+     * records are parsed or looked up one by one (eForms, encounter forms, preventions, problems), and between
+     * the page and an unbounded size for the ones that are not (measurements, consultations).
+     */
+    static final int FORMS_PER_OVERVIEW = 200;
+    static final int EFORMS_PER_OVERVIEW = 300;
+    static final int MEASUREMENTS_PER_OVERVIEW = 3000;
+    static final int PREVENTIONS_PER_OVERVIEW = 500;
+    static final int PROBLEMS_PER_OVERVIEW = 500;
+    static final int CONSULTATION_REQUESTS_PER_OVERVIEW = 300;
+    static final int CONSULTATION_RESPONSES_PER_OVERVIEW = 300;
+    /**
+     * Of the records of one module left out by its budget, how many are still listed as sources that were not
+     * extracted (so the clinician sees what is missing). The rest are only counted, in the warning: listing tens of
+     * thousands of stubs would put back the page weight the cap exists to remove.
+     */
+    static final int LEFT_OUT_LISTED_PER_MODULE = 25;
+
+    /** One module's reading budget for the overview: {@code cap} records within the extractor's time limit. */
+    private static final class RecordBudget {
+        private final ClinicalSummaryTextExtractor.ExtractionBudget budget;
+        private final int cap;
+        private int leftOut;
+
+        RecordBudget(int cap) {
+            this.cap = cap;
+            this.budget = ClinicalSummaryTextExtractor.ExtractionBudget.forRecords(cap);
+        }
+
+        /** True when this record may be read; false counts it as left out (the caller then skips its parsing). */
+        boolean admit() {
+            if (budget.tryStart(0)) return true;
+            leftOut++;
+            return false;
+        }
+
+        /** Whether the record just refused by {@link #admit()} is still listed, as a source that was not extracted. */
+        boolean listLeftOut() {
+            return leftOut <= LEFT_OUT_LISTED_PER_MODULE;
+        }
+
+        /** The warning for this module, when anything was left out. */
+        void warn(ObjectNode artifact, String module) {
+            limitedRecords(artifact, module, leftOut, cap);
+        }
+    }
+
+    /** A source that the budget left unread: only its identity and date, the reason it is not extracted, no content. */
+    private static ClinicalSummaryTextExtractor.Extract leftOutExtract() {
+        return new ClinicalSummaryTextExtractor.Extract("", false, ClinicalSummaryTextExtractor.LIMIT_REASON);
+    }
 
     private static void limitedRecords(ObjectNode artifact, String module, int limited, int maximum) {
         if (limited <= 0) return;
@@ -321,6 +402,11 @@ final class SupplementalClinicalSummarySources {
                 + " seconds). Open the originals; this extract is incomplete for this module.");
     }
 
+    /**
+     * One unreadable row must not take the overview down. The count (never an id, a table name or any text) is
+     * shown as a warning, so a clinician knows the module is incomplete. Cross-patient mismatches are not
+     * "unreadable rows": {@link ChartClinicalSummaryProvider#requirePatient} still throws for those.
+     */
     private static void skippedRows(ObjectNode artifact, String module, int skipped) {
         if (skipped <= 0) return;
         warning(artifact, module + "_rows_skipped", skipped + " of the " + module.replace('_', ' ')
@@ -329,9 +415,18 @@ final class SupplementalClinicalSummarySources {
 
     private void preventions(LoggedInInfo user, int patient, ObjectNode artifact) {
         ArrayNode claims = section(artifact, "preventions", "Preventions and immunizations");
+        var budget = new RecordBudget(PREVENTIONS_PER_OVERVIEW);
         for (var prevention : beans.preventions().get().getPreventionsByDemographicNo(user, patient)) {
             requirePatient(patient, prevention.getDemographicId());
             if (prevention.isDeleted()) continue;
+            // Loading a prevention's extended properties is a lookup per record: only an admitted one is read.
+            if (!budget.admit()) {
+                if (budget.listLeftOut()) {
+                    extracted(artifact, patient, "prevention-" + prevention.getId(), "Prevention",
+                            date(prevention.getPreventionDate()), leftOutExtract(), claims);
+                }
+                continue;
+            }
             StringBuilder text = new StringBuilder("Prevention: ").append(value(prevention.getPreventionType()))
                     .append("\nRefused: ").append(prevention.isRefused()).append("\nIneligible: ").append(prevention.isIneligible())
                     .append("\nCompleted externally: ").append(prevention.isCompletedExternally())
@@ -341,24 +436,43 @@ final class SupplementalClinicalSummarySources {
             for (String key : new TreeSet<>(fields.keySet())) text.append('\n').append(key).append(": ").append(value(fields.get(key)));
             record(artifact, patient, "prevention-" + prevention.getId(), "Prevention", date(prevention.getPreventionDate()), text.toString(), claims);
         }
+        budget.warn(artifact, "preventions");
     }
 
     private void problems(int patient, ObjectNode artifact) {
         ArrayNode claims = section(artifact, "problems", "Recorded problem registry");
         var dao = beans.problems().get();
+        var budget = new RecordBudget(PROBLEMS_PER_OVERVIEW);
         for (var problem : dao.findNonDeletedByDemographicNo(patient)) {
             requirePatient(patient, problem.getDemographicNo());
+            // The description of a problem's code is a lookup per record: only an admitted one is read.
+            if (!budget.admit()) {
+                if (budget.listLeftOut()) {
+                    extracted(artifact, patient, "problem-" + problem.getId(), "Problem registry entry",
+                            date(problem.getStartDate()), leftOutExtract(), claims);
+                }
+                continue;
+            }
             String text = "Recorded problem: " + value(dao.getDescription(problem.getCodingSystem(), problem.getDxresearchCode()))
                     + "\nCoding system: " + value(problem.getCodingSystem()) + "\nCode: " + value(problem.getDxresearchCode())
                     + "\nRecorded status: " + problem.getStatus() + "\nLast updated: " + date(problem.getUpdateDate());
             record(artifact, patient, "problem-" + problem.getId(), "Problem registry entry", date(problem.getStartDate()), text, claims);
         }
+        budget.warn(artifact, "problems");
     }
 
     private void consultations(int patient, ObjectNode artifact) {
         ArrayNode claims = section(artifact, "consultations", "Consultation requests and responses");
+        var requests = new RecordBudget(CONSULTATION_REQUESTS_PER_OVERVIEW);
         for (var consult : beans.consultationRequests().get().findByDemographicNo(patient)) {
             requirePatient(patient, consult.getDemographicId());
+            if (!requests.admit()) {
+                if (requests.listLeftOut()) {
+                    extracted(artifact, patient, "consult-request-" + consult.getId(), "Consultation request",
+                            date(consult.getReferralDate()), leftOutExtract(), claims);
+                }
+                continue;
+            }
             String text = "Referral reason: " + value(consult.getReasonForReferral())
                     + "\nClinical information: " + value(consult.getClinicalInfo())
                     + "\nRecorded medications: " + value(consult.getCurrentMeds())
@@ -370,8 +484,17 @@ final class SupplementalClinicalSummarySources {
                     + "\nFollow-up: " + date(consult.getFollowUpDate());
             record(artifact, patient, "consult-request-" + consult.getId(), "Consultation request", date(consult.getReferralDate()), text, claims);
         }
+        requests.warn(artifact, "consultation_requests");
+        var responses = new RecordBudget(CONSULTATION_RESPONSES_PER_OVERVIEW);
         for (var consult : beans.consultationResponses().get().findByDemographicNo(patient)) {
             requirePatient(patient, consult.getDemographicNo());
+            if (!responses.admit()) {
+                if (responses.listLeftOut()) {
+                    extracted(artifact, patient, "consult-response-" + consult.getId(), "Consultation response",
+                            date(consult.getResponseDate()), leftOutExtract(), claims);
+                }
+                continue;
+            }
             String text = "Referral reason: " + value(consult.getReferralReason())
                     + "\nClinical information: " + value(consult.getClinicalInfo())
                     + "\nExamination: " + value(consult.getExamination()) + "\nImpression: " + value(consult.getImpression())
@@ -383,6 +506,7 @@ final class SupplementalClinicalSummarySources {
                     + "\nFollow-up: " + date(consult.getFollowUpDate());
             record(artifact, patient, "consult-response-" + consult.getId(), "Consultation response", date(consult.getResponseDate()), text, claims);
         }
+        responses.warn(artifact, "consultation_responses");
     }
 
     private static void record(ObjectNode artifact, int patient, String id, String title, String date, String text, ArrayNode claims) {
