@@ -22,7 +22,7 @@
 
 /*
  * ChartSpace list blocks (#4349): Documents, Labs, Ticklers, Measurements,
- * Consultations, Forms and eForms all answer the same row JSON (RowBlockDto),
+ * Consultations, Forms, eForms and the history boxes all answer the same row JSON (RowBlockDto),
  * so one renderer serves them. Each turns the JSON of
  * encounter/chartspace/block?id=<id> into a view model and renders it; never
  * throws and never rejects: anything unexpected becomes the ERROR state.
@@ -37,7 +37,9 @@
 (function (root) {
   'use strict';
 
-  var LIST_BLOCKS = ['documents', 'labs', 'ticklers', 'measurements', 'consultations', 'forms', 'eforms'];
+  var LIST_BLOCKS = ['documents', 'labs', 'ticklers', 'measurements', 'consultations', 'forms', 'eforms',
+    // The history boxes (CppNoteBlockLoader): one note per row, read-only, no link.
+    'socialHistory', 'medicalHistory', 'concerns', 'reminders', 'familyHistory', 'otherMeds', 'riskFactors'];
   var STATES = ['OK', 'EMPTY', 'NO_ACCESS'];
   var STATE_MESSAGE = { EMPTY: 'msgEmpty', NO_ACCESS: 'msgNoAccess', ERROR: 'msgError' };
   var STATE_ICON = { EMPTY: 'cs-icon-empty', NO_ACCESS: 'cs-icon-no-access', ERROR: 'cs-icon-error' };

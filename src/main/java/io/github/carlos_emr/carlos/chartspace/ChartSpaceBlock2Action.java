@@ -22,6 +22,7 @@
 package io.github.carlos_emr.carlos.chartspace;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -103,8 +104,13 @@ public class ChartSpaceBlock2Action extends ActionSupport {
             return NONE;
         }
 
+        // The chart's program, as the legacy chart window would use it: the program captured for this
+        // patient in this session, else the provider's default available program. Read only; this
+        // never issues a chart context or widens what the program filter lets through.
+        String programId = loader.get().needsProgram()
+                ? ChartProgramContext.resolveForPrint(request, validated.get().loggedInInfo()) : null;
         ChartSpaceBlockData data = loader.get().load(new ChartSpaceBlockContext(validated.get().loggedInInfo(),
-                validated.get().demographicNo(), roleNames(request)));
+                validated.get().demographicNo(), roleNames(request), programId));
         // Serialize before touching the response so a failure still yields a clean error, not half a body.
         byte[] body = JSON.writeValueAsBytes(data);
 

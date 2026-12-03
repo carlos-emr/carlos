@@ -79,7 +79,8 @@ class ChartSpaceLayoutServiceUnitTest {
             ChartSpaceLayout layout = ChartSpacePreset.FAMILY_PRACTICE.layout();
             assertThat(layout.left()).containsExactly("preventions", "ticklers", "documents", "labs", "measurements",
                     "consultations", "forms", "eforms");
-            assertThat(layout.right()).containsExactly("allergies", "medications");
+            assertThat(layout.top()).containsExactly("socialHistory", "medicalHistory", "concerns", "reminders");
+            assertThat(layout.right()).containsExactly("familyHistory", "allergies", "medications", "otherMeds", "riskFactors");
             assertThat(layout.boxes()).isEmpty();
             assertThat(layout.version()).isEqualTo(ChartSpaceLayout.CURRENT_VERSION);
             assertThat(layout.preset()).isEqualTo("familyPractice");
