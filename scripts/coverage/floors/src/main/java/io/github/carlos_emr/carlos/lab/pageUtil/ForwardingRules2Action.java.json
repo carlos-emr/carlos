@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/lab/pageUtil/ForwardingRules2Action.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "59b0d133a06d3fbd6615cab42875a34cb22af321"
+  },
+  "evidenceSha256": "68d0727d6c94316fa00c866f26d083b490fdc939d15c7b999763911628eb1857"
+}

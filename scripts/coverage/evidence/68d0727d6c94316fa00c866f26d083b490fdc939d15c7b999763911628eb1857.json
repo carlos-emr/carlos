@@ -1,0 +1,37 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "d5b7649e43f14bed3d753a10111dec99cd7be783",
+  "comparisonSha256": "81820ffc4c0dee1487ab2f729768d3f120002578c0b5e2ebdc046f0d799f6d8a",
+  "baselineCommit": "8e266f34192d83da924d7d8a9e653d28d37fe753",
+  "baselineSourceTree": "d5b7649e43f14bed3d753a10111dec99cd7be783",
+  "baselineReportSha256": "55c8c4cbea008952aeca806d81a106d742e0c5ac224f4fbb0b76647c5a7a24c5",
+  "baselineLane": "Focused OpenJDK 25 and Maven 3.9.11 Surefire run with JaCoCo 0.8.16 for the lab forwarding rules GET/HEAD guard (#3059): the action unit test, the HTTP method guard filter unit test and the mutator GET/HEAD rejection contract. Not a complete release lane.",
+  "baselineTestCounts": {
+    "tests": 319,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineTestReportsSha256": "2988a2a185fd195c4ded448b5d12d2d94a4255eb35b7333f720c39ea5446ea0d",
+  "baselineTestReportsHashFormat": "SHA-256 of a name-to-SHA-256 JSON object, sorted keys, compact separators and a final LF",
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.app.HttpMethodGuardFilterUnitTest",
+    "io.github.carlos_emr.carlos.app.contract.MutatorActionGetRejectionContractUnitTest",
+    "io.github.carlos_emr.carlos.lab.pageUtil.ForwardingRules2ActionUnitTest"
+  ],
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/app/HttpMethodGuardFilter.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "2f976825a60f85d1969393fe3654972fb0e4cdb7"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/pageUtil/ForwardingRules2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "59b0d133a06d3fbd6615cab42875a34cb22af321"
+    }
+  }
+}
