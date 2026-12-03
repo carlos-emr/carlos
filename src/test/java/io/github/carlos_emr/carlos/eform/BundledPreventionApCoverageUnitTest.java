@@ -312,8 +312,14 @@ class BundledPreventionApCoverageUnitTest {
                 .map(DatabaseAP::getApName)
                 .toList();
         assertThat(bracketTags).isEmpty();
-        assertThat(codesReadByTag).isNotEmpty()
-                .allSatisfy((tag, readCodes) -> assertThat(readCodes).doesNotContain(BRACKET_CONTROL));
+        assertThat(codesReadByTag).isNotEmpty();
+        List<String> tagsReadingBracketControl = codesReadByTag.entrySet().stream()
+                .filter(entry -> entry.getValue().contains(BRACKET_CONTROL))
+                .map(Map.Entry::getKey)
+                .toList();
+        assertThat(tagsReadingBracketControl)
+                .as("Tags that match a record whose type literally starts with [Inf]")
+                .isEmpty();
     }
 
     @Test
