@@ -2556,6 +2556,7 @@
 		<ap-sql>SELECT lastUpdateDate
 			FROM preventions
 			WHERE demographic_no= ${demographic} AND prevention_type='Td'
+			AND deleted = '0'
 			ORDER BY lastUpdateDate DESC LIMIT 1
 		</ap-sql>
 		<ap-output>${lastUpdateDate}</ap-output>
@@ -2565,6 +2566,7 @@
 		<ap-sql>SELECT lastUpdateDate
 			FROM preventions
 			WHERE demographic_no= ${demographic} AND prevention_type='MMR'
+			AND deleted = '0'
 			ORDER BY lastUpdateDate DESC LIMIT 1
 		</ap-sql>
 		<ap-output>${lastUpdateDate}</ap-output>
@@ -2575,6 +2577,7 @@
 			FROM preventions
 			WHERE demographic_no= ${demographic} AND
 			prevention_type='Tdap-IPV'
+			AND deleted = '0'
 			ORDER BY lastUpdateDate DESC LIMIT 1
 		</ap-sql>
 		<ap-output>${lastUpdateDate}</ap-output>
@@ -2584,6 +2587,7 @@
 		<ap-sql>SELECT lastUpdateDate
 			FROM preventions
 			WHERE demographic_no= ${demographic} AND prevention_type IN ('Td-IPV', 'Td_IPV')
+			AND deleted = '0'
 			ORDER BY lastUpdateDate DESC LIMIT 1
 		</ap-sql>
 		<ap-output>${lastUpdateDate}</ap-output>
@@ -2594,6 +2598,7 @@
 			FROM preventions
 			WHERE demographic_no= ${demographic}
 			AND prevention_type IN ('Var', 'VZ', 'Varicella')
+			AND deleted = '0'
 			ORDER BY lastUpdateDate DESC LIMIT 1
 		</ap-sql>
 		<ap-output>${lastUpdateDate}</ap-output>
@@ -2603,6 +2608,7 @@
 		<ap-sql>SELECT lastUpdateDate
 			FROM preventions
 			WHERE demographic_no= ${demographic} AND prevention_type IN ('HB', 'HepB')
+			AND deleted = '0'
 			ORDER BY lastUpdateDate DESC LIMIT 1
 		</ap-sql>
 		<ap-output>${lastUpdateDate}</ap-output>
@@ -2613,6 +2619,7 @@
 			FROM preventions
 			WHERE demographic_no= ${demographic} AND
 			prevention_type IN ('Pneu-P-23', 'Pneumovax')
+			AND deleted = '0'
 			ORDER BY lastUpdateDate DESC LIMIT 1
 		</ap-sql>
 		<ap-output>${lastUpdateDate}</ap-output>
@@ -2622,6 +2629,7 @@
 		<ap-sql>SELECT lastUpdateDate
 			FROM preventions
 			WHERE demographic_no= ${demographic} AND prevention_type IN ('HA', 'HepA')
+			AND deleted = '0'
 			ORDER BY lastUpdateDate DESC LIMIT 1
 		</ap-sql>
 		<ap-output>${lastUpdateDate}</ap-output>
@@ -2631,6 +2639,7 @@
 		<ap-sql>SELECT lastUpdateDate
 			FROM preventions
 			WHERE demographic_no= ${demographic} AND prevention_type IN ('Inf', 'Flu', 'Influenza')
+			AND deleted = '0'
 			ORDER BY lastUpdateDate DESC LIMIT 1
 		</ap-sql>
 		<ap-output>${lastUpdateDate}</ap-output>
@@ -2640,6 +2649,7 @@
 		<ap-sql>SELECT lastUpdateDate
 			FROM preventions
 			WHERE demographic_no= ${demographic} AND prevention_type IN ('HAHB', 'HepAB', 'HepA+B')
+			AND deleted = '0'
 			ORDER BY lastUpdateDate DESC LIMIT 1
 		</ap-sql>
 		<ap-output>${lastUpdateDate}</ap-output>

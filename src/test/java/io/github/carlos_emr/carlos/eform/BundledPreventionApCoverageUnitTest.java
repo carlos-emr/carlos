@@ -151,11 +151,13 @@ class BundledPreventionApCoverageUnitTest {
     private static final Pattern READS_PREVENTIONS = Pattern.compile("(?i)\\bpreventions\\b");
     private static final Pattern BRACKET_LIKE = Pattern.compile("(?i)\\blike\\s*'\\[");
     private static final String DEMOGRAPHIC_MARKER = "424242";
+    private static final int DELETED_COPY_OFFSET = 500_000;
     private static final int EXAMPLE_PATIENT = 900_001;
 
     private static List<DatabaseAP> catalog;
     private static Map<String, String> itemLayouts;
     private static Map<String, String> renames;
+    private static List<String> codes;
     private static Map<String, Set<String>> codesReadByTag;
     private static Connection database;
 
@@ -165,7 +167,7 @@ class BundledPreventionApCoverageUnitTest {
         itemLayouts = loadPreventionItems();
         renames = loadImportRenames();
 
-        List<String> codes = new ArrayList<>(new LinkedHashSet<>(itemLayouts.keySet()));
+        codes = new ArrayList<>(new LinkedHashSet<>(itemLayouts.keySet()));
         for (Map.Entry<String, String> rename : renames.entrySet()) {
             if (!codes.contains(rename.getKey())) codes.add(rename.getKey());
             if (!codes.contains(rename.getValue())) codes.add(rename.getValue());
@@ -183,14 +185,14 @@ class BundledPreventionApCoverageUnitTest {
                     + " keyval VARCHAR(20), val VARCHAR(255))");
         }
         // One patient per code, so a row returned for patient n means the tag reads code n.
+        // A second patient per code holds only a deleted copy of that record.
         for (int n = 0; n < codes.size(); n++) {
             insert(n + 1, n + 1, codes.get(n), "2020-06-15", "0");
+            insert(DELETED_COPY_OFFSET + n + 1, DELETED_COPY_OFFSET + n + 1, codes.get(n), "2020-06-15", "1");
         }
 
         codesReadByTag = new TreeMap<>();
-        for (DatabaseAP ap : catalog) {
-            String sql = ap.getApSQL();
-            if (sql == null || !READS_PREVENTIONS.matcher(sql).find()) continue;
+        for (DatabaseAP ap : preventionTags()) {
             Set<String> found = new LinkedHashSet<>();
             try (PreparedStatement query = prepare(ap)) {
                 for (int n = 0; n < codes.size(); n++) {
@@ -270,10 +272,26 @@ class BundledPreventionApCoverageUnitTest {
     }
 
     @Test
+    void shouldIgnoreDeletedRecords_forEveryPreventionDateTag() throws Exception {
+        List<String> failures = new ArrayList<>();
+        for (DatabaseAP ap : preventionTags()) {
+            String name = ap.getApName().toLowerCase(Locale.ROOT);
+            if (!name.endsWith("_date") && !name.endsWith("_lastdate")) continue;
+            try (PreparedStatement query = prepare(ap)) {
+                for (int n = 0; n < codes.size(); n++) {
+                    if (firstValue(query, DELETED_COPY_OFFSET + n + 1) != null) {
+                        failures.add(ap.getApName() + " returns a deleted " + codes.get(n) + " record");
+                    }
+                }
+            }
+        }
+        assertThat(failures).as("A deleted prevention record must not fill an eForm date").isEmpty();
+    }
+
+    @Test
     void shouldDefinePreventionTagsOnce_becauseLookupIgnoresCaseAndReturnsTheFirst() {
         Map<String, List<String>> byLookupName = new TreeMap<>();
-        for (DatabaseAP ap : catalog) {
-            if (ap.getApSQL() == null || !READS_PREVENTIONS.matcher(ap.getApSQL()).find()) continue;
+        for (DatabaseAP ap : preventionTags()) {
             byLookupName.computeIfAbsent(ap.getApName().toLowerCase(Locale.ROOT), name -> new ArrayList<>())
                     .add(ap.getApName());
         }
@@ -295,6 +313,13 @@ class BundledPreventionApCoverageUnitTest {
             assertThat(firstValue(query, EXAMPLE_PATIENT)).as("newest dose that is not deleted").isEqualTo("2024-10-15");
             assertThat(firstValue(query, EXAMPLE_PATIENT + 1)).as("OSCAR 19 code only").isEqualTo("2018-11-05");
         }
+    }
+
+    /** @return the bundled tags that read the {@code preventions} table, in file order */
+    private static List<DatabaseAP> preventionTags() {
+        return catalog.stream()
+                .filter(ap -> ap.getApSQL() != null && READS_PREVENTIONS.matcher(ap.getApSQL()).find())
+                .toList();
     }
 
     private static PreparedStatement prepare(DatabaseAP ap) throws SQLException {
