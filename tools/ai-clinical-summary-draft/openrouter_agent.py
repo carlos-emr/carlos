@@ -525,15 +525,16 @@ class Gateway:
 
     def run_document(self, request):
         """Single-document operation; only a complete committed synthetic note may leave the host."""
-        self.deadline = self.clock() + 540
-        document_summary.validate_request(request, self.allowed.notes, self.config["request_bytes"])
         # A host that sends "prescreen": "required" must be able to PROVE the document was screened for instructions to an AI:
         # this gateway refuses (PrescreenFailed "off") when its pre-screen is switched off, and otherwise answers the
-        # pre-screen's counts beside the output. A host that sends nothing gets the response it always did.
-        required = request.get("prescreen") == "required"
+        # pre-screen's counts beside the output. A host that sends nothing gets the response it always did. (This block sits above
+        # the deadline line, not after the request check, so it never touches the lines other branches change there.)
+        required = isinstance(request, dict) and request.get("prescreen") == "required"
         if required and not self.config.get("prescreen"):
             raise prescreen.PrescreenFailed("off")
         attested = {}
+        self.deadline = self.clock() + 540
+        document_summary.validate_request(request, self.allowed.notes, self.config["request_bytes"])
         try:
             output = document_distill.run(self.config, request["sources"][0]["text"],
                                           self.complete, protect=True, attest=attested if required else None)
