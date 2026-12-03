@@ -81,6 +81,12 @@
 .cs-block[data-block="familyHistory"] { --cs-box-color: #006600; }
 .cs-block[data-block="otherMeds"] { --cs-box-color: #306754; }
 .cs-block[data-block="riskFactors"] { --cs-box-color: #993333; }
+.cs-block:is([data-block="familyDoctor"], [data-block="dsAlerts"], [data-block="careTeam"]) { --cs-box-color: #045228; }
+.cs-block[data-block="messenger"] { --cs-box-color: #7f462c; }
+.cs-block[data-block="hrm"] { --cs-box-color: #6699cc; }
+.cs-block[data-block="diseaseRegistry"] { --cs-box-color: #5a5a5a; }
+.cs-block[data-block="unresolvedIssues"] { --cs-box-color: #cc9900; }
+.cs-block[data-block="resolvedIssues"] { --cs-box-color: #151b8d; }
 
 /* Patient bar: the legacy eChart's lavender band. */
 .cs-header {
@@ -166,9 +172,10 @@
 .cs-block-body > ul > li:nth-child(even) { background: var(--cs-row-alt); }
 /* As on the legacy page, a whole row (date included) is link blue, or red when abnormal or overdue. */
 .cs-row, .cs-allergy, .cs-med { color: var(--cs-link); }
-/* History notes are read-only text, black as in the legacy boxes, not links. */
+/* History notes, issues and registry entries are read-only text, black as in the legacy boxes, not links. */
 .cs-block:is([data-block="socialHistory"], [data-block="medicalHistory"], [data-block="concerns"], [data-block="reminders"],
-  [data-block="familyHistory"], [data-block="otherMeds"], [data-block="riskFactors"]) .cs-row { color: var(--cs-fg); }
+  [data-block="familyHistory"], [data-block="otherMeds"], [data-block="riskFactors"],
+  [data-block="unresolvedIssues"], [data-block="resolvedIssues"], [data-block="diseaseRegistry"]) .cs-row { color: var(--cs-fg); }
 .cs-block-body > ul > li > * { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .cs-row-name, .cs-allergy-name, .cs-med-text, .cs-prev-name { flex: 1 1 auto; }
 .cs-allergy-reaction { flex: 0 1 auto; color: var(--cs-muted); }

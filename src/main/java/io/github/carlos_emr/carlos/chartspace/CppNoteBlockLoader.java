@@ -25,14 +25,10 @@ import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
 import io.github.carlos_emr.carlos.casemgmt.model.Issue;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.services.security.SecurityManager;
-import io.github.carlos_emr.carlos.util.OscarRoleObjectPrivilege;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Properties;
-import java.util.Vector;
 
 /**
  * A ChartSpace history box (#4349): the patient's notes filed under one CPP issue, such as Social
@@ -62,7 +58,7 @@ public class CppNoteBlockLoader implements ChartSpaceBlockLoader {
     private final String objectPrivilege;
     private final SecurityInfoManager securityInfoManager;
     private final CaseManagementManager caseManagementManager;
-    private final RoleChecks roles;
+    private final ChartSpaceRoleChecks roles;
 
     /**
      * @param blockId               the block id in layouts and on the page
@@ -74,7 +70,7 @@ public class CppNoteBlockLoader implements ChartSpaceBlockLoader {
      * @param roles                 the legacy role-based checks
      */
     CppNoteBlockLoader(String blockId, String issueCode, String objectPrivilege, SecurityInfoManager securityInfoManager,
-                       CaseManagementManager caseManagementManager, RoleChecks roles) {
+                       CaseManagementManager caseManagementManager, ChartSpaceRoleChecks roles) {
         this.blockId = blockId;
         this.issueCode = issueCode;
         this.objectPrivilege = objectPrivilege;
@@ -149,32 +145,5 @@ public class CppNoteBlockLoader implements ChartSpaceBlockLoader {
             return text;
         }
         return text.substring(0, end).strip() + " …";
-    }
-
-    /** The legacy role-based checks, so a unit test can supply them. */
-    interface RoleChecks {
-
-        /** {@code SecurityManager.hasReadAccess}, as the legacy box checks {@code _<issue code>}. */
-        boolean hasReadAccess(String objectName, String roleNames);
-
-        /** {@code OscarRoleObjectPrivilege.checkPrivilege}, as the legacy box checks {@code _newCasemgmt.*}. */
-        boolean hasObjectPrivilege(String objectName, String roleNames);
-    }
-
-    /** The legacy implementations of {@link RoleChecks}. */
-    static final class LegacyRoleChecks implements RoleChecks {
-
-        @Override
-        public boolean hasReadAccess(String objectName, String roleNames) {
-            return new SecurityManager().hasReadAccess(objectName, roleNames);
-        }
-
-        @Override
-        @SuppressWarnings("unchecked")
-        public boolean hasObjectPrivilege(String objectName, String roleNames) {
-            Vector<Object> privilege = OscarRoleObjectPrivilege.getPrivilegeProp(objectName);
-            return OscarRoleObjectPrivilege.checkPrivilege(roleNames, (Properties) privilege.get(0),
-                    (List<String>) privilege.get(1));
-        }
     }
 }

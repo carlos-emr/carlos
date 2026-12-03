@@ -45,7 +45,9 @@ final class ChartSpaceTestBlocks {
             AllergyBlockLoader.BLOCK_ID, MedicationBlockLoader.BLOCK_ID,
             ChartSpaceCppBlocks.SOCIAL_HISTORY, ChartSpaceCppBlocks.MEDICAL_HISTORY, ChartSpaceCppBlocks.CONCERNS,
             ChartSpaceCppBlocks.REMINDERS, ChartSpaceCppBlocks.FAMILY_HISTORY, ChartSpaceCppBlocks.OTHER_MEDS,
-            ChartSpaceCppBlocks.RISK_FACTORS);
+            ChartSpaceCppBlocks.RISK_FACTORS, FamilyDoctorBlockLoader.BLOCK_ID, MessengerBlockLoader.BLOCK_ID,
+            HrmBlockLoader.BLOCK_ID, DiseaseRegistryBlockLoader.BLOCK_ID, ChartSpaceIssueBlocks.UNRESOLVED,
+            ChartSpaceIssueBlocks.RESOLVED, DecisionSupportBlockLoader.BLOCK_ID, HealthCareTeamBlockLoader.BLOCK_ID);
 
     private ChartSpaceTestBlocks() {
     }

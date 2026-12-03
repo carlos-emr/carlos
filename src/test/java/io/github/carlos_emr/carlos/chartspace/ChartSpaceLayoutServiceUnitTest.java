@@ -77,10 +77,11 @@ class ChartSpaceLayoutServiceUnitTest {
         @DisplayName("should lay Family practice out as the legacy eChart's columns")
         void shouldLayFamilyPracticeOut_asTheLegacyEchart() {
             ChartSpaceLayout layout = ChartSpacePreset.FAMILY_PRACTICE.layout();
-            assertThat(layout.left()).containsExactly("preventions", "ticklers", "documents", "labs", "measurements",
-                    "consultations", "forms", "eforms");
+            assertThat(layout.left()).containsExactly("familyDoctor", "preventions", "ticklers", "messenger", "documents",
+                    "labs", "hrm", "measurements", "consultations", "forms", "eforms");
             assertThat(layout.top()).containsExactly("socialHistory", "medicalHistory", "concerns", "reminders");
-            assertThat(layout.right()).containsExactly("familyHistory", "allergies", "medications", "otherMeds", "riskFactors");
+            assertThat(layout.right()).containsExactly("diseaseRegistry", "familyHistory", "allergies", "medications",
+                    "otherMeds", "riskFactors", "unresolvedIssues", "resolvedIssues", "dsAlerts", "careTeam");
             assertThat(layout.boxes()).isEmpty();
             assertThat(layout.version()).isEqualTo(ChartSpaceLayout.CURRENT_VERSION);
             assertThat(layout.preset()).isEqualTo("familyPractice");
