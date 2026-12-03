@@ -392,7 +392,7 @@ def main(argv=None):
     if (args.gate == "local") != bool(local_paths):
         print("REFUSED: --local is the gating local run(s) and goes with --gate local only")
         return 2
-    gating = shas[2 * RUNS_REQUIRED:] if args.gate == "local" else shas[RUNS_REQUIRED:2 * RUNS_REQUIRED]
+    gating = shas[len(shas) - len(local_paths):] if args.gate == "local" else shas[RUNS_REQUIRED:2 * RUNS_REQUIRED]
     # A review summary counts only for the runs that gate: under the local gate, a sheet made from the hosted runs is refused.
     bindings = {"baseline_runs_sha256": sorted(shas[:RUNS_REQUIRED]), "candidate_runs_sha256": sorted(gating)}
     try:

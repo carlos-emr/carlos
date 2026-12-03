@@ -345,6 +345,74 @@ def local_sections(local, run_config):
     return sections
 
 
+SCHEMA_RELATIVE = "src/main/resources/clinical/summary/document-summary-schema.json"
+
+
+def _local_options(confirmation):
+    return {"temperature": 0, "seed": confirmation["seed"], "num_predict": common.LOCAL_NUM_PREDICT,
+            "num_ctx": common.LOCAL_NUM_CTX}
+
+
+def determinism_summary(report, confirmation, development_shas, schema_sha256):
+    """What the freeze records of `determinism_check.py --local-identity`'s report, or ValueError when the report does not show
+    that the frozen model, under the local run's OWN options, gave identical answers to the same development notes.
+
+    Only then may one local run stand for three (agent 1's M8-local S1): the operator's `--local-runs-allowed 1` is not
+    enough on its own, because a second parallel slot, a GPU or driver change or a CPU fallback can each break repeatability."""
+    if not isinstance(report, dict):
+        raise ValueError("runs allowed 1 needs the local determinism report (--local-determinism FILE)")
+    wrong = [name for name, ok in (
+        ("identity", report.get("identity") == confirmation["identity"]),
+        ("model", report.get("model") == confirmation["model_tag"]),
+        ("digest", report.get("digest") == confirmation["digest"]),
+        ("Ollama version", report.get("ollama_version") == confirmation["ollama_version"]),
+        ("options (temperature 0, the frozen seed, num_ctx 32768, num_predict 4096)",
+         report.get("options") == _local_options(confirmation)),
+        ("thinking off", report.get("think") is False),
+        ("the candidate's document schema as format", report.get("format") == "document-summary-schema"
+         and report.get("schema_sha256") == schema_sha256),
+        ("a loopback URL", report.get("url_is_local") is True)) if not ok]
+    if wrong:
+        raise ValueError("the determinism report is not of the frozen local run: " + ", ".join(wrong))
+    documents = report.get("documents")
+    if not isinstance(documents, list) or not documents:
+        raise ValueError("the determinism report compares no note")
+    summary = []
+    for position, document in enumerate(documents, start=1):
+        answers = document.get("answer_sha256") if isinstance(document, dict) else None
+        if not (isinstance(answers, list) and len(answers) == 2 and all(common._HEX64.fullmatch(str(a)) for a in answers)):
+            raise ValueError(f"determinism note {position}: not two answer hashes")
+        if document.get("document_sha256") not in development_shas:
+            raise ValueError(f"determinism note {position}: not a development note of the frozen set")
+        if answers[0] != answers[1] or document.get("identical") is not True:
+            raise ValueError(f"determinism note {position}: the two answers differ, so the local run is made three times "
+                             "(--local-runs-allowed 3)")
+        summary.append({"document_sha256": document["document_sha256"], "answer_sha256": answers[0]})
+    if report.get("deterministic") is not True:
+        raise ValueError("the determinism report does not say deterministic")
+    return {"report_sha256": common.sha(common.canonical(report)), "options": _local_options(confirmation),
+            "schema_sha256": schema_sha256, "notes": summary}
+
+
+def determinism_problems(freeze):
+    """The recorded determinism evidence, checked again on every `check`: present and consistent when one run stands for three."""
+    confirmation = freeze.get("local_confirmation") or {}
+    recorded = confirmation.get("determinism")
+    if confirmation.get("runs_allowed") != 1:
+        return []
+    development = {entry.get("document_sha256") for entry in (freeze.get("documents") or {}).get("development", [])}
+    if not isinstance(recorded, dict) or not recorded.get("notes"):
+        return ["the freeze allows one local run without recorded determinism evidence"]
+    problems = []
+    if recorded.get("options") != _local_options(confirmation):
+        problems.append("the recorded determinism was not under the local run's options")
+    for note in recorded["notes"]:
+        if note.get("document_sha256") not in development or not common._HEX64.fullmatch(str(note.get("answer_sha256"))):
+            problems.append("the recorded determinism names a note that is not a frozen development note")
+            break
+    return problems
+
+
 def local_problems(freeze):
     """What is wrong with a freeze's local sections on their own (empty when it has none, or they agree)."""
     if not any(key in freeze for key in ("local_confirmation", "ai_machine", "local_run_config")):
@@ -358,7 +426,9 @@ def local_problems(freeze):
                                freeze.get("run_config"))
     except (KeyError, TypeError, ValueError) as error:
         return [f"the freeze's local model sections are not valid: {error}"]
-    return [f"the freeze's {key} does not agree with its local model" for key in sorted(again) if again[key] != freeze.get(key)]
+    stored = dict(freeze, local_confirmation={k: v for k, v in confirmation.items() if k != "determinism"})
+    problems = [f"the freeze's {key} does not agree with its local model" for key in sorted(again) if again[key] != stored.get(key)]
+    return problems + determinism_problems(freeze)
 
 
 def build(candidate_tools, heads, model_identity, v1=V1_FILE, document_text=default_document_text, now=None,
@@ -421,6 +491,15 @@ def build(candidate_tools, heads, model_identity, v1=V1_FILE, document_text=defa
     if local is not None:
         # Plan D2: the local run on the clinic AI machine gates the pilot; the hosted runs are the comparison.
         frozen.update(local_sections(local, run_config))
+        if local["runs_allowed"] == 1:
+            # One run stands for three only on recorded evidence (agent 1's M8-local S1), never on the flag alone.
+            schema = root / SCHEMA_RELATIVE
+            if not schema.is_file():
+                raise ValueError(f"{SCHEMA_RELATIVE} is missing from the candidate: the determinism check sends it")
+            schema_sha = common.sha(common.canonical(json.loads(schema.read_text(encoding="utf-8"))))
+            development = {entry["document_sha256"] for entry in documents["development_documents"]}
+            frozen["local_confirmation"]["determinism"] = determinism_summary(
+                local.get("determinism"), frozen["local_confirmation"], development, schema_sha)
         frozen["policy"]["gate"] = "local"
         frozen["policy"]["local_runs"] = local["runs_allowed"]
     return frozen
@@ -530,6 +609,8 @@ def main(argv=None):
     write.add_argument("--ollama-version")
     write.add_argument("--ai-machine-spki", metavar="HEX64", help="sha256 of the AI machine gateway's server key SPKI")
     write.add_argument("--ai-machine-asset", metavar="TAG", help="the AI machine's asset tag")
+    write.add_argument("--local-determinism", type=Path, metavar="FILE",
+                       help="determinism_check.py --local-identity's report: needed for --local-runs-allowed 1")
     verify = sub.choices["check"]
     verify.add_argument("--code", choices=("candidate", "local"), default="candidate",
                         help="local: the AI machine's check, with --model-identity the frozen local identity")
@@ -550,7 +631,8 @@ def main(argv=None):
             sys.exit(f"{args.out} exists: a frozen file is never rewritten; write a new version file")
         local = {"identity": args.local_model_identity, "digest": args.local_digest, "seed": args.local_seed,
                  "runs_allowed": args.local_runs_allowed, "ollama_version": args.ollama_version,
-                 "spki": args.ai_machine_spki, "asset": args.ai_machine_asset}
+                 "spki": args.ai_machine_spki, "asset": args.ai_machine_asset,
+                 "determinism": json.loads(args.local_determinism.read_text(encoding="utf-8")) if args.local_determinism else None}
         try:
             # A partial set is refused by build(): a freeze half-bound to a machine is worse than one not bound at all.
             freeze = build(args.candidate_tools, _pairs(args.pr), args.model_identity, baseline_tools=args.baseline_tools,

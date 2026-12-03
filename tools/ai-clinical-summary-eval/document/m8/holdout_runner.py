@@ -152,7 +152,9 @@ def summarize_with_local(tools, freeze, body, model):
         return response
 
     gateway = agent.Gateway(config, transport=transport)
-    gateway.deadline = time.monotonic() + 540  # the candidate's deadline, unchanged: a slow host is reported, not excused
+    # The candidate's deadline, unchanged (a slow host is reported, not excused), on the gateway's own clock: it compares the
+    # deadline with `self.clock()`, which is time.monotonic unless a test injects another.
+    gateway.deadline = getattr(gateway, "clock", time.monotonic)() + 540
     trace = []
     model.confirm("before a document")
     try:

@@ -80,6 +80,18 @@ comparison. Plan: `m8-freeze-plan-local-route-agent3-20261203.md`; the day's com
   `clinic.server_key_sha256` must equal the SPKI) and `local_run_config`, and sets `policy.gate` to `local`. The identity must agree
   with the digest and seed beside it and must say the transport's own settings (ctx 32768, predict 4096, think off).
   `--pr` takes up to 20 heads: the 16 chain heads, then L1 and L2.
+- **One local run stands for three only on recorded evidence** (agent 1's S1). `--local-runs-allowed 1` needs
+  `--local-determinism FILE`, the report of `determinism_check.py --local-identity <the local identity> --model <its tag>
+  --candidate-tools DIR --out FILE`.
+  - That check runs on the AI machine before the v2 freeze exists, reading v1's development notes. It uses the local run's own
+    options: the frozen seed, num_ctx 32768, num_predict 4096, temperature 0, thinking off, and the candidate's document schema
+    as `format`.
+  - `write` refuses the report unless every one of these holds:
+    - it is that identity, model, digest and Ollama version, under those options and that schema, from a loopback URL;
+    - every compared note is a frozen development note;
+    - both answers of every note are identical.
+  - It records the note and answer hashes, the options and the report's hash under `local_confirmation.determinism`, and every
+    `check` re-checks them. A report that is not identical means `--local-runs-allowed 3`.
 - `local_run_config` is the candidate's frozen `run_config` with the upstream swapped for the local model (`model` the tag,
   `provider` `ollama-local`, `upstream` `ollama`, `ollama_digest`, `seed`). The AI machine has no OpenRouter config and needs none:
   the local run rebuilds its configuration from the freeze. The loopback URL is configuration, not part of it.

@@ -18,9 +18,14 @@ What it does, and does not:
 Run it when the machine is quiet (the model needs about the RAM of its size and every pinned CPU); the supervisor's
 `model.lock` is the arbiter. Usage: determinism_check.py --freeze FILE --model qwen3.5:9b [--url http://127.0.0.1:11434]
        [--documents 2] [--out report.json]
+The local route (plan D2): `--local-identity <the local identity> --model <its tag> --candidate-tools DIR --out FILE` uses the
+local run's own options (the frozen seed, num_ctx 32768, num_predict 4096, temperature 0, think off, the document schema as
+`format`) and records the identity, digest, Ollama version and each note's sha256. `freeze_v2 write --local-runs-allowed 1`
+accepts one local run only with such a report saying every note was identical (`--local-determinism FILE`).
 """
 import argparse
 import json
+import os
 import sys
 import time
 import urllib.request
@@ -64,21 +69,49 @@ def installed_models(url, fetch=http_json):
     return {m["name"]: m for m in fetch(f"{url}/api/tags").get("models", [])}
 
 
-def chat(url, model, system, user, fetch=http_json):
+def chat(url, model, system, user, fetch=http_json, options=None, schema=None):
     # `think: false` as the Java agent's identity says ("no-think"): a thinking model would spend the answer limit
     # on its reasoning and the comparison would be of an empty answer.
-    answer = fetch(f"{url}/api/chat", {"model": model, "stream": False, "think": False, "options": dict(OPTIONS),
-                                       "messages": [{"role": "system", "content": system},
-                                                    {"role": "user", "content": user}]})
-    return answer
+    body = {"model": model, "stream": False, "think": False, "options": dict(options or OPTIONS),
+            "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}]}
+    if schema is not None:
+        body["format"] = schema  # as L1's transport sends it: the answer constrained to the JSON schema
+    return fetch(f"{url}/api/chat", body)
 
 
-def check(freeze, url, model, count, document_text, system, fetch=http_json, clock=time.monotonic):
-    """The report. Raises ValueError for anything that must not be run (model not on the host, no dev notes)."""
+def local_options(local_identity):
+    """The local run's own options (L1's ollama_upstream: temperature 0, the frozen seed, num_ctx 32768, num_predict 4096).
+    A determinism result under other options says nothing about the run, so `freeze_v2 write` accepts only these."""
+    parts = common.local_parts(local_identity)
+    return parts, {"temperature": 0, "seed": parts["seed"], "num_predict": common.LOCAL_NUM_PREDICT,
+                   "num_ctx": common.LOCAL_NUM_CTX}
+
+
+def development_entries(freeze):
+    """The development notes of a v2 freeze, or of v1 (this check runs BEFORE v2 is written, on the AI machine)."""
+    if "documents" in freeze:
+        return freeze["documents"]["development"]
+    return freeze["sha256"]["development_documents"]
+
+
+def check(freeze, url, model, count, document_text, system, fetch=http_json, clock=time.monotonic, local_identity=None,
+          schema=None):
+    """The report. Raises ValueError for anything that must not be run (model not on the host, no dev notes).
+
+    With `local_identity` (the local route, plan D2) the model is the identity's tag, the options are the local run's own
+    (`local_options`), `schema` is sent as `format`, and the report records the identity, the digest, the Ollama version and
+    each note's sha256: `freeze_v2 write --local-runs-allowed 1` verifies it before one local run may stand for three."""
+    options = None
+    if local_identity is not None:
+        parts, options = local_options(local_identity)
+        if model != parts["model"]:
+            raise ValueError("the model is not the local identity's tag")
+        if schema is None:
+            raise ValueError("the local check sends the document schema, as the run does")
     models = installed_models(url, fetch)
     if model not in models:
         raise ValueError("that model is not on this host; this script never pulls one")
-    entries = freeze["documents"]["development"][:count]
+    entries = development_entries(freeze)[:count]
     if not entries:
         raise ValueError("no development notes in the freeze")
     documents = []
@@ -89,7 +122,7 @@ def check(freeze, url, model, count, document_text, system, fetch=http_json, clo
         answers, lengths, seconds = [], [], []
         for _ in range(2):
             started = clock()
-            reply = chat(url, model, system, body, fetch)
+            reply = chat(url, model, system, body, fetch, options, schema)
             seconds.append(round(clock() - started, 2))
             content = (reply.get("message") or {}).get("content", "")
             if not content.strip():
@@ -97,12 +130,18 @@ def check(freeze, url, model, count, document_text, system, fetch=http_json, clo
             answers.append(common.sha(content))
             lengths.append(len(content))
         documents.append({"document": f"development document {position}", "identical": answers[0] == answers[1],
-                          "answer_sha256": answers, "characters": lengths, "seconds": seconds})
-    return {"model": model, "digest": models[model].get("digest"), "url_is_local": is_local_url(url),
-            "options": dict(OPTIONS), "documents": documents,
-            "deterministic": all(d["identical"] for d in documents),
-            "note": "the model under these options, one machine at one moment; not the whole pipeline",
-            "statement": "clinical validity: not established"}
+                          "answer_sha256": answers, "characters": lengths, "seconds": seconds,
+                          "document_sha256": entry["document_sha256"]})
+    report = {"model": model, "digest": models[model].get("digest"), "url_is_local": is_local_url(url),
+              "options": dict(options or OPTIONS), "documents": documents,
+              "deterministic": all(d["identical"] for d in documents),
+              "note": "the model under these options, one machine at one moment; not the whole pipeline",
+              "statement": "clinical validity: not established"}
+    if local_identity is not None:
+        version = fetch(f"{url}/api/version").get("version")
+        report.update(identity=local_identity, think=False, format="document-summary-schema",
+                      schema_sha256=common.sha(common.canonical(schema)), ollama_version=version)
+    return report
 
 
 def main(argv=None):
@@ -112,12 +151,21 @@ def main(argv=None):
     parser.add_argument("--url", default=DEFAULT_URL)
     parser.add_argument("--documents", type=int, default=2, choices=(1, 2, 3))
     parser.add_argument("--out", type=Path)
+    parser.add_argument("--local-identity",
+                        help="the local route: ollama:<tag>@<digest>:temp0:seed<n>:ctx32768:predict4096:think0:<mode>; the run's "
+                             "own options and schema are used, and the report is what freeze_v2 write --local-determinism reads")
+    parser.add_argument("--candidate-tools", type=Path,
+                        default=Path(os.environ.get("CARLOS_DRAFT_TOOLS") or common.REPO / freeze_v2.DRAFT_RELATIVE),
+                        help="the candidate's gateway directory: its document prompt and schema are sent")
     args = parser.parse_args(argv)
-    freeze = json.loads(args.freeze.read_text(encoding="utf-8"))
-    sys.path.insert(0, str(common.REPO / freeze_v2.DRAFT_RELATIVE))
+    # Before the v2 freeze exists (the check runs on the AI machine first), the development notes come from v1.
+    freeze_path = args.freeze if args.freeze.exists() or args.freeze != freeze_v2.DEFAULT_OUT else freeze_v2.V1_FILE
+    freeze = json.loads(freeze_path.read_text(encoding="utf-8"))
+    sys.path.insert(0, str(args.candidate_tools))
     import document_summary as document  # noqa: PLC0415
     try:
-        report = check(freeze, args.url, args.model, args.documents, freeze_v2.default_document_text, document.PROMPT)
+        report = check(freeze, args.url, args.model, args.documents, freeze_v2.default_document_text, document.PROMPT,
+                       local_identity=args.local_identity, schema=document.SCHEMA if args.local_identity else None)
     except ValueError as refused:
         print(f"REFUSED: {refused}")
         return 2

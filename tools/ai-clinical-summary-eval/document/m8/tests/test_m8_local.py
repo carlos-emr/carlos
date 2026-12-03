@@ -19,6 +19,7 @@ sys.path.insert(0, str(M8))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import common  # noqa: E402
+import determinism_check  # noqa: E402
 import freeze_v2  # noqa: E402
 import holdout_runner  # noqa: E402
 import test_m8  # noqa: E402
@@ -192,12 +193,38 @@ class LocalServedModel(unittest.TestCase):
                       common.run_problems(moved, freeze, "f" * 64, "holdout", "local", 1))
 
 
+SCHEMA = {"type": "object", "properties": {"overview": {"type": "string"}}}
+
+
+def determinism_report(development_sha, **over):
+    """What `determinism_check.py --local-identity` writes when the frozen model repeated itself (FAKE hashes)."""
+    report = {"identity": LOCAL_ID, "model": "qwen3.5:35b", "digest": DIGEST, "ollama_version": "0.12.6",
+              "options": {"temperature": 0, "seed": SEED, "num_predict": 4096, "num_ctx": 32768}, "think": False,
+              "format": "document-summary-schema", "schema_sha256": common.sha(common.canonical(SCHEMA)),
+              "url_is_local": True, "deterministic": True,
+              "documents": [{"document": "development document 1", "identical": True, "answer_sha256": ["a" * 64] * 2,
+                             "document_sha256": development_sha}]}
+    report.update(over)
+    return report
+
+
 class LocalFreeze(unittest.TestCase):
     """`write` with what was measured on the AI machine, and the AI machine's `check --code local`."""
-    setUp = test_m8.Freeze.setUp
     tearDown = test_m8.Freeze.tearDown
     git = test_m8.Freeze.git
-    build = test_m8.Freeze.build
+
+    def setUp(self):
+        test_m8.Freeze.setUp(self)
+        schema = self.root / freeze_v2.SCHEMA_RELATIVE
+        schema.write_text(json.dumps(SCHEMA, indent=2), encoding="utf-8")
+        self.git("add", "-A")
+        self.git("-c", "user.name=T", "-c", "user.email=t@example.test", "commit", "-q", "-m", "schema")
+        self.development_sha = common.sha(self.texts["d1"])
+
+    def build(self, local=None, **over):
+        if local is not None and local.get("runs_allowed") == 1 and "determinism" not in local:
+            local = dict(local, determinism=determinism_report(self.development_sha))
+        return test_m8.Freeze.build(self, local=local, **over)
 
     def check(self, freeze, identity=LOCAL_ID, code="local"):
         return freeze_v2.check(freeze, self.tools, self.heads, identity, self.v1, self.text, config_reader=self.reader,
@@ -245,6 +272,72 @@ class LocalFreeze(unittest.TestCase):
             with self.subTest(wrong=wrong), self.assertRaises(ValueError):
                 self.build(local=local_measurement(**wrong))
         self.assertNotIn("local_confirmation", self.build(local=dict.fromkeys(freeze_v2.LOCAL_FIELDS)))
+
+    # ---- agent 1's S1: one local run stands for three only on recorded, verified evidence ----
+
+    def test_one_local_run_needs_a_determinism_report_and_the_freeze_records_it(self):
+        with self.assertRaisesRegex(ValueError, "needs the local determinism report"):
+            self.build(local=local_measurement(determinism=None))
+        freeze = self.build(local=local_measurement())
+        recorded = freeze["local_confirmation"]["determinism"]
+        self.assertEqual([{"document_sha256": self.development_sha, "answer_sha256": "a" * 64}], recorded["notes"])
+        self.assertEqual({"temperature": 0, "seed": SEED, "num_predict": 4096, "num_ctx": 32768}, recorded["options"])
+        self.assertEqual([], self.check(freeze))
+        self.assertNotIn("determinism", self.build(local=local_measurement(runs_allowed=3))["local_confirmation"])
+
+    def test_a_report_that_is_not_of_the_frozen_local_run_or_not_identical_is_refused(self):
+        dev = self.development_sha
+        two = [{"document": "development document 1", "identical": False, "answer_sha256": ["a" * 64, "b" * 64],
+                "document_sha256": dev}]
+        for over, reason in (
+                (dict(documents=two), "differ, so the local run is made three times"),
+                (dict(deterministic=False), "does not say deterministic"),
+                (dict(options={"temperature": 0, "seed": 20261201, "num_predict": 4096, "num_ctx": 16384}), "options"),
+                (dict(digest=OTHER_DIGEST), "digest"),
+                (dict(ollama_version="0.13.0"), "Ollama version"),
+                (dict(think=True), "thinking off"),
+                (dict(schema_sha256="0" * 64), "document schema"),
+                (dict(url_is_local=False), "loopback"),
+                (dict(identity=LOCAL_ID.replace("balanced-reviewed", "other")), "identity"),
+                (dict(documents=[]), "compares no note"),
+                (dict(documents=[dict(two[0], identical=True, answer_sha256=["a" * 64] * 2,
+                                      document_sha256=common.sha(self.texts["h1"]))]), "not a development note")):
+            with self.subTest(reason=reason), self.assertRaisesRegex(ValueError, reason):
+                self.build(local=local_measurement(determinism=determinism_report(dev, **over)))
+
+    def test_the_recorded_evidence_is_checked_again_on_every_check(self):
+        freeze = self.build(local=local_measurement())
+        for edit, reason in ((lambda c: c.pop("determinism"), "without recorded determinism evidence"),
+                             (lambda c: c["determinism"].update(notes=[]), "without recorded determinism evidence"),
+                             (lambda c: c["determinism"]["options"].update(num_ctx=16384), "not under the local run's options"),
+                             (lambda c: c["determinism"]["notes"][0].update(document_sha256="0" * 64), "not a frozen development")):
+            edited = json.loads(json.dumps(freeze))
+            edit(edited["local_confirmation"])
+            with self.subTest(reason=reason):
+                self.assertTrue(any(reason in p for p in self.check(edited)), self.check(edited))
+
+    def test_the_determinism_checks_local_report_is_what_write_accepts(self):
+        answers = iter(["FAKE same answer"] * 2)
+        sent = []
+
+        def fetch(url, payload=None, timeout=0):
+            if url.endswith("/api/tags"):
+                return {"models": [{"name": "qwen3.5:35b", "digest": DIGEST}]}
+            if url.endswith("/api/version"):
+                return {"version": "0.12.6"}
+            sent.append(payload)
+            return {"message": {"content": next(answers)}}
+        v1 = json.loads(self.v1.read_text(encoding="utf-8"))
+        report = determinism_check.check(v1, "http://127.0.0.1:11434", "qwen3.5:35b", 1, self.text, "FAKE prompt",
+                                         fetch=fetch, local_identity=LOCAL_ID, schema=SCHEMA)
+        self.assertEqual(({"temperature": 0, "seed": SEED, "num_predict": 4096, "num_ctx": 32768}, SCHEMA, False),
+                         (sent[0]["options"], sent[0]["format"], sent[0]["think"]))
+        self.assertTrue(report["deterministic"])
+        freeze = self.build(local=local_measurement(determinism=json.loads(json.dumps(report))))
+        self.assertEqual(1, len(freeze["local_confirmation"]["determinism"]["notes"]))
+        with self.assertRaisesRegex(ValueError, "tag"):
+            determinism_check.check(v1, "http://127.0.0.1:11434", "qwen3.5:9b", 1, self.text, "p", fetch=fetch,
+                                    local_identity=LOCAL_ID, schema=SCHEMA)
 
     def test_the_chain_heads_plus_l1_and_l2_fit(self):
         self.heads = {str(6400 + n): f"{n:040x}" for n in range(18)}
