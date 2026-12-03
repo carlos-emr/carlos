@@ -5,10 +5,12 @@
 FAKE everything: a FAKE gateway and a FAKE `ollama_upstream` written into a temporary tools directory, synthetic labels,
 no model, no network, no held-back note, no credential.
 """
+import io
 import json
 import sys
 import tempfile
 import unittest
+from contextlib import redirect_stdout
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -20,6 +22,7 @@ import common  # noqa: E402
 import freeze_v2  # noqa: E402
 import holdout_runner  # noqa: E402
 import test_m8  # noqa: E402
+import tolerance  # noqa: E402
 
 DIGEST = "d" * 64
 OTHER_DIGEST = "e" * 64
@@ -403,6 +406,113 @@ class LocalRunner(unittest.TestCase):
             holdout_runner.main(["--freeze", str(freeze_path), "--split", "development", "--code", "local", "--run", "1",
                                  "--out-dir", str(self.dir), "--model-identity", LOCAL_ID,
                                  "--ollama-url", "http://127.0.0.1:11434"])
+
+
+class LocalGate(unittest.TestCase):
+    """tolerance.py --local L1 [L2 L3] --gate local: the local run(s) gate; the hosted candidate is reported, not gating."""
+
+    def freeze(self, runs_allowed=1, gate="local"):
+        freeze = test_m8.frozen()
+        freeze.update(freeze_v2.local_sections(local_measurement(runs_allowed=runs_allowed),
+                                               {"fields": {"model": "fake/model", "request_bytes": 50000}}))
+        freeze["policy"] = {"gate": gate}
+        return freeze
+
+    def local_run(self, freeze, number=1, refused=(), sha=test_m8.FREEZE_SHA, **over):
+        base = dict(code="local", split="development", run=number, freeze_sha256=sha, model_identity=LOCAL_ID,
+                    config_sha256=freeze["local_run_config"]["sha256"],
+                    calls=[{"model": "qwen3.5:35b", "provider": "ollama-local"}])
+        base.update(over)
+        return test_m8.run(refused=refused, **base)
+
+    def report(self, freeze, local_runs, hosted=None):
+        return tolerance.compare_local(test_m8.three("baseline"), local_runs, "development", freeze=freeze,
+                                       freeze_sha=test_m8.FREEZE_SHA,
+                                       hosted_candidate_runs=test_m8.three("candidate") if hosted is None else hosted)
+
+    def rule(self, report, prefix):
+        return next(r for r in report["rules"] if r["rule"].startswith(prefix))
+
+    def test_one_local_run_gates_and_stands_for_three(self):
+        freeze = self.freeze()
+        report = self.report(freeze, [self.local_run(freeze)])
+        for prefix in ("4a", "4b", "5", "6"):
+            self.assertEqual("PASS", self.rule(report, prefix)["status"], prefix)
+        self.assertEqual("PENDING", report["overall"])  # rules 1-3 need the sheet and the facts
+        self.assertEqual({"side": "local", "local_runs": 1, "one_run_stands_for_three": True, "identity": LOCAL_ID,
+                          "ai_machine_asset_tag": "CLINIC-AI-0001"}, report["gate"])
+        self.assertEqual(3, len(self.rule(report, "4a")["candidate_runs"]))
+        self.assertIn("hosted_candidate_not_gating", report)
+        self.assertIn("NOT gating", tolerance.render(report))
+        self.assertIn("gated by the local run on CLINIC-AI-0001", tolerance.render(report))
+
+    def test_a_document_the_one_local_run_refused_counts_as_refused_in_every_run(self):
+        freeze = self.freeze()
+        report = self.report(freeze, [self.local_run(freeze, refused=[LOCAL_DOC])])
+        self.assertEqual("FAIL", self.rule(report, "6")["status"])
+        self.assertEqual(["document 1"], self.rule(report, "6")["documents_refused_that_baseline_always_answered"])
+        self.assertEqual("FAIL", report["overall"])
+        self.assertEqual("PENDING", report["hosted_candidate_not_gating"]["overall"])  # the hosted runs answered it
+
+    def test_the_hosted_candidate_never_decides(self):
+        freeze = self.freeze()
+        failing_hosted = [test_m8.provenance("candidate", n, refused=test_m8.LABELS[:4]) for n in (1, 2, 3)]
+        report = self.report(freeze, [self.local_run(freeze)], failing_hosted)
+        self.assertEqual("FAIL", report["hosted_candidate_not_gating"]["overall"])
+        self.assertEqual("PENDING", report["overall"])
+
+    def test_three_local_runs_when_the_freeze_allows_three(self):
+        freeze = self.freeze(runs_allowed=3)
+        report = self.report(freeze, [self.local_run(freeze, n) for n in (2, 1, 3)])
+        self.assertEqual((3, False), (report["gate"]["local_runs"], report["gate"]["one_run_stands_for_three"]))
+
+    def test_local_runs_that_are_not_the_freezes_local_runs_are_refused(self):
+        freeze = self.freeze()
+        for runs, reason in (([self.local_run(freeze), self.local_run(freeze, 2)], "allows 1 local run"),
+                             ([self.local_run(freeze, model_identity=test_m8.IDENTITY)], "model_identity"),
+                             ([self.local_run(freeze, calls=[{"model": "fake/model", "provider": "FakeProvider"}])],
+                              "not served by the local model"),
+                             ([self.local_run(freeze, config_sha256=test_m8.CONFIG_SHAS["candidate"])], "configuration"),
+                             ([self.local_run(freeze, 2)], "numbered")):
+            with self.subTest(reason=reason), self.assertRaisesRegex(ValueError, reason):
+                self.report(freeze, runs)
+        three = self.freeze(runs_allowed=3)
+        with self.assertRaisesRegex(ValueError, "numbered"):
+            self.report(three, [self.local_run(three, n) for n in (1, 1, 2)])
+        hosted_gate = self.freeze(gate="hosted")
+        with self.assertRaisesRegex(ValueError, "policy.gate"):
+            self.report(hosted_gate, [self.local_run(hosted_gate)])
+
+    def test_the_cli_scores_the_local_gate_only_when_the_freeze_names_it(self):
+        with tempfile.TemporaryDirectory() as temp:
+            folder = Path(temp)
+            freeze = self.freeze()
+            freeze_path = folder / "freeze.json"
+            freeze_path.write_text(json.dumps(freeze), encoding="utf-8")
+            sha = common.file_sha(freeze_path)
+
+            def write(name, records):
+                path = folder / name
+                path.write_text("".join(json.dumps(r) + "\n" for r in records), encoding="utf-8")
+                return str(path)
+            base = [write(f"b{n}.jsonl", test_m8.provenance("baseline", n, freeze_sha256=sha)) for n in (1, 2, 3)]
+            cand = [write(f"c{n}.jsonl", test_m8.provenance("candidate", n, freeze_sha256=sha)) for n in (1, 2, 3)]
+            local = [write("l1.jsonl", self.local_run(freeze, sha=sha))]
+            common_args = ["--freeze", str(freeze_path), "--split", "development", "--baseline", *base, "--candidate", *cand]
+            out = io.StringIO()
+            with redirect_stdout(out):
+                self.assertEqual(0, tolerance.main([*common_args, "--local", *local, "--gate", "local",
+                                                    "--out", str(folder / "report.json")]))
+                self.assertEqual(2, tolerance.main(common_args))                       # the freeze names the local gate
+                self.assertEqual(2, tolerance.main([*common_args, "--local", *local]))  # --local without --gate local
+            printed = out.getvalue()
+            self.assertIn("NOT gating", printed)
+            self.assertIn("the freeze names the local run as the gate", printed)
+            written = json.loads((folder / "report.json").read_text(encoding="utf-8"))
+            self.assertNotIn("FAKE-note", json.dumps(written))  # no label leaves the tool, the hosted comparison's included
+
+
+LOCAL_DOC = test_m8.LABELS[0]
 
 
 if __name__ == "__main__":

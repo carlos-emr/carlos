@@ -93,6 +93,14 @@ comparison. Plan: `m8-freeze-plan-local-route-agent3-20261203.md`; the day's com
   counted as a refusal). The 540 s deadline is the candidate's, unchanged. The ledger and the record file treat `local` as a code of its
   own (`<freeze>-holdout-local-run1.jsonl`). The cost line adds `host=<asset tag> ollama=<v> digest=<12>`.
 - `served_problems` accepts provider `ollama-local` only under a local identity, and then only it and only the frozen tag.
+- `tolerance.py ... --local L1 [L2 L3] --gate local` scores the local run(s) as the candidate against the three baseline runs.
+  - It requires the freeze's `policy.gate` to be `local`, and `--gate` must match it either way.
+  - It requires exactly `runs_allowed` local files, numbered 1..n, each THE local run of this freeze: local identity,
+    `local_run_config`, provider `ollama-local`, the freeze's documents.
+  - With `runs_allowed` 1 (the development runs were identical) the one run stands for all three: its refusals are the worst and
+    the mean, and a document it refused counts as refused in every run (rule 6).
+  - The hosted candidate's three runs are scored beside it under `hosted_candidate_not_gating` and never change the overall.
+  - A review summary is bound to the local run files: build the sheet with `review_sheet.py generate|check --side local --runs L1 ...`.
 
 ## Record fields the sheet and the tolerance read
 
@@ -113,13 +121,15 @@ every passage the host copies whole by design; `--structural-own-words` does the
 - A dry run on development data only: `tolerance.py` on the three baseline and three candidate development runs of M5, `freeze_v2.py write`
   and `check` against this checkout (output not committed), and `review_sheet.py generate` and `check` on the three candidate development runs
   (210 rows, all of kind `point`, because those records carry no markers).
-- The local route: 21 offline tests (`tests/test_m8_local.py`) with a FAKE gateway and a FAKE `ollama_upstream` in a temporary tools
+- The local route: 27 offline tests (`tests/test_m8_local.py`) with a FAKE gateway and a FAKE `ollama_upstream` in a temporary tools
   directory: the identity's parts and refusals, the local configuration, the served-model checks both ways, the local sections and
-  the AI machine's check (which reads no hosted config), the runner's start, mid-run and configuration refusals, the ledger key, and
-  the CLI. Once, by hand and not committed: the runner with L1's REAL `ollama_upstream.py` (at `ba0038c392`) against a FAKE Ollama
+  the AI machine's check (which reads no hosted config), the runner's start, mid-run and configuration refusals, the ledger key,
+  the local gate in `tolerance.py` (one run standing for three, three runs, refusals, the hosted comparison never deciding), and
+  both CLIs. Three guards were mutation-checked in a scratch copy (the gate check, the hosted labels' removal, the after-document
+  model check): each mutant failed the test written for it. Once, by hand and not committed: the runner with L1's REAL `ollama_upstream.py` (at `ba0038c392`) against a FAKE Ollama
   HTTP server on loopback: verified at the start, `think` false, `num_ctx` 32768 and the frozen seed in every call, provider
-  `ollama-local` recorded, a swapped digest refused. Not run: a real Ollama model, the real gateway pipeline on the local model.
-  `tolerance.py --local/--gate local` is not built yet (a follow-up commit).
+  `ollama-local` recorded, a swapped digest refused. Not run: a real Ollama model, the real gateway pipeline on the local model,
+  the sheet's "rows where the hosted candidate differs" (the hosted comparison is counts only).
 - **Not run:** any held-back note; the real model through `holdout_runner.py` (its OpenRouter call is the same code as `run_candidate.py`,
   but this file's wrapper has not made a request); the determinism check against a real Ollama model; `--live-heads` against GitHub;
   a clinician filling in a sheet.
