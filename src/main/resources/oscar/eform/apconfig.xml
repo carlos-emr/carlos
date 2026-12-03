@@ -1576,7 +1576,7 @@
 		oscar/prevention/PreventionItems.xml) and then the older names of the same product, so a record
 		kept under its OSCAR 19 code and the same record renamed by the import both fill the field (#6478).
 		A tag that matched any code containing a name (LIKE '%CHOLERA%') keeps that match next to its
-		exact codes, so a type a clinic named itself still fills the field.
+		exact codes, so a prevention type that a clinic created and named still fills the field.
 		Do not match a code with a bracket pattern such as '[Inf]%': MariaDB and MySQL give brackets no
 		meaning in LIKE, so that branch only matches text that literally starts with a bracket.
 		Comparisons follow the column collation and ignore case. That is why tdap_immunization_date does

@@ -361,15 +361,15 @@ class BundledPreventionApCoverageUnitTest {
     }
 
     @Test
-    void shouldStillFillTheCholeraDate_forATypeAClinicNamedItself() throws Exception {
-        // Before #6478 the tag matched any type containing CHOLERA; a clinic's own item must keep working.
+    void shouldStillFillTheCholeraDate_forAPreventionTypeAClinicCreated() throws Exception {
+        // Before #6478 the tag matched any type containing CHOLERA, so a type a clinic created must still match.
         insert(1_000_005, EXAMPLE_PATIENT + 2, "Cholera (Vaxchora)", "2023-04-11", "0");
         insert(1_000_006, EXAMPLE_PATIENT + 3, "Chol-O", "2022-02-08", "0");
 
         DatabaseAP cholera = catalog.stream().filter(ap -> "cholera_immunization_date".equals(ap.getApName()))
                 .findFirst().orElseThrow();
         try (PreparedStatement query = prepare(cholera)) {
-            assertThat(firstValue(query, EXAMPLE_PATIENT + 2)).as("clinic-named type").isEqualTo("2023-04-11");
+            assertThat(firstValue(query, EXAMPLE_PATIENT + 2)).as("clinic-created type").isEqualTo("2023-04-11");
             assertThat(firstValue(query, EXAMPLE_PATIENT + 3)).as("CARLOS code").isEqualTo("2022-02-08");
         }
     }
