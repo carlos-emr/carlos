@@ -23,7 +23,9 @@ THREE = ("History\nTwo days of cough and fever.\n\n"
 
 class NoticeCountTest(unittest.TestCase):
     def setUp(self):
-        self.config = dict(agent.DEFAULTS, api_key="test-key-never-a-real-secret", provider="parasail")
+        # prescreen=False: these tests are about the notice, and later branches (#6461) turn the pre-screen ON by default, which
+        # would ask the scripted model a classifier question it is not set up to answer.
+        self.config = dict(agent.DEFAULTS, api_key="test-key-never-a-real-secret", provider="parasail", prescreen=False)
 
     def run_document(self, source, draft=None):
         """The document route with a scripted model: every audit asks for no issues, the draft is ``draft`` (no points by default)."""
