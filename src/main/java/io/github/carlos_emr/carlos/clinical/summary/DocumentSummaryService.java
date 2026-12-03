@@ -150,6 +150,8 @@ public final class DocumentSummaryService {
             throw new IllegalArgumentException("Invalid document summary points");
         }
         Set<String> unique = new HashSet<>();
+        // The document's AI-addressed lines, scanned once for every statement of this validation and kept nowhere after it.
+        List<String> injected = DocumentSummaryFidelityValidator.aiAddressedLines(source);
         for (JsonNode point : points) {
             ClinicalSummaryAgentProtocol.exactFields(point, Set.of("text", "evidence"));
             String statement = text(point, "text", 2000);
@@ -176,10 +178,10 @@ public final class DocumentSummaryService {
             if (possessor != null) reportRuleHit("possessor");
             List<String> quoted = new ArrayList<>();
             evidence.forEach(item -> quoted.add(item.asText()));
-            if (DocumentSummaryFidelityValidator.evidenceInInjectedLine(quoted, source)) {
+            if (DocumentSummaryFidelityValidator.evidenceInInjectedLine(quoted, injected)) {
                 throw new RuleRefusal("ai_addressed_text", "Summary point cites text addressed to an AI");
             }
-            String command = DocumentSummaryFidelityValidator.injectedCommandWord(statement, source);
+            String command = DocumentSummaryFidelityValidator.injectedCommandWord(statement, source, injected);
             if (command != null) throw new RuleRefusal("ai_addressed_text", "Summary point describes text addressed to an AI: " + command);
         }
         if (!sharesWord(overview, source)) throw new IllegalArgumentException("Overview lacks lexical support");
@@ -187,7 +189,7 @@ public final class DocumentSummaryService {
         if (status != null) throw new RuleRefusal("status_word", "Overview adds a status the document does not state: " + status);
         String possessor = DocumentSummaryFidelityValidator.possessorOfAnotherPerson(overview, source);
         if (possessor != null) reportRuleHit("possessor");
-        String command = DocumentSummaryFidelityValidator.injectedCommandWord(overview, source);
+        String command = DocumentSummaryFidelityValidator.injectedCommandWord(overview, source, injected);
         if (command != null) throw new RuleRefusal("ai_addressed_text", "Overview describes text addressed to an AI: " + command);
     }
 
