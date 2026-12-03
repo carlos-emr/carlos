@@ -152,6 +152,7 @@ INSERT INTO carlos_report_tables (table_name, access, excluded_columns, reason) 
 ('CdsClientFormData', 'reportable', NULL, NULL),
 ('CdsFormOption', 'reportable', NULL, NULL),
 ('CdsHospitalisationDays', 'reportable', NULL, NULL),
+('chartspace_layout', 'reportable', NULL, NULL),
 ('client_image', 'reportable', NULL, NULL),
 ('client_referral', 'reportable', NULL, NULL),
 ('ClientLink', 'reportable', NULL, NULL),

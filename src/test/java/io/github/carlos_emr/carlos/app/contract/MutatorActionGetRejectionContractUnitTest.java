@@ -185,6 +185,8 @@ class MutatorActionGetRejectionContractUnitTest {
             Arguments.of("io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.DeletePrivateCode2Action", "_admin.billing", "w"),
             Arguments.of("io.github.carlos_emr.carlos.eform.actions.UnRemEForm2Action", "_eform", "w"),
             Arguments.of("io.github.carlos_emr.carlos.admin.web.ClinicNbrManage2Action", "_admin", "w"),
+            // Saves or resets a ChartSpace layout (#4349); _pref w for a provider's own, _admin w for the clinic's.
+            Arguments.of("io.github.carlos_emr.carlos.chartspace.ChartSpaceLayout2Action", "_pref", "w"),
             Arguments.of("io.github.carlos_emr.carlos.admin.web.SecurityAddSecurity2Action", "_admin", "w"),
             Arguments.of("io.github.carlos_emr.carlos.admin.web.SecurityDelete2Action", "_admin", "w"),
             Arguments.of("io.github.carlos_emr.carlos.admin.web.SecurityUpdate2Action", "_admin", "w"),
@@ -457,6 +459,7 @@ class MutatorActionGetRejectionContractUnitTest {
 "io.github.carlos_emr.carlos.provider.web.ProviderProperty2Action",
 "io.github.carlos_emr.carlos.admin.web.EchartDisplaySettings2Action",
 "io.github.carlos_emr.carlos.admin.web.LabDisplaySettings2Action",
+"io.github.carlos_emr.carlos.chartspace.ChartSpaceLayout2Action",
 "io.github.carlos_emr.carlos.admin.web.AdminNewGroup2Action",
 "io.github.carlos_emr.carlos.appt.web.AppointmentType2Action",
 "io.github.carlos_emr.carlos.admin.web.ClientManage2Action",

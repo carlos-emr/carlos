@@ -166,7 +166,9 @@
     // The provider's layout, sent by the server; validated here against the blocks this page has.
     var layout = cs.layout.normalizeLayout(options.layout, Object.keys(blocks));
     var layoutEl = doc.getElementById('cs-layout');
-    var ids = layout.top.concat(layout.left, layout.right, layout.hidden);
+    // Off blocks load too: one that turns out to hold data is shown in the hidden
+    // panel, because patient data is never hidden silently.
+    var ids = layout.top.concat(layout.left, layout.right, layout.hidden, layout.off);
 
     var regions = {
       top: doc.getElementById('cs-top'),
@@ -414,7 +416,8 @@
       size(id);
       place();
       fit();
-      if (announcer) {
+      // An off block that stays out of the page (no data) is not announced.
+      if (announcer && cards[id].parentNode) {
         announcer.textContent = fmt(i18n[ANNOUNCE[state]], [titles[id] || '', count]);
       }
     }

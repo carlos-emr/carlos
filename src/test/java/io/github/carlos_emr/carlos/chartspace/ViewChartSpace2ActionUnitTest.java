@@ -93,7 +93,7 @@ class ViewChartSpace2ActionUnitTest {
         when(demographicManager.getDemographic(any(), eq(2))).thenReturn(fakePatient());
         layoutService = mock(ChartSpaceLayoutService.class);
         when(layoutService.resolve("999998")).thenReturn(new ChartSpaceLayoutService.Resolved(
-                ChartSpacePreset.EYE_CARE, ChartSpaceLayoutService.Source.PROVIDER));
+                ChartSpacePreset.EYE_CARE.layout(), ChartSpaceLayoutService.Source.PROVIDER, true));
         displayPreferences = mock(EchartDisplayPreferenceResolver.class);
         when(displayPreferences.resolve("999998")).thenReturn(EchartDisplayPreferences.fromStoredValues(java.util.Map.of()));
         action = new ViewChartSpace2Action(new ChartSpaceRequestValidator(securityInfoManager, caseManagementManager),
@@ -192,9 +192,10 @@ class ViewChartSpace2ActionUnitTest {
         assertThat(layout.get("version").asInt()).isEqualTo(ChartSpaceLayout.CURRENT_VERSION);
         assertThat(layout.get("left")).isEmpty();
         assertThat(layout.get("right").get(0).asText()).isEqualTo("allergies");
-        assertThat(layout.get("hidden").get(0).asText()).isEqualTo("preventions");
+        assertThat(layout.get("boxes").get("preventions").get("mode").asText()).isEqualTo("tuck");
         assertThat(request.getAttribute("csLayoutLabelKey")).isEqualTo("chartspace.layout.eyeCare");
         assertThat(request.getAttribute("csLayoutSource")).isEqualTo("PROVIDER");
+        assertThat(request.getAttribute("csLayoutCustomised")).isEqualTo(true);
     }
 
     @Test

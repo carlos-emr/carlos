@@ -23,7 +23,7 @@ What it demonstrates, and where each piece stands in the real page:
 | Expand a box on hover (overlays the boxes below, widens toward the centre), with a provider setting to turn it off. In the mockup a box opens only from its title bar (or the "6 of 18 ▾" count) and stays open while the pointer is over it, so the rows are free for their own hover | Yes | Yes, but from anywhere on the box: Preferences > eChart > "Expand ChartSpace Boxes on Hover" |
 | An open box stays inside the window: down when it fits, otherwise moved up just enough (never above the patient bar), and capped at the rows the window can hold with the rest scrolling inside it; the "More boxes" drawer opens upwards at the bottom of a column | Yes | Boxes yes (no drawer yet) |
 | Sizes as variables (`--cs-visible-rows`, `--cs-row-h`, column widths, open-box width, hover delay) | Yes, with sliders | Variables in place; no clinic setting writes them yet |
-| Each box shown, always shown, tucked away or off; moved between columns and reordered by dragging its title bar (or a "More boxes" chip) to either side column or the history boxes, or onto "More boxes" to tuck it; the ⚙ dialog does the same from the keyboard. Data is never hidden silently: "off" hides a box only while it is empty, and one with data waits in "More boxes" | Yes | Presets only (`ChartSpacePreset`) |
+| Each box shown, always shown, tucked away or off; moved between columns and reordered by dragging its title bar (or a "More boxes" chip) to either side column or the history boxes, or onto "More boxes" to tuck it; the ⚙ dialog does the same from the keyboard. Data is never hidden silently: "off" hides a box only while it is empty, and one with data waits in "More boxes" | Yes | Stored and applied per box, including the never-hide rule (`ChartSpaceBoxMode`); editing on the page not yet |
 | Cardiology preset: the left column and history boxes as the default without the GP-only ones (preventions, social history, medical history, ongoing concerns); the right column shows only the most recent ECG, ECHO, EST, SECHO, HOLT and ANGIO measurement (one finding per row), then "Other Cardiac Findings" (every other cardiac result, newest first). A test with no result follows the empty-box rule. Switch with "Layout:" in the patient bar | Yes | Not yet (needs a measurement-type box loader, a clinic list of "other" cardiac types and a `CARDIOLOGY` preset) |
 | A box reloads by itself after something is added: the popup says which box changed on a per-patient `BroadcastChannel` (as the legacy Tickler popup already does) and only that box is fetched again | Yes ("+" opens a stand-in for the popup) | Not yet |
 | Search the chart: filters every box and the notes as you type and marks the matches; tucked boxes with matches come back into their column, boxes with nothing matching shrink to a dimmed title bar. `/` jumps to it, Escape clears it | Yes | Not yet |
@@ -33,16 +33,25 @@ What it demonstrates, and where each piece stands in the real page:
 | Empty boxes: tucked into "More boxes", collapsed to the title bar, or shown empty | Yes | Tucked into the "Hidden" panel |
 | "More boxes": one box of boxes for the whole page, at the end of the right column, that opens on hover; each tucked box remembers its own column | Yes | Not yet (the "Hidden" button) |
 | Row detail on hover: the whole row (never cut off by "…"), its date, and what the loader knows about it, such as the consultant and status of a consultation, the full prescription, or an eForm's subject. A click opens the item | Yes | Not yet (each loader needs to send the detail) |
-| Widgets: a box is a widget type plus settings, so one type makes many boxes. Types: Latest result (one measurement type), Findings (the latest of several types), Links (eForms, reports, calculators) and Ocean. The built-in boxes are widgets with fixed settings; a provider adds their own from "Add a widget…", and they are stored in the layout as `widgets: { id: { type, title, settings } }`. Only listed types and settings are kept, and they carry over when the layout is switched | Yes | Not yet (loaders that take settings) |
+| Widgets: a box is a widget type plus settings, so one type makes many boxes. Types: Latest result (one measurement type), Findings (the latest of several types), Links (eForms, reports, calculators) and Ocean. The built-in boxes are widgets with fixed settings; a provider adds their own from "Add a widget…", and they are stored in the layout as `widgets: { id: { type, title, settings } }`. Only listed types and settings are kept, and they carry over when the layout is switched | Yes | Stored and validated (`ChartSpaceWidget`, `ChartSpaceWidgetType`); no widget types or loaders yet |
 | Ocean widget: Ocean's toolbar in a box, shown only where the clinic's "Show Ocean" eChart setting is on, as in the legacy eChart (`CustomInterfaceTag`, `ocean_host`). One per layout | Stand-in rows | Not yet |
 | History (CPP) boxes and encounter notes in the centre; saved notes are read only, and the notes scroll inside the column | Yes | Placeholder text; next to build |
 | New note: the legacy editor's essentials above the notes: encounter type, the "[date .: ]" stamp, Save, Sign & Save, and Sign, Save & Bill | Stand-in | Not yet (the legacy editor is to be brought in for now) |
-| Per-provider layout with a clinic default | Scope selector | Yes (`ChartSpaceLayoutService`) |
+| Per-provider layout with a clinic default | Scope selector | Yes: a provider's own customised layout, else their preset choice, else the clinic's customised default, else the clinic's preset (`ChartSpaceLayoutService`, table `chartspace_layout`). Saved through `encounter/chartspace/layout` |
 
-The stored-layout JSON shown at the bottom of the mockup's configuration panel is the proposed
-shape for a provider's own layout: box ids, per-box mode and row count, their own widgets, and the
-size settings.
-It never contains patient data.
+The stored-layout JSON shown at the bottom of the mockup's configuration panel was the first sketch
+of a provider's own layout. The real format (`ChartSpaceLayout`, version 2) keeps the same ideas in
+one place per box:
+
+```json
+{"version": 2, "preset": "familyPractice",
+ "top": [], "left": ["preventions", "labs"], "right": ["w1", "allergies"],
+ "boxes": {"labs": {"mode": "always", "rows": 8, "color": "#a0509c", "text": "lg", "bold": true}},
+ "widgets": {"w1": {"type": "ocean", "title": "Ocean", "settings": {}}}}
+```
+
+`ChartSpaceLayoutValidator` checks every value on the way in and out; only listed modes, sizes,
+`#rrggbb` colours and registered widget types survive. A layout never contains patient data.
 
 ## Test patients
 

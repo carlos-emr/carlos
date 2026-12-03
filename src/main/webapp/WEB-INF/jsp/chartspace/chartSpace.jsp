@@ -33,7 +33,8 @@
            title and heading; no date of birth, sex, HIN or MRP. csLegacyChartUrl is the
            "Open legacy eChart" link for the same encounter (ChartViewRoute builds it).
            csLayoutJson, csLayoutLabelKey and csLayoutSource are the provider's resolved layout
-           (ChartSpaceLayoutService), its name's bundle key and who chose it. csExpandOnHover
+           (ChartSpaceLayoutService), its name's bundle key and who chose it; csLayoutCustomised
+           (Boolean) is true when it was customised on the page rather than a preset. csExpandOnHover
            (Boolean) is the provider's "Expand ChartSpace Boxes on Hover" preference.
   No CSRF bootstrap include: the page performs no POST (read-only JSON GET).
   @since 2026-10-09

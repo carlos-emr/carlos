@@ -21,40 +21,56 @@
  */
 package io.github.carlos_emr.carlos.chartspace;
 
+import java.util.Objects;
 import java.util.Optional;
 
+import org.apache.logging.log4j.Logger;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
+import io.github.carlos_emr.carlos.commn.dao.ChartSpaceStoredLayoutDao;
 import io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
+import io.github.carlos_emr.carlos.commn.model.ChartSpaceStoredLayout;
 import io.github.carlos_emr.carlos.commn.model.SystemPreferences;
 import io.github.carlos_emr.carlos.commn.model.UserProperty;
+import io.github.carlos_emr.carlos.utility.MiscUtils;
 
 /**
- * Which ChartSpace layout a provider sees (#4349): their own choice, else the clinic default, else
- * {@link ChartSpacePreset#DEFAULT}.
+ * Which ChartSpace layout a provider sees, and saving a customised one (#4349).
  *
- * <p>The provider's choice is stored per provider in the {@code property} table under
- * {@value #PROVIDER_PROPERTY} (Preferences &gt; eChart); a blank value means "use the clinic
- * default". The clinic default is stored in {@code SystemPreferences} under
- * {@code chartspace_default_layout} (Administration &gt; eChart display settings). Both hold a
- * {@link ChartSpacePreset} id. A stored value that is not a known id is ignored, never trusted, and
- * the next level applies.</p>
+ * <p>Resolution, first match wins:</p>
+ * <ol>
+ *   <li>the provider's own customised layout ({@code chartspace_layout}, scope {@code provider});</li>
+ *   <li>the provider's preset choice: the {@code property} table under {@value #PROVIDER_PROPERTY}
+ *       (Preferences &gt; eChart), where a blank means "use the clinic default";</li>
+ *   <li>the clinic's customised default ({@code chartspace_layout}, scope {@code clinic});</li>
+ *   <li>the clinic's preset choice: {@code SystemPreferences.chartspace_default_layout}
+ *       (Administration &gt; eChart display settings);</li>
+ *   <li>{@link ChartSpacePreset#DEFAULT}.</li>
+ * </ol>
+ * <p>Every stored value goes through {@link ChartSpaceLayoutValidator} on the way in and out; one
+ * that is not valid is ignored, never trusted, and the next level applies. Choosing a different
+ * preset in Preferences replaces the provider's customised layout, since the choice would
+ * otherwise have no effect; the clinic's preset choice does the same for the clinic default
+ * ({@code EchartClinicSettingsPersister}).</p>
  *
  * @since 2026-11-30
  */
 @Service
 public class ChartSpaceLayoutService {
 
-    /** The provider's own layout choice; also the Preferences page field name. */
+    private static final Logger logger = MiscUtils.getLogger();
+
+    /** The provider's own preset choice; also the Preferences page field name. */
     public static final String PROVIDER_PROPERTY = "chartspace_layout";
 
     /** Where a resolved layout came from. */
     public enum Source {
-        /** The provider chose it in Preferences &gt; eChart. */
+        /** The provider's own: customised on the page, or a preset chosen in Preferences &gt; eChart. */
         PROVIDER,
-        /** The clinic default from Administration. */
+        /** The clinic default from Administration, or customised on the page by an administrator. */
         CLINIC,
         /** Nothing valid was chosen: {@link ChartSpacePreset#DEFAULT}. */
         BUILT_IN
@@ -63,17 +79,23 @@ public class ChartSpaceLayoutService {
     /**
      * The layout a provider sees and where it came from.
      *
-     * @param preset the layout preset
-     * @param source who chose it
+     * @param layout     the valid layout
+     * @param source     whose it is
+     * @param customised {@code true} when it was customised on the page rather than a preset as built
      */
-    public record Resolved(ChartSpacePreset preset, Source source) {
+    public record Resolved(ChartSpaceLayout layout, Source source, boolean customised) {
+
+        /** @return the preset the layout started from, for its name */
+        public ChartSpacePreset preset() {
+            return ChartSpacePreset.fromId(layout.preset()).orElse(ChartSpacePreset.DEFAULT);
+        }
     }
 
     /**
-     * The clinic default as stored.
+     * The clinic's preset choice as stored.
      *
-     * @param preset        the clinic default, or {@link ChartSpacePreset#DEFAULT} when none is valid
-     * @param chosen        whether a valid clinic default is stored
+     * @param preset        the clinic's preset, or {@link ChartSpacePreset#DEFAULT} when none is valid
+     * @param chosen        whether a valid preset is stored
      * @param storedInvalid whether a value is stored that is not a known preset id
      */
     public record ClinicDefault(ChartSpacePreset preset, boolean chosen, boolean storedInvalid) {
@@ -81,14 +103,19 @@ public class ChartSpaceLayoutService {
 
     private final UserPropertyDAO userPropertyDao;
     private final SystemPreferencesDao systemPreferencesDao;
+    private final ChartSpaceStoredLayoutDao storedLayouts;
+    private final ChartSpaceLayoutValidator validator;
 
     @Autowired
-    public ChartSpaceLayoutService(UserPropertyDAO userPropertyDao, SystemPreferencesDao systemPreferencesDao) {
+    public ChartSpaceLayoutService(UserPropertyDAO userPropertyDao, SystemPreferencesDao systemPreferencesDao,
+                                   ChartSpaceStoredLayoutDao storedLayouts, ChartSpaceLayoutValidator validator) {
         this.userPropertyDao = userPropertyDao;
         this.systemPreferencesDao = systemPreferencesDao;
+        this.storedLayouts = storedLayouts;
+        this.validator = validator;
     }
 
-    /** @return the clinic default and whether one is validly stored */
+    /** @return the clinic's preset choice and whether one is validly stored */
     public ClinicDefault clinicDefault() {
         SystemPreferences stored = systemPreferencesDao.findPreferenceByName(
                 SystemPreferences.CHARTSPACE_PREFERENCE_KEYS.chartspace_default_layout);
@@ -100,7 +127,7 @@ public class ChartSpaceLayoutService {
 
     /**
      * @param providerNo the provider
-     * @return the provider's own valid choice, or empty when they use the clinic default
+     * @return the provider's own valid preset choice, or empty when they use the clinic default
      */
     public Optional<ChartSpacePreset> providerChoice(String providerNo) {
         if (providerNo == null || providerNo.isBlank()) {
@@ -112,20 +139,33 @@ public class ChartSpaceLayoutService {
 
     /**
      * @param providerNo the signed-in provider
-     * @return the layout they see: their choice, else the clinic default, else the built-in default
+     * @return the layout they see, as described on the class
      */
     public Resolved resolve(String providerNo) {
-        Optional<ChartSpacePreset> own = providerChoice(providerNo);
-        if (own.isPresent()) {
-            return new Resolved(own.get(), Source.PROVIDER);
+        boolean provider = providerNo != null && !providerNo.isBlank();
+        if (provider) {
+            Optional<ChartSpaceLayout> own = read(storedLayouts.findProvider(providerNo));
+            if (own.isPresent()) {
+                return new Resolved(own.get(), Source.PROVIDER, true);
+            }
+            Optional<ChartSpacePreset> choice = providerChoice(providerNo);
+            if (choice.isPresent()) {
+                return new Resolved(validator.normalise(choice.get().layout()), Source.PROVIDER, false);
+            }
         }
-        ClinicDefault clinic = clinicDefault();
-        return clinic.chosen() ? new Resolved(clinic.preset(), Source.CLINIC)
-                : new Resolved(ChartSpacePreset.DEFAULT, Source.BUILT_IN);
+        Optional<ChartSpaceLayout> clinic = read(storedLayouts.findClinic());
+        if (clinic.isPresent()) {
+            return new Resolved(clinic.get(), Source.CLINIC, true);
+        }
+        ClinicDefault clinicPreset = clinicDefault();
+        return clinicPreset.chosen()
+                ? new Resolved(validator.normalise(clinicPreset.preset().layout()), Source.CLINIC, false)
+                : new Resolved(validator.normalise(ChartSpacePreset.DEFAULT.layout()), Source.BUILT_IN, false);
     }
 
     /**
-     * Stores a provider's choice from the Preferences page.
+     * Stores a provider's preset choice from the Preferences page. A choice different from the
+     * stored one also removes the provider's customised layout, so the new choice takes effect.
      *
      * @param providerNo the provider saving their own preferences
      * @param submitted  a preset id, or blank for "use the clinic default"; {@code null} (the field
@@ -133,19 +173,85 @@ public class ChartSpaceLayoutService {
      * @return {@code true} when something was stored; {@code false} for {@code null} or an unknown
      *         id, which is ignored rather than stored
      */
+    @Transactional
     public boolean saveProviderChoice(String providerNo, String submitted) {
         if (submitted == null || providerNo == null || providerNo.isBlank()) {
             return false;
         }
+        String value;
         if (submitted.isBlank()) {
-            userPropertyDao.saveProp(providerNo, PROVIDER_PROPERTY, "");
-            return true;
+            value = "";
+        } else {
+            Optional<ChartSpacePreset> preset = ChartSpacePreset.fromId(submitted);
+            if (preset.isEmpty()) {
+                return false;
+            }
+            value = preset.get().id();
         }
-        Optional<ChartSpacePreset> preset = ChartSpacePreset.fromId(submitted);
-        if (preset.isEmpty()) {
-            return false;
+        UserProperty previous = userPropertyDao.getProp(providerNo, PROVIDER_PROPERTY);
+        String previousValue = previous == null || previous.getValue() == null ? "" : previous.getValue().trim();
+        userPropertyDao.saveProp(providerNo, PROVIDER_PROPERTY, value);
+        if (!previousValue.equals(value)) {
+            storedLayouts.deleteProvider(providerNo);
         }
-        userPropertyDao.saveProp(providerNo, PROVIDER_PROPERTY, preset.get().id());
         return true;
+    }
+
+    /**
+     * Saves a provider's customised layout.
+     *
+     * @param providerNo the provider, who is also the one saving
+     * @param json       the submitted layout document
+     * @return what was stored, or empty when the document was refused (nothing is stored)
+     */
+    @Transactional
+    public Optional<ChartSpaceLayout> saveProviderLayout(String providerNo, String json) {
+        Objects.requireNonNull(providerNo, "A provider is required");
+        Optional<ChartSpaceLayout> layout = validator.parse(json);
+        layout.ifPresent(valid -> storedLayouts.saveProvider(providerNo, ChartSpaceLayoutValidator.toJson(valid)));
+        return layout;
+    }
+
+    /**
+     * Saves the clinic's customised default.
+     *
+     * @param json      the submitted layout document
+     * @param updatedBy the administrator saving it
+     * @return what was stored, or empty when the document was refused (nothing is stored)
+     */
+    @Transactional
+    public Optional<ChartSpaceLayout> saveClinicLayout(String json, String updatedBy) {
+        Objects.requireNonNull(updatedBy, "An administrator is required");
+        Optional<ChartSpaceLayout> layout = validator.parse(json);
+        layout.ifPresent(valid -> storedLayouts.saveClinic(ChartSpaceLayoutValidator.toJson(valid), updatedBy));
+        return layout;
+    }
+
+    /**
+     * Removes a provider's customised layout; they see their preset choice or the clinic default again.
+     *
+     * @param providerNo the provider
+     */
+    @Transactional
+    public void resetProviderLayout(String providerNo) {
+        storedLayouts.deleteProvider(providerNo);
+    }
+
+    /** Removes the clinic's customised default; the clinic's preset choice applies again. */
+    @Transactional
+    public void resetClinicLayout() {
+        storedLayouts.deleteClinic();
+    }
+
+    private Optional<ChartSpaceLayout> read(ChartSpaceStoredLayout stored) {
+        if (stored == null) {
+            return Optional.empty();
+        }
+        Optional<ChartSpaceLayout> layout = validator.parse(stored.getLayoutJson());
+        if (layout.isEmpty()) {
+            // No identifiers: the scope says which level was skipped.
+            logger.warn("Ignoring a stored ChartSpace layout that is not valid (scope {})", stored.getScope());
+        }
+        return layout;
     }
 }

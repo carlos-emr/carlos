@@ -23,6 +23,7 @@ package io.github.carlos_emr.carlos.chartspace;
 
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 /**
@@ -39,23 +40,23 @@ public enum ChartSpacePreset {
      * Consultations, Forms and eForms on the left; Allergies and Medications on the right. The
      * default for a clinic that has chosen nothing.
      */
-    FAMILY_PRACTICE("familyPractice", ChartSpaceLayout.of(
+    FAMILY_PRACTICE("familyPractice",
             List.of(),
             List.of("preventions", "ticklers", "documents", "labs", "measurements", "consultations", "forms", "eforms"),
             List.of("allergies", "medications"),
-            List.of())),
+            Map.of()),
 
     /**
      * Eye care, a first draft from the clinical feedback on #4064 and #4342: one sidebar instead of
-     * two, and Preventions in the hidden panel as not relevant to an eye visit. The eye-specific
+     * two, and Preventions in "More boxes" as not relevant to an eye visit. The eye-specific
      * blocks (Ocular Medications, Ocular History, IOP) are added here as they are built.
      */
-    EYE_CARE("eyeCare", ChartSpaceLayout.of(
+    EYE_CARE("eyeCare",
             List.of(),
             List.of(),
             List.of("allergies", "medications", "labs", "documents", "consultations", "measurements", "forms",
-                    "eforms", "ticklers"),
-            List.of("preventions")));
+                    "eforms", "ticklers", "preventions"),
+            Map.of("preventions", ChartSpaceBoxMode.TUCK));
 
     /** The layout used when neither the provider nor the clinic has chosen one. */
     public static final ChartSpacePreset DEFAULT = FAMILY_PRACTICE;
@@ -63,9 +64,10 @@ public enum ChartSpacePreset {
     private final String id;
     private final ChartSpaceLayout layout;
 
-    ChartSpacePreset(String id, ChartSpaceLayout layout) {
+    ChartSpacePreset(String id, List<String> top, List<String> left, List<String> right,
+                     Map<String, ChartSpaceBoxMode> modes) {
         this.id = id;
-        this.layout = layout;
+        this.layout = ChartSpaceLayout.preset(id, top, left, right, modes);
     }
 
     /** @return the stored id, also the suffix of the label key */

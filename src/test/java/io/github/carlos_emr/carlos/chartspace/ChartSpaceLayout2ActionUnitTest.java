@@ -1,0 +1,247 @@
+/**
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ *
+ * This software is published under the GPL GNU General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 2
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.chartspace;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import org.apache.struts2.ActionContext;
+import org.apache.struts2.ActionSupport;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.mock.web.MockHttpSession;
+
+import java.util.Optional;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+/**
+ * Unit tests for {@link ChartSpaceLayout2Action} (#4349): saving and resetting a layout from the
+ * page. No Spring context; the layout service is a mock.
+ *
+ * @since 2026-12-03
+ */
+@Tag("unit")
+@DisplayName("ChartSpaceLayout2Action")
+class ChartSpaceLayout2ActionUnitTest {
+
+    private static final String SESSION_KEY = LoggedInInfo.class.getName() + ".LOGGED_IN_INFO_KEY";
+    private static final ObjectMapper JSON = new ObjectMapper();
+    private static final String LAYOUT = "{\"version\":2,\"left\":[\"labs\"]}";
+
+    private MockHttpServletRequest request;
+    private MockHttpServletResponse response;
+    private MockHttpSession session;
+    private SecurityInfoManager securityInfoManager;
+    private ChartSpaceLayoutService layoutService;
+    private ChartSpaceLayout2Action action;
+
+    @BeforeEach
+    void setUp() {
+        request = new MockHttpServletRequest();
+        response = new MockHttpServletResponse();
+        session = new MockHttpSession();
+        request.setSession(session);
+        request.setMethod("POST");
+        LoggedInInfo info = mock(LoggedInInfo.class);
+        when(info.getLoggedInProviderNo()).thenReturn("999998");
+        session.setAttribute(SESSION_KEY, info);
+        ActionContext.of().withServletRequest(request).withServletResponse(response).bind();
+        securityInfoManager = mock(SecurityInfoManager.class);
+        layoutService = mock(ChartSpaceLayoutService.class);
+        when(layoutService.resolve("999998")).thenReturn(new ChartSpaceLayoutService.Resolved(
+                ChartSpacePreset.EYE_CARE.layout(), ChartSpaceLayoutService.Source.PROVIDER, true));
+        action = new ChartSpaceLayout2Action(securityInfoManager, layoutService);
+    }
+
+    @AfterEach
+    void tearDown() {
+        ActionContext.clear();
+    }
+
+    private void grant(String object) {
+        when(securityInfoManager.hasPrivilege(any(), eq(object), eq("w"), isNull())).thenReturn(true);
+    }
+
+    private void ask(String method, String scope) {
+        request.setParameter("method", method);
+        request.setParameter("scope", scope);
+        request.setParameter("layout", LAYOUT);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"GET", "HEAD", "PUT", "DELETE"})
+    @DisplayName("should refuse every method but POST with 405 before any other work")
+    void shouldRefuseNonPost_with405(String method) throws Exception {
+        request.setMethod(method);
+        ask("save", "provider");
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+
+        assertThat(response.getStatus()).isEqualTo(405);
+        assertThat(response.getHeader("Allow")).isEqualTo("POST");
+        verifyNoInteractions(securityInfoManager, layoutService);
+    }
+
+    @Test
+    @DisplayName("should refuse a request without a session")
+    void shouldRefuse_withoutSession() {
+        session.clearAttributes();
+        ask("save", "provider");
+
+        assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class);
+        verifyNoInteractions(layoutService);
+    }
+
+    @ParameterizedTest
+    @CsvSource(value = {"delete,provider", "save,everyone", "NULL,provider", "save,NULL", "SAVE,provider"},
+            nullValues = "NULL")
+    @DisplayName("should answer 400 to an unknown method or scope, storing nothing")
+    void shouldAnswer400_forUnknownMethodOrScope(String method, String scope) throws Exception {
+        if (method != null) {
+            request.setParameter("method", method);
+        }
+        if (scope != null) {
+            request.setParameter("scope", scope);
+        }
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+
+        assertThat(response.getStatus()).isEqualTo(400);
+        verifyNoInteractions(securityInfoManager, layoutService);
+    }
+
+    @Test
+    @DisplayName("should require _pref w to save a provider's own layout")
+    void shouldRequirePrefWrite_forProviderScope() {
+        ask("save", "provider");
+
+        assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class)
+                .hasMessage("missing required sec object (_pref)");
+        verifyNoInteractions(layoutService);
+    }
+
+    @Test
+    @DisplayName("should require _admin w for the clinic default, even with _pref w")
+    void shouldRequireAdminWrite_forClinicScope() {
+        grant("_pref");
+        ask("reset", "clinic");
+
+        assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class)
+                .hasMessage("missing required sec object (_admin)");
+        verifyNoInteractions(layoutService);
+    }
+
+    @Test
+    @DisplayName("should save the signed-in provider's layout, never one named in the request, and answer what they see")
+    void shouldSaveOwnLayout_andAnswerResolvedLayout() throws Exception {
+        grant("_pref");
+        ask("save", "provider");
+        request.setParameter("providerNo", "100");
+        when(layoutService.saveProviderLayout("999998", LAYOUT))
+                .thenReturn(Optional.of(ChartSpacePreset.EYE_CARE.layout()));
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+
+        verify(layoutService).saveProviderLayout("999998", LAYOUT);
+        verify(layoutService, never()).saveProviderLayout(eq("100"), anyString());
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(response.getContentType()).startsWith("application/json");
+        assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
+        JsonNode body = JSON.readTree(response.getContentAsString());
+        assertThat(body.get("source").asText()).isEqualTo("PROVIDER");
+        assertThat(body.get("customised").asBoolean()).isTrue();
+        assertThat(body.get("layout").get("preset").asText()).isEqualTo("eyeCare");
+    }
+
+    @Test
+    @DisplayName("should save the clinic default as the signed-in administrator")
+    void shouldSaveClinicLayout_asAdministrator() throws Exception {
+        grant("_admin");
+        ask("save", "clinic");
+        when(layoutService.saveClinicLayout(LAYOUT, "999998")).thenReturn(Optional.of(ChartSpacePreset.EYE_CARE.layout()));
+
+        action.execute();
+
+        verify(layoutService).saveClinicLayout(LAYOUT, "999998");
+        assertThat(response.getStatus()).isEqualTo(200);
+    }
+
+    @Test
+    @DisplayName("should answer 400 without echoing the document when the layout is refused")
+    void shouldAnswer400_whenLayoutRefused() throws Exception {
+        grant("_pref");
+        ask("save", "provider");
+        request.setParameter("layout", "<script>alert(1)</script>");
+        when(layoutService.saveProviderLayout(eq("999998"), anyString())).thenReturn(Optional.empty());
+
+        action.execute();
+
+        assertThat(response.getStatus()).isEqualTo(400);
+        assertThat(response.getContentAsString()).doesNotContain("<script>");
+        verify(layoutService, never()).resolve(anyString());
+    }
+
+    @Test
+    @DisplayName("should reset only the provider's own layout")
+    void shouldResetProviderLayout() throws Exception {
+        grant("_pref");
+        ask("reset", "provider");
+
+        action.execute();
+
+        verify(layoutService).resetProviderLayout("999998");
+        verify(layoutService, never()).resetClinicLayout();
+        assertThat(response.getStatus()).isEqualTo(200);
+    }
+
+    @Test
+    @DisplayName("should reset the clinic default")
+    void shouldResetClinicLayout() throws Exception {
+        grant("_admin");
+        ask("reset", "clinic");
+
+        action.execute();
+
+        verify(layoutService).resetClinicLayout();
+        verify(layoutService, never()).resetProviderLayout(anyString());
+    }
+}

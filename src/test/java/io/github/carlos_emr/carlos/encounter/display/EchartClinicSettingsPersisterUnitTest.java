@@ -22,12 +22,20 @@ package io.github.carlos_emr.carlos.encounter.display;
 
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import io.github.carlos_emr.carlos.chartspace.ChartSpacePreset;
+import io.github.carlos_emr.carlos.commn.dao.ChartSpaceStoredLayoutDao;
 import io.github.carlos_emr.carlos.commn.dao.OceanSettingDao;
 import io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao;
 import io.github.carlos_emr.carlos.commn.model.SystemPreferences;
@@ -42,17 +50,54 @@ import io.github.carlos_emr.carlos.commn.model.SystemPreferences;
 @DisplayName("EchartClinicSettingsPersister")
 class EchartClinicSettingsPersisterUnitTest {
 
+    private OceanSettingDao ocean;
+    private SystemPreferencesDao preferences;
+    private ChartSpaceStoredLayoutDao storedLayouts;
+    private EchartClinicSettingsPersister persister;
+
+    @BeforeEach
+    void setUp() {
+        ocean = mock(OceanSettingDao.class);
+        preferences = mock(SystemPreferencesDao.class);
+        storedLayouts = mock(ChartSpaceStoredLayoutDao.class);
+        persister = new EchartClinicSettingsPersister(ocean, preferences, storedLayouts);
+    }
+
+    private void clinicHad(String value) {
+        when(preferences.findPreferenceByName(SystemPreferences.CHARTSPACE_PREFERENCE_KEYS.chartspace_default_layout))
+                .thenReturn(value == null ? null : new SystemPreferences("chartspace_default_layout", value));
+    }
+
     @Test
     @DisplayName("should save Ocean, then the ChartSpace default layout's id")
     void shouldSaveOceanThenLayout_inOrder() {
-        OceanSettingDao ocean = mock(OceanSettingDao.class);
-        SystemPreferencesDao preferences = mock(SystemPreferencesDao.class);
-
-        new EchartClinicSettingsPersister(ocean, preferences).save(false, ChartSpacePreset.EYE_CARE, "999998");
+        persister.save(false, ChartSpacePreset.EYE_CARE, "999998");
 
         var order = inOrder(ocean, preferences);
         order.verify(ocean).saveDisplayPreference(false, "999998");
         order.verify(preferences).upsertPreference(
                 SystemPreferences.CHARTSPACE_PREFERENCE_KEYS.chartspace_default_layout, "eyeCare");
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = {"familyPractice", "unknown"})
+    @DisplayName("should remove the clinic's customised layout when a different default layout is chosen")
+    void shouldRemoveCustomisedLayout_whenChoiceChanges(String previous) {
+        clinicHad(previous);
+
+        persister.save(true, ChartSpacePreset.EYE_CARE, "999998");
+
+        verify(storedLayouts).deleteClinic();
+    }
+
+    @Test
+    @DisplayName("should keep the clinic's customised layout when the page is saved with the same choice")
+    void shouldKeepCustomisedLayout_whenChoiceUnchanged() {
+        clinicHad("eyeCare");
+
+        persister.save(true, ChartSpacePreset.EYE_CARE, "999998");
+
+        verify(storedLayouts, never()).deleteClinic();
     }
 }
