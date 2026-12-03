@@ -102,6 +102,8 @@ class HttpClinicalSummaryAgentPrescreenUnitTest {
                 .put("wrapped", 0).put("extra", 1)));
         bad.add(counts(-1, 1, 0, 0));
         bad.add(counts(3, 0, 0, 0));    // sentences to screen but no classifier call: nothing was screened
+        bad.add(counts(0, 0, 0, 0));    // a document with text always has a sentence: zero of both proves nothing
+        bad.add(counts(0, 1, 0, 0));    // no sentence screened
         bad.add(counts(3, 1, 4, 0));    // more flagged than sentences
         bad.add(response -> response.set("prescreen", JSON.createObjectNode().put("sentences", "3").put("calls", 1)
                 .put("flagged", 0).put("wrapped", 0)));

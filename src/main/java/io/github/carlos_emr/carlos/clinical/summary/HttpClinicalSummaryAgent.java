@@ -86,8 +86,9 @@ public final class HttpClinicalSummaryAgent implements ClinicalSummaryAgent {
 
     /**
      * The pre-screen's counts as a gateway proves them: an object of exactly {@code sentences}, {@code calls}, {@code flagged}
-     * and {@code wrapped}, each a non-negative integer, with at least one classifier call when there was any sentence to screen,
-     * and no more flagged sentences than sentences.
+     * and {@code wrapped}, each a non-negative integer, with at least one sentence screened in at least one classifier call (a
+     * document with text always has a sentence, so a proof of zero sentences or zero calls proves nothing and is refused), and no
+     * more flagged sentences than sentences. It is the service's own claim: its shape is checked here, not its truth.
      */
     static boolean validPrescreenCounts(JsonNode counts) {
         if (counts == null || !counts.isObject() || counts.size() != 4) return false;
@@ -96,7 +97,7 @@ public final class HttpClinicalSummaryAgent implements ClinicalSummaryAgent {
             if (value == null || !value.isIntegralNumber() || !value.canConvertToInt() || value.asInt() < 0) return false;
         }
         int sentences = counts.get("sentences").asInt();
-        return (sentences == 0 || counts.get("calls").asInt() >= 1) && counts.get("flagged").asInt() <= sentences;
+        return sentences >= 1 && counts.get("calls").asInt() >= 1 && counts.get("flagged").asInt() <= sentences;
     }
 
     @Override
