@@ -111,6 +111,7 @@
     pageContext.setAttribute("popupPatientAge", popupPatientAge);
     pageContext.setAttribute("popupDemographicNo", demoNo);
     pageContext.setAttribute("summaryDemographicNo", Integer.parseInt(demoNo));
+    pageContext.setAttribute("chartUpdatesEnabled", io.github.carlos_emr.carlos.clinical.summary.ChartUpdateContext.enabled());
     pageContext.setAttribute("summaryPrototypeEnabled", "true".equals(CarlosProperties.getInstance()
             .getProperty("clinical.ai_summary_prototype.enabled", "false")));
     // The overview resolves its CAISI program from this chart window's signed context, like the other chart links.
@@ -279,6 +280,10 @@ function fallbackCopy(text) {
            title="${carlos:forHtmlAttribute(calculatorsTitle)}"
            onclick="window.open('${carlos:forJavaScriptAttribute(ctx)}/encounter/ViewCalculators?demo=${carlos:forUriComponent(popupDemographicNo)}', 'ClinicalCalculators', 'width=800,height=650,scrollbars=yes,resizable=yes'); return false;"><fmt:message key="encounter.Index.calculators"/></a>
       </span>
+      <c:if test="${chartUpdatesEnabled}">
+      <span class="echart-header-item echart-header-link"><a class="chart-update-launch chart-update-workflow-link" aria-haspopup="dialog" target="_blank" rel="noopener noreferrer"
+         href="${carlos:forHtmlAttribute(ctx)}/documentManager/ViewDocumentReport?function=demographic&amp;functionid=${carlos:forUriComponent(popupDemographicNo)}&amp;chartUpdates=1"><fmt:message key="chartUpdates.title"/></a></span>
+      </c:if>
       <c:if test="${summaryPrototypeEnabled}">
       <span class="echart-header-item echart-header-link"><a target="_blank" rel="noopener noreferrer" href="${carlos:forHtmlAttribute(ctx)}/clinical/AiSummaryPrototype?demographicNo=${carlos:forHtmlAttribute(summaryDemographicNo)}<c:if test="${not empty summaryChartContext}">&amp;chartContext=${carlos:forUriComponent(summaryChartContext)}</c:if>"><fmt:message key="clinical.aiSummaryPrototype.labelPatientOverview"/></a></span>
       </c:if>
