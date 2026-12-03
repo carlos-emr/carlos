@@ -28,9 +28,11 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -61,8 +63,8 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 public class SavedDocumentSummaryService {
     private static final Logger LOG = LogManager.getLogger(SavedDocumentSummaryService.class);
     /**
-     * Saved summaries are off unless this is {@code true}: the Document Manager then neither reads, saves nor honours an
-     * opt-out, and behaves exactly as before. Turning it on also needs the keyring
+     * Saved summaries are off unless this is {@code true}: the Document Manager then neither reads nor saves them. The
+     * patient opt-out is honoured either way ({@link #summariesRefused}). Turning it on also needs the keyring
      * ({@link SavedSummaryFileKeyringService#FILE_PROPERTY}) and the tables.
      */
     public static final String ENABLED_PROPERTY = "clinical_summary.saved.enabled";
@@ -103,20 +105,32 @@ public class SavedDocumentSummaryService {
      * The saved summary current for {@code key}, opened, for a viewer who may read it; writes one view audit row when
      * one is shown.
      *
-     * @return empty when there is none, it belongs to another patient than the document's present owner, or the
-     *     viewer may not read that patient's documents
+     * @return empty when there is none, it belongs to another patient than the document's present owner, the
+     *     viewer may not read that patient's documents, or the patient opted out
      */
     @Transactional(readOnly = true)
     public Optional<SavedDocumentSummary> findCurrent(LoggedInInfo viewer, DocumentSummaryKey key) {
+        return findCurrent(viewer, key, EnumSet.allOf(Origin.class));
+    }
+
+    /**
+     * As {@link #findCurrent(LoggedInInfo, DocumentSummaryKey)}, showing only rows made by one of {@code shownOrigins}.
+     * A route shows only what it could have made itself: the plain Document Manager page never shows a
+     * {@link Origin#SCHEDULED} summary of a real patient, which only a reviewed route may present. A row of another
+     * origin reads as empty, is not opened and writes no view audit row.
+     */
+    @Transactional(readOnly = true)
+    public Optional<SavedDocumentSummary> findCurrent(LoggedInInfo viewer, DocumentSummaryKey key, Set<Origin> shownOrigins) {
         if (viewer == null || !security.hasPrivilege(viewer, "_edoc", "r", null)) {
             throw new SecurityException("missing required sec object (_edoc)");
         }
         var stored = dao.findByKey(key);
-        if (stored.isEmpty()) return Optional.empty();
+        if (stored.isEmpty() || !shownOrigins.contains(stored.get().origin())) return Optional.empty();
         int patient = stored.get().demographicNo();
         if (!documents.currentOwner(key.documentNo()).map(owner -> owner == patient).orElse(false)
                 || !security.hasPrivilege(viewer, "_edoc", "r", patient)
-                || !security.isAllowedAccessToPatientRecord(viewer, patient)) {
+                || !security.isAllowedAccessToPatientRecord(viewer, patient)
+                || summariesRefused(patient)) {
             return Optional.empty();
         }
         var opened = open(stored.get());
@@ -236,6 +250,26 @@ public class SavedDocumentSummaryService {
         return removed;
     }
 
+    /** Ben's wording, shown wherever a summary route refuses an opted-out patient. */
+    public static final String OPTED_OUT_MESSAGE = "AI summaries are turned off for this patient.";
+
+    /**
+     * Whether every AI summary of this patient's documents must be refused: the plain and reviewed summary routes, and
+     * chart-update proposals made from a document. Ben: the opt-out covers every summary. So it is read whether or not
+     * {@link #ENABLED_PROPERTY} is on: switching saved summaries off must not summarise an opted-out patient again.
+     *
+     * <p>Fails closed: before the migration nobody can have opted out ({@code false}); once the table exists, an
+     * opt-out that cannot be read counts as set. Never throws; logs the failure's class name only.
+     */
+    public boolean summariesRefused(int demographicNo) {
+        try {
+            return dao.optOutTableExists() && dao.optedOut(demographicNo);
+        } catch (RuntimeException unreadable) {
+            LOG.warn("The AI summary opt-out could not be read; refusing ({})", unreadable.getClass().getSimpleName());
+            return true;
+        }
+    }
+
     /** @return {@code true} when {@link #ENABLED_PROPERTY} is {@code true} */
     public static boolean isEnabled() {
         return "true".equals(io.github.carlos_emr.CarlosProperties.getInstance().getProperty(ENABLED_PROPERTY, "false"));
@@ -295,6 +329,8 @@ public class SavedDocumentSummaryService {
     }
 
     private void withdrawn(Integer documentNo, int demographicNo, SavedSummaryWithdrawalListener.Reason reason, int removed) {
+        // Asynchronous on purpose, unlike the clinician-driven rows (addLogSynchronous): a withdrawal is a system action
+        // inside a document delete or move, and must not add an audit insert to that transaction or fail it.
         LogAction.addLog(SYSTEM_PROVIDER, WITHDRAW, LogConst.CON_AI_DOCUMENT_SUMMARY,
                 documentNo == null ? null : Integer.toString(documentNo), null, Integer.toString(demographicNo),
                 "reason=" + reason + " removed=" + removed);

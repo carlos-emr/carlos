@@ -82,6 +82,9 @@ public class SavedDocumentSummaryDao {
             values (?1, ?2, ?3)
             on duplicate key update demographic_no = demographic_no""";
     private static final String REMOVE_OPT_OUT = "delete from clinical_saved_summary_opt_out where demographic_no = ?1";
+    private static final String OPT_OUT_TABLE_EXISTS = """
+            select count(*) from information_schema.tables
+            where table_schema = database() and table_name = 'clinical_saved_summary_opt_out'""";
 
     @PersistenceContext(unitName = "entityManagerFactory")
     private EntityManager entityManager;
@@ -160,6 +163,14 @@ public class SavedDocumentSummaryDao {
     /** Hard-deletes every saved summary of the patient. @return how many rows went */
     public int deleteForPatient(int demographicNo) {
         return entityManager.createNativeQuery(DELETE_FOR_PATIENT).setParameter(1, demographicNo).executeUpdate();
+    }
+
+    /**
+     * Whether the opt-out table is installed. Before the migration no patient can have opted out, so the summary routes
+     * may run; once it exists the opt-out is read on every route, whatever {@code clinical_summary.saved.enabled} says.
+     */
+    public boolean optOutTableExists() {
+        return ((Number) entityManager.createNativeQuery(OPT_OUT_TABLE_EXISTS).getSingleResult()).intValue() == 1;
     }
 
     /** @return {@code true} when the patient opted out of saved summaries */
