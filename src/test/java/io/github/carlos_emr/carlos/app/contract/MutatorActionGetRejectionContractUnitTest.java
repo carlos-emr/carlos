@@ -1003,7 +1003,11 @@ class MutatorActionGetRejectionContractUnitTest {
                     // Key Manager Create Key: a GET without `name` opens the form; a request that
                     // names a service creates a key pair and must be a POST (#6321). Covered by
                     // KeygenCreateKeyMethodUnitTest.
-                    "io.github.carlos_emr.carlos.admin.gate.ViewKeygenCreateKey2Action");
+                    "io.github.carlos_emr.carlos.admin.gate.ViewKeygenCreateKey2Action",
+                    // Lab forwarding rules: a GET without `operation` opens the rules page;
+                    // operation=update|clear|remove rewrites them and must be a POST (#3059,
+                    // finding 107). Covered by ForwardingRules2ActionUnitTest.
+                    "io.github.carlos_emr.carlos.lab.pageUtil.ForwardingRules2Action");
 
     /**
      * Actions whose source contains both {@code SC_METHOD_NOT_ALLOWED} and a
@@ -1271,7 +1275,10 @@ class MutatorActionGetRejectionContractUnitTest {
                     "io.github.carlos_emr.carlos.commn.web.DxresearchReport2Action",
                     // admin.gate is not in IN_SCOPE_PACKAGE_PREFIXES; Key Manager Create Key
                     // registers explicitly (conditional on `name`, #6321).
-                    "io.github.carlos_emr.carlos.admin.gate.ViewKeygenCreateKey2Action");
+                    "io.github.carlos_emr.carlos.admin.gate.ViewKeygenCreateKey2Action",
+                    // lab.pageUtil is not in IN_SCOPE_PACKAGE_PREFIXES; lab forwarding rules
+                    // register explicitly (conditional on `operation`, #3059).
+                    "io.github.carlos_emr.carlos.lab.pageUtil.ForwardingRules2Action");
 
     @ParameterizedTest(name = "{0} rejects GET and HEAD without side-effects")
     @MethodSource("unconditionalMutators")
@@ -1406,7 +1413,9 @@ class MutatorActionGetRejectionContractUnitTest {
                     "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.GenerateTeleplanFile2Action",
                             new String[] {"_billing", "w"},
                     "io.github.carlos_emr.carlos.admin.gate.ViewKeygenCreateKey2Action",
-                            new String[] {"_admin", "w"});
+                            new String[] {"_admin", "w"},
+                    "io.github.carlos_emr.carlos.lab.pageUtil.ForwardingRules2Action",
+                            new String[] {"_lab", "w"});
 
     /**
      * One case per route and write parameter in {@link HttpMethodGuardFilter#MUTATION_INTENT_PARAMS_BY_ROUTE},

@@ -27,6 +27,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import jakarta.servlet.FilterChain;
@@ -1237,6 +1238,29 @@ class HttpMethodGuardFilterUnitTest {
             assertThat(res.getStatus()).isEqualTo(405);
             assertThat(res.getHeader("Allow")).isEqualTo("POST");
             verify(chain, never()).doFilter(any(), any());
+        }
+
+        @ParameterizedTest
+        @CsvSource({"GET, /oscarMDS/ForwardingRules, update", "HEAD, /oscarMDS/ForwardingRules, clear",
+                "GET, /admin/ForwardingRules, remove", "HEAD, /admin/ForwardingRules, update"})
+        @DisplayName("should block a lab forwarding rule change that is not posted")
+        void shouldBlock_forForwardingRulesOperation(String httpMethod, String route, String operation)
+                throws Exception {
+            // #3059 (finding 107): the write is named by operation, which neither the route nor method shows.
+            MockHttpServletResponse res = doFilter(httpMethod, route, "providerNo", "999998", "operation", operation);
+
+            assertThat(res.getStatus()).isEqualTo(405);
+            assertThat(res.getHeader("Allow")).isEqualTo("POST");
+            verify(chain, never()).doFilter(any(), any());
+        }
+
+        @Test
+        @DisplayName("should pass the Inbox's Forwarding Rules link, which only opens the page")
+        void shouldPassThrough_forForwardingRulesPageLink() throws Exception {
+            MockHttpServletResponse res = doFilter("GET", "/oscarMDS/ForwardingRules", "providerNo", "999998");
+
+            assertThat(res.getStatus()).isEqualTo(200);
+            verify(chain).doFilter(any(), any());
         }
 
         @Test
