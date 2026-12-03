@@ -522,6 +522,54 @@ class LocalRunner(unittest.TestCase):
         # without evidence (three runs allowed) the first document fixes the placement
         self.assertIsNone(holdout_runner.local_model_for(self.args(), self.tools, self.freeze).placement)
 
+    def test_the_warm_up_reads_the_placement_before_any_held_back_note(self):
+        self.development_runs(self.freeze)
+        args = self.args(split="holdout", holdout_confirmed=True)
+        self.preflight(args)
+        text = lambda entry: f"FAKE body {entry['label']}"  # noqa: E731
+        calls = self.state["calls"]
+        placement = holdout_runner.warm_up_where(self.tools, self.freeze,
+                                                 holdout_runner.local_model_for(args, self.tools, self.freeze), text)
+        self.assertEqual((args.evidence["placement"], calls + 1), (placement, self.state["calls"]))
+        self.state["placement"] = {"size": 24000000000, "size_vram": 0}
+        with self.assertRaisesRegex(SystemExit, "placement changed"):
+            holdout_runner.warm_up_where(self.tools, self.freeze,
+                                         holdout_runner.local_model_for(args, self.tools, self.freeze), text)
+        with self.assertRaisesRegex(SystemExit, "warm-up development note no longer matches"):
+            holdout_runner.warm_up_where(self.tools, self.freeze,
+                                         holdout_runner.local_model_for(args, self.tools, self.freeze), lambda e: "edited")
+        # main's path: local_model_for with the document text warms up before returning (before the ledger start) ...
+        with self.assertRaisesRegex(SystemExit, "placement changed"):
+            holdout_runner.local_model_for(args, self.tools, self.freeze, text)
+        # ... and only for a run standing on the evidence: without it, no note is sent before the run
+        calls = self.state["calls"]
+        holdout_runner.local_model_for(self.args(), self.tools, self.freeze, text)
+        self.assertEqual(calls, self.state["calls"])
+
+    def test_main_checks_the_placement_before_the_ledger_start_of_a_run_standing_for_three(self):
+        import ledger  # noqa: PLC0415
+        from unittest import mock  # noqa: PLC0415
+        self.development_runs(self.freeze)
+        evidence_args = self.args(split="holdout", holdout_confirmed=True)
+        self.preflight(evidence_args)
+        freeze = dict(self.freeze, _sha256=common.sha(json.dumps(self.freeze)))
+
+        def fake_preflight(args, text):
+            args.out, args.evidence = self.dir / "held-back.jsonl", evidence_args.evidence
+            return freeze
+        self.state["placement"] = {"size": 24000000000, "size_vram": 0}  # not where the evidence ran
+        (self.dir / "freeze.json").write_text("{}", encoding="utf-8")
+        with mock.patch.object(holdout_runner, "preflight", fake_preflight), \
+                mock.patch.object(holdout_runner.freeze_v2, "default_document_text",
+                                  lambda entry: f"FAKE body {entry['label']}"), \
+                self.assertRaisesRegex(SystemExit, "placement changed"):
+            holdout_runner.main(["--freeze", str(self.dir / "freeze.json"), "--split", "holdout", "--holdout-confirmed",
+                                 "--code", "local", "--run", "1", "--asset", ASSET, "--out-dir", str(self.dir),
+                                 "--model-identity", LOCAL_ID, "--candidate-tools", str(self.tools),
+                                 "--ollama-url", "http://127.0.0.1:11434"])
+        self.assertFalse(ledger.path_for_sha(freeze["_sha256"]).exists())  # no start written: the run is not spent
+        self.assertFalse((self.dir / "held-back.jsonl").exists())
+
     def test_development_runs_that_differ_refuse_the_one_held_back_run(self):
         self.development_runs(self.freeze, second_answer="Another FAKE finding.")
         with self.assertRaisesRegex(SystemExit, "answered a note differently.*nothing was sent"):

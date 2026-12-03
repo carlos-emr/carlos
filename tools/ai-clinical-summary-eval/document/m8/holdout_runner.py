@@ -154,12 +154,28 @@ class LocalModel:
         return placement
 
 
-def local_model_for(args, tools, freeze, model_class=None):
-    """The run's LocalModel, after preflight: a held-back run standing for three (preflight set `args.evidence`) must run
-    the model where the development evidence did, from its first document."""
+def local_model_for(args, tools, freeze, document_text=None):
+    """The run's LocalModel, after preflight and BEFORE the ledger start. A held-back run standing for three (preflight set
+    `args.evidence`) must run the model where the development evidence did: with `document_text`, one development note
+    warms the model and its placement is checked now, so a wrong placement spends nothing (`warm_up_where`)."""
     evidence = getattr(args, "evidence", None)
-    return (model_class or LocalModel)(tools, freeze, args.ollama_url, asset=args.asset,
-                                       expected_placement=evidence["placement"] if evidence else None)
+    model = LocalModel(tools, freeze, args.ollama_url, asset=args.asset,
+                       expected_placement=evidence["placement"] if evidence else None)
+    if evidence and document_text is not None:
+        warm_up_where(tools, freeze, model, document_text)
+    return model
+
+
+def warm_up_where(tools, freeze, model, document_text):
+    """Before a held-back run that stands for three writes its ledger start (agent 3's COULD on 29fb537b9c): one DEVELOPMENT
+    note through the same path loads the model, and its placement is read. Not the evidence's placement: SystemExit with no
+    held-back note sent and no start written, so the one allowed run is not spent. The answer is discarded."""
+    entry = freeze["documents"]["development"][0]
+    body = document_text(entry)
+    if common.sha(body) != entry["document_sha256"]:
+        raise SystemExit("the warm-up development note no longer matches the freeze; nothing was sent")
+    summarize_with_local(tools, freeze, body, model)  # model.where() exits if the placement is not the expected one
+    return model.placement
 
 
 def summarize_with_local(tools, freeze, body, model):
@@ -375,7 +391,7 @@ def main(argv=None):
     log_extra = ""
     if args.code == "local":
         # The model is verified BEFORE the ledger's start: a wrong digest or version is refused with nothing started or sent.
-        local = local_model_for(args, tools, freeze)
+        local = local_model_for(args, tools, freeze, freeze_v2.default_document_text)
         summarize = lambda body: summarize_with_local(tools, freeze, body, local)  # noqa: E731
         log_extra = (f" host={freeze['ai_machine']['asset_tag']} ollama={local.version}"
                      f" digest={local.transport.digest[:12]}")

@@ -88,8 +88,10 @@ comparison. Plan: `m8-freeze-plan-local-route-agent3-20261203.md`; the day's com
     - they cover the same notes, at least three different development notes, in the freeze's order, all accepted;
     - for every note, the accepted output's sha256 and each model call's answer sha256 are identical;
     - every record is on the frozen machine with the model in one placement.
-  - With runs allowed 1, the held-back run is refused before it starts without that evidence. It is voided if its model's
-    placement is not the evidence's.
+  - With runs allowed 1, the held-back run is refused before it starts without that evidence.
+  - Before its ledger start, one development note warms the model, and its placement must already be the evidence's.
+    Otherwise it exits with no held-back note sent and the run not spent.
+  - A placement change during the run voids it.
   - The gate needs `tolerance.py --local L1 --gate local --local-determinism D1 D2` and checks all of it again.
   - If the two runs differ, the freeze is written again with 3: no held-back note has been sent yet.
   - `determinism_check.py --local-identity` (one direct chat per note, under the run's options) is only an early hint for
