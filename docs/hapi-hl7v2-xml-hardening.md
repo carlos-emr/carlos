@@ -231,6 +231,27 @@ Tests at and past each limit: `InboundXmlLimitsUnitTest`, `HRMReportParserXmlLim
 `ConnectionXmlLimitsUnitTest`. With the callers reverted to the previous code, 22 of the 31 tests in
 the HRM, PHS/STAR, lab upload and PathNet classes fail.
 
+On an installed package, `scripts/inbound-xml-limits-playwright-checks.js` (core tier, Ontario)
+drives the HL7 Lab Upload popup and the HRM viewer. Its six steps:
+
+- An Excelleris ON batch with 120,000 escaped characters is stored whole, and a PHS/STAR HL7 v2
+  XML message with 100,001 is read.
+- An HRM report whose narrative has 150,000 escaped characters opens whole.
+- Each of the three nested past depth 100 is refused, stores and shows nothing, and the server log
+  names `jdk.xml.maxElementDepth` and nothing from the document.
+
+`scripts/inbound-xml-limits.test.js` pins its synthetic input. The deliberate refusals are listed
+in `scripts/lib/server-log-baseline.tsv`, which also explains the PHS/STAR lines that
+`lab-hapi-hl7` provokes with its `DOCTYPE` messages (#5414).
+
+Run on Ubuntu 26.04 against the 2026.09.0~snapshot32 packages built from this change, all six
+steps pass. With the eleven changed classes compiled from the previous code and swapped into that
+install, all six fail: the batch reads "Invalid lab", the PHS/STAR message fails to upload, the
+report shows "HRM report not found". None of the nested documents is logged with the limit named
+in fixed text. The lab parser printed `[Fatal Error]` to standard error with the archived upload's
+file name and the parser's message. PHS/STAR logged `Unexpected error.`, and HRM appended the
+parser's `JAXP0001000x` message to `HRM JAXB parse error`.
+
 ## Adding code that parses HL7
 
 - Text from outside CARLOS that may be XML goes through `Hl7XmlMessageValidator` before any

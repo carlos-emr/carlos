@@ -17547,6 +17547,26 @@
       "notes": "Issue #5414: a deployed server must not fetch what a hostile HL7 v2 XML DOCTYPE points at. Each upload is refused, the listener sees no request, and the application still answers."
     },
     {
+      "name": "inbound-xml-limits",
+      "script": "scripts/inbound-xml-limits-playwright-checks.js",
+      "tiers": [
+        "core"
+      ],
+      "assertsDatabase": true,
+      "provinces": [
+        "ON"
+      ],
+      "timeoutSec": 600,
+      "env": [
+        "LAB_UPLOAD_JOURNAL_UNIT",
+        "LAB_UPLOAD_SERVER_LOG",
+        "LAB_UPLOAD_DOCUMENT_STORE",
+        "DOCUMENT_DIR"
+      ],
+      "fixtures": "The run's synthetic patient; two Excelleris ON batches of three synthetic messages each under accessions unique to the run, two synthetic PHS/STAR ADT^A01 HL7 v2 XML messages (read, not stored), and two owned HRM reports (rows and XML files). Every lab row of the run's accessions, the file-upload bookkeeping rows and archived copies of its stamped uploads, and the owned HRM rows and files are removed in cleanup.",
+      "notes": "Issue #6494: JDK 25 refuses more than 100,000 escaped characters per XML document unless the caller sets its own limits. A lab batch, an HL7 v2 XML message and an HRM report past that default are read whole; each nested past depth 100 is refused and the server log names jdk.xml.maxElementDepth and nothing from the document."
+    },
+    {
       "name": "billing-on-bill-form-code-typeahead",
       "script": "scripts/billing-on-bill-form-code-typeahead-playwright-checks.js",
       "tiers": [

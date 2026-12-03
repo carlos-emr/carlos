@@ -159,6 +159,9 @@
   than 100,000 escaped `&`/`<`/`>` per document: parse HL7 v2 XML with `BoundedHl7XmlParser`, and
   inbound clinical XML CARLOS parses itself (HRM, lab upload wrappers) with `InboundXmlLimits`,
   logging a refusal through `exceededLimit`/`describe`, never the parser's message (#6494).
+  Browser check: `scripts/inbound-xml-limits-playwright-checks.js`. Its refusals are pinned by
+  source line in `scripts/lib/server-log-baseline.tsv`, so moving those log calls means
+  re-recording the signatures.
 - Typed HAPI accessors report a missing repetition as a `RuntimeException` caused by an
   `HL7Exception`. Where a handler answers such a miss with an empty value, catch `RuntimeException`
   and call `Hl7Utils.rethrowUnlessHl7AccessFailure`; do not rely on `catch (HL7Exception)`.
