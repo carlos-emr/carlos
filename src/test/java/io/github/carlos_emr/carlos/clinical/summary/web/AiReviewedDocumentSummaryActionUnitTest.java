@@ -354,7 +354,7 @@ class AiReviewedDocumentSummaryActionUnitTest {
         assertThatThrownBy(() -> review.view(actor, SCOPE, source())).isInstanceOf(IllegalStateException.class);
         verify(generator, times(1)).summarize(TEXT);
         audit.verify(() -> LogAction.addLogSynchronous(actor, "DocumentSummary.reviewDiscarded", AUDIT, "11", 7, "documentId=11"));
-        audit.verify(() -> LogAction.addLogSynchronous(any(), eq("DocumentSummary.reviewRevised"), anyString(), anyString(), any(), anyString()), never());
+        audit.verify(() -> LogAction.addLogSynchronous(any(), eq("DocumentSummary.reviewRevised"), anyString(), anyString(), nullable(Integer.class), anyString()), never());
     }
     @Test void everyAuditRowNamesTheDocumentAndThePatientWithoutSummaryText() throws Exception {
         var review = generate();
@@ -369,7 +369,7 @@ class AiReviewedDocumentSummaryActionUnitTest {
         audit.verify(() -> LogAction.addLogSynchronous(actor, "DocumentSummary.reviewDiscarded", AUDIT, "11", 7, "documentId=11"));
         // No row is left without its document and patient, and the note never carries summary text.
         audit.verify(() -> LogAction.addLogSynchronous(any(), anyString(), anyString()), never());
-        audit.verify(() -> LogAction.addLogSynchronous(any(), anyString(), contains("blood"), anyString(), any(), anyString()), never());
+        audit.verify(() -> LogAction.addLogSynchronous(any(), anyString(), contains("blood"), anyString(), nullable(Integer.class), anyString()), never());
         assertThat(AUDIT).doesNotContain("FAKE").doesNotContain("blood");
     }
     @Test void originalFetchForADisposedDraftAnswers409NotAnUnresolvableSuccess() throws Exception {
@@ -445,7 +445,7 @@ class AiReviewedDocumentSummaryActionUnitTest {
             when(request.getMethod()).thenReturn("POST");
             clearInvocations(request);
             assertThat(action.generate()).isEqualTo(ActionSupport.SUCCESS);
-            audit.verify(() -> LogAction.addLogSynchronous(any(), eq("DocumentSummary.reviewGenerate"), anyString(), anyString(), any(), anyString()), never());
+            audit.verify(() -> LogAction.addLogSynchronous(any(), eq("DocumentSummary.reviewGenerate"), anyString(), anyString(), nullable(Integer.class), anyString()), never());
             audit.verify(() -> LogAction.addLogSynchronous(actor, "DocumentSummary.reviewGenerateRefused", AUDIT, "11", 7, "documentId=11"));
             assertThat(current()).isNull();
             verify(request).setAttribute(eq("documentSummaryError"), anyString());
@@ -462,7 +462,7 @@ class AiReviewedDocumentSummaryActionUnitTest {
     @Test void discardWritesAnAuditEntryForTheDocument() throws Exception {
         var review = generate(); approve(review); token(review);
         when(request.getMethod()).thenReturn("POST");
-        audit.verify(() -> LogAction.addLogSynchronous(any(), eq("DocumentSummary.reviewDiscarded"), anyString(), anyString(), any(), anyString()), never());
+        audit.verify(() -> LogAction.addLogSynchronous(any(), eq("DocumentSummary.reviewDiscarded"), anyString(), anyString(), nullable(Integer.class), anyString()), never());
         assertThat(action.discard()).isEqualTo(ActionSupport.SUCCESS);
         assertThat(current()).isNull();
         audit.verify(() -> LogAction.addLogSynchronous(actor, "DocumentSummary.reviewDiscarded", AUDIT, "11", 7, "documentId=11"));
@@ -473,7 +473,7 @@ class AiReviewedDocumentSummaryActionUnitTest {
         when(request.getParameterValues("draftId")).thenReturn(new String[]{UUID.randomUUID().toString()});
         assertThat(action.discard()).isEqualTo(ActionSupport.NONE); verify(response).sendError(409);
         assertThat(current()).isSameAs(review);
-        audit.verify(() -> LogAction.addLogSynchronous(any(), eq("DocumentSummary.reviewDiscarded"), anyString(), anyString(), any(), anyString()), never());
+        audit.verify(() -> LogAction.addLogSynchronous(any(), eq("DocumentSummary.reviewDiscarded"), anyString(), anyString(), nullable(Integer.class), anyString()), never());
     }
     @Test void invalidHonestCorrectionKeepsTheSavedDraftAndExplainsTheRule() throws Exception {
         var review = generate(); approve(review);
@@ -504,8 +504,8 @@ class AiReviewedDocumentSummaryActionUnitTest {
             verify(request).setAttribute("documentSummaryReviewed", true);
             verifyNoInteractions(generator);
         }
-        audit.verify(() -> LogAction.addLogSynchronous(any(), eq("DocumentSummary.reviewRevised"), anyString(), anyString(), any(), anyString()), never());
-        audit.verify(() -> LogAction.addLogSynchronous(any(), eq("DocumentSummary.reviewDiscarded"), anyString(), anyString(), any(), anyString()), never());
+        audit.verify(() -> LogAction.addLogSynchronous(any(), eq("DocumentSummary.reviewRevised"), anyString(), anyString(), nullable(Integer.class), anyString()), never());
+        audit.verify(() -> LogAction.addLogSynchronous(any(), eq("DocumentSummary.reviewDiscarded"), anyString(), anyString(), nullable(Integer.class), anyString()), never());
         var duplicate = generateTwoPoints();
         correction(duplicate, "FAKE document.", "Blood work was planned.", "Blood work was planned.");
         clearInvocations(request);

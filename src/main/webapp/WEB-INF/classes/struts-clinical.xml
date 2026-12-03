@@ -38,6 +38,14 @@
             <exception-mapping exception="java.lang.Exception" result="error"/>
         </global-exception-mappings>
 
+        <action name="clinical/AiSummaryPrototype" class="io.github.carlos_emr.carlos.clinical.summary.web.AiClinicalSummaryPrototype2Action">
+            <result name="success">/WEB-INF/jsp/clinical/aiSummaryPrototype.jsp</result>
+        </action>
+        <action name="clinical/GenerateAiSummary" class="io.github.carlos_emr.carlos.clinical.summary.web.AiClinicalSummaryPrototype2Action" method="generate">
+            <result name="success">/WEB-INF/jsp/clinical/aiSummaryPrototype.jsp</result>
+            <allowed-methods>generate</allowed-methods>
+        </action>
+
         <!-- Pregnancy navigation is read-only; its allowlisted create/complete operations require POST. -->
         <action name="Pregnancy" class="io.github.carlos_emr.carlos.commn.web.Pregnancy2Action" method="execute">
             <result name="list">/WEB-INF/jsp/pregnancy/list.jsp</result>
@@ -49,14 +57,6 @@
                 <param name="saved">true</param>
             </result>
             <allowed-methods>execute</allowed-methods>
-        </action>
-
-        <action name="clinical/AiSummaryPrototype" class="io.github.carlos_emr.carlos.clinical.summary.web.AiClinicalSummaryPrototype2Action">
-            <result name="success">/WEB-INF/jsp/clinical/aiSummaryPrototype.jsp</result>
-        </action>
-        <action name="clinical/GenerateAiSummary" class="io.github.carlos_emr.carlos.clinical.summary.web.AiClinicalSummaryPrototype2Action" method="generate">
-            <result name="success">/WEB-INF/jsp/clinical/aiSummaryPrototype.jsp</result>
-            <allowed-methods>generate</allowed-methods>
         </action>
 
         <action name="encounter/decisionSupport/guidelineAction" class="io.github.carlos_emr.carlos.decisionSupport.web.DSGuideline2Action" method="execute">
@@ -208,6 +208,9 @@
         </action>
         <action name="OscarChartPrint" class="io.github.carlos_emr.carlos.casemgmt.web.EChartPrint2Action"/>
         <action name="ClientImage" class="io.github.carlos_emr.carlos.casemgmt.web.ClientImage2Action" method="execute">
+            <!-- Controlled photo failures keep their status and message; unexpected
+                 exceptions still use the package's standard incident/error result. -->
+            <result name="photoError">/WEB-INF/jsp/casemgmt/uploadimage.jsp</result>
             <!-- "input": where the workflow interceptor lands when the multipart layer
                  rejects the upload (e.g. an empty file) before the action runs; without
                  it the request falls through to errorpage.jsp as a raw 500. -->
