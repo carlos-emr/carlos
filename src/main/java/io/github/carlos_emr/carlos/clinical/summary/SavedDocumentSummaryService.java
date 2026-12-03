@@ -60,6 +60,12 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 @Service
 public class SavedDocumentSummaryService {
     private static final Logger LOG = LogManager.getLogger(SavedDocumentSummaryService.class);
+    /**
+     * Saved summaries are off unless this is {@code true}: the Document Manager then neither reads, saves nor honours an
+     * opt-out, and behaves exactly as before. Turning it on also needs the keyring
+     * ({@link SavedSummaryFileKeyringService#FILE_PROPERTY}) and the tables.
+     */
+    public static final String ENABLED_PROPERTY = "clinical_summary.saved.enabled";
     /** The provider recorded for a system action (a withdrawal the planner or a document event caused). */
     static final String SYSTEM_PROVIDER = "-1";
     static final String VIEW = "DocumentSummary.savedView";
