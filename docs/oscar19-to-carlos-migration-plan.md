@@ -108,8 +108,8 @@ Principles:
 | Class | Handling |
 |---|---|
 | `copy` | Shared table, clinic data → copy shared columns; CARLOS-added columns take their defaults |
-| `reference` | Shared table, CARLOS-seeded reference data → keep CARLOS rows, ignore dump (e.g. `icd9`, `icd10`, `secPrivilege`; the full list is `CLASS_REFERENCE` in `overrides_schema.py`) |
-| `merge` | Shared table containing both seed and clinic rows → anti-join on a natural key: CARLOS seed rows win, clinic rows append (e.g. `property`, `encounterForm`, private billing codes in `billingservice`, the role matrix `secObjPrivilege`/`secObjectName`, `lst_gender`) |
+| `reference` | Shared table, CARLOS-seeded reference data → keep CARLOS rows, ignore dump (e.g. `secPrivilege`, `diagnosticcode`; the full list is `CLASS_REFERENCE` in `overrides_schema.py`) |
+| `merge` | Shared table containing both seed and clinic rows → anti-join on a natural key: CARLOS seed rows win, clinic rows append (e.g. `property`, `encounterForm`, private billing codes in `billingservice`, the role matrix `secObjPrivilege`/`secObjectName`, `lst_gender`, the diagnosis code tables `icd9`/`icd10`/`ichppccode`/`OscarCode`, `measurementMap`). `appointment_status` is the exception to "seed wins": a clinic row that is not a stock OSCAR row wins on its code (`CLINIC_WINS`, issue #6479) |
 | `archive` | O19-only table with patient/clinic data → copy into `o19_archive` + CSV export (see §5) |
 | `drop` | O19-only table from removed infrastructure with no clinical value → **preserved, not discarded**: copied to `o19_archive.<table>` and to `<target>.import_archived_<table>`, and named in the report (Integrator, sharing/XDS, `cr_*` cookie-revolver, report-runner templates, temp tables) |
 
@@ -726,7 +726,8 @@ checks, UI smoke — before clinical use.
     `report_filter`) are archived, and twins O19's own updates already dropped
     (`facility`, `Vacancy`) fall to the unknown-table flow on unpatched sites.
 - Seeded shared tables get three explicit treatments: `reference` (CARLOS
-  wins: ICD, `secPrivilege`, error codes…), **`replace_seed`** (seed rows
+  wins: `secPrivilege`, error codes…; the ICD tables were reference until
+  issue #6479 moved them to `merge`), **`replace_seed`** (seed rows
   deleted, clinic rows copied id-intact because clinic data references those
   ids: `issue`, `program`, `clinic`, schedule config, role matrix), and
   `merge` on a natural key with surrogate-id reassignment flagged for the ETL
