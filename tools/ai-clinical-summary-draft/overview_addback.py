@@ -25,8 +25,8 @@ OVERVIEW = {"id": "clinical_overview", "title": "Clinical overview"}
 PLAN = {"id": "plan_follow_up", "title": "Plan and follow-up"}
 MAX_CHARS = 300
 MAX_PER_SOURCE = 6
-FOLLOW = re.compile(r"\b(?:repeat\w*|re-?check\w*|follow[- ]?up|review(?:ed)? (?:in|with|by|after)|arrange\w*|refer\w*|"
-                    r"book\w*|appointment|return (?:in|to|if)|planned?)\b", re.I)
+FOLLOW = re.compile(r"\b(?:repeat\w*|re-?check\w*|follow[- ]?up|f/?u|review(?:ed)? (?:in|with|by|after)|arrange\w*|"
+                    r"refer\w*|book\w*|appointment|return (?:in|to|if)|planned?|see(?:n)? again)\b", re.I)
 WHEN = re.compile(r"\b(?:in|within|after|by|at|on|every)\b[^.;]{0,25}\b(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten|"
                   r"twelve|next)\b[^.;]{0,12}\b(?:hours?|days?|weeks?|months?|years?|hrs?|wks?)\b|\btomorrow\b|"
                   r"\bnext (?:week|month|visit|clinic)\b|\b\d+ (?:hours?|days?|weeks?|months?)\b", re.I)
