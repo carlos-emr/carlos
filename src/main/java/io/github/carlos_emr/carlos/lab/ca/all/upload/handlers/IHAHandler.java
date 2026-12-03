@@ -35,12 +35,11 @@ package io.github.carlos_emr.carlos.lab.ca.all.upload.handlers;
 import java.io.File;
 import java.util.ArrayList;
 
-import javax.xml.parsers.DocumentBuilderFactory;
 
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
-import io.github.carlos_emr.carlos.utility.XmlUtils;
+import io.github.carlos_emr.carlos.utility.InboundXmlLimits;
 import ca.uhn.hl7v2.model.Message;
 import ca.uhn.hl7v2.util.Terser;
 
@@ -209,14 +208,16 @@ public class IHAHandler extends DefaultGenericHandler implements MessageHandler 
                 return null;
             }
 
-            DocumentBuilderFactory factory = XmlUtils.createSecureDocumentBuilderFactory();
-            Document doc = factory.newDocumentBuilder().parse(file);
+            // Explicit limits (#6494): no cap on escaped characters such as &amp; in messages sent without CDATA.
+            Document doc = InboundXmlLimits.newDocumentBuilder(false).parse(file);
             return (doc);
 
         } catch (SecurityException e) {
             logger.error("Path traversal attempt detected while parsing XML file: {}", LogSafe.exceptionTrace(e));
             return null;
         } catch (Exception e) {
+            InboundXmlLimits.exceededLimit(e).ifPresent(limit ->
+                    logger.error("IHA lab file refused: it exceeds {}", InboundXmlLimits.describe(limit)));
             logger.error("Error parsing XML file: {}", LogSafe.exceptionTrace(e));
             return (null);
         }

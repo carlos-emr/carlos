@@ -39,15 +39,13 @@
 package io.github.carlos_emr.carlos.lab.ca.all.upload.handlers;
 
 
-import javax.xml.parsers.DocumentBuilder;
-import javax.xml.parsers.DocumentBuilderFactory;
 import javax.xml.parsers.ParserConfigurationException;
 
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
-import io.github.carlos_emr.carlos.utility.XmlUtils;
+import io.github.carlos_emr.carlos.utility.InboundXmlLimits;
 import org.w3c.dom.Document;
 import org.w3c.dom.Node;
 import org.w3c.dom.NodeList;
@@ -91,9 +89,9 @@ public class PATHL7Handler implements MessageHandler {
                 return null;
             }
 
-            DocumentBuilderFactory docFactory = XmlUtils.createSecureDocumentBuilderFactory();
-            DocumentBuilder docBuilder = docFactory.newDocumentBuilder();
-            doc = docBuilder.parse(targetFile);
+            // Explicit limits (#6494): no cap on escaped characters such as &amp;, which a batch of
+            // messages sent as escaped text rather than CDATA can carry by the hundred thousand.
+            doc = InboundXmlLimits.newDocumentBuilder(false).parse(targetFile);
 
         } catch (IllegalArgumentException e) {
             logger.error("Invalid file name: {}", LogSafe.exceptionTrace(e));
@@ -102,6 +100,8 @@ public class PATHL7Handler implements MessageHandler {
             logger.error("Failed to configure XML parser: {}", LogSafe.exceptionTrace(e));
             return null;
         } catch (Exception e) {
+            InboundXmlLimits.exceededLimit(e).ifPresent(limit ->
+                    logger.error("PATHL7 lab file refused: it exceeds {}", InboundXmlLimits.describe(limit)));
             logger.error("Could not parse PATHL7 message: {}", LogSafe.exceptionTrace(e));
         }
 

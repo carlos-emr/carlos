@@ -59,6 +59,7 @@ import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentSubCla
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToDemographic;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToProvider;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.InboundXmlLimits;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
@@ -92,6 +93,13 @@ public class HRMReportParser {
      * CDS export reads the patient's captured HRM files through this same method, so it exports
      * a report exactly when the chart can show it.
      *
+     * <p>The parse states the {@link InboundXmlLimits}. HRM uses the OMD CDS schema, whose
+     * {@code TextContent} is unbounded and keeps its white space, so a long narrative full of
+     * escaped {@code &}, {@code <} and {@code >} passes the JDK 25 default of 100,000 predefined
+     * references; with the {@code DOCTYPE} refused those references cannot expand and are not
+     * limited (#6494). Use {@link InboundXmlLimits#exceededLimit(Throwable)} on a failure to tell a
+     * limit refusal from a message that is not well-formed or does not validate.
+     *
      * @param input the stored message bytes; not closed here
      * @return the message root
      * @throws IOException when the schema cannot be read
@@ -104,6 +112,7 @@ public class HRMReportParser {
         Unmarshaller u = Model.context().createUnmarshaller();
         u.setSchema(Model.schema());
         SAXSource secureSource = XmlUtils.createSecureJaxbSource(input);
+        InboundXmlLimits.applyTo(secureSource.getXMLReader());
         return (OmdCds) u.unmarshal(secureSource);
     }
 
@@ -233,16 +242,13 @@ public class HRMReportParser {
 
                 tmpXMLholder = null;
             } catch (FileNotFoundException e) {
-                logger.error("File Not Found " + e);
+                // The exception text is the report's path, whose name can identify the patient.
+                logger.error("HRM report file not found: {}", LogSafe.exceptionTrace(e));
                 if (errors != null) errors.add(e);
-            } catch (SAXException | ParserConfigurationException e) {
-                logger.error("SAX ERROR PARSING XML " + e);
-                if (errors != null) errors.add(e);
-            } catch (JAXBException e) {
-                String msg = (e.getLinkedException() != null)
-                    ? e.getLinkedException().getMessage()
-                    : e.getMessage();
-                logger.error("HRM JAXB parse error:  {}" + msg, LogSafe.exceptionTrace(e));
+            } catch (SAXException | ParserConfigurationException | JAXBException e) {
+                // Parser and schema messages quote the report (a schema error quotes the value it
+                // refused), so the log line is fixed text: the limit's name when a limit refused it.
+                logReadFailure(e);
                 if (errors != null) errors.add(e);
             } catch (IOException e) {
                 logger.error("ERROR READING report_manager_cds.xsd RESOURCE: {}", LogSafe.exceptionTrace(e));
@@ -262,6 +268,21 @@ public class HRMReportParser {
         }
 
         return null;
+    }
+
+    /**
+     * Logs why a stored report could not be read, in fixed text: the limit's name when a parser
+     * limit refused it (#6494). Parser and schema messages quote the report, so they are not logged.
+     */
+    private static void logReadFailure(Exception failure) {
+        java.util.Optional<String> limit = InboundXmlLimits.exceededLimit(failure);
+        if (limit.isPresent()) {
+            logger.error("HRM report refused: it exceeds {}: {}",
+                    InboundXmlLimits.describe(limit.get()), LogSafe.exceptionTrace(failure));
+        } else {
+            logger.error("HRM report is not well-formed XML or does not validate against the HRM 1.1.2 schema: {}",
+                    LogSafe.exceptionTrace(failure));
+        }
     }
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md

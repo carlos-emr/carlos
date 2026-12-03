@@ -88,6 +88,12 @@ type, and states finite limits of its own; see "XML limits" in
 should likewise set its own limits beside the parse, as the CDS readers do, and a
 library that parses on the caller's behalf should be given a document, not a string.
 
+Stored HRM reports, lab upload files that wrap HL7 v2 messages in XML, and HL7 v2 XML read
+by HAPI do exactly that through `InboundXmlLimits`: no limit on predefined references (the
+`DOCTYPE` stays refused) and the JDK 25 depth, attribute and name limits stated explicitly.
+HAPI is given its DOM by `BoundedHl7XmlParser`. Headroom, refusal logging and tests are in
+"JDK XML limits" in [`hapi-hl7v2-xml-hardening.md`](hapi-hl7v2-xml-hardening.md) (#6494).
+
 ## Verification
 
 Run the provider and metadata regressions alongside the CDS parser, specification

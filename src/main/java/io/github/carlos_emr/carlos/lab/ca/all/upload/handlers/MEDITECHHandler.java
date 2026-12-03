@@ -33,6 +33,7 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.StringReader;
 import java.io.StringWriter;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -40,20 +41,19 @@ import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-import javax.xml.parsers.DocumentBuilder;
-import javax.xml.parsers.DocumentBuilderFactory;
 import javax.xml.parsers.ParserConfigurationException;
 
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
-import io.github.carlos_emr.carlos.utility.XmlUtils;
+import io.github.carlos_emr.carlos.utility.InboundXmlLimits;
 import org.apache.commons.io.IOUtils;
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import org.w3c.dom.Document;
 import org.w3c.dom.Node;
 import org.w3c.dom.NodeList;
+import org.xml.sax.InputSource;
 import org.xml.sax.SAXException;
 
 
@@ -90,6 +90,8 @@ public class MEDITECHHandler implements MessageHandler {
 
         } catch (Exception e) {
             success = null;
+            InboundXmlLimits.exceededLimit(e).ifPresent(limit ->
+                    logger.error("MEDITECH lab file refused: it exceeds {}", InboundXmlLimits.describe(limit)));
             logger.error("Could not upload MEDITECH message: {}", LogSafe.exceptionTrace(e));
         } finally {
             if (success == null) {
@@ -136,10 +138,9 @@ public class MEDITECHHandler implements MessageHandler {
         NodeList messages = null;
 
         List<String> hl7BodyList = null;
-        DocumentBuilderFactory docFactory = XmlUtils.createSecureDocumentBuilderFactory();
-
-        DocumentBuilder docBuilder = docFactory.newDocumentBuilder();
-        Document doc = docBuilder.parse(hl7Body);
+        // The text itself is the document. DocumentBuilder.parse(String) would take it for a URI and
+        // fail on every XML file. Explicit limits (#6494): no cap on escaped characters such as &amp;.
+        Document doc = InboundXmlLimits.newDocumentBuilder(false).parse(new InputSource(new StringReader(hl7Body)));
 
         if (doc != null) {
             messageSpec = doc.getFirstChild();

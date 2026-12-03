@@ -40,13 +40,17 @@ import io.github.carlos_emr.carlos.commn.dao.AppointmentArchiveDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.test.hl7.HostileHl7Xml;
+import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
+import io.github.carlos_emr.carlos.utility.InboundXmlLimits;
 
 /**
  * {@link PhsStarHandler#init(String)} is the only production code that hands text to HAPI's XML
  * parser, through {@code GenericParser}, and it is reached by a PHS/STAR lab upload (issue #5414).
  * A message that declares a document type must be refused before it is parsed and before the
- * handler touches any record; ordinary pipe and XML messages must still be read.
+ * handler touches any record; ordinary pipe and XML messages must still be read. XML past the
+ * JDK 25 default of 100,000 escaped characters is read whole, and XML past one of the
+ * {@link InboundXmlLimits} is refused with the limit named and nothing from the message (#6494).
  */
 @Tag("unit")
 @Tag("security")
@@ -129,5 +133,45 @@ class PhsStarHandlerXmlBoundaryUnitTest extends CarlosUnitTestBase {
         handler.init(hostile.validPipe().replace('\r', '\n'));
         assertThat(handler.msg).isNotNull();
         assertThat(new Terser(handler.msg).get("/PID-5-1")).isEqualTo(HostileHl7Xml.FAMILY_NAME);
+    }
+
+    @Test
+    @DisplayName("should read an XML message whose escaped text passes the JDK 25 default of 100,000, keeping all of it")
+    void shouldReadMessage_whenEscapedTextIsAboveJdkDefault() throws Exception {
+        String family = "<XPN.1>" + HostileHl7Xml.FAMILY_NAME + "</XPN.1>";
+        String escaped = "&amp;".repeat(100_001);
+        String message = hostile.validXml().replace(family, "<XPN.1>" + HostileHl7Xml.FAMILY_NAME + escaped + "</XPN.1>");
+
+        handler.init(message);
+
+        assertThat(new Terser(handler.msg).get("/PID-5-1"))
+                .isEqualTo(HostileHl7Xml.FAMILY_NAME + "&".repeat(100_001));
+    }
+
+    @Test
+    @DisplayName("should refuse an XML message nested past depth 100, naming the limit, before touching any record")
+    void shouldRefuseMessage_whenNestedDeeperThan100() throws Exception {
+        String family = "<XPN.1>" + HostileHl7Xml.FAMILY_NAME + "</XPN.1>";
+        String message = hostile.validXml().replace(family, "<XPN.1>" + "<n>".repeat(InboundXmlLimits.MAX_ELEMENT_DEPTH)
+                + HostileHl7Xml.FAMILY_NAME + "</n>".repeat(InboundXmlLimits.MAX_ELEMENT_DEPTH) + "</XPN.1>");
+
+        assertThatThrownBy(() -> handler.init(message))
+                .isInstanceOf(HL7Exception.class)
+                .hasMessageContaining(InboundXmlLimits.describe(InboundXmlLimits.ELEMENT_DEPTH))
+                .hasMessageNotContaining(HostileHl7Xml.FAMILY_NAME);
+        assertThat(handler.msg).isNull();
+        assertNoRecordTouched();
+    }
+
+    @Test
+    @DisplayName("should not log the message it reads")
+    void shouldNotLogMessage_whenReadingIt() throws Exception {
+        try (LogCapture log = LogCapture.forLogger(PhsStarHandler.class)) {
+            handler.init(hostile.validXml());
+            handler.init(hostile.validPipe().replace('\r', '\n'));
+
+            assertThat(log.messages()).isNotEmpty();
+            assertThat(log.messages()).noneSatisfy(line -> assertThat(line).contains(HostileHl7Xml.FAMILY_NAME));
+        }
     }
 }

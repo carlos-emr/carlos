@@ -33,15 +33,13 @@ import io.github.carlos_emr.carlos.utility.LogSafe;
 
 import java.io.File;
 
-import javax.xml.parsers.DocumentBuilder;
-import javax.xml.parsers.DocumentBuilderFactory;
 import javax.xml.parsers.ParserConfigurationException;
 
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
-import io.github.carlos_emr.carlos.utility.XmlUtils;
+import io.github.carlos_emr.carlos.utility.InboundXmlLimits;
 import org.w3c.dom.Document;
 import org.w3c.dom.Node;
 import org.w3c.dom.NodeList;
@@ -115,13 +113,14 @@ public class ExcellerisOntarioHandler implements MessageHandler {
                 return null;
             }
             
-            DocumentBuilderFactory docFactory = XmlUtils.createSecureDocumentBuilderFactory();
-            DocumentBuilder docBuilder = docFactory.newDocumentBuilder();
-            // Use the validated file object - safe after all validation checks
-            doc = docBuilder.parse(file);
+            // Use the validated file object - safe after all validation checks. Explicit limits
+            // (#6494): no cap on escaped characters such as &amp; in messages sent without CDATA.
+            doc = InboundXmlLimits.newDocumentBuilder(false).parse(file);
         } catch (ParserConfigurationException e) {
             logger.error("XML parser configuration error: {}", LogSafe.exceptionTrace(e));
         } catch (Exception e) {
+            InboundXmlLimits.exceededLimit(e).ifPresent(limit ->
+                    logger.error("Excelleris ON lab file refused: it exceeds {}", InboundXmlLimits.describe(limit)));
             logger.error("Could not parse Excelleris ON message: {}", LogSafe.exceptionTrace(e));
         }
 

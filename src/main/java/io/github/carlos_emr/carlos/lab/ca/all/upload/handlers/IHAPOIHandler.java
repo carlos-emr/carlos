@@ -41,8 +41,6 @@ import java.util.HashMap;
 import java.util.Iterator;
 import java.util.Map;
 
-import javax.xml.parsers.DocumentBuilder;
-import javax.xml.parsers.DocumentBuilderFactory;
 import javax.xml.parsers.ParserConfigurationException;
 
 import org.apache.logging.log4j.Logger;
@@ -50,7 +48,7 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
-import io.github.carlos_emr.carlos.utility.XmlUtils;
+import io.github.carlos_emr.carlos.utility.InboundXmlLimits;
 import org.w3c.dom.Document;
 import org.w3c.dom.Element;
 import org.w3c.dom.NamedNodeMap;
@@ -109,6 +107,8 @@ public class IHAPOIHandler implements MessageHandler {
             logger.error("Internal error while importing IHAPOI message: {}", LogSafe.exceptionTrace(e));
         } catch (Exception e) {
             result = new StringBuilder(FAILED + messageId + ",");
+            InboundXmlLimits.exceededLimit(e).ifPresent(limit ->
+                    logger.error("IHAPOI lab file refused: it exceeds {}", InboundXmlLimits.describe(limit)));
             logger.error("Could not import IHAPOI message: {}", LogSafe.exceptionTrace(e));
         } finally {
             if (FAILED.equals(result.toString().split(":")[0] + ":")) {
@@ -168,10 +168,8 @@ public class IHAPOIHandler implements MessageHandler {
         NodeList messagesNode = null;
 
         Map<String, String> hl7BodyMap = null;
-        DocumentBuilderFactory docFactory = XmlUtils.createSecureDocumentBuilderFactory();
-        docFactory.setNamespaceAware(true);
-        DocumentBuilder docBuilder = docFactory.newDocumentBuilder();
-        Document doc = docBuilder.parse(is);
+        // Explicit limits (#6494): no cap on escaped characters such as &amp; in messages sent without CDATA.
+        Document doc = InboundXmlLimits.newDocumentBuilder(true).parse(is);
 
         if (doc != null) {
             messageSpec = doc.getDocumentElement();

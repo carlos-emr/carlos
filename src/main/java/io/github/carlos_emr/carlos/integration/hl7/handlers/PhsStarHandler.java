@@ -64,6 +64,7 @@ import io.github.carlos_emr.carlos.commn.model.ProfessionalSpecialist;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.integration.hl7.model.PatientId;
 import io.github.carlos_emr.carlos.integration.hl7.model.StaffId;
+import io.github.carlos_emr.carlos.utility.BoundedHl7XmlParser;
 import io.github.carlos_emr.carlos.utility.Hl7XmlMessageValidator;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
@@ -729,11 +730,16 @@ public class PhsStarHandler extends BasePhsStarHandler {
      */
     public void init(String hl7Body) throws HL7Exception {
         Parser p = new GenericParser();
-        p.setValidationContext(new NoValidation());
         String message = hl7Body.replace("\n", "\r\n");
         // GenericParser also reads HL7 v2 XML. Refuse a DOCTYPE before HAPI sees it: HAPI 2.x no
         // longer loads external entities or DTDs, but it still expands internal entities.
         Hl7XmlMessageValidator.requireNoDocumentType(p, message);
+        // GenericParser's own XML parser builds the DOM at the JDK's default limits, which refuse
+        // more than 100,000 escaped characters; BoundedHl7XmlParser uses CARLOS's (#6494).
+        if (Hl7XmlMessageValidator.isXml(p, message)) {
+            p = new BoundedHl7XmlParser();
+        }
+        p.setValidationContext(new NoValidation());
         msg = p.parse(message);
 
         t = new Terser(msg);
@@ -741,8 +747,8 @@ public class PhsStarHandler extends BasePhsStarHandler {
         String triggerEvent = t.get("/MSH-9-2");
         String controlId = t.get("/MSH-10-1");
 
-        logger.info("hl7 message id is " + controlId);
-        logger.info("\n" + hl7Body);
+        // The message itself is patient data and is not logged; logPatientMessage stores it.
+        logger.info("hl7 message id is {}", LogSafe.sanitize(controlId));
         logger.info("msg = " + msgType + " " + triggerEvent);
 
         //ADT A14 is PENDING ADMIT

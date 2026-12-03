@@ -30,6 +30,7 @@
 
 package io.github.carlos_emr.carlos.integration.hl7.handlers.upload;
 
+import io.github.carlos_emr.carlos.utility.InboundXmlLimits;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 
 import java.io.BufferedReader;
@@ -100,6 +101,10 @@ public class PhsStarHandler implements MessageHandler {
             MessageUploader.clean(fileId);
             throw e;
         } catch (Exception e) {
+            // The trace below keeps class names only. A refusal by an XML parser limit is named
+            // here, in fixed text: the parser's own message quotes the document.
+            InboundXmlLimits.exceededLimit(e).ifPresent(limit ->
+                    logger.error("PHS/STAR message refused: it exceeds {}", InboundXmlLimits.describe(limit)));
             logger.error("Unexpected error.: {}", LogSafe.exceptionTrace(e));
             MessageUploader.clean(fileId);
             throw (new RuntimeException(e));

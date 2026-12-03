@@ -25,11 +25,11 @@ the text looks like HL7 v2 XML, and the pipe parser otherwise.
 
 | Code | HAPI call | Reads XML? |
 |---|---|---|
-| `PhsStarHandler.init` | `GenericParser.parse` | **Yes**, if the message is XML |
+| `PhsStarHandler.init` | `GenericParser.parse` for pipe text, `BoundedHl7XmlParser.parse` for XML (#6494) | **Yes**, if the message is XML |
 | 17 lab handlers in `lab.ca.all.parsers` (CML, CLS, MDS, GDML, Spire, IHA, IHAPOI, MEDITECH, PATHL7, Epsilon, Excelleris Ontario, TrueNorth, Alpha, BioTest, CDL, HHS EMR, default) | `PipeParser.parse` | No: `PipeParser` never reads XML |
 | `MEDITECHHandler.getXML`, `PATHL7Handler.getXML` | `DefaultXMLParser.encode` | No: encodes a message to XML, parses nothing |
 | `HL7A04Data`, `OmpO09Builder` | `PipeParser.encode` / builders | No: build outbound messages |
-| Upload handlers `MEDITECHHandler`, `IHAPOIHandler`, `IHAHandler`, `DefaultHandler`, `ExcellerisOntarioHandler`, `PATHL7Handler`, `PathNet.Connection` | CARLOS's own `XmlUtils.createSecureDocumentBuilderFactory()` | Yes, but not HAPI: already hardened (`disallow-doctype-decl`) |
+| Upload handlers `MEDITECHHandler`, `IHAPOIHandler`, `IHAHandler`, `DefaultHandler`, `ExcellerisOntarioHandler`, `PATHL7Handler`, `PathNet.Connection` | CARLOS's own `InboundXmlLimits.newDocumentBuilder` (the `XmlUtils` factory plus explicit limits, #6494) | Yes, but not HAPI: already hardened (`disallow-doctype-decl`) |
 
 **How untrusted input reaches `PhsStarHandler`.** The `PHS` lab type is chosen by the lab upload
 route:
@@ -68,7 +68,7 @@ module uses and whose time zone data dates from 2012; it is excluded.
 HAPI 2.6.0 still parses a `DOCTYPE` and expands the internal entities it declares. Measured on
 2.6.0: a six-level "billion laughs" message took 1.2 s, and the cost grows exponentially with every added level.
 `Hl7XmlMessageValidator.requireNoDocumentType(parser, message)` parses an XML message first with
-the project's hardened `XmlUtils.createSecureDocumentBuilderFactory()`, which rejects any
+the project's hardened SAX parser (`XmlUtils.createSecureSAXParserFactory()`), which rejects any
 `DOCTYPE` outright. `PhsStarHandler.init` calls it before `GenericParser.parse`. Whether the text is
 XML is decided by the same `Parser.getEncoding` call HAPI itself makes, and pipe messages are not
 inspected (a result value may legitimately say `<!DOCTYPE`). The exception text is fixed and never
@@ -158,11 +158,87 @@ New tests:
   fixtures plus synthetic messages; a sender whose messages rely on one of the 1.0.1 behaviours
   listed under "Differences that remain" would see that difference.
 
+## JDK XML limits (issue #6494)
+
+Standalone Xerces left the class path in #5466, so every parse here now runs on the JDK's own
+parser, and a parser that is not told otherwise takes its limits from
+`$JAVA_HOME/conf/jaxp.properties`. JDK 25 counts every predefined reference (`&amp;`, `&lt;`,
+`&gt;`, `&quot;`, `&apos;`) in the whole document against `jdk.xml.maxGeneralEntitySizeLimit` and
+`jdk.xml.totalEntitySizeLimit`, 100,000 each. Clinical text full of `&`, `<` and `>` reaches that:
+an HRM narrative is unbounded, a lab batch sent as escaped text rather than CDATA escapes every
+result, and HAPI's own XML parser (`XMLUtils.parse`, `DocumentBuilderFactory.newInstance()`) uses
+the defaults whatever CARLOS's validator accepted.
+
+`InboundXmlLimits` (`utility`) states the limits beside each parse, as the CDS readers do
+([`cds-xml-providers.md`](cds-xml-providers.md)):
+
+| Limit | Value | Why |
+|---|---|---|
+| `jdk.xml.maxGeneralEntitySizeLimit`, `jdk.xml.totalEntitySizeLimit` | `0` (none) | With the `DOCTYPE` refused the only entities are the five one-character references: they cannot expand, and their number grows only with the source. `applyTo` refuses a parser that accepts a `DOCTYPE`. |
+| `jdk.xml.maxElementDepth` | 100 | JDK 25 default, stated so a changed `jaxp.properties` or JDK does not move it |
+| `jdk.xml.elementAttributeLimit` | 200 | JDK 25 default; `xmlns` declarations count |
+| `jdk.xml.maxXMLNameLimit` | 1,000 | JDK 25 default. A non-namespace-aware parse limits the whole qualified name; a namespace-aware one limits prefix and local name separately |
+
+It is used by `HRMReportParser.unmarshal` (the JAXB SAX source), `Hl7XmlMessageValidator`, the
+lab upload handlers in the table above and `PathNet.Connection`. `PhsStarHandler.init` parses XML
+with `BoundedHl7XmlParser`, a `DefaultXMLParser` whose DOM comes from the validator's limited
+builder; `GenericParser` builds its XML parser itself and cannot be given another.
+
+Headroom, measured on JDK 25 (Ubuntu 26.04 OpenJDK 25.0.5.1) with the repository fixtures and
+synthetic samples. Before is the JDK default, after is `InboundXmlLimits`:
+
+| Input | Depth | Attributes | Longest name | References | Before | After |
+|---|---|---|---|---|---|---|
+| 42 demo HRM reports | 7 | 2 | 27 | 0 | read | read |
+| 6 Excelleris ON wrapper files (up to 2.1 MB) | 2 | 3 | 13 | 0 | read | read |
+| HAPI XML for an ORU^R01, 3 OBX | 7 | 1 | 25 | 28 | read | read |
+| Demo HRM report, narrative of 100,000 / 100,001 / 1,000,000 escaped characters | 7 | 2 | 27 | as stated | read / **refused** / **refused** | read |
+| Lab batch, 2,000 escaped messages of 20 OBX (5.8 MB) | 2 | 3 | | 362,000 | **refused** | read |
+| Same batch in CDATA (4.6 MB) | 2 | 3 | | 0 | read | read |
+| HAPI XML for an ORU^R01, 11,111 / 12,000 OBX of escaped text | 7 | 1 | | 100,000 / 108,001 | read / **refused** by `GenericParser` | read |
+
+Only the reference count was reached by input of a realistic shape; depth, attributes and names
+stay finite and far above anything these formats produce.
+
+**How a refusal surfaces.** Parser messages quote the document, so none is logged or shown.
+`InboundXmlLimits.exceededLimit` reads the JDK message code (`JAXP00010001` to `JAXP00010007`) and
+`describe` gives fixed text such as `the XML parser limit jdk.xml.maxElementDepth (100)`. Nothing
+is half read:
+
+| Path | Outcome of a file or message past a limit |
+|---|---|
+| HRM (`HRMReportParser.parseReport`) | `null` and the failure in the error list; log `HRM report refused: it exceeds …`. A schema or well-formedness failure logs fixed text without the limit |
+| PHS/STAR (`PhsStarHandler.init`) | `HL7Exception` `HL7 XML message rejected: it exceeds …` before any record is touched; the upload handler logs `PHS/STAR message refused: it exceeds …`, cleans the upload and rethrows |
+| PATHL7, Excelleris ON, IHA, MEDITECH, IHAPOI | no message routed; `<type> lab file refused: it exceeds …`; the handler's failure result (MEDITECH and IHAPOI also clean the upload, as for any failure) |
+| `DefaultHandler` | as above, and the refused XML is no longer read a second time as pipe-delimited text |
+| PathNet | `Retrieve` answers `null`, which rejects the batch; `PathNet batch refused: it exceeds …` |
+
+Problems found and fixed in the same code: `PhsStarHandler.init` logged every message it read
+(patient data; it now logs the control id only); HRM and PathNet log lines echoed parser and
+schema messages or the report's path; the default DOM error handler printed `[Fatal Error]` with
+the parser's message to standard error; and `MEDITECHHandler.parseXml` passed the file's text to
+`DocumentBuilder.parse(String)`, which takes a URI, so no MEDITECH XML file could be read.
+
+A HAPI quirk met while testing: `XMLParser.getVersion` finds `MSH.12` under the prefix of the first
+`xmlns…="urn:hl7-org:v2xml"` match on the line, so a root that declares other namespaces before
+HL7's hides the version from HAPI. CARLOS does not change this.
+
+Out of scope here: the CDS readers (#5845), HTML-to-PDF (`XhtmlDom`, see
+[`html-pdf-rendering.md`](html-pdf-rendering.md)), OLIS (removed) and eForm ZIP import (not XML).
+
+Tests at and past each limit: `InboundXmlLimitsUnitTest`, `HRMReportParserXmlLimitsUnitTest`,
+`BoundedHl7XmlParserUnitTest`, `PhsStarHandlerXmlBoundaryUnitTest`, `LabUploadXmlLimitsUnitTest` and
+`ConnectionXmlLimitsUnitTest`. With the callers reverted to the previous code, 22 of the 31 tests in
+the HRM, PHS/STAR, lab upload and PathNet classes fail.
+
 ## Adding code that parses HL7
 
 - Text from outside CARLOS that may be XML goes through `Hl7XmlMessageValidator` before any
-  `GenericParser` or `DefaultXMLParser.parse`. The lab handlers use `PipeParser`, which never reads
-  XML.
+  `GenericParser` or `DefaultXMLParser.parse`, and XML is parsed with `BoundedHl7XmlParser`, not
+  HAPI's own XML parser. The lab handlers use `PipeParser`, which never reads XML.
+- Inbound clinical XML that CARLOS parses itself uses `InboundXmlLimits` (a builder from
+  `newDocumentBuilder`, or `applyTo` on a reader), and a failure is logged through
+  `exceededLimit`/`describe`, never with the parser's message.
 - Do not look repetitions up by HAPI's generic-message names; ask for the repetition by index, or
   use `GenericSegmentNames`.
 - Around a typed HAPI accessor that can miss, catch `RuntimeException` and call

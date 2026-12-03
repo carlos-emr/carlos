@@ -33,14 +33,13 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
 
-import javax.xml.parsers.DocumentBuilder;
-import javax.xml.parsers.DocumentBuilderFactory;
 import javax.xml.parsers.ParserConfigurationException;
 
 import org.apache.logging.log4j.Logger;
 
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.XmlUtils;
+import io.github.carlos_emr.carlos.utility.InboundXmlLimits;
+import io.github.carlos_emr.carlos.utility.LogSafe;
 import org.w3c.dom.Document;
 import org.xml.sax.SAXException;
 
@@ -119,7 +118,7 @@ public class Connection {
                 }
             }
         } catch (Exception ex) {
-            logger.error("Error - oscar.PathNet.Connection.Retrieve - Message: " + ex.getMessage(), ex);
+            logRetrieveFailure(ex);
         }
         return messages;
     }
@@ -142,7 +141,7 @@ public class Connection {
                 }
             }
         } catch (Exception ex) {
-            logger.error("Error - oscar.PathNet.Connection.Retrieve - Message: " + ex.getMessage(), ex);
+            logRetrieveFailure(ex);
         }
         return messages;
     }
@@ -156,11 +155,25 @@ public class Connection {
         }
     }
 
-    public Document CreateDocument(InputStream input) throws SAXException, IOException, ParserConfigurationException {
-        DocumentBuilderFactory factory = XmlUtils.createSecureDocumentBuilderFactory();
+    /**
+     * Logs a batch that could not be read, in fixed text. A parser message quotes the batch, which
+     * holds patient results, so only the limit's name (when a limit refused it) and the exception's
+     * class names and frames are logged (#6494).
+     */
+    private static void logRetrieveFailure(Exception failure) {
+        java.util.Optional<String> limit = InboundXmlLimits.exceededLimit(failure);
+        if (limit.isPresent()) {
+            logger.error("PathNet batch refused: it exceeds {}: {}", InboundXmlLimits.describe(limit.get()),
+                    LogSafe.exceptionTrace(failure));
+        } else {
+            logger.error("PathNet batch could not be read: {}", LogSafe.exceptionTrace(failure));
+        }
+    }
 
-        DocumentBuilder builder = factory.newDocumentBuilder();
-        return builder.parse(input);
+    public Document CreateDocument(InputStream input) throws SAXException, IOException, ParserConfigurationException {
+        // Explicit limits (#6494): no cap on escaped characters such as &amp; in messages sent without
+        // CDATA. Retrieve logs a refusal by the limit's name.
+        return InboundXmlLimits.newDocumentBuilder(false).parse(input);
     }
 
     private InputStream CreateInputStream(String queryString) throws IOException {

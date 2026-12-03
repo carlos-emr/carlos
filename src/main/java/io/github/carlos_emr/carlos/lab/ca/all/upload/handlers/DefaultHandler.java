@@ -44,7 +44,6 @@ import java.io.FileReader;
 import java.io.IOException;
 import java.util.ArrayList;
 
-import javax.xml.parsers.DocumentBuilderFactory;
 
 import io.github.carlos_emr.CarlosProperties;
 
@@ -57,7 +56,7 @@ import org.w3c.dom.NodeList;
 import io.github.carlos_emr.carlos.lab.ca.all.upload.MessageUploader;
 import io.github.carlos_emr.carlos.lab.ca.all.util.Utilities;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
-import io.github.carlos_emr.carlos.utility.XmlUtils;
+import io.github.carlos_emr.carlos.utility.InboundXmlLimits;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
@@ -76,7 +75,15 @@ public class DefaultHandler implements MessageHandler {
 
     public String parse(LoggedInInfo loggedInInfo, String serviceName, String fileName, int fileId, String ipAddr) {
         logger.info("DefaultHandler.parse: fileId=");
-        Document xmlDoc = getXML(fileName);
+        Document xmlDoc;
+        try {
+            xmlDoc = getXML(fileName);
+        } catch (RefusedXmlFile refused) {
+            // An XML file past a parser limit is refused whole. Reading it again below as
+            // pipe-delimited text would route whatever MSH segments fell out of the markup.
+            MessageUploader.clean(fileId);
+            return null;
+        }
 
         /*
          *  If the message is in xml format parse through all the nodes looking for
@@ -131,7 +138,7 @@ public class DefaultHandler implements MessageHandler {
      */
     // FindSecBugs PATH_TRAVERSAL_IN: path validated for directory containment via PathValidationUtils before use
     @SuppressFBWarnings(value = "PATH_TRAVERSAL_IN", justification = "path validated for directory containment via PathValidationUtils before use")
-    private Document getXML(String fileName) {
+    private Document getXML(String fileName) throws RefusedXmlFile {
         try {
             File file = PathValidationUtils.validateExistingDocumentPath(fileName);
 
@@ -151,16 +158,32 @@ public class DefaultHandler implements MessageHandler {
                 return null;
             }
 
-            DocumentBuilderFactory factory = XmlUtils.createSecureDocumentBuilderFactory();
-            Document doc = factory.newDocumentBuilder().parse(file);
+            // Explicit limits (#6494): no cap on escaped characters such as &amp; in messages sent without CDATA.
+            Document doc = InboundXmlLimits.newDocumentBuilder(false).parse(file);
             return (doc);
 
         } catch (SecurityException e) {
             logger.error("Path traversal attempt detected while parsing XML file: {}", LogSafe.exceptionTrace(e));
             return null;
         } catch (Exception e) {
+            java.util.Optional<String> limit = InboundXmlLimits.exceededLimit(e);
+            if (limit.isPresent()) {
+                logger.error("Lab file refused: it exceeds {}: {}", InboundXmlLimits.describe(limit.get()),
+                        LogSafe.exceptionTrace(e));
+                throw new RefusedXmlFile();
+            }
+            // Not XML (a pipe-delimited file, say): the caller reads it as text.
             logger.error("Error parsing XML file: {}", LogSafe.exceptionTrace(e));
             return (null);
+        }
+    }
+
+    /** The file is XML but past an {@link InboundXmlLimits} limit; already logged. */
+    private static final class RefusedXmlFile extends Exception {
+        private static final long serialVersionUID = 1L;
+
+        RefusedXmlFile() {
+            super(null, null, false, false);
         }
     }
 

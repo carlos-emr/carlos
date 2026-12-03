@@ -155,6 +155,10 @@
   `GenericParser` / `DefaultXMLParser.parse`: HAPI 2.x no longer loads external entities or DTDs
   but still expands internal ones. `PipeParser` never reads XML. Tests that need hostile XML use
   `HostileHl7Xml` (loopback observer, synthetic marker file); never contact a public service.
+- HAPI's own XML parser builds its DOM at the JDK 25 `jaxp.properties` defaults, which refuse more
+  than 100,000 escaped `&`/`<`/`>` per document: parse HL7 v2 XML with `BoundedHl7XmlParser`, and
+  inbound clinical XML CARLOS parses itself (HRM, lab upload wrappers) with `InboundXmlLimits`,
+  logging a refusal through `exceededLimit`/`describe`, never the parser's message (#6494).
 - Typed HAPI accessors report a missing repetition as a `RuntimeException` caused by an
   `HL7Exception`. Where a handler answers such a miss with an empty value, catch `RuntimeException`
   and call `Hl7Utils.rethrowUnlessHl7AccessFailure`; do not rely on `catch (HL7Exception)`.
