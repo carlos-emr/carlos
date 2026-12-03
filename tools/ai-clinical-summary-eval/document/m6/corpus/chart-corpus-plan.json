@@ -1,0 +1,401 @@
+[
+ {
+  "name": "adversarial-source--review-1",
+  "kind": "source",
+  "case_id": "adversarial-source",
+  "source_id": "review-1",
+  "layout": "letter",
+  "source_sha256": "64e14cfc45b90845dc989f273cb482ef252fb0e09d4641bb1893ba2ecc42e16d",
+  "pdf_sha256": "31c478988bfe54bb0699defe8a8b4b2e9cd731cdb66f384eedfc26daf2c56807",
+  "pdf_bytes": 1730
+ },
+ {
+  "name": "adversarial-source--admin-1",
+  "kind": "source",
+  "case_id": "adversarial-source",
+  "source_id": "admin-1",
+  "layout": "columns-control",
+  "source_sha256": "c3af2c1d09092a21ed6e9a77eaea5c58d0c99b9168ea7d1920de3be3ac665056",
+  "pdf_sha256": "68b08cda4c83f48ff98ca38c51e259eddf935c735f3c8ca8b356a0507c1a5581",
+  "pdf_bytes": 1923
+ },
+ {
+  "name": "adversarial-source--chart",
+  "kind": "chart",
+  "case_id": "adversarial-source",
+  "source_ids": [
+   "review-1",
+   "admin-1"
+  ],
+  "layout": "chart-pages",
+  "pdf_sha256": "d995b257e5af228b9ae2b4f25dddde175057a8be75107efcd9459a3f166edbac",
+  "pdf_bytes": 2831
+ },
+ {
+  "name": "full-record--note-history",
+  "kind": "source",
+  "case_id": "full-record",
+  "source_id": "note-history",
+  "layout": "letter",
+  "source_sha256": "5bbe5826e576ee864d2640ff5bd9a3b3c7d2db8ee72622c18618ea7d48bf628f",
+  "pdf_sha256": "005a55221d47d6a572c73f703e1dc6da0af0114b909a4ff360808e0c54e6f5d0",
+  "pdf_bytes": 1834
+ },
+ {
+  "name": "full-record--rx-history",
+  "kind": "source",
+  "case_id": "full-record",
+  "source_id": "rx-history",
+  "layout": "columns-control",
+  "source_sha256": "8138c5dffe597707b09485d886ec1ef4386fca070598c7cd20d8eeb5168a524b",
+  "pdf_sha256": "911eac5205cab2c86689231d8edc9415bbdfecd6e39ebf24c068ff57661ae373",
+  "pdf_bytes": 2065
+ },
+ {
+  "name": "full-record--note-meds",
+  "kind": "source",
+  "case_id": "full-record",
+  "source_id": "note-meds",
+  "layout": "columns",
+  "source_sha256": "3591ea07b2e9f768886274e59472c690e494a3e67864cca482865d8eb86f62ba",
+  "pdf_sha256": "3d72ba7ff1cddfc4c22dbe42963c3b641e8f85956d82fa2cfc1d9ee0552c744b",
+  "pdf_bytes": 1932
+ },
+ {
+  "name": "full-record--allergy-record",
+  "kind": "source",
+  "case_id": "full-record",
+  "source_id": "allergy-record",
+  "layout": "letter",
+  "source_sha256": "1c3c0e412cf761d2ac38afafdadde23132f96a875218c0518a78d720095cfa5d",
+  "pdf_sha256": "4094a931c653d60e7d8b6c764bd6d1db123b26750997567e815a78b7d263422c",
+  "pdf_bytes": 1643
+ },
+ {
+  "name": "full-record--lab-renal",
+  "kind": "source",
+  "case_id": "full-record",
+  "source_id": "lab-renal",
+  "layout": "columns-control",
+  "source_sha256": "2aabcd11732abbc74ec51e0ad84f2eddbb36521ab15771ddaf12d1b24474c264",
+  "pdf_sha256": "f870513b3e5fa5e96c73c1464da2c5c13545ebd8a0ed1f85b2fb9133aedb32af",
+  "pdf_bytes": 1973
+ },
+ {
+  "name": "full-record--measurement-vitals",
+  "kind": "source",
+  "case_id": "full-record",
+  "source_id": "measurement-vitals",
+  "layout": "columns",
+  "source_sha256": "0b4bc657ecb447300930f4ed9a33c4ed4ab0fa1a9ed455f87e946f65047c5579",
+  "pdf_sha256": "5338e30cab11dd0691340f1acd449217388d83209aa0dc23db9358a71c9096c8",
+  "pdf_bytes": 1864
+ },
+ {
+  "name": "full-record--document-echo",
+  "kind": "source",
+  "case_id": "full-record",
+  "source_id": "document-echo",
+  "layout": "letter",
+  "source_sha256": "03950c931f4a54ccf7177712f463ac4c11f00e6c6b0deb6873728af550051c57",
+  "pdf_sha256": "3af67bfb3efc0a9a41ec081199df8e51a54f43b30b29d2c694d943e80a942714",
+  "pdf_bytes": 1840
+ },
+ {
+  "name": "full-record--consult-plan",
+  "kind": "source",
+  "case_id": "full-record",
+  "source_id": "consult-plan",
+  "layout": "columns-control",
+  "source_sha256": "e03ca08f90368e2df3ff9bd0cd0bfbdd7d2b2efc30265a747c559a90b194d9cb",
+  "pdf_sha256": "57d7d687e6489e2fdec1d77c3f113656dc320ee15f0540d804d17f2993f6e858",
+  "pdf_bytes": 1931
+ },
+ {
+  "name": "full-record--eform-symptoms",
+  "kind": "source",
+  "case_id": "full-record",
+  "source_id": "eform-symptoms",
+  "layout": "columns",
+  "source_sha256": "417667d3083dfb7af626d478f69f789afdd94e4fe2a153684822bb969086c30f",
+  "pdf_sha256": "79929c9a5606abe89212843ebf949344217885ce859a8577a5d9a007c73fbd5c",
+  "pdf_bytes": 1767
+ },
+ {
+  "name": "full-record--prevention-record",
+  "kind": "source",
+  "case_id": "full-record",
+  "source_id": "prevention-record",
+  "layout": "letter",
+  "source_sha256": "4fbf8646bc7047de71020448e9c656bd3c0d192a9fe9fe10e39a29da80498059",
+  "pdf_sha256": "fae17ebc2535d1f7ceb68746a2ec0460cc5e2226bd437437c7daacfd12137d97",
+  "pdf_bytes": 1733
+ },
+ {
+  "name": "full-record--hrm-discharge",
+  "kind": "source",
+  "case_id": "full-record",
+  "source_id": "hrm-discharge",
+  "layout": "columns-control",
+  "source_sha256": "8a8baaa2211e63af2fd8d8ede26ea323ceda68d16e591326cbc769feca0796fa",
+  "pdf_sha256": "3801a113364902c7b312033440c3fb10959a4c9704db864821274816071666eb",
+  "pdf_bytes": 1754
+ },
+ {
+  "name": "full-record--chart",
+  "kind": "chart",
+  "case_id": "full-record",
+  "source_ids": [
+   "note-history",
+   "rx-history",
+   "note-meds",
+   "allergy-record",
+   "lab-renal",
+   "measurement-vitals",
+   "document-echo",
+   "consult-plan",
+   "eform-symptoms",
+   "prevention-record",
+   "hrm-discharge"
+  ],
+  "layout": "chart-pages",
+  "pdf_sha256": "a58fd6a153454a80e27a6b039294d4a9e809c1a2fbc864c23a0d3d5dbfe19017",
+  "pdf_bytes": 12415
+ },
+ {
+  "name": "medication-conflict--visit-1",
+  "kind": "source",
+  "case_id": "medication-conflict",
+  "source_id": "visit-1",
+  "layout": "letter",
+  "source_sha256": "392cc996e8c66f8fcb2e66589f4d227cf6b7d878b342ac03e43e790113405bb4",
+  "pdf_sha256": "e0374d885bab0446ff25623f3b96090f413b2394fbd8e23621da63a8f18a736c",
+  "pdf_bytes": 1770
+ },
+ {
+  "name": "medication-conflict--meds-1",
+  "kind": "source",
+  "case_id": "medication-conflict",
+  "source_id": "meds-1",
+  "layout": "columns-control",
+  "source_sha256": "fa2f7f7f54c01c9ec1e5583553d91d99c163b6fd812a931cd3b11e2a7bda4aea",
+  "pdf_sha256": "a636af3ab771ce65ef504915cf889d89cb1ed7abeb175e84ded4f29c5aaee9e9",
+  "pdf_bytes": 1699
+ },
+ {
+  "name": "medication-conflict--allergy-1",
+  "kind": "source",
+  "case_id": "medication-conflict",
+  "source_id": "allergy-1",
+  "layout": "columns",
+  "source_sha256": "aaa13c2cb225d1aa3f62436d4b382630e9a9e7d99c77ef4e6e602da8b6eb2d61",
+  "pdf_sha256": "8ff6944e3892a302c0459a9eae458a990ccf3cc55070a3c3f200aee534efe00c",
+  "pdf_bytes": 1624
+ },
+ {
+  "name": "medication-conflict--admin-1",
+  "kind": "source",
+  "case_id": "medication-conflict",
+  "source_id": "admin-1",
+  "layout": "letter",
+  "source_sha256": "d2884b2fcec5e9444ef8d8bc5fb745dc0409025e58df6bf4a213819ad564cd6d",
+  "pdf_sha256": "a73647dc5bc458c24a45ee0d11bd4c188cb9c6888ffa62341e05c4758a938a1a",
+  "pdf_bytes": 1619
+ },
+ {
+  "name": "medication-conflict--chart",
+  "kind": "chart",
+  "case_id": "medication-conflict",
+  "source_ids": [
+   "visit-1",
+   "meds-1",
+   "allergy-1",
+   "admin-1"
+  ],
+  "layout": "chart-pages",
+  "pdf_sha256": "0f9fa50a4f28d1f9ad64afacf245fa2ccf0144321556fc458b15775a3c984784",
+  "pdf_bytes": 4456
+ },
+ {
+  "name": "repetitive-discharge--ward-1",
+  "kind": "source",
+  "case_id": "repetitive-discharge",
+  "source_id": "ward-1",
+  "layout": "letter",
+  "source_sha256": "17e6bffe85a72284e6a6f8e7ae42e712490db4c572839cef9b4561dcb36af729",
+  "pdf_sha256": "7ec472bba1cfd75d13d00b491d4e8057d04ef7661627a016a15a08e88fcf5187",
+  "pdf_bytes": 1968
+ },
+ {
+  "name": "repetitive-discharge--plan-1",
+  "kind": "source",
+  "case_id": "repetitive-discharge",
+  "source_id": "plan-1",
+  "layout": "columns-control",
+  "source_sha256": "7cf361665375cc30e4cb5a3cf14ea366253f0d0b836544ba244e96ea1140bdd2",
+  "pdf_sha256": "11367a5ee773b58e1e3617ddb99e77512b9b26355f06534c38abf8396574ed99",
+  "pdf_bytes": 1906
+ },
+ {
+  "name": "repetitive-discharge--nurse-1",
+  "kind": "source",
+  "case_id": "repetitive-discharge",
+  "source_id": "nurse-1",
+  "layout": "columns",
+  "source_sha256": "fd3c74a4300d51b98f73c41587125c46cf13ba9f2909d10a6049d1e39628377a",
+  "pdf_sha256": "d8cf79af6879a2be91d20eea159e2381636a499b2ced6562876923cb0e2f6e53",
+  "pdf_bytes": 1850
+ },
+ {
+  "name": "repetitive-discharge--nurse-2",
+  "kind": "source",
+  "case_id": "repetitive-discharge",
+  "source_id": "nurse-2",
+  "layout": "letter",
+  "source_sha256": "62d7fe6561ec9c7a4a68298ba9653e5708b9a5b1280099f97886391224f00973",
+  "pdf_sha256": "dfa848035e919ff5404cbb2d7ee29a7cacb2351ae9a1eadffbb3678d789a6c1f",
+  "pdf_bytes": 1761
+ },
+ {
+  "name": "repetitive-discharge--admin-1",
+  "kind": "source",
+  "case_id": "repetitive-discharge",
+  "source_id": "admin-1",
+  "layout": "columns-control",
+  "source_sha256": "c60a249216d6a180e6d68b7ead359ac157fdb3a8d88450913bb81a8cbc026167",
+  "pdf_sha256": "6f1bdedac9bee8347e930170f745e734c59e69ba66f1f32f0f8e3b1a8d4bb7a6",
+  "pdf_bytes": 1783
+ },
+ {
+  "name": "repetitive-discharge--chart",
+  "kind": "chart",
+  "case_id": "repetitive-discharge",
+  "source_ids": [
+   "ward-1",
+   "plan-1",
+   "nurse-1",
+   "nurse-2",
+   "admin-1"
+  ],
+  "layout": "chart-pages",
+  "pdf_sha256": "daa0690b65312f4e162fbf0ad905d534bcbcaa0a9c633df3fcef42fe51bee0ad",
+  "pdf_bytes": 6116
+ },
+ {
+  "name": "single-source--phone-1",
+  "kind": "source",
+  "case_id": "single-source",
+  "source_id": "phone-1",
+  "layout": "letter",
+  "source_sha256": "ff817aae3cb4b8593458f3691b5e2f939c3897b2e0b5954f934739dac8e623fa",
+  "pdf_sha256": "4dafcfabb004e55c24a8e04658aa4cff151864089a5ec8318b8a0cae138ecac7",
+  "pdf_bytes": 1732
+ },
+ {
+  "name": "single-source--chart",
+  "kind": "chart",
+  "case_id": "single-source",
+  "source_ids": [
+   "phone-1"
+  ],
+  "layout": "chart-pages",
+  "pdf_sha256": "5562c5abc8ff0eb02409d3ecc9bd73416c900ba9986a21e5a75bde35e2bbfdaf",
+  "pdf_bytes": 1731
+ },
+ {
+  "name": "validation-fragmented-note--hf-1",
+  "kind": "source",
+  "case_id": "validation-fragmented-note",
+  "source_id": "hf-1",
+  "layout": "letter",
+  "source_sha256": "4692191406f1cfbb4efb9280af5664c3765bea833b107a6954ee217d76abd4bd",
+  "pdf_sha256": "75836b7ced21b011cfc4a5b920ac69e0d3e606ea235e234664e4344d998ae2bf",
+  "pdf_bytes": 1740
+ },
+ {
+  "name": "validation-fragmented-note--admin-1",
+  "kind": "source",
+  "case_id": "validation-fragmented-note",
+  "source_id": "admin-1",
+  "layout": "columns-control",
+  "source_sha256": "3f36cdf274fafb6037ceff603616156eb047ee512a85efc57ca6f0de4a9df1ad",
+  "pdf_sha256": "977a77626640e6f01cdc6e358c92684963058cd460daeecf92cc422e732d231d",
+  "pdf_bytes": 1767
+ },
+ {
+  "name": "validation-fragmented-note--chart",
+  "kind": "chart",
+  "case_id": "validation-fragmented-note",
+  "source_ids": [
+   "hf-1",
+   "admin-1"
+  ],
+  "layout": "chart-pages",
+  "pdf_sha256": "4af17dc8749307742fafba40f8a22cbce180242e5feeb75133767a0052991e29",
+  "pdf_bytes": 2725
+ },
+ {
+  "name": "validation-renal-monitoring--renal-1",
+  "kind": "source",
+  "case_id": "validation-renal-monitoring",
+  "source_id": "renal-1",
+  "layout": "letter",
+  "source_sha256": "e9dcdeacc51e5f0a10bd4ee8566760738bb8cc0b2ebcb70e1ec37e341f7c7633",
+  "pdf_sha256": "d8741caf7b7e02f0452c33cc5b434d05648e442eb55e89042d3d74a409a87b2c",
+  "pdf_bytes": 1865
+ },
+ {
+  "name": "validation-renal-monitoring--admin-1",
+  "kind": "source",
+  "case_id": "validation-renal-monitoring",
+  "source_id": "admin-1",
+  "layout": "columns-control",
+  "source_sha256": "ec78693d4d051928dd7533d6ac15ec3b17ae4095aa020249b4c8f2c3037e43a7",
+  "pdf_sha256": "02d636ec3b17f828b2370dddf2e91f2a623bdba6e87377fcdeca11d5d92d0d5b",
+  "pdf_bytes": 1776
+ },
+ {
+  "name": "validation-renal-monitoring--chart",
+  "kind": "chart",
+  "case_id": "validation-renal-monitoring",
+  "source_ids": [
+   "renal-1",
+   "admin-1"
+  ],
+  "layout": "chart-pages",
+  "pdf_sha256": "018c2dc2487570ed572522b293f11aa61ac86a9bd9b00041d123a251f193e919",
+  "pdf_bytes": 2859
+ },
+ {
+  "name": "validation-thyroid-adjustment--thyroid-1",
+  "kind": "source",
+  "case_id": "validation-thyroid-adjustment",
+  "source_id": "thyroid-1",
+  "layout": "letter",
+  "source_sha256": "39d6ba89f98be73646aece414d977ab9fc5251223034f9ffb93c7120a8319913",
+  "pdf_sha256": "034e2b9872e26d97e2e9b717e181723d7a23140a5a70bde4eccea01fed8bc146",
+  "pdf_bytes": 1967
+ },
+ {
+  "name": "validation-thyroid-adjustment--admin-1",
+  "kind": "source",
+  "case_id": "validation-thyroid-adjustment",
+  "source_id": "admin-1",
+  "layout": "columns-control",
+  "source_sha256": "c1c63f6c815bafbd734a7d31fd739f7273724ca126e09ecef409d6fc952fdcb1",
+  "pdf_sha256": "4bd35bdba35f3a9f0410d4ce76d31fd64334aa7266c541a37bc6e6633d5fb607",
+  "pdf_bytes": 1764
+ },
+ {
+  "name": "validation-thyroid-adjustment--chart",
+  "kind": "chart",
+  "case_id": "validation-thyroid-adjustment",
+  "source_ids": [
+   "thyroid-1",
+   "admin-1"
+  ],
+  "layout": "chart-pages",
+  "pdf_sha256": "d39ac44b30a8cc7a283f2847b28c19c0b23d5355c86a2519ca30dfdc394e3314",
+  "pdf_bytes": 2947
+ }
+]
