@@ -31,7 +31,8 @@ import org.mockito.MockedConstruction;
  * 3 Dec 2026, on #5410): the patient's Portal page reports {@code clinicCodesPaused} when the clinic's wrong
  * codes over the last day reach the configured cap, or when the setting is invalid (the code job then issues
  * and accepts no code), and the code job reads the setting before it does anything. The count itself is SQL
- * run against MariaDB in {@code PortalMyCarlosDeviceCodeSyncMariaIntegrationTest}; here it is stubbed.
+ * ({@link PortalMyCarlosCodeGuessLimit#wrongCodesInClinicSince}); it is stubbed here and no test runs it
+ * against MariaDB yet.
  *
  * @since 2026-12-03
  */
@@ -98,6 +99,35 @@ class PortalMyCarlosClinicCodesPausedUnitTest {
 
             assertThat(state.clinicCodesPaused()).isTrue();
             assertThat(limit.constructed()).isEmpty();
+        }
+    }
+
+    @Test
+    @DisplayName("should close the job's codes at the configured cap, not at the default of 100")
+    void shouldCloseClinicCodes_atTheConfiguredCapInTheJobCheck() throws Exception {
+        var f = new Fixture();
+        // The cap the job passes in is the one that counts; the supplier is not consulted here.
+        var service = staff(f, () -> f.current, () -> { throw new AssertionError("the job passes its cap in"); });
+        try (var limit = wrongCodesInClinic(20)) {
+            assertThat(service.tooManyWrongCodesInClinic(f.current, 20)).isTrue();
+            assertThat(service.tooManyWrongCodesInClinic(f.current, 21)).isFalse();
+        }
+        try (var limit = wrongCodesInClinic(150)) {
+            assertThat(service.tooManyWrongCodesInClinic(f.current, 300)).isFalse();
+            assertThat(service.tooManyWrongCodesInClinic(f.current, PortalMyCarlosCodeGuessLimit.MIN_CLINIC_CAP)).isTrue();
+        }
+    }
+
+    @Test
+    @DisplayName("should still show the panel, without the notice, when the clinic count cannot be read")
+    void shouldNotFailThePanel_whenTheClinicCountFails() throws Exception {
+        var f = new Fixture();
+        try (var limit = mockConstruction(PortalMyCarlosCodeGuessLimit.class, (mock, context) ->
+                when(mock.wrongCodesInClinicSince(anyString(), any())).thenThrow(new IllegalStateException("FAKE lock timeout")))) {
+            var state = staff(f, () -> f.current, () -> 100).read(f.session, 1);
+
+            assertThat(state.clinicCodesPaused()).isFalse();
+            assertThat(limit.constructed()).hasSize(1);
         }
     }
 
