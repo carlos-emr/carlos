@@ -53,6 +53,9 @@ class SummaryLaneGateUnitTest {
         background.onCancel(closedConnections::incrementAndGet);
         CompletableFuture<Permit> clinician = CompletableFuture.supplyAsync(() -> acquireUnchecked(gate, Lane.INTERACTIVE));
         awaitTrue(background::cancelled);
+        // The hook runs off the gate's monitor, so it may land a moment after the cancel; it runs exactly once.
+        awaitTrue(() -> closedConnections.get() == 1);
+        Thread.sleep(50);
         assertThat(closedConnections).hasValue(1);
         assertThat(gate.cancellations()).isEqualTo(1);
         assertThat(clinician).isNotDone();
@@ -127,6 +130,29 @@ class SummaryLaneGateUnitTest {
         assertThat(ClinicalSummaryAgentProtocol.generates("/v1/document-summary", new byte[1])).isTrue();
         assertThat(ClinicalSummaryAgentProtocol.generates("/api/show", new byte[1])).isFalse();
         assertThat(ClinicalSummaryAgentProtocol.generates("/api/tags", null)).isFalse();
+    }
+
+    @Test
+    @DisplayName("should tell a background worker its call gave way to a clinician, apart from a failure")
+    void shouldThrowBackgroundCallCancelled_whenTheModelCallWasCancelled() {
+        assertThatThrownBy(() -> new DocumentSummaryService(failingAgent(new SummaryLaneGate.ModelCallCancelledException()))
+                .summarize("Repeat blood work planned."))
+                .isInstanceOf(BackgroundCallCancelledException.class);
+        // An ordinary transport failure stays the generic refusal, never the cancellation a worker would retry.
+        assertThatThrownBy(() -> new DocumentSummaryService(failingAgent(new java.io.IOException("closed")))
+                .summarize("Repeat blood work planned."))
+                .isInstanceOf(ClinicalSummaryGenerationException.class)
+                .isNotInstanceOf(BackgroundCallCancelledException.class);
+    }
+
+    private static ClinicalSummaryAgent failingAgent(java.io.IOException failure) {
+        return new ClinicalSummaryAgent() {
+            @Override public String displayName() { return "Stub"; }
+            @Override public com.fasterxml.jackson.databind.JsonNode generate(com.fasterxml.jackson.databind.JsonNode request)
+                    throws java.io.IOException {
+                throw failure;
+            }
+        };
     }
 
     private static CompletableFuture<Void> waitAndRecord(SummaryLaneGate gate, Lane lane, String name, List<String> order) {

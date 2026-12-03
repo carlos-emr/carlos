@@ -234,6 +234,9 @@ public final class DocumentSummaryService {
         } catch (SummaryLaneGate.ModelServerBusyException busy) {
             // Before the generic IOException: other clinicians' requests held the model for the whole wait.
             throw new ClinicalSummaryGenerationException(busy.getMessage());
+        } catch (SummaryLaneGate.ModelCallCancelledException cancelled) {
+            // Before the generic IOException: a background call gave way to a clinician; the worker retries it later.
+            throw new BackgroundCallCancelledException();
         } catch (SocketTimeoutException timeout) {
             throw new ClinicalSummaryGenerationException("Document summarization timed out. The original document is unchanged.");
         } catch (IOException unavailable) {

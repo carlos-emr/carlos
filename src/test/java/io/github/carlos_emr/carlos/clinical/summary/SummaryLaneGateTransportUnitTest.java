@@ -14,12 +14,14 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * The promise of the background summaries design (v3, section 2) through the real HTTP transport: a clinician's model
@@ -38,6 +40,8 @@ class SummaryLaneGateTransportUnitTest {
     private ExecutorService handlers;
     private final CountDownLatch backgroundArrived = new CountDownLatch(1);
     private final CountDownLatch releaseBackground = new CountDownLatch(1);
+    private final AtomicInteger served = new AtomicInteger();
+    private final CountDownLatch clinicianArrived = new CountDownLatch(1);
 
     @BeforeEach
     void startModelServer() throws IOException {
@@ -56,6 +60,7 @@ class SummaryLaneGateTransportUnitTest {
         });
         server.createContext("/api/clinician", exchange -> {
             exchange.getRequestBody().readAllBytes();
+            clinicianArrived.countDown();
             try {
                 Thread.sleep(STEP_MILLIS); // one model step
             } catch (InterruptedException interrupted) {
@@ -63,7 +68,58 @@ class SummaryLaneGateTransportUnitTest {
             }
             answer(exchange);
         });
+        server.createContext("/api/counted", exchange -> {
+            served.incrementAndGet();
+            exchange.getRequestBody().readAllBytes();
+            answer(exchange);
+        });
         server.start();
+    }
+
+    @Test
+    @DisplayName("should send nothing when the background call was cancelled before its connection opened")
+    void shouldSendNothing_whenCancelledBeforeTheConnectionOpened() throws Exception {
+        // Its own gate, so the cancel lands exactly between admission and the connection opening.
+        SummaryLaneGate gate = new SummaryLaneGate(1, 0);
+        SummaryLaneGate.Permit background = gate.acquire(Lane.BACKGROUND, 5_000);
+        CompletableFuture<SummaryLaneGate.Permit> clinician = CompletableFuture.supplyAsync(() -> {
+            try {
+                return gate.acquire(Lane.INTERACTIVE, 5_000);
+            } catch (Exception failure) {
+                throw new AssertionError(failure);
+            }
+        });
+        long until = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+        while (!background.cancelled() && System.nanoTime() < until) Thread.sleep(5);
+        assertThat(background.cancelled()).isTrue();
+
+        int port = server.getAddress().getPort();
+        assertThatThrownBy(() -> ClinicalSummaryAgentProtocol.send(port, "/api/counted", REQUEST, 5_000, background))
+                .isInstanceOf(SummaryLaneGate.ModelCallCancelledException.class);
+        background.close();
+        clinician.get(5, TimeUnit.SECONDS).close();
+        Thread.sleep(200); // a request that slipped through would have reached the stub by now
+        assertThat(served).hasValue(0);
+    }
+
+    @Test
+    @DisplayName("should count time queued at the gate against the call's own timeout, not add a second timeout")
+    void shouldBoundWaitAndCallByOneTimeout_whenQueued() throws Exception {
+        int port = server.getAddress().getPort();
+        CountDownLatch firstSent = new CountDownLatch(1);
+        CompletableFuture<Long> first = CompletableFuture.supplyAsync(() -> timedCall(port, firstSent));
+        assertThat(firstSent.await(5, TimeUnit.SECONDS)).isTrue();
+        // The first call holds the gate once the stub has its request.
+        assertThat(clinicianArrived.await(10, TimeUnit.SECONDS)).isTrue();
+        // Queued behind the rest of the first clinician's step (just under 400 ms of a 500 ms budget), so less than one
+        // step is left for its own call: it must time out (or be refused as busy). A fresh 500 ms read timeout after the
+        // wait, the old behaviour, would have let it finish. It fails only if more than 300 ms of the first step passed
+        // before this call reached the gate.
+        long started = System.nanoTime();
+        assertThatThrownBy(() -> ClinicalSummaryAgentProtocol.post(port, "/api/clinician", REQUEST, 500))
+                .isInstanceOfAny(java.net.SocketTimeoutException.class, SummaryLaneGate.ModelServerBusyException.class);
+        assertThat(TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started)).isLessThan(500 + 1_000L);
+        first.get(10, TimeUnit.SECONDS);
     }
 
     @AfterEach

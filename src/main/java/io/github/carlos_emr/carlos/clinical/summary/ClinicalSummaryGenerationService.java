@@ -221,6 +221,9 @@ public final class ClinicalSummaryGenerationService {
         } catch (SummaryLaneGate.ModelServerBusyException busy) {
             // Before the generic IOException: other clinicians' requests held the model for the whole wait.
             throw new ClinicalSummaryGenerationException(busy.getMessage());
+        } catch (SummaryLaneGate.ModelCallCancelledException cancelled) {
+            // Before the generic IOException: a background call gave way to a clinician.
+            throw new BackgroundCallCancelledException();
         } catch (SocketTimeoutException timeout) {
             throw new ClinicalSummaryGenerationException("Agent generation timed out. The chart extract is unchanged.");
         } catch (IOException unavailable) {

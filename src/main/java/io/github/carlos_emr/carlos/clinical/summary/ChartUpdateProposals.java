@@ -121,6 +121,9 @@ public final class ChartUpdateProposals {
         } catch (SummaryLaneGate.ModelServerBusyException busy) {
             // Before the generic answer: other clinicians' requests held the model for the whole wait.
             throw new ClinicalSummaryGenerationException(busy.getMessage());
+        } catch (SummaryLaneGate.ModelCallCancelledException cancelled) {
+            // Before the generic answer: a background call gave way to a clinician.
+            throw new BackgroundCallCancelledException();
         } catch (IOException | RuntimeException invalid) {
             throw new ClinicalSummaryGenerationException("Proposals could not be generated or failed source validation. Nothing was saved.");
         } finally {

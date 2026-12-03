@@ -18,6 +18,7 @@ import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.util.HashSet;
 import java.util.Set;
+import java.util.concurrent.TimeUnit;
 
 /** Shared strict JSON and bounded loopback transport for agent adapters. */
 final class ClinicalSummaryAgentProtocol {
@@ -83,9 +84,13 @@ final class ClinicalSummaryAgentProtocol {
         }
         // A call that makes the model generate waits its turn at the one gate (interactive first; background calls are
         // cancelled for a clinician). Model listings and /api/show do not occupy the model and pass straight through.
+        long waitStarted = System.nanoTime();
         SummaryLaneGate.Permit permit = generates(path, body) ? admit(timeoutMs) : null;
+        // One budget for the wait and the call together: time spent queued at the gate comes off the read timeout, so a
+        // queued call never runs to twice its configured timeout.
+        int left = (int) Math.max(1, timeoutMs - TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - waitStarted));
         try {
-            return exchange(port, path, body, timeoutMs, permit);
+            return send(port, path, body, left, permit);
         } catch (IOException failure) {
             // A background call whose connection the gate closed reports that, not "agent unavailable".
             if (permit != null && permit.cancelled()) throw new SummaryLaneGate.ModelCallCancelledException();
@@ -114,12 +119,15 @@ final class ClinicalSummaryAgentProtocol {
     // /[A-Za-z0-9/_-]+ (by the caller above), from code constants or server configuration; no proxy and no redirects, so no
     // request can choose the target.
     @SuppressFBWarnings(value = "URLCONNECTION_SSRF_FD", justification = "loopback-only host; validated configured port and character-limited path; no proxy or redirects")
-    private static JsonNode exchange(int port, String path, byte[] body, int timeoutMs, SummaryLaneGate.Permit permit)
+    static JsonNode send(int port, String path, byte[] body, int timeoutMs, SummaryLaneGate.Permit permit)
             throws IOException {
         HttpURLConnection connection = (HttpURLConnection) URI.create("http://127.0.0.1:" + port + path)
                 .toURL().openConnection(Proxy.NO_PROXY);
-        // Closing the connection is how the gate stops a background call in flight.
+        // Closing the connection is how the gate stops a background call in flight. Before the connection opens,
+        // disconnect() does nothing (the JDK then connects and sends as usual), so a cancel that lands that early is
+        // caught by the two checks below instead: one before anything is sent, one before the body is written.
         if (permit != null) permit.onCancel(connection::disconnect);
+        throwIfCancelled(permit);
         connection.setInstanceFollowRedirects(false);
         connection.setConnectTimeout(3000);
         // Under a generation deadline the call never outlives it: the read timeout is cut to the time left (#3630 F3).
@@ -133,6 +141,9 @@ final class ClinicalSummaryAgentProtocol {
         try {
             if (body != null) {
                 try (var output = connection.getOutputStream()) {
+                    // The connection is open now, so a cancel from here on closes it; one that came while it opened
+                    // stops the call before the server has a body to generate from.
+                    throwIfCancelled(permit);
                     output.write(body);
                 }
             }
@@ -158,6 +169,10 @@ final class ClinicalSummaryAgentProtocol {
         } finally {
             connection.disconnect();
         }
+    }
+
+    private static void throwIfCancelled(SummaryLaneGate.Permit permit) throws SummaryLaneGate.ModelCallCancelledException {
+        if (permit != null && permit.cancelled()) throw new SummaryLaneGate.ModelCallCancelledException();
     }
 
     /**
