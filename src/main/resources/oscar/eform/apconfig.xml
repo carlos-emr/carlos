@@ -1575,6 +1575,8 @@
 		Each tag reads exact prevention_type codes: the code CARLOS records today (an item name in
 		oscar/prevention/PreventionItems.xml) and then the older names of the same product, so a record
 		kept under its OSCAR 19 code and the same record renamed by the import both fill the field (#6478).
+		A tag that matched any code containing a name (LIKE '%CHOLERA%') keeps that match next to its
+		exact codes, so a type a clinic named itself still fills the field.
 		Do not match a code with a bracket pattern such as '[Inf]%': MariaDB and MySQL give brackets no
 		meaning in LIKE, so that branch only matches text that literally starts with a bracket.
 		Comparisons follow the column collation and ignore case. That is why tdap_immunization_date does
@@ -1601,9 +1603,9 @@
 	</databaseap>
 	<databaseap>
 		<ap-name>cholera_immunization_date</ap-name>
-		<ap-sql>select DATE_FORMAT(prevention_date,'%Y-%m-%d') AS the_date from preventions p where p.prevention_type
-			IN ('Chol-O', 'CHOLERA', 'Dukoral') and p.deleted = '0' and p.demographic_no = ${demographic} order by
-			p.prevention_date desc limit 1
+		<ap-sql>select DATE_FORMAT(prevention_date,'%Y-%m-%d') AS the_date from preventions p where (p.prevention_type
+			IN ('Chol-O', 'Dukoral') OR p.prevention_type LIKE '%CHOLERA%') and p.deleted = '0' and p.demographic_no =
+			${demographic} order by p.prevention_date desc limit 1
 		</ap-sql>
 		<ap-output>${the_date}</ap-output>
 	</databaseap>
