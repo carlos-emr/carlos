@@ -153,8 +153,9 @@ public final class PackagedReportLeaseCheck {
      * Property values must never reach package logs.
      *
      * @param args installed WEB-INF/classes directory, managed properties file, and optional candidate file.
-     *             The Debian launcher verifier instead passes --selected, the classes directory,
-     *             the managed file, the verified selected file, and an optional candidate.
+     *             In the installed package, the Python launcher verifies systemd and Tomcat and
+     *             passes --selected, the classes directory, the managed file, the verified selected
+     *             file, and an optional candidate. The direct Java checks support standalone diagnostics.
      */
     public static void main(String[] args) {
         Path home = Path.of(System.getProperty("user.home"), PROPERTIES_FILE_NAME);

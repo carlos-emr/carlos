@@ -180,6 +180,8 @@ REQUIRED_CASES = {
         "shouldPreserveThePackageOnAnEditedRow_andRefuseIssuingEmptyPatientDirections",
         "shouldKeepTheMeasuredBottleAndUnknownRefills_whenOnlyItsCountIsEdited",
         "shouldRecordTheRenewingClinicianOnTheHeaderAndMedication_whenAnImportedSourceHasAnotherPrescriber",
+        "shouldDistinguishStrengthUnitPrefixesInBrandAndCustomNames_underCaseInsensitiveCollation",
+        "shouldStoreOmittedDoseBoundsAsNull_forANewOrDifferentProduct",
     },
     "ScheduleSyncMariaDbIntegrationTest": {
         "shouldApplyProgramProviderPatientFilters_whilePagingNativeTies",

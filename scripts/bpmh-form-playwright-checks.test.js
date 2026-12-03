@@ -248,6 +248,21 @@ test('artifact retention failure cannot replace the original missing-instruction
   await assert.rejects(work, error => error.errors?.[0].message.includes('saved drug instruction') && error.errors[1] === artifactFailure);
 });
 
+test('BPMH draft textareas preserve leading newlines when redisplayed', () => {
+  const {parseFragment} = require('parse5');
+  const jsp = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/form/pharmaForms/formBPMH.jsp'), 'utf8');
+  const fields = [...jsp.matchAll(/<textarea name="([^"]+)"[^>]*>[\s\S]*?<\/textarea>/g)]
+    .filter(([markup]) => markup.includes('${carlos:'));
+  assert.deepEqual(fields.map(([, name]) => name), ['bpmhReportedUse', 'bpmhInstruction', 'form.note']);
+  for (const [markup, name] of fields) {
+    for (const draft of ['', 'No leading newline', '\nFirst line', '\n\nTwo blank lines']) {
+      const rendered = markup.replace(/\$\{carlos:[^}]+\}/, () => draft);
+      const textarea = parseFragment(rendered).childNodes[0];
+      assert.equal(textarea.childNodes.map(node => node.value).join(''), draft, name);
+    }
+  }
+});
+
 test('formBPMH submits 257 chart medicines and counts only patient-reported additions', () => {
   const jsp = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/form/pharmaForms/formBPMH.jsp'), 'utf8');
   const start = jsp.indexOf("const rows = document.getElementById('bpmhMedicationRows');");

@@ -12,9 +12,12 @@
  *   - Save stores one formBPMH row for the patient, by the provider, with the note and the drug's typed
  *     instruction, and shows the saved form (read-only, no Save) within the application.
  *   - The saved entry reopens that form with the note and the instruction.
- *   - Print answers a PDF and leaves no stamped copy in the document store (when DOCUMENT_DIR says where).
+ *   - Print answers a PDF with the recorded medication text and leaves no stamped copy when DOCUMENT_DIR is set.
+ *   - Opening, saving and printing preserve every source medication row.
+ *   - A medication with an unspecified dose shows unavailable directions and leaves reported use empty.
  *   - GET and HEAD carrying the save are refused and store nothing.
- * Fixtures: the owned FAKE-PW patient, with one active allergy and one drug with an ICD-9 reason. The
+ * Fixtures: an owned FAKE-PW patient with one active allergy and 18 medications, including an ICD-9
+ * reason on the first row, plus a separate missing-dose case. The
  * BPMH Forms-menu registration is the BC seed's row, given a display order for the run (the seed ships it
  * hidden): an existing row is restored afterwards, an inserted one deleted. The registration is
  * clinic-wide, so the check must not run concurrently with other checks (live wrapper: EXCLUSIVE=1).

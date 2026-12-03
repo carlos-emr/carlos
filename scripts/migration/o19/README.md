@@ -283,8 +283,9 @@ mysqldump --single-transaction --quick --skip-triggers oscar |
 mv o19.sql.gz.partial o19.sql.gz
 ```
 
-Use the matching standalone carlos-ctl preflight to generate `--digests` and pass the
-result with the dump to `import-o19`. A legacy format 3 report can match even after this
+Use the matching standalone carlos-ctl preflight with `--digests o19-digests.json` and
+pass the resulting file with the dump to `import-o19`. See the
+[preflight command in the import runbook](../../../docs/o19-import-deb.md#1-assess-the-clinic-first-before-any-backup-is-shipped). A legacy format 3 report can match even after this
 kind of dose rounding. Re-export from the original source when the receiving verifier
 reports a medication-table difference. [carlos-ctl transfer verification](https://github.com/carlos-emr/carlos-ctl/pull/32)
 

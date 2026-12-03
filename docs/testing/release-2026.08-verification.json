@@ -3307,6 +3307,14 @@
             {
               "name": "shouldRecordTheRenewingClinicianOnTheHeaderAndMedication_whenAnImportedSourceHasAnotherPrescriber",
               "container": ""
+            },
+            {
+              "name": "shouldDistinguishStrengthUnitPrefixesInBrandAndCustomNames_underCaseInsensitiveCollation",
+              "container": ""
+            },
+            {
+              "name": "shouldStoreOmittedDoseBoundsAsNull_forANewOrDifferentProduct",
+              "container": ""
             }
           ]
         },
@@ -5429,7 +5437,7 @@
         "SoapTokenHousekeepingDaoIntegrationTest": 8,
         "DemographicIdentifierPreservationMariaDbIntegrationTest": 5,
         "ScheduleSyncMariaDbIntegrationTest": 9,
-        "RxPrescribeMariaDbIntegrationTest": 16,
+        "RxPrescribeMariaDbIntegrationTest": 18,
         "CdsImportedDispenseUnitResolverIntegrationTest": 1,
         "DrugDaoIntegrationTest": 1,
         "TicklerPatientAccessMariaDbIntegrationTest": 12,
@@ -5515,7 +5523,7 @@
         "SoapTokenHousekeepingDaoIntegrationTest": 8,
         "DemographicIdentifierPreservationMariaDbIntegrationTest": 5,
         "ScheduleSyncMariaDbIntegrationTest": 9,
-        "RxPrescribeMariaDbIntegrationTest": 16,
+        "RxPrescribeMariaDbIntegrationTest": 18,
         "CdsImportedDispenseUnitResolverIntegrationTest": 1,
         "DrugDaoIntegrationTest": 1,
         "TicklerPatientAccessMariaDbIntegrationTest": 12,
@@ -5593,7 +5601,7 @@
         "SoapTokenHousekeepingDaoIntegrationTest": 8,
         "DemographicIdentifierPreservationMariaDbIntegrationTest": 5,
         "ScheduleSyncMariaDbIntegrationTest": 9,
-        "RxPrescribeMariaDbIntegrationTest": 16,
+        "RxPrescribeMariaDbIntegrationTest": 18,
         "CdsImportedDispenseUnitResolverIntegrationTest": 1,
         "DrugDaoIntegrationTest": 1,
         "TicklerPatientAccessMariaDbIntegrationTest": 12,
@@ -10747,18 +10755,58 @@
         "T28"
       ]
     },
+    "database/mysql/migration/common/V1.0.59.62__queue_lab_measurement_filing.sql": {
+      "reason": "Both provincial schemas store pending filing with the HL7 report. The interruption test replays a committed correction and verifies that it replaces the earlier result exactly once.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/lab/service/GenericLabVersionFilingIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportSourceCatalogueUnitTest.java"
+      ],
+      "checks": ["java-native-flyway", "java-native-bc-flyway", "java-all"],
+      "workstreams": ["T04", "T14"]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/LabMeasurementFilingQueueDao.java": {
+      "reason": "Upload rollback removes the pending entry. Filing rollback restores it. Recovery retires it with the corrected result in a single transaction.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/lab/ca/all/LabMeasurementFilingServiceIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/lab/service/GenericLabVersionFilingIntegrationTest.java"
+      ],
+      "checks": ["java-all"],
+      "workstreams": ["T14", "T28"]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/PendingLabMeasurementFiling.java": {
+      "reason": "Recovery reloads a pending report and its expected patient scope from the database.",
+      "tests": ["src/test/java/io/github/carlos_emr/carlos/lab/service/GenericLabVersionFilingIntegrationTest.java"],
+      "checks": ["java-all"],
+      "workstreams": ["T14", "T28"]
+    },
     "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/LabMeasurementFilingService.java": {
-      "reason": "Atomic, chain-serialized, repeatable lab measurement filing (#6391): locks accession, filler order number, and lab row before checking current version, archives superseded/own measurements for the patient, persists measurements and extensions atomically, retries lock failures with fresh transient entities, and runs after commit without undoing uploads.",
+      "reason": "Filing locks the source and routing rows before checking the current version and patient match. It archives and writes measurements atomically, retries lock failures with fresh entities, and recovers pending work after interruption.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/lab/ca/all/LabMeasurementFilingServiceUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/lab/ca/all/LabMeasurementFilingServiceIntegrationTest.java",
         "src/test/java/io/github/carlos_emr/carlos/lab/ca/all/LabMeasurementFilingConcurrencyIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/lab/service/GenericLabVersionFilingIntegrationTest.java",
         "src/test/java/io/github/carlos_emr/carlos/commn/dao/Hl7TextInfoChainLockMariaDbIntegrationTest.java",
         "scripts/lab-measurement-filing-playwright-checks.js"
       ],
       "checks": [
         "java-all",
         "java-native-flyway",
+        "packaged-full"
+      ],
+      "workstreams": [
+        "T14",
+        "T28"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/FileUploadCheck.java": {
+      "reason": "The shared upload path files measurements only after a successful upload has returned its database connection. A rolled-back upload never files measurements.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/lab/ca/all/LabMeasurementFilingServiceIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/lab/LabUploadEntryPointsUnitTest.java"
+      ],
+      "checks": [
+        "java-all",
         "packaged-full"
       ],
       "workstreams": [
@@ -11728,6 +11776,18 @@
       "checks": [
         "node-all",
         "java-all"
+      ],
+      "workstreams": [
+        "T13"
+      ]
+    },
+    "src/main/webapp/WEB-INF/jsp/encounter/calculators/OsteoporoticFracture.jsp": {
+      "reason": "The calculator stays open until the encounter editor inserts its result.",
+      "tests": [
+        "scripts/legacy-case-management-save.test.js"
+      ],
+      "checks": [
+        "node-all"
       ],
       "workstreams": [
         "T13"
@@ -12850,6 +12910,19 @@
       ],
       "workstreams": [
         "T23",
+        "T34"
+      ]
+    },
+    "scripts/migration/o19/export-medication-floats.py": {
+      "reason": "The installed OSCAR19 exporter supplements medication FLOAT values after validating the SQL dump completion boundary. The tests verify that partial dumps stop before clinical value reads and that the genuine completion trailer is retained.",
+      "tests": [
+        "scripts/migration/o19/tests/test_medication_float_export.py"
+      ],
+      "checks": [
+        "o19-generator-python"
+      ],
+      "workstreams": [
+        "T25",
         "T34"
       ]
     },

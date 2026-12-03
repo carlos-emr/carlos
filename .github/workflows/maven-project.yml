@@ -351,7 +351,8 @@ jobs:
           maven-cache: restore
 
       - name: Verify every report renderer with alternate fonts and cache permissions
-        run: docker exec carlos-tomcat-dev bash scripts/check-rourke-fonts.sh
+        # The skipped-test build need not have cached Surefire's JUnit Platform provider.
+        run: docker exec carlos-tomcat-dev bash scripts/check-rourke-fonts.sh -s .github/report-font-maven-settings.xml
 
       - name: Preserve synthetic Rourke rendering evidence
         if: always()

@@ -38,6 +38,14 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import io.github.carlos_emr.carlos.commn.dao.CdsImportPreparationDao;
+import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsImportConfigurationService;
+import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsMedicationReceiptFixture;
+import io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsMedicationCompatibilityException;
+import io.github.carlos_emr.carlos.prescript.util.PrescriptionDispensingFooter.ConflictingInstructionsException;
+import io.github.carlos_emr.carlos.utility.SpringUtils;
+import io.github.carlos_emr.carlos.webserv.rest.conversion.DrugConverterImpl;
+import io.github.carlos_emr.carlos.webserv.rest.to.model.MedicationDetails;
 import io.github.carlos_emr.carlos.commn.dao.DrugDao;
 import io.github.carlos_emr.carlos.commn.dao.DrugDaoImpl;
 import io.github.carlos_emr.carlos.commn.exception.AccessDeniedException;
@@ -165,6 +173,87 @@ class RxManagerUnitTest extends RxManagerImpl {
                 assertThat(source.isArchived()).isFalse();
                 org.mockito.Mockito.verify(drugDao, org.mockito.Mockito.never()).addNewDrug(org.mockito.ArgumentMatchers.any());
             }
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource({"update,legacy", "prescribe,legacy", "update,confirmed", "prescribe,confirmed",
+            "update,embedded", "prescribe,embedded", "update,omitted", "prescribe,omitted", "update,echo", "prescribe,echo",
+            "update,corrected", "prescribe,corrected", "update,unknown", "prescribe,unknown"})
+    void shouldRecheckTheArchivedDispensingUnit_beforeWritingANativeReplacement(String operation, String input)
+            throws Exception {
+        Drug imported = createTestDrug();
+        imported.setId(6);
+        imported.setCdsCurrentness("CURRENT");
+        imported.setUnit("mg");
+        imported.setUnitName("mg");
+        imported.archive(Drug.REPRESCRIBED, new Date());
+        Drug source = createTestDrug();
+        source.setCreateDate(imported.getArchivedDate());
+        source.setId(7);
+        source.setUnit("mg");
+        source.setUnitName("mg");
+        source.setQuantity("30");
+        boolean embedded = "embedded".equals(input);
+        if (embedded) {
+            source.setQuantity("100 mL");
+            source.setRepeat(0);
+            source.setSpecial("Take as directed\nQty:100 mL Repeats:0");
+        }
+
+        var actor = org.mockito.Mockito.mock(LoggedInInfo.class);
+        org.mockito.Mockito.when(actor.getLoggedInProviderNo()).thenReturn("12345");
+        var converter = new DrugConverterImpl();
+        var transfer = converter.getAsTransferObject(actor, source);
+        String submittedUnit = switch (input) {
+            case "corrected" -> "tablets";
+            case "echo" -> "mg";
+            default -> null;
+        };
+        if (!"legacy".equals(input) && !"confirmed".equals(input)) {
+            transfer.setMedicationDetails(MedicationDetails.read(embedded ? "200 mL" : "30", submittedUnit, source.getDosage(), null));
+        }
+        Drug candidate = converter.getAsDomainObject(actor, transfer);
+        drugDao = org.mockito.Mockito.mock(DrugDao.class);
+        org.mockito.Mockito.when(drugDao.find(source.getId())).thenReturn(source);
+        org.mockito.Mockito.when(drugDao.findByDemographicId(1)).thenReturn(List.of(source, imported));
+        org.mockito.Mockito.when(drugDao.addNewDrug(candidate)).thenAnswer(call -> {
+            candidate.setId(8);
+            return true;
+        });
+        var receipts = org.mockito.Mockito.mock(CdsImportPreparationDao.class);
+        var configuration = org.mockito.Mockito.mock(CdsImportConfigurationService.class);
+        org.mockito.Mockito.when(configuration.nativeBaselineKeys()).thenReturn(CdsMedicationReceiptFixture.KEYS);
+        if (!"unknown".equals(input)) {
+            var receipt = CdsMedicationReceiptFixture.receipt(imported, "mg",
+                    "confirmed".equals(input) ? "mg" : null, true, "mg");
+            org.mockito.Mockito.doAnswer(call -> {
+                call.<java.util.function.Consumer<CdsImportPreparationDao.MedicationReceipt>>getArgument(2).accept(receipt);
+                return null;
+            }).when(receipts).forEachMedicationReceipt(org.mockito.Mockito.eq(1),
+                    org.mockito.Mockito.eq(java.util.Set.of("drugs/6")), org.mockito.Mockito.any());
+        }
+        try (var beans = org.mockito.Mockito.mockStatic(SpringUtils.class);
+             var audit = org.mockito.Mockito.mockStatic(io.github.carlos_emr.carlos.log.LogAction.class)) {
+            beans.when(() -> SpringUtils.getBean(CdsImportPreparationDao.class)).thenReturn(receipts);
+            beans.when(() -> SpringUtils.getBean(CdsImportConfigurationService.class)).thenReturn(configuration);
+            Runnable write = () -> {
+                if ("update".equals(operation)) updateDrug(actor, candidate);
+                else prescribe(actor, List.of(candidate), 1);
+            };
+            if ("legacy".equals(input) || "unknown".equals(input) || "echo".equals(input)) {
+                assertThatThrownBy(write::run).isInstanceOf("legacy".equals(input)
+                        ? CdsMedicationCompatibilityException.class : ConflictingInstructionsException.class);
+                assertThat(source.isArchived()).isFalse();
+                org.mockito.Mockito.verify(drugDao, org.mockito.Mockito.never()).addNewDrug(org.mockito.Mockito.any());
+            } else {
+                write.run();
+                assertThat(source.isArchived()).isTrue();
+                assertThat(candidate.getQuantity()).isEqualTo(embedded ? "200 mL" : "30");
+                if (embedded) assertThat(candidate.getSpecial()).isEqualTo("Take as directed\nQty:200 mL Repeats:0");
+                assertThat(candidate.getUnitName()).isEqualTo("confirmed".equals(input) ? "mg" : submittedUnit);
+            }
+            assertThat(source.getUnitName()).isEqualTo("mg");
         }
     }
 
@@ -843,9 +932,12 @@ class RxManagerUnitTest extends RxManagerImpl {
             assertThat(mergedDrug).isNull();
         }
 
-        @Test
-        void shouldCarryEmbeddedDispenseUnit_whenRestReplacesOnlyTheAmount() throws Exception {
-            Drug stored = storedLiquid("2.5 mL", "Take daily\nQty:2.5 mL Repeats:0");
+        @ParameterizedTest
+        @org.junit.jupiter.params.provider.ValueSource(strings = {" ", "\u00a0", "\u202f"})
+        void shouldCarryEmbeddedDispenseUnit_whenRestReplacesOnlyTheAmount(String space) throws Exception {
+            String directions = "Take" + space + "daily";
+            String amount = "2.5" + space + "mL";
+            Drug stored = storedLiquid(amount, directions + "\nQty:" + amount + " Repeats:0");
             stored.setUnitName(null);
             var info = new LoggedInInfo();
             var converter = new io.github.carlos_emr.carlos.webserv.rest.conversion.DrugConverterImpl();
@@ -854,7 +946,7 @@ class RxManagerUnitTest extends RxManagerImpl {
             Drug replacement = updateDrug(info, converter.getAsDomainObject(info, dto));
             assertThat(replacement.getQuantity()).isEqualTo("14");
             assertThat(replacement.getUnitName()).isEqualTo("mL");
-            assertThat(replacement.getSpecial()).isEqualTo("Take daily\nQty:14 mL Repeats:0");
+            assertThat(replacement.getSpecial()).isEqualTo(directions + "\nQty:14 mL Repeats:0");
         }
 
         @Test

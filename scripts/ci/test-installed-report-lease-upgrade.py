@@ -23,7 +23,7 @@ class TestReportLeaseUpgrade(unittest.TestCase):
     def temp_dir(self):
         return tempfile.TemporaryDirectory(dir="/var/lib/carlos-emr")
 
-    def configure(self, properties, *, options="", override=None, home=None, env_text="", setenv=False,
+    def configure(self, properties, *, options="", override=None, home=None, env_text="", env_mode=0o644, setenv=False,
                   alternate_webapp=False, with_reload=False, previous="1.0", locked=True):
         postinst = POSTINST.read_text(encoding="utf-8")
         block = re.search(r"^    # BEGIN REPORT_LEASE_UPGRADE\n.*?^    # END REPORT_LEASE_UPGRADE$",
@@ -88,9 +88,10 @@ class TestReportLeaseUpgrade(unittest.TestCase):
                 hook = base / "bin" / "setenv.sh"
                 hook.write_text(f'CATALINA_OPTS="$CATALINA_OPTS -Dcarlos_override_properties={shlex.quote(str(site_file))}"\n')
                 hook.chmod(0o644)
-            env_file.write_text(f"CATALINA_HOME={tomcat_home}\nCATALINA_BASE={base}\n"
-                                + "CARLOS_JAVA_OPTS=" + shlex.quote(flags) + "\n" + extra)
-            env_file.chmod(0o644)
+            if env_mode is not None:
+                env_file.write_text(f"CATALINA_HOME={tomcat_home}\nCATALINA_BASE={base}\n"
+                                    + "CARLOS_JAVA_OPTS=" + shlex.quote(flags) + "\n" + extra)
+                env_file.chmod(env_mode)
             result = subprocess.run(
                 ["/bin/sh", "-ec", script, "postinst", "configure", previous],
                 env={"PATH": "/usr/sbin:/usr/bin:/sbin:/bin", "SHARE": str(SHARE),
@@ -267,6 +268,24 @@ class TestReportLeaseUpgrade(unittest.TestCase):
         settings = stock + "\nCARLOS_JAVA_OPTS='' # local setting\n"
         self.assertEqual("", self.warning_for(b"db_remove_abandoned_timeout=420\n", env_text=settings))
 
+    def test_uses_packaged_defaults_only_when_the_optional_environment_file_is_absent(self):
+        old = b"db_remove_abandoned_timeout=15\n"
+        with self.temp_dir() as directory:
+            root = Path(directory)
+            root.chmod(0o755)
+            properties = root / "carlos.properties"
+            properties.write_bytes(old)
+            properties.chmod(0o644)
+            marker = root / ".report-lease-default-migrated"
+
+            self.assertIn("could not verify", self.configure(properties, env_mode=0o600).stderr)
+            self.assertEqual(properties.read_bytes(), old)
+            self.assertFalse(marker.exists())
+
+            self.assertEqual(self.configure(properties, env_mode=None).stderr, "")
+            self.assertEqual(properties.read_bytes(), b"")
+            self.assertTrue(marker.is_file())
+
     def test_preserves_a_site_specific_setting(self):
         self.assertEqual(self.warning_for(b"db_remove_abandoned_timeout = 17\n"), "")
 
@@ -324,6 +343,91 @@ class TestReportLeaseUpgrade(unittest.TestCase):
                     finally:
                         backup.replace(script)
         self.assertEqual("", self.warning_for(safe, env_text=env_text))
+
+    def test_diverted_carlos_wrapper_preserves_the_lease_and_allows_retry(self):
+        self.check_diverted_launcher("carlos-emr-tomcat")
+
+    def test_diverted_carlos_preflight_preserves_the_lease_and_allows_retry(self):
+        self.check_diverted_launcher("carlos-emr-config-preflight")
+
+    def test_diverted_o19_guard_preserves_the_lease_and_allows_retry(self):
+        self.check_diverted_launcher("carlos-emr-o19-guard")
+
+    def check_diverted_launcher(self, name):
+        launcher = Path("/usr/lib/carlos-emr") / name
+        legacy = b"db_remove_abandoned_timeout=15\n"
+        with self.temp_dir() as configuration:
+            root = Path(configuration)
+            root.chmod(0o711)
+            properties = root / "carlos.properties"
+            properties.write_bytes(legacy)
+            gid = grp.getgrnam("carlos").gr_gid
+            os.chown(properties, 0, gid)
+            properties.chmod(0o640)
+            marker = root / ".report-lease-default-migrated"
+            with tempfile.TemporaryDirectory(dir=launcher.parent) as directory:
+                diverted = Path(directory) / launcher.name
+                command = ["/usr/bin/dpkg-divert", "--local", "--rename", "--divert", str(diverted)]
+                subprocess.run(command + ["--add", str(launcher)], check=True, capture_output=True)
+                try:
+                    launcher.write_bytes(diverted.read_bytes() + b"\n# Locally replaced launcher.\n")
+                    launcher.chmod(0o755)
+                    self.assertIn("could not verify", self.configure(properties).stderr)
+                    self.assertEqual(properties.read_bytes(), legacy)
+                    self.assertFalse(marker.exists())
+                finally:
+                    launcher.unlink(missing_ok=True)
+                    subprocess.run(command + ["--remove", str(launcher)], check=True, capture_output=True)
+            self.assertEqual(self.configure(properties).stderr, "")
+            self.assertEqual(properties.read_bytes(), b"")
+            self.assertTrue(marker.is_file())
+            self.assertEqual(stat.S_IMODE(properties.stat().st_mode), 0o640)
+            self.assertEqual((properties.stat().st_uid, properties.stat().st_gid), (0, gid))
+            self.assertEqual(list(root.glob("carlos.properties.*")), [])
+
+    def test_repeated_service_properties_preserve_the_lease_and_allow_retry(self):
+        dropins = Path("/run/systemd/system/carlos-emr.service.d")
+        created_directory = not dropins.exists()
+        dropins.mkdir(exist_ok=True)
+        reload_manager = ["/usr/bin/systemctl", "daemon-reload"]
+        try:
+            with self.temp_dir() as directory:
+                root = Path(directory)
+                root.chmod(0o755)
+                clinic_env = root / "clinic.env"
+                clinic_env.write_text("JAVA_TOOL_OPTIONS=-Duser.home=/var/lib/clinic\n")
+                properties = root / "carlos.properties"
+                legacy = b"db_remove_abandoned_timeout=15\n"
+                marker = root / ".report-lease-default-migrated"
+                for name, settings in (
+                    ("EnvironmentFiles", f"EnvironmentFile=\nEnvironmentFile={clinic_env}\n"
+                                         "EnvironmentFile=-/etc/carlos-emr/carlos-emr.env"),
+                    ("ExecStartPreEx", "ExecStartPre=\nExecStartPre=/bin/true\n"
+                                       "ExecStartPre=+/usr/lib/carlos-emr/carlos-emr-config-preflight reconcile"),
+                ):
+                    with self.subTest(property=name):
+                        properties.write_bytes(legacy)
+                        properties.chmod(0o644)
+                        marker.unlink(missing_ok=True)
+                        with tempfile.NamedTemporaryFile(mode="w", dir=dropins, suffix=".conf") as dropin:
+                            dropin.write("[Service]\n" + settings + "\n")
+                            dropin.flush()
+                            os.chmod(dropin.name, 0o644)
+                            subprocess.run(reload_manager, check=True)
+                            shown = subprocess.check_output(
+                                ["/usr/bin/systemctl", "show", "-p", name, "carlos-emr.service"], text=True)
+                            self.assertEqual(len([line for line in shown.splitlines() if line.startswith(name + "=")]), 2)
+                            self.assertIn("could not verify", self.configure(properties).stderr)
+                            self.assertEqual(properties.read_bytes(), legacy)
+                            self.assertFalse(marker.exists())
+                        subprocess.run(reload_manager, check=True)
+                        self.assertEqual(self.configure(properties).stderr, "")
+                        self.assertEqual(properties.read_bytes(), b"")
+                        self.assertTrue(marker.is_file())
+        finally:
+            if created_directory:
+                dropins.rmdir()
+            subprocess.run(reload_manager, check=True)
 
     def test_reloads_changed_unit_before_checking_a_retained_lease(self):
         dropins = Path("/run/systemd/system/carlos-emr.service.d")
@@ -389,6 +493,8 @@ class TestReportLeaseUpgrade(unittest.TestCase):
                                              suffix=".service") as unit:
                 unit.write("[Service]\nUser=carlos\nGroup=carlos\n"
                            "EnvironmentFile=-/etc/carlos-emr/carlos-emr.env\n"
+                           "ExecCondition=+/usr/lib/carlos-emr/carlos-emr-o19-guard\n"
+                           "ExecStartPre=+/usr/lib/carlos-emr/carlos-emr-config-preflight reconcile\n"
                            "ExecStart=/usr/lib/carlos-emr/carlos-emr-tomcat run\n")
                 unit.flush()
                 unit_path = Path(unit.name)
@@ -400,7 +506,10 @@ class TestReportLeaseUpgrade(unittest.TestCase):
                 conf = dropin / "site.conf"
                 try:
                     for setting in ('Environment="JAVA_TOOL_OPTIONS=-Duser.home=/private-marker"',
-                                    "SupplementaryGroups=adm"):
+                                    "SupplementaryGroups=adm", "ExtensionDirectories=/opt/site-overlay",
+                                    "ExecCondition=/bin/true",
+                                    "ExecStartPre=+/usr/local/bin/stage-settings",
+                                    "ExecStartPre=\nExecStartPre=/usr/lib/carlos-emr/carlos-emr-config-preflight reconcile"):
                         with self.subTest(setting=setting):
                             conf.write_text(f"[Service]\n{setting}\n")
                             subprocess.run(reload_manager, check=True)

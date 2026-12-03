@@ -121,6 +121,8 @@ RX_REQUIRED_CASES = {
     "shouldPreserveThePackageOnAnEditedRow_andRefuseIssuingEmptyPatientDirections",
     "shouldKeepTheMeasuredBottleAndUnknownRefills_whenOnlyItsCountIsEdited",
     "shouldRecordTheRenewingClinicianOnTheHeaderAndMedication_whenAnImportedSourceHasAnotherPrescriber",
+    "shouldDistinguishStrengthUnitPrefixesInBrandAndCustomNames_underCaseInsensitiveCollation",
+    "shouldStoreOmittedDoseBoundsAsNull_forANewOrDifferentProduct",
 }
 
 TICKLER_REQUIRED_CASES = {

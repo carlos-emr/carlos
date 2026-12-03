@@ -1441,4 +1441,94 @@ class RxWriteScript2ActionWriteIsolationUnitTest extends CarlosUnitTestBase {
         }
     }
 
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource(nullValues = "NONE", value = {
+        "1.5,W,NONE,2026-10-09", "until reviewed,NONE,2026-10-10,2026-10-10"
+    })
+    void shouldIssueTheUnchangedFavoriteCourseFromTheLegacyForm(String duration, String unit, String end, String expectedEnd)
+            throws Exception {
+        var card = legacyFavoriteCard(1, duration, unit);
+        bean.clearStash();
+        bean.getStashList().add(card);
+        request.setParameter("demographicNo", String.valueOf(DEMOGRAPHIC_NO));
+        request.setParameter("randomId", "1");
+        request.setParameter("draftRevision", card.getDraftRevision());
+        submitDraftRevision("1");
+        action.setAction("updateAndPrint");
+        action.setGCN_SEQNO("0");
+        action.setCustomName("Synthetic favorite");
+        action.setRxDate("2026-09-28");
+        action.setWrittenDate("2026-09-28");
+        action.setDuration(duration);
+        action.setDurationUnit(unit == null ? "" : unit);
+        action.setEndDate(end);
+        action.setQuantity("30");
+        action.setSpecial("Take daily");
+        var drugDao = mock(io.github.carlos_emr.carlos.commn.dao.DrugDao.class);
+        registerMock(io.github.carlos_emr.carlos.commn.dao.DrugDao.class, drugDao);
+        doAnswer(invocation -> {
+            io.github.carlos_emr.carlos.commn.model.Drug drug = invocation.getArgument(0);
+            assertThat(drug.getDuration()).isEqualTo(duration);
+            assertThat(drug.getDurUnit()).isEqualTo(unit);
+            assertThat(drug.getEndDate()).isEqualTo(java.sql.Date.valueOf(expectedEnd));
+            drug.setId(77);
+            return null;
+        }).when(drugDao).persist(any());
+        try (var data = org.mockito.Mockito.mockConstruction(RxPrescriptionData.class,
+                (mock, context) -> when(mock.saveScript(mockLoggedInInfo, bean)).thenReturn("9001"))) {
+            assertThat(action.execute()).isEqualTo("viewScript");
+            verify(drugDao).persist(any());
+        }
+    }
+
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource(nullValues = "NONE", value = {
+        "true,NONE,NONE", "true,2026-09-27,NONE", "true,2026-02-31,NONE", "false,NONE,NONE",
+        "true,NONE,months"
+    })
+    void shouldKeepEveryDraftUnchanged_whenALegacyFavoriteStillNeedsAnEndDate(boolean selected, String end, String supplyUnit) throws Exception {
+        bean.clearStash();
+        var favorite = legacyFavoriteCard(selected ? 1 : 2, "until reviewed", null);
+        var current = selected ? favorite : draft(1, "Other drug");
+        bean.getStashList().add(current);
+        if (!selected) bean.getStashList().add(favorite);
+        request.setParameter("demographicNo", String.valueOf(DEMOGRAPHIC_NO));
+        request.setParameter("randomId", "1");
+        request.setParameter("draftRevision", current.getDraftRevision());
+        submitDraftRevision("1");
+        if (!selected) submitDraftRevision("2");
+        action.setAction("updateAndPrint");
+        action.setRxDate("2026-09-28");
+        action.setDuration(selected ? "until reviewed" : "7");
+        action.setDurationUnit(selected ? "" : "D");
+        if (supplyUnit != null) {
+            action.setRxDate("9999-12-01");
+            action.setDuration("");
+            action.setQuantity("30");
+            action.setUnitName(supplyUnit);
+        }
+        action.setSpecial("Updated directions");
+        action.setEndDate(end);
+        action = spy(action);
+        String originalDirections = current.getSpecial();
+        assertThat(action.execute()).isEqualTo(RxWriteScript2Action.NONE);
+        assertThat(response.getStatus()).isEqualTo(400);
+        assertThat(response.getErrorMessage()).contains("end date");
+        assertThat(current.getSpecial()).isEqualTo(originalDirections);
+        assertThat(favorite.getEndDate()).isNull();
+        verify(action, never()).persistStash(any(), any());
+    }
+
+    private RxPrescriptionData.Prescription legacyFavoriteCard(int key, String duration, String unit) {
+        var favorite = mock(RxPrescriptionData.Favorite.class);
+        when(favorite.getDuration()).thenReturn(duration);
+        when(favorite.getDurationUnit()).thenReturn(unit);
+        when(favorite.getQuantity()).thenReturn("30");
+        when(favorite.getSpecial()).thenReturn("Take daily");
+        when(favorite.getCustomName()).thenReturn("Synthetic favorite");
+        var card = new RxPrescriptionData().newPrescription("999998", DEMOGRAPHIC_NO, favorite);
+        card.setRandomId(key);
+        return card;
+    }
+
 }

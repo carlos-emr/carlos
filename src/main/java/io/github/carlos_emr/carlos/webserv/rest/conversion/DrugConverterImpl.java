@@ -99,8 +99,8 @@ public class DrugConverterImpl extends AbstractConverter<Drug, DrugTo1> implemen
             d.setAtc(MedicationDetails.requireFits(t.getAtc(), 20));
             d.setRegionalIdentifier(MedicationDetails.requireFits(t.getRegionalIdentifier(), 100));
             d.setDosage(MedicationDetails.requireMediumText(new DrugStrength(t.getStrength(), t.getStrengthUnit()).dosageText()));
-            d.setTakeMax(t.getTakeMax());
-            d.setTakeMin(t.getTakeMin());
+            if (t.hasSubmittedTakeMax()) d.setTakeMax(t.getTakeMax());
+            if (t.hasSubmittedTakeMin()) d.setTakeMin(t.getTakeMin());
             d.setRxDate(t.getRxDate());
             d.setEndDate(t.getEndDate());
             d.setWrittenDate(t.getWrittenDate());

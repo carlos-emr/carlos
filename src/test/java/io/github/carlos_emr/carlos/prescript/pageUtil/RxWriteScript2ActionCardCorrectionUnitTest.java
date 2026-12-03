@@ -23,6 +23,7 @@ package io.github.carlos_emr.carlos.prescript.pageUtil;
 
 import org.apache.struts2.ActionSupport;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.github.carlos_emr.carlos.prescript.util.RxUtil;
 import io.github.carlos_emr.carlos.commn.dao.DrugDao;
 import io.github.carlos_emr.carlos.commn.dao.PartialDateDao;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
@@ -197,6 +198,62 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
         if (mocks != null) {
             mocks.close();
         }
+    }
+
+    private void stageFavoriteCourse(String duration, String unit) {
+        var favorite = org.mockito.Mockito.mock(RxPrescriptionData.Favorite.class);
+        when(favorite.getBN()).thenReturn("SYNTHETIC DRUG");
+        when(favorite.getDuration()).thenReturn(duration);
+        when(favorite.getDurationUnit()).thenReturn(unit);
+        when(favorite.getQuantity()).thenReturn("20");
+        when(favorite.getUnitName()).thenReturn("tablets");
+        when(favorite.getSpecial()).thenReturn("Take as directed");
+        card = new RxPrescriptionData().newPrescription("999998", DEMOGRAPHIC_NO, favorite);
+        card.setRandomId(1);
+        card.setRxDate(RxUtil.StringToDate("2026-03-15", "yyyy-MM-dd"));
+        bean.getStashList().set(0, card);
+        request.setParameter("draftRevision", card.getDraftRevision());
+        request.setParameter("draftRevision_1", card.getDraftRevision());
+        request.setParameter("drugName_1", "SYNTHETIC DRUG");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"1.5", "until reviewed", " until\r\nreviewed "})
+    void shouldLeaveStoredFavoriteCourseUnchangedOnBlur(String duration) throws Exception {
+        stageFavoriteCourse(duration, "W");
+        request.setParameter("elementId", "duration_1");
+        request.setParameter("propertyValue", duration.replace("\r\n", "\n"));
+
+        assertThat(action.updateProperty()).isNull();
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(card.getDuration()).isEqualTo(duration);
+        assertThat(card.getCalculationSequence()).isZero();
+    }
+
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.NullAndEmptySource
+    @ValueSource(strings = {"2026-03", "2026-02-31", "2026-03-14"})
+    void shouldRefuseAnUnusableFavoriteEndAndAllowRetryOnTheSameDraft(String proposed) throws Exception {
+        stageFavoriteCourse("until reviewed", null);
+        if (proposed != null) request.setParameter("favoriteEndDate_1", proposed);
+        String revision = card.getDraftRevision();
+        action = spy(action);
+        doReturn("9001").when(action).persistStash(mockLoggedInInfo, bean);
+
+        assertThat(action.updateSaveAllDrugs()).isEqualTo(RxWriteScript2Action.NONE);
+        assertThat(response.getStatus()).isEqualTo(400);
+        assertThat(response.getContentAsString()).contains("INVALID_FAVORITE_END_DATE");
+        assertThat(card.getEndDate()).isNull();
+        assertThat(card.getDraftRevision()).isEqualTo(revision);
+        verify(action, never()).persistStash(any(), any());
+
+        response = new MockHttpServletResponse();
+        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        request.setParameter("favoriteEndDate_1", "2026-03-15");
+        assertThat(action.updateSaveAllDrugs()).isEqualTo("refresh");
+        assertThat(card.getEndDate()).isEqualTo(RxUtil.StringToDate("2026-03-15", "yyyy-MM-dd"));
+        assertThat(card.getDuration()).isEqualTo("until reviewed");
+        verify(action).persistStash(mockLoggedInInfo, bean);
     }
 
     @Test
@@ -399,8 +456,9 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
         "12.5, 12.5, 12.5",
         "0, 0,",
         "'', 0,",
-        "'qs', 0,",
-        "'as directed', 0,"
+        // #6424 preserves authored quantity text on the draft without quoting a price.
+        "'qs', 'qs',",
+        "'as directed', 'as directed',"
     })
     void shouldQuoteTotal_whenDraftAcknowledgesDispenseCount(String entered, String acknowledged, String priceQuantity)
             throws Exception {

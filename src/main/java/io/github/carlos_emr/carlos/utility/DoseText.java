@@ -38,6 +38,10 @@ public final class DoseText {
     /** The most digits {@link #ofNumericText(String)} writes on either side of the decimal point. */
     private static final int MAX_PLAIN_DIGITS = 64;
 
+    // Keeps every finite double and every plain decimal from the 1024-character prescription
+    // quantity and duration columns representable while bounding arbitrary BigDecimal scales.
+    private static final int MAX_DECIMAL_FORMAT_DIGITS = 1024;
+
     private DoseText() {
     }
 
@@ -87,6 +91,8 @@ public final class DoseText {
      *     word "null" or as zero without the caller deciding so
      * @return the plain decimal
      * @throws NullPointerException if {@code value} is {@code null}
+     * @throws IllegalArgumentException when the plain format would exceed {@value #MAX_DECIMAL_FORMAT_DIGITS}
+     *     digits on either side of the decimal point
      */
     public static String of(BigDecimal value) {
         // Zero is special-cased: it carries a scale of its own ("0E+3", "0.00"), and the result
@@ -94,7 +100,15 @@ public final class DoseText {
         if (value.signum() == 0) {
             return "0";
         }
-        return value.stripTrailingZeros().toPlainString();
+        if (value.scale() < -MAX_DECIMAL_FORMAT_DIGITS) {
+            throw new IllegalArgumentException("Decimal exceeds plain format capacity");
+        }
+        BigDecimal normalized = value.stripTrailingZeros();
+        if ((long) normalized.precision() - normalized.scale() > MAX_DECIMAL_FORMAT_DIGITS
+                || normalized.scale() > MAX_DECIMAL_FORMAT_DIGITS) {
+            throw new IllegalArgumentException("Decimal exceeds plain format capacity");
+        }
+        return normalized.toPlainString();
     }
 
     /**

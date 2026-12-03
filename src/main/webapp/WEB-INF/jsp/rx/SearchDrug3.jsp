@@ -285,6 +285,7 @@ if (rx_enhance!=null && rx_enhance.equals("true")) {
         <fmt:message key="SearchDrug.js.removeRefused"             var="msg_removeRefused"/>
         <fmt:message key="SearchDrug.js.requestRefused"            var="msg_requestRefused"/>
         <fmt:message key="SearchDrug.js.dispensingReviewRequired" var="msg_dispensingReviewRequired"/>
+        <fmt:message key="WriteScript.favoriteCourseEndDate" var="msg_favoriteCourseEndDate"/>
         <fmt:message key="SearchDrug.js.cdsReviewRequired" var="msg_cdsReviewRequired"/>
         <fmt:message key="SearchDrug.js.limitedUseLookupFailed"    var="msg_limitedUseLookupFailed"/>
         <fmt:message key="SearchDrug.js.costLookupFailed"          var="msg_costLookupFailed"/>
@@ -349,6 +350,7 @@ if (rx_enhance!=null && rx_enhance.equals("true")) {
                 removeRefused: '${carlos:forJavaScript(msg_removeRefused)}',
                 requestRefused: '${carlos:forJavaScript(msg_requestRefused)}',
                 dispensingReviewRequired: '${carlos:forJavaScript(msg_dispensingReviewRequired)}',
+                favoriteCourseEndDate: '${carlos:forJavaScript(msg_favoriteCourseEndDate)}',
                 cdsReviewRequired: '${carlos:forJavaScript(msg_cdsReviewRequired)}',
                 limitedUseLookupFailed: '${carlos:forJavaScript(msg_limitedUseLookupFailed)}',
                 costLookupFailed: '${carlos:forJavaScript(msg_costLookupFailed)}',
@@ -1608,6 +1610,10 @@ function renderRxStage() {
                          syncDoseField('maximum', parsed.takeMax);
                          syncDoseField('duration', parsed.duration);
                          syncDoseField('durationUnit', parsed.durationUnit);
+                         const courseEnd = document.getElementById('favoriteCourseEnd_' + randomId);
+                         if (courseEnd && typeof parsed.favoriteEndDateRequired === 'boolean') {
+                             courseEnd.hidden = !parsed.favoriteEndDateRequired;
+                         }
                      }
                      var serverSequence = parsed && Number.isInteger(parsed.calculationSequence) ? parsed.calculationSequence : null;
                      if (serverSequence !== null) {
@@ -3877,6 +3883,13 @@ function retryRxCalculation(button) {
             alert(jsMsg.doseRangeInvalid);
         } else if (transport && transport.responseJSON && transport.responseJSON.error === 'INVALID_RX_DRAFT') {
             alert(jsMsg.invalidDraft);
+        } else if (transport && transport.responseJSON && transport.responseJSON.error === 'INVALID_FAVORITE_END_DATE') {
+            var cardId = transport.responseJSON.cardId;
+            var courseEnd = document.getElementById('favoriteCourseEnd_' + cardId);
+            var endDate = document.getElementById('favoriteEndDate_' + cardId);
+            if (courseEnd) courseEnd.hidden = false;
+            alert(jsMsg.favoriteCourseEndDate);
+            if (endDate) endDate.focus();
         } else if (transport && transport.responseJSON && transport.responseJSON.error === 'INVALID_RX_DATE') {
             // The server refused a written/start date that is not a real day (#5003); the cards
             // stay staged, so point at the field to correct.

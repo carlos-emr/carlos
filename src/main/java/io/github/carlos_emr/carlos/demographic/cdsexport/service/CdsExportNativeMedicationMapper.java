@@ -23,6 +23,7 @@ package io.github.carlos_emr.carlos.demographic.cdsexport.service;
 
 import com.fasterxml.jackson.databind.json.JsonMapper;
 import io.github.carlos_emr.carlos.demographic.cds.contract.CdsNativeExtensionContract;
+import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsImportedDispenseUnitResolver.State;
 import io.github.carlos_emr.carlos.demographic.cdsexport.dto.*;
 import io.github.carlos_emr.carlos.demographic.cdsexport.dto.CdsExportMedicationDto.Field;
 import io.github.carlos_emr.carlos.demographic.cdsexport.dto.CdsExportFieldAssessmentDto.Outcome;
@@ -172,8 +173,6 @@ public final class CdsExportNativeMedicationMapper {
      * becomes ProblemCode when it fits, and every reason the chart shows travels in
      * {@code CARLOS.Medication.Reasons.v1} ({@link CdsExportMedicationReasonMapper}).
      */
-    // FindSecBugs IMPROPER_UNICODE: Upper-cases a prescription frequency to see whether it already says PRN; clinical display text, not an identity or authorization decision.
-    @edu.umd.cs.findbugs.annotations.SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "upper-cases a prescription frequency to see whether it already says PRN; clinical display text, not an identity or authorization decision")
     public Result map(
             int patient,
             CdsExportCapturedTextRowDto row,
@@ -182,8 +181,23 @@ public final class CdsExportNativeMedicationMapper {
             CdsExportCapturedTextRowDto referenceRow,
             List<CdsExportCapturedTextRowDto> reasonRows)
             throws IOException {
+        return map(patient, row, precision, providers, referenceRow, reasonRows, State.CONFIRMED);
+    }
+
+    // FindSecBugs IMPROPER_UNICODE: Upper-cases a prescription frequency to see whether it already says PRN; clinical display text, not an identity or authorization decision.
+    @edu.umd.cs.findbugs.annotations.SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "upper-cases a prescription frequency to see whether it already says PRN; clinical display text, not an identity or authorization decision")
+    Result map(
+            int patient,
+            CdsExportCapturedTextRowDto row,
+            List<CdsExportCapturedTextRowDto> precision,
+            Map<String, CdsExportCapturedTextRowDto> providers,
+            CdsExportCapturedTextRowDto referenceRow,
+            List<CdsExportCapturedTextRowDto> reasonRows,
+            State dispensingUnit)
+            throws IOException {
+        boolean dispensingUnitConfirmed = dispensingUnit == State.CONFIRMED;
         var candidate =
-                new CdsExportMedicationMapper().candidate(patient, row, precision, providers);
+                new CdsExportMedicationMapper().candidate(patient, row, precision, providers, dispensingUnitConfirmed);
         var values = new EnumMap<Field, String>(Field.class);
         values.putAll(candidate.values());
         var fields = new LinkedHashMap<>(candidate.assessments());
@@ -196,7 +210,7 @@ public final class CdsExportNativeMedicationMapper {
         // Dosage; a cds_currentness that agrees with the status is its witness; any other
         // value, and a cds_projection_incomplete flag of 1, travels exactly in the residual
         // (UNMAPPED_NATIVE_VALUE is a carried rule) with the rest of the row.
-        String quantityUnit = RxUtil.hasUnitName(source.get("unitName")) ? source.get("unitName") : null;
+        String quantityUnit = dispensingUnitConfirmed && RxUtil.hasUnitName(source.get("unitName")) ? source.get("unitName") : null;
         if (source.get("cds_currentness") != null && quantityUnit != null) {
             // An imported row without a matching retained receipt can still contain the old dose-unit copy.
             throw new io.github.carlos_emr.carlos.demographic.cdsexport.support.CdsExportMappingReviewException(
@@ -399,7 +413,15 @@ public final class CdsExportNativeMedicationMapper {
         }
         var details = new LinkedHashMap<String, Object>();
         details.put("version", 1);
-        details.put("fields", source);
+        if (dispensingUnitConfirmed) {
+            details.put("fields", source);
+        } else {
+            // The raw unit stays in the carrier. Only its authenticated origin can establish a dose copy.
+            var context = new LinkedHashMap<>(source);
+            context.put("cds_dispense_unit_copied", dispensingUnit == State.HISTORICAL_DOSE_COPY
+                    ? "1" : CdsNativeExtensionContract.UNCONFIRMED_DISPENSE_UNIT_ORIGIN);
+            details.put("fields", context);
+        }
         // The declaration also preserves a recorded unit when no amount was supplied.
         details.put("quantityUnit", quantityUnit);
         details.put("exactNumbers", row.exactNumbers());

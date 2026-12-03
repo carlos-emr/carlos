@@ -33,6 +33,7 @@
 
 package io.github.carlos_emr.carlos.managers;
 
+import io.github.carlos_emr.carlos.prescript.util.DrugStrength;
 import io.github.carlos_emr.carlos.prescript.util.PrescriptionDispensingFooter;
 import org.apache.commons.lang3.time.DateUtils;
 import org.apache.logging.log4j.Logger;
@@ -272,8 +273,10 @@ public class RxManagerImpl implements RxManager {
 
         checkReplacementSource(d, old);
         CdsMedicationCompatibilityException.requireLegacyCompatible(d);
-        if (old.getCdsCurrentness() != null) requireRenewableImport(old, CdsImportedDispenseUnitResolver.resolve(List.of(old)));
-        d.prepareForReplacement(old);
+        var dispensing = CdsImportedDispenseUnitResolver.resolveWithHistory(List.of(old), drugDao::findByDemographicId);
+        checkReplacementDispensing(d, old, dispensing);
+        restoreOmittedImportedDates(d, old);
+        d.prepareForReplacement(old, dispensing.state(old).effectiveUnit(old));
         return writeReplacement(info, d, old);
     }
 
@@ -301,8 +304,48 @@ public class RxManagerImpl implements RxManager {
         if (!d.hasDetailedRestOrder()) CdsMedicationCompatibilityException.requireLegacyCompatible(old);
     }
 
-    private static void requireRenewableImport(Drug source, CdsImportedDispenseUnitResolver dispensing) {
-        new RxPrescriptionData().toPrescription(source, source.getDemographicId(), dispensing).requireSafeImportedRenewal();
+    private static void checkReplacementDispensing(Drug replacement, Drug source, CdsImportedDispenseUnitResolver evidence) {
+        if (source.getCdsCurrentness() != null) {
+            new RxPrescriptionData().toPrescription(source, source.getDemographicId(), evidence).requireSafeImportedRenewal();
+        }
+        if (!replacement.hasSameProduct(source)) return;
+        var state = evidence.state(source);
+        state.requireSafeRenewal();
+        if (state == CdsImportedDispenseUnitResolver.State.HISTORICAL_DOSE_COPY) {
+            // Legacy field preservation would put the old dose unit back on the replacement quantity.
+            if (!replacement.hasDetailedRestOrder()) throw new CdsMedicationCompatibilityException();
+            if (DrugStrength.sameIdentityText(replacement.getUnitName(), source.getUnitName())) {
+                throw PrescriptionDispensingFooter.ConflictingInstructionsException.unconfirmedUnit();
+            }
+        }
+    }
+
+    private static void requireImportedRenewalEndDate(Drug replacement, Drug source) {
+        // Older clients may omit the renewal prompt. With both issue dates supplied,
+        // restore an omitted end only when the imported row covers the submitted start.
+        if (source.getCdsCurrentness() == null || !replacement.hasDetailedRestOrder()
+                || replacement.getWrittenDate() == null || replacement.getRxDate() == null || replacement.getEndDate() != null) {
+            return;
+        }
+        if (source.getEndDate() == null
+                || DateUtils.truncatedCompareTo(source.getEndDate(), replacement.getRxDate(), Calendar.DATE) < 0) {
+            throw PrescriptionWriteException.missingRenewalEndDate();
+        }
+    }
+
+    private static boolean restoreOmittedImportedDates(Drug replacement, Drug source) {
+        requireImportedRenewalEndDate(replacement, source);
+        if (source.getCdsCurrentness() == null || !replacement.hasDetailedRestOrder() || !replacement.hasSameProduct(source)) {
+            return false;
+        }
+        // Detailed imported history omits these dates. Keep each anchor the client leaves out.
+        if (replacement.getRxDate() == null) {
+            replacement.setRxDate(source.getRxDate());
+            replacement.setStartDateUnknown(source.getStartDateUnknown());
+        }
+        if (replacement.getWrittenDate() == null) replacement.setWrittenDate(source.getWrittenDate());
+        if (replacement.getEndDate() == null) replacement.setEndDate(source.getEndDate());
+        return true;
     }
 
     private Drug writeReplacement(LoggedInInfo info, Drug d, Drug old) {
@@ -426,9 +469,10 @@ public class RxManagerImpl implements RxManager {
         // Check if we are allowed to write to this patient's chart.
         this.writeCheck(info, demoNo);
 
-        // Check to ensure that the drugs can be prescribed
+        // Detailed replacements can omit dates until their source has been checked.
         for (Drug d : drugs) {
-            if (!canPrescribe(d)) {
+            boolean deferredDates = d != null && d.getId() != null && d.getId() > 0 && d.hasDetailedRestOrder();
+            if (!(deferredDates ? canPrescribe(d, true) : canPrescribe(d))) {
                 logger.error("Can't prescribe drug returning null");
                 return null;
             }
@@ -453,17 +497,24 @@ public class RxManagerImpl implements RxManager {
             }
         }
 
-        var imported = replacements.values().stream().filter(row -> row.getCdsCurrentness() != null).toList();
-        if (!imported.isEmpty()) {
-            var dispensing = CdsImportedDispenseUnitResolver.resolve(imported);
-            for (Drug source : imported) requireRenewableImport(source, dispensing);
+        // An all-new batch can be written without loading any replacement history.
+        var dispensing = CdsImportedDispenseUnitResolver.resolveWithHistory(replacements.values(),
+                patient -> drugDao.findByDemographicId(patient));
+        for (Drug candidate : drugs) {
+            Drug source = replacements.get(candidate.getId());
+            if (source != null) checkReplacementDispensing(candidate, source, dispensing);
         }
 
         // The header and medication rows must snapshot the same reconciled instructions.
         for (Drug candidate : drugs) {
             Drug source = replacements.get(candidate.getId());
-            if (source != null) candidate.prepareForReplacement(source);
-            else candidate.validateRestStrengthEcho();
+            if (source != null) {
+                boolean importedDates = restoreOmittedImportedDates(candidate, source);
+                if (!canPrescribe(candidate, importedDates)) return null;
+                candidate.prepareForReplacement(source, dispensing.state(source).effectiveUnit(source));
+            } else {
+                candidate.validateRestStrengthEcho();
+            }
             Drug.requireOrderableDose(candidate.getTakeMin(), candidate.getTakeMax());
             PrescriptionDispensingFooter.requireConsistentDispensing(candidate.getSpecial(), candidate.getQuantity(),
                     candidate.getUnitName(), candidate.getRepeat());
@@ -564,7 +615,10 @@ public class RxManagerImpl implements RxManager {
      * @return true if the drug contains the required fields, false otherwise.
      */
     protected Boolean canPrescribe(Drug d) {
+        return canPrescribe(d, false);
+    }
 
+    private static boolean canPrescribe(Drug d, boolean allowMissingDates) {
         if (d == null) {
             logger.debug("drug was null returning false");
             return false;
@@ -580,13 +634,12 @@ public class RxManagerImpl implements RxManager {
             return false;
         }
 
-        if (d.getRxDate() == null) {
-            logger.debug("prescript date was null returning false");
-            return false;
-        }
-
-        if (d.getEndDate() == null || d.getRxDate().after(d.getEndDate())) {
-            logger.debug("drug endDate was null");
+        Date start = d.getRxDate();
+        Date end = d.getEndDate();
+        boolean validDates = start == null || end == null ? allowMissingDates
+                : !start.after(end) || allowMissingDates && sameMedicationDate(start, end);
+        if (!validDates) {
+            logger.debug("Prescription dates are missing or out of order");
             return false;
         }
 

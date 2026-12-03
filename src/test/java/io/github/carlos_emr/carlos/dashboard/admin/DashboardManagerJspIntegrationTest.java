@@ -130,7 +130,7 @@ class DashboardManagerJspIntegrationTest {
     }
 
     @Test
-    void shouldRenderAOneTimeCreateToken_whenOpeningTheList() throws Exception {
+    void shouldRenderACreateToken_whenOpeningTheList() throws Exception {
         Document html = server.render(PAGE, request -> runAction(request, 200)).assertOk().document();
         var editor = html.getElementById("dashboard-editor");
         assertThat(editor.attr("action").replaceFirst(";jsessionid=[^?]*", "")).isEqualTo(ROUTE);
@@ -146,7 +146,8 @@ class DashboardManagerJspIntegrationTest {
             servlet.when(ServletActionContext::getRequest).thenReturn(request);
             servlet.when(ServletActionContext::getResponse).thenReturn(response);
             login.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(info);
-            assertThat(new DashboardManager2Action(manager, security).execute()).isEqualTo(ActionSupport.SUCCESS);
+            var writes = org.springframework.transaction.support.TransactionOperations.withoutTransaction();
+            assertThat(new DashboardManager2Action(manager, security, writes).execute()).isEqualTo(ActionSupport.SUCCESS);
         }
         assertThat(response.getStatus()).isEqualTo(expectedStatus);
     }

@@ -306,14 +306,13 @@ public final class RxWriteScript2Action extends ActionSupport {
             } catch (Drug.InvalidDoseRangeException invalid) {
                 return reportInvalidDoseRange();
             }
-            LegacyCourse course = submittedLegacyCourse();
-            if (course == null) {
+            RxPrescriptionData.Prescription current = rx;
+            rx = current.copyForCalculation();
+            if (!applyLegacyCourse(rx)) {
                 var messages = java.util.ResourceBundle.getBundle("oscarResources", request.getLocale());
                 response.sendError(HttpServletResponse.SC_BAD_REQUEST, messages.getString("WriteScript.invalidCourseDuration"));
                 return NONE;
             }
-            RxPrescriptionData.Prescription current = rx;
-            rx = current.copyForCalculation();
 
             if (org.apache.commons.lang3.StringUtils.isNotBlank(this.getBrandName())) {
                 if (!Objects.equals(current.getBrandName(), this.getBrandName())
@@ -341,10 +340,6 @@ public final class RxWriteScript2Action extends ActionSupport {
                 rx.setTakeMax(submittedMaximum);
             }
             rx.setFrequencyCode(this.getFrequencyCode());
-            rx.setDuration(Objects.toString(course.amount(), null));
-            rx.setDurationUnit(course.unit());
-            // The legacy form posts the treatment course separately from the dispense amount.
-            rx.setDurationSpecifiedByUser(course.amount() != null && course.amount() > 0);
             String submittedQuantity = this.getQuantity();
             if (!(org.apache.commons.lang3.StringUtils.isBlank(submittedQuantity) && rx.getRecordedQuantity() == null)
                     && !Objects.equals(submittedQuantity, rx.getRecordedQuantity())) {
@@ -353,6 +348,19 @@ public final class RxWriteScript2Action extends ActionSupport {
             if (rx.getRecordedRepeat() != null || org.apache.commons.lang3.StringUtils.isNotBlank(request.getParameter("repeat"))) {
                 rx.setRepeat(this.getRepeat());
             }
+            String submittedUnitName = this.getUnitName();
+            if (!Objects.toString(submittedUnitName, "").equals(Objects.toString(rx.getUnitName(), ""))) {
+                rx.setUnitName(submittedUnitName);
+            }
+            if (rx.isFavoriteCourse()) RxUtil.applyMitteDuration(rx);
+            if (rx.isFavoriteEndDateRequired()) {
+                try {
+                    rx.setEndDate(parseLegacyDate(getEndDate(), true));
+                } catch (IllegalArgumentException invalid) {
+                    return reportLegacyFavoriteEndDate();
+                }
+                if (!rx.hasValidFavoriteEndDate()) return reportLegacyFavoriteEndDate();
+            }
             rx.setLastRefillDate(RxUtil.StringToDate(this.getLastRefillDate(), "yyyy-MM-dd"));
             rx.setNosubs(this.getNosubs());
             rx.setPrn(this.getPrn());
@@ -360,10 +368,6 @@ public final class RxWriteScript2Action extends ActionSupport {
             rx.setAtcCode(this.getAtcCode());
             rx.setRegionalIdentifier(this.getRegionalIdentifier());
             if (this.getUnit() != null) rx.setUnit(removeExtraChars(this.getUnit()));
-            String submittedUnitName = this.getUnitName();
-            if (!Objects.toString(submittedUnitName, "").equals(Objects.toString(rx.getUnitName(), ""))) {
-                rx.setUnitName(submittedUnitName);
-            }
             rx.setMethod(this.getMethod());
             rx.setRoute(this.getRoute());
             rx.setCustomInstr(this.getCustomInstr());
@@ -406,6 +410,9 @@ public final class RxWriteScript2Action extends ActionSupport {
                         if (other != current && !other.isCustomNote()) {
                             if (org.apache.commons.lang3.StringUtils.isBlank(other.getPrescribingName())
                                     || org.apache.commons.lang3.StringUtils.isBlank(other.getSpecial())) return reportInvalidDraft();
+                            if (other.isFavoriteEndDateRequired() && !other.hasValidFavoriteEndDate()) {
+                                return reportLegacyFavoriteEndDate();
+                            }
                             other.requireOrderedDose();
                             PrescriptionDispensingFooter.requireConsistentDispensing(other.getSpecial(), other.getRecordedQuantity(),
                                     other.getRecordedUnitName(), other.getRecordedRepeat());
@@ -459,6 +466,27 @@ public final class RxWriteScript2Action extends ActionSupport {
     private static boolean validCustomName(String name, boolean note) {
         if (org.apache.commons.lang3.StringUtils.isBlank(name)) return note;
         return !Ascii.equalsIgnoreCase("null", name.strip()) && name.codePointCount(0, name.length()) <= 120;
+    }
+
+    private String reportLegacyFavoriteEndDate() throws IOException {
+        var messages = java.util.ResourceBundle.getBundle("oscarResources", request.getLocale());
+        response.sendError(HttpServletResponse.SC_BAD_REQUEST, messages.getString("WriteScript.favoriteCourseEndDate"));
+        return NONE;
+    }
+
+    private boolean applyLegacyCourse(RxPrescriptionData.Prescription card) {
+        // The HTML select posts an empty string for a missing unit. Preserve the original course
+        // when both controls echo the favorite, including its exact spelling and absent unit.
+        if (card.isFavoriteCourse() && Objects.equals(card.getDuration(), getDuration())
+                && Objects.toString(card.getDurationUnit(), "").equals(Objects.toString(getDurationUnit(), ""))) {
+            return true;
+        }
+        LegacyCourse course = submittedLegacyCourse();
+        if (course == null) return false;
+        card.setDuration(Objects.toString(course.amount(), null));
+        card.setDurationUnit(course.unit());
+        card.setDurationSpecifiedByUser(course.amount() != null && course.amount() > 0);
+        return true;
     }
 
     private record LegacyCourse(Integer amount, String unit) {}
@@ -643,7 +671,7 @@ public final class RxWriteScript2Action extends ActionSupport {
      *
      * POST-only (405 + {@code Allow: POST} otherwise). Renames a staged custom drug card.
      *
-     * @return {@code NONE} after responding, or {@code null} for an unrecognized operation
+     * @return {@code NONE} after writing the success or refusal response
      * @throws SecurityException when the caller may not write Rx for the patient
      */
     public String saveCustomName() throws IOException {
@@ -1587,15 +1615,15 @@ public final class RxWriteScript2Action extends ActionSupport {
                 }
             } else if (elem.equals("duration_" + num)) {
                 String trimmed = val.trim();
+                // A textarea normalizes line endings when it echoes a stored free-text course.
+                String displayedCourse = Objects.toString(current.getDuration(), "").replace("\r\n", "\n").replace('\r', '\n').trim();
                 if (trimmed.isEmpty() || Strings.CI.equals(trimmed, "null")) {
                     writeRestoredPropertyValue(current.getDuration());
-                } else {
+                } else if (!trimmed.equals(displayedCourse)) {
                     if (!trimmed.matches(UP_TO_NINE_DIGITS)) return reportInvalidDuration();
-                    if (!trimmed.equals(current.getDuration())) {
-                        rx.setDuration(trimmed);
-                        rx.setDurationSpecifiedByUser(true);
-                        clinicalFieldUpdated = true;
-                    }
+                    rx.setDuration(trimmed);
+                    rx.setDurationSpecifiedByUser(true);
+                    clinicalFieldUpdated = true;
                 }
             } else if (elem.equals("durationUnit_" + num)) {
                 if (val.isEmpty() || Strings.CI.equals(val, "null")) {
@@ -1638,6 +1666,7 @@ public final class RxWriteScript2Action extends ActionSupport {
                     payload.put("duration", Objects.toString(rx.getDuration(), ""));
                     payload.put("durationUnit", Objects.toString(rx.getDurationUnit(), ""));
                 }
+                if (rx.isFavoriteCourse()) payload.put("favoriteEndDateRequired", rx.isFavoriteEndDateRequired());
                 if ("minimum".equals(strArr[0])) payload.put("takeMin", DoseText.of(rx.getTakeMin()));
                 if (maximumUpdated || "maximum".equals(strArr[0])) payload.put("takeMax", DoseText.of(rx.getTakeMax()));
                 byte[] body = objectMapper.writeValueAsBytes(payload);
@@ -2029,6 +2058,16 @@ public final class RxWriteScript2Action extends ActionSupport {
                     if (submittedQuantity != null) {
                         calculateStagedQuantity(rx, submittedQuantity);
                     }
+                    if (rx.isFavoriteEndDateRequired()) {
+                        String[] submittedEnds = request.getParameterValues("favoriteEndDate_" + num);
+                        try {
+                            if (submittedEnds == null || submittedEnds.length != 1) return reportInvalidFavoriteEnd(rx);
+                            rx.setEndDate(parseLegacyDate(submittedEnds[0], true));
+                        } catch (IllegalArgumentException invalidDate) {
+                            return reportInvalidFavoriteEnd(rx);
+                        }
+                        if (!rx.hasValidFavoriteEndDate()) return reportInvalidFavoriteEnd(rx);
+                    }
                     if (!isOutsideProvider) {
                         rx.setOutsideProviderName("");
                         rx.setOutsideProviderOhip("");
@@ -2327,6 +2366,13 @@ public final class RxWriteScript2Action extends ActionSupport {
         int month = Integer.parseInt(full.group(2));
         return month >= 1 && month <= 12
                 && java.time.YearMonth.of(Integer.parseInt(full.group(1)), month).isValidDay(Integer.parseInt(full.group(3)));
+    }
+
+    private String reportInvalidFavoriteEnd(RxPrescriptionData.Prescription card) throws IOException {
+        response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+        response.setContentType("application/json");
+        objectMapper.writeValue(response.getWriter(), Map.of("error", "INVALID_FAVORITE_END_DATE", "cardId", card.getRandomId()));
+        return NONE;
     }
 
     private String reportInvalidDate() throws IOException {

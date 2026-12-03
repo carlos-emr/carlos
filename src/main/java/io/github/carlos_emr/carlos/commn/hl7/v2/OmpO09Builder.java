@@ -43,12 +43,14 @@ import java.util.Base64;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.commn.Gender;
+import io.github.carlos_emr.carlos.commn.dao.DrugDao;
 import io.github.carlos_emr.carlos.commn.model.Clinic;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Drug;
 import io.github.carlos_emr.carlos.commn.model.Prescription;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportDrugReferenceLookupService;
+import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsImportedDispenseUnitResolver;
 import io.github.carlos_emr.carlos.prescript.util.RxUtil;
 import io.github.carlos_emr.carlos.utility.DoseText;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -132,11 +134,12 @@ public final class OmpO09Builder {
 
         int drugCounter = 0;
         Map<String, Boolean> verifiedDins = new HashMap<>();
+        var dispensing = resolveDispenseUnits(drugs);
         for (Drug drug : drugs) {
             OMP_O09_ORDER order = prescriptionMsg.getORDER(drugCounter);
             fillOrc(order, prescription, provider, clinic);
             fillTq1(order, drug);
-            fillRxo(order.getRXO(), drug, verifiedDins);
+            fillRxo(order.getRXO(), drug, verifiedDins, dispensing.state(drug));
 
             String special = drug.getSpecial();
             if (special != null) fillNte(order.getNTE(0), "Prescription Text", null, special.getBytes());
@@ -148,7 +151,13 @@ public final class OmpO09Builder {
     }
 
     static void fillRxo(RXO rxo, Drug drug) throws HL7Exception {
-        fillRxo(rxo, drug, new HashMap<>());
+        fillRxo(rxo, drug, new HashMap<>(), resolveDispenseUnits(List.of(drug)).state(drug));
+    }
+
+    private static CdsImportedDispenseUnitResolver resolveDispenseUnits(List<Drug> drugs) {
+        var recorded = drugs.stream().filter(drug -> RxUtil.hasUnitName(drug.getUnitName())).toList();
+        return CdsImportedDispenseUnitResolver.resolveWithHistory(recorded,
+                patient -> SpringUtils.getBean(DrugDao.class).findByDemographicId(patient));
     }
 
     private static String verifiedDin(Drug drug, Map<String, Boolean> verifiedDins) {
@@ -171,7 +180,10 @@ public final class OmpO09Builder {
         return verified ? din : null;
     }
 
-    private static void fillRxo(RXO rxo, Drug drug, Map<String, Boolean> verifiedDins) throws HL7Exception {
+    private static void fillRxo(RXO rxo, Drug drug, Map<String, Boolean> verifiedDins,
+            CdsImportedDispenseUnitResolver.State dispenseState) throws HL7Exception {
+        boolean unconfirmedDispenseUnit = RxUtil.hasUnitName(drug.getUnitName())
+                && dispenseState != CdsImportedDispenseUnitResolver.State.CONFIRMED;
         CWE drugType = rxo.getRequestedGiveCode();
 
         StringBuilder drugTypeSb = new StringBuilder();
@@ -208,10 +220,12 @@ public final class OmpO09Builder {
                 rxo.getRequestedGiveUnits().getText().setValue(wireText(doseUnit));
             }
         }
-        boolean structuredQuantity = RxUtil.isStringToNumber(drug.getQuantity());
-        String unitName = RxUtil.recordedDispenseUnit(drug.getUnitName());
-        if (structuredQuantity) {
-            rxo.getRequestedDispenseAmount().setValue(DoseText.of(new java.math.BigDecimal(drug.getQuantity().trim())));
+        String quantity = drug.getQuantity();
+        var dispenseAmount = RxUtil.isStringToNumber(quantity) ? new java.math.BigDecimal(quantity.trim()) : null;
+        String unitName = unconfirmedDispenseUnit ? null : RxUtil.recordedDispenseUnit(drug.getUnitName());
+        // The prescription editor records zero when no dispensing quantity was entered.
+        if (dispenseAmount != null && dispenseAmount.signum() > 0) {
+            rxo.getRequestedDispenseAmount().setValue(DoseText.of(dispenseAmount));
             if (unitName != null) {
                 rxo.getRequestedDispenseUnits().getText().setValue(wireText(unitName));
             }
@@ -228,14 +242,22 @@ public final class OmpO09Builder {
                     .setValue(wireText("Dose as recorded: " + (RxUtil.isStringToNumber(drug.getCdsDoseText())
                             ? drug.getCdsDoseText() : RxUtil.recordedDoseText(drug.getCdsDoseText(), doseUnit))));
         }
-        String recordedQuantity = RxUtil.recordedDispenseText(drug.getQuantity(), unitName);
-        if (!structuredQuantity && recordedQuantity != null) {
+        String recordedQuantity = RxUtil.recordedDispenseText(quantity, unitName);
+        if (dispenseAmount == null && recordedQuantity != null) {
             rxo.getProviderSPharmacyTreatmentInstructions(instruction++).getText()
                     .setValue(wireText("Quantity as recorded: " + recordedQuantity));
         }
-        if (StringUtils.isNotBlank(drug.getDosage())) {
+        if (unconfirmedDispenseUnit) {
             rxo.getProviderSPharmacyTreatmentInstructions(instruction++).getText()
-                    .setValue(wireText("Product strength as recorded: " + drug.getDosage()));
+                    .setValue("Dispensing unit unconfirmed. Review original prescription.");
+        }
+        String strength = drug.getDosage();
+        if (StringUtils.isNotBlank(strength)) {
+            if (doseUnit == null && RxUtil.isStringToNumber(strength)) {
+                strength = RxUtil.recordedDoseText(strength, drug.getUnit());
+            }
+            rxo.getProviderSPharmacyTreatmentInstructions(instruction++).getText()
+                    .setValue(wireText("Product strength as recorded: " + strength));
         }
         // RXO-2 on its own may be interpreted as a fixed dose. Keep an unconfirmed bound in RXO-6.2.
         boolean minimumOnly = RxUtil.isOnlyRecordedDoseBound(minimum, maximum);
@@ -282,16 +304,35 @@ public final class OmpO09Builder {
         rpt.getGeneralTimingSpecification().setValue(wireText(drug.getFreqCode()));
 
         CQ serviceDuration = tq1.getServiceDuration();
-        if (RxUtil.isStringToNumber(drug.getDuration())) {
-            var duration = new java.math.BigDecimal(drug.getDuration().trim());
+        String recordedDuration = drug.getDuration();
+        if (RxUtil.isStringToNumber(recordedDuration)) {
+            var duration = new java.math.BigDecimal(recordedDuration.trim());
             if (duration.signum() > 0) {
                 serviceDuration.getQuantity().setValue(DoseText.of(duration));
                 serviceDuration.getUnits().getText().setValue(wireText(drug.getDurUnit()));
             }
+        } else if (StringUtils.isNotBlank(recordedDuration) && !NULL_IDENTIFIER.matcher(recordedDuration.strip()).matches()) {
+            tq1.getTextInstruction().setValue(wireText("Duration as recorded: " + durationWithRecordedUnit(recordedDuration, drug.getDurUnit())));
         }
 
         tq1.getStartDateTime().setValue(getAsHl7FormattedString(drug.getRxDate()));
         tq1.getEndDateTime().setValue(getAsHl7FormattedString(drug.getEndDate()));
+    }
+
+    private static final Pattern UNQUALIFIED_DURATION_RANGE_OR_FRACTION =
+            Pattern.compile("[0-9]++(?:\\.[0-9]++)?+\\h*+(?:[-–—/]|to)\\h*+[0-9]++(?:\\.[0-9]++)?+"
+                            + "|[0-9]++\\h++[0-9]++\\h*+/\\h*+[0-9]++",
+                    Pattern.CASE_INSENSITIVE);
+
+    private static String durationWithRecordedUnit(String duration, String unit) {
+        if (StringUtils.isBlank(unit) || !UNQUALIFIED_DURATION_RANGE_OR_FRACTION.matcher(duration.strip()).matches()) return duration;
+        String unitText = switch (com.google.common.base.Ascii.toUpperCase(unit.strip())) {
+            case "D" -> "days";
+            case "W" -> "weeks";
+            case "M" -> "months";
+            default -> unit.strip();
+        };
+        return duration.stripTrailing() + " " + unitText;
     }
 
     private static void fillOrc(OMP_O09_ORDER order, Prescription prescription, Provider provider, Clinic clinic) throws HL7Exception {
