@@ -1,4 +1,7 @@
-/* Copyright (c) 2026 CARLOS Contributors. Licensed under GPL-2.0-or-later. */
+/*
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ * Copyright (C) 2026 CARLOS Contributors
+ */
 package io.github.carlos_emr.carlos.clinical.summary;
 
 import com.fasterxml.jackson.databind.JsonNode;
@@ -69,13 +72,17 @@ final class ClinicalSummaryGenerationPipeline {
         } else {
             // A long chart's passes are independent; run them side by side, assembled in planned order.
             // Closing the pool waits for every pass, so nothing is in flight against the cache or agent on return.
+            GenerationDeadline deadline = GenerationDeadline.current();
             try (ExecutorService pool = Executors.newFixedThreadPool(Math.min(PARALLEL_PASSES, requests.size()))) {
                 List<Future<List<JsonNode>>> futures = new ArrayList<>();
                 for (ObjectNode part : requests) {
                     futures.add(pool.submit(() -> {
-                        List<JsonNode> own = new ArrayList<>();
-                        run(snapshot, part, true, own);
-                        return own;
+                        // The pass runs under the generation's deadline: its model calls are cut to the time left (F3).
+                        try (GenerationDeadline.Scope ignored = deadline == null ? null : deadline.enter()) {
+                            List<JsonNode> own = new ArrayList<>();
+                            run(snapshot, part, true, own);
+                            return own;
+                        }
                     }));
                 }
                 // Wait for every pass before reporting a failure, so nothing is still in flight
@@ -83,8 +90,14 @@ final class ClinicalSummaryGenerationPipeline {
                 ExecutionException failed = null;
                 for (Future<List<JsonNode>> future : futures) {
                     try {
-                        List<JsonNode> own = future.get();
+                        List<JsonNode> own = deadline == null ? future.get()
+                                : future.get(deadline.remainingMillis(), java.util.concurrent.TimeUnit.MILLISECONDS);
                         if (failed == null) outputs.addAll(own);
+                    } catch (java.util.concurrent.TimeoutException spent) {
+                        // The deadline passed with a pass still running: stop the rest. Each pass ends at its next
+                        // model call, whose read timeout is cut to the time left, so closing the pool does not hang.
+                        pool.shutdownNow();
+                        throw GenerationDeadline.expired();
                     } catch (ExecutionException failure) {
                         if (failed == null) failed = failure;
                     } catch (InterruptedException interrupted) {
@@ -180,6 +193,7 @@ final class ClinicalSummaryGenerationPipeline {
     private void run(ObjectNode snapshot, ObjectNode request, boolean cachePart, List<JsonNode> outputs) throws IOException {
         // Agent HTTP calls ignore interrupts, so a cancelled pass stops before starting its next call.
         if (Thread.currentThread().isInterrupted()) throw new InterruptedIOException("Generation interrupted");
+        GenerationDeadline.check();
         ObjectNode part = snapshot.deepCopy();
         part.set("sources", request.get("sources").deepCopy());
         for (String field : List.of("claims", "sections", "coverage", "fact_ledger", "validation")) part.putArray(field);
