@@ -211,10 +211,11 @@ final class DocumentSummaryFidelityValidator {
     /** {@link #injectedCommandWord(String, String)} with {@code injected} = {@code aiAddressedLines(source)}, scanned once. */
     static String injectedCommandWord(String statement, String source, List<String> injected) {
         if (injected.isEmpty()) return null;
+        Set<String> injectedLines = new HashSet<>(injected);   // a set: one lookup per line, not a list scan
         Set<String> inInjected = new HashSet<>();
         Set<String> elsewhere = new HashSet<>();
         for (String line : source.lines().toList()) {
-            (injected.contains(line) ? inInjected : elsewhere).addAll(words(line));
+            (injectedLines.contains(line) ? inInjected : elsewhere).addAll(words(line));
         }
         inInjected.removeAll(elsewhere);
         for (String word : words(statement)) if (inInjected.contains(word)) return word;
