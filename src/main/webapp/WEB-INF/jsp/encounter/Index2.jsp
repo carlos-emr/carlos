@@ -168,7 +168,9 @@
         "&apptProvider=" + (bean.curProviderNo != null ? bean.curProviderNo : "") +
         "&providerview=" + (bean.curProviderNo != null ? bean.curProviderNo : "") +
         "&noteId=" + request.getParameter("noteId") +
-        (request.getParameter("noteId") != null ? "&forceNote=true" : "");
+        (request.getParameter("noteId") != null ? "&forceNote=true" : "") +
+        // ChartSpace's notes frame (#4349): keep asking for the notes-only page.
+        (io.github.carlos_emr.carlos.chartspace.ChartViewRoute.notesOnlyRequested(request) ? "&chartspaceNotes=true" : "");
 
         if (request.getParameter("noteBody") != null)
             hrefurl += "&noteBody=" + request.getParameter("noteBody");
@@ -189,7 +191,8 @@
         // The request-owned bean is not copied into the session: under this unkeyed name it was
         // the last-entered chart's, and every reader asks for "casemgmt_oscar_bean" + patient.
         String hrefurl = request.getContextPath() + "/casemgmt/ViewForward?action=view&demographicNo=" + bean.demographicNo + "&chartContext=" + io.github.carlos_emr.carlos.utility.SafeEncode.forUriComponent(io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext.token(request)) + "&providerNo=" + bean.providerNo + "&providerName=" + URLEncoder.encode(bean.userName, StandardCharsets.UTF_8) +
-                (bean.oscarMsgID != null && !bean.oscarMsgID.isEmpty() ? "&msgId=" + SafeEncode.forUriComponent(bean.oscarMsgID) : "");
+                (bean.oscarMsgID != null && !bean.oscarMsgID.isEmpty() ? "&msgId=" + SafeEncode.forUriComponent(bean.oscarMsgID) : "") +
+                (io.github.carlos_emr.carlos.chartspace.ChartViewRoute.notesOnlyRequested(request) ? "&chartspaceNotes=true" : "");
         // Retired bookmarks must enter the modern chart before accepting typing.
         if (!response.isCommitted()) {
             response.sendRedirect(hrefurl);

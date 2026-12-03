@@ -78,7 +78,9 @@ class CaseManagementAutoSaveRegressionTest {
                 .doesNotContain("frm.method.value = \"cancel\"")
                 .doesNotContain("method.value = 'cancel'");
         assertThat(closeEncBody).contains("clearAutoSaveTimer()");
-        assertThat(closeEncBody).contains("window.close()");
+        // Exit closes the encounter window: this one, or the ChartSpace page holding its notes frame (#4349).
+        assertThat(closeEncBody).contains("encounterWindow().close()");
+        assertThat(js).contains("return window.top !== window ? window.top : window;");
     }
 
     @Test

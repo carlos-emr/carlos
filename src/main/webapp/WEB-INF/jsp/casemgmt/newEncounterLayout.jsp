@@ -78,6 +78,10 @@
     CaseManagementEntryFormBean cform = (CaseManagementEntryFormBean) session.getAttribute(frmName);
 
     String encTimeMandatoryValue = CarlosProperties.getInstance().getProperty("ENCOUNTER_TIME_MANDATORY", "false");
+    // ChartSpace's notes frame (#4349): the notes and note editor only. ChartSpace shows the
+    // patient header and every box itself, so the header, navbars and CPP boxes are not loaded and
+    // are hidden (their elements stay, so the scripts that refresh them still find them).
+    boolean chartSpaceNotesOnly = io.github.carlos_emr.carlos.chartspace.ChartViewRoute.notesOnlyRequested(request);
 
     CppPreferencesUIBean cppPreferences = new CppPreferencesUIBean(loggedInInfo.getLoggedInProviderNo());
     cppPreferences.loadValues();
@@ -406,7 +410,8 @@ window.carlosChartContext = '<%= SafeEncode.forJavaScript(io.github.carlos_emr.c
         <%-- Matches OSCAR19's CustomInterfaceTag: cme_js alone gates the script tag. The
              echart_show_ocean admin toggle instead gates the #ocean_placeholder div the
              script looks for (see newCaseManagementView.jsp), same as OSCAR19. --%>
-        <% if ("ocean".equals(CarlosProperties.getInstance().get("cme_js"))) {
+        <%-- ChartSpace hosts Ocean in its own widget, so its notes frame does not load it again. --%>
+        <% if (!chartSpaceNotesOnly && "ocean".equals(CarlosProperties.getInstance().get("cme_js"))) {
             int randomNo = new Random().nextInt();%>
         <script id="mainScript"
                 src="${ pageContext.request.contextPath }/js/custom/ocean/cme.js?no-cache=<%=randomNo%>&autoRefresh=true"
@@ -486,9 +491,11 @@ window.carlosChartContext = '<%= SafeEncode.forJavaScript(io.github.carlos_emr.c
             // The clinical panes can start while the remaining images are loading.
             jQuery(document).ready(function () {
                 viewFullChart(false);
+                <% if (!chartSpaceNotesOnly) { %>
                 var navBars = new navBarLoader();
                 navBars.load();
                 getPreferenceBasedEChart();
+                <% } %>
             });
 
             jQuery(window).on("load", function () {
@@ -626,8 +633,16 @@ window.carlosChartContext = '<%= SafeEncode.forJavaScript(io.github.carlos_emr.c
 
 
         </script>
+        <% if (chartSpaceNotesOnly) { %>
+        <style>
+            .chartspace-notes #header, .chartspace-notes #leftNavBar, .chartspace-notes #rightNavBar,
+            .chartspace-notes #cppBoxes { display: none !important; }
+            .chartspace-notes #navigation-layout { display: block !important; }
+            .chartspace-notes #content { margin: 0 !important; width: auto !important; left: 0 !important; right: 0 !important; }
+        </style>
+        <% } %>
     </head>
-    <body id="body" class="encounter-layout">
+    <body id="body" class="encounter-layout<%= chartSpaceNotesOnly ? " chartspace-notes" : "" %>">
     <jsp:include page="/WEB-INF/jsp/includes/spinner.jspf" flush="true"/>
     <div id="header">
         <jsp:include page="/WEB-INF/jsp/casemgmt/newEncounterHeader.jsp"/>

@@ -31,7 +31,8 @@
   Request attributes: csPatientName (full name, "Last, First") and csPatientAge (localized,
            optional), both set by the gate action. Only name and age are rendered, in the
            title and heading; no date of birth, sex, HIN or MRP. csLegacyChartUrl is the
-           "Open legacy eChart" link for the same encounter (ChartViewRoute builds it).
+           "Open legacy eChart" link for the same encounter (ChartViewRoute builds it); csNotesUrl the
+           same legacy eChart with chartspaceNotes=true, shown in the notes frame.
            csLayoutJson, csLayoutLabelKey and csLayoutSource are the provider's resolved layout
            (ChartSpaceLayoutService), its name's bundle key and who chose it; csLayoutCustomised
            (Boolean) is true when it was customised on the page rather than a preset. csExpandOnHover
@@ -122,7 +123,9 @@
 <fmt:message key="chartspace.chartSpace.moreHover" var="csMoreHover"/>
 <fmt:message key="chartspace.chartSpace.moreClick" var="csMoreClick"/>
 <fmt:message key="chartspace.chartSpace.showLess" var="csShowLess"/>
-<fmt:message key="chartspace.chartSpace.notesPlaceholder" var="csNotesPlaceholder"/>
+<fmt:message key="chartspace.chartSpace.notesTitle" var="csNotesTitle"/>
+<fmt:message key="chartspace.chartSpace.notesLost" var="csNotesLost"/>
+<fmt:message key="chartspace.chartSpace.notesReload" var="csNotesReload"/>
 <fmt:message key="chartspace.edit.settings" var="csEdit_settings"/>
 <fmt:message key="chartspace.edit.dragHint" var="csEdit_dragHint"/>
 <fmt:message key="chartspace.edit.dialogTitle" var="csEdit_dialogTitle"/>
@@ -218,8 +221,16 @@
         <section id="cs-top" class="cs-top" aria-labelledby="cs-top-title">
             <h2 id="cs-top-title" class="visually-hidden"><carlos:encode value="${csSectionTop}"/></h2>
         </section>
-        <%-- Notes are read-only in ChartSpace for now (#4349); until they are built, say where they are written. --%>
-        <p class="cs-notes-placeholder"><carlos:encode value="${csNotesPlaceholder}"/></p>
+        <%-- The encounter notes (#4349): the legacy eChart's notes and note editor, in a frame that loads
+             only them (csNotesUrl, chartspaceNotes=true); chartspace-notes.js sizes it and follows it
+             when the editor leaves the chart (billing, sign-in). --%>
+        <section id="cs-notes" class="cs-notes" aria-labelledby="cs-notes-title">
+            <h2 id="cs-notes-title" class="visually-hidden"><carlos:encode value="${csNotesTitle}"/></h2>
+            <p id="cs-notes-lost" class="cs-notes-lost" role="status" hidden><carlos:encode value="${csNotesLost}"/>
+                <button type="button" id="cs-notes-reload" class="btn btn-outline-secondary btn-sm"><carlos:encode value="${csNotesReload}"/></button></p>
+            <iframe id="cs-notes-frame" class="cs-notes-frame" title="<carlos:encode value="${csNotesTitle}" context="htmlAttribute"/>"
+                    src="<carlos:encode value="${csNotesUrl}" context="htmlAttribute"/>"></iframe>
+        </section>
     </main>
     <aside class="cs-side cs-side-right">
         <section id="cs-right" class="cs-right" aria-labelledby="cs-right-title">
@@ -267,6 +278,7 @@
 <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-preventions.js"></script>
 <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-rows.js"></script>
 <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-ocean.js"></script>
+<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-notes.js"></script>
 <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace.js"></script>
 <%-- Ocean (#4349): the legacy eChart's toolbar loader, only when the layout has an Ocean widget and
      Ocean may show (ViewChartSpace2Action). It needs jQuery, waits up to ten seconds for the widget's

@@ -50,6 +50,15 @@ public final class ChartViewRoute {
     public static final String LEGACY = "legacy";
 
     /**
+     * Request parameter (value {@code true}) asking the legacy eChart for its notes and note editor
+     * only: ChartSpace shows the legacy page in a frame under its own boxes, so the legacy header,
+     * navbars and CPP boxes are neither loaded nor shown. The legacy redirect chain (Index2.jsp,
+     * casemgmt/forward.jsp) carries it to newEncounterLayout.jsp. It changes presentation only; every
+     * privilege check is the legacy page's own.
+     */
+    public static final String NOTES_ONLY_PARAMETER = "chartspaceNotes";
+
+    /**
      * The legacy entry point's encounter-context parameters, carried to ChartSpace and back.
      * The legacy action refuses values over 255 characters; longer ones are dropped here.
      */
@@ -89,6 +98,24 @@ public final class ChartViewRoute {
     public static String legacyUrl(String contextPath, int demographicNo, HttpServletRequest request) {
         return contextPath + "/encounter/IncomingEncounter?demographicNo=" + demographicNo
                 + "&" + VIEW_PARAMETER + "=" + LEGACY + context(request);
+    }
+
+    /**
+     * @param request a request on the legacy chart's redirect chain
+     * @return {@code true} when it asks for the notes-only legacy eChart (ChartSpace's frame)
+     */
+    public static boolean notesOnlyRequested(HttpServletRequest request) {
+        return "true".equals(request.getParameter(NOTES_ONLY_PARAMETER));
+    }
+
+    /**
+     * @param contextPath   the web application context path
+     * @param demographicNo the validated patient number
+     * @param request       the request whose encounter context travels along
+     * @return the legacy eChart URL for ChartSpace's notes frame: the legacy notes and note editor only
+     */
+    public static String notesUrl(String contextPath, int demographicNo, HttpServletRequest request) {
+        return legacyUrl(contextPath, demographicNo, request) + "&" + NOTES_ONLY_PARAMETER + "=true";
     }
 
     private static String context(HttpServletRequest request) {
