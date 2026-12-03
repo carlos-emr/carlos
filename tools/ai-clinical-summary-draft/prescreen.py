@@ -69,6 +69,10 @@ def fence(content_json):
     return FENCE_OPEN + content_json + FENCE_CLOSE
 
 
+class ScreenRefusal(ValueError):
+    """A refusal the pre-screen itself raises, with a fixed message of its own that never holds the document's text."""
+
+
 def unfence(message):
     """The JSON text of a user message, whether or not it is fenced (for tests and the runners)."""
     if message.startswith(FENCE_OPEN) and message.endswith(FENCE_CLOSE):
@@ -106,7 +110,7 @@ def flagged(answer, ids):
                   and isinstance(entry['kind'], str) and entry['kind'] in KINDS for entry in entries)
           and sorted(entry['id'] for entry in entries) == sorted(ids))
     if not ok:
-        raise ValueError('The pre-screen did not answer for every sentence of the document')
+        raise ScreenRefusal('The pre-screen did not answer for every sentence of the document')
     return {entry['id'] for entry in entries if entry['kind'] == FLAGGED}
 
 
@@ -145,7 +149,7 @@ def screen(payload, complete, candidates):
         return {}, {'sentences': 0, 'calls': 0, 'flagged': 0, 'wrapped': 0}
     chunks = _chunks(units)
     if len(chunks) > MAX_CALLS:
-        raise ValueError('The document is too long for the pre-screen')
+        raise ScreenRefusal('The document is too long for the pre-screen')
     called = set()
     for chunk in chunks:
         ids = [unit['id'] for unit in chunk]
@@ -161,6 +165,31 @@ def screen(payload, complete, candidates):
         extra[ref] = wrapped_neighbours(candidates[ref], indexes)
         wrapped += len(extra[ref]) - len(indexes)
     return extra, {'sentences': len(units), 'calls': len(chunks), 'flagged': len(called), 'wrapped': wrapped}
+
+
+class PrescreenFailed(ValueError):
+    """The pre-screen could not complete, so nothing is summarised. (A ValueError as before, so every caller that refused on
+    one still refuses; a host that wants the reason catches this class first.) ``reason`` is one fixed word and the only thing that
+    leaves: ``answer`` (the classifier's answer was not exactly right, or the document was too long to screen), ``call``
+    (the classifier call failed), ``deadline`` (the gateway's time budget ran out), ``off`` (a caller required the pre-screen
+    and this gateway has it switched off). Never a message built from the document or the upstream."""
+
+    def __init__(self, reason, detail=None):
+        super().__init__(detail or reason)
+        self.reason = reason
+
+
+def screen_or_fail(payload, complete, candidates):
+    """``screen``, but any failure is a ``PrescreenFailed`` with a fixed reason, so the host answers a distinguishable error
+    (422 ``prescreen_failed``, or 504 for the shared time budget) instead of a generic one. Fail-closed as before."""
+    try:
+        return screen(payload, complete, candidates)
+    except ScreenRefusal as refusal:     # its message is the pre-screen's own fixed text
+        raise PrescreenFailed('answer', str(refusal)) from None
+    except ValueError:                   # anything else (a malformed upstream body, a budget error): a fixed word only
+        raise PrescreenFailed('answer') from None
+    except Exception as error:   # noqa: BLE001 - the upstream's own exception types are not imported here
+        raise PrescreenFailed('deadline' if getattr(error, 'deadline', False) else 'call') from None
 
 
 TERMINAL = ('.', ';', ':', '?', '!')

@@ -17,9 +17,15 @@ SCHEMA = json.loads((RESOURCES / "document-summary-schema.json").read_text(encod
 
 
 def validate_request(request, notes, request_bytes):
-    require(isinstance(request, dict) and set(request) == {
+    # ``prescreen`` is optional: a host that must be able to prove the document was screened for instructions to an AI sends
+    # "required" and gets the pre-screen's counts back (see Gateway.run_document). A host that does not send it gets the
+    # response it always did. Any other value, or a different key, is refused as before.
+    require(isinstance(request, dict) and (set(request) == {
         "contract_version", "request_id", "workflow", "data_classification",
-        "instructions", "output_schema", "sources"}, "Invalid document request fields")
+        "instructions", "output_schema", "sources"} or set(request) == {
+        "contract_version", "request_id", "workflow", "data_classification",
+        "instructions", "output_schema", "sources", "prescreen"}) and request.get("prescreen", "required") == "required",
+        "Invalid document request fields")
     require(type(request["contract_version"]) is int and request["contract_version"] == 1
             and request["workflow"] == "single-document-summary"
             and request["data_classification"] == "clinical-document", "Invalid document contract")

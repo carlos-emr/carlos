@@ -29,6 +29,7 @@ from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_ope
 from example_agent import MAX_REQUEST_BYTES, PATH, unique_object, validate_request
 import document_distill
 import document_summary
+import prescreen
 import chart_updates
 import host_checks
 import pipeline
@@ -156,6 +157,11 @@ class NoRedirect(HTTPRedirectHandler):
 
 class UpstreamError(Exception):
     """Only fixed, credential-free messages may cross this exception boundary."""
+
+
+class DeadlineExceeded(UpstreamError):
+    """The gateway's time budget (shared by the pre-screen and the summariser) ran out; answered as 504 ``deadline``."""
+    deadline = True
 
 
 class RateLimitError(UpstreamError):
@@ -424,7 +430,7 @@ class Gateway:
     def infer(self, sources, section=None):
         remaining = 540 if self.deadline is None else self.deadline - self.clock()
         if remaining <= 0:
-            raise UpstreamError("Generation exceeded the gateway time budget; no partial draft accepted")
+            raise DeadlineExceeded("Generation exceeded the gateway time budget; no partial draft accepted")
         content = {"sources": sources}
         instructions = self.prompt
         if section is not None:
@@ -481,7 +487,7 @@ class Gateway:
         for attempt in range(3):
             remaining = 540 if self.deadline is None else self.deadline - self.clock()
             if remaining <= 0:
-                raise UpstreamError("Generation exceeded the gateway time budget; no partial draft accepted")
+                raise DeadlineExceeded("Generation exceeded the gateway time budget; no partial draft accepted")
             call_config = dict(self.config, timeout_seconds=min(self.config["timeout_seconds"], remaining))
             try:
                 result = self.transport(call_config, "chat/completions", payload)
@@ -494,7 +500,7 @@ class Gateway:
                 print(f"Provider rate limited; retry {attempt + 1}/2 in {delay}s", flush=True)
                 time.sleep(delay)
         if self.deadline is not None and self.clock() >= self.deadline:
-            raise UpstreamError("Generation exceeded the gateway time budget; no partial draft accepted")
+            raise DeadlineExceeded("Generation exceeded the gateway time budget; no partial draft accepted")
         require(isinstance(result, dict) and "error" not in result
                 and result.get("model") == self.config["model"], "Unexpected model or error response")
         choices = result.get("choices")
@@ -521,14 +527,26 @@ class Gateway:
         """Single-document operation; only a complete committed synthetic note may leave the host."""
         self.deadline = self.clock() + 540
         document_summary.validate_request(request, self.allowed.notes, self.config["request_bytes"])
+        # A host that sends "prescreen": "required" must be able to PROVE the document was screened for instructions to an AI:
+        # this gateway refuses (PrescreenFailed "off") when its pre-screen is switched off, and otherwise answers the
+        # pre-screen's counts beside the output. A host that sends nothing gets the response it always did.
+        required = request.get("prescreen") == "required"
+        if required and not self.config.get("prescreen"):
+            raise prescreen.PrescreenFailed("off")
+        attested = {}
         try:
             output = document_distill.run(self.config, request["sources"][0]["text"],
-                                          self.complete, protect=True)
+                                          self.complete, protect=True, attest=attested if required else None)
         except pipeline.OutputLimitError:
             raise UpstreamError("Document completion exceeded its output limit; no draft accepted") from None
         document_summary.validate_output(output, request["sources"][0]["text"])
-        return {"contract_version": 1, "request_id": request["request_id"],
-                "status": "completed", "output": output}
+        response = {"contract_version": 1, "request_id": request["request_id"],
+                    "status": "completed", "output": output}
+        if required:
+            if not attested:   # Defensive: required and enabled, yet nothing recorded: never claim a screen that did not run.
+                raise prescreen.PrescreenFailed("off")
+            response["prescreen"] = {key: attested[key] for key in ("sentences", "calls", "flagged", "wrapped")}
+        return response
 
     def run(self, request):
         self.deadline = self.clock() + 540  # Below CARLOS's configured 600-second HTTP timeout.
@@ -749,6 +767,17 @@ def handler_for(gateway):
                 else:
                     print(f"Completed pass in {time.monotonic() - started:.1f}s; "
                           f"cache hits: {gateway.cache_hits - hits}", flush=True)
+            except prescreen.PrescreenFailed as failed:
+                # Before the generic ValueError and UpstreamError answers: a host that asked for the pre-screen is told, with
+                # a fixed code, that the safety check could not complete (or that the shared time budget ran out in it).
+                print("Pre-screen failed (" + failed.reason + "); nothing accepted", flush=True)
+                if failed.reason == "deadline":
+                    self.respond(504, {"error": "deadline"})
+                else:
+                    self.respond(422, {"error": "prescreen_failed", "reason": failed.reason})
+            except DeadlineExceeded as error:
+                print(str(error), flush=True)
+                self.respond(504, {"error": "deadline"})
             except UpstreamError as error:
                 print(str(error), flush=True)  # Fixed diagnostics, never upstream body or credential.
                 self.respond(502, {"error": "Model service unavailable; see local gateway status"})

@@ -359,8 +359,12 @@ class FailClosedTest(unittest.TestCase):
 
     def test_a_failed_call_refuses_the_document_instead_of_releasing_it_unscreened(self):
         run = Run(OSError('upstream down'))
-        with self.assertRaises(OSError):
+        # A PrescreenFailed with a fixed reason (not the upstream's own exception, whose message could hold anything): the host
+        # answers a distinguishable 422 instead of a generic error (test_prescreen_required.py).
+        with self.assertRaises(prescreen.PrescreenFailed) as raised:
             distill.run(config(), SOURCE, run, protect=True)
+        self.assertEqual('call', raised.exception.reason)
+        self.assertNotIn('upstream down', str(raised.exception))
         self.assertEqual([], run.summariser())
 
     def test_a_missing_answer_refuses_the_document(self):

@@ -601,13 +601,21 @@ def apply_instruction_check(config, result, complete, trace):
     return result
 
 
-def run(config, source, complete, trace=None, *, protect=False):
-    """The document summary (see ``_run``), plus a visible notice when the document held instruction-like text."""
+def run(config, source, complete, trace=None, *, protect=False, attest=None):
+    """The document summary (see ``_run``), plus a visible notice when the document held instruction-like text.
+
+    ``attest`` (a dict, or None): when the pre-screen ran it is filled with the pre-screen's counts (sentences, calls, flagged,
+    wrapped: numbers only), so the host can prove to its caller that the document was screened. It stays empty when no
+    pre-screen ran."""
     # The pre-screen (off unless ``config['prescreen']``): the classifier sees the document's sentences before the summariser does.
-    screen = ((lambda candidates: prescreen.screen(lambda prompt, content, answer_schema, **kw:
-                                                   payload(config, prompt, content, answer_schema, **kw), complete, candidates))
+    # Any failure of it is a ``prescreen.PrescreenFailed`` (a fixed reason), never a summary of an unscreened document.
+    screen = ((lambda candidates: prescreen.screen_or_fail(lambda prompt, content, answer_schema, **kw:
+                                                           payload(config, prompt, content, answer_schema, **kw), complete,
+                                                           candidates))
               if protect and config.get('prescreen') else None)
     context = source_context(source, screen) if protect else None
+    if attest is not None and context is not None and context.get('prescreen') is not None:
+        attest.update(context['prescreen'])
     result = _run(config, source, complete, trace, protect=protect, context=context)
     # Counts only, never text, go to the trace.
     if protect and context.get('prescreen') is not None and trace and isinstance(trace[-1], dict):
