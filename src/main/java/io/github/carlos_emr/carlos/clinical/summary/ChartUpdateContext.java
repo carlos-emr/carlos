@@ -239,6 +239,8 @@ public class ChartUpdateContext {
     }
 
     public List<String> writableSections(LoggedInInfo user, int patient) {
+        // No history destination is offered that requireWrite("history") would then refuse.
+        if (!security.hasPrivilege(user, "_casemgmt.notes", "w", patient)) return List.of();
         return ChartUpdateSections.CODES.stream().filter(code -> ChartUpdateSections.accessible(security, user, patient, code, "w")).toList();
     }
 

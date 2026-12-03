@@ -240,6 +240,17 @@ class ChartUpdateContextUnitTest extends CarlosUnitTestBase {
         assertThatCode(() -> context.requireWrite(user, 3001, "history")).doesNotThrowAnyException();
     }
 
+    @Test void shouldOfferNoHistoryDestination_withoutNoteWritePermission() {
+        when(security.hasPrivilege(user, "_eChart", "w", 3001)).thenReturn(true);
+        var section = new io.github.carlos_emr.carlos.model.security.Secobjprivilege();
+        section.setObjectname_code("_SocHistory"); section.setPrivilege_code("w");
+        when(security.getSecurityObjects(user)).thenReturn(List.of(section));
+        when(security.hasPrivilege(user, "_SocHistory", "w", 3001)).thenReturn(true);
+        assertThat(context.writableSections(user, 3001)).isEmpty();
+        when(security.hasPrivilege(user, "_casemgmt.notes", "w", 3001)).thenReturn(true);
+        assertThat(context.writableSections(user, 3001)).contains("SocHistory");
+    }
+
     @Test void shouldRequireIssueWritePermission_forANewPatientIssue() {
         assertThatThrownBy(() -> context.requireIssueWrite(user, 3001)).isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_casemgmt.issues)");
