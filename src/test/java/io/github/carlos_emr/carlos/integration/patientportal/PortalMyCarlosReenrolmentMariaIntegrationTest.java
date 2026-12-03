@@ -259,9 +259,13 @@ class PortalMyCarlosReenrolmentMariaIntegrationTest {
         // The 30-day count sees the re-enrolment, not the binding's first (root) device, and nothing after now.
         String clinic = PortalMyCarlosDeviceCodeSyncMariaIntegrationTest.scope.clinicId();
         Instant start = Instant.ofEpochSecond(now()).minus(PortalMyCarlosReenrolmentLimit.WINDOW);
-        assertEquals(1L, inApprovalTransaction(dao -> dao.codeReenrolmentsSince(clinic, 1, start)));
-        assertEquals(0L, inApprovalTransaction(dao -> dao.codeReenrolmentsSince(clinic, 1, Instant.ofEpochSecond(now()))));
-        assertEquals(0L, inApprovalTransaction(dao -> dao.codeReenrolmentsSince(clinic, 2, start)));
+        // Typed locals: the generic helper boxes the DAO's long, which makes assertEquals(long, Long) ambiguous.
+        long inWindow = inApprovalTransaction(dao -> dao.codeReenrolmentsSince(clinic, 1, start));
+        long afterNow = inApprovalTransaction(dao -> dao.codeReenrolmentsSince(clinic, 1, Instant.ofEpochSecond(now())));
+        long otherPatient = inApprovalTransaction(dao -> dao.codeReenrolmentsSince(clinic, 2, start));
+        assertEquals(1L, inWindow);
+        assertEquals(0L, afterNow);
+        assertEquals(0L, otherPatient);
     }
 
     @Test
