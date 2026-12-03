@@ -418,7 +418,9 @@ class AiDocumentSummaryActionUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldRefuseARealPatient_whenTheClinicMachineIsConfigured() throws Exception {
         var demographics = mock(io.github.carlos_emr.carlos.managers.DemographicManager.class);
-        when(demographics.getDemographic(user, Integer.valueOf(3001))).thenReturn(patient(false));
+        // Built before the outer stubbing: patient() stubs its own mock, which Mockito refuses inside an open when(...).
+        var real = patient(false);
+        when(demographics.getDemographic(user, Integer.valueOf(3001))).thenReturn(real);
         action = new AiDocumentSummary2Action(summarizer, demographics, () -> true);
         assertThat(action.generate()).isEqualTo(ActionSupport.SUCCESS);
         verifyNoInteractions(summarizer);
@@ -444,7 +446,8 @@ class AiDocumentSummaryActionUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldSummariseASyntheticFixture_whenTheClinicMachineIsConfigured() throws Exception {
         var demographics = mock(io.github.carlos_emr.carlos.managers.DemographicManager.class);
-        when(demographics.getDemographic(user, Integer.valueOf(3001))).thenReturn(patient(true));
+        var fixture = patient(true);
+        when(demographics.getDemographic(user, Integer.valueOf(3001))).thenReturn(fixture);
         action = new AiDocumentSummary2Action(summarizer, demographics, () -> true);
         assertThat(action.generate()).isEqualTo(ActionSupport.SUCCESS);
         verify(summarizer).summarize("Blood work planned.");

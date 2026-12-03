@@ -28,7 +28,7 @@ public final class ClinicalSummaryAgents {
 
     static boolean requirePrescreen(Properties properties) {
         // The clinic AI machine receives real documents, so its pre-screen proof is never optional.
-        if (CLINIC.equals(properties.getProperty(PREFIX + "agent", "ollama"))) return true;
+        if (CLINIC.equals(agent(properties))) return true;
         return !"false".equalsIgnoreCase(properties.getProperty(REQUIRE_PRESCREEN, "true").trim());
     }
 
@@ -47,12 +47,20 @@ public final class ClinicalSummaryAgents {
 
     static boolean realDocumentsPermitted(Properties properties) {
         return "local-only".equals(properties.getProperty(REAL_DOCUMENTS, "").trim())
-                && CLINIC.equals(properties.getProperty(PREFIX + "agent", "ollama"));
+                && CLINIC.equals(agent(properties));
     }
 
     /** Whether the configured adapter is the clinic AI machine, whose gateway accepts real text. */
     public static boolean clinicAgentConfigured() {
-        return CLINIC.equals(CarlosProperties.getInstance().getProperty(PREFIX + "agent", "ollama"));
+        return CLINIC.equals(agent(CarlosProperties.getInstance()));
+    }
+
+    /**
+     * The configured adapter's name, trimmed. java.util.Properties keeps trailing spaces, so without the trim a line
+     * {@code agent=clinic␠} would silently mean another adapter, while the freeze-day check (which trims) reports clinic.
+     */
+    static String agent(Properties properties) {
+        return properties.getProperty(PREFIX + "agent", "ollama").trim();
     }
 
     /** Uses the same configured model and transport, with a document-specific HTTP operation. */
@@ -75,10 +83,10 @@ public final class ClinicalSummaryAgents {
     }
 
     private static ClinicalSummaryAgent configuredDocument(Properties properties, String path, boolean chartCoverageAudit) {
-        if (CLINIC.equals(properties.getProperty(PREFIX + "agent", "ollama"))) {
+        if (CLINIC.equals(agent(properties))) {
             return clinic(properties, path, chartCoverageAudit);
         }
-        if (!"http".equals(properties.getProperty(PREFIX + "agent", "ollama"))) {
+        if (!"http".equals(agent(properties))) {
             return configured(properties);
         }
         return new HttpClinicalSummaryAgent(
@@ -91,7 +99,7 @@ public final class ClinicalSummaryAgents {
     }
 
     static ClinicalSummaryAgent configured(Properties properties) {
-        return switch (properties.getProperty(PREFIX + "agent", "ollama")) {
+        return switch (agent(properties)) {
             case "ollama" -> new OllamaClinicalSummaryAgent(
                     Integer.parseInt(properties.getProperty(PREFIX + "ollama.port", "11434")),
                     properties.getProperty(PREFIX + "ollama.model", "qwen3.5:35b"),

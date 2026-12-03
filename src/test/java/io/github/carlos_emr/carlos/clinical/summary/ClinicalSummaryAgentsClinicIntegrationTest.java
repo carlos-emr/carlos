@@ -180,12 +180,13 @@ class ClinicalSummaryAgentsClinicIntegrationTest {
 
     @Test
     void shouldPermitRealDocuments_onlyWithLocalOnlyAndTheClinicAdapter() throws Exception {
-        for (String agent : List.of("clinic", "http", "ollama", "Clinic", "")) {
+        // "clinic " (a trailing space, which java.util.Properties keeps) is the clinic adapter, as the freeze-day check reads it.
+        for (String agent : List.of("clinic", "clinic ", "http", "ollama", "Clinic", "")) {
             for (String mode : new String[] {null, "local-only", " local-only ", "LOCAL-ONLY", "true", "local"}) {
                 Properties properties = new Properties();
                 if (!agent.isEmpty()) properties.setProperty(PREFIX + "agent", agent);
                 if (mode != null) properties.setProperty(ClinicalSummaryAgents.REAL_DOCUMENTS, mode);
-                boolean expected = "clinic".equals(agent) && mode != null && "local-only".equals(mode.trim());
+                boolean expected = "clinic".equals(agent.trim()) && mode != null && "local-only".equals(mode.trim());
                 assertThat(ClinicalSummaryAgents.realDocumentsPermitted(properties)).as(agent + "/" + mode).isEqualTo(expected);
             }
         }
