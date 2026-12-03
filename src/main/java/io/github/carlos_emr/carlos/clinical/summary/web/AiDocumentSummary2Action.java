@@ -123,10 +123,12 @@ public final class AiDocumentSummary2Action extends ActionSupport {
         request.setAttribute("documentSummaryAllowed", !extract.text().isBlank());
         boolean savedOn = saved != null
                 && "true".equals(properties.getProperty(SavedDocumentSummaryService.ENABLED_PROPERTY, "false"));
-        if (savedOn && optedOut(document.patientId())) {
-            // Ben: a patient's opt-out stops every document summary, this button included; nothing is read or made.
+        if (saved != null && saved.summariesRefused(document.patientId())) {
+            // Ben: a patient's opt-out stops every document summary, this button and chart updates included, whether or
+            // not saved summaries are switched on. Nothing is generated or shown.
             request.setAttribute("documentSummaryOptedOut", true);
             request.setAttribute("documentSummaryAllowed", false);
+            request.setAttribute("chartUpdatesEnabled", false);
             return SUCCESS;
         }
         Optional<DocumentSummaryKey> savedKey = savedOn ? savedKey(documentId, document.patientId()) : Optional.empty();
@@ -170,16 +172,6 @@ public final class AiDocumentSummary2Action extends ActionSupport {
     // Saved summaries fail open to the on-demand page: a missing keyring or table, or an unreadable row, only means
     // nothing is reused or kept. Logs carry the failure's class, never text or identifiers.
 
-    private boolean optedOut(int patientId) {
-        try {
-            return saved.optedOut(patientId);
-        } catch (RuntimeException unavailable) {
-            // Cannot tell: refuse, since an opt-out must never be missed (the on-demand page still opens).
-            LOG.warn("The saved-summary opt-out could not be read ({})", unavailable.getClass().getSimpleName());
-            return true;
-        }
-    }
-
     private Optional<DocumentSummaryKey> savedKey(int documentId, int patientId) {
         try {
             return saved.currentKey(documentId, patientId, summarizer);
@@ -191,7 +183,8 @@ public final class AiDocumentSummary2Action extends ActionSupport {
 
     private Optional<SavedDocumentSummary> findSaved(LoggedInInfo user, DocumentSummaryKey key) {
         try {
-            return saved.findCurrent(user, key);
+            // Only what this route could have made itself (review finding S2, D1): a scheduled summary is never shown here.
+            return saved.findCurrent(user, key, java.util.EnumSet.of(Origin.INTERACTIVE));
         } catch (SecurityException denied) {
             throw denied;
         } catch (RuntimeException unavailable) {

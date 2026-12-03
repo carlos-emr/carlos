@@ -249,6 +249,35 @@ class SavedDocumentSummaryServiceUnitTest {
         assertThat(withdrawals).hasSize(1 - left);
     }
 
+    @Test
+    void shouldRefuseSummaries_whenOptedOutOrTheOptOutIsUnreadable() throws Exception {
+        assertThat(service.summariesRefused(PATIENT)).isFalse();
+        dao.optOuts.add(PATIENT);
+        assertThat(service.summariesRefused(PATIENT)).isTrue();
+        dao.tableExists = false; // before the migration nobody can have opted out
+        assertThat(service.summariesRefused(PATIENT)).isFalse();
+        dao.tableExists = null;  // installed but unreadable: fail closed
+        assertThat(service.summariesRefused(PATIENT)).isTrue();
+    }
+
+    @Test
+    void shouldShowNothingAndAuditNothing_whenThePatientOptedOutAfterTheSave() throws Exception {
+        save();
+        dao.optOuts.add(PATIENT); // set around the service: setOptedOut would also have deleted the row
+        assertThat(service.findCurrent(viewer, key())).isEmpty();
+        log.verify(() -> LogAction.addLogSynchronous(any(), eq(SavedDocumentSummaryService.VIEW), anyString(), anyString(),
+                anyInt(), anyString()), Mockito.never());
+    }
+
+    @Test
+    void shouldHideARowOfAnotherOrigin_withoutOpeningOrAuditingIt() throws Exception {
+        save(); // INTERACTIVE
+        assertThat(service.findCurrent(viewer, key(), java.util.EnumSet.of(Origin.SCHEDULED))).isEmpty();
+        log.verify(() -> LogAction.addLogSynchronous(any(), eq(SavedDocumentSummaryService.VIEW), anyString(), anyString(),
+                anyInt(), anyString()), Mockito.never());
+        assertThat(service.findCurrent(viewer, key(), java.util.EnumSet.of(Origin.INTERACTIVE))).isPresent();
+    }
+
     /** The table in memory, with the DAO's contract: idempotent on the key, versioned approval. */
     private static final class FakeDao extends SavedDocumentSummaryDao {
         final List<StoredRow> rows = new ArrayList<>();
@@ -298,6 +327,12 @@ class SavedDocumentSummaryServiceUnitTest {
             int before = rows.size();
             rows.removeIf(r -> r.demographicNo() == demographicNo);
             return before - rows.size();
+        }
+        /** null: the table read fails; false: the migration is not installed. */
+        Boolean tableExists = true;
+        @Override public boolean optOutTableExists() {
+            if (tableExists == null) throw new IllegalStateException("FAKE unreadable");
+            return tableExists;
         }
         @Override public boolean optedOut(int demographicNo) { return optOuts.contains(demographicNo); }
         @Override public boolean optedOutForUpdate(int demographicNo) { return optOuts.contains(demographicNo); }

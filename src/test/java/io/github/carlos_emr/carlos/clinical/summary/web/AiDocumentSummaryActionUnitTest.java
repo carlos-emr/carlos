@@ -416,26 +416,55 @@ class AiDocumentSummaryActionUnitTest extends CarlosUnitTestBase {
     private AiDocumentSummary2Action savedOn() throws Exception {
         when(properties.getProperty(SavedDocumentSummaryService.ENABLED_PROPERTY, "false")).thenReturn("true");
         when(saved.currentKey(eq(42), eq(3001), any())).thenReturn(java.util.Optional.of(KEY));
-        when(saved.findCurrent(user, KEY)).thenReturn(java.util.Optional.empty());
+        when(saved.findCurrent(eq(user), eq(KEY), any())).thenReturn(java.util.Optional.empty());
         when(user.getLoggedInProviderNo()).thenReturn("999998");
         return new AiDocumentSummary2Action(summarizer, saved);
     }
 
     @Test
-    void shouldNeverTouchSavedSummaries_whenTheFlagIsOff() throws Exception {
+    void shouldOnlyReadTheOptOut_whenTheFlagIsOff() throws Exception {
         var withService = new AiDocumentSummary2Action(summarizer, saved);
         assertThat(withService.generate()).isEqualTo(ActionSupport.SUCCESS);
         verify(summarizer).summarize("Blood work planned.");
-        verifyNoInteractions(saved);
+        verify(saved).summariesRefused(3001);
+        verifyNoMoreInteractions(saved);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldRefuseEverySummaryAndChartUpdates_whenThePatientOptedOutWhateverTheFlag(boolean savedOn) throws Exception {
+        var withSaved = savedOn ? savedOn() : new AiDocumentSummary2Action(summarizer, saved);
+        when(saved.summariesRefused(3001)).thenReturn(true);
+        assertThat(withSaved.generate()).isEqualTo(ActionSupport.SUCCESS);
+        verify(summarizer, never()).summarize(anyString());
+        verify(request).setAttribute("documentSummaryOptedOut", true);
+        verify(request).setAttribute("documentSummaryAllowed", false);
+        // The last word on chart updates is "off", whatever the three flags said earlier on the page.
+        var chartUpdates = org.mockito.ArgumentCaptor.forClass(Object.class);
+        verify(request, org.mockito.Mockito.atLeastOnce()).setAttribute(eq("chartUpdatesEnabled"), chartUpdates.capture());
+        assertThat(chartUpdates.getAllValues().getLast()).isEqualTo(false);
+        verify(saved, never()).findCurrent(any(), any(), any());
+        verify(saved, never()).saveDraft(any(), anyInt(), any(), any(), any(), any());
+    }
+
+    @Test
+    void shouldAskOnlyForSummariesThisRouteMade_whenLookingForASavedOne() throws Exception {
+        var withSaved = savedOn();
+        when(summarizer.summarize(anyString())).thenReturn(DocumentSummaryTestFactory.of("FAKE new overview"));
+        when(saved.saveDraft(any(), anyInt(), any(), any(), any(), any()))
+                .thenReturn(DocumentSummarySaveResult.refused(DocumentSummarySaveResult.Outcome.REFUSED_DOCUMENT_CHANGED));
+        withSaved.generate();
+        // A SCHEDULED summary of a real patient is never shown on the plain route (review S2, D1).
+        verify(saved).findCurrent(user, KEY, java.util.EnumSet.of(Origin.INTERACTIVE));
     }
 
     @Test
     void shouldShowTheSavedSummaryWithoutTheModel_whenOneIsCurrent() throws Exception {
         var withSaved = savedOn();
-        var row = new SavedDocumentSummary("0f8fad5b-d9cb-469f-a165-70867728950e", KEY, 3001, Origin.SCHEDULED, null,
+        var row = new SavedDocumentSummary("0f8fad5b-d9cb-469f-a165-70867728950e", KEY, 3001, Origin.INTERACTIVE, "999998",
                 new DraftPayload("{\"overview\":\"FAKE saved overview\",\"points\":[]}"), java.util.Optional.empty(), null, null,
                 TraceCounts.NONE, java.time.Instant.parse("2026-12-03T12:00:00Z"), 0);
-        when(saved.findCurrent(user, KEY)).thenReturn(java.util.Optional.of(row));
+        when(saved.findCurrent(eq(user), eq(KEY), any())).thenReturn(java.util.Optional.of(row));
         assertThat(withSaved.generate()).isEqualTo(ActionSupport.SUCCESS);
         verify(summarizer, never()).summarize(anyString());
         verify(request).setAttribute("documentSummaryOverview", "FAKE saved overview");
@@ -473,20 +502,7 @@ class AiDocumentSummaryActionUnitTest extends CarlosUnitTestBase {
         when(saved.currentKey(eq(42), eq(3001), any())).thenReturn(java.util.Optional.empty());
         assertThat(withSaved.generate()).isEqualTo(ActionSupport.SUCCESS);
         verify(summarizer).summarize("Blood work planned.");
-        verify(saved, never()).findCurrent(any(), any());
+        verify(saved, never()).findCurrent(any(), any(), any());
         verify(saved, never()).saveDraft(any(), anyInt(), any(), any(), any(), any());
-    }
-
-    @ParameterizedTest
-    @ValueSource(booleans = {true, false})
-    void shouldRefuseEverySummary_whenThePatientOptedOutOrTheOptOutCannotBeRead(boolean readable) throws Exception {
-        var withSaved = savedOn();
-        if (readable) when(saved.optedOut(3001)).thenReturn(true);
-        else when(saved.optedOut(3001)).thenThrow(new IllegalStateException("table missing"));
-        assertThat(withSaved.generate()).isEqualTo(ActionSupport.SUCCESS);
-        verify(summarizer, never()).summarize(anyString());
-        verify(request).setAttribute("documentSummaryOptedOut", true);
-        verify(request).setAttribute("documentSummaryAllowed", false);
-        verify(saved, never()).findCurrent(any(), any());
     }
 }
