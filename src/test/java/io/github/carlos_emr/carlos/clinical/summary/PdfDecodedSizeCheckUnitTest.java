@@ -197,6 +197,18 @@ class PdfDecodedSizeCheckUnitTest {
     }
 
     @Test
+    void shouldFindAnObjectStreamHiddenInsideAnotherStreamsData() throws Exception {
+        // PDFBox follows xref offsets, and an offset may point into the middle of another stream's bytes: an object
+        // stream header placed there is invisible to a scan that skips each stream's data.
+        byte[] bomb = deflateZeros(64, new byte[0]);
+        byte[] hidden = concat(ascii("5 0 obj\n<< /Type /ObjStm /N 1 /First 4 /Filter /FlateDecode >>\nstream\n"), bomb);
+        assertThat(PdfDecodedSizeCheck.rawStreamsWithinLimit(streamObject("<< /Length 9 >>", hidden), LIMIT)).isFalse();
+        // The same hidden header with a small stream is read and passes.
+        byte[] small = concat(ascii("5 0 obj\n<< /Type /ObjStm /N 1 /First 4 /Filter /FlateDecode >>\nstream\n"), deflateZeros(1, new byte[0]));
+        assertThat(PdfDecodedSizeCheck.rawStreamsWithinLimit(streamObject("<< /Length 9 >>", small), LIMIT)).isTrue();
+    }
+
+    @Test
     void shouldCountEveryDeflateLayer() throws Exception {
         byte[] once = deflateZeros(64, new byte[0]);
         var twice = new ByteArrayOutputStream();

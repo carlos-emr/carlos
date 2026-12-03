@@ -33,8 +33,10 @@ import java.util.zip.InflaterInputStream;
  * run-length, ASCII85, ASCIIHex, Crypt, anything unknown), a deflate after an image codec, a stream that does not
  * inflate. Ordinary object streams of a PDF 1.5 or later are read the same way and pass.
  *
- * <p>Not covered: syntax that PDFBox accepts and this scanner does not recognise as an object header. The check on
- * the loaded document ({@link ClinicalSummaryTextExtractor}) runs as well, for the streams PDFBox does decode later.
+ * <p>The scan resumes inside each stream's data, so an object header hidden there (an xref offset can point into
+ * another object's bytes) is read like any other. Not covered: syntax that PDFBox accepts and this scanner does not
+ * recognise as an object header. The check on the loaded document ({@link ClinicalSummaryTextExtractor}) runs as
+ * well, for the streams PDFBox does decode later.
  */
 final class PdfDecodedSizeCheck {
     /** Opens a stream's raw (still encoded) bytes. */
@@ -75,7 +77,11 @@ final class PdfDecodedSizeCheck {
                 long decoded = decodedSize(filters, length, () -> new ByteArrayInputStream(pdf, dataStart, length), limit - total);
                 if (decoded < 0) return false;
                 total += decoded;
-                from = Math.max(from, end);
+                // Resume inside the data, not after it: PDFBox follows xref offsets, and an offset may point into the
+                // middle of another stream's bytes, so an object (or object stream) header hidden there must be read
+                // like any other. A header found in compressed data is vanishingly rare; one found in plain data is
+                // processed, and the document refused if it does not decode within the limit (#3630 N2).
+                from = Math.max(from, start);
             }
         } catch (RuntimeException unreadable) {
             // Malformed, or anything else the scan could not make sense of: refuse rather than guess.
