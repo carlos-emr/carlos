@@ -452,8 +452,8 @@ public class HttpMethodGuardFilter implements Filter {
 
         // Judge the path the container mapped and Struts dispatches, not the raw URI.
         // getRequestURI() is NOT decoded: Tomcat keeps %61ddTickler, %2e%2e and ;params as sent,
-        // while it maps (and Struts 7.5 selects the action from, S2-086) the decoded, normalised
-        // servlet path. Matching the raw URI let GET /tickler/%61ddTickler pass as an unknown
+        // while it maps, and Struts (7.4 and 7.5 alike) selects the action from, the decoded,
+        // normalised servlet path. Matching the raw URI let GET /tickler/%61ddTickler pass as an unknown
         // path and run addTickler. ContainerRequestPath gives the path that will actually run.
         // - Reject null bytes (path traversal attack vector) in either form
         // - normalizePath stays as defence in depth (dot segments, repeated slashes, ;params)

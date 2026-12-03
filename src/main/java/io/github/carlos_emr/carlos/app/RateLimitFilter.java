@@ -267,12 +267,10 @@ public final class RateLimitFilter implements Filter {
             return;
         }
 
-        String requestUri = httpRequest.getRequestURI();
-        String contextPath = httpRequest.getContextPath();
-        // Strip context path for path matching
-        String path = (contextPath != null && !contextPath.isEmpty() && requestUri.startsWith(contextPath))
-                ? requestUri.substring(contextPath.length())
-                : requestUri;
+        // Match tiers against the path the container will run, not the raw URI: Tomcat decodes and
+        // normalises the path, so /%6cogin, //login and /./login all run /login and must count
+        // against the /login tier.
+        String path = ContainerRequestPath.of(httpRequest);
 
         // Check global counter
         FixedWindowCounter globalCounter =

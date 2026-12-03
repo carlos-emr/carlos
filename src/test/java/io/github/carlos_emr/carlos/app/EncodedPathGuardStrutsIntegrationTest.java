@@ -34,10 +34,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * Runs a real Tomcat with the real {@link HttpMethodGuardFilter} ahead of the real Struts
- * prepare/execute filters, to pin the behaviour Struts 7.5 introduced (S2-086, CVE-2026-133642):
- * Struts now selects the action from the container's decoded servlet path, so a percent-encoded
- * action name reaches the action. Under Struts 7.4 the raw URI named no action and the request
- * ended in 404; the guard must now judge the decoded path to keep refusing GET on mutators.
+ * prepare/execute filters. Struts selects the action from the container's decoded servlet path, so
+ * a percent-encoded action name reaches the action; this was already so under Struts 7.4 (the
+ * same request ran the action there too), so the guard, which judged the raw URI, let
+ * {@code GET /tickler/%61ddTickler} run a mutator. The guard must judge the decoded path.
  *
  * <p>Requests are written on a raw socket so the percent-encoding reaches Tomcat exactly as an
  * attacker's page would send it.

@@ -430,6 +430,33 @@ class RateLimitFilterTest extends CarlosUnitTestBase {
         }
 
         /**
+         * A percent-encoded path ({@code /%6cogin}) is decoded by Tomcat and runs {@code /login}, so
+         * it must count against the /login tier. The rate tier is chosen from the container's
+         * servlet path, not the raw request URI.
+         */
+        @Test
+        @DisplayName("should match /login path-rate when the request path is percent-encoded")
+        void shouldMatchLoginRate_whenLoginPathIsPercentEncoded() throws Exception {
+            when(mockProperties.isPropertyActive("WAF_RATE_LIMIT_ENABLED")).thenReturn(true);
+            when(mockProperties.getProperty("WAF_RATE_LIMIT_MODE")).thenReturn("enforce");
+            when(mockProperties.getProperty("WAF_RATE_LIMIT_DEFAULT_REQUESTS")).thenReturn("100");
+            when(mockProperties.getProperty("WAF_RATE_LIMIT_DEFAULT_WINDOW_SECONDS")).thenReturn("60");
+            when(mockProperties.getProperty("WAF_RATE_LIMIT_PATHS")).thenReturn("/login=2/60");
+            when(mockProperties.getProperty("WAF_RATE_LIMIT_EXEMPT_IPS")).thenReturn("127.0.0.1,::1");
+            when(mockProperties.getProperty("WAF_RATE_LIMIT_CLEANUP_INTERVAL_SECONDS")).thenReturn("300");
+            filter.init(mock(FilterConfig.class));
+
+            when(request.getRequestURI()).thenReturn("/carlos/%6cogin");
+            when(request.getServletPath()).thenReturn("/login");
+
+            filter.doFilter(request, response, chain);
+            filter.doFilter(request, response, chain);
+            filter.doFilter(request, response, chain);
+
+            verify(response).sendError(eq(429), anyString());
+        }
+
+        /**
          * Boundary check: paths that begin with {@code /login} but extend
          * with a non-{@code /;?} character (e.g., {@code /loginfailed}) MUST
          * NOT match the /login path-rate tier — they fall to the global

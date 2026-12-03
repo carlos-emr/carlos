@@ -492,9 +492,11 @@ default for new code.
 **Migration History**:
 - Struts 2.5.33 → 6.8.0 (January 2026, PR #88) — security fix for CVE-2025-64775
 - Struts 6.8.0 → 7.1.1 (March 2026) — Jakarta EE namespace migration, `com.opensymphony.xwork2.*` → `org.apache.struts2.*`
-- Struts 7.4.0 → 7.5.1 (December 2026) — CVE-2026-133642 (S2-086) and CVE-2026-133637. Struts now picks the action from the
-  container-decoded `servletPath + pathInfo`, not the raw request URI, so a filter that decides by path must use
-  `ContainerRequestPath.of(request)` (`HttpMethodGuardFilter`, `LoginFilter`): `/tickler/%61ddTickler` runs `addTickler`.
+- Struts 7.4.0 → 7.5.1 (December 2026) — CVE-2026-133642 (S2-086) and CVE-2026-133637. Struts picks the action from the
+  container-decoded `servletPath + pathInfo`, not the raw request URI (since 7.5 with nothing taken back from the raw
+  URI, so `/tickler/addTickler;.ico` now runs `addTickler`). A filter that decides by path must therefore use
+  `ContainerRequestPath.of(request)`, as `HttpMethodGuardFilter`, `LoginFilter`, `RateLimitFilter` and the CSRF
+  validation in `CarlosCsrfGuardFilter` do: `/tickler/%61ddTickler` runs `addTickler` on 7.4 and 7.5 alike.
   The CARLOS stacks carry the new `actionExtension` interceptor after `httpMethod`; Fetch Metadata refuses cross-site
   POST navigations with 403; a blank field binds `null` to a boxed type. 7.5.0 is skipped (String-trim regression WW-5871).
 - Caffeine 3.3.1 cache dependency required by Struts for internal caching

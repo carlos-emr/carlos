@@ -11,11 +11,13 @@ import jakarta.servlet.http.HttpServletRequest;
  *
  * <p>Security filters that decide by path must judge the path that will actually run. Tomcat
  * keeps {@link HttpServletRequest#getRequestURI()} exactly as the client sent it (percent-encoded,
- * with path parameters and dot segments), but maps the request, and since Struts 7.5 (S2-086,
- * CVE-2026-133642) Struts selects the action, from the decoded and normalised servlet path. For
- * {@code GET /carlos/tickler/%61ddTickler} the raw URI names no known action while
- * {@code addTickler} runs, and {@code /carlos/ws/%2e%2e/admin/x} starts with an exempt prefix while
- * {@code /admin/x} runs. Comparing against this path closes both gaps.
+ * with path parameters and dot segments), but maps the request, and Struts selects the action,
+ * from the decoded and normalised servlet path. For {@code GET /carlos/tickler/%61ddTickler} the raw
+ * URI names no known action while {@code addTickler} runs, and {@code /carlos/ws/%2e%2e/admin/x}
+ * starts with an exempt prefix while {@code /admin/x} runs; both were already true under Struts 7.4.
+ * Struts 7.5 (S2-086) goes further and maps from {@code servletPath + pathInfo} alone, so
+ * {@code /carlos/tickler/addTickler;.ico}, which 7.4 refused, now runs {@code addTickler} while its
+ * raw URI ends in {@code .ico}. Comparing against this path closes all three gaps.
  *
  * <p>This is a request-dispatch helper for filters mapped on {@code REQUEST}; it does not read the
  * {@code jakarta.servlet.include.*} attributes.
