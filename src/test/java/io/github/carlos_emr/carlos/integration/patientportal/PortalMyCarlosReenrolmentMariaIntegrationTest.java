@@ -1,0 +1,302 @@
+/* SPDX-License-Identifier: GPL-2.0-or-later
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ */
+package io.github.carlos_emr.carlos.integration.patientportal;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.mock;
+
+import io.github.carlos_emr.carlos.commn.dao.PropertyDao;
+import io.github.carlos_emr.carlos.integration.patientportal.PortalMyCarlosDeviceApprovalTypes.Bytes;
+import io.github.carlos_emr.carlos.integration.patientportal.PortalMyCarlosDeviceApprovalTypes.Kind;
+import io.github.carlos_emr.carlos.integration.patientportal.PortalMyCarlosDeviceApprovalTypes.Scope;
+import io.github.carlos_emr.carlos.integration.patientportal.PortalMyCarlosDeviceCodeSyncMariaIntegrationTest.FakeMail;
+import io.github.carlos_emr.carlos.integration.patientportal.PortalMyCarlosDeviceCodeSyncMariaIntegrationTest.FakePortal;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.test.logging.LogCapture;
+import jakarta.persistence.EntityManagerFactory;
+import java.security.SecureRandom;
+import java.sql.Timestamp;
+import java.time.Instant;
+import java.util.Calendar;
+import java.util.List;
+import java.util.Map;
+import java.util.TimeZone;
+import java.util.UUID;
+import java.util.function.Function;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.Isolated;
+
+/**
+ * Re-enrolment (issue #6475 item 7.4) against a real MariaDB schema: a patient whose only device was removed gets
+ * a new one by emailed code on the same binding, and the two SQL reads that decide it run for real
+ * ({@link PortalMyCarlosReenrolmentDao#currentKeyIdsForUpdate}, with its {@code FOR UPDATE}, and the 30-day
+ * {@link PortalMyCarlosReenrolmentDao#codeReenrolmentsSince} join).
+ *
+ * <p>It shares the owned scratch schema, the Spring context and the FAKE portal and mail of
+ * {@link PortalMyCarlosDeviceCodeSyncMariaIntegrationTest}, and like it is skipped unless
+ * {@code -Dmycarlos.code.test.credentials} names that schema's credentials (CI does not set it). Both classes
+ * empty the same tables, so this one runs alone. Every patient, address and key is FAKE.
+ *
+ * @since 2026-12-03
+ */
+@Tag("integration")
+@Isolated
+class PortalMyCarlosReenrolmentMariaIntegrationTest {
+    private static final Calendar UTC = Calendar.getInstance(TimeZone.getTimeZone("UTC"));
+    private static final String SECOND_REQUEST = "8b3f4e5d-6c7b-4a8a-9f9e-2d3c4b5a6f7e";
+    private static final String THIRD_REQUEST = "9c4a5f6e-7d8c-4b9b-8a0f-3e4d5c6b7a8f";
+    private static final String FOURTH_REQUEST = "0d5b6a7f-8e9d-4cac-9b1a-4f5e6d7c8b9a";
+
+    @BeforeAll static void start() throws Exception {
+        PortalMyCarlosDeviceCodeSyncMariaIntegrationTest.start();
+    }
+
+    @AfterAll static void close() {
+        PortalMyCarlosDeviceCodeSyncMariaIntegrationTest.close();
+    }
+
+    @BeforeEach void reset() throws Exception {
+        new PortalMyCarlosDeviceCodeSyncMariaIntegrationTest().reset();
+    }
+
+    private static Map<String, String> settingsMap() {
+        return Map.of(
+                PatientPortalSettings.BASE_URL_KEY, "https://localhost:8455",
+                PatientPortalSettings.CLINIC_ID_KEY, PortalMyCarlosDeviceCodeSyncMariaIntegrationTest.scope.clinicId(),
+                PatientPortalSettings.SERVICE_TOKEN_KEY, "FAKE-service-token-only-00000001",
+                PatientPortalSettings.STAFF_ASSERTION_KEY, PortalTestKeys.PRIVATE_KEY,
+                PatientPortalSettings.STAFF_ASSERTION_KEY_ID, "FAKE-staff-key",
+                PatientPortalSettings.CERTIFICATE_PINS_KEY, PortalTestKeys.UNUSED_TLS_PIN);
+    }
+
+    /** The code job over the real schema, wired as in the code-sync test (its own copy: that one is private). */
+    private static PortalMyCarlosStaffApprovalService service(FakePortal portal) {
+        var context = PortalMyCarlosDeviceCodeSyncMariaIntegrationTest.context;
+        var data = PortalMyCarlosDeviceCodeSyncMariaIntegrationTest.data;
+        Scope scope = PortalMyCarlosDeviceCodeSyncMariaIntegrationTest.scope;
+        var transactions = context.getBean(PortalMyCarlosDeviceApprovalTransactions.class);
+        var factory = context.getBean(EntityManagerFactory.class);
+        var settings = PatientPortalSettings.fromProperties(settingsMap());
+        var current = PortalMyCarlosDeviceApprovalService.Current.fromValidated(settings, scope.canonicalPublicBase(), true, true);
+        var security = mock(SecurityInfoManager.class);
+        org.mockito.Mockito.when(security.hasPrivilege(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.anyString(),
+                org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.anyString())).thenReturn(true);
+        org.mockito.Mockito.when(security.isAllowedAccessToPatientRecord(org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.anyInt())).thenReturn(true);
+        var key = data.path("keys").path("clinic");
+        var clinicKey = PortalMyCarlosDeviceCodeSyncMariaIntegrationTest.clinicKey;
+        var signer = new PortalMyCarlosDeviceApprovalService.Signer() {
+            public PortalMyCarlosDeviceApprovalService.SigningIdentity currentIdentity() {
+                return new PortalMyCarlosDeviceApprovalService.SigningIdentity(key.path("kid").asText(), key.path("spki").asText());
+            }
+            public String sign(Kind kind, Map<String, Object> claims, Scope signedScope,
+                    PortalMyCarlosDeviceApprovalService.SigningIdentity identity) {
+                return PortalMyCarlosDeviceApprovalCrypto.sign(kind, claims, signedScope, clinicKey);
+            }
+        };
+        var random = new SecureRandom();
+        return new PortalMyCarlosStaffApprovalService(transactions, factory, security, context.getBean(PropertyDao.class),
+                () -> current,
+                (sourceAuthorization, transactional) -> new PortalMyCarlosDeviceApprovalService(transactions,
+                        new PortalMyCarlosPatientBindingDao(factory), new PortalMyCarlosDeviceApprovalChallengeDao(factory),
+                        new PortalMyCarlosAcceptedDeviceDao(factory), new PortalMyCarlosDeviceApprovalOutboxDao(factory),
+                        security, transactional, sourceAuthorization, signer, () -> {
+                            byte[] id = new byte[32];
+                            random.nextBytes(id);
+                            return new Bytes(id);
+                        }, UUID::randomUUID, PortalMyCarlosDeviceCodeSyncMariaIntegrationTest.CLOCK, audit -> {}),
+                ignored -> new PortalMyCarlosApprovalClient(portal::call), PortalMyCarlosDeviceCodeSyncMariaIntegrationTest.CLOCK);
+    }
+
+    private static PatientPortalService portalService() {
+        var settings = PatientPortalSettings.fromProperties(settingsMap());
+        return new PatientPortalService(settings, request -> {
+            throw new AssertionError("no real HTTP in this test");
+        }, PortalStaffAssertionSigner.from(settings.staffAssertionPrivateKey()), () -> true);
+    }
+
+    private static FakePortal portal() {
+        var portal = new FakePortal();
+        portal.intent = PortalMyCarlosDeviceCodeSyncMariaIntegrationTest.data.path("flows").path("first").path("intent")
+                .path("compact").asText();
+        return portal;
+    }
+
+    private static long now() {
+        return PortalMyCarlosDeviceCodeSyncMariaIntegrationTest.NOW.get();
+    }
+
+    private static void later(long seconds) {
+        PortalMyCarlosDeviceCodeSyncMariaIntegrationTest.NOW.addAndGet(seconds);
+    }
+
+    private static String sql(String query) throws Exception {
+        try (var c = PortalMyCarlosDeviceCodeSyncMariaIntegrationTest.source.getConnection(); var q = c.createStatement();
+                var r = q.executeQuery(query)) {
+            if (!r.next()) return null;
+            Object value = r.getObject(1);
+            return value == null ? null : String.valueOf(value);
+        }
+    }
+
+    private static String keyId(String device) {
+        return PortalMyCarlosDeviceCodeSyncMariaIntegrationTest.data.path("keys").path(device).path("device_key_id").asText();
+    }
+
+    /** A FAKE first-device request (no predecessor) for patient 1 from another of the fixture's FAKE devices, signed now. */
+    private static String newDeviceIntent(String device, String requestId) throws Exception {
+        var data = PortalMyCarlosDeviceCodeSyncMariaIntegrationTest.data;
+        var claims = PortalMyCarlosDeviceApprovalStateTestSupport.claims(
+                data.path("flows").path("first").path("intent").path("claims"));
+        var key = data.path("keys").path(device);
+        claims.put("candidate_device_key_id", key.path("device_key_id").asText());
+        claims.put("candidate_ed25519_public_key", key.path("ed25519_public_key").asText());
+        claims.put("candidate_x25519_public_key", key.path("x25519_public_key").asText());
+        claims.put("request_id", requestId);
+        claims.put("iat", now());
+        claims.put("exp", now() + 590);
+        return PortalMyCarlosDeviceApprovalCrypto.sign(Kind.INTENT, claims, PortalMyCarlosDeviceCodeSyncMariaIntegrationTest.scope,
+                PortalMyCarlosDeviceApprovalStateTestSupport.privateKey(key, "FAKE_ed25519_private_pkcs8_b64url", "Ed25519"));
+    }
+
+    /** Marks every current device removed by FAKE staff, leaving the row as the staff removal path does. */
+    private static void removeCurrentDevices() throws Exception {
+        try (var c = PortalMyCarlosDeviceCodeSyncMariaIntegrationTest.source.getConnection();
+                var q = c.prepareStatement("UPDATE mycarlos_accepted_device SET removed_at=?, removal_id=UNHEX(REPLACE(UUID(),'-','')), removal_reason='staff', removed_by_provider_no='999998', version=version+1 WHERE removed_at IS NULL")) {
+            q.setTimestamp(1, Timestamp.from(Instant.ofEpochSecond(now())), UTC);
+            assertTrue(q.executeUpdate() > 0);
+        }
+    }
+
+    /** The one open challenge for the device with this FAKE key, base64url. */
+    private static String openChallengeFor(String device) throws Exception {
+        try (var c = PortalMyCarlosDeviceCodeSyncMariaIntegrationTest.source.getConnection();
+                var q = c.prepareStatement("SELECT challenge_id FROM mycarlos_device_approval_challenge WHERE BINARY candidate_device_key_id=BINARY ? AND consumed_at IS NULL AND cancelled_at IS NULL")) {
+            q.setString(1, keyId(device));
+            try (var r = q.executeQuery()) {
+                assertTrue(r.next(), "no open challenge for " + device);
+                String id = PortalMyCarlosDeviceApprovalCodec.base64(r.getBytes(1));
+                assertFalse(r.next());
+                return id;
+            }
+        }
+    }
+
+    /** How many challenges were made for the device with this FAKE key. */
+    private static long challengesFor(String device) throws Exception {
+        try (var c = PortalMyCarlosDeviceCodeSyncMariaIntegrationTest.source.getConnection();
+                var q = c.prepareStatement("SELECT COUNT(*) FROM mycarlos_device_approval_challenge WHERE BINARY candidate_device_key_id=BINARY ?")) {
+            q.setString(1, keyId(device));
+            try (var r = q.executeQuery()) {
+                assertTrue(r.next());
+                return r.getLong(1);
+            }
+        }
+    }
+
+    /** Runs a re-enrolment read as the service does: inside the approval-owned transaction. */
+    private static <T> T inApprovalTransaction(Function<PortalMyCarlosReenrolmentDao, T> read) {
+        var context = PortalMyCarlosDeviceCodeSyncMariaIntegrationTest.context;
+        var dao = new PortalMyCarlosReenrolmentDao(context.getBean(EntityManagerFactory.class));
+        return context.getBean(PortalMyCarlosDeviceApprovalTransactions.class).withApprovalState(() -> read.apply(dao));
+    }
+
+    /** Emails and accepts by code the device that last asked; the code is the last one emailed. */
+    private static void acceptByCode(PortalMyCarlosStaffApprovalService job, FakePortal portal, FakeMail mail, UUID request,
+            String device) throws Exception {
+        portal.send(request, openChallengeFor(device), mail.sent.getLast().replace(" ", "").substring(0, 6));
+        later(30);
+        assertEquals(1, job.syncCodes(portalService(), PortalMyCarlosApprovalPolicy.CODE, mail).accepted());
+    }
+
+    private static UUID firstRequest() {
+        return UUID.fromString(PortalMyCarlosDeviceCodeSyncMariaIntegrationTest.data.path("flows").path("first").path("intent")
+                .path("claims").path("request_id").asText());
+    }
+
+    @Test
+    void shouldReenrolByCodeOnTheSameBinding_afterTheOnlyDeviceWasRemoved() throws Exception {
+        var portal = portal();
+        var mail = new FakeMail();
+        var job = service(portal);
+        job.syncCodes(portalService(), PortalMyCarlosApprovalPolicy.CODE, mail);
+        acceptByCode(job, portal, mail, firstRequest(), "first");
+        String binding = sql("SELECT id FROM mycarlos_patient_binding");
+        String root = sql("SELECT root_device_key_id FROM mycarlos_patient_binding");
+        assertEquals(keyId("first"), root);
+
+        // While the first device can still receive, a new phone with no predecessor gets no challenge.
+        later(60);
+        portal.laterIntents.add(newDeviceIntent("candidate", SECOND_REQUEST));
+        assertEquals(0, job.syncCodes(portalService(), PortalMyCarlosApprovalPolicy.CODE, mail).challenged());
+        assertEquals(0, challengesFor("candidate"));
+        assertEquals(List.of(keyId("first")), inApprovalTransaction(dao -> dao.currentKeyIdsForUpdate(Long.parseLong(binding))));
+
+        // The first device is removed; the same phone asks again and is offered a code on the existing binding.
+        removeCurrentDevices();
+        assertEquals(List.of(), inApprovalTransaction(dao -> dao.currentKeyIdsForUpdate(Long.parseLong(binding))));
+        later(60);
+        portal.laterIntents.add(newDeviceIntent("candidate", THIRD_REQUEST));
+        var run = job.syncCodes(portalService(), PortalMyCarlosApprovalPolicy.CODE, mail);
+        assertEquals(1, run.challenged());
+        assertEquals(1, run.emailed());
+        assertEquals(2, mail.sent.size());
+        assertEquals(binding, sql("SELECT binding_id FROM mycarlos_device_approval_challenge WHERE consumed_at IS NULL AND cancelled_at IS NULL"));
+        assertEquals("code", sql("SELECT approval_kind FROM mycarlos_device_approval_challenge WHERE consumed_at IS NULL AND cancelled_at IS NULL"));
+
+        acceptByCode(job, portal, mail, UUID.fromString(THIRD_REQUEST), "candidate");
+        assertEquals("1", sql("SELECT COUNT(*) FROM mycarlos_patient_binding"));
+        assertEquals(root, sql("SELECT root_device_key_id FROM mycarlos_patient_binding"));
+        assertEquals("2", sql("SELECT COUNT(*) FROM mycarlos_accepted_device"));
+        assertEquals(List.of(keyId("candidate")), inApprovalTransaction(dao -> dao.currentKeyIdsForUpdate(Long.parseLong(binding))));
+        assertEquals("accepted", portal.decisions.getLast().path("status").asText());
+
+        // The 30-day count sees the re-enrolment, not the binding's first (root) device, and nothing after now.
+        String clinic = PortalMyCarlosDeviceCodeSyncMariaIntegrationTest.scope.clinicId();
+        Instant start = Instant.ofEpochSecond(now()).minus(PortalMyCarlosReenrolmentLimit.WINDOW);
+        assertEquals(1L, inApprovalTransaction(dao -> dao.codeReenrolmentsSince(clinic, 1, start)));
+        assertEquals(0L, inApprovalTransaction(dao -> dao.codeReenrolmentsSince(clinic, 1, Instant.ofEpochSecond(now()))));
+        assertEquals(0L, inApprovalTransaction(dao -> dao.codeReenrolmentsSince(clinic, 2, start)));
+    }
+
+    @Test
+    void shouldLeaveASecondCodeReenrolmentForStaff_untilThirtyDaysHavePassed() throws Exception {
+        var portal = portal();
+        var mail = new FakeMail();
+        var job = service(portal);
+        job.syncCodes(portalService(), PortalMyCarlosApprovalPolicy.CODE, mail);
+        acceptByCode(job, portal, mail, firstRequest(), "first");
+        removeCurrentDevices();
+        later(60);
+        portal.laterIntents.add(newDeviceIntent("candidate", SECOND_REQUEST));
+        job.syncCodes(portalService(), PortalMyCarlosApprovalPolicy.CODE, mail);
+        acceptByCode(job, portal, mail, UUID.fromString(SECOND_REQUEST), "candidate");
+
+        // Lost again within the month: the next phone is left for staff, with no email and no challenge.
+        removeCurrentDevices();
+        later(60);
+        int emailed = mail.sent.size();
+        portal.laterIntents.add(newDeviceIntent("rogue", THIRD_REQUEST));
+        try (var log = LogCapture.forLogger(PortalMyCarlosStaffApprovalService.class)) {
+            var run = job.syncCodes(portalService(), PortalMyCarlosApprovalPolicy.CODE, mail);
+            assertEquals(0, run.challenged());
+            assertTrue(log.messages().contains("myCarlos device approval goes to staff: " + PortalMyCarlosReenrolmentLimit.REASON),
+                    String.valueOf(log.messages()));
+        }
+        assertEquals(emailed, mail.sent.size());
+        assertEquals(0, challengesFor("rogue"));
+
+        // Past 30 days from the re-enrolment, a new request is offered a code again.
+        later(PortalMyCarlosReenrolmentLimit.WINDOW.getSeconds() + 1);
+        portal.laterIntents.add(newDeviceIntent("predecessor", FOURTH_REQUEST));
+        var run = job.syncCodes(portalService(), PortalMyCarlosApprovalPolicy.CODE, mail);
+        assertEquals(1, run.challenged());
+        assertEquals(emailed + 1, mail.sent.size());
+        assertEquals(1, challengesFor("predecessor"));
+    }
+}
