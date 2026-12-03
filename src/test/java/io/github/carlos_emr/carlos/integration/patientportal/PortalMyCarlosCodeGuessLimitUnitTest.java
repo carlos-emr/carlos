@@ -22,6 +22,7 @@
 package io.github.carlos_emr.carlos.integration.patientportal;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -68,16 +69,51 @@ class PortalMyCarlosCodeGuessLimitUnitTest {
     @Test
     @DisplayName("should close the clinic's codes at the clinic-wide cap and not before")
     void shouldBeClinicReached_atTheCapAndNotBelow() {
-        int cap = PortalMyCarlosCodeGuessLimit.MAX_WRONG_CODES_PER_CLINIC;
+        for (int cap : new int[] {PortalMyCarlosCodeGuessLimit.DEFAULT_MAX_WRONG_CODES_PER_CLINIC,
+                PortalMyCarlosCodeGuessLimit.MIN_CLINIC_CAP, PortalMyCarlosCodeGuessLimit.MAX_CLINIC_CAP}) {
+            assertThat(cap).isGreaterThan(PortalMyCarlosCodeGuessLimit.MAX_WRONG_CODES);
+            assertThat(PortalMyCarlosCodeGuessLimit.clinicReached(0, cap)).isFalse();
+            assertThat(PortalMyCarlosCodeGuessLimit.clinicReached(cap - 1, cap)).isFalse();
+            assertThat(PortalMyCarlosCodeGuessLimit.clinicReached(cap, cap)).isTrue();
+            assertThat(PortalMyCarlosCodeGuessLimit.clinicReached(cap + 1, cap)).isTrue();
+            // A patient at their own limit is not yet the clinic's, even at the lowest cap.
+            assertThat(PortalMyCarlosCodeGuessLimit.clinicReached(PortalMyCarlosCodeGuessLimit.MAX_WRONG_CODES, cap)).isFalse();
+        }
+        assertThat(PortalMyCarlosCodeGuessLimit.DEFAULT_MAX_WRONG_CODES_PER_CLINIC).isEqualTo(100);
+    }
 
-        assertThat(cap).isEqualTo(100);
-        assertThat(cap).isGreaterThan(PortalMyCarlosCodeGuessLimit.MAX_WRONG_CODES);
-        assertThat(PortalMyCarlosCodeGuessLimit.clinicReached(0)).isFalse();
-        assertThat(PortalMyCarlosCodeGuessLimit.clinicReached(cap - 1)).isFalse();
-        assertThat(PortalMyCarlosCodeGuessLimit.clinicReached(cap)).isTrue();
-        assertThat(PortalMyCarlosCodeGuessLimit.clinicReached(cap + 1)).isTrue();
-        // A patient at their own limit is not yet the clinic's.
-        assertThat(PortalMyCarlosCodeGuessLimit.clinicReached(PortalMyCarlosCodeGuessLimit.MAX_WRONG_CODES)).isFalse();
+    @Test
+    @DisplayName("should use 100 when the clinic cap setting is unset or blank")
+    void shouldUseTheDefaultCap_whenTheSettingIsUnsetOrBlank() {
+        assertThat(PortalMyCarlosCodeGuessLimit.CLINIC_CAP_PROPERTY).isEqualTo("mycarlos.approval.clinic_wrong_code_cap");
+        assertThat(PortalMyCarlosCodeGuessLimit.clinicCap(key -> null)).isEqualTo(100);
+        assertThat(PortalMyCarlosCodeGuessLimit.clinicCap(key -> "")).isEqualTo(100);
+        assertThat(PortalMyCarlosCodeGuessLimit.clinicCap(key -> "   ")).isEqualTo(100);
+    }
+
+    @Test
+    @DisplayName("should read the clinic cap from its own setting, from 20 to 500 inclusive, trimmed")
+    void shouldReadTheCap_fromItsOwnSettingWithinTheBounds() {
+        assertThat(PortalMyCarlosCodeGuessLimit.MIN_CLINIC_CAP).isEqualTo(20);
+        assertThat(PortalMyCarlosCodeGuessLimit.MAX_CLINIC_CAP).isEqualTo(500);
+        assertThat(PortalMyCarlosCodeGuessLimit.clinicCap(key -> "20")).isEqualTo(20);
+        assertThat(PortalMyCarlosCodeGuessLimit.clinicCap(key -> "500")).isEqualTo(500);
+        assertThat(PortalMyCarlosCodeGuessLimit.clinicCap(key -> " 250 ")).isEqualTo(250);
+        // Only its own key is asked for.
+        assertThat(PortalMyCarlosCodeGuessLimit.clinicCap(
+                key -> PortalMyCarlosCodeGuessLimit.CLINIC_CAP_PROPERTY.equals(key) ? "300" : "20")).isEqualTo(300);
+    }
+
+    @Test
+    @DisplayName("should refuse a clinic cap that is out of range or not a whole number, naming the setting")
+    void shouldRefuseTheCap_whenOutOfRangeOrNotAWholeNumber() {
+        for (String bad : new String[] {"19", "0", "501", "9999", "-100", "+100", "1e2", "100.0", "100 0", "abc",
+                "99999999999", "١٠٠"}) {
+            assertThatThrownBy(() -> PortalMyCarlosCodeGuessLimit.clinicCap(key -> bad))
+                    .as(bad)
+                    .isInstanceOf(PatientPortalConfigurationException.class)
+                    .hasMessage("mycarlos.approval.clinic_wrong_code_cap must be a whole number from 20 to 500");
+        }
     }
 
     @Test

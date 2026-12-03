@@ -40,6 +40,11 @@ public final class PortalMyCarlosStaffApprovalService {
     private final SecureRandom random = new SecureRandom();
     /** The device-code job's time (code issue, match and email times); the system clock outside tests. */
     private final Clock codeClock;
+    /**
+     * The clinic-wide wrong-code cap ({@link PortalMyCarlosCodeGuessLimit#clinicCap}); the CARLOS property
+     * outside tests. Read once per code-job run, before anything is done, so a bad value stops the run whole.
+     */
+    private final java.util.function.IntSupplier clinicCap;
 
     @org.springframework.beans.factory.annotation.Autowired
     public PortalMyCarlosStaffApprovalService(PortalMyCarlosDeviceApprovalTransactions transactions,
@@ -60,7 +65,18 @@ public final class PortalMyCarlosStaffApprovalService {
             java.util.function.BiFunction<PortalMyCarlosDeviceApprovalService.SourceAuthorization,
                     java.util.function.Supplier<PortalMyCarlosDeviceApprovalService.Current>, PortalMyCarlosDeviceApprovalService> suppliedCore,
             java.util.function.Function<PatientPortalService, PortalMyCarlosApprovalClient> suppliedClient, Clock codeClock) {
+        this(transactions, factory, security, properties, suppliedCurrent, suppliedCore, suppliedClient, codeClock,
+                PortalMyCarlosCodeGuessLimit::clinicCapFromCarlosProperties);
+    }
+    PortalMyCarlosStaffApprovalService(PortalMyCarlosDeviceApprovalTransactions transactions,
+            EntityManagerFactory factory, SecurityInfoManager security, PropertyDao properties,
+            java.util.function.Supplier<PortalMyCarlosDeviceApprovalService.Current> suppliedCurrent,
+            java.util.function.BiFunction<PortalMyCarlosDeviceApprovalService.SourceAuthorization,
+                    java.util.function.Supplier<PortalMyCarlosDeviceApprovalService.Current>, PortalMyCarlosDeviceApprovalService> suppliedCore,
+            java.util.function.Function<PatientPortalService, PortalMyCarlosApprovalClient> suppliedClient, Clock codeClock,
+            java.util.function.IntSupplier clinicCap) {
         this.codeClock = Objects.requireNonNull(codeClock);
+        this.clinicCap = Objects.requireNonNull(clinicCap);
         this.suppliedCurrent = suppliedCurrent;
         this.suppliedCore = suppliedCore;
         this.suppliedClient = suppliedClient;
@@ -74,10 +90,19 @@ public final class PortalMyCarlosStaffApprovalService {
     public record Pending(String challengeId, String challengeSha256, String fingerprint, Instant expiresAt,
             boolean firstDevice, boolean expired) {}
     public record Device(String deviceKeyId, String fingerprint, Instant acceptedAt, Instant removedAt) {}
-    public record State(List<Pending> pending, List<Device> devices, List<String> refusedRequests) {
+    /**
+     * What the patient's Portal page shows. {@code clinicCodesPaused} is true while the clinic-wide
+     * wrong-code cap holds ({@link PortalMyCarlosCodeGuessLimit}): no emailed code is accepted for any
+     * patient and new first devices wait for staff, so staff are told why. It is a clinic fact, not one
+     * about this patient.
+     */
+    public record State(List<Pending> pending, List<Device> devices, List<String> refusedRequests, boolean clinicCodesPaused) {
         public State { pending = List.copyOf(pending);
             devices = List.copyOf(devices);
             refusedRequests = List.copyOf(refusedRequests); }
+        public State(List<Pending> pending, List<Device> devices, List<String> refusedRequests) {
+            this(pending, devices, refusedRequests, false);
+        }
     }
 
     private void requireStaff(LoggedInInfo info, int patient, String level) {
@@ -153,7 +178,26 @@ public final class PortalMyCarlosStaffApprovalService {
                 !Instant.now().isBefore(row.expiresAt()))).toList();
         var history = service.readCurrentAndRetainedHistory(info, patient, 0, 50);
         if (history.more()) throw new IllegalStateException("approval history requires pagination");
-        return new State(pending, history.devices().stream().map(row -> new Device(row.kid(), fingerprint(row.kid()), row.acceptedAt(), row.removedAt())).toList(), List.of());
+        return new State(pending, history.devices().stream().map(row -> new Device(row.kid(), fingerprint(row.kid()), row.acceptedAt(), row.removedAt())).toList(), List.of(),
+                clinicCodesPaused(current()));
+    }
+
+    /**
+     * Whether emailed codes are paused for the whole clinic: the clinic-wide wrong-code cap holds now, or its
+     * setting is invalid (the code job then refuses to run, so no code is issued or accepted either). Read-only;
+     * a count over the clinic, nothing about one patient.
+     */
+    private boolean clinicCodesPaused(PortalMyCarlosDeviceApprovalService.Current binding) {
+        int cap;
+        try {
+            cap = clinicCap.getAsInt();
+        } catch (PatientPortalConfigurationException invalid) {
+            return true;
+        }
+        var limit = new PortalMyCarlosCodeGuessLimit(factory);
+        Instant since = PortalMyCarlosCodeGuessLimit.windowStart(codeClock.instant());
+        return transactions.withApprovalState(() ->
+                PortalMyCarlosCodeGuessLimit.clinicReached(limit.wrongCodesInClinicSince(binding.clinic, since), cap));
     }
 
     /** Explicit staff operation. Clinic-wide routing is filtered before local challenge creation. */
@@ -199,7 +243,7 @@ public final class PortalMyCarlosStaffApprovalService {
         }
         if (!complete) throw new IllegalStateException("approval request polling limit reached");
         var state = read(info, patient);
-        return new State(state.pending(), state.devices(), refused);
+        return new State(state.pending(), state.devices(), refused, state.clinicCodesPaused());
     }
 
     /** A durable refusal is an explicit processed outcome, so an old expired request cannot block newer ones. */
@@ -365,6 +409,9 @@ public final class PortalMyCarlosStaffApprovalService {
     CodeSyncResult syncCodes(PatientPortalService portal, PortalMyCarlosApprovalPolicy policy, CodeMail mail) {
         Objects.requireNonNull(policy);
         Objects.requireNonNull(mail);
+        // Before anything else: an invalid cap setting stops the run here, with nothing read or sent, rather
+        // than failing each code in turn (which the job would pass over and lose).
+        int cap = clinicCap.getAsInt();
         var binding = current();
         Runnable fence = () -> {
             requireClientTarget(portal, binding, PortalJob.PERMISSION_APPROVAL_REQUESTS_READ, "GET",
@@ -377,8 +424,8 @@ public final class PortalMyCarlosStaffApprovalService {
         int[] passed = new int[1];
         // A portal call that fails stops only its own pass: a listing the portal can't serve right
         // now must not hold back codes already on their way (the follow-up pass).
-        portalPass("readCodes", () -> readCodes(binding, fence, client, counts, passed));
-        portalPass("readRequests", () -> readRequests(binding, fence, client, policy, mail, counts, passed));
+        portalPass("readCodes", () -> readCodes(binding, fence, client, counts, passed, cap));
+        portalPass("readRequests", () -> readRequests(binding, fence, client, policy, mail, counts, passed, cap));
         followUp(binding, fence, client, policy, mail, counts, passed);
         return new CodeSyncResult(counts[0], counts[1], counts[2], counts[3], counts[4], counts[5], counts[6]);
     }
@@ -452,7 +499,7 @@ public final class PortalMyCarlosStaffApprovalService {
     }
 
     private void readCodes(PortalMyCarlosDeviceApprovalService.Current binding, Runnable fence,
-            PortalMyCarlosApprovalClient client, int[] counts, int[] passed) {
+            PortalMyCarlosApprovalClient client, int[] counts, int[] passed, int cap) {
         long after = cursor(CODE_CURSOR, binding);
         for (int pageNo = 0; pageNo < PAGES_PER_RUN; pageNo++) {
             fence.run();
@@ -469,7 +516,7 @@ public final class PortalMyCarlosStaffApprovalService {
                 long previous = after;
                 PortalMyCarlosDeviceApprovalChallenge challenge;
                 try {
-                    challenge = settleCode(binding, sent, previous, counts);
+                    challenge = settleCode(binding, sent, previous, counts, cap);
                 } catch (PatientPortalException failure) {
                     throw failure;
                 } catch (RuntimeException failure) {
@@ -515,7 +562,7 @@ public final class PortalMyCarlosStaffApprovalService {
      * @return the code challenge it was sent for, or null when it is not one of this clinic's
      */
     private PortalMyCarlosDeviceApprovalChallenge settleCode(PortalMyCarlosDeviceApprovalService.Current binding,
-            PortalMyCarlosApprovalClient.Code sent, long after, int[] counts) {
+            PortalMyCarlosApprovalClient.Code sent, long after, int[] counts, int cap) {
         var codes = new PortalMyCarlosDeviceApprovalCodeDao(factory);
         var challenges = new PortalMyCarlosDeviceApprovalChallengeDao(factory);
         var key = PortalMyCarlosClinicCode.serverKey();
@@ -546,7 +593,7 @@ public final class PortalMyCarlosStaffApprovalService {
                         boolean closed = PortalMyCarlosCodeGuessLimit.reached(
                                 limit.wrongCodesSince(binding.clinic, row.demographicNo(), windowStart))
                                 || PortalMyCarlosCodeGuessLimit.clinicReached(
-                                        limit.wrongCodesInClinicSince(binding.clinic, windowStart));
+                                        limit.wrongCodesInClinicSince(binding.clinic, windowStart), cap);
                         boolean matches = PortalMyCarlosClinicCode.matches(key, current.keyId().copy(),
                                 current.mac().copy(), row.requestId().toString(), sent.codeR());
                         var verdict = PortalMyCarlosCodeGuessLimit.verdict(closed, matches);
@@ -618,7 +665,7 @@ public final class PortalMyCarlosStaffApprovalService {
 
     private void readRequests(PortalMyCarlosDeviceApprovalService.Current binding, Runnable fence,
             PortalMyCarlosApprovalClient client, PortalMyCarlosApprovalPolicy policy, CodeMail mail, int[] counts,
-            int[] passed) {
+            int[] passed, int cap) {
         long after = cursor(REQUEST_CURSOR, binding);
         for (int pageNo = 0; pageNo < PAGES_PER_RUN; pageNo++) {
             fence.run();
@@ -633,7 +680,7 @@ public final class PortalMyCarlosStaffApprovalService {
             fence.run();
             for (var request : page.records()) {
                 try {
-                    issueCode(binding, fence, client, policy, mail, request, counts);
+                    issueCode(binding, fence, client, policy, mail, request, counts, cap);
                 } catch (PatientPortalException failure) {
                     // Only publishing a challenge reaches the portal here. An expired one is recorded;
                     // anything else is published again by the follow-up pass.
@@ -661,7 +708,7 @@ public final class PortalMyCarlosStaffApprovalService {
 
     private void issueCode(PortalMyCarlosDeviceApprovalService.Current binding, Runnable fence,
             PortalMyCarlosApprovalClient client, PortalMyCarlosApprovalPolicy policy, CodeMail mail,
-            PortalMyCarlosApprovalClient.Request request, int[] counts) {
+            PortalMyCarlosApprovalClient.Request request, int[] counts, int cap) {
         // A re-link or recovery keeps its existing device's approval and never needs a code.
         if (!firstDevice(request.intent())) return;
         int patient = request.demographicNo();
@@ -670,7 +717,7 @@ public final class PortalMyCarlosStaffApprovalService {
         if (saved != null && !"prepared".equals(saved)) return;
         if (saved == null) {
             String fallback = staffFallback(policy, () -> codeNotSentRecently(binding, patient),
-                    () -> tooManyWrongCodes(binding, patient), () -> tooManyWrongCodesInClinic(binding),
+                    () -> tooManyWrongCodes(binding, patient), () -> tooManyWrongCodesInClinic(binding, cap),
                     () -> mail.reach(patient).fallback());
             if (fallback != null) {
                 // Fixed text and a fixed reason only: no address, patient or request.
@@ -881,11 +928,11 @@ public final class PortalMyCarlosStaffApprovalService {
      * Whether too many wrong codes were typed lately across all of the clinic's patients, so every new
      * request goes to staff. See {@link PortalMyCarlosCodeGuessLimit}.
      */
-    private boolean tooManyWrongCodesInClinic(PortalMyCarlosDeviceApprovalService.Current binding) {
+    private boolean tooManyWrongCodesInClinic(PortalMyCarlosDeviceApprovalService.Current binding, int cap) {
         var limit = new PortalMyCarlosCodeGuessLimit(factory);
         Instant since = PortalMyCarlosCodeGuessLimit.windowStart(codeClock.instant());
         return transactions.withApprovalState(() ->
-                PortalMyCarlosCodeGuessLimit.clinicReached(limit.wrongCodesInClinicSince(binding.clinic, since)));
+                PortalMyCarlosCodeGuessLimit.clinicReached(limit.wrongCodesInClinicSince(binding.clinic, since), cap));
     }
 
     /**
