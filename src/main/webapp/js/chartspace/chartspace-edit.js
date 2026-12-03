@@ -206,6 +206,54 @@
     return out;
   }
 
+  /**
+   * Adds a widget at the top of a region, "always shown" so the provider sees it even before it has
+   * data. Its id is the next free w1, w2...
+   *
+   * @param {object} layout the layout
+   * @param {{type: string, title: string, settings: object}} widget the widget
+   * @param {string} region top, left or right
+   * @return {?{layout: object, id: string}} the new layout and the widget's id, or null when the
+   *         region is the full top row
+   */
+  function addWidget(layout, widget, region) {
+    var out = copy(layout);
+    if (REGIONS.indexOf(region) === -1 || (region === 'top' && out.top.length >= TOP_MAX)) {
+      return null;
+    }
+    out.widgets = out.widgets && typeof out.widgets === 'object' ? out.widgets : {};
+    var n = 1;
+    while (own(out.widgets, 'w' + n)) {
+      n++;
+    }
+    var id = 'w' + n;
+    out.widgets[id] = { type: widget.type, title: widget.title, settings: widget.settings };
+    out[region].unshift(id);
+    out.boxes[id] = { mode: 'always' };
+    return { layout: out, id: id };
+  }
+
+  /** @return a layout without the widget: its place, settings and definition are all removed */
+  function removeWidget(layout, id) {
+    var out = copy(layout);
+    if (!out.widgets || !own(out.widgets, id)) {
+      return out;
+    }
+    delete out.widgets[id];
+    delete out.boxes[id];
+    REGIONS.forEach(function (region) {
+      out[region] = out[region].filter(function (x) {
+        return x !== id;
+      });
+    });
+    return out;
+  }
+
+  /** @return whether id is one of the layout's own widgets */
+  function isWidget(layout, id) {
+    return !!(layout && layout.widgets && typeof layout.widgets === 'object' && own(layout.widgets, id));
+  }
+
   /** @return white or black heading text, whichever reads on the colour */
   function textOn(color) {
     if (typeof color !== 'string' || !COLOR.test(color)) {
@@ -227,6 +275,9 @@
     resetBox: resetBox,
     moveTo: moveTo,
     moveBy: moveBy,
+    addWidget: addWidget,
+    removeWidget: removeWidget,
+    isWidget: isWidget,
     textOn: textOn
   };
 

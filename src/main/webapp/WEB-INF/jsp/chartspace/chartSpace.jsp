@@ -158,6 +158,22 @@
 <fmt:message key="chartspace.edit.resetDone" var="csEdit_resetDone"/>
 <fmt:message key="chartspace.edit.edited" var="csEdit_edited"/>
 <fmt:message key="chartspace.edit.topFull" var="csEdit_topFull"/>
+<fmt:message key="chartspace.edit.addWidget" var="csEdit_addWidget"/>
+<fmt:message key="chartspace.edit.widgetType" var="csEdit_widgetType"/>
+<fmt:message key="chartspace.edit.widgetLatest" var="csEdit_widgetLatest"/>
+<fmt:message key="chartspace.edit.widgetFindings" var="csEdit_widgetFindings"/>
+<fmt:message key="chartspace.edit.widgetLinks" var="csEdit_widgetLinks"/>
+<fmt:message key="chartspace.edit.widgetTitle" var="csEdit_widgetTitle"/>
+<fmt:message key="chartspace.edit.widgetSearch" var="csEdit_widgetSearch"/>
+<fmt:message key="chartspace.edit.widgetChoices" var="csEdit_widgetChoices"/>
+<fmt:message key="chartspace.edit.widgetNone" var="csEdit_widgetNone"/>
+<fmt:message key="chartspace.edit.widgetLoading" var="csEdit_widgetLoading"/>
+<fmt:message key="chartspace.edit.widgetOptionsFailed" var="csEdit_widgetOptionsFailed"/>
+<fmt:message key="chartspace.edit.widgetPickOne" var="csEdit_widgetPickOne"/>
+<fmt:message key="chartspace.edit.widgetAdd" var="csEdit_widgetAdd"/>
+<fmt:message key="chartspace.edit.cancel" var="csEdit_cancel"/>
+<fmt:message key="chartspace.edit.removeWidget" var="csEdit_removeWidget"/>
+<fmt:message key="chartspace.edit.widgetRemoved" var="csEdit_widgetRemoved"/>
 <!DOCTYPE html>
 <html lang="${pageContext.request.locale.language}">
 <head>
@@ -176,6 +192,7 @@
     <fmt:message key="${csLayoutLabelKey}" var="csLayoutName"/>
     <span id="cs-layout-name" class="cs-layout-name"><carlos:encode value="${csLayoutLabel}"/> <carlos:encode value="${csLayoutName}"/><span id="cs-layout-edited"${csLayoutCustomised ? '' : ' hidden'}> <carlos:encode value="${csEdit_edited}"/></span></span>
     <c:if test="${csCanEditLayout}">
+        <button type="button" id="cs-layout-add-widget" class="btn btn-outline-secondary btn-sm"><carlos:encode value="${csEdit_addWidget}"/></button>
         <button type="button" id="cs-layout-reset" class="btn btn-outline-secondary btn-sm" hidden><carlos:encode value="${csEdit_resetLayout}"/></button>
         <c:if test="${csCanSaveClinicLayout}">
             <button type="button" id="cs-layout-save-clinic" class="btn btn-outline-secondary btn-sm"><carlos:encode value="${csEdit_saveClinic}"/></button>
@@ -313,7 +330,23 @@
                     clinicSaved: '${carlos:forJavaScript(csEdit_clinicSaved)}',
                     resetDone: '${carlos:forJavaScript(csEdit_resetDone)}',
                     edited: '${carlos:forJavaScript(csEdit_edited)}',
-                    topFull: '${carlos:forJavaScript(csEdit_topFull)}'
+                    topFull: '${carlos:forJavaScript(csEdit_topFull)}',
+                    addWidget: '${carlos:forJavaScript(csEdit_addWidget)}',
+                    widgetType: '${carlos:forJavaScript(csEdit_widgetType)}',
+                    widgetLatest: '${carlos:forJavaScript(csEdit_widgetLatest)}',
+                    widgetFindings: '${carlos:forJavaScript(csEdit_widgetFindings)}',
+                    widgetLinks: '${carlos:forJavaScript(csEdit_widgetLinks)}',
+                    widgetTitle: '${carlos:forJavaScript(csEdit_widgetTitle)}',
+                    widgetSearch: '${carlos:forJavaScript(csEdit_widgetSearch)}',
+                    widgetChoices: '${carlos:forJavaScript(csEdit_widgetChoices)}',
+                    widgetNone: '${carlos:forJavaScript(csEdit_widgetNone)}',
+                    widgetLoading: '${carlos:forJavaScript(csEdit_widgetLoading)}',
+                    widgetOptionsFailed: '${carlos:forJavaScript(csEdit_widgetOptionsFailed)}',
+                    widgetPickOne: '${carlos:forJavaScript(csEdit_widgetPickOne)}',
+                    widgetAdd: '${carlos:forJavaScript(csEdit_widgetAdd)}',
+                    cancel: '${carlos:forJavaScript(csEdit_cancel)}',
+                    removeWidget: '${carlos:forJavaScript(csEdit_removeWidget)}',
+                    widgetRemoved: '${carlos:forJavaScript(csEdit_widgetRemoved)}'
                 },
                 titles: {
                     allergies: '${carlos:forJavaScript(csTitleAllergies)}',

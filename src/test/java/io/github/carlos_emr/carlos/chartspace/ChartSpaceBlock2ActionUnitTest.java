@@ -74,6 +74,8 @@ class ChartSpaceBlock2ActionUnitTest {
     private ChartSpaceBlock2Action action;
     // The legacy navbar gate's role checks: every box allowed unless a test says otherwise.
     private ChartSpaceRoleChecks roles;
+    // Widgets of the provider's layout; none unless a test adds one.
+    private ChartSpaceWidgetResolver widgets;
 
     @BeforeEach
     void setUp() {
@@ -87,6 +89,7 @@ class ChartSpaceBlock2ActionUnitTest {
         ActionContext.of().withServletRequest(request).withServletResponse(response).bind();
         securityInfoManager = mock(SecurityInfoManager.class);
         roles = mock(ChartSpaceRoleChecks.class);
+        widgets = mock(ChartSpaceWidgetResolver.class);
         when(roles.hasReadAccess(anyString(), anyString())).thenReturn(true);
         caseManagementManager = mock(CaseManagementManager.class);
         // Everything the validator checks after _eChart r is granted here; each test still grants _eChart itself.
@@ -99,7 +102,7 @@ class ChartSpaceBlock2ActionUnitTest {
         // A mock does not run interface default methods; the endpoint calls load(context).
         when(loader.load(any(ChartSpaceBlockContext.class))).thenCallRealMethod();
         action = new ChartSpaceBlock2Action(new ChartSpaceRequestValidator(securityInfoManager, caseManagementManager),
-                new ChartSpaceBlockResolver(List.of(loader)), roles);
+                new ChartSpaceBlockResolver(List.of(loader)), widgets, roles);
         request.setParameter("id", AllergyBlockLoader.BLOCK_ID);
     }
 
@@ -169,7 +172,7 @@ class ChartSpaceBlock2ActionUnitTest {
         when(medications.load(info, 2)).thenReturn(new MedicationBlockDto(BlockStatus.OK, List.of(
                 new MedicationBlockDto.Item("FAKE BRAND", "FAKE DRUG 1 TID", true, true, false, false, false))));
         action = new ChartSpaceBlock2Action(new ChartSpaceRequestValidator(securityInfoManager, caseManagementManager),
-                new ChartSpaceBlockResolver(List.of(loader, medications)), roles);
+                new ChartSpaceBlockResolver(List.of(loader, medications)), widgets, roles);
         request.setParameter("demographicNo", "2");
         request.setParameter("id", MedicationBlockLoader.BLOCK_ID);
         allowEChartRead();
@@ -191,7 +194,7 @@ class ChartSpaceBlock2ActionUnitTest {
         when(roleAware.blockId()).thenReturn("roleAware");
         when(roleAware.load(any(ChartSpaceBlockContext.class))).thenReturn(new RowBlockDto(BlockStatus.EMPTY, List.of()));
         action = new ChartSpaceBlock2Action(new ChartSpaceRequestValidator(securityInfoManager, caseManagementManager),
-                new ChartSpaceBlockResolver(List.of(roleAware)), roles);
+                new ChartSpaceBlockResolver(List.of(roleAware)), widgets, roles);
         request.setParameter("demographicNo", "2");
         request.setParameter("id", "roleAware");
         allowEChartRead();
@@ -216,7 +219,7 @@ class ChartSpaceBlock2ActionUnitTest {
         when(plain.blockId()).thenReturn("plain");
         when(plain.load(any(ChartSpaceBlockContext.class))).thenReturn(new RowBlockDto(BlockStatus.EMPTY, List.of()));
         action = new ChartSpaceBlock2Action(new ChartSpaceRequestValidator(securityInfoManager, caseManagementManager),
-                new ChartSpaceBlockResolver(List.of(history, plain)), roles);
+                new ChartSpaceBlockResolver(List.of(history, plain)), widgets, roles);
         request.setParameter("demographicNo", "2");
         allowEChartRead();
 
@@ -256,6 +259,27 @@ class ChartSpaceBlock2ActionUnitTest {
                 ChartSpaceCppBlocks.OTHER_MEDS, ChartSpaceCppBlocks.RISK_FACTORS);
         assertThat(LegacyNavbarCommands.blockIds()).containsExactlyInAnyOrderElementsOf(
                 ChartSpaceTestBlocks.BUILT.stream().filter(id -> !history.contains(id)).toList());
+    }
+
+    @Test
+    void shouldServeAWidget_withTheSettingsOfTheProvidersOwnLayout() throws Exception {
+        ChartSpaceWidgetType type = mock(ChartSpaceWidgetType.class);
+        java.util.Map<String, Object> settings = java.util.Map.of("mtype", "ECG");
+        when(widgets.find("999998", "w3")).thenReturn(java.util.Optional.of(
+                new ChartSpaceWidgetResolver.Found(new ChartSpaceWidget("latestResult", "ECG", settings), type)));
+        when(type.load(any(), any())).thenReturn(new RowBlockDto(BlockStatus.OK,
+                List.of(new RowBlockDto.Row("Sinus rhythm", "", "2026-11-14", "", "", List.of()))));
+        request.setParameter("demographicNo", "2");
+        request.setParameter("id", "w3");
+        // A request cannot change the widget's settings: only its id is read.
+        request.setParameter("mtype", "HOLT");
+        allowEChartRead();
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+
+        verify(type).load(new ChartSpaceBlockContext(info, 2, "null,null", null), settings);
+        assertThat(JSON.readTree(response.getContentAsString()).get("items").get(0).get("title").asText())
+                .isEqualTo("Sinus rhythm");
     }
 
     @Test

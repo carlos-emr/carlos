@@ -96,6 +96,11 @@ final class ChartSpaceTestBlocks {
             public boolean onePerLayout() {
                 return one;
             }
+
+            @Override
+            public ChartSpaceBlockData load(ChartSpaceBlockContext context, Map<String, Object> settings) {
+                return new RowBlockDto(BlockStatus.EMPTY, List.of());
+            }
         };
     }
 }

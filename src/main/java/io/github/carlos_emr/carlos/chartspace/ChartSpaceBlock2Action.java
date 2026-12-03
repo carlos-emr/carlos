@@ -64,22 +64,26 @@ public class ChartSpaceBlock2Action extends ActionSupport {
 
     private final transient ChartSpaceRequestValidator validator;
     private final transient ChartSpaceBlockResolver blocks;
+    private final transient ChartSpaceWidgetResolver widgets;
     private final transient ChartSpaceRoleChecks roles;
 
     public ChartSpaceBlock2Action() {
         this(SpringUtils.getBean(ChartSpaceRequestValidator.class),
-                SpringUtils.getBean(ChartSpaceBlockResolver.class));
+                SpringUtils.getBean(ChartSpaceBlockResolver.class), SpringUtils.getBean(ChartSpaceWidgetResolver.class));
     }
 
     @Autowired
-    public ChartSpaceBlock2Action(ChartSpaceRequestValidator validator, ChartSpaceBlockResolver blocks) {
-        this(validator, blocks, ChartSpaceRoleChecks.legacy());
+    public ChartSpaceBlock2Action(ChartSpaceRequestValidator validator, ChartSpaceBlockResolver blocks,
+                                  ChartSpaceWidgetResolver widgets) {
+        this(validator, blocks, widgets, ChartSpaceRoleChecks.legacy());
     }
 
     /** Test seam: {@code roles} replaces the legacy role checks of the navbar gate. */
-    ChartSpaceBlock2Action(ChartSpaceRequestValidator validator, ChartSpaceBlockResolver blocks, ChartSpaceRoleChecks roles) {
+    ChartSpaceBlock2Action(ChartSpaceRequestValidator validator, ChartSpaceBlockResolver blocks,
+                           ChartSpaceWidgetResolver widgets, ChartSpaceRoleChecks roles) {
         this.validator = validator;
         this.blocks = blocks;
+        this.widgets = widgets;
         this.roles = roles;
     }
 
@@ -108,6 +112,15 @@ public class ChartSpaceBlock2Action extends ActionSupport {
 
         Optional<ChartSpaceBlockLoader> loader = blocks.find(request.getParameter("id"));
         if (loader.isEmpty()) {
+            // A widget of the provider's own layout (w1, w2...): its settings come from that layout.
+            Optional<ChartSpaceWidgetResolver.Found> widget = widgets.find(
+                    validated.get().loggedInInfo().getLoggedInProviderNo(), request.getParameter("id"));
+            if (widget.isPresent()) {
+                String program = widget.get().type().needsProgram()
+                        ? ChartProgramContext.resolveForPrint(request, validated.get().loggedInInfo()) : null;
+                return write(response, widget.get().type().load(new ChartSpaceBlockContext(validated.get().loggedInInfo(),
+                        validated.get().demographicNo(), roleNames(request), program), widget.get().widget().settings()));
+            }
             // The requested id is not echoed: it is caller-controlled text.
             response.sendError(HttpServletResponse.SC_NOT_FOUND);
             return NONE;

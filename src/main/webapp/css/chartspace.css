@@ -87,6 +87,10 @@
 .cs-block[data-block="diseaseRegistry"] { --cs-box-color: #5a5a5a; }
 .cs-block[data-block="unresolvedIssues"] { --cs-box-color: #cc9900; }
 .cs-block[data-block="resolvedIssues"] { --cs-box-color: #151b8d; }
+/* A provider's own widgets, coloured by type until they choose a heading colour. */
+.cs-block[data-widget-type="latestResult"] { --cs-box-color: #5c3d7a; }
+.cs-block[data-widget-type="findings"] { --cs-box-color: #4b2e83; }
+.cs-block[data-widget-type="links"] { --cs-box-color: #2f4f4f; }
 
 /* Patient bar: the legacy eChart's lavender band. */
 .cs-header {
@@ -307,6 +311,9 @@
 .cs-field-help { color: var(--cs-muted); font-size: .85em; }
 .cs-position, .cs-colour { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem; }
 .cs-dialog-actions { display: flex; justify-content: space-between; gap: .5rem; margin-top: .75rem; }
+.cs-choices { border: 1px solid var(--cs-border); border-radius: .25rem; margin: 0 0 .25rem; padding: .25rem .5rem; }
+.cs-choice-list { max-height: 14rem; overflow-y: auto; }
+.cs-choice-list .form-check[hidden] { display: none; }
 
 .cs-state { display: flex; gap: .5rem; align-items: flex-start; margin: 0; overflow-wrap: anywhere; }
 .cs-icon { flex: none; font-weight: 700; }

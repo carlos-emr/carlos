@@ -56,6 +56,9 @@
     return node;
   }
 
+  // Widget types that answer the shared row JSON (RowBlockDto), so chartspace-rows.js renders them.
+  var ROW_WIDGETS = ['latestResult', 'findings', 'links'];
+
   // Settled state -> i18n key of the short message written to #cs-announcer.
   var ANNOUNCE = {
     OK: 'announceLoaded',
@@ -187,6 +190,19 @@
     // on the page (chartspace-editor.js) change it and save it; layout is it checked against the
     // blocks this page has and split by mode.
     var serverLayout = options.layout || {};
+    // The layout's own widgets (w1, w2...): the data widgets answer the shared row JSON, so they load
+    // and render like a list block, under the title the provider gave them.
+    var widgetTypes = {};
+    var layoutWidgets = serverLayout.widgets && typeof serverLayout.widgets === 'object' ? serverLayout.widgets : {};
+    Object.keys(layoutWidgets).forEach(function (id) {
+      var widget = layoutWidgets[id];
+      if (widget && ROW_WIDGETS.indexOf(widget.type) !== -1 && typeof cs.rowBlock === 'function'
+          && !Object.prototype.hasOwnProperty.call(blocks, id)) {
+        blocks[id] = cs.rowBlock(id);
+        titles[id] = typeof widget.title === 'string' ? widget.title : '';
+        widgetTypes[id] = widget.type;
+      }
+    });
     var layout = cs.layout.normalizeLayout(serverLayout, Object.keys(blocks));
     var layoutEl = doc.getElementById('cs-layout');
     // Off blocks load too: one that turns out to hold data is shown in the hidden
@@ -228,6 +244,9 @@
     ids.forEach(function (id) {
       var card = el('article', 'cs-block');
       card.setAttribute('data-block', id);
+      if (widgetTypes[id]) {
+        card.setAttribute('data-widget-type', widgetTypes[id]);
+      }
       card.setAttribute('data-state', 'LOADING');
       card.setAttribute('aria-busy', 'true');
       var box = el('div', 'cs-box');

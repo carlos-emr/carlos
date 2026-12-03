@@ -122,6 +122,14 @@ public class ChartSpaceLayoutValidator {
     }
 
     /**
+     * @param typeId a widget type id
+     * @return the registered type, or empty
+     */
+    public Optional<ChartSpaceWidgetType> widgetType(String typeId) {
+        return typeId == null ? Optional.empty() : Optional.ofNullable(widgetTypes.get(typeId));
+    }
+
+    /**
      * @param json a layout document as submitted or stored; may be {@code null}
      * @return the valid layout, or empty when the document is refused outright
      */
