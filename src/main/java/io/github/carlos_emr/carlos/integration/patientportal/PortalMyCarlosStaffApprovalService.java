@@ -520,7 +520,10 @@ public final class PortalMyCarlosStaffApprovalService {
         var challenges = new PortalMyCarlosDeviceApprovalChallengeDao(factory);
         var key = PortalMyCarlosClinicCode.serverKey();
         Instant now = codeClock.instant().truncatedTo(ChronoUnit.SECONDS);
-        return transactions.withApprovalState(() -> {
+        // Set inside the transaction when a right code was turned away by a limit; audited after it, like
+        // every other code.* row, so the log write is never inside the approval transaction.
+        boolean[] rightButLimited = new boolean[1];
+        var settled = transactions.withApprovalState(() -> {
             PortalMyCarlosDeviceApprovalChallenge result = null;
             // Challenge first, then its code: the order the accept path locks them in.
             var found = challenges.findByRequestForUpdate(binding.clinic, sent.requestId());
@@ -544,8 +547,11 @@ public final class PortalMyCarlosStaffApprovalService {
                                 limit.wrongCodesSince(binding.clinic, row.demographicNo(), windowStart))
                                 || PortalMyCarlosCodeGuessLimit.clinicReached(
                                         limit.wrongCodesInClinicSince(binding.clinic, windowStart));
-                        boolean right = !closed && PortalMyCarlosClinicCode.matches(key, current.keyId().copy(),
+                        boolean matches = PortalMyCarlosClinicCode.matches(key, current.keyId().copy(),
                                 current.mac().copy(), row.requestId().toString(), sent.codeR());
+                        var verdict = PortalMyCarlosCodeGuessLimit.verdict(closed, matches);
+                        boolean right = verdict == PortalMyCarlosCodeGuessLimit.Verdict.RIGHT;
+                        rightButLimited[0] = verdict == PortalMyCarlosCodeGuessLimit.Verdict.RIGHT_BUT_LIMITED;
                         var next = right ? current.matched(now) : current.wrong(now);
                         codes.update(current, next);
                         counts[right ? 2 : 3]++;
@@ -555,6 +561,12 @@ public final class PortalMyCarlosStaffApprovalService {
             writeCursor(CODE_CURSOR, binding, after, sent.sequence());
             return result;
         });
+        // A right code turned away by a limit leaves its own audit row (the counted wrong code alone would
+        // read as a bad guess), so staff can see that a real patient was refused and why they were sent on.
+        if (rightButLimited[0] && settled != null) {
+            auditCode(PortalMyCarlosCodeGuessLimit.AUDIT_RIGHT_BUT_LIMITED, settled);
+        }
+        return settled;
     }
 
     /**

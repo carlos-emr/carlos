@@ -81,6 +81,21 @@ class PortalMyCarlosCodeGuessLimitUnitTest {
     }
 
     @Test
+    @DisplayName("should take a matching code as right only when no limit is reached, and audit a right one a limit turned away")
+    void shouldGiveADistinctVerdict_forARightCodeTurnedAwayByALimit() {
+        var right = PortalMyCarlosCodeGuessLimit.Verdict.RIGHT;
+        var wrong = PortalMyCarlosCodeGuessLimit.Verdict.WRONG;
+        var turnedAway = PortalMyCarlosCodeGuessLimit.Verdict.RIGHT_BUT_LIMITED;
+
+        assertThat(PortalMyCarlosCodeGuessLimit.verdict(false, true)).isEqualTo(right);
+        assertThat(PortalMyCarlosCodeGuessLimit.verdict(false, false)).isEqualTo(wrong);
+        // A wrong code is just wrong, with or without a limit: only a matching code can be "turned away".
+        assertThat(PortalMyCarlosCodeGuessLimit.verdict(true, false)).isEqualTo(wrong);
+        assertThat(PortalMyCarlosCodeGuessLimit.verdict(true, true)).isEqualTo(turnedAway);
+        assertThat(PortalMyCarlosCodeGuessLimit.AUDIT_RIGHT_BUT_LIMITED).isEqualTo("code.right_but_limited");
+    }
+
+    @Test
     @DisplayName("should count wrong codes over the 24 hours before now")
     void shouldStartTheWindow_24HoursBeforeNow() {
         Instant now = Instant.parse("2026-12-03T05:00:00Z");

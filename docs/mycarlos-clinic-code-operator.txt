@@ -66,6 +66,9 @@ more:
   - a code submitted for a request still open is not accepted, a right one
     included: it counts as a wrong code, so that request ends at its fifth
     (reason code_attempts), and nothing is approved by code for that patient.
+A right code turned away by either limit is counted as wrong and also leaves one
+audit row, <device approval sync>.code.right_but_limited (request id and patient
+number only), so staff can tell a real patient who was sent on from a bad guess.
 A second, clinic-wide cap counts the same wrong codes over all of the clinic's
 patients. At 100 in the last 24 hours, no code is accepted for any patient (a
 right one included, as above) and every new first-device request goes to staff

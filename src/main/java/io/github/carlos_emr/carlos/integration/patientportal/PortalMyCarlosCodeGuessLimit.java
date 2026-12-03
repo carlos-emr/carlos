@@ -43,6 +43,27 @@ final class PortalMyCarlosCodeGuessLimit {
     static final String REASON = "too many wrong codes lately";
     /** The same for the clinic-wide cap. */
     static final String CLINIC_REASON = "too many wrong codes lately (clinic)";
+    /** The audit action (under the device approval job's prefix) for a right code that a limit turned away. */
+    static final String AUDIT_RIGHT_BUT_LIMITED = "code.right_but_limited";
+
+    /** What a submitted code is taken as once the limits are applied. */
+    enum Verdict {
+        /** Accepted: the code is right and no limit is reached. */
+        RIGHT,
+        /** Counted as a wrong code: it does not match, whether or not a limit is reached. */
+        WRONG,
+        /** The code matched but a limit is reached, so it is counted as wrong and audited as turned away. */
+        RIGHT_BUT_LIMITED
+    }
+
+    /**
+     * What to make of a submitted code: {@code closed} is whether the patient's or the clinic's limit is
+     * reached, {@code matches} whether the code is the one that was emailed.
+     */
+    static Verdict verdict(boolean closed, boolean matches) {
+        if (!matches) return Verdict.WRONG;
+        return closed ? Verdict.RIGHT_BUT_LIMITED : Verdict.RIGHT;
+    }
 
     private final EntityManagerFactory factory;
 
