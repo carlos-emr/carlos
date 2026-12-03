@@ -27,7 +27,7 @@ import org.springframework.stereotype.Service;
 /** Staff application boundary: explicit polling and durable local approval before portal publication. */
 @Service
 public final class PortalMyCarlosStaffApprovalService {
-    private static final String ENABLED = "patient_portal.mycarlos_approval.enabled";
+    static final String ENABLED = "patient_portal.mycarlos_approval.enabled";
     private final PortalMyCarlosDeviceApprovalTransactions transactions;
     private final EntityManagerFactory factory;
     private final SecurityInfoManager security;

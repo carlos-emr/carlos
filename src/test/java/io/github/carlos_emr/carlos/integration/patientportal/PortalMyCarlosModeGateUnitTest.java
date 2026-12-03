@@ -194,6 +194,28 @@ class PortalMyCarlosModeGateUnitTest {
     }
 
     @Test
+    void shouldAuditTheSenderOnce_whenAnApprovalRowFailsAndTheGateAndStateAlternate() {
+        // Clinic mode with every switch on but no go-live reference: the approval check fails, so the approval gate is off.
+        // The sender gate and the staff line, called in turn as a send-page view and a job tick do, must record one
+        // sender outcome, not flip between "off" and "failed" (agent 2's #6500 review).
+        PortalMyCarlosReadiness.useFacts(new AllReadyFacts());
+        allGatesOn("clinic", "https://portal.clinic.example.ca");
+        for (int i = 0; i < 3; i++) {
+            assertThat(PortalMyCarlosDeliveryApplicationService.isEnabled()).isFalse();
+            assertThat(sender()).isEqualTo(new PortalMyCarlosReadiness.StaffState(PortalMyCarlosReadiness.Kind.PAUSED, "goLiveRef"));
+        }
+        verifyAudit("mode=clinic level=sender outcome=failed:goLiveRef", 1);
+        verifyAudit("mode=clinic level=sender outcome=off", 0);
+        verifyAudit("mode=clinic level=approval outcome=failed:goLiveRef", 1);
+
+        // A sender switched off under the same failing approval check is still recorded as off, once.
+        set(PortalMyCarlosDeliveryApplicationService.ENABLED, "false");
+        PortalMyCarlosDeliveryApplicationService.isEnabled();
+        PortalMyCarlosDeliveryApplicationService.isEnabled();
+        verifyAudit("mode=clinic level=sender outcome=off", 1);
+    }
+
+    @Test
     void shouldAuditDemoModeAndTurningTheModeOff_onceEach() {
         allGatesOn("demo", "https://localhost:8455/patient");
         PortalMyCarlosStaffApprovalService.isEnabled();

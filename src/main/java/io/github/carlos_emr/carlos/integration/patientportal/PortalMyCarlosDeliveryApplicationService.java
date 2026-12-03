@@ -96,7 +96,16 @@ public final class PortalMyCarlosDeliveryApplicationService {
         var sender = PortalMyCarlosReadiness.Level.SENDER;
         if (value == null || value.isBlank() || "false".equals(value)) return PortalMyCarlosReadiness.off(sender);
         if (!"true".equals(value)) throw new PatientPortalConfigurationException(ENABLED + " must be true or false");
-        if (!PortalMyCarlosStaffApprovalService.isEnabled()) return PortalMyCarlosReadiness.off(sender);
+        if (!PortalMyCarlosStaffApprovalService.isEnabled()) {
+            // In clinic mode an approval gate that is off only because a readiness row failed is not a switched-off
+            // sender. The sender's own check (its rows include the approval rows, so the first failure is the same)
+            // records the failure staffState shows; logging "off" here made the audit flip between the two each view.
+            if (PortalMyCarlosMode.mode() == PortalMyCarlosMode.Mode.CLINIC && PortalMyCarlosReadiness.approvalSwitchesOn()) {
+                PortalMyCarlosReadiness.check(sender);
+                return false;
+            }
+            return PortalMyCarlosReadiness.off(sender);
+        }
         // Clinic mode: the sender also needs the sealing key material, job credentials and document-ID secret. A failing
         // row pauses sending exactly as switching the sender off does: queued rows stay staged and resume when it passes
         // (current() then throws a plain IllegalStateException, never the outbox's fencing Ineligible).

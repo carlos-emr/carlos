@@ -130,6 +130,15 @@ public final class PortalMyCarlosReadiness {
         return false;
     }
 
+    /**
+     * The approval gate's own switches are on: the portal is configured, delivery is on and the approval switch is
+     * {@code true}. Under an enabled mode, the approval gate is then off only because its readiness check failed.
+     */
+    static boolean approvalSwitchesOn() {
+        return PatientPortalSettings.isConfigured() && PortalMyCarlosDeliverySettings.isEnabled()
+                && "true".equals(PatientPortalSettings.rawProperty(PortalMyCarlosStaffApprovalService.ENABLED));
+    }
+
     /** A gate answered "enabled" in demo mode: returns {@code true} after recording it, once per change. */
     static boolean demo(Level level) {
         record(level, "demo", "ready", null);
@@ -243,8 +252,7 @@ public final class PortalMyCarlosReadiness {
                 return new StaffState(Kind.PAUSED, wrongBase ? PUBLIC_BASE : REASON_CONFIGURATION);
             }
             if (mode == PortalMyCarlosMode.Mode.OFF) return new StaffState(Kind.NOT_ENABLED, null);
-            if (!PatientPortalSettings.isConfigured() || !PortalMyCarlosDeliverySettings.isEnabled()
-                    || !"true".equals(PatientPortalSettings.rawProperty("patient_portal.mycarlos_approval.enabled"))
+            if (!approvalSwitchesOn()
                     || (level == Level.SENDER && !"true".equals(PatientPortalSettings.rawProperty(PortalMyCarlosDeliveryApplicationService.ENABLED)))) {
                 return new StaffState(Kind.PAUSED, REASON_SWITCH_OFF);
             }
