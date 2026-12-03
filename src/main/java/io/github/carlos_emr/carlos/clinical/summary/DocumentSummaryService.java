@@ -193,7 +193,7 @@ public final class DocumentSummaryService {
             if (possessor != null) hit(hits, "possessor");
             List<String> quoted = new ArrayList<>();
             evidence.forEach(item -> quoted.add(item.asText()));
-            if (DocumentSummaryFidelityValidator.evidenceInInjectedLine(quoted, injected)) {
+            if (DocumentSummaryFidelityValidator.evidenceInInjectedLine(quoted, source, injected)) {
                 throw new RuleRefusal("ai_addressed_text", "Summary point cites text addressed to an AI");
             }
             String command = DocumentSummaryFidelityValidator.injectedCommandWord(statement, source, injected);
