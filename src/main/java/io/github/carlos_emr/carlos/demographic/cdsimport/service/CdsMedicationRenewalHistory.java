@@ -8,8 +8,10 @@ import io.github.carlos_emr.carlos.commn.model.Drug;
 import io.github.carlos_emr.carlos.prescript.util.RxUtil;
 import io.github.carlos_emr.carlos.prescript.util.DrugStrength;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Date;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.NavigableSet;
@@ -26,15 +28,38 @@ public final class CdsMedicationRenewalHistory {
         }
     }
 
-    /** A native order can have no imported parent, one verifiable parent, or competing parents. */
-    public record Origin(Drug source, boolean ambiguous) {
-        private static final Origin NONE = new Origin(null, false);
-        private static final Origin AMBIGUOUS = new Origin(null, true);
+    /**
+     * A native order can have no imported parent, one verifiable parent, or competing parents.
+     * Competing parents are kept in {@code candidates}: each matches the order's product and
+     * dispensing unit, so the order's unit is proven whenever every candidate's unit is, whichever
+     * of them it was actually renewed from (issue #6480).
+     */
+    public record Origin(Drug source, boolean ambiguous, List<Drug> candidates) {
+        private static final Origin NONE = new Origin(null, false, List.of());
+
+        public Origin {
+            candidates = List.copyOf(candidates);
+        }
+
+        public Origin(Drug source, boolean ambiguous) {
+            this(source, ambiguous, List.of());
+        }
+
+        /** The imported rows this order may have been renewed from; empty when it has none. */
+        public List<Drug> sources() {
+            return source != null ? List.of(source) : candidates;
+        }
+
+        private static Origin competing(Collection<Origin> origins) {
+            Map<Integer, Drug> byId = new LinkedHashMap<>();
+            origins.forEach(origin -> origin.sources().forEach(drug -> byId.putIfAbsent(drug.getId(), drug)));
+            return new Origin(null, true, new ArrayList<>(byId.values()));
+        }
 
         private Origin combine(Origin other) {
             if (this == NONE) return other;
             if (other == NONE || equals(other)) return this;
-            return AMBIGUOUS;
+            return competing(List.of(this, other));
         }
     }
 
@@ -131,19 +156,34 @@ public final class CdsMedicationRenewalHistory {
     private final Map<Integer, Integer> replacements;
     private record Version(Drug order, Origin origin) {}
     private final Map<Integer, List<Version>> inherited = new HashMap<>();
-    private final Map<Event, List<Drug>> simultaneous = new HashMap<>();
+    private final Map<Event, List<Uncertain>> simultaneous = new HashMap<>();
     private final Map<Product, List<UnmatchedArchives>> unresolved = new HashMap<>();
 
-    private static final class UnmatchedArchives {
-        private final Drug example;
+    /** One representative of mutually matching archived sources, with every origin they carry. */
+    private static class Uncertain {
+        final Drug example;
+        Origin origin;
+
+        Uncertain(Drug example, Origin origin) {
+            this.example = example;
+            this.origin = origin;
+        }
+
+        void merge(Origin other) {
+            origin = origin.combine(other);
+        }
+    }
+
+    private static final class UnmatchedArchives extends Uncertain {
         private final NavigableSet<Long> dates = new TreeSet<>();
         private boolean undated;
 
-        UnmatchedArchives(Drug example) {
-            this.example = example;
+        UnmatchedArchives(Drug example, Origin origin) {
+            super(example, origin);
         }
 
-        void record(Drug source) {
+        void record(Drug source, Origin sourceOrigin) {
+            merge(sourceOrigin);
             Long archived = recordedSecond(source.getArchivedDate());
             if (archived == null) undated = true;
             else dates.add(archived);
@@ -181,10 +221,24 @@ public final class CdsMedicationRenewalHistory {
                 }
             }
             Long creation = recordedSecond(order.getCreateDate());
+            // Every earlier source this order cannot be told apart from stays a candidate, so a
+            // renewal split from its source by a second boundary keeps their proven unit evidence.
+            var competing = new ArrayList<Origin>();
             var prior = unresolved.get(product);
-            if (prior != null && prior.stream().anyMatch(events -> events.couldReplace(order, creation))
-                    || creation != null && hasCandidate(simultaneous.get(new Event(product, creation)), order)) {
-                origin = Origin.AMBIGUOUS;
+            if (prior != null) {
+                prior.stream().filter(events -> events.couldReplace(order, creation))
+                        .forEach(events -> competing.add(events.origin));
+            }
+            if (creation != null) {
+                var sameSecond = simultaneous.get(new Event(product, creation));
+                if (sameSecond != null) {
+                    sameSecond.stream().filter(source -> matches(source.example, order))
+                            .forEach(source -> competing.add(source.origin));
+                }
+            }
+            if (!competing.isEmpty()) {
+                competing.add(origin);
+                origin = Origin.competing(competing);
             }
         }
         if (origin != Origin.NONE && isCopySource(order)) {
@@ -193,16 +247,17 @@ public final class CdsMedicationRenewalHistory {
                 // Writes can insert the new row and archive its source on opposite sides of a
                 // database second. Without an identified replacement, a matching row is unresolved.
                 var variants = unresolved.computeIfAbsent(product, ignored -> new ArrayList<>());
+                final Origin sourceOrigin = origin;
                 var archives = variants.stream().filter(prior -> matches(prior.example, order) && prior.example.hasSameProduct(order))
                         .findFirst().orElseGet(() -> {
-                            var added = new UnmatchedArchives(order);
+                            var added = new UnmatchedArchives(order, sourceOrigin);
                             variants.add(added);
                             return added;
                         });
-                archives.record(order);
+                archives.record(order, sourceOrigin);
             } else if (replacement == 0) {
                 var event = new Event(product, recordedSecond(order.getArchivedDate()));
-                remember(simultaneous.computeIfAbsent(event, ignored -> new ArrayList<>()), order);
+                remember(simultaneous.computeIfAbsent(event, ignored -> new ArrayList<>()), order, origin);
             } else {
                 inherited.computeIfAbsent(replacement, ignored -> new ArrayList<>()).add(new Version(order, origin));
             }
@@ -210,12 +265,12 @@ public final class CdsMedicationRenewalHistory {
         return origin;
     }
 
-    private static boolean hasCandidate(List<Drug> sources, Drug order) {
-        return sources != null && sources.stream().anyMatch(source -> matches(source, order));
-    }
-
-    private static void remember(List<Drug> sources, Drug order) {
-        // Future orders need only one representative of each mutually matching uncertain variant.
-        if (sources.stream().noneMatch(source -> matches(source, order) && source.hasSameProduct(order))) sources.add(order);
+    private static void remember(List<Uncertain> sources, Drug order, Origin origin) {
+        // Future orders need only one representative of each mutually matching uncertain variant,
+        // carrying the origins of every source it stands for.
+        var same = sources.stream()
+                .filter(source -> matches(source.example, order) && source.example.hasSameProduct(order)).findFirst();
+        if (same.isPresent()) same.get().merge(origin);
+        else sources.add(new Uncertain(order, origin));
     }
 }

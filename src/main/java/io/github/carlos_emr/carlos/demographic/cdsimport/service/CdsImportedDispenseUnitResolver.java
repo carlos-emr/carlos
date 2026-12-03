@@ -118,13 +118,25 @@ public final class CdsImportedDispenseUnitResolver {
             });
         });
         var candidates = new ArrayList<>(orders);
-        origins.values().forEach(origin -> {
-            if (origin.source() != null) candidates.add(origin.source());
-        });
+        origins.values().forEach(origin -> candidates.addAll(origin.sources()));
         var evidence = resolve(candidates);
-        origins.forEach((id, origin) -> evidence.states.put(id,
-                origin.ambiguous() ? State.UNCONFIRMED : evidence.state(origin.source())));
+        origins.forEach((id, origin) -> evidence.states.put(id, evidence.stateOf(origin.sources(), origin.ambiguous())));
         return evidence;
+    }
+
+    /**
+     * The state a renewal takes from the imported rows it may have come from. Competing sources
+     * agree on product and unit text, so the unit is proven when they all share one state, and is
+     * withheld as soon as they differ or none can be named (issue #6480).
+     */
+    State stateOf(Collection<Drug> sources, boolean ambiguous) {
+        State shared = null;
+        for (Drug source : sources) {
+            State state = state(source);
+            if (shared == null) shared = state;
+            else if (shared != state) return State.UNCONFIRMED;
+        }
+        return shared != null ? shared : ambiguous ? State.UNCONFIRMED : State.CONFIRMED;
     }
 
     @FunctionalInterface
