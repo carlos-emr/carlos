@@ -715,9 +715,10 @@ NOT_RENAMES = {
     # CARLOS additions -- the co-occurrence is coincidence, and the drop
     # itself was ruled on when it was added to B3_COLUMNS.
     ("document", "fileSignature"): (
-        "curated B3 drop; CARLOS's abnormal/report_media/sent_date_time "
-        "and CDS source content-precision metadata are additions, not file signatures",
-        ("abnormal", "report_media", "sent_date_time", "cds_content_precision")),
+        "curated B3 drop; CARLOS's abnormal/receivedDate/report_media/sent_date_time "
+        "and CDS source content-precision metadata are additions, not file signatures "
+        "(receivedDate is left empty on import, #6477)",
+        ("abnormal", "receivedDate", "report_media", "sent_date_time", "cds_content_precision")),
     ("drugs", "dispensingUnits"): (
         "curated B3 drop; CARLOS's demographic_contact_id/protocol/"
         "priorRxProtocol/pharmacyId and CDS currentness, exact dose text and "
@@ -872,10 +873,15 @@ VALUE_EXPRS = {
     # uid groups pharmacy record revisions in CARLOS; each imported O19
     # pharmacy heads its own group.
     "pharmacyInfo": {"uid": "s.`recordID`"},
-    # document.receivedDate is nullable with no default: it would simply
-    # be NULL for every imported row; the O19 observation date is the
-    # honest value
-    "document": {"receivedDate": "s.`observationdate`"},
+    # document.receivedDate (Date Received) is deliberately NOT synthesized
+    # (#6477, clinically reviewed): OSCAR 19 never recorded when a document
+    # reached the clinic, and the observation date is the date of the
+    # clinical event, not of receipt. Copying it made every imported
+    # document look received the day it was written, indistinguishable
+    # from a date staff entered, and displaced the CDS export's fallback to
+    # contentdatetime (the real filing time). The column is nullable with
+    # no default, so imported rows arrive with it empty ("not recorded"),
+    # the same as a CARLOS document nobody has dated.
     # O19's update_date default (0001-01-01) and MySQL zero dates count
     # as absent; the target is a NOT NULL TIMESTAMP, so no NULLIF is
     # added by the sanitizer and the zero dates must be caught here

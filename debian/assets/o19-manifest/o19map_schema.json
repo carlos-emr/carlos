@@ -2,7 +2,7 @@
  "format": 3,
  "kind": "o19map-schema",
  "generator": "scripts/migration/o19/generate_manifests.py",
- "SCHEMA_MAP_VERSION": "o19map-8+96f81676",
+ "SCHEMA_MAP_VERSION": "o19map-8+b5154180",
  "O19_PROFILE": "on",
  "O19_SOURCE_COMMIT": "a7900d569d3faf741993e5e1da8c14021bbefede",
  "TABLES": {
@@ -2458,17 +2458,13 @@
     "reviewdatetime",
     "number_of_pages",
     "appointment_no",
-    "restrictToProgram",
-    "receivedDate"
+    "restrictToProgram"
    ],
    "dropped": {
     "fileSignature": {
      "nondefault": "s.`fileSignature` IS NOT NULL AND s.`fileSignature` <> ''",
      "b3": true
     }
-   },
-   "value_exprs": {
-    "receivedDate": "s.`observationdate`"
    },
    "chunk_by": "document_no",
    "charset_scan": [
@@ -24770,7 +24766,7 @@
  },
  "PROFILES": {
   "bc": {
-   "SCHEMA_MAP_VERSION": "o19map-8+8d3f9b03",
+   "SCHEMA_MAP_VERSION": "o19map-8+abbdc2ba",
    "O19_PROFILE": "bc",
    "TABLES": {
     "AppDefinition": {
@@ -27191,17 +27187,13 @@
       "reviewdatetime",
       "number_of_pages",
       "appointment_no",
-      "restrictToProgram",
-      "receivedDate"
+      "restrictToProgram"
      ],
      "dropped": {
       "fileSignature": {
        "nondefault": "s.`fileSignature` IS NOT NULL AND s.`fileSignature` <> ''",
        "b3": true
       }
-     },
-     "value_exprs": {
-      "receivedDate": "s.`observationdate`"
      },
      "chunk_by": "document_no",
      "charset_scan": [
