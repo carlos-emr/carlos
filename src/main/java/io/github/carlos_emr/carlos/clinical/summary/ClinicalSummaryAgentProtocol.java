@@ -76,16 +76,50 @@ final class ClinicalSummaryAgentProtocol {
         return schema;
     }
 
-    // FindSecBugs URLCONNECTION_SSRF_FD: the host is always 127.0.0.1; the port is validated and the path limited to
-    // /[A-Za-z0-9/_-]+, from code constants or server configuration; no proxy and no redirects, so no request can choose the target.
-    @SuppressFBWarnings(value = "URLCONNECTION_SSRF_FD", justification = "loopback-only host; validated configured port and character-limited path; no proxy or redirects")
     private static JsonNode exchange(int port, String path, byte[] body, int timeoutMs) throws IOException {
         validateConnection(port, timeoutMs);
         if (!path.matches("/[A-Za-z0-9/_-]+") || (body != null && body.length > MAX_REQUEST_BYTES)) {
             throw new IllegalArgumentException("Invalid agent path or oversized request");
         }
+        // A call that makes the model generate waits its turn at the one gate (interactive first; background calls are
+        // cancelled for a clinician). Model listings and /api/show do not occupy the model and pass straight through.
+        SummaryLaneGate.Permit permit = generates(path, body) ? admit(timeoutMs) : null;
+        try {
+            return exchange(port, path, body, timeoutMs, permit);
+        } catch (IOException failure) {
+            // A background call whose connection the gate closed reports that, not "agent unavailable".
+            if (permit != null && permit.cancelled()) throw new SummaryLaneGate.ModelCallCancelledException();
+            throw failure;
+        } finally {
+            if (permit != null) permit.close();
+        }
+    }
+
+    /** Whether a call occupies the model: every POST except the model-information lookup. */
+    static boolean generates(String path, byte[] body) {
+        return body != null && !"/api/show".equals(path);
+    }
+
+    private static SummaryLaneGate.Permit admit(int timeoutMs) throws IOException {
+        try {
+            // The wait counts against the call's own timeout and the generation's time left, never beyond either.
+            return SummaryLaneGate.shared().acquire(GenerationDeadline.clamp(timeoutMs));
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            throw new java.io.InterruptedIOException("Interrupted while waiting for the AI model");
+        }
+    }
+
+    // FindSecBugs URLCONNECTION_SSRF_FD: the host is always 127.0.0.1; the port is validated and the path limited to
+    // /[A-Za-z0-9/_-]+ (by the caller above), from code constants or server configuration; no proxy and no redirects, so no
+    // request can choose the target.
+    @SuppressFBWarnings(value = "URLCONNECTION_SSRF_FD", justification = "loopback-only host; validated configured port and character-limited path; no proxy or redirects")
+    private static JsonNode exchange(int port, String path, byte[] body, int timeoutMs, SummaryLaneGate.Permit permit)
+            throws IOException {
         HttpURLConnection connection = (HttpURLConnection) URI.create("http://127.0.0.1:" + port + path)
                 .toURL().openConnection(Proxy.NO_PROXY);
+        // Closing the connection is how the gate stops a background call in flight.
+        if (permit != null) permit.onCancel(connection::disconnect);
         connection.setInstanceFollowRedirects(false);
         connection.setConnectTimeout(3000);
         // Under a generation deadline the call never outlives it: the read timeout is cut to the time left (#3630 F3).
