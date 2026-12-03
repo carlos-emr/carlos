@@ -30,6 +30,7 @@ import static org.mockito.Mockito.when;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.List;
+import java.util.Map;
 import java.util.Properties;
 import java.util.stream.Stream;
 
@@ -69,7 +70,7 @@ class ChartSpaceLayoutServiceUnitTest {
         @DisplayName("should keep the stored ids stable, with Family practice the default")
         void shouldKeepStoredIdsStable_withFamilyPracticeDefault() {
             assertThat(Stream.of(ChartSpacePreset.values()).map(ChartSpacePreset::id))
-                    .containsExactly("familyPractice", "eyeCare");
+                    .containsExactly("familyPractice", "eyeCare", "cardiology");
             assertThat(ChartSpacePreset.DEFAULT).isEqualTo(ChartSpacePreset.FAMILY_PRACTICE);
         }
 
@@ -88,6 +89,22 @@ class ChartSpaceLayoutServiceUnitTest {
         }
 
         @Test
+        @DisplayName("should put the cardiac tests first on the right in Cardiology, with the GP-only boxes off")
+        void shouldPutCardiacTestsFirst_inCardiology() {
+            ChartSpaceLayout layout = ChartSpacePreset.CARDIOLOGY.layout();
+            assertThat(layout.right()).startsWith("w1", "w2", "w3", "w4", "w5", "w6", "w7", "diseaseRegistry");
+            assertThat(layout.widgets().values()).extracting(ChartSpaceWidget::settings).containsExactly(
+                    Map.of("mtype", "ECG"), Map.of("mtype", "ECHO"), Map.of("mtype", "EST"), Map.of("mtype", "SECHO"),
+                    Map.of("mtype", "HOLT"), Map.of("mtype", "ANGIO"),
+                    Map.of("mtypes", List.of("CAC", "CAROT", "ABI", "CMRI", "MIBI")));
+            for (String id : List.of("preventions", "socialHistory", "medicalHistory", "concerns", "allergies", "careTeam")) {
+                assertThat(layout.box(id).mode()).as(id).isEqualTo(ChartSpaceBoxMode.OFF);
+            }
+            assertThat(layout.box("reminders").mode()).isEqualTo(ChartSpaceBoxMode.AUTO);
+            assertThat(layout.box("w1").mode()).as("a test with no result follows the empty-box rule").isEqualTo(ChartSpaceBoxMode.AUTO);
+        }
+
+        @Test
         @DisplayName("should tuck Preventions into More boxes in Eye care")
         void shouldTuckPreventions_inEyeCare() {
             assertThat(ChartSpacePreset.EYE_CARE.layout().box("preventions").mode()).isEqualTo(ChartSpaceBoxMode.TUCK);
@@ -101,10 +118,14 @@ class ChartSpaceLayoutServiceUnitTest {
                 List<String> placed = Stream.of(layout.top(), layout.left(), layout.right())
                         .flatMap(List::stream).toList();
                 assertThat(placed).as(preset.id()).doesNotHaveDuplicates()
-                        .containsExactlyInAnyOrderElementsOf(ChartSpaceTestBlocks.BUILT);
+                        .containsExactlyInAnyOrderElementsOf(Stream.concat(ChartSpaceTestBlocks.BUILT.stream(),
+                                layout.widgets().keySet().stream()).toList());
                 assertThat(layout.top()).as(preset.id()).hasSizeLessThanOrEqualTo(ChartSpaceLayoutValidator.TOP_MAX);
-                assertThat(ChartSpaceTestBlocks.validator().normalise(layout)).as(preset.id() + " is already valid")
-                        .isEqualTo(layout);
+                if (layout.widgets().isEmpty()) {
+                    // A preset with widgets is checked with the real widget types in ChartSpaceWidgetTypesUnitTest.
+                    assertThat(ChartSpaceTestBlocks.validator().normalise(layout)).as(preset.id() + " is already valid")
+                            .isEqualTo(layout);
+                }
             }
         }
 

@@ -34,6 +34,11 @@
 (function (root) {
   'use strict';
 
+  // Row detail text (chartspace-tip.js): plain text, one fact per line.
+  var tipText = typeof module === 'object' && module.exports
+    ? require('./chartspace-tip.js').tipText
+    : function () { return root.ChartSpace.tip.tipText.apply(null, arguments); };
+
   var STATES = ['OK', 'EMPTY', 'NO_ACCESS'];
   var STATE_MESSAGE = { EMPTY: 'msgEmpty', NO_ACCESS: 'msgNoAccess', ERROR: 'msgError' };
   var STATE_ICON = { EMPTY: 'cs-icon-empty', NO_ACCESS: 'cs-icon-no-access', ERROR: 'cs-icon-error' };
@@ -124,6 +129,11 @@
         }
       });
       var row = element('li', classes.join(' '));
+      row.setAttribute('data-tip', tipText([item.text, TAGS.filter(function (tag) {
+        return item[tag];
+      }).map(function (tag) {
+        return text(tagLabels[tag]);
+      }).join(', ')]));
       row.appendChild(element('span', 'cs-med-text', item.text));
       TAGS.forEach(function (tag) {
         if (item[tag]) {

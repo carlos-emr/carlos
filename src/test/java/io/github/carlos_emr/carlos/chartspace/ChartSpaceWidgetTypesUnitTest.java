@@ -344,4 +344,28 @@ class ChartSpaceWidgetTypesUnitTest {
             assertThat(data.status()).isEqualTo(BlockStatus.EMPTY);
         }
     }
+
+    /** The Cardiology preset's own widgets, checked against the clinic's measurement types. */
+    @Nested
+    @DisplayName("Cardiology preset")
+    class Cardiology {
+
+        @Test
+        @DisplayName("should keep the tests the clinic defines, under the clinic's names, and drop the rest")
+        void shouldKeepDefinedTests_underTheClinicsNames() {
+            ChartSpaceLayoutValidator validator = new ChartSpaceLayoutValidator(ChartSpaceTestBlocks.resolver(),
+                    List.of(new LatestResultWidgetType(security, measurements), new FindingsWidgetType(security, measurements)));
+
+            ChartSpaceLayout layout = validator.normalise(ChartSpacePreset.CARDIOLOGY.layout());
+
+            // The clinic in this test defines ECG, HOLT and CAC only.
+            assertThat(layout.widgets()).containsOnlyKeys("w1", "w5", "w7");
+            assertThat(layout.widgets().get("w1").title()).isEqualTo("Electrocardiogram");
+            assertThat(layout.widgets().get("w5").title()).isEqualTo("Holter monitor");
+            assertThat(layout.widgets().get("w7").title()).isEqualTo("Other Cardiac Findings");
+            assertThat(layout.widgets().get("w7").settings()).isEqualTo(Map.of("mtypes", List.of("CAC")));
+            assertThat(layout.right()).startsWith("w1", "w5", "w7", "diseaseRegistry");
+            assertThat(validator.normalise(layout)).as("already valid").isEqualTo(layout);
+        }
+    }
 }

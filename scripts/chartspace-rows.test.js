@@ -89,7 +89,10 @@ test('render links each title to its page under the context path, in a new windo
     assert.equal(link.getAttribute('rel'), 'noopener');
     assert.equal(link.textContent, '<b>FAKE x-ray</b>');
     assert.equal(byTag(body, 'b').length, 0);
-    assert.equal(lines[0].getAttribute('title'), 'radiology');
+    // Resting on a row shows it whole: title, markers, date and the loader's detail, one per line.
+    assert.equal(lines[0].getAttribute('data-tip'), '<b>FAKE x-ray</b>\nUrgent, Abnormal\n2025-06-01\nradiology');
+    assert.equal(lines[0].getAttribute('title'), null, 'no native tooltip besides the detail card');
+    assert.equal(lines[1].getAttribute('data-tip'), 'FAKE no page');
     assert.deepEqual(byClass(lines[0], 'cs-tag').map((t) => t.textContent), ['Urgent', 'Abnormal']);
     assert.equal(byClass(lines[0], 'cs-row-date')[0].textContent, '2025-06-01');
     assert.equal(byTag(lines[1], 'a').length, 0, 'a row without a page is plain text');

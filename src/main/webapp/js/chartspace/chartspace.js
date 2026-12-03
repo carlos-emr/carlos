@@ -270,9 +270,17 @@
       more.addEventListener('click', function () {
         setPinned(id, card.className.indexOf('is-open') === -1);
       });
-      // Placed before it opens: hover opens after a delay, so this runs first.
-      card.addEventListener('mouseenter', function () {
+      // A box opens from its title bar (after the hover delay, in CSS) and stays open while the
+      // pointer is over it, so its rows are free for their own detail (chartspace-tip.js). It is
+      // placed before it opens.
+      head.addEventListener('mouseenter', function () {
         placeOpen(id);
+        if (expandOnHover && card.className.indexOf(' is-hover') === -1) {
+          card.className += ' is-hover';
+        }
+      });
+      card.addEventListener('mouseleave', function () {
+        card.className = card.className.replace(/\s*is-hover\b/g, '');
       });
       card.addEventListener('focusin', function () {
         placeOpen(id);
@@ -359,7 +367,9 @@
       var pinned = card.className.indexOf('is-open') !== -1;
       var shown = fitRows[id] || ownRows(id) || visibleRows;
       var hasMore = total > shown;
-      card.className = 'cs-block' + (total ? ' is-sized' : '') + (hasMore ? ' has-more' : '') + (pinned && hasMore ? ' is-open' : '');
+      var hovered = card.className.indexOf('is-hover') !== -1;
+      card.className = 'cs-block' + (total ? ' is-sized' : '') + (hasMore ? ' has-more' : '') + (pinned && hasMore ? ' is-open' : '')
+        + (hovered ? ' is-hover' : '');
       if (!total) {
         card.removeAttribute('style');
         counts[id].hidden = true;
@@ -617,6 +627,10 @@
     ids.forEach(styleBox);
     place();
 
+    // Row detail on hover and focus (chartspace-tip.js).
+    if (cs.tip) {
+      cs.tip.attach();
+    }
     // The encounter notes frame (chartspace-notes.js).
     if (cs.notes) {
       cs.notes.attach({ contextPath: options.contextPath });

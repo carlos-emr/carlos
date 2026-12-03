@@ -34,6 +34,11 @@
 (function (root) {
   'use strict';
 
+  // Row detail text (chartspace-tip.js): plain text, one fact per line.
+  var tipText = typeof module === 'object' && module.exports
+    ? require('./chartspace-tip.js').tipText
+    : function () { return root.ChartSpace.tip.tipText.apply(null, arguments); };
+
   var STATES = ['OK', 'EMPTY', 'NO_ACCESS'];
   // Mirrors Allergy.getSeverityOfReactionDesc: anything else is unknown.
   var SEVERITY = { '1': 'mild', '2': 'moderate', '3': 'severe', '5': 'none' };
@@ -126,6 +131,7 @@
     viewModel.items.forEach(function (item) {
       var row = element('li', 'cs-allergy');
       var severity = labels.severity || {};
+      row.setAttribute('data-tip', tipText([item.description, text(severity[item.severityLevel]), item.reaction, item.startDate]));
       row.appendChild(element('span', 'cs-allergy-name', item.description));
       row.appendChild(element('span', 'cs-sev cs-sev-' + item.severityLevel, text(severity[item.severityLevel])));
       if (item.reaction) {

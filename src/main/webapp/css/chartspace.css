@@ -198,7 +198,7 @@
   position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden;
   clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
 }
-.cs-hover-expand .cs-block.has-more:hover :is(.cs-tag, .cs-sev),
+.cs-hover-expand .cs-block.has-more.is-hover :is(.cs-tag, .cs-sev),
 .cs-block:focus-within :is(.cs-tag, .cs-sev),
 .cs-block.is-open :is(.cs-tag, .cs-sev) {
   position: static; width: auto; height: auto; margin: 0; overflow: visible; clip: auto;
@@ -221,8 +221,9 @@
   mask-image: linear-gradient(to bottom, #000 calc(100% - var(--cs-row-h)), rgba(0, 0, 0, .25));
 }
 
-/* Open: on hover (the provider's preference), on keyboard focus, or pinned by the "6 of 18" button. */
-.cs-hover-expand .cs-block.has-more:hover > .cs-box,
+/* Open: from its title bar on hover (the provider's preference; chartspace.js sets is-hover), on
+   keyboard focus, or pinned by the "6 of 18" button. */
+.cs-hover-expand .cs-block.has-more.is-hover > .cs-box,
 .cs-block.has-more:focus-within > .cs-box,
 .cs-block.is-open > .cs-box {
   z-index: 30; width: max(100%, var(--cs-expanded-w));
@@ -231,7 +232,7 @@
   box-shadow: 0 .5rem 1.5rem var(--cs-shadow), 0 0 0 1px var(--cs-border);
   transition: top var(--cs-anim) ease var(--cs-hover-delay), width var(--cs-anim) ease var(--cs-hover-delay), box-shadow var(--cs-anim) ease var(--cs-hover-delay), z-index 0s linear var(--cs-hover-delay);
 }
-.cs-hover-expand .cs-block.has-more:hover .cs-block-body > ul,
+.cs-hover-expand .cs-block.has-more.is-hover .cs-block-body > ul,
 .cs-block.has-more:focus-within .cs-block-body > ul,
 .cs-block.is-open .cs-block-body > ul {
   /* --cs-open-rows (chartspace.js placeOpen) is never more than the window can hold. */
@@ -239,10 +240,10 @@
   -webkit-mask-image: none; mask-image: none;
   transition: max-height var(--cs-anim) ease var(--cs-hover-delay);
 }
-.cs-hover-expand .cs-block.has-more:hover .cs-when-closed,
+.cs-hover-expand .cs-block.has-more.is-hover .cs-when-closed,
 .cs-block.has-more:focus-within .cs-when-closed,
 .cs-block.is-open .cs-when-closed { display: none; }
-.cs-hover-expand .cs-block.has-more:hover .cs-when-open,
+.cs-hover-expand .cs-block.has-more.is-hover .cs-when-open,
 .cs-block.has-more:focus-within .cs-when-open,
 .cs-block.is-open .cs-when-open { display: inline; }
 /* Boxes in the main area and the hidden panel open downwards only. */
@@ -389,3 +390,14 @@
   padding: .125rem .25rem;
   overflow-x: auto;
 }
+
+/* Row detail: the whole row, its date and what the box knows about the item (chartspace-tip.js). */
+.cs-tip {
+  position: fixed; z-index: 70; max-width: min(28rem, calc(100vw - 8px)); padding: .1875rem .375rem; border-radius: 3px;
+  background: #1f1f1f; color: #fff; font: .75rem/1.4 var(--cs-font-family); white-space: pre-line;
+  overflow-wrap: anywhere; pointer-events: none; box-shadow: 0 .25rem .75rem var(--cs-shadow);
+}
+/* A click anywhere on a row opens its item: the row's link covers the row. */
+.cs-row:has(> a.cs-row-name) { position: relative; cursor: pointer; }
+.cs-row > a.cs-row-name::after { content: ""; position: absolute; inset: 0; }
+.cs-row:has(> a.cs-row-name):hover > a.cs-row-name { text-decoration: underline; }
