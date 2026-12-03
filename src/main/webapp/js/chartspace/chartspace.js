@@ -617,6 +617,11 @@
     ids.forEach(styleBox);
     place();
 
+    // The encounter notes frame (chartspace-notes.js).
+    if (cs.notes) {
+      cs.notes.attach({ contextPath: options.contextPath });
+    }
+
     if (options.canEdit && cs.editor) {
       cs.editor.attach({
         doc: doc,

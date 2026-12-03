@@ -60,6 +60,27 @@ class ChartViewRouteUnitTest {
     }
 
     @Test
+    @DisplayName("should ask the legacy chart for its notes only, with the encounter context, for the notes frame")
+    void shouldAskForNotesOnly_inTheNotesFrameUrl() {
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.setParameter("appointmentNo", "12");
+
+        assertThat(ChartViewRoute.notesUrl("/carlos", 7, request)).isEqualTo(
+                "/carlos/encounter/IncomingEncounter?demographicNo=7&chartView=legacy&appointmentNo=12&chartspaceNotes=true");
+    }
+
+    @Test
+    @DisplayName("should recognise only chartspaceNotes=true as a notes-only request")
+    void shouldRecogniseNotesOnly_onlyForTheExactValue() {
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        assertThat(ChartViewRoute.notesOnlyRequested(request)).isFalse();
+        request.setParameter("chartspaceNotes", "TRUE");
+        assertThat(ChartViewRoute.notesOnlyRequested(request)).isFalse();
+        request.setParameter("chartspaceNotes", "true");
+        assertThat(ChartViewRoute.notesOnlyRequested(request)).isTrue();
+    }
+
+    @Test
     @DisplayName("should drop parameters outside the encounter context, empty values and values over 255 characters")
     void shouldDropUnknownEmptyAndOversizedParameters_fromTheContext() {
         MockHttpServletRequest request = new MockHttpServletRequest();

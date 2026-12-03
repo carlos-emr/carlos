@@ -140,7 +140,10 @@
 @media (max-width: 639.98px) { .cs-top { grid-template-columns: minmax(0, 1fr); } }
 .cs-top > *, .cs-left > *, .cs-right > *, .cs-hidden-body > * { min-width: 0; }
 .cs-left, .cs-right, .cs-hidden-body { display: flex; flex-direction: column; }
-.cs-notes-placeholder { border: 1px dashed var(--cs-border); background: var(--cs-bg); color: var(--cs-muted); padding: 1rem; text-align: center; margin: var(--cs-gap) 0 0; }
+/* The encounter notes: the legacy notes and editor in a frame, sized by chartspace-notes.js. */
+.cs-notes { margin: var(--cs-gap) 0 0; }
+.cs-notes-frame { display: block; width: 100%; height: 30rem; border: 0; background: var(--cs-bg); }
+.cs-notes-lost { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin: 0 0 var(--cs-gap); color: var(--cs-muted); }
 
 /* A box. The card (.cs-block) reserves the closed height; the box inside is placed over it, so an
    open box overlays the boxes below instead of pushing the column. --rows is set per

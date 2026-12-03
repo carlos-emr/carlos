@@ -338,6 +338,9 @@ class ViewChartSpace2ActionUnitTest {
         assertThat(request.getAttribute("csLegacyChartUrl")).isEqualTo(
                 "/carlos/encounter/IncomingEncounter?demographicNo=2&chartView=legacy"
                         + "&appointmentNo=9001&reason=FAKE+%3Cb%3Evisit%3C%2Fb%3E");
+        assertThat(request.getAttribute("csNotesUrl")).isEqualTo(
+                "/carlos/encounter/IncomingEncounter?demographicNo=2&chartView=legacy"
+                        + "&appointmentNo=9001&reason=FAKE+%3Cb%3Evisit%3C%2Fb%3E&chartspaceNotes=true");
     }
 
     @Test

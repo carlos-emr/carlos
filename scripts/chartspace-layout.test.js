@@ -139,7 +139,11 @@ test('chartSpace.jsp keeps the presentation contract', () => {
   // like the stylesheet links, and nothing else is loaded (the inline init block has no src).
   const scriptSrcs = Array.from(jsp.matchAll(/<script\s+src="([^"]*)"/g), (m) => m[1]);
   const SCRIPTS = ['chartspace-layout.js', 'chartspace-edit.js', 'chartspace-editor.js', 'chartspace-block-fetch.js', 'chartspace-allergies.js',
-    'chartspace-medications.js', 'chartspace-preventions.js', 'chartspace-rows.js', 'chartspace-ocean.js', 'chartspace.js'];
+    'chartspace-medications.js', 'chartspace-preventions.js', 'chartspace-rows.js', 'chartspace-ocean.js', 'chartspace-notes.js', 'chartspace.js'];
+  // The encounter notes: the legacy notes-only page in a titled frame, its URL attribute-encoded.
+  assert.ok(jsp.includes('<iframe id="cs-notes-frame" class="cs-notes-frame" title="<carlos:encode value="${csNotesTitle}" context="htmlAttribute"/>"'));
+  assert.ok(jsp.includes('src="<carlos:encode value="${csNotesUrl}" context="htmlAttribute"/>"></iframe>'));
+  assert.ok(!jsp.includes('notesPlaceholder'), 'the read-only placeholder is gone');
   // The Ocean toolbar's loader and its jQuery, only behind csOceanScript, with the host URI-encoded.
   const ocean = /<c:if test="\$\{csOceanScript\}">([\s\S]*?)<\/c:if>/.exec(jsp)[1];
   assert.deepEqual(Array.from(ocean.matchAll(/<script\s+(?:id="mainScript"\s+)?src="([^"]*)"/g), (m) => m[1]), [

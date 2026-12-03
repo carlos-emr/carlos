@@ -3380,16 +3380,21 @@ function updateCPPNote() {
     }
 
     var closeWithoutSaveMsg;
+    /** The encounter window: the ChartSpace page when the chart is in its notes frame (#4349). */
+    function encounterWindow() {
+        return window.top !== window ? window.top : window;
+    }
+
     function closeEnc(e) {
         Event.stop(e);
         if (!lostNoteLock && (origCaseNote != $F(caseNote) || origObservationDate != $("observationDate").value || noteIssuesChanged)) {
             if (confirm(closeWithoutSaveMsg)) {
                 clearAutoSaveTimer();
-                window.close();
+                encounterWindow().close();
             }
         } else {
             clearAutoSaveTimer();
-            window.close();
+            encounterWindow().close();
         }
 
         return false;
