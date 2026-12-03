@@ -36,11 +36,15 @@
            (ChartSpaceLayoutService), its name's bundle key and who chose it; csLayoutCustomised
            (Boolean) is true when it was customised on the page rather than a preset. csExpandOnHover
            (Boolean) is the provider's "Expand ChartSpace Boxes on Hover" preference.
-  No CSRF bootstrap include: the page performs no POST (read-only JSON GET).
+  csCanEditLayout / csCanSaveClinicLayout (Boolean): whether the provider may change their own
+           layout (_pref w) and the clinic default (_admin w); the page then offers the layout
+           controls and includes the CSRF bootstrap, since saving is an AJAX POST
+           (encounter/chartspace/layout). Blocks themselves are read-only JSON GETs.
   @since 2026-10-09
 --%>
 <%@ page contentType="text/html;charset=UTF-8" language="java" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
 <fmt:message key="chartspace.chartSpace.title" var="csTitle"/>
@@ -101,6 +105,44 @@
 <fmt:message key="chartspace.chartSpace.moreClick" var="csMoreClick"/>
 <fmt:message key="chartspace.chartSpace.showLess" var="csShowLess"/>
 <fmt:message key="chartspace.chartSpace.notesPlaceholder" var="csNotesPlaceholder"/>
+<fmt:message key="chartspace.edit.settings" var="csEdit_settings"/>
+<fmt:message key="chartspace.edit.dragHint" var="csEdit_dragHint"/>
+<fmt:message key="chartspace.edit.dialogTitle" var="csEdit_dialogTitle"/>
+<fmt:message key="chartspace.edit.column" var="csEdit_column"/>
+<fmt:message key="chartspace.edit.columnTop" var="csEdit_columnTop"/>
+<fmt:message key="chartspace.edit.columnLeft" var="csEdit_columnLeft"/>
+<fmt:message key="chartspace.edit.columnRight" var="csEdit_columnRight"/>
+<fmt:message key="chartspace.edit.position" var="csEdit_position"/>
+<fmt:message key="chartspace.edit.moveUp" var="csEdit_moveUp"/>
+<fmt:message key="chartspace.edit.moveDown" var="csEdit_moveDown"/>
+<fmt:message key="chartspace.edit.positionOf" var="csEdit_positionOf"/>
+<fmt:message key="chartspace.edit.shows" var="csEdit_shows"/>
+<fmt:message key="chartspace.edit.modeAuto" var="csEdit_modeAuto"/>
+<fmt:message key="chartspace.edit.modeAlways" var="csEdit_modeAlways"/>
+<fmt:message key="chartspace.edit.modeTuck" var="csEdit_modeTuck"/>
+<fmt:message key="chartspace.edit.modeOff" var="csEdit_modeOff"/>
+<fmt:message key="chartspace.edit.rows" var="csEdit_rows"/>
+<fmt:message key="chartspace.edit.rowsHelp" var="csEdit_rowsHelp"/>
+<fmt:message key="chartspace.edit.colour" var="csEdit_colour"/>
+<fmt:message key="chartspace.edit.colourDefault" var="csEdit_colourDefault"/>
+<fmt:message key="chartspace.edit.bold" var="csEdit_bold"/>
+<fmt:message key="chartspace.edit.textSize" var="csEdit_textSize"/>
+<fmt:message key="chartspace.edit.textSm" var="csEdit_textSm"/>
+<fmt:message key="chartspace.edit.textMd" var="csEdit_textMd"/>
+<fmt:message key="chartspace.edit.textLg" var="csEdit_textLg"/>
+<fmt:message key="chartspace.edit.textXl" var="csEdit_textXl"/>
+<fmt:message key="chartspace.edit.resetBox" var="csEdit_resetBox"/>
+<fmt:message key="chartspace.edit.close" var="csEdit_close"/>
+<fmt:message key="chartspace.edit.resetLayout" var="csEdit_resetLayout"/>
+<fmt:message key="chartspace.edit.saveClinic" var="csEdit_saveClinic"/>
+<fmt:message key="chartspace.edit.confirmClinic" var="csEdit_confirmClinic"/>
+<fmt:message key="chartspace.edit.saving" var="csEdit_saving"/>
+<fmt:message key="chartspace.edit.saved" var="csEdit_saved"/>
+<fmt:message key="chartspace.edit.saveFailed" var="csEdit_saveFailed"/>
+<fmt:message key="chartspace.edit.clinicSaved" var="csEdit_clinicSaved"/>
+<fmt:message key="chartspace.edit.resetDone" var="csEdit_resetDone"/>
+<fmt:message key="chartspace.edit.edited" var="csEdit_edited"/>
+<fmt:message key="chartspace.edit.topFull" var="csEdit_topFull"/>
 <!DOCTYPE html>
 <html lang="${pageContext.request.locale.language}">
 <head>
@@ -115,13 +157,16 @@
 <header class="cs-header">
     <h1 class="cs-title"><carlos:encode value="${csPatientName}"/>
         <span class="cs-patient-age">${empty csPatientAge ? '' : '<span aria-hidden="true">&middot;</span> '}<carlos:encode value="${csPatientAge}"/></span></h1>
-    <button type="button" id="cs-hidden-toggle" class="btn btn-outline-secondary btn-sm"
-            aria-expanded="false" aria-controls="cs-hidden-panel" data-has-data="false" disabled>
-        <carlos:encode value="${csBtnHidden}"/> (0)
-    </button>
     <fmt:message key="chartspace.layout.label" var="csLayoutLabel"/>
     <fmt:message key="${csLayoutLabelKey}" var="csLayoutName"/>
-    <span id="cs-layout-name" class="cs-layout-name"><carlos:encode value="${csLayoutLabel}"/> <carlos:encode value="${csLayoutName}"/></span>
+    <span id="cs-layout-name" class="cs-layout-name"><carlos:encode value="${csLayoutLabel}"/> <carlos:encode value="${csLayoutName}"/><span id="cs-layout-edited"${csLayoutCustomised ? '' : ' hidden'}> <carlos:encode value="${csEdit_edited}"/></span></span>
+    <c:if test="${csCanEditLayout}">
+        <button type="button" id="cs-layout-reset" class="btn btn-outline-secondary btn-sm" hidden><carlos:encode value="${csEdit_resetLayout}"/></button>
+        <c:if test="${csCanSaveClinicLayout}">
+            <button type="button" id="cs-layout-save-clinic" class="btn btn-outline-secondary btn-sm"><carlos:encode value="${csEdit_saveClinic}"/></button>
+        </c:if>
+        <span id="cs-layout-status" class="cs-layout-status" role="status" aria-live="polite"></span>
+    </c:if>
     <a id="cs-legacy-link" class="btn btn-outline-primary btn-sm ms-auto"
        href="<carlos:encode value="${csLegacyChartUrl}" context="htmlAttribute"/>"><carlos:encode value="${csLinkLegacyEchart}"/></a>
 </header>
@@ -143,26 +188,42 @@
         <section id="cs-right" class="cs-right" aria-labelledby="cs-right-title">
             <h2 id="cs-right-title" class="visually-hidden"><carlos:encode value="${csSectionRight}"/></h2>
         </section>
+        <%-- "More boxes": tucked and empty boxes, at the end of the right column. The title bar is the
+             toggle; the chips name the boxes inside; the panel opens over the page on hover (when the
+             provider's hover preference is on) or with the toggle. --%>
+        <div id="cs-drawer" class="cs-drawer" hidden>
+            <button type="button" id="cs-hidden-toggle" class="cs-drawer-head"
+                    aria-expanded="false" aria-controls="cs-hidden-panel" data-has-data="false" disabled>
+                <carlos:encode value="${csBtnHidden}"/> (0)
+            </button>
+            <div id="cs-drawer-chips" class="cs-chips"></div>
+            <section id="cs-hidden-panel" class="cs-hidden-panel" role="region"
+                     aria-labelledby="cs-hidden-title" hidden>
+                <div class="cs-hidden-head">
+                    <h2 id="cs-hidden-title" class="h6 mb-0" tabindex="-1"><carlos:encode value="${csSectionHidden}"/></h2>
+                    <button type="button" id="cs-hidden-close" class="btn btn-sm btn-outline-secondary">
+                        <carlos:encode value="${csBtnClose}"/>
+                    </button>
+                </div>
+                <div id="cs-hidden-body" class="cs-hidden-body"></div>
+            </section>
+        </div>
     </aside>
 </div>
-
-<section id="cs-hidden-panel" class="cs-hidden-panel" role="region"
-         aria-labelledby="cs-hidden-title" hidden>
-    <div class="cs-hidden-head">
-        <h2 id="cs-hidden-title" class="h6 mb-0" tabindex="-1"><carlos:encode value="${csSectionHidden}"/></h2>
-        <button type="button" id="cs-hidden-close" class="btn btn-sm btn-outline-secondary">
-            <carlos:encode value="${csBtnClose}"/>
-        </button>
-    </div>
-    <div id="cs-hidden-body" class="cs-hidden-body"></div>
-</section>
 
 <%-- The single page-level status region: chartspace.js writes one short message
      per settled block. Kept outside the cards and the hidden panel so it is
      never hidden or moved. --%>
 <div id="cs-announcer" class="visually-hidden" role="status" aria-live="polite"></div>
 
+<%-- Saving a layout is an AJAX POST: this fills input[name="CSRF-TOKEN"] for chartspace-editor.js. --%>
+<c:if test="${csCanEditLayout}">
+<%@ include file="/WEB-INF/jspf/csrf-token.jspf" %>
+</c:if>
+
 <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-layout.js"></script>
+<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-edit.js"></script>
+<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-editor.js"></script>
 <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-block-fetch.js"></script>
 <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-allergies.js"></script>
 <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-medications.js"></script>
@@ -178,6 +239,11 @@
             layout: JSON.parse('${carlos:forJavaScript(csLayoutJson)}'),
             // Preferences > eChart: boxes with more rows than they show open on hover.
             expandOnHover: ${csExpandOnHover ? 'true' : 'false'},
+            // Whether the page offers layout editing; the save endpoint checks the privileges again.
+            canEdit: ${csCanEditLayout ? 'true' : 'false'},
+            canSaveClinic: ${csCanSaveClinicLayout ? 'true' : 'false'},
+            layoutSource: '${carlos:forJavaScript(csLayoutSource)}',
+            layoutCustomised: ${csLayoutCustomised ? 'true' : 'false'},
             i18n: {
                 btnHidden: '${carlos:forJavaScript(csBtnHidden)}',
                 msgHiddenHasData: '${carlos:forJavaScript(csMsgHiddenHasData)}',
@@ -194,6 +260,46 @@
                 moreHover: '${carlos:forJavaScript(csMoreHover)}',
                 moreClick: '${carlos:forJavaScript(csMoreClick)}',
                 showLess: '${carlos:forJavaScript(csShowLess)}',
+                edit: {
+                    settings: '${carlos:forJavaScript(csEdit_settings)}',
+                    dragHint: '${carlos:forJavaScript(csEdit_dragHint)}',
+                    dialogTitle: '${carlos:forJavaScript(csEdit_dialogTitle)}',
+                    column: '${carlos:forJavaScript(csEdit_column)}',
+                    columnTop: '${carlos:forJavaScript(csEdit_columnTop)}',
+                    columnLeft: '${carlos:forJavaScript(csEdit_columnLeft)}',
+                    columnRight: '${carlos:forJavaScript(csEdit_columnRight)}',
+                    position: '${carlos:forJavaScript(csEdit_position)}',
+                    moveUp: '${carlos:forJavaScript(csEdit_moveUp)}',
+                    moveDown: '${carlos:forJavaScript(csEdit_moveDown)}',
+                    positionOf: '${carlos:forJavaScript(csEdit_positionOf)}',
+                    shows: '${carlos:forJavaScript(csEdit_shows)}',
+                    modeAuto: '${carlos:forJavaScript(csEdit_modeAuto)}',
+                    modeAlways: '${carlos:forJavaScript(csEdit_modeAlways)}',
+                    modeTuck: '${carlos:forJavaScript(csEdit_modeTuck)}',
+                    modeOff: '${carlos:forJavaScript(csEdit_modeOff)}',
+                    rows: '${carlos:forJavaScript(csEdit_rows)}',
+                    rowsHelp: '${carlos:forJavaScript(csEdit_rowsHelp)}',
+                    colour: '${carlos:forJavaScript(csEdit_colour)}',
+                    colourDefault: '${carlos:forJavaScript(csEdit_colourDefault)}',
+                    bold: '${carlos:forJavaScript(csEdit_bold)}',
+                    textSize: '${carlos:forJavaScript(csEdit_textSize)}',
+                    textSm: '${carlos:forJavaScript(csEdit_textSm)}',
+                    textMd: '${carlos:forJavaScript(csEdit_textMd)}',
+                    textLg: '${carlos:forJavaScript(csEdit_textLg)}',
+                    textXl: '${carlos:forJavaScript(csEdit_textXl)}',
+                    resetBox: '${carlos:forJavaScript(csEdit_resetBox)}',
+                    close: '${carlos:forJavaScript(csEdit_close)}',
+                    resetLayout: '${carlos:forJavaScript(csEdit_resetLayout)}',
+                    saveClinic: '${carlos:forJavaScript(csEdit_saveClinic)}',
+                    confirmClinic: '${carlos:forJavaScript(csEdit_confirmClinic)}',
+                    saving: '${carlos:forJavaScript(csEdit_saving)}',
+                    saved: '${carlos:forJavaScript(csEdit_saved)}',
+                    saveFailed: '${carlos:forJavaScript(csEdit_saveFailed)}',
+                    clinicSaved: '${carlos:forJavaScript(csEdit_clinicSaved)}',
+                    resetDone: '${carlos:forJavaScript(csEdit_resetDone)}',
+                    edited: '${carlos:forJavaScript(csEdit_edited)}',
+                    topFull: '${carlos:forJavaScript(csEdit_topFull)}'
+                },
                 titles: {
                     allergies: '${carlos:forJavaScript(csTitleAllergies)}',
                     medications: '${carlos:forJavaScript(csTitleMedications)}',

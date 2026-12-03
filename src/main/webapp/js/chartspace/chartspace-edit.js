@@ -1,0 +1,239 @@
+/**
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ *
+ * This software is published under the GPL GNU General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 2
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+
+/*
+ * Editing a ChartSpace layout as plain data (#4349): every function takes the
+ * layout document (the server's ChartSpaceLayout JSON) and returns a new one,
+ * never changing its input. No DOM access, so it can be tested with node --test.
+ *
+ * The server checks every saved layout again (ChartSpaceLayoutValidator); these
+ * functions only keep the page's own edits tidy: a box is in exactly one region,
+ * and a box's settings entry is removed once nothing in it differs from the
+ * defaults.
+ */
+(function (root) {
+  'use strict';
+
+  var REGIONS = ['top', 'left', 'right'];
+  var TOP_MAX = 4;
+  var MODES = ['auto', 'always', 'tuck', 'off'];
+  var TEXT_SIZES = ['sm', 'lg', 'xl'];
+  var MIN_ROWS = 1;
+  var MAX_ROWS = 30;
+  var COLOR = /^#[0-9a-f]{6}$/i;
+
+  function own(object, key) {
+    return Object.prototype.hasOwnProperty.call(object, key);
+  }
+
+  /** A deep copy through JSON: the layout is plain JSON data. */
+  function copy(layout) {
+    var out = JSON.parse(JSON.stringify(layout || {}));
+    REGIONS.forEach(function (region) {
+      out[region] = Array.isArray(out[region]) ? out[region] : [];
+    });
+    out.boxes = out.boxes && typeof out.boxes === 'object' ? out.boxes : {};
+    return out;
+  }
+
+  /** @return the region holding id, or null */
+  function regionOf(layout, id) {
+    for (var i = 0; i < REGIONS.length; i++) {
+      if ((layout[REGIONS[i]] || []).indexOf(id) !== -1) {
+        return REGIONS[i];
+      }
+    }
+    return null;
+  }
+
+  /** @return the box's settings with defaults filled in: mode auto, nothing else */
+  function settingsOf(layout, id) {
+    var boxes = layout.boxes || {};
+    var box = own(boxes, id) && boxes[id] && typeof boxes[id] === 'object' ? boxes[id] : {};
+    return {
+      mode: MODES.indexOf(box.mode) === -1 ? 'auto' : box.mode,
+      rows: box.rows,
+      color: box.color,
+      text: box.text,
+      bold: box.bold === true
+    };
+  }
+
+  /** Drops a box's settings entry when only defaults are left in it. */
+  function tidy(layout, id) {
+    var box = layout.boxes[id];
+    if (!box) {
+      return layout;
+    }
+    Object.keys(box).forEach(function (key) {
+      if (box[key] === undefined || box[key] === null || box[key] === false) {
+        delete box[key];
+      }
+    });
+    if (box.mode === 'auto') {
+      delete box.mode;
+    }
+    if (!Object.keys(box).length) {
+      delete layout.boxes[id];
+    } else if (!box.mode) {
+      box.mode = 'auto';
+    }
+    return layout;
+  }
+
+  /**
+   * Changes one setting of one box. A value outside the allowed ones resets that
+   * setting to its default, as the server would.
+   *
+   * @param {object} layout the layout
+   * @param {string} id     a box id the layout places
+   * @param {string} key    mode, rows, color, text or bold
+   * @param {*} value       the new value; null or undefined for the default
+   * @return {object} the new layout
+   */
+  function setSetting(layout, id, key, value) {
+    var out = copy(layout);
+    if (!regionOf(out, id)) {
+      return out;
+    }
+    var box = own(out.boxes, id) && out.boxes[id] && typeof out.boxes[id] === 'object' ? out.boxes[id] : {};
+    var clean = null;
+    if (key === 'mode') {
+      clean = MODES.indexOf(value) === -1 ? 'auto' : value;
+    } else if (key === 'rows') {
+      var n = typeof value === 'number' ? value : parseInt(value, 10);
+      clean = Math.floor(n) === n && n >= MIN_ROWS && n <= MAX_ROWS ? n : null;
+    } else if (key === 'color') {
+      clean = typeof value === 'string' && COLOR.test(value) ? value.toLowerCase() : null;
+    } else if (key === 'text') {
+      clean = TEXT_SIZES.indexOf(value) === -1 ? null : value;
+    } else if (key === 'bold') {
+      clean = value === true ? true : null;
+    } else {
+      return out;
+    }
+    box[key] = clean;
+    out.boxes[id] = box;
+    return tidy(out, id);
+  }
+
+  /** @return a layout where the box has its default settings again (its place is kept) */
+  function resetBox(layout, id) {
+    var out = copy(layout);
+    delete out.boxes[id];
+    return out;
+  }
+
+  /**
+   * Moves a box to a region, before another box or at the end. Moving it into a
+   * column also takes it out of "More boxes": an empty box becomes "always shown"
+   * (otherwise the empty-box rule would tuck it straight back), a box with data
+   * that was tucked or off becomes "shown".
+   *
+   * @param {object} layout  the layout
+   * @param {string} id      the box to move
+   * @param {string} region  top, left or right
+   * @param {?string} before the box to move it in front of; null or unknown for the end
+   * @param {boolean} hasData whether the box has data now
+   * @return {?object} the new layout, or null when the region is the full top row
+   */
+  function moveTo(layout, id, region, before, hasData) {
+    var out = copy(layout);
+    if (REGIONS.indexOf(region) === -1 || !regionOf(out, id)) {
+      return out;
+    }
+    if (region === 'top' && regionOf(out, id) !== 'top' && out.top.length >= TOP_MAX) {
+      return null;
+    }
+    REGIONS.forEach(function (r) {
+      out[r] = out[r].filter(function (x) {
+        return x !== id;
+      });
+    });
+    var at = before ? out[region].indexOf(before) : -1;
+    if (at === -1) {
+      out[region].push(id);
+    } else {
+      out[region].splice(at, 0, id);
+    }
+    var mode = settingsOf(out, id).mode;
+    if (!hasData) {
+      out = setSetting(out, id, 'mode', 'always');
+    } else if (mode === 'tuck' || mode === 'off') {
+      out = setSetting(out, id, 'mode', 'auto');
+    }
+    return out;
+  }
+
+  /**
+   * Moves a box one place up (-1) or down (+1) in its region.
+   *
+   * @return {object} the new layout; unchanged at either end
+   */
+  function moveBy(layout, id, delta) {
+    var out = copy(layout);
+    var region = regionOf(out, id);
+    if (!region) {
+      return out;
+    }
+    var list = out[region];
+    var from = list.indexOf(id);
+    var to = from + delta;
+    if (to < 0 || to >= list.length) {
+      return out;
+    }
+    list.splice(from, 1);
+    list.splice(to, 0, id);
+    return out;
+  }
+
+  /** @return white or black heading text, whichever reads on the colour */
+  function textOn(color) {
+    if (typeof color !== 'string' || !COLOR.test(color)) {
+      return '';
+    }
+    var n = parseInt(color.slice(1), 16);
+    // Perceived brightness (ITU-R BT.601 weights).
+    var light = (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255;
+    return light > 0.6 ? '#000000' : '#ffffff';
+  }
+
+  var api = {
+    TOP_MAX: TOP_MAX,
+    MIN_ROWS: MIN_ROWS,
+    MAX_ROWS: MAX_ROWS,
+    regionOf: regionOf,
+    settingsOf: settingsOf,
+    setSetting: setSetting,
+    resetBox: resetBox,
+    moveTo: moveTo,
+    moveBy: moveBy,
+    textOn: textOn
+  };
+
+  if (typeof module === 'object' && module.exports) {
+    module.exports = api;
+  } else {
+    root.ChartSpace = root.ChartSpace || {};
+    root.ChartSpace.edit = api;
+  }
+})(typeof window !== 'undefined' ? window : this);

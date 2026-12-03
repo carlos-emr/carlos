@@ -138,7 +138,7 @@ test('chartSpace.jsp keeps the presentation contract', () => {
   // Every external script of the page, in order: each is loaded through the encoded context path,
   // like the stylesheet links, and nothing else is loaded (the inline init block has no src).
   const scriptSrcs = Array.from(jsp.matchAll(/<script\s+src="([^"]*)"/g), (m) => m[1]);
-  const SCRIPTS = ['chartspace-layout.js', 'chartspace-block-fetch.js', 'chartspace-allergies.js',
+  const SCRIPTS = ['chartspace-layout.js', 'chartspace-edit.js', 'chartspace-editor.js', 'chartspace-block-fetch.js', 'chartspace-allergies.js',
     'chartspace-medications.js', 'chartspace-preventions.js', 'chartspace-rows.js', 'chartspace.js'];
   assert.deepEqual(scriptSrcs, SCRIPTS
     .map((f) => '${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/' + f));
@@ -176,10 +176,21 @@ test('CSS styles the patient age as normal-weight, name-coloured text', () => {
   ['font-weight: 400', 'color: inherit', 'margin-left: .25rem'].forEach((d) => assert.ok(m[1].includes(d), d));
 });
 
-test('JSP drops the unused core taglib and the redundant setLocale', () => {
+test('JSP declares the core taglib only for the layout controls, and no redundant setLocale', () => {
   const jsp = readJsp();
-  assert.ok(!jsp.includes('prefix="c"'), 'no core taglib');
+  assert.equal(jsp.split('prefix="c"').length - 1, 1, 'core taglib declared once');
+  // Every core tag guards a layout control or the CSRF bootstrap behind csCanEditLayout/csCanSaveClinicLayout.
+  const tests = Array.from(jsp.matchAll(/<c:if test="\$\{([^}]*)\}">/g), (m) => m[1]);
+  assert.deepEqual(tests, ['csCanEditLayout', 'csCanSaveClinicLayout', 'csCanEditLayout']);
+  assert.ok(!/<c:(?!if\b)/.test(jsp.replace(/<\/c:if>/g, '')), 'only c:if is used');
   assert.ok(!jsp.includes('fmt:setLocale'), 'no fmt:setLocale');
+});
+
+test('JSP offers the CSRF bootstrap only where a layout can be saved', () => {
+  const jsp = readJsp();
+  const at = jsp.indexOf('<%@ include file="/WEB-INF/jspf/csrf-token.jspf" %>');
+  assert.ok(at > jsp.indexOf('<c:if test="${csCanEditLayout}">\n<%@ include'), 'inside the csCanEditLayout guard');
+  assert.ok(at < jsp.indexOf('</c:if>', at), 'closed after it');
 });
 
 test('JSP has one page-level polite status announcer outside the hidden panel', () => {

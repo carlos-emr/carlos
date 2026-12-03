@@ -54,6 +54,8 @@
   --cs-patient-fg: #003e5d;
   --cs-row-alt: #f5f5f5;
   --cs-shadow: rgba(0, 0, 0, .25);
+  --cs-warn: #f2b600;
+  --cs-warn-fg: #3d2e00;
   color-scheme: light;
   color: var(--cs-fg);
   padding: 0;
@@ -86,7 +88,8 @@
 .cs-patient-age { font-weight: 400; color: inherit; margin-left: .25rem; }
 .cs-layout-name { font-size: .92em; background: rgba(255, 255, 255, .35); border-radius: 999px; padding: 0 .5rem; }
 .cs-header .btn { --bs-btn-padding-y: 0; --bs-btn-font-size: .75rem; }
-#cs-legacy-link, #cs-hidden-toggle.btn-outline-secondary { background: var(--cs-bg); }
+#cs-legacy-link, .cs-header .btn-outline-secondary { background: var(--cs-bg); }
+.cs-layout-status { font-size: .92em; }
 @media (max-width: 767.98px) { .cs-header { position: static; } }
 
 .cs-layout {
@@ -136,7 +139,7 @@
 .cs-side-right .cs-block.is-sized > .cs-box { left: auto; right: 0; }
 .cs-block-head {
   display: flex; align-items: center; gap: .375rem; height: var(--cs-head-h);
-  padding: 0 .5rem; background: var(--cs-box-color); color: #fff; line-height: 1;
+  padding: 0 .5rem; background: var(--cs-box-color); color: var(--cs-box-fg, #fff); line-height: 1;
 }
 .cs-block-title { flex: 1 1 auto; min-width: 0; margin: 0; font-size: 1em; font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cs-block-count { flex: none; font-variant-numeric: tabular-nums; font-size: .92em; white-space: nowrap; }
@@ -220,9 +223,73 @@
 /* Boxes in the main area and the hidden panel open downwards only. */
 .cs-main .cs-block > .cs-box, .cs-hidden-body .cs-block > .cs-box { width: 100% !important; }
 
-.cs-hidden-panel { margin: 0 1rem var(--cs-gap); background: var(--cs-bg); border: 1px solid var(--cs-border); padding: .5rem .75rem; }
+/* Per-box settings from the provider's layout (chartspace.js styleBox): text size and a bold heading.
+   The heading colour is --cs-box-color / --cs-box-fg set on the box itself. */
+.cs-box.cs-text-sm { font-size: .6875rem; }
+.cs-box.cs-text-lg { font-size: .8125rem; }
+.cs-box.cs-text-xl { font-size: .875rem; }
+.cs-box.cs-bold-head .cs-block-title { font-weight: 700; }
+
+/* "More boxes" (#4349): one drawer at the end of the right column. Its title bar is the toggle; chips
+   name the boxes inside; the panel opens over the page, below the bar or above it near the bottom of
+   the window (chartspace.js placeDrawer), on hover when the provider's preference allows it. Grey with
+   a yellow mark for boxes with data, never red: red in the chart means an abnormal result. */
+.cs-drawer { position: relative; margin-bottom: var(--cs-box-gap); background: var(--cs-bg); border: 1px solid var(--cs-border); }
+.cs-drawer[hidden] { display: none; }
+.cs-drawer-head {
+  display: flex; align-items: center; gap: .375rem; width: 100%; height: var(--cs-head-h); padding: 0 .5rem;
+  border: 0; background: #5a5a5a; color: #fff; font: inherit; line-height: 1; text-align: left;
+}
+.cs-drawer-head:disabled { opacity: .7; }
+.cs-hidden-flag { margin-left: auto; white-space: nowrap; }
+.cs-warn-mark { color: var(--cs-warn); }
+.cs-chips { display: flex; flex-wrap: wrap; gap: .1875rem; padding: .125rem; }
+.cs-chip {
+  border: 1px solid var(--cs-border); border-left: .25rem solid var(--cs-chip-side, var(--cs-border)); border-radius: 3px;
+  padding: 0 .375rem; line-height: 1.35; color: var(--cs-muted); background: var(--cs-bg); white-space: nowrap;
+}
+.cs-chip:not(.has-data) { border-style: dashed; border-left-style: solid; font-style: italic; opacity: .7; }
+.cs-chip.has-data { --cs-chip-side: var(--cs-warn); color: var(--cs-fg); }
+.cs-chip-n { margin-left: .25rem; padding: 0 .25rem; border-radius: 999px; background: var(--cs-warn); color: var(--cs-warn-fg); font-size: .9em; font-weight: 700; }
+.cs-hidden-panel {
+  position: absolute; z-index: 35; top: 100%; right: 0; width: max(100%, var(--cs-expanded-w));
+  max-height: var(--cs-drawer-max, 70vh); overflow-y: auto;
+  background: var(--cs-bg); border: 1px solid var(--cs-border); padding: .375rem .5rem;
+  box-shadow: 0 .5rem 1.5rem var(--cs-shadow);
+}
+.cs-drawer.opens-up .cs-hidden-panel { top: auto; bottom: 100%; }
 .cs-hidden-panel[hidden] { display: none; }
-.cs-hidden-head { display: flex; justify-content: space-between; align-items: center; gap: .5rem; margin-bottom: .5rem; }
+/* display cannot transition, so the hover delay is an animation that keeps the panel hidden first.
+   !important because Bootstrap's reboot hides [hidden] with !important; these rules are more specific. */
+@keyframes cs-reveal { from { visibility: hidden; } to { visibility: visible; } }
+.cs-hover-expand .cs-drawer:hover > .cs-hidden-panel[hidden] { display: block !important; animation: cs-reveal 0s linear var(--cs-hover-delay) both; }
+/* Held open while a box is pressed in it, so a quick drag out of it is not cancelled. */
+.cs-drawer.is-held > .cs-hidden-panel[hidden] { display: block !important; animation: none; }
+.cs-hidden-head { display: flex; justify-content: space-between; align-items: center; gap: .5rem; margin-bottom: .375rem; }
+@media (max-width: 639.98px) {
+  .cs-hidden-panel { position: static; width: auto; box-shadow: none; }
+}
+
+/* Editing the layout (chartspace-editor.js): drag a box by its title bar; the gear opens its settings. */
+.cs-block-head[draggable="true"], .cs-chip[draggable="true"] { cursor: grab; }
+.cs-gear {
+  flex: none; width: var(--cs-head-h); height: var(--cs-head-h); padding: 0; border: 0; border-radius: 3px;
+  background: transparent; color: inherit; font: inherit; line-height: 1; opacity: 0;
+}
+.cs-block:is(:hover, :focus-within) .cs-gear, .cs-gear:focus-visible { opacity: .9; }
+@media (hover: none) { .cs-gear { opacity: .9; } }
+.cs-gear:hover { background: rgba(255, 255, 255, .25); }
+.cs-dragging .cs-block > .cs-box { pointer-events: none; }
+.cs-drop-before { box-shadow: 0 -2px 0 0 var(--cs-link); }
+.cs-drop-after { box-shadow: 0 2px 0 0 var(--cs-link); }
+.cs-drop-zone { outline: 2px dashed var(--cs-link); outline-offset: -2px; }
+.cs-dialog { width: min(30rem, calc(100vw - 2rem)); border: 1px solid var(--cs-border); border-radius: .375rem; padding: .75rem 1rem; font-size: .875rem; }
+.cs-dialog::backdrop { background: rgba(0, 0, 0, .2); }
+.cs-dialog-title { font-size: 1rem; font-weight: 700; margin: 0 0 .5rem; }
+.cs-field { display: grid; grid-template-columns: minmax(0, 9rem) minmax(0, 1fr); align-items: center; gap: .25rem .5rem; margin-bottom: .375rem; }
+.cs-field-help { color: var(--cs-muted); font-size: .85em; }
+.cs-position, .cs-colour { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem; }
+.cs-dialog-actions { display: flex; justify-content: space-between; gap: .5rem; margin-top: .75rem; }
 
 .cs-state { display: flex; gap: .5rem; align-items: flex-start; margin: 0; overflow-wrap: anywhere; }
 .cs-icon { flex: none; font-weight: 700; }
