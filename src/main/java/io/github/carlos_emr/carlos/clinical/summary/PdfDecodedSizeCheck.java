@@ -33,10 +33,13 @@ import java.util.zip.InflaterInputStream;
  * run-length, ASCII85, ASCIIHex, Crypt, anything unknown), a deflate after an image codec, a stream that does not
  * inflate. Ordinary object streams of a PDF 1.5 or later are read the same way and pass.
  *
- * <p>The scan resumes inside each stream's data, so an object header hidden there (an xref offset can point into
- * another object's bytes) is read like any other. Not covered: syntax that PDFBox accepts and this scanner does not
- * recognise as an object header. The check on the loaded document ({@link ClinicalSummaryTextExtractor}) runs as
- * well, for the streams PDFBox does decode later.
+ * <p>Every {@code obj} keyword is read wherever it sits: the scan resumes right after the keyword, never after the
+ * dictionary or stream it introduces, so an object header hidden in a string, a hex string or another stream's data
+ * (an xref offset can point into any object's bytes) is read like any other. The work is capped at a multiple of the
+ * file's size, and a chain of more than {@link #MAX_DEFLATE_LAYERS} deflate layers or {@link #MAX_FILTERS} filters is
+ * refused before any is built; StackOverflowError is caught and the document refused. Not covered: syntax that
+ * PDFBox accepts and this scanner does not recognise as an object header. The check on the loaded document
+ * ({@link ClinicalSummaryTextExtractor}) runs as well, for the streams PDFBox does decode later.
  */
 final class PdfDecodedSizeCheck {
     /** Opens a stream's raw (still encoded) bytes. */
@@ -45,18 +48,33 @@ final class PdfDecodedSizeCheck {
     }
 
     private static final int MAX_NESTING = 64;
+    /** No real PDF chains more filters than this; a longer list is refused before anything is built from it. */
+    static final int MAX_FILTERS = 8;
+    /** No real PDF deflates a stream more than this many times over. */
+    static final int MAX_DEFLATE_LAYERS = 4;
+    /** The scan may lex and inflate at most this many times the file's size, plus the floor, in all (#3630 review). */
+    private static final long WORK_FACTOR = 64;
+    private static final long WORK_FLOOR = 1L << 20;
 
     private PdfDecodedSizeCheck() { }
 
-    /** Whether every stream in these raw PDF bytes decodes to at most {@code limit} bytes in all. */
+    /**
+     * Whether every stream in these raw PDF bytes decodes to at most {@code limit} bytes in all. Fails closed: a
+     * document it cannot scan within a bounded amount of work, or that overflows it in any way, is refused.
+     */
     static boolean rawStreamsWithinLimit(byte[] pdf, long limit) {
         String text = new String(pdf, StandardCharsets.ISO_8859_1);
         long total = 0;
+        long work = 0;
+        long workLimit = WORK_FACTOR * pdf.length + WORK_FLOOR;
         int from = 0;
         try {
             while (true) {
                 int keyword = text.indexOf("obj", from);
                 if (keyword < 0) return true;
+                // Always resume right after this keyword, never after the dictionary or the stream it introduces:
+                // PDFBox follows xref offsets and does not care what surrounds an "N G obj", so a header inside a
+                // string, a hex string or another stream's data must be read like any other (#3630 N2 and review 2).
                 from = keyword + 3;
                 if (keyword >= 3 && text.startsWith("end", keyword - 3)) continue;
                 if (from < text.length() && isRegular(text.charAt(from))) continue;
@@ -65,7 +83,8 @@ final class PdfDecodedSizeCheck {
                 if (!lexer.startsWith("<<")) continue;
                 Map<String, Object> dictionary = lexer.dictionary(0);
                 lexer.skipBlank();
-                from = lexer.position();
+                work += lexer.position() - keyword;
+                if (work > workLimit) return false;
                 if (!lexer.startsWith("stream")) continue;
                 int start = dataStart(text, lexer.position() + 6);
                 int end = text.indexOf("endstream", start);
@@ -74,16 +93,13 @@ final class PdfDecodedSizeCheck {
                 if (filters == null) return false;
                 int dataStart = start;
                 int length = end - start;
+                work += length;
+                if (work > workLimit) return false;
                 long decoded = decodedSize(filters, length, () -> new ByteArrayInputStream(pdf, dataStart, length), limit - total);
                 if (decoded < 0) return false;
                 total += decoded;
-                // Resume inside the data, not after it: PDFBox follows xref offsets, and an offset may point into the
-                // middle of another stream's bytes, so an object (or object stream) header hidden there must be read
-                // like any other. A header found in compressed data is vanishingly rare; one found in plain data is
-                // processed, and the document refused if it does not decode within the limit (#3630 N2).
-                from = Math.max(from, start);
             }
-        } catch (RuntimeException unreadable) {
+        } catch (RuntimeException | StackOverflowError unreadable) {
             // Malformed, or anything else the scan could not make sense of: refuse rather than guess.
             return false;
         }
@@ -96,14 +112,16 @@ final class PdfDecodedSizeCheck {
      * [FlateDecode FlateDecode] cannot hide a bomb behind a first layer that looks small.
      */
     static long decodedSize(List<String> filters, long rawLength, RawSource raw, long room) {
-        if (filters == null || room < 0) return -1;
+        if (filters == null || room < 0 || filters.size() > MAX_FILTERS) return -1;
         int layers = 0;
         boolean imageCodec = false;
         for (String filter : filters) {
             switch (filter) {
                 case "FlateDecode", "Fl" -> {
                     if (imageCodec) return -1;
-                    layers++;
+                    // Each layer nests one more InflaterInputStream, and the first read recurses through all of them:
+                    // refuse before building any, so a long list cannot raise a StackOverflowError (review 2).
+                    if (++layers > MAX_DEFLATE_LAYERS) return -1;
                 }
                 case "DCTDecode", "DCT", "JPXDecode", "CCITTFaxDecode", "CCF", "JBIG2Decode" -> imageCodec = true;
                 default -> { return -1; }
@@ -116,7 +134,7 @@ final class PdfDecodedSizeCheck {
             int read;
             while ((read = chain.read(buffer)) > 0) counted += read;
             return counted;
-        } catch (IOException | RuntimeException corrupt) {
+        } catch (IOException | RuntimeException | StackOverflowError corrupt) {
             return -1;
         }
     }

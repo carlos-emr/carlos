@@ -46,10 +46,13 @@ final class ClinicalSummaryTextExtractor {
     // inside DOCUMENT_DIR (canonical-path containment), as for outbound email attachments.
     @SuppressFBWarnings(value = "PATH_TRAVERSAL_IN", justification = "persisted eDoc filename validated as one path component; real-path containment within DOCUMENT_DIR")
     static Extract document(String filename, String contentType) throws IOException {
-        return document(filename, contentType, ExtractionBudget.unlimited());
+        // One stored document is read under the display limits too (file size, pages, decoded size, the raw-byte scan,
+        // time): the single-document route is a production caller, and an unbounded read of a hostile PDF is the
+        // heap exhaustion the budgeted path exists to prevent.
+        return document(filename, contentType, ExtractionBudget.display());
     }
 
-    /**
+/**
      * What one chart overview may spend on reading stored documents (#3630 review F2). The display path used to read
      * every active document of the chart on every view: no count, byte or time limit. A document refused here is
      * listed as "not extracted" with the reason, so the extract says what it left out.

@@ -122,6 +122,20 @@ class PdfDecodedSizeCheckUnitTest {
         assertThat(Runtime.getRuntime().totalMemory() - Runtime.getRuntime().freeMemory() - heapBefore).isLessThan(64L * MIB);
     }
 
+    /** The single-document route (part 1's AiDocumentSummary2Action) calls this two-argument overload. */
+    @Test
+    void shouldRefuseABombThroughTheTwoArgumentEntryPoint_thatTheSingleDocumentRouteUses(@TempDir Path root) throws Exception {
+        Path documents = store(root, "route-bomb.pdf", pageTreeInsideAnObjectStream(256));
+        CarlosProperties properties = mock(CarlosProperties.class);
+        when(properties.getProperty("DOCUMENT_DIR")).thenReturn(documents.toString());
+        try (MockedStatic<CarlosProperties> settings = mockStatic(CarlosProperties.class)) {
+            settings.when(CarlosProperties::getInstance).thenReturn(properties);
+            var result = ClinicalSummaryTextExtractor.document("route-bomb.pdf", "application/pdf");
+            assertThat(result.text()).isEmpty();
+            assertThat(result.reason()).isEqualTo(ClinicalSummaryTextExtractor.DECODED_LIMIT_REASON);
+        }
+    }
+
     @Test
     void shouldAcceptTheSameShape_whenTheObjectStreamIsSmall() throws Exception {
         assertThat(PdfDecodedSizeCheck.rawStreamsWithinLimit(pageTreeInsideAnObjectStream(1), LIMIT)).isTrue();
@@ -206,6 +220,74 @@ class PdfDecodedSizeCheckUnitTest {
         // The same hidden header with a small stream is read and passes.
         byte[] small = concat(ascii("5 0 obj\n<< /Type /ObjStm /N 1 /First 4 /Filter /FlateDecode >>\nstream\n"), deflateZeros(1, new byte[0]));
         assertThat(PdfDecodedSizeCheck.rawStreamsWithinLimit(streamObject("<< /Length 9 >>", small), LIMIT)).isTrue();
+    }
+
+    /** Agent 2's probe shape: the header of a bomb object sits inside a literal string of another object. */
+    @Test
+    void shouldFindAnObjectHeaderInsideADictionaryString() throws Exception {
+        // ASCIIHexDecode keeps the compressed bytes legal inside a string, as in the probe that opened a 600 MiB object
+        // stream; the scan must read the hidden header (and refuse its unboundable filter chain), not skip the string.
+        byte[] bomb = deflateZeros(64, new byte[0]);
+        String hex = java.util.HexFormat.of().formatHex(bomb) + ">";
+        byte[] hiddenBomb = ascii("1 0 obj\n<< /Note ( 4 0 obj\n<< /Type /ObjStm /N 1 /First 4 /Filter [/ASCIIHexDecode /FlateDecode] >>\n"
+                + "stream\n" + hex + "\nendstream\nendobj\n) >>\nendobj\n");
+        assertThat(PdfDecodedSizeCheck.rawStreamsWithinLimit(concat(ascii("%PDF-1.5\n"), hiddenBomb), LIMIT)).isFalse();
+        // A small, plainly bounded stream hidden the same way is read and passes.
+        byte[] hiddenSmall = ascii("1 0 obj\n<< /Note ( 4 0 obj\n<< /Length 3 >>\nstream\nabc\nendstream\nendobj\n) >>\nendobj\n");
+        assertThat(PdfDecodedSizeCheck.rawStreamsWithinLimit(concat(ascii("%PDF-1.5\n"), hiddenSmall), LIMIT)).isTrue();
+        // And one inside a hex string (the lexer skips to the closing >) is not mistaken for a header either way.
+        byte[] hexString = ascii("%PDF-1.5\n1 0 obj\n<< /Note <4 0 obj 00> >>\nendobj\n");
+        assertThat(PdfDecodedSizeCheck.rawStreamsWithinLimit(hexString, LIMIT)).isTrue();
+    }
+
+    @Test
+    void shouldRefuseWithinBoundedWork_whenEveryNestedHeaderReparsesTheRestOfTheFile() {
+        // obj<< /S ( obj<< /S ( ... ) >> ) >>, k deep: each header inside the string parses a dictionary that runs to
+        // its own closing parenthesis, so reading every one is quadratic; the work cap refuses it instead.
+        int depth = 3000;
+        var text = new StringBuilder("%PDF-1.5\n");
+        for (int level = 0; level < depth; level++) text.append("1 0 obj<< /S (");
+        for (int level = 0; level < depth; level++) text.append(") >> ");
+        long started = System.nanoTime();
+        assertThat(PdfDecodedSizeCheck.rawStreamsWithinLimit(ascii(text.toString()), LIMIT)).isFalse();
+        assertThat((System.nanoTime() - started) / 1_000_000).isLessThan(5_000);
+    }
+
+    @Test
+    void shouldStillAcceptAFileOfManyOrdinaryObjects() throws Exception {
+        byte[] small = deflateZeros(0, ascii("BT (FAKE) Tj ET"));
+        var many = new ByteArrayOutputStream();
+        many.writeBytes(ascii("%PDF-1.5\n"));
+        for (int i = 1; i <= 5000; i++) {
+            many.writeBytes(concat(ascii(i + " 0 obj\n<< /Filter /FlateDecode /Length " + small.length + " >>\nstream\n"), small,
+                    ascii("\nendstream\nendobj\n")));
+        }
+        assertThat(PdfDecodedSizeCheck.rawStreamsWithinLimit(many.toByteArray(), LIMIT)).isTrue();
+    }
+
+    @Test
+    void shouldRefuseALongFilterArrayWithoutThrowing_andAcceptARealisticChain() throws Exception {
+        // Agent 2's Probe1: a /Filter array of thousands of FlateDecode names raised StackOverflowError out of the scan.
+        for (int layers : new int[] {5, 9, 3000, 100_000}) {
+            var dictionary = new StringBuilder("<< /Filter [");
+            for (int layer = 0; layer < layers; layer++) dictionary.append("/FlateDecode ");
+            dictionary.append("] >>");
+            assertThat(PdfDecodedSizeCheck.rawStreamsWithinLimit(streamObject(dictionary.toString(), ascii("xxxxxxxxxx")), LIMIT))
+                    .as(layers + " layers").isFalse();
+        }
+        assertThat(PdfDecodedSizeCheck.decodedSize(java.util.Collections.nCopies(5000, "FlateDecode"), 10,
+                () -> new java.io.ByteArrayInputStream(new byte[10]), LIMIT)).isEqualTo(-1);
+        // Four real deflate layers over a small payload are still read and counted.
+        byte[] layered = ascii("FAKE");
+        for (int layer = 0; layer < PdfDecodedSizeCheck.MAX_DEFLATE_LAYERS; layer++) {
+            var out = new ByteArrayOutputStream();
+            try (var deflate = new DeflaterOutputStream(out)) {
+                deflate.write(layered);
+            }
+            layered = out.toByteArray();
+        }
+        assertThat(PdfDecodedSizeCheck.rawStreamsWithinLimit(
+                streamObject("<< /Filter [/FlateDecode /FlateDecode /FlateDecode /FlateDecode] >>", layered), LIMIT)).isTrue();
     }
 
     @Test
