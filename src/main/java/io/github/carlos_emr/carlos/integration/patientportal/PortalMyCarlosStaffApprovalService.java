@@ -849,8 +849,12 @@ public final class PortalMyCarlosStaffApprovalService {
                 codes.reissue(found.get(), next);
                 return next;
             }
+            // A re-enrolment (a challenge on the patient's existing binding) needs staff too unless the clinic allows
+            // code-only re-enrolment; the stored policy then decides who finishes it (#6502 review S1).
+            var stored = PortalMyCarlosReenrolmentLimit.codePolicy(policy, locked.bindingId() != null,
+                    PortalMyCarlosReenrolmentLimit.codeOnlyAllowed());
             var created = new PortalMyCarlosDeviceApprovalCode(locked.challengeId(), locked.clinicId(), locked.requestId(),
-                    policy.value(), new Bytes(key.id()), mac, 0, locked.issuedAt(), locked.expiresAt(), null, null, null, 0);
+                    stored.value(), new Bytes(key.id()), mac, 0, locked.issuedAt(), locked.expiresAt(), null, null, null, 0);
             codes.insert(created);
             return created;
         });

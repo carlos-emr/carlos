@@ -31,7 +31,37 @@ final class PortalMyCarlosReenrolmentLimit {
     /** The audit action for a device a staff member accepted in person on a patient's existing binding. */
     static final String AUDIT_STAFF_REENROLLED = "staff.reenrolled";
 
+    /**
+     * Off unless {@code true}: a re-enrolment by emailed code then needs staff too, as under {@code code_and_staff},
+     * whatever {@link PortalMyCarlosApprovalPolicy#PROPERTY} says. The chart email alone is weaker proof for a patient
+     * who already had a device than for a first one, so a clinic turns this on only once it chose to accept that.
+     * First devices are unaffected.
+     */
+    static final String ALLOW_CODE_ONLY_PROPERTY = "mycarlos.reenrolment.allow_code_only";
+
     private PortalMyCarlosReenrolmentLimit() {}
+
+    /** Whether {@link #ALLOW_CODE_ONLY_PROPERTY} is {@code true}; anything else, unset included, is off. */
+    static boolean codeOnlyAllowed(java.util.function.Function<String, String> lookup) {
+        String raw = lookup.apply(ALLOW_CODE_ONLY_PROPERTY);
+        return raw != null && "true".equals(raw.trim());
+    }
+
+    static boolean codeOnlyAllowed() {
+        return codeOnlyAllowed(PatientPortalSettings::rawProperty);
+    }
+
+    /**
+     * The policy a new emailed code is stored under: the clinic's, except that a re-enrolment (a code challenge on
+     * the patient's existing binding) under {@code code} becomes {@code code_and_staff} unless code-only is allowed.
+     */
+    static PortalMyCarlosApprovalPolicy codePolicy(PortalMyCarlosApprovalPolicy clinic, boolean reenrolment,
+            boolean codeOnlyAllowed) {
+        if (clinic == PortalMyCarlosApprovalPolicy.CODE && reenrolment && !codeOnlyAllowed) {
+            return PortalMyCarlosApprovalPolicy.CODE_AND_STAFF;
+        }
+        return clinic;
+    }
 
     /** Whether this many code re-enrolments in the window closes the emailed route for the patient. */
     static boolean reached(long reenrolments) {

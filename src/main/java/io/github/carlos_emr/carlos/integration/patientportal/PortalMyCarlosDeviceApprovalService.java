@@ -439,6 +439,8 @@ final class PortalMyCarlosDeviceApprovalService {
             if (!"code".equals(row.kind()) || !codeMatched.test(row)) throw refuse("staff_required");
             if (row.consumedAt() != null) return historical(cfg, patient, row, bound, candidate, null, priorDecision);
             var reused = reenrolmentBinding(cfg, patient, row, bound);
+            // Belt and braces for a code stored as "code" before code-only re-enrolment was switched off.
+            if (reused != null && !PortalMyCarlosReenrolmentLimit.codeOnlyAllowed()) throw refuse("staff_required");
             if (priorDecision.isPresent()) throw refuse("approval_conflict");
             if (row.cancelledAt() != null) throw refuse("challenge_cancelled");
             if (candidate.isPresent() || sameBindingMissing(reused, recipientBinding)) throw refuse("binding_changed");

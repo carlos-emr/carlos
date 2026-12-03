@@ -148,16 +148,23 @@ and the phone cannot tell it from a first device.
   - The new phone receives only documents sent from now on; nothing is re-sent.
     Send again anything the patient still needs.
   - Two phones asking at once: the first accepted wins, the other is refused.
-  - Emailed-code re-enrolment is limited to one per patient per 30 days; the
-    next request goes to staff (log reason "device already replaced by code
-    lately", audit row <device approval sync>.code.limited_reenrol).
+  - By default a re-enrolment by emailed code also needs staff, whatever
+    mycarlos.approval.policy says: the code is emailed, and once it matched the
+    request waits on the patient's Portal page for the in-person step, as under
+    code_and_staff. First devices are unaffected. Set
+    mycarlos.reenrolment.allow_code_only=true to let a matched code alone
+    replace the device (only "true" turns it on).
+  - When code-only re-enrolment is allowed, it is limited to one per patient
+    per 30 days; the next request goes to staff (log reason "device already
+    replaced by code lately", audit row
+    <device approval sync>.code.limited_reenrol).
+  - Staff re-enrolments (in person, on the Portal page) are not limited.
   - Audit rows: <device approval sync>.code.reenrolled (code route, system
     provider) and <device approval sync>.staff.reenrolled (staff route, the
     approving provider), with the request id and the patient number only.
-Risk: someone who controls both the patient's portal login and their email can
-replace the patient's phone by code without staff. For a pilot, set
-mycarlos.approval.policy=code_and_staff so a matched code still needs the
-in-person step.
+Risk: with mycarlos.reenrolment.allow_code_only=true, someone who controls both
+the patient's portal login and their email can replace the patient's phone by
+code without staff. Leave it off for a pilot.
 
 Archive (authorization exception, D141)
 Every sent email is archived as a patient eDoc, which normally needs the _edoc

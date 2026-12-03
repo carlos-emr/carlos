@@ -25,6 +25,7 @@ import java.util.TimeZone;
 import java.util.UUID;
 import java.util.function.Function;
 import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -60,8 +61,25 @@ class PortalMyCarlosReenrolmentMariaIntegrationTest {
         PortalMyCarlosDeviceCodeSyncMariaIntegrationTest.close();
     }
 
+    /** These cases are a clinic that allowed code-only re-enrolment; the default is the test that turns it off. */
+    private org.mockito.MockedStatic<PatientPortalSettings> codeOnly;
+
     @BeforeEach void reset() throws Exception {
         new PortalMyCarlosDeviceCodeSyncMariaIntegrationTest().reset();
+        allowCodeOnly("true");
+    }
+
+    @AfterEach void closeSetting() {
+        if (codeOnly != null) codeOnly.close();
+        codeOnly = null;
+    }
+
+    /** Answers mycarlos.reenrolment.allow_code_only with {@code value} on this thread; other settings read as usual. */
+    private void allowCodeOnly(String value) {
+        closeSetting();
+        codeOnly = org.mockito.Mockito.mockStatic(PatientPortalSettings.class, org.mockito.Mockito.CALLS_REAL_METHODS);
+        codeOnly.when(() -> PatientPortalSettings.rawProperty(PortalMyCarlosReenrolmentLimit.ALLOW_CODE_ONLY_PROPERTY))
+                .thenReturn(value);
     }
 
     private static Map<String, String> settingsMap() {
@@ -266,6 +284,33 @@ class PortalMyCarlosReenrolmentMariaIntegrationTest {
         assertEquals(1L, inWindow);
         assertEquals(0L, afterNow);
         assertEquals(0L, otherPatient);
+    }
+
+    @Test
+    void shouldLeaveAMatchedReenrolmentCodeForStaff_byDefault() throws Exception {
+        var portal = portal();
+        var mail = new FakeMail();
+        var job = service(portal);
+        job.syncCodes(portalService(), PortalMyCarlosApprovalPolicy.CODE, mail);
+        acceptByCode(job, portal, mail, firstRequest(), "first");
+        allowCodeOnly(null);
+
+        removeCurrentDevices();
+        later(60);
+        portal.laterIntents.add(newDeviceIntent("candidate", THIRD_REQUEST));
+        assertEquals(1, job.syncCodes(portalService(), PortalMyCarlosApprovalPolicy.CODE, mail).emailed());
+        // The first device's code kept the clinic's policy; the re-enrolment's needs staff too.
+        assertEquals("code_and_staff", sql("SELECT c.policy FROM mycarlos_device_approval_code c"
+                + " JOIN mycarlos_device_approval_challenge h ON h.challenge_id = c.challenge_id"
+                + " WHERE h.consumed_at IS NULL AND h.cancelled_at IS NULL"));
+
+        portal.send(UUID.fromString(THIRD_REQUEST), openChallengeFor("candidate"), mail.sent.getLast().replace(" ", "").substring(0, 6));
+        later(30);
+        assertEquals(0, job.syncCodes(portalService(), PortalMyCarlosApprovalPolicy.CODE, mail).accepted());
+        assertEquals("1", sql("SELECT COUNT(*) FROM mycarlos_accepted_device"));
+        assertNotNull(sql("SELECT matched_at FROM mycarlos_device_approval_code c"
+                + " JOIN mycarlos_device_approval_challenge h ON h.challenge_id = c.challenge_id"
+                + " WHERE h.consumed_at IS NULL AND h.cancelled_at IS NULL"));
     }
 
     @Test

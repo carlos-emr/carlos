@@ -8,7 +8,9 @@ import static io.github.carlos_emr.carlos.integration.patientportal.PortalMyCarl
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.mockConstruction;
+import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -19,6 +21,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.mockito.MockedConstruction;
+import org.mockito.MockedStatic;
 
 /**
  * Re-enrolment (issue #6475 item 7.4) through the real approval core over the shared FAKE contract
@@ -60,6 +63,14 @@ class PortalMyCarlosReenrolmentUnitTest {
 
     private static PortalMyCarlosDeviceApprovalChallenge codeChallenge(Fixture f) {
         return f.service.createOrReadExactChallenge(1, compact(f.first, "intent"), true);
+    }
+
+    /** Answers {@code mycarlos.reenrolment.allow_code_only} with {@code value} on this thread only; others read as usual. */
+    private static MockedStatic<PatientPortalSettings> codeOnly(String value) {
+        var settings = mockStatic(PatientPortalSettings.class, CALLS_REAL_METHODS);
+        settings.when(() -> PatientPortalSettings.rawProperty(PortalMyCarlosReenrolmentLimit.ALLOW_CODE_ONLY_PROPERTY))
+                .thenReturn(value);
+        return settings;
     }
 
     private static String refusal(Runnable work) {
@@ -120,7 +131,7 @@ class PortalMyCarlosReenrolmentUnitTest {
         var before = f.binding;
         f.service.removeFromStaff(f.session, 1, old);
         f.audits.clear();
-        try (var reads = new Reads(f)) {
+        try (var reads = new Reads(f); var allowed = codeOnly("true")) {
             var row = codeChallenge(f);
             var decision = f.service.acceptFromCode(1, row.challengeId(), challenge -> true);
             assertFalse(decision.historical());
@@ -138,6 +149,54 @@ class PortalMyCarlosReenrolmentUnitTest {
             assertTrue(f.deviceRows.get(old).removedAt() != null);
             assertEquals(List.of("reenrolled"), f.audits.stream().map(PortalMyCarlosDeviceApprovalService.Audit::operation).toList());
         }
+    }
+
+    @Test
+    void shouldRefuseACodeAloneForAReenrolment_byDefault() throws Exception {
+        var f = new Fixture();
+        String old = boundTo(f);
+        f.service.removeFromStaff(f.session, 1, old);
+        f.audits.clear();
+        try (var reads = new Reads(f); var unset = codeOnly(null)) {
+            var row = codeChallenge(f);
+            assertEquals("staff_required", refusal(() -> f.service.acceptFromCode(1, row.challengeId(), challenge -> true)));
+            assertEquals(1, f.deviceRows.size());
+            assertTrue(f.audits.isEmpty());
+        }
+    }
+
+    @Test
+    void shouldAcceptFromStaff_afterAReenrolmentCodeMatchedUnderTheStaffStep() throws Exception {
+        var f = new Fixture();
+        String old = boundTo(f);
+        var before = f.binding;
+        f.service.removeFromStaff(f.session, 1, old);
+        f.audits.clear();
+        try (var reads = new Reads(f); var unset = codeOnly(null)) {
+            var row = codeChallenge(f);
+            String fingerprint = java.util.HexFormat.of().formatHex(PortalMyCarlosDeviceApprovalCodec.exact32(row.candidateKid()));
+            // The code matched under code_and_staff (the policy the job stores for a re-enrolment): staff finish it.
+            var decision = f.service.acceptFirstFromStaff(f.session, 1, row.challengeId(), row.challengeHash(), fingerprint,
+                    challenge -> true);
+            assertTrue(decision.reenrolled());
+            assertEquals(before.id(), decision.device().bindingId());
+            assertEquals(List.of("reenrolled"), f.audits.stream().map(PortalMyCarlosDeviceApprovalService.Audit::operation).toList());
+        }
+    }
+
+    @Test
+    void shouldStoreAReenrolmentCodeUnderTheStaffStep_unlessCodeOnlyIsAllowed() {
+        var code = PortalMyCarlosApprovalPolicy.CODE;
+        var both = PortalMyCarlosApprovalPolicy.CODE_AND_STAFF;
+        assertEquals(both, PortalMyCarlosReenrolmentLimit.codePolicy(code, true, false));
+        assertEquals(code, PortalMyCarlosReenrolmentLimit.codePolicy(code, true, true));
+        // First devices keep the clinic's policy.
+        assertEquals(code, PortalMyCarlosReenrolmentLimit.codePolicy(code, false, false));
+        assertEquals(both, PortalMyCarlosReenrolmentLimit.codePolicy(both, true, true));
+        assertFalse(PortalMyCarlosReenrolmentLimit.codeOnlyAllowed(key -> null));
+        assertFalse(PortalMyCarlosReenrolmentLimit.codeOnlyAllowed(key -> "yes"));
+        assertFalse(PortalMyCarlosReenrolmentLimit.codeOnlyAllowed(key -> "TRUE"));
+        assertTrue(PortalMyCarlosReenrolmentLimit.codeOnlyAllowed(key -> " true "));
     }
 
     @Test
@@ -201,7 +260,7 @@ class PortalMyCarlosReenrolmentUnitTest {
         var f = new Fixture();
         String old = boundTo(f);
         f.service.removeFromStaff(f.session, 1, old);
-        try (var reads = new Reads(f)) {
+        try (var reads = new Reads(f); var allowed = codeOnly("true")) {
             var row = codeChallenge(f);
             var first = f.service.acceptFromCode(1, row.challengeId(), challenge -> true);
             f.audits.clear();
