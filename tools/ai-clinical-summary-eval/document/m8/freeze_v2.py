@@ -346,6 +346,7 @@ def local_sections(local, run_config):
 
 
 SCHEMA_RELATIVE = "src/main/resources/clinical/summary/document-summary-schema.json"
+MIN_DETERMINISM_NOTES = 3
 
 
 def _local_options(confirmation):
@@ -390,6 +391,12 @@ def determinism_summary(report, confirmation, development_shas, schema_sha256):
         summary.append({"document_sha256": document["document_sha256"], "answer_sha256": answers[0]})
     if report.get("deterministic") is not True:
         raise ValueError("the determinism report does not say deterministic")
+    # One repeated note is thin evidence (agent 1's delta COULD b): at least three DIFFERENT development notes (or all of
+    # them, when the frozen set is smaller), as `determinism_check.py --local-identity` runs by default.
+    needed = min(MIN_DETERMINISM_NOTES, len(development_shas))
+    if len({note["document_sha256"] for note in summary}) < needed:
+        raise ValueError(f"the determinism report compares fewer than {needed} different development notes "
+                         f"(determinism_check.py --documents {MIN_DETERMINISM_NOTES})")
     return {"report_sha256": common.sha(common.canonical(report)), "options": _local_options(confirmation),
             "schema_sha256": schema_sha256, "notes": summary}
 

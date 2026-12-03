@@ -149,7 +149,8 @@ def main(argv=None):
     parser.add_argument("--freeze", type=Path, default=freeze_v2.DEFAULT_OUT)
     parser.add_argument("--model", required=True)
     parser.add_argument("--url", default=DEFAULT_URL)
-    parser.add_argument("--documents", type=int, default=2, choices=(1, 2, 3))
+    parser.add_argument("--documents", type=int, choices=(1, 2, 3),
+                        help="development notes compared (default 2; 3 with --local-identity, the least freeze_v2 accepts)")
     parser.add_argument("--out", type=Path)
     parser.add_argument("--local-identity",
                         help="the local route: ollama:<tag>@<digest>:temp0:seed<n>:ctx32768:predict4096:think0:<mode>; the run's "
@@ -158,6 +159,8 @@ def main(argv=None):
                         default=Path(os.environ.get("CARLOS_DRAFT_TOOLS") or common.REPO / freeze_v2.DRAFT_RELATIVE),
                         help="the candidate's gateway directory: its document prompt and schema are sent")
     args = parser.parse_args(argv)
+    if args.documents is None:
+        args.documents = freeze_v2.MIN_DETERMINISM_NOTES if args.local_identity else 2
     # Before the v2 freeze exists (the check runs on the AI machine first), the development notes come from v1.
     freeze_path = args.freeze if args.freeze.exists() or args.freeze != freeze_v2.DEFAULT_OUT else freeze_v2.V1_FILE
     freeze = json.loads(freeze_path.read_text(encoding="utf-8"))

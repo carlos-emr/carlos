@@ -305,6 +305,26 @@ class LocalFreeze(unittest.TestCase):
             with self.subTest(reason=reason), self.assertRaisesRegex(ValueError, reason):
                 self.build(local=local_measurement(determinism=determinism_report(dev, **over)))
 
+    def test_the_report_must_compare_at_least_three_different_development_notes(self):
+        confirmation = self.build(local=local_measurement())["local_confirmation"]
+        schema_sha = common.sha(common.canonical(SCHEMA))
+        development = {common.sha(f"FAKE dev {n}") for n in range(5)}
+        note = lambda n: {"document": f"development document {n}", "identical": True, "answer_sha256": ["a" * 64] * 2,
+                          "document_sha256": common.sha(f"FAKE dev {n}")}
+        for notes, ok in (([note(0)], False), ([note(0), note(1)], False), ([note(0)] * 3, False),
+                          ([note(0), note(1), note(2)], True)):
+            report = determinism_report("unused", documents=notes)
+            with self.subTest(notes=len(notes), distinct=len({n["document_sha256"] for n in notes})):
+                if ok:
+                    self.assertEqual(3, len(freeze_v2.determinism_summary(report, confirmation, development, schema_sha)["notes"]))
+                else:
+                    with self.assertRaisesRegex(ValueError, "fewer than 3 different development notes"):
+                        freeze_v2.determinism_summary(report, confirmation, development, schema_sha)
+        # A frozen set smaller than three needs all of its notes.
+        two = {common.sha("FAKE dev 0"), common.sha("FAKE dev 1")}
+        self.assertEqual(2, len(freeze_v2.determinism_summary(determinism_report("unused", documents=[note(0), note(1)]),
+                                                              confirmation, two, schema_sha)["notes"]))
+
     def test_the_recorded_evidence_is_checked_again_on_every_check(self):
         freeze = self.build(local=local_measurement())
         for edit, reason in ((lambda c: c.pop("determinism"), "without recorded determinism evidence"),

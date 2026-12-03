@@ -88,7 +88,8 @@ comparison. Plan: `m8-freeze-plan-local-route-agent3-20261203.md`; the day's com
     as `format`.
   - `write` refuses the report unless every one of these holds:
     - it is that identity, model, digest and Ollama version, under those options and that schema, from a loopback URL;
-    - every compared note is a frozen development note;
+    - every compared note is a frozen development note, and at least three different ones are compared (all of them if
+      fewer are frozen; `--documents 3` is the default with `--local-identity`);
     - both answers of every note are identical.
   - It records the note and answer hashes, the options and the report's hash under `local_confirmation.determinism`, and every
     `check` re-checks them. A report that is not identical means `--local-runs-allowed 3`.
