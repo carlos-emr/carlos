@@ -103,10 +103,12 @@ public final class ClinicalSummaryTextExtractor {
     private static final int MAX_DISPLAY_FILE_BYTES = 8 * 1024 * 1024;
     /** Most PDF pages one overview extracts from one document. */
     private static final int MAX_DISPLAY_PDF_PAGES = 150;
-    static final String LIMIT_REASON = "The overview's document reading limit was reached; open the original.";
+    // Shown on both the chart overview and the document summary screens, so the refusals name
+    // the AI rather than either screen (pilot wording review, decision 11).
+    static final String LIMIT_REASON = "The AI's document reading limit was reached; open the original.";
     /** Most decoded stream data one PDF may hold at once while the overview reads it. */
     private static final long MAX_DISPLAY_DECODED_BYTES = 16L * 1024 * 1024;
-    static final String DECODED_LIMIT_REASON = "PDF content expands beyond the overview's limit; open the original.";
+    static final String DECODED_LIMIT_REASON = "This PDF's content is too large for the AI to read; open the original.";
 
     /**
      * Whether every stream of a loaded PDF would decode to at most {@code limit} bytes in all, before any of them is
@@ -168,11 +170,11 @@ public final class ClinicalSummaryTextExtractor {
         String key = "file:" + type + ":" + size + ":" + file.lastModified() + ":" + file.getPath();
         Extract cached = cachedExtract(key);
         if (cached != null) return cached;
-        if (size > MAX_DISPLAY_FILE_BYTES) return new Extract("", false, "File exceeds the overview's size limit; open the original.");
+        if (size > MAX_DISPLAY_FILE_BYTES) return new Extract("", false, "This file is too large for the AI to read; open the original.");
         if (!budget.tryStart(size)) return new Extract("", false, LIMIT_REASON);
         try (var input = Files.newInputStream(file.toPath())) {
             byte[] bytes = input.readNBytes(MAX_DISPLAY_FILE_BYTES + 1);
-            if (bytes.length > MAX_DISPLAY_FILE_BYTES) return new Extract("", false, "File exceeds the overview's size limit; open the original.");
+            if (bytes.length > MAX_DISPLAY_FILE_BYTES) return new Extract("", false, "This file is too large for the AI to read; open the original.");
             Extract extract = read(bytes, type, budget);
             // A result cut short by the time limit is not the document's text: never remember it.
             if (!LIMIT_REASON.equals(extract.reason())) rememberExtract(key, extract);
@@ -250,7 +252,7 @@ public final class ClinicalSummaryTextExtractor {
                 }
                 // The page count is read from the page tree, before any page is rendered to text.
                 if (pdf.getNumberOfPages() > MAX_DISPLAY_PDF_PAGES) {
-                    return new Extract("", false, "PDF has more pages than the overview reads; open the original.");
+                    return new Extract("", false, "This PDF has more pages than the AI reads; open the original.");
                 }
                 // No stream is decoded for text until the whole document is known to stay within the decoded limit.
                 if (!withinDecodedLimit(pdf, MAX_DISPLAY_DECODED_BYTES)) {
