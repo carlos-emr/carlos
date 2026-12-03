@@ -241,6 +241,86 @@ class PortalMyCarlosDeliveryAidStageUnitTest {
         }
     }
 
+    // The clinician approval is asked at staging, at claim and right before the upload; never for an original.
+
+    @Test void shouldRefuseEveryAid_andKeepTheOriginal_whenNoReadingAidApprovalsAreWired() {
+        var b = f.original(B_ID, 11); var c = f.aid(C_ID, 12, b);
+        var closed = f.serviceWithNoApprovals();
+        var result = closed.stageWithAid(f.staff, b.copy(), b.snapshot(), c.copy(), c.snapshot());
+        assertEquals(PortalMyCarlosDeliveryOutboxService.AidResult.REFUSED, result.aid());
+        assertEquals(PortalMyCarlosDeliveryOutboxService.AidRefusal.UNAVAILABLE, result.reason());
+        assertEquals(1, f.rows.size());
+        assertEquals("staged", f.rows.get(result.originalRowId()).state());
+        // The original is untouched by the closed approvals: it claims as ever.
+        assertNotNull(closed.claim(result.originalRowId()));
+        // And a row of an aid that is somehow already there is fenced, not sent.
+        long aidRow = f.service.stageAid(f.staff, c.copy(), c.snapshot());
+        assertNull(closed.claim(aidRow));
+        assertEquals("fenced", f.rows.get(aidRow).state());
+    }
+
+    @Test void shouldFenceTheAidAtClaim_butNotTheOriginal_whenTheApprovalWasWithdrawnAfterStaging() {
+        var b = f.original(B_ID, 11); var c = f.aid(C_ID, 12, b);
+        long originalRow = f.service.stageOriginal(f.staff, b.copy(), b.snapshot());
+        long aidRow = f.service.stageAid(f.staff, c.copy(), c.snapshot());
+        assertEquals(1, f.approvalAsks);
+        f.aidApproved = false;
+        assertNull(f.service.claim(aidRow));
+        assertEquals("fenced", f.rows.get(aidRow).state());
+        // The original is claimed without the approvals being asked for it.
+        assertNotNull(f.service.claim(originalRow));
+        assertEquals(2, f.approvalAsks);
+    }
+
+    @Test void shouldNotUploadTheAid_whenTheApprovalIsWithdrawnBetweenClaimAndUpload() {
+        var b = f.original(B_ID, 11); var c = f.aid(C_ID, 12, b);
+        f.service.stageOriginal(f.staff, b.copy(), b.snapshot());
+        long aidRow = f.service.stageAid(f.staff, c.copy(), c.snapshot());
+        // Staging asked once; the claim's ask (the second) stands and the one before the upload (the third) does not.
+        f.approveFirst = 2;
+        assertEquals(PortalMyCarlosDeliveryOutboxService.SendResult.FENCED, f.service.send(aidRow));
+        assertEquals("fenced", f.rows.get(aidRow).state());
+        assertEquals(3, f.approvalAsks);
+        verifyNoInteractions(f.client);
+    }
+
+    @Test void shouldAskTheApprovalOnceAtEachStep_whenTheAidIsSent() {
+        var b = f.original(B_ID, 11); var c = f.aid(C_ID, 12, b);
+        f.service.stageOriginal(f.staff, b.copy(), b.snapshot());
+        long aidRow = f.service.stageAid(f.staff, c.copy(), c.snapshot());
+        when(f.client.upload(anyInt(), anyString(), anyString(), any(byte[].class))).thenReturn("waiting");
+        assertEquals(PortalMyCarlosDeliveryOutboxService.SendResult.WAITING, f.service.send(aidRow));
+        // Staging, claim, and before the upload.
+        assertEquals(3, f.approvalAsks);
+    }
+
+    @Test void shouldRefuseAnAid_whoseManifestTheActiveClinicKeyDidNotSign() {
+        var b = f.original(B_ID, 11); f.service.stageOriginal(f.staff, b.copy(), b.snapshot());
+        var c = f.aid(C_ID, 12, b);
+        String claims = new String(java.util.Base64.getUrlDecoder().decode(c.copy().manifest().split("\\.")[0]), StandardCharsets.US_ASCII);
+        var foreign = withManifest(c.copy(), signed(claims, generateKeys()));
+        assertThrows(IllegalArgumentException.class, () -> f.service.stageAid(f.staff, foreign, c.snapshot()));
+        // Right key, but its kid claim is another's than the snapshot names.
+        var otherKid = withManifest(c.copy(), signed(claims.replace(SIGNER, base64(marker(8))), f.clinicKeys));
+        assertThrows(IllegalArgumentException.class, () -> f.service.stageAid(f.staff, otherKid, c.snapshot()));
+        // A claim changed after signing: the same signature over other bytes.
+        String[] parts = c.copy().manifest().split("\\.");
+        var edited = withManifest(c.copy(), base64(claims.replace("pair", "pairs").getBytes(StandardCharsets.US_ASCII)) + "." + parts[1]);
+        assertThrows(IllegalArgumentException.class, () -> f.service.stageAid(f.staff, edited, c.snapshot()));
+        // The placeholder signature of the opaque markers is no signature.
+        var placeholder = withManifest(c.copy(), parts[0] + "." + base64(new byte[64]));
+        assertThrows(IllegalArgumentException.class, () -> f.service.stageAid(f.staff, placeholder, c.snapshot()));
+        assertEquals(1, f.rows.size());
+        // The one signed by the active key stages.
+        assertTrue(f.service.stageAid(f.staff, c.copy(), c.snapshot()) > 0);
+    }
+
+    private static PortalMyCarlosDeliveryComposer.Copy withManifest(PortalMyCarlosDeliveryComposer.Copy copy, String manifest) {
+        return new PortalMyCarlosDeliveryComposer.Copy(copy.deliveryId(), copy.recipientId(), copy.device(), copy.signerKid(),
+                copy.createdAt(), copy.expiresAt(), copy.originalPdf(), copy.documentSha256(), manifest, copy.sealed(),
+                copy.uploadBody(), copy.ciphertextSha256(), copy.bodySha256());
+    }
+
     @Test void shouldRefuseSnapshotsWhoseKindAndPairingDisagree() {
         var b = f.original(B_ID, 11); var c = f.aid(C_ID, 12, b);
         var s = c.snapshot();
@@ -284,6 +364,14 @@ class PortalMyCarlosDeliveryAidStageUnitTest {
         final PortalMyCarlosPatientBinding binding = mock(PortalMyCarlosPatientBinding.class);
         final PortalMyCarlosAcceptedDevice accepted = mock(PortalMyCarlosAcceptedDevice.class);
         final PatientPortalClinicKeysPublishRequest.Key signingKey = mock(PatientPortalClinicKeysPublishRequest.Key.class);
+        /** The clinic's FAKE P-256 key: every aid manifest is signed with it, and the inventory's key is its public half. */
+        final java.security.KeyPair clinicKeys = generateKeys();
+        final PatientPortalService portal = mock(PatientPortalService.class);
+        final SecurityInfoManager security = mock(SecurityInfoManager.class);
+        /** The clinician approval: it stands until a test withdraws it, or only for the first {@code approveFirst} asks. */
+        boolean aidApproved = true;
+        int approveFirst = Integer.MAX_VALUE;
+        int approvalAsks;
         final PortalMyCarlosDeliveryCipher cipher = new PortalMyCarlosDeliveryCipher(1, Map.of(1, new byte[32]));
         final DeviceKeys deviceKeys = keys(1, 2);
         final LoggedInInfo staff = staff();
@@ -301,10 +389,8 @@ class PortalMyCarlosDeliveryAidStageUnitTest {
             var settings = mock(PatientPortalSettings.class);
             when(settings.clinicId()).thenReturn(CLINIC); when(settings.baseUrl()).thenReturn(PUBLIC_BASE);
             cfg = Current.fromValidated(settings, PUBLIC_BASE, true, true);
-            var security = mock(SecurityInfoManager.class);
             when(security.hasPrivilege(any(), anyString(), anyString(), anyString())).thenReturn(true);
             when(security.isAllowedAccessToPatientRecord(any(), anyInt())).thenReturn(true);
-            var portal = mock(PatientPortalService.class);
             when(portal.myCarlosClinicId()).thenReturn(CLINIC);
             when(portal.myCarlosDeliveryTarget(123)).thenReturn(URI.create(TARGET));
             when(binding.id()).thenReturn(11L); when(binding.recipientId()).thenReturn(RECIPIENT);
@@ -320,6 +406,7 @@ class PortalMyCarlosDeliveryAidStageUnitTest {
             var publication = mock(PatientPortalClinicKeysPublishRequest.class);
             when(inventory.clinicId()).thenReturn(CLINIC); when(inventory.publication()).thenReturn(publication);
             when(signingKey.kid()).thenReturn(SIGNER); when(signingKey.status()).thenReturn("active");
+            when(signingKey.spki()).thenReturn(base64(clinicKeys.getPublic().getEncoded()));
             when(publication.keys()).thenReturn(List.of(signingKey));
             doAnswer(call -> {
                 assertFalse(owned, "nested transaction owner"); owners++; owned = true;
@@ -393,6 +480,13 @@ class PortalMyCarlosDeliveryAidStageUnitTest {
                 finally { owned = outer; }
             });
             service = new PortalMyCarlosDeliveryOutboxService(transactions, bindings, devices, outbox, cipher,
+                    () -> cfg, portal, client, security, Clock.fixed(Instant.ofEpochSecond(CREATED), ZoneOffset.UTC),
+                    (aid, original) -> { approvalAsks++; return aidApproved && approvalAsks <= approveFirst; });
+        }
+
+        /** The same service with no reading-aid approvals wired, as production builds it today. */
+        PortalMyCarlosDeliveryOutboxService serviceWithNoApprovals() {
+            return new PortalMyCarlosDeliveryOutboxService(transactions, bindings, devices, outbox, cipher,
                     () -> cfg, portal, client, security, Clock.fixed(Instant.ofEpochSecond(CREATED), ZoneOffset.UTC));
         }
 
@@ -408,9 +502,9 @@ class PortalMyCarlosDeliveryAidStageUnitTest {
         }
         Intent aid(String id, int marker, Intent original, String recipient, String signer, String source, DeviceKeys keys,
                 long expires, String claimedHash, String claimedOriginalId) {
-            String claims = "{\"pair\":{\"original_delivery_id\":\"" + claimedOriginalId
+            String claims = "{\"kid\":\"" + signer + "\",\"pair\":{\"original_delivery_id\":\"" + claimedOriginalId
                     + "\",\"original_document_sha256\":\"" + claimedHash + "\"}}";
-            String compact = base64(claims.getBytes(StandardCharsets.US_ASCII)) + "." + base64(new byte[64]);
+            String compact = signed(claims, clinicKeys);
             return build(id, marker, recipient, signer, source, keys, expires, "reading-aid/1",
                     original.snapshot().deliveryId(), compact, ("FAKE reading aid JSON " + marker).getBytes(StandardCharsets.US_ASCII));
         }
@@ -449,6 +543,23 @@ class PortalMyCarlosDeliveryAidStageUnitTest {
         return new Row(id, row.originalId(), row.clinicId(), row.deliveryId(), kid, row.demographicNo(),
                 row.acceptedDeviceId(), row.acceptanceVersion(), row.configHash(), row.encryptedSnapshot(), row.snapshotHash(),
                 row.state(), row.leaseId(), row.leaseUntil(), row.version(), row.retryAfter(), row.encryptedReceipt(), row.receiptHash(), row.receiptJti());
+    }
+    private static java.security.KeyPair generateKeys() {
+        try {
+            var generator = java.security.KeyPairGenerator.getInstance("EC");
+            generator.initialize(new java.security.spec.ECGenParameterSpec("secp256r1"));
+            return generator.generateKeyPair();
+        } catch (java.security.GeneralSecurityException failure) { throw new AssertionError(failure); }
+    }
+    /** {@code claims} signed with {@code keys}, as payload.signature with a 64-byte P1363 signature. */
+    private static String signed(String claims, java.security.KeyPair keys) {
+        byte[] payload = claims.getBytes(StandardCharsets.US_ASCII);
+        try {
+            var signature = java.security.Signature.getInstance("SHA256withECDSAinP1363Format");
+            signature.initSign(keys.getPrivate());
+            signature.update(payload);
+            return base64(payload) + "." + base64(signature.sign());
+        } catch (java.security.GeneralSecurityException failure) { throw new AssertionError(failure); }
     }
     private static byte[] marker(int value) { byte[] bytes = new byte[32]; bytes[0] = (byte) value; return bytes; }
     private static String base64(byte[] bytes) { return java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(bytes); }

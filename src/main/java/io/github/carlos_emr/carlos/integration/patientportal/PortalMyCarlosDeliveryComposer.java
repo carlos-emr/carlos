@@ -178,21 +178,27 @@ final class PortalMyCarlosDeliveryComposer {
 
     /**
      * Seals an already signed reading aid for the accepted device, as its own delivery. The caller
-     * built {@code readingAidJson} and the signed {@code compactManifest} (ReadingAidArtifact); this
-     * only checks that the two agree with this delivery's identity and the contract's limits, then
-     * seals {@code mycarlos-reading-aid/1 | manifest | json} exactly as an original is sealed. The
-     * copy's "original PDF" bytes are the aid JSON, so its document hash is the JSON hash, which is
-     * what the aid's receipt names.
+     * built {@code readingAidJson} and the signed {@code compactManifest} (ReadingAidArtifact). This
+     * verifies the manifest's signature against {@code activeSigner}, the clinic's active public key,
+     * as the original's path verifies its own signature before it seals anything: a manifest that is
+     * not signed by that key (or whose {@code kid} names another) is refused here, not left for the
+     * phone to refuse. It then checks that the manifest and the JSON agree with this delivery's identity
+     * and the contract's limits, and seals {@code mycarlos-reading-aid/1 | manifest | json} exactly as an
+     * original is sealed. The copy's "original PDF" bytes are the aid JSON, so its document hash is the
+     * JSON hash, which is what the aid's receipt names.
      */
     static Copy composeAid(String deliveryId, String recipientId, DeviceKeys acceptedDevice,
-            byte[] readingAidJson, String compactManifest, long createdAt, long expiresAt, String signerKid) {
+            byte[] readingAidJson, String compactManifest, long createdAt, long expiresAt,
+            PatientPortalClinicKeysPublishRequest.Key activeSigner) {
         PortalMyCarlosDeliveryCodec.uuid(deliveryId, true);
         PortalMyCarlosDeliveryCodec.recipient(recipientId);
         PortalMyCarlosDeliveryCodec.lifetime(createdAt, expiresAt);
         if (acceptedDevice == null || readingAidJson == null || readingAidJson.length == 0
-                || readingAidJson.length > MAX_AID_JSON_BYTES || compactManifest == null || signerKid == null) {
+                || readingAidJson.length > MAX_AID_JSON_BYTES || compactManifest == null || activeSigner == null) {
             throw invalid();
         }
+        requireSignedBy(activeSigner, compactManifest);
+        String signerKid = activeSigner.kid();
         byte[] json = readingAidJson.clone();
         String jsonHash = PortalMyCarlosDeviceApprovalCrypto.sha256(json);
         var claims = PortalMyCarlosDeviceApprovalCodec.envelope(compactManifest).payload().copy();
@@ -221,6 +227,33 @@ final class PortalMyCarlosDeliveryComposer {
         return new Copy(deliveryId, recipientId, acceptedDevice, signerKid, createdAt, expiresAt,
                 new Bytes(json), jsonHash, compactManifest, new Bytes(sealed), new Bytes(body),
                 ciphertextHash, PortalMyCarlosDeviceApprovalCrypto.sha256(body));
+    }
+
+    /**
+     * Refuses a compact manifest that {@code key}, an active clinic key, did not sign: the manifest's
+     * {@code kid} must be the key's, and its 64-byte P1363 signature must verify over the exact payload
+     * bytes. Used when a reading aid is composed and again when it is staged, so the check does not depend
+     * on which caller built the manifest.
+     *
+     * @throws IllegalArgumentException for a key that is not active, an unreadable manifest, another
+     *     {@code kid}, or a signature that does not verify
+     */
+    static void requireSignedBy(PatientPortalClinicKeysPublishRequest.Key key, String compactManifest) {
+        if (key == null || compactManifest == null || !"active".equals(key.status())) throw invalid();
+        try {
+            var envelope = PortalMyCarlosDeviceApprovalCodec.envelope(compactManifest);
+            byte[] payload = envelope.payload().copy();
+            byte[] signature = envelope.signature().copy();
+            if (signature.length != 64) throw invalid();
+            var claims = PortalMyCarlosDeliveryCodec.object(payload, 8192);
+            if (!key.kid().equals(PortalMyCarlosDeliveryCodec.text(claims, "kid"))) throw invalid();
+            Signature check = Signature.getInstance("SHA256withECDSAinP1363Format");
+            check.initVerify(PortalMyCarlosDeviceApprovalCrypto.clinicPublicKey(key));
+            check.update(payload);
+            if (!check.verify(signature)) throw invalid();
+        } catch (GeneralSecurityException failure) {
+            throw invalid();
+        }
     }
 
     private static byte[] seal(byte[] plaintext, DeviceKeys device, byte[] aad) {

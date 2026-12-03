@@ -32,12 +32,24 @@ final class PortalMyCarlosDeliveryOutboxService {
     private final PortalMyCarlosDeliveryClient client;
     private final SecurityInfoManager security;
     private final Clock clock;
+    private final PortalMyCarlosReadingAidApprovals aidApprovals;
 
+    /** With no reading-aid approvals wired: every aid is refused (see {@link PortalMyCarlosReadingAidApprovals#closed()}). */
     PortalMyCarlosDeliveryOutboxService(PortalMyCarlosDeviceApprovalTransactions transactions,
             PortalMyCarlosPatientBindingDao bindings, PortalMyCarlosAcceptedDeviceDao devices,
             PortalMyCarlosDeliveryOutboxDao outbox, PortalMyCarlosDeliveryCipher cipher,
             Supplier<Current> current, PatientPortalService portal, PortalMyCarlosDeliveryClient client,
             SecurityInfoManager security, Clock clock) {
+        this(transactions, bindings, devices, outbox, cipher, current, portal, client, security, clock,
+                PortalMyCarlosReadingAidApprovals.closed());
+    }
+
+    PortalMyCarlosDeliveryOutboxService(PortalMyCarlosDeviceApprovalTransactions transactions,
+            PortalMyCarlosPatientBindingDao bindings, PortalMyCarlosAcceptedDeviceDao devices,
+            PortalMyCarlosDeliveryOutboxDao outbox, PortalMyCarlosDeliveryCipher cipher,
+            Supplier<Current> current, PatientPortalService portal, PortalMyCarlosDeliveryClient client,
+            SecurityInfoManager security, Clock clock, PortalMyCarlosReadingAidApprovals aidApprovals) {
+        this.aidApprovals = Objects.requireNonNull(aidApprovals);
         this.transactions = Objects.requireNonNull(transactions);
         this.bindings = Objects.requireNonNull(bindings);
         this.devices = Objects.requireNonNull(devices);
@@ -135,6 +147,7 @@ final class PortalMyCarlosDeliveryOutboxService {
             var signer = inventory.orElseThrow(() -> unavailable());
             eligible(snapshot);
             requireSigner(signer, snapshot);
+            requireSignedManifest(signer, copy, snapshot);
             // The device files the aid by the signed id; CARLOS fences by the snapshot's. They must be one.
             var claims = pairClaims(copy);
             if (!claims[0].equals(snapshot.pairedOriginalDeliveryId())) throw invalid();
@@ -208,12 +221,29 @@ final class PortalMyCarlosDeliveryOutboxService {
     /**
      * A dead original (fenced, errored, removed or expired) fences its aid when the aid next claims
      * or transmits, with no pair column to query: a row that names an original checks that
-     * original's row first, with the same rule as staging. Fencing an aid never touches the original.
+     * original's row first, with the same rule as staging. And the clinician's approval of the aid is
+     * asked again every time (staging, claim, just before the upload): an approval withdrawn or
+     * superseded while the row waited fences the aid, and with no approvals wired nothing is approved.
+     * Fencing an aid never touches the original, and an original is never asked.
      */
-    private void requireOriginalNotFenced(PortalMyCarlosDeliverySnapshot s) {
+    private void requireOriginalLiveAndAidApproved(PortalMyCarlosDeliverySnapshot s) {
         if (!s.readingAid()) return;
         var original = outbox.find(s.clinicId(), s.pairedOriginalDeliveryId(), s.device().kid());
         if (original.isEmpty() || !pairable(original.get().state())) throw unavailable();
+        var originalSnapshot = load(original.get());
+        if (originalSnapshot.readingAid() || !aidApprovals.stillApproved(s, originalSnapshot)) throw unavailable();
+    }
+
+    /**
+     * The aid's manifest is signed by the active clinic key its snapshot names, checked here as well as
+     * when it was composed: staging does not trust a caller-built manifest to have been verified.
+     */
+    private static void requireSignedManifest(PortalMyCarlosKeyInventory inventory,
+            PortalMyCarlosDeliveryComposer.Copy copy, PortalMyCarlosDeliverySnapshot s) {
+        var key = inventory.publication().keys().stream()
+                .filter(candidate -> candidate.kid().equals(s.signerKid()) && "active".equals(candidate.status()))
+                .findFirst().orElseThrow(() -> unavailable());
+        PortalMyCarlosDeliveryComposer.requireSignedBy(key, copy.manifest());
     }
 
     private static void validateCopy(PortalMyCarlosDeliveryComposer.Copy copy, PortalMyCarlosDeliverySnapshot snapshot) {
@@ -357,7 +387,7 @@ final class PortalMyCarlosDeliveryOutboxService {
                 || !portal.myCarlosClinicId().equals(s.clinicId())
                 || !portal.myCarlosDeliveryTarget(s.demographicNo()).toASCIIString().equals(s.internalTarget())) throw unavailable();
         if (outbox.deviceFenced(s.clinicId(), s.device().kid())) throw unavailable();
-        requireOriginalNotFenced(s);
+        requireOriginalLiveAndAidApproved(s);
         var binding = bindings.findByClinicPatientForUpdate(s.clinicId(), s.demographicNo()).orElseThrow(() -> unavailable());
         var device = devices.findByKidForUpdate(s.device().kid()).orElseThrow(() -> unavailable());
         if (!binding.recipientId().equals(s.recipientId()) || !binding.publicBase().equals(s.publicBase())
