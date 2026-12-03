@@ -8,9 +8,7 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 import java.io.File;
-import java.io.FilterInputStream;
 import java.io.IOException;
-import java.io.InputStream;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -20,7 +18,6 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
-import java.util.zip.InflaterInputStream;
 import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
@@ -114,8 +111,8 @@ final class ClinicalSummaryTextExtractor {
      * for the overview; the original stays one click away. Image codecs (DCT, JPX, CCITT, JBIG2) are bounded by
      * their dimensions and are counted by their stored length.
      *
-     * <p>Not covered: object streams and cross-reference streams, which PDFBox decodes while it opens the file,
-     * before this check can run.
+     * <p>This is the second layer. The first, {@link PdfDecodedSizeCheck#rawStreamsWithinLimit}, reads the raw bytes
+     * before PDFBox opens the file, because PDFBox decodes object and cross-reference streams while opening it.
      */
     private static boolean withinDecodedLimit(PDDocument pdf, long limit) {
         try {
@@ -133,72 +130,9 @@ final class ClinicalSummaryTextExtractor {
         }
     }
 
-    /** The decoded size of one stream if it is at most {@code room}; -1 when it is larger or cannot be bounded. */
+    /** The decoded size of one loaded stream if it is at most {@code room}; -1 when it is larger or cannot be bounded. */
     private static long decodedSize(COSStream stream, long room) {
-        List<String> filters = filterNames(stream.getFilters());
-        if (filters == null) return -1;
-        // The chain must be some deflate layers from the start, then (optionally) image codecs. Every deflate layer is
-        // inflated, one inside the next, and each layer's output is held to the limit, so [FlateDecode FlateDecode]
-        // cannot hide a bomb behind a first layer that looks small. Anything else in the chain (LZW, run-length,
-        // ASCII85, ASCIIHex, a deflate after an image codec) cannot be bounded here.
-        int layers = 0;
-        boolean imageCodec = false;
-        for (String filter : filters) {
-            switch (filter) {
-                case "FlateDecode", "Fl" -> {
-                    if (imageCodec) return -1;
-                    layers++;
-                }
-                case "DCTDecode", "DCT", "JPXDecode", "CCITTFaxDecode", "CCF", "JBIG2Decode" -> imageCodec = true;
-                default -> { return -1; }
-            }
-        }
-        if (layers == 0) return stream.getLength() <= room ? Math.max(0, stream.getLength()) : -1;
-        try (InputStream chain = inflateLayers(stream.createRawInputStream(), layers, room)) {
-            byte[] buffer = new byte[8192];
-            long counted = 0;
-            int read;
-            while ((read = chain.read(buffer)) > 0) counted += read;
-            return counted;
-        } catch (IOException | RuntimeException corrupt) {
-            return -1;
-        }
-    }
-
-    /** {@code raw} inflated {@code layers} times, each layer's output limited to {@code room} bytes (an IOException past it). */
-    private static InputStream inflateLayers(InputStream raw, int layers, long room) {
-        InputStream in = raw;
-        for (int layer = 0; layer < layers; layer++) in = new LimitedInputStream(new InflaterInputStream(in), room);
-        return in;
-    }
-
-    /** Fails with an IOException once more than the allowed number of bytes has been read through it. */
-    private static final class LimitedInputStream extends FilterInputStream {
-        private long left;
-
-        LimitedInputStream(InputStream in, long limit) {
-            super(in);
-            this.left = limit;
-        }
-
-        @Override
-        public int read() throws IOException {
-            int value = super.read();
-            if (value >= 0) spend(1);
-            return value;
-        }
-
-        @Override
-        public int read(byte[] buffer, int offset, int length) throws IOException {
-            int read = super.read(buffer, offset, length);
-            if (read > 0) spend(read);
-            return read;
-        }
-
-        private void spend(long bytes) throws IOException {
-            left -= bytes;
-            if (left < 0) throw new IOException("Decoded PDF stream limit reached");
-        }
+        return PdfDecodedSizeCheck.decodedSize(filterNames(stream.getFilters()), stream.getLength(), stream::createRawInputStream, room);
     }
 
     private static List<String> filterNames(COSBase filters) {
@@ -299,6 +233,11 @@ final class ClinicalSummaryTextExtractor {
 
     private static Extract read(byte[] bytes, String type, ExtractionBudget budget) throws IOException {
         if ("application/pdf".equals(type)) {
+            // PDFBox can be made to decode a stream while it only opens the file (an object stream holding the page
+            // tree), so the raw bytes are checked first: a 1.5 MB file that decodes to 1.5 GiB must never reach it.
+            if (budget.limited() && !PdfDecodedSizeCheck.rawStreamsWithinLimit(bytes, MAX_DISPLAY_DECODED_BYTES)) {
+                return new Extract("", false, DECODED_LIMIT_REASON);
+            }
             try (PDDocument pdf = Loader.loadPDF(bytes)) {
                 if (!pdf.getCurrentAccessPermission().canExtractContent()) {
                     return new Extract("", false, "PDF does not permit text extraction.");
