@@ -450,22 +450,21 @@ public class HttpMethodGuardFilter implements Filter {
             return;
         }
 
-        // Use getRequestURI() which is already URL-decoded by the container.
-        // Normalize the path to prevent encoding bypasses:
-        // - Reject null bytes (path traversal attack vector)
-        // - Normalize path separators and resolve /../ sequences
+        // Judge the path the container mapped and Struts dispatches, not the raw URI.
+        // getRequestURI() is NOT decoded: Tomcat keeps %61ddTickler, %2e%2e and ;params as sent,
+        // while it maps (and Struts 7.5 selects the action from, S2-086) the decoded, normalised
+        // servlet path. Matching the raw URI let GET /tickler/%61ddTickler pass as an unknown
+        // path and run addTickler. ContainerRequestPath gives the path that will actually run.
+        // - Reject null bytes (path traversal attack vector) in either form
+        // - normalizePath stays as defence in depth (dot segments, repeated slashes, ;params)
         String uri = httpRequest.getRequestURI();
-        if (uri.indexOf('\0') >= 0) {
+        String path = ContainerRequestPath.of(httpRequest);
+        if ((uri != null && uri.indexOf('\0') >= 0) || path.indexOf('\0') >= 0) {
             LOGGER.warn("Blocked request with null byte in URI: {} (remote: {})",
-                    LogSafe.sanitize(uri.replace('\0', '?')), LogSafe.sanitize(httpRequest.getRemoteAddr()));
+                    LogSafe.sanitize(String.valueOf(uri).replace('\0', '?')), LogSafe.sanitize(httpRequest.getRemoteAddr()));
             ((HttpServletResponse) response).sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid request URI");
             return;
         }
-        String contextPath = httpRequest.getContextPath();
-        // Strip context path for pattern matching
-        String path = uri.startsWith(contextPath) ? uri.substring(contextPath.length()) : uri;
-        // Normalize ../ sequences to prevent path traversal bypasses
-        // (e.g., /safe/../admin/mutator.jsp resolving to /admin/mutator.jsp)
         path = normalizePath(path);
 
         if (path.endsWith(".jsp")) {

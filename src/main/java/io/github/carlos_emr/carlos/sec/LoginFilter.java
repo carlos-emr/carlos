@@ -386,7 +386,10 @@ public class LoginFilter implements Filter {
         HttpServletRequest httpRequest = (HttpServletRequest) request;
         HttpServletResponse httpResponse = (HttpServletResponse) response;
         String contextPath = httpRequest.getContextPath();
-        String requestURI = httpRequest.getRequestURI();
+        // Exemptions are judged against the path the container mapped and Struts dispatches
+        // (S2-086), not the raw URI: /carlos/ws/%2e%2e/admin/x starts with the exempt /ws/ prefix
+        // as sent, but Tomcat decodes and normalises it to /admin/x, which is what runs.
+        String requestURI = contextPath + io.github.carlos_emr.carlos.app.ContainerRequestPath.of(httpRequest);
         String InActivityLimitInMins = CarlosProperties.getInstance().getProperty("INACTIVITY_LIMIT_MINS");
         if (InActivityLimitInMins == null || InActivityLimitInMins.trim().isEmpty()) {
             InActivityLimitInMins = "60";

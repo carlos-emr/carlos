@@ -92,6 +92,23 @@ class LoginFilterUnitTest extends CarlosUnitTestBase {
             assertThat(response.getRedirectedUrl()).isEqualTo(CONTEXT_PATH + "/logoutPage");
         }
 
+        @Test
+        @DisplayName("should reject unauthenticated request whose encoded dot segment leaves an exempt prefix")
+        void shouldRejectUnauthenticatedRequest_whenEncodedDotSegmentLeavesExemptPrefix()
+                throws ServletException, IOException {
+            // The raw URI starts with the exempt /ws/ prefix, but Tomcat decodes %2e%2e and maps
+            // (and Struts 7.5 dispatches, S2-086) /admin/secret: the exemption must not apply.
+            MockHttpServletRequest request = request("GET", CONTEXT_PATH + "/ws/%2e%2e/admin/secret");
+            request.setServletPath("/admin/secret");
+            MockHttpServletResponse response = new MockHttpServletResponse();
+            MockFilterChain chain = new MockFilterChain();
+
+            filter.doFilter(request, response, chain);
+
+            assertThat(chain.getRequest()).isNull();
+            assertThat(response.getRedirectedUrl()).isEqualTo(CONTEXT_PATH + "/logoutPage");
+        }
+
         @ParameterizedTest(name = "user=[{0}]")
         @ValueSource(strings = {"", "   ", "\t\n", "\u2003"})
         @DisplayName("should redirect protected browser route when session user is blank")

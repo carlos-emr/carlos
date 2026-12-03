@@ -303,6 +303,23 @@ class HttpMethodGuardFilterUnitTest {
         }
 
         @Test
+        @DisplayName("should block GET to a mutator action whose name is percent-encoded")
+        void shouldBlockGet_whenMutatorActionNameIsPercentEncoded() throws Exception {
+            // Tomcat leaves the raw URI encoded but maps (and Struts 7.5 dispatches, S2-086) the
+            // decoded servlet path, so the guard must judge the path that will actually run.
+            when(request.getMethod()).thenReturn("GET");
+            when(request.getRequestURI()).thenReturn("/carlos/tickler/%61ddTickler");
+            when(request.getServletPath()).thenReturn("/tickler/addTickler");
+            when(request.getParameter("method")).thenReturn(null);
+
+            filter.doFilter(request, response, chain);
+
+            verify(response).sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED,
+                    "GET requests are not allowed on this endpoint. Use POST.");
+            verify(chain, never()).doFilter(request, response);
+        }
+
+        @Test
         @DisplayName("should block GET to Delete* action")
         void shouldBlock_forGetToDeleteAction() throws Exception {
             when(request.getMethod()).thenReturn("GET");
