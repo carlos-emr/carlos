@@ -2,8 +2,18 @@
 package io.github.carlos_emr.carlos.clinical.summary;
 
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import io.github.carlos_emr.carlos.commn.dao.ConsultResponseDao;
+import io.github.carlos_emr.carlos.commn.dao.ConsultationRequestDao;
+import io.github.carlos_emr.carlos.commn.dao.DxresearchDAO;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
 import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
+import io.github.carlos_emr.carlos.commn.model.ConsultationRequest;
+import io.github.carlos_emr.carlos.commn.model.ConsultationResponse;
+import io.github.carlos_emr.carlos.commn.model.Dxresearch;
+import io.github.carlos_emr.carlos.commn.model.Prevention;
+import io.github.carlos_emr.carlos.form.FrmRecordFactory;
+import io.github.carlos_emr.carlos.managers.PreventionManager;
+import java.util.concurrent.atomic.AtomicInteger;
 import io.github.carlos_emr.carlos.commn.model.CtlDocument;
 import io.github.carlos_emr.carlos.commn.model.CtlDocumentPK;
 import io.github.carlos_emr.carlos.commn.model.EFormData;
@@ -44,6 +54,10 @@ class AiClinicalSummaryPrototypeSupplementalSourcesUnitTest extends CarlosUnitTe
     private final DocumentManager documents = mock(DocumentManager.class);
     private final HRMDocumentToDemographicDao hrmRoutes = mock(HRMDocumentToDemographicDao.class);
     private final HRMDocumentDao hrmDocuments = mock(HRMDocumentDao.class);
+    private final PreventionManager preventions = mock(PreventionManager.class);
+    private final DxresearchDAO problems = mock(DxresearchDAO.class);
+    private final ConsultationRequestDao consultationRequests = mock(ConsultationRequestDao.class);
+    private final ConsultResponseDao consultationResponses = mock(ConsultResponseDao.class);
     private ObjectNode chart;
 
     @BeforeEach
@@ -61,7 +75,7 @@ class AiClinicalSummaryPrototypeSupplementalSourcesUnitTest extends CarlosUnitTe
     private ClinicalSummaryArtifact load() {
         new SupplementalClinicalSummarySources(security, new SupplementalClinicalSummarySources.Beans(
                 () -> measurements, () -> routing, () -> labs, () -> documents, () -> forms, () -> hrmRoutes, () -> hrmDocuments,
-                null, null, null, null)).append(user, 42, chart);
+                () -> preventions, () -> problems, () -> consultationRequests, () -> consultationResponses)).append(user, 42, chart);
         return new ClinicalSummaryArtifact(chart);
     }
 
@@ -307,5 +321,194 @@ class AiClinicalSummaryPrototypeSupplementalSourcesUnitTest extends CarlosUnitTe
                     times(SupplementalClinicalSummarySources.LAB_MESSAGES_PER_OVERVIEW));
             assertThat(view).contains("labs_extraction_limited", "1 of the labs were not read");
         }
+    }
+
+    // ---- the other modules' reading budgets (#3630 F2): N + 1 records read exactly N, the rest counted ----
+
+    private Measurement measurement(int id, int owner, AtomicInteger reads) {
+        Measurement row = mock(Measurement.class);
+        when(row.getDemographicId()).thenReturn(owner);
+        when(row.getId()).thenReturn(id);
+        when(row.getDataField()).thenAnswer(call -> {
+            reads.incrementAndGet();
+            return "120";
+        });
+        return row;
+    }
+
+    @Test
+    void shouldReadAtMostTheMeasurementBudget_andCountTheRest() {
+        when(security.hasPrivilege(user, "_measurement", "r", 42)).thenReturn(true);
+        int cap = SupplementalClinicalSummarySources.MEASUREMENTS_PER_OVERVIEW;
+        var reads = new AtomicInteger();
+        List<Measurement> rows = new ArrayList<>();
+        for (int id = 1; id <= cap + 1; id++) rows.add(measurement(id, 42, reads));
+        when(measurements.findByDemographicNo(42)).thenReturn(rows);
+        String view = load().getView().toString();
+        assertThat(reads.get()).isEqualTo(cap);
+        assertThat(view).contains("measurements_extraction_limited", "1 of the measurements were not read");
+        // The record beyond the budget is still listed, as a source that was not extracted.
+        assertThat(view).contains("measurement-" + (cap + 1));
+    }
+
+    @Test
+    void shouldListOnlyTheFirstFewLeftOutRecords_andCountAllOfThem() {
+        when(security.hasPrivilege(user, "_measurement", "r", 42)).thenReturn(true);
+        int cap = SupplementalClinicalSummarySources.MEASUREMENTS_PER_OVERVIEW;
+        int listed = SupplementalClinicalSummarySources.LEFT_OUT_LISTED_PER_MODULE;
+        var reads = new AtomicInteger();
+        List<Measurement> rows = new ArrayList<>();
+        for (int id = 1; id <= cap + listed + 15; id++) rows.add(measurement(id, 42, reads));
+        when(measurements.findByDemographicNo(42)).thenReturn(rows);
+        String view = load().getView().toString();
+        assertThat(reads.get()).isEqualTo(cap);
+        assertThat(view).contains((listed + 15) + " of the measurements were not read");
+        assertThat(view).contains("measurement-" + (cap + listed)).doesNotContain("measurement-" + (cap + listed + 1));
+    }
+
+    @Test
+    void shouldStillRefuseTheChart_whenARecordBeyondTheBudgetBelongsToAnotherPatient() {
+        when(security.hasPrivilege(user, "_measurement", "r", 42)).thenReturn(true);
+        int cap = SupplementalClinicalSummarySources.MEASUREMENTS_PER_OVERVIEW;
+        var reads = new AtomicInteger();
+        List<Measurement> rows = new ArrayList<>();
+        for (int id = 1; id <= cap; id++) rows.add(measurement(id, 42, reads));
+        rows.add(measurement(cap + 1, 43, reads));
+        when(measurements.findByDemographicNo(42)).thenReturn(rows);
+        assertThatThrownBy(this::load).isInstanceOf(SecurityException.class);
+    }
+
+    @Test
+    void shouldParseAtMostTheEformBudget_andCountTheRest() {
+        when(security.hasPrivilege(user, "_eform", "r", 42)).thenReturn(true);
+        int cap = SupplementalClinicalSummarySources.EFORMS_PER_OVERVIEW;
+        var parsed = new AtomicInteger();
+        List<EFormData> rows = new ArrayList<>();
+        for (int id = 1; id <= cap + 1; id++) {
+            EFormData row = mock(EFormData.class);
+            when(row.getDemographicId()).thenReturn(42);
+            when(row.getId()).thenReturn(id);
+            when(row.isCurrent()).thenReturn(true);
+            when(row.getFormData()).thenAnswer(call -> {
+                parsed.incrementAndGet();
+                return "<label>Symptom<textarea name='symptom'>FAKE</textarea></label>";
+            });
+            rows.add(row);
+        }
+        when(forms.findByDemographicId(user, 42)).thenReturn(rows);
+        String view = load().getView().toString();
+        assertThat(parsed.get()).isEqualTo(cap);
+        assertThat(view).contains("eforms_extraction_limited", "1 of the eforms were not read", "eform-" + (cap + 1));
+    }
+
+    @Test
+    void shouldReadAtMostTheEncounterFormBudget_andCountTheRest() {
+        when(security.hasPrivilege(user, "_form", "r", 42)).thenReturn(true);
+        int cap = SupplementalClinicalSummarySources.FORMS_PER_OVERVIEW;
+        List<PatientForm> rows = new ArrayList<>();
+        for (int id = 1; id <= cap + 1; id++) {
+            PatientForm row = mock(PatientForm.class);
+            when(row.getDemoNo()).thenReturn("42");
+            when(row.getTable()).thenReturn("formFake");
+            when(row.getFormId()).thenReturn(String.valueOf(id));
+            rows.add(row);
+        }
+        when(forms.getEncounterFormsbyDemographicNumber(user, 42, true, false)).thenReturn(rows);
+        // A reader is created only for a record that is read: count the factories the module builds.
+        try (var factories = mockConstruction(FrmRecordFactory.class, (factory, context) -> when(factory.factory(any())).thenReturn(null))) {
+            String view = load().getView().toString();
+            assertThat(factories.constructed()).hasSize(cap);
+            assertThat(view).contains("forms_extraction_limited", "1 of the forms were not read", "formFake-" + (cap + 1));
+        }
+    }
+
+    @Test
+    void shouldReadAtMostThePreventionBudget_andCountTheRest() {
+        when(security.hasPrivilege(user, "_prevention", "r", 42)).thenReturn(true);
+        int cap = SupplementalClinicalSummarySources.PREVENTIONS_PER_OVERVIEW;
+        var reads = new AtomicInteger();
+        List<Prevention> rows = new ArrayList<>();
+        for (int id = 1; id <= cap + 1; id++) {
+            Prevention row = mock(Prevention.class);
+            when(row.getDemographicId()).thenReturn(42);
+            when(row.getId()).thenReturn(id);
+            org.mockito.Mockito.doAnswer(call -> {
+                reads.incrementAndGet();
+                return null;
+            }).when(row).setPreventionExtendedProperties();
+            rows.add(row);
+        }
+        when(preventions.getPreventionsByDemographicNo(user, 42)).thenReturn(rows);
+        String view = load().getView().toString();
+        assertThat(reads.get()).isEqualTo(cap);
+        assertThat(view).contains("preventions_extraction_limited", "1 of the preventions were not read", "prevention-" + (cap + 1));
+    }
+
+    @Test
+    void shouldLookUpAtMostTheProblemBudget_andCountTheRest() {
+        when(security.hasPrivilege(user, "_dxresearch", "r", 42)).thenReturn(true);
+        int cap = SupplementalClinicalSummarySources.PROBLEMS_PER_OVERVIEW;
+        List<Dxresearch> rows = new ArrayList<>();
+        for (int id = 1; id <= cap + 1; id++) {
+            Dxresearch row = mock(Dxresearch.class);
+            when(row.getDemographicNo()).thenReturn(42);
+            when(row.getId()).thenReturn(id);
+            rows.add(row);
+        }
+        when(problems.findNonDeletedByDemographicNo(42)).thenReturn(rows);
+        String view = load().getView().toString();
+        verify(problems, times(cap)).getDescription(any(), any());
+        assertThat(view).contains("problems_extraction_limited", "1 of the problems were not read", "problem-" + (cap + 1));
+    }
+
+    @Test
+    void shouldReadAtMostTheConsultationBudgets_andCountTheRestOfEach() {
+        when(security.hasPrivilege(user, "_con", "r", 42)).thenReturn(true);
+        int requestCap = SupplementalClinicalSummarySources.CONSULTATION_REQUESTS_PER_OVERVIEW;
+        int responseCap = SupplementalClinicalSummarySources.CONSULTATION_RESPONSES_PER_OVERVIEW;
+        var requestReads = new AtomicInteger();
+        var responseReads = new AtomicInteger();
+        List<ConsultationRequest> requests = new ArrayList<>();
+        for (int id = 1; id <= requestCap + 1; id++) {
+            ConsultationRequest row = mock(ConsultationRequest.class);
+            when(row.getDemographicId()).thenReturn(42);
+            when(row.getId()).thenReturn(id);
+            when(row.getReasonForReferral()).thenAnswer(call -> {
+                requestReads.incrementAndGet();
+                return "FAKE reason";
+            });
+            requests.add(row);
+        }
+        List<ConsultationResponse> responses = new ArrayList<>();
+        for (int id = 1; id <= responseCap + 1; id++) {
+            ConsultationResponse row = mock(ConsultationResponse.class);
+            when(row.getDemographicNo()).thenReturn(42);
+            when(row.getId()).thenReturn(id);
+            when(row.getReferralReason()).thenAnswer(call -> {
+                responseReads.incrementAndGet();
+                return "FAKE reason";
+            });
+            responses.add(row);
+        }
+        when(consultationRequests.findByDemographicNo(42)).thenReturn(requests);
+        when(consultationResponses.findByDemographicNo(42)).thenReturn(responses);
+        String view = load().getView().toString();
+        assertThat(requestReads.get()).isEqualTo(requestCap);
+        assertThat(responseReads.get()).isEqualTo(responseCap);
+        assertThat(view).contains("consultation_requests_extraction_limited", "1 of the consultation requests were not read",
+                "consultation_responses_extraction_limited", "1 of the consultation responses were not read",
+                "consult-request-" + (requestCap + 1), "consult-response-" + (responseCap + 1));
+    }
+
+    @Test
+    void shouldAddNoLimitWarning_whenEveryModuleIsWithinItsBudget() {
+        when(security.hasPrivilege(user, "_measurement", "r", 42)).thenReturn(true);
+        var reads = new AtomicInteger();
+        // Build the mocks before stubbing: creating a mock inside a thenReturn(...) argument breaks Mockito's stubbing.
+        List<Measurement> rows = List.of(measurement(1, 42, reads), measurement(2, 42, reads));
+        when(measurements.findByDemographicNo(42)).thenReturn(rows);
+        String view = load().getView().toString();
+        assertThat(reads.get()).isEqualTo(2);
+        assertThat(view).doesNotContain("_extraction_limited");
     }
 }
