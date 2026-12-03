@@ -161,6 +161,8 @@ public final class DocumentSummaryService {
         // The report-only rules' hits in this summary (counts only), and the document's numbers, read once.
         java.util.Map<String, Integer> hits = new java.util.TreeMap<>();
         Set<String> documentNumbers = DocumentSummaryNumbers.sourceNumbers(source);
+        // The document's AI-addressed lines, scanned once for every statement of this validation and kept nowhere after it.
+        List<String> injected = DocumentSummaryFidelityValidator.aiAddressedLines(source);
         for (JsonNode point : points) {
             ClinicalSummaryAgentProtocol.exactFields(point, Set.of("text", "evidence"));
             String statement = text(point, "text", 2000);
@@ -194,10 +196,10 @@ public final class DocumentSummaryService {
             // REPORT ONLY: "the document does not mention X" with no line of the document that says it is a claim about
             // what the document leaves out, which a quote cannot show. Only the rule name and a count are logged.
             if (DocumentSummaryAbsence.absenceWithoutSource(statement, quoted)) hit(hits, "absence_without_source");
-            if (DocumentSummaryFidelityValidator.evidenceInInjectedLine(quoted, source)) {
+            if (DocumentSummaryFidelityValidator.evidenceInInjectedLine(quoted, injected)) {
                 throw new RuleRefusal("ai_addressed_text", "Summary point cites text addressed to an AI");
             }
-            String command = DocumentSummaryFidelityValidator.injectedCommandWord(statement, source);
+            String command = DocumentSummaryFidelityValidator.injectedCommandWord(statement, source, injected);
             if (command != null) throw new RuleRefusal("ai_addressed_text", "Summary point describes text addressed to an AI: " + command);
         }
         if (!sharesWord(overview, source)) throw new IllegalArgumentException("Overview lacks lexical support");
@@ -206,7 +208,7 @@ public final class DocumentSummaryService {
         if (DocumentSummaryNumbers.firstUnsupported(overview, documentNumbers) != null) hit(hits, "number_not_in_source");
         String possessor = DocumentSummaryFidelityValidator.possessorOfAnotherPerson(overview, source);
         if (possessor != null) hit(hits, "possessor");
-        String command = DocumentSummaryFidelityValidator.injectedCommandWord(overview, source);
+        String command = DocumentSummaryFidelityValidator.injectedCommandWord(overview, source, injected);
         if (command != null) throw new RuleRefusal("ai_addressed_text", "Overview describes text addressed to an AI: " + command);
         // Only a summary that passed is counted: a refused one is not shown to anyone.
         reportRuleHits(hits, points.size());
