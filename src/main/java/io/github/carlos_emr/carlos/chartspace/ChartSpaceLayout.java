@@ -78,9 +78,21 @@ public record ChartSpaceLayout(int version, String preset, List<String> top, Lis
      */
     public static ChartSpaceLayout preset(String preset, List<String> top, List<String> left, List<String> right,
                                           Map<String, ChartSpaceBoxMode> modes) {
+        return preset(preset, top, left, right, modes, Map.of());
+    }
+
+    /**
+     * A preset with widgets of its own, such as Cardiology's latest test results.
+     *
+     * @param widgets the preset's widgets by id (w1, w2...), placed in the regions like any box
+     * @return the layout; the validator still checks the widgets against the clinic, so a widget for
+     *         a measurement type the clinic does not define is dropped
+     */
+    public static ChartSpaceLayout preset(String preset, List<String> top, List<String> left, List<String> right,
+                                          Map<String, ChartSpaceBoxMode> modes, Map<String, ChartSpaceWidget> widgets) {
         Map<String, ChartSpaceBoxSettings> boxes = new LinkedHashMap<>();
         modes.forEach((id, mode) -> boxes.put(id, ChartSpaceBoxSettings.of(mode)));
-        return new ChartSpaceLayout(CURRENT_VERSION, preset, top, left, right, boxes, Map.of());
+        return new ChartSpaceLayout(CURRENT_VERSION, preset, top, left, right, boxes, new LinkedHashMap<>(widgets));
     }
 
     /**

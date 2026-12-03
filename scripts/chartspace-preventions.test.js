@@ -79,7 +79,7 @@ test('render gives each row its legacy symbol, its state as text and a state cla
   });
 });
 
-test('render shows the date only when there is one and puts the description in the tooltip', () => {
+test('render shows the date only when there is one and puts the description in the row detail', () => {
   withDom((block, doc) => {
     const body = doc.createElement('div');
     block.render(body, block.toViewModel({
@@ -92,8 +92,8 @@ test('render shows the date only when there is one and puts the description in t
     const rows = byTag(body, 'li');
     assert.equal(byClass(rows[0], 'cs-prev-date')[0].textContent, '2025-10-21');
     assert.equal(byClass(rows[1], 'cs-prev-date').length, 0);
-    assert.equal(rows[0].getAttribute('title'), 'Influenza — Up to date');
-    assert.equal(rows[1].getAttribute('title'), 'Not documented');
+    assert.equal(rows[0].getAttribute('data-tip'), 'Flu\nUp to date\n2025-10-21\nInfluenza');
+    assert.equal(rows[1].getAttribute('data-tip'), 'HPV\nNot documented');
   });
 });
 

@@ -67,7 +67,31 @@ public enum ChartSpacePreset {
                     Map.entry("familyDoctor", ChartSpaceBoxMode.TUCK), Map.entry("messenger", ChartSpaceBoxMode.TUCK),
                     Map.entry("hrm", ChartSpaceBoxMode.TUCK), Map.entry("diseaseRegistry", ChartSpaceBoxMode.TUCK),
                     Map.entry("unresolvedIssues", ChartSpaceBoxMode.TUCK), Map.entry("resolvedIssues", ChartSpaceBoxMode.TUCK),
-                    Map.entry("dsAlerts", ChartSpaceBoxMode.TUCK), Map.entry("careTeam", ChartSpaceBoxMode.TUCK)));
+                    Map.entry("dsAlerts", ChartSpaceBoxMode.TUCK), Map.entry("careTeam", ChartSpaceBoxMode.TUCK))),
+
+    /**
+     * Cardiology, from a cardiologist's request on #4349: the left column and history boxes as Family
+     * practice without the GP-only ones (Preventions, Social and Medical History, Ongoing Concerns);
+     * the right column shows the latest result of each cardiac test (ECG, echocardiogram, exercise
+     * stress test, stress echo, Holter, angiogram), one box each, then "Other Cardiac Findings" (the
+     * latest calcium score, carotid doppler, ABI, cardiac MRI and MIBI). The Family practice right
+     * column follows, off: those boxes show only when they hold data, in "More boxes". A test the
+     * clinic has no measurement type for is dropped; one without a result follows the empty-box rule.
+     */
+    CARDIOLOGY("cardiology",
+            List.of("socialHistory", "medicalHistory", "concerns", "reminders"),
+            List.of("familyDoctor", "preventions", "ticklers", "messenger", "documents", "labs", "hrm", "measurements",
+                    "consultations", "forms", "eforms"),
+            List.of("w1", "w2", "w3", "w4", "w5", "w6", "w7", "diseaseRegistry", "familyHistory", "allergies",
+                    "medications", "otherMeds", "riskFactors", "unresolvedIssues", "resolvedIssues", "dsAlerts", "careTeam"),
+            Map.ofEntries(Map.entry("preventions", ChartSpaceBoxMode.OFF), Map.entry("socialHistory", ChartSpaceBoxMode.OFF),
+                    Map.entry("medicalHistory", ChartSpaceBoxMode.OFF), Map.entry("concerns", ChartSpaceBoxMode.OFF),
+                    Map.entry("diseaseRegistry", ChartSpaceBoxMode.OFF), Map.entry("familyHistory", ChartSpaceBoxMode.OFF),
+                    Map.entry("allergies", ChartSpaceBoxMode.OFF), Map.entry("medications", ChartSpaceBoxMode.OFF),
+                    Map.entry("otherMeds", ChartSpaceBoxMode.OFF), Map.entry("riskFactors", ChartSpaceBoxMode.OFF),
+                    Map.entry("unresolvedIssues", ChartSpaceBoxMode.OFF), Map.entry("resolvedIssues", ChartSpaceBoxMode.OFF),
+                    Map.entry("dsAlerts", ChartSpaceBoxMode.OFF), Map.entry("careTeam", ChartSpaceBoxMode.OFF)),
+            cardiacWidgets());
 
     /** The layout used when neither the provider nor the clinic has chosen one. */
     public static final ChartSpacePreset DEFAULT = FAMILY_PRACTICE;
@@ -77,8 +101,29 @@ public enum ChartSpacePreset {
 
     ChartSpacePreset(String id, List<String> top, List<String> left, List<String> right,
                      Map<String, ChartSpaceBoxMode> modes) {
+        this(id, top, left, right, modes, Map.of());
+    }
+
+    ChartSpacePreset(String id, List<String> top, List<String> left, List<String> right,
+                     Map<String, ChartSpaceBoxMode> modes, Map<String, ChartSpaceWidget> widgets) {
         this.id = id;
-        this.layout = ChartSpaceLayout.preset(id, top, left, right, modes);
+        this.layout = ChartSpaceLayout.preset(id, top, left, right, modes, widgets);
+    }
+
+    /**
+     * Cardiology's widgets: a "Latest result" box per cardiac test, titled with the clinic's own name
+     * for the measurement type (an empty title takes the type's name), then "Other Cardiac Findings".
+     */
+    private static Map<String, ChartSpaceWidget> cardiacWidgets() {
+        Map<String, ChartSpaceWidget> widgets = new java.util.LinkedHashMap<>();
+        List<String> tests = List.of("ECG", "ECHO", "EST", "SECHO", "HOLT", "ANGIO");
+        for (int i = 0; i < tests.size(); i++) {
+            widgets.put("w" + (i + 1), new ChartSpaceWidget(LatestResultWidgetType.TYPE_ID, "",
+                    Map.of("mtype", tests.get(i))));
+        }
+        widgets.put("w7", new ChartSpaceWidget(FindingsWidgetType.TYPE_ID, "Other Cardiac Findings",
+                Map.of("mtypes", List.of("CAC", "CAROT", "ABI", "CMRI", "MIBI"))));
+        return widgets;
     }
 
     /** @return the stored id, also the suffix of the label key */

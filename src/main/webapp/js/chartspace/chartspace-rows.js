@@ -37,6 +37,11 @@
 (function (root) {
   'use strict';
 
+  // Row detail text (chartspace-tip.js): plain text, one fact per line.
+  var tipText = typeof module === 'object' && module.exports
+    ? require('./chartspace-tip.js').tipText
+    : function () { return root.ChartSpace.tip.tipText.apply(null, arguments); };
+
   var LIST_BLOCKS = ['documents', 'labs', 'ticklers', 'measurements', 'consultations', 'forms', 'eforms',
     // The history boxes (CppNoteBlockLoader): one note per row, read-only, no link.
     'socialHistory', 'medicalHistory', 'concerns', 'reminders', 'familyHistory', 'otherMeds', 'riskFactors',
@@ -142,9 +147,9 @@
         classes.push('cs-row-' + cssName(flag));
       });
       var row = element('li', classes.join(' '));
-      if (item.hint) {
-        row.setAttribute('title', item.hint);
-      }
+      // Resting on the row shows it whole, with its markers, date and the loader's detail.
+      row.setAttribute('data-tip', tipText([item.title + (item.value ? ' \u00b7 ' + item.value : ''),
+        item.flags.map(function (flag) { return text(flagLabels[flag]); }).join(', '), item.date, item.hint]));
       var name;
       if (item.path) {
         name = element('a', 'cs-row-name', item.title);
