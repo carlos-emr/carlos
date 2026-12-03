@@ -110,19 +110,6 @@ objects used by the patient portal client. It grants all of them to `admin`, and
 `V1.0.74__portal_email_delivery.sql` adds the portal password lifecycle columns
 to `emailLog` (state, opaque source reference, secret ID, original portal origin and clinic). It
 never stores a password.
-`V1.0.83__reviewed_chart_update_receipts.sql` adds durable per-proposal receipts for optional
-clinician-reviewed document chart updates (#4065). It was `V1.0.33` on the AI summary chain and is
-renumbered at the develop sync above `V1.0.80` and above the `V1.0.81`/`V1.0.82` files of open draft
-#5292; the final number is set when it merges and must stay above the highest version on both
-develop and `release/2026.08`.
-
-`V1.0.84__reading_aid_approval.sql` adds `clinical_reading_aid_approval`: a clinician's recorded approval of one
-AI summary of one document (#5537), kept so a reading aid can be sent after the review session has ended. It holds
-an opaque approval id (never derived from the reviewer), the document and patient, the exact summary version and
-original SHA-256 approved, the notice version and language, and the reviewer's provider number; one row per
-document and summary version. The table is `restricted` for Query by Example. The final number is set when it
-merges and must stay above the highest version on both develop and `release/2026.08`.
-
 
 `V1.0.75__patient_portal_invite_delivery.sql` adds `patient_portal_invite_delivery`, one row per
 attempt to deliver a portal invitation, recording how far the prepare, store, commit and send
@@ -163,11 +150,10 @@ set.
 Applied together with the selected province (`common` + `on`, or `common` + `bc`). Put **genuinely
 shared future schema changes** here as `V1.0.N__short_description.sql` (sequential, next free version number) so one migration
 covers both provinces. The version line is global across `common` + the selected province, so the
-next free number accounts for province deltas too. The highest version in use is `common/V1.0.78`
-(also the highest shared one), so the next free version for ANY location is `V1.0.79`; open draft
-pull requests numbered `V1.0.60` and `V1.0.61` must renumber above it (see `../README.md`).
-Consult every active branch inventory before assigning a version. Never edit a published migration
-or silently enable out-of-order application during promotion.
+next free number accounts for province deltas too. The current high-water mark and next unallocated
+version are recorded in [the migration inventory](../README.md); the merge order is checked against
+`scripts/flyway-merge-order.txt`. Consult every active branch inventory before assigning a
+version. Never edit a published migration or silently enable out-of-order application during promotion.
 
 Messenger membership coordination (PR #3986, issue #3964) adds
 `common/V1.0.36__serialize_messenger_membership_changes.sql`. Apply/merge these forward migrations
@@ -215,9 +201,42 @@ an earlier package never received the inputs. The `UPDATE` is identical to the s
 `scripts/rtl-signature-stamp.test.js`), matches nothing on a fresh schema, skips customized or
 already-patched rows, and can be rerun safely.
 
+`V1.0.83__reviewed_chart_update_receipts.sql` adds durable per-proposal receipts for optional
+clinician-reviewed document chart updates (#4065). It was `V1.0.33` on the AI summary chain and is
+renumbered at the develop sync above `V1.0.80` and above the `V1.0.81`/`V1.0.82` files of open draft
+#5292; the final number is set when it merges and must stay above the highest version on both
+develop and `release/2026.08`.
+
+`V1.0.84__reading_aid_approval.sql` adds `clinical_reading_aid_approval`: a clinician's recorded approval of one
+AI summary of one document (#5537), kept so a reading aid can be sent after the review session has ended. It holds
+an opaque approval id (never derived from the reviewer), the document and patient, the exact summary version and
+original SHA-256 approved, the notice version and language, and the reviewer's provider number; one row per
+document and summary version. The table is `restricted` for Query by Example. The final number is set when it
+merges and must stay above the highest version on both develop and `release/2026.08`.
+
 ## Email footers (V1.0.79–V1.0.80)
 
 - `V1.0.79__add_email_log_footer.sql` records the footer snapshot on each email log.
 - `V1.0.80__email_front_desk_default.sql` grants the front desk default email access while retaining explicit denials.
 
 These versions follow the current develop and release/2026.08 migration ranges.
+
+## Appointment Location List (V1.0.81)
+
+- `V1.0.81__appointment_location_list.sql` (#3982) adds `LookupListItem.icon` and `.colour` (a
+  location chip's whitelisted Font Awesome class and `#rrggbb` colour), `appointment.locationCode`
+  and `appointmentArchive.locationCode` (the chosen Location List item; `location` keeps a snapshot
+  of its label), and seeds the empty `appointmentLocationCode` lookup list. It does **not** narrow
+  `location`: CARLOS keeps it `varchar(255)` (V1.0.8). Every statement is idempotent
+  (`ADD COLUMN IF NOT EXISTS`, `INSERT ... WHERE NOT EXISTS`), so a re-run changes nothing. See
+  `docs/appointment-settings.md`.
+## V1.0.59.8 — Messenger chart PDFs: `messagetbl.pdfattachment` as `MEDIUMBLOB`
+
+The Messenger keeps the text of the chart PDFs it attaches (each as base64) in `messagetbl.pdfattachment`,
+which was a `BLOB`: 65,535 bytes, and with `sql_mode` not strict (as on a packaged install) MariaDB cut a longer
+text off without a word. A chart PDF with its fonts embedded is about 40 KB, 55 KB as base64, so the second PDF of
+a message was stored in two. The column becomes a `MEDIUMBLOB` (16,777,215 bytes), lossless for every stored message
+and rerunnable (`MODIFY` to the type the column already has changes nothing). InnoDB copies the table once, so on a
+large `messagetbl` the upgrade takes as long as that copy; stop the application nodes first, as for any column change.
+`MessageTbl.PDF_ATTACHMENT_MAX_BYTES` is raised to the new size in the same change, and the application still refuses
+a message whose PDFs do not fit instead of storing them cut. Apply before deploying the application.
