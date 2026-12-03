@@ -32,6 +32,9 @@ public final class DocumentSummary {
 
     DocumentSummary(JsonNode value) { this.value = value.deepCopy(); }
 
+    /** A copy of the validated JSON, for sealing a saved summary ({@link DraftPayload#of}); package-private on purpose. */
+    JsonNode json() { return value.deepCopy(); }
+
     public String overview() { return value.get("overview").asText(); }
 
     /**

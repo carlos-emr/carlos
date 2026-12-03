@@ -1,0 +1,301 @@
+/**
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ *
+ * This software is published under the GPL GNU General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 2
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.clinical.summary;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+import io.github.carlos_emr.carlos.log.LogAction;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import java.nio.charset.StandardCharsets;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Base64;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.mockito.MockedStatic;
+import org.mockito.Mockito;
+
+/** The saved-summary service against an in-memory table: the save re-checks, rights, approval, withdrawal and opt-out. */
+@Tag("unit")
+class SavedDocumentSummaryServiceUnitTest {
+    private static final int DOCUMENT = 56;
+    private static final int PATIENT = 6002;
+    private static final String SHA = DocumentSummaryKey.sha256Hex("FAKE lab report".getBytes(StandardCharsets.UTF_8));
+
+    private final FakeDao dao = new FakeDao();
+    private final Map<Integer, SavedSummaryDocumentDao.Current> documentsNow = new LinkedHashMap<>();
+    private final List<String> withdrawals = new ArrayList<>();
+    private final SecurityInfoManager security = mock(SecurityInfoManager.class);
+    private final LoggedInInfo viewer = mock(LoggedInInfo.class);
+    private MockedStatic<LogAction> log;
+    private SavedDocumentSummaryService service;
+
+    @BeforeEach
+    void setUp() {
+        log = Mockito.mockStatic(LogAction.class);
+        documentsNow.put(DOCUMENT, current(PATIENT, SHA));
+        when(viewer.getLoggedInProviderNo()).thenReturn("999998");
+        when(security.hasPrivilege(eq(viewer), anyString(), anyString(), isNull(String.class))).thenReturn(true);
+        when(security.hasPrivilege(eq(viewer), anyString(), anyString(), anyInt())).thenReturn(true);
+        when(security.isAllowedAccessToPatientRecord(eq(viewer), any())).thenReturn(true);
+        byte[] material = new byte[32];
+        Arrays.fill(material, (byte) 3);
+        var keyring = SavedSummaryKeyringParser.parse(("format=1\ncurrent=1\nkey.1="
+                + Base64.getEncoder().encodeToString(material) + "\n").getBytes(StandardCharsets.US_ASCII));
+        SavedSummaryDocumentDao documents = new SavedSummaryDocumentDao() {
+            @Override public Optional<Current> read(int documentNo) { return Optional.ofNullable(documentsNow.get(documentNo)); }
+            @Override public Optional<Current> lockAndRead(int documentNo) { return read(documentNo); }
+            @Override public Optional<Integer> currentOwner(int documentNo) {
+                return lockAndRead(documentNo).map(Current::demographicNo);
+            }
+        };
+        service = new SavedDocumentSummaryService(dao, documents, security, () -> keyring,
+                () -> List.of((document, patient, reason) -> withdrawals.add(document + "/" + patient + "/" + reason)),
+                Clock.fixed(Instant.parse("2026-12-03T12:00:00Z"), ZoneOffset.UTC));
+    }
+
+    @AfterEach
+    void tearDown() {
+        log.close();
+    }
+
+    private static SavedSummaryDocumentDao.Current current(int patient, String sha) {
+        return new SavedSummaryDocumentDao.Current(patient, sha, "en");
+    }
+
+    private static DocumentSummaryKey key() throws Exception {
+        return DocumentSummaryKey.of(DOCUMENT, SHA, new SavedSummaryTestAgent("ollama/fake@sha256:01"), "en").orElseThrow();
+    }
+
+    private static DraftPayload payload(String overview) {
+        var json = ClinicalSummaryAgentProtocol.JSON.createObjectNode().put("overview", overview);
+        json.putArray("points");
+        return DraftPayload.of(new DocumentSummary(json));
+    }
+
+    private DocumentSummarySaveResult save() throws Exception {
+        return service.saveDraft(key(), PATIENT, Origin.INTERACTIVE, "999998", payload("FAKE draft"), TraceCounts.NONE);
+    }
+
+    @Test
+    void shouldSaveSealedAndReturnTheSameRow_whenTheSameKeyIsSavedTwice() throws Exception {
+        var first = save();
+        assertThat(first.outcome()).isEqualTo(DocumentSummarySaveResult.Outcome.SAVED);
+        assertThat(new String(dao.rows.get(0).sealedDraft(), StandardCharsets.ISO_8859_1)).doesNotContain("FAKE draft");
+        var second = save();
+        assertThat(second.outcome()).isEqualTo(DocumentSummarySaveResult.Outcome.EXISTING);
+        assertThat(second.summary().orElseThrow().id()).isEqualTo(first.summary().orElseThrow().id());
+        assertThat(dao.rows).hasSize(1);
+    }
+
+    @Test
+    void shouldReturnTheWinner_whenAConcurrentSaveInsertedFirst() throws Exception {
+        dao.raceOnce = true;
+        var result = save();
+        assertThat(result.outcome()).isEqualTo(DocumentSummarySaveResult.Outcome.EXISTING);
+        assertThat(result.summary().orElseThrow().id()).isEqualTo(dao.rows.get(0).summaryId());
+        assertThat(dao.rows).hasSize(1);
+    }
+
+    @Test
+    void shouldRefuse_whenTheDocumentIsGoneMovedOrChanged() throws Exception {
+        documentsNow.put(DOCUMENT, current(PATIENT, "c".repeat(64)));
+        assertThat(save().outcome()).isEqualTo(DocumentSummarySaveResult.Outcome.REFUSED_DOCUMENT_CHANGED);
+        documentsNow.put(DOCUMENT, current(PATIENT + 1, SHA));
+        assertThat(save().outcome()).isEqualTo(DocumentSummarySaveResult.Outcome.REFUSED_DOCUMENT_CHANGED);
+        documentsNow.remove(DOCUMENT);
+        assertThat(save().outcome()).isEqualTo(DocumentSummarySaveResult.Outcome.REFUSED_DOCUMENT_CHANGED);
+        assertThat(dao.rows).isEmpty();
+    }
+
+    @Test
+    void shouldRefuseAndDelete_whenThePatientOptsOut() throws Exception {
+        save();
+        service.setOptedOut(viewer, PATIENT, true);
+        assertThat(dao.rows).isEmpty();
+        assertThat(withdrawals).containsExactly("null/6002/PATIENT_OPTED_OUT");
+        assertThat(service.optedOut(PATIENT)).isTrue();
+        assertThat(save().outcome()).isEqualTo(DocumentSummarySaveResult.Outcome.REFUSED_OPTED_OUT);
+        service.setOptedOut(viewer, PATIENT, false);
+        assertThat(save().outcome()).isEqualTo(DocumentSummarySaveResult.Outcome.SAVED);
+    }
+
+    @Test
+    void shouldRefuseTheOptOut_withoutDemographicWriteRights() {
+        when(security.hasPrivilege(viewer, "_demographic", "w", PATIENT)).thenReturn(false);
+        assertThatThrownBy(() -> service.setOptedOut(viewer, PATIENT, true)).isInstanceOf(SecurityException.class)
+                .hasMessage("missing required sec object (_demographic)");
+        assertThat(service.optedOut(PATIENT)).isFalse();
+    }
+
+    @Test
+    void shouldBuildTheCurrentKey_fromThePresentBytesAndThePatientsLanguage() throws Exception {
+        var summarizer = new DocumentSummaryService(new SavedSummaryTestAgent("ollama/fake@sha256:01"));
+        documentsNow.put(DOCUMENT, new SavedSummaryDocumentDao.Current(PATIENT, SHA, "fr"));
+        var key = service.currentKey(DOCUMENT, PATIENT, summarizer).orElseThrow();
+        assertThat(key.sourceSha256()).isEqualTo(SHA);
+        assertThat(key.noticeLanguage()).isEqualTo("fr");
+        assertThat(service.currentKey(DOCUMENT, PATIENT + 1, summarizer)).isEmpty();
+        documentsNow.remove(DOCUMENT);
+        assertThat(service.currentKey(DOCUMENT, PATIENT, summarizer)).isEmpty();
+    }
+
+    @Test
+    void shouldRefuseAMispairedOrigin_beforeReadingAnything() throws Exception {
+        assertThatThrownBy(() -> service.saveDraft(key(), PATIENT, Origin.SCHEDULED, "999998", payload("x"), TraceCounts.NONE))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> service.saveDraft(key(), PATIENT, Origin.INTERACTIVE, null, payload("x"), TraceCounts.NONE))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThat(dao.rows).isEmpty();
+    }
+
+    @Test
+    void shouldShowTheRow_onlyToAViewerOfThePresentOwner() throws Exception {
+        save();
+        assertThat(service.findCurrent(viewer, key())).map(s -> s.shown().toSummary().overview()).contains("FAKE draft");
+        documentsNow.put(DOCUMENT, current(PATIENT + 1, SHA));
+        assertThat(service.findCurrent(viewer, key())).isEmpty();
+        documentsNow.put(DOCUMENT, current(PATIENT, SHA));
+        when(security.isAllowedAccessToPatientRecord(viewer, PATIENT)).thenReturn(false);
+        assertThat(service.findCurrent(viewer, key())).isEmpty();
+        when(security.hasPrivilege(eq(viewer), eq("_edoc"), eq("r"), isNull(String.class))).thenReturn(false);
+        assertThatThrownBy(() -> service.findCurrent(viewer, key())).isInstanceOf(SecurityException.class);
+        assertThat(service.hasCurrent(key())).isTrue();
+    }
+
+    @Test
+    void shouldApproveOnce_andRefuseAStaleVersion() throws Exception {
+        var saved = save().summary().orElseThrow();
+        var approved = service.approve(viewer, saved.id(), saved.rowVersion(), payload("FAKE reviewed"));
+        assertThat(approved.approved()).isTrue();
+        assertThat(approved.reviewedBy()).isEqualTo("999998");
+        assertThat(approved.shown().toSummary().overview()).isEqualTo("FAKE reviewed");
+        assertThat(approved.rowVersion()).isEqualTo(saved.rowVersion() + 1);
+        assertThatThrownBy(() -> service.approve(viewer, saved.id(), saved.rowVersion(), payload("FAKE again")))
+                .isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
+    void shouldRefuseTheApproval_whenTheDocumentChangedSinceTheSummary() throws Exception {
+        var saved = save().summary().orElseThrow();
+        documentsNow.put(DOCUMENT, current(PATIENT, "d".repeat(64)));
+        assertThatThrownBy(() -> service.approve(viewer, saved.id(), saved.rowVersion(), payload("FAKE reviewed")))
+                .isInstanceOf(IllegalStateException.class);
+        assertThat(dao.rows.get(0).sealedReviewed()).isNull();
+    }
+
+    @Test
+    void shouldHardDeleteAndTellListeners_whenADocumentIsWithdrawn() throws Exception {
+        save();
+        assertThat(service.withdrawForDocument(DOCUMENT, PATIENT, SavedSummaryWithdrawalListener.Reason.DOCUMENT_DELETED))
+                .isEqualTo(1);
+        assertThat(dao.rows).isEmpty();
+        assertThat(withdrawals).containsExactly("56/6002/DOCUMENT_DELETED");
+        assertThat(service.withdrawForDocument(DOCUMENT, PATIENT, SavedSummaryWithdrawalListener.Reason.DOCUMENT_DELETED))
+                .isZero();
+        assertThat(withdrawals).hasSize(1);
+    }
+
+    /** The table in memory, with the DAO's contract: idempotent on the key, versioned approval. */
+    private static final class FakeDao extends SavedDocumentSummaryDao {
+        final List<StoredRow> rows = new ArrayList<>();
+        final Set<Integer> optOuts = new HashSet<>();
+        boolean raceOnce;
+
+        @Override public boolean insertIfAbsent(StoredRow row) {
+            if (raceOnce) {
+                raceOnce = false;
+                // Another transaction's row under the same key commits first.
+                rows.add(new StoredRow("7c9e6679-7425-40de-944b-e07fc1f90ae7", row.key(), row.demographicNo(), row.origin(),
+                        row.requestedBy(), SavedSummaryEnvelope.seal(sameKeyring(),
+                        "7c9e6679-7425-40de-944b-e07fc1f90ae7", row.key(), row.demographicNo(),
+                        SavedSummaryEnvelope.Column.DRAFT, "{\"overview\":\"FAKE other\",\"points\":[]}".getBytes(StandardCharsets.UTF_8)),
+                        null, null, null, row.traceCounts(), row.createdAtEpoch(), 0));
+            }
+            if (findByKey(row.key()).isPresent()) return false;
+            rows.add(row);
+            return true;
+        }
+        @Override public Optional<StoredRow> findByKey(DocumentSummaryKey key) {
+            return rows.stream().filter(r -> r.key().equals(key)).findFirst();
+        }
+        @Override public Optional<StoredRow> findById(String id) {
+            return rows.stream().filter(r -> r.summaryId().equals(id)).findFirst();
+        }
+        @Override public List<StoredRow> findForDocument(int documentNo) {
+            return rows.stream().filter(r -> r.key().documentNo() == documentNo).toList();
+        }
+        @Override public boolean approve(String id, int version, byte[] sealed, String by, long at) {
+            for (int i = 0; i < rows.size(); i++) {
+                var r = rows.get(i);
+                if (r.summaryId().equals(id) && r.rowVersion() == version) {
+                    rows.set(i, new StoredRow(r.summaryId(), r.key(), r.demographicNo(), r.origin(), r.requestedBy(),
+                            r.sealedDraft(), sealed, by, at, r.traceCounts(), r.createdAtEpoch(), version + 1));
+                    return true;
+                }
+            }
+            return false;
+        }
+        @Override public int deleteForDocument(int documentNo) {
+            int before = rows.size();
+            rows.removeIf(r -> r.key().documentNo() == documentNo);
+            return before - rows.size();
+        }
+        @Override public int deleteForPatient(int demographicNo) {
+            int before = rows.size();
+            rows.removeIf(r -> r.demographicNo() == demographicNo);
+            return before - rows.size();
+        }
+        @Override public boolean optedOut(int demographicNo) { return optOuts.contains(demographicNo); }
+        @Override public boolean optedOutForUpdate(int demographicNo) { return optOuts.contains(demographicNo); }
+        @Override public void addOptOut(int demographicNo, String setBy, long at) { optOuts.add(demographicNo); }
+        @Override public boolean removeOptOut(int demographicNo) { return optOuts.remove(demographicNo); }
+
+        /** The service's keyring (same key material), so the winning row opens. */
+        private static SavedSummaryKeyring sameKeyring() {
+            byte[] material = new byte[32];
+            Arrays.fill(material, (byte) 3);
+            return SavedSummaryKeyringParser.parse(("format=1\ncurrent=1\nkey.1="
+                    + Base64.getEncoder().encodeToString(material) + "\n").getBytes(StandardCharsets.US_ASCII));
+        }
+    }
+}
