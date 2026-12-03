@@ -140,6 +140,39 @@ class AiDocumentSummaryJspRegressionTest {
                 "Discard this draft", "Remove point ${", ">Point ${", ">Overview<", "Generated: ", "Clinician text revision: ");
     }
 
+    /**
+     * Pilot wording (decision 11): the heading, banner and overview label say the text is AI-made in
+     * every locale, and the English banner says the four things a clinician must know before using it.
+     */
+    @Test
+    @DisplayName("should label the summary as AI-made in every locale and say plainly how to use it")
+    void shouldLabelSummaryAsAiMade_inEveryLocale() throws IOException {
+        java.util.Map<String, String> aiWord = java.util.Map.of("en", "AI", "fr", "IA", "es", "IA", "pl", "AI", "pt_BR", "IA");
+        java.util.List<String> keys = java.util.List.of("documentSummary.title", "documentSummary.warning",
+                "documentSummary.overview", "documentSummary.generate", "documentSummary.pending");
+        for (var locale : aiWord.entrySet()) {
+            java.util.Properties bundle = bundle(locale.getKey());
+            for (String key : keys) {
+                assertThat(bundle.getProperty(key)).as("%s in %s", key, locale.getKey())
+                        .isNotBlank().containsPattern("\\b" + locale.getValue() + "\\b");
+            }
+            assertThat(bundle.getProperty("documentSummary.review.recorded")).as("review record in %s", locale.getKey()).isNotBlank();
+        }
+        java.util.Properties english = bundle("en");
+        assertThat(english.getProperty("documentSummary.title")).isEqualTo("AI summary of this document (draft)");
+        assertThat(english.getProperty("documentSummary.warning"))
+                .contains("AI-generated", "can be wrong or leave things out", "against the original document",
+                        "clinical judgement before acting");
+        assertThat(english.getProperty("documentSummary.overview")).isEqualTo("AI overview");
+        // The review records the clinician's own statement; nothing says the summary was verified.
+        assertThat(english.getProperty("documentSummary.review.recorded")).contains("not that the summary is correct");
+        for (String key : java.util.List.of("documentSummary.points", "documentSummary.evidence", "documentSummary.review.record",
+                "documentSummary.review.recorded")) {
+            assertThat(english.getProperty(key).toLowerCase(java.util.Locale.ROOT)).as(key)
+                    .doesNotContain("evidence", "supporting", "verified", "clinician review");
+        }
+    }
+
     /** Bundle labels are encoded in attributes, and {0} keys are exactly the ones given a fmt:param. */
     @Test
     @DisplayName("should encode attribute-bound values and match parameterised keys to fmt:param")

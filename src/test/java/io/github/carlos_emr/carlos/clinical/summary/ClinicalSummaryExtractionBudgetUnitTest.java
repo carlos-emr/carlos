@@ -113,7 +113,7 @@ class ClinicalSummaryExtractionBudgetUnitTest {
             var result = ClinicalSummaryTextExtractor.document("budget-long.pdf", "application/pdf", ExtractionBudget.display());
             assertThat(result.text()).isEmpty();
             assertThat(result.complete()).isFalse();
-            assertThat(result.reason()).contains("more pages than the overview reads");
+            assertThat(result.reason()).contains("more pages than the AI reads");
         }
     }
 
