@@ -206,7 +206,7 @@ class ScheduledSummaryServiceUnitTest {
     void shouldPutTheJobBackAtTheEnd_whenTheBackgroundLaneIsBusy() throws Exception {
         plan(LocalDate.parse("2026-12-03"), job(501, "09:00"));
         at("2026-12-03T06:00");
-        when(summarizer.summarize(TEXT)).thenThrow(BackgroundServerBusyException.forCurrentLane());
+        when(summarizer.summarize(TEXT)).thenThrow(new BackgroundServerBusyException());
         assertThat(service.step()).isEqualTo(ScheduledSummaryService.RETRY_PAUSE);
         assertThat(service.queued()).isEqualTo(1);
         assertThat(service.counts().orElseThrow().count(Outcome.BUSY)).isEqualTo(1);

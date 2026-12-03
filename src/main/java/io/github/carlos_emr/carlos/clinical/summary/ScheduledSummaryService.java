@@ -170,7 +170,9 @@ public class ScheduledSummaryService implements SmartLifecycle, SavedSummaryWith
     public ScheduledSummaryService(ScheduledSummaryListLoader loader, ScheduledSummaryCandidateDao candidates,
             SavedDocumentSummaryService saved) {
         this(loader, candidates, saved,
-                () -> new DocumentSummaryService(ClinicalSummaryAgents.configuredDocument(), ClinicalSummaryAgents.requirePrescreen()),
+                // The no-argument constructor: the configured agent with the pre-screen requirement, as every
+                // production caller builds it (the prescreen guard tests check that).
+                () -> new DocumentSummaryService(),
                 ClinicalSummaryTextExtractor::document, CarlosProperties::getInstance, Clock.systemUTC());
     }
 
