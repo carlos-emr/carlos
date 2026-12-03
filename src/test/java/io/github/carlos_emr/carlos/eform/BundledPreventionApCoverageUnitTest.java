@@ -40,6 +40,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.TreeSet;
 import java.util.UUID;
 import java.util.regex.Pattern;
 
@@ -146,6 +147,30 @@ class BundledPreventionApCoverageUnitTest {
             "dTap", "the column ignores case, so this is also the paediatric DTaP; tdap_immunization_date reads Tdap",
             "dTaP", "the column ignores case, so this is also the paediatric DTaP; tdap_immunization_date reads Tdap");
 
+    /**
+     * Every code each tag behind a clinical choice in #6496 reads, out of all the codes the test
+     * stores. The comparison is exact, so it also pins what a tag must not read: the DTaP tag does not
+     * read Tdap, and the flu tag does not read H1N1. Change an entry only together with the #6496
+     * decision it records (the letter and number after each entry).
+     */
+    private static final Map<String, Set<String>> DECIDED_TAG_CODES = Map.ofEntries(
+            Map.entry("flu_immunization_date", Set.of("Inf", "Flu", "Influenza")), // B1
+            Map.entry("shingles_immunization_date",
+                    Set.of("RZV", "LZV", "HZV", "Zostavax", "Zos", "SHINGLES")), // B2
+            // dTap and dTaP are not in this tag's list. It reads them because the column ignores case.
+            Map.entry("dtap_immunization_date", Set.of("DTaP", "dTap", "dTaP")), // B3
+            Map.entry("tdap_immunization_date", Set.of("Tdap")), // B3
+            Map.entry("pneu_c_immunization_date",
+                    Set.of("Pneu-C", "Pneu-C-7", "Pneu-C-13", "Pneu-C-15", "Pneu-C-20")), // B4
+            Map.entry("rot_immunization_date", Set.of("Rota", "Rota-1", "Rota-5", "Rot", "Rotavirus")), // B5
+            Map.entry("typhoid_immunization_date", Set.of("Typh-I", "Typhoid", "Typhoid-I", "Typh")), // B6
+            Map.entry("typh-o_immunization_date", Set.of("Typh-O")), // B6
+            Map.entry("rsv_immunization_date", Set.of("RSVAb", "RSV (Synagis)")), // B7
+            Map.entry("rsv_vaccine_immunization_date", Set.of("RSV")), // B7
+            Map.entry("hepa_immunization_date", Set.of("HA", "HepA")), // B10
+            Map.entry("ha_typh_i_immunization_date", Set.of("HA-Typh-I")), // B10
+            Map.entry("tdp_immunization_date", Set.of("TdP"))); // B11
+
     private static final Set<String> SCREENING_LAYOUTS = Set.of("PAPMAM", "history");
     private static final String BRACKET_CONTROL = "[Inf] bracket-prefixed";
     private static final Pattern READS_PREVENTIONS = Pattern.compile("(?i)\\bpreventions\\b");
@@ -172,6 +197,9 @@ class BundledPreventionApCoverageUnitTest {
             if (!codes.contains(rename.getKey())) codes.add(rename.getKey());
             if (!codes.contains(rename.getValue())) codes.add(rename.getValue());
         }
+        // Store the decided codes too, so the exact comparison sees every code a decided tag lists.
+        DECIDED_TAG_CODES.values().stream().flatMap(Set::stream).sorted().distinct()
+                .filter(code -> !codes.contains(code)).forEach(codes::add);
         codes.add(BRACKET_CONTROL);
 
         database = DriverManager.getConnection(
@@ -258,6 +286,22 @@ class BundledPreventionApCoverageUnitTest {
             });
         });
         assertThat(failures).as("A tag must fill the same date for a record before and after the import renames it")
+                .isEmpty();
+    }
+
+    @Test
+    void shouldReadExactlyTheDecidedCodes_forTagsBehindAClinicalChoice() {
+        List<String> failures = new ArrayList<>();
+        DECIDED_TAG_CODES.forEach((tag, decided) -> {
+            Set<String> read = codesReadByTag.get(tag);
+            if (read == null) {
+                failures.add(tag + " is not a prevention tag in apconfig.xml");
+            } else if (!read.equals(decided)) {
+                failures.add(tag + " reads " + new TreeSet<>(read) + ", but #6496 decided " + new TreeSet<>(decided));
+            }
+        });
+        assertThat(failures)
+                .as("A tag behind a clinical choice must read exactly the codes decided for it, and no others")
                 .isEmpty();
     }
 
