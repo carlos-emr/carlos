@@ -92,7 +92,7 @@ class ClinicalSummaryExtractionBudgetUnitTest {
             var budget = new ExtractionBudget(1, 1_000_000_000L, Duration.ofMinutes(1));
             var result = ClinicalSummaryTextExtractor.document("budget-large.txt", "text/plain", budget);
             assertThat(result.text()).isEmpty();
-            assertThat(result.reason()).contains("size limit");
+            assertThat(result.reason()).isEqualTo("This file is too large for the AI to read; open the original.");
             // Nothing was reserved, so the one allowed document is still available.
             assertThat(budget.tryStart(1)).isTrue();
         }
@@ -113,7 +113,7 @@ class ClinicalSummaryExtractionBudgetUnitTest {
             var result = ClinicalSummaryTextExtractor.document("budget-long.pdf", "application/pdf", ExtractionBudget.display());
             assertThat(result.text()).isEmpty();
             assertThat(result.complete()).isFalse();
-            assertThat(result.reason()).contains("more pages than the overview reads");
+            assertThat(result.reason()).contains("more pages than the AI reads");
         }
     }
 

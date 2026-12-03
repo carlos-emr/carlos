@@ -140,6 +140,53 @@ class AiDocumentSummaryJspRegressionTest {
                 "Discard this draft", "Remove point ${", ">Point ${", ">Overview<", "Generated: ", "Clinician text revision: ");
     }
 
+    /**
+     * Pilot wording (decision 11): the heading, banner and overview label say the text is AI-made in
+     * every locale, and the English banner says the four things a clinician must know before using it.
+     */
+    @Test
+    @DisplayName("should label the summary as AI-made in every locale and say plainly how to use it")
+    void shouldLabelSummaryAsAiMade_inEveryLocale() throws IOException {
+        java.util.Map<String, String> aiWord = java.util.Map.of("en", "AI", "fr", "IA", "es", "IA", "pl", "AI", "pt_BR", "IA");
+        java.util.List<String> keys = java.util.List.of("documentSummary.title", "documentSummary.warning",
+                "documentSummary.warningReviewed", "documentSummary.overview", "documentSummary.generate",
+                "documentSummary.pending", "documentSummary.summarize", "documentSummary.review.prepare");
+        for (var locale : aiWord.entrySet()) {
+            java.util.Properties bundle = bundle(locale.getKey());
+            for (String key : keys) {
+                assertThat(bundle.getProperty(key)).as("%s in %s", key, locale.getKey())
+                        .isNotBlank().containsPattern("\\b" + locale.getValue() + "\\b");
+            }
+            assertThat(bundle.getProperty("documentSummary.review.recorded")).as("review record in %s", locale.getKey()).isNotBlank();
+        }
+        java.util.Properties english = bundle("en");
+        assertThat(english.getProperty("documentSummary.title")).isEqualTo("AI summary of this document (draft)");
+        assertThat(english.getProperty("documentSummary.warning"))
+                .contains("AI-generated", "can be wrong or leave things out", "against the original document",
+                        "clinical judgement before acting");
+        // After a recorded review the banner keeps the same caution but no longer says no one has checked it.
+        assertThat(english.getProperty("documentSummary.warningReviewed"))
+                .contains("AI-generated", "can be wrong or leave things out", "does not make it correct",
+                        "against the original document", "clinical judgement before acting")
+                .doesNotContain("no one has checked");
+        assertThat(english.getProperty("documentSummary.overview")).isEqualTo("AI overview");
+        // The Polish entry button must not call the draft verified ("zweryfikowane").
+        assertThat(bundle("pl").getProperty("documentSummary.review.prepare")).doesNotContain("zweryfik");
+        // The banner shows on every route, the reviewed (pilot) route included, with the reviewed variant there.
+        String source = Files.readString(AI_DOCUMENT_SUMMARY_JSP, StandardCharsets.UTF_8);
+        assertThat(source).contains("<p id=\"document-summary-ai-notice\" class=\"alert alert-warning\">",
+                "<c:when test=\"${documentSummaryReviewWorkflow and documentSummaryReviewed}\"><fmt:message key=\"documentSummary.warningReviewed\"/></c:when>",
+                "<c:otherwise><fmt:message key=\"documentSummary.warning\"/></c:otherwise>");
+        assertThat(source).doesNotContain("<c:if test=\"${not documentSummaryReviewWorkflow}\"><p class=\"alert alert-warning\">");
+        // The review records the clinician's own statement; nothing says the summary was verified.
+        assertThat(english.getProperty("documentSummary.review.recorded")).contains("not that the summary is correct");
+        for (String key : java.util.List.of("documentSummary.points", "documentSummary.evidence", "documentSummary.review.record",
+                "documentSummary.review.recorded")) {
+            assertThat(english.getProperty(key).toLowerCase(java.util.Locale.ROOT)).as(key)
+                    .doesNotContain("evidence", "supporting", "verified", "clinician review");
+        }
+    }
+
     /** Bundle labels are encoded in attributes, and {0} keys are exactly the ones given a fmt:param. */
     @Test
     @DisplayName("should encode attribute-bound values and match parameterised keys to fmt:param")

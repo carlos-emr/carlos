@@ -28,7 +28,8 @@ const path = require('node:path');
         assert.equal(await page.locator('#document-summary-form').count(), 1);
         assert(await page.locator('input[name="CSRF-TOKEN"]').inputValue());
         assert(await page.locator('button[type="submit"]').isEnabled());
-        assert.match(await page.locator('.alert-warning').innerText(), /Unverified AI draft/);
+        assert.match(await page.locator('#document-summary-ai-notice').innerText(),
+            /AI-generated draft: it can be wrong or leave things out/);
         // Browser fetch preserves Secure localhost cookies, unlike a separate APIRequestContext.
         const check = (url, options = {}) => page.evaluate(async ([target, init]) => {
             const response = await fetch(target, init);
