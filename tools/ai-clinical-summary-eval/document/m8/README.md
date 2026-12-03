@@ -80,19 +80,26 @@ comparison. Plan: `m8-freeze-plan-local-route-agent3-20261203.md`; the day's com
   `clinic.server_key_sha256` must equal the SPKI) and `local_run_config`, and sets `policy.gate` to `local`. The identity must agree
   with the digest and seed beside it and must say the transport's own settings (ctx 32768, predict 4096, think off).
   `--pr` takes up to 20 heads: the 16 chain heads, then L1 and L2.
-- **One local run stands for three only on recorded evidence** (agent 1's S1). `--local-runs-allowed 1` needs
-  `--local-determinism FILE`, the report of `determinism_check.py --local-identity <the local identity> --model <its tag>
-  --candidate-tools DIR --out FILE`.
-  - That check runs on the AI machine before the v2 freeze exists, reading v1's development notes. It uses the local run's own
-    options: the frozen seed, num_ctx 32768, num_predict 4096, temperature 0, thinking off, and the candidate's document schema
-    as `format`.
-  - `write` refuses the report unless every one of these holds:
-    - it is that identity, model, digest and Ollama version, under those options and that schema, from a loopback URL;
-    - every compared note is a frozen development note, and at least three different ones are compared (all of them if
-      fewer are frozen; `--documents 3` is the default with `--local-identity`);
-    - both answers of every note are identical.
-  - It records the note and answer hashes, the options and the report's hash under `local_confirmation.determinism`, and every
-    `check` re-checks them. A report that is not identical means `--local-runs-allowed 3`.
+- **Freeze day uses `--local-runs-allowed 3`.** One held-back local run may stand for three (`--local-runs-allowed 1`) only on
+  evidence from the run's own path (agent 3's S1; `local_evidence.py`): development local runs 1 and 2 of THIS freeze, made
+  with `holdout_runner.py --split development --code local --run 1|2 --asset TAG`, through the pre-screen, fencing, review and
+  repair and L1's transport.
+  - They count only if all of these hold:
+    - they cover the same notes, at least three different development notes, in the freeze's order, all accepted;
+    - for every note, the accepted output's sha256 and each model call's answer sha256 are identical;
+    - every record is on the frozen machine with the model in one placement.
+  - With runs allowed 1, the held-back run is refused before it starts without that evidence. It is voided if its model's
+    placement is not the evidence's.
+  - The gate needs `tolerance.py --local L1 --gate local --local-determinism D1 D2` and checks all of it again.
+  - If the two runs differ, the freeze is written again with 3: no held-back note has been sent yet.
+  - `determinism_check.py --local-identity` (one direct chat per note, under the run's options) is only an early hint for
+    choosing; it is not evidence.
+- **The machine is part of the measurement** (agent 3's S2). Every local record carries `machine`: the asset tag
+  (`--asset`, which must be the freeze's `ai_machine.asset_tag`; `check --code local --asset TAG` refuses another machine)
+  and the model's placement from Ollama's `/api/ps` (`size`, `size_vram`), read after each document.
+  - The first document fixes the placement, or the evidence's does for a held-back run standing for three. A CPU fallback or
+    another GPU split mid-run voids the run.
+  - The gate refuses local records from another machine, or with the placement changing within a run.
 - `local_run_config` is the candidate's frozen `run_config` with the upstream swapped for the local model (`model` the tag,
   `provider` `ollama-local`, `upstream` `ollama`, `ollama_digest`, `seed`). The AI machine has no OpenRouter config and needs none:
   the local run rebuilds its configuration from the freeze. The loopback URL is configuration, not part of it.

@@ -22,6 +22,7 @@ import common  # noqa: E402
 import determinism_check  # noqa: E402
 import freeze_v2  # noqa: E402
 import holdout_runner  # noqa: E402
+import local_evidence  # noqa: E402
 import test_m8  # noqa: E402
 import tolerance  # noqa: E402
 
@@ -81,17 +82,27 @@ def run(config, body, complete, trace, protect=True):
     # live_identity(), and calls answered with provider "ollama-local". STATE is what the FAKE local server serves.
     "ollama_upstream.py": '''
 PROVIDER = "ollama-local"
-STATE = {"digest": None, "version": "0.12.6", "calls": 0, "swap_after_call": False, "fail": False}
+STATE = {"digest": None, "version": "0.12.6", "calls": 0, "swap_after_call": False, "fail": False,
+         "placement": {"size": 24000000000, "size_vram": 24000000000}, "move_after_call": None, "answers": None}
 
 
 class LocalUpstreamError(Exception):
     pass
 
 
+def _call(base, path, body, timeout):
+    # only /api/ps is read through here by the runner (where the model runs)
+    assert path == "/api/ps" and body is None, path
+    if STATE["placement"] is None:
+        return {"models": []}
+    return {"models": [{"name": "qwen3.5:35b", "digest": STATE["digest"] or "d" * 64, **STATE["placement"]}]}
+
+
 class OllamaTransport:
     def __init__(self, url, model, digest, seed, verify=True):
         if not url.startswith("http://127."):
             raise ValueError("The local model URL must use a loopback IP address and a port")
+        self.base = url
         self.model, self.digest, self.seed = model, digest, seed
         self.identity = self.live_identity() if verify else None
 
@@ -105,10 +116,13 @@ class OllamaTransport:
         STATE["calls"] += 1
         if STATE["swap_after_call"]:
             STATE["digest"] = "0" * 64
+        if STATE["move_after_call"]:
+            STATE["placement"] = STATE["move_after_call"]
         if STATE["fail"]:
             raise LocalUpstreamError("The document may not have fit the local model's context; no draft accepted")
+        content = STATE["answers"].pop(0) if STATE["answers"] else "A FAKE finding."
         return {"model": config["model"], "provider": PROVIDER,
-                "choices": [{"index": 0, "finish_reason": "stop", "message": {"role": "assistant", "content": "A FAKE finding."}}],
+                "choices": [{"index": 0, "finish_reason": "stop", "message": {"role": "assistant", "content": content}}],
                 "usage": {"prompt_tokens": 10, "completion_tokens": 5}}
 ''',
 }
@@ -131,6 +145,19 @@ def local_freeze(runs_allowed=1):
               "run_config": run_config, "candidate": {"pr_heads": {}}}
     freeze.update(freeze_v2.local_sections(local_measurement(runs_allowed=runs_allowed), run_config))
     return freeze
+
+
+PLACEMENT = {"size": 24000000000, "size_vram": 24000000000}
+
+
+def local_records(freeze, number=1, refused=(), sha=test_m8.FREEZE_SHA, split="development", **over):
+    """A local run's records as the runner writes them for test_m8's six FAKE notes: the machine, and hashed answers."""
+    base = dict(code="local", split=split, run=number, freeze_sha256=sha, model_identity=LOCAL_ID,
+                config_sha256=freeze["local_run_config"]["sha256"], answer_sha256="a" * 64,
+                calls=[{"model": "qwen3.5:35b", "provider": "ollama-local", "answer_sha256": "c" * 64}],
+                machine={"asset_tag": "CLINIC-AI-0001", "placement": dict(PLACEMENT)})
+    base.update(over)
+    return test_m8.run(refused=refused, **base)
 
 
 class LocalIdentity(unittest.TestCase):
@@ -194,41 +221,19 @@ class LocalServedModel(unittest.TestCase):
 
 
 SCHEMA = {"type": "object", "properties": {"overview": {"type": "string"}}}
-
-
-def determinism_report(development_sha, **over):
-    """What `determinism_check.py --local-identity` writes when the frozen model repeated itself (FAKE hashes)."""
-    report = {"identity": LOCAL_ID, "model": "qwen3.5:35b", "digest": DIGEST, "ollama_version": "0.12.6",
-              "options": {"temperature": 0, "seed": SEED, "num_predict": 4096, "num_ctx": 32768}, "think": False,
-              "format": "document-summary-schema", "schema_sha256": common.sha(common.canonical(SCHEMA)),
-              "url_is_local": True, "deterministic": True,
-              "documents": [{"document": "development document 1", "identical": True, "answer_sha256": ["a" * 64] * 2,
-                             "document_sha256": development_sha}]}
-    report.update(over)
-    return report
+ASSET = "CLINIC-AI-0001"
 
 
 class LocalFreeze(unittest.TestCase):
-    """`write` with what was measured on the AI machine, and the AI machine's `check --code local`."""
+    """`write` with what was measured on the AI machine, and the AI machine's `check --code local --asset TAG`."""
+    setUp = test_m8.Freeze.setUp
     tearDown = test_m8.Freeze.tearDown
     git = test_m8.Freeze.git
+    build = test_m8.Freeze.build
 
-    def setUp(self):
-        test_m8.Freeze.setUp(self)
-        schema = self.root / freeze_v2.SCHEMA_RELATIVE
-        schema.write_text(json.dumps(SCHEMA, indent=2), encoding="utf-8")
-        self.git("add", "-A")
-        self.git("-c", "user.name=T", "-c", "user.email=t@example.test", "commit", "-q", "-m", "schema")
-        self.development_sha = common.sha(self.texts["d1"])
-
-    def build(self, local=None, **over):
-        if local is not None and local.get("runs_allowed") == 1 and "determinism" not in local:
-            local = dict(local, determinism=determinism_report(self.development_sha))
-        return test_m8.Freeze.build(self, local=local, **over)
-
-    def check(self, freeze, identity=LOCAL_ID, code="local"):
+    def check(self, freeze, identity=LOCAL_ID, code="local", asset=ASSET):
         return freeze_v2.check(freeze, self.tools, self.heads, identity, self.v1, self.text, config_reader=self.reader,
-                               code=code)
+                               code=code, asset=asset if code == "local" else None)
 
     def test_the_local_sections_are_written_and_the_ai_machine_check_is_clean(self):
         freeze = self.build(local=local_measurement(runs_allowed=3))
@@ -245,7 +250,50 @@ class LocalFreeze(unittest.TestCase):
         freeze = self.build(local=local_measurement())
         unreadable = lambda *a: (_ for _ in ()).throw(OSError("no OpenRouter config on the AI machine"))  # noqa: E731
         self.assertEqual([], freeze_v2.check(freeze, self.tools, self.heads, LOCAL_ID, self.v1, self.text,
-                                             config_reader=unreadable, code="local"))
+                                             config_reader=unreadable, code="local", asset=ASSET))
+
+    def test_the_ai_machine_check_refuses_another_machine_or_none_named(self):
+        freeze = self.build(local=local_measurement(runs_allowed=3))
+        self.assertIn("this is not the frozen AI machine (asset tag CLINIC-AI-0002, frozen CLINIC-AI-0001)",
+                      self.check(freeze, asset="CLINIC-AI-0002"))
+        self.assertIn("--asset is needed with --code local: the AI machine's asset tag, as frozen",
+                      self.check(freeze, asset=None))
+
+    def test_one_local_run_is_frozen_as_a_promise_the_development_runs_must_prove(self):
+        # write takes no evidence (it cannot exist yet: the development local runs need this freeze); the runner and the
+        # gate demand it (LocalEvidence, LocalRunner, LocalGate), and the freeze day default is three runs.
+        freeze = self.build(local=local_measurement(runs_allowed=1))
+        self.assertEqual((1, 1), (freeze["local_confirmation"]["runs_allowed"], freeze["policy"]["local_runs"]))
+        self.assertNotIn("determinism", freeze["local_confirmation"])
+        self.assertEqual([], self.check(freeze))
+
+    def test_the_determinism_check_is_an_early_hint_under_the_local_options(self):
+        answers = iter(["FAKE same answer"] * 6)
+        sent = []
+
+        def fetch(url, payload=None, timeout=0):
+            if url.endswith("/api/tags"):
+                return {"models": [{"name": "qwen3.5:35b", "digest": DIGEST}]}
+            if url.endswith("/api/version"):
+                return {"version": "0.12.6"}
+            sent.append(payload)
+            return {"message": {"content": next(answers)}}
+        v1 = json.loads(self.v1.read_text(encoding="utf-8"))
+        report = determinism_check.check(v1, "http://127.0.0.1:11434", "qwen3.5:35b", 1, self.text, "FAKE prompt",
+                                         fetch=fetch, local_identity=LOCAL_ID, schema=SCHEMA)
+        self.assertEqual(({"temperature": 0, "seed": SEED, "num_predict": 4096, "num_ctx": 32768}, SCHEMA, False),
+                         (sent[0]["options"], sent[0]["format"], sent[0]["think"]))
+        self.assertEqual((True, LOCAL_ID, DIGEST, "0.12.6"),
+                         (report["deterministic"], report["identity"], report["digest"], report["ollama_version"]))
+        with self.assertRaisesRegex(ValueError, "tag"):
+            determinism_check.check(v1, "http://127.0.0.1:11434", "qwen3.5:9b", 1, self.text, "p", fetch=fetch,
+                                    local_identity=LOCAL_ID, schema=SCHEMA)
+        # agent 3's C2: fewer than three notes under --local-identity is refused before anything is read or sent
+        out = io.StringIO()
+        with redirect_stdout(out):
+            self.assertEqual(2, determinism_check.main(["--model", "qwen3.5:35b", "--local-identity", LOCAL_ID,
+                                                        "--documents", "2", "--freeze", "/nonexistent.json"]))
+        self.assertIn("at least 3 development notes", out.getvalue())
 
     def test_another_identity_a_freeze_without_a_local_model_and_edited_sections_are_refused(self):
         freeze = self.build(local=local_measurement())
@@ -272,92 +320,6 @@ class LocalFreeze(unittest.TestCase):
             with self.subTest(wrong=wrong), self.assertRaises(ValueError):
                 self.build(local=local_measurement(**wrong))
         self.assertNotIn("local_confirmation", self.build(local=dict.fromkeys(freeze_v2.LOCAL_FIELDS)))
-
-    # ---- agent 1's S1: one local run stands for three only on recorded, verified evidence ----
-
-    def test_one_local_run_needs_a_determinism_report_and_the_freeze_records_it(self):
-        with self.assertRaisesRegex(ValueError, "needs the local determinism report"):
-            self.build(local=local_measurement(determinism=None))
-        freeze = self.build(local=local_measurement())
-        recorded = freeze["local_confirmation"]["determinism"]
-        self.assertEqual([{"document_sha256": self.development_sha, "answer_sha256": "a" * 64}], recorded["notes"])
-        self.assertEqual({"temperature": 0, "seed": SEED, "num_predict": 4096, "num_ctx": 32768}, recorded["options"])
-        self.assertEqual([], self.check(freeze))
-        self.assertNotIn("determinism", self.build(local=local_measurement(runs_allowed=3))["local_confirmation"])
-
-    def test_a_report_that_is_not_of_the_frozen_local_run_or_not_identical_is_refused(self):
-        dev = self.development_sha
-        two = [{"document": "development document 1", "identical": False, "answer_sha256": ["a" * 64, "b" * 64],
-                "document_sha256": dev}]
-        for over, reason in (
-                (dict(documents=two), "differ, so the local run is made three times"),
-                (dict(deterministic=False), "does not say deterministic"),
-                (dict(options={"temperature": 0, "seed": 20261201, "num_predict": 4096, "num_ctx": 16384}), "options"),
-                (dict(digest=OTHER_DIGEST), "digest"),
-                (dict(ollama_version="0.13.0"), "Ollama version"),
-                (dict(think=True), "thinking off"),
-                (dict(schema_sha256="0" * 64), "document schema"),
-                (dict(url_is_local=False), "loopback"),
-                (dict(identity=LOCAL_ID.replace("balanced-reviewed", "other")), "identity"),
-                (dict(documents=[]), "compares no note"),
-                (dict(documents=[dict(two[0], identical=True, answer_sha256=["a" * 64] * 2,
-                                      document_sha256=common.sha(self.texts["h1"]))]), "not a development note")):
-            with self.subTest(reason=reason), self.assertRaisesRegex(ValueError, reason):
-                self.build(local=local_measurement(determinism=determinism_report(dev, **over)))
-
-    def test_the_report_must_compare_at_least_three_different_development_notes(self):
-        confirmation = self.build(local=local_measurement())["local_confirmation"]
-        schema_sha = common.sha(common.canonical(SCHEMA))
-        development = {common.sha(f"FAKE dev {n}") for n in range(5)}
-        note = lambda n: {"document": f"development document {n}", "identical": True, "answer_sha256": ["a" * 64] * 2,
-                          "document_sha256": common.sha(f"FAKE dev {n}")}
-        for notes, ok in (([note(0)], False), ([note(0), note(1)], False), ([note(0)] * 3, False),
-                          ([note(0), note(1), note(2)], True)):
-            report = determinism_report("unused", documents=notes)
-            with self.subTest(notes=len(notes), distinct=len({n["document_sha256"] for n in notes})):
-                if ok:
-                    self.assertEqual(3, len(freeze_v2.determinism_summary(report, confirmation, development, schema_sha)["notes"]))
-                else:
-                    with self.assertRaisesRegex(ValueError, "fewer than 3 different development notes"):
-                        freeze_v2.determinism_summary(report, confirmation, development, schema_sha)
-        # A frozen set smaller than three needs all of its notes.
-        two = {common.sha("FAKE dev 0"), common.sha("FAKE dev 1")}
-        self.assertEqual(2, len(freeze_v2.determinism_summary(determinism_report("unused", documents=[note(0), note(1)]),
-                                                              confirmation, two, schema_sha)["notes"]))
-
-    def test_the_recorded_evidence_is_checked_again_on_every_check(self):
-        freeze = self.build(local=local_measurement())
-        for edit, reason in ((lambda c: c.pop("determinism"), "without recorded determinism evidence"),
-                             (lambda c: c["determinism"].update(notes=[]), "without recorded determinism evidence"),
-                             (lambda c: c["determinism"]["options"].update(num_ctx=16384), "not under the local run's options"),
-                             (lambda c: c["determinism"]["notes"][0].update(document_sha256="0" * 64), "not a frozen development")):
-            edited = json.loads(json.dumps(freeze))
-            edit(edited["local_confirmation"])
-            with self.subTest(reason=reason):
-                self.assertTrue(any(reason in p for p in self.check(edited)), self.check(edited))
-
-    def test_the_determinism_checks_local_report_is_what_write_accepts(self):
-        answers = iter(["FAKE same answer"] * 2)
-        sent = []
-
-        def fetch(url, payload=None, timeout=0):
-            if url.endswith("/api/tags"):
-                return {"models": [{"name": "qwen3.5:35b", "digest": DIGEST}]}
-            if url.endswith("/api/version"):
-                return {"version": "0.12.6"}
-            sent.append(payload)
-            return {"message": {"content": next(answers)}}
-        v1 = json.loads(self.v1.read_text(encoding="utf-8"))
-        report = determinism_check.check(v1, "http://127.0.0.1:11434", "qwen3.5:35b", 1, self.text, "FAKE prompt",
-                                         fetch=fetch, local_identity=LOCAL_ID, schema=SCHEMA)
-        self.assertEqual(({"temperature": 0, "seed": SEED, "num_predict": 4096, "num_ctx": 32768}, SCHEMA, False),
-                         (sent[0]["options"], sent[0]["format"], sent[0]["think"]))
-        self.assertTrue(report["deterministic"])
-        freeze = self.build(local=local_measurement(determinism=json.loads(json.dumps(report))))
-        self.assertEqual(1, len(freeze["local_confirmation"]["determinism"]["notes"]))
-        with self.assertRaisesRegex(ValueError, "tag"):
-            determinism_check.check(v1, "http://127.0.0.1:11434", "qwen3.5:9b", 1, self.text, "p", fetch=fetch,
-                                    local_identity=LOCAL_ID, schema=SCHEMA)
 
     def test_the_chain_heads_plus_l1_and_l2_fit(self):
         self.heads = {str(6400 + n): f"{n:040x}" for n in range(18)}
@@ -392,13 +354,15 @@ class LocalRunner(unittest.TestCase):
         sys.modules.update(self.saved_modules)
         sys.path[:] = self.saved_path
 
-    def model(self, url="http://127.0.0.1:11434"):
-        return holdout_runner.LocalModel(self.tools, self.freeze, url)
+    def model(self, url="http://127.0.0.1:11434", freeze=None, expected_placement=None):
+        return holdout_runner.LocalModel(self.tools, freeze or self.freeze, url, asset=ASSET,
+                                         expected_placement=expected_placement)
 
-    def go(self, model, log=None):
-        return holdout_runner.run(self.freeze, "development", "local", 1, self.dir / "local.jsonl",
-                                  lambda body: holdout_runner.summarize_with_local(self.tools, self.freeze, body, model),
-                                  lambda entry: f"FAKE body {entry['label']}", LOCAL_ID, 0, log, self.lines.append,
+    def go(self, model, log=None, freeze=None, out=None, number=1, limit=0):
+        freeze = freeze or self.freeze
+        return holdout_runner.run(freeze, "development", "local", number, out or self.dir / "local.jsonl",
+                                  lambda body: holdout_runner.summarize_with_local(self.tools, freeze, body, model),
+                                  lambda entry: f"FAKE body {entry['label']}", LOCAL_ID, limit, log, self.lines.append,
                                   log_extra=" host=CLINIC-AI-0001 ollama=0.12.6 digest=dddddddddddd")
 
     def test_a_local_run_goes_through_the_candidates_transport_and_its_records_are_the_local_run(self):
@@ -411,6 +375,10 @@ class LocalRunner(unittest.TestCase):
         self.assertEqual({"local"}, {r["code"] for r in records})
         for record in records:
             self.assertEqual([], common.served_problems(record, LOCAL_ID))
+            # S2: the machine and where the model ran; S1: each call's answer hashed, never the answer itself
+            self.assertEqual({"asset_tag": ASSET, "placement": {"size": 24000000000, "size_vram": 24000000000}},
+                             record["machine"])
+            self.assertEqual([common.sha("A FAKE finding.")], [c["answer_sha256"] for c in record["calls"]])
         self.assertEqual(3, self.state["calls"])
         printed = "\n".join(self.lines)
         self.assertNotIn("FAKE-local-note", printed)
@@ -440,6 +408,22 @@ class LocalRunner(unittest.TestCase):
             self.go(model)
         self.assertFalse((self.dir / "local.jsonl").exists())  # no record of a document the swapped model answered
 
+    def test_a_placement_change_or_an_unloaded_model_voids_the_run(self):
+        model = self.model()
+        self.go(model, limit=1)  # the first document fixes the placement
+        self.state["move_after_call"] = {"size": 24000000000, "size_vram": 0}  # a CPU fallback
+        with self.assertRaisesRegex(SystemExit, "placement changed\\) after a document: the run is void"):
+            self.go(model)
+        self.assertEqual(1, len(common.read_jsonl(self.dir / "local.jsonl")))  # nothing recorded for the moved document
+        self.state["move_after_call"], self.state["placement"] = None, None
+        with self.assertRaisesRegex(SystemExit, "not loaded after a document: the run is void"):
+            self.go(self.model(), out=self.dir / "other.jsonl")
+        # a held-back run standing for three must run where the development evidence did, from its first document
+        self.state["placement"] = {"size": 24000000000, "size_vram": 12000000000}
+        with self.assertRaisesRegex(SystemExit, "placement changed"):
+            self.go(self.model(expected_placement={"size": 24000000000, "size_vram": 24000000000}),
+                    out=self.dir / "third.jsonl")
+
     def test_a_cut_prompt_is_a_refusal_and_three_in_a_row_stop_the_run(self):
         self.state["fail"] = True
         summary = self.go(self.model())
@@ -465,23 +449,35 @@ class LocalRunner(unittest.TestCase):
         base = dict(split="development", code="local", run=1, out_dir=self.dir, freeze=self.dir / "freeze.json",
                     expect_freeze_sha256="e" * 64, holdout_confirmed=False, live_heads=False, heads_file=None,
                     candidate_tools=self.tools, baseline_tools=Path("."), model_identity=LOCAL_ID, limit=0,
-                    ollama_url="http://127.0.0.1:11434")
+                    ollama_url="http://127.0.0.1:11434", asset=ASSET)
         return SimpleNamespace(**{**base, **over})
 
     def preflight(self, args, freeze=None, check=None):
         seen = []
 
         def recording_check(*a, **k):
-            seen.append(k.get("code", "candidate"))
+            seen.append((k.get("code", "candidate"), k.get("asset")))
             return check(*a, **k) if check else []
         text = json.dumps(self.freeze if freeze is None else freeze)
         holdout_runner.preflight(args, text, recording_check, pin=lambda *a: [], baseline_check=lambda *a: [],
                                  baseline_config=lambda *a: [])
         return seen
 
-    def test_preflight_runs_the_ai_machines_check_on_every_split(self):
-        self.assertEqual(["local"], self.preflight(self.args()))
-        self.assertEqual(["local"], self.preflight(self.args(split="holdout", holdout_confirmed=True)))
+    def development_runs(self, freeze, second_answer=None, limit=0):
+        """Development local runs 1 and 2 of `freeze` (as preflight will hash it), written where preflight looks."""
+        sha = common.sha(json.dumps(freeze))
+        run_freeze = dict(freeze, _sha256=sha)
+        for number in (1, 2):
+            if number == 2 and second_answer:
+                self.state["answers"] = [second_answer]
+            self.go(self.model(freeze=run_freeze), freeze=run_freeze, number=number, limit=limit,
+                    out=holdout_runner.derived_out(self.dir, sha, "development", "local", number))
+        return sha
+
+    def test_preflight_runs_the_ai_machines_check_with_the_asset_on_every_split(self):
+        three = local_freeze(runs_allowed=3)
+        self.assertEqual([("local", ASSET)], self.preflight(self.args(), three))
+        self.assertEqual([("local", ASSET)], self.preflight(self.args(split="holdout", holdout_confirmed=True), three))
         with self.assertRaisesRegex(SystemExit, "MOVED"):
             self.preflight(self.args(), check=lambda *a, **k: ["#6442 moved"])
 
@@ -491,15 +487,49 @@ class LocalRunner(unittest.TestCase):
             self.preflight(self.args(), hosted_only)
         with self.assertRaisesRegex(SystemExit, "needs --ollama-url"):
             self.preflight(self.args(ollama_url=None))
-        with self.assertRaisesRegex(SystemExit, "allows 1 local run"):
-            self.preflight(self.args(run=2))
+        with self.assertRaisesRegex(SystemExit, "allows 1 holdout local run"):
+            self.preflight(self.args(run=2, split="holdout", holdout_confirmed=True))
+        # development local runs never gate: runs 2 and 3 are allowed whatever the freeze allows on the held-back split
+        self.preflight(self.args(run=2))
+        self.preflight(self.args(run=3))
         three = local_freeze(runs_allowed=3)
-        self.preflight(self.args(run=3), three)  # allowed when the development runs were not identical
-        with self.assertRaisesRegex(SystemExit, "for --code local only"):
-            self.preflight(self.args(code="candidate"))
+        self.preflight(self.args(run=3, split="holdout", holdout_confirmed=True), three)
+        for over in (dict(code="candidate", asset=None), dict(code="candidate", ollama_url=None)):
+            with self.subTest(over=over), self.assertRaisesRegex(SystemExit, "for --code local only"):
+                self.preflight(self.args(**over))
+
+    # ---- agent 3's S1: one held-back run stands for three only on two identical development runs of the freeze ----
+
+    def test_one_held_back_run_needs_two_identical_development_runs_first(self):
+        holdout = dict(split="holdout", holdout_confirmed=True)
+        with self.assertRaisesRegex(SystemExit, "first run development local runs 1 and 2 .* missing\\); nothing was sent"):
+            self.preflight(self.args(**holdout))
+        self.development_runs(self.freeze)
+        args = self.args(**holdout)
+        self.preflight(args)
+        self.assertEqual((3, {"size": 24000000000, "size_vram": 24000000000}),
+                         (len(args.evidence["notes"]), args.evidence["placement"]))
+
+    def test_the_held_back_run_must_run_where_the_evidence_did_from_its_first_document(self):
+        self.development_runs(self.freeze)
+        args = self.args(split="holdout", holdout_confirmed=True)
+        self.preflight(args)
+        model = holdout_runner.local_model_for(args, self.tools, self.freeze)
+        self.assertEqual((ASSET, args.evidence["placement"]), (model.asset, model.placement))
+        self.state["placement"] = {"size": 24000000000, "size_vram": 0}  # the held-back run fell back to the CPU
+        with self.assertRaisesRegex(SystemExit, "placement changed"):
+            self.go(model, out=self.dir / "held-back.jsonl")
+        # without evidence (three runs allowed) the first document fixes the placement
+        self.assertIsNone(holdout_runner.local_model_for(self.args(), self.tools, self.freeze).placement)
+
+    def test_development_runs_that_differ_refuse_the_one_held_back_run(self):
+        self.development_runs(self.freeze, second_answer="Another FAKE finding.")
+        with self.assertRaisesRegex(SystemExit, "answered a note differently.*nothing was sent"):
+            self.preflight(self.args(split="holdout", holdout_confirmed=True))
 
     def test_the_held_back_local_run_is_a_run_of_its_own_in_the_ledger(self):
         import ledger  # noqa: PLC0415
+        self.freeze = local_freeze(runs_allowed=3)
         args = self.args(split="holdout", holdout_confirmed=True)
         self.preflight(args)
         self.assertTrue(args.out.name.endswith("-holdout-local-run1.jsonl"))
@@ -509,7 +539,7 @@ class LocalRunner(unittest.TestCase):
         with self.assertRaisesRegex(SystemExit, "ledger already holds"):
             self.preflight(self.args(split="holdout", holdout_confirmed=True))
         # the hosted candidate's run 1 is another run
-        self.preflight(self.args(split="holdout", holdout_confirmed=True, code="candidate", ollama_url=None,
+        self.preflight(self.args(split="holdout", holdout_confirmed=True, code="candidate", ollama_url=None, asset=None,
                                  model_identity=test_m8.IDENTITY))
 
     def test_the_cli_offers_local_and_refuses_it_without_a_local_freeze(self):
@@ -532,16 +562,16 @@ class LocalGate(unittest.TestCase):
         return freeze
 
     def local_run(self, freeze, number=1, refused=(), sha=test_m8.FREEZE_SHA, **over):
-        base = dict(code="local", split="development", run=number, freeze_sha256=sha, model_identity=LOCAL_ID,
-                    config_sha256=freeze["local_run_config"]["sha256"],
-                    calls=[{"model": "qwen3.5:35b", "provider": "ollama-local"}])
-        base.update(over)
-        return test_m8.run(refused=refused, **base)
+        return local_records(freeze, number, refused, sha, **over)
 
-    def report(self, freeze, local_runs, hosted=None):
+    def report(self, freeze, local_runs, hosted=None, evidence="default"):
+        if evidence == "default":
+            one = freeze["local_confirmation"]["runs_allowed"] == 1
+            evidence = [self.local_run(freeze, 1), self.local_run(freeze, 2)] if one else None
         return tolerance.compare_local(test_m8.three("baseline"), local_runs, "development", freeze=freeze,
                                        freeze_sha=test_m8.FREEZE_SHA,
-                                       hosted_candidate_runs=test_m8.three("candidate") if hosted is None else hosted)
+                                       hosted_candidate_runs=test_m8.three("candidate") if hosted is None else hosted,
+                                       determinism_runs=evidence)
 
     def rule(self, report, prefix):
         return next(r for r in report["rules"] if r["rule"].startswith(prefix))
@@ -553,7 +583,10 @@ class LocalGate(unittest.TestCase):
             self.assertEqual("PASS", self.rule(report, prefix)["status"], prefix)
         self.assertEqual("PENDING", report["overall"])  # rules 1-3 need the sheet and the facts
         self.assertEqual({"side": "local", "local_runs": 1, "one_run_stands_for_three": True, "identity": LOCAL_ID,
-                          "ai_machine_asset_tag": "CLINIC-AI-0001"}, report["gate"])
+                          "ai_machine_asset_tag": "CLINIC-AI-0001",
+                          "determinism": {"development_notes_identical": len(test_m8.LABELS), "placement": PLACEMENT,
+                                          "statement": "two development runs of this freeze through the whole local "
+                                                       "pipeline were identical"}}, report["gate"])
         self.assertEqual(3, len(self.rule(report, "4a")["candidate_runs"]))
         self.assertIn("hosted_candidate_not_gating", report)
         self.assertIn("NOT gating", tolerance.render(report))
@@ -596,6 +629,25 @@ class LocalGate(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "policy.gate"):
             self.report(hosted_gate, [self.local_run(hosted_gate)])
 
+    def test_one_local_run_gates_only_with_matching_development_evidence(self):
+        freeze = self.freeze()
+        with self.assertRaisesRegex(ValueError, "only with development local runs 1 and 2"):
+            self.report(freeze, [self.local_run(freeze)], evidence=None)
+        moved = {"size": PLACEMENT["size"], "size_vram": 0}
+        with self.assertRaisesRegex(ValueError, "did not run the model where the development evidence did"):
+            self.report(freeze, [self.local_run(freeze, machine={"asset_tag": ASSET, "placement": moved})])
+        with self.assertRaisesRegex(ValueError, "not every record was made on the frozen AI machine"):
+            self.report(freeze, [self.local_run(freeze, machine={"asset_tag": "CLINIC-AI-0002", "placement": PLACEMENT})])
+        three = self.freeze(runs_allowed=3)
+        with self.assertRaisesRegex(ValueError, "goes with one local run only"):
+            self.report(three, [self.local_run(three, n) for n in (1, 2, 3)],
+                        evidence=[self.local_run(three, 1), self.local_run(three, 2)])
+        # S2 also for three runs: every run on the frozen machine, in one placement within the run
+        records = self.local_run(three, 3)
+        records[1] = dict(records[1], machine={"asset_tag": ASSET, "placement": moved})
+        with self.assertRaisesRegex(ValueError, "placement changed during the run"):
+            self.report(three, [self.local_run(three, 1), self.local_run(three, 2), records])
+
     def test_the_cli_scores_the_local_gate_only_when_the_freeze_names_it(self):
         with tempfile.TemporaryDirectory() as temp:
             folder = Path(temp)
@@ -608,21 +660,73 @@ class LocalGate(unittest.TestCase):
                 path = folder / name
                 path.write_text("".join(json.dumps(r) + "\n" for r in records), encoding="utf-8")
                 return str(path)
-            base = [write(f"b{n}.jsonl", test_m8.provenance("baseline", n, freeze_sha256=sha)) for n in (1, 2, 3)]
-            cand = [write(f"c{n}.jsonl", test_m8.provenance("candidate", n, freeze_sha256=sha)) for n in (1, 2, 3)]
-            local = [write("l1.jsonl", self.local_run(freeze, sha=sha))]
-            common_args = ["--freeze", str(freeze_path), "--split", "development", "--baseline", *base, "--candidate", *cand]
+            base = [write(f"b{n}.jsonl", test_m8.provenance("baseline", n, "holdout", freeze_sha256=sha)) for n in (1, 2, 3)]
+            cand = [write(f"c{n}.jsonl", test_m8.provenance("candidate", n, "holdout", freeze_sha256=sha)) for n in (1, 2, 3)]
+            local = [write("l1.jsonl", self.local_run(freeze, sha=sha, split="holdout"))]
+            evidence = [write(f"d{n}.jsonl", self.local_run(freeze, n, sha=sha)) for n in (1, 2)]
+            common_args = ["--freeze", str(freeze_path), "--split", "holdout", "--baseline", *base, "--candidate", *cand]
             out = io.StringIO()
             with redirect_stdout(out):
                 self.assertEqual(0, tolerance.main([*common_args, "--local", *local, "--gate", "local",
-                                                    "--out", str(folder / "report.json")]))
+                                                    "--local-determinism", *evidence, "--out", str(folder / "report.json")]))
                 self.assertEqual(2, tolerance.main(common_args))                       # the freeze names the local gate
                 self.assertEqual(2, tolerance.main([*common_args, "--local", *local]))  # --local without --gate local
+                self.assertEqual(2, tolerance.main([*common_args, "--local", *local, "--gate", "local"]))  # no evidence
+                self.assertEqual(2, tolerance.main([*common_args, "--local", *local, "--gate", "local",
+                                                    "--local-determinism", evidence[0], evidence[0]]))  # one file twice
             printed = out.getvalue()
             self.assertIn("NOT gating", printed)
             self.assertIn("the freeze names the local run as the gate", printed)
+            self.assertIn("only with development local runs 1 and 2", printed)
+            self.assertIn("not all different files", printed)
             written = json.loads((folder / "report.json").read_text(encoding="utf-8"))
             self.assertNotIn("FAKE-note", json.dumps(written))  # no label leaves the tool, the hosted comparison's included
+
+
+class LocalEvidence(unittest.TestCase):
+    """local_evidence.verify_development_runs: two development local runs of the freeze, identical through the pipeline."""
+
+    def setUp(self):
+        self.freeze = LocalGate.freeze(self)
+
+    def runs(self, **second):
+        return [local_records(self.freeze, 1), local_records(self.freeze, 2, **second)]
+
+    def verify(self, runs):
+        return local_evidence.verify_development_runs(runs, self.freeze, test_m8.FREEZE_SHA)
+
+    def test_identical_runs_on_the_frozen_machine_are_the_evidence(self):
+        evidence = self.verify(self.runs())
+        self.assertEqual((len(test_m8.LABELS), ASSET, PLACEMENT),
+                         (len(evidence["notes"]), evidence["asset_tag"], evidence["placement"]))
+        # a development run may stop after a few notes (--limit), at least three of them
+        self.assertEqual(3, len(self.verify([r[:3] for r in self.runs()])["notes"]))
+
+    def test_anything_short_of_identical_on_one_machine_and_placement_is_refused(self):
+        other_place = {"size": PLACEMENT["size"], "size_vram": 1}
+        first = local_records(self.freeze, 1)
+        for runs, reason in (
+                (self.runs(answer_sha256="b" * 64), "answered a note differently"),
+                (self.runs(calls=[{"model": "qwen3.5:35b", "provider": "ollama-local", "answer_sha256": "d" * 64}]),
+                 "answered a note differently"),
+                (self.runs(calls=[{"model": "qwen3.5:35b", "provider": "ollama-local"}]), "hash each model call"),
+                (self.runs(machine={"asset_tag": ASSET, "placement": other_place}), "not run the model in the same placement"),
+                (self.runs(machine={"asset_tag": "CLINIC-AI-0002", "placement": PLACEMENT}), "frozen AI machine"),
+                (self.runs(machine={"asset_tag": ASSET}), "do not show where the model ran"),
+                (self.runs(refused=[test_m8.LABELS[2]]), "not accepted in both"),
+                ([first[:2], local_records(self.freeze, 2)[:2]], "fewer than 3 different notes"),
+                ([first, local_records(self.freeze, 2)[:4]], "did not answer the same notes"),
+                ([first[1:4], local_records(self.freeze, 2)[1:4][::-1]], "in the freeze's order"),
+                ([first, local_records(self.freeze, 1)], "do not all say run 2"),
+                ([first, local_records(self.freeze, 2, split="holdout")], "split development"),
+                ([first, local_records(self.freeze, 2, sha="e" * 64)], "freeze_sha256"),
+                ([first], "two development local runs")):
+            with self.subTest(reason=reason), self.assertRaisesRegex(ValueError, reason):
+                self.verify(runs)
+        mixed = local_records(self.freeze, 2)
+        mixed[3] = dict(mixed[3], machine={"asset_tag": ASSET, "placement": other_place})
+        with self.assertRaisesRegex(ValueError, "placement changed during the run"):
+            self.verify([first, mixed])
 
 
 LOCAL_DOC = test_m8.LABELS[0]

@@ -27,8 +27,12 @@ the freeze's own model settings) that is not the frozen one, and a baseline that
 `--code local --ollama-url http://127.0.0.1:<port>` (plan D2: the local run gates the pilot) runs the candidate's code on
 the clinic AI machine through L1's `ollama_upstream.OllamaTransport`, imported from the candidate's own gateway directory,
 so it measures the transport the pilot runs. Its configuration is rebuilt from the freeze (`local_run_config`); it refuses
-a freeze without `local_confirmation`, a run number the freeze does not allow, and a model whose digest or Ollama version is
-not the freeze's (checked at the start, and again before and after every document: a change mid-run voids the run).
+a freeze without `local_confirmation`, a held-back run number the freeze does not allow (development local runs 1-3 are
+always allowed), an `--asset` that is not the frozen AI machine's, and a model whose digest or Ollama version is not the
+freeze's (checked at the start, and again before and after every document: a change mid-run voids the run). The model's
+CPU/GPU placement (`/api/ps`) is recorded per document and must not change during a run. With runs allowed 1, the
+held-back run needs development local runs 1 and 2 of this freeze to be identical first (local_evidence.py), and must run
+the model where they did.
 Usage: holdout_runner.py --freeze FILE --split development --code candidate --run 1 --out-dir DIR
        --model-identity ID --candidate-tools PATH [--baseline-tools PATH] [--expect-freeze-sha256 SHA]
        [--live-heads | --heads-file F] [--limit N (development only)]
@@ -46,6 +50,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import common  # noqa: E402
 import freeze_v2  # noqa: E402
 import ledger  # noqa: E402
+import local_evidence  # noqa: E402
 
 
 load_gateway = common.load_gateway  # kept under its old name: the tests and the rehearsal scripts call it here
@@ -108,11 +113,14 @@ class LocalModel:
     A digest or version that is not the freeze's at the start sends nothing; one that changes during the run voids the run
     (it is never counted as a refusal, and the ledger already holds its start)."""
 
-    def __init__(self, tools, freeze, url, upstream=None):
+    def __init__(self, tools, freeze, url, upstream=None, asset=None, expected_placement=None):
         self.upstream = upstream or load_local_transport(tools)
         confirmation = freeze["local_confirmation"]
         parts = common.local_parts(confirmation["identity"])
         self.version = confirmation["ollama_version"]
+        # S2: where the model runs is part of what the run measured. The first document fixes the placement (or the
+        # development evidence's does, for a held-back run standing for three); a change voids the run.
+        self.asset, self.placement = asset, expected_placement
         try:
             # verify=True: listed with exactly the frozen digest, not remote, not a cloud model (L1, before any call)
             self.transport = self.upstream.OllamaTransport(url, parts["model"], parts["digest"], parts["seed"])
@@ -128,6 +136,31 @@ class LocalModel:
         if identity.get("digest") != self.transport.digest or identity.get("ollama_version") != self.version:
             raise SystemExit(f"the local model's digest or Ollama version is not the freeze's {when}: the run is void")
 
+    def where(self, when):
+        """The loaded model's placement from Ollama's /api/ps (L1's own loopback call): {size, size_vram}. Read after a
+        document, when the model is loaded (keep_alive 30m). Missing, or not the run's placement, voids the run."""
+        try:
+            loaded = self.upstream._call(self.transport.base, "/api/ps", None, 5).get("models")
+        except self.upstream.LocalUpstreamError as error:
+            raise SystemExit(f"where the local model runs cannot be read {when} ({error}): the run is void") from None
+        entry = next((m for m in loaded or [] if isinstance(m, dict) and m.get("digest") == self.transport.digest), None)
+        if entry is None or type(entry.get("size")) is not int or type(entry.get("size_vram")) is not int:
+            raise SystemExit(f"the frozen model is not loaded {when}: the run is void")
+        placement = {"size": entry["size"], "size_vram": entry["size_vram"]}
+        if self.placement is None:
+            self.placement = placement
+        elif placement != self.placement:
+            raise SystemExit(f"the local model now runs elsewhere (CPU/GPU placement changed) {when}: the run is void")
+        return placement
+
+
+def local_model_for(args, tools, freeze, model_class=None):
+    """The run's LocalModel, after preflight: a held-back run standing for three (preflight set `args.evidence`) must run
+    the model where the development evidence did, from its first document."""
+    evidence = getattr(args, "evidence", None)
+    return (model_class or LocalModel)(tools, freeze, args.ollama_url, asset=args.asset,
+                                       expected_placement=evidence["placement"] if evidence else None)
+
 
 def summarize_with_local(tools, freeze, body, model):
     """The candidate's gateway on the frozen local model: the configuration is rebuilt from the freeze (no private file and
@@ -141,14 +174,18 @@ def summarize_with_local(tools, freeze, body, model):
     request = {"contract_version": 1, "request_id": str(uuid.uuid4()), "workflow": "single-document-summary",
                "data_classification": "clinical-document", "instructions": document.PROMPT,
                "output_schema": document.SCHEMA, "sources": [{"id": "document", "title": "Document", "text": body}]}
-    document.validate_request(request, notes, config["request_bytes"])  # committed synthetic notes only, as hosted
+    # validate_request WITHOUT real_text_permitted, deliberately (agent 3's C4): M8 sends only the committed synthetic notes,
+    # which this call enforces, so the real-text permission the pilot's gateway grants is never needed or exercised here.
+    document.validate_request(request, notes, config["request_bytes"])
     calls = []
 
     def transport(cfg, endpoint, payload):
         response = model.transport(cfg, endpoint, payload)
+        choice = (response.get("choices") or [{}])[0]
         calls.append({"provider": response.get("provider"), "model": response.get("model"),
-                      "usage": response.get("usage"),
-                      "finish_reason": (response.get("choices") or [{}])[0].get("finish_reason")})
+                      "usage": response.get("usage"), "finish_reason": choice.get("finish_reason"),
+                      # each call's answer, hashed: two development runs are compared call by call (local_evidence)
+                      "answer_sha256": common.sha((choice.get("message") or {}).get("content") or "")})
         return response
 
     gateway = agent.Gateway(config, transport=transport)
@@ -166,7 +203,9 @@ def summarize_with_local(tools, freeze, body, model):
     except (ValueError, OSError, agent.UpstreamError, model.upstream.LocalUpstreamError) as error:
         result = {"accepted": False, "error": str(error)[:300]}
     model.confirm("after a document")
-    return {**result, "calls": calls, "review_trace": trace, "config_sha256": snapshot["sha256"]}
+    placement = model.where("after a document")
+    return {**result, "calls": calls, "review_trace": trace, "config_sha256": snapshot["sha256"],
+            "machine": {"asset_tag": model.asset, "placement": placement}}
 
 
 def run(freeze, split, code, number, out, summarize, document_text, model_identity, limit=0, log=None, say=print,
@@ -244,10 +283,25 @@ def preflight(args, freeze_text, check=freeze_v2.check, heads_reader=freeze_v2.r
             sys.exit("the freeze records no local model (local_confirmation): nothing was sent")
         if not getattr(args, "ollama_url", None):
             sys.exit("--code local needs --ollama-url http://127.0.0.1:<port> (the AI machine's loopback Ollama)")
-        if args.run > confirmation.get("runs_allowed", 0):
-            sys.exit(f"the freeze allows {confirmation.get('runs_allowed')} local run(s): run {args.run} is refused")
-    elif getattr(args, "ollama_url", None):
-        sys.exit("--ollama-url is for --code local only: the hosted runs never call a local model")
+        # Development local runs never gate, so up to three are always allowed: runs 1 and 2 are the determinism evidence.
+        allowed = confirmation.get("runs_allowed", 0) if args.split == "holdout" else 3
+        if args.run > allowed:
+            sys.exit(f"the freeze allows {allowed} {args.split} local run(s): run {args.run} is refused")
+        args.evidence = None
+        if args.split == "holdout" and confirmation.get("runs_allowed") == 1:
+            # One held-back run stands for three only if development runs 1 and 2 of THIS freeze were identical (S1).
+            paths = [derived_out(args.out_dir, freeze["_sha256"], "development", "local", n) for n in (1, 2)]
+            missing = [p.name for p in paths if not p.exists()]
+            if missing:
+                sys.exit(f"the freeze allows one local run: first run development local runs 1 and 2 ({', '.join(missing)} "
+                         "missing); nothing was sent")
+            try:
+                args.evidence = local_evidence.verify_development_runs([common.read_jsonl(p) for p in paths], freeze,
+                                                                       freeze["_sha256"])
+            except ValueError as refused:
+                sys.exit(f"the development runs do not show the local model repeats itself: {refused}; nothing was sent")
+    elif getattr(args, "ollama_url", None) or getattr(args, "asset", None):
+        sys.exit("--ollama-url and --asset are for --code local only: the hosted runs never call a local model")
     if args.split == "holdout":
         if not args.holdout_confirmed:
             sys.exit("the held-back notes need --holdout-confirmed, after the freeze and the supervisor's decision")
@@ -271,7 +325,8 @@ def preflight(args, freeze_text, check=freeze_v2.check, heads_reader=freeze_v2.r
         heads = json.loads(args.heads_file.read_text(encoding="utf-8"))
     if args.code == "local":
         # Every split: the local run is the candidate's code, on the AI machine, against the frozen local identity.
-        problems = check(freeze, args.candidate_tools, heads, args.model_identity, code="local")
+        problems = check(freeze, args.candidate_tools, heads, args.model_identity, code="local",
+                         asset=getattr(args, "asset", None))
         if problems:
             for problem in problems:
                 print(problem)
@@ -300,6 +355,7 @@ def main(argv=None):
     parser.add_argument("--code", choices=("candidate", "baseline", "local"), required=True,
                         help="local: the candidate's code on the clinic AI machine's frozen Ollama model (the gating run)")
     parser.add_argument("--ollama-url", help="--code local only: http://127.0.0.1:<port>, a loopback IP literal")
+    parser.add_argument("--asset", metavar="TAG", help="--code local only: this machine's asset tag (the frozen AI machine's)")
     parser.add_argument("--run", type=int, choices=(1, 2, 3), required=True)
     parser.add_argument("--out-dir", type=Path, required=True,
                         help="where the record file goes; its NAME is derived from the freeze, split, code and run number")
@@ -319,7 +375,7 @@ def main(argv=None):
     log_extra = ""
     if args.code == "local":
         # The model is verified BEFORE the ledger's start: a wrong digest or version is refused with nothing started or sent.
-        local = LocalModel(tools, freeze, args.ollama_url)
+        local = local_model_for(args, tools, freeze)
         summarize = lambda body: summarize_with_local(tools, freeze, body, local)  # noqa: E731
         log_extra = (f" host={freeze['ai_machine']['asset_tag']} ollama={local.version}"
                      f" digest={local.transport.digest[:12]}")

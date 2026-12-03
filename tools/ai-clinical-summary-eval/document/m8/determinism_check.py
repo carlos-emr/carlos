@@ -20,8 +20,10 @@ Run it when the machine is quiet (the model needs about the RAM of its size and 
        [--documents 2] [--out report.json]
 The local route (plan D2): `--local-identity <the local identity> --model <its tag> --candidate-tools DIR --out FILE` uses the
 local run's own options (the frozen seed, num_ctx 32768, num_predict 4096, temperature 0, think off, the document schema as
-`format`) and records the identity, digest, Ollama version and each note's sha256. `freeze_v2 write --local-runs-allowed 1`
-accepts one local run only with such a report saying every note was identical (`--local-determinism FILE`).
+`format`) and records the identity, digest, Ollama version and each note's sha256. It is an EARLY HINT for choosing
+`--local-runs-allowed` before the freeze, not evidence: one direct chat per note is not the run's path (no pre-screen,
+fencing, review or repair). The evidence for one run standing for three is two development runs of the freeze through
+`holdout_runner.py --code local` (local_evidence.py).
 """
 import argparse
 import json
@@ -35,6 +37,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import common  # noqa: E402
 
 LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1"}
+MIN_LOCAL_NOTES = 3
 
 
 def is_local_url(url):
@@ -81,7 +84,7 @@ def chat(url, model, system, user, fetch=http_json, options=None, schema=None):
 
 def local_options(local_identity):
     """The local run's own options (L1's ollama_upstream: temperature 0, the frozen seed, num_ctx 32768, num_predict 4096).
-    A determinism result under other options says nothing about the run, so `freeze_v2 write` accepts only these."""
+    A determinism result under other options says even less about the run."""
     parts = common.local_parts(local_identity)
     return parts, {"temperature": 0, "seed": parts["seed"], "num_predict": common.LOCAL_NUM_PREDICT,
                    "num_ctx": common.LOCAL_NUM_CTX}
@@ -100,7 +103,7 @@ def check(freeze, url, model, count, document_text, system, fetch=http_json, clo
 
     With `local_identity` (the local route, plan D2) the model is the identity's tag, the options are the local run's own
     (`local_options`), `schema` is sent as `format`, and the report records the identity, the digest, the Ollama version and
-    each note's sha256: `freeze_v2 write --local-runs-allowed 1` verifies it before one local run may stand for three."""
+    each note's sha256. An early hint only: the evidence is two development runs through the pipeline (local_evidence)."""
     options = None
     if local_identity is not None:
         parts, options = local_options(local_identity)
@@ -150,17 +153,20 @@ def main(argv=None):
     parser.add_argument("--model", required=True)
     parser.add_argument("--url", default=DEFAULT_URL)
     parser.add_argument("--documents", type=int, choices=(1, 2, 3),
-                        help="development notes compared (default 2; 3 with --local-identity, the least freeze_v2 accepts)")
+                        help="development notes compared (default 2; 3 with --local-identity, and no fewer)")
     parser.add_argument("--out", type=Path)
     parser.add_argument("--local-identity",
                         help="the local route: ollama:<tag>@<digest>:temp0:seed<n>:ctx32768:predict4096:think0:<mode>; the run's "
-                             "own options and schema are used, and the report is what freeze_v2 write --local-determinism reads")
+                             "own options and schema are used (an early hint before the freeze, not evidence)")
     parser.add_argument("--candidate-tools", type=Path,
                         default=Path(os.environ.get("CARLOS_DRAFT_TOOLS") or common.REPO / freeze_v2.DRAFT_RELATIVE),
                         help="the candidate's gateway directory: its document prompt and schema are sent")
     args = parser.parse_args(argv)
+    if args.local_identity and args.documents is not None and args.documents < MIN_LOCAL_NOTES:
+        print(f"REFUSED: --local-identity compares at least {MIN_LOCAL_NOTES} development notes (--documents {MIN_LOCAL_NOTES})")
+        return 2
     if args.documents is None:
-        args.documents = freeze_v2.MIN_DETERMINISM_NOTES if args.local_identity else 2
+        args.documents = MIN_LOCAL_NOTES if args.local_identity else 2
     # Before the v2 freeze exists (the check runs on the AI machine first), the development notes come from v1.
     freeze_path = args.freeze if args.freeze.exists() or args.freeze != freeze_v2.DEFAULT_OUT else freeze_v2.V1_FILE
     freeze = json.loads(freeze_path.read_text(encoding="utf-8"))
