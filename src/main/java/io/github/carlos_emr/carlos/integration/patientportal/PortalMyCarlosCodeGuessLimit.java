@@ -21,16 +21,28 @@ import java.util.Objects;
  * <li>the patient's next first-device request is left for staff, as for an email that cannot be sent;</li>
  * <li>a code submitted for a request still open is not accepted, even a right one, and counts as wrong.</li>
  * </ul>
+ * A second, clinic-wide cap ({@link #MAX_WRONG_CODES_PER_CLINIC}) counts the same wrong codes over all of the
+ * clinic's patients: past it, no code is accepted for anyone and every new first-device request goes to staff,
+ * so a source that tries many patients is bounded too, not only one that tries one patient.
  * Staff approval is unaffected. The count is read from the code table (each request's
  * {@code wrong_attempts}), so it needs no column, table or index of its own.
  */
 final class PortalMyCarlosCodeGuessLimit {
     /** Wrong codes, over {@link #WINDOW}, after which a patient's codes stop being accepted. */
     static final int MAX_WRONG_CODES = 10;
+    /**
+     * Wrong codes, over {@link #WINDOW}, after which no code is accepted for any patient of the clinic and
+     * every new first-device request goes to staff. The per-patient limit alone does not bound a source that
+     * tries many patients; this does. A clinic's patients mistype a code now and then, so the cap is far above
+     * what real use reaches in a day, and low enough to keep the chance of a guessed code small for the clinic.
+     */
+    static final int MAX_WRONG_CODES_PER_CLINIC = 100;
     /** How far back wrong codes count, measured from when each request was issued. */
     static final Duration WINDOW = Duration.ofHours(24);
     /** Why a first device goes to staff, as the job's log line says it (no patient or address). */
     static final String REASON = "too many wrong codes lately";
+    /** The same for the clinic-wide cap. */
+    static final String CLINIC_REASON = "too many wrong codes lately (clinic)";
 
     private final EntityManagerFactory factory;
 
@@ -41,6 +53,11 @@ final class PortalMyCarlosCodeGuessLimit {
     /** Whether this many wrong codes in the window closes the patient's codes. */
     static boolean reached(long wrongCodes) {
         return wrongCodes >= MAX_WRONG_CODES;
+    }
+
+    /** Whether this many wrong codes in the window, over all the clinic's patients, closes the clinic's codes. */
+    static boolean clinicReached(long wrongCodes) {
+        return wrongCodes >= MAX_WRONG_CODES_PER_CLINIC;
     }
 
     /** The start of the window that ends at {@code now}. */
@@ -63,6 +80,26 @@ final class PortalMyCarlosCodeGuessLimit {
                 q.setString(1, clinicId);
                 q.setInt(2, patient);
                 Jdbc.timestamp(q, 3, since);
+                try (var rows = q.executeQuery()) {
+                    return rows.next() ? rows.getLong(1) : 0L;
+                }
+            }
+        });
+    }
+
+    /**
+     * Wrong codes on all of the clinic's code requests issued after {@code since}: the same sum with no
+     * patient filter (so no join either). Read-only, in the caller's approval transaction like
+     * {@link #wrongCodesSince}.
+     */
+    long wrongCodesInClinicSince(String clinicId, Instant since) {
+        Objects.requireNonNull(clinicId);
+        Objects.requireNonNull(since);
+        return Jdbc.owned(factory, c -> {
+            try (var q = c.prepareStatement("SELECT COALESCE(SUM(wrong_attempts),0) FROM mycarlos_device_approval_code"
+                    + " WHERE BINARY clinic_id=BINARY ? AND issued_at>?")) {
+                q.setString(1, clinicId);
+                Jdbc.timestamp(q, 2, since);
                 try (var rows = q.executeQuery()) {
                     return rows.next() ? rows.getLong(1) : 0L;
                 }

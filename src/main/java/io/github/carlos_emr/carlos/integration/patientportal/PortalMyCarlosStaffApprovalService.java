@@ -538,9 +538,12 @@ public final class PortalMyCarlosStaffApprovalService {
                         // Past the patient's limit of wrong codes over the day no code is accepted, a right
                         // one included: it counts as wrong, so the request ends at its fifth, and the
                         // patient's next request goes to staff (PortalMyCarlosCodeGuessLimit).
-                        boolean closed = PortalMyCarlosCodeGuessLimit.reached(new PortalMyCarlosCodeGuessLimit(factory)
-                                .wrongCodesSince(binding.clinic, row.demographicNo(),
-                                        PortalMyCarlosCodeGuessLimit.windowStart(now)));
+                        var limit = new PortalMyCarlosCodeGuessLimit(factory);
+                        Instant windowStart = PortalMyCarlosCodeGuessLimit.windowStart(now);
+                        boolean closed = PortalMyCarlosCodeGuessLimit.reached(
+                                limit.wrongCodesSince(binding.clinic, row.demographicNo(), windowStart))
+                                || PortalMyCarlosCodeGuessLimit.clinicReached(
+                                        limit.wrongCodesInClinicSince(binding.clinic, windowStart));
                         boolean right = !closed && PortalMyCarlosClinicCode.matches(key, current.keyId().copy(),
                                 current.mac().copy(), row.requestId().toString(), sent.codeR());
                         var next = right ? current.matched(now) : current.wrong(now);
@@ -655,12 +658,15 @@ public final class PortalMyCarlosStaffApprovalService {
         if (saved != null && !"prepared".equals(saved)) return;
         if (saved == null) {
             String fallback = staffFallback(policy, () -> codeNotSentRecently(binding, patient),
-                    () -> tooManyWrongCodes(binding, patient), () -> mail.reach(patient).fallback());
+                    () -> tooManyWrongCodes(binding, patient), () -> tooManyWrongCodesInClinic(binding),
+                    () -> mail.reach(patient).fallback());
             if (fallback != null) {
                 // Fixed text and a fixed reason only: no address, patient or request.
                 LOGGER.info("myCarlos device approval goes to staff: {}", fallback);
                 if (PortalMyCarlosCodeGuessLimit.REASON.equals(fallback)) {
                     auditCodeEvent("code.limited", Long.toString(request.sequence()), patient);
+                } else if (PortalMyCarlosCodeGuessLimit.CLINIC_REASON.equals(fallback)) {
+                    auditCodeEvent("code.limited_clinic", Long.toString(request.sequence()), patient);
                 }
                 return;
             }
@@ -850,11 +856,24 @@ public final class PortalMyCarlosStaffApprovalService {
      * cost a database read or a mail lookup).
      */
     static String staffFallback(PortalMyCarlosApprovalPolicy policy, java.util.function.BooleanSupplier codeNotSentRecently,
-            java.util.function.BooleanSupplier tooManyWrongCodes, java.util.function.Supplier<String> reachFallback) {
+            java.util.function.BooleanSupplier tooManyWrongCodes, java.util.function.BooleanSupplier tooManyWrongCodesInClinic,
+            java.util.function.Supplier<String> reachFallback) {
         if (!policy.byCode()) return STAFF_ONLY;
         if (codeNotSentRecently.getAsBoolean()) return CODE_NOT_SENT_EARLIER;
         if (tooManyWrongCodes.getAsBoolean()) return PortalMyCarlosCodeGuessLimit.REASON;
+        if (tooManyWrongCodesInClinic.getAsBoolean()) return PortalMyCarlosCodeGuessLimit.CLINIC_REASON;
         return reachFallback.get();
+    }
+
+    /**
+     * Whether too many wrong codes were typed lately across all of the clinic's patients, so every new
+     * request goes to staff. See {@link PortalMyCarlosCodeGuessLimit}.
+     */
+    private boolean tooManyWrongCodesInClinic(PortalMyCarlosDeviceApprovalService.Current binding) {
+        var limit = new PortalMyCarlosCodeGuessLimit(factory);
+        Instant since = PortalMyCarlosCodeGuessLimit.windowStart(codeClock.instant());
+        return transactions.withApprovalState(() ->
+                PortalMyCarlosCodeGuessLimit.clinicReached(limit.wrongCodesInClinicSince(binding.clinic, since)));
     }
 
     /**

@@ -26,20 +26,34 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.BooleanSupplier;
+import java.util.function.Supplier;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 /**
- * The per-patient limit on wrong device codes (clinic code v1, mycarlos#141) and the order in which a first
- * device is left for staff. The SQL that counts the wrong codes, and the job around it, run against MariaDB in
- * {@code PortalMyCarlosDeviceCodeSyncMariaIntegrationTest}.
+ * The limits on wrong device codes (clinic code v1, mycarlos#141), per patient and clinic-wide, and the order in
+ * which a first device is left for staff. The SQL that counts the wrong codes, and the job around it, run against
+ * MariaDB in {@code PortalMyCarlosDeviceCodeSyncMariaIntegrationTest}.
  *
  * @since 2026-12-03
  */
 @DisplayName("Device code limit: wrong codes over a day")
 @Tag("unit")
 class PortalMyCarlosCodeGuessLimitUnitTest {
+
+    private static BooleanSupplier no(AtomicInteger counter) {
+        return () -> { counter.incrementAndGet(); return false; };
+    }
+
+    private static BooleanSupplier yes(AtomicInteger counter) {
+        return () -> { counter.incrementAndGet(); return true; };
+    }
+
+    private static Supplier<String> reach(AtomicInteger counter, String reason) {
+        return () -> { counter.incrementAndGet(); return reason; };
+    }
 
     @Test
     @DisplayName("should close a patient's codes at ten wrong codes and not before")
@@ -52,6 +66,21 @@ class PortalMyCarlosCodeGuessLimitUnitTest {
     }
 
     @Test
+    @DisplayName("should close the clinic's codes at the clinic-wide cap and not before")
+    void shouldBeClinicReached_atTheCapAndNotBelow() {
+        int cap = PortalMyCarlosCodeGuessLimit.MAX_WRONG_CODES_PER_CLINIC;
+
+        assertThat(cap).isEqualTo(100);
+        assertThat(cap).isGreaterThan(PortalMyCarlosCodeGuessLimit.MAX_WRONG_CODES);
+        assertThat(PortalMyCarlosCodeGuessLimit.clinicReached(0)).isFalse();
+        assertThat(PortalMyCarlosCodeGuessLimit.clinicReached(cap - 1)).isFalse();
+        assertThat(PortalMyCarlosCodeGuessLimit.clinicReached(cap)).isTrue();
+        assertThat(PortalMyCarlosCodeGuessLimit.clinicReached(cap + 1)).isTrue();
+        // A patient at their own limit is not yet the clinic's.
+        assertThat(PortalMyCarlosCodeGuessLimit.clinicReached(PortalMyCarlosCodeGuessLimit.MAX_WRONG_CODES)).isFalse();
+    }
+
+    @Test
     @DisplayName("should count wrong codes over the 24 hours before now")
     void shouldStartTheWindow_24HoursBeforeNow() {
         Instant now = Instant.parse("2026-12-03T05:00:00Z");
@@ -61,9 +90,11 @@ class PortalMyCarlosCodeGuessLimitUnitTest {
     }
 
     @Test
-    @DisplayName("should give the reason a fixed text with no patient or address in it")
-    void shouldUseAFixedReasonText() {
+    @DisplayName("should give each reason a fixed text with no patient or address in it, the two apart")
+    void shouldUseFixedReasonTexts() {
         assertThat(PortalMyCarlosCodeGuessLimit.REASON).isEqualTo("too many wrong codes lately");
+        assertThat(PortalMyCarlosCodeGuessLimit.CLINIC_REASON).isEqualTo("too many wrong codes lately (clinic)");
+        assertThat(PortalMyCarlosCodeGuessLimit.CLINIC_REASON).isNotEqualTo(PortalMyCarlosCodeGuessLimit.REASON);
     }
 
     @Test
@@ -72,46 +103,71 @@ class PortalMyCarlosCodeGuessLimitUnitTest {
         AtomicInteger checks = new AtomicInteger();
 
         String reason = PortalMyCarlosStaffApprovalService.staffFallback(PortalMyCarlosApprovalPolicy.STAFF_ONLY,
-                () -> { checks.incrementAndGet(); return false; }, () -> { checks.incrementAndGet(); return false; },
-                () -> { checks.incrementAndGet(); return null; });
+                no(checks), no(checks), no(checks), reach(checks, null));
 
         assertThat(reason).isEqualTo(PortalMyCarlosStaffApprovalService.STAFF_ONLY);
         assertThat(checks.get()).isZero();
     }
 
     @Test
-    @DisplayName("should leave a first device for staff when the patient's last code could not be emailed, before the wrong-code check")
+    @DisplayName("should leave a first device for staff when the patient's last code could not be emailed, before either wrong-code check")
     void shouldLeaveForStaff_whenACodeWasNotSentLately() {
         AtomicInteger checks = new AtomicInteger();
 
         String reason = PortalMyCarlosStaffApprovalService.staffFallback(PortalMyCarlosApprovalPolicy.CODE,
-                () -> true, () -> { checks.incrementAndGet(); return true; }, () -> { checks.incrementAndGet(); return null; });
+                () -> true, yes(checks), yes(checks), reach(checks, null));
 
         assertThat(reason).isEqualTo(PortalMyCarlosStaffApprovalService.CODE_NOT_SENT_EARLIER);
         assertThat(checks.get()).isZero();
     }
 
     @Test
-    @DisplayName("should leave a first device for staff when too many wrong codes were typed lately, without a mail lookup")
-    void shouldLeaveForStaff_whenTooManyWrongCodesWereTypedLately() {
-        AtomicInteger mailLookups = new AtomicInteger();
+    @DisplayName("should leave a first device for staff when too many wrong codes were typed for the patient, without the clinic or mail checks")
+    void shouldLeaveForStaff_whenTooManyWrongCodesWereTypedForThePatient() {
+        AtomicInteger later = new AtomicInteger();
 
         for (var policy : new PortalMyCarlosApprovalPolicy[] {PortalMyCarlosApprovalPolicy.CODE, PortalMyCarlosApprovalPolicy.CODE_AND_STAFF}) {
             String reason = PortalMyCarlosStaffApprovalService.staffFallback(policy, () -> false, () -> true,
-                    () -> { mailLookups.incrementAndGet(); return null; });
+                    yes(later), reach(later, null));
 
             assertThat(reason).isEqualTo(PortalMyCarlosCodeGuessLimit.REASON);
+        }
+        assertThat(later.get()).isZero();
+    }
+
+    @Test
+    @DisplayName("should leave a first device for staff when the clinic's cap is reached though this patient's count is low, without a mail lookup")
+    void shouldLeaveForStaff_whenTheClinicWideCapIsReached() {
+        AtomicInteger mailLookups = new AtomicInteger();
+
+        for (var policy : new PortalMyCarlosApprovalPolicy[] {PortalMyCarlosApprovalPolicy.CODE, PortalMyCarlosApprovalPolicy.CODE_AND_STAFF}) {
+            String reason = PortalMyCarlosStaffApprovalService.staffFallback(policy, () -> false, () -> false, () -> true,
+                    reach(mailLookups, null));
+
+            assertThat(reason).isEqualTo(PortalMyCarlosCodeGuessLimit.CLINIC_REASON);
         }
         assertThat(mailLookups.get()).isZero();
     }
 
     @Test
-    @DisplayName("should let a first device have a code when nothing holds it back, and ask the mail lookup last")
+    @DisplayName("should ask the clinic check only after the patient check has said no")
+    void shouldAskTheClinicCheckLast_beforeTheMailLookup() {
+        AtomicInteger clinicChecks = new AtomicInteger();
+        AtomicInteger mailLookups = new AtomicInteger();
+
+        String reason = PortalMyCarlosStaffApprovalService.staffFallback(PortalMyCarlosApprovalPolicy.CODE, () -> false,
+                () -> false, no(clinicChecks), reach(mailLookups, PortalMyCarlosStaffApprovalService.NO_USABLE_EMAIL));
+
+        assertThat(clinicChecks.get()).isOne();
+        assertThat(mailLookups.get()).isOne();
+        // The mail lookup's own reason is still passed through.
+        assertThat(reason).isEqualTo(PortalMyCarlosStaffApprovalService.NO_USABLE_EMAIL);
+    }
+
+    @Test
+    @DisplayName("should let a first device have a code when nothing holds it back")
     void shouldAllowACode_whenNoReasonHolds() {
         assertThat(PortalMyCarlosStaffApprovalService.staffFallback(PortalMyCarlosApprovalPolicy.CODE, () -> false, () -> false,
-                () -> null)).isNull();
-        // The mail lookup's own reason is still passed through.
-        assertThat(PortalMyCarlosStaffApprovalService.staffFallback(PortalMyCarlosApprovalPolicy.CODE, () -> false, () -> false,
-                () -> PortalMyCarlosStaffApprovalService.NO_USABLE_EMAIL)).isEqualTo(PortalMyCarlosStaffApprovalService.NO_USABLE_EMAIL);
+                () -> false, () -> null)).isNull();
     }
 }

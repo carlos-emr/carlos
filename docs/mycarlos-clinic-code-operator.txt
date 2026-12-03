@@ -66,6 +66,15 @@ more:
   - a code submitted for a request still open is not accepted, a right one
     included: it counts as a wrong code, so that request ends at its fifth
     (reason code_attempts), and nothing is approved by code for that patient.
+A second, clinic-wide cap counts the same wrong codes over all of the clinic's
+patients. At 100 in the last 24 hours, no code is accepted for any patient (a
+right one included, as above) and every new first-device request goes to staff
+(log reason "too many wrong codes lately (clinic)", audit row
+<device approval sync>.code.limited_clinic). A clinic's patients mistype a code
+now and then, so 100 in a day is far above ordinary use; it exists so that a
+source trying many patients is bounded as well as one trying a single patient
+(PortalMyCarlosCodeGuessLimit.MAX_WRONG_CODES_PER_CLINIC). Staff will see
+unexplained "go to staff" requests on those days; the log line says why.
 Staff approval is not affected. Once the oldest of the wrong codes is more
 than 24 hours old the count falls and the patient is offered a code again.
 The window is counted from each request's issue time; a request lives 10
