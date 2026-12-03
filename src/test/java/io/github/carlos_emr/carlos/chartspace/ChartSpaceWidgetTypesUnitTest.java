@@ -1,0 +1,307 @@
+/**
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ *
+ * This software is published under the GPL GNU General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 2
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.chartspace;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import io.github.carlos_emr.carlos.commn.dao.EFormDao;
+import io.github.carlos_emr.carlos.commn.dao.MeasurementTypeDao;
+import io.github.carlos_emr.carlos.commn.model.EForm;
+import io.github.carlos_emr.carlos.commn.model.MeasurementType;
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementsDataBean;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+
+import java.util.Date;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+
+/**
+ * Unit tests for the ChartSpace data widgets (#4349): "Latest result", "Findings" and "Links", the
+ * measurement reads behind them, and the widget resolver. Every setting is checked against the
+ * clinic's own measurement types and active eForms.
+ *
+ * @since 2026-12-03
+ */
+@Tag("unit")
+@DisplayName("ChartSpace widgets")
+class ChartSpaceWidgetTypesUnitTest {
+
+    private static final ObjectMapper JSON = new ObjectMapper();
+
+    private LoggedInInfo info;
+    private SecurityInfoManager security;
+    private MeasurementTypeDao types;
+    private Map<String, List<EctMeasurementsDataBean>> readings;
+    private MeasurementReadingLoader measurements;
+
+    @BeforeEach
+    void setUp() {
+        info = mock(LoggedInInfo.class);
+        when(info.getLoggedInProviderNo()).thenReturn("999998");
+        security = mock(SecurityInfoManager.class);
+        when(security.hasPrivilege(info, "_measurement", "r", "2")).thenReturn(true);
+        when(security.hasPrivilege(info, "_eform", "r", "2")).thenReturn(true);
+        types = mock(MeasurementTypeDao.class);
+        for (String[] t : new String[][]{{"ECG", "Electrocardiogram"}, {"HOLT", "Holter monitor"}, {"CAC", "Calcium score"}}) {
+            when(types.findByType(t[0])).thenReturn(List.of(type(t[0], t[1])));
+        }
+        when(types.findByType("BOGUS")).thenReturn(List.of());
+        readings = new HashMap<>();
+        measurements = new MeasurementReadingLoader(types, (patient, code) -> readings.getOrDefault(code, List.of()));
+    }
+
+    private static MeasurementType type(String code, String name) {
+        MeasurementType type = new MeasurementType();
+        type.setType(code);
+        type.setTypeDisplayName(name);
+        return type;
+    }
+
+    private static EctMeasurementsDataBean reading(String name, String value, String comments, Date observed) {
+        EctMeasurementsDataBean bean = new EctMeasurementsDataBean();
+        bean.setTypeDisplayName(name);
+        bean.setDataField(value);
+        bean.setComments(comments);
+        bean.setDateObservedAsDate(observed);
+        return bean;
+    }
+
+    private static JsonNode json(String text) throws Exception {
+        return JSON.readTree(text);
+    }
+
+    private ChartSpaceBlockContext context() {
+        return new ChartSpaceBlockContext(info, 2, "doctor,999998");
+    }
+
+    @Nested
+    @DisplayName("Latest result")
+    class LatestResult {
+
+        private LatestResultWidgetType widget;
+
+        @BeforeEach
+        void setUp() {
+            widget = new LatestResultWidgetType(security, measurements);
+        }
+
+        @Test
+        @DisplayName("should keep a measurement type the clinic has, and refuse anything else")
+        void shouldKeepKnownTypeOnly() throws Exception {
+            assertThat(widget.cleanSettings(json("{\"mtype\":\"ECG\",\"x\":1}"))).contains(Map.of("mtype", "ECG"));
+            for (String bad : new String[]{"{\"mtype\":\"BOGUS\"}", "{\"mtype\":7}", "{}", "[]", "null",
+                    "{\"mtype\":\"" + "A".repeat(LatestResultWidgetType.MAX_CODE_LENGTH + 1) + "\"}"}) {
+                assertThat(widget.cleanSettings(json(bad))).as(bad).isEmpty();
+            }
+            assertThat(widget.cleanSettings(null)).isEmpty();
+            assertThat(widget.defaultTitle(Map.of("mtype", "ECG"))).isEqualTo("Electrocardiogram");
+        }
+
+        @Test
+        @DisplayName("should show the newest reading one finding per row, dated once, comments last, each opening the history")
+        void shouldShowNewestReading_oneFindingPerRow() {
+            readings.put("ECG", List.of(reading("ECG", "Sinus rhythm, rate 88\r\n\nLVH by voltage", "Compare with 2024", new Date(1_700_000_000_000L)),
+                    reading("ECG", "Old reading", "", new Date(1_600_000_000_000L))));
+
+            RowBlockDto dto = widget.load(context(), Map.of("mtype", "ECG"));
+
+            assertThat(dto.items()).extracting(RowBlockDto.Row::title)
+                    .containsExactly("Sinus rhythm, rate 88", "LVH by voltage", "Compare with 2024");
+            assertThat(dto.items().get(0).date()).matches("\\d{4}-\\d{2}-\\d{2}");
+            assertThat(dto.items().get(1).date()).isEmpty();
+            assertThat(dto.items()).allSatisfy(row -> assertThat(row.path())
+                    .isEqualTo("/encounter/oscarMeasurements/SetupDisplayHistory?type=ECG&demographicNo=2"));
+        }
+
+        @Test
+        @DisplayName("should be empty without a reading, and no access without _measurement")
+        void shouldBeEmptyOrNoAccess() {
+            assertThat(widget.load(context(), Map.of("mtype", "ECG")).status()).isEqualTo(BlockStatus.EMPTY);
+
+            when(security.hasPrivilege(info, "_measurement", "r", "2")).thenReturn(false);
+            assertThat(widget.load(context(), Map.of("mtype", "ECG")).status()).isEqualTo(BlockStatus.NO_ACCESS);
+        }
+    }
+
+    @Nested
+    @DisplayName("Findings")
+    class Findings {
+
+        private FindingsWidgetType widget;
+
+        @BeforeEach
+        void setUp() {
+            widget = new FindingsWidgetType(security, measurements);
+        }
+
+        @Test
+        @DisplayName("should keep the clinic's types once each, up to the limit")
+        void shouldKeepKnownTypesOnce() throws Exception {
+            assertThat(widget.cleanSettings(json("{\"mtypes\":[\"CAC\",\"BOGUS\",\"CAC\",7,\"HOLT\"]}")))
+                    .contains(Map.of("mtypes", List.of("CAC", "HOLT")));
+            assertThat(widget.cleanSettings(json("{\"mtypes\":[\"BOGUS\"]}"))).isEmpty();
+            assertThat(widget.cleanSettings(json("{\"mtypes\":\"CAC\"}"))).isEmpty();
+            String many = "[" + "\"CAC\",".repeat(30) + "\"HOLT\"]";
+            assertThat(widget.cleanSettings(json("{\"mtypes\":" + many + "}")).orElseThrow().get("mtypes"))
+                    .isEqualTo(List.of("CAC", "HOLT"));
+        }
+
+        @Test
+        @DisplayName("should show one row per type with a reading, newest first, the whole reading as the tooltip")
+        void shouldShowOneRowPerType_newestFirst() {
+            readings.put("CAC", List.of(reading("Calcium score", "112\n68th percentile", "", new Date(1_600_000_000_000L))));
+            readings.put("HOLT", List.of(reading("Holter monitor", "Frequent PACs", "48 h", new Date(1_700_000_000_000L))));
+
+            RowBlockDto dto = widget.load(context(), Map.of("mtypes", List.of("CAC", "ECG", "HOLT")));
+
+            assertThat(dto.items()).extracting(RowBlockDto.Row::title)
+                    .containsExactly("Holter monitor: Frequent PACs", "Calcium score: 112");
+            assertThat(dto.items().get(0).hint()).isEqualTo("Frequent PACs\n48 h");
+        }
+    }
+
+    @Nested
+    @DisplayName("Links")
+    class Links {
+
+        private EFormDao eForms;
+        private ChartSpaceRoleChecks roles;
+        private LinksWidgetType widget;
+
+        @BeforeEach
+        void setUp() {
+            eForms = mock(EFormDao.class);
+            roles = mock(ChartSpaceRoleChecks.class);
+            // form() stubs a mock of its own, so each is built before it is handed to when().
+            EForm echo = form(3, "Echo Requisition", true, null);
+            EForm retired = form(4, "Retired form", false, null);
+            EForm adminOnly = form(5, "Admin only", true, "admin");
+            when(eForms.findById(3)).thenReturn(echo);
+            when(eForms.findById(4)).thenReturn(retired);
+            when(eForms.findById(5)).thenReturn(adminOnly);
+            widget = new LinksWidgetType(security, eForms, roles);
+        }
+
+        private EForm form(int id, String name, boolean current, String roleType) {
+            EForm form = mock(EForm.class);
+            when(form.getId()).thenReturn(id);
+            when(form.getFormName()).thenReturn(name);
+            when(form.isCurrent()).thenReturn(current);
+            when(form.getRoleType()).thenReturn(roleType);
+            return form;
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"{\"eforms\":[\"3\"]}", "{\"eforms\":[4]}", "{\"eforms\":[99]}", "{\"eforms\":[-3]}", "{\"eforms\":3}"})
+        @DisplayName("should refuse anything but active eForms of the clinic")
+        void shouldRefuseInactiveOrUnknown(String settings) throws Exception {
+            assertThat(widget.cleanSettings(json(settings))).isEmpty();
+        }
+
+        @Test
+        @DisplayName("should link each chosen eForm to a new form for the patient, leaving out a form the role may not use")
+        void shouldLinkChosenForms_respectingRoles() throws Exception {
+            assertThat(widget.cleanSettings(json("{\"eforms\":[3,4,3,5]}"))).contains(Map.of("eforms", List.of(3, 5)));
+            when(roles.hasObjectPrivilege("_eform.admin", "doctor,999998")).thenReturn(false);
+
+            RowBlockDto dto = widget.load(context(), Map.of("eforms", List.of(3, 5)));
+
+            assertThat(dto.items()).extracting(RowBlockDto.Row::title).containsExactly("Echo Requisition");
+            assertThat(dto.items().get(0).path()).isEqualTo("/eform/efmformadd_data?fid=3&demographic_no=2");
+        }
+
+        @Test
+        @DisplayName("should answer no access without _eform for the patient")
+        void shouldAnswerNoAccess_withoutEform() {
+            when(security.hasPrivilege(info, "_eform", "r", "2")).thenReturn(false);
+
+            assertThat(widget.load(context(), Map.of("eforms", List.of(3))).status()).isEqualTo(BlockStatus.NO_ACCESS);
+        }
+    }
+
+    @Nested
+    @DisplayName("measurement types and the widget resolver")
+    class Resolution {
+
+        @Test
+        @DisplayName("should offer each measurement code once, by display name")
+        void shouldOfferEachCodeOnce() {
+            when(types.findAllOrderByName()).thenReturn(List.of(type("HOLT", "Holter monitor"), type("HOLT", "Holter (24 h)"),
+                    type("ECG", ""), type(" ", "Blank code")));
+
+            assertThat(measurements.types()).containsExactly(new MeasurementReadingLoader.TypeOption("HOLT", "Holter monitor"),
+                    new MeasurementReadingLoader.TypeOption("ECG", "ECG"));
+        }
+
+        @Test
+        @DisplayName("should find a widget only in the provider's own layout, by a widget id")
+        void shouldFindWidget_onlyInProvidersLayout() {
+            ChartSpaceLayoutService layouts = mock(ChartSpaceLayoutService.class);
+            ChartSpaceWidget ecg = new ChartSpaceWidget(LatestResultWidgetType.TYPE_ID, "ECG", Map.of("mtype", "ECG"));
+            ChartSpaceLayout layout = new ChartSpaceLayout(ChartSpaceLayout.CURRENT_VERSION, "familyPractice", List.of(),
+                    List.of(), List.of("w1"), Map.of(), Map.of("w1", ecg));
+            when(layouts.resolve("999998")).thenReturn(new ChartSpaceLayoutService.Resolved(layout,
+                    ChartSpaceLayoutService.Source.PROVIDER, true));
+            LatestResultWidgetType type = new LatestResultWidgetType(security, measurements);
+            ChartSpaceWidgetResolver resolver = new ChartSpaceWidgetResolver(layouts,
+                    new ChartSpaceLayoutValidator(ChartSpaceTestBlocks.resolver(), List.of(type)));
+
+            assertThat(resolver.find("999998", "w1")).contains(new ChartSpaceWidgetResolver.Found(ecg, type));
+            assertThat(resolver.find("999998", "w2")).isEmpty();
+            assertThat(resolver.find("999998", "labs")).isEmpty();
+            assertThat(resolver.find("999998", null)).isEmpty();
+        }
+
+        @Test
+        @DisplayName("should read back a stored widget through the real types")
+        void shouldRoundTripStoredWidget() {
+            ChartSpaceLayoutValidator validator = new ChartSpaceLayoutValidator(ChartSpaceTestBlocks.resolver(),
+                    List.of(new LatestResultWidgetType(security, measurements), new FindingsWidgetType(security, measurements)));
+
+            Optional<ChartSpaceLayout> layout = validator.parse("{\"version\":2,\"right\":[\"w1\",\"w2\"],\"widgets\":{"
+                    + "\"w1\":{\"type\":\"latestResult\",\"title\":\"\",\"settings\":{\"mtype\":\"HOLT\"}},"
+                    + "\"w2\":{\"type\":\"findings\",\"title\":\"Cardiac\",\"settings\":{\"mtypes\":[\"CAC\",\"BOGUS\"]}}}}");
+
+            assertThat(layout.orElseThrow().widgets().get("w1").title()).isEqualTo("Holter monitor");
+            assertThat(layout.orElseThrow().widgets().get("w2").settings()).isEqualTo(Map.of("mtypes", List.of("CAC")));
+            assertThat(validator.parse(ChartSpaceLayoutValidator.toJson(layout.orElseThrow()))).isEqualTo(layout);
+        }
+    }
+}

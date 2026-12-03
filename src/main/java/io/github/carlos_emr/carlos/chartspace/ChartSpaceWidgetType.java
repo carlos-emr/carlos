@@ -34,7 +34,8 @@ import java.util.Optional;
  *
  * <p>A type decides its own settings, and must accept only values from a fixed or server-side
  * list (a measurement type that exists, an eForm the clinic has), never free text that is later
- * used as markup, a URL or a query.</p>
+ * used as markup, a URL or a query. It makes its own privilege checks when it loads, as a block
+ * does.</p>
  *
  * @since 2026-12-03
  */
@@ -61,6 +62,21 @@ public interface ChartSpaceWidgetType {
 
     /** @return {@code true} when a layout may hold at most one widget of this type (Ocean) */
     default boolean onePerLayout() {
+        return false;
+    }
+
+    /**
+     * Loads the widget for a patient. The endpoint only calls this with settings this type accepted,
+     * taken from the signed-in provider's own resolved layout, never from the request.
+     *
+     * @param context  the user, patient and role names; the program when {@link #needsProgram()}
+     * @param settings settings this type accepted
+     * @return the widget's rows, or its NO_ACCESS or EMPTY answer; never {@code null}
+     */
+    ChartSpaceBlockData load(ChartSpaceBlockContext context, Map<String, Object> settings);
+
+    /** @return {@code true} when the widget filters by the chart's CAISI program, as a block may */
+    default boolean needsProgram() {
         return false;
     }
 }

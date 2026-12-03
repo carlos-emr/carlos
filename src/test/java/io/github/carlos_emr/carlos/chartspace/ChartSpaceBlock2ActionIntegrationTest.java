@@ -85,7 +85,7 @@ class ChartSpaceBlock2ActionIntegrationTest extends CarlosWebTestBase {
         allergyManager = mock(AllergyManager.class);
         action = new ChartSpaceBlock2Action(
                 new ChartSpaceRequestValidator(mockSecurityInfoManager, caseManagementManager),
-                allergiesOnly());
+                allergiesOnly(), mock(ChartSpaceWidgetResolver.class));
     }
 
     /** A resolver holding only the real Allergies loader, wired to the deny-all security mock. */
@@ -99,6 +99,7 @@ class ChartSpaceBlock2ActionIntegrationTest extends CarlosWebTestBase {
     void shouldResolveCollaborators_whenNoArgConstructorUsed() throws Exception {
         replaceSpringUtilsBean(ChartSpaceRequestValidator.class, new ChartSpaceRequestValidator(mockSecurityInfoManager, caseManagementManager));
         replaceSpringUtilsBean(ChartSpaceBlockResolver.class, allergiesOnly());
+        replaceSpringUtilsBean(ChartSpaceWidgetResolver.class, mock(ChartSpaceWidgetResolver.class));
         allowPrivilege("_eChart", "r");
 
         assertThat(executeAction(new ChartSpaceBlock2Action())).isEqualTo(ActionSupport.NONE);

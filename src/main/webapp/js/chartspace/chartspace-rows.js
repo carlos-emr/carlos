@@ -194,5 +194,7 @@
     LIST_BLOCKS.forEach(function (id) {
       root.ChartSpace.blocks[id] = rowBlock(id);
     });
+    // Widgets of the provider's layout (w1, w2...) answer the same rows; chartspace.js registers them.
+    root.ChartSpace.rowBlock = rowBlock;
   }
 })(typeof window !== 'undefined' ? window : this);

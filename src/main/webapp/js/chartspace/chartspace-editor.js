@@ -504,6 +504,17 @@
         build();
       });
       actions.appendChild(reset);
+      if (edit.isWidget(layout, id)) {
+        var remove = el('button', 'btn btn-sm btn-outline-danger', t.removeWidget || '');
+        remove.setAttribute('type', 'button');
+        remove.addEventListener('click', function () {
+          returnFocus = null;
+          change(edit.removeWidget(page.layout(), id));
+          dialog.close();
+          say(t.widgetRemoved);
+        });
+        actions.appendChild(remove);
+      }
       var close = el('button', 'btn btn-sm btn-primary', t.close || '');
       close.setAttribute('type', 'button');
       close.addEventListener('click', function () {
@@ -536,6 +547,206 @@
         returnFocus.focus();
       }
     });
+
+    // ---- Add a widget -------------------------------------------------------------------
+
+    // What each data widget is built from: a measurement type, several, or eForms.
+    var WIDGETS = {
+      latestResult: { list: 'measurements', many: false },
+      findings: { list: 'measurements', many: true },
+      links: { list: 'eforms', many: true }
+    };
+    var addButton = doc.getElementById('cs-layout-add-widget');
+    var adder = el('dialog', 'cs-dialog cs-adder');
+    adder.setAttribute('aria-labelledby', 'cs-adder-title');
+    body.appendChild(adder);
+    var optionCache = {};
+
+    /** The choices for one list, fetched once per page from encounter/chartspace/widgetOptions. */
+    function choicesFor(list) {
+      if (!optionCache[list]) {
+        optionCache[list] = root.fetch(options.contextPath + '/encounter/chartspace/widgetOptions?list=' + list, {
+          credentials: 'same-origin'
+        }).then(function (response) {
+          var type = response.headers.get('Content-Type') || '';
+          if (!response.ok || type.indexOf('application/json') !== 0) {
+            throw new Error('widget options failed');
+          }
+          return response.json();
+        }).then(function (items) {
+          // Only plain values and labels are kept; labels are written with textContent.
+          return (Array.isArray(items) ? items : []).filter(function (item) {
+            return item && (typeof item.value === 'string' || typeof item.value === 'number') && typeof item.label === 'string';
+          });
+        }).catch(function (error) {
+          delete optionCache[list];
+          throw error;
+        });
+      }
+      return optionCache[list];
+    }
+
+    function openAdder() {
+      while (adder.firstChild) {
+        adder.removeChild(adder.firstChild);
+      }
+      var form = el('form', 'cs-adder-form');
+      form.setAttribute('method', 'dialog');
+      var heading = el('h2', 'cs-dialog-title', t.addWidget || '');
+      heading.id = 'cs-adder-title';
+      form.appendChild(heading);
+
+      var type = select('cs-w-type', [['latestResult', t.widgetLatest], ['findings', t.widgetFindings], ['links', t.widgetLinks]],
+        'latestResult');
+      form.appendChild(field(t.widgetType, type));
+      var column = select('cs-w-column', [['top', t.columnTop], ['left', t.columnLeft], ['right', t.columnRight]], 'right');
+      form.appendChild(field(t.column, column));
+      var title = el('input', 'form-control form-control-sm');
+      title.id = 'cs-w-title';
+      title.type = 'text';
+      title.maxLength = 40;
+      var titleTouched = false;
+      title.addEventListener('input', function () {
+        titleTouched = true;
+      });
+      form.appendChild(field(t.widgetTitle, title));
+
+      var search = el('input', 'form-control form-control-sm');
+      search.id = 'cs-w-search';
+      search.type = 'search';
+      search.setAttribute('autocomplete', 'off');
+      form.appendChild(field(t.widgetSearch, search));
+      var choices = el('fieldset', 'cs-choices');
+      choices.id = 'cs-w-choices';
+      var legend = el('legend', 'visually-hidden', t.widgetChoices || '');
+      choices.appendChild(legend);
+      var list = el('div', 'cs-choice-list');
+      choices.appendChild(list);
+      form.appendChild(choices);
+      var message = el('p', 'cs-field-help', '');
+      message.setAttribute('role', 'status');
+      form.appendChild(message);
+
+      var actions = el('div', 'cs-dialog-actions');
+      var cancel = el('button', 'btn btn-sm btn-outline-secondary', t.cancel || '');
+      cancel.setAttribute('type', 'button');
+      cancel.addEventListener('click', function () {
+        adder.close();
+      });
+      actions.appendChild(cancel);
+      var submit = el('button', 'btn btn-sm btn-primary', t.widgetAdd || '');
+      submit.setAttribute('type', 'submit');
+      actions.appendChild(submit);
+      form.appendChild(actions);
+      adder.appendChild(form);
+
+      function chosen() {
+        return Array.prototype.filter.call(list.querySelectorAll('input'), function (input) {
+          return input.checked;
+        });
+      }
+
+      /** Fills the title from what is chosen, until the provider types one of their own. */
+      function suggestTitle() {
+        if (titleTouched) {
+          return;
+        }
+        var picked = chosen();
+        if (type.value === 'latestResult' && picked.length) {
+          title.value = picked[0].getAttribute('data-label');
+        } else {
+          title.value = type.value === 'findings' ? (t.widgetFindings || '') : type.value === 'links' ? (t.widgetLinks || '') : '';
+        }
+      }
+
+      function filter() {
+        var query = search.value.trim().toLowerCase();
+        var shown = 0;
+        Array.prototype.forEach.call(list.children, function (row) {
+          var match = !query || row.getAttribute('data-search').indexOf(query) !== -1;
+          row.hidden = !match;
+          shown += match ? 1 : 0;
+        });
+        message.textContent = shown || !list.children.length ? '' : (t.widgetNone || '');
+      }
+
+      function fill() {
+        var spec = WIDGETS[type.value];
+        while (list.firstChild) {
+          list.removeChild(list.firstChild);
+        }
+        message.textContent = t.widgetLoading || '';
+        choicesFor(spec.list).then(function (items) {
+          message.textContent = '';
+          items.forEach(function (item, index) {
+            var row = el('div', 'form-check');
+            var input = el('input', 'form-check-input');
+            input.type = spec.many ? 'checkbox' : 'radio';
+            input.name = 'cs-w-choice';
+            input.id = 'cs-w-choice-' + index;
+            input.value = String(item.value);
+            input.setAttribute('data-label', item.label);
+            input.addEventListener('change', suggestTitle);
+            var label = el('label', 'form-check-label', item.label + (spec.list === 'measurements' ? ' (' + item.value + ')' : ''));
+            label.setAttribute('for', input.id);
+            row.setAttribute('data-search', (item.label + ' ' + item.value).toLowerCase());
+            row.appendChild(input);
+            row.appendChild(label);
+            list.appendChild(row);
+          });
+          filter();
+          suggestTitle();
+        }).catch(function () {
+          message.textContent = t.widgetOptionsFailed || '';
+        });
+      }
+
+      type.addEventListener('change', function () {
+        fill();
+      });
+      search.addEventListener('input', filter);
+      form.addEventListener('submit', function (event) {
+        event.preventDefault();
+        var picked = chosen();
+        if (!picked.length) {
+          message.textContent = t.widgetPickOne || '';
+          return;
+        }
+        var settings = type.value === 'latestResult' ? { mtype: picked[0].value }
+          : type.value === 'findings' ? { mtypes: picked.map(function (input) { return input.value; }) }
+            : { eforms: picked.map(function (input) { return parseInt(input.value, 10); }) };
+        var added = edit.addWidget(page.layout(), {
+          type: type.value,
+          title: title.value.trim() || picked[0].getAttribute('data-label'),
+          settings: settings
+        }, column.value);
+        if (!added) {
+          message.textContent = fmt(t.topFull, [edit.TOP_MAX]);
+          return;
+        }
+        submit.disabled = true;
+        root.clearTimeout(saveTimer);
+        message.textContent = t.saving || '';
+        // A new widget needs its own card and data, so the page reloads once it is saved.
+        post({ method: 'save', scope: 'provider', layout: JSON.stringify(added.layout) }).then(function () {
+          root.location.reload();
+        }).catch(function () {
+          submit.disabled = false;
+          message.textContent = t.saveFailed || '';
+        });
+      });
+
+      fill();
+      adder.showModal();
+      search.focus();
+    }
+
+    if (addButton) {
+      addButton.addEventListener('click', openAdder);
+      adder.addEventListener('close', function () {
+        addButton.focus();
+      });
+    }
   }
 
   root.ChartSpace = root.ChartSpace || {};

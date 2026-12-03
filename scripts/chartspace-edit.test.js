@@ -86,3 +86,30 @@ test('textOn picks black on light colours and white on dark ones', () => {
   assert.equal(edit.textOn('#7d2252'), '#ffffff');
   assert.equal(edit.textOn('red'), '');
 });
+
+test('addWidget puts a new widget at the top of a column, always shown, with the next free id', () => {
+  const withOne = Object.assign({}, BASE, { widgets: { w1: { type: 'links', title: 'Forms', settings: { eforms: [3] } } } });
+  const added = edit.addWidget(withOne, { type: 'latestResult', title: 'ECG', settings: { mtype: 'ECG' } }, 'right');
+  assert.equal(added.id, 'w2');
+  assert.deepEqual(added.layout.right, ['w2', 'allergies', 'medications']);
+  assert.deepEqual(added.layout.boxes.w2, { mode: 'always' });
+  assert.deepEqual(added.layout.widgets.w2, { type: 'latestResult', title: 'ECG', settings: { mtype: 'ECG' } });
+  assert.equal(withOne.widgets.w2, undefined, 'input unchanged');
+});
+
+test('addWidget refuses a fifth box above the notes and an unknown region', () => {
+  const full = Object.assign({}, BASE, { top: ['a', 'b', 'c', 'd'] });
+  assert.equal(edit.addWidget(full, { type: 'links', title: 'x', settings: {} }, 'top'), null);
+  assert.equal(edit.addWidget(BASE, { type: 'links', title: 'x', settings: {} }, 'hidden'), null);
+});
+
+test('removeWidget removes its place, settings and definition, and leaves blocks alone', () => {
+  const layout = edit.addWidget(BASE, { type: 'links', title: 'Forms', settings: {} }, 'left').layout;
+  const out = edit.removeWidget(layout, 'w1');
+  assert.deepEqual(out.left, BASE.left);
+  assert.equal(out.widgets.w1, undefined);
+  assert.equal(out.boxes.w1, undefined);
+  assert.deepEqual(edit.removeWidget(BASE, 'labs').left, BASE.left, 'a block is not a widget');
+  assert.equal(edit.isWidget(layout, 'w1'), true);
+  assert.equal(edit.isWidget(layout, 'labs'), false);
+});

@@ -761,5 +761,8 @@
         <!-- Saves or resets a ChartSpace layout (POST only; method=save|reset, scope=provider|clinic); see ChartSpaceLayout2Action. -->
         <action name="encounter/chartspace/layout" class="chartSpaceLayout2Action"/>
 
+        <!-- The choices offered by "Add a widget" (GET; list=measurements|eforms); see ChartSpaceWidgetOptions2Action. -->
+        <action name="encounter/chartspace/widgetOptions" class="chartSpaceWidgetOptions2Action"/>
+
     </package>
 </struts>
