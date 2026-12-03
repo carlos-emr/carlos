@@ -220,7 +220,7 @@ public final class ClinicalSummaryGenerationService {
             throw new ClinicalSummaryGenerationException("The model reached its output limit before completing a source, even at the smallest supported portion. No partial summary was displayed. The chart extract is unchanged.");
         } catch (SummaryLaneGate.ModelServerBusyException busy) {
             // Before the generic IOException: other clinicians' requests held the model for the whole wait.
-            throw new ClinicalSummaryGenerationException(busy.getMessage());
+            throw BackgroundServerBusyException.forCurrentLane(busy.getMessage());
         } catch (SummaryLaneGate.ModelCallCancelledException cancelled) {
             // Before the generic IOException: a background call gave way to a clinician.
             throw new BackgroundCallCancelledException();

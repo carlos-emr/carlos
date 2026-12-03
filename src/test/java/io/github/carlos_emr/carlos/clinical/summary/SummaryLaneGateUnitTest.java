@@ -11,8 +11,11 @@ import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -27,6 +30,16 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 @Tag("unit")
 class SummaryLaneGateUnitTest {
     private static final long WAIT = 5_000;
+    /**
+     * Callers that block in the gate get their own threads: on the common pool, which has one thread fewer than the
+     * machine has CPUs, three blocked callers cannot all start on a small CI runner or a one-core run.
+     */
+    private final ExecutorService callers = Executors.newCachedThreadPool();
+
+    @AfterEach
+    void stopCallers() {
+        callers.shutdownNow();
+    }
 
     @Test
     @DisplayName("should admit waiting clinicians before waiting background work, in arrival order")
@@ -51,7 +64,7 @@ class SummaryLaneGateUnitTest {
         Permit background = gate.acquire(Lane.BACKGROUND, WAIT);
         AtomicInteger closedConnections = new AtomicInteger();
         background.onCancel(closedConnections::incrementAndGet);
-        CompletableFuture<Permit> clinician = CompletableFuture.supplyAsync(() -> acquireUnchecked(gate, Lane.INTERACTIVE));
+        CompletableFuture<Permit> clinician = CompletableFuture.supplyAsync(() -> acquireUnchecked(gate, Lane.INTERACTIVE), callers);
         awaitTrue(background::cancelled);
         // The hook runs off the gate's monitor, so it may land a moment after the cancel; it runs exactly once.
         awaitTrue(() -> closedConnections.get() == 1);
@@ -70,7 +83,7 @@ class SummaryLaneGateUnitTest {
     void shouldCloseTheConnectionAtOnce_whenCancelledBeforeItOpened() throws Exception {
         SummaryLaneGate gate = new SummaryLaneGate(1, 0);
         Permit background = gate.acquire(Lane.BACKGROUND, WAIT);
-        CompletableFuture<Permit> clinician = CompletableFuture.supplyAsync(() -> acquireUnchecked(gate, Lane.INTERACTIVE));
+        CompletableFuture<Permit> clinician = CompletableFuture.supplyAsync(() -> acquireUnchecked(gate, Lane.INTERACTIVE), callers);
         awaitTrue(background::cancelled);
         AtomicInteger closedConnections = new AtomicInteger();
         background.onCancel(closedConnections::incrementAndGet);
@@ -145,6 +158,19 @@ class SummaryLaneGateUnitTest {
                 .isNotInstanceOf(BackgroundCallCancelledException.class);
     }
 
+    @Test
+    @DisplayName("should tell a background worker the model was busy, and a clinician the fixed busy message")
+    void shouldThrowBackgroundServerBusy_onlyInTheBackgroundLane() {
+        DocumentSummaryService busy = new DocumentSummaryService(failingAgent(new ModelServerBusyException()));
+        try (SummaryLaneGate.LaneScope background = SummaryLaneGate.enter(Lane.BACKGROUND)) {
+            assertThatThrownBy(() -> busy.summarize("Repeat blood work planned."))
+                    .isInstanceOf(BackgroundServerBusyException.class);
+        }
+        assertThatThrownBy(() -> busy.summarize("Repeat blood work planned."))
+                .isExactlyInstanceOf(ClinicalSummaryGenerationException.class)
+                .hasMessage("The AI model is busy with other requests. Try again in a moment.");
+    }
+
     private static ClinicalSummaryAgent failingAgent(java.io.IOException failure) {
         return new ClinicalSummaryAgent() {
             @Override public String displayName() { return "Stub"; }
@@ -155,14 +181,14 @@ class SummaryLaneGateUnitTest {
         };
     }
 
-    private static CompletableFuture<Void> waitAndRecord(SummaryLaneGate gate, Lane lane, String name, List<String> order) {
+    private CompletableFuture<Void> waitAndRecord(SummaryLaneGate gate, Lane lane, String name, List<String> order) {
         CountDownLatch started = new CountDownLatch(1);
         CompletableFuture<Void> done = CompletableFuture.runAsync(() -> {
             started.countDown();
             try (Permit permit = acquireUnchecked(gate, lane)) {
                 order.add(name);
             }
-        });
+        }, callers);
         try {
             assertThat(started.await(WAIT, TimeUnit.MILLISECONDS)).isTrue();
         } catch (InterruptedException interrupted) {
