@@ -194,7 +194,8 @@ public final class DocumentSummaryService {
         Semaphore capacity = SummaryLaneGate.currentLane() == SummaryLaneGate.Lane.BACKGROUND
                 ? BACKGROUND_CAPACITY : INTERACTIVE_CAPACITY;
         if (!capacity.tryAcquire()) {
-            throw new ClinicalSummaryGenerationException("Several document summaries are already being generated. Try again when one finishes.");
+            // A second background job finding the background slot taken is "later", not a failure, as at the gate.
+            throw BackgroundServerBusyException.forCurrentLane("Several document summaries are already being generated. Try again when one finishes.");
         }
         try {
             ObjectNode source = JSON.createObjectNode().put("id", "document")
@@ -233,7 +234,7 @@ public final class DocumentSummaryService {
             throw new ClinicalSummaryGenerationException("The model could not finish this document within its output limit. No partial summary was generated.");
         } catch (SummaryLaneGate.ModelServerBusyException busy) {
             // Before the generic IOException: other clinicians' requests held the model for the whole wait.
-            throw new ClinicalSummaryGenerationException(busy.getMessage());
+            throw BackgroundServerBusyException.forCurrentLane(busy.getMessage());
         } catch (SummaryLaneGate.ModelCallCancelledException cancelled) {
             // Before the generic IOException: a background call gave way to a clinician; the worker retries it later.
             throw new BackgroundCallCancelledException();

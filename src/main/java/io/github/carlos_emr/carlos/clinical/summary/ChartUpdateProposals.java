@@ -120,7 +120,7 @@ public final class ChartUpdateProposals {
             throw new ClinicalSummaryGenerationException("The model could not finish this document within its output limit. No partial proposals were generated.");
         } catch (SummaryLaneGate.ModelServerBusyException busy) {
             // Before the generic answer: other clinicians' requests held the model for the whole wait.
-            throw new ClinicalSummaryGenerationException(busy.getMessage());
+            throw BackgroundServerBusyException.forCurrentLane(busy.getMessage());
         } catch (SummaryLaneGate.ModelCallCancelledException cancelled) {
             // Before the generic answer: a background call gave way to a clinician.
             throw new BackgroundCallCancelledException();
