@@ -114,11 +114,12 @@ public final class DocumentSummaryService {
     }
 
     /**
-     * An agent supplied by the caller, with NO pre-screen requirement: for tests and for a caller that has its own proof. A
-     * production caller must pass {@link ClinicalSummaryAgents#requirePrescreen()} through the two-argument constructor
-     * (a unit test fails the build if one does not).
+     * An agent supplied by the caller, with NO pre-screen requirement: tests only. It is package-private on purpose, so no
+     * production class outside this package can build the service fail-open; a production caller uses the no-argument
+     * constructor or passes {@link ClinicalSummaryAgents#requirePrescreen()} through the two-argument one (a unit test also
+     * fails the build if a production class in any package builds it with this one).
      */
-    public DocumentSummaryService(ClinicalSummaryAgent agent) { this(agent, false); }
+    DocumentSummaryService(ClinicalSummaryAgent agent) { this(agent, false); }
 
     /**
      * @param requirePrescreen when true the request asks the agent to prove the pre-screen ran, and the summary is refused,
@@ -162,6 +163,11 @@ public final class DocumentSummaryService {
         // Ben's rule (2 Dec 2026): no instruction in a document may reach the AI. The pre-screen is the gateway's, so with it
         // required an agent that cannot prove it (the direct Ollama adapter) is refused before the document goes anywhere.
         if (requirePrescreen && !agent.screensDocuments()) {
+            // The clinician is told to ask an administrator; this fixed line tells the administrator which settings decide it
+            // (no document text, no identifier).
+            LOG.warn("AI document summary refused: the configured agent cannot prove the pre-screen ran while "
+                    + "clinical.ai_summary_generation.require_prescreen is on. Set clinical.ai_summary_generation.agent=http "
+                    + "to use the gateway, or require_prescreen=false to run without the proof.");
             throw new ClinicalSummaryGenerationException(NO_PRESCREEN);
         }
         if (!CAPACITY.tryAcquire()) {

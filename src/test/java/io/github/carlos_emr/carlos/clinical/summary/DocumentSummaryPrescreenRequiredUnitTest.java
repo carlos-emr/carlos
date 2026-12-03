@@ -57,6 +57,19 @@ class DocumentSummaryPrescreenRequiredUnitTest {
     }
 
     @Test
+    void shouldLogAFixedAdministratorLineNamingTheSettings_whenTheDirectRouteIsRefused() {
+        try (io.github.carlos_emr.carlos.test.logging.LogCapture log =
+                     io.github.carlos_emr.carlos.test.logging.LogCapture.forLogger(DocumentSummaryService.class)) {
+            assertThatThrownBy(() -> new DocumentSummaryService(new CapturingAgent(false, null), true)
+                    .summarize("FAKE secret clinical sentence about a patient."))
+                    .isInstanceOf(ClinicalSummaryGenerationException.class);
+            assertThat(log.messages()).anyMatch(message -> message.contains("clinical.ai_summary_generation.require_prescreen")
+                    && message.contains("clinical.ai_summary_generation.agent=http"));
+            assertThat(log.messages()).noneMatch(message -> message.contains("FAKE secret"));
+        }
+    }
+
+    @Test
     void shouldAskForTheProof_onlyWhenTheServiceRequiresIt() {
         CapturingAgent required = new CapturingAgent(true, new IOException("stop"));
         assertThatThrownBy(() -> new DocumentSummaryService(required, true).summarize("Repeat blood work planned."))
