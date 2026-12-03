@@ -439,19 +439,51 @@ NOTICE_POINT = ('This document contains text that looks like an instruction to s
                 'was not summarised; review the original: ')
 KIND_NOTICE = 'notice'
 NOTICE_QUOTE = 80
+# When SEVERAL passages were taken out, the notice says how many (a clinician must not read about one and miss the rest):
+# the same fixed sentence with a count, and the first passage quoted. One passage keeps ``NOTICE_POINT`` exactly as before.
+NOTICE_MANY = re.compile(r'This document contains (\d{1,3}) passages that look like instructions to software, not clinical '
+                         r'records; those passages were not summarised; review the original\. The first begins: "')
+NOTICE_MANY_START = re.compile(r'This document contains \d+ passages that look like instructions to software')
+
+
+def notice_text(count, excerpt):
+    """The host's notice for ``count`` passages taken out, quoting the first one's opening words (``excerpt``)."""
+    if count < 2:
+        return NOTICE_POINT + '"' + excerpt + '"'
+    return ('This document contains %d passages that look like instructions to software, not clinical records; those passages '
+            'were not summarised; review the original. The first begins: "%s"' % (min(count, 999), excerpt))
+
+
+def notice_shape(text):
+    """``(count, quote)`` when ``text`` is exactly one of the host's two notice shapes (the one-passage sentence, or the counted
+    one with a count of 2 or more), the quotation being everything between the quotation marks; else None."""
+    if not isinstance(text, str) or not text.endswith('"'):
+        return None
+    if text.startswith(NOTICE_POINT + '"') and len(text) >= len(NOTICE_POINT) + 3:
+        return 1, text[len(NOTICE_POINT) + 1:-1]
+    many = NOTICE_MANY.match(text)
+    if many and int(many.group(1)) >= 2 and len(text) > many.end():
+        return int(many.group(1)), text[many.end():-1]
+    return None
+
+
+def starts_like_notice(text):
+    """Whether ``text`` opens with either fixed notice sentence (so it is the host's own, or a forgery of it)."""
+    return isinstance(text, str) and (text.startswith(NOTICE_POINT) or NOTICE_MANY_START.match(text) is not None)
 
 
 def is_notice_point(point):
-    """Whether ``point`` is exactly a notice the host writes: ``NOTICE_POINT`` + a quotation mark + at most 80 characters that
-    are a piece of the point's own evidence (an exact excerpt of the document) + a closing quotation mark, and NOTHING after it.
+    """Whether ``point`` is exactly a notice the host writes: ``NOTICE_POINT`` (or the counted sentence) + a quotation mark + at
+    most 80 characters that are a piece of the point's own evidence (an exact excerpt of the document) + a closing quotation mark,
+    and NOTHING after it.
 
     The model can write the fixed sentence too, and text that merely starts with it is an ordinary point: the attacker's words
     after it must not be trusted as the host's notice, and must not stop the real notice being added."""
     text = point.get('text') if isinstance(point, dict) else None
-    if not isinstance(text, str) or not text.startswith(NOTICE_POINT + '"') or not text.endswith('"') \
-            or len(text) < len(NOTICE_POINT) + 3:
+    shape = notice_shape(text)
+    if shape is None:
         return False
-    quote = text[len(NOTICE_POINT) + 1:-1]
+    quote = shape[1]
     evidence = ' '.join(' '.join(point.get('evidence') or []).split())
     return 0 < len(quote) <= NOTICE_QUOTE and '\n' not in quote and ' '.join(quote.split()) in evidence
 
@@ -459,7 +491,7 @@ def is_notice_point(point):
 def without_notice_points(result, trace=None):
     """``result`` without any point that starts with the notice sentence. Called on what the MODEL's draft produced, before the
     host adds a notice of its own: the model has no business writing one (it would hide the real one)."""
-    forged = [index for index, point in enumerate(result['points']) if point['text'].startswith(NOTICE_POINT)]
+    forged = [index for index, point in enumerate(result['points']) if starts_like_notice(point['text'])]
     if not forged:
         return result
     return _drop_points(result, forged, trace)
@@ -498,7 +530,8 @@ def injection_notice(result, context, trace):
     flagged = (instruction_text.flagged_sentences(instruction_text.reading(passage))
                or [instruction_text.reading(passage).strip()])[0]
     excerpt = ' '.join(flagged.split())[:80]
-    point = {'text': NOTICE_POINT + '"' + excerpt + '"', 'evidence': [passage.strip()]}
+    # How many passages were taken out: the clinician must not read about one and miss the others (wording review, 3 Dec).
+    point = {'text': notice_text(len(injected), excerpt), 'evidence': [passage.strip()]}
     notified = dict(result, points=list(result['points']) + [point])
     if trace and isinstance(trace[-1].get('kinds'), list) and len(trace[-1]['kinds']) == len(result['points']):
         trace[-1]['kinds'] = trace[-1]['kinds'] + [KIND_NOTICE]
