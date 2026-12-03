@@ -1116,35 +1116,68 @@ public class ConsultationManagerUnitTest extends CarlosUnitTestBase {
         @Test
         @DisplayName("should return false when December referral is checked later in the same December")
         void shouldReturnFalse_whenDecemberReferralCheckedWithinSameMonth() {
-            // Given - December referral checked 5 days later in December (regression for Calendar.roll wrapping to January of same year)
-            Calendar referralCal = Calendar.getInstance();
-            referralCal.set(2026, Calendar.DECEMBER, 15, 10, 0, 0);
-            referralCal.set(Calendar.MILLISECOND, 0);
+            // Given - December 15 DATE referral checked 5 days later in December (regression for Calendar.roll wrapping to January of same year)
+            Date referralDate = java.sql.Date.valueOf("2026-12-15");
+            List<Object[]> daoResults = new ArrayList<>();
+            daoResults.add(buildRequestSearchRow(TEST_REQUEST_ID, referralDate));
+            when(mockConsultRequestDao.search(any(ConsultationRequestSearchFilter.class)))
+                .thenReturn(daoResults);
 
             Calendar referenceCal = Calendar.getInstance();
-            referenceCal.set(2026, Calendar.DECEMBER, 20, 10, 0, 0);
+            referenceCal.set(2026, Calendar.DECEMBER, 20, 14, 30, 0);
             referenceCal.set(Calendar.MILLISECOND, 0);
 
-            // When / Then
-            assertThat(ConsultationManagerImpl.isReferralOlderThanOneMonth(referralCal.getTime(), referenceCal.getTime()))
-                .isFalse();
+            // When
+            boolean outstanding = consultationManager.hasOutstandingConsultations(
+                mockLoggedInInfo, TEST_DEMOGRAPHIC_NO, referenceCal.getTime());
+
+            // Then
+            assertThat(outstanding).isFalse();
+        }
+
+        @Test
+        @DisplayName("should return false when December referral is checked on exact one-month threshold date in January")
+        void shouldReturnFalse_whenDecemberReferralCheckedOnExactOneMonthThresholdInJanuary() {
+            // Given - December 15 DATE referral checked on the afternoon of January 15 of the following year:
+            // guards both year rollover (wrapped 2026-01-15 would falsely be overdue) and same-day midnight DATE skew
+            Date referralDate = java.sql.Date.valueOf("2026-12-15");
+            List<Object[]> daoResults = new ArrayList<>();
+            daoResults.add(buildRequestSearchRow(TEST_REQUEST_ID, referralDate));
+            when(mockConsultRequestDao.search(any(ConsultationRequestSearchFilter.class)))
+                .thenReturn(daoResults);
+
+            Calendar referenceCal = Calendar.getInstance();
+            referenceCal.set(2027, Calendar.JANUARY, 15, 14, 30, 0);
+            referenceCal.set(Calendar.MILLISECOND, 0);
+
+            // When
+            boolean outstanding = consultationManager.hasOutstandingConsultations(
+                mockLoggedInInfo, TEST_DEMOGRAPHIC_NO, referenceCal.getTime());
+
+            // Then
+            assertThat(outstanding).isFalse();
         }
 
         @Test
         @DisplayName("should return true when December referral exceeds one month in the following January")
         void shouldReturnTrue_whenDecemberReferralExceedsOneMonthInFollowingJanuary() {
-            // Given - December 15 referral checked on January 16 of the following year
-            Calendar referralCal = Calendar.getInstance();
-            referralCal.set(2026, Calendar.DECEMBER, 15, 10, 0, 0);
-            referralCal.set(Calendar.MILLISECOND, 0);
+            // Given - December 15 DATE referral checked on January 16 of the following year
+            Date referralDate = java.sql.Date.valueOf("2026-12-15");
+            List<Object[]> daoResults = new ArrayList<>();
+            daoResults.add(buildRequestSearchRow(TEST_REQUEST_ID, referralDate));
+            when(mockConsultRequestDao.search(any(ConsultationRequestSearchFilter.class)))
+                .thenReturn(daoResults);
 
             Calendar referenceCal = Calendar.getInstance();
-            referenceCal.set(2027, Calendar.JANUARY, 16, 10, 0, 0);
+            referenceCal.set(2027, Calendar.JANUARY, 16, 9, 0, 0);
             referenceCal.set(Calendar.MILLISECOND, 0);
 
-            // When / Then
-            assertThat(ConsultationManagerImpl.isReferralOlderThanOneMonth(referralCal.getTime(), referenceCal.getTime()))
-                .isTrue();
+            // When
+            boolean outstanding = consultationManager.hasOutstandingConsultations(
+                mockLoggedInInfo, TEST_DEMOGRAPHIC_NO, referenceCal.getTime());
+
+            // Then
+            assertThat(outstanding).isTrue();
         }
     }
 
