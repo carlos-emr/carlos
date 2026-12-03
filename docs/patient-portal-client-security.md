@@ -449,6 +449,13 @@ CARLOS signs the document and seals one copy to each of the patient's accepted m
 devices. The portal holds the sealed copies but can't open them. Each copy is deleted when the
 device picks it up, or after 7 days if nobody picks it up.
 
+**One phone per patient, for now:** CARLOS approves a single myCarlos phone for each patient.
+Approving a replacement or a second phone (the succession flow) is not wired into the staff
+screen yet, so a patient who changes phones cannot be moved over in CARLOS today; the Manage
+portal panel and the Send screen say "this patient's phone" accordingly. The protocol and the
+accepted-device list already allow several devices, and the wording returns to the plural when
+succession is wired.
+
 **Off switch:** everything sits behind `patient_portal.mycarlos_delivery.enabled=false`, and
 behind the portal's own switch, `PATIENT_PORTAL_MYCARLOS_DELIVERY_ENABLED`.
 
