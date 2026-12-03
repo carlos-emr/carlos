@@ -81,7 +81,8 @@ class DocumentSummaryReviewContextOptOutUnitTest {
     @Test
     void shouldRefuseEveryOperation_beforeReadingThePatientOrDocument_whenThePatientOptedOut() {
         when(optOut.summariesRefused(PATIENT)).thenReturn(true);
-        assertThatThrownBy(() -> context.load(actor, DOCUMENT)).isInstanceOf(IllegalStateException.class)
+        assertThatThrownBy(() -> context.load(actor, DOCUMENT))
+                .isInstanceOf(SavedDocumentSummaryService.SummariesRefusedException.class)
                 .hasMessage(SavedDocumentSummaryService.OPTED_OUT_MESSAGE);
         verifyNoInteractions(demographics);
         verify(documents, never()).getDocument(any(), anyInt());
