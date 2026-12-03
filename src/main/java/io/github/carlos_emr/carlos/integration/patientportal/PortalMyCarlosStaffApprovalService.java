@@ -185,7 +185,9 @@ public final class PortalMyCarlosStaffApprovalService {
     /**
      * Whether emailed codes are paused for the whole clinic: the clinic-wide wrong-code cap holds now, or its
      * setting is invalid (the code job then refuses to run, so no code is issued or accepted either). Read-only;
-     * a count over the clinic, nothing about one patient.
+     * a count over the clinic, nothing about one patient. Call it outside a transaction: inside one the count
+     * refuses to run, the failure below reads as "not paused" and the notice would never show (a warning is
+     * logged each time).
      */
     private boolean clinicCodesPaused(PortalMyCarlosDeviceApprovalService.Current binding) {
         int cap;
