@@ -699,16 +699,16 @@ public class RxManagerImpl implements RxManager {
 
     @Override
     public boolean archiveDrug(LoggedInInfo info, int drugId, int demographicId, String reason) {
-        return archiveDrug(info, drugId, demographicId, reason, null, null);
+        return archiveDrug(info, drugId, demographicId, reason, null, false);
     }
 
     @Override
     public boolean archiveDrug(LoggedInInfo info, int drugId, int demographicId, String reason, Date replacedAt) {
-        return archiveDrug(info, drugId, demographicId, reason, replacedAt, new Date());
+        return archiveDrug(info, drugId, demographicId, reason, replacedAt, true);
     }
 
     private boolean archiveDrug(LoggedInInfo info, int drugId, int demographicId, String reason,
-                                Date replacedAt, Date now) {
+                                Date replacedAt, boolean replacing) {
         // Check that this user is allowed to write to the demographic's
         // prescribing information.
         this.writeCheck(info, demographicId);
@@ -723,9 +723,12 @@ public class RxManagerImpl implements RxManager {
             return false;
         }
         try {
-            // Without a replacement (now == null) the archive and update times are one reading.
-            int archived = now == null
-                    ? drugDao.archiveIfActive(drugId, demographicId, reason, new Date())
+            // Read the clock just before the write: lastUpdateDate is the "changed since" sync
+            // watermark, so it must not predate the authorization and lookup above. Without a
+            // replacement the archive and update times are this one reading.
+            Date now = new Date();
+            int archived = !replacing
+                    ? drugDao.archiveIfActive(drugId, demographicId, reason, now)
                     : drugDao.archiveIfActive(drugId, demographicId, reason, replacedAt != null ? replacedAt : now, now);
             if (archived != 1) return false;
         } catch (RuntimeException failure) {

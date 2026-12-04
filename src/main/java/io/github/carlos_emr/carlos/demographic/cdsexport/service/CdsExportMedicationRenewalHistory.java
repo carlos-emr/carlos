@@ -67,15 +67,9 @@ final class CdsExportMedicationRenewalHistory {
 
     State dispensingUnitState(CdsExportRetainedIndexDto index, Map<String, String> imported,
             String currentId, CdsMedicationRenewalHistory.Origin evidence) throws IOException {
-        // Competing sources agree on product and unit text: the unit is proven when every one is,
-        // and withheld when any differs or none can be named (issue #6480).
-        State shared = null;
-        for (Drug source : evidence.sources()) {
-            State state = sourceDispensingUnitState(index, imported, currentId, source);
-            if (shared == null) shared = state;
-            else if (shared != state) return State.UNCONFIRMED;
-        }
-        return shared != null ? shared : evidence.ambiguous() ? State.UNCONFIRMED : State.CONFIRMED;
+        // The import-side reader applies the same rule to the same origins (issue #6480).
+        return CdsImportedDispenseUnitResolver.renewalState(evidence,
+                source -> sourceDispensingUnitState(index, imported, currentId, source));
     }
 
     private State sourceDispensingUnitState(CdsExportRetainedIndexDto index, Map<String, String> imported,

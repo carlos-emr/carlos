@@ -120,23 +120,43 @@ public final class CdsImportedDispenseUnitResolver {
         var candidates = new ArrayList<>(orders);
         origins.values().forEach(origin -> candidates.addAll(origin.sources()));
         var evidence = resolve(candidates);
-        origins.forEach((id, origin) -> evidence.states.put(id, evidence.stateOf(origin.sources(), origin.ambiguous())));
+        origins.forEach((id, origin) -> evidence.states.put(id, renewalState(origin, evidence::state)));
         return evidence;
     }
 
+    /** Looks up the dispensing-unit state of one imported source row. */
+    @FunctionalInterface
+    public interface SourceState<E extends Exception> {
+        State of(Drug source) throws E;
+    }
+
     /**
-     * The state a renewal takes from the imported rows it may have come from. Competing sources
-     * agree on product and unit text, so the unit is proven when they all share one state, and is
-     * withheld as soon as they differ or none can be named (issue #6480).
+     * The state a native order takes from the imported rows it may have been renewed from, shared
+     * by the import-side reader and CDS export so the two cannot diverge (issue #6480).
+     *
+     * <p>An order with one identified source takes that source's state; one with no source keeps
+     * its own native unit. Competing sources all match the order's product and unit text, so the
+     * unit is proven only when every one of them positively confirms it. Agreement on
+     * {@link State#HISTORICAL_DOSE_COPY} proves nothing: an order that cannot be tied to one source
+     * may equally have been prescribed independently with a genuine unit, so that ambiguity, like
+     * any disagreement or a competing set with no nameable source, stays {@link State#UNCONFIRMED}.
+     *
+     * @param origin  the order's renewal origin from {@link CdsMedicationRenewalHistory}
+     * @param sources the state of one candidate source row
+     * @return the order's dispensing-unit state
+     * @throws E when {@code sources} cannot read a source's evidence
      */
-    State stateOf(Collection<Drug> sources, boolean ambiguous) {
-        State shared = null;
-        for (Drug source : sources) {
-            State state = state(source);
-            if (shared == null) shared = state;
-            else if (shared != state) return State.UNCONFIRMED;
+    public static <E extends Exception> State renewalState(CdsMedicationRenewalHistory.Origin origin,
+            SourceState<E> sources) throws E {
+        if (!origin.ambiguous()) {
+            return origin.source() == null ? State.CONFIRMED : sources.of(origin.source());
         }
-        return shared != null ? shared : ambiguous ? State.UNCONFIRMED : State.CONFIRMED;
+        var candidates = origin.sources();
+        if (candidates.isEmpty()) return State.UNCONFIRMED;
+        for (Drug source : candidates) {
+            if (sources.of(source) != State.CONFIRMED) return State.UNCONFIRMED;
+        }
+        return State.CONFIRMED;
     }
 
     @FunctionalInterface

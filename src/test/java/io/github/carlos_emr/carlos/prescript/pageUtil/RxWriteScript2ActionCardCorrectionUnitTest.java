@@ -2697,7 +2697,10 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
             assertThat(save()).isEqualTo("77");
 
             assertThat(card.getDrugId()).isEqualTo(502);
-            verify(mockRxManager).archiveDrug(eq(mockLoggedInInfo), eq(501), eq(DEMOGRAPHIC_NO), eq(Drug.REPRESCRIBED), any());
+            // The replaced row is archived at the replacement row's create_date (#6480).
+            var archivedAt = org.mockito.ArgumentCaptor.forClass(java.util.Date.class);
+            verify(mockRxManager).archiveDrug(eq(mockLoggedInInfo), eq(501), eq(DEMOGRAPHIC_NO), eq(Drug.REPRESCRIBED), archivedAt.capture());
+            assertThat(archivedAt.getValue()).isNotNull().isEqualTo(card.getSavedCreateDate());
             verify(mockRxManager, never()).archiveDrug(any(), eq(502), anyInt(), anyString(), any());
             logActionMock.verify(() -> LogAction.addLogStrict(eq("999998"), eq(LogConst.REPRESCRIBE), eq(LogConst.CON_MEDICATION),
                     eq("drugid=501"), any(), eq(String.valueOf(DEMOGRAPHIC_NO)), any()));

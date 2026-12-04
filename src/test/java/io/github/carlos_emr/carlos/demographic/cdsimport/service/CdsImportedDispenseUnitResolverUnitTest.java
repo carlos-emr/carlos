@@ -215,6 +215,62 @@ class CdsImportedDispenseUnitResolverUnitTest {
         assertThat(origin.sources()).containsExactlyInAnyOrder(first, second);
     }
 
+    /**
+     * Issue #6480 review: agreeing historical dose copies do not show that an order which cannot be
+     * tied to one of them copied its unit; it may have been prescribed independently.
+     */
+    @ParameterizedTest
+    @CsvSource({"CONFIRMED,CONFIRMED,CONFIRMED", "HISTORICAL_DOSE_COPY,HISTORICAL_DOSE_COPY,UNCONFIRMED",
+            "CONFIRMED,HISTORICAL_DOSE_COPY,UNCONFIRMED", "CONFIRMED,UNCONFIRMED,UNCONFIRMED"})
+    void shouldConfirmTheUnitOnlyWhenEveryCandidateConfirmsIt_whenTheSourceIsAmbiguous(
+            CdsImportedDispenseUnitResolver.State firstState, CdsImportedDispenseUnitResolver.State secondState,
+            CdsImportedDispenseUnitResolver.State expected) {
+        var first = drug(1, 27, "mg", "mg");
+        var second = drug(2, 27, "mg", "mg");
+        var states = java.util.Map.of(first, firstState, second, secondState);
+
+        var state = CdsImportedDispenseUnitResolver.renewalState(
+                new CdsMedicationRenewalHistory.Origin(null, true, List.of(first, second)), states::get);
+
+        assertThat(state).isEqualTo(expected);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"CONFIRMED", "HISTORICAL_DOSE_COPY", "UNCONFIRMED"})
+    void shouldPassOnTheSourceState_whenTheOrderHasOneIdentifiedSource(CdsImportedDispenseUnitResolver.State sourceState) {
+        var source = drug(1, 27, "mg", "mg");
+
+        assertThat(CdsImportedDispenseUnitResolver.renewalState(
+                new CdsMedicationRenewalHistory.Origin(source, false), ignored -> sourceState)).isEqualTo(sourceState);
+        assertThat(CdsImportedDispenseUnitResolver.renewalState(
+                new CdsMedicationRenewalHistory.Origin(null, true), ignored -> sourceState))
+                .isEqualTo(CdsImportedDispenseUnitResolver.State.UNCONFIRMED);
+    }
+
+    /** A source whose own archive predates the order cannot be its parent, whatever its variant's other archives. */
+    @Test
+    void shouldIgnoreAnUnmatchedSourceArchivedBeforeTheOrder_whenAnotherSourceOfTheVariantCouldBeItsParent()
+            throws Exception {
+        var earlier = drug(1, 27, "mg", "mg");
+        earlier.archive(Drug.REPRESCRIBED, java.sql.Timestamp.valueOf("2026-01-03 10:00:01"));
+        var later = drug(2, 27, "mg", "mg");
+        later.archive(Drug.REPRESCRIBED, java.sql.Timestamp.valueOf("2026-01-04 10:00:01"));
+        var renewal = nativeRenewal(4, "2026-01-04 10:00:00");
+        var chart = List.of(earlier, later, renewal);
+
+        var events = new CdsMedicationRenewalHistory.ArchiveEvents();
+        chart.forEach(events::observeOrder);
+        var history = events.history();
+        history.recordOrder(earlier);
+        history.recordOrder(later);
+        var origin = history.recordOrder(renewal);
+
+        assertThat(origin.ambiguous()).isTrue();
+        assertThat(origin.sources()).containsExactly(later);
+        assertThat(resolveWithReceipts(List.of(renewal), chart, later).state(renewal))
+                .isEqualTo(CdsImportedDispenseUnitResolver.State.CONFIRMED);
+    }
+
     @org.junit.jupiter.params.ParameterizedTest
     @org.junit.jupiter.params.provider.ValueSource(strings = {"{}", "{\"source\":null}", "{\"source\":1}"})
     void shouldRequireReview_whenASealedPreparationHasNoMedicationSource(String payload) throws Exception {

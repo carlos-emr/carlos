@@ -14,8 +14,8 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.NavigableSet;
-import java.util.TreeSet;
+import java.util.NavigableMap;
+import java.util.TreeMap;
 import org.apache.commons.lang3.StringUtils;
 
 /** Interprets historical renewal links from the archived orders in a patient's chart. */
@@ -160,7 +160,7 @@ public final class CdsMedicationRenewalHistory {
     private final Map<Product, List<UnmatchedArchives>> unresolved = new HashMap<>();
 
     /** One representative of mutually matching archived sources, with every origin they carry. */
-    private static class Uncertain {
+    private static final class Uncertain {
         final Drug example;
         Origin origin;
 
@@ -174,29 +174,39 @@ public final class CdsMedicationRenewalHistory {
         }
     }
 
-    private static final class UnmatchedArchives extends Uncertain {
-        private final NavigableSet<Long> dates = new TreeSet<>();
-        private boolean undated;
+    /**
+     * Mutually matching archived sources whose replacement is unidentified. Each origin is kept
+     * with its own archive second: a source is a candidate parent of an order only when its own
+     * archive could have been that order's replacement, not merely another source's archive.
+     */
+    private static final class UnmatchedArchives {
+        private final Drug example;
+        private final NavigableMap<Long, Origin> dated = new TreeMap<>();
+        private Origin undated = Origin.NONE;
 
-        UnmatchedArchives(Drug example, Origin origin) {
-            super(example, origin);
+        UnmatchedArchives(Drug example) {
+            this.example = example;
         }
 
         void record(Drug source, Origin sourceOrigin) {
-            merge(sourceOrigin);
             Long archived = recordedSecond(source.getArchivedDate());
-            if (archived == null) undated = true;
-            else dates.add(archived);
+            if (archived == null) undated = undated.combine(sourceOrigin);
+            // Sources archived in the same second cannot be told apart, so they stay together.
+            else dated.merge(archived, sourceOrigin, Origin::combine);
         }
 
-        boolean couldReplace(Drug order, Long creation) {
-            if (!matches(example, order)) return false;
-            if (undated) return true;
-            // CARLOS inserts the replacement before archiving the source. An order created
-            // afterwards or already archived beforehand could not have been that replacement.
-            Long event = creation == null ? dates.first() : dates.ceiling(creation);
+        /** Adds the origins of the sources whose own archive this order could have replaced. */
+        void addCandidates(Drug order, Long creation, List<Origin> competing) {
+            if (!matches(example, order)) return;
+            // An undated archive cannot exclude any order.
+            if (undated != Origin.NONE) competing.add(undated);
+            // CARLOS inserts the replacement before archiving the source. An order created after
+            // a source's archive, or already archived before it, could not have been its replacement.
             Long end = order.isArchived() ? recordedSecond(order.getArchivedDate()) : null;
-            return event != null && (end == null || event <= end);
+            if (creation != null && end != null && end < creation) return;
+            NavigableMap<Long, Origin> eligible = creation == null ? dated : dated.tailMap(creation, true);
+            if (end != null) eligible = eligible.headMap(end, true);
+            competing.addAll(eligible.values());
         }
     }
 
@@ -226,8 +236,7 @@ public final class CdsMedicationRenewalHistory {
             var competing = new ArrayList<Origin>();
             var prior = unresolved.get(product);
             if (prior != null) {
-                prior.stream().filter(events -> events.couldReplace(order, creation))
-                        .forEach(events -> competing.add(events.origin));
+                prior.forEach(events -> events.addCandidates(order, creation, competing));
             }
             if (creation != null) {
                 var sameSecond = simultaneous.get(new Event(product, creation));
@@ -248,14 +257,13 @@ public final class CdsMedicationRenewalHistory {
                 // opposite sides of a database second; newer writes archive at the replacement's
                 // create_date. Without an identified replacement, a matching row is unresolved.
                 var variants = unresolved.computeIfAbsent(product, ignored -> new ArrayList<>());
-                final Origin sourceOrigin = origin;
                 var archives = variants.stream().filter(prior -> matches(prior.example, order) && prior.example.hasSameProduct(order))
                         .findFirst().orElseGet(() -> {
-                            var added = new UnmatchedArchives(order, sourceOrigin);
+                            var added = new UnmatchedArchives(order);
                             variants.add(added);
                             return added;
                         });
-                archives.record(order, sourceOrigin);
+                archives.record(order, origin);
             } else if (replacement == 0) {
                 var event = new Event(product, recordedSecond(order.getArchivedDate()));
                 remember(simultaneous.computeIfAbsent(event, ignored -> new ArrayList<>()), order, origin);
