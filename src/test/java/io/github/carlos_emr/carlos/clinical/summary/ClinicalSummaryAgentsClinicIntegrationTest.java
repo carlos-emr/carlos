@@ -58,6 +58,7 @@ class ClinicalSummaryAgentsClinicIntegrationTest {
     private X509Certificate clientCertificate;
     private volatile boolean realTextPermitted = true;
     private volatile String reportedCode = CODE;
+    private volatile boolean reportedFence = false;
 
     @BeforeEach
     void setUp() throws Exception {
@@ -111,6 +112,7 @@ class ClinicalSummaryAgentsClinicIntegrationTest {
             if ("/health".equals(path)) {
                 answer.put("service", "carlos-clinic-ai-gateway").put("mode", "local").put("upstream", "ollama-local")
                         .put("model", "qwen3.5:35b").put("digest", DIGEST).put("prescreen", true)
+                        .put("prescreen_fence", reportedFence)
                         .put("real_text_permitted", realTextPermitted).put("code_sha256", reportedCode);
             } else {
                 JsonNode asked = ClinicalSummaryAgentProtocol.JSON.readTree(request);
@@ -140,6 +142,7 @@ class ClinicalSummaryAgentsClinicIntegrationTest {
         properties.setProperty(PREFIX + "clinic.client_keystore_password", PASSWORD);
         properties.setProperty(PREFIX + "clinic.model_digest", DIGEST);
         properties.setProperty(PREFIX + "clinic.gateway_code_sha256", CODE);
+        properties.setProperty(PREFIX + "clinic.prescreen_fence", "false");
         properties.setProperty(PREFIX + "clinic.timeoutSeconds", "10");
         return properties;
     }
@@ -160,7 +163,17 @@ class ClinicalSummaryAgentsClinicIntegrationTest {
         assertThat(ClinicalSummaryAgents.configuredDocument(clinic()).generate(documentRequest())).isNotNull();
         assertThat(served).containsExactly("GET /health", "POST /v1/document-summary", "POST /v1/document-summary");
         assertThat(ClinicalSummaryAgents.clinicAuditIdentity()).isEqualTo("upstream=clinic-ai,model=qwen3.5:35b@"
-                + DIGEST.substring(0, 12) + ",server_key=" + pin(serverKeys).substring(0, 12) + ",code=" + CODE.substring(0, 12));
+                + DIGEST.substring(0, 12) + ",server_key=" + pin(serverKeys).substring(0, 12) + ",code=" + CODE.substring(0, 12)
+                + ",fence=off");
+    }
+
+    @Test
+    void shouldSendNoDocument_whenTheMachineRunsTheOtherFenceSetting() throws Exception {
+        reportedFence = true;   // the gateway was restarted with the fence on; the freeze measured it off
+        ClinicalSummaryAgent agent = ClinicalSummaryAgents.configuredDocument(clinic());
+        assertThatThrownBy(() -> agent.generate(documentRequest())).isInstanceOf(IOException.class)
+                .hasMessage(ClinicAiExchange.UNAVAILABLE);
+        assertThat(served).containsExactly("GET /health");
     }
 
     @Test
@@ -211,6 +224,8 @@ class ClinicalSummaryAgentsClinicIntegrationTest {
                 new Case("clinic.server_key_sha256", "short"), new Case("clinic.client_keystore", "relative.p12"),
                 new Case("clinic.client_keystore_password", "wrong-FAKE-password"), new Case("clinic.model_digest", ""),
                 new Case("clinic.gateway_code_sha256", ""), new Case("clinic.gateway_code_sha256", "CD".repeat(32)),
+                new Case("clinic.prescreen_fence", ""), new Case("clinic.prescreen_fence", "TRUE"),
+                new Case("clinic.prescreen_fence", "off"),
                 new Case("clinic.port", "eleven"), new Case("clinic.port", "70000"))) {
             Properties properties = clinic();
             properties.setProperty(PREFIX + bad.key(), bad.value());
