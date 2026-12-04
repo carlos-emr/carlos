@@ -35,7 +35,9 @@ class EFormContentSecurityPolicyUnitTest {
                 + "frame-src 'self' blob:; base-uri 'none'; frame-ancestors 'self'");
 
         String jsp = Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/eform", page + ".jsp"));
-        assertThat(jsp).contains("EFormContentSecurityPolicy.RENDERED_FORM").doesNotContain("script-src");
+        assertThat(jsp)
+                .contains("response.setHeader(\"Content-Security-Policy\", EFormContentSecurityPolicy.RENDERED_FORM);")
+                .doesNotContain("script-src");
     }
 
     @ParameterizedTest

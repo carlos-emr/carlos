@@ -1,4 +1,4 @@
-# eForm library privilege
+# CARLOS EMR eForm library privilege
 
 ## 1. The rule
 
@@ -26,7 +26,7 @@ eForm templates and shared scripts run on the application origin with the privil
 | Template reads | `eform/manageEForm?method=exportEForm`, `eform/displayImage`, `GET /ws/rs/eform/{id}`, and form preview | `_eform` read |
 | Clinical work | `eform/efmformslistadd`, `eform/efmmanageindependent`, `eform/efmmanageindependentdeleted`, and patient form saves | `_eform` write |
 
-The seeded `admin` role has no `_eform` row. Its holders can manage the library and need a separate clinical read grant to preview or export templates.
+The seeded `admin` role has no `_eform` row. Library writers can use the HTML source editor and need a separate `_eform` read grant to preview, export, or pre-load a template in the visual editor. An account with only `_admin.eform` write can reach Forms/eForms through the legacy Administration page at `/admin/ViewAdmin`.
 
 ## 5. Browser policies
 
@@ -53,6 +53,8 @@ default-src 'none'; script-src 'none'; style-src 'self' 'unsafe-inline'; img-src
 The letter editor remains same-origin so its parent can edit and print the frame. Streaming the document bytes bypasses the CSRF script injector. The request skip attribute suppresses the logout script injector. Both scripts remain available in the parent page. Only immutable WAR copies use their original serving path. Chromium is the browser covered by the letter regression checks. A previously seeded template can still contain an inline `onLoad` handler. Chromium can log a refusal when opening it, and the parent editor enables editing independently.
 
 ## 6. Upgrading
+
+On a multi-node installation, stop or drain every old application node before reopening traffic on the upgraded nodes. Old nodes still authorize library changes using the clinical write grant, so this change requires a coordinated cutover.
 
 Review existing grants. A person who previously maintained templates through a clinical role now needs library write access. Grant `_eform` read separately where preview and export are needed.
 

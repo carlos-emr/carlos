@@ -1371,7 +1371,7 @@
         "eform_data",
         "eform_values"
       ],
-      "fixtures": "Owns and removes one patient, three role logins, one eForm template and its saved instances. The library and role tables are shared, so it must not run concurrently with other checks (live wrapper: EXCLUSIVE=1)."
+      "fixtures": "Owns and removes one patient, five role logins, one eForm template and its saved instances. The library and role tables are shared, so it must not run concurrently with other checks (live wrapper: EXCLUSIVE=1)."
     },
     {
       "name": "eform-admin-schedule-navigation",

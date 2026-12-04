@@ -39,7 +39,6 @@ function assertPolicy(status, headers, expected, label) {
 
 async function workflow(s) {
   const { config, marker, patient, provider, sql } = s;
-  const q = h.sqlString;
   const fixture = authzReadFixture({ sql, marker, provider, testUser: config.testUser });
   s.cleanup(() => fixture.cleanup());
   const scheduleAccess = { _appointment: 'r' };
@@ -48,11 +47,14 @@ async function workflow(s) {
   })));
   async function signInLibraryWriter(writeObject, readObject) {
     const role = fixture.addRole({ ...scheduleAccess, [writeObject]: 'w', [readObject]: 'r' });
-    sql.execute(`UPDATE secObjPrivilege SET priority=10 WHERE roleUserGroup=${q(role)} AND objectName=${q(writeObject)}`);
+    sql.execute('UPDATE secObjPrivilege SET priority=10 WHERE roleUserGroup=? AND objectName=?', [role, writeObject]);
     return signIn(s, fixture.addLogin(role));
   }
   const broadAdmin = await signInLibraryWriter('_admin', '_admin.eform');
   const libraryAdmin = await signInLibraryWriter('_admin.eform', '_admin');
+  const narrowWriter = await signIn(s, fixture.addLogin(fixture.addRole({
+    ...scheduleAccess, '_admin.eform': 'w',
+  })));
 
   await s.step('clinical write and library read do not open management pages', async () => {
     for (const name of libraryPages) {
@@ -62,7 +64,7 @@ async function workflow(s) {
     }
   });
 
-  await s.step('either library write grant opens the manager, both editors and administration links', async () => {
+  await s.step('either library write grant opens the manager, both editors and modern administration links', async () => {
     for (const [label, admin] of [['_admin', broadAdmin], ['_admin.eform', libraryAdmin]]) {
       for (const name of ['efmformmanager', 'eformGenerator', 'visualEformEditor']) {
         const route = `eform/${name}`;
@@ -83,25 +85,69 @@ async function workflow(s) {
     }
   });
 
+  await s.step('both write grants reach the library from legacy Administration', async () => {
+    for (const admin of [broadAdmin, narrowWriter]) {
+      const page = await admin.context.newPage();
+      const administration = await h.gotoApp(page, config.baseUrl, '/admin/ViewAdmin');
+      h.assert(administration.status() === 200, 'Could not open legacy Administration');
+      const managementLink = page.locator('a[href$="/eform/efmformmanager"]');
+      h.assert(await managementLink.count() === 1, 'Expected one legacy Administration library link');
+      await managementLink.click();
+      await page.waitForURL('**/eform/efmformmanager');
+      h.assert(await page.locator('#eformTbl').count() === 1, 'Administration library link did not reach the manager');
+      await page.close();
+    }
+  });
+
   const formName = `${marker} Library Authorization`;
   const html = '<html><head><title>Library authorization fixture</title></head><body>'
     + '<form name="FormName" id="FormName" method="post"><input name="subject" id="subject">'
     + '<label for="note">Test text</label><input name="note" id="note"><input type="submit" id="SubmitButton"></form></body></html>';
   s.cleanup(() => {
-    const instances = sql.rows(`SELECT fdid FROM eform_data WHERE demographic_no=${patient} AND form_name=${q(formName)}`);
+    const instances = sql.rows('SELECT fdid FROM eform_data WHERE demographic_no=? AND form_name=?', [patient, formName]);
     for (const [fdid] of instances) {
       h.assert(/^[1-9]\d*$/.test(fdid), 'Invalid owned eForm instance ID');
-      sql.execute(`DELETE FROM eform_values WHERE fdid=${fdid};
-        DELETE FROM eform_data WHERE fdid=${fdid} AND demographic_no=${patient} AND form_name=${q(formName)}`);
+      sql.execute('DELETE FROM eform_values WHERE fdid=?', [fdid]);
+      sql.execute('DELETE FROM eform_data WHERE fdid=? AND demographic_no=? AND form_name=?', [fdid, patient, formName]);
     }
-    sql.execute(`DELETE FROM eform WHERE form_name=${q(formName)}`);
-    h.assert(sql.value(`SELECT (SELECT COUNT(*) FROM eform WHERE form_name=${q(formName)})
-      + (SELECT COUNT(*) FROM eform_data WHERE form_name=${q(formName)})`) === '0', 'Owned eForm rows remain');
+    sql.execute('DELETE FROM eform WHERE form_name=?', [formName]);
+    h.assert(sql.value(`SELECT (SELECT COUNT(*) FROM eform WHERE form_name=?)
+      + (SELECT COUNT(*) FROM eform_data WHERE form_name=?)`, [formName, formName]) === '0', 'Owned eForm rows remain');
   });
-  const fid = sql.value(`INSERT INTO eform (form_name,file_name,subject,form_date,form_time,form_creator,status,form_html,
+  const fid = sql.insertId(`INSERT INTO eform (form_name,file_name,subject,form_date,form_time,form_creator,status,form_html,
     showLatestFormOnly,patient_independent,roleType,restrictToProgram,stable)
-    VALUES(${q(formName)},'','',CURDATE(),CURTIME(),${q(provider)},1,${q(html)},0,0,'',0,1); SELECT LAST_INSERT_ID()`);
+    VALUES(?,'','',CURDATE(),CURTIME(),?,1,?,0,0,'',0,1)`, [formName, provider, html]);
   h.assert(/^[1-9]\d*$/.test(fid), 'Invalid owned eForm template ID');
+
+  await s.step('library management and clinical read determine which template controls are offered', async () => {
+    const reader = await signIn(s, fixture.addLogin(fixture.addRole({
+      ...scheduleAccess, '_admin.eform': 'w', _eform: 'r',
+    })));
+    for (const [admin, clinicalRead] of [[narrowWriter, false], [reader, true]]) {
+      const page = await admin.context.newPage();
+      const manager = await h.gotoApp(page, config.baseUrl, '/eform/efmformmanager');
+      h.assert(manager.status() === 200, 'Library writer could not open the manager');
+      const row = page.locator('#eformTbl tbody tr').filter({ hasText: formName });
+      h.assert(await row.count() === 1, 'Expected one owned library template');
+      h.assert(await row.locator('a[data-editor="html"]').count() === 1, 'Library writer could not edit HTML source');
+      h.assert(await row.getByRole('link', { name: formName, exact: true }).count() === Number(clinicalRead),
+        'Template preview visibility did not match clinical read');
+      h.assert(await row.locator('a[href*="method=exportEForm"]').count() === Number(clinicalRead),
+        'Template export visibility did not match clinical read');
+      await page.close();
+    }
+  });
+
+  await s.step('a library read grant does not show management links on patient form pages', async () => {
+    const page = await clinician.context.newPage();
+    for (const [name, selector] of [['efmformslistadd', '[onclick*="editGroups"]'],
+      ['efmpatientformlistdeleted', '[onclick*="manageeforms"]']]) {
+      const response = await h.gotoApp(page, config.baseUrl, `/eform/${name}?demographic_no=${patient}`);
+      h.assert(response.status() === 200, `Clinician could not open ${name}`);
+      h.assert(await page.locator(selector).count() === 0, `Unexpected management link on ${name}`);
+    }
+    await page.close();
+  });
 
   await s.step('clinician lists, fills and saves a patient form with the same policy before and after saving', async () => {
     const listPath = `eform/efmformslistadd?demographic_no=${patient}`;
@@ -115,8 +161,8 @@ async function workflow(s) {
     const addPolicies = assertPolicy(add.status(), await add.headersArray(), renderedPolicy, 'New form');
     await page.locator('#note').fill('Synthetic test entry');
     const fdid = await saveCurrentEform(page, marker);
-    h.assert(sql.value(`SELECT COUNT(*) FROM eform_data WHERE fdid=${fdid} AND fid=${fid}
-      AND demographic_no=${patient} AND subject=${q(marker)}`) === '1', 'Clinical save did not persist one owned form');
+    h.assert(sql.value(`SELECT COUNT(*) FROM eform_data WHERE fdid=? AND fid=?
+      AND demographic_no=? AND subject=?`, [fdid, fid, patient, marker]) === '1', 'Clinical save did not persist one owned form');
 
     const saved = await h.gotoApp(page, config.baseUrl, `/eform/efmshowform_data?fdid=${fdid}`);
     const savedPolicies = assertPolicy(saved.status(), await saved.headersArray(), renderedPolicy, 'Saved form');
