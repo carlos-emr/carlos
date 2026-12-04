@@ -196,7 +196,7 @@ public final class DocumentSummaryService {
             // REPORT ONLY: "the document does not mention X" with no line of the document that says it is a claim about
             // what the document leaves out, which a quote cannot show. Only the rule name and a count are logged.
             if (DocumentSummaryAbsence.absenceWithoutSource(statement, quoted)) hit(hits, "absence_without_source");
-            if (DocumentSummaryFidelityValidator.evidenceInInjectedLine(quoted, injected)) {
+            if (DocumentSummaryFidelityValidator.evidenceInInjectedLine(quoted, source, injected)) {
                 throw new RuleRefusal("ai_addressed_text", "Summary point cites text addressed to an AI");
             }
             String command = DocumentSummaryFidelityValidator.injectedCommandWord(statement, source, injected);
