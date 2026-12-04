@@ -54,8 +54,12 @@ public final class PortalMyCarlosMode {
     private static final String LABEL = "[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?";
     /** The last label must be alphabetic: this refuses every IP-literal spelling (decimal, hex, dotted) outright. */
     private static final String TOP_LABEL = "[a-z]{2,63}";
+    /**
+     * The label repetition is possessive: Java repeats a group by recursion, so a greedy one grows the stack with every
+     * label. It changes no match, because every repeated label ends in a dot and the top label has none.
+     */
     private static final Pattern CLINIC_BASE = Pattern.compile(
-            "https://((?:" + LABEL + "\\.)+" + TOP_LABEL + ")" + PORT + PATH);
+            "https://((?:" + LABEL + "\\.)++" + TOP_LABEL + ")" + PORT + PATH);
     /**
      * Names that are never a public clinic portal: a loopback or private-network convention (RFC 6761, RFC 6762, RFC 8375
      * and the usual intranet suffixes), refused outright. A private-LAN portal is a different, explicit decision, not an
