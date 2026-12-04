@@ -335,9 +335,10 @@ List<RxPrescriptionData.Prescription> listRxDrugs=(List)request.getAttribute("li
     <p role="alert" class="alert alert-warning"><fmt:message key="oscarRx.pendingSubmission"/></p>
     <% } %>
     <% if (rx.isFavoriteCourse()) { %>
-    <div id="favoriteCourseEnd_<%=rand%>" <%= rx.isFavoriteEndDateRequired() ? "" : "hidden" %>>
-        <label for="favoriteEndDate_<%=rand%>"><fmt:message key="WriteScript.favoriteCourseEndDate"/></label>
-        <input type="date" id="favoriteEndDate_<%=rand%>" name="favoriteEndDate_<%=rand%>"
+    <div id="favoriteCourseEnd_<carlos:encode value='<%= rand %>' context="htmlAttribute"/>"<% if (!rx.isFavoriteEndDateRequired()) { %> hidden<% } %>>
+        <label for="favoriteEndDate_<carlos:encode value='<%= rand %>' context="htmlAttribute"/>"><fmt:message key="WriteScript.favoriteCourseEndDate"/></label>
+        <input type="date" id="favoriteEndDate_<carlos:encode value='<%= rand %>' context="htmlAttribute"/>"
+               name="favoriteEndDate_<carlos:encode value='<%= rand %>' context="htmlAttribute"/>"
                value="<carlos:encode value='<%= RxUtil.DateToString(rx.getAuthoredFavoriteEndDate(), "yyyy-MM-dd") %>' context="htmlAttribute"/>"/>
     </div>
     <% } %>
