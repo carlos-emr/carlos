@@ -242,19 +242,20 @@ class SavedDocumentSummaryServiceUnitTest {
 
     @Test
     void shouldLockEveryRecordOfTheGroupInAscendingOrder_whenSavingForAMergedRecord() throws Exception {
-        // Two saves for records of one group take the rows in the same order, so they cannot deadlock.
-        merge(6009, PATIENT, MERGED_IN);
+        // Two saves for records of one group take the rows in the same order, so they cannot deadlock. 6017 hashes
+        // below 6002 and 6003 (bucket 1 of 16), so a hash-ordered copy of the group would put it first.
+        merge(6017, PATIENT, MERGED_IN);
         assertThat(save().outcome()).isEqualTo(DocumentSummarySaveResult.Outcome.SAVED);
-        assertThat(dao.locked).containsExactly(PATIENT, MERGED_IN, 6009);
+        assertThat(dao.locked).containsExactly(PATIENT, MERGED_IN, 6017);
     }
 
     @Test
     void shouldStillLockEveryRecord_whenTheFirstRecordLockedHasOptedOut() throws Exception {
         // The lock set must not depend on the data: stopping at the first opt-out would leave the rest unlocked.
-        merge(6009, PATIENT, MERGED_IN);
+        merge(6017, PATIENT, MERGED_IN);
         dao.optOuts.add(PATIENT);
         assertThat(save().outcome()).isEqualTo(DocumentSummarySaveResult.Outcome.REFUSED_OPTED_OUT);
-        assertThat(dao.locked).containsExactly(PATIENT, MERGED_IN, 6009);
+        assertThat(dao.locked).containsExactly(PATIENT, MERGED_IN, 6017);
     }
 
     @Test
