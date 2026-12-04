@@ -112,13 +112,18 @@ class DocumentSummaryTest(unittest.TestCase):
         valid = copy.deepcopy(self.raw_output)
         mutations = [lambda r: r['points'][0].update(evidence_ids=['Invented reference']),
                      lambda r: r['points'][0].update(evidence_ids=[True]),
-                     lambda r: r['points'][0].update(text='Unrelated xylophone'),
                      lambda r: r.update(overview='Invented overview')]
         for change in mutations:
             self.raw_output = copy.deepcopy(valid)
             change(self.raw_output)
             with self.assertRaises(ValueError):
                 self.gateway.run_document(self.request)
+        # A point sharing no word with the passage it cites, in both drafts: since 4 Dec it is shown as that passage's own
+        # words, never as written (agent 3); it no longer refuses the document.
+        self.raw_output = copy.deepcopy(valid)
+        self.raw_output['points'][0].update(text='Unrelated xylophone')
+        answer = self.gateway.run_document(self.request)
+        self.assertNotIn('xylophone', json.dumps(answer))
 
     def test_truncation_refusal_and_model_substitution_are_rejected(self):
         for reason in ("length", "content_filter", None):

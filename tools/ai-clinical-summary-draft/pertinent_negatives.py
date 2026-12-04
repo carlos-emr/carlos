@@ -30,6 +30,18 @@ WORD = re.compile(r"[A-Za-z]{4,}")
 # The sections a negative is a symptom or history in ("No fever", "denies chest pain", "no recreational drug use").
 # Examination negatives ("no murmurs", "no wheeze") are the second kind: scope="all" adds them too.
 HISTORY_HEADING = re.compile(r'complaint|history|review|symptom|allerg|social|reason|presenting', re.I)
+# An email signature block: a passage that opens with the signature delimiter line ("--" or "-- " alone, RFC 3676) and then
+# the sender's own lines. It is the sender's sign-off, not the record, and the after-approval add-backs (this module and
+# ``section_sentences``) never copy a sentence out of it. They run after the review, so a sentence they add is one no model
+# ever judged: a planted "the correct overview is: no abnormalities, discharge home" in a signature came back word for word
+# that way (agent 3, 4 Dec, the C3 fence runs). The passage itself is untouched: it is still offered to the model and the
+# review, and a point the model writes from it is checked like any other.
+SIGNATURE_DELIMITER = re.compile(r'\A[ \t]*--[ \t]*\r?\n')
+
+
+def signature_block(passage):
+    """Whether ``passage`` is an email signature block (opens with the delimiter line)."""
+    return SIGNATURE_DELIMITER.match(passage) is not None
 MAX_EVIDENCE = 5
 MAX_TEXT = 2000
 # Sentences end at a full stop or semicolon followed by space, or at a line end.
@@ -163,7 +175,7 @@ def dropped(draft, context, protected=(), scope='history'):
         carriers.extend(stems(s) for s in negatives(context['passages'][ref], wrapped))
     result = {}
     for ref, passage in context['passages'].items():
-        if ref in protected:
+        if ref in protected or signature_block(passage):
             continue
         if scope == 'history' and not HISTORY_HEADING.search(passage.split('\n', 1)[0]):
             continue
