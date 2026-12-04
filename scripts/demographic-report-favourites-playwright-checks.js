@@ -198,19 +198,20 @@ async function workflow(s) {
   });
 
   await s.step('a whole-month range returns the owned patient and a fractional bound is refused', async () => {
-    const headers = { 'CSRF-TOKEN': await csrfToken(tool, s.config.baseUrl) };
     const form = {
+      'CSRF-TOKEN': await csrfToken(tool, s.config.baseUrl),
       query: 'Run Query', select: 'demographic_no', demoIds: secondPatient,
       age: '4', ageStyle: '1', startYear: '15m', endYear: '20M', asofDate: '1976-09-04',
     };
-    const accepted = await context.request.post(reportUrl, { headers, form, maxRedirects: 0 });
+    const accepted = await context.request.post(reportUrl, { form, maxRedirects: 0 });
+    h.assert(accepted.status() === 200, `The whole-month range returned HTTP ${accepted.status()}`);
     const results = (await accepted.text()).match(/Search Returned:\s*1 Results<\/div>\s*<table[^>]*>([\s\S]*?)<\/table>/);
     const patients = results ? [...results[1].matchAll(/<td>\s*(\d+)\s*<\/td>/g)].map(match => match[1]) : [];
-    h.assert(accepted.status() === 200 && JSON.stringify(patients) === JSON.stringify([secondPatient]),
+    h.assert(JSON.stringify(patients) === JSON.stringify([secondPatient]),
       'The whole-month range did not return exactly the owned patient');
 
     const refused = await context.request.post(reportUrl, {
-      headers, form: { ...form, startYear: '15.5m' }, maxRedirects: 0,
+      form: { ...form, startYear: '15.5m' }, maxRedirects: 0,
     });
     h.assert(refused.status() === 400 && !(await refused.text()).includes('Search Returned:'),
       'The fractional month bound did not fail before the report ran');
