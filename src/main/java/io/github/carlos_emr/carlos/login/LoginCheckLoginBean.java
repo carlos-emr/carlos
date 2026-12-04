@@ -211,7 +211,12 @@ public final class LoginCheckLoginBean {
      *   <li>Local (LAN) access: PIN required if bLocallockset == 1</li>
      *   <li>PIN must be at least 3 characters</li>
      *   <li>PIN encrypted if CarlosProperties.isPINEncripted() returns true</li>
+     *   <li>PIN compared in constant time</li>
      * </ul>
+     *
+     * <p>A PIN refusal and an expired account each spend one BCrypt verification against the
+     * decoy hash before refusing, as an unknown user does, so none of them answers faster than a
+     * wrong password.</p>
      *
      * <p>Password validation:
      * <ul>
@@ -232,7 +237,7 @@ public final class LoginCheckLoginBean {
      * @return String[] authentication result array (see description for format)
      * @see #getUserID() for Security record retrieval
      * @see #isWAN() for LAN/WAN detection
-     * @see #isPinCheckEnabled() for PIN policy checking
+     * @see #isPinRequired(Security, String) for PIN policy checking
      * @see SecurityManager#validatePassword for BCrypt password validation
      * @see SecurityManager#upgradeSavePasswordHash for legacy password migration
      */
@@ -247,21 +252,17 @@ public final class LoginCheckLoginBean {
             return cleanNullObj(LOG_PRE + "No Such User: " + username);
         }
 
-        // Encrypt PIN if encryption is enabled in configuration
-        String sPin = pin;
-        if (sPin != null && CarlosProperties.getInstance().isPINEncripted()) sPin = Misc.encryptPIN(sPin);
-
-        // Validate PIN for remote (WAN) access
-        if (this.isPinCheckEnabled() && isWAN() && security.getBRemotelockset() != null && security.getBRemotelockset().intValue() == 1 && (!sPin.equals(security.getPin()) || pin.length() < 3)) {
-            return cleanNullObj(LOG_PRE + "Pin-remote needed: " + username);
-        }
-        // Validate PIN for local (LAN) access
-        else if (this.isPinCheckEnabled() && !isWAN() && security.getBLocallockset() != null && security.getBLocallockset().intValue() == 1 && (!sPin.equals(security.getPin()) || pin.length() < 3)) {
-            return cleanNullObj(LOG_PRE + "Pin-local needed: " + username);
+        // Every refusal below spends the same BCrypt work as a password check, so the answer time
+        // does not tell a caller that the account exists and which check refused it.
+        boolean wan = isWAN();
+        if (isPinRequired(security, wan) && !pinMatches()) {
+            validateDummyPassword();
+            return cleanNullObj(LOG_PRE + (wan ? "Pin-remote needed: " : "Pin-local needed: ") + username);
         }
 
         // Check if account has expired (expiration date in the past)
         if (security.getBExpireset() != null && security.getBExpireset().intValue() == 1 && (security.getDateExpiredate() == null || security.getDateExpiredate().before(new Date()))) {
+            validateDummyPassword();
             return cleanNullObjExpire(LOG_PRE + "Expired: " + username);
         }
 
@@ -377,12 +378,72 @@ public final class LoginCheckLoginBean {
             justification = "Timing-only verification against the precomputed dummy BCrypt hash; "
                     + "neither result can authorize a login")
     private void validateDummyPassword() {
-        securityManager.validatePassword(password == null ? "" : password, missingUserDummySecurity());
+        validateDummyPassword(securityManager, password);
         if (password != null && password.indexOf(' ') >= 0) {
             // A failed real BCrypt login with spaces performs the same compatibility check.
             // Keep missing-user and legacy-plaintext failures at the same BCrypt work factor.
             securityManager.matchesPassword(password.replace(' ', '\b'), MISSING_USER_DUMMY_PASSWORD_HASH);
         }
+    }
+
+    /**
+     * Spends one BCrypt verification against the decoy hash, for a caller about to refuse an
+     * attempt without checking the account's own password.
+     *
+     * <p>Shared with the SOAP authentication path ({@code WsUtils}) so a refusal there costs what
+     * a real password check costs. The result is always {@code false} and is discarded.</p>
+     *
+     * @param securityManager the manager that verifies passwords
+     * @param password        the credential the caller sent; {@code null} is checked as empty
+     */
+    @SuppressFBWarnings(value = "HARD_CODE_PASSWORD",
+            justification = "Timing-only verification against the precomputed dummy BCrypt hash; "
+                    + "the result can never authorize a login")
+    // BCrypt timing-equalization decoy: the result is discarded and cannot authorize anything.
+    public static void validateDummyPassword(SecurityManager securityManager, String password) {
+        securityManager.validatePassword(password == null ? "" : password, missingUserDummySecurity());
+    }
+
+    /**
+     * Reports whether the web login would demand the legacy PIN from this account at this
+     * address.
+     *
+     * <p>The rule: the legacy PIN is enabled ({@code mfa.legacy.pin.enable}), the account does not
+     * use MFA, and the account's lock flag for the caller's network is set
+     * ({@code b_RemoteLockSet} from a WAN address, {@code b_LocalLockSet} from an address in
+     * {@code login_local_ip}).</p>
+     *
+     * @param security the account; must not be {@code null}
+     * @param ip       the caller's address, as {@code request.getRemoteAddr()} reports it
+     * @return {@code true} when a web login from {@code ip} must supply the PIN
+     */
+    public static boolean isPinRequired(Security security, String ip) {
+        return isPinRequired(security, !LoginCheckLogin.ipFound(ip));
+    }
+
+    private static boolean isPinRequired(Security security, boolean wan) {
+        if (!MfaManager.isOscarLegacyPinEnabled() || security.isUsingMfa()) {
+            return false;
+        }
+        Integer lockFlag = wan ? security.getBRemotelockset() : security.getBLocallockset();
+        return lockFlag != null && lockFlag.intValue() == 1;
+    }
+
+    /**
+     * Compares the supplied PIN with the stored one in constant time.
+     *
+     * <p>A missing PIN on either side, or one shorter than three characters, never matches.</p>
+     */
+    private boolean pinMatches() {
+        if (pin == null || pin.length() < 3) {
+            return false;
+        }
+        String supplied = CarlosProperties.getInstance().isPINEncripted() ? Misc.encryptPIN(pin) : pin;
+        String stored = security.getPin();
+        if (stored == null) {
+            return false;
+        }
+        return MessageDigest.isEqual(supplied.getBytes(StandardCharsets.UTF_8), stored.getBytes(StandardCharsets.UTF_8));
     }
 
     /**
@@ -551,14 +612,5 @@ public final class LoginCheckLoginBean {
     public Security getSecurity() {
         return (security);
     }
-
-	/**
-	 * Checks if PIN check is enabled globally and for the current user.
-	 *
-	 * @return true if PIN check is enabled and the user is not using MFA, false otherwise.
-	 */
-	private boolean isPinCheckEnabled() {
-		return MfaManager.isOscarLegacyPinEnabled() && !security.isUsingMfa();
-	}
 
 }

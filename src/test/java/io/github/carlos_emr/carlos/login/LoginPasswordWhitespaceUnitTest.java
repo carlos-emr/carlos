@@ -159,13 +159,15 @@ class LoginPasswordWhitespaceUnitTest extends CarlosUnitTestBase {
         account.setDateExpiredate(new Date(0));
         assertThat(login(RAW)).containsExactly("expired");
         assertThat(account.getPassword()).isEqualTo(hash);
-        verifyNoInteractions(manager);
+        // Only the timing decoy runs: the account's own hash is never tried or upgraded.
+        verifyAccountHashUntouched(hash);
         verify(dao, never()).merge(any(Security.class));
     }
 
     @Test
     void shouldRejectMissingRequiredPin_beforeCompatibilityMigration() {
-        account.setPassword(PasswordHashHelper.encodePassword(RAW.replace(' ', '\b')));
+        String hash = PasswordHashHelper.encodePassword(RAW.replace(' ', '\b'));
+        account.setPassword(hash);
         account.setBRemotelockset(1);
         account.setPin("1234");
         CarlosProperties properties = mock(CarlosProperties.class);
@@ -177,7 +179,13 @@ class LoginPasswordWhitespaceUnitTest extends CarlosUnitTestBase {
             bean.ini("whitespaceFixture", RAW, "", "127.0.0.1");
             assertThat(bean.authenticate()).isNull();
         }
-        verifyNoInteractions(manager);
+        verifyAccountHashUntouched(hash);
         verify(dao, never()).merge(any(Security.class));
+    }
+
+    private void verifyAccountHashUntouched(String hash) {
+        verify(manager, never()).validatePassword(any(), same(account));
+        verify(manager, never()).matchesPassword(any(), eq(hash));
+        verify(manager, never()).upgradeSavePasswordHash(any(), any());
     }
 }

@@ -28,18 +28,33 @@ import io.github.carlos_emr.carlos.commn.dao.SecurityDao;
 import io.github.carlos_emr.carlos.commn.model.Security;
 import io.github.carlos_emr.carlos.managers.SecurityManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
+import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.Misc;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.mockito.MockedStatic;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.util.Date;
+import java.util.List;
 
 import java.util.Arrays;
 import java.util.Collections;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.AdditionalMatchers.aryEq;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.same;
+import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -109,6 +124,17 @@ class LoginCheckLoginBeanUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    @DisplayName("shared decoy check should verify an empty password when given none")
+    void shouldCheckAnEmptyPassword_whenTheSharedDecoyGetsNull() {
+        LoginCheckLoginBean.validateDummyPassword(securityManager, null);
+
+        verify(securityManager).validatePassword(
+                eq(""),
+                argThat(security -> security != null
+                        && EXPECTED_MISSING_USER_DUMMY_PASSWORD_HASH.equals(security.getPassword())));
+    }
+
+    @Test
     @DisplayName("should validate dummy password hash when legacy password fails")
     void shouldValidateDummyPasswordHash_whenLegacyPasswordFails() {
         String username = "legacyUser";
@@ -164,5 +190,181 @@ class LoginCheckLoginBeanUnitTest extends CarlosUnitTestBase {
         // strAuth[4] is the comma-separated session role string; the inactive admin role must be absent.
         assertThat(result).isNotNull();
         assertThat(result[4]).isEqualTo("doctor");
+    }
+
+    /**
+     * Every refusal the bean makes before reaching the account's own password check must still
+     * cost one decoy BCrypt verification, otherwise a wrong PIN or an expired account answers in
+     * a few milliseconds and tells a caller that the username exists (F-08).
+     */
+    @Nested
+    @DisplayName("refusals before the password check")
+    class RefusalsBeforePasswordCheck {
+        private static final String USER = "timingUser";
+        private static final String PASSWORD = "WRONGPASS";
+        private static final String WAN_IP = "203.0.113.5";
+        private static final String LAN_IP = "10.255.0.7";
+
+        private MockedStatic<CarlosProperties> settings;
+        private CarlosProperties properties;
+        private Security account;
+
+        @BeforeEach
+        void configure() {
+            properties = mock(CarlosProperties.class);
+            when(properties.getProperty("mfa.legacy.pin.enable", "true")).thenReturn("true");
+            when(properties.getProperty("login_local_ip")).thenReturn("10.255");
+            settings = mockStatic(CarlosProperties.class);
+            settings.when(CarlosProperties::getInstance).thenReturn(properties);
+
+            account = new Security();
+            account.setProviderNo("999998");
+            // A modern (>= 20 character) stored hash: the real check would be one BCrypt.
+            account.setPassword(EXPECTED_MISSING_USER_DUMMY_PASSWORD_HASH.replace("YzOX", "AbCd"));
+            account.setPin("1234");
+            account.setBLocallockset(0);
+            account.setBRemotelockset(0);
+            account.setBExpireset(0);
+            when(securityDao.findByUserName(USER)).thenReturn(List.of(account));
+            when(secUserRoleDao.getUserRoles("999998")).thenReturn(Collections.emptyList());
+        }
+
+        @AfterEach
+        void restore() {
+            settings.close();
+        }
+
+        private String[] login(String pin, String ip) {
+            LoginCheckLoginBean bean = new LoginCheckLoginBean();
+            bean.ini(USER, PASSWORD, pin, ip);
+            return bean.authenticate();
+        }
+
+        private void verifyOnlyTheDecoyWasChecked() {
+            verify(securityManager).validatePassword(eq(PASSWORD), argThat(candidate -> candidate != null
+                    && EXPECTED_MISSING_USER_DUMMY_PASSWORD_HASH.equals(candidate.getPassword())));
+            verify(securityManager, never()).validatePassword(any(), same(account));
+        }
+
+        @Test
+        @DisplayName("should spend the decoy check when a remote PIN is wrong")
+        void shouldSpendDecoyCheck_whenRemotePinIsWrong() {
+            account.setBRemotelockset(1);
+
+            assertThat(login("9999", WAN_IP)).isNull();
+
+            verifyOnlyTheDecoyWasChecked();
+        }
+
+        @Test
+        @DisplayName("should spend the decoy check when a local PIN is wrong")
+        void shouldSpendDecoyCheck_whenLocalPinIsWrong() {
+            account.setBLocallockset(1);
+
+            assertThat(login("9999", LAN_IP)).isNull();
+
+            verifyOnlyTheDecoyWasChecked();
+        }
+
+        @Test
+        @DisplayName("should refuse without failing when a required PIN was never stored")
+        void shouldSpendDecoyCheck_whenStoredPinIsMissing() {
+            account.setBRemotelockset(1);
+            account.setPin(null);
+
+            assertThat(login("1234", WAN_IP)).isNull();
+
+            verifyOnlyTheDecoyWasChecked();
+        }
+
+        @Test
+        @DisplayName("should refuse without failing when the caller sent no PIN")
+        void shouldSpendDecoyCheck_whenCallerSentNoPin() {
+            account.setBRemotelockset(1);
+
+            assertThat(login(null, WAN_IP)).isNull();
+
+            verifyOnlyTheDecoyWasChecked();
+        }
+
+        @Test
+        @DisplayName("should refuse a PIN shorter than three characters even when it matches")
+        void shouldSpendDecoyCheck_whenMatchingPinIsTooShort() {
+            account.setBRemotelockset(1);
+            account.setPin("12");
+
+            assertThat(login("12", WAN_IP)).isNull();
+
+            verifyOnlyTheDecoyWasChecked();
+        }
+
+        @Test
+        @DisplayName("should spend the decoy check when the account has expired")
+        void shouldSpendDecoyCheck_whenAccountHasExpired() {
+            account.setBExpireset(1);
+            account.setDateExpiredate(new Date(0));
+
+            assertThat(login("", WAN_IP)).containsExactly("expired");
+
+            verifyOnlyTheDecoyWasChecked();
+        }
+
+        @Test
+        @DisplayName("should go on to the real password check when the required PIN matches")
+        void shouldCheckRealPassword_whenRequiredPinMatches() {
+            account.setBRemotelockset(1);
+
+            assertThat(login("1234", WAN_IP)).isNull();
+
+            verify(securityManager).validatePassword(eq(PASSWORD), same(account));
+        }
+
+        @Test
+        @DisplayName("should compare the stored form when PINs are kept encrypted")
+        void shouldCheckRealPassword_whenEncryptedPinMatches() {
+            when(properties.isPINEncripted()).thenReturn(true);
+            account.setBRemotelockset(1);
+            account.setPin(Misc.encryptPIN("1234"));
+
+            assertThat(login("1234", WAN_IP)).isNull();
+
+            verify(securityManager).validatePassword(eq(PASSWORD), same(account));
+        }
+
+        @Test
+        @DisplayName("should not ask an MFA account for the legacy PIN")
+        void shouldCheckRealPassword_whenAccountUsesMfa() {
+            account.setBRemotelockset(1);
+            account.setUsingMfa(true);
+
+            assertThat(login("", WAN_IP)).isNull();
+
+            verify(securityManager).validatePassword(eq(PASSWORD), same(account));
+        }
+
+        @Test
+        @DisplayName("should not ask for the PIN when the legacy PIN is switched off")
+        void shouldCheckRealPassword_whenLegacyPinIsDisabled() {
+            when(properties.getProperty("mfa.legacy.pin.enable", "true")).thenReturn("false");
+            account.setBRemotelockset(1);
+
+            assertThat(login("", WAN_IP)).isNull();
+
+            verify(securityManager).validatePassword(eq(PASSWORD), same(account));
+        }
+
+        @Test
+        @DisplayName("should compare PINs byte-wise in constant time")
+        void shouldComparePins_inConstantTime() {
+            account.setBRemotelockset(1);
+
+            try (MockedStatic<MessageDigest> digest = mockStatic(MessageDigest.class, CALLS_REAL_METHODS)) {
+                assertThat(login("9999", WAN_IP)).isNull();
+
+                digest.verify(() -> MessageDigest.isEqual(
+                        aryEq("9999".getBytes(StandardCharsets.UTF_8)),
+                        aryEq("1234".getBytes(StandardCharsets.UTF_8))));
+            }
+        }
     }
 }
