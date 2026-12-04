@@ -790,7 +790,26 @@ class LocalRunner(unittest.TestCase):
                                  "--ollama-url", "http://127.0.0.1:11434", "--runs-log", str(self.dir / "runs.log")])
         self.assertFalse(ledger.path_for_sha(freeze["_sha256"]).exists())  # no start written: the run is not spent
         self.assertFalse((self.dir / "held-back.jsonl").exists())
-        self.assertFalse((self.dir / "runs.log").exists())
+        self.assertEqual("", (self.dir / "runs.log").read_text(encoding="utf-8"))  # checked at the start, no line written
+
+    def test_a_run_log_that_cannot_be_written_is_refused_before_anything_is_read_or_sent(self):
+        # Supervisor, 4 Dec: the line is appended only after the run, so an unwritable log is refused at the start rather
+        # than letting a run complete and die unlogged (for example /root/supervisor missing on the clinic AI machine).
+        from unittest import mock  # noqa: PLC0415
+        read = []
+        command = ["--freeze", str(self.dir / "freeze.json"), "--split", "development", "--code", "local", "--run", "1",
+                   "--asset", ASSET, "--out-dir", str(self.dir), "--model-identity", LOCAL_ID,
+                   "--candidate-tools", str(self.tools), "--ollama-url", "http://127.0.0.1:11434"]
+        calls = self.state["calls"]
+        for log, refusal in ((self.dir / "no-such-folder" / "runs.log", "does not exist"),
+                             (self.dir, "cannot be opened for append")):
+            with self.subTest(log=log.name), mock.patch.object(holdout_runner, "preflight",
+                                                                lambda args, text: read.append(args)), \
+                    self.assertRaisesRegex(SystemExit, f"--runs-log: .*{refusal}.*nothing was read or sent"):
+                holdout_runner.main(command + ["--runs-log", str(log)])
+        self.assertEqual(([], calls), (read, self.state["calls"]))  # the freeze was not read, the model not called
+        self.assertFalse((self.dir / "no-such-folder").exists())
+        self.assertEqual([], list(self.dir.glob("*.jsonl")))
 
     def test_main_logs_only_to_the_runs_log_it_is_given(self):
         # Supervisor, 4 Dec: three FAKE local runs landed in /root/supervisor/carlos-ai-runs.log on 3 Dec, from a mutation

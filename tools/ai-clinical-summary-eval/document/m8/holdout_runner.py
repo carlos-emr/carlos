@@ -364,6 +364,22 @@ def preflight(args, freeze_text, check=freeze_v2.check, heads_reader=freeze_v2.r
     return freeze
 
 
+def runs_log_ready(path):
+    """The run log, checked at the START (supervisor, 4 Dec): its folder exists and the file opens for append now, or the run
+    is refused (SystemExit) before the freeze is read or any model is called. The line is appended only after the run, so a
+    log that cannot be written would otherwise let a run complete and then die unlogged, with no summary printed. Opening
+    for append creates an empty file if there is none; nothing is written to it here."""
+    path = Path(path)
+    if not path.parent.is_dir():
+        sys.exit(f"--runs-log: the folder {path.parent} does not exist; nothing was read or sent")
+    try:
+        with path.open("a", encoding="utf-8"):
+            pass
+    except OSError as error:
+        sys.exit(f"--runs-log: {path} cannot be opened for append ({type(error).__name__}); nothing was read or sent")
+    return path
+
+
 def main(argv=None):
     # allow_abbrev=False: `--out` must not be read as a short form of `--out-dir` (the record file's name is derived, never chosen)
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter, allow_abbrev=False)
@@ -392,6 +408,7 @@ def main(argv=None):
     parser.add_argument("--runs-log", type=Path, required=True, metavar="FILE",
                         help=f"the run log the cost line is appended to (real runs: {common.RUNS_LOG})")
     args = parser.parse_args(argv)
+    args.runs_log = runs_log_ready(args.runs_log)
     freeze = preflight(args, args.freeze.read_text(encoding="utf-8"))
     tools = args.baseline_tools if args.code == "baseline" else args.candidate_tools
     log_extra = ""
