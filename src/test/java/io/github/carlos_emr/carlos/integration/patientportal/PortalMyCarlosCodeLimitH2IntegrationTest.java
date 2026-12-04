@@ -56,8 +56,9 @@ import org.springframework.jdbc.datasource.DriverManagerDataSource;
  * <p>Here one patient asks from three FAKE devices. The first request ends after five wrong codes, the other two
  * are both emailed codes while the patient is still under the limit, and then wrong codes typed into them bring
  * the patient to exactly the limit, or to one below it. The right code for the second device is then turned away,
- * or accepted. The clinic-wide cap is not reached here: it needs other patients' wrong codes, and the sums are run
- * on real rows by {@link PortalMyCarlosCodeGuessLimitH2IntegrationTest}.
+ * or accepted. The clinic-wide cap is checked the same way: with the patient one below their own limit, another
+ * FAKE patient's ended code requests (copies of the patient's first, so the schema allows each row) bring the
+ * clinic to exactly its cap, or one below it, after the codes were emailed.
  *
  * <p>The schema is the Flyway migrations themselves (V1.0.21/22 for the coordination row, V1.0.83 to V1.0.85),
  * with only what H2 cannot read rewritten: character sets, collations and engines are dropped, {@code BOOLEAN}
@@ -151,10 +152,53 @@ class PortalMyCarlosCodeLimitH2IntegrationTest {
         var job = service(portal);
         String right = twoMoreCodesOut(job, portal, mail, 1);
 
+        assertTurnedAway(submitRight(job, portal, mail, right));
+    }
+
+    @Test
+    void shouldAcceptTheRightCode_whenTheSamePatientIsOneWrongCodeBelowTheLimit() throws Exception {
+        var portal = portal();
+        var mail = new FakeMail();
+        var job = service(portal);
+        String right = twoMoreCodesOut(job, portal, mail, 0);
+
+        assertAccepted(submitRight(job, portal, mail, right));
+    }
+
+    @Test
+    void shouldTurnAwayTheRightCode_whenOtherPatientsWrongCodesBringTheClinicToItsCap() throws Exception {
+        var portal = portal();
+        var mail = new FakeMail();
+        var job = service(portal);
+        // Patient 1 stays one below their own limit, so only the clinic-wide cap can turn the code away.
+        String right = twoMoreCodesOut(job, portal, mail, 0);
+        otherPatientsWrongCodes(clinicCap() - (PortalMyCarlosCodeGuessLimit.MAX_WRONG_CODES - 1));
+        assertEquals(Integer.toString(clinicCap()), sql("SELECT SUM(wrong_attempts) FROM mycarlos_device_approval_code"));
+
+        assertTurnedAway(submitRight(job, portal, mail, right));
+    }
+
+    @Test
+    void shouldAcceptTheRightCode_whenTheClinicIsOneWrongCodeBelowItsCap() throws Exception {
+        var portal = portal();
+        var mail = new FakeMail();
+        var job = service(portal);
+        String right = twoMoreCodesOut(job, portal, mail, 0);
+        otherPatientsWrongCodes(clinicCap() - PortalMyCarlosCodeGuessLimit.MAX_WRONG_CODES);
+        assertEquals(Integer.toString(clinicCap() - 1), sql("SELECT SUM(wrong_attempts) FROM mycarlos_device_approval_code"));
+
+        assertAccepted(submitRight(job, portal, mail, right));
+    }
+
+    /** The candidate device's right code, sent and settled. */
+    private static CodeSyncResult submitRight(PortalMyCarlosStaffApprovalService job, FakePortal portal, FakeMail mail,
+            String right) throws Exception {
         portal.send(UUID.fromString(SECOND_REQUEST), openChallengeFor("candidate"), right);
         later(30);
-        var settled = sync(job, mail);
+        return sync(job, mail);
+    }
 
+    private void assertTurnedAway(CodeSyncResult settled) throws Exception {
         // Counted as the second request's fifth wrong code, which also ends it; no device is accepted.
         assertEquals(0, settled.matched());
         assertEquals(1, settled.wrong());
@@ -169,17 +213,7 @@ class PortalMyCarlosCodeLimitH2IntegrationTest {
         assertEquals(Integer.valueOf(1), limited.getFirst().getDemographicId());
     }
 
-    @Test
-    void shouldAcceptTheRightCode_whenTheSamePatientIsOneWrongCodeBelowTheLimit() throws Exception {
-        var portal = portal();
-        var mail = new FakeMail();
-        var job = service(portal);
-        String right = twoMoreCodesOut(job, portal, mail, 0);
-
-        portal.send(UUID.fromString(SECOND_REQUEST), openChallengeFor("candidate"), right);
-        later(30);
-        var settled = sync(job, mail);
-
+    private void assertAccepted(CodeSyncResult settled) throws Exception {
         assertEquals(1, settled.matched());
         assertEquals(0, settled.wrong());
         assertEquals(1, settled.accepted());
@@ -232,6 +266,56 @@ class PortalMyCarlosCodeLimitH2IntegrationTest {
         assertEquals(PortalMyCarlosCodeGuessLimit.MAX_WRONG_CODES - 1 + thirdWrong,
                 PortalMyCarlosDeviceApprovalCode.MAX_WRONG + wrongCodesOf(SECOND_REQUEST) + wrongCodesOf(THIRD_REQUEST));
         return candidateCode.replace(" ", "").substring(0, 6);
+    }
+
+    /** The clinic-wide cap the job reads (the default here: the test properties do not set it). */
+    private static int clinicCap() {
+        return PortalMyCarlosCodeGuessLimit.clinicCapFromCarlosProperties();
+    }
+
+    /**
+     * Ended code requests of FAKE patient 2 in the window, {@code total} wrong codes in all: copies of patient 1's
+     * first request (its challenge and its code, five wrong), with new ids, so every row is one the schema allows.
+     * The last copy carries the remainder and is still open, as a code with fewer than five wrong is.
+     */
+    private static void otherPatientsWrongCodes(int total) throws Exception {
+        assertTrue(total > 0);
+        try (var c = PortalMyCarlosDeviceCodeSyncMariaIntegrationTest.source.getConnection(); var q = c.createStatement()) {
+            q.execute("CREATE LOCAL TEMPORARY TABLE seed_challenge AS SELECT * FROM mycarlos_device_approval_challenge"
+                    + " WHERE challenge_id IN (SELECT challenge_id FROM mycarlos_device_approval_code WHERE refused_at IS NOT NULL)");
+            q.execute("CREATE LOCAL TEMPORARY TABLE seed_code AS SELECT * FROM mycarlos_device_approval_code WHERE refused_at IS NOT NULL");
+            assertEquals("1", one(c, "SELECT COUNT(*) FROM seed_code"));
+            var random = new SecureRandom();
+            for (int left = total; left > 0; left -= PortalMyCarlosDeviceApprovalCode.MAX_WRONG) {
+                int wrong = Math.min(left, PortalMyCarlosDeviceApprovalCode.MAX_WRONG);
+                byte[] challenge = new byte[32];
+                random.nextBytes(challenge);
+                byte[] request = PortalMyCarlosDeviceApprovalService.Jdbc.uuid(UUID.randomUUID());
+                try (var s = c.prepareStatement("UPDATE seed_challenge SET challenge_id=?, request_id=?, demographic_no=2")) {
+                    s.setBytes(1, challenge);
+                    s.setBytes(2, request);
+                    assertEquals(1, s.executeUpdate());
+                }
+                try (var s = c.prepareStatement("UPDATE seed_code SET challenge_id=?, request_id=?, wrong_attempts=?")) {
+                    s.setBytes(1, challenge);
+                    s.setBytes(2, request);
+                    s.setInt(3, wrong);
+                    assertEquals(1, s.executeUpdate());
+                }
+                q.executeUpdate("UPDATE seed_code SET refused_at=NULL WHERE wrong_attempts<5");
+                assertEquals(1, q.executeUpdate("INSERT INTO mycarlos_device_approval_challenge SELECT * FROM seed_challenge"));
+                assertEquals(1, q.executeUpdate("INSERT INTO mycarlos_device_approval_code SELECT * FROM seed_code"));
+            }
+            q.execute("DROP TABLE seed_challenge");
+            q.execute("DROP TABLE seed_code");
+        }
+    }
+
+    private static String one(Connection c, String query) throws SQLException {
+        try (var q = c.prepareStatement(query); var r = q.executeQuery()) {
+            assertTrue(r.next());
+            return r.getString(1);
+        }
     }
 
     private static CodeSyncResult sync(PortalMyCarlosStaffApprovalService job, FakeMail mail) {
