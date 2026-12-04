@@ -210,9 +210,13 @@ public abstract class AbstractWs {
                 logger.warn("SOAP authorization denied for unauthenticated request: {}", data);
                 return;
             }
-            LogAction.addLogSynchronous(loggedInInfo, "ws.accessDenied", data);
+            writeDenialAudit(loggedInInfo, data);
         } catch (Exception auditFailure) {
             logger.warn("Failed to audit SOAP authorization denial", auditFailure);
         }
+    }
+
+    protected void writeDenialAudit(LoggedInInfo caller, String data) {
+        LogAction.addLogSynchronous(caller, "ws.accessDenied", data);
     }
 }

@@ -190,6 +190,10 @@ public interface DocumentDao extends AbstractDao<Document>, CdsExportPatientTabl
     public List<Document> findByProgramProviderDemographicUpdateDate(Integer programId, String providerNo,
                                                                      Integer demographicId, Date updatedAfterThisDateExclusive, int itemsToReturn);
 
+    /** Reads the scoped matching rows after a timestamp and ID, in that order. */
+    List<Document> findByProgramProviderDemographicUpdateDateAndId(Integer programId, String providerNo,
+            Integer demographicId, Date after, int afterId, int limit);
+
     /**
      * Retrieves demographic IDs since the specified date.
      */

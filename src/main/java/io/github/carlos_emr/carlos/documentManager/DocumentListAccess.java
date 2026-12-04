@@ -87,7 +87,7 @@ public final class DocumentListAccess {
                             number -> security.hasPrivilegeReadOnlyOrThrow(info, "_edoc", "r", number.toString())))) {
                         visible.add(document);
                     }
-                } catch (SecurityException denied) {
+                } catch (DocumentPatientLink.AccessDenied denied) {
                     // A denied source is hidden from the list.
                 }
             }

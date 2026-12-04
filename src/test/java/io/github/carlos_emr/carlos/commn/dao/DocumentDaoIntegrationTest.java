@@ -814,6 +814,30 @@ public class DocumentDaoIntegrationTest extends CarlosTestBase {
         }
 
         @Test
+        void shouldResumeScopedBatchWithinTheSameTimestamp() {
+            Document first = createDocumentWithCtl("lab", PROVIDER_NO, 'A', DEMO_ID);
+            first.setProgramId(1);
+            Document second = createDocumentWithCtl("consult", PROVIDER_NO, 'A', DEMO_ID);
+            second.setProgramId(-1);
+            Document otherProgram = createDocumentWithCtl("lab", PROVIDER_NO, 'A', DEMO_ID);
+            otherProgram.setProgramId(2);
+            createDocumentWithCtl("lab", "999002", 'A', DEMO_ID);
+            createDemographic(DEMO_ID + 1);
+            createDocumentWithCtl("lab", PROVIDER_NO, 'A', DEMO_ID + 1);
+            Document older = createDocumentWithCtl("lab", PROVIDER_NO, 'A', DEMO_ID);
+            older.setUpdatedatetime(yesterday);
+            entityManager.flush();
+            entityManager.clear();
+
+            assertThat(documentDao.findByProgramProviderDemographicUpdateDateAndId(
+                    1, PROVIDER_NO, DEMO_ID, yesterday, Integer.MAX_VALUE, 1))
+                    .extracting(Document::getDocumentNo).containsExactly(first.getDocumentNo());
+            assertThat(documentDao.findByProgramProviderDemographicUpdateDateAndId(
+                    1, PROVIDER_NO, DEMO_ID, today, first.getDocumentNo(), 10))
+                    .extracting(Document::getDocumentNo).containsExactly(second.getDocumentNo());
+        }
+
+        @Test
         @DisplayName("should respect items limit")
         void shouldRespectLimit_whenMoreRowsAvailable() {
             // Given

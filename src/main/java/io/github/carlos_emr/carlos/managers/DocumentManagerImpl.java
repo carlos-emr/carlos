@@ -335,9 +335,31 @@ public class DocumentManagerImpl implements DocumentManager {
 
         List<Document> results = documentDao.findByProgramProviderDemographicUpdateDate(programId, providerNo, demographicId, updatedAfterThisDateExclusive.getTime(), itemsToReturn);
 
-        LogAction.addLog(loggedInInfo, "DocumentManager.getDocumentsByProgramProviderDemographicDate", "programId=" + programId, "providerNo=" + providerNo, demographicId + "", "updatedAfterThisDateExclusive=" + updatedAfterThisDateExclusive.getTime());
+        logScopedDocumentFeed(loggedInInfo, programId, providerNo, demographicId, updatedAfterThisDateExclusive.getTime());
+        return results;
+    }
 
-        return (results);
+    @Override
+    @org.springframework.transaction.annotation.Transactional(
+            isolation = org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
+    public List<Document> getDocumentsByProgramProviderDemographicDateForSync(LoggedInInfo caller, Integer programId,
+            String providerNo, Integer demographicId, Date after, int limit,
+            java.util.function.Function<List<Document>, List<Document>> visible) {
+        if (!securityInfoManager.hasPrivilegeReadOnlyOrThrow(caller, "_edoc", "r", null)) {
+            throw new SecurityException("missing required sec object (_edoc)");
+        }
+        List<Document> results = AppointmentUpdatePages.soapFeed(after, false, limit,
+                (position, batch) -> documentDao.findByProgramProviderDemographicUpdateDateAndId(
+                        programId, providerNo, demographicId, new Date(position.millis()), position.id(), batch),
+                visible, Document::getUpdatedatetime, Document::getId);
+        logScopedDocumentFeed(caller, programId, providerNo, demographicId, after);
+        return results;
+    }
+
+    private void logScopedDocumentFeed(LoggedInInfo caller, Integer programId, String providerNo,
+            Integer demographicId, Date after) {
+        LogAction.addLog(caller, "DocumentManager.getDocumentsByProgramProviderDemographicDate", "programId=" + programId,
+                "providerNo=" + providerNo, demographicId + "", "updatedAfterThisDateExclusive=" + after);
     }
 
     public Integer saveDocument(LoggedInInfo loggedInInfo, EDoc edoc) {

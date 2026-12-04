@@ -501,21 +501,29 @@ public class DocumentDaoImpl extends AbstractDaoImpl<Document> implements Docume
     @Override
     public List<Document> findByProgramProviderDemographicUpdateDate(Integer programId, String providerNo,
                                                                      Integer demographicId, Date updatedAfterThisDateExclusive, int itemsToReturn) {
-        String sql = "select d from Document d, CtlDocument c "
-                + "where c.id.documentNo=d.documentNo and c.id.module='demographic' AND c.id.moduleId = ?1 "
-                + "and (d.programId=?2 or d.programId is null or d.programId=-1) "
-                + "and d.doccreator=?3 and d.updatedatetime>?4 order by d.updatedatetime";
+        return findByProgramProviderDemographicUpdateDateAndId(programId, providerNo, demographicId,
+                updatedAfterThisDateExclusive, Integer.MAX_VALUE, itemsToReturn);
+    }
 
-        Query query = entityManager.createQuery(sql);
-        query.setParameter(1, demographicId);
-        query.setParameter(2, programId);
-        query.setParameter(3, providerNo);
-        query.setParameter(4, updatedAfterThisDateExclusive);
-        setLimit(query, itemsToReturn);
-
-        @SuppressWarnings("unchecked")
-        List<Document> documents = query.getResultList();
-        return documents;
+    @Override
+    public List<Document> findByProgramProviderDemographicUpdateDateAndId(Integer programId, String providerNo,
+            Integer demographicId, Date after, int afterId, int limit) {
+        var query = entityManager.createQuery("""
+                select d from Document d, CtlDocument c
+                where c.id.documentNo = d.documentNo and c.id.module = 'demographic'
+                  and c.id.moduleId = :demographicId
+                  and (d.programId = :programId or d.programId is null or d.programId = -1)
+                  and d.doccreator = :providerNo
+                  and (d.updatedatetime > :after or (d.updatedatetime = :after and d.documentNo > :afterId))
+                order by d.updatedatetime, d.documentNo
+                """, Document.class);
+        query.setParameter("demographicId", demographicId);
+        query.setParameter("programId", programId);
+        query.setParameter("providerNo", providerNo);
+        query.setParameter("after", after);
+        query.setParameter("afterId", afterId);
+        setLimit(query, limit);
+        return query.getResultList();
     }
 
     // for integrator

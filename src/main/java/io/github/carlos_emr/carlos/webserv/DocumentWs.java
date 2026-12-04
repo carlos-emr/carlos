@@ -45,6 +45,7 @@ import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.PMmodule.service.ProgramManager;
 import io.github.carlos_emr.carlos.commn.model.CtlDocument;
 import io.github.carlos_emr.carlos.commn.model.Document;
+import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.managers.DocumentManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -107,10 +108,11 @@ public class DocumentWs extends AbstractWs {
         }
         DocumentListProfile.current();
         LoggedInInfo loggedInInfo = getLoggedInInfo();
-        List<Document> documents = documentManager.getDocumentsByProgramProviderDemographicDate(loggedInInfo, programId, providerNo, demographicId, updatedAfterThisDateExclusive, itemsToReturn);
+        List<Document> documents = documentManager.getDocumentsByProgramProviderDemographicDateForSync(loggedInInfo,
+                programId, providerNo, demographicId, updatedAfterThisDateExclusive.getTime(), itemsToReturn,
+                rows -> readableDocuments(loggedInInfo, rows));
         logger.debug("programId=" + programId + ", providerNo=" + providerNo + ", demographicId=" + demographicId + ", updatedAfterThisDateExclusive=" + DateFormatUtils.ISO_DATETIME_FORMAT.format(updatedAfterThisDateExclusive) + ", itemsToReturn=" + itemsToReturn + ", results=" + documents.size());
-        List<Document> readable = readableDocuments(loggedInInfo, documents);
-        return DocumentTransfer.getTransfers(loggedInInfo, readable);
+        return DocumentTransfer.getTransfers(loggedInInfo, documents);
     }
 
     public DocumentTransfer[] getDocumentsByDemographicIdAfter(@WebParam(name = "lastUpdate") Calendar lastUpdate, @WebParam(name = "demographicId") Integer demographicId) {
@@ -124,6 +126,12 @@ public class DocumentWs extends AbstractWs {
         List<Document> documents = documentManager.getDocumentsByDemographicIdUpdateAfterDate(loggedInInfo, demographicId, lastUpdate.getTime());
         List<Document> readable = readableDocuments(loggedInInfo, documents);
         return DocumentTransfer.getTransfers(loggedInInfo, readable);
+    }
+
+    @Override
+    protected void writeDenialAudit(LoggedInInfo caller, String data) {
+        // A denied request rolls its document snapshot back. The denial audit must still commit.
+        LogAction.addLogSynchronousInNewTransaction(caller, "ws.accessDenied", data);
     }
 
     private List<Document> readableDocuments(LoggedInInfo caller, List<Document> documents) {

@@ -79,6 +79,11 @@ public interface DocumentManager {
 
     public List<Document> getDocumentsByProgramProviderDemographicDate(LoggedInInfo loggedInInfo, Integer programId, String providerNo, Integer demographicId, Calendar updatedAfterThisDateExclusive, int itemsToReturn);
 
+    /** Reads the next visible SOAP sync page in the supplied program, provider and patient scope. */
+    List<Document> getDocumentsByProgramProviderDemographicDateForSync(LoggedInInfo caller, Integer programId,
+            String providerNo, Integer demographicId, Date after, int limit,
+            java.util.function.Function<List<Document>, List<Document>> visible);
+
     public Integer saveDocument(LoggedInInfo loggedInInfo, EDoc edoc);
 
 
