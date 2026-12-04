@@ -393,6 +393,36 @@ class PortalPaymentRequestServiceUnitTest {
     }
 
     @Test
+    void shouldKeepTheRowPendingAndResendItsOperation_whenTheCreateMeetsAPortalServerError() {
+        // A proxy's 504 can follow the portal's commit. The row must stay pending with its operation,
+        // so the next Send asks for the same request (the portal answers a repeat with the original)
+        // and the patient never gets a second one.
+        when(portal.createPaymentRequest(eq(123), any(), same(STAFF)))
+                .thenThrow(PatientPortalException.ofStatus(504, "/internal/carlos/patients/%d/payment-requests", null))
+                .thenReturn(confirmed(9, false));
+        assertThatThrownBy(() -> service.send(STAFF, "999998", 123, 55, "uninsured_service", DUE))
+                .isInstanceOfSatisfying(PatientPortalException.class,
+                        failure -> assertThat(failure.statusCode()).isEqualTo(504));
+        assertThat(persisted.getStatus()).isEqualTo(PortalPaymentRequest.PENDING);
+        assertThat(persisted.getPortalRequestId()).isNull();
+        String operation = persisted.getOperationId();
+        assertThat(operation).isNotBlank();
+        when(dao.findUnsettledForUpdate(55)).thenReturn(List.of(persisted));
+
+        service.send(STAFF, "999998", 123, 55, "uninsured_service", DUE);
+
+        ArgumentCaptor<PatientPortalPaymentRequestRequest> wire =
+                ArgumentCaptor.forClass(PatientPortalPaymentRequestRequest.class);
+        verify(portal, org.mockito.Mockito.times(2)).createPaymentRequest(eq(123), wire.capture(), same(STAFF));
+        assertThat(wire.getAllValues()).extracting(PatientPortalPaymentRequestRequest::operationId)
+                .containsExactly(operation, operation);
+        verify(dao, org.mockito.Mockito.times(1)).persist(any());
+        assertThat(persisted.getOperationId()).isEqualTo(operation);
+        assertThat(persisted.getPortalRequestId()).isEqualTo(9L);
+        assertThat(persisted.getStatus()).isEqualTo(PortalPaymentRequest.OPEN);
+    }
+
+    @Test
     void shouldLetStaffIssueARequestForTheNewBalance_afterALostCreateAndAPartialPayment() {
         when(portal.createPaymentRequest(eq(123), any(), same(STAFF)))
                 .thenThrow(PatientPortalException.ofTransportFailure("/payment-requests", new java.io.IOException()));

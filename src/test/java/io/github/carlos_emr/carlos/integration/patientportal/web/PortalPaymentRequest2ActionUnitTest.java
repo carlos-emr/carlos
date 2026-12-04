@@ -372,8 +372,9 @@ class PortalPaymentRequest2ActionUnitTest {
 
         assertThat(response.getStatus()).isEqualTo(502);
         assertThat(body.get("reason").asText()).isEqualTo("portal_unconfirmed");
+        // The audit row names the request whose withdrawal is unconfirmed.
         audit.verify(() -> LogAction.addLog(any(LoggedInInfo.class), eq("PortalPaymentRequest2Action.withdraw.unconfirmed"),
-                eq("PatientPortal"), eq("0"), eq("123"), eq("outcome=unconfirmed")));
+                eq("PatientPortal"), eq("9"), eq("123"), eq("outcome=unconfirmed")));
     }
 
     @Test

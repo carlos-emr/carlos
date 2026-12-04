@@ -175,8 +175,9 @@ public class PortalPaymentRequest2Action extends PortalJsonAction {
             if (mutationAttempted && isPortalServerError(exception)) {
                 // A 5xx after the send or withdraw left CARLOS (a proxy's 504 can follow the portal's
                 // commit) is an unknown outcome like a lost answer: staff check the list, never "not sent".
-                audit(session, "PortalPaymentRequest2Action." + method + ".unconfirmed", 0, patient,
-                        "outcome=unconfirmed");
+                // A withdraw names its request, so the audit row does too; a create has no id yet.
+                audit(session, "PortalPaymentRequest2Action." + method + ".unconfirmed",
+                        "withdraw".equals(method) ? requestId : 0, patient, "outcome=unconfirmed");
                 return unconfirmedPortalFailure(response, exception);
             }
             if (mutationAttempted) {
