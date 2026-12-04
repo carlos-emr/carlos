@@ -129,6 +129,13 @@ public class SecurityInfoManagerImpl implements SecurityInfoManager {
     }
 
     @Override
+    public boolean hasPrivilegeOrThrow(LoggedInInfo loggedInInfo, String objectName,
+            String privilege, String demographicNo) {
+        return evaluatePrivilege(loggedInInfo, objectName, privilege, demographicNo, true,
+                roleNames(loggedInInfo), OscarRoleObjectPrivilege::getPrivilegeProp);
+    }
+
+    @Override
     public boolean hasPrivilegeReadOnlyOrThrow(LoggedInInfo loggedInInfo, String objectName,
             String privilege, String demographicNo) {
         return evaluatePrivilege(loggedInInfo, objectName, privilege, demographicNo, false,
@@ -235,11 +242,11 @@ public class SecurityInfoManagerImpl implements SecurityInfoManager {
 
         if (!noMatchingRoleToSpecificPatient && OscarRoleObjectPrivilege.checkPrivilege(roleNames,
                 (Properties) v.get(0), (List<String>) v.get(1), (List<String>) v.get(2), NORIGHTS)) {
-            if (markAccountLocked) {
-                HttpSession returnSession = loggedInInfo.getSession();
+            HttpSession session = markAccountLocked ? loggedInInfo.getSession() : null;
+            if (session != null) {
                 // nosemgrep: tainted-session-from-http-request -- value is hardcoded boolean true, not user input
-                returnSession.setAttribute("accountLocked", true);
-                loggedInInfo.setSession(returnSession);
+                session.setAttribute("accountLocked", true);
+                loggedInInfo.setSession(session);
             }
         } else if (OscarRoleObjectPrivilege.checkPrivilege(roleNames, (Properties) v.get(0),
                 (List<String>) v.get(1), (List<String>) v.get(2), "x")) {

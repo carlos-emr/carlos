@@ -355,14 +355,14 @@ class AbstractWsPrivilegeUnitTest extends CarlosUnitTestBase {
         prescription.setDemographicId(55);
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_rx", "r", (String) null)).thenReturn(true);
         when(prescriptionManager.getPrescription(loggedInInfo, 44)).thenReturn(prescription);
-        when(securityInfoManager.hasPrivilege(loggedInInfo, "_rx", "r", "55")).thenReturn(false);
+        when(securityInfoManager.hasPrivilegeOrThrow(loggedInInfo, "_rx", "r", "55")).thenReturn(false);
 
         TestPrescriptionWs service = new TestPrescriptionWs(loggedInInfo, securityInfoManager);
         ReflectionTestUtils.setField(service, "prescriptionManager", prescriptionManager);
 
         org.assertj.core.api.Assertions.assertThat(service.getPrescription(44)).isNull();
         org.assertj.core.api.Assertions.assertThat(service.getPrescription(45)).isNull();
-        verify(securityInfoManager).hasPrivilege(loggedInInfo, "_rx", "r", "55");
+        verify(securityInfoManager).hasPrivilegeOrThrow(loggedInInfo, "_rx", "r", "55");
         verify(prescriptionManager).getPrescription(loggedInInfo, 44);
         verify(prescriptionManager, org.mockito.Mockito.never())
                 .getDrugsByScriptNo(loggedInInfo, 44, false);
@@ -652,7 +652,7 @@ class AbstractWsPrivilegeUnitTest extends CarlosUnitTestBase {
         Measurement measurement = new Measurement();
         measurement.setDemographicId(77);
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_measurement", "r", (String) null)).thenReturn(true);
-        when(securityInfoManager.hasPrivilege(loggedInInfo, "_measurement", "r", "77")).thenReturn(false);
+        when(securityInfoManager.hasPrivilegeOrThrow(loggedInInfo, "_measurement", "r", "77")).thenReturn(false);
         when(measurementManager.getMeasurement(loggedInInfo, 5)).thenReturn(measurement);
 
         TestMeasurementWs service = new TestMeasurementWs(loggedInInfo, securityInfoManager);
@@ -662,6 +662,25 @@ class AbstractWsPrivilegeUnitTest extends CarlosUnitTestBase {
         // what matters is that the transfer is never built for a patient the caller cannot read.
         org.assertj.core.api.Assertions.assertThat(service.getMeasurement(5)).isNull();
         org.assertj.core.api.Assertions.assertThat(service.getMeasurement(6)).isNull();
+    }
+
+    @Test
+    void shouldReportUnavailablePolicyForAnOtherwiseSuccessfulMeasurementLookup() {
+        SecurityInfoManager policy = mock(SecurityInfoManager.class);
+        MeasurementManager measurements = mock(MeasurementManager.class);
+        LoggedInInfo caller = loggedInInfo("101");
+        Measurement measurement = new Measurement();
+        measurement.setDemographicId(77);
+        when(policy.hasPrivilege(caller, "_measurement", "r", (String) null)).thenReturn(true);
+        when(measurements.getMeasurement(caller, 5)).thenReturn(measurement);
+        when(policy.hasPrivilegeOrThrow(caller, "_measurement", "r", "77"))
+                .thenThrow(new IllegalStateException("policy unavailable"));
+        var service = new TestMeasurementWs(caller, policy);
+        ReflectionTestUtils.setField(service, "measurementManager", measurements);
+
+        assertThatThrownBy(() -> service.getMeasurement(5))
+                .isInstanceOf(org.apache.cxf.binding.soap.SoapFault.class)
+                .hasMessage("Patient access could not be verified");
     }
 
     @Test

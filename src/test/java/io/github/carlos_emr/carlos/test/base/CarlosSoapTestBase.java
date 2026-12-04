@@ -184,6 +184,8 @@ public abstract class CarlosSoapTestBase extends CarlosUnitTestBase {
         SecurityInfoManager policy = createAndRegisterMock(SecurityInfoManager.class);
         when(policy.hasPrivilege(same(mockLoggedInInfo), anyString(), anyString(), nullable(String.class)))
             .thenReturn(true);
+        when(policy.hasPrivilegeOrThrow(same(mockLoggedInInfo), anyString(), anyString(), nullable(String.class)))
+            .thenReturn(true);
         when(policy.hasPrivilegeReadOnly(same(mockLoggedInInfo), anyString(), anyString(), nullable(String.class)))
             .thenReturn(true);
         when(policy.hasPrivilegeReadOnlyOrThrow(same(mockLoggedInInfo), anyString(), anyString(), nullable(String.class)))

@@ -823,6 +823,40 @@ public class SecurityInfoManagerUnitTest extends CarlosUnitTestBase {
             }
         }
 
+        @Test
+        void shouldRefuseANoRightsRequestWithoutRequiringASession() {
+            String patient = TEST_DEMOGRAPHIC_NO.toString();
+            setUpPrivilegeForObject(TEST_OBJECT_NAME + "$" + patient, ROLE_DOCTOR, SecurityInfoManager.NORIGHTS);
+            when(mockLoggedInInfo.getSession()).thenReturn(null);
+
+            assertThat(securityInfoManager.hasPrivilegeOrThrow(mockLoggedInInfo, TEST_OBJECT_NAME,
+                    SecurityInfoManager.READ, patient)).isFalse();
+
+            verify(mockSecObjPrivilegeDao, times(1)).findByObjectNames(any());
+            verify(mockLoggedInInfo, never()).setSession(any());
+        }
+
+        @Test
+        void shouldRecordTheLockForASessionBackedNoRightsRequest() {
+            String patient = TEST_DEMOGRAPHIC_NO.toString();
+            setUpPrivilegeForObject(TEST_OBJECT_NAME + "$" + patient, ROLE_DOCTOR, SecurityInfoManager.NORIGHTS);
+
+            assertThat(securityInfoManager.hasPrivilegeOrThrow(mockLoggedInInfo, TEST_OBJECT_NAME,
+                    SecurityInfoManager.READ, patient)).isFalse();
+
+            verify(mockLoggedInInfo, times(1)).getSession();
+            verify(mockSession).setAttribute("accountLocked", true);
+        }
+
+        @Test
+        void shouldPropagateFailedPrivilegeStorageInStrictMode() {
+            var unavailable = new IllegalStateException("policy unavailable");
+            when(mockSecObjPrivilegeDao.findByObjectNames(any())).thenThrow(unavailable);
+
+            assertThatThrownBy(() -> securityInfoManager.hasPrivilegeOrThrow(mockLoggedInInfo, TEST_OBJECT_NAME,
+                    SecurityInfoManager.READ, TEST_DEMOGRAPHIC_NO.toString())).isSameAs(unavailable);
+        }
+
         /** Verifies error handling behavior in privilege checking. */
         @Nested
         @DisplayName("Error Handling")

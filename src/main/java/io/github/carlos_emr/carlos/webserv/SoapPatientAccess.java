@@ -52,6 +52,19 @@ final class SoapPatientAccess {
                 && security.isAllowedAccessToPatientRecord(caller, patient);
     }
 
+    static boolean allowsRecordRead(SecurityInfoManager security, LoggedInInfo caller, String object,
+            String privilege, Integer patient) {
+        if (caller == null || patient == null || patient <= 0) {
+            return false;
+        }
+        try {
+            return security.hasPrivilegeOrThrow(caller, object, privilege, patient.toString())
+                    && security.isAllowedAccessToPatientRecord(caller, patient);
+        } catch (RuntimeException failure) {
+            throw new SoapFault("Patient access could not be verified", failure, SoapFault.FAULT_CODE_SERVER);
+        }
+    }
+
     static <T> Predicate<T> patientRows(SecurityInfoManager security, LoggedInInfo caller, String object,
             Function<T, Integer> patient) {
         Map<Integer, Boolean> decisions = new HashMap<>();

@@ -163,7 +163,10 @@ public abstract class AbstractWs {
     }
 
     protected void requirePatientAccess(String objectName, String privilege, Integer demographicNo) {
-        if (!checkPatientAccess(objectName, privilege, demographicNo)) {
+        LoggedInInfo caller = getLoggedInInfo();
+        if (caller == null || !SoapPatientAccess.allowed(getSecurityInfoManager(), caller,
+                objectName, privilege, demographicNo, false)) {
+            auditDenial(caller, objectName, privilege, demographicNo == null ? null : demographicNo.toString());
             throw new SecurityException("missing required sec object (" + objectName + ")");
         }
     }
@@ -171,8 +174,8 @@ public abstract class AbstractWs {
     /** Checks and audits a scoped decision when an ID lookup must hide unreadable records. */
     protected boolean checkPatientAccess(String objectName, String privilege, Integer demographicNo) {
         LoggedInInfo caller = getLoggedInInfo();
-        if (caller != null && SoapPatientAccess.allowed(getSecurityInfoManager(), caller,
-                objectName, privilege, demographicNo, false)) {
+        if (caller != null && SoapPatientAccess.allowsRecordRead(getSecurityInfoManager(), caller,
+                objectName, privilege, demographicNo)) {
             return true;
         }
         auditDenial(caller, objectName, privilege, demographicNo == null ? null : demographicNo.toString());
