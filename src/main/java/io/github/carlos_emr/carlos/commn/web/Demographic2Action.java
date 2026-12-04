@@ -283,10 +283,12 @@ public class Demographic2Action extends ActionSupport {
 
     /**
      * The country and province lookups serve only the demographic add/edit pages: they answer the same signed-in
-     * demographic reader as the other lookups of this action, never an anonymous request.
+     * demographic reader as the other lookups of this action, never an anonymous request. A request without a
+     * session is refused before the rights lookup, which would otherwise log the missing identity as an error.
      */
     private void requireDemographicRead() {
-        if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_demographic", "r", null)) {
+        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        if (loggedInInfo == null || !securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "r", null)) {
             throw new SecurityException("missing required sec object (_demographic)");
         }
     }

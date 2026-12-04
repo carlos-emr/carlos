@@ -79,7 +79,7 @@ class Demographic2ActionCountryCodesUnitTest extends CarlosUnitTestBase {
 
     @ParameterizedTest
     @ValueSource(strings = {"getSubdivisionCodes", "getCountryAndProvinceCodes"})
-    @DisplayName("should refuse a country lookup without a session")
+    @DisplayName("should refuse a country lookup without a session before any rights lookup")
     void shouldRefuseCountryLookup_whenThereIsNoSession(String method) {
         request.setParameter("method", method);
         sessions.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class))).thenReturn(null);
@@ -90,8 +90,8 @@ class Demographic2ActionCountryCodesUnitTest extends CarlosUnitTestBase {
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_demographic)");
 
-        verify(security).hasPrivilege(isNull(), eq("_demographic"), eq("r"), isNull());
-        verifyNoInteractions(demographics, archives, extensionArchives);
+        // A null identity never reaches the rights manager, which would log it as an unexpected error.
+        verifyNoInteractions(security, demographics, archives, extensionArchives);
         assertThat(response.getContentAsByteArray()).isEmpty();
     }
 

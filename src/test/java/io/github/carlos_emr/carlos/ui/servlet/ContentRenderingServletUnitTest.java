@@ -33,6 +33,7 @@ import io.github.carlos_emr.carlos.commn.dao.ClinicDAO;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.DrugDao;
 import io.github.carlos_emr.carlos.commn.dao.PrescriptionDao;
+import io.github.carlos_emr.carlos.commn.exception.PatientDirectiveException;
 import io.github.carlos_emr.carlos.commn.model.Prescription;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -43,8 +44,9 @@ import io.github.carlos_emr.carlos.web.PrescriptionQrCodeUIBean;
 /**
  * The prescription QR code ({@code /contentRenderingServlet/...?source=prescriptionQrCode}) is an
  * HL7 message carrying the patient's identity and medications. The servlet refuses a request
- * without a session (401) or without prescription read access (403) before any lookup, and answers
- * a prescription the caller may not read on its patient like one that does not exist (404).
+ * without a session (401) or without prescription read access (403) before any lookup. It answers a
+ * prescription whose patient the caller may not read, or whose record the caller may not open, like one
+ * that does not exist (404), the gate the Rx preview applies; a failed lookup is a 500, not a 404.
  *
  * @since 2026-12-04
  */
@@ -182,11 +184,86 @@ class ContentRenderingServletUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    @DisplayName("should render the QR code for a caller who may read the patient's prescriptions")
+    @DisplayName("should answer 404 when the caller may not open the prescription's patient record")
+    void shouldAnswerNotFound_whenPatientRecordIsClosedToCaller() throws Exception {
+        grantPrescriptionRead();
+        prescriptionOf(1373);
+        when(security.hasPrivilege(any(LoggedInInfo.class), eq("_rx"), eq("r"), eq("1373"))).thenReturn(true);
+        when(security.isAllowedAccessToPatientRecord(any(LoggedInInfo.class), eq(1373))).thenReturn(false);
+
+        servlet.doGet(request, response);
+
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
+        assertThat(response.getContentAsByteArray()).isEmpty();
+        verify(security).isAllowedAccessToPatientRecord(any(LoggedInInfo.class), eq(1373));
+        qrCodes.verifyNoInteractions();
+    }
+
+    @Test
+    @DisplayName("should answer 404 when a patient directive refuses the prescription's patient")
+    void shouldAnswerNotFound_whenPatientDirectiveRefusesAccess() throws Exception {
+        grantPrescriptionRead();
+        prescriptionOf(1373);
+        when(security.hasPrivilege(any(LoggedInInfo.class), eq("_rx"), eq("r"), eq("1373")))
+                .thenThrow(new PatientDirectiveException("directive"));
+
+        servlet.doGet(request, response);
+
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
+        qrCodes.verifyNoInteractions();
+    }
+
+    @Test
+    @DisplayName("should answer 404 for a malformed prescription id without a lookup")
+    void shouldAnswerNotFound_whenPrescriptionIdIsMalformed() throws Exception {
+        grantPrescriptionRead();
+        request.setParameter("prescriptionId", "5x");
+
+        servlet.doGet(request, response);
+
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
+        verifyNoInteractions(prescriptions);
+        qrCodes.verifyNoInteractions();
+    }
+
+    /**
+     * A failed lookup is a server fault, not an absent prescription: answering it 404 would tell the
+     * user the prescription does not exist and hide the outage from monitoring.
+     */
+    @Test
+    @DisplayName("should answer 500 when the prescription lookup fails")
+    void shouldAnswerServerError_whenPrescriptionLookupFails() throws Exception {
+        grantPrescriptionRead();
+        when(prescriptions.find(5)).thenThrow(new IllegalStateException("database unavailable"));
+
+        servlet.doGet(request, response);
+
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+        qrCodes.verifyNoInteractions();
+    }
+
+    @Test
+    @DisplayName("should answer 500 when the patient access check fails")
+    void shouldAnswerServerError_whenPatientAccessCheckFails() throws Exception {
+        grantPrescriptionRead();
+        prescriptionOf(1373);
+        when(security.hasPrivilege(any(LoggedInInfo.class), eq("_rx"), eq("r"), eq("1373"))).thenReturn(true);
+        when(security.isAllowedAccessToPatientRecord(any(LoggedInInfo.class), eq(1373)))
+                .thenThrow(new IllegalStateException("database unavailable"));
+
+        servlet.doGet(request, response);
+
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+        qrCodes.verifyNoInteractions();
+    }
+
+    @Test
+    @DisplayName("should render the QR code for a caller who may read the patient's prescriptions and record")
     void shouldRenderQrCode_whenPrescriptionReadIsGranted() throws Exception {
         grantPrescriptionRead();
         prescriptionOf(1373);
         when(security.hasPrivilege(any(LoggedInInfo.class), eq("_rx"), eq("r"), eq("1373"))).thenReturn(true);
+        when(security.isAllowedAccessToPatientRecord(any(LoggedInInfo.class), eq(1373))).thenReturn(true);
 
         servlet.doGet(request, response);
 

@@ -83,6 +83,7 @@ import io.github.carlos_emr.carlos.utility.LocaleUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
+import io.github.carlos_emr.carlos.utility.RefusalNotice;
 import io.github.carlos_emr.carlos.utility.SafeEncode;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.web.PrescriptionQrCodeUIBean;
@@ -142,22 +143,60 @@ public class FrmCustomedPDFServlet extends HttpServlet {
             "patientHIN", "patientPhone", "patientChartNo");
 
     /**
-     * Sends 401 for a request without a session and 403 for a caller without {@code _rx} read.
-     * The per-patient checks (signature, fax rights, identity binding) still follow for a caller
-     * who passes.
+     * The fax reply for a prescription that is unsigned, does not exist, or is not the caller's to
+     * read: one wording for all three, so it cannot be used to tell an existing script from a
+     * missing one.
+     */
+    private static final String FAX_NOT_SIGNED_REPLY =
+            "<div id='fax-failure'><h3>Error: the prescription is not signed. Sign it before faxing.</h3></div>";
+
+    /**
+     * Sends 401 for a request without a session and 403 for a caller without {@code _rx} read, each
+     * with a refusal key the error page shows as the reason, as {@link PrescriptionPdfServlet}'s input
+     * check does. The per-patient checks (patient gate, signature, fax rights, identity binding) still
+     * follow for a caller who passes.
      *
      * @return true when the refusal has been sent
      */
-    private boolean refusesCaller(LoggedInInfo loggedInInfo, HttpServletResponse res) throws java.io.IOException {
+    private boolean refusesCaller(HttpServletRequest req, LoggedInInfo loggedInInfo, HttpServletResponse res)
+            throws java.io.IOException {
         if (loggedInInfo == null) {
-            res.sendError(HttpServletResponse.SC_UNAUTHORIZED, "Login required");
+            RefusalNotice.send(req, res, HttpServletResponse.SC_UNAUTHORIZED, "error.refusal.loginRequired",
+                    "Login required");
             return true;
         }
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_rx", SecurityInfoManager.READ, null)) {
-            res.sendError(HttpServletResponse.SC_FORBIDDEN, "Prescription read privilege required");
+            RefusalNotice.send(req, res, HttpServletResponse.SC_FORBIDDEN, "error.refusal.prescriptionReadRequired",
+                    "Prescription read privilege required");
             return true;
         }
         return false;
+    }
+
+    /**
+     * Whether the caller may read prescriptions of the loaded prescription's own patient and open that
+     * patient's record: the gate the Rx preview and print pages ({@code RxRequestedPatientAccess}) and
+     * {@code ImageRenderingServlet} apply. Both paths render the prescription's page, and a print also
+     * its QR code, an HL7 message with the patient's identity and medications, so neither may start
+     * without it. A missing prescription, or one with no patient, never passes.
+     *
+     * <p>A patient directive that refuses the patient is a refusal like any other. Any other failure of
+     * the check propagates: the print answers it as a server error and the fax reports it as a failed
+     * preparation, never as a missing prescription.</p>
+     */
+    private boolean mayReadPrescriptionPatient(Prescription prescription, LoggedInInfo loggedInInfo) {
+        Integer patient = prescription == null ? null : prescription.getDemographicId();
+        if (patient == null || patient <= 0) {
+            return false;
+        }
+        try {
+            return securityInfoManager.hasPrivilege(loggedInInfo, "_rx", SecurityInfoManager.READ, String.valueOf(patient))
+                    && securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, patient);
+        } catch (PatientDirectiveException e) {
+            logger.warn("A directive refused the prescription's patient; refusing the render ({})",
+                    e.getClass().getSimpleName());
+            return false;
+        }
     }
 
     /**
@@ -233,7 +272,7 @@ public class FrmCustomedPDFServlet extends HttpServlet {
         // Defence in depth: LoginFilter answers an anonymous request first, but both paths read the
         // prescription, its signature and the patient, so the renderer refuses on its own before any
         // of that (and before a subclass's input check) should the filter ever be bypassed.
-        if (refusesCaller(loggedInInfo, res) || refusesRenderInput(req, res)) {
+        if (refusesCaller(req, loggedInInfo, res) || refusesRenderInput(req, res)) {
             return;
         }
 
@@ -245,11 +284,26 @@ public class FrmCustomedPDFServlet extends HttpServlet {
             // pre-check, the signature gate and the fax content binding below.
             prescription = requestedPrescription(req);
 
+            // Neither PDF is generated for a prescription whose own patient the caller may not read, or
+            // that does not exist. Withholding the signature alone left a print rendering the rest of the
+            // page and the prescription's QR code. The print answers as for a missing prescription; the
+            // fax keeps its single "not signed" reply, which never told the two apart.
+            if (!mayReadPrescriptionPatient(prescription, loggedInInfo)) {
+                if (isFax) {
+                    res.setContentType("text/html");
+                    res.getWriter().println(FAX_NOT_SIGNED_REPLY);
+                } else {
+                    RefusalNotice.send(req, res, HttpServletResponse.SC_NOT_FOUND,
+                            "error.refusal.prescriptionUnavailable", "Prescription not found");
+                }
+                return;
+            }
+
             // An authorization refusal must be reported as one. resolveSignatureImage withholds the
             // signature for a caller without _rx write on the patient, and reporting that as "not
             // signed" would send a read-only user to sign a script that IS signed (and that they could
             // not sign anyway). Only a caller who may already READ the script gets that specific
-            // message. A caller WITHOUT read falls through to the "not signed" reply below — the very
+            // message. A caller WITHOUT read has already had the "not signed" reply above — the very
             // same answer an id that matches no prescription produces — so the wording cannot be used
             // to tell an existing script from one that does not exist.
             if (isFax && isFaxDeniedByPrivilege(prescription, loggedInInfo)) {
@@ -263,7 +317,7 @@ public class FrmCustomedPDFServlet extends HttpServlet {
             signatureImage = resolveSignatureImage(req, loggedInInfo, prescription);
             if (isFax && signatureImage == null) {
                 res.setContentType("text/html");
-                res.getWriter().println("<div id='fax-failure'><h3>Error: the prescription is not signed. Sign it before faxing.</h3></div>");
+                res.getWriter().println(FAX_NOT_SIGNED_REPLY);
                 return;
             }
 

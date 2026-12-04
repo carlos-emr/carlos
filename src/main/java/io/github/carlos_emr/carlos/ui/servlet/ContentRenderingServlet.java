@@ -38,6 +38,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import org.apache.logging.log4j.Logger;
 
 import io.github.carlos_emr.carlos.commn.dao.PrescriptionDao;
+import io.github.carlos_emr.carlos.commn.exception.PatientDirectiveException;
 import io.github.carlos_emr.carlos.commn.model.Prescription;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LogSafe;
@@ -57,8 +58,11 @@ import io.github.carlos_emr.carlos.log.LogAction;
  * <p>
  * The only source is a prescription QR code: an HL7 message carrying the patient's identity and medications. The
  * servlet therefore refuses on its own, before any lookup, a request without a session (401) or without
- * {@code _rx} read (403), should LoginFilter ever be bypassed; and it answers a prescription the caller may not read
- * on its patient exactly like one that does not exist (404). A new source must bring its own gate.
+ * {@code _rx} read (403), should LoginFilter ever be bypassed. It answers a prescription whose patient the caller
+ * may not read prescriptions of, or whose record the caller may not open, exactly like one that does not exist
+ * (404): the same patient gate as the Rx preview and print pages and the prescription signature image. A failed
+ * lookup or rights check is a server error (500), never reported as a missing prescription. A new source must
+ * bring its own gate.
  */
 public final class ContentRenderingServlet extends HttpServlet {
     private static Logger logger = MiscUtils.getLogger();
@@ -126,37 +130,63 @@ public final class ContentRenderingServlet extends HttpServlet {
         }
     }
 
+    /**
+     * The content the request names, or {@code null} when there is none to show it: an unknown source, a malformed
+     * id, or a record that does not exist or is not the caller's to read. A failed lookup is not swallowed here:
+     * it reaches {@link #doGet}, which answers 500 rather than reporting an outage as a missing record.
+     */
     private Content getContent(HttpServletRequest request, LoggedInInfo loggedInInfo) {
         String source = request.getParameter("source");
-
-        try {
-            if (Source.prescriptionQrCode.name().equals(source))
-                return (getPrescriptionQrCodeContent(request, loggedInInfo));
-        } catch (Exception e) {
-            logger.error("Unexpected error.", e);
+        if (Source.prescriptionQrCode.name().equals(source)) {
+            return getPrescriptionQrCodeContent(request, loggedInInfo);
         }
-
         return null;
     }
 
     private Content getPrescriptionQrCodeContent(HttpServletRequest request, LoggedInInfo loggedInInfo) {
         // for prescriptions we need prescriptionId.
-        int prescriptionId = Integer.parseInt(request.getParameter("prescriptionId"));
+        int prescriptionId;
+        try {
+            prescriptionId = Integer.parseInt(request.getParameter("prescriptionId"));
+        } catch (NumberFormatException malformed) {
+            return null;
+        }
 
-        // The prescription must belong to a patient whose prescriptions the caller may read; otherwise it is not found.
+        // The prescription must belong to a patient the caller may read; otherwise it is not found.
         Prescription prescription = prescriptionDao.find(prescriptionId);
-        if (prescription == null || prescription.getDemographicId() == null
-                || !securityInfoManager.hasPrivilege(loggedInInfo, "_rx", SecurityInfoManager.READ,
-                        String.valueOf(prescription.getDemographicId()))) {
+        if (prescription == null || !mayReadPrescriptionsOf(loggedInInfo, prescription.getDemographicId())) {
             return null;
         }
 
         Content content = new Content();
         content.contentType = getServletContext().getMimeType("prescription_" + prescriptionId + "qr_code.png");
         content.data = PrescriptionQrCodeUIBean.getPrescriptionHl7QrCodeImage(prescriptionId);
+        if (content.data == null) {
+            // The bean has logged why (without the message's clinical values); this is a server fault.
+            throw new IllegalStateException("Prescription QR code generation failed");
+        }
 
         LogAction.addLog(loggedInInfo.getLoggedInProviderNo(), getClass().getSimpleName(), "getPrescriptionQrCodeContent", "prescriptionId=" + prescriptionId);
 
         return (content);
+    }
+
+    /**
+     * Whether the caller may read prescriptions of this patient and open the patient's record: the gate the Rx
+     * preview and print pages ({@code RxRequestedPatientAccess}) and the prescription signature image
+     * ({@link ImageRenderingServlet}) apply. A patient directive that refuses the patient is a refusal like any
+     * other; any other failure of the check propagates, so it is answered as a server error.
+     */
+    private boolean mayReadPrescriptionsOf(LoggedInInfo loggedInInfo, Integer demographicId) {
+        if (demographicId == null || demographicId <= 0) {
+            return false;
+        }
+        try {
+            return securityInfoManager.hasPrivilege(loggedInInfo, "_rx", SecurityInfoManager.READ,
+                    String.valueOf(demographicId))
+                    && securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, demographicId);
+        } catch (PatientDirectiveException directive) {
+            return false;
+        }
     }
 }

@@ -429,16 +429,17 @@ class Contact2ActionUnitTest extends CarlosWebTestBase {
      * granted (the default fixture grants every right to a non-null session).
      */
     @ParameterizedTest(name = "{0} without a session")
-    @CsvSource({"viewContact, r", "searchAllContacts, r", "addContact, w", "addProContact, w",
-            "editContact, w", "editProContact, w"})
-    void shouldRefuseDirectoryTarget_whenThereIsNoSession(String method, String right) {
+    @ValueSource(strings = {"viewContact", "searchAllContacts", "addContact", "addProContact", "editContact",
+            "editProContact"})
+    void shouldRefuseDirectoryTarget_whenThereIsNoSession(String method) {
         directoryTarget(method);
         mockSession.removeAttribute(LoggedInInfo.class.getName() + ".LOGGED_IN_INFO_KEY");
         withDirectoryDependencies(() -> {
             assertThatThrownBy(() -> new Contact2Action().execute())
                     .isInstanceOf(SecurityException.class)
                     .hasMessage("missing required sec object (_demographic)");
-            verify(mockSecurityInfoManager).hasPrivilege(isNull(), eq("_demographic"), eq(right), isNull());
+            // A null identity never reaches the rights manager, which would log it as an unexpected error.
+            verifyNoInteractions(mockSecurityInfoManager);
             verifyNoDirectoryRead();
         });
     }
@@ -477,6 +478,73 @@ class Contact2ActionUnitTest extends CarlosWebTestBase {
             } else if (method.equals("editProContact")) {
                 assertThat(mockRequest.getAttribute("pcontact")).isSameAs(professional);
             }
+        });
+    }
+
+    /** A personal contact row of patient {@value #DEMOGRAPHIC_NO}, as the contact table holds it. */
+    private DemographicContact personalContactRow() {
+        DemographicContact association = new DemographicContact();
+        ReflectionTestUtils.setField(association, "id", 71); // the entity has no id setter
+        association.setDemographicNo(Integer.parseInt(DEMOGRAPHIC_NO));
+        association.setCategory(DemographicContact.CATEGORY_PERSONAL);
+        return association;
+    }
+
+    /**
+     * The edit form of a patient's personal contact shows that patient's contact row and leads only to
+     * {@code saveContact}, which needs write on the patient. The general directory write is not enough: a
+     * patient-specific refusal must stop the form before the row's details are read.
+     */
+    @Test
+    void shouldRefuseContactEdit_whenPatientWriteIsDenied() {
+        directoryTarget("editContact");
+        addRequestParameter("demographicContactId", "71");
+        when(mockDemographicContactDao.find(71)).thenReturn(personalContactRow());
+        when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("w"),
+                eq(DEMOGRAPHIC_NO))).thenReturn(false);
+        withDirectoryDependencies(() -> {
+            assertThatThrownBy(() -> new Contact2Action().execute())
+                    .isInstanceOf(SecurityException.class)
+                    .hasMessage("missing required sec object (_demographic)");
+            verify(mockSecurityInfoManager).hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("w"),
+                    eq(DEMOGRAPHIC_NO));
+            verifyNoInteractions(mockDemographicManager);
+            assertThat(mockRequest.getAttribute("contact")).isNull();
+        });
+    }
+
+    /** A row that does not exist is refused exactly like a row on a patient the caller may not change. */
+    @Test
+    void shouldRefuseContactEdit_whenContactRowDoesNotExist() {
+        directoryTarget("editContact");
+        addRequestParameter("demographicContactId", "71");
+        withDirectoryDependencies(() -> {
+            assertThatThrownBy(() -> new Contact2Action().execute())
+                    .isInstanceOf(SecurityException.class)
+                    .hasMessage("missing required sec object (_demographic)");
+            verifyNoInteractions(mockDemographicManager);
+            assertThat(mockRequest.getAttribute("contact")).isNull();
+        });
+    }
+
+    @Test
+    void shouldRenderContactEdit_whenPatientWriteIsGranted() {
+        directoryTarget("editContact");
+        addRequestParameter("demographicContactId", "71");
+        when(mockDemographicContactDao.find(71)).thenReturn(personalContactRow());
+        io.github.carlos_emr.carlos.commn.model.Contact details = new io.github.carlos_emr.carlos.commn.model.Contact();
+        details.setLastName("FAKE-Contact");
+        DemographicContact detailed = personalContactRow();
+        detailed.setRole("Mother");
+        detailed.setDetails(details);
+        when(mockDemographicManager.getPersonalEmergencyContactById(any(LoggedInInfo.class), eq(71))).thenReturn(detailed);
+        withDirectoryDependencies(() -> {
+            assertThat(new Contact2Action().execute()).isEqualTo("cForm");
+            verify(mockSecurityInfoManager).hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("w"),
+                    eq(DEMOGRAPHIC_NO));
+            assertThat(mockRequest.getAttribute("contact")).isSameAs(details);
+            assertThat(mockRequest.getAttribute("ecRelationship")).isEqualTo("Mother");
+            assertThat(mockRequest.getAttribute("demographicContactId")).isEqualTo(71);
         });
     }
 

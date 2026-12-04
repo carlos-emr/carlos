@@ -499,13 +499,15 @@ public class Contact2Action extends ActionSupport {
      * Refuses a directory view, search or form before it reads a contact row. The views and search
      * need patient-directory read; the add and edit forms lead only to {@link #saveContact()} or
      * {@link #saveProContact()}, so they need the write those saves check, as
-     * {@link #editHealthCareTeam()} does. A request without a session is refused by the same check.
+     * {@link #editHealthCareTeam()} does. A request without a session is refused with the same
+     * exception before the rights lookup, which would otherwise log the missing identity as an error.
      *
      * @param right {@code r} or {@code w}
-     * @throws SecurityException when the caller lacks the right on {@code _demographic}
+     * @throws SecurityException when there is no session or the caller lacks the right on {@code _demographic}
      */
     private void requireDirectoryRight(String right) {
-        if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_demographic", right, null)) {
+        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        if (loggedInInfo == null || !securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", right, null)) {
             throw new SecurityException("missing required sec object (_demographic)");
         }
     }
@@ -608,9 +610,18 @@ public class Contact2Action extends ActionSupport {
 
         if (StringUtils.isNotBlank(demographicContactId)) {
 
-            DemographicContact demographicContact = demographicManager.getPersonalEmergencyContactById(
-                    LoggedInInfo.getLoggedInInfoFromSession(request),
-                    Integer.parseInt(demographicContactId));
+            // The row belongs to one patient, and this form leads only to saveContact, which needs write on that
+            // patient: check it here, against the stored row, before its details are read. A row that does not
+            // exist is refused the same way, so the answer does not tell an existing row from a forbidden one.
+            LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+            int associationId = Integer.parseInt(demographicContactId);
+            DemographicContact owned = demographicContactDao.find(associationId);
+            if (owned == null) {
+                throw new SecurityException("missing required sec object (_demographic)");
+            }
+            requireContactWriteAccess(loggedInInfo, Integer.toString(owned.getDemographicNo()));
+            DemographicContact demographicContact =
+                    demographicManager.getPersonalEmergencyContactById(loggedInInfo, associationId);
             contact = demographicContact.getDetails();
             request.setAttribute("ecRelationship", demographicContact.getRole());
             request.setAttribute("demographicContactId", demographicContact.getId());

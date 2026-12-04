@@ -13,6 +13,7 @@ import io.github.carlos_emr.carlos.commn.dao.DrugDao;
 import io.github.carlos_emr.carlos.commn.dao.FaxConfigDao;
 import io.github.carlos_emr.carlos.commn.dao.FaxJobDao;
 import io.github.carlos_emr.carlos.commn.dao.PrescriptionDao;
+import io.github.carlos_emr.carlos.commn.model.Prescription;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.DigitalSignatureManager;
 import io.github.carlos_emr.carlos.managers.FaxManager;
@@ -100,6 +101,7 @@ class PrescriptionPdfServletUnitTest extends CarlosUnitTestBase {
                 : RxSatelliteClinicAddress.html("Dr A", "Satellite Clinic", "2 North Ave", "Barrie", "ON",
                         "L4M 1A1", "", "", "Tel", "Fax"));
         MockHttpServletResponse response = new MockHttpServletResponse();
+        readablePrescription(request);
         LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
         when(loggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
         try (MockedStatic<LoggedInInfo> login = mockStatic(LoggedInInfo.class);
@@ -171,8 +173,20 @@ class PrescriptionPdfServletUnitTest extends CarlosUnitTestBase {
         assertThat(response.getStatus()).isEqualTo(signedIn ? HttpServletResponse.SC_FORBIDDEN
                 : HttpServletResponse.SC_UNAUTHORIZED);
         assertThat(response.getContentAsByteArray()).isEmpty();
-        assertThat(request.getAttribute(io.github.carlos_emr.carlos.utility.RefusalNotice.KEY_ATTRIBUTE)).isNull();
+        // The gate's own reason, not the satellite-address one: the input check never ran.
+        assertThat(request.getAttribute(io.github.carlos_emr.carlos.utility.RefusalNotice.KEY_ATTRIBUTE))
+                .isEqualTo(signedIn ? "error.refusal.prescriptionReadRequired" : "error.refusal.loginRequired");
         verifyNoInteractions(prescriptions);
+    }
+
+    /** Names prescription 1 of patient 1 in {@code request}, readable by the caller, as the Rx print page does. */
+    private void readablePrescription(MockHttpServletRequest request) {
+        request.setParameter("scriptId", "1");
+        Prescription prescription = new Prescription();
+        prescription.setDemographicId(1);
+        when(prescriptions.find(1)).thenReturn(prescription);
+        when(security.hasPrivilege(any(LoggedInInfo.class), eq("_rx"), eq("r"), eq("1"))).thenReturn(true);
+        when(security.isAllowedAccessToPatientRecord(any(LoggedInInfo.class), eq(1))).thenReturn(true);
     }
 
     private void serviceSignedIn(MockHttpServletRequest request, MockHttpServletResponse response) throws Exception {

@@ -52,7 +52,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verify;
@@ -151,21 +150,28 @@ class MeasurementData2ActionMethodGuardUnitTest extends CarlosUnitTestBase {
         verify(security).hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("r"), eq("1373"));
     }
 
-    /** Sets the parameters each JSON lookup by type reads; the two lookups name the patient differently. */
-    private void lookupByType(String action) {
+    /**
+     * Sets only the parameters the named lookup reads: getDataByType names the patient {@code demoNo} and its types
+     * {@code typeList}, getMeasurementsByType {@code demographicNo} and {@code measurementType}. Setting both pairs
+     * would let a lookup that read the other endpoint's parameter pass.
+     */
+    private void lookupByType(String action, String patient) {
         request.setMethod("GET");
         request.setParameter("action", action);
-        request.setParameter("demoNo", "1373");
-        request.setParameter("typeList", "WT");
-        request.setParameter("demographicNo", "1373");
-        request.setParameter("measurementType", "WT");
+        if ("getDataByType".equals(action)) {
+            request.setParameter("demoNo", patient);
+            request.setParameter("typeList", "WT");
+        } else {
+            request.setParameter("demographicNo", patient);
+            request.setParameter("measurementType", "WT");
+        }
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"getDataByType", "getMeasurementsByType"})
-    @DisplayName("should refuse a lookup by type without a session before reading any measurement")
+    @DisplayName("should refuse a lookup by type without a session before any rights lookup or measurement read")
     void shouldRefuseLookupByType_whenThereIsNoSession(String action) {
-        lookupByType(action);
+        lookupByType(action, "1373");
         loggedIn.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class))).thenReturn(null);
         // A signed-in caller would be granted; the anonymous request still must not be.
         when(security.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("r"), eq("1373"))).thenReturn(true);
@@ -174,8 +180,8 @@ class MeasurementData2ActionMethodGuardUnitTest extends CarlosUnitTestBase {
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_demographic)");
 
-        verify(security).hasPrivilege(isNull(), eq("_demographic"), eq("r"), eq("1373"));
-        verifyNoInteractions(measurements);
+        // A null identity never reaches the rights manager, which would log it as an unexpected error.
+        verifyNoInteractions(security, measurements);
         assertThat(response.getContentAsByteArray()).isEmpty();
     }
 
@@ -183,7 +189,7 @@ class MeasurementData2ActionMethodGuardUnitTest extends CarlosUnitTestBase {
     @ValueSource(strings = {"getDataByType", "getMeasurementsByType"})
     @DisplayName("should refuse a lookup by type for a caller who may not read the patient")
     void shouldRefuseLookupByType_whenPatientReadIsDenied(String action) {
-        lookupByType(action);
+        lookupByType(action, "1373");
 
         assertThatThrownBy(() -> new MeasurementData2Action().execute())
                 .isInstanceOf(SecurityException.class)
@@ -194,10 +200,50 @@ class MeasurementData2ActionMethodGuardUnitTest extends CarlosUnitTestBase {
         assertThat(response.getContentAsByteArray()).isEmpty();
     }
 
+    /**
+     * The lookup reads the number {@code Integer.parseInt} makes of the parameter, so the rights check must judge that
+     * same number: {@code 0123} or {@code +123} has no patient-specific row of its own and would otherwise fall back
+     * to the general privilege of a caller whom {@code _demographic$123} refuses.
+     */
+    @ParameterizedTest
+    @CsvSource({"getDataByType,0123", "getDataByType,+123", "getMeasurementsByType,0123",
+            "getMeasurementsByType,+123"})
+    @DisplayName("should judge the patient number the lookup reads, not its spelling in the request")
+    void shouldRefuseLookupByType_whenAliasNamesARestrictedPatient(String action, String alias) {
+        lookupByType(action, alias);
+        when(security.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("r"), any(String.class)))
+                .thenReturn(true);
+        when(security.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("r"), eq("123"))).thenReturn(false);
+
+        assertThatThrownBy(() -> new MeasurementData2Action().execute())
+                .isInstanceOf(SecurityException.class)
+                .hasMessage("missing required sec object (_demographic)");
+
+        verify(security).hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("r"), eq("123"));
+        verifyNoInteractions(measurements);
+    }
+
+    @ParameterizedTest
+    @CsvSource(value = {"getDataByType,abc", "getDataByType,''", "getDataByType,0", "getDataByType,-5",
+            "getDataByType,2147483648", "getMeasurementsByType,abc", "getMeasurementsByType,''",
+            "getMeasurementsByType,0", "getMeasurementsByType,-5", "getMeasurementsByType,2147483648"})
+    @DisplayName("should refuse a lookup by type that names no valid patient before any rights lookup")
+    void shouldRefuseLookupByType_whenPatientNumberIsInvalid(String action, String patient) {
+        lookupByType(action, patient);
+        when(security.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("r"), any(String.class)))
+                .thenReturn(true);
+
+        assertThatThrownBy(() -> new MeasurementData2Action().execute())
+                .isInstanceOf(SecurityException.class)
+                .hasMessage("missing required sec object (_demographic)");
+
+        verifyNoInteractions(security, measurements);
+    }
+
     @Test
     @DisplayName("should return the latest value of each type to a caller who may read the patient")
     void shouldReturnLatestValueByType_whenPatientReadIsGranted() throws Exception {
-        lookupByType("getDataByType");
+        lookupByType("getDataByType", "1373");
         when(security.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("r"), eq("1373"))).thenReturn(true);
         Measurement weight = new Measurement();
         weight.setDataField("70");
@@ -212,7 +258,7 @@ class MeasurementData2ActionMethodGuardUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should return the patient's measurements of a type to a caller who may read the patient")
     void shouldReturnMeasurementsOfType_whenPatientReadIsGranted() throws Exception {
-        lookupByType("getMeasurementsByType");
+        lookupByType("getMeasurementsByType", "1373");
         when(security.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("r"), eq("1373"))).thenReturn(true);
         Measurement weight = new Measurement(41);
         weight.setType("WT");

@@ -412,12 +412,9 @@ public class MeasurementData2Action extends ActionSupport {
     }
 
     public String getDataByType() throws Exception {
-        String demoNo = request.getParameter("demoNo");
         // The values are the patient's own measurements: the same patient read check as the other reads, before any
         // lookup (an anonymous request reaches no measurement even if LoginFilter were bypassed).
-        if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_demographic", "r", demoNo)) {
-            throw new SecurityException("missing required sec object (_demographic)");
-        }
+        int demographicNo = requireReadablePatient(request.getParameter("demoNo"));
         String typeList = request.getParameter("typeList");
         String searchDate = request.getParameter("searchDate");
         String[] type_list = typeList.split(",");
@@ -437,7 +434,7 @@ public class MeasurementData2Action extends ActionSupport {
             }
         }
         for (int i = 0; i < type_list.length; i++) {
-            List<Measurement> m = measurementDao.findMeasurementByTypeAndDate(Integer.parseInt(demoNo), type_list[i], start, end);
+            List<Measurement> m = measurementDao.findMeasurementByTypeAndDate(demographicNo, type_list[i], start, end);
             if (m.size() > 0) {
                 json.put(type_list[i], m.get(0).getDataField());
             } else {
@@ -463,14 +460,11 @@ public class MeasurementData2Action extends ActionSupport {
      * @return JSON object containing measurement data
      */
     public String getMeasurementsByType() throws NumberFormatException, IOException {
-        String demographicNo = request.getParameter("demographicNo");
+        int demographicNo = requireReadablePatient(request.getParameter("demographicNo"));
         String measurementType = request.getParameter("measurementType");
-        if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_demographic", "r", demographicNo)) {
-            throw new SecurityException("missing required sec object (_demographic)");
-        }
 
         ObjectNode json = objectMapper.createObjectNode();
-        List<Measurement> measurements = measurementDao.findByType(Integer.parseInt(demographicNo), measurementType);
+        List<Measurement> measurements = measurementDao.findByType(demographicNo, measurementType);
         if (measurements.isEmpty()) {
             json.put("-1", "No Results Found");
         } else {
@@ -489,6 +483,32 @@ public class MeasurementData2Action extends ActionSupport {
 
         writeJson(json.toString());
         return null;
+    }
+
+    /**
+     * The patient a lookup by type names, as the number the lookup itself reads, once the caller may read that
+     * patient. The rights check judges the parsed number, never the raw parameter: {@code 0123} or {@code +123}
+     * reads patient 123 but has no patient-specific privilege row of its own, so checking its spelling would fall
+     * back to the general privilege of a caller whom {@code _demographic$123} refuses. A request without a session,
+     * or whose parameter is not a positive patient number, is refused before any rights lookup.
+     *
+     * @param rawDemographicNo the request parameter naming the patient
+     * @return the patient number to look up
+     * @throws SecurityException when there is no session, no valid patient number, or no read access to it
+     */
+    private int requireReadablePatient(String rawDemographicNo) {
+        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        int demographicNo;
+        try {
+            demographicNo = Integer.parseInt(rawDemographicNo);
+        } catch (NumberFormatException malformed) {
+            demographicNo = 0;
+        }
+        if (loggedInInfo == null || demographicNo <= 0 || !securityInfoManager.hasPrivilege(loggedInInfo,
+                "_demographic", SecurityInfoManager.READ, Integer.toString(demographicNo))) {
+            throw new SecurityException("missing required sec object (_demographic)");
+        }
+        return demographicNo;
     }
 
     private void writeJson(String json) throws IOException {
