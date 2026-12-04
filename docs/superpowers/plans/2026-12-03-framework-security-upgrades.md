@@ -73,6 +73,12 @@
 - Modify: `src/main/java/io/github/carlos_emr/carlos/app/HttpMethodGuardFilter.java` (path derivation around line 453)
 - Modify: `src/main/java/io/github/carlos_emr/carlos/sec/LoginFilter.java` (`requestURI` at line 389)
 - Test: `src/test/java/io/github/carlos_emr/carlos/app/HttpMethodGuardFilterUnitTest.java`, `src/test/java/io/github/carlos_emr/carlos/sec/LoginFilterUnitTest.java`
+- Added by the final review and the PR review (same helper, same class of bug):
+  - `CarlosCsrfGuardFilter.java`: CSRF validation sees the container path (`;.ico` and `/ws/..;` exemption bypasses). Tests: `CsrfGuardContainerPathIntegrationTest`, `CsrfGuardContainerPathTomcatIntegrationTest`.
+  - `RateLimitFilter.java`: the rate tier is chosen from the container path (`/%6cogin`). Test: `RateLimitFilterTest.shouldMatchLoginRate_whenLoginPathIsPercentEncoded`.
+  - `ResponseDefaultsFilter.java`: `no-store` is decided from the container path (`action;x.png`). Test: `ResponseDefaultsFilterUnitTest`.
+  - `UserActivityFilter.java`: asks `LoginFilter` about the container path so the two timers agree (#5305). Test: `UserActivityFilterUnitTest.shouldNotRecordActivity_whenExemptPathIsPercentEncoded`.
+  - `struts.xml`: `carlos-default` maps the fetchMetadata `"403"` result to an HTTP 403. Tests: `StrutsGlobalConfigUnitTest.shouldMapFetchMetadataRefusal_toForbiddenStatus`, `EncodedPathGuardStrutsIntegrationTest.shouldRefuseWithForbidden_forCrossSitePostNavigation`.
 
 **Interfaces:**
 - Produces: `public static String ContainerRequestPath.of(HttpServletRequest request)`. Returns `servletPath + pathInfo` (each null → ""), the decoded and normalised in-context path that Tomcat mapped and Struts 7.5 `RequestUtils.getUri` reads. When the container supplied neither (mocks, which never happens in Tomcat), it returns `getRequestURI()` with the context path removed.

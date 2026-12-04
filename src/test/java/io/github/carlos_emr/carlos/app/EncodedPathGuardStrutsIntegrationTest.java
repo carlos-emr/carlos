@@ -125,6 +125,32 @@ class EncodedPathGuardStrutsIntegrationTest {
         assertThat(ACTION_RUNS.get()).isZero();
     }
 
+    /**
+     * Struts 7.5 refuses a cross-site POST navigation in its fetchMetadata interceptor by
+     * returning the result name {@code "403"}. The test package carries the same global result as
+     * production's carlos-default, so the refusal must arrive as a real 403, not as an
+     * unresolvable-result error, and the action must not run.
+     */
+    @Test
+    @DisplayName("should answer a cross-site POST navigation with 403")
+    void shouldRefuseWithForbidden_forCrossSitePostNavigation() throws Exception {
+        String status = send("POST", CONTEXT + "/tickler/addTickler",
+                "Sec-Fetch-Site: cross-site\r\nSec-Fetch-Mode: navigate\r\nSec-Fetch-Dest: document\r\n");
+
+        assertThat(status).startsWith("HTTP/1.1 403");
+        assertThat(ACTION_RUNS.get()).isZero();
+    }
+
+    @Test
+    @DisplayName("should run the action for a same-origin POST navigation")
+    void shouldRunAction_forSameOriginPostNavigation() throws Exception {
+        String status = send("POST", CONTEXT + "/tickler/addTickler",
+                "Sec-Fetch-Site: same-origin\r\nSec-Fetch-Mode: navigate\r\nSec-Fetch-Dest: document\r\n");
+
+        assertThat(status).startsWith("HTTP/1.1 200");
+        assertThat(ACTION_RUNS.get()).isEqualTo(1);
+    }
+
     private static void addFilter(Context context, String name, Filter filter, String strutsConfig) {
         FilterDef def = new FilterDef();
         def.setFilterName(name);
@@ -141,9 +167,14 @@ class EncodedPathGuardStrutsIntegrationTest {
 
     /** Sends one request verbatim and returns its status line. */
     private static String send(String method, String rawPath) throws IOException {
+        return send(method, rawPath, "");
+    }
+
+    /** Sends one request verbatim, with extra CRLF-terminated header lines, and returns its status line. */
+    private static String send(String method, String rawPath, String extraHeaders) throws IOException {
         try (Socket socket = new Socket("127.0.0.1", port)) {
             socket.setSoTimeout(10_000);
-            String request = method + " " + rawPath + " HTTP/1.1\r\nHost: localhost\r\n"
+            String request = method + " " + rawPath + " HTTP/1.1\r\nHost: localhost\r\n" + extraHeaders
                     + "Content-Length: 0\r\nConnection: close\r\n\r\n";
             socket.getOutputStream().write(request.getBytes(StandardCharsets.US_ASCII));
             String response = new String(socket.getInputStream().readAllBytes(), StandardCharsets.ISO_8859_1);
@@ -153,6 +184,12 @@ class EncodedPathGuardStrutsIntegrationTest {
 
     /** Stands in for the mutator: records that it ran and answers 200 directly. */
     public static class RecordingAction extends ActionSupport {
+        /**
+         * Counts the run and writes {@code ran} as the whole response.
+         *
+         * @return {@link #NONE}, because the response is already written
+         * @throws IOException if the response cannot be written
+         */
         @Override
         public String execute() throws IOException {
             ACTION_RUNS.incrementAndGet();

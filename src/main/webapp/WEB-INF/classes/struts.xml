@@ -152,6 +152,15 @@
             </interceptor-stack>
         </interceptors>
         <default-interceptor-ref name="carlosDefaultStack"/>
+        <!-- Struts 7.5's fetchMetadata interceptor (in both stacks above) refuses a cross-site
+             POST navigation by returning the result name "403" and sets no status itself. With no
+             result of that name the refusal surfaced as an unresolvable-result error; map it to a
+             real 403 sent through the container's error page. Every module package inherits it. -->
+        <global-results>
+            <result name="403" type="httpheader">
+                <param name="error">403</param>
+            </result>
+        </global-results>
     </package>
 
     <include file="struts-admin.xml"/>

@@ -21,6 +21,12 @@
     <constant name="struts.actionConfig.fallbackToEmptyNamespace" value="true"/>
 
     <package name="encoded-path-test" namespace="/" extends="struts-default">
+        <!-- The same refusal mapping production declares in carlos-default (struts.xml). -->
+        <global-results>
+            <result name="403" type="httpheader">
+                <param name="error">403</param>
+            </result>
+        </global-results>
         <action name="tickler/addTickler"
                 class="io.github.carlos_emr.carlos.app.EncodedPathGuardStrutsIntegrationTest$RecordingAction"/>
     </package>
