@@ -161,7 +161,7 @@ public class LoginFilter implements Filter {
             "/images/Logo.png",
             "/images/favicon.ico",
             "/images/OSCAR-LOGO.gif",
-            "/images/cloud-bg.svg",
+            "/images/carlos-logo.png",
             "/library/bootstrap/",
             "/library/jquery/",
             // Flatpickr backs the /share/calendar/ shim below; both are static widget assets
@@ -227,7 +227,7 @@ public class LoginFilter implements Filter {
             "/images/Logo.png",
             "/images/favicon.ico",
             "/images/OSCAR-LOGO.gif",
-            "/images/cloud-bg.svg",
+            "/images/carlos-logo.png",
             "/library/bootstrap/",
             "/library/jquery/",
             "/library/flatpickr/",

@@ -1,0 +1,343 @@
+/*
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ * Copyright (C) 2026 CARLOS Contributors
+ */
+
+/*
+ * Shared frame for the sign-in flow: the login page, forced password reset, MFA, facility
+ * selection, login failure and logout pages. The CARLOS brand panel sits on the left and the
+ * page's own content on the right; below 768px the panel collapses into a short banner above
+ * the content.
+ *
+ * Markup: <div class="login-shell"> + /WEB-INF/jspf/login-brand-panel.jspf +
+ * <main class="form-panel"><div class="login-content">...</div></main>.
+ * Load it through /WEB-INF/jspf/login-shell-head.jspf.
+ *
+ * This file is served before sign-in: LoginFilter exempts /share/css/. Colours come from the
+ * CARLOS hexagon logo (images/carlos-logo.png).
+ */
+
+:root {
+    --carlos-navy: #1b3b72;
+    --carlos-navy-dark: #132b55;
+    --carlos-page-bg: #f3f5f8;
+    --carlos-text: #333333;
+    --carlos-muted: #6b7280;
+    --carlos-border: #e3e7ee;
+    --carlos-error-text: #a94442;
+    --carlos-error-bg: #fdf2f2;
+    --carlos-error-border: #f5c2c0;
+    --carlos-warning-text: #7a4d00;
+    --carlos-warning-bg: #fff6e0;
+    --carlos-warning-border: #f2d38a;
+}
+
+body.login-page {
+    margin: 0;
+    font-family: 'Roboto', Helvetica, Arial, sans-serif;
+    font-size: 16px;
+    color: var(--carlos-text);
+    background-color: var(--carlos-page-bg);
+}
+
+body.login-page *,
+body.login-page *::before,
+body.login-page *::after {
+    box-sizing: border-box;
+}
+
+.login-shell {
+    display: flex;
+    min-height: 100vh;
+}
+
+/* ---- Left: brand panel ---- */
+
+.brand-panel {
+    flex: 0 0 42%;
+    max-width: 640px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 48px 32px;
+    background-color: var(--carlos-navy);
+    color: #ffffff;
+}
+
+.brand-inner {
+    text-align: center;
+    max-width: 380px;
+}
+
+/* The logo PNG has a white background, so it sits on a white tile. */
+.brand-mark {
+    display: inline-block;
+    padding: 18px;
+    background-color: #ffffff;
+    border-radius: 24px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, .25);
+}
+
+.brand-mark img {
+    display: block;
+    width: 96px;
+    height: 96px;
+    max-width: none;
+}
+
+.brand-name {
+    margin: 28px 0 0;
+    font-size: 56px;
+    font-weight: 500;
+    letter-spacing: .14em;
+    line-height: 1.1;
+    /* letter-spacing adds trailing space after the last letter; offset it so the word stays
+       optically centred. */
+    margin-right: -.14em;
+}
+
+.brand-tagline {
+    margin-top: 12px;
+    font-size: 15px;
+    line-height: 1.5;
+    color: rgba(255, 255, 255, .8);
+}
+
+/* ---- Right: page content ---- */
+
+.form-panel {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+}
+
+.login-content {
+    flex: 1 0 auto;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    padding: 32px 24px;
+}
+
+/* Generic card for the follow-on pages. The login page keeps its own card styles. */
+.login-card {
+    width: 100%;
+    max-width: 440px;
+    padding: 32px 40px 36px;
+    background-color: #ffffff;
+    border: 1px solid var(--carlos-border);
+    border-radius: 8px;
+    box-shadow: 0 4px 16px rgba(17, 24, 39, .08);
+}
+
+.login-card.login-card-wide {
+    max-width: 640px;
+}
+
+/* Width wrapper for a page that keeps its own Bootstrap card (the MFA page, whose QR code
+   enrolment needs the extra room). */
+.login-card-frame {
+    width: 100%;
+    max-width: 640px;
+}
+
+.login-card-title {
+    margin: 0 0 12px;
+    font-size: 26px;
+    font-weight: 500;
+    color: var(--carlos-navy);
+}
+
+.login-card-text {
+    margin: 0 0 20px;
+    font-size: 14px;
+    line-height: 1.5;
+    color: var(--carlos-muted);
+}
+
+.login-field {
+    margin-bottom: 16px;
+}
+
+.login-field label {
+    display: block;
+    margin-bottom: 6px;
+    font-size: 14px;
+    font-weight: 500;
+}
+
+.login-field input[type="password"],
+.login-field input[type="text"] {
+    display: block;
+    width: 100%;
+    height: 40px;
+    padding: 8px 12px;
+    font: inherit;
+    font-size: 14px;
+    color: #555555;
+    background-color: #ffffff;
+    border: 1px solid #cccccc;
+    border-radius: 4px;
+}
+
+.login-field input:focus {
+    border-color: var(--carlos-navy);
+    outline: 2px solid rgba(27, 59, 114, .25);
+    outline-offset: 0;
+}
+
+.login-field-hint {
+    display: block;
+    margin-top: 4px;
+    font-size: 12px;
+    color: var(--carlos-muted);
+}
+
+/* Live password-rule checklist (forced password reset). Each item starts with an empty circle
+   and becomes a green tick once the rule is met. */
+.password-rules {
+    margin: 8px 0 0;
+    padding: 0;
+    list-style: none;
+    font-size: 13px;
+    line-height: 1.4;
+    color: var(--carlos-muted);
+}
+
+.password-rules li {
+    position: relative;
+    padding-left: 22px;
+}
+
+.password-rules li + li {
+    margin-top: 4px;
+}
+
+.password-rules li::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 2px;
+    width: 14px;
+    height: 14px;
+    border: 2px solid #9ca3af;
+    border-radius: 50%;
+}
+
+.password-rules li.met {
+    color: #1e6b34;
+}
+
+.password-rules li.met::before {
+    border-color: #1e6b34;
+    background-color: #1e6b34;
+    /* White tick drawn on the filled circle. */
+    background-image: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 14 14"><path d="M3 7.5l2.5 2.5L11 4.5" fill="none" stroke="white" stroke-width="2"/></svg>');
+    background-size: contain;
+}
+
+/* Text for screen readers only. */
+.visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+}
+
+.login-button {
+    display: inline-block;
+    width: 100%;
+    height: 40px;
+    padding: 8px 12px;
+    font: inherit;
+    font-size: 14px;
+    color: #ffffff;
+    text-align: center;
+    text-decoration: none;
+    cursor: pointer;
+    background-color: var(--carlos-navy);
+    border: 1px solid var(--carlos-navy-dark);
+    border-radius: 4px;
+}
+
+.login-button:hover,
+.login-button:focus {
+    color: #ffffff;
+    background-color: var(--carlos-navy-dark);
+}
+
+/* Error box shared by the login page and the follow-on pages. */
+.login-error {
+    margin: 0 0 16px;
+    padding: 10px 12px;
+    font-size: 14px;
+    line-height: 1.4;
+    color: var(--carlos-error-text);
+    background-color: var(--carlos-error-bg);
+    border: 1px solid var(--carlos-error-border);
+    border-radius: 6px;
+}
+
+.login-link {
+    color: var(--carlos-navy);
+    font-weight: 500;
+    text-decoration: underline;
+}
+
+/* ---- Phone and narrow-tablet widths ---- */
+
+@media (max-width: 767.98px) {
+    .login-shell {
+        flex-direction: column;
+    }
+
+    .brand-panel {
+        flex: 0 0 auto;
+        max-width: none;
+        padding: 20px 16px;
+    }
+
+    .brand-inner {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        text-align: left;
+    }
+
+    .brand-mark {
+        padding: 8px;
+        border-radius: 12px;
+    }
+
+    .brand-mark img {
+        width: 48px;
+        height: 48px;
+    }
+
+    .brand-name {
+        margin-top: 0;
+        font-size: 30px;
+    }
+
+    .brand-tagline {
+        margin-top: 2px;
+        font-size: 12px;
+    }
+
+    /* Keep the form near the banner instead of centring it in a tall phone screen. */
+    .login-content {
+        justify-content: flex-start;
+        padding: 20px 16px;
+    }
+
+    .login-card {
+        padding: 24px 24px 28px;
+    }
+}
