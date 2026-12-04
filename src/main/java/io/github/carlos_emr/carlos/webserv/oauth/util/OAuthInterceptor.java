@@ -39,15 +39,21 @@
  *
  * Responsibilities:
  *   • Detect OAuth 1.0a requests on incoming HTTP messages.
- *   • Pull consumer key and access token directly from request parameters.
- *   • Resolve the providerNo from the access token using OscarOAuthDataProvider.
+ *   • Verify the request signature on the RESOURCE leg: the signing key needs the
+ *     secret of an access token issued to the signing consumer.
+ *   • Resolve the access token only if it belongs to the signing consumer, and its
+ *     provider only if that provider exists and is active (status "1").
  *   • Attach a LoggedInInfo object to the HttpServletRequest for downstream use.
  *
  * Design notes:
- *   • This version does NOT perform signature verification — trusted flow assumes
- *     requests reach this point only after valid OAuth handling upstream.
- *   • Keeps state lightweight; avoids DB lookups beyond resolving providerNo → Provider.
- *   • Runs in Phase.PRE_INVOKE to ensure endpoints see authenticated context only.
+ *   • Runs in Phase.READ, before JAXRSInInterceptor (UNMARSHAL) selects the resource
+ *     method and reads the entity body, so an unauthenticated caller never gets a
+ *     body parsed, a provider or filter run, or a 404/OPTIONS answer that maps the
+ *     API. A form-encoded body is still covered by the signature: the
+ *     verifier reads it through getParameterMap(), and CXF's form reader falls back
+ *     to those servlet parameters once the container has consumed the stream.
+ *   • Every refusal after the consumer is known is a 401 or 403 whose reason is
+ *     fixed; nothing about whose token was presented is returned.
  *
  * Error handling:
  *   • Throws OAuth1Exception for missing/invalid consumer keys or providers.
@@ -84,6 +90,7 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.webserv.oauth.Client;
 import io.github.carlos_emr.carlos.webserv.oauth.OAuth1Exception;
+import io.github.carlos_emr.carlos.webserv.oauth.OAuth1Leg;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
@@ -110,6 +117,8 @@ public class OAuthInterceptor implements PhaseInterceptor<Message> {
     private static final String OAUTH_LOGIN_FAILURE = "OAUTH_LOGIN_FAILURE";
     /** OscarLog action recorded once when {@link FailureAuditBudget} starts dropping failure rows (#4429). */
     private static final String OAUTH_LOGIN_FAILURES_SUPPRESSED = "OAUTH_LOGIN_FAILURES_SUPPRESSED";
+    /** {@code provider.status} of an active provider account; any other value refuses the provider's grants. */
+    private static final String ACTIVE_PROVIDER_STATUS = "1";
 
     @Autowired
     private OscarOAuthDataProvider oauthDataProvider;
@@ -138,7 +147,7 @@ public class OAuthInterceptor implements PhaseInterceptor<Message> {
     private FailureAuditBudget knownClientFailureAuditBudget = new FailureAuditBudget(System::currentTimeMillis);
 
     @Override
-    public String getPhase() { return Phase.PRE_INVOKE; }
+    public String getPhase() { return Phase.READ; }
 
     @Override
     public void handleMessage(Message message) throws Fault {
@@ -198,9 +207,10 @@ public class OAuthInterceptor implements PhaseInterceptor<Message> {
             // verifier will:
             //  - collect auth/query/form params
             //  - enforce oauth_timestamp skew (±5m)
-            //  - choose ACCESS token secret for resource calls
-            //  - recompute HMAC-SHA1 and compare safely
-            String tokenFromSig = verifier.verifySignature(req, cfg);
+            //  - sign with the secret of an access token issued to this consumer (RESOURCE leg; the leg
+            //    is fixed here, never inferred from the request path)
+            //  - recompute the HMAC and compare safely
+            String tokenFromSig = verifier.verifySignature(req, cfg, OAuth1Leg.RESOURCE);
 
             // defensively ensure the same token was signed
             if (!token.equals(tokenFromSig)) {
@@ -211,13 +221,21 @@ public class OAuthInterceptor implements PhaseInterceptor<Message> {
             // 5) Resolve provider AND scopes from a single access-token load (the token's provider and its
             //    granted scopes both come off the same ServiceAccessToken, so we avoid a second lookup that
             //    could race token expiry/revocation between the two reads).
-            ServiceAccessToken accessToken = oauthDataProvider.findUnexpiredAccessToken(token);
+            //    The lookup is bound to the signing consumer: a grant issued to another client resolves to
+            //    nothing even if a verifier change ever stopped binding the token secret.
+            ServiceAccessToken accessToken = oauthDataProvider.findUnexpiredAccessToken(token, client.getConsumerKey());
             if (accessToken == null) {
+                logger.warn("OAuth access token refused for consumer {}: unknown, expired or issued to another "
+                        + "consumer", safeConsumerKey(consumerKey));
                 throw new OAuth1Exception(401, "unknown_provider");
             }
             String providerNo = accessToken.getProviderNo();
             Provider provider = providerDao.getProvider(providerNo);
-            if (provider == null) {
+            // An inactive provider's grants stop working with their account; deactivating a provider must
+            // not leave a long-lived OAuth token acting as them.
+            if (provider == null || !ACTIVE_PROVIDER_STATUS.equals(provider.getStatus())) {
+                logger.warn("OAuth access token refused for consumer {}: authorizing provider is missing or "
+                        + "inactive", safeConsumerKey(consumerKey));
                 throw new OAuth1Exception(401, "unknown_provider");
             }
 
