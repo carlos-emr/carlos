@@ -617,6 +617,11 @@ class Hl7textResultsDataUnitTest extends CarlosUnitTestBase {
         Measurement ownEarlierRow = new Measurement();
         ownEarlierRow.setDataField("6.0");
         when(measurementDao.findByValue("lab_no", "4616")).thenReturn(java.util.List.of(ownEarlierRow));
+        // A report filed with no positive patient number is routed to no patient: the filing service
+        // checks the live routing before it files (as the release's own not-usable-number test does),
+        // and setUp routes every report to patient 42.
+        var patientRoutings = (PatientLabRoutingDao) mockedBeans.get(PatientLabRoutingDao.class);
+        when(patientRoutings.findByLabNoAndLabTypeForUpdate(4616, "HL7")).thenReturn(List.of());
         fileForPatient(patientNumber);
 
         verify(measurementDao).batchRemoveAtomically(org.mockito.ArgumentMatchers.argThat(
