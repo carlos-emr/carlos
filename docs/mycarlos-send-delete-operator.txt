@@ -32,8 +32,12 @@ absent), demo or clinic; any other value is a configuration error and nothing
 is enabled. The four gates above stay separate switches; the mode decides only
 which public base URLs they accept (patient_portal.public_base_url, the address
 the patient's phone uses):
-- off: nothing is enabled, whatever the gates say. A setup that used the
-  synthetic milestone with only the gates must now also set mode=demo.
+- off: nothing a patient or staff member uses is enabled, whatever the gates
+  say. A setup that used the synthetic milestone with only the gates must now
+  also set mode=demo. One background job does not read the mode: publishing
+  the clinic's public-key catalogue (PortalMyCarlosKeyPublicationService) still
+  runs while patient_portal.mycarlos_delivery.enabled=true and the portal is
+  configured. It sends public keys only.
 - demo: exactly the synthetic milestone: https://localhost[:port][/path].
   Staff screens say "demo mode".
 - clinic: a real portal. The public base must be https at a lower-case public DNS
