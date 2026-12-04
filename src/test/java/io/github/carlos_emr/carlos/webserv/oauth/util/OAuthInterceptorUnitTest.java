@@ -25,9 +25,6 @@ import org.apache.cxf.transport.http.AbstractHTTPDestination;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.NullSource;
-import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.test.util.ReflectionTestUtils;
 
@@ -213,11 +210,10 @@ class OAuthInterceptorUnitTest {
         assertThat(request.getAttributeNames().hasMoreElements()).isFalse();
     }
 
-    @ParameterizedTest(name = "status ''{0}''")
-    @NullSource
-    @ValueSource(strings = {"0", "", "A"})
-    @DisplayName("should refuse with HTTP 401 a token whose authorizing provider is not active")
-    void shouldRaiseFault_withHttp401WhenProviderIsInactive(String status) {
+    @Test
+    @DisplayName("should refuse with HTTP 401 a token whose authorizing provider is inactive")
+    void shouldRaiseFault_withHttp401WhenProviderIsInactive() {
+        String status = "0";
         OscarOAuthDataProvider dataProvider = mock(OscarOAuthDataProvider.class);
         when(dataProvider.getClient(TEST_CONSUMER_KEY))
                 .thenReturn(new Client(TEST_CONSUMER_KEY, "consumer-secret", "test-app", "http://localhost"));

@@ -212,6 +212,21 @@ class OAuth1ThreeLeggedFlowUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    @DisplayName("should keep a token working when its provider has no status, as interactive login does")
+    void shouldAuthenticateResourceCall_whenAuthorizingProviderHasNoStatus() {
+        TestClient app = registerClient(1, "fixture-consumer-a", "fixture-consumer-a-secret");
+        Credentials access = grant(app);
+        // Login2Action refuses only status "0"; a provider row imported without a status still signs in, so its
+        // OAuth grants must not stop working on upgrade.
+        authorizingProvider.setStatus(null);
+
+        MockHttpServletRequest call = resourceCall(INFO_URI, app, access.token(), access.secret());
+
+        assertThat(authenticate(call)).isNull();
+        assertThat(call.getAttribute(LOGGED_IN_INFO_KEY)).isInstanceOf(LoggedInInfo.class);
+    }
+
+    @Test
     @DisplayName("should answer every refused token exchange with one body and still exchange the right request")
     void shouldAnswerIdenticalRefusal_forEveryRejectedTokenExchange() {
         TestClient app = registerClient(1, "fixture-consumer-a", "fixture-consumer-a-secret");

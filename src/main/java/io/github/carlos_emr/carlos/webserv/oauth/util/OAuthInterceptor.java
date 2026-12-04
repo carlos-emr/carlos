@@ -42,7 +42,8 @@
  *   • Verify the request signature on the RESOURCE leg: the signing key needs the
  *     secret of an access token issued to the signing consumer.
  *   • Resolve the access token only if it belongs to the signing consumer, and its
- *     provider only if that provider exists and is active (status "1").
+ *     provider only if that provider exists and is not inactive (status "0"), the
+ *     same rule interactive login applies.
  *   • Attach a LoggedInInfo object to the HttpServletRequest for downstream use.
  *
  * Design notes:
@@ -117,8 +118,12 @@ public class OAuthInterceptor implements PhaseInterceptor<Message> {
     private static final String OAUTH_LOGIN_FAILURE = "OAUTH_LOGIN_FAILURE";
     /** OscarLog action recorded once when {@link FailureAuditBudget} starts dropping failure rows (#4429). */
     private static final String OAUTH_LOGIN_FAILURES_SUPPRESSED = "OAUTH_LOGIN_FAILURES_SUPPRESSED";
-    /** {@code provider.status} of an active provider account; any other value refuses the provider's grants. */
-    private static final String ACTIVE_PROVIDER_STATUS = "1";
+    /**
+     * {@code provider.status} of an inactive provider account. Only this value refuses the provider's grants:
+     * Login2Action refuses the same value at sign-in, so a provider who can still sign in (including a row
+     * imported without a status) keeps their OAuth grants.
+     */
+    private static final String INACTIVE_PROVIDER_STATUS = "0";
 
     @Autowired
     private OscarOAuthDataProvider oauthDataProvider;
@@ -233,7 +238,7 @@ public class OAuthInterceptor implements PhaseInterceptor<Message> {
             Provider provider = providerDao.getProvider(providerNo);
             // An inactive provider's grants stop working with their account; deactivating a provider must
             // not leave a long-lived OAuth token acting as them.
-            if (provider == null || !ACTIVE_PROVIDER_STATUS.equals(provider.getStatus())) {
+            if (provider == null || INACTIVE_PROVIDER_STATUS.equals(provider.getStatus())) {
                 logger.warn("OAuth access token refused for consumer {}: authorizing provider is missing or "
                         + "inactive", safeConsumerKey(consumerKey));
                 throw new OAuth1Exception(401, "unknown_provider");
