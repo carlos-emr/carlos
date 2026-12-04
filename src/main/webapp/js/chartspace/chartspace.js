@@ -42,7 +42,8 @@
  * even the whole window cannot hold its rows it shows what fits and scrolls inside the box, so
  * opening a box never makes the page scroll.
  *
- * Search (chartspace-search.js): the field in the patient bar filters every box as you type. A box
+ * Search (chartspace-search.js): the field in the patient bar filters every box as you type, and
+ * the encounter notes are searched on the server (chartspace-note-hits.js). A box
  * then counts, sizes and opens on its matching rows only; one whose rows all miss shrinks to a
  * dimmed title bar, and a tucked or off box with matches comes back into its column. "/" jumps to
  * the field and Escape empties it.
@@ -285,6 +286,9 @@
     var matched = {};
     var searchEl = doc.getElementById('cs-search');
     var searchSum = doc.getElementById('cs-search-sum');
+    // Matching encounter notes (chartspace-note-hits.js): null until the server has answered.
+    var notesFound = null;
+    var noteHits = null;
 
     ids.forEach(function (id) {
       var card = el('article', 'cs-block');
@@ -696,7 +700,13 @@
       Object.keys(matched).forEach(function (id) {
         rows += matched[id];
       });
-      searchSum.textContent = rows ? fmt(i18n.searchFound, [rows]) : (i18n.searchNone || '');
+      if (notesFound === null) {
+        // The notes' answer is still on its way: say what the boxes found, or that it is searching.
+        searchSum.textContent = rows ? fmt(i18n.searchFound, [rows])
+          : (noteHits ? (i18n.searchSearching || '') : (i18n.searchNone || ''));
+        return;
+      }
+      searchSum.textContent = rows || notesFound ? fmt(i18n.searchFoundBoth, [rows, notesFound]) : (i18n.searchNone || '');
     }
 
     /** Runs a search for raw (the field's text) over every loaded box and re-places the boxes. */
@@ -704,6 +714,9 @@
       var next = cs.search ? cs.search.queryOf(raw) : '';
       if (next !== query) {
         query = next;
+        if (noteHits) {
+          noteHits.search(query);
+        }
         ids.forEach(searchBox);
         place();
         fit();
@@ -713,6 +726,19 @@
 
     ids.forEach(styleBox);
     place();
+
+    if (cs.noteHits) {
+      noteHits = cs.noteHits.attach({
+        doc: doc,
+        contextPath: options.contextPath,
+        demographicNo: options.demographicNo,
+        i18n: i18n,
+        onResult: function (total) {
+          notesFound = total;
+          summarize();
+        }
+      });
+    }
 
     if (searchEl) {
       var searchTimer = null;

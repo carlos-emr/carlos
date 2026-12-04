@@ -1,0 +1,194 @@
+/**
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ *
+ * This software is published under the GPL GNU General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 2
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.chartspace;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+import io.github.carlos_emr.carlos.casemgmt.service.NoteSelectionCriteria;
+import io.github.carlos_emr.carlos.casemgmt.service.NoteSelectionResult;
+import io.github.carlos_emr.carlos.casemgmt.service.NoteService;
+import io.github.carlos_emr.carlos.casemgmt.web.NoteDisplay;
+import io.github.carlos_emr.carlos.managers.EmailComposeManager;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import java.util.Calendar;
+import java.util.Date;
+import java.util.GregorianCalendar;
+import java.util.List;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+
+/**
+ * Unit tests for {@link ChartSpaceNoteSearchLoader}: which notes match, what a hit carries, and what
+ * is passed to the legacy note list.
+ */
+@Tag("unit")
+@DisplayName("ChartSpaceNoteSearchLoader")
+class ChartSpaceNoteSearchLoaderUnitTest {
+
+    private NoteService noteService;
+    private EmailComposeManager email;
+    private LoggedInInfo info;
+    private ChartSpaceNoteSearchLoader loader;
+    private NoteSelectionResult result;
+
+    @BeforeEach
+    void setUp() {
+        noteService = mock(NoteService.class);
+        email = mock(EmailComposeManager.class);
+        info = mock(LoggedInInfo.class);
+        result = new NoteSelectionResult();
+        when(noteService.findNotes(eq(info), any(NoteSelectionCriteria.class))).thenReturn(result);
+        when(email.hasEmailPrivilege(info, SecurityInfoManager.READ)).thenReturn(false);
+        loader = new ChartSpaceNoteSearchLoader(noteService, email);
+    }
+
+    private static Date day(int year, int month, int date) {
+        return new GregorianCalendar(year, month - 1, date).getTime();
+    }
+
+    private static NoteDisplay note(int id, String text, Date date) {
+        NoteDisplay note = mock(NoteDisplay.class);
+        when(note.getNoteId()).thenReturn(id);
+        when(note.getNote()).thenReturn(text);
+        when(note.getObservationDate()).thenReturn(date);
+        when(note.getProviderName()).thenReturn("FAKE-doctor, FAKE");
+        return note;
+    }
+
+    @Test
+    @DisplayName("should normalize a query and refuse one too short or too long")
+    void shouldNormalizeQuery_forLengthLimits() {
+        assertThat(ChartSpaceNoteSearchLoader.normalize("  Chest PAIN ")).contains("chest pain");
+        assertThat(ChartSpaceNoteSearchLoader.normalize("c")).isEmpty();
+        assertThat(ChartSpaceNoteSearchLoader.normalize(null)).isEmpty();
+        assertThat(ChartSpaceNoteSearchLoader.normalize("x".repeat(101))).isEmpty();
+    }
+
+    @Test
+    @DisplayName("should ask the legacy note list for every note, with the session's roles and the program")
+    void shouldAskForEveryNote_withRolesAndProgram() {
+        loader.search(info, 2, "doctor", "carlosdoc", "10016", "pain");
+
+        ArgumentCaptor<NoteSelectionCriteria> criteria = ArgumentCaptor.forClass(NoteSelectionCriteria.class);
+        org.mockito.Mockito.verify(noteService).findNotes(eq(info), criteria.capture());
+        assertThat(criteria.getValue().getDemographicId()).isEqualTo(2);
+        assertThat(criteria.getValue().getUserRole()).isEqualTo("doctor");
+        assertThat(criteria.getValue().getUserName()).isEqualTo("carlosdoc");
+        assertThat(criteria.getValue().getProgramId()).isEqualTo("10016");
+        assertThat(criteria.getValue().getMaxResults()).isEqualTo(Integer.MAX_VALUE);
+    }
+
+    @Test
+    @DisplayName("should leave the program out when the chart has none")
+    void shouldOmitProgram_whenZero() {
+        loader.search(info, 2, "doctor", "carlosdoc", "0", "pain");
+
+        ArgumentCaptor<NoteSelectionCriteria> criteria = ArgumentCaptor.forClass(NoteSelectionCriteria.class);
+        org.mockito.Mockito.verify(noteService).findNotes(eq(info), criteria.capture());
+        assertThat(criteria.getValue().getProgramId()).isNull();
+    }
+
+    @Test
+    @DisplayName("should return matching notes newest first, ignoring case, with date, author and anchor")
+    void shouldReturnMatches_newestFirst() {
+        result.getNotes().addAll(List.of(
+                note(11, "FAKE Chest pain on exertion", day(2024, 3, 1)),
+                note(12, "FAKE follow-up, no complaints", day(2025, 1, 5)),
+                note(13, "FAKE chest PAIN resolved", day(2025, 6, 9))));
+
+        ChartSpaceNoteSearchLoader.Result found = loader.search(info, 2, "doctor", "carlosdoc", null, "chest pain");
+
+        assertThat(found.total()).isEqualTo(2);
+        assertThat(found.hits()).extracting(ChartSpaceNoteSearchLoader.Hit::anchor).containsExactly("13", "11");
+        assertThat(found.hits().get(0).date()).isEqualTo("2025-06-09");
+        assertThat(found.hits().get(0).provider()).isEqualTo("FAKE-doctor, FAKE");
+        assertThat(found.hits().get(0).snippet()).isEqualTo("FAKE chest PAIN resolved");
+    }
+
+    @Test
+    @DisplayName("should never match a locked note, nor an email note without the email privilege")
+    void shouldSkipLockedAndEmailNotes_whenNotReadable() {
+        NoteDisplay locked = note(21, "FAKE secret pain", day(2025, 1, 1));
+        when(locked.isLocked()).thenReturn(true);
+        NoteDisplay emailed = note(22, "FAKE emailed pain", day(2025, 1, 2));
+        when(emailed.isEmailNote()).thenReturn(true);
+        result.getNotes().addAll(List.of(locked, emailed));
+
+        assertThat(loader.search(info, 2, "doctor", "carlosdoc", null, "pain").total()).isZero();
+
+        when(email.hasEmailPrivilege(info, SecurityInfoManager.READ)).thenReturn(true);
+        assertThat(loader.search(info, 2, "doctor", "carlosdoc", null, "pain").hits())
+                .extracting(ChartSpaceNoteSearchLoader.Hit::anchor).containsExactly("22");
+    }
+
+    @Test
+    @DisplayName("should cap the hits but count every match")
+    void shouldCapHits_butCountAll() {
+        Calendar when = new GregorianCalendar(2020, Calendar.JANUARY, 1);
+        for (int i = 0; i < ChartSpaceNoteSearchLoader.MAX_HITS + 5; i++) {
+            when.add(Calendar.DATE, 1);
+            result.getNotes().add(note(100 + i, "FAKE pain " + i, when.getTime()));
+        }
+
+        ChartSpaceNoteSearchLoader.Result found = loader.search(info, 2, "doctor", "carlosdoc", null, "pain");
+
+        assertThat(found.total()).isEqualTo(ChartSpaceNoteSearchLoader.MAX_HITS + 5);
+        assertThat(found.hits()).hasSize(ChartSpaceNoteSearchLoader.MAX_HITS);
+    }
+
+    @Test
+    @DisplayName("should anchor documents, eForms and invoices as the notes frame names them")
+    void shouldAnchorNoteKinds_asFrameDoes() {
+        NoteDisplay doc = note(31, "x", null);
+        when(doc.isDocument()).thenReturn(true);
+        NoteDisplay eform = note(32, "x", null);
+        when(eform.isEformData()).thenReturn(true);
+        NoteDisplay invoice = note(33, "x", null);
+        when(invoice.isInvoice()).thenReturn(true);
+        NoteDisplay form = note(34, "x", null);
+        when(form.getNoteId()).thenReturn(null);
+
+        assertThat(ChartSpaceNoteSearchLoader.anchor(doc)).isEqualTo("DOC31");
+        assertThat(ChartSpaceNoteSearchLoader.anchor(eform)).isEqualTo("EFORM32");
+        assertThat(ChartSpaceNoteSearchLoader.anchor(invoice)).isEqualTo("INV33");
+        assertThat(ChartSpaceNoteSearchLoader.anchor(form)).isNull();
+    }
+
+    @Test
+    @DisplayName("should cut a long note around the match and collapse its whitespace")
+    void shouldCutSnippet_aroundMatch() {
+        String text = "A".repeat(80) + "\n\nFAKE  chest pain\n" + "B".repeat(200);
+
+        String snippet = ChartSpaceNoteSearchLoader.snippet(text, "chest pain");
+
+        assertThat(snippet).startsWith("…").endsWith("…").contains("FAKE chest pain B");
+        assertThat(snippet.length()).isLessThan(text.length());
+    }
+}
