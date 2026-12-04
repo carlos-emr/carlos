@@ -1,0 +1,534 @@
+# Copyright (c) 2026 CARLOS Contributors. Licensed under GPL-2.0-or-later.
+"""install_kit.py against a fake machine: every file it writes lands in a temporary folder standing for `/`, and every
+command, Ollama answer and user lookup is recorded and answered by the fake. Nothing here needs root or a network.
+
+The real install, uninstall and reinstall are proven in a disposable Ubuntu 24.04 VM with the small stand-in model
+(design §6); these tests pin what the install decides and writes, and every refusal.
+
+Run: python3 -m unittest discover -s tools/clinic-ai-kit/tests -v
+"""
+import hashlib
+import io
+import json
+import os
+from pathlib import Path
+import shutil
+import sys
+import tempfile
+import unittest
+
+KIT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(KIT))
+import install_kit as ik  # noqa: E402
+
+# A FAKE self-signed certificate (its key was discarded when it was made, 4 Dec 2026). It stands for CARLOS's.
+FAKE_CARLOS_CERTIFICATE = """-----BEGIN CERTIFICATE-----
+MIIBmjCCAT+gAwIBAgIUSAAvw4zA774h5aITcwk6KSrCJLgwCgYIKoZIzj0EAwIw
+IjEgMB4GA1UEAwwXRkFLRSBDQVJMT1MgdGVzdCBjbGllbnQwHhcNMjYxMjA0MjA0
+OTE2WhcNMzYxMjAxMjA0OTE2WjAiMSAwHgYDVQQDDBdGQUtFIENBUkxPUyB0ZXN0
+IGNsaWVudDBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABDDqD8LzgMRJGpLkQHGb
+1m4rdqtFH2Em38V1hMrL6XD1w+h8tv/2SJYqu/MdoVFaGIIpYfGtarAAtBz25j2T
+4E+jUzBRMB0GA1UdDgQWBBQBNDLsSr50GXsVgja6fv+A0hkWmDAfBgNVHSMEGDAW
+gBQBNDLsSr50GXsVgja6fv+A0hkWmDAPBgNVHRMBAf8EBTADAQH/MAoGCCqGSM49
+BAMCA0kAMEYCIQDMlBb4NBgnBaTBTcAL6KG5JryjRWOvnG5H7dntre+c7gIhAMM5
+eR5QBb6n6XiwtRxR6FLjW7zjpK5VjmG5o75H9Xxf
+-----END CERTIFICATE-----
+"""
+FAKE_CARLOS_PIN = "2528292ed787864e494d35a91a16c25967b70fca302b4b4ab430f8cff37089db"
+COMMIT = "43299ec7ab0eb3c252cfa916478292fa7f470a38"
+CODE = "e7990e3d8e46c1dc345587abe22c49e25c30e7159325646c8830013f127f103c"
+DIGEST = "a" * 64
+OTHER_DIGEST = "b" * 64
+RELEASE_BYTES = b"FAKE ollama release archive"
+CARLOS_IP, LISTEN = "192.168.10.5", "192.168.10.40"
+
+
+class FakeHost(ik.Host):
+    """`/` is a temporary folder; commands, Ollama and users are answered from the fields below."""
+
+    def __init__(self, root, workspace):
+        super().__init__()
+        self.root, self.workspace = root, workspace
+        self.commands, self.owners = [], {}
+        self.uid, self.arch = 0, "x86_64"
+        self.users = set()
+        self.ollama_version = "0.13.0"
+        self.models = {}            # name -> digest the local Ollama lists
+        self.pull_digest = DIGEST   # what a pull brings
+        self.pull_status = "success"
+        self.freeze_answer = (0, "GATEWAY FROZEN: clinic.gateway_code_sha256=" + CODE + "\n")
+        self.check_answer = (0, "Local model verified\n")
+        self.active, self.enabled = set(), set()
+        self.hardware = [{"id": "ram", "status": "PASS"}]
+        self.interfaces = ["127.0.0.1", LISTEN]
+        self.downloads = []
+        self.pull_window_seen = None
+
+    def r(self, path):
+        return path if path.startswith(self.workspace) else self.root + path
+
+    # Files: real, under the fake root.
+    def exists(self, path):
+        return super().exists(self.r(path))
+
+    def read(self, path):
+        return super().read(self.r(path))
+
+    def write(self, path, text, mode=0o644, owner=None):
+        self.owners[path] = owner
+        super().write(self.r(path), text, mode, None)
+
+    def makedirs(self, path, mode=0o755, owner=None):
+        self.owners[path] = owner
+        super().makedirs(self.r(path), mode, None)
+
+    def copy(self, source, target, mode=0o644):
+        super().copy(self.r(source), self.r(target), mode)
+
+    def symlink(self, target, link):
+        super().symlink(target, self.r(link))
+
+    def remove(self, path):
+        super().remove(self.r(path))
+
+    def remove_tree(self, path):
+        super().remove_tree(self.r(path))
+
+    def rename(self, source, target):
+        super().rename(self.r(source), self.r(target))
+
+    def sha256(self, path):
+        return super().sha256(self.r(path))
+
+    def download(self, url, target):
+        self.downloads.append(url)
+        Path(self.r(target)).write_bytes(RELEASE_BYTES)
+
+    # Everything else: answered.
+    def euid(self):
+        return self.uid
+
+    def machine(self):
+        return self.arch
+
+    def sleep(self, seconds):
+        pass
+
+    def now(self):
+        return "2026-12-04T21:00:00Z"
+
+    def hardware_items(self, model_path):
+        return self.hardware
+
+    def addresses(self):
+        return list(self.interfaces)
+
+    def user_exists(self, name):
+        return name in self.users
+
+    def run(self, argv, check=True, env=None, timeout=600):
+        argv = list(argv)
+        self.commands.append(argv)
+        code, out = 0, ""
+        if argv[0] == "useradd":
+            self.users.add(argv[-1])
+        elif argv[0] == "tar":
+            target = argv[argv.index("-C") + 1]
+            os.makedirs(self.r(target) + "/bin", exist_ok=True)
+            Path(self.r(target) + "/bin/ollama").write_text("FAKE")
+        elif argv[:2] == ["systemctl", "is-active"]:
+            code = 0 if argv[-1] in self.active else 3
+        elif argv[:2] == ["systemctl", "is-enabled"]:
+            code = 0 if argv[-1] in self.enabled else 1
+        elif argv[:2] == ["systemctl", "enable"]:
+            self.enabled.update(argv[2:])
+        elif argv[:2] in (["systemctl", "restart"], ["systemctl", "start"]):
+            self.active.update(argv[2:])
+            if ik.OLLAMA_UNIT in argv[2:] and self.pull_window_seen is None and self.exists(ik.PULL_DROP_IN):
+                self.pull_window_seen = True
+        elif argv[0] == "/usr/bin/python3" and "gateway" in argv:
+            code, out = self.freeze_answer
+        elif argv[0] == "runuser":
+            code, out = self.check_answer
+        if check and code != 0:
+            raise ik.Refused("%s failed (exit %d): %s" % (" ".join(argv[:3]), code, out))
+        return code, out
+
+    def http(self, method, path, body=None, timeout=30):
+        if path == "/api/version":
+            return {"version": self.ollama_version}
+        if path == "/api/tags":
+            return {"models": [{"name": n, "model": n, "digest": d} for n, d in self.models.items()]}
+        if path == "/api/pull":
+            if self.pull_status == "success":
+                self.models[body["model"]] = self.pull_digest
+            return {"status": self.pull_status}
+        if path == "/api/delete":
+            self.models.pop(body["model"], None)
+            return {}
+        raise AssertionError(path)
+
+
+def pins(**changes):
+    value = {"gateway": {"commit": COMMIT, "code_sha256": CODE},
+             "freeze": {"path": "tools/freeze.json", "sha256": None},
+             "ollama": {"version": "0.13.0", "releases": {"amd64": {
+                 "file": "ollama-linux-amd64.tgz", "sha256": hashlib.sha256(RELEASE_BYTES).hexdigest(),
+                 "url": "https://example.invalid/ollama-linux-amd64.tgz"}}},
+             "model": {"name": "qwen3.5:35b", "digest": DIGEST}, "seed": 1234}
+    value.update(changes)
+    return value
+
+
+class Box(unittest.TestCase):
+    """A fresh fake machine, a fake repository (the gateway, its resources, the freeze) and a fake kit."""
+
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        base = Path(self.temp.name)
+        self.root, self.repo = base / "root", base / "repo"
+        self.root.mkdir()
+        for folder in ("etc/systemd/system", "opt", "var/lib", "var/log", "run/systemd/system", "usr/share"):
+            (self.root / folder).mkdir(parents=True)  # what every Ubuntu 24.04 machine already has
+        gateway =self.repo / ik.GATEWAY_RELATIVE
+        (gateway / "tests").mkdir(parents=True)
+        for name in ("openrouter_agent.py", "local_mode.py", "prompt.txt", "output-schema.json", "README.md"):
+            (gateway / name).write_text("FAKE " + name)
+        (gateway / "tests" / "test_x.py").write_text("not copied")
+        resources = self.repo / ik.RESOURCES_RELATIVE
+        resources.mkdir(parents=True)
+        for name in ik.RESOURCES:
+            (resources / name).write_text("FAKE " + name)
+        self.freeze_text = json.dumps({"gateway_identity": {"code_sha256": CODE}})
+        (self.repo / "tools" / "freeze.json").write_text(self.freeze_text)
+        self.kit = self.repo / "tools" / "clinic-ai-kit"
+        self.kit.mkdir()
+        (self.kit / "install_kit.py").write_text("FAKE kit file")
+        (self.kit / "downloads").mkdir()
+        (self.kit / "downloads" / "ollama-linux-amd64.tgz").write_bytes(RELEASE_BYTES)
+        self.write_sums()
+        self.host = FakeHost(str(self.root), self.temp.name)
+        self.lines = []
+
+    def write_sums(self):
+        (self.kit / ik.SUMS).write_text("\n".join(ik.kit_sum_lines(str(self.kit))) + "\n")
+
+    def pins(self, **changes):
+        value = pins(**changes)
+        if value["freeze"]["sha256"] is None:
+            value["freeze"] = dict(value["freeze"], sha256=hashlib.sha256(self.freeze_text.encode()).hexdigest())
+        return value
+
+    def installer(self, **changes):
+        return ik.Installer(self.host, self.pins(**changes), kit=str(self.kit), repo=str(self.repo),
+                            say=self.lines.append)
+
+    def install(self, **changes):
+        return self.installer(**changes).install(CARLOS_IP, LISTEN)
+
+    def refused(self, call, text):
+        with self.assertRaises(ik.Refused) as caught:
+            call()
+        self.assertIn(text, str(caught.exception))
+        return caught.exception
+
+    def file(self, path):
+        return (self.root / path.lstrip("/")).read_text()
+
+
+class FreshInstall(Box):
+    def test_a_fresh_box_gets_every_part_and_the_gateway_stays_off(self):
+        code = self.install()
+        self.assertEqual(code, CODE)
+        self.assertTrue(self.lines[-1].startswith("INSTALLED: the gateway stays off until the keys exist"))
+        self.assertEqual(self.host.users, {"ollama", "carlos-ai"})
+        self.assertIn(ik.OLLAMA_UNIT, self.host.enabled)
+        self.assertNotIn(ik.GATEWAY_UNIT, self.host.enabled)
+        self.assertNotIn(ik.GATEWAY_UNIT, self.host.active)
+        self.assertEqual(self.host.models, {"qwen3.5:35b": DIGEST})
+        self.assertEqual(os.readlink(self.root / "opt/carlos-clinic-ai/current"), COMMIT[:12])
+
+    def test_the_gateway_is_copied_in_the_repository_layout_without_its_subfolders(self):
+        self.install()
+        installed = self.root / ("opt/carlos-clinic-ai/%s" % COMMIT[:12])
+        gateway = installed / ik.GATEWAY_RELATIVE
+        self.assertEqual(sorted(os.listdir(gateway)),
+                         ["README.md", "local_mode.py", "openrouter_agent.py", "output-schema.json", "prompt.txt"])
+        self.assertEqual(sorted(os.listdir(installed / ik.RESOURCES_RELATIVE)), sorted(ik.RESOURCES))
+        freeze_call = next(c for c in self.host.commands if c[0] == "/usr/bin/python3")
+        self.assertEqual(freeze_call[1:3], ["-I", "-B"])
+        # Checked in its staging folder, before it replaces anything.
+        self.assertEqual(freeze_call[-1], "/opt/carlos-clinic-ai/%s.kit-new/%s" % (COMMIT[:12], ik.GATEWAY_RELATIVE))
+        self.assertFalse((self.root / ("opt/carlos-clinic-ai/%s.kit-new" % COMMIT[:12])).exists())
+
+    def test_the_config_says_what_the_pilot_runs_and_holds_no_key(self):
+        self.install()
+        config = json.loads(self.file(ik.CONFIG))
+        self.assertEqual((config["prescreen"], config["prescreen_fence"]), (True, False))
+        self.assertEqual((config["model"], config["ollama_digest"], config["seed"]), ("qwen3.5:35b", DIGEST, 1234))
+        self.assertEqual((config["listen_address"], config["port"], config["ollama_url"]),
+                         (LISTEN, 11437, "http://127.0.0.1:11434"))
+        self.assertNotIn("api_key", config)
+        self.assertNotIn("client_certificate_sha256", config, "the pin is set by --enable, from CARLOS's certificate")
+        self.assertEqual(os.stat(self.root / ik.CONFIG.lstrip("/")).st_mode & 0o777, 0o600)
+        self.assertEqual(self.host.owners[ik.CONFIG], "carlos-ai")
+        self.assertEqual(self.host.owners[ik.ETC], "carlos-ai")
+
+    def test_the_units_and_the_firewall_name_the_carlos_host_and_nothing_else(self):
+        self.install()
+        gateway = self.file(ik.UNIT_DIR + "/" + ik.GATEWAY_UNIT)
+        self.assertIn("IPAddressDeny=any\nIPAddressAllow=localhost 192.168.10.5\n", gateway)
+        self.assertIn("User=carlos-ai", gateway)
+        self.assertIn("ExecStartPre=/usr/bin/python3 -E -s -B /opt/carlos-clinic-ai/current/", gateway)
+        self.assertNotIn("python3 -I", gateway, "-I would leave the gateway's own folder off sys.path")
+        ollama = self.file(ik.UNIT_DIR + "/" + ik.OLLAMA_UNIT)
+        for line in ("OLLAMA_HOST=127.0.0.1:11434", "OLLAMA_NO_CLOUD=1", "OLLAMA_NUM_PARALLEL=1",
+                     "OLLAMA_MAX_LOADED_MODELS=1", "OLLAMA_MAX_QUEUE=1", "IPAddressDeny=any",
+                     "/opt/carlos-clinic-ai/ollama/0.13.0/bin/ollama serve"):
+            self.assertIn(line, ollama)
+        self.assertIn("ProtectSystem=full\n# ProtectSystem=full makes /usr read-only; the models live in the ollama "
+                      "user's home under it.\nReadWritePaths=/usr/share/ollama\n", ollama)
+        # The gateway user owns /etc/carlos-clinic-ai, so the rules root loads at boot must not live there.
+        self.assertFalse(ik.FIREWALL_RULES.startswith(ik.ETC + "/"))
+        self.assertIsNone(self.host.owners[ik.FIREWALL_RULES])
+        self.assertIn("ExecStart=/usr/sbin/nft -f %s\n" % ik.FIREWALL_RULES,
+                      self.file(ik.UNIT_DIR + "/" + ik.FIREWALL_UNIT))
+        rules = self.file(ik.FIREWALL_RULES)
+        self.assertIn("tcp dport 11437 ip saddr 192.168.10.5 accept\n        tcp dport 11437 drop", rules)
+        self.assertIn('tcp dport 11434 iifname != "lo" drop', rules)
+
+    def test_an_ipv6_carlos_host_gets_an_ip6_rule(self):
+        self.assertIn("tcp dport 11437 ip6 saddr fd00::5 accept", ik.firewall_rules("fd00::5"))
+
+    def test_the_pull_opens_the_ollama_network_only_while_it_runs(self):
+        self.install()
+        self.assertTrue(self.host.pull_window_seen, "Ollama must restart with the pull window open")
+        self.assertFalse((self.root / ik.PULL_DROP_IN.lstrip("/")).exists(), "the window must be closed after")
+        restarts = [c for c in self.host.commands if c[:2] == ["systemctl", "restart"] and ik.OLLAMA_UNIT in c]
+        self.assertGreaterEqual(len(restarts), 3)
+
+    def test_the_record_keeps_versions_digests_and_unit_hashes(self):
+        self.install()
+        record = json.loads(self.file(ik.RECORD))
+        self.assertEqual((record["gateway"]["code_sha256"], record["model"]["digest"], record["ollama"]["version"]),
+                         (CODE, DIGEST, "0.13.0"))
+        self.assertFalse(record["gateway_enabled"])
+        unit = self.file(ik.UNIT_DIR + "/" + ik.GATEWAY_UNIT)
+        self.assertEqual(record["units_sha256"][ik.GATEWAY_UNIT], hashlib.sha256(unit.encode()).hexdigest())
+
+    def test_the_release_is_downloaded_when_the_kit_lacks_it_and_still_checked(self):
+        os.unlink(self.kit / "downloads" / "ollama-linux-amd64.tgz")
+        self.write_sums()
+        self.install()
+        self.assertEqual(self.host.downloads, ["https://example.invalid/ollama-linux-amd64.tgz"])
+
+
+class ReRun(Box):
+    def test_a_second_run_repairs_without_fetching_again_and_keeps_the_pin(self):
+        self.install()
+        config = json.loads(self.file(ik.CONFIG))
+        config["client_certificate_sha256"] = FAKE_CARLOS_PIN
+        (self.root / ik.CONFIG.lstrip("/")).write_text(json.dumps(config))
+        self.host.enabled.add(ik.GATEWAY_UNIT)
+        (self.root / (ik.UNIT_DIR + "/" + ik.GATEWAY_UNIT).lstrip("/")).write_text("tampered")
+        before = len(self.host.commands)
+        self.install()
+        later = self.host.commands[before:]
+        self.assertFalse([c for c in later if c[0] == "tar"], "the pinned release is already in place")
+        self.assertNotIn("/api/pull", str(later))
+        self.assertEqual(json.loads(self.file(ik.CONFIG))["client_certificate_sha256"], FAKE_CARLOS_PIN)
+        self.assertIn("IPAddressAllow=localhost 192.168.10.5", self.file(ik.UNIT_DIR + "/" + ik.GATEWAY_UNIT))
+        self.assertIn(["systemctl", "restart", ik.GATEWAY_UNIT], later)
+        self.assertTrue(self.lines[-1].startswith("INSTALLED: checked and repaired"))
+
+
+class Refusals(Box):
+    def test_not_root(self):
+        self.host.uid = 1000
+        self.refused(self.install, "sudo")
+
+    def test_addresses(self):
+        installer = self.installer()
+        self.refused(lambda: installer.install(CARLOS_IP, "203.0.113.9"), "not a private clinic address")
+        self.refused(lambda: installer.install(CARLOS_IP, "ai-box.local"), "not a name")
+        self.refused(lambda: installer.install(LISTEN, LISTEN), "the same address")
+        self.refused(lambda: installer.install(CARLOS_IP, "192.168.10.41"), "not on any interface")
+
+    def test_a_damaged_or_extended_kit(self):
+        (self.kit / "install_kit.py").write_text("changed")
+        self.refused(self.install, "install_kit.py differs from SHA256SUMS")
+        self.write_sums()
+        (self.kit / "extra.sh").write_text("x")
+        self.refused(self.install, "extra.sh is not in SHA256SUMS")
+
+    def test_a_hardware_fail_or_a_stock_ollama(self):
+        self.host.hardware = [{"id": "encryption", "status": "FAIL"}]
+        self.refused(self.install, "check-hardware.sh fails on: encryption")
+        self.host.hardware = []
+        self.host.active.add("ollama.service")
+        self.refused(self.install, "another Ollama")
+
+    def test_a_release_that_does_not_match_its_pin_or_processor(self):
+        (self.kit / "downloads" / "ollama-linux-amd64.tgz").write_bytes(b"tampered")
+        self.write_sums()
+        self.refused(self.install, "does not match its pinned sha256")
+        self.host.arch = "riscv64"
+        self.refused(self.install, "no Ollama release for this processor")
+
+    def test_an_ollama_of_another_version(self):
+        self.host.ollama_version = "0.12.9"
+        self.refused(self.install, "reports version 0.12.9, not the pinned 0.13.0")
+
+    def test_a_pulled_model_with_another_digest_is_removed_again(self):
+        self.host.pull_digest = OTHER_DIGEST
+        self.refused(self.install, "not the pinned aaaaaaaaaaaa; it was removed again")
+        self.assertEqual(self.host.models, {})
+        self.assertFalse((self.root / ik.PULL_DROP_IN.lstrip("/")).exists())
+
+    def test_a_failed_pull_still_closes_the_window(self):
+        self.host.pull_status = "error"
+        self.refused(self.install, "pull did not succeed")
+        self.assertFalse((self.root / ik.PULL_DROP_IN.lstrip("/")).exists())
+
+    def test_a_model_already_there_with_another_digest_is_removed(self):
+        self.host.models["qwen3.5:35b"] = OTHER_DIGEST
+        self.refused(self.install, "had another digest")
+        self.assertEqual(self.host.models, {})
+
+    def test_the_freeze_must_be_the_pinned_file_and_name_the_pinned_gateway(self):
+        changed = self.pins()
+        changed["freeze"]["sha256"] = "c" * 64
+        installer = ik.Installer(self.host, changed, kit=str(self.kit), repo=str(self.repo), say=self.lines.append)
+        self.refused(lambda: installer.install(CARLOS_IP, LISTEN), "not the pinned one")
+        self.refused(lambda: self.install(gateway={"commit": COMMIT, "code_sha256": "d" * 64}),
+                     "not the one pins.json names")
+
+    def test_a_freeze_bound_to_another_local_model(self):
+        self.freeze_text = json.dumps({"gateway_identity": {"code_sha256": CODE},
+                                       "local_confirmation": {"digest": OTHER_DIGEST, "seed": 1234}})
+        (self.repo / "tools" / "freeze.json").write_text(self.freeze_text)
+        self.refused(self.install, "local digest differs")
+
+    def test_a_moved_gateway_is_refused_and_current_is_not_switched(self):
+        self.host.freeze_answer = (1, "gateway extra.py: added since the freeze\nMOVED: 1 thing(s)\n")
+        self.refused(self.install, "not the frozen one: gateway extra.py: added")
+        self.assertFalse((self.root / "opt/carlos-clinic-ai/current").exists())
+
+    def test_a_check_that_exits_zero_without_saying_frozen_is_not_trusted(self):
+        self.host.freeze_answer = (0, "usage: freeze_v2.py [-h] {write,verify,sha,gateway}\n")
+        self.refused(self.install, "not the frozen one")
+
+    def test_a_refused_re_run_leaves_the_working_gateway_in_place(self):
+        self.install()
+        installed = self.root / ("opt/carlos-clinic-ai/%s" % COMMIT[:12]) / ik.GATEWAY_RELATIVE / "openrouter_agent.py"
+        (self.repo / ik.GATEWAY_RELATIVE / "openrouter_agent.py").write_text("moved in the kit's copy")
+        self.host.freeze_answer = (1, "gateway openrouter_agent.py: changed\nMOVED: 1 thing(s)\n")
+        self.refused(self.install, "not the frozen one")
+        self.assertEqual(installed.read_text(), "FAKE openrouter_agent.py")
+        self.assertEqual(os.readlink(self.root / "opt/carlos-clinic-ai/current"), COMMIT[:12])
+        self.assertFalse((self.root / ("opt/carlos-clinic-ai/%s.kit-new" % COMMIT[:12])).exists())
+
+
+class Enable(Box):
+    def ready(self):
+        self.install()
+        for path in (ik.SERVER_KEY, ik.SERVER_CERTIFICATE):
+            (self.root / path.lstrip("/")).write_text("made by the IT person")
+        self.cert = Path(self.temp.name) / "carlos.crt"
+        self.cert.write_text(FAKE_CARLOS_CERTIFICATE)
+        return self.installer()
+
+    def test_enable_pins_the_certificate_checks_and_starts(self):
+        installer = self.ready()
+        installer.enable(str(self.cert))
+        config = json.loads(self.file(ik.CONFIG))
+        self.assertEqual(config["client_certificate_sha256"], FAKE_CARLOS_PIN)
+        self.assertEqual(self.file(ik.CLIENT_CERTIFICATE), FAKE_CARLOS_CERTIFICATE)
+        check = next(c for c in self.host.commands if c[0] == "runuser")
+        self.assertEqual(check[:3], ["runuser", "-u", "carlos-ai"])
+        self.assertEqual(check[-3:], ["check", "--config", ik.CONFIG])
+        self.assertIn(ik.GATEWAY_UNIT, self.host.enabled)
+        record = json.loads(self.file(ik.RECORD))
+        self.assertEqual((record["gateway_enabled"], record["carlos_certificate_sha256"]), (True, FAKE_CARLOS_PIN))
+        self.assertTrue(self.lines[-1].startswith("ENABLED: the gateway serves 192.168.10.40:11437"))
+
+    def test_the_pin_is_the_gateways_own_rule(self):
+        self.assertEqual(ik.certificate_pin(FAKE_CARLOS_CERTIFICATE), FAKE_CARLOS_PIN)
+        self.refused(lambda: ik.certificate_pin(FAKE_CARLOS_CERTIFICATE * 2), "exactly one certificate")
+        self.refused(lambda: ik.certificate_pin("-----BEGIN CERTIFICATE-----\nnot base64\n-----END CERTIFICATE-----\n"),
+                     "not a PEM certificate")
+
+    def test_enable_refuses_before_the_install_or_the_keys(self):
+        self.refused(lambda: self.installer().enable(None), "has not run")
+        self.install()
+        self.refused(lambda: self.installer().enable(None), "this machine's key is not at")
+
+    def test_a_failed_check_starts_nothing(self):
+        installer = self.ready()
+        self.host.check_answer = (1, "client_certificate does not match")
+        self.refused(lambda: installer.enable(str(self.cert)), "the gateway's own check refused")
+        self.assertNotIn(ik.GATEWAY_UNIT, self.host.enabled)
+
+    def test_an_api_key_in_the_config_is_refused(self):
+        installer = self.ready()
+        config = json.loads(self.file(ik.CONFIG))
+        config["api_key"] = "FAKE"
+        (self.root / ik.CONFIG.lstrip("/")).write_text(json.dumps(config))
+        self.refused(lambda: installer.enable(str(self.cert)), "api_key")
+
+
+class Pins(unittest.TestCase):
+    def write(self, folder, value):
+        path = os.path.join(folder, "pins.json")
+        Path(path).write_text(json.dumps(value))
+        return path
+
+    def test_an_unfilled_pin_is_named_and_refused(self):
+        with tempfile.TemporaryDirectory() as folder:
+            for field, change in (("model.digest", {"model": {"name": "qwen3.5:35b", "digest": None}}),
+                                  ("model.seed", {"seed": None}), ("ollama.version", {"ollama": {"version": None}}),
+                                  ("model.name", {"model": {"name": "qwen3.5:35b-cloud", "digest": DIGEST}})):
+                value = pins(freeze={"path": "f.json", "sha256": "e" * 64}, **change)
+                with self.assertRaises(ik.Refused) as caught:
+                    ik.load_pins(self.write(folder, value))
+                self.assertIn(field, str(caught.exception))
+
+    def test_the_shipped_pins_refuse_until_the_pull_only_pin_and_the_freeze_exist(self):
+        with self.assertRaises(ik.Refused) as caught:
+            ik.load_pins(str(KIT / "pins.json"))
+        self.assertIn("freeze.sha256", str(caught.exception))
+        shipped = json.loads((KIT / "pins.json").read_text())
+        self.assertEqual((shipped["gateway"]["commit"], shipped["gateway"]["code_sha256"]), (COMMIT, CODE))
+
+    def test_the_test_model_replaces_the_model_and_is_marked(self):
+        with tempfile.TemporaryDirectory() as folder:
+            value = pins(freeze={"path": "f.json", "sha256": "e" * 64}, model={"name": None, "digest": None})
+            loaded = ik.load_pins(self.write(folder, value), ("qwen3.5:2b", "f" * 64))
+        self.assertEqual(loaded["model"], {"name": "qwen3.5:2b", "digest": "f" * 64, "test_only": True})
+
+
+class CommandLine(Box):
+    def test_usage_refusals_and_the_test_only_warning(self):
+        for argv, text in ((["--carlos-ip", CARLOS_IP], "give --carlos-ip"),
+                           (["--enable", "--listen", LISTEN], "--enable takes no")):
+            out = io.StringIO()
+            path = os.path.join(self.temp.name, "pins.json")
+            Path(path).write_text(json.dumps(self.pins()))
+            self.assertEqual(ik.main(argv + ["--pins", path, "--test-model", "qwen3.5:2b", "f" * 64],
+                                     host=self.host, out=out), 1)
+            lines = out.getvalue().splitlines()
+            self.assertTrue(lines[0].startswith("WARNING: a TEST-ONLY option"))
+            self.assertIn(text, lines[-1])
+
+    def test_the_sums_skip_tests_caches_and_what_the_kit_writes(self):
+        for name in ("tests/test_a.py", "__pycache__/x.pyc", "hardware-report.json"):
+            target = self.kit / name
+            target.parent.mkdir(exist_ok=True)
+            target.write_text("x")
+        self.assertEqual([line[66:] for line in ik.kit_sum_lines(str(self.kit))],
+                         ["downloads/ollama-linux-amd64.tgz", "install_kit.py"])
+
+
+if __name__ == "__main__":
+    unittest.main()

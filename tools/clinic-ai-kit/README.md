@@ -4,9 +4,12 @@ This kit puts the CARLOS document-summary AI on one Linux machine inside a clini
 locally, so patient documents never leave the clinic network.
 
 > **Status (4 Dec 2026): partly written.**
-> - **Present:** the hardware check (step 1) and the smoke-test comparison (step 6).
-> - **Not written yet:** the install, the key steps, the uninstall and `smoke-test.sh`. That script runs the FAKE
->   documents through this machine's gateway. The steps that use these parts are marked *(not yet written)*.
+> - **Present:** the hardware check (step 1), the install and enable (steps 2 and 4), and the smoke-test comparison
+>   (step 6).
+> - **Not usable yet:** `pins.json` still lacks the model digest, the seed, the Ollama release and the freeze's
+>   sha256, so `install.sh` refuses, naming the first missing pin.
+> - **Not written yet:** the key steps' helper, the uninstall and `smoke-test.sh`. That script runs the FAKE documents
+>   through this machine's gateway. The steps that use these parts are marked *(not yet written)*.
 
 ## Stop it first, if anything looks wrong
 Do this on the **CARLOS host**, not on the AI machine:
@@ -123,12 +126,66 @@ from `tools/ai-clinical-summary-eval/document` (`--eval-dir`). So the kit and th
 **Day two onwards.** `--own-reference <this machine's first passing run>` adds an exact check against the machine's
 own first passing output, for example after a reboot.
 
-## Steps 2 to 5 and 7 *(not yet written)*
-2. Install: `install.sh`, with a reserved private `--listen` address and the CARLOS host's IP.
-3. Keys: IT key runbook v2, steps 1 to 4. CARLOS's key is made on the CARLOS host. Only certificates travel.
-4. Start the gateway.
+## Step 2: install
+```
+sudo clinic-ai-kit/install.sh --carlos-ip <CARLOS host IP> --listen <this machine's reserved private IP>
+```
+**Success** is a last line that starts with `INSTALLED:` and gives `clinic.gateway_code_sha256`. The gateway stays off
+until the keys exist.
+
+**Before anything changes,** it refuses when:
+- it is not run with sudo;
+- either address is not private;
+- the two addresses are the same;
+- `--listen` is not on this machine;
+- the kit's files differ from `SHA256SUMS`;
+- `check-hardware.sh` has a FAIL;
+- another Ollama (`ollama.service`) is running.
+
+Then, stopping at the first refusal (each one names what failed):
+1. **Ollama.** It installs the pinned release under `/opt/carlos-clinic-ai/ollama/<version>/`, checked by its sha256.
+   It runs as `carlos-clinic-ai-ollama.service`: on `127.0.0.1:11434` only, with no network but this machine's own.
+2. **The model.** It pulls the pinned model, or loads it from a copy with `--model-from <models folder>` (the encrypted
+   USB route). Then it checks the model's digest.
+   - The local Ollama may reach the internet only while the pull runs. A wrong digest removes the model again.
+3. **The gateway.** It copies the frozen gateway to `/opt/carlos-clinic-ai/<commit>/`.
+   - It checks the copy with the freeze's own `freeze_v2.py gateway` before the copy replaces anything.
+4. **The config.** It writes `/etc/carlos-clinic-ai/gateway.json` with `prescreen: true` and `prescreen_fence: false`.
+   It holds no key; no key is made here.
+5. **The firewall.** Its own nftables table, `carlos_clinic_ai`, lets in the gateway's port 11437 from the CARLOS host
+   only, and Ollama's 11434 from this machine only.
+   - A packet passes every table, so ufw or the clinic's own rules cannot undo these.
+6. **The gateway service.** It is installed but not started. It runs sandboxed, and systemd lets it reach only the
+   local Ollama and the CARLOS host.
+
+**What it writes:** `/var/lib/carlos-clinic-ai/install-record.json`, which holds the versions, digests and unit
+hashes, and the log `/var/log/carlos-clinic-ai/install.log`.
+
+**Running it again** checks every step, repairs what differs and keeps the CARLOS certificate pin.
+
+## Step 3: keys *(the helper is not written yet)*
+Follow IT key runbook v2, steps 1 to 4:
+- This machine's key and certificate go to `/etc/carlos-clinic-ai/tls/ai-machine.key` and `ai-machine.crt`. The key
+  must be owned by `carlos-ai`, with mode 600.
+- CARLOS's key is made on the CARLOS host, never here. Only certificates travel.
+
+## Step 4: start the gateway
+```
+sudo clinic-ai-kit/install.sh --enable --carlos-certificate <CARLOS's client certificate>
+```
+It pins the CARLOS certificate (exactly one certificate, never a key), then runs the gateway's own `check` as
+`carlos-ai`, then starts the service.
+
+**Success** is a last line that starts with `ENABLED:`.
+
+## Steps 5 and 7 *(not yet written)*
 5. Connect CARLOS: runbook v2, steps 5 to 7.
-7. Sign the pilot record, attaching `hardware-report.json`, the install record and the smoke-test report.
+7. Sign the pilot record, attaching `hardware-report.json`, `install-record.json` and the smoke-test report.
+
+## Test-only options: never in a clinic
+**`--test-model <name> <digest>`** installs a small stand-in model, and **`--skip-hardware-check`** lets a small VM
+through. They exist for the disposable Ubuntu VM that proves install, uninstall and reinstall before install day. Each
+prints a TEST-ONLY warning, and the record marks the model `test_only`.
 
 ## For developers
 ```
@@ -138,5 +195,12 @@ CARLOS_EVAL_DOCUMENT_DIR=<tools/ai-clinical-summary-eval/document> \
 - **Hardware check tests:** they run on recorded command outputs. Nothing reads the machine the tests run on.
   `tests/fixtures/dev-wsl-capture-20261204/` is a real capture of a machine the check must refuse.
 - **Smoke tests:** they use M8's real code from the evaluation tree. Without that tree they fail; they never skip.
+- **Installer tests:** they run the whole install against a fake machine, whose `/` is a temporary folder.
+  Every command and every Ollama answer is recorded. Nothing needs root or a network.
+- **Cutting a kit:**
+  1. Fill `pins.json`.
+  2. Put the Ollama release files in `downloads/` (optional: the pinned URL is the fallback).
+  3. Run `python3 install_kit.py --write-sums`.
+  4. Ship the kit with its `SHA256SUMS`. Without that file, `install.sh` refuses.
 - **Python versions:** `check_hardware.py` keeps to Python 3.6 syntax, so an old machine gets a FAIL line rather than
   a syntax error. `check-hardware.sh` refuses Python older than 3.10 with a FAIL line.
