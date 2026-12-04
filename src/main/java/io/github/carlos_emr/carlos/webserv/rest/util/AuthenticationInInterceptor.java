@@ -51,7 +51,7 @@ import io.github.carlos_emr.carlos.webserv.oauth.util.OAuthInterceptor.FailureAu
  * Admits a call to the session REST surface ({@code /ws/rs}) only when the caller's existing HTTP session
  * holds a signed-in user; anyone else gets a 401.
  *
- * <p>Refusing must cost an anonymous caller as little as possible (F-19): the lookup never creates a
+ * <p>Refusing must cost an anonymous caller as little as possible: the lookup never creates a
  * session, and the synchronous {@code REST WS: NOT AUTHORIZED} audit rows are bounded per client address
  * and server-wide by a {@link FailureAuditBudget}, the same budget {@code OAuthInterceptor} applies to
  * {@code /ws/services}. When the budget closes, one {@code REST WS: NOT AUTHORIZED SUPPRESSED} row records

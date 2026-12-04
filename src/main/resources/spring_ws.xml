@@ -56,7 +56,7 @@
         <cxf:outInterceptors><ref bean="xmlProfileOutInterceptor"/><ref bean="legacyDrugOrderOutInterceptor"/></cxf:outInterceptors>
         <cxf:outFaultInterceptors><ref bean="xmlProfileOutInterceptor"/><ref bean="legacyDrugOrderOutInterceptor"/></cxf:outFaultInterceptors>
 		<cxf:properties>
-			<!-- F-19 resource limits for every message on this bus (SOAP /ws/services and /ws/*, session REST /ws/rs).
+			<!-- Resource limits for every message on this bus (SOAP /ws/services and /ws/*, session REST /ws/rs).
 			     SOAP envelopes are parsed (for WS-Security, built into a DOM) and /ws/rs bodies unmarshalled before
 			     the caller is authenticated, so these bound what an anonymous request can make the server do.
 			     The size limits sit above the 50 MB body the front door admits (nginx client_max_body_size,

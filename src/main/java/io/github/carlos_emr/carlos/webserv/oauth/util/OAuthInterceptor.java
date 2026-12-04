@@ -370,7 +370,7 @@ public class OAuthInterceptor implements PhaseInterceptor<Message> {
      * without limit; an address evicted early merely starts a fresh window. Thread-safe.
      *
      * <p>Public so the session REST surface's {@code AuthenticationInInterceptor} ({@code /ws/rs}) can bound its
-     * {@code REST WS: NOT AUTHORIZED} rows the same way (F-19); each interceptor keeps its own instance.
+     * {@code REST WS: NOT AUTHORIZED} rows the same way; each interceptor keeps its own instance.
      */
     public static final class FailureAuditBudget {
 

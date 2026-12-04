@@ -40,7 +40,7 @@ import io.github.carlos_emr.carlos.webserv.oauth.util.OAuthInterceptor.FailureAu
  * {@link AuthenticationInInterceptor} guards the session REST surface ({@code /ws/rs}). An anonymous call must
  * be refused without allocating an HTTP session, and the synchronous audit rows such refusals write must be
  * bounded by {@link FailureAuditBudget}, so a flood of anonymous calls can neither fill the heap with
- * sessions nor turn each request into a database write (F-19).
+ * sessions nor turn each request into a database write.
  */
 @DisplayName("AuthenticationInInterceptor (/ws/rs session authentication)")
 @Tag("unit")

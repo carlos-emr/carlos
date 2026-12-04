@@ -16,7 +16,7 @@ import io.github.carlos_emr.carlos.commn.model.Provider;
 
 /**
  * {@link LoggedInInfo#getLoggedInInfoFromSession(jakarta.servlet.http.HttpServletRequest)} reads the
- * signed-in user from an existing session and never creates one (F-19): an anonymous caller of any code
+ * signed-in user from an existing session and never creates one: an anonymous caller of any code
  * path that merely asks who is signed in must not be able to allocate a session that lives for the full
  * session timeout.
  */

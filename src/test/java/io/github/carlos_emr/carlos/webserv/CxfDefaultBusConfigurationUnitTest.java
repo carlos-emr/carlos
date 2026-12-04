@@ -18,7 +18,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 /**
- * Pins the removal of the classpath-root {@code cxf.xml} (F-14).
+ * Pins the removal of the classpath-root {@code cxf.xml}.
  *
  * <p>CXF's {@code SpringBusFactory}, the default {@link BusFactory}, loads a classpath-root {@code cxf.xml}
  * into every bus it creates outside the {@code /ws} application context. CARLOS's copy attached

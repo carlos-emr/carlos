@@ -40,7 +40,7 @@ import org.w3c.dom.Element;
 import org.w3c.dom.Node;
 
 /**
- * Pins the resource limits {@code spring_ws.xml} sets on the CXF bus that serves {@code /ws/*} (F-19), by
+ * Pins the resource limits {@code spring_ws.xml} sets on the CXF bus that serves {@code /ws/*}, by
  * booting that bus from the file's own {@code <cxf:bus>} element and driving CXF's real reader and cache
  * classes with it.
  *
