@@ -92,6 +92,14 @@ async function run({ throwIfCancelled }) {
     assert.equal(await screen.getByText('The request could not be sent', {exact: false}).count(), 0);
     await screen.getByText('Not confirmed by the portal', {exact: true}).waitFor();
     await screen.close();
+    // 2b. A portal server error (a proxy's 504 in front of the portal, which can follow its commit) reads the same.
+    screen = await panelWith('proxy', fields => fields.method === 'create'
+      ? [502, {ok: false, reason: 'portal_unconfirmed', message: 'x'}]
+      : [200, {ok: true, eligible: true, liveForOtherPatient: 0, requests: []}]);
+    await screen.getByRole('button', {name: 'Send payment request'}).click();
+    await screen.getByText('the request may have been sent', {exact: false}).waitFor();
+    assert.equal(await screen.getByText('The request could not be sent', {exact: false}).count(), 0);
+    await screen.close();
     // 3. A request past its due date reads Expired, with no Withdraw.
     screen = await panelWith('expired', () => [200, {ok: true, eligible: true, liveForOtherPatient: 0, requests: [
       {id: 4, status: 'expired', category: 'other', amountCents: 2000, dueOn: '2026-11-01', createdAt: '2026-10-01T10:00:00Z'}]}]);
@@ -102,7 +110,7 @@ async function run({ throwIfCancelled }) {
     screen = await panelWith('moved', () => [200, {ok: true, eligible: true, liveForOtherPatient: 1, requests: []}]);
     await screen.getByText('Withdraw needed at the portal', {exact: false}).waitFor();
     await screen.close();
-    console.log('2 staff payment request states (not payer, lost acknowledgement, expired, moved invoice) passed');
+    console.log('2 staff payment request states (not payer, lost acknowledgement, portal server error, expired, moved invoice) passed');
   } finally {
     await browser.close();
   }

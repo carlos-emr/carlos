@@ -30,6 +30,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -342,5 +343,61 @@ class PortalPaymentRequest2ActionUnitTest {
 
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(body.get("reason").asText()).isEqualTo("request_paid");
+    }
+
+    /** A proxy's 502/504 (or the portal's own 5xx) can follow the portal's commit: unknown, never "not sent". */
+    @ParameterizedTest
+    @ValueSource(ints = {500, 502, 503, 504})
+    void shouldAnswerUnconfirmedAndAudit_whenTheSendMeetsAPortalServerError(int status) throws Exception {
+        when(requests.send(any(), anyString(), anyInt(), anyInt(), anyString(), any()))
+                .thenThrow(PatientPortalException.ofStatus(status, "/internal/carlos/patients/%d/payment-requests", null));
+
+        JsonNode body = execute();
+
+        assertThat(response.getStatus()).isEqualTo(502);
+        assertThat(body.get("reason").asText()).isEqualTo("portal_unconfirmed");
+        assertThat(body.get("message").asText()).contains("may have been applied");
+        audit.verify(() -> LogAction.addLog(any(LoggedInInfo.class), eq("PortalPaymentRequest2Action.create.unconfirmed"),
+                eq("PatientPortal"), eq("0"), eq("123"), eq("outcome=unconfirmed")));
+    }
+
+    @Test
+    void shouldAnswerUnconfirmedAndAudit_whenTheWithdrawMeetsAPortalServerError() throws Exception {
+        request.setParameter("method", "withdraw");
+        request.setParameter("requestId", "9");
+        when(requests.withdraw(any(), anyInt(), anyInt(), anyLong()))
+                .thenThrow(PatientPortalException.ofStatus(504, "/internal/carlos/payment-requests/%d/withdraw", null));
+
+        JsonNode body = execute();
+
+        assertThat(response.getStatus()).isEqualTo(502);
+        assertThat(body.get("reason").asText()).isEqualTo("portal_unconfirmed");
+        audit.verify(() -> LogAction.addLog(any(LoggedInInfo.class), eq("PortalPaymentRequest2Action.withdraw.unconfirmed"),
+                eq("PatientPortal"), eq("0"), eq("123"), eq("outcome=unconfirmed")));
+    }
+
+    @Test
+    void shouldKeepAnUndocumentedClientErrorAPortalFault_notUnconfirmed() throws Exception {
+        when(requests.send(any(), anyString(), anyInt(), anyInt(), anyString(), any()))
+                .thenThrow(PatientPortalException.ofStatus(418, "/internal/carlos/patients/%d/payment-requests", null));
+
+        JsonNode body = execute();
+
+        assertThat(body.get("reason").asText()).isEqualTo("unexpected_status");
+        audit.verify(() -> LogAction.addLog(any(LoggedInInfo.class), eq("PortalPaymentRequest2Action.create.unconfirmed"),
+                anyString(), anyString(), anyString(), anyString()), never());
+    }
+
+    @Test
+    void shouldAnswerAPortalFault_whenTheReadOnlyListMeetsAPortalServerError() throws Exception {
+        request.setParameter("method", "list");
+        when(requests.listForInvoice(any(), anyInt(), anyInt()))
+                .thenThrow(PatientPortalException.ofStatus(503, "/internal/carlos/patients/%d/payment-requests", null));
+
+        JsonNode body = execute();
+
+        assertThat(body.get("reason").asText()).isEqualTo("unexpected_status");
+        audit.verify(() -> LogAction.addLog(any(LoggedInInfo.class), anyString(),
+                anyString(), anyString(), anyString(), anyString()), never());
     }
 }

@@ -172,6 +172,13 @@ public class PortalPaymentRequest2Action extends PortalJsonAction {
                 return notFound(response, "portal_account_inactive",
                         "This patient does not have an active portal account. Contact the patient directly.");
             }
+            if (mutationAttempted && isPortalServerError(exception)) {
+                // A 5xx after the send or withdraw left CARLOS (a proxy's 504 can follow the portal's
+                // commit) is an unknown outcome like a lost answer: staff check the list, never "not sent".
+                audit(session, "PortalPaymentRequest2Action." + method + ".unconfirmed", 0, patient,
+                        "outcome=unconfirmed");
+                return unconfirmedPortalFailure(response, exception);
+            }
             if (mutationAttempted) {
                 auditIfUnconfirmed(session, "PortalPaymentRequest2Action." + method, patient, exception);
             }

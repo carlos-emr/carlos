@@ -207,6 +207,28 @@ public abstract class PortalJsonAction extends ActionSupport {
         }
     }
 
+    /**
+     * Whether a portal answer is a server error to a request that left CARLOS: the portal's own 5xx,
+     * or a 502/504 from a proxy in front of it. Neither says whether the portal committed the change
+     * before failing, so for a change it is an unknown outcome, not a refusal.
+     */
+    static boolean isPortalServerError(PatientPortalException failure) {
+        return failure.kind() == PatientPortalException.Kind.UNEXPECTED_STATUS
+                && failure.statusCode() >= 500
+                && !failure.isRequestNotSent();
+    }
+
+    /**
+     * Answers a change whose outcome is unknown after a portal server error (see
+     * {@link #isPortalServerError}): a 502 with reason {@code portal_unconfirmed}, so the screen tells
+     * staff to check the current state rather than that nothing happened.
+     */
+    String unconfirmedPortalFailure(HttpServletResponse response, PatientPortalException failure)
+            throws IOException {
+        logger.log(Level.ERROR, FAILURE_LOG, failure.kind(), HttpServletResponse.SC_BAD_GATEWAY, failure);
+        return failure(response, HttpServletResponse.SC_BAD_GATEWAY, "portal_unconfirmed", UNCONFIRMED_SERVER_ERROR);
+    }
+
     static void requirePatientAccess(SecurityInfoManager security, LoggedInInfo session, int patient) {
         if (!security.hasPrivilege(
                         session, "_demographic", SecurityInfoManager.READ, String.valueOf(patient))
@@ -252,6 +274,9 @@ public abstract class PortalJsonAction extends ActionSupport {
             """
             The portal replied in a form CARLOS could not read. The change may or may not have been \
             applied; check before retrying.""";
+    private static final String UNCONFIRMED_SERVER_ERROR =
+            "The patient portal answered with a server error, so a requested change may have been applied; "
+                    + "check the current state before retrying.";
     private static final String REJECTED = "The portal rejected this request.";
     private static final String NOT_SENT =
             "The patient portal connection is busy on this CARLOS server. Nothing was sent; try again.";

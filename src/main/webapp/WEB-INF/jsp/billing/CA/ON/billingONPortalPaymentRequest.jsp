@@ -132,6 +132,8 @@
             payer_not_patient: 'This invoice is not billed to the patient, so the patient cannot be asked to pay it.',
             transport_failure: UNCONFIRMED,
             malformed_response: UNCONFIRMED,
+            // A portal server error (its own 5xx, or a proxy's 502/504 in front of it) after the request left.
+            portal_unconfirmed: UNCONFIRMED,
             open_request_differs: 'A different request is already open for this invoice. Withdraw it first.',
             due_date_invalid: 'The due date must be from today to one year ahead.',
             request_paid: 'This payment request has been paid and cannot be changed.',
