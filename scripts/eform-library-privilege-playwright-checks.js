@@ -54,7 +54,7 @@ async function workflow(s) {
   const formName = `${marker} Library Authorization`;
   const html = '<html><head><title>Library authorization fixture</title></head><body>'
     + '<form name="FormName" id="FormName" method="post"><input name="subject" id="subject">'
-    + '<label for="note">Test text</label><input name="note" id="note"></form></body></html>';
+    + '<label for="note">Test text</label><input name="note" id="note"><input type="submit" id="SubmitButton"></form></body></html>';
   s.cleanup(() => {
     const instances = sql.rows(`SELECT fdid FROM eform_data WHERE demographic_no=${patient} AND form_name=${q(formName)}`);
     for (const [fdid] of instances) {
