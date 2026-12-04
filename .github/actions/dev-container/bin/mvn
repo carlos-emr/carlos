@@ -37,8 +37,14 @@ trap 'rm -f "$log" "$started"' EXIT
 if run_maven "$@" 2>&1 | tee "$log"; then
   exit 0
 else
-  status=$?
+  attempt_status=("${PIPESTATUS[@]}")
 fi
+# A failed log copy can leave an incomplete error message. Preserve its status
+# without classifying the recorded output as a Maven failure.
+if (( attempt_status[1] != 0 )); then
+  exit "${attempt_status[1]}"
+fi
+status=${attempt_status[0]}
 
 ansi=$'\033''\[[0-9;]*m'
 maven_level="^(${ansi})*\[(${ansi})*"

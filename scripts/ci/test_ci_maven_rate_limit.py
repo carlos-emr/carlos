@@ -89,7 +89,7 @@ class CiMavenRateLimitTest(unittest.TestCase):
                 self.assertIn('--maven ' + WRAPPER, line)
 
     def run_wrapper(self, first_output, first_status, *, first_report=False, stale_report=False,
-                    mirror_status=0):
+                    mirror_status=0, tee_status=0):
         """Run the real wrapper over a recording Maven with chosen results for both calls."""
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
@@ -113,6 +113,17 @@ if len(calls) == 1:
 sys.exit(int(os.environ['MVN_TEST_MIRROR_STATUS']))
 ''')
             maven.chmod(0o755)
+            if tee_status:
+                tee = binary / 'tee'
+                tee.write_text('#!' + sys.executable + '''
+import os, sys
+from pathlib import Path
+data = sys.stdin.buffer.read()
+Path(sys.argv[1]).write_bytes(data)
+sys.stdout.buffer.write(data)
+sys.exit(int(os.environ['MVN_TEST_TEE_STATUS']))
+''')
+                tee.chmod(0o755)
             calls = root / 'calls.json'
             reports = root / 'reports'
             if stale_report:
@@ -124,7 +135,7 @@ sys.exit(int(os.environ['MVN_TEST_MIRROR_STATUS']))
                                MVN_TEST_CALLS=str(calls), MVN_TEST_FIRST_OUTPUT=first_output,
                                MVN_TEST_FIRST_STATUS=str(first_status),
                                MVN_TEST_WRITE_REPORT=str(int(first_report)), MVN_TEST_REPORTS=str(reports),
-                               MVN_TEST_MIRROR_STATUS=str(mirror_status))
+                               MVN_TEST_MIRROR_STATUS=str(mirror_status), MVN_TEST_TEE_STATUS=str(tee_status))
             command = ['bash', str(ROOT / '.github/actions/dev-container/bin/mvn')]
             if first_report or stale_report:
                 command.append(f'-Dtest.reportsDirectory={reports}')
@@ -178,6 +189,13 @@ sys.exit(int(os.environ['MVN_TEST_MIRROR_STATUS']))
         completed, calls = self.run_wrapper(CENTRAL_RATE_LIMIT, 6, mirror_status=7)
         self.assertEqual(completed.returncode, 7)
         self.assertEqual(len(calls), 2)
+
+    def test_wrapper_never_retries_from_a_failed_log_copy(self):
+        for maven_status in (0, 6):
+            with self.subTest(maven_status=maven_status):
+                completed, calls = self.run_wrapper(CENTRAL_RATE_LIMIT, maven_status, tee_status=8)
+                self.assertEqual(completed.returncode, 8)
+                self.assertEqual(len(calls), 1)
 
 
 if __name__ == '__main__':
