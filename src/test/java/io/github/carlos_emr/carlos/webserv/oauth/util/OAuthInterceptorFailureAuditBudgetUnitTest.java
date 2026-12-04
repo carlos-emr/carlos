@@ -133,14 +133,45 @@ class OAuthInterceptorFailureAuditBudgetUnitTest {
     }
 
     @Test
-    @DisplayName("should open a fresh window when the clock jumps back a whole window or more")
-    void shouldResetBudget_whenClockJumpsBackAWholeWindow() {
+    @DisplayName("should count a sample a whole window older than the open window in it, not reopen it")
+    void shouldKeepAddressWindow_whenSampleIsAWholeWindowOlderThanStart() {
+        // A call delayed a full window or more between reading the clock and counting must not
+        // reopen the window, and the next current reading must not reopen it a second time.
         for (int i = 0; i < FailureAuditBudget.PER_ADDRESS_LIMIT + 2; i++) {
             budget.admit("198.51.100.1");
         }
+        long current = now.get();
 
-        now.addAndGet(-FailureAuditBudget.WINDOW_MILLIS);
-        assertThat(budget.admit("198.51.100.1")).isEqualTo(Decision.AUDIT);
+        now.set(current - FailureAuditBudget.WINDOW_MILLIS);
+        assertThat(budget.admit("198.51.100.1")).isEqualTo(Decision.SUPPRESS);
+        now.set(current);
+        assertThat(budget.admit("198.51.100.1")).isEqualTo(Decision.SUPPRESS);
+    }
+
+    @Test
+    @DisplayName("should keep the server-wide window closed for a call delayed a whole window or more")
+    void shouldKeepServerWindow_whenSampleIsAWholeWindowOlderThanStart() {
+        for (int i = 0; i <= FailureAuditBudget.SERVER_WIDE_LIMIT; i++) {
+            budget.admit("2001:db8::" + Integer.toHexString(i));
+        }
+        long current = now.get();
+
+        now.set(current - 2 * FailureAuditBudget.WINDOW_MILLIS);
+        assertThat(budget.admit("203.0.113.9")).isEqualTo(Decision.SUPPRESS);
+        now.set(current);
+        assertThat(budget.admit("203.0.113.10")).isEqualTo(Decision.SUPPRESS);
+    }
+
+    @Test
+    @DisplayName("should read a clock that never runs backwards when built without one")
+    void shouldReadNonDecreasingClock_forDefaultBudget() {
+        long previous = FailureAuditBudget.monotonicMillis();
+        for (int i = 0; i < 10_000; i++) {
+            long reading = FailureAuditBudget.monotonicMillis();
+            assertThat(reading).isGreaterThanOrEqualTo(previous);
+            previous = reading;
+        }
+        assertThat(new FailureAuditBudget().admit("198.51.100.1")).isEqualTo(Decision.AUDIT);
     }
 
     @Test

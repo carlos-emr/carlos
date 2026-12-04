@@ -4,17 +4,18 @@ This document maps each WAF component in CARLOS EMR to the security standards an
 
 ## WAF Architecture Overview
 
-The WAF layer consists of servlet filters that run before all application logic. Today it has one filter, `RateLimitFilter`, and rate limiting is **enforced by default**. `GeoIpFilter` and `WafFilter` below are planned and **not yet implemented**: no setting turns them on, and the `WAF_GEOIP_ENABLED` and `WAF_ENABLED` keys named in the tables below have no effect yet.
+The WAF layer consists of servlet filters that run before all application logic. Today it has two filters. `XforwardHeaderFilter` runs first and takes the client address from `X-Forwarded-For` only when the immediate peer is a trusted proxy (`WAF_TRUSTED_PROXY_IPS` / `WAF_TRUSTED_PROXY_CIDRS`); otherwise the client is the peer itself. `RateLimitFilter` then counts requests against that address, and rate limiting is **enforced by default**. `GeoIpFilter` and `WafFilter` below are planned and **not yet implemented**: no setting turns them on, and the `WAF_GEOIP_ENABLED` and `WAF_ENABLED` keys named in the tables below have no effect yet.
 
 ```
 Filter Chain Order (first to last):
-1. RateLimitFilter      — per-IP rate limiting with path tiers
-2. GeoIpFilter          — GeoIP country filtering (not yet implemented)
-3. WafFilter            — request inspection: SQLi, XSS, traversal, bots (not yet implemented)
-4. [Application filters: CSRF, LoginFilter, session management, etc.]
+1. XforwardHeaderFilter — client address: X-Forwarded-For from a trusted proxy only
+2. RateLimitFilter      — per-IP rate limiting with path tiers
+3. GeoIpFilter          — GeoIP country filtering (not yet implemented)
+4. WafFilter            — request inspection: SQLi, XSS, traversal, bots (not yet implemented)
+5. [Application filters: CSRF, LoginFilter, session management, etc.]
 ```
 
-Rate limiting runs first because it is the cheapest check (counter increment) and provides the earliest rejection of abusive traffic before more expensive processing.
+`XforwardHeaderFilter` comes first so that a client behind the reverse proxy is limited by its own address rather than the proxy's, and so that a client talking to Tomcat directly cannot pick its address with a forged header. Rate limiting comes next because it is the cheapest check (a counter increment) and rejects abusive traffic before more expensive processing.
 
 Multipart upload size enforcement is currently handled by `CarlosCsrfGuardFilter`
 and `MultiReadHttpServletRequest`, which reject multipart request bodies larger

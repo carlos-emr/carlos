@@ -316,7 +316,12 @@ class MeasurementData2ActionMethodGuardUnitTest extends CarlosUnitTestBase {
         }
     }
 
-    /** execute() routes no action to the grouping by date, so that read is called as the method it is. */
+    /**
+     * Calls the named action the way it can be reached. No route reaches getMeasurementsGroupByDate: execute() sends
+     * an action it does not recognise, that name included, to getLatestValues, and the clinical package's strict
+     * method invocation refuses a "!method" URL. It is still public, so its own gate is pinned by calling it directly;
+     * the other three go through execute() as the mapped encounter/MeasurementData route does.
+     */
     private String run(String action) throws Exception {
         MeasurementData2Action dispatcher = new MeasurementData2Action();
         return "getMeasurementsGroupByDate".equals(action) ? dispatcher.getMeasurementsGroupByDate()

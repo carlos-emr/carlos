@@ -65,14 +65,16 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
  *       caller's network ({@code b_RemoteLockSet} from a WAN address, {@code b_LocalLockSet}
  *       from a {@code login_local_ip} address), unless the operator sets
  *       {@value #SECOND_FACTOR_ACCOUNTS_PROPERTY}{@code =true};</li>
- *   <li>its password lockout is active for the caller's address ({@link LoginCheckLogin}, the
- *       same lock list as the web login). A failed SOAP attempt counts toward that lockout.</li>
+ *   <li>a password lockout is active for the caller's address ({@link LoginCheckLogin}, the
+ *       same lock list as the web login). A failed SOAP attempt counts toward that lockout. By
+ *       default the count is per address, covering every account; with {@code login_lock=true}
+ *       it is per (account, address).</li>
  * </ul>
  *
- * <p>The only fast refusals are a missing credential and an active lockout, neither of which
- * depends on the account. Every other refusal costs one BCrypt verification (the account's own
- * hash, or the login bean's decoy hash), so the answer time does not reveal whether an account
- * exists or which account rule refused it. Throttling belongs to the front-door rate limit, not
+ * <p>The only fast refusals are a missing credential and an active lockout, both reached the same
+ * way whether or not the claimed account exists. Every other refusal costs one BCrypt
+ * verification (the account's own hash, or the login bean's decoy hash), so the answer time does
+ * not reveal whether an account exists or which account rule refused it. Throttling belongs to the front-door rate limit, not
  * to a sleep that holds a request thread.</p>
  */
 public final class WsUtils {

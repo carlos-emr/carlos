@@ -67,7 +67,7 @@ public class AuthenticationInInterceptor extends AbstractPhaseInterceptor<Messag
     private static final String NOT_AUTHORIZED_SUPPRESSED = "REST WS: NOT AUTHORIZED SUPPRESSED";
 
     /** Not final so tests can substitute a budget driven by a controlled clock. */
-    private FailureAuditBudget failureAuditBudget = new FailureAuditBudget(System::currentTimeMillis);
+    private FailureAuditBudget failureAuditBudget = new FailureAuditBudget();
 
     public AuthenticationInInterceptor() {
         super(Phase.PRE_INVOKE);

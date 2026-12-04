@@ -504,6 +504,41 @@ def build_cases(phrases, corpus, repo=ROOT):
         cases.append(request_case(f"data-uri-carrier-{family}-still-inspected", 3552, LETTER, "carlos-data-uri",
                                   value, expect="inbound", signatures=signatures))
 
+    # CSRFGuard's token (TokenName=CSRF-TOKEN) is A-Z/0-9 in dash-separated groups of four. Its
+    # dashes read as restricted SQL characters from paranoia 3, so crs-overrides.conf (10150-10151)
+    # unhooks ARGS:CSRF-TOKEN from attack-sqli/attack-xss, but per transaction and only when every
+    # value has that shape. The former configuration-time exclusion exempted ANY value on every
+    # route and method, including the GETs and routes CSRFGuard never validates. Real-shaped
+    # tokens must pass; a payload in the argument, on any method, smuggled after a newline, as a
+    # second value or beside a valid token in another argument, must still be scored.
+    alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
+    tokens = []
+    for k in range(8):
+        digest = hashlib.sha256(b"carlos-csrf-token-%d" % k).digest()
+        chars = "".join(alphabet[b % len(alphabet)] for b in digest[:32])
+        tokens.append("-".join(chars[i:i + 4] for i in range(0, 32, 4)))
+    tokens += ["0000-0000-0000-0000-0000-0000-0000-0000", "SELE-CT1U-NION-OR11-AND1-DROP-EXEC-XP01"]
+    for k, token in enumerate(tokens):
+        cases.append(request_case(f"csrf-token-shape-post-{k:02d}", 6509, TICKLERS, "CSRF-TOKEN", token,
+                                  extra=(("status", "A"),)))
+    cases.append(request_case("csrf-token-shape-get", 6509, TICKLERS, "CSRF-TOKEN", tokens[0], "GET"))
+    csrf_xss = {"expect": "inbound", "signatures": ("941100", "941110")}
+    csrf_sqli = {"expect": "inbound", "signatures": ("942100",)}
+    for method in ("GET", "POST"):
+        cases.append(request_case(f"csrf-token-xss-{method}", 6509, TICKLERS, "CSRF-TOKEN", XSS, method, **csrf_xss))
+        cases.append(request_case(f"csrf-token-sqli-{method}", 6509, TICKLERS, "CSRF-TOKEN", "1' OR 1=1--", method,
+                                  **csrf_sqli))
+    cases.append(request_case("csrf-token-xss-unprotected-route", 6509, "/carlos/ws/rs/status", "CSRF-TOKEN", XSS,
+                              "GET", **csrf_xss))
+    cases.append(request_case("csrf-token-newline-smuggle", 6509, TICKLERS, "CSRF-TOKEN", tokens[0] + "\n" + XSS,
+                              **csrf_xss))
+    cases.append(request_case("csrf-token-lowercase-xss", 6509, TICKLERS, "CSRF-TOKEN", tokens[0].lower() + XSS,
+                              **csrf_xss))
+    cases.append(request_case("csrf-token-second-value", 6509, TICKLERS, "CSRF-TOKEN", XSS,
+                              extra=(("CSRF-TOKEN", tokens[0]),), **csrf_xss))
+    cases.append(request_case("csrf-token-other-argument-inspected", 6509, TICKLERS, "status", XSS,
+                              extra=(("CSRF-TOKEN", tokens[0]),), **csrf_xss))
+
     if len({case.name for case in cases}) != len(cases):
         raise ValueError("duplicate case names")
     return cases
