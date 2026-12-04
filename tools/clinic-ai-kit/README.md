@@ -3,13 +3,17 @@
 This kit puts the CARLOS document-summary AI on one Linux machine inside a clinic. That machine runs the model
 locally, so patient documents never leave the clinic network.
 
-> **Status (4 Dec 2026): partly written.**
-> - **Present:** the hardware check (step 1), the install and enable (steps 2 and 4), the smoke-test comparison
->   (step 6) and the uninstall.
+> **Status (4 Dec 2026): written, not yet usable.**
+> - **Present:**
+>   - the hardware check (step 1);
+>   - the install and enable (steps 2 and 4), and the key helper (step 3);
+>   - the smoke test and its comparison (step 6);
+>   - the uninstall.
 > - **Not usable yet:** `pins.json` still lacks the model digest, the seed, the Ollama release and the freeze's
->   sha256, so `install.sh` refuses, naming the first missing pin.
-> - **Not written yet:** `smoke-test.sh`. That script runs the FAKE documents
->   through this machine's gateway. The steps that use these parts are marked *(not yet written)*.
+>   sha256, so `install.sh` refuses, naming the first missing pin. The smoke set is built once the candidate's
+>   hosted runs exist.
+> - **Not part of this kit:** steps 5 and 7, the CARLOS settings and the verification. They are on the CARLOS host
+>   and follow the IT key runbook.
 
 ## Stop it first, if anything looks wrong
 Do this on the **CARLOS host**, not on the AI machine:
@@ -98,10 +102,29 @@ No held-back note and no blind set 3 is ever used.
 existed. The rule's text is in the file and in `smoke-set.json`, with its sha256 and the sha256 of every input. The
 set also holds the frozen candidate's hosted answers to the six documents.
 
-**Run the comparison** after this machine has answered every document twice:
+**Run it** after step 4, before CARLOS is pointed at this machine:
+```
+sudo clinic-ai-kit/smoke-test.sh smoke-set.json smoke-set-set2.json [review.csv]
+```
+- **Where it writes:** a new folder, `/var/lib/carlos-clinic-ai/smoke-<UTC time>/`, readable only by the gateway user.
+- **What it runs:** the six documents, twice, as the gateway user, through the installed gateway's own document route
+  on this machine's model (`smoke/smoke_run.py`).
+  - It sends the request CARLOS sends, pre-screen required. The route checks the live model before and after each
+    document.
+  - Only the mutual-TLS hop is left out: this machine holds no CARLOS client key. The gateway service need not be
+    running.
+- **How long:** as long as the model takes, tens of minutes on a CPU-only machine.
+- **Then:** it runs the comparison below. Its exit code is the script's: 0 PASS, 1 FAIL, 3 PENDING, 2 refused.
+
+**Reviewing new points.** A first run usually ends PENDING: the model's points still need a person's verdict.
 ```
 python3 clinic-ai-kit/smoke/smoke_compare.py --set smoke-set.json smoke-set-set2.json \
-    --local run1.jsonl run2.jsonl --review review.csv
+    --local <folder>/run1.jsonl <folder>/run2.jsonl --write-review-sheet to-review.csv
+```
+Mark each row, then compare that run again with `--review`:
+```
+python3 clinic-ai-kit/smoke/smoke_compare.py --set smoke-set.json smoke-set-set2.json \
+    --local <folder>/run1.jsonl <folder>/run2.jsonl --review review.csv
 ```
 The set has two parts:
 - **`smoke-set.json`**, in the repository. It names the four development notes by reference to the committed FAKE
@@ -189,9 +212,10 @@ It pins the CARLOS certificate (exactly one certificate, never a key), then runs
 
 **Success** is a last line that starts with `ENABLED:`.
 
-## Steps 5 and 7 *(not yet written)*
-5. Connect CARLOS: runbook v2, steps 5 to 7.
-7. Sign the pilot record, attaching `hardware-report.json`, `install-record.json` and the smoke-test report.
+## Steps 5 and 7: on the CARLOS host, by hand
+5. Connect CARLOS: runbook v2, steps 5 to 7. Only after step 6 passed.
+7. Sign the pilot record. Attach `hardware-report.json`, `/var/lib/carlos-clinic-ai/install-record.json` and the smoke
+   test's `report.json`.
 
 ## Uninstall
 - **To stop the AI at once:** use the first section of this page, on the CARLOS host. Nothing on this machine is
