@@ -120,6 +120,12 @@ def complete_coverage(output, sources):
     for entry in result["coverage"]:
         if isinstance(entry, dict) and entry.get("source_id") in counts:
             entry["status"] = "cited"  # Citations are a host-known fact; the model's reason is kept.
+            # But not the "not used" label an earlier pass put in front of it: a statement added since (the overview
+            # add-back) cites this note now, and a "Cited" badge must not sit beside "not used in this summary".
+            label = f"{entry.get('source_id')}: {NOT_USED}; "
+            reason = str(entry.get("reason", ""))
+            if reason.startswith(label):
+                entry["reason"] = f"{entry.get('source_id')}: {reason[len(label):]}"
     for source in sources:
         count = counts.get(source["id"])
         if count and source["id"] not in reviewed:
