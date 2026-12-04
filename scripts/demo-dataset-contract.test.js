@@ -173,7 +173,9 @@ function equalityConditions(text, label) {
  *   INSERT [IGNORE] INTO secObjPrivilege [(cols)] VALUES (...),... [ON DUPLICATE KEY UPDATE c = VALUES(c), ...]
  *   INSERT [IGNORE] INTO secObjPrivilege (cols) SELECT <literals> WHERE NOT EXISTS (SELECT 1 FROM secObjPrivilege WHERE ...)
  *   DELETE FROM secObjPrivilege [WHERE col = 'x' AND ...]      TRUNCATE [TABLE] secObjPrivilege
- * UPDATE, REPLACE and any other form throw, so a migration that uses one is never silently ignored.
+ *   UPDATE secObjPrivilege SET col = 'x'[, ...] WHERE col = 'x' AND ... [AND col IN ('a', ...)]
+ * REPLACE, an UPDATE of a key column or of any other shape, and any other form throw, so a
+ * migration that uses one is never silently ignored.
  */
 function applyPrivilegeStatements(table, sql, label) {
   if (!/secObjPrivilege/i.test(sql)) return 0;
@@ -192,6 +194,33 @@ function applyPrivilegeStatements(table, sql, label) {
       const conditions = predicate ? equalityConditions(predicate[1], where) : [];
       for (const [key, row] of [...table]) {
         if (conditions.every(([column, value]) => sameText(row[column], value))) table.delete(key);
+      }
+      continue;
+    }
+    if (verb === 'UPDATE') {
+      // A raise or lower of existing rows (V1.0.86 raises the system provider's _edoc from r/u to w).
+      // Literal assignments only, never of a key column: the map is keyed by (roleUserGroup, objectName).
+      const update = /^\s*SET\s+([\s\S]+?)\s+WHERE\s+([\s\S]+)$/i.exec(body);
+      assert.ok(update, `${where}: only UPDATE ... SET col = 'x' WHERE ... is understood`);
+      const assignments = update[1].split(',').map((assignment) => {
+        const parts = /^\s*`?(\w+)`?\s*=\s*'((?:[^']|'')*)'\s*$/.exec(assignment);
+        assert.ok(parts, `${where}: the assignment "${assignment.trim()}" is not col = 'literal'`);
+        assert.ok(PRIVILEGE_COLUMNS.includes(parts[1]) && !['roleUserGroup', 'objectName'].includes(parts[1]),
+          `${where}: the assignment to "${parts[1]}" is not understood (a key column or an unknown one)`);
+        return [parts[1], parts[2].replace(/''/g, "'")];
+      });
+      let predicate = update[2];
+      let membership = null;
+      const inList = /^([\s\S]+?)\s+AND\s+`?(\w+)`?\s+IN\s*(\([^()]*\))\s*$/i.exec(predicate);
+      if (inList) {
+        predicate = inList[1];
+        membership = { column: inList[2], values: readTuples(inList[3], 0).rows[0] };
+      }
+      const conditions = equalityConditions(predicate, where);
+      for (const row of table.values()) {
+        if (!conditions.every(([column, value]) => sameText(row[column], value))) continue;
+        if (membership && !membership.values.some((value) => sameText(row[membership.column], value))) continue;
+        for (const [column, value] of assignments) row[column] = value;
       }
       continue;
     }
@@ -516,11 +545,34 @@ test('shouldReplayEachStatementShape_whenBuildingPrivilegeState', () => {
 
 test('shouldRefuseToReplay_whenAStatementShapeIsNotUnderstood', () => {
   const replay = (sql) => applyPrivilegeStatements(new Map(), sql, 'fixture');
-  assert.throws(() => replay("UPDATE secObjPrivilege SET privilege='r' WHERE objectName='_x';"), /not a statement shape the replay understands/);
+  assert.throws(() => replay("UPDATE secObjPrivilege SET objectName='_y' WHERE objectName='_x';"), /a key column or an unknown one/);
+  assert.throws(() => replay("UPDATE secObjPrivilege SET privilege=CONCAT(privilege,'w') WHERE objectName='_x';"), /is not col = 'literal'/);
+  assert.throws(() => replay("UPDATE secObjPrivilege SET privilege='r';"), /only UPDATE \.\.\. SET col = 'x' WHERE \.\.\. is understood/);
+  assert.throws(() => replay("UPDATE secObjPrivilege SET privilege='r' WHERE objectName LIKE '_x%';"), /does not understand the predicate/);
   assert.throws(() => replay("REPLACE INTO secObjPrivilege VALUES ('a','_x','r',0,NULL);"), /not a statement shape the replay understands/);
   assert.throws(() => replay("INSERT INTO secObjPrivilege SELECT roleUserGroup, objectName, 'r', 0, NULL FROM secObjPrivilege;"), /not a statement shape the replay understands/);
   assert.throws(() => replay("DELETE FROM secObjPrivilege WHERE objectName IN ('_x','_y');"), /does not understand the predicate/);
   assert.throws(() => replay("INSERT INTO secObjPrivilege VALUES ('a','_x','r',0,NULL),('a','_x','w',0,NULL);"), /duplicate key/);
+});
+
+test('shouldRaiseOnlyTheListedPrivileges_whenReplayingTheAppointmentReminderUpdate', () => {
+  const sql = fs.readFileSync(path.join(MIGRATION_DIR, 'common', 'V1.0.86__appointment_reminder.sql'), 'utf8');
+  const row = (roleUserGroup, objectName, privilege) => ({roleUserGroup, objectName, privilege, priority: '0', provider_no: null});
+  // The system provider ('-1') has no _edoc row yet: the INSERT adds 'w' once, the UPDATE leaves it.
+  const empty = new Map();
+  applyPrivilegeStatements(empty, sql, 'fresh');
+  applyPrivilegeStatements(empty, sql, 'again');
+  assert.deepEqual([...empty.values()].map((entry) => [entry.roleUserGroup, entry.objectName, entry.privilege]), [['-1', '_edoc', 'w']]);
+  // An existing lower right (r or u) is raised to w; delete or all rights, and other roles, are left alone.
+  for (const [before, after] of [['r', 'w'], ['u', 'w'], ['w', 'w'], ['d', 'd'], ['x', 'x']]) {
+    const system = row('-1', '_edoc', before);
+    const doctor = row('doctor', '_edoc', 'r');
+    const table = new Map([[privilegeKey(system), system], [privilegeKey(doctor), doctor]]);
+    applyPrivilegeStatements(table, sql, `existing ${before}`);
+    assert.equal(table.get(privilegeKey(system)).privilege, after, `system provider with ${before}`);
+    assert.equal(table.get(privilegeKey(doctor)).privilege, 'r');
+    assert.equal(table.size, 2);
+  }
 });
 
 test('shouldReplayTheActualIndependentImportSeed_withoutOverwritingExplicitDecisions', () => {
