@@ -42,10 +42,12 @@ import java.util.Optional;
 /**
  * Saves or resets a ChartSpace layout from the page (#4349): {@code encounter/chartspace/layout}.
  *
- * <p>Parameters: {@code method} is {@code save} or {@code reset}; {@code scope} is
+ * <p>Parameters: {@code method} is {@code save}, {@code reset} or {@code preset}; {@code scope} is
  * {@code provider} (the signed-in provider's own layout, a personal preference, so {@code _pref w})
  * or {@code clinic} (the clinic default, {@code _admin w}); {@code layout} is the layout document
- * for a save. A provider can only ever save their own layout: the owner comes from the session,
+ * for a save. {@code preset} switches the provider to a built-in preset (the {@code preset}
+ * parameter, a {@link ChartSpacePreset} id), dropping their customised layout; it has no clinic
+ * scope, which is chosen on the administration page. A provider can only ever save their own layout: the owner comes from the session,
  * never from the request.</p>
  *
  * <p>Check order is the contract: POST only (405 otherwise, before anything else), signed in,
@@ -105,7 +107,8 @@ public class ChartSpaceLayout2Action extends ActionSupport {
         String method = request.getParameter("method");
         String scope = request.getParameter("scope");
         boolean clinic = "clinic".equals(scope);
-        if (!("save".equals(method) || "reset".equals(method)) || !(clinic || "provider".equals(scope))) {
+        boolean known = "save".equals(method) || "reset".equals(method) || "preset".equals(method) && !clinic;
+        if (!known || !(clinic || "provider".equals(scope))) {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST);
             return NONE;
         }
@@ -129,6 +132,13 @@ public class ChartSpaceLayout2Action extends ActionSupport {
                 response.sendError(HttpServletResponse.SC_BAD_REQUEST);
                 return NONE;
             }
+        } else if ("preset".equals(method)) {
+            Optional<ChartSpacePreset> preset = ChartSpacePreset.fromId(request.getParameter("preset"));
+            if (preset.isEmpty()) {
+                response.sendError(HttpServletResponse.SC_BAD_REQUEST);
+                return NONE;
+            }
+            layoutService.applyProviderPreset(providerNo, preset.get());
         } else if (clinic) {
             layoutService.resetClinicLayout();
         } else {

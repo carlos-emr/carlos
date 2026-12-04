@@ -175,6 +175,16 @@ function readJsp() {
     '../src/main/webapp/WEB-INF/jsp/chartspace/chartSpace.jsp'), 'utf8');
 }
 
+test('JSP offers the presets in the layout editor only, the current one selected', () => {
+  const jsp = readJsp();
+  const at = jsp.indexOf('id="cs-layout-preset"');
+  assert.ok(at > -1, 'preset select present');
+  const wrapper = jsp.lastIndexOf('<span class="cs-edit-only">', at);
+  assert.ok(wrapper > -1 && at - wrapper < 400, 'inside an edit-only wrapper');
+  assert.ok(jsp.includes("${csPreset.id() == csLayoutPresetId ? ' selected' : ''}"), 'current preset selected');
+  assert.ok(jsp.indexOf('<c:if test="${csCanEditLayout}">') < wrapper, 'only for providers who can edit');
+});
+
 test('JSP renders the hidden toggle disabled in static HTML', () => {
   const m = readJsp().match(/<button[^>]*id="cs-hidden-toggle"[^>]*>/);
   assert.ok(m, 'toggle tag present');
@@ -197,7 +207,10 @@ test('JSP declares the core taglib only for the layout controls, and no redundan
   // Ocean toolbar's loader behind csOceanScript.
   const tests = Array.from(jsp.matchAll(/<c:if test="\$\{([^}]*)\}">/g), (m) => m[1]);
   assert.deepEqual(tests, ['csCanEditLayout', 'csCanSaveClinicLayout', 'csOceanScript']);
-  assert.ok(!/<c:(?!if\b)/.test(jsp.replace(/<\/c:if>/g, '')), 'only c:if is used');
+  // ...and the one c:forEach lists the presets inside the layout editor.
+  assert.equal(jsp.split('<c:forEach').length - 1, 1, 'one c:forEach');
+  assert.ok(jsp.includes('<c:forEach var="csPreset" items="${csLayoutPresets}">'), 'the preset choices');
+  assert.ok(!/<c:(?!if\b|forEach\b)/.test(jsp.replace(/<\/c:(if|forEach)>/g, '')), 'only c:if and c:forEach are used');
   assert.ok(!jsp.includes('fmt:setLocale'), 'no fmt:setLocale');
 });
 

@@ -195,6 +195,8 @@ class ViewChartSpace2ActionUnitTest {
         assertThat(layout.get("right").get(0).asText()).isEqualTo("allergies");
         assertThat(layout.get("boxes").get("preventions").get("mode").asText()).isEqualTo("tuck");
         assertThat(request.getAttribute("csLayoutLabelKey")).isEqualTo("chartspace.layout.eyeCare");
+        assertThat(request.getAttribute("csLayoutPresetId")).isEqualTo("eyeCare");
+        assertThat((ChartSpacePreset[]) request.getAttribute("csLayoutPresets")).containsExactly(ChartSpacePreset.values());
         assertThat(request.getAttribute("csLayoutSource")).isEqualTo("PROVIDER");
         assertThat(request.getAttribute("csLayoutCustomised")).isEqualTo(true);
     }

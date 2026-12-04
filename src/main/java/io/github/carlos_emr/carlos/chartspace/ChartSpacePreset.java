@@ -71,7 +71,8 @@ public enum ChartSpacePreset {
 
     /**
      * Cardiology, from a cardiologist's request on #4349: the left column and history boxes as Family
-     * practice without the GP-only ones (Preventions, Social and Medical History, Ongoing Concerns);
+     * practice without the GP-only ones (Preventions, Social and Medical History, Ongoing Concerns,
+     * Reminders);
      * the right column shows the latest result of each cardiac test (ECG, echocardiogram, exercise
      * stress test, stress echo, Holter, angiogram), one box each, then "Other Cardiac Findings" (the
      * latest calcium score, carotid doppler, ABI, cardiac MRI and MIBI). The Family practice right
@@ -86,7 +87,7 @@ public enum ChartSpacePreset {
                     "medications", "otherMeds", "riskFactors", "unresolvedIssues", "resolvedIssues", "dsAlerts", "careTeam"),
             Map.ofEntries(Map.entry("preventions", ChartSpaceBoxMode.OFF), Map.entry("socialHistory", ChartSpaceBoxMode.OFF),
                     Map.entry("medicalHistory", ChartSpaceBoxMode.OFF), Map.entry("concerns", ChartSpaceBoxMode.OFF),
-                    Map.entry("diseaseRegistry", ChartSpaceBoxMode.OFF), Map.entry("familyHistory", ChartSpaceBoxMode.OFF),
+                    Map.entry("reminders", ChartSpaceBoxMode.OFF), Map.entry("diseaseRegistry", ChartSpaceBoxMode.OFF), Map.entry("familyHistory", ChartSpaceBoxMode.OFF),
                     Map.entry("allergies", ChartSpaceBoxMode.OFF), Map.entry("medications", ChartSpaceBoxMode.OFF),
                     Map.entry("otherMeds", ChartSpaceBoxMode.OFF), Map.entry("riskFactors", ChartSpaceBoxMode.OFF),
                     Map.entry("unresolvedIssues", ChartSpaceBoxMode.OFF), Map.entry("resolvedIssues", ChartSpaceBoxMode.OFF),

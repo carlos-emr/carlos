@@ -246,4 +246,56 @@ class ChartSpaceLayout2ActionUnitTest {
         verify(layoutService).resetClinicLayout();
         verify(layoutService, never()).resetProviderLayout(anyString());
     }
+
+    @Test
+    @DisplayName("should switch the provider to a preset with _pref w")
+    void shouldApplyPreset_forProviderScope() throws Exception {
+        grant("_pref");
+        ask("preset", "provider");
+        request.setParameter("preset", "cardiology");
+
+        action.execute();
+
+        verify(layoutService).applyProviderPreset("999998", ChartSpacePreset.CARDIOLOGY);
+        assertThat(response.getStatus()).isEqualTo(200);
+    }
+
+    @Test
+    @DisplayName("should refuse a preset without _pref w")
+    void shouldRefusePreset_withoutPrefPrivilege() {
+        ask("preset", "provider");
+        request.setParameter("preset", "cardiology");
+
+        assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class)
+                .hasMessage("missing required sec object (_pref)");
+        verify(layoutService, never()).applyProviderPreset(anyString(), any());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", "<script>", "Cardiology"})
+    @DisplayName("should answer 400 to an unknown preset and store nothing")
+    void shouldRefusePreset_whenUnknown(String preset) throws Exception {
+        grant("_pref");
+        ask("preset", "provider");
+        request.setParameter("preset", preset);
+
+        action.execute();
+
+        assertThat(response.getStatus()).isEqualTo(400);
+        assertThat(response.getContentAsString()).isEmpty();
+        verify(layoutService, never()).applyProviderPreset(anyString(), any());
+    }
+
+    @Test
+    @DisplayName("should answer 400 to a preset for the clinic, which is chosen on the administration page")
+    void shouldRefusePreset_forClinicScope() throws Exception {
+        grant("_admin");
+        ask("preset", "clinic");
+        request.setParameter("preset", "cardiology");
+
+        action.execute();
+
+        assertThat(response.getStatus()).isEqualTo(400);
+        verify(layoutService, never()).applyProviderPreset(anyString(), any());
+    }
 }

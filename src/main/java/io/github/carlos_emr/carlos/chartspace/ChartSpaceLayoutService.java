@@ -198,6 +198,22 @@ public class ChartSpaceLayoutService {
     }
 
     /**
+     * Switches a provider to a preset from the page's layout editor: stores the choice, as the
+     * Preferences page does, and always removes their customised layout, so they see the preset as
+     * built even when it was already their choice.
+     *
+     * @param providerNo the provider, who is also the one choosing
+     * @param preset     the preset to switch to
+     */
+    @Transactional
+    public void applyProviderPreset(String providerNo, ChartSpacePreset preset) {
+        Objects.requireNonNull(providerNo, "A provider is required");
+        Objects.requireNonNull(preset, "A preset is required");
+        userPropertyDao.saveProp(providerNo, PROVIDER_PROPERTY, preset.id());
+        storedLayouts.deleteProvider(providerNo);
+    }
+
+    /**
      * Saves a provider's customised layout.
      *
      * @param providerNo the provider, who is also the one saving

@@ -97,10 +97,11 @@ class ChartSpaceLayoutServiceUnitTest {
                     Map.of("mtype", "ECG"), Map.of("mtype", "ECHO"), Map.of("mtype", "EST"), Map.of("mtype", "SECHO"),
                     Map.of("mtype", "HOLT"), Map.of("mtype", "ANGIO"),
                     Map.of("mtypes", List.of("CAC", "CAROT", "ABI", "CMRI", "MIBI")));
-            for (String id : List.of("preventions", "socialHistory", "medicalHistory", "concerns", "allergies", "careTeam")) {
+            for (String id : List.of("preventions", "socialHistory", "medicalHistory", "concerns", "reminders", "allergies",
+                    "careTeam")) {
                 assertThat(layout.box(id).mode()).as(id).isEqualTo(ChartSpaceBoxMode.OFF);
             }
-            assertThat(layout.box("reminders").mode()).isEqualTo(ChartSpaceBoxMode.AUTO);
+            assertThat(layout.box("reminders").mode()).as("reminders are not a cardiology box").isEqualTo(ChartSpaceBoxMode.OFF);
             assertThat(layout.box("w1").mode()).as("a test with no result follows the empty-box rule").isEqualTo(ChartSpaceBoxMode.AUTO);
         }
 
@@ -314,6 +315,17 @@ class ChartSpaceLayoutServiceUnitTest {
             service.saveProviderChoice("999998", "eyeCare");
 
             verify(storedLayouts, never()).deleteProvider(anyString());
+        }
+
+        @Test
+        @DisplayName("should store the preset and remove the customised layout when switched from the editor, even unchanged")
+        void shouldStorePresetAndRemoveLayout_whenAppliedFromEditor() {
+            providerHas("cardiology");
+
+            service.applyProviderPreset("999998", ChartSpacePreset.CARDIOLOGY);
+
+            verify(userProperties).saveProp("999998", ChartSpaceLayoutService.PROVIDER_PROPERTY, "cardiology");
+            verify(storedLayouts).deleteProvider("999998");
         }
 
         @Test
