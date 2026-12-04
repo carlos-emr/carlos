@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.app;
 
+import io.github.carlos_emr.carlos.flowsheet.Flowsheet2Action;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -28,6 +29,8 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import jakarta.servlet.FilterChain;
@@ -156,12 +159,14 @@ class HttpMethodGuardFilterUnitTest {
             verify(response, never()).sendError(anyInt(), anyString());
         }
 
-        @Test
-        @DisplayName("should pass through GET to view method parameter")
-        void shouldPassThrough_forGetWithViewMethodParam() throws Exception {
+        @ParameterizedTest
+        @NullAndEmptySource
+        @ValueSource(strings = "view")
+        @DisplayName("should pass through GET with no method or the view method")
+        void shouldPassThrough_forGetWithNoMethodOrViewMethod(String method) throws Exception {
             when(request.getMethod()).thenReturn("GET");
             when(request.getRequestURI()).thenReturn("/carlos/SystemMessage");
-            when(request.getParameter("method")).thenReturn("view");
+            when(request.getParameter("method")).thenReturn(method);
 
             filter.doFilter(request, response, chain);
 
@@ -1171,6 +1176,43 @@ class HttpMethodGuardFilterUnitTest {
             MockHttpServletResponse res = new MockHttpServletResponse();
             filter.doFilter(req, res, chain);
             return res;
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"numerator", "denominator", "numerator10"})
+        void shouldRequirePost_whenClinicalReportIsSelected(String parameter) throws Exception {
+            for (String method : java.util.List.of("GET", "HEAD")) {
+                var response = doFilter(method, "/RunClinicalReport", parameter, "measurementReport");
+                assertThat(response.getStatus()).isEqualTo(405);
+                assertThat(response.getHeader("Allow")).isEqualTo("POST");
+            }
+            verify(chain, never()).doFilter(any(), any());
+        }
+
+        @Test
+        void shouldAllowGet_whenOpeningTheClinicalReportForm() throws Exception {
+            assertThat(doFilter("GET", "/RunClinicalReport").getStatus()).isEqualTo(200);
+            verify(chain).doFilter(any(), any());
+        }
+
+        static java.util.stream.Stream<String> flowsheetWrites() {
+            return Flowsheet2Action.MUTATING_METHODS.stream().sorted();
+        }
+
+        @ParameterizedTest
+        @MethodSource("flowsheetWrites")
+        void shouldRequirePost_forFlowsheetAdminWrites(String method) throws Exception {
+            var response = doFilter("GET", "/admin/Flowsheet", "method", method);
+            assertThat(response.getStatus()).isEqualTo(405);
+            assertThat(response.getHeader("Allow")).isEqualTo("POST");
+            verify(chain, never()).doFilter(any(), any());
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"list", "getTemplateDetails", "getWarnings"})
+        void shouldAllowGet_forFlowsheetAdminReads(String method) throws Exception {
+            assertThat(doFilter("GET", "/admin/Flowsheet", "method", method).getStatus()).isEqualTo(200);
+            verify(chain).doFilter(any(), any());
         }
 
         @ParameterizedTest

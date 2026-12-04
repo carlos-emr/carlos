@@ -191,6 +191,8 @@ class AppointmentFieldAuditUnitTest extends ScheduleUnitTestBase {
     }
     @Test
     void shouldRetainMissingAndExistingAppointmentResponses_forExistingRestCallers() {
+        when(mockSecurityInfoManager.hasPrivilegeReadOnly(mockLoggedInInfo, "_appointment", "r", null))
+                .thenReturn(true);
         var reads=mock(AppointmentManager.class);injectDependency(service,"appointmentManager",reads);
         var input=new AppointmentTo1();input.setId(67);
         assertThatThrownBy(()->service.getAppointment(input)).isInstanceOf(jakarta.ws.rs.NotFoundException.class);

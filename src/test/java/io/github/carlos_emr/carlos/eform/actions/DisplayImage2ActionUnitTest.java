@@ -23,6 +23,8 @@ package io.github.carlos_emr.carlos.eform.actions;
 import java.io.File;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.eform.EFormContentSecurityPolicy;
+import io.github.carlos_emr.carlos.web.eform.EformViewForPdfGenerationServlet;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -468,10 +470,7 @@ class DisplayImage2ActionUnitTest extends CarlosUnitTestBase {
                     .as("the on-disk clinic template must win over the WAR copy")
                     .contains("CLINIC LETTERHEAD")
                     .doesNotContain("SHIPPED BLANK");
-            // Not sandboxed: the editor loads this into a frame and runs scripts in it. Writing this
-            // directory needs _eform write, which already permits same-origin script via stored form
-            // HTML, so the sandbox would break letterhead without denying anything.
-            assertThat(mockResponse.getHeader("Content-Security-Policy")).isNull();
+            assertStoredDocumentPolicy();
             assertThat(mockResponse.getHeader("X-Content-Type-Options")).isEqualTo("nosniff");
         }
 
@@ -488,6 +487,19 @@ class DisplayImage2ActionUnitTest extends CarlosUnitTestBase {
 
             assertThat(result).isEqualTo(ActionSupport.NONE);
             assertThat(mockResponse.getContentAsString()).contains("SHIPPED BLANK");
+            assertThat(mockResponse.getHeader("Content-Security-Policy")).isNull();
+            assertThat(mockRequest.getAttribute(EformViewForPdfGenerationServlet.SKIP_HTML_INJECTION_ATTRIBUTE)).isNull();
+        }
+
+        @Test
+        void shouldReturnNotFound_whenSeededDocumentIsMissingFromDiskAndWar() throws Exception {
+            mockRequest.setParameter("imagefile", "editor_help.html");
+            when(mockSecurityInfoManager.hasPrivilege(eq(mockLoggedInInfo), eq("_eform"), eq("r"), isNull()))
+                    .thenReturn(true);
+
+            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(mockResponse.getStatus()).isEqualTo(404);
+            assertThat(mockResponse.getContentAsByteArray()).isEmpty();
         }
 
         @Test
@@ -509,28 +521,33 @@ class DisplayImage2ActionUnitTest extends CarlosUnitTestBase {
             assertThat(mockResponse.getContentAsString())
                     .contains("CLINIC HELP")
                     .doesNotContain("SHIPPED HELP");
-            assertThat(mockResponse.getHeader("Content-Security-Policy")).isNull();
+            assertStoredDocumentPolicy();
         }
 
-        @Test
-        @DisplayName("should serve a clinic letter template unsandboxed so the editor can load it")
-        void shouldServeClinicLetterTemplateUnsandboxed_whenRtlOnDisk() throws Exception {
-            // Any *.rtl in the image directory is offered by the template dropdown and navigated into
-            // the editor iframe; a sandbox CSP makes that frame cross-origin and breaks the editor.
-            mockRequest.setParameter("imagefile", "MissedAppointment.rtl");
-            Files.writeString(tempDir.resolve("MissedAppointment.rtl"),
-                    "<html><body>Dear ##patient_name##</body></html>", StandardCharsets.UTF_8);
+        @org.junit.jupiter.params.ParameterizedTest
+        @org.junit.jupiter.params.provider.ValueSource(strings = {"MissedAppointment.rtl", "LETTERHEAD.RTL"})
+        void shouldStreamScriptFreeDocument_whenClinicLetterTemplateExists(String filename) throws Exception {
+            mockRequest.setParameter("imagefile", filename);
+            byte[] letter = "<html><body>Dear ##patient_name##</body></html>".getBytes(StandardCharsets.UTF_8);
+            Files.write(tempDir.resolve(filename), letter);
+            mockResponse.setWriterAccessAllowed(false);
 
             when(mockSecurityInfoManager.hasPrivilege(eq(mockLoggedInInfo), eq("_eform"), eq("r"), isNull()))
                     .thenReturn(true);
 
-            String result = action.execute();
-
-            assertThat(result).isEqualTo(ActionSupport.NONE);
-            assertThat(mockResponse.getContentType()).startsWith("text/html");
-            assertThat(mockResponse.getContentAsString()).contains("Dear ##patient_name##");
-            assertThat(mockResponse.getHeader("Content-Security-Policy")).isNull();
+            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(mockResponse.getStatus()).isEqualTo(200);
+            assertThat(mockResponse.getContentType()).isEqualTo("text/html;charset=UTF-8");
+            assertThat(mockResponse.getContentAsByteArray()).isEqualTo(letter);
+            assertStoredDocumentPolicy();
             assertThat(mockResponse.getHeader("X-Content-Type-Options")).isEqualTo("nosniff");
+        }
+
+        private void assertStoredDocumentPolicy() {
+            assertThat(mockResponse.getHeader("Content-Security-Policy"))
+                    .isEqualTo(EFormContentSecurityPolicy.STORED_EDITOR_DOCUMENT);
+            assertThat(mockRequest.getAttribute(EformViewForPdfGenerationServlet.SKIP_HTML_INJECTION_ATTRIBUTE))
+                    .isEqualTo(Boolean.TRUE);
         }
 
         @Test

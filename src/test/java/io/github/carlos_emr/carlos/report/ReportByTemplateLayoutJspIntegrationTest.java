@@ -15,6 +15,7 @@ import io.github.carlos_emr.carlos.commn.model.RBTGroup;
 import io.github.carlos_emr.carlos.commn.model.ReportTemplates;
 import io.github.carlos_emr.carlos.managers.RBTGroupManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.report.reportByTemplate.ReportObjectGeneric;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import jakarta.servlet.http.HttpServletRequest;
@@ -101,6 +102,7 @@ public class ReportByTemplateLayoutJspIntegrationTest {
     @TempDir
     static Path directory;
     private static JspRenderServer server;
+    private static final LoggedInInfo DELEGATED_AUTHOR = new LoggedInInfo();
 
     @BeforeAll
     static void startServer() throws Exception {
@@ -125,6 +127,19 @@ public class ReportByTemplateLayoutJspIntegrationTest {
         when(groups.getTemplateGroups(any())).thenReturn(List.of(GROUP));
         when(groups.getGroup(any(), any())).thenReturn(List.of(member));
 
+        SecurityInfoManager security = mock(SecurityInfoManager.class);
+        when(security.hasPrivilegeReadOnly(any(), org.mockito.ArgumentMatchers.eq("_admin"),
+                org.mockito.ArgumentMatchers.eq(SecurityInfoManager.WRITE), org.mockito.ArgumentMatchers.isNull()))
+                .thenAnswer(call -> call.getArgument(0) != DELEGATED_AUTHOR);
+
+        when(security.hasPrivilegeReadOnly(any(), org.mockito.ArgumentMatchers.eq("_admin"),
+                org.mockito.ArgumentMatchers.eq(SecurityInfoManager.READ), org.mockito.ArgumentMatchers.isNull()))
+                .thenAnswer(call -> call.getArgument(0) != DELEGATED_AUTHOR);
+        when(security.hasPrivilegeReadOnly(org.mockito.ArgumentMatchers.same(DELEGATED_AUTHOR),
+                org.mockito.ArgumentMatchers.eq("_admin.reporting"),
+                org.mockito.ArgumentMatchers.eq(SecurityInfoManager.WRITE), org.mockito.ArgumentMatchers.isNull()))
+                .thenReturn(true);
+
         server = JspRenderServer.builder(directory)
                 .jsp(DIRECTORY + "homePage.jsp", DIRECTORY + "addEditTemplate.jsp", DIRECTORY + "reportConfiguration.jsp",
                         DIRECTORY + "viewTemplate.jsp", DIRECTORY + "resultReport.jsp", DIRECTORY + "templateGroups.jsp",
@@ -132,7 +147,7 @@ public class ReportByTemplateLayoutJspIntegrationTest {
                 .file("/WEB-INF/struts-tags-stand-in.tld", STRUTS_TAGS_STAND_IN)
                 .bean(SecObjPrivilegeDao.class, JspRenderServer.privilegeDaoGranting("admin", "x"))
                 .bean(ReportTemplatesDao.class, templates)
-                .bean(SecurityInfoManager.class, mock(SecurityInfoManager.class))
+                .bean(SecurityInfoManager.class, security)
                 .bean(RBTGroupManager.class, groups)
                 .start();
     }
@@ -142,6 +157,19 @@ public class ReportByTemplateLayoutJspIntegrationTest {
         if (server != null) {
             server.close();
         }
+    }
+
+    @Test
+    void shouldLinkToTemplateEditing_whenTheLibraryOpensForADelegatedAuthor() throws Exception {
+        Document html = server.render(DIRECTORY + "homePage.jsp", request -> {
+            signIn(request);
+            LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), DELEGATED_AUTHOR);
+        }).assertOk().document();
+
+        assertThat(html.select("#rbtTable a[href$='ViewAddEditTemplate?templateid=" + TEMPLATE_ID + "']").text())
+                .isEqualTo(TITLE);
+        assertThat(html.select("#rbtTable a[href*=ViewReportConfiguration]")).isEmpty();
+        assertThat(html.select("a[href$='/rbtGroup']")).isEmpty();
     }
 
     @ParameterizedTest
@@ -239,7 +267,10 @@ public class ReportByTemplateLayoutJspIntegrationTest {
                 request.setAttribute("sql", "SELECT 1");
                 request.setAttribute("resultsethtml", RESULT_TABLE);
             });
-            case "templateGroups.jsp" -> server.render(jsp, request -> request.setAttribute("rbtGroups", List.of(GROUP)));
+            case "templateGroups.jsp" -> server.render(jsp, request -> {
+                signIn(request);
+                request.setAttribute("rbtGroups", List.of(GROUP));
+            });
             default -> server.render(jsp, ReportByTemplateLayoutJspIntegrationTest::signIn);
         };
     }
@@ -248,6 +279,7 @@ public class ReportByTemplateLayoutJspIntegrationTest {
     private static void signIn(HttpServletRequest request) {
         request.getSession().setAttribute("userrole", "admin");
         request.getSession().setAttribute("user", "999998");
+        LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), new LoggedInInfo());
     }
 
     /**

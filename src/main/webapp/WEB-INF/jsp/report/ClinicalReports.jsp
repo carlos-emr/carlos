@@ -383,6 +383,9 @@
                     <% if (Boolean.TRUE.equals(request.getAttribute("clinicalReportUnknown"))) { %>
                     <p class="clinical-report-unknown" role="alert"><fmt:message key="report.ClinicalReports.unknownReport"/></p>
                     <% } %>
+                    <% if (Boolean.TRUE.equals(request.getAttribute("clinicalReportInvalidValue"))) { %>
+                    <p class="clinical-report-invalid-value" role="alert"><fmt:message key="report.ClinicalReports.invalidValue"/></p>
+                    <% } %>
                     <fieldset>
                         <form action="${pageContext.request.contextPath}/RunClinicalReport" method="post">
                             <!--

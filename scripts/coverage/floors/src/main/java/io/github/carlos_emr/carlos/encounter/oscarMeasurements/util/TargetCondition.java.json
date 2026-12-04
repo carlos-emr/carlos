@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/util/TargetCondition.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 81.81818181818181,
+    "instructions": 81.52866242038216,
+    "branches": 58.62068965517241,
+    "sourceBlob": "79f4c7dc405eef2bd279e09244bd3beb3c66d4bc"
+  },
+  "evidenceSha256": "3a5498b5232363cdcc9fd88ea45a8cd1894c6721bf3d1e94ef76b07229deee31"
+}

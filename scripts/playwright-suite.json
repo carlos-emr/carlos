@@ -1350,6 +1350,30 @@
       "fixtures": "Creates, edits and deletes one uniquely named library eForm ('Playwright Admin CRUD <timestamp>'); the delete only sets eform.status to 0, so an inactive row remains (a failing run leaves it active). The eForm library is clinic-wide, so it must not run concurrently with other checks (live wrapper: EXCLUSIVE=1)."
     },
     {
+      "name": "eform-library-privilege",
+      "script": "scripts/eform-library-privilege-playwright-checks.js",
+      "tiers": [
+        "core"
+      ],
+      "assertsDatabase": true,
+      "provinces": [
+        "all"
+      ],
+      "timeoutSec": 240,
+      "mutates": [
+        "demographic",
+        "provider",
+        "security",
+        "secRole",
+        "secObjPrivilege",
+        "secUserRole",
+        "eform",
+        "eform_data",
+        "eform_values"
+      ],
+      "fixtures": "Owns and removes one patient, five role logins, one eForm template and its saved instances. The library and role tables are shared, so it must not run concurrently with other checks (live wrapper: EXCLUSIVE=1)."
+    },
+    {
       "name": "eform-admin-schedule-navigation",
       "script": "scripts/eform-admin-schedule-navigation-playwright-checks.js",
       "tiers": [
@@ -5509,6 +5533,24 @@
       ]
     },
     {
+      "name": "report-by-template-least-privilege",
+      "script": "scripts/report-by-template-least-privilege-playwright-checks.js",
+      "tiers": [
+        "core"
+      ],
+      "assertsDatabase": true,
+      "provinces": [
+        "all"
+      ],
+      "timeoutSec": 300,
+      "env": [
+        "TEST_PASSWORD",
+        "TEST_PIN",
+        "MYSQL_PASSWORD"
+      ],
+      "fixtures": "Owns a synthetic patient, a doctor-only login and report templates. Restores the dedicated reporting account after testing temporary unavailability. Requires a disposable installation."
+    },
+    {
       "name": "report-by-template",
       "script": "scripts/report-by-template-playwright-checks.js",
       "tiers": [
@@ -9065,7 +9107,7 @@
       "timeoutSec": 600,
       "env": [],
       "notes": "Checks rejection of unrelated XML before persistence/import, visible escaped refusal feedback after the upload redirect, valid measurement import, enable/disable and GET refusal.",
-      "fixtures": "One owned FAKE-named flowsheet definition (dx trigger on a code no patient has, not universal) and its measurement type, plus the not-a-flowsheet file's row if the upload wrongly keeps it; all deleted in cleanup. The in-memory flowsheet registry is refreshed by the next flowsheet admin action."
+      "fixtures": "One owned FAKE-named flowsheet definition (dx trigger on a code no patient has, not universal), its measurement type and validation, plus the not-a-flowsheet file's row if the upload wrongly keeps it. Cleanup removes these rows and refreshes the flowsheet and measurement registries."
     },
     {
       "name": "gap-provider-messenger-write-to-encounter",
