@@ -467,7 +467,7 @@ class ReportingServiceUnitTest extends CarlosUnitTestBase {
             RestResponse<String> response = service.saveNewPreventionReport(search);
 
             assertThat(response.getStatus()).isEqualTo(ResponseStatus.ERROR);
-            assertThat(response.getError().getMessage()).isEqualTo("Invalid age criteria");
+            assertThat(response.getError().getMessage()).isEqualTo("Invalid age criterion");
             verify(mockPreventionReportDao, never()).persist(any());
         }
 

@@ -285,12 +285,12 @@ public class ReportingService extends AbstractServiceImpl {
         }
         try {
             if (preventionSearch == null) {
-                return RestResponse.errorResponse("Invalid age criteria");
+                return RestResponse.errorResponse("Invalid age criterion");
             }
             AgeMonthsParser.requireAgeBound(preventionSearch.getAge1());
             AgeMonthsParser.requireAgeBound(preventionSearch.getAge2());
         } catch (IllegalArgumentException invalidAge) {
-            return RestResponse.errorResponse("Invalid age criteria");
+            return RestResponse.errorResponse("Invalid age criterion");
         }
         ObjectMapper mapper = OBJECT_MAPPER;
         try {
