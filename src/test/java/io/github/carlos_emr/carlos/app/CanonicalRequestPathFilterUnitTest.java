@@ -172,6 +172,26 @@ class CanonicalRequestPathFilterUnitTest {
         verify(chain).doFilter(request, response);
     }
 
+    /**
+     * A reporting patient-set name is free text and may hold a literal "%". In the lookup's path
+     * form its escape ({@code %25}) is refused; the query form carries the same name, because this
+     * filter judges the path and never the query string.
+     */
+    @Test
+    @DisplayName("should pass a percent sign in the query string while refusing it in the path")
+    void shouldPassAPercentSignInTheQueryString_whenThePathFormIsRefused() throws Exception {
+        filter.doFilter(request("/ws/rs/reporting/demographicSets/demographicSet/A1c%20over%208%25"), response, chain);
+        assertThat(response.getStatus()).isEqualTo(400);
+        verifyNoInteractions(chain);
+
+        MockHttpServletRequest inQuery = request("/ws/rs/reporting/demographicSets/demographicSet");
+        inQuery.setQueryString("name=A1c%20over%208%25");
+        MockHttpServletResponse queryResponse = new MockHttpServletResponse();
+        filter.doFilter(inQuery, queryResponse, chain);
+        verify(chain).doFilter(inQuery, queryResponse);
+        assertThat(queryResponse.getStatus()).isEqualTo(200);
+    }
+
     private static MockHttpServletRequest request(String path) {
         MockHttpServletRequest request = new MockHttpServletRequest("POST", "/carlos" + path);
         request.setContextPath("/carlos");
