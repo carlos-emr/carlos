@@ -3,10 +3,14 @@
 """Routing rules of the packaged nginx front door (debian/assets/nginx).
 
 These pin what the site file does with a request, by reading it the way nginx
-does: the server-level raw-URI guard first, then an exact location, then the
-regex locations in file order, then the longest prefix. The request path is
-normalised as nginx normalises $uri (percent-decoding, merged slashes, `.` and
-`..` resolved) before the location match; the raw form is what the guard sees.
+does (ngx_http_core_find_location): the server-level raw-URI guard first, then
+an exact location, else the longest prefix location and the locations nested in
+it, then, unless that prefix is `^~` or a nested exact or regex location
+already answered, the regex locations in file order, and finally the prefix
+chosen above. The request path is normalised as nginx normalises $uri
+(percent-decoding, merged slashes, `.` and `..` resolved) before the location
+match; the raw form is what the guard sees. Named locations, `if` blocks inside
+locations and the other rewrite-phase directives are not modelled.
 
   * Plain HTTP answers an unknown Host with 444 from a catch-all that is the
     first server on the HTTP listeners, and never declares default_server
@@ -17,6 +21,7 @@ normalised as nginx normalises $uri (percent-decoding, merged slashes, `.` and
   * A raw path segment that Tomcat would empty or collapse (`;x`, `.;x`,
     `%2e;x`) is refused before any path-scoped rule is consulted.
   * The session REST API (/carlos/ws/rs) has its own generous request zone.
+  * The CDS export download alone may wait 24 h for its first byte.
 
 Run (from the repository root):
     python3 -m unittest discover -s debian/assets/tests
@@ -138,9 +143,42 @@ def normalise(raw_path):
     return "/" + "/".join(out)
 
 
+def find_location(block, uri):
+    """The location nginx selects for uri among those directly inside block,
+    descending into the nested locations of the one chosen, as
+    ngx_http_core_find_location does. Returns ((modifier, pattern, body),
+    final), or (None, False) when nothing matches; final is True when an
+    exact or regex location ended the search, so outer regexes are skipped."""
+    locations = [(args, body) for name, args, body in block if name == "location"]
+    for args, body in locations:
+        if args[0] == "=" and args[1] == uri:
+            return ("=", args[1], body), True
+    chosen = None
+    for args, body in locations:
+        if (len(args) == 1 or args[0] == "^~") and uri.startswith(args[-1]):
+            if chosen is None or len(args[-1]) > len(chosen[1]):
+                chosen = ("" if len(args) == 1 else args[0], args[-1], body)
+    if chosen is not None:
+        nested, final = find_location(chosen[2], uri)
+        if final:
+            return nested, True
+        noregex = chosen[0] == "^~"
+        chosen = nested or chosen
+        if noregex:
+            return chosen, False
+    for args, body in locations:
+        if args[0] in ("~", "~*"):
+            flags = re.IGNORECASE if args[0] == "~*" else 0
+            if re.search(args[1], uri, flags):
+                nested, _ = find_location(body, uri)
+                return nested or (args[0], args[1], body), True
+    return chosen, False
+
+
 def route(raw_path):
-    """('guard', code) when a server-level `if` answers, else the location
-    (modifier, pattern, body) nginx would select for the HTTPS server."""
+    """(modifier, pattern, body) of the block that answers raw_path in the
+    HTTPS server: ('if', guard pattern, body) when the server-level raw-URI
+    guard matches, else the location find_location selects."""
     server = https_server()
     for name, args, body in server:
         if name == "if" and args[:2] == ["($request_uri", "~"]:
@@ -148,38 +186,30 @@ def route(raw_path):
             if pattern.endswith(")"):
                 pattern = pattern[:-1]
             if re.search(pattern, raw_path):
-                return ("guard", directives(body, "return")[0][0])
-    uri = normalise(raw_path)
-    locations = [(args, body) for name, args, body in server if name == "location"]
-    for args, body in locations:
-        if args[0] == "=" and args[1] == uri:
-            return ("=", args[1], body)
-    prefix = None
-    for args, body in locations:
-        if len(args) == 1 and uri.startswith(args[0]):
-            if prefix is None or len(args[0]) > len(prefix[1]):
-                prefix = ("", args[0], body)
-    for args, body in locations:
-        if args[0] in ("~", "~*"):
-            flags = re.IGNORECASE if args[0] == "~*" else 0
-            if re.search(args[1], uri, flags):
-                return (args[0], args[1], body)
-    return prefix
+                return ("if", pattern, body)
+    selected, _ = find_location(server, normalise(raw_path))
+    assert selected is not None, f"{raw_path} matches no location"
+    return selected
+
+
+def refused(code):
+    return ("refused", code)
+
+
+def proxied(zone=None):
+    return ("proxied", zone)
 
 
 def answer(raw_path):
-    """What the front door does with a request for raw_path:
-    ('refused', code) or ('proxied', limit_req zone or None)."""
-    chosen = route(raw_path)
-    if chosen[0] == "guard":
-        return ("refused", chosen[1])
-    body = chosen[2]
+    """What the front door does with a request for raw_path: refused(code)
+    or proxied(limit_req zone or None)."""
+    body = route(raw_path)[2]
     returns = directives(body, "return")
     if returns:
-        return ("refused", returns[0][0])
+        return refused(returns[0][0])
     assert directives(body, "proxy_pass"), f"{raw_path} selects a location that neither returns nor proxies"
     zones = [a[0].split("=", 1)[1] for a in directives(body, "limit_req")]
-    return ("proxied", zones[0] if zones else None)
+    return proxied(zones[0] if zones else None)
 
 
 def limit_req_zones():
@@ -282,13 +312,13 @@ class TestRawPathGuard(unittest.TestCase):
                      "/;x/drugref2/DrugrefService", "/carlos/.;x/login",
                      "/carlos/..;x/drugref2/DrugrefService", "/carlos/;jsessionid=x"):
             with self.subTest(path=path):
-                self.assertEqual(answer(path), ("refused", "400"))
+                self.assertEqual(answer(path), refused("400"))
 
     def test_ordinary_matrix_parameters_and_query_strings_pass(self):
-        for path, expected in (("/carlos/login;jsessionid=x", ("proxied", "carlos_login")),
-                               ("/carlos/file.;x", ("proxied", None)),
-                               ("/carlos/provider/providercontrol?x=/;y", ("proxied", None)),
-                               ("/carlos/ws/rs;x/a", ("proxied", "carlos_wsrest"))):
+        for path, expected in (("/carlos/login;jsessionid=x", proxied("carlos_login")),
+                               ("/carlos/file.;x", proxied()),
+                               ("/carlos/provider/providercontrol?x=/;y", proxied()),
+                               ("/carlos/ws/rs;x/a", proxied("carlos_wsrest"))):
             with self.subTest(path=path):
                 self.assertEqual(answer(path), expected)
 
@@ -314,7 +344,7 @@ class TestSessionRestThrottle(unittest.TestCase):
                      "/carlos/ws/rs/schedule/day/today", "/carlos/ws/rs;x/a",
                      "/carlos;jsessionid=x/ws/rs/a", "/carlos/ws;x/rs/a", "/CARLOS/WS/RS/a"):
             with self.subTest(path=path):
-                self.assertEqual(answer(path), ("proxied", "carlos_wsrest"))
+                self.assertEqual(answer(path), proxied("carlos_wsrest"))
 
     def test_rest_location_bursts_generously_without_a_connection_ceiling(self):
         _, _, body = route("/carlos/ws/rs/x")
@@ -330,8 +360,38 @@ class TestSessionRestThrottle(unittest.TestCase):
         self.assertIn("/etc/carlos-emr/nginx/proxy-params.conf", includes(body))
 
     def test_names_that_only_start_with_rs_are_not_the_rest_api(self):
-        self.assertNotEqual(answer("/carlos/ws/rsx"), ("proxied", "carlos_wsrest"))
-        self.assertNotEqual(answer("/carlos/ws/services/x"), ("proxied", "carlos_wsrest"))
+        self.assertNotEqual(answer("/carlos/ws/rsx"), proxied("carlos_wsrest"))
+        self.assertNotEqual(answer("/carlos/ws/services/x"), proxied("carlos_wsrest"))
+
+
+class TestCdsExportDownloadWait(unittest.TestCase):
+    """A CDS export download is silent until every patient in it is re-checked,
+    which can outlast proxy-params.conf's 300 s, so that one route waits 24 h."""
+
+    DOWNLOAD = "/carlos/form/cdsExportDownload"
+
+    def test_download_selects_its_nested_exact_location_and_waits_a_day(self):
+        modifier, pattern, body = route(self.DOWNLOAD)
+        self.assertEqual((modifier, pattern), ("=", self.DOWNLOAD))
+        self.assertEqual(directives(body, "proxy_read_timeout"), [["24h"]])
+        self.assertEqual(answer(self.DOWNLOAD), proxied())
+
+    def test_download_location_is_nested_in_the_proxy_catch_all(self):
+        # Nested, it inherits every proxy setting of `location /`; at server
+        # level it would inherit none of them.
+        catch_all = [body for name, args, body in https_server()
+                     if name == "location" and args == ["/"]][0]
+        self.assertIn(["=", self.DOWNLOAD], [args for name, args, _ in catch_all if name == "location"])
+        self.assertNotIn(["=", self.DOWNLOAD],
+                         [args for name, args, _ in https_server() if name == "location"])
+
+    def test_other_routes_keep_the_ordinary_timeout(self):
+        for path in ("/carlos/form/cdsExportDownloadX", "/carlos/form/cdsExport",
+                     "/carlos/form/cdsExportDownload/x", "/carlos/provider/providercontrol"):
+            with self.subTest(path=path):
+                modifier, pattern, body = route(path)
+                self.assertEqual((modifier, pattern), ("", "/"))
+                self.assertEqual(directives(body, "proxy_read_timeout"), [])
 
 
 class TestRouterModel(unittest.TestCase):
@@ -345,11 +405,37 @@ class TestRouterModel(unittest.TestCase):
             with self.subTest(raw=raw):
                 self.assertEqual(normalise(raw), uri)
 
+    def test_find_location_follows_nginx_selection_order(self):
+        # nginx's documented order: an exact match wins outright; otherwise the
+        # longest prefix is remembered and its nested locations searched (a
+        # nested exact or regex match wins); then, unless that prefix is `^~`,
+        # the regexes of the enclosing block in file order; then the prefix.
+        block = parse(tokenize("""
+            location / {
+                location = /a { return 201; }
+                location ~ ^/b { return 202; }
+                location /n/ { return 207; }
+            }
+            location ~ ^/a { return 203; }
+            location ^~ /c { return 204; }
+            location ~ ^/c { return 205; }
+            location ~ ^/n/r { return 206; }
+            location = /e { return 208; }
+            location ~ ^/e { return 209; }
+        """))[0]
+        for uri, code in (("/a", "201"), ("/ax", "203"), ("/b", "202"), ("/c", "204"),
+                          ("/n/x", "207"), ("/n/r", "206"), ("/e", "208"), ("/ex", "209")):
+            with self.subTest(uri=uri):
+                selected, _ = find_location(block, uri)
+                self.assertEqual(directives(selected[2], "return"), [[code]])
+        selected, final = find_location(block, "/d")
+        self.assertEqual((selected[:2], final), (("", "/"), False))
+
     def test_existing_routes_resolve_as_before(self):
-        self.assertEqual(answer("/drugref2/DrugrefService"), ("refused", "404"))
-        self.assertEqual(answer("/carlos/ws/SystemInfoService"), ("refused", "404"))
-        self.assertEqual(answer("/carlos/login"), ("proxied", "carlos_login"))
-        self.assertEqual(answer("/carlos/provider/providercontrol"), ("proxied", None))
+        self.assertEqual(answer("/drugref2/DrugrefService"), refused("404"))
+        self.assertEqual(answer("/carlos/ws/SystemInfoService"), refused("404"))
+        self.assertEqual(answer("/carlos/login"), proxied("carlos_login"))
+        self.assertEqual(answer("/carlos/provider/providercontrol"), proxied())
 
 
 if __name__ == "__main__":
