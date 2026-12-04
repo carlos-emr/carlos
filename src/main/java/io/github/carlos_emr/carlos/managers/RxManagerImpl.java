@@ -363,8 +363,11 @@ public class RxManagerImpl implements RxManager {
             drugDao.copyVersionDetails(old.getId(), temp.getId(), sameMedicationDate(old.getWrittenDate(), temp.getWrittenDate()),
                     sameMedicationDate(old.getRxDate(), temp.getRxDate()));
         }
-        // The legacy Rx UI uses this reason to identify a replaced prescription.
-        old.archive(Drug.REPRESCRIBED, new Date());
+        // The legacy Rx UI uses this reason to identify a replaced prescription. The archive time
+        // is the replacement's own creation time: CDS renewal history pairs the two by second,
+        // and a second clock reading here can straddle a second boundary (#6480). The merge
+        // below still stamps lastUpdateDate with the real write time.
+        old.archive(Drug.REPRESCRIBED, temp.getCreateDate() != null ? temp.getCreateDate() : new Date());
 
         // Push changes on old drug into database.
         this.drugDao.merge(old);
@@ -696,6 +699,16 @@ public class RxManagerImpl implements RxManager {
 
     @Override
     public boolean archiveDrug(LoggedInInfo info, int drugId, int demographicId, String reason) {
+        return archiveDrug(info, drugId, demographicId, reason, null, false);
+    }
+
+    @Override
+    public boolean archiveDrug(LoggedInInfo info, int drugId, int demographicId, String reason, Date replacedAt) {
+        return archiveDrug(info, drugId, demographicId, reason, replacedAt, true);
+    }
+
+    private boolean archiveDrug(LoggedInInfo info, int drugId, int demographicId, String reason,
+                                Date replacedAt, boolean replacing) {
         // Check that this user is allowed to write to the demographic's
         // prescribing information.
         this.writeCheck(info, demographicId);
@@ -710,7 +723,14 @@ public class RxManagerImpl implements RxManager {
             return false;
         }
         try {
-            if (drugDao.archiveIfActive(drugId, demographicId, reason, new Date()) != 1) return false;
+            // Read the clock just before the write: lastUpdateDate is the "changed since" sync
+            // watermark, so it must not predate the authorization and lookup above. Without a
+            // replacement the archive and update times are this one reading.
+            Date now = new Date();
+            int archived = !replacing
+                    ? drugDao.archiveIfActive(drugId, demographicId, reason, now)
+                    : drugDao.archiveIfActive(drugId, demographicId, reason, replacedAt != null ? replacedAt : now, now);
+            if (archived != 1) return false;
         } catch (RuntimeException failure) {
             // MariaDB can reject a snapshot changed by a concurrent archive. Let the caller's
             // transaction roll back all replacement writes before reporting the conflict.

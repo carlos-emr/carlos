@@ -74,6 +74,7 @@ class RxManagerUnitTest extends RxManagerImpl {
     private Drug mergedDrug = null;
     private int addNewDrugCallCount = 0;
     private Integer copiedFrom;
+    private Date archiveUpdatedAt;
 
     @BeforeEach
     void setUp() {
@@ -329,6 +330,27 @@ class RxManagerUnitTest extends RxManagerImpl {
 
         assertThatThrownBy(() -> archiveDrug(info, 2, 1, Drug.REPRESCRIBED)).isInstanceOf(RxSourceVersionValidator.Conflict.class);
         assertThat(source.isArchived()).isFalse();
+    }
+
+    /** Issue #6480: a replaced row is archived at its replacement's creation time. */
+    @Test
+    void shouldArchiveAtTheReplacementsCreationTimeButKeepTheRealUpdateTime_whenAReplacedRowIsArchived() {
+        Date replacedAt = new Date(1767225599999L);
+        Date before = new Date();
+
+        assertThat(archiveDrug(new LoggedInInfo(), 2, 1, Drug.REPRESCRIBED, replacedAt)).isTrue();
+
+        assertThat(mergedDrug.getArchivedDate()).isEqualTo(replacedAt);
+        assertThat(archiveUpdatedAt).isNotNull().isAfterOrEqualTo(before);
+    }
+
+    @Test
+    void shouldArchiveAtTheCurrentTime_whenNoReplacementTimeIsKnown() {
+        Date before = new Date();
+
+        assertThat(archiveDrug(new LoggedInInfo(), 2, 1, Drug.REPRESCRIBED, null)).isTrue();
+
+        assertThat(mergedDrug.getArchivedDate()).isAfterOrEqualTo(before).isEqualTo(archiveUpdatedAt);
     }
 
     @Nested
@@ -717,6 +739,23 @@ class RxManagerUnitTest extends RxManagerImpl {
             assertThat(replacement.getSpecialInstruction()).isEqualTo("Changed pharmacy note");
             assertThat(original.isArchived()).isTrue();
             assertThat(original.getMedicationComponents()).isEqualTo(ingredients);
+        }
+
+        /** Issue #6480: CDS renewal history pairs a replacement with its source by second. */
+        @Test
+        void shouldArchiveTheSourceAtTheReplacementsCreationTime_whenADrugIsReplaced() {
+            Drug source = writtenPrescription("Take as directed\r\nQty:7 mL");
+            var converter = new io.github.carlos_emr.carlos.webserv.rest.conversion.DrugConverterImpl();
+            var actor = new LoggedInInfo();
+            var replacement = converter.getAsDomainObject(actor, converter.getAsTransferObject(actor, source));
+            Date created = new Date(1767225599999L);
+            replacement.setCreateDate(created);
+
+            Drug written = updateDrug(actor, replacement);
+
+            assertThat(written.getCreateDate()).isEqualTo(created);
+            assertThat(source.isArchived()).isTrue();
+            assertThat(source.getArchivedDate()).isEqualTo(created);
         }
 
         private Drug writtenPrescription(String text) {
@@ -2016,6 +2055,12 @@ class RxManagerUnitTest extends RxManagerImpl {
         }
 
         private final List<Drug> drugs;
+
+        @Override
+        public int archiveIfActive(int drugId, int patient, String reason, Date date, Date updatedAt) {
+            archiveUpdatedAt = updatedAt;
+            return archiveIfActive(drugId, patient, reason, date);
+        }
 
         @Override
         public int archiveIfActive(int drugId, int patient, String reason, Date date) {
