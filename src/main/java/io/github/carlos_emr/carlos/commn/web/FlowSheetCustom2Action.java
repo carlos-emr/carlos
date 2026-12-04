@@ -47,6 +47,8 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.FlowSheetItem;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementFlowSheet;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementTemplateFlowSheetConfig;
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.FlowsheetRuleValidator;
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.InvalidRuleDefinitionException;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.Recommendation;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.RecommendationCondition;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.TargetColour;
@@ -133,6 +135,12 @@ public class FlowSheetCustom2Action extends ActionSupport {
         }
 
         return new ScopeContext(flowsheet, measurement, demographicNo, scope, providerNo);
+    }
+
+    private String invalidRule(String flowsheet, String demographicNo) {
+        request.setAttribute("errorMessage", "Invalid rule definition.");
+        setResponseAttributes(flowsheet, demographicNo);
+        return ERROR;
     }
 
     /**
@@ -309,6 +317,13 @@ public class FlowSheetCustom2Action extends ActionSupport {
 
             if (h.get("measurement_type") != null) {
                 String measurementType = h.get("measurement_type");
+                try {
+                    for (Recommendation recommendation : ds) {
+                        FlowsheetRuleValidator.validate(recommendation, measurementType);
+                    }
+                } catch (InvalidRuleDefinitionException e) {
+                    return invalidRule(flowsheet, demographicNo);
+                }
                 String providerNo = "clinic".equals(scope) ? "" : loggedInInfo.getLoggedInProviderNo();
 
                 // Check for blocking customization from higher level
@@ -409,9 +424,7 @@ public class FlowSheetCustom2Action extends ActionSupport {
                                 cond.setType(type);
                                 cond.setParam(param);
                                 cond.setValue(value);
-                                if (value != null && !value.trim().equals("")) {
-                                    conds.add(cond);
-                                }
+                                conds.add(cond);
                             }
                         } else {
                             go = false;
@@ -440,9 +453,10 @@ public class FlowSheetCustom2Action extends ActionSupport {
                                 cond.setType(type);
                                 cond.setParam(param);
                                 cond.setValue(value);
-                                if (value != null && !value.trim().equals("")) {
-                                    conds.add(cond);
+                                if ((value == null || value.isBlank()) && ("isMale".equals(type) || "isFemale".equals(type))) {
+                                    cond.setValue(null);
                                 }
+                                conds.add(cond);
                             }
                         } else {
                             go = false;
@@ -454,6 +468,16 @@ public class FlowSheetCustom2Action extends ActionSupport {
                         targets.add(tcolour);
                     }
                 }
+            }
+            try {
+                for (TargetColour target : targets) {
+                    FlowsheetRuleValidator.validate(target);
+                }
+                for (Recommendation recommendation : recommendations) {
+                    FlowsheetRuleValidator.validate(recommendation, item.getItemName());
+                }
+            } catch (InvalidRuleDefinitionException e) {
+                return invalidRule(flowsheet, demographicNo);
             }
             item.setTargetColour(targets);
             item.setRecommendations(recommendations);

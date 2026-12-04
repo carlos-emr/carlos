@@ -599,6 +599,73 @@ class FlowsheetCopyRuleRetentionUnitTest extends CarlosUnitTestBase {
         }
     }
 
+    @Test
+    void shouldRefuseUpload_beforeImportingMeasurementsWhenRuleIsInvalid() {
+        assertThat(configuration.validateFlowsheet(invalidRecommendation())).isNull();
+        assertThat(importMeasurementTypes.constructed()).isEmpty();
+    }
+
+    @Test
+    void shouldFailClosed_whenStoredRecommendationIsInvalid() {
+        var source = new java.io.ByteArrayInputStream(invalidRecommendation().getBytes(StandardCharsets.UTF_8));
+        MeasurementFlowSheet flowsheet = configuration.createflowsheet(source);
+        assertThat(flowsheet.itemRulesLoaded()).isFalse();
+        assertThatThrownBy(() -> flowsheet.getMessages(new MeasurementInfo("1")))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("item recommendations did not compile");
+    }
+
+    @Test
+    void shouldKeepOtherItems_whenStoredTargetIsInvalid() {
+        String xml = """
+                <flowsheet name="synthetic">
+                    <item measurement_type="A1C">
+                        <ruleset><rule indicationColor="HIGH">
+                            <condition type="getDataAsDouble" value="invalid"/>
+                        </rule></ruleset>
+                    </item>
+                    <item measurement_type="WT">
+                        <ruleset><rule indicationColor="HIGH">
+                            <condition type="getDataAsDouble" value="80"/>
+                        </rule></ruleset>
+                    </item>
+                </flowsheet>
+                """;
+        MeasurementFlowSheet flowsheet = configuration.createflowsheet(
+                new java.io.ByteArrayInputStream(xml.getBytes(StandardCharsets.UTF_8)));
+        assertThat(flowsheet.itemRulesLoaded()).isFalse();
+        assertThat(flowsheet.getFlowSheetItem("A1C").getRuleBase()).isNull();
+        assertThat(flowsheet.getFlowSheetItem("WT").getRuleBase()).isNotNull();
+        assertThat(configuration.validateFlowsheet(xml)).isNull();
+    }
+
+    @Test
+    void shouldRoundTripClinicianText_whenRecommendationRunsInDrools() throws Exception {
+        String measurement = "Clinic$\\A1C";
+        String message = "Patient's A1C \"high\" — recheck (≥ 9%)\r\n\tPath: C:\\results. Last: $NUMMONTHS.";
+        Element item = new Element("item").setAttribute("measurement_type", measurement);
+        item.addContent(new Element("rules").addContent(new Element("recommendation")
+                .setAttribute("strength", "warning").setAttribute("message", message)
+                .addContent(new Element("condition").setAttribute("type", "monthrange").setAttribute("value", "-1"))));
+        Element root = new Element("flowsheet").setAttribute("name", "synthetic").addContent(item);
+        MeasurementFlowSheet flowsheet = parse(new org.jdom2.output.XMLOutputter().outputString(root));
+
+        assertThat(flowsheet.getMessages(new MeasurementInfo("1")).getWarnings())
+                .containsExactly(message.replace("$NUMMONTHS", "-1"));
+    }
+
+    private static String invalidRecommendation() {
+        return """
+                <flowsheet name="synthetic">
+                    <item measurement_type="WT">
+                        <rules><recommendation strength="warning">
+                            <condition type="monthrange" value="invalid range"/>
+                        </recommendation></rules>
+                    </item>
+                </flowsheet>
+                """;
+    }
+
     private MeasurementFlowSheet parse(String xml) {
         MeasurementFlowSheet flowsheet = configuration.validateFlowsheet(xml);
         assertThat(flowsheet).as("fixture flowsheet must parse").isNotNull();

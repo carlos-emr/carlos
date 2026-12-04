@@ -44,6 +44,7 @@ import java.util.HashMap;
 import java.util.Hashtable;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -82,6 +83,11 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementFlowSheet;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementTemplateFlowSheetConfig;
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.FlowsheetRuleValidator;
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.InvalidRuleDefinitionException;
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.RecommendationCondition;
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.TargetColour;
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.TargetCondition;
 import io.github.carlos_emr.carlos.prevention.PreventionDisplayConfig;
 
 import org.apache.struts2.ActionSupport;
@@ -89,6 +95,11 @@ import org.apache.struts2.ServletActionContext;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
 public class Flowsheet2Action extends ActionSupport {
+    public static final Set<String> MUTATING_METHODS = Set.of(
+            "addMeasurement", "addPrevention", "addNewFlowsheet", "deleteFlowsheet", "removeItem",
+            "removeWarning", "removeTarget", "saveFlowsheetItemWarning", "saveFlowsheetItemTarget",
+            "saveFlowsheetItem", "reload");
+
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
 
     HttpServletRequest request = ServletActionContext.getRequest();
@@ -106,12 +117,20 @@ public class Flowsheet2Action extends ActionSupport {
     private SimpleDateFormat formatter = new SimpleDateFormat("yyyy-MM-dd HH:mm");
 
     public String execute() throws Exception {
+        String method = request.getParameter("method");
+        boolean write = method != null && MUTATING_METHODS.contains(method);
+        String privilege = write ? "w" : "r";
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "r", null)) {
-            throw new SecurityException("missing required sec object (_demographic)");
+        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin", privilege, null)
+                && !securityInfoManager.hasPrivilege(loggedInInfo, "_admin.flowsheet", privilege, null)) {
+            throw new SecurityException("missing required sec object (_admin or _admin.flowsheet)");
+        }
+        if (write && !"POST".equals(request.getMethod())) {
+            response.setStatus(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+            response.setHeader("Allow", "POST");
+            return NONE;
         }
 
-        String method = request.getParameter("method");
         if ("getTemplateDetails".equals(method)) {
             return getTemplateDetails();
         } else if ("addMeasurement".equals(method)) {
@@ -1057,7 +1076,27 @@ public class Flowsheet2Action extends ActionSupport {
         String flowsheetId = request.getParameter("flowsheetId");
         String measurementType = request.getParameter("measurementType");
 
-        FlowSheetUserCreated fsuc = flowsheetUserCreatedDao.find(Integer.parseInt(flowsheetId));
+        var warning = new io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.Recommendation();
+        warning.setStrength(request.getParameter("strength"));
+        warning.setText(request.getParameter("message"));
+        RecommendationCondition condition = new RecommendationCondition();
+        condition.setType(request.getParameter("condition"));
+        condition.setParam(request.getParameter("param"));
+        condition.setValue(request.getParameter("value"));
+        warning.setRecommendationCondition(List.of(condition));
+        try {
+            FlowsheetRuleValidator.validate(warning, measurementType);
+        } catch (InvalidRuleDefinitionException e) {
+            return ruleSaveFailure(HttpServletResponse.SC_BAD_REQUEST, "Invalid rule definition");
+        }
+
+        int id;
+        try {
+            id = Integer.parseInt(flowsheetId);
+        } catch (NumberFormatException e) {
+            return ruleSaveFailure(HttpServletResponse.SC_BAD_REQUEST, "Invalid flowsheet id");
+        }
+        FlowSheetUserCreated fsuc = flowsheetUserCreatedDao.find(id);
 
         FlowsheetDocument fd = null;
         Flowsheet flowsheet = null;
@@ -1068,11 +1107,14 @@ public class Flowsheet2Action extends ActionSupport {
                 fd = LegacyXmlBeans.parse(FlowsheetDocument.class, FlowsheetDocument.type, new StringReader(fsuc.getXmlContent()));
                 flowsheet = fd.getFlowsheet();
             } catch (Exception e) {
-                MiscUtils.getLogger().error("Error", e);
+                return ruleSaveFailure(HttpServletResponse.SC_BAD_REQUEST, "Unable to read flowsheet definition");
             }
 
 
             Item i = findItem(flowsheet, measurementType);
+            if (i == null) {
+                return ruleSaveFailure(HttpServletResponse.SC_NOT_FOUND, "Flowsheet item not found");
+            }
 
             Rules r = i.getRules();
 
@@ -1082,15 +1124,23 @@ public class Flowsheet2Action extends ActionSupport {
 
             Recommendation rec = r.addNewRecommendation();
 
-            String strength = request.getParameter("strength");
-            rec.setStrength(strength);
-            //rec.setmessage();
+            rec.setStrength(warning.getStrength());
+            if (warning.getText() != null) {
+                // The legacy XMLBeans type predates the message attribute.
+                try (var cursor = rec.newCursor()) {
+                    if (!cursor.setAttributeText(new javax.xml.namespace.QName("message"), warning.getText())) {
+                        throw new IOException("Could not write flowsheet recommendation message");
+                    }
+                }
+            }
             Condition cond = rec.addNewCondition();
-
-            cond.setParam(request.getParameter("param"));
-            cond.setType(request.getParameter("condition"));
-            cond.setValue(request.getParameter("value"));
-
+            if (condition.getParam() != null) {
+                cond.setParam(condition.getParam());
+            }
+            cond.setType(condition.getType());
+            if (condition.getValue() != null) {
+                cond.setValue(condition.getValue());
+            }
 
             XmlOptions options = new XmlOptions();
             options.setSavePrettyPrint();
@@ -1101,19 +1151,13 @@ public class Flowsheet2Action extends ActionSupport {
             dnsMap.put("", "flowsheets.oscarehr.org");
             options.setSaveImplicitNamespaces(dnsMap);
 
-            String data = null;
-            try {
-                StringWriter writer = new StringWriter();
-                fd.save(writer, options);
-                data = writer.toString();
-            } catch (IOException e) {
-                MiscUtils.getLogger().error("Error", e);
-            }
-
-            if (data != null) {
-                fsuc.setXmlContent("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n" + data.replaceAll("<flowsheet ", "<flowsheet xmlns=\"flowsheets.oscarehr.org\" "));
-                flowsheetUserCreatedDao.merge(fsuc);
-            }
+            StringWriter writer = new StringWriter();
+            fd.save(writer, options);
+            fsuc.setXmlContent("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+                    + writer.toString().replace("<flowsheet ", "<flowsheet xmlns=\"flowsheets.oscarehr.org\" "));
+            flowsheetUserCreatedDao.merge(fsuc);
+        } else {
+            return ruleSaveFailure(HttpServletResponse.SC_NOT_FOUND, "Flowsheet not found");
         }
 
         ObjectNode obj = objectMapper.createObjectNode();
@@ -1130,7 +1174,26 @@ public class Flowsheet2Action extends ActionSupport {
         String indicator = request.getParameter("indicator");
         String type = request.getParameter("type");
 
-        FlowSheetUserCreated fsuc = flowsheetUserCreatedDao.find(Integer.parseInt(flowsheetId));
+        TargetCondition condition = new TargetCondition();
+        condition.setType(type);
+        condition.setParam(param);
+        condition.setValue(StringUtils.isBlank(value) && ("isMale".equals(type) || "isFemale".equals(type)) ? null : value);
+        TargetColour target = new TargetColour();
+        target.setIndicationColor(indicator);
+        target.setTargetConditions(List.of(condition));
+        try {
+            FlowsheetRuleValidator.validate(target);
+        } catch (InvalidRuleDefinitionException e) {
+            return ruleSaveFailure(HttpServletResponse.SC_BAD_REQUEST, "Invalid rule definition");
+        }
+
+        int id;
+        try {
+            id = Integer.parseInt(flowsheetId);
+        } catch (NumberFormatException e) {
+            return ruleSaveFailure(HttpServletResponse.SC_BAD_REQUEST, "Invalid flowsheet id");
+        }
+        FlowSheetUserCreated fsuc = flowsheetUserCreatedDao.find(id);
 
         FlowsheetDocument fd = null;
         Flowsheet flowsheet = null;
@@ -1141,11 +1204,14 @@ public class Flowsheet2Action extends ActionSupport {
                 fd = LegacyXmlBeans.parse(FlowsheetDocument.class, FlowsheetDocument.type, new StringReader(fsuc.getXmlContent()));
                 flowsheet = fd.getFlowsheet();
             } catch (Exception e) {
-                MiscUtils.getLogger().error("Error", e);
+                return ruleSaveFailure(HttpServletResponse.SC_BAD_REQUEST, "Unable to read flowsheet definition");
             }
 
 
             Item i = findItem(flowsheet, measurementType);
+            if (i == null) {
+                return ruleSaveFailure(HttpServletResponse.SC_NOT_FOUND, "Flowsheet item not found");
+            }
 
             Ruleset r = i.getRuleset();
 
@@ -1165,7 +1231,9 @@ public class Flowsheet2Action extends ActionSupport {
             if (!StringUtils.isEmpty(param)) {
                 c.setParam(param);
             }
-            c.setValue(value);
+            if (condition.getValue() != null) {
+                c.setValue(condition.getValue());
+            }
 
             XmlOptions options = new XmlOptions();
             options.setSavePrettyPrint();
@@ -1176,24 +1244,27 @@ public class Flowsheet2Action extends ActionSupport {
             dnsMap.put("", "flowsheets.oscarehr.org");
             options.setSaveImplicitNamespaces(dnsMap);
 
-            String data = null;
-            try {
-                StringWriter writer = new StringWriter();
-                fd.save(writer, options);
-                data = writer.toString();
-            } catch (IOException e) {
-                MiscUtils.getLogger().error("Error", e);
-            }
-
-            if (data != null) {
-                fsuc.setXmlContent("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n" + data.replaceAll("<flowsheet ", "<flowsheet xmlns=\"flowsheets.oscarehr.org\" "));
-                flowsheetUserCreatedDao.merge(fsuc);
-            }
+            StringWriter writer = new StringWriter();
+            fd.save(writer, options);
+            fsuc.setXmlContent("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+                    + writer.toString().replace("<flowsheet ", "<flowsheet xmlns=\"flowsheets.oscarehr.org\" "));
+            flowsheetUserCreatedDao.merge(fsuc);
+        } else {
+            return ruleSaveFailure(HttpServletResponse.SC_NOT_FOUND, "Flowsheet not found");
         }
 
         ObjectNode obj = objectMapper.createObjectNode();
         obj.put("success", true);
         writeJsonResponse(obj);
+        return NONE;
+    }
+
+    private String ruleSaveFailure(int status, String message) throws IOException {
+        response.setStatus(status);
+        ObjectNode json = objectMapper.createObjectNode();
+        json.put("success", false);
+        json.put("error", message);
+        writeJsonResponse(json);
         return NONE;
     }
 
@@ -1407,6 +1478,9 @@ public class Flowsheet2Action extends ActionSupport {
     }
 
     private Item findItem(Flowsheet flowsheet, String measurementType) {
+        if (flowsheet == null || flowsheet.sizeOfHeaderArray() == 0 || measurementType == null) {
+            return null;
+        }
         for (int x = 0; x < flowsheet.getHeaderArray(0).getItemArray().length; x++) {
             Item i = flowsheet.getHeaderArray(0).getItemArray(x);
             if (measurementType.equals(i.getMeasurementType())) {
@@ -1547,8 +1621,7 @@ public class Flowsheet2Action extends ActionSupport {
 
     public String reload() {
         MeasurementTemplateFlowSheetConfig.getInstance().reloadFlowsheets();
-
-        return null;
+        return NONE;
     }
 
 }

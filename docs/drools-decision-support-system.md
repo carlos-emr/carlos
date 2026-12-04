@@ -781,3 +781,31 @@ These classes are excluded because they require database access, Spring context,
 | `MeasurementFlowSheet` | 15+ dependencies including DAO layer | Requires deep mocking |
 | `MeasurementTemplateFlowSheetConfig` | Singleton with XML templates and flowsheet config | Requires infrastructure setup |
 | `DroolsNumerator` 1-5 | `evaluate()` needs `LoggedInInfo` + database | Identical code across 5 variants (consolidation candidate, see #411) |
+
+
+## Generated rule text boundary
+
+Clinical reports and measurement flowsheets pass operands through `DSCondition` and
+`DrlLiteral`. The boundary accepts fixed comparison operators, finite numeric literals,
+validated identifiers, and escaped string literals. Pass raw text to the boundary so
+quotes, backslashes, and line breaks survive evaluation. The generators build their
+consequences from fixed Java calls and render each string argument with `DrlLiteral`.
+
+`ShippedFlowsheetRuleTextGoldenUnitTest` compares the generated rules for each
+shipped flowsheet against the release baseline. Regenerate the fixture only when an
+intentional change to those rules has been reviewed. Run
+`mvn test -Dtest=ShippedFlowsheetRuleTextGoldenUnitTest -Dcarlos.golden.update=true`
+and inspect the resulting diff. Review changes to rule generation and compilation
+entry points against `DrlGeneratorManifestUnitTest`.
+
+Opening Clinical Reports uses GET with no report selected. Running a report requires
+`_report` read access and POST. Flowsheet administration reads require `_admin` read
+or `_admin.flowsheet` read. Writes require POST and write access to either object.
+Invalid rule definitions are refused before saving a customization or importing
+an uploaded flowsheet.
+
+After upgrading, inspect rows reported as `Stored flowsheet rule rejected: source=… id=…`.
+The source identifies uploaded flowsheets, user-created flowsheets, or a customization.
+Correct the named rule and reload the flowsheet. When an item colour rule is rejected,
+other items' colour rules remain available. An invalid saved customization is skipped
+so other customizations can still apply.

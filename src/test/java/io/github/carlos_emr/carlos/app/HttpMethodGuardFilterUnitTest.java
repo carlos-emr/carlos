@@ -1172,6 +1172,37 @@ class HttpMethodGuardFilterUnitTest {
         }
 
         @ParameterizedTest
+        @ValueSource(strings = {"numerator", "denominator", "numerator10"})
+        void shouldRequirePost_whenClinicalReportIsSelected(String parameter) throws Exception {
+            var response = doFilter("HEAD", "/RunClinicalReport", parameter, "measurementReport");
+            assertThat(response.getStatus()).isEqualTo(405);
+            assertThat(response.getHeader("Allow")).isEqualTo("POST");
+            verify(chain, never()).doFilter(any(), any());
+        }
+
+        @Test
+        void shouldAllowGet_whenOpeningTheClinicalReportForm() throws Exception {
+            assertThat(doFilter("GET", "/RunClinicalReport").getStatus()).isEqualTo(200);
+            verify(chain).doFilter(any(), any());
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"addNewFlowsheet", "addMeasurement", "addPrevention", "reload"})
+        void shouldRequirePost_forFlowsheetAdminWrites(String method) throws Exception {
+            var response = doFilter("GET", "/admin/Flowsheet", "method", method);
+            assertThat(response.getStatus()).isEqualTo(405);
+            assertThat(response.getHeader("Allow")).isEqualTo("POST");
+            verify(chain, never()).doFilter(any(), any());
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"list", "getTemplateDetails", "getWarnings"})
+        void shouldAllowGet_forFlowsheetAdminReads(String method) throws Exception {
+            assertThat(doFilter("GET", "/admin/Flowsheet", "method", method).getStatus()).isEqualTo(200);
+            verify(chain).doFilter(any(), any());
+        }
+
+        @ParameterizedTest
         @ValueSource(strings = {"GET", "HEAD"})
         @DisplayName("should block the privilege-row Update when it is not posted")
         void shouldBlock_forProviderPrivilegeButtonUpdate(String httpMethod) throws Exception {

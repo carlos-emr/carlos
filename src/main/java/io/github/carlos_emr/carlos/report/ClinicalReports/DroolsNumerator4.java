@@ -30,8 +30,6 @@ package io.github.carlos_emr.carlos.report.ClinicalReports;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.Hashtable;
-import java.util.Iterator;
-import java.util.Map.Entry;
 
 import org.kie.api.KieBase;
 import org.kie.api.runtime.KieSession;
@@ -183,13 +181,6 @@ public class DroolsNumerator4 implements Numerator {
                 return evalTrue;
             }
 
-            // Log all replaceable values for debugging purposes
-            Iterator terator = replaceableValues.entrySet().iterator();
-            while (terator.hasNext()) {
-                Entry en = (Entry) terator.next();
-                MiscUtils.getLogger().debug("IN DROOLS4 key " + en.getKey() + " val " + en.getValue());
-            }
-
             // Extract measurement type, comparison value, and date range from replaceable values
             String measurement = (String) replaceableValues.get("measurements");
             String value = (String) replaceableValues.get("value");
@@ -202,17 +193,9 @@ public class DroolsNumerator4 implements Numerator {
 
             // Build a TargetCondition that uses "getDataAsDouble" to compare the
             // measurement's numeric value against the configured threshold
-            TargetCondition tc = new TargetCondition();
-            tc.setType("getDataAsDouble");
-            tc.setParam(measurement);
-            tc.setValue(value);
-
-            // Wrap the condition in a TargetColour whose consequence sets inRange=true
             TargetColour tcolour = new TargetColour();
-            tcolour.setAdditionConsequence("m.setInRange(true);");
-            ArrayList<TargetCondition> list = new ArrayList<TargetCondition>();
-            list.add(tc);
-            tcolour.setTargetConditions(list);
+            tcolour.setMarksInRange(true);
+            tcolour.setTargetConditions(java.util.List.of(valueCondition(value)));
 
             // Generate the DRL rule element and compile it into a KieBase
             ArrayList<String> list2 = new ArrayList<String>();
@@ -380,6 +363,19 @@ public class DroolsNumerator4 implements Numerator {
             repVal = true;
         }
         return repVal;
+    }
+
+    @Override
+    public void validateReplaceableValues() {
+        String value = replaceableValues == null ? null : (String) replaceableValues.get("value");
+        valueCondition(value).getRuleBaseElement(new ArrayList<>());
+    }
+
+    private static TargetCondition valueCondition(String value) {
+        TargetCondition condition = new TargetCondition();
+        condition.setType("getDataAsDouble");
+        condition.setValue(value);
+        return condition;
     }
 
     /** Sets the replaceable values map for runtime parameter injection. */

@@ -729,6 +729,8 @@ class MutatorActionGetRejectionContractUnitTest {
      */
     private static final Set<String> CONDITIONAL_MUTATORS =
             Set.of(
+                    "io.github.carlos_emr.carlos.flowsheet.Flowsheet2Action",
+                    "io.github.carlos_emr.carlos.report.ClinicalReports.PageUtil.RunClinicalReport2Action",
                     "io.github.carlos_emr.carlos.admin.web.AuditLogPurge2Action",
                     // DashboardManager2ActionUnitTest covers its read-only route and guarded writes.
                     "io.github.carlos_emr.carlos.dashboard.admin.DashboardManager2Action",
@@ -1099,6 +1101,8 @@ class MutatorActionGetRejectionContractUnitTest {
      */
     private static final Set<String> IN_SCOPE_EXPLICIT_CLASSES =
             Set.of(
+                    "io.github.carlos_emr.carlos.flowsheet.Flowsheet2Action",
+                    "io.github.carlos_emr.carlos.report.ClinicalReports.PageUtil.RunClinicalReport2Action",
                     "io.github.carlos_emr.carlos.admin.web.AuditLogPurge2Action",
                     "io.github.carlos_emr.carlos.dashboard.admin.DashboardManager2Action",
                     "io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.ConsultationHrmDetach2Action",
@@ -1388,25 +1392,27 @@ class MutatorActionGetRejectionContractUnitTest {
      * needs an entry here, or {@link #filterListedWriteParameters()} fails.
      */
     private static final Map<String, String[]> FILTER_LISTED_ROUTE_PRIVILEGES =
-            Map.of(
-                    "io.github.carlos_emr.carlos.admin.web.AuditLogPurge2Action",
-                            new String[] {"_admin.auditLogPurge", "w"},
-                    "io.github.carlos_emr.carlos.dashboard.admin.DashboardManager2Action",
-                            new String[] {"_dashboardManager", "r"},
-                    "io.github.carlos_emr.carlos.prescript.pageUtil.RxFavoriteGroups2Action",
-                            new String[] {"_rx", "u"},
-                    "io.github.carlos_emr.carlos.admin.web.ProviderPrivilege2Action",
-                            new String[] {"_admin", "w"},
-                    "io.github.carlos_emr.carlos.admin.web.ProviderRole2Action",
-                            new String[] {"_admin", "r"},
-                    "io.github.carlos_emr.carlos.messenger.pageUtil.MsgHandleMessages2Action",
-                            new String[] {"_msg", "r"},
-                    "io.github.carlos_emr.carlos.form.pageUtil.FrmSelect2Action",
-                            new String[] {"_form", "w"},
-                    "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.GenerateTeleplanFile2Action",
-                            new String[] {"_billing", "w"},
-                    "io.github.carlos_emr.carlos.admin.gate.ViewKeygenCreateKey2Action",
-                            new String[] {"_admin", "w"});
+            Map.ofEntries(
+                    Map.entry("io.github.carlos_emr.carlos.admin.web.AuditLogPurge2Action",
+                            new String[] {"_admin.auditLogPurge", "w"}),
+                    Map.entry("io.github.carlos_emr.carlos.dashboard.admin.DashboardManager2Action",
+                            new String[] {"_dashboardManager", "r"}),
+                    Map.entry("io.github.carlos_emr.carlos.prescript.pageUtil.RxFavoriteGroups2Action",
+                            new String[] {"_rx", "u"}),
+                    Map.entry("io.github.carlos_emr.carlos.admin.web.ProviderPrivilege2Action",
+                            new String[] {"_admin", "w"}),
+                    Map.entry("io.github.carlos_emr.carlos.admin.web.ProviderRole2Action",
+                            new String[] {"_admin", "r"}),
+                    Map.entry("io.github.carlos_emr.carlos.messenger.pageUtil.MsgHandleMessages2Action",
+                            new String[] {"_msg", "r"}),
+                    Map.entry("io.github.carlos_emr.carlos.form.pageUtil.FrmSelect2Action",
+                            new String[] {"_form", "w"}),
+                    Map.entry("io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.GenerateTeleplanFile2Action",
+                            new String[] {"_billing", "w"}),
+                    Map.entry("io.github.carlos_emr.carlos.admin.gate.ViewKeygenCreateKey2Action",
+                            new String[] {"_admin", "w"}),
+                    Map.entry("io.github.carlos_emr.carlos.report.ClinicalReports.PageUtil.RunClinicalReport2Action",
+                            new String[] {"_report", "r"}));
 
     /**
      * One case per route and write parameter in {@link HttpMethodGuardFilter#MUTATION_INTENT_PARAMS_BY_ROUTE},
@@ -1455,6 +1461,27 @@ class MutatorActionGetRejectionContractUnitTest {
                     privilege[1],
                     httpMethod,
                     Map.of(param, "Ajouter", "messageNo", "1"));
+        }
+    }
+
+    static Stream<Arguments> filterListedWriteMethods() throws Exception {
+        Map<String, String> classByRoute = strutsActionClassesByRoute();
+        List<Arguments> out = new ArrayList<>();
+        for (var route : HttpMethodGuardFilter.MUTATOR_METHOD_VALUES_BY_ROUTE.entrySet()) {
+            String className = classByRoute.get(route.getKey());
+            assertThat(className).as("Struts action for %s", route.getKey()).isNotNull();
+            for (String method : new TreeSet<>(route.getValue())) {
+                out.add(Arguments.of(className, method));
+            }
+        }
+        return out.stream();
+    }
+
+    @ParameterizedTest
+    @MethodSource("filterListedWriteMethods")
+    void shouldRejectGetAndHead_forEveryFilterListedMethodValue(String className, String method) throws Exception {
+        for (String httpMethod : List.of("GET", "HEAD")) {
+            assertRejectsUnsafeMethod(className, "_admin", "w", httpMethod, Map.of("method", method));
         }
     }
 

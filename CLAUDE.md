@@ -793,6 +793,9 @@ public Example2Action(SomeManager someManager) {
 - `DroolsCompilationException` — checked exception for DRL compilation failures
 - `RuleBaseCreator` — generates DRL from `DSCondition` objects, compiles and caches
 - `TargetColour` / `Recommendation` — generate DRL from flowsheet XML for color indicators and clinical reminders
+- `DSCondition` / `DrlLiteral` — validate source fragments and render raw operands as literals.
+  The generated-rule boundary, compatibility fixture, and rejected-rule log are documented
+  in the Generated rule text boundary section of `docs/drools-decision-support-system.md`.
 - `WorkFlowDS` — wraps `KieBase` for workflow rule execution (e.g., Rh pregnancy management)
 
 **Test Coverage**: Tests under `src/test/` tagged `@Tag("drools")`. Run with `make install --run-unit-tests` or `mvn test -Dgroups="drools"`. See `docs/drools-decision-support-system.md#test-coverage` for details.

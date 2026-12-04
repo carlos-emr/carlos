@@ -668,9 +668,8 @@ class DSPreventionDroolsUnitTest {
         @DisplayName("should generate isTodayinDateRange with multi-argument param")
         void shouldGenerateIsTodayInDateRange_withMultiArgumentParam() {
             // The processor assembles the param as: "2024-09-01","2025-04-30"
-            // which DSCondition.getType() wraps into: isTodayinDateRange("2024-09-01","2025-04-30")
-            String multiParam = "2024-09-01\",\"2025-04-30";
-            DSCondition condition = new DSCondition("isTodayinDateRange", multiParam, "", "");
+            List<String> dates = List.of("2024-09-01", "2025-04-30");
+            DSCondition condition = DSCondition.withArguments("isTodayinDateRange", dates, "", "");
 
             String rule = generateRule(Collections.singletonList(condition));
 
@@ -683,8 +682,8 @@ class DSPreventionDroolsUnitTest {
         @Test
         @DisplayName("should generate negated isTodayinDateRange with false comparison")
         void shouldGenerateNegatedIsTodayInDateRange_withFalseComparison() {
-            String multiParam = "2024-09-01\",\"2025-04-30";
-            DSCondition condition = new DSCondition("isTodayinDateRange", multiParam, "==", "false");
+            List<String> dates = List.of("2024-09-01", "2025-04-30");
+            DSCondition condition = DSCondition.withArguments("isTodayinDateRange", dates, "==", "false");
 
             String rule = generateRule(Collections.singletonList(condition));
 
@@ -697,8 +696,8 @@ class DSPreventionDroolsUnitTest {
         @Test
         @DisplayName("should produce compilable DRL from todayIsInDateRange condition")
         void shouldProduceCompilableDrl_fromTodayIsInDateRangeCondition() throws Exception {
-            String multiParam = "2024-09-01\",\"2025-04-30";
-            DSCondition condition = new DSCondition("isTodayinDateRange", multiParam, "", "");
+            List<String> dates = List.of("2024-09-01", "2025-04-30");
+            DSCondition condition = DSCondition.withArguments("isTodayinDateRange", dates, "", "");
 
             String rule = generateRule(Collections.singletonList(condition));
             KieBase kieBase = DroolsHelper.createKieBaseFromDrl(wrapForCompilation(rule));
@@ -732,8 +731,8 @@ class DSPreventionDroolsUnitTest {
             // The processor builds: param + '","' + startDate + '","' + endDate
             // For param="Flu" and value="2024-09-01,2025-04-30":
             // Result param string: Flu","2024-09-01","2025-04-30
-            String multiParam = "Flu\",\"2024-09-01\",\"2025-04-30";
-            DSCondition condition = new DSCondition("isLastPreventionWithinRange", multiParam, "", "");
+            List<String> arguments = List.of("Flu", "2024-09-01", "2025-04-30");
+            DSCondition condition = DSCondition.withArguments("isLastPreventionWithinRange", arguments, "", "");
 
             String rule = generateRule(Collections.singletonList(condition));
 
@@ -746,8 +745,8 @@ class DSPreventionDroolsUnitTest {
         @Test
         @DisplayName("should generate negated isLastPreventionWithinRange with false comparison")
         void shouldGenerateNegatedIsLastPreventionWithinRange_withFalseComparison() {
-            String multiParam = "Flu\",\"2024-09-01\",\"2025-04-30";
-            DSCondition condition = new DSCondition("isLastPreventionWithinRange", multiParam, "==", "false");
+            List<String> arguments = List.of("Flu", "2024-09-01", "2025-04-30");
+            DSCondition condition = DSCondition.withArguments("isLastPreventionWithinRange", arguments, "==", "false");
 
             String rule = generateRule(Collections.singletonList(condition));
 
@@ -760,8 +759,8 @@ class DSPreventionDroolsUnitTest {
         @Test
         @DisplayName("should produce compilable DRL from lastPreventionIsWithinRange condition")
         void shouldProduceCompilableDrl_fromLastPreventionIsWithinRangeCondition() throws Exception {
-            String multiParam = "Flu\",\"2024-09-01\",\"2025-04-30";
-            DSCondition condition = new DSCondition("isLastPreventionWithinRange", multiParam, "", "");
+            List<String> arguments = List.of("Flu", "2024-09-01", "2025-04-30");
+            DSCondition condition = DSCondition.withArguments("isLastPreventionWithinRange", arguments, "", "");
 
             String rule = generateRule(Collections.singletonList(condition));
             KieBase kieBase = DroolsHelper.createKieBaseFromDrl(wrapForCompilation(rule));
@@ -946,7 +945,7 @@ class DSPreventionDroolsUnitTest {
             List<DSCondition> conditions = Arrays.asList(
                     new DSCondition("isFemale", null, "", ""),
                     new DSCondition("getAgeInYears", "", ">=", "65"),
-                    new DSCondition("isTodayinDateRange", "2024-09-01\",\"2025-04-30", "", ""),
+                    DSCondition.withArguments("isTodayinDateRange", List.of("2024-09-01", "2025-04-30"), "", ""),
                     new DSCondition("getNumberOfPreventionType", "Flu", "==", "0")
             );
 

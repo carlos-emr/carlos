@@ -18,10 +18,14 @@ import io.github.carlos_emr.carlos.commn.model.FlowSheetCustomization;
 import io.github.carlos_emr.carlos.commn.model.FlowSheetUserCreated;
 import io.github.carlos_emr.carlos.commn.service.FlowSheetCustomizationService;
 import io.github.carlos_emr.carlos.commn.service.FlowSheetCustomizationService.CascadeCheckResult;
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementFlowSheet;
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementTemplateFlowSheetConfig;
 import io.github.carlos_emr.carlos.test.base.CarlosWebTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import jakarta.servlet.http.HttpServletResponse;
+
+import java.util.Map;
 
 import org.apache.struts2.ActionSupport;
 import org.junit.jupiter.api.BeforeEach;
@@ -42,6 +46,7 @@ import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -75,6 +80,31 @@ class FlowSheetCustom2ActionTest extends CarlosWebTestBase {
         when(mockFlowSheetCustomizationService.checkCascadingBlocked(
                 anyString(), anyString(), anyString(), nullable(String.class), anyString()))
                 .thenReturn(CascadeCheckResult.allowed());
+    }
+
+    @ParameterizedTest
+    @CsvSource({"save,measurement", "update,measurement_type"})
+    void shouldRefuseInvalidRule_beforeStoringCustomization(String method, String measurementParam) throws Exception {
+        allowPrivilege("_flowsheet", "w");
+        allowPrivilege("_demographic", "w");
+        addRequestParameters(Map.of("method", method, "flowsheet", "synthetic", measurementParam, "WT",
+                "display_name", "Weight", "guideline", "", "graphable", "yes", "value_name", "Weight"));
+        if ("save".equals(method)) {
+            addRequestParameters(Map.of("monthrange1", "invalid range", "strength1", "warning", "text1", "Review weight"));
+        } else {
+            addRequestParameters(Map.of("updater", "1", "col1", "HIGH", "targettype1c1", "getDataAsDouble",
+                    "targetvalue1c1", "invalid range"));
+        }
+
+        var config = mock(MeasurementTemplateFlowSheetConfig.class);
+        when(config.getFlowSheet("synthetic")).thenReturn(new MeasurementFlowSheet());
+        try (var configLookup = mockStatic(MeasurementTemplateFlowSheetConfig.class)) {
+            configLookup.when(MeasurementTemplateFlowSheetConfig::getInstance).thenReturn(config);
+            assertThat(executeAction(new FlowSheetCustom2Action())).isEqualTo(ActionSupport.ERROR);
+        }
+
+        assertThat(mockRequest.getAttribute("errorMessage")).isEqualTo("Invalid rule definition.");
+        verify(mockFlowSheetCustomizationDao, never()).persist(any());
     }
 
     @Test
