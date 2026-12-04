@@ -31,6 +31,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
@@ -39,6 +40,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 /**
@@ -175,6 +177,41 @@ class Flowsheet2ActionTest extends CarlosWebTestBase {
         assertThat(mockResponse.getStatus()).isEqualTo(400);
         assertThat(mockResponse.getContentAsString()).contains("Invalid rule definition");
         verifyNoInteractions(mockFlowSheetUserCreatedDao);
+    }
+
+    static Stream<Arguments> staleEditorDefinitions() {
+        return Stream.of(
+                Arguments.of(false, null, 404, "Flowsheet not found"),
+                Arguments.of(true, null, 400, "Unable to read flowsheet definition"),
+                Arguments.of(true, "<preferences/>", 400, "Unable to read flowsheet definition"),
+                Arguments.of(true, "<flowsheet><header><item measurement_type=\"HT\"/></header></flowsheet>",
+                        404, "Flowsheet item not found"));
+    }
+
+    @ParameterizedTest
+    @MethodSource("staleEditorDefinitions")
+    void shouldReportAStaleSave_whenTheStoredFlowsheetOrItemIsUnavailable(
+            boolean recordPresent, String definition, int status, String error) throws Exception {
+        FlowSheetUserCreated stored = null;
+        if (recordPresent) {
+            stored = new FlowSheetUserCreated();
+            stored.setXmlContent(definition);
+        }
+        when(mockFlowSheetUserCreatedDao.find(1)).thenReturn(stored);
+        addRequestParameters(Map.of("method", "saveFlowsheetItemWarning", "flowsheetId", "1",
+                "measurementType", "WT", "strength", "warning", "condition", "monthrange",
+                "value", "3 - 6", "message", "Review weight at the next visit"));
+
+        assertThat(executeAction(new Flowsheet2Action())).isEqualTo(ActionSupport.NONE);
+
+        assertThat(mockResponse.getStatus()).isEqualTo(status);
+        assertThat(mockResponse.getContentType()).isEqualTo(JSON_CONTENT_TYPE);
+        assertThat(mockResponse.getContentAsString()).contains(error);
+        verify(mockFlowSheetUserCreatedDao).find(1);
+        verifyNoMoreInteractions(mockFlowSheetUserCreatedDao);
+        if (stored != null) {
+            assertThat(stored.getXmlContent()).isEqualTo(definition);
+        }
     }
 
     @Test

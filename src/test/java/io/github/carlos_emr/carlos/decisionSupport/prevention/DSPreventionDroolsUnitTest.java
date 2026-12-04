@@ -32,6 +32,9 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.kie.api.KieBase;
 import org.kie.api.runtime.KieSession;
 
@@ -152,20 +155,43 @@ class DSPreventionDroolsUnitTest {
         assertThat(patient.getReminder()).containsExactly(expected);
     }
 
-    @Test
-    void shouldRejectInvalidDate_whenCompilingPreventionRules() {
+    @ParameterizedTest
+    @ValueSource(strings = {"2024-02-30,2025-01-01", "2024-01-01", "2025-01-01,2024-01-01"})
+    void shouldRejectInvalidDateRange_whenCompilingPreventionRules(String range) {
         String rules = """
                 <preventionSet>
                   <recommendations for="Flu">
                     <recommendation>
-                      <condition type="todayIsInDateRange" value="2024-02-30,2025-01-01"/>
+                      <condition type="todayIsInDateRange" value="%s"/>
                     </recommendation>
                   </recommendations>
                 </preventionSet>
-                """;
+                """.formatted(range);
         assertThatThrownBy(() -> DSPreventionDrools.createRuleBase(rules.getBytes(StandardCharsets.UTF_8)))
                 .isInstanceOf(InvalidRuleDefinitionException.class)
                 .hasMessage("Invalid prevention date range");
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "lastPreventionIsWithinRange, false", "lastPreventionIsWithinRange, true",
+            "!lastPreventionIsWithinRange, false", "!lastPreventionIsWithinRange, true"
+    })
+    void shouldRequirePreventionType_whenCheckingAPreviousPreventionRange(String type, boolean blankAttribute) {
+        String previousPrevention = blankAttribute ? " param=\"\"" : "";
+        String rules = """
+                <preventionSet>
+                  <recommendations for="Flu">
+                    <recommendation>
+                      <condition type="%s"%s value="2024-01-01,2025-01-01"/>
+                    </recommendation>
+                  </recommendations>
+                </preventionSet>
+                """.formatted(type, previousPrevention);
+
+        assertThatThrownBy(() -> DSPreventionDrools.createRuleBase(rules.getBytes(StandardCharsets.UTF_8)))
+                .isInstanceOf(InvalidRuleDefinitionException.class)
+                .hasMessage("Missing prevention type");
     }
 
     /**
