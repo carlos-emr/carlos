@@ -28,7 +28,7 @@ The `drugref2` database (separate from CARLOS's `carlos` database) is created on
 
 ### The problem
 
-The upstream `drugref2.war` ships with a `META-INF/context.xml` that hardcodes a `RemoteAddrValve` allowing only `127.0.0.1`:
+Older `drugref2.war` builds shipped a `META-INF/context.xml` that hardcoded a `RemoteAddrValve` allowing only `127.0.0.1`:
 
 ```xml
 <Valve className="org.apache.catalina.valves.RemoteAddrValve"
@@ -37,6 +37,8 @@ The upstream `drugref2.war` ships with a `META-INF/context.xml` that hardcodes a
 
 This is safe for single-host bare-metal installs (CARLOS and DrugRef on the same machine, both reaching each other over loopback) but **breaks any container or multi-host deployment**: requests from the CARLOS container's bridge IP receive `HTTP 403 Forbidden`.
 
+Current DrugRef (carlos-emr/drugref2026) ships a `META-INF/context.xml` with no valve: its servlet checks every caller itself (see below). The external descriptor still matters with those builds. It is the deployment's own address gate, which Tomcat applies before the servlet, so an address it does not list gets 403 whatever DrugRef's properties say.
+
 The container checks the DrugRef servlet over loopback. Check access from the CARLOS container as well because the address filter evaluates each client separately.
 
 ### The fix (no upstream change required)
@@ -44,7 +46,7 @@ The container checks the DrugRef servlet over loopback. Check access from the CA
 CARLOS ships an external Tomcat context descriptor that overrides the WAR's embedded one. Tomcat resolves context descriptors in this order, **first match wins**:
 
 1. `$CATALINA_BASE/conf/[engine]/[host]/[contextpath].xml` ← our override
-2. `META-INF/context.xml` inside the WAR ← upstream's restrictive valve
+2. `META-INF/context.xml` inside the WAR ← a loopback-only valve in older builds, no valve in current ones
 
 Files involved:
 
@@ -59,7 +61,7 @@ Default allow list (covers loopback, RFC 1918, CGNAT, link-local, and IPv6 ULA/l
 
 ### Customizing the allow list
 
-The valve's allow list is **hardcoded** in the descriptor, so it does not depend on a system property. (The WAR's own descriptor failed to parse for another reason: Tomcat's placeholder default separator is `:-`, and the WAR wrote `${name:a,b}`. DrugRef fixes its descriptor separately.)
+The valve's allow list is **hardcoded** in the descriptor, so it does not depend on a system property. (An interim WAR descriptor wrote its valve's list as a placeholder, `${name:a,b}`, which Tomcat never resolved, because its default separator is `:-`; current DrugRef removed that valve.)
 
 DrugRef also checks the caller inside its servlet: loopback is always allowed, and any other caller must be inside `drugref.allowedRemoteAddresses`; `updateDB` and `getUpdateStatus` additionally need `drugref.adminAllowedRemoteAddresses`. The Compose service sets both, in `CATALINA_OPTS`, to the same ranges as the valve. Change the descriptor and those two properties together. DrugRef builds that predate the servlet check ignore the properties.
 

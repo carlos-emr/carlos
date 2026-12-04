@@ -47,8 +47,9 @@ services:
       - "8180:8080"
     volumes:
       - ./development/config/shared/volumes/drugref2.properties:/root/drugref2.properties:ro
-      # Override the WAR's restrictive META-INF/context.xml (allow=127.0.0.1 only)
-      # with one that statically permits loopback + RFC1918/CGNAT/link-local/ULA
+      # Replace the WAR's META-INF/context.xml (older DrugRef builds: a valve that
+      # allowed 127.0.0.1 only; current builds: no valve, the servlet checks callers)
+      # with one whose valve statically permits loopback + RFC1918/CGNAT/link-local/ULA
       # ranges suitable for container networks. Tomcat's RemoteCIDRValve parses
       # `allow` before system-property substitution, so the list is hardcoded
       # in the descriptor below — edit drugref2.xml directly to tighten or
