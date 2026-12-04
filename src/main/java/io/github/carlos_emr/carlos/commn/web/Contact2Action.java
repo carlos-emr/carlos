@@ -613,8 +613,14 @@ public class Contact2Action extends ActionSupport {
             // The row belongs to one patient, and this form leads only to saveContact, which needs write on that
             // patient: check it here, against the stored row, before its details are read. A row that does not
             // exist is refused the same way, so the answer does not tell an existing row from a forbidden one.
+            // An id that is not a number names no row and is refused like a missing one.
             LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-            int associationId = Integer.parseInt(demographicContactId);
+            int associationId;
+            try {
+                associationId = Integer.parseInt(demographicContactId.trim());
+            } catch (NumberFormatException e) {
+                throw new SecurityException("missing required sec object (_demographic)");
+            }
             DemographicContact owned = demographicContactDao.find(associationId);
             if (owned == null) {
                 throw new SecurityException("missing required sec object (_demographic)");
