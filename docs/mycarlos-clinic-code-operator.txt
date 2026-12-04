@@ -162,6 +162,9 @@ and the phone cannot tell it from a first device.
   - Audit rows: <device approval sync>.code.reenrolled (code route, system
     provider) and <device approval sync>.staff.reenrolled (staff route, the
     approving provider), with the request id and the patient number only.
+    On the log report the new device is a mycarlosDeviceReenrolled entry
+    (device row id and patient number), not mycarlosDeviceApproved, so a
+    replaced phone is told apart from a first one.
 Risk: with mycarlos.reenrolment.allow_code_only=true, someone who controls both
 the patient's portal login and their email can replace the patient's phone by
 code without staff. Leave it off for a pilot.
