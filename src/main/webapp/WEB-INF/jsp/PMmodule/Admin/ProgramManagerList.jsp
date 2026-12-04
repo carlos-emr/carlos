@@ -30,6 +30,7 @@
 --%>
 <%@ include file="/taglibs.jsp" %>
 <%@ include file="/WEB-INF/jsp/common/messages.jsp" %>
+<%@ taglib uri="https://owasp.org/www-project-csrfguard/Owasp.CsrfGuard.tld" prefix="csrf" %>
 <c:url var="programListUri" value="/PMmodule/ProgramManager">
     <c:param name="method" value="list"/>
     <c:if test="${not empty param.searchStatus}">
@@ -128,8 +129,14 @@
 
 
     <td>
-        <a href="${pageContext.request.contextPath}/PMmodule/ProgramManager?method=delete&amp;id=${carlos:forUriComponent(program.id)}&amp;name=${carlos:forUriComponent(program.name)}"
-           onclick="return confirmDelete('${carlos:forJavaScript(program.name)}');">Delete</a>
+        <form action="${pageContext.request.contextPath}/PMmodule/ProgramManager" method="post"
+              onsubmit="return confirmDelete(this.elements.namedItem('name').value);">
+            <input type="hidden" name="<csrf:tokenname/>" value="<csrf:tokenvalue/>"/>
+            <input type="hidden" name="method" value="delete"/>
+            <input type="hidden" name="id" value="${carlos:forHtmlAttribute(program.id)}"/>
+            <input type="hidden" name="name" value="${carlos:forHtmlAttribute(program.name)}"/>
+            <button type="submit" class="btn btn-link p-0">Delete</button>
+        </form>
     </td>
     <td>
         <c:choose>

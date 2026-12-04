@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/provider/web/UserPreference2Action.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 94.44444444444444,
+    "sourceBlob": "d2e487f62728d4663c5dce7373715c296b7149db"
+  },
+  "evidenceSha256": "1c4fa3ebbe59403aee9385a1941714f5a7267a5368d92606c2954975f2180184"
+}

@@ -196,9 +196,9 @@ public class DxresearchReport2Action extends ActionSupport {
                 response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
                 return NONE;
             }
-            // Reading the report is not a licence to rewrite reference data every user sees.
-            if (!securityInfoManager.hasPrivilege(loggedInInfo, "_report", SecurityInfoManager.WRITE, null)) {
-                throw new SecurityException("missing required sec object (_report)");
+            // Only administrators may rewrite the reference data shown across charts.
+            if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin", SecurityInfoManager.WRITE, null)) {
+                throw new SecurityException("missing required sec object (_admin)");
             }
         }
 

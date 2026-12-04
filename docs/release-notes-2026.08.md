@@ -483,6 +483,20 @@ counts the rows that are shown, and a list that cannot be loaded says so
   policy. Review grants, templates and shared assets before granting library access after
   upgrading. [Upgrade audit](eform-library-privilege.md#6-upgrading) · [#6515](https://github.com/carlos-emr/carlos/issues/6515)
 
+- Document popups check access to the stored document's patient or queue before
+  showing it. Deleting requires document write access and a form submission.
+- Creating and updating providers requires write access to `_admin` or
+  `_admin.userAdmin`. Saving BC Billing Settings requires `_admin` write access.
+  Teleplan operations that save or submit data require billing read access plus
+  write access to `_billing` or `_admin.billing`. The configured
+  `BILLING_SUPERUSER` is the only account that can change the Teleplan password.
+  Eligibility lookups still require only billing read access. Review custom roles
+  that previously used read grants to save these settings.
+- Providers with `_lab` write access can view and change their own lab forwarding
+  rules. Accessing another provider's rules also requires `_admin` or
+  `_admin.misc` write access. Updates to forwarding rules, provider preferences,
+  program and staff management, demographic extensions and message restoration
+  require a form submission.
 - The note and issue history popup prints the patient name and the issue title as
   text. Markup stored in either was previously run in the reader's browser.
 - The eForm version list prints each saved form's name and subject as text, the
