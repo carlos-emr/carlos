@@ -58,7 +58,13 @@
         List<String> attachedEFormIds = documentAttachmentManager.getEFormAttachments(loggedInInfo, fdid, DocumentType.EFORM, demographicNo);
         List<String> attachedHRMDocumentIds = documentAttachmentManager.getEFormAttachments(loggedInInfo, fdid, DocumentType.HRM, demographicNo);
         List<String> attachedLabIds = documentAttachmentManager.getEFormAttachments(loggedInInfo, fdid, DocumentType.LAB, demographicNo);
-        List<EctFormData.PatientForm> attachedForms = documentAttachmentManager.getFormsAttachedToEForms(loggedInInfo, fdid, DocumentType.FORM, demographicNo);
+        // Encounter forms have their own read privilege. A clinician can still
+        // reopen the saved eForm when that attachment type is unavailable.
+        SecurityInfoManager security = SpringUtils.getBean(SecurityInfoManager.class);
+        List<EctFormData.PatientForm> attachedForms = security.hasPrivilege(
+                loggedInInfo, "_form", SecurityInfoManager.READ, demographicNo)
+                ? documentAttachmentManager.getFormsAttachedToEForms(loggedInInfo, fdid, DocumentType.FORM, demographicNo)
+                : List.of();
         eForm.addHiddenAttachments(attachedDocumentIds, attachedEFormIds, attachedHRMDocumentIds, attachedLabIds, attachedForms);
     }
 
