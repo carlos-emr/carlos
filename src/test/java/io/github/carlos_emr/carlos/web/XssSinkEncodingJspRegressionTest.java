@@ -47,7 +47,9 @@ class XssSinkEncodingJspRegressionTest {
     @ParameterizedTest(name = "{0}: {1}")
     @MethodSource("sinks")
     void shouldEncodeSink_inItsOutputContext(String jsp, String rawForm, String encodedForm) throws IOException {
-        assertThat(Files.readString(JSP_ROOT.resolve(jsp))).doesNotContain(rawForm).contains(encodedForm);
+        String source = Files.readString(JSP_ROOT.resolve(jsp));
+        assertThat(source).contains(encodedForm);
+        assertThat(source.replace(encodedForm, "")).doesNotContain(rawForm);
     }
 
     static Stream<Arguments> sinks() {
