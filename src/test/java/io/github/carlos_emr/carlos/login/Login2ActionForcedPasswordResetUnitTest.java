@@ -84,6 +84,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
@@ -1152,13 +1153,15 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
     @DisplayName("should tell a browser the account has expired only for its right password")
     void shouldRedirectWithExpiredMessage_whenExpiredAccountGetsRightPassword() throws Exception {
         Security account = expiredAccount();
-        when(securityManager.validatePassword(VALID_PASSWORD, account)).thenReturn(true);
+        // An expired account's password is verified only: the check that re-hashes is not used.
+        when(securityManager.matchesPassword(VALID_PASSWORD, account.getPassword())).thenReturn(true);
 
         String result = submitLogin(account, VALID_PASSWORD, false);
 
         assertThat(result).isEqualTo(ActionSupport.NONE);
         assertThat(response.getRedirectedUrl()).contains("/loginfailed");
         assertThat(decodedRedirect()).contains(Login2Action.message(request, "login.errorAccountExpired"));
+        verify(securityManager, never()).validatePassword(any(), same(account));
         verify(securityManager, never()).upgradeSavePasswordHash(any(), any());
     }
 
@@ -1166,7 +1169,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
     @DisplayName("should tell an AJAX login the account has expired only for its right password")
     void shouldAnswerExpiredJson_whenExpiredAccountGetsRightPassword() throws Exception {
         Security account = expiredAccount();
-        when(securityManager.validatePassword(VALID_PASSWORD, account)).thenReturn(true);
+        when(securityManager.matchesPassword(VALID_PASSWORD, account.getPassword())).thenReturn(true);
 
         String result = submitLogin(account, VALID_PASSWORD, true);
 

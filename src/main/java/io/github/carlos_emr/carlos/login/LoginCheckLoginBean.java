@@ -352,7 +352,12 @@ public final class LoginCheckLoginBean {
         }
         // Hashed password (>= 20 chars): BCrypt, or legacy SHA-1 until the first sign-in
         else {
-            auth = this.securityManager.validatePassword(this.password, this.security);
+            // validatePassword re-hashes and saves a correct hash that needs an upgrade (legacy
+            // SHA-1, a lower BCrypt cost); without migrateHash the record must not change, so only
+            // verify. Both spend the same BCrypt work on a BCrypt hash.
+            auth = migrateHash
+                    ? this.securityManager.validatePassword(this.password, this.security)
+                    : this.securityManager.matchesPassword(this.password, userpassword);
             if (!auth && password.indexOf(' ') >= 0) {
                 // Older login code replaced ASCII spaces before checking or upgrading passwords.
                 // Verify that historical candidate without upgrading it to another backspace hash.

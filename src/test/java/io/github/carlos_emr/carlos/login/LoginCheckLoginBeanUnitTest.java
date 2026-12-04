@@ -308,7 +308,9 @@ class LoginCheckLoginBeanUnitTest extends CarlosUnitTestBase {
 
             assertThat(login("", WAN_IP)).isNull();
 
-            verify(securityManager).validatePassword(eq(PASSWORD), same(account));
+            // The account's own hash is checked (one BCrypt, as for any wrong password), verify-only.
+            verify(securityManager).matchesPassword(PASSWORD, account.getPassword());
+            verify(securityManager, never()).validatePassword(any(), same(account));
         }
 
         @Test
@@ -316,11 +318,18 @@ class LoginCheckLoginBeanUnitTest extends CarlosUnitTestBase {
         void shouldReportExpiry_whenExpiredAccountGetsRightPassword() {
             account.setBExpireset(1);
             account.setDateExpiredate(new Date(0));
+            String storedHash = account.getPassword();
+            // Both checks accept the password, as the real ones would. Only validatePassword also
+            // re-hashes and saves a hash that needs an upgrade (a legacy SHA-1 one, a lower cost).
+            when(securityManager.matchesPassword(PASSWORD, storedHash)).thenReturn(true);
             when(securityManager.validatePassword(PASSWORD, account)).thenReturn(true);
 
             assertThat(login("", WAN_IP)).containsExactly("expired");
 
+            // The account will not sign in, so its stored record must not change.
+            verify(securityManager, never()).validatePassword(any(), same(account));
             verify(securityManager, never()).upgradeSavePasswordHash(any(), any());
+            assertThat(account.getPassword()).isEqualTo(storedHash);
         }
 
         @Test
