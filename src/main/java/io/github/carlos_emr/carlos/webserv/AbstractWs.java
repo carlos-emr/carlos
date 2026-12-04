@@ -30,6 +30,12 @@
 
 package io.github.carlos_emr.carlos.webserv;
 
+import java.util.Date;
+import java.util.List;
+import java.util.function.BiFunction;
+import java.util.function.Function;
+import java.util.function.Predicate;
+
 import jakarta.annotation.Resource;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.xml.ws.WebServiceContext;
@@ -156,6 +162,28 @@ public abstract class AbstractWs {
             auditDenial(loggedInInfo, objectName, privilege, demographicNo);
             throw new SecurityException("missing required sec object (" + objectName + ")");
         }
+    }
+
+    protected void requirePatientAccess(String objectName, String privilege, Integer demographicNo) {
+        LoggedInInfo caller = getLoggedInInfo();
+        if (caller == null || !SoapPatientAccess.allowed(getSecurityInfoManager(), caller,
+                objectName, privilege, demographicNo, false)) {
+            auditDenial(caller, objectName, privilege, demographicNo == null ? null : demographicNo.toString());
+            throw new SecurityException("missing required sec object (" + objectName + ")");
+        }
+    }
+
+    protected <T> Predicate<T> patientRows(String objectName, Function<T, Integer> demographicNo) {
+        return SoapPatientAccess.patientRows(getSecurityInfoManager(), getLoggedInInfo(), objectName, demographicNo);
+    }
+
+    protected <T> List<T> readableRows(String objectName, List<T> rows, Function<T, Integer> demographicNo) {
+        return rows.stream().filter(patientRows(objectName, demographicNo)).toList();
+    }
+
+    protected <T> List<T> readablePage(Date after, boolean inclusive, int limit,
+            BiFunction<Date, Integer, List<T>> fetch, Predicate<T> readable, Function<T, Date> cursor) {
+        return SoapPatientAccess.readablePage(after, inclusive, limit, fetch, readable, cursor);
     }
 
     /**

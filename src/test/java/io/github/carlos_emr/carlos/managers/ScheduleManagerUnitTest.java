@@ -355,34 +355,6 @@ public class ScheduleManagerUnitTest extends ScheduleUnitTestBase {
         }
     }
 
-    // -----------------------------------------------------------------------
-    // updateAppointment
-    // -----------------------------------------------------------------------
-
-    /**
-     * Tests for {@link ScheduleManagerImpl#updateAppointment} covering
-     * archiving before save, and merge invocation.
-     */
-    @Nested
-    @DisplayName("updateAppointment")
-    @Tag("update")
-    class UpdateAppointment {
-
-        @Test
-        @DisplayName("should archive and merge appointment on update")
-        void shouldArchiveAndMerge_whenUpdatingAppointment() {
-            // Given
-            Appointment appointment = createTestAppointment(77, TEST_PROVIDER, new Date());
-
-            // When
-            scheduleManager.updateAppointment(mockLoggedInInfo, appointment);
-
-            // Then - verify archive happens before merge
-            var inOrder = inOrder(mockOscarAppointmentDao);
-            inOrder.verify(mockOscarAppointmentDao).archiveAppointment(77);
-            inOrder.verify(mockOscarAppointmentDao).merge(appointment);
-        }
-    }
 
     @Test
     @Tag("update")

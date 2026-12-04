@@ -35,6 +35,7 @@ import jakarta.servlet.http.HttpServletRequest;
 
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.Security;
 import io.github.carlos_emr.carlos.managers.SecurityManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -53,18 +54,23 @@ public final class WsUtils {
      * @param securityToken can be the SecurityId's password, or a valid securityToken.
      */
     public static boolean checkAuthenticationAndSetLoggedInInfo(HttpServletRequest request, Security security, String securityToken) {
+        if (request == null) {
+            return false;
+        }
         if (security != null && securityToken != null) {
             if (security.getDateExpiredate() != null && security.getDateExpiredate().before(new Date())) {
                 logger.debug("sec record expired :" + security.getId());
                 return (false);
             }
 
-			if (checkToken(security, securityToken) || validatePassword(securityToken, security)) {
+            if (checkToken(security, securityToken) || validatePassword(securityToken, security)) {
+                Provider provider = security.getProviderNo() == null ? null : providerDao.getProvider(security.getProviderNo());
+                if (provider == null || "0".equals(provider.getStatus())) {
+                    return false;
+                }
                 LoggedInInfo loggedInInfo = new LoggedInInfo();
                 loggedInInfo.setLoggedInSecurity(security);
-                if (security.getProviderNo() != null) {
-                    loggedInInfo.setLoggedInProvider(providerDao.getProvider(security.getProviderNo()));
-                }
+                loggedInInfo.setLoggedInProvider(provider);
 
                 LoggedInInfo.setLoggedInInfoIntoRequest(request, loggedInInfo);
                 return (true);

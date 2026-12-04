@@ -46,6 +46,7 @@ import io.github.carlos_emr.carlos.commn.model.AppointmentType;
 import io.github.carlos_emr.carlos.commn.model.ScheduleTemplateCode;
 import io.github.carlos_emr.carlos.managers.DayWorkSchedule;
 import io.github.carlos_emr.carlos.managers.ScheduleManager;
+import io.github.carlos_emr.carlos.managers.AppointmentPatientAccess;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.webserv.transfer_objects.AppointmentArchiveTransfer;
 import io.github.carlos_emr.carlos.webserv.transfer_objects.AppointmentTransfer;
@@ -80,6 +81,9 @@ public class ScheduleWs extends AbstractWs {
     public AppointmentTransfer getAppointment(Integer appointmentId) {
         requirePrivilege(APPOINTMENT_OBJECT, "r");
         Appointment appointment = scheduleManager.getAppointment(getLoggedInInfo(), appointmentId);
+        if (appointment != null && appointment.getDemographicNo() != 0) {
+            requirePatientAccess(APPOINTMENT_OBJECT, "r", appointment.getDemographicNo());
+        }
         return (AppointmentTransfer.toTransfer(appointment, false));
     }
 
@@ -90,7 +94,7 @@ public class ScheduleWs extends AbstractWs {
     public AppointmentTransfer[] getAppointmentsForProvider(String providerNo, Calendar date) {
         requirePrivilege(APPOINTMENT_OBJECT, "r");
         List<Appointment> appointments = scheduleManager.getDayAppointments(getLoggedInInfo(), providerNo, date);
-        return (AppointmentTransfer.toTransfers(appointments, false));
+        return (AppointmentTransfer.toTransfers(readableAppointments(appointments), false));
     }
 
     /**
@@ -99,6 +103,10 @@ public class ScheduleWs extends AbstractWs {
     @Deprecated
     public AppointmentTransfer[] getAppointmentsForPatient(Integer demographicId, int startIndex, int itemsToReturn) {
         requirePrivilege(APPOINTMENT_OBJECT, "r");
+        if (demographicId == null || demographicId <= 0) {
+            return new AppointmentTransfer[0];
+        }
+        requirePatientAccess(APPOINTMENT_OBJECT, "r", demographicId);
         List<Appointment> appointments = scheduleManager.getAppointmentsForPatient(getLoggedInInfo(), demographicId, startIndex, itemsToReturn);
         return (AppointmentTransfer.toTransfers(appointments, false));
     }
@@ -106,17 +114,24 @@ public class ScheduleWs extends AbstractWs {
     public AppointmentTransfer getAppointment2(Integer appointmentId, boolean useGMTTime) {
         requirePrivilege(APPOINTMENT_OBJECT, "r");
         Appointment appointment = scheduleManager.getAppointment(getLoggedInInfo(), appointmentId);
+        if (appointment != null && appointment.getDemographicNo() != 0) {
+            requirePatientAccess(APPOINTMENT_OBJECT, "r", appointment.getDemographicNo());
+        }
         return (AppointmentTransfer.toTransfer(appointment, useGMTTime));
     }
 
     public AppointmentTransfer[] getAppointmentsForProvider2(String providerNo, Calendar date, boolean useGMTTime) {
         requirePrivilege(APPOINTMENT_OBJECT, "r");
         List<Appointment> appointments = scheduleManager.getDayAppointments(getLoggedInInfo(), providerNo, date);
-        return (AppointmentTransfer.toTransfers(appointments, useGMTTime));
+        return (AppointmentTransfer.toTransfers(readableAppointments(appointments), useGMTTime));
     }
 
     public AppointmentTransfer[] getAppointmentsForPatient2(Integer demographicId, int startIndex, int itemsToReturn, boolean useGMTTime) {
         requirePrivilege(APPOINTMENT_OBJECT, "r");
+        if (demographicId == null || demographicId <= 0) {
+            return new AppointmentTransfer[0];
+        }
+        requirePatientAccess(APPOINTMENT_OBJECT, "r", demographicId);
         List<Appointment> appointments = scheduleManager.getAppointmentsForPatient(getLoggedInInfo(), demographicId, startIndex, itemsToReturn);
         return (AppointmentTransfer.toTransfers(appointments, useGMTTime));
     }
@@ -139,6 +154,12 @@ public class ScheduleWs extends AbstractWs {
      */
     public Integer addAppointment(AppointmentTransfer appointmentTransfer) {
         requirePrivilege(APPOINTMENT_OBJECT, "w");
+        if (appointmentTransfer == null) {
+            throw new IllegalArgumentException("Appointment is required");
+        }
+        if (appointmentTransfer.getDemographicNo() != 0) {
+            requirePatientAccess(APPOINTMENT_OBJECT, "w", appointmentTransfer.getDemographicNo());
+        }
         Appointment appointment = new Appointment();
         appointmentTransfer.copyTo(appointment);
         scheduleManager.addAppointment(getLoggedInInfo(), getLoggedInSecurity(), appointment);
@@ -147,12 +168,15 @@ public class ScheduleWs extends AbstractWs {
 
     public void updateAppointment(AppointmentTransfer appointmentTransfer) {
         requirePrivilege(APPOINTMENT_OBJECT, "w");
-        Appointment appointment = scheduleManager.getAppointment(getLoggedInInfo(), appointmentTransfer.getId());
-
-        appointmentTransfer.copyTo(appointment);
-        appointment.setLastUpdateUser(getLoggedInInfo().getLoggedInProviderNo());
-
-        scheduleManager.updateAppointment(getLoggedInInfo(), appointment);
+        if (appointmentTransfer == null || appointmentTransfer.getId() == null) {
+            throw new IllegalArgumentException("Appointment ID is required");
+        }
+        try {
+            scheduleManager.updateAppointment(getLoggedInInfo(), appointmentTransfer.getId(), null,
+                    ScheduleManager.AppointmentUpdateAction.UPDATE, appointmentTransfer::copyTo);
+        } catch (jakarta.ws.rs.ForbiddenException denied) {
+            throw new SecurityException("missing required sec object (_appointment)");
+        }
     }
 
     /**
@@ -162,13 +186,13 @@ public class ScheduleWs extends AbstractWs {
     public AppointmentTransfer[] getAppointmentsForDateRangeAndProvider(Date startTime, Date endTime, String providerNo) {
         requirePrivilege(APPOINTMENT_OBJECT, "r");
         List<Appointment> appointments = scheduleManager.getAppointmentsForDateRangeAndProvider(getLoggedInInfo(), startTime, endTime, providerNo);
-        return (AppointmentTransfer.toTransfers(appointments, false));
+        return (AppointmentTransfer.toTransfers(readableAppointments(appointments), false));
     }
 
     public AppointmentTransfer[] getAppointmentsForDateRangeAndProvider2(Date startTime, Date endTime, String providerNo, boolean useGMTTime) {
         requirePrivilege(APPOINTMENT_OBJECT, "r");
         List<Appointment> appointments = scheduleManager.getAppointmentsForDateRangeAndProvider(getLoggedInInfo(), startTime, endTime, providerNo);
-        return (AppointmentTransfer.toTransfers(appointments, useGMTTime));
+        return (AppointmentTransfer.toTransfers(readableAppointments(appointments), useGMTTime));
     }
 
     public AppointmentTransfer[] getAppointmentsUpdatedAfterDate(Date updatedAfterThisDateExclusive, int itemsToReturn, boolean useGMTTime) {
@@ -212,6 +236,12 @@ public class ScheduleWs extends AbstractWs {
     public AppointmentTransfer[] getAppointmentsByProgramProviderDemographicDate(Integer programId, String providerNo,
             Integer demographicId, Calendar updatedAfterThisDateExclusive, int itemsToReturn, boolean useGMTTime) {
         requirePrivilege(APPOINTMENT_OBJECT, "r");
+        if (demographicId != null) {
+            if (demographicId <= 0) {
+                return new AppointmentTransfer[0];
+            }
+            requirePatientAccess(APPOINTMENT_OBJECT, "r", demographicId);
+        }
         Calendar after = updatedAfterThisDateExclusive; int limit = itemsToReturn;
         Date initial = after == null ? null : after.getTime();
         var actor = getLoggedInInfo();
@@ -253,12 +283,21 @@ public class ScheduleWs extends AbstractWs {
     public Integer[] getAllDemographicIdByProgramProvider(Integer programId, String providerNo) {
         requirePrivilege(APPOINTMENT_OBJECT, "r");
         List<Integer> results = scheduleManager.getAllDemographicIdByProgramProvider(getLoggedInInfo(), programId, providerNo);
-        return (results.toArray(new Integer[0]));
+        return results.stream().filter(patientRows(APPOINTMENT_OBJECT, id -> id)).toArray(Integer[]::new);
     }
 
     public AppointmentTransfer[] getAppointmentsByDemographicIdAfter(@WebParam(name = "lastUpdate") Calendar lastUpdate, @WebParam(name = "demographicId") Integer demographicId, @WebParam(name = "useGMTTime") boolean useGMTTime) {
         requirePrivilege(APPOINTMENT_OBJECT, "r");
+        if (demographicId == null || demographicId <= 0) {
+            return new AppointmentTransfer[0];
+        }
+        requirePatientAccess(APPOINTMENT_OBJECT, "r", demographicId);
         List<Appointment> appointments = scheduleManager.getAppointmentByDemographicIdUpdatedAfterDate(getLoggedInInfo(), demographicId, lastUpdate.getTime());
         return (AppointmentTransfer.toTransfers(appointments, useGMTTime));
+    }
+
+    private List<Appointment> readableAppointments(List<Appointment> appointments) {
+        return AppointmentPatientAccess.readable(getLoggedInInfo(), getSecurityInfoManager(),
+                appointments, Appointment::getDemographicNo);
     }
 }

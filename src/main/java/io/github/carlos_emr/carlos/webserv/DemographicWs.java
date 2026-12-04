@@ -67,13 +67,13 @@ public class DemographicWs extends AbstractWs {
     private PatientConsentManager patientConsentManager;
 
     public DemographicTransfer getDemographic(Integer demographicId) {
-        requirePrivilege(DEMOGRAPHIC_OBJECT, "r", demographicId != null ? String.valueOf(demographicId) : null);
+        requirePatientAccess(DEMOGRAPHIC_OBJECT, "r", demographicId);
         Demographic demographic = demographicManager.getDemographicWithExt(getLoggedInInfo(), demographicId);
         return (DemographicTransfer.toTransfer(demographic));
     }
 
     public DemographicTransfer2 getDemographic2(Integer demographicId) {
-        requirePrivilege(DEMOGRAPHIC_OBJECT, "r", demographicId != null ? String.valueOf(demographicId) : null);
+        requirePatientAccess(DEMOGRAPHIC_OBJECT, "r", demographicId);
         Demographic demographic = demographicManager.getDemographic(getLoggedInInfo(), demographicId);
         return (DemographicTransfer2.toTransfer(demographic));
     }
@@ -103,17 +103,21 @@ public class DemographicWs extends AbstractWs {
         requirePrivilege(DEMOGRAPHIC_OBJECT, "r");
         logger.debug("programId=" + programId + ", providerNo=" + providerNo);
         List<Integer> results = demographicManager.getAdmittedDemographicIdsByProgramAndProvider(getLoggedInInfo(), programId, providerNo);
-        return (results.toArray(new Integer[0]));
+        return results.stream().filter(patientRows(DEMOGRAPHIC_OBJECT, id -> id)).toArray(Integer[]::new);
     }
 
 
     public DemographicTransfer[] getDemographics(Integer[] demographicIds) {
+        requirePrivilege(DEMOGRAPHIC_OBJECT, "r");
+        if (demographicIds == null || demographicIds.length == 0) {
+            return new DemographicTransfer[0];
+        }
         ArrayList<Integer> ids = new ArrayList<Integer>();
         for (Integer i : demographicIds) {
+            requirePatientAccess(DEMOGRAPHIC_OBJECT, "r", i);
             ids.add(i);
         }
 
-        requireReadPrivilege(ids);
         List<Demographic> demographics = demographicManager.getDemographics(getLoggedInInfo(), ids);
         return (DemographicTransfer.toTransfers(demographics));
     }
@@ -188,33 +192,8 @@ public class DemographicWs extends AbstractWs {
      * Only the manager can tell those two apart; fixing it belongs there, not in this loop.</p>
      */
     private List<Demographic> filterReadableDemographics(List<Demographic> demographics) {
-        List<Demographic> readableDemographics = new ArrayList<Demographic>();
-        if (demographics == null) {
-            return readableDemographics;
-        }
-
-        for (Demographic demographic : demographics) {
-            Integer demographicId = demographic != null ? demographic.getDemographicNo() : null;
-            if (hasReadPrivilege(demographicId)) {
-                readableDemographics.add(demographic);
-            }
-        }
-
-        return readableDemographics;
-    }
-
-    private void requireReadPrivilege(List<Integer> demographicIds) {
-        for (Integer demographicId : demographicIds) {
-            requireReadPrivilege(demographicId);
-        }
-    }
-
-    private void requireReadPrivilege(Integer demographicId) {
-        requirePrivilege(DEMOGRAPHIC_OBJECT, "r", demographicId != null ? String.valueOf(demographicId) : null);
-    }
-
-    private boolean hasReadPrivilege(Integer demographicId) {
-        return hasPrivilege(DEMOGRAPHIC_OBJECT, "r", demographicId);
+        return demographics == null ? List.of()
+                : readableRows(DEMOGRAPHIC_OBJECT, demographics, Demographic::getDemographicNo);
     }
 
     public Integer[] getConsentedDemographicIdsAfter(@WebParam(name = "lastUpdate") Calendar lastUpdate) {
