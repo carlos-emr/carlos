@@ -64,6 +64,24 @@ class ReportConnectionLeaseIntegrationTest {
         }
     }
 
+    @Test
+    void shouldUseConfiguredStatementLimit_whenOpeningTemplateReportingConnection() throws Exception {
+        org.junit.jupiter.api.Assumptions.assumeTrue(mariaDb);
+        var service = new ReportTemplateQueryService(ignored -> {
+            var connection = direct.getConnection();
+            try (var statement = connection.createStatement()) {
+                statement.execute("SET SESSION max_statement_time = 1");
+            }
+            return connection;
+        }, (sql, ignored) -> LegacyJdbcQuery.trustedReportSelectSql(sql), Properties::new);
+        long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(10);
+        try (var run = service.open(10);
+                var rows = run.query("SELECT @@SESSION.max_statement_time", new Object[0], 2, deadline)) {
+            assertTrue(rows.next());
+            assertEquals(10, rows.getInt(1));
+        }
+    }
+
     private Path productionResources() throws Exception {
         var root = Path.of(OscarTrackingBasicDataSource.class.getProtectionDomain()
                 .getCodeSource().getLocation().toURI());

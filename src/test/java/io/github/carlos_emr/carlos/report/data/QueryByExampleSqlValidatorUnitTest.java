@@ -231,4 +231,33 @@ class QueryByExampleSqlValidatorUnitTest {
         properties.setProperty("db_name", databaseName);
         return properties;
     }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {
+            "SELECT 1 FROM unclassified_reporting_fixture",
+            "SELECT 1 FROM demographic GROUP BY synthetic_forbidden_function(sex)",
+            "SELECT 1 FROM demographic ORDER BY synthetic_forbidden_function(sex)",
+            "SELECT GROUP_CONCAT(synthetic_forbidden_function(last_name)) FROM demographic",
+            "SELECT ROW_NUMBER() OVER (PARTITION BY synthetic_forbidden_function(sex)) FROM demographic",
+            "SELECT last_name FROM demographic UNION SELECT last_name FROM provider"
+                    + " ORDER BY synthetic_forbidden_function(last_name)",
+            "SELECT n.* FROM casemgmt_note n"
+    })
+    void shouldRefuseUnapprovedReferences_whenValidatingATemplate(String sql) {
+        java.util.Properties settings = new java.util.Properties();
+        settings.setProperty("db_name", "carlos");
+        org.assertj.core.api.Assertions.assertThatThrownBy(
+                () -> QueryByExampleSqlValidator.validateTemplateStatement(sql, settings))
+                .isInstanceOf(QueryByExampleValidationException.class);
+    }
+
+    @org.junit.jupiter.api.Test
+    void shouldKeepTheSameFunctionRule_whenQueryByExampleGroupsRows() {
+        java.util.Properties settings = new java.util.Properties();
+        settings.setProperty("db_name", "carlos");
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> QueryByExampleSqlValidator.validate(
+                "SELECT 1 FROM demographic GROUP BY synthetic_forbidden_function(sex)", settings))
+                .isInstanceOf(QueryByExampleValidationException.class)
+                .hasMessage("The query uses a function outside the allowed set");
+    }
 }

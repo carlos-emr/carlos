@@ -71,7 +71,7 @@
     <%@ include file="rbtTopNav.jspf" %>
 
     <h3>Template Library</h3>  <!-- add to oscarResources_en.properties? -->
-    <security:oscarSec roleName="<%=roleName$%>" objectName="_admin,_admin.reporting" rights="w">
+    <% if (rbtCanAuthor) { %>
         <% List<ReportManager.RefusedTemplate> refusedTemplates = new ReportManager().findRefusedTemplates();
            if (!refusedTemplates.isEmpty()) { %>
         <div class="alert alert-warning" id="refusedReportTemplates">
@@ -84,7 +84,7 @@
             </ul>
         </div>
         <% } %>
-    </security:oscarSec>
+    <% } %>
     <%
         RBTGroupManager rbtGroupManager = SpringUtils.getBean(RBTGroupManager.class);
 

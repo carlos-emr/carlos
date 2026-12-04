@@ -578,16 +578,16 @@ class ReportActionSecurityMigrationUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    @DisplayName("UploadTemplates requires _report write, not just read, to store a template")
-    void shouldRequireReportWrite_whenUploadingTemplates() {
+    @DisplayName("UploadTemplates requires administrator write access to store a template")
+    void shouldRequireAdministratorWrite_whenUploadingTemplates() {
         authorizeTemplateUpload();
-        when(securityInfoManager.hasPrivilege(loggedInInfo, "_report", SecurityInfoManager.WRITE, null)).thenReturn(false);
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_admin.reporting", SecurityInfoManager.WRITE, null)).thenReturn(false);
         request.setParameter("action", "add");
 
         try (MockedConstruction<ReportManager> reportManagers = mockConstruction(ReportManager.class)) {
             assertThatThrownBy(() -> new UploadTemplates2Action().execute())
                     .isInstanceOf(SecurityException.class)
-                    .hasMessage("missing required sec object (_report)");
+                    .hasMessage("missing required sec object (_admin or _admin.reporting)");
             assertThat(reportManagers.constructed()).isEmpty();
         }
     }
@@ -639,7 +639,7 @@ class ReportActionSecurityMigrationUnitTest extends CarlosUnitTestBase {
     private void authorizeTemplateUpload() {
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), loggedInInfo);
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_admin", SecurityInfoManager.READ, null)).thenReturn(true);
-        when(securityInfoManager.hasPrivilege(loggedInInfo, "_report", SecurityInfoManager.WRITE, null)).thenReturn(true);
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_admin.reporting", SecurityInfoManager.WRITE, null)).thenReturn(true);
         request.setMethod("POST");
     }
 
@@ -705,9 +705,9 @@ class ReportActionSecurityMigrationUnitTest extends CarlosUnitTestBase {
         }
         verify(reporter).generateReport(request);
 
-        // Uploading is a write: POST and _report write (checked after the read gate counted above).
+        // Uploading requires POST and administrator write access (checked after the read gate counted above).
         request.setMethod("POST");
-        when(securityInfoManager.hasPrivilege(loggedInInfo, "_report", SecurityInfoManager.WRITE, null)).thenReturn(true);
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_admin.reporting", SecurityInfoManager.WRITE, null)).thenReturn(true);
         request.setParameter("action", "noop");
         assertThat(new UploadTemplates2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
         assertThat(request.getAttribute("message")).isEqualTo("Error: No file uploaded");

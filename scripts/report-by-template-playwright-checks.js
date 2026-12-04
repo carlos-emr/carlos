@@ -394,7 +394,7 @@ async function workflow(s) {
       'A refused query offered an empty export');
     h.assert(JSON.stringify([templateRow(writeId), templateRow()]) === before,
       'Running the write-statement template changed the database');
-    await leaveResult(frame.locator('input[type="button"][value="Back"]'), 'Back (write)');
+    await frame.locator('input[type="submit"][value="Run Query"]').waitFor();
   });
 
   await s.step('Delete Template asks for confirmation and removes the template row', async () => {

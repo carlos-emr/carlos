@@ -33,7 +33,8 @@ import io.github.carlos_emr.carlos.report.ClinicalReports.SQLNumerator;
 import io.github.carlos_emr.carlos.report.data.ParameterizedSql;
 import io.github.carlos_emr.carlos.report.reportByTemplate.ReportManager;
 import io.github.carlos_emr.carlos.report.reportByTemplate.ReportObjectGeneric;
-import io.github.carlos_emr.carlos.report.reportByTemplate.SQLReporter;
+import io.github.carlos_emr.carlos.report.reportByTemplate.ReportTemplateQueryTestSupport;
+import javax.sql.DataSource;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.persistence.EntityManager;
@@ -117,7 +118,8 @@ class PreventionLegacySqlIntegrationTest extends CarlosTestBase {
                 var managers = mockConstruction(ReportManager.class, (manager, context) ->
                         when(manager.getReportTemplateNoParam("1")).thenReturn(report))) {
             spring.when(() -> SpringUtils.getBean(ReportTemplatesDao.class)).thenReturn(templates);
-            assertThat(new SQLReporter().generateReport(request)).isTrue();
+            assertThat(ReportTemplateQueryTestSupport.reporterWithConnection(SpringUtils.getBean(DataSource.class))
+                    .generateReport(request)).isTrue();
             verify(request).setAttribute(eq("csv"), contains("2019-01-01"));
         }
     }

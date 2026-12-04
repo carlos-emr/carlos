@@ -141,7 +141,7 @@
             </c:otherwise>
         </c:choose>
     </c:if>
-    <security:oscarSec roleName="<%=roleName$%>" objectName="_admin,_admin.reporting" rights="w">
+    <% if (rbtCanAuthor) { %>
     <c:if test="${ empty opentext and empty param.opentext }">
         <!-- <form class="" action="<%=request.getContextPath() %>/oscarReport/reportByTemplate/uploadTemplates"
                         enctype="multipart/form-data">
@@ -219,10 +219,10 @@
 
     </c:if>
 
-    </security:oscarSec>
-    <security:oscarSec roleName="<%=roleName$%>" objectName="_admin,_admin.reporting" rights="w" reverse="<%=true%>">
+    <% } %>
+    <% if (!rbtCanAuthor) { %>
         <div class="alert alert-warning">Only an administrator can add or change report templates.</div>
-    </security:oscarSec>
+    <% } %>
 
     <script type="text/javascript">
         document.getElementById('xmltext')?.addEventListener('keyup', function () {
