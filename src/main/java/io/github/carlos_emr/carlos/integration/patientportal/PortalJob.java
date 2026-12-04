@@ -43,8 +43,11 @@ public enum PortalJob {
     /** Lists patients' picks of offered times and reports whether CARLOS booked them. */
     BOOKING_SYNC("booking-sync", Set.of(PortalJob.PERMISSION_BOOKING_PROMPT_SYNC)),
 
-    /** Reports only the settlement of an existing portal payment request. */
-    PAYMENT_SETTLEMENT("payment-settlement", Set.of(PortalJob.PERMISSION_REPORT_PAID)),
+    /**
+     * Reports the settlement of an existing portal payment request, and confirms a request CARLOS
+     * saved whose confirm was lost, so the patient may see it.
+     */
+    PAYMENT_SETTLEMENT("payment-settlement", Set.of(PortalJob.PERMISSION_REPORT_PAID, PortalJob.PERMISSION_CONFIRM_SAVED)),
 
     /** Publishes the clinic's complete document-signing public key inventory. */
     KEY_PUBLISH("key-publish", Set.of(PortalJob.PERMISSION_CLINIC_KEYS_PUBLISH));
@@ -59,6 +62,9 @@ public enum PortalJob {
     public static final String PERMISSION_CLINIC_KEYS_PUBLISH = "portal.mycarlos.clinic_keys.publish";
 
     public static final String PERMISSION_REPORT_PAID = "portal.payment.report_paid";
+
+    /** Confirm that CARLOS saved a payment request it asked the portal to hold unseen (job only). */
+    public static final String PERMISSION_CONFIRM_SAVED = "portal.payment.confirm";
 
     private static final String PROPERTY_PREFIX = "patient_portal.job.";
 

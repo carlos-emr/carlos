@@ -25,6 +25,7 @@ import io.github.carlos_emr.carlos.commn.model.PortalPaymentRequest;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 import jakarta.persistence.PersistenceContext;
+import java.util.Date;
 import java.util.List;
 import org.springframework.stereotype.Repository;
 
@@ -79,6 +80,18 @@ public class PortalPaymentRequestDao {
                 .setParameter("after", afterBillingNo)
                 .setParameter("pending", PortalPaymentRequest.PENDING)
                 .setParameter("open", PortalPaymentRequest.OPEN)
+                .setMaxResults(limit).getResultList();
+    }
+
+    /**
+     * Pending requests created in {@code [from, to)}, oldest first, for the hourly confirm of a send
+     * whose confirm was lost. Bounded by {@code limit}.
+     */
+    public List<PortalPaymentRequest> findPendingCreatedBetween(Date from, Date to, int limit) {
+        return entityManager.createQuery("from PortalPaymentRequest where status = :pending "
+                        + "and createdAt >= :from and createdAt < :to order by id", PortalPaymentRequest.class)
+                .setParameter("pending", PortalPaymentRequest.PENDING)
+                .setParameter("from", from).setParameter("to", to)
                 .setMaxResults(limit).getResultList();
     }
 

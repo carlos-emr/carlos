@@ -108,6 +108,16 @@ public class PortalPaymentRetryJob {
             // crash, a restart or a disabled portal) and expire what ran past its due date. It
             // needs no portal call, so it runs even when the portal is down.
             reconcileAfter = requests.reconcileUnsettled(reconcileAfter, PAGE_SIZE);
+            // Then show the patient what CARLOS saved but whose confirm was lost: the portal holds
+            // such a request unseen until it is confirmed.
+            try {
+                requests.confirmSaved(job, PAGE_SIZE);
+            } catch (PatientPortalException failure) {
+                LOGGER.warn("Portal payment confirm deferred; kind={}", failure.kind());
+            }
+            if (paused()) {
+                return;
+            }
             if (afterId == 0) {
                 throughId = requests.lastPaidRequestId();
             }

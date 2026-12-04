@@ -38,6 +38,8 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Date;
@@ -156,9 +158,84 @@ public class PortalPaymentRequestService {
             }
             throw refused;
         }
-        boolean created = Boolean.TRUE.equals(transactions.execute(status ->
-                confirm(local.getId(), confirmed.request().id(), confirmed.request().state())));
+        long portalId = confirmed.request().id();
+        // The portal holds the request unseen until CARLOS confirms it saved it. The portal id is
+        // committed first, with the row still pending: if the confirm below is lost, the hourly job
+        // (confirmSaved) confirms it, and a request CARLOS never committed is never shown.
+        boolean awaitingConfirm = Boolean.TRUE.equals(transactions.execute(status ->
+                holdPortalId(local.getId(), portalId, confirmed.request().state())));
+        String portalState = confirmed.request().state();
+        if (awaitingConfirm) {
+            portalState = portal.get().confirmPaymentRequest(demographicNo, portalId, staff).state();
+        }
+        String state = portalState;
+        boolean created = Boolean.TRUE.equals(transactions.execute(status -> confirm(local.getId(), portalId, state)));
         return new Sent(requests.find(local.getId()), created);
+    }
+
+    /**
+     * Records the portal's id for the row and closes it if the portal answered with a request that
+     * expired or was withdrawn there. Runs in a transaction.
+     *
+     * @return whether the row is still pending, and so still needs the portal to be told it was saved
+     */
+    private boolean holdPortalId(long id, long portalId, String portalState) {
+        PortalPaymentRequest row = requests.findForUpdate(id);
+        row.setPortalRequestId(portalId);
+        if (!PortalPaymentRequest.PAID.equals(row.getStatus())) {
+            if ("expired".equals(portalState)) {
+                row.setStatus(PortalPaymentRequest.EXPIRED);
+            } else if ("withdrawn".equals(portalState)) {
+                row.setStatus(PortalPaymentRequest.WITHDRAWN);
+            }
+        }
+        return PortalPaymentRequest.PENDING.equals(row.getStatus());
+    }
+
+    /** Pending rows younger than this are left to the staff send that may still be confirming them. */
+    static final Duration CONFIRM_GRACE = Duration.ofMinutes(10);
+
+    /**
+     * The portal holds an unconfirmed request for at most a day (its confirm window is at most 1440
+     * minutes); an older pending row has nothing left at the portal to confirm.
+     */
+    static final Duration CONFIRM_HORIZON = Duration.ofDays(1);
+
+    /**
+     * What the hourly job does for a send whose confirm was lost: asks the portal to show each saved,
+     * still-pending request, by its operation and invoice reference. Bounded by {@code limit}.
+     *
+     * @return how many rows the portal answered for (confirmed, or closed there)
+     * @throws PatientPortalException the portal is unavailable or refused the job; the rest wait for
+     *     the next run. A request the portal never received is skipped, not thrown.
+     */
+    public int confirmSaved(PortalJobAssertionSigner job, int limit) {
+        Instant now = clock.instant();
+        List<PortalPaymentRequest> pending = Objects.requireNonNull(transactions.execute(status ->
+                requests.findPendingCreatedBetween(Date.from(now.minus(CONFIRM_HORIZON)),
+                        Date.from(now.minus(CONFIRM_GRACE)), limit)));
+        int answered = 0;
+        for (PortalPaymentRequest row : pending) {
+            PatientPortalService.PaymentConfirmReceipt receipt;
+            try {
+                receipt = portal.get().confirmSavedOperation(row.getDemographicNo(), row.getOperationId(),
+                        row.getInvoiceRef(), row.getPortalRequestId(), job);
+            } catch (PatientPortalException refused) {
+                if (refused.statusCode() == 404
+                        && PatientPortalService.PAYMENT_REQUEST_NOT_FOUND_DETAIL.equals(refused.detail())) {
+                    // The create never reached the portal: nothing to show. A resend replays it.
+                    continue;
+                }
+                throw refused;
+            }
+            transactions.executeWithoutResult(status -> {
+                if (holdPortalId(row.getId(), receipt.requestId(), receipt.state())) {
+                    confirm(row.getId(), receipt.requestId(), receipt.state());
+                }
+            });
+            answered++;
+        }
+        return answered;
     }
 
     /** Reads the invoice, and creates or reuses the pending row. Runs in a transaction. */

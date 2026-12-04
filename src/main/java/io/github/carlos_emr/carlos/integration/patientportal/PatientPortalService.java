@@ -134,6 +134,8 @@ public class PatientPortalService implements Closeable {
     private static final String PAYMENT_WITHDRAW_PATH = "/internal/carlos/payment-requests/%d/withdraw";
     private static final String SETTLEMENT_PATH = "/internal/carlos/patients/%d/payment-settlements";
     private static final String PAYMENT_PAID_PATH = "/internal/carlos/payment-requests/%d/paid";
+    private static final String PAYMENT_CONFIRM_PATH = "/internal/carlos/payment-requests/%d/confirm";
+    private static final String CONFIRMATIONS_PATH = "/internal/carlos/patients/%d/payment-confirmations";
 
     private static final String BOOKING_PROMPTS_PATH = "/internal/carlos/patients/%d/booking-prompts";
     private static final String BOOKING_ELIGIBILITY_PATH = "/internal/carlos/patients/%d/booking-eligibility";
@@ -555,6 +557,10 @@ public class PatientPortalService implements Closeable {
         ObjectNode body = objectMapper.createObjectNode();
         if (lookupOnly) {
             body.put("lookup_only", true);
+        } else {
+            // The portal holds a new request unseen until CARLOS confirms it saved its own row
+            // (confirmPaymentRequest), so a patient is never told about a request CARLOS lost.
+            body.put("confirm_required", true);
         }
         body.put("operation_id", request.operationId());
         body.put("invoice_ref", request.invoiceRef());
@@ -632,6 +638,61 @@ public class PatientPortalService implements Closeable {
             }
             return request;
         }, requestId);
+    }
+
+    /** Portal states a payment request can be in; a confirm answers with any of them. */
+    private static final Set<String> PAYMENT_STATES = Set.of("sent", "read", "paid", "withdrawn", "expired");
+
+    /**
+     * Tells the portal CARLOS saved the request, so the patient may now see it. A repeat is a no-op;
+     * a request that was withdrawn, paid or expired at the portal is left unseen and answered with
+     * that state. The caller verifies the ID first.
+     */
+    public PatientPortalPaymentRequestDto confirmPaymentRequest(
+            int demographicNo, long requestId, PatientPortalStaffContext staff) {
+        return fetch(POST, PAYMENT_CONFIRM_PATH, null, OK, staff, payload -> {
+            PatientPortalPaymentRequestDto request = PatientPortalPaymentRequestDto.fromJson(payload);
+            if (request.id() != requestId || request.demographicNo() != demographicNo
+                    || !PAYMENT_STATES.contains(request.state())) {
+                throw new PortalContractException("portal did not confirm the selected payment request");
+            }
+            return request;
+        }, requestId);
+    }
+
+    /** The portal's answer to the job's late confirm: the request and its state there. */
+    public record PaymentConfirmReceipt(long requestId, String state) {}
+
+    /**
+     * The hourly job's confirm of a request CARLOS saved whose staff-side confirm was lost. Matches
+     * on the operation and invoice reference like a settlement report; a request the portal never
+     * received is a {@code 404} with {@link #PAYMENT_REQUEST_NOT_FOUND_DETAIL}.
+     */
+    public PaymentConfirmReceipt confirmSavedOperation(int demographicNo, String operationId, String invoiceRef,
+            Long requestId, PortalJobAssertionSigner job) {
+        if (job == null || job.job() != PortalJob.PAYMENT_SETTLEMENT) {
+            throw new PortalRequestPreparationException("confirms require the payment-settlement signer");
+        }
+        ObjectNode body = objectMapper.createObjectNode();
+        body.put("operation_id", operationId);
+        body.put("invoice_ref", invoiceRef);
+        if (requestId != null) {
+            body.put("request_id", requestId.longValue());
+        }
+        Caller caller = (request, method, uri, bytes) -> request.setHeader(JOB_ASSERTION_HEADER,
+                job.sign(PortalJob.PERMISSION_CONFIRM_SAVED, settings.clinicId(), method, uri, bytes));
+        return fetch(POST, CONFIRMATIONS_PATH, body.toString(), OK, caller, payload -> {
+            long confirmedId = PortalJson.positiveLong(payload, "request_id");
+            String state = PortalJson.requiredText(payload, "state");
+            if (PortalJson.positiveInt(payload, "demographic_no") != demographicNo
+                    || !operationId.equals(PortalJson.requiredText(payload, "operation_id"))
+                    || !invoiceRef.equals(PortalJson.requiredText(payload, "invoice_ref"))
+                    || (requestId != null && confirmedId != requestId)
+                    || !PAYMENT_STATES.contains(state)) {
+                throw new PortalContractException("portal did not acknowledge this confirm");
+            }
+            return new PaymentConfirmReceipt(confirmedId, state);
+        }, demographicNo);
     }
 
     /**

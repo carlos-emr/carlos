@@ -138,6 +138,9 @@ class PortalPaymentRequestScenarioUnitTest {
             var wire = call.<io.github.carlos_emr.carlos.integration.patientportal.PatientPortalPaymentRequestRequest>getArgument(1);
             return confirmation(100L + dao.rows.size(), wire.amountCents(), wire.dueOn(), "sent", true);
         });
+        // The portal shows what CARLOS confirms it saved (Ben's decision b on #6430).
+        when(portal.confirmPaymentRequest(eq(PATIENT), org.mockito.ArgumentMatchers.anyLong(), same(STAFF)))
+                .thenAnswer(call -> confirmation(call.getArgument(1), 0, LocalDate.now(CLOCK), "sent", false).request());
     }
 
     private static PatientPortalPaymentRequestDto.Creation confirmation(long id, long cents, LocalDate due,

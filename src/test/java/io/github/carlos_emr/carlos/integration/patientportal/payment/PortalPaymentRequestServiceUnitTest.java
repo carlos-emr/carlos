@@ -103,6 +103,9 @@ class PortalPaymentRequestServiceUnitTest {
         }).when(dao).persist(any());
         when(dao.findForUpdate(1L)).thenAnswer(call -> persisted);
         when(dao.find(1L)).thenAnswer(call -> persisted);
+        // The portal confirms what CARLOS saved; tests of a lost or refused confirm override this.
+        when(portal.confirmPaymentRequest(anyInt(), org.mockito.ArgumentMatchers.anyLong(), any()))
+                .thenAnswer(call -> portalRequest(call.getArgument(1), "sent"));
     }
 
     private void unconfirmedOperation() {
@@ -296,10 +299,13 @@ class PortalPaymentRequestServiceUnitTest {
     }
 
     private PatientPortalPaymentRequestDto.Creation confirmed(long portalId, boolean created) {
-        PatientPortalPaymentRequestDto dto = new PatientPortalPaymentRequestDto(portalId, 123, "inv-ref",
-                "uninsured_service", "clinic_instructions", "CAD", 4500, 518, DUE, "sent", "FAKE staff",
+        return new PatientPortalPaymentRequestDto.Creation(portalRequest(portalId, "sent"), created);
+    }
+
+    private static PatientPortalPaymentRequestDto portalRequest(long portalId, String state) {
+        return new PatientPortalPaymentRequestDto(portalId, 123, "inv-ref",
+                "uninsured_service", "clinic_instructions", "CAD", 4500, 518, DUE, state, "FAKE staff",
                 CLOCK.instant(), CLOCK.instant(), null, null, null, null);
-        return new PatientPortalPaymentRequestDto.Creation(dto, created);
     }
 
     @Test
@@ -502,6 +508,120 @@ class PortalPaymentRequestServiceUnitTest {
         order.verify(headers).findForUpdate(55);
         order.verify(dao).findUnsettledForUpdate(55);
         order.verify(dao).persist(any());
+    }
+
+    // --- the portal waits to notify (Ben's decision b on #6430) ----------------------------------
+
+    @Test
+    void shouldConfirmOnlyAfterTheCreate_andOpenTheRowOnTheConfirm() {
+        when(portal.createPaymentRequest(eq(123), any(), same(STAFF))).thenReturn(confirmed(9, true));
+
+        PortalPaymentRequestService.Sent sent = service.send(STAFF, "999998", 123, 55, "uninsured_service", DUE);
+
+        org.mockito.InOrder order = org.mockito.Mockito.inOrder(portal);
+        order.verify(portal).createPaymentRequest(eq(123), any(), same(STAFF));
+        order.verify(portal).confirmPaymentRequest(123, 9L, STAFF);
+        assertThat(persisted.getStatus()).isEqualTo(PortalPaymentRequest.OPEN);
+        assertThat(sent.created()).isTrue();
+    }
+
+    @Test
+    void shouldKeepTheRowPendingWithItsPortalId_whenTheConfirmIsLost() {
+        when(portal.createPaymentRequest(eq(123), any(), same(STAFF))).thenReturn(confirmed(9, true));
+        when(portal.confirmPaymentRequest(123, 9L, STAFF))
+                .thenThrow(PatientPortalException.ofTransportFailure("/confirm", new java.io.IOException()));
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(
+                () -> service.send(STAFF, "999998", 123, 55, "uninsured_service", DUE))
+                .isInstanceOf(PatientPortalException.class);
+
+        // The portal id is committed, so the hourly job or a resend can confirm it.
+        assertThat(persisted.getStatus()).isEqualTo(PortalPaymentRequest.PENDING);
+        assertThat(persisted.getPortalRequestId()).isEqualTo(9L);
+    }
+
+    @Test
+    void shouldOpenTheRowOnAResend_afterALostConfirm() {
+        PortalPaymentRequest pending = stored(PortalPaymentRequest.PENDING);
+        pending.setPortalRequestId(9L);
+        when(dao.findUnsettledForUpdate(55)).thenReturn(List.of(pending));
+        when(dao.findForUpdate(2L)).thenReturn(pending);
+        when(dao.find(2L)).thenReturn(pending);
+        when(portal.createPaymentRequest(eq(123), any(), same(STAFF))).thenReturn(confirmed(9, false));
+
+        PortalPaymentRequestService.Sent sent = service.send(STAFF, "999998", 123, 55, "uninsured_service", DUE);
+
+        verify(portal).confirmPaymentRequest(123, 9L, STAFF);
+        assertThat(pending.getStatus()).isEqualTo(PortalPaymentRequest.OPEN);
+        assertThat(sent.created()).isTrue();
+        verify(dao, never()).persist(any());
+    }
+
+    @Test
+    void shouldNotConfirmAgain_whenTheReplayFindsAnOpenRow() {
+        PortalPaymentRequest open = stored(PortalPaymentRequest.OPEN);
+        open.setPortalRequestId(9L);
+        when(dao.findUnsettledForUpdate(55)).thenReturn(List.of(open));
+        when(dao.findForUpdate(2L)).thenReturn(open);
+        when(dao.find(2L)).thenReturn(open);
+        when(portal.createPaymentRequest(eq(123), any(), same(STAFF))).thenReturn(confirmed(9, false));
+
+        service.send(STAFF, "999998", 123, 55, "uninsured_service", DUE);
+
+        verify(portal, never()).confirmPaymentRequest(anyInt(), org.mockito.ArgumentMatchers.anyLong(), any());
+        assertThat(open.getStatus()).isEqualTo(PortalPaymentRequest.OPEN);
+    }
+
+    @Test
+    void shouldConfirmLostConfirmsInTheWindow_andSkipOnlyCreatesThePortalNeverGot() {
+        var job = mock(PortalJobAssertionSigner.class);
+        PortalPaymentRequest lost = stored(PortalPaymentRequest.PENDING);
+        lost.setPortalRequestId(9L);
+        PortalPaymentRequest neverArrived = stored(PortalPaymentRequest.PENDING);
+        neverArrived.setId(3L);
+        neverArrived.setOperationId("op-ref-3");
+        neverArrived.setInvoiceRef("inv-ref-3");
+        PortalPaymentRequest closedThere = stored(PortalPaymentRequest.PENDING);
+        closedThere.setId(4L);
+        closedThere.setOperationId("op-ref-4");
+        closedThere.setInvoiceRef("inv-ref-4");
+        when(dao.findPendingCreatedBetween(any(), any(), org.mockito.ArgumentMatchers.anyInt()))
+                .thenReturn(List.of(lost, neverArrived, closedThere));
+        when(dao.findForUpdate(2L)).thenReturn(lost);
+        when(dao.findForUpdate(4L)).thenReturn(closedThere);
+        when(portal.confirmSavedOperation(123, "op-ref", "inv-ref", 9L, job))
+                .thenReturn(new PatientPortalService.PaymentConfirmReceipt(9L, "sent"));
+        when(portal.confirmSavedOperation(123, "op-ref-3", "inv-ref-3", null, job)).thenThrow(PatientPortalException.ofStatus(
+                404, "/payment-confirmations", PatientPortalService.PAYMENT_REQUEST_NOT_FOUND_DETAIL));
+        when(portal.confirmSavedOperation(123, "op-ref-4", "inv-ref-4", null, job))
+                .thenReturn(new PatientPortalService.PaymentConfirmReceipt(14L, "expired"));
+
+        assertThat(service.confirmSaved(job, 50)).isEqualTo(2);
+
+        verify(dao).findPendingCreatedBetween(
+                java.util.Date.from(CLOCK.instant().minus(PortalPaymentRequestService.CONFIRM_HORIZON)),
+                java.util.Date.from(CLOCK.instant().minus(PortalPaymentRequestService.CONFIRM_GRACE)), 50);
+        assertThat(lost.getStatus()).isEqualTo(PortalPaymentRequest.OPEN);
+        assertThat(neverArrived.getStatus()).isEqualTo(PortalPaymentRequest.PENDING);
+        assertThat(closedThere.getStatus()).isEqualTo(PortalPaymentRequest.EXPIRED);
+        assertThat(closedThere.getPortalRequestId()).isEqualTo(14L);
+    }
+
+    @Test
+    void shouldStopTheConfirmPass_whenThePortalIsUnavailable() {
+        var job = mock(PortalJobAssertionSigner.class);
+        PortalPaymentRequest first = stored(PortalPaymentRequest.PENDING);
+        PortalPaymentRequest second = stored(PortalPaymentRequest.PENDING);
+        second.setId(3L);
+        when(dao.findPendingCreatedBetween(any(), any(), org.mockito.ArgumentMatchers.anyInt()))
+                .thenReturn(List.of(first, second));
+        when(portal.confirmSavedOperation(eq(123), any(), any(), any(), same(job)))
+                .thenThrow(PatientPortalException.ofStatus(503, "/payment-confirmations", "unavailable"));
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> service.confirmSaved(job, 50))
+                .isInstanceOf(PatientPortalException.class);
+        verify(portal, org.mockito.Mockito.times(1)).confirmSavedOperation(eq(123), any(), any(), any(), same(job));
+        assertThat(first.getStatus()).isEqualTo(PortalPaymentRequest.PENDING);
     }
 
     @Test

@@ -171,7 +171,8 @@ class PatientPortalPaymentRequestCallsUnitTest {
         assertThat(sent.getMethod()).isEqualTo("POST");
         assertThat(sent.getRequestUri()).isEqualTo("/internal/carlos/patients/123/payment-requests");
         assertThat(new ObjectMapper().readTree(body(sent))).isEqualTo(new ObjectMapper().readTree(
-                "{\"operation_id\":\"operation-1\",\"invoice_ref\":\"inv-7f3a9c\",\"category\":\"uninsured_service\","
+                "{\"confirm_required\":true,"
+                        + "\"operation_id\":\"operation-1\",\"invoice_ref\":\"inv-7f3a9c\",\"category\":\"uninsured_service\","
                         + "\"payment_method\":\"clinic_instructions\",\"currency\":\"CAD\",\"amount_cents\":4500,"
                         + "\"tax_cents\":518,\"due_on\":\"2026-12-20\"}"));
         String assertion = sent.getFirstHeader(PortalStaffAssertionSigner.HEADER).getValue();
@@ -230,7 +231,7 @@ class PatientPortalPaymentRequestCallsUnitTest {
     void shouldLookUpTheOriginalOperationWithoutCreatingANewRequest() throws Exception {
         Exchange exchange = new Exchange().reply(201, created(false));
         assertThat(service(exchange).lookupPaymentOperation(123, REQUEST, STAFF).id()).isEqualTo(7);
-        assertThat(body(exchange.sent.getFirst())).contains("\"lookup_only\":true");
+        assertThat(body(exchange.sent.getFirst())).contains("\"lookup_only\":true").doesNotContain("confirm_required");
         Exchange wrong = new Exchange().reply(201, created(true));
         assertThatThrownBy(() -> service(wrong).lookupPaymentOperation(123, REQUEST, STAFF))
                 .isInstanceOf(PatientPortalException.class);
@@ -332,6 +333,68 @@ class PatientPortalPaymentRequestCallsUnitTest {
 
         assertThat(exchange.sent.getFirst().getMethod()).isEqualTo("POST");
         assertThat(exchange.sent.getFirst().getRequestUri()).isEqualTo("/internal/carlos/payment-requests/7/withdraw");
+    }
+
+    @Test
+    void shouldConfirmTheSavedRequest_andAcceptOnlyItsOwnReply() {
+        Exchange exchange = new Exchange().reply(200, PAYMENT);
+
+        PatientPortalPaymentRequestDto request = service(exchange).confirmPaymentRequest(123, 7, STAFF);
+
+        assertThat(request.state()).isEqualTo("sent");
+        assertThat(exchange.sent.getFirst().getMethod()).isEqualTo("POST");
+        assertThat(exchange.sent.getFirst().getRequestUri()).isEqualTo("/internal/carlos/payment-requests/7/confirm");
+        // A request closed at the portal is answered with its state, which the caller keeps.
+        String expired = PAYMENT.replace("\"state\":\"sent\"", "\"state\":\"expired\"");
+        assertThat(service(new Exchange().reply(200, expired)).confirmPaymentRequest(123, 7, STAFF).state())
+                .isEqualTo("expired");
+        assertThatThrownBy(() -> service(new Exchange().reply(200, PAYMENT)).confirmPaymentRequest(124, 7, STAFF))
+                .isInstanceOf(PatientPortalException.class);
+        assertThatThrownBy(() -> service(new Exchange().reply(200, PAYMENT)).confirmPaymentRequest(123, 8, STAFF))
+                .isInstanceOf(PatientPortalException.class);
+    }
+
+    @Test
+    void shouldAcceptOnlyMatchingReceipts_forTheSharedConfirmContract() throws Exception {
+        var mapper = new ObjectMapper();
+        var contract = mapper.readTree(getClass().getResource("/patientportal/payment-confirm-contract.json"));
+        var request = contract.get("request");
+        var receipt = contract.get("receipt");
+        String operation = request.get("operation_id").asText();
+        String reference = request.get("invoice_ref").asText();
+        int patient = receipt.get("demographic_no").intValue();
+        var job = PortalJobAssertionSigner.from(new PortalJobKey(PortalJob.PAYMENT_SETTLEMENT,
+                PortalSecret.of(PortalTestKeys.JOB_PRIVATE_KEY), "FAKE-settlement"));
+        Exchange exchange = new Exchange().reply(200, receipt.toString());
+
+        assertThat(service(exchange).confirmSavedOperation(patient, operation, reference, null, job))
+                .isEqualTo(new PatientPortalService.PaymentConfirmReceipt(
+                        receipt.get("request_id").longValue(), receipt.get("state").asText()));
+        var sent = exchange.sent.getFirst();
+        assertThat(sent.getMethod()).isEqualTo(contract.get("method").asText());
+        assertThat(sent.getRequestUri()).isEqualTo(contract.get("path").asText());
+        assertThat(mapper.readTree(body(sent))).isEqualTo(request);
+        assertThat(sent.containsHeader(PortalStaffAssertionSigner.HEADER)).isFalse();
+        String assertion = sent.getFirstHeader(PortalJobAssertionSigner.HEADER).getValue();
+        var claims = mapper.readTree(Base64.getUrlDecoder().decode(assertion.substring(0, assertion.indexOf('.'))));
+        assertThat(claims.get("job")).isEqualTo(contract.get("job"));
+        assertThat(claims.get("permission")).isEqualTo(contract.get("permission"));
+
+        for (String field : List.of("demographic_no", "request_id", "invoice_ref", "operation_id", "state")) {
+            var wrong = (com.fasterxml.jackson.databind.node.ObjectNode) receipt.deepCopy();
+            if (wrong.get(field).isNumber()) {
+                wrong.put(field, 999);
+            } else {
+                wrong.put(field, "other");
+            }
+            Exchange bad = new Exchange().reply(200, wrong.toString());
+            assertThatThrownBy(() -> service(bad).confirmSavedOperation(patient, operation, reference, 1L, job))
+                    .isInstanceOf(PatientPortalException.class);
+        }
+        Exchange denied = new Exchange();
+        assertThatThrownBy(() -> service(denied).confirmSavedOperation(patient, operation, reference, null, null))
+                .isInstanceOf(PortalRequestPreparationException.class);
+        assertThat(denied.sent).isEmpty();
     }
 
     @Test
