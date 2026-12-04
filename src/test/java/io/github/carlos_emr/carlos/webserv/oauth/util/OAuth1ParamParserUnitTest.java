@@ -11,11 +11,13 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.Base64;
 import java.util.Map;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -114,6 +116,20 @@ class OAuth1ParamParserUnitTest {
         Map<String, String> oauth = OAuthRequestParser.extractOAuthParameters(request);
 
         assertThat(oauth).containsEntry("oauth_token", "first-token").doesNotContainKey("oauth_nonce");
+    }
+
+    @Test
+    void shouldSplitHeaderInLinearTime_whenAValueHoldsALongRunOfSpaces() {
+        // A run of spaces that no comma follows made a "\\s*,\\s*" split retry the run from every
+        // position in it, so parsing took time quadratic in the header's length.
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/ws/services/oauth/info");
+        request.addHeader("Authorization",
+                "OAuth oauth_token=\"t\"" + " ".repeat(200_000) + "x, oauth_nonce=\"n\" ,oauth_version=1.0");
+
+        Map<String, String> oauth = assertTimeoutPreemptively(Duration.ofSeconds(5),
+                () -> OAuthRequestParser.extractOAuthParameters(request));
+
+        assertThat(oauth).containsEntry("oauth_nonce", "n").containsEntry("oauth_version", "1.0");
     }
 
     @ParameterizedTest(name = "{0}")

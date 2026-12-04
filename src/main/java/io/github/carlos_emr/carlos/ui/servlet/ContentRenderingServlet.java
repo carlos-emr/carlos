@@ -90,14 +90,14 @@ public final class ContentRenderingServlet extends HttpServlet {
     }
 
     @Override
-    public final void doGet(HttpServletRequest request, HttpServletResponse response) throws IOException {
+    public final void doGet(HttpServletRequest request, HttpServletResponse response) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (loggedInInfo == null) {
-            response.sendError(HttpServletResponse.SC_UNAUTHORIZED, "Login required");
+            sendError(response, HttpServletResponse.SC_UNAUTHORIZED, "Login required");
             return;
         }
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_rx", SecurityInfoManager.READ, null)) {
-            response.sendError(HttpServletResponse.SC_FORBIDDEN, "Prescription read privilege required");
+            sendError(response, HttpServletResponse.SC_FORBIDDEN, "Prescription read privilege required");
             return;
         }
         try {
@@ -116,7 +116,7 @@ public final class ContentRenderingServlet extends HttpServlet {
                 os.write(content.data);
                 os.flush();
             } else {
-                response.sendError(HttpServletResponse.SC_NOT_FOUND, "Resource not found");
+                sendError(response, HttpServletResponse.SC_NOT_FOUND, "Resource not found");
             }
         } catch (Exception e) {
             if (e.getCause() instanceof SocketException) {
@@ -124,9 +124,21 @@ public final class ContentRenderingServlet extends HttpServlet {
             } else {
                 logger.error("Unexpected error. qs=" + LogSafe.sanitize(request.getQueryString()), e);
                 if (!response.isCommitted()) {
-                    response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Internal Server Error");
+                    sendError(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Internal Server Error");
                 }
             }
+        }
+    }
+
+    /**
+     * Sends an error status. A client that has gone away cannot be told anything, so the
+     * {@link IOException} that reports it ends the request quietly instead of escaping the servlet.
+     */
+    private static void sendError(HttpServletResponse response, int status, String message) {
+        try {
+            response.sendError(status, message);
+        } catch (IOException clientGone) {
+            logger.debug("Could not send status {}: {}", status, clientGone.getMessage());
         }
     }
 

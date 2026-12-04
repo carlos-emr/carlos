@@ -6,6 +6,8 @@ package io.github.carlos_emr.carlos.utility;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import jakarta.servlet.http.HttpServletRequest;
+
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -34,6 +36,12 @@ class LoggedInInfoSessionLookupUnitTest {
 
         assertThat(info).isNull();
         assertThat(request.getSession(false)).isNull();
+    }
+
+    @Test
+    @DisplayName("should answer null, not throw, when there is no request at all")
+    void shouldReturnNull_whenThereIsNoRequest() {
+        assertThat(LoggedInInfo.getLoggedInInfoFromSession((HttpServletRequest) null)).isNull();
     }
 
     @Test

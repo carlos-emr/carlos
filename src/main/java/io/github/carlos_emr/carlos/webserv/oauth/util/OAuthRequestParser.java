@@ -78,7 +78,9 @@ public final class OAuthRequestParser {
             }
             String raw = header.substring(OAUTH_SCHEME.length());
             // Values are percent-encoded (RFC 5849 s3.5.1), so a literal comma never appears inside one.
-            for (String pair : raw.trim().split("\\s*,\\s*")) {
+            // Split on the bare comma and let the trims below drop the spaces around it: a
+            // "\\s*,\\s*" pattern retries a long run of spaces from each of its positions.
+            for (String pair : raw.split(",")) {
                 String[] kv = pair.split("=", 2);
                 if (kv.length == 2) {
                     String key = kv[0].trim();

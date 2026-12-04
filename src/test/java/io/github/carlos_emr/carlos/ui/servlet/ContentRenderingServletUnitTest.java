@@ -5,6 +5,7 @@
 package io.github.carlos_emr.carlos.ui.servlet;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
@@ -15,6 +16,10 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.List;
+
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
@@ -23,6 +28,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -254,6 +261,34 @@ class ContentRenderingServletUnitTest extends CarlosUnitTestBase {
         servlet.doGet(request, response);
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+        qrCodes.verifyNoInteractions();
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource({"no session, 401", "no prescription read, 403", "no such prescription, 404", "failed lookup, 500"})
+    @DisplayName("should return quietly when the client is gone before an error status can be sent")
+    void shouldReturnQuietly_whenClientIsGoneBeforeAnError(String refusal, int status) {
+        switch (refusal) {
+            case "no session" -> sessions.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
+                    .thenReturn(null);
+            case "no prescription read" -> { }
+            case "no such prescription" -> grantPrescriptionRead();
+            default -> {
+                grantPrescriptionRead();
+                when(prescriptions.find(5)).thenThrow(new IllegalStateException("database unavailable"));
+            }
+        }
+        List<Integer> attempted = new ArrayList<>();
+        MockHttpServletResponse goneClient = new MockHttpServletResponse() {
+            @Override
+            public void sendError(int code, String message) throws IOException {
+                attempted.add(code);
+                throw new IOException("Broken pipe");
+            }
+        };
+
+        assertThatCode(() -> servlet.doGet(request, goneClient)).doesNotThrowAnyException();
+        assertThat(attempted).as("one attempt, with the status this refusal earns").containsExactly(status);
         qrCodes.verifyNoInteractions();
     }
 
