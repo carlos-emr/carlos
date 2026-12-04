@@ -434,6 +434,12 @@ class Host:
     def sleep(self, seconds):
         time.sleep(seconds)
 
+    def ask(self, prompt):
+        try:
+            return input(prompt).strip()
+        except EOFError:
+            return ""
+
     def now(self):
         return datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
@@ -492,12 +498,17 @@ class Installer:
     # 2. Users and folders ----------------------------------------------------------------------------------------------
     def users(self):
         self.step("2. users and folders")
+        # Users this kit created, kept across re-runs: uninstall removes only these, never an ollama user it found.
+        previous = json.loads(self.host.read(RECORD) or "{}").get("created_users") or []
+        self.created_users = list(previous)
         if not self.host.user_exists(OLLAMA_USER):
             self.host.run(["useradd", "--system", "--user-group", "--home-dir", OLLAMA_HOME, "--create-home",
                            "--shell", "/usr/sbin/nologin", OLLAMA_USER])
+            self.created_users.append(OLLAMA_USER)
         if not self.host.user_exists(GATEWAY_USER):
             self.host.run(["useradd", "--system", "--user-group", "--no-create-home", "--home-dir", "/nonexistent",
                            "--shell", "/usr/sbin/nologin", GATEWAY_USER])
+            self.created_users.append(GATEWAY_USER)
         for path, mode, owner in ((OPT, 0o755, None), (OPT + "/ollama", 0o755, None), (STATE, 0o755, None),
                                   (LOG_DIR, 0o750, None), (ETC, 0o700, GATEWAY_USER), (TLS, 0o700, GATEWAY_USER)):
             self.host.makedirs(path, mode, owner)
@@ -693,7 +704,9 @@ class Installer:
                   "carlos_ip": carlos_ip, "listen": listen, "port": GATEWAY_PORT,
                   "units_sha256": units, "firewall_sha256": hashlib.sha256(
                       (self.host.read(FIREWALL_RULES) or "").encode("utf-8")).hexdigest(),
-                  "gateway_enabled": enabled, "carlos_certificate_sha256": pin}
+                  "gateway_enabled": enabled, "carlos_certificate_sha256": pin,
+                  "created_users": sorted(set(getattr(self, "created_users", []))),
+                  "test_only": bool(self.pins["model"].get("test_only"))}
         self.host.write(RECORD, json.dumps(record, indent=2, sort_keys=True) + "\n", 0o644)
         return record
 
@@ -767,6 +780,61 @@ class Installer:
                  "then the smoke test." % (record["listen"], GATEWAY_PORT, pin[:12]))
 
 
+DESTROY_WORDS = "destroy the keys"
+
+
+def uninstall(host, say, destroy_keys=False):
+    """Removes what install.sh put on the machine, keeping the install record and the log (design §5).
+
+    The model is removed through the local Ollama while it still runs. The keys and the config stay unless
+    `destroy_keys` and a typed confirmation: a key is never restored, so a reinstall makes a new key and a new pin."""
+    if host.euid() != 0:
+        raise Refused("run uninstall.sh with sudo")
+    record_text = host.read(RECORD)
+    record = json.loads(record_text) if record_text else {}
+    if destroy_keys and host.ask("Type '%s' to shred this machine's key and config: " % DESTROY_WORDS) != DESTROY_WORDS:
+        raise Refused("the keys were not destroyed: the confirmation did not match. Nothing was removed")
+    say("== 1. the model")
+    model = (record.get("model") or {}).get("name")
+    if model:
+        try:
+            host.http("DELETE", "/api/delete", {"model": model})
+            say("   removed %s" % model)
+        except (OSError, ValueError):
+            say("   the local Ollama did not answer: the model files go with %s/.ollama below" % OLLAMA_HOME)
+    say("== 2. services and firewall")
+    units = (GATEWAY_UNIT, OLLAMA_UNIT, FIREWALL_UNIT)
+    host.run(["systemctl", "disable", "--now"] + list(units), check=False)  # the firewall unit's stop drops its table
+    host.run(["nft", "delete", "table", "inet", NFT_TABLE], check=False)   # in case its unit was already gone
+    for name in units:
+        host.remove(os.path.join(UNIT_DIR, name))
+    host.remove(PULL_DROP_IN)
+    host.run(["systemctl", "daemon-reload"], check=False)
+    say("== 3. files")
+    for path in (OPT, OLLAMA_HOME + "/.ollama"):
+        if host.exists(path):
+            host.remove_tree(path)
+    created = record.get("created_users") or []
+    if OLLAMA_USER in created and host.user_exists(OLLAMA_USER):
+        host.run(["userdel", "--remove", OLLAMA_USER], check=False)
+    if destroy_keys:
+        say("== 4. keys and config (shredded)")
+        for path in (SERVER_KEY, SERVER_CERTIFICATE, CLIENT_CERTIFICATE, CONFIG):
+            if host.exists(path):
+                host.run(["shred", "--remove", "--zero", path])
+        if host.exists(ETC):
+            host.remove_tree(ETC)
+        if GATEWAY_USER in created and host.user_exists(GATEWAY_USER):
+            host.run(["userdel", GATEWAY_USER], check=False)
+    else:
+        say("== 4. keys and config kept in %s (uninstall.sh --destroy-keys removes them)" % ETC)
+    if record:
+        record.update(uninstalled_at=host.now(), keys_destroyed=bool(destroy_keys), gateway_enabled=False)
+        host.write(RECORD, json.dumps(record, indent=2, sort_keys=True) + "\n", 0o644)
+    say("UNINSTALLED: services, firewall rules, Ollama, the model and the gateway are gone; kept: %s and %s%s"
+        % (RECORD, LOG, "" if destroy_keys else ", and the keys"))
+
+
 def main(argv=None, host=None, out=None):
     out = out or sys.stdout
     parser = argparse.ArgumentParser(prog="install.sh", description="Install the CARLOS clinic AI machine (as root).")
@@ -781,6 +849,10 @@ def main(argv=None, host=None, out=None):
                         "the pull (it is checked by the same digest)")
     parser.add_argument("--pins", default=os.path.join(KIT, "pins.json"))
     parser.add_argument("--write-sums", action="store_true", help="kit maintainers: rewrite SHA256SUMS and stop")
+    parser.add_argument("--uninstall", action="store_true", help="(uninstall.sh) remove everything but the install "
+                        "record, the log and the keys")
+    parser.add_argument("--destroy-keys", action="store_true", help="with --uninstall: also shred this machine's key "
+                        "and config, after a typed confirmation")
     parser.add_argument("--test-model", nargs=2, metavar=("NAME", "DIGEST"),
                         help="TEST VMs ONLY, never in a clinic: install this small model in place of the pinned one")
     parser.add_argument("--skip-hardware-check", action="store_true",
@@ -804,6 +876,14 @@ def main(argv=None, host=None, out=None):
             with open(os.path.join(KIT, SUMS), "w", encoding="utf-8") as handle:
                 handle.write("\n".join(lines) + "\n")
             say("%s: %d files" % (SUMS, len(lines)))
+            return 0
+        if args.destroy_keys and not args.uninstall:
+            raise Refused("--destroy-keys goes with uninstall.sh only")
+        if args.uninstall:
+            # Needs no pins: it removes what the record and the fixed paths say, whatever the kit's pins say now.
+            if args.carlos_ip or args.listen or args.enable:
+                raise Refused("uninstall takes no install options")
+            uninstall(host, say, args.destroy_keys)
             return 0
         if (args.test_model or args.skip_hardware_check):
             say("WARNING: a TEST-ONLY option is in use. This install is not a clinic install.")

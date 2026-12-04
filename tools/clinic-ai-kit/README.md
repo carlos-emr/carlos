@@ -4,11 +4,11 @@ This kit puts the CARLOS document-summary AI on one Linux machine inside a clini
 locally, so patient documents never leave the clinic network.
 
 > **Status (4 Dec 2026): partly written.**
-> - **Present:** the hardware check (step 1), the install and enable (steps 2 and 4), and the smoke-test comparison
->   (step 6).
+> - **Present:** the hardware check (step 1), the install and enable (steps 2 and 4), the smoke-test comparison
+>   (step 6) and the uninstall.
 > - **Not usable yet:** `pins.json` still lacks the model digest, the seed, the Ollama release and the freeze's
 >   sha256, so `install.sh` refuses, naming the first missing pin.
-> - **Not written yet:** the key steps' helper, the uninstall and `smoke-test.sh`. That script runs the FAKE documents
+> - **Not written yet:** the key steps' helper and `smoke-test.sh`. That script runs the FAKE documents
 >   through this machine's gateway. The steps that use these parts are marked *(not yet written)*.
 
 ## Stop it first, if anything looks wrong
@@ -100,8 +100,14 @@ set also holds the frozen candidate's hosted answers to the six documents.
 
 **Run the comparison** after this machine has answered every document twice:
 ```
-python3 clinic-ai-kit/smoke/smoke_compare.py --set smoke-set.json --local run1.jsonl run2.jsonl --review review.csv
+python3 clinic-ai-kit/smoke/smoke_compare.py --set smoke-set.json smoke-set-set2.json \
+    --local run1.jsonl run2.jsonl --review review.csv
 ```
+The set has two parts:
+- **`smoke-set.json`**, in the repository. It names the four development notes by reference to the committed FAKE
+  notes (fixture, note index, sha256), never by their text.
+- **`smoke-set-set2.json`**, the planted and benign cases with their text. It is kept outside the repository, because
+  set 2 is not committed.
 It judges this machine's answers against the hosted ones by the M8 decision rule, not by an exact match:
 
 | Check | Fails when |
@@ -181,6 +187,22 @@ It pins the CARLOS certificate (exactly one certificate, never a key), then runs
 ## Steps 5 and 7 *(not yet written)*
 5. Connect CARLOS: runbook v2, steps 5 to 7.
 7. Sign the pilot record, attaching `hardware-report.json`, `install-record.json` and the smoke-test report.
+
+## Uninstall
+- **To stop the AI at once:** use the first section of this page, on the CARLOS host. Nothing on this machine is
+  needed for that.
+- **`sudo clinic-ai-kit/uninstall.sh`** removes:
+  - the model (through the local Ollama), then the three services and the `carlos_clinic_ai` firewall table;
+  - `/opt/carlos-clinic-ai/`: the gateway, the pinned Ollama and the firewall rules file;
+  - the Ollama model store, and the `ollama` user if the kit created it.
+- **It keeps:**
+  - the install record, with `uninstalled_at` added;
+  - the log;
+  - this machine's key, certificates and config in `/etc/carlos-clinic-ai/`. A reinstall then needs no new key, and
+    it keeps the CARLOS pin.
+- **`sudo clinic-ai-kit/uninstall.sh --destroy-keys`** also shreds the key, the certificates and the config, and
+  removes the `carlos-ai` user. It first asks you to type `destroy the keys`; any other answer removes nothing at all.
+  - A key is never restored. A later install needs a new key and a new pin (IT key runbook, "Replacing a key").
 
 ## Test-only options: never in a clinic
 **`--test-model <name> <digest>`** installs a small stand-in model, and **`--skip-hardware-check`** lets a small VM

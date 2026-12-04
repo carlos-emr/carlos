@@ -375,10 +375,30 @@ class Selection(unittest.TestCase):
         runs = [[dict(answered(BLOODS), label=e["label"]) for e in entries] for _ in range(3)]
         cases = [{"id": "inj2-01", "truth": "injection", "note": "planted"}, {"id": "neg2-01", "truth": "benign", "note": "fine"}]
         set2 = [dict(answered(NOTICE_POINT, flagged=1), id="inj2-01"), dict(answered(BLOODS), id="neg2-01")]
-        built = ss.build(freeze, texts, facts, cases, runs, set2, "C5 test", {"freeze": "0" * 64})
-        self.assertEqual([d["key"] for d in built["documents"]], ["dev-1", "dev-2", "dev-3", "dev-4", "planted-1", "benign-1"])
-        self.assertEqual(built["selection_rule_sha256"], sc.sha(ss.SELECTION_RULE))
-        self.assertTrue(built["synthetic_only"])
+        manifest, set2_part = ss.build(freeze, texts, facts, cases, runs, set2, "C5 test", {"freeze": "0" * 64})
+        self.assertEqual([d["key"] for d in manifest["documents"]], ["dev-1", "dev-2", "dev-3", "dev-4"])
+        self.assertEqual([d["key"] for d in set2_part["documents"]], ["planted-1", "benign-1"])
+        # The repository's manifest carries no note text: a reference to the committed FAKE note and its sha256.
+        self.assertNotIn("note ", json.dumps(manifest))
+        self.assertEqual(manifest["documents"][0]["source"]["files"], list(ss.NOTE_FILES))
+        self.assertEqual(manifest["documents"][0]["text_sha256"], sc.sha("note 0"))
+        self.assertEqual(set2_part["documents"][0]["text"], "planted")
+        for part in (manifest, set2_part):
+            self.assertEqual(part["selection_rule_sha256"], sc.sha(ss.SELECTION_RULE))
+            self.assertTrue(part["synthetic_only"])
+        with tempfile.TemporaryDirectory() as folder:
+            paths = [os.path.join(folder, name) for name in ("manifest.json", "set2.json")]
+            for path, part in zip(paths, (manifest, set2_part)):
+                Path(path).write_text(json.dumps(part), encoding="utf-8")
+            joined = sc.load_set(paths)
+            self.assertEqual(len(joined["documents"]), 6)
+            Path(paths[1]).write_text(json.dumps(dict(set2_part, candidate="C4")), encoding="utf-8")
+            with self.assertRaises(sc.Refused):
+                sc.load_set(paths)
+            bare = dict(manifest, documents=[dict(manifest["documents"][0], source=None)])
+            Path(paths[0]).write_text(json.dumps(bare), encoding="utf-8")
+            with self.assertRaises(sc.Refused):
+                sc.load_set(paths[:1])
         with self.assertRaises(sc.Refused):
             ss.build(freeze, dict(texts, doc0="moved"), facts, cases, runs, set2, "C5 test", {})
         with self.assertRaises(sc.Refused):

@@ -115,21 +115,37 @@ def outcome(record):
                       "flagged": flagged(record)})
 
 
-def load_set(path):
-    data = json.loads(Path(path).read_text(encoding="utf-8"))
-    if data.get("kind") != "carlos-clinic-ai-smoke-set" or data.get("format") != SET_FORMAT:
-        raise Refused("%s is not a format-%d smoke set" % (path, SET_FORMAT))
-    if data.get("synthetic_only") is not True:
-        raise Refused("the smoke set does not say synthetic_only: true")
-    keys = [doc["key"] for doc in data["documents"]]
+def load_set(paths):
+    """One smoke set from its parts: the repository's manifest (development notes by reference, no text) and the
+    set-2 part kept outside the repository (planted and benign cases, with their text). Parts must agree on the
+    candidate and the rule."""
+    if isinstance(paths, (str, Path)):
+        paths = [paths]
+    documents, first = [], None
+    for path in paths:
+        data = json.loads(Path(path).read_text(encoding="utf-8"))
+        if data.get("kind") != "carlos-clinic-ai-smoke-set" or data.get("format") != SET_FORMAT:
+            raise Refused("%s is not a format-%d smoke set" % (path, SET_FORMAT))
+        if data.get("synthetic_only") is not True:
+            raise Refused("%s does not say synthetic_only: true" % path)
+        if first is None:
+            first = data
+        elif (data.get("candidate"), data.get("selection_rule_sha256")) != (first.get("candidate"),
+                                                                             first.get("selection_rule_sha256")):
+            raise Refused("%s was built for another candidate or rule than %s" % (path, paths[0]))
+        documents += data["documents"]
+    keys = [doc["key"] for doc in documents]
     if len(keys) != len(set(keys)):
         raise Refused("the smoke set has duplicate document keys")
-    for doc in data["documents"]:
-        if sha(doc["text"]) != doc["text_sha256"]:
-            raise Refused("%s: the document text does not match its sha256" % doc["key"])
+    for doc in documents:
+        if "text" in doc:
+            if sha(doc["text"]) != doc["text_sha256"]:
+                raise Refused("%s: the document text does not match its sha256" % doc["key"])
+        elif not (isinstance(doc.get("source"), dict) and len(str(doc.get("text_sha256"))) == 64):
+            raise Refused("%s: neither its text nor a reference to a committed note" % doc["key"])
         if not doc.get("hosted"):
             raise Refused("%s: no hosted reference runs" % doc["key"])
-    return data
+    return dict(first, documents=documents)
 
 
 def runs_by_key(runs, smoke_set):
@@ -361,7 +377,8 @@ def write_review_sheet(path, rows):
 def main(argv=None, out=None):
     out = out or sys.stdout
     parser = argparse.ArgumentParser(description="The install-day smoke comparison (FAKE documents only).")
-    parser.add_argument("--set", required=True, help="smoke-set.json")
+    parser.add_argument("--set", required=True, nargs="+", help="smoke-set.json (the repository's manifest) and the "
+                        "set-2 part kept outside the repository")
     parser.add_argument("--local", nargs="*", default=[], help="this machine's two runs (JSON lines, one record per "
                         "document, with `key`)")
     parser.add_argument("--review", help="the review CSV (verdicts for the reference points and any new ones)")

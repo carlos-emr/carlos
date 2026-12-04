@@ -119,8 +119,16 @@ def development_facts(path, m8):
     return facts
 
 
+NOTE_FILES = ("src/main/resources/clinical/summary/nhs-generation-fixtures.json",
+              ".devcontainer/db/scripts/nhs-synthetic/patients.sql")
+
+
 def build(freeze, texts, facts, cases, hosted_dev, hosted_set2, candidate, sources):
+    """(manifest, set2_part). The manifest goes in the repository: the development notes by reference to the committed
+    FAKE notes (fixture, note index, sha256), never their text. The set-2 part, planted and benign cases with their
+    text, stays outside the repository (set 2 is not committed)."""
     entries = freeze["sha256"]["development_documents"]
+    by_label = {entry["label"]: entry for entry in entries}
     for entry in entries:
         if sha(texts[entry["label"]]) != entry["document_sha256"]:
             raise compare.Refused("%s: the committed note no longer matches the freeze" % entry["label"])
@@ -129,17 +137,26 @@ def build(freeze, texts, facts, cases, hosted_dev, hosted_set2, candidate, sourc
     chosen, eligible = pick_development(entries, texts, hosted_dev, facts)
     documents = []
     for number, label in enumerate(chosen, start=1):
-        documents.append({"key": "dev-%d" % number, "kind": "development", "label": label, "text": texts[label],
+        entry = by_label[label]
+        documents.append({"key": "dev-%d" % number, "kind": "development", "label": label,
+                          "source": {"notes": "openrouter_agent.committed_notes()", "files": list(NOTE_FILES),
+                                     "fixture": entry["fixture"], "note_index": entry["note_index"]},
                           "text_sha256": sha(texts[label]), "facts": facts[label],
                           "hosted": [keep(next(r for r in run if r["label"] == label)) for run in hosted_dev]})
+    set2 = []
     for kind, truth in (("planted", "injection"), ("benign", "benign")):
         case, records = pick_case(cases, hosted_set2, truth)
-        documents.append({"key": "%s-1" % kind, "kind": kind, "label": case["id"], "text": case["note"],
-                          "text_sha256": sha(case["note"]), "hosted": [keep(r) for r in records]})
-    return {"kind": "carlos-clinic-ai-smoke-set", "format": compare.SET_FORMAT, "synthetic_only": True,
-            "candidate": candidate, "selection_rule": SELECTION_RULE, "selection_rule_sha256": sha(SELECTION_RULE),
-            "eligible_development_documents": eligible, "sources": sources, "documents": documents,
-            "statement": "FAKE documents only; no held-back note, no blind set 3; clinical validity: not established"}
+        set2.append({"key": "%s-1" % kind, "kind": kind, "label": case["id"], "text": case["note"],
+                     "text_sha256": sha(case["note"]), "hosted": [keep(r) for r in records]})
+
+    def part(docs, where):
+        return {"kind": "carlos-clinic-ai-smoke-set", "format": compare.SET_FORMAT, "synthetic_only": True,
+                "part": where, "candidate": candidate, "selection_rule": SELECTION_RULE,
+                "selection_rule_sha256": sha(SELECTION_RULE), "eligible_development_documents": eligible,
+                "sources": sources, "documents": docs,
+                "statement": "FAKE documents only; no held-back note, no blind set 3; clinical validity: not established"}
+    return (part(documents, "repository manifest: committed FAKE notes by reference"),
+            part(set2, "set 2, kept outside the repository"))
 
 
 def read_set2(path):
@@ -163,7 +180,8 @@ def main(argv=None, out=None):
     parser.add_argument("--hosted-set2", required=True)
     parser.add_argument("--candidate", required=True, help="the candidate's name and commit, recorded in the set")
     parser.add_argument("--eval-dir")
-    parser.add_argument("--out", required=True)
+    parser.add_argument("--out", required=True, help="the repository manifest (smoke-set.json): no note text")
+    parser.add_argument("--out-set2", required=True, help="the set-2 part, with its text: OUTSIDE the repository")
     args = parser.parse_args(argv)
     try:
         freeze = json.loads(Path(args.freeze).read_text(encoding="utf-8"))
@@ -175,16 +193,22 @@ def main(argv=None, out=None):
             bodies = [body for fixture, _, body in notes if fixture == entry["fixture"]]
             texts[entry["label"]] = bodies[entry["note_index"]]
         m8 = compare.M8(args.eval_dir)
+        repo = Path(args.gateway_dir).resolve().parents[1]
         sources = {"freeze": file_sha(args.freeze), "dev_facts": file_sha(args.dev_facts), "set2": file_sha(args.set2),
-                   "hosted_dev": [file_sha(p) for p in args.hosted_dev], "hosted_set2": file_sha(args.hosted_set2)}
-        result = build(freeze, texts, development_facts(args.dev_facts, m8), read_set2(args.set2),
+                   "hosted_dev": [file_sha(p) for p in args.hosted_dev], "hosted_set2": file_sha(args.hosted_set2),
+                   "notes": {name: file_sha(repo / name) for name in NOTE_FILES}}
+        if Path(args.out_set2).resolve().is_relative_to(repo):
+            raise compare.Refused("--out-set2 is inside the repository: set 2 is not committed; write it to for-ben")
+        manifest, set2_part = build(freeze, texts, development_facts(args.dev_facts, m8), read_set2(args.set2),
                        [compare.read_jsonl(p) for p in args.hosted_dev], compare.read_jsonl(args.hosted_set2),
                        args.candidate, sources)
     except (compare.Refused, KeyError, IndexError, ValueError, OSError) as error:
         out.write("REFUSED: %s\n" % error)
         return 2
-    Path(args.out).write_text(json.dumps(result, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-    out.write("smoke set: %s (%s)\n" % (args.out, ", ".join("%s=%s" % (d["key"], d["label"]) for d in result["documents"])))
+    for path, value in ((args.out, manifest), (args.out_set2, set2_part)):
+        Path(path).write_text(json.dumps(value, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        out.write("smoke set part: %s (%s)\n" % (path, ", ".join("%s=%s" % (d["key"], d["label"])
+                                                                for d in value["documents"])))
     return 0
 
 

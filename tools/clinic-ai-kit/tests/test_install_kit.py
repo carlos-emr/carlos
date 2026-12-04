@@ -63,6 +63,10 @@ class FakeHost(ik.Host):
         self.interfaces = ["127.0.0.1", LISTEN]
         self.downloads = []
         self.pull_window_seen = None
+        self.answer = ""
+
+    def ask(self, prompt):
+        return self.answer
 
     def r(self, path):
         return path if path.startswith(self.workspace) else self.root + path
@@ -132,6 +136,14 @@ class FakeHost(ik.Host):
         code, out = 0, ""
         if argv[0] == "useradd":
             self.users.add(argv[-1])
+        elif argv[0] == "userdel":
+            self.users.discard(argv[-1])
+        elif argv[0] == "shred":
+            os.unlink(self.r(argv[-1]))
+        elif argv[:2] == ["systemctl", "disable"]:
+            names = [a for a in argv[2:] if not a.startswith("--")]
+            self.enabled.difference_update(names)
+            self.active.difference_update(names)
         elif argv[0] == "tar":
             target = argv[argv.index("-C") + 1]
             os.makedirs(self.r(target) + "/bin", exist_ok=True)
@@ -476,6 +488,78 @@ class Enable(Box):
         config["api_key"] = "FAKE"
         (self.root / ik.CONFIG.lstrip("/")).write_text(json.dumps(config))
         self.refused(lambda: installer.enable(str(self.cert)), "api_key")
+
+
+class Uninstall(Box):
+    def installed_and_enabled(self):
+        self.install()
+        for path in (ik.SERVER_KEY, ik.SERVER_CERTIFICATE):
+            (self.root / path.lstrip("/")).write_text("made by the IT person")
+        cert = Path(self.temp.name) / "carlos.crt"
+        cert.write_text(FAKE_CARLOS_CERTIFICATE)
+        self.installer().enable(str(cert))
+        (self.root / "usr/share/ollama/.ollama/models").mkdir(parents=True, exist_ok=True)
+
+    def uninstall(self, destroy_keys=False):
+        ik.uninstall(self.host, self.lines.append, destroy_keys)
+
+    def test_it_removes_what_the_install_made_and_keeps_the_record_and_the_keys(self):
+        self.installed_and_enabled()
+        self.uninstall()
+        self.assertEqual(self.host.models, {})
+        self.assertIn(["systemctl", "disable", "--now", ik.GATEWAY_UNIT, ik.OLLAMA_UNIT, ik.FIREWALL_UNIT],
+                      self.host.commands)
+        self.assertIn(["nft", "delete", "table", "inet", "carlos_clinic_ai"], self.host.commands)
+        for name in (ik.GATEWAY_UNIT, ik.OLLAMA_UNIT, ik.FIREWALL_UNIT):
+            self.assertFalse((self.root / "etc/systemd/system" / name).exists(), name)
+        self.assertFalse((self.root / "opt/carlos-clinic-ai").exists())
+        self.assertFalse((self.root / "usr/share/ollama/.ollama").exists())
+        self.assertNotIn("ollama", self.host.users, "the kit created it, so it goes")
+        self.assertIn("carlos-ai", self.host.users, "it owns the kept keys")
+        self.assertTrue((self.root / ik.SERVER_KEY.lstrip("/")).exists())
+        record = json.loads(self.file(ik.RECORD))
+        self.assertEqual((record["uninstalled_at"], record["keys_destroyed"], record["gateway_enabled"]),
+                         ("2026-12-04T21:00:00Z", False, False))
+        self.assertTrue(self.lines[-1].startswith("UNINSTALLED:"))
+
+    def test_a_second_install_after_uninstall_succeeds_and_keeps_the_pin(self):
+        self.installed_and_enabled()
+        self.uninstall()
+        self.install()
+        self.assertTrue(self.lines[-1].startswith("INSTALLED: the gateway stays off"))
+        self.assertEqual(json.loads(self.file(ik.CONFIG))["client_certificate_sha256"], FAKE_CARLOS_PIN)
+        self.assertEqual(json.loads(self.file(ik.RECORD))["created_users"], ["carlos-ai", "ollama"])
+
+    def test_an_ollama_user_that_was_there_before_is_left_alone(self):
+        self.host.users.add("ollama")
+        self.installed_and_enabled()
+        self.uninstall()
+        self.assertIn("ollama", self.host.users)
+        self.assertNotIn(["userdel", "--remove", "ollama"], self.host.commands)
+
+    def test_destroying_the_keys_needs_the_typed_words_and_otherwise_removes_nothing(self):
+        self.installed_and_enabled()
+        self.host.answer = "yes"
+        self.refused(lambda: self.uninstall(destroy_keys=True), "confirmation did not match")
+        self.assertTrue((self.root / "opt/carlos-clinic-ai").exists())
+        self.assertEqual(self.host.models, {"qwen3.5:35b": DIGEST})
+        self.host.answer = ik.DESTROY_WORDS
+        self.uninstall(destroy_keys=True)
+        shredded = [c[-1] for c in self.host.commands if c[0] == "shred"]
+        self.assertEqual(shredded, [ik.SERVER_KEY, ik.SERVER_CERTIFICATE, ik.CLIENT_CERTIFICATE, ik.CONFIG])
+        self.assertFalse((self.root / "etc/carlos-clinic-ai").exists())
+        self.assertNotIn("carlos-ai", self.host.users)
+        self.assertTrue(json.loads(self.file(ik.RECORD))["keys_destroyed"])
+
+    def test_not_root_and_mixed_options_are_refused(self):
+        self.host.uid = 1000
+        self.refused(self.uninstall, "sudo")
+        out = io.StringIO()
+        self.assertEqual(ik.main(["--destroy-keys"], host=self.host, out=out), 1)
+        self.assertIn("uninstall.sh only", out.getvalue())
+        out = io.StringIO()
+        self.assertEqual(ik.main(["--uninstall", "--listen", LISTEN], host=self.host, out=out), 1)
+        self.assertIn("no install options", out.getvalue())
 
 
 class Pins(unittest.TestCase):
