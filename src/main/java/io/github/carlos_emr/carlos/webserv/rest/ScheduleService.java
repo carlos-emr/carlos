@@ -69,6 +69,7 @@ import io.github.carlos_emr.carlos.commn.model.LookupListItem;
 import io.github.carlos_emr.carlos.commn.model.ScheduleTemplateCode;
 import io.github.carlos_emr.carlos.managers.AppointmentUpdateException;
 import io.github.carlos_emr.carlos.managers.AppointmentManager;
+import io.github.carlos_emr.carlos.managers.AppointmentPatientAccess;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.ScheduleManager;
 import io.github.carlos_emr.carlos.managers.ScheduleManager.AppointmentUpdateAction;
@@ -458,16 +459,20 @@ public class ScheduleService extends AbstractServiceImpl {
         return response;
     }
 
+    /** Lists monthly appointments visible to a caller with {@code _appointment} read. */
     @GET
     @Path("/fetchMonthly/{providerNo}/{year}/{month}")
     @Produces("application/json")
     public SchedulingResponse fetchMonthlyData(@PathParam("year") Integer year, @PathParam("month") Integer month, @PathParam("providerNo") String providerNo) {
+        LoggedInInfo actor = getLoggedInInfo();
+        requireAppointmentRead(actor);
+        List<Appointment> appointments = appointmentManager.findMonthlyAppointments(actor, providerNo, year, month);
+        List<Appointment> visibleAppointments = AppointmentPatientAccess.readable(
+                actor, securityInfoManager, appointments, Appointment::getDemographicNo);
+
         SchedulingResponse response = new SchedulingResponse();
-
-        List<Appointment> appts = appointmentManager.findMonthlyAppointments(getLoggedInInfo(), providerNo, year, month);
-
         AppointmentConverter converter = new AppointmentConverter();
-        response.setAppointments(converter.getAllAsTransferObjects(getLoggedInInfo(), appts));
+        response.setAppointments(converter.getAllAsTransferObjects(actor, visibleAppointments));
 
         return response;
     }
