@@ -224,12 +224,54 @@ SCHEMA = {"type": "object", "properties": {"overview": {"type": "string"}}}
 ASSET = "CLINIC-AI-0001"
 
 
+# The clinic gateway's `local_mode.code_identity()` as L1 has it (#6510, fecc4f3977), copied into the FAKE candidate so the
+# freeze's own rule is checked against the gateway's function, not against itself. GatewayIdentity's last test compares the
+# rule with the real gateway wherever the checkout has one (the local-route candidate C3).
+FAKE_LOCAL_MODE = '''
+import functools
+import hashlib
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent
+RESOURCES = ROOT.parents[1] / "src/main/resources/clinical/summary"
+
+
+@functools.lru_cache(maxsize=1)
+def code_identity():
+    files = sorted(path for path in ROOT.iterdir() if path.is_file() and path.suffix in (".py", ".txt", ".json"))
+    files += [RESOURCES / name for name in ("document-summary-prompt.txt", "document-summary-schema.json",
+                                            "chart-update-prompt.txt", "chart-update-schema.json",
+                                            "nhs-generation-fixtures.json")]
+    digest = hashlib.sha256()
+    for path in files:
+        name = (path.name if path.parent == ROOT else "resources/" + path.name).encode("utf-8")
+        content = path.read_bytes()
+        digest.update(len(name).to_bytes(4, "big") + name + len(content).to_bytes(8, "big") + content)
+    return digest.hexdigest()
+'''
+FAKE_RESOURCES = {"document-summary-schema.json": "{}\n", "chart-update-prompt.txt": "FAKE chart prompt\n",
+                  "chart-update-schema.json": "{}\n", "nhs-generation-fixtures.json": "[]\n"}
+
+
+def add_clinic_gateway(case, local_mode=FAKE_LOCAL_MODE):
+    """Commits a FAKE clinic gateway (`local_mode.py`) and the resources its code identity reads into a Freeze case's repo."""
+    (case.tools / "local_mode.py").write_text(local_mode, encoding="utf-8")
+    resources = case.root / freeze_v2.RESOURCES_RELATIVE
+    for name, content in FAKE_RESOURCES.items():
+        (resources / name).write_text(content, encoding="utf-8")
+    case.git("add", "-A")
+    case.git("-c", "user.name=T", "-c", "user.email=t@example.test", "commit", "-q", "-m", "clinic gateway")
+
+
 class LocalFreeze(unittest.TestCase):
     """`write` with what was measured on the AI machine, and the AI machine's `check --code local --asset TAG`."""
-    setUp = test_m8.Freeze.setUp
     tearDown = test_m8.Freeze.tearDown
     git = test_m8.Freeze.git
     build = test_m8.Freeze.build
+
+    def setUp(self):
+        test_m8.Freeze.setUp(self)
+        add_clinic_gateway(self)
 
     def check(self, freeze, identity=LOCAL_ID, code="local", asset=ASSET):
         return freeze_v2.check(freeze, self.tools, self.heads, identity, self.v1, self.text, config_reader=self.reader,
@@ -325,6 +367,95 @@ class LocalFreeze(unittest.TestCase):
         self.heads = {str(6400 + n): f"{n:040x}" for n in range(18)}
         freeze = self.build(local=local_measurement())
         self.assertEqual(18, len(freeze["candidate"]["pr_heads"]))
+
+
+class GatewayIdentity(unittest.TestCase):
+    """The clinic gateway's code identity in the freeze: what L2's clinic.gateway_code_sha256 pins (supervisor, 4 Dec)."""
+    tearDown = test_m8.Freeze.tearDown
+    git = test_m8.Freeze.git
+    build = test_m8.Freeze.build
+    check = LocalFreeze.check
+
+    def setUp(self):
+        test_m8.Freeze.setUp(self)
+        add_clinic_gateway(self)
+
+    def test_the_freeze_records_the_gateways_own_identity_and_every_file_it_reads(self):
+        freeze = self.build(local=local_measurement())
+        recorded = freeze["gateway_identity"]
+        self.assertEqual(freeze_v2.gateway_own_identity(self.tools), recorded["code_sha256"])
+        self.assertEqual("local_mode.code_identity", recorded["rule"])
+        self.assertEqual(["gateway.py", "local_mode.py", "resources/document-summary-prompt.txt",
+                          "resources/document-summary-schema.json", "resources/chart-update-prompt.txt",
+                          "resources/chart-update-schema.json", "resources/nhs-generation-fixtures.json"],
+                         list(recorded["files"]))
+        self.assertEqual({"sha256": common.sha("prompt\n"), "bytes": 7},
+                         recorded["files"]["resources/document-summary-prompt.txt"])
+        self.assertEqual([], self.check(freeze))
+        self.assertEqual([], self.check(freeze, self.identity, "candidate"))
+        self.assertIn("gateway_identity", self.build())  # a hosted freeze of a tree with the clinic gateway records it too
+
+    def test_a_freeze_whose_rule_is_not_the_gateways_own_is_refused(self):
+        # The gateway hashes each content length in 4 bytes, not the 8 the freeze's rule uses: the values differ.
+        add_clinic_gateway(self, FAKE_LOCAL_MODE.replace('len(content).to_bytes(8, "big")', 'len(content).to_bytes(4, "big")'))
+        with self.assertRaisesRegex(ValueError, "differs from the freeze's rule"):
+            self.build(local=local_measurement())
+
+    def test_the_local_route_cannot_be_frozen_without_the_clinic_gateway(self):
+        (self.tools / "local_mode.py").unlink()
+        self.git("add", "-A")
+        self.git("-c", "user.name=T", "-c", "user.email=t@example.test", "commit", "-q", "-m", "no clinic gateway")
+        with self.assertRaisesRegex(ValueError, "no local_mode.py"):
+            self.build(local=local_measurement())
+        hosted = self.build()
+        self.assertNotIn("gateway_identity", hosted)
+        self.assertIn("the freeze records no gateway code identity", self.check(hosted, code="local"))
+
+    def test_check_names_each_moved_gateway_file_and_a_wrong_health_value(self):
+        freeze = self.build(local=local_measurement())
+        value = freeze["gateway_identity"]["code_sha256"]
+        self.assertEqual([], self.check(freeze) + freeze_v2.check(
+            freeze, self.tools, self.heads, LOCAL_ID, self.v1, self.text, config_reader=self.reader, code="local",
+            asset=ASSET, health_code_sha256=value))
+        self.assertIn("the AI machine's /health code_sha256 is not the frozen gateway's", freeze_v2.check(
+            freeze, self.tools, self.heads, LOCAL_ID, self.v1, self.text, config_reader=self.reader, code="local",
+            asset=ASSET, health_code_sha256="0" * 64))
+        (self.tools / "gateway.py").write_text("print('moved')\n", encoding="utf-8")
+        (self.tools / "gateway-config.json").write_text("{}\n", encoding="utf-8")  # a private config left in the folder
+        (self.root / freeze_v2.RESOURCES_RELATIVE / "chart-update-schema.json").unlink()
+        problems = self.check(freeze)
+        self.assertIn("gateway gateway.py: changed", problems)
+        self.assertIn("gateway gateway-config.json: added since the freeze (any .py, .txt or .json file in the folder counts)",
+                      problems)
+        self.assertIn("gateway resources/chart-update-schema.json: missing", problems)
+
+    def test_the_gateway_command_checks_a_copy_without_git_and_prints_the_pilots_value(self):
+        freeze = self.build(local=local_measurement())
+        value = freeze["gateway_identity"]["code_sha256"]
+        frozen_file = self.root / "freeze.json"
+        frozen_file.write_text(json.dumps(freeze), encoding="utf-8")
+        copy = Path(self.temp.name) / "ai-machine"
+        __import__("shutil").copytree(self.tools, copy / "tools/ai-clinical-summary-draft")
+        __import__("shutil").copytree(self.root / freeze_v2.RESOURCES_RELATIVE, copy / freeze_v2.RESOURCES_RELATIVE)
+        gateway_dir = copy / "tools/ai-clinical-summary-draft"
+        self.assertFalse((copy / ".git").exists())
+        out = io.StringIO()
+        with redirect_stdout(out):
+            self.assertEqual(0, freeze_v2.main(["gateway", "--freeze", str(frozen_file), "--gateway-dir", str(gateway_dir),
+                                                "--health-code-sha256", value]))
+        self.assertEqual(f"GATEWAY FROZEN: clinic.gateway_code_sha256={value}\n", out.getvalue())
+        (gateway_dir / "local_mode.py").write_text(FAKE_LOCAL_MODE + "\n# edited on the machine\n", encoding="utf-8")
+        out = io.StringIO()
+        with redirect_stdout(out):
+            self.assertEqual(1, freeze_v2.main(["gateway", "--freeze", str(frozen_file), "--gateway-dir", str(gateway_dir)]))
+        self.assertIn("gateway local_mode.py: changed", out.getvalue())
+        self.assertIn("this is not the frozen gateway", out.getvalue())
+
+    @unittest.skipUnless((common.REPO / freeze_v2.DRAFT_RELATIVE / "local_mode.py").is_file(),
+                         "this checkout has no clinic gateway (L1); it runs on the local-route candidate")
+    def test_the_rule_is_the_real_clinic_gateways(self):
+        real = common.REPO / freeze_v2.DRAFT_RELATIVE
+        self.assertEqual(freeze_v2.gateway_own_identity(real), freeze_v2.gateway_identity(real)["code_sha256"])
 
 
 class LocalRunner(unittest.TestCase):
