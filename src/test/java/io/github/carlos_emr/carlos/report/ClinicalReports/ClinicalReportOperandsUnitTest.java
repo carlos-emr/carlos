@@ -9,6 +9,8 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.util.HashMap;
+import java.util.Hashtable;
+import java.util.List;
 import java.util.Map;
 
 import org.junit.jupiter.api.Tag;
@@ -32,6 +34,19 @@ class ClinicalReportOperandsUnitTest {
         var values = Map.of("measurements", "WT", "startDate", "2026-08-01");
         assertThatThrownBy(() -> ClinicalReportOperands.validate(values, null, true))
                 .isInstanceOf(InvalidRuleDefinitionException.class);
+    }
+
+    @Test
+    void shouldUseSharedValidation_forEachMeasurementReport() {
+        var reports = List.of(new DroolsNumerator2(), new DroolsNumerator3(), new DroolsNumerator4(), new DroolsNumerator5());
+        for (Numerator report : reports) {
+            report.setReplaceableValues(new Hashtable<>(Map.of("measurements", "WT", "value", "80",
+                    "startDate", "2026-08-01", "endDate", "2026-08-10")));
+            assertThatCode(report::validateReplaceableValues).doesNotThrowAnyException();
+            report.setReplaceableValues(new Hashtable<>());
+            assertThatThrownBy(report::validateReplaceableValues).isInstanceOf(InvalidRuleDefinitionException.class);
+        }
+        assertThatCode(new SQLNumerator()::validateReplaceableValues).doesNotThrowAnyException();
     }
 
     @ParameterizedTest
