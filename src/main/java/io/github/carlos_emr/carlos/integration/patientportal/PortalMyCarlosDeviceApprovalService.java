@@ -144,8 +144,8 @@ final class PortalMyCarlosDeviceApprovalService {
     }
     /**
      * One committed decision, handed to the audit consumer after commit: {@code operation} is "accepted",
-     * "reenrolled" (a replacement first device on the patient's existing binding, which the audit trail logs as an
-     * approval) or "removed", {@code provider} the staff member (null when the approval was imported from the portal
+     * "reenrolled" (a replacement first device on the patient's existing binding, which the audit trail logs as its
+     * own entry, mycarlosDeviceReenrolled) or "removed", {@code provider} the staff member (null when the approval was imported from the portal
      * or accepted by emailed code).
      */
     record Audit(String clinic, long bindingId, long deviceId, int demographicNo, String operation, String provider) {}
