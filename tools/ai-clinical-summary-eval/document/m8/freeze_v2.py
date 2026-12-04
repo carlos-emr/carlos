@@ -80,11 +80,83 @@ DECISION_RULE = (
     "admin.logReport.content.ai in every locale); the shared keys they also use (global.btnClose, global.btnBack, "
     "dms.incomingDocs.*) are NOT frozen. "
     "Clinical validity: not established.")
-MAX_PR_HEADS = 20  # the local-route candidate names 18: the 16 chain heads after the carry-down, then L1 and L2 (3 Dec)
+# The local-route candidate names 20 on 4 Dec (the 16 chain heads, L1, L2, #6507 itself and #6453); raised from 20 to 32
+# so one more pull request does not block the freeze (supervisor, 4 Dec).
+MAX_PR_HEADS = 32
 
 
 def git(repo, *args):
     return subprocess.check_output(["git", *args], cwd=repo, text=True).strip()
+
+
+def merge_resolution(root, sha, parents):
+    """{"sha", "resolution_files", "resolution_lines", "new_lines"}: what a merge did ON ITS OWN, from `git diff-tree --cc`
+    (which keeps only the hunks where the result differs from every parent). A clean merge has none of them.
+    - resolution_files: the files with such a hunk;
+    - resolution_lines: the changed lines in those hunks (the size of the resolved region);
+    - new_lines: the lines in no parent at all (added or removed in every column): code the merge itself wrote.
+    Recorded so the freeze reviewer sees which merges carry a resolution and how big (agent 1's COULD, supervisor 4 Dec); it
+    does not refuse."""
+    combined = git(root, "diff-tree", "--cc", "--no-commit-id", "-p", "--no-color", sha)
+    width = len(parents)
+    files, lines, new, in_hunk = [], 0, 0, False
+    for line in combined.splitlines():
+        if line.startswith("diff --cc "):
+            files.append(line[len("diff --cc "):])
+            in_hunk = False
+        elif line.startswith("@" * (width + 1) + " "):
+            in_hunk = True
+        elif in_hunk:
+            marks = line[:width]
+            if any(mark in "+-" for mark in marks):
+                lines += 1
+                new += marks in ("+" * width, "-" * width)
+    return {"sha": sha, "resolution_files": files, "resolution_lines": lines, "new_lines": new}
+
+
+def resolution_report(made_of):
+    """One line per merge of the record that carries a resolution of its own (printed at write and check)."""
+    return [f"merge {m['sha'][:12]}: its own resolution changes {m['resolution_lines']} line(s), {m.get('new_lines', 0)} "
+            f"in no parent, in {len(m['resolution_files'])} file(s): {', '.join(m['resolution_files'])}"
+            for m in (made_of or {}).get("merges") or [] if m.get("resolution_lines")]
+
+
+def composition(root, heads, allowed=()):
+    """(record, problems): what the candidate commit (HEAD of `root`) is made of (agent 3's point, 4 Dec: checking only that the
+    named heads did not move says nothing about what ELSE the candidate holds).
+
+    - Every named head must be an ancestor of the candidate.
+    - Every commit of the candidate that no named head reaches must be either a merge whose other parents bring in nothing
+      beyond the named heads (the candidate is built by merging them), or a commit named in `allowed` (a recorded stack-only
+      patch). Anything else is refused, as is an allowed commit that is not in the candidate.
+    A merge's own resolution is not judged here (the candidate's files are frozen by hash, and resolutions are reviewed), but
+    it is measured and recorded per merge (`merge_resolution`), so a merge that adds code of its own is visible."""
+    head = git(root, "rev-parse", "HEAD")
+    problems = []
+    for number, sha in sorted(heads.items()):
+        if subprocess.run(["git", "merge-base", "--is-ancestor", sha, head], cwd=root, capture_output=True).returncode != 0:
+            problems.append(f"#{number}'s head is not in the candidate")
+    bad_allowed = [sha for sha in allowed if not common.is_full_sha(sha)]
+    if bad_allowed:
+        problems.append("an allowed commit needs its full 40-character sha")
+    if problems:
+        return None, problems
+    excluded = [f"^{sha}" for sha in sorted(set(heads.values()))]
+    merges, kept = [], []
+    for line in git(root, "rev-list", "--topo-order", "--parents", head, *excluded).splitlines():
+        sha, *parents = line.split()
+        if len(parents) > 1:
+            if any(git(root, "rev-list", "--max-count=1", parent, *excluded) for parent in parents[1:]):
+                problems.append(f"merge {sha[:12]} brings in commits that no named pull request holds")
+            else:
+                merges.append(merge_resolution(root, sha, parents))
+        elif sha in allowed:
+            kept.append(sha)
+        else:
+            problems.append(f"commit {sha[:12]} is in no named pull request and is not an allowed commit")
+    for sha in sorted(set(allowed) - set(kept)):
+        problems.append(f"allowed commit {sha[:12]} is not in the candidate (or a named head already holds it)")
+    return {"rule": "named heads, merges of them, allowed commits", "merges": merges, "allowed_commits": kept}, problems
 
 
 def repo_root(candidate_tools):
@@ -487,7 +559,7 @@ def local_problems(freeze):
 
 
 def build(candidate_tools, heads, model_identity, v1=V1_FILE, document_text=default_document_text, now=None,
-          settings=None, config_reader=None, baseline_tools=None, local=None):
+          settings=None, config_reader=None, baseline_tools=None, local=None, allowed_commits=()):
     """The v2 freeze as a dict. Refuses (ValueError) on anything that would make it meaningless.
 
     `baseline_tools` (the baseline's gateway checkout) must be the code v1 froze (`sha256.draft_tools`) and its effective
@@ -511,6 +583,9 @@ def build(candidate_tools, heads, model_identity, v1=V1_FILE, document_text=defa
     dirty = dirty_paths(root)
     if dirty:
         raise ValueError(f"uncommitted changes under the frozen files: {dirty[:5]}; commit them first")
+    made_of, unexpected = composition(root, heads, tuple(allowed_commits))
+    if unexpected:
+        raise ValueError("the candidate is not made of the named pull requests: " + "; ".join(unexpected[:5]))
     first = json.loads(Path(v1).read_text(encoding="utf-8"))
     documents = first["sha256"]
     problems = (document_problems(documents["development_documents"], document_text, "development")
@@ -535,7 +610,7 @@ def build(candidate_tools, heads, model_identity, v1=V1_FILE, document_text=defa
         "documents": {"development": documents["development_documents"], "holdout": documents["holdout_documents"],
                       "holdout_rule_sha256": first["policy"]["holdout_rule_sha256"]},
         "candidate": {"repo_commit": git(root, "rev-parse", "HEAD"), "pr_heads": dict(sorted(heads.items())),
-                      "files": candidate_hashes(root)},
+                      "composition": made_of, "files": candidate_hashes(root)},
         "model_identity": model_identity,
         # The settings and the whole effective configuration of the runs, written HERE and never defaulted by the runner:
         # a smaller `request_bytes`, `instruction_check` on, another `reasoning_tokens` ... would change what a document yields.
@@ -631,6 +706,18 @@ def check(freeze, candidate_tools, heads, model_identity, v1=V1_FILE, document_t
             if heads.get(number) != recorded:
                 problems.append(f"#{number} moved")
     root = repo_root(candidate_tools)
+    # What the candidate is made of, re-read now against the FROZEN heads and allowed commits (not the live ones).
+    made_of = freeze["candidate"].get("composition")
+    if not isinstance(made_of, dict):
+        problems.append("the freeze records no candidate composition")
+    else:
+        now, moved = composition(root, freeze["candidate"]["pr_heads"], tuple(made_of.get("allowed_commits") or ()))
+        problems += moved
+        if now is not None and now["merges"] != made_of.get("merges"):
+            frozen_merges = {m.get("sha") for m in made_of.get("merges") or [] if isinstance(m, dict)}
+            current_merges = {m["sha"] for m in now["merges"]}
+            problems.append(f"the candidate's merges differ from the freeze's: {len(current_merges - frozen_merges)} added, "
+                            f"{len(frozen_merges - current_merges)} gone")
     current = candidate_hashes(root)
     for group, recorded in freeze["candidate"]["files"].items():
         for name, digest in recorded.items():
@@ -684,6 +771,9 @@ def main(argv=None):
         step.add_argument("--model-identity", required=True)
     write = sub.choices["write"]
     write.add_argument("--pr", action="append", default=[], metavar="NUMBER=HEAD")
+    write.add_argument("--allow-commit", action="append", default=[], metavar="SHA40",
+                       help="a commit of the candidate that is in no named pull request and not a merge (a recorded "
+                            "stack-only patch); each one is recorded in the freeze")
     write.add_argument("--out", type=Path, default=DEFAULT_OUT)
     # What was measured on the clinic AI machine (plan D2); all of them or none.
     write.add_argument("--local-model-identity", metavar="ollama:<tag>@<digest>:temp0:seed<n>:ctx32768:predict4096:think0:<mode>")
@@ -743,11 +833,13 @@ def main(argv=None):
         try:
             # A partial set is refused by build(): a freeze half-bound to a machine is worse than one not bound at all.
             freeze = build(args.candidate_tools, _pairs(args.pr), args.model_identity, baseline_tools=args.baseline_tools,
-                           local=local)
+                           local=local, allowed_commits=args.allow_commit)
         except ValueError as refused:
             sys.exit(f"refused: {refused}")
         args.out.write_text(json.dumps(freeze, indent=2, sort_keys=True) + "\n", encoding="utf-8")
         print("freeze sha256 (the supervisor records this before the first held-back call):", common.file_sha(args.out))
+        for line in resolution_report(freeze["candidate"]["composition"]):
+            print(line)  # for the freeze review: each merge that changes lines of its own
         print(json.dumps({"written": args.out.name, "pr_heads": len(freeze["candidate"]["pr_heads"]),
                           "development": len(freeze["documents"]["development"]),
                           "holdout": len(freeze["documents"]["holdout"]),
@@ -766,6 +858,8 @@ def main(argv=None):
         problems += pin_problems(args.freeze, args.expect_freeze_sha256, common.REPO)
     for problem in problems:
         print(problem)
+    for line in resolution_report(freeze["candidate"].get("composition")):
+        print("frozen " + line)  # for the reviewer: merges that carry a resolution of their own
     print("FROZEN: nothing moved" if not problems else f"MOVED: {len(problems)} thing(s); the run is void")
     return 1 if problems else 0
 

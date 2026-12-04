@@ -121,6 +121,21 @@ comparison. Plan: `m8-freeze-plan-local-route-agent3-20261203.md`; the day's com
     `GATEWAY FROZEN: clinic.gateway_code_sha256=<value>`, the line the pilot configuration copies.
   - A private config file left in the gateway folder counts as an added `.json` and changes `/health`'s value: keep it
     outside the folder.
+- **What the candidate is made of** (agent 3 and the supervisor, 4 Dec). Checking that the named heads did not move says
+  nothing about what else the candidate holds, so `write` and `check` also read its history:
+  - every named head must be an ancestor of the candidate's commit;
+  - every commit no named head reaches must be a merge whose other parents bring in nothing beyond the named heads, or a
+    commit given with `write --allow-commit SHA40` (a recorded stack-only patch, such as C3's stack-7 commit `b0ec0bdbaa4`);
+  - anything else is refused, as is an allowed commit that is not in the candidate;
+  - the freeze records the merges and the allowed commits (`candidate.composition`). `check` re-reads them against the
+    frozen heads, so a commit added to the candidate after the freeze is named.
+  - Merge resolutions are not judged here (the candidate's files are frozen by hash, and resolutions are reviewed), but
+    each merge's own changes are measured with `git diff-tree --cc` and recorded: the files, the changed lines in the
+    resolved hunks, and the lines in no parent at all (code the merge itself wrote). `write` prints each merge that has
+    any, and `check` prints them again as "frozen merge …" and refuses if the candidate's merges no longer match the
+    record. On C3 `2a5e91978da`, 3 of 13 merges carry one: `7b6a5bffbb4` (openrouter_agent.py, 14 lines, 2 in no
+    parent), `f8b312b47ed` (DocumentSummaryExcerptUnitTest.java, 66, 0) and `b881199095e` (openrouter_agent.py, 12, 0).
+  - `MAX_PR_HEADS` is 32. 20 pull requests were named on 4 Dec.
 - **The pilot's pre-screen settings** (agent 3, 4 Dec: `prescreen_fence` was in neither the freeze nor `/health`).
   - A local freeze requires `prescreen` on and `prescreen_fence` set (true or false) in the run configuration it records.
     The real config reader always fills both from the gateway's defaults, so this refuses only an edited configuration.
