@@ -84,7 +84,7 @@ public class RecommendationCondition {
         switch (type) {
             case "monthrange" -> RuleThreshold.addConditions(list, "getLastDateRecordedInMonths",
                     measurementArgument(measurementParam), value, false, true, false);
-            case "lastValueAsInt" -> RuleThreshold.addConditions(list, type, measurementArgument(measurementParam),
+            case "lastValueAsInt" -> RuleThreshold.addConditions(list, "getLastValueAsInt", measurementArgument(measurementParam),
                     value, false, true, true);
             case "patientAge" -> RuleThreshold.addConditions(list, "getAge", List.of(), value, true, true, true);
             case "isMale" -> list.add(new DSCondition("getGender", "M", "==", "true"));

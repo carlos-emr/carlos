@@ -654,6 +654,21 @@ class FlowsheetCopyRuleRetentionUnitTest extends CarlosUnitTestBase {
                 .containsExactly(message.replace("$NUMMONTHS", "-1"));
     }
 
+    @Test
+    void shouldFireRecommendation_whenLastIntegerValueMatches() throws Exception {
+        MeasurementFlowSheet flowsheet = parse("""
+                <flowsheet name="synthetic">
+                    <item measurement_type="WT">
+                        <rules><recommendation strength="warning" message="Record weight">
+                            <condition type="lastValueAsInt" value="-1"/>
+                        </recommendation></rules>
+                    </item>
+                </flowsheet>
+                """);
+
+        assertThat(flowsheet.getMessages(new MeasurementInfo("1")).getWarnings()).containsExactly("Record weight");
+    }
+
     private static String invalidRecommendation() {
         return """
                 <flowsheet name="synthetic">
