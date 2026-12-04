@@ -10,6 +10,7 @@ import json
 import sys
 import tempfile
 import unittest
+from unittest import mock
 from contextlib import redirect_stdout
 from pathlib import Path
 from types import SimpleNamespace
@@ -553,7 +554,39 @@ class PilotPrescreenSettings(unittest.TestCase):
         out = io.StringIO()
         with redirect_stdout(out):
             self.assertEqual(1, freeze_v2.main(command))
-        self.assertIn("the /health report is not a JSON object", out.getvalue())
+        self.assertIn("the /health report file is not JSON", out.getvalue())
+
+    def test_check_fails_closed_on_a_missing_or_broken_health_file(self):
+        # #6507 review F1: a health file that could not be read was None, and check() then skipped the comparison.
+        freeze = self.build(local=local_measurement())
+        broken = self.root / "broken.json"
+        broken.write_text("not json", encoding="utf-8")
+        listed = self.root / "list.json"
+        listed.write_text("[]", encoding="utf-8")
+        null = self.root / "null.json"
+        null.write_text("null", encoding="utf-8")   # parses to None, the value check() reads as "not given"
+        cases = {self.root / "missing.json": "the /health report file is missing or cannot be read",
+                 broken: "the /health report file is not JSON", listed: "the /health report is not a JSON object",
+                 null: "the /health report is not a JSON object"}
+        for path, problem in cases.items():
+            with self.subTest(file=path.name):
+                health = freeze_v2._health(path)
+                self.assertIsNotNone(health)
+                self.assertEqual([problem], self.check_health(freeze, health))
+
+    def test_the_check_command_passes_an_unreadable_health_file_on_to_the_comparison(self):
+        frozen_file = self.root / "freeze.json"
+        frozen_file.write_text('{"candidate": {}}', encoding="utf-8")
+        (self.root / "broken.json").write_text("{", encoding="utf-8")
+        (self.root / "null.json").write_text("null", encoding="utf-8")
+        for name in ("missing.json", "broken.json", "null.json"):
+            with self.subTest(file=name), mock.patch.object(freeze_v2, "check", return_value=["stop"]) as fake, \
+                    redirect_stdout(io.StringIO()):
+                self.assertEqual(1, freeze_v2.main(["check", "--freeze", str(frozen_file), "--model-identity", LOCAL_ID,
+                                                    "--health-json", str(self.root / name)]))
+                health = fake.call_args.kwargs["health"]
+                self.assertIsInstance(health, freeze_v2.UnreadableHealth)
+                self.assertTrue(freeze_v2.health_problems({}, health))
 
 
 class LocalRunner(unittest.TestCase):
