@@ -40,8 +40,10 @@ import java.util.function.Consumer;
 import java.util.UUID;
 
 import jakarta.ws.rs.Consumes;
+import jakarta.ws.rs.BadRequestException;
 import jakarta.ws.rs.ForbiddenException;
 import jakarta.ws.rs.GET;
+import jakarta.ws.rs.NotFoundException;
 import jakarta.ws.rs.POST;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.PathParam;
@@ -134,6 +136,17 @@ public class ScheduleService extends AbstractServiceImpl {
     private void requireAppointmentRead(LoggedInInfo actor) {
         if (actor == null || !securityInfoManager.hasPrivilegeReadOnly(actor, "_appointment", "r", null)) {
             throw new ForbiddenException("Appointment access denied");
+        }
+    }
+
+    private boolean hasScheduleAdmin(LoggedInInfo actor, String right) {
+        return actor != null && (securityInfoManager.hasPrivilege(actor, "_admin.schedule", right, null)
+                || securityInfoManager.hasPrivilege(actor, "_admin", right, null));
+    }
+
+    private void requireScheduleAdminWrite(LoggedInInfo actor) {
+        if (!hasScheduleAdmin(actor, SecurityInfoManager.WRITE)) {
+            throw new ForbiddenException("Schedule administration access denied");
         }
     }
 
@@ -795,15 +808,13 @@ public class ScheduleService extends AbstractServiceImpl {
     }
 
 
+    /** Replaces a configuration with {@code _admin.schedule} or {@code _admin} write. */
     @POST
     @Path("/searchConfig/{id}")
     @Produces("application/json")
     @Consumes("application/json")
     public Response saveSearchConfig(@PathParam("id") Integer id, SearchConfigTo1 searchConfigTo) {
-        LoggedInInfo loggedInInfo = getLoggedInInfo();
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_appointment", "w", null)) {
-            return Response.status(Response.Status.FORBIDDEN).build();
-        }
+        requireScheduleAdminWrite(getLoggedInInfo());
 
         if (id == null || id.intValue() == 0) {
             return Response.status(Status.BAD_REQUEST)
@@ -1012,12 +1023,16 @@ public class ScheduleService extends AbstractServiceImpl {
     }
 
 
+    /** Adds a configuration with {@code _admin.schedule} or {@code _admin} write. */
     @POST
     @Path("/searchConfig/add")
     @Produces("application/json")
     @Consumes("application/json")
     public AppointmentSearchTo1 addSearchConfig(AppointmentSearchTo1 appointmentSearchTo) {
-
+        requireScheduleAdminWrite(getLoggedInInfo());
+        if (appointmentSearchTo == null) {
+            throw new BadRequestException("Search configuration payload is required");
+        }
 
         AppointmentSearch appointmentSearch = new AppointmentSearch();
         appointmentSearch.setProviderNo(appointmentSearchTo.getProviderNo());
@@ -1038,23 +1053,25 @@ public class ScheduleService extends AbstractServiceImpl {
     }
 
 
+    /** Enables a configuration with {@code _admin.schedule} or {@code _admin} write. */
     @POST
     @Path("/searchConfig/enable/{id}")
     @Produces("application/json")
     @Consumes("application/json")
     public AppointmentSearchTo1 enableSearchConfig(@PathParam("id") Integer id) {
+        requireScheduleAdminWrite(getLoggedInInfo());
 
-        //Will need to disable any searchconfigs that are enabled.
-        AppointmentSearch appointmentSearch = appointmentSearchDao.find(id);
-        appointmentSearch.setActive(true);
-
-
+        AppointmentSearch appointmentSearch = findSearchConfigToToggle(id);
+        // Disable the other active revisions, including on retries of an enable request.
         List<AppointmentSearch> uuidList = appointmentSearchDao.findByUUID(appointmentSearch.getUuid(), true);
         for (AppointmentSearch asearch : uuidList) {
-            asearch.setActive(false);
-            appointmentSearchDao.merge(asearch);
+            if (!id.equals(asearch.getId())) {
+                asearch.setActive(false);
+                appointmentSearchDao.merge(asearch);
+            }
         }
 
+        appointmentSearch.setActive(true);
         appointmentSearchDao.merge(appointmentSearch);
 
         AppointmentSearchTo1 appointmentSearchTo = new AppointmentSearchTo1();
@@ -1069,14 +1086,15 @@ public class ScheduleService extends AbstractServiceImpl {
         return appointmentSearchTo;
     }
 
+    /** Disables a configuration with {@code _admin.schedule} or {@code _admin} write. */
     @POST
     @Path("/searchConfig/disable/{id}")
     @Produces("application/json")
     @Consumes("application/json")
     public AppointmentSearchTo1 disableSearchConfig(@PathParam("id") Integer id) {
+        requireScheduleAdminWrite(getLoggedInInfo());
 
-
-        AppointmentSearch appointmentSearch = appointmentSearchDao.find(id);
+        AppointmentSearch appointmentSearch = findSearchConfigToToggle(id);
         appointmentSearch.setActive(false);
         appointmentSearchDao.merge(appointmentSearch);
 
@@ -1088,5 +1106,12 @@ public class ScheduleService extends AbstractServiceImpl {
         return appointmentSearchTo1;
     }
 
+    private AppointmentSearch findSearchConfigToToggle(Integer id) {
+        AppointmentSearch appointmentSearch = appointmentSearchDao.find(id);
+        if (appointmentSearch == null) {
+            throw new NotFoundException("Search configuration not found");
+        }
+        return appointmentSearch;
+    }
 
 }

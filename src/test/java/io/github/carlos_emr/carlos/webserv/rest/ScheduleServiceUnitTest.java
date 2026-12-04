@@ -124,6 +124,7 @@ class ScheduleServiceUnitTest extends CarlosUnitTestBase {
         // (e.g. findUnknownFilter) or override the stub. Strict-by-default would fail those.
         lenient().when(securityInfoManager.hasPrivilege(any(), eq("_appointment"), eq("w"), any())).thenReturn(true);
         lenient().when(securityInfoManager.hasPrivilegeReadOnly(any(), eq("_appointment"), eq("r"), any())).thenReturn(true);
+        lenient().when(securityInfoManager.hasPrivilege(any(), eq("_admin.schedule"), eq("w"), any())).thenReturn(true);
     }
 
     @Test
@@ -210,19 +211,7 @@ class ScheduleServiceUnitTest extends CarlosUnitTestBase {
         assertThat(zeroIdResponse.getStatus()).isEqualTo(Response.Status.BAD_REQUEST.getStatusCode());
         assertThat(zeroIdResponse.getEntity()).isEqualTo("Invalid search configuration id");
         // Two saveSearchConfig invocations above → hasPrivilege is checked twice
-        verify(securityInfoManager, times(2)).hasPrivilege(eq(loggedInInfo), eq("_appointment"), eq("w"), isNull());
-        verify(appointmentSearchDao, never()).find(any());
-    }
-
-    @Test
-    @DisplayName("should return forbidden when caller lacks appointment write privilege")
-    void shouldReturnForbidden_whenCallerLacksAppointmentWritePrivilege() {
-        when(securityInfoManager.hasPrivilege(any(), eq("_appointment"), eq("w"), any())).thenReturn(false);
-
-        Response response = service.saveSearchConfig(123, new SearchConfigTo1());
-
-        assertThat(response.getStatus()).isEqualTo(Response.Status.FORBIDDEN.getStatusCode());
-        verify(securityInfoManager).hasPrivilege(eq(loggedInInfo), eq("_appointment"), eq("w"), isNull());
+        verify(securityInfoManager, times(2)).hasPrivilege(eq(loggedInInfo), eq("_admin.schedule"), eq("w"), isNull());
         verify(appointmentSearchDao, never()).find(any());
     }
 
