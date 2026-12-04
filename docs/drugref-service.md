@@ -59,7 +59,9 @@ Default allow list (covers loopback, RFC 1918, CGNAT, link-local, and IPv6 ULA/l
 
 ### Customizing the allow list
 
-The allow list is **hardcoded** in the descriptor. Tomcat's `RemoteCIDRValve` splits the `allow` attribute on commas before system-property substitution runs, so `${name:a,b,c}` style placeholders with comma-separated defaults fail to parse — there is no `CATALINA_OPTS` / `-D...` override for this list.
+The valve's allow list is **hardcoded** in the descriptor, so it does not depend on a system property. (The WAR's own descriptor failed to parse for another reason: Tomcat's placeholder default separator is `:-`, and the WAR wrote `${name:a,b}`. DrugRef fixes its descriptor separately.)
+
+DrugRef also checks the caller inside its servlet: loopback is always allowed, and any other caller must be inside `drugref.allowedRemoteAddresses`; `updateDB` and `getUpdateStatus` additionally need `drugref.adminAllowedRemoteAddresses`. The Compose service sets both, in `CATALINA_OPTS`, to the same ranges as the valve. Change the descriptor and those two properties together. DrugRef builds that predate the servlet check ignore the properties.
 
 To change the allow list, edit `.devcontainer/drugref/drugref2.xml` directly (the file is bind-mounted, so changes take effect on the next container restart — no image rebuild needed):
 
@@ -70,7 +72,7 @@ To change the allow list, edit `.devcontainer/drugref/drugref2.xml` directly (th
 
 `RemoteCIDRValve` takes CIDR notation (not regex), comma-separated. Both IPv4 and IPv6 entries are supported in the same list.
 
-`DRUGREF_CATALINA_OPTS` is still exposed on the container for unrelated Tomcat tuning (heap sizing, GC flags, etc.) but does **not** influence the allow list.
+`DRUGREF_CATALINA_OPTS` is still exposed on the container for unrelated Tomcat tuning (heap sizing, GC flags, etc.); it is appended after the settings above and does not change the valve's list.
 
 ### Verifying
 
@@ -124,6 +126,7 @@ The supported configuration is the one the Compose `drugref` service applies:
 | External context descriptor | `.devcontainer/drugref/drugref2.xml` mounted at `/usr/local/tomcat/conf/Catalina/localhost/drugref2.xml` |
 | Database settings | `drugref2.properties` mounted at `/root/drugref2.properties` (DrugRef reads `${user.home}/drugref2.properties`) |
 | Hibernate dialect | `CATALINA_OPTS=-Dhibernate.dialect=org.hibernate.dialect.MariaDBDialect` |
+| Callers from the CARLOS container | `-Ddrugref.allowedRemoteAddresses=...` and `-Ddrugref.adminAllowedRemoteAddresses=...` in the same `CATALINA_OPTS`, naming the descriptor's ranges |
 | Database | MariaDB at the `db_url` host with the `drugref2` schema loaded from `database/mysql/development-drugref.sql` and then `database/mysql/drugref/*.sql`, as `populate_db.sh` does |
 
 Start the database first. Hibernate validates the schema while the context starts, so a database that is missing or still loading takes the whole context down, and it does not retry. DrugRef is ready when `GET /drugref2/DrugrefService` answers HTTP 405, because the XML-RPC servlet accepts only POST. An HTTP 404 there means the context did not deploy; the cause is in `/usr/local/tomcat/logs/localhost.*.log` inside the container, not in `docker logs`.

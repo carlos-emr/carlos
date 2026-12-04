@@ -20,10 +20,13 @@
   RemoteCIDRValve treats these as IPv4 under the hood, so the IPv4 ranges
   above already cover them.
 
-  Values are hardcoded because Tomcat's RemoteCIDRValve splits `allow` on
-  commas before system-property substitution runs, so `${name:a,b,c}` style
-  placeholders with comma-separated defaults fail to parse. If you ever need
-  to override this, replace the attribute value directly.
+  Values are hardcoded so this descriptor does not depend on a system property.
+  (The WAR's own descriptor used to fail for a different reason: Tomcat's
+  placeholder default separator is `:-`, as in `${name:-a,b}`, and the WAR
+  wrote `${name:a,b}`, which Tomcat leaves unexpanded. DrugRef fixes that in its
+  own context.xml.) If you need to change the list, replace the attribute value
+  directly, and keep drugref.allowedRemoteAddresses in docker-compose.yml in step:
+  DrugRef checks the caller again inside its servlet.
 -->
 <Context>
     <Valve className="org.apache.catalina.valves.RemoteCIDRValve"
