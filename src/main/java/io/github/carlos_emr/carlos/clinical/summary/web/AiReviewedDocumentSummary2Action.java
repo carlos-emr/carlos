@@ -279,7 +279,10 @@ public final class AiReviewedDocumentSummary2Action extends ActionSupport {
             }
             return SUCCESS;
         } catch (ClinicalSummaryGenerationException | IOException | IllegalArgumentException | IllegalStateException unavailable) {
-            clearOwned(session, ownedGeneration, observedReview);
+            // A download only reads the review: a cancelled transfer (ClientAbortException is an IOException) or
+            // a source read that failed must not destroy the draft and its approval. The next view re-checks
+            // the source and decides. A revoked authorization (SecurityException, below) still disposes it.
+            clearOwned(session, ownedGeneration, "original".equals(operation) ? null : observedReview);
             if ("original".equals(operation)) {
                 // The download mapping has no view result; an uncommitted failure is a plain 409.
                 if (response.isCommitted()) throw unavailable;

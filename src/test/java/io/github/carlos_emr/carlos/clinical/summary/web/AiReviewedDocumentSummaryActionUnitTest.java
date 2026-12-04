@@ -275,6 +275,26 @@ class AiReviewedDocumentSummaryActionUnitTest {
         verify(response, never()).setHeader(eq("Content-Disposition"), anyString());
         verify(response, never()).getOutputStream();
     }
+    @Test void shouldKeepTheReviewAndItsApproval_whenTheOriginalDownloadIsCancelled() throws Exception {
+        var review = generate(); approve(review); token(review); when(request.getMethod()).thenReturn("GET");
+        when(response.getOutputStream()).thenReturn(new ServletOutputStream() {
+            public void write(int value) throws java.io.IOException { throw new java.io.IOException("FAKE client went away"); }
+            public void write(byte[] value) throws java.io.IOException { throw new java.io.IOException("FAKE client went away"); }
+            public boolean isReady() { return true; }
+            public void setWriteListener(WriteListener listener) { }
+        });
+        assertThat(action.original()).isEqualTo(ActionSupport.NONE);
+        verify(response).sendError(409);
+        assertThat(current()).isSameAs(review);
+        assertThat(review.view(actor, SCOPE, source()).approved()).isTrue();
+    }
+    @Test void shouldKeepTheReview_whenTheSourceCannotBeReadForTheOriginalDownload() throws Exception {
+        var review = generate(); token(review); when(request.getMethod()).thenReturn("GET");
+        when(context.currentSource(any())).thenThrow(new IllegalStateException("FAKE source unreadable"));
+        assertThat(action.original()).isEqualTo(ActionSupport.NONE);
+        verify(response).sendError(409);
+        assertThat(current()).isSameAs(review);
+    }
     private void correction(DocumentSummaryReviewSession review, String overview, String... texts) {
         token(review);
         when(request.getMethod()).thenReturn("POST");
