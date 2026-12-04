@@ -66,7 +66,11 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  *   <li><b>Username Lockout:</b> Blocks an account at one client address after repeated failed
  *       login attempts from that address (when login_lock=true). The count is per (user name,
  *       address), so failures from one address cannot lock the account's owner out from
- *       another, and letter-case variants of a user name share one count.</li>
+ *       another, and letter-case variants of a user name share one count. The trade-off is
+ *       deliberate: guessing spread over K addresses gets about K times login_max_failed_times
+ *       tries per window against one account. Those tries are bounded by the per-address IP
+ *       block above and the front-door rate limit on /login; a per-account cap would again let
+ *       anyone lock any user out from anywhere by naming them.</li>
  *   <li><b>LAN Exemption:</b> Exempts local network IPs from brute force protection</li>
  *   <li><b>Timeout Management:</b> Automatically removes expired block entries</li>
  *   <li><b>Configurable Thresholds:</b> Uses login_max_failed_times and login_max_duration properties</li>
