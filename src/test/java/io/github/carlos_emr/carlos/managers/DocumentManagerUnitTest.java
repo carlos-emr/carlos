@@ -62,6 +62,24 @@ import static org.mockito.Mockito.*;
 @SuppressWarnings("java:S8692")
 class DocumentManagerUnitTest extends CarlosUnitTestBase {
 
+    @Test
+    void shouldReturnOnlyReadableRecords_fromAnOrderedSyncBatch() {
+        Date after = new Date(1000);
+        Document first = mock(Document.class);
+        Document second = mock(Document.class);
+        when(first.getId()).thenReturn(1);
+        when(second.getId()).thenReturn(2);
+        when(first.getUpdatedatetime()).thenReturn(new Date(2000));
+        when(second.getUpdatedatetime()).thenReturn(new Date(2000));
+        when(mockDocumentDao.findByUpdateDateAndId(after, Integer.MAX_VALUE, 3)).thenReturn(List.of(first, second));
+        when(mockSecurityInfoManager.hasPrivilege(loggedInInfo, "_edoc", "r", "")).thenReturn(true);
+
+        List<Document> visible = manager.getDocumentsUpdateAfterDateForSync(loggedInInfo, after, 2,
+                rows -> rows.stream().filter(row -> row == second).toList());
+
+        assertThat(visible).containsExactly(second);
+    }
+
     @Mock private DocumentDao mockDocumentDao;
     @Mock private CtlDocumentDao mockCtlDocumentDao;
     @Mock private NioFileManager mockNioFileManager;

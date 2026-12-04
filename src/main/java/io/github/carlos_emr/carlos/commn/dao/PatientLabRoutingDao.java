@@ -45,6 +45,8 @@ public interface PatientLabRoutingDao extends AbstractDao<PatientLabRouting>, Cd
 
     public PatientLabRouting findDemographicByLabId(Integer labId);
 
+    List<PatientLabRouting> findDocRoutesByDocumentNos(Collection<Integer> documentNos);
+
     public PatientLabRouting findDemographics(String labType, Integer labNo);
 
     public List<PatientLabRouting> findDocByDemographic(Integer docNum);

@@ -89,7 +89,7 @@ class DemographicWsEndpointTest extends CarlosSoapTestBase {
         registerMock(io.github.carlos_emr.carlos.managers.SecurityInfoManager.class, visibility);
         when(visibility.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("r"), nullable(String.class)))
                 .thenReturn(true);
-        when(visibility.hasPrivilegeReadOnly(any(LoggedInInfo.class), eq("_demographic"), eq("r"), anyString()))
+        when(visibility.hasPrivilegeReadOnlyOrThrow(any(LoggedInInfo.class), eq("_demographic"), eq("r"), anyString()))
                 .thenReturn(true);
         when(visibility.isAllowedAccessToPatientRecord(any(LoggedInInfo.class), anyInt())).thenReturn(true);
         injectDependency(ws, "demographicManager", demographicManager);

@@ -345,6 +345,8 @@ public class DocumentDaoIntegrationTest extends CarlosTestBase {
 
             // Then
             assertThat(result).hasSize(1);
+            assertThat(documentDao.findByUpdateDateAndId(yesterday, Integer.MAX_VALUE, 10))
+                    .containsExactlyElementsOf(result);
             assertThat(result.get(0).getDoctype()).isEqualTo("lab");
         }
 

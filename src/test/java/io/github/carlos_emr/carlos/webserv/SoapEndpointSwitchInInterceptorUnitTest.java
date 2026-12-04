@@ -36,6 +36,8 @@ class SoapEndpointSwitchInInterceptorUnitTest {
             "LabUploadService,BookingService | /ws/LabUploadService | true",
             "  labuploadservice  | /ws/LabUploadService/ | true",
             "* | /ws/LoginService | true",
+            "Booking\u017Fervice | /ws/BookingService | false",
+            "BookingService | /ws/Booking\u017Fervice | false",
             "LabUpload | /ws/LabUploadService | false",
             "BookingService | /ws/DocumentService | false",
             " | /ws/LabUploadService | false"

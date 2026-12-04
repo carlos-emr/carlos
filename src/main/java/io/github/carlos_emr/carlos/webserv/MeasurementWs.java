@@ -77,7 +77,9 @@ public class MeasurementWs extends AbstractWs {
         requirePrivilege(MEASUREMENT_OBJECT, "r");
         Measurement measurement = measurementManager.getMeasurement(getLoggedInInfo(), measurementId);
         if (measurement != null) {
-            requirePatientAccess(MEASUREMENT_OBJECT, "r", measurement.getDemographicId());
+            if (!checkPatientAccess(MEASUREMENT_OBJECT, "r", measurement.getDemographicId())) {
+                return null;
+            }
             projections.requireSoapSupported(measurement.getDemographicId(), java.util.Set.of("CareElements"));
         }
         return (MeasurementTransfer.toTransfer(measurement));
@@ -86,9 +88,9 @@ public class MeasurementWs extends AbstractWs {
     public MeasurementTransfer[] getMeasurementsCreatedAfterDate(Date updatedAfterThisDateExclusive, int itemsToReturn) {
         requirePrivilege(MEASUREMENT_OBJECT, "r");
         LoggedInInfo caller = getLoggedInInfo();
-        List<Measurement> results = readablePage(updatedAfterThisDateExclusive, false, itemsToReturn,
-                (after, limit) -> measurementManager.getCreatedAfterDate(caller, after, limit),
-                patientRows(MEASUREMENT_OBJECT, Measurement::getDemographicId), Measurement::getCreateDate);
+        List<Measurement> results = measurementManager.getCreatedAfterDateForSync(caller,
+                updatedAfterThisDateExclusive, itemsToReturn,
+                rows -> readableRows(MEASUREMENT_OBJECT, rows, Measurement::getDemographicId));
         projections.requireSoapFeedSupported(java.util.Set.of("CareElements"));
         return (MeasurementTransfer.toTransfers(results));
     }

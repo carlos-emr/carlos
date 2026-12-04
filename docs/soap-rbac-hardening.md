@@ -24,9 +24,11 @@ Three behaviours are worth knowing:
   patient is known from the request, SOAP checks both before the clinical load. When it
   is known from a stored record, SOAP checks both before constructing the response.
 - **Bulk reads.** Search and sync omit rows the caller cannot read. The read-only
-  check and chart-access result are reused within a request for rows from the same
-  patient. Date-based SOAP feeds can advance past up to 20 entirely hidden pages
-  when their date cursor makes progress. Schedule sync applies patient scope alongside
+  check and chart-access result are reused within each batch for rows from the same
+  patient. Allergy, document, measurement, prescription, and prevention sync scan
+  date-and-ID ordered batches through hidden records and include the remaining readable
+  records at the last returned timestamp. A timestamp group that exceeds the maximum
+  page size faults so clients can detect the incomplete sync. Schedule sync applies patient scope alongside
   the existing consent filter and uses the existing timestamp-and-ID cursor for keyset clients.
   Program/provider/date reads preserve the optional patient parameter and the corresponding
   CDS projection checks. They apply patient permissions to rows returned without a named patient.
@@ -100,6 +102,10 @@ The service names are `AllergyService`, `BookingService`, `DemographicService`, 
 
 SOAP credential authentication requires an existing active provider. Changes to MFA, forced-reset
 and shared lockout behavior are pending an integration compatibility decision.
+
+For appointment edits, SOAP clients can echo the existing `updateDateTime` field from the
+appointment they read. The server rejects the edit if the stored appointment has changed.
+Requests that omit the timestamp retain the legacy last-writer-wins behavior.
 
 ## Upgrade checklist
 

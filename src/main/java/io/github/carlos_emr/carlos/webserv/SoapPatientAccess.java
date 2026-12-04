@@ -24,13 +24,10 @@ package io.github.carlos_emr.carlos.webserv;
 
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import org.apache.cxf.binding.soap.SoapFault;
 
-import java.util.Date;
 import java.util.HashMap;
-import java.util.List;
 import java.util.Map;
-import java.util.Objects;
-import java.util.function.BiFunction;
 import java.util.function.Function;
 import java.util.function.Predicate;
 
@@ -40,8 +37,6 @@ import java.util.function.Predicate;
  * @since 2026-12-04
  */
 final class SoapPatientAccess {
-    static final int MAX_BLOCKED_PAGES = 20;
-
     private SoapPatientAccess() {
     }
 
@@ -52,7 +47,7 @@ final class SoapPatientAccess {
         }
         String scope = patient.toString();
         return (readOnly
-                ? security.hasPrivilegeReadOnly(caller, object, privilege, scope)
+                ? security.hasPrivilegeReadOnlyOrThrow(caller, object, privilege, scope)
                 : security.hasPrivilege(caller, object, privilege, scope))
                 && security.isAllowedAccessToPatientRecord(caller, patient);
     }
@@ -60,33 +55,13 @@ final class SoapPatientAccess {
     static <T> Predicate<T> patientRows(SecurityInfoManager security, LoggedInInfo caller, String object,
             Function<T, Integer> patient) {
         Map<Integer, Boolean> decisions = new HashMap<>();
-        return row -> row != null && decisions.computeIfAbsent(patient.apply(row),
-                id -> allowed(security, caller, object, SecurityInfoManager.READ, id, true));
-    }
-
-    static <T> List<T> readablePage(Date after, boolean inclusive, int limit,
-            BiFunction<Date, Integer, List<T>> fetch, Predicate<T> readable, Function<T, Date> cursor) {
-        Date position = after;
-        for (int attempt = 0; attempt < MAX_BLOCKED_PAGES; attempt++) {
-            List<T> rows = fetch.apply(position, limit);
-            if (rows == null || rows.isEmpty()) {
-                break;
+        return row -> {
+            try {
+                return row != null && decisions.computeIfAbsent(patient.apply(row),
+                        id -> allowed(security, caller, object, SecurityInfoManager.READ, id, true));
+            } catch (RuntimeException failure) {
+                throw new SoapFault("Patient access could not be verified", failure, SoapFault.FAULT_CODE_SERVER);
             }
-            List<T> visible = rows.stream().filter(readable).toList();
-            if (!visible.isEmpty()) {
-                return visible;
-            }
-            Date last = rows.stream().filter(Objects::nonNull).map(cursor)
-                    .filter(Objects::nonNull).max(Date::compareTo).orElse(null);
-            if (last == null || (inclusive && last.getTime() == Long.MAX_VALUE)) {
-                break;
-            }
-            Date next = inclusive ? new Date(last.getTime() + 1L) : last;
-            if (position != null && !next.after(position)) {
-                break;
-            }
-            position = next;
-        }
-        return List.of();
+        };
     }
 }

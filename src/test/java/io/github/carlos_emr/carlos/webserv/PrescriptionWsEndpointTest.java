@@ -32,6 +32,7 @@ import java.util.Calendar;
 import java.util.Collections;
 import java.util.Date;
 import java.util.List;
+import java.util.function.Function;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -132,8 +133,8 @@ class PrescriptionWsEndpointTest extends CarlosSoapTestBase {
             p.setDemographicId(123);
             p.setComments("Synthetic prescription");
             prescriptions.add(p);
-            when(prescriptionManager.getPrescriptionUpdatedAfterDate(any(LoggedInInfo.class), any(Date.class), anyInt()))
-                .thenReturn(prescriptions);
+            when(prescriptionManager.getPrescriptionUpdatedAfterDateForSync(any(LoggedInInfo.class), any(Date.class), anyInt(), any()))
+                .thenAnswer(call -> call.<Function<List<Prescription>, List<Prescription>>>getArgument(3).apply(prescriptions));
 
             PrescriptionWs proxy = createClient(PrescriptionWs.class);
             PrescriptionTransfer[] result = proxy.getPrescriptionUpdatedAfterDate(new Date(), 10);
@@ -146,8 +147,8 @@ class PrescriptionWsEndpointTest extends CarlosSoapTestBase {
 
         @DisplayName("should contain no SOAP entries when no results")
         void shouldContainNoSoapEntries_whenNoResults() {
-            when(prescriptionManager.getPrescriptionUpdatedAfterDate(any(LoggedInInfo.class), any(Date.class), anyInt()))
-                .thenReturn(new ArrayList<>());
+            when(prescriptionManager.getPrescriptionUpdatedAfterDateForSync(any(LoggedInInfo.class), any(Date.class), anyInt(), any()))
+                .thenAnswer(call -> call.<Function<List<Prescription>, List<Prescription>>>getArgument(3).apply(new ArrayList<>()));
 
             PrescriptionWs proxy = createClient(PrescriptionWs.class);
             PrescriptionTransfer[] result = proxy.getPrescriptionUpdatedAfterDate(new Date(), 10);

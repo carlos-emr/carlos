@@ -185,11 +185,6 @@ public class DemographicWs extends AbstractWs {
      * cannot see" is exactly what a {@code _demographic$<id>} override exists to hide. Callers reach
      * this only after the coarse {@code _demographic r} check at the endpoint, so a caller with no
      * demographic rights at all still gets a fault rather than a silently empty result list.</p>
-     *
-     * <p>Known limit: {@code SecurityInfoManagerImpl.hasPrivilege} catches its own infrastructure
-     * exceptions and returns false, so a transient database failure during one patient's check is
-     * indistinguishable here from a deliberate deny, and that patient drops out of the results.
-     * Only the manager can tell those two apart; fixing it belongs there, not in this loop.</p>
      */
     private List<Demographic> filterReadableDemographics(List<Demographic> demographics) {
         return demographics == null ? List.of()
@@ -200,6 +195,7 @@ public class DemographicWs extends AbstractWs {
         LoggedInInfo loggedInInfo = getLoggedInInfo();
         var visibility = loggedInInfo == null ? null : getSecurityInfoManager();
         if (visibility == null || !visibility.hasPrivilege(loggedInInfo, DEMOGRAPHIC_OBJECT, "r", null)) {
+            auditDenial(loggedInInfo, DEMOGRAPHIC_OBJECT, "r", null);
             throw new SecurityException("Patient discovery is not authorized");
         }
         if (lastUpdate == null) throw new IllegalArgumentException("lastUpdate is required");

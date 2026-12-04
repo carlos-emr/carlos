@@ -383,6 +383,23 @@ public class ScheduleManagerUnitTest extends ScheduleUnitTestBase {
 
     @Test
     @Tag("update")
+    void shouldRejectEditsForTheStoredPatient_whenChartAccessIsDenied() {
+        Appointment current = createTestAppointment(77, TEST_PROVIDER, new Date());
+        when(mockOscarAppointmentDao.findForUpdate(77)).thenReturn(current);
+        when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(mockLoggedInInfo, TEST_DEMO_NO))
+                .thenReturn(false);
+
+        assertThatThrownBy(() -> scheduleManager.updateAppointment(mockLoggedInInfo, 77, null, row -> {
+            throw new AssertionError("Unauthorized edit callback ran");
+        })).isInstanceOf(jakarta.ws.rs.ForbiddenException.class)
+                .hasMessage("Patient record access denied");
+
+        verifyNoInteractions(mockAppointmentArchiveDao);
+        verify(mockOscarAppointmentDao, never()).merge(any());
+    }
+
+    @Test
+    @Tag("update")
     void shouldAuditTheEditUnderTheAppointmentAndItsPatient_whenAnUpdateIsSaved() {
         Appointment current = createTestAppointment(77, TEST_PROVIDER, new Date());
         current.setDemographicNo(TEST_DEMO_NO);
@@ -862,6 +879,8 @@ public class ScheduleManagerUnitTest extends ScheduleUnitTestBase {
             restricted.setDemographicNo(TEST_DEMO_NO + 1);
 
             grantSyncAppointmentRead();
+            when(mockSecurityInfoManager.hasPrivilegeReadOnly(mockLoggedInInfo,
+                    "_appointment", "r", Integer.toString(TEST_DEMO_NO + 1))).thenReturn(true);
             when(mockOscarAppointmentDao.findByUpdateDateAndId(afterDate, Integer.MAX_VALUE, 11))
                 .thenReturn(List.of(readable, restricted));
             when(mockSecurityInfoManager.hasPrivilege(

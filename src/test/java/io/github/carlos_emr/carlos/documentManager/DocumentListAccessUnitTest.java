@@ -95,6 +95,25 @@ class DocumentListAccessUnitTest extends CarlosUnitTestBase {
                 .isInstanceOf(IllegalStateException.class);
     }
 
+    @Test void shouldFilterByEveryStoredOwner_usingBatchedLinksAndRoutes() {
+        var allowed = new Document(42);
+        var denied = new Document(43);
+        var routedOwner = new PatientLabRouting();
+        routedOwner.setLabNo(43);
+        routedOwner.setDemographicNo(11);
+        when(links.findDemographicLinksByDocumentNos(List.of(42, 43))).thenReturn(List.of(link(10)));
+        when(routes.findDocRoutesByDocumentNos(List.of(42, 43))).thenReturn(List.of(routedOwner));
+        when(security.hasPrivilegeReadOnlyOrThrow(user, "_edoc", "r", null)).thenReturn(true);
+        when(security.hasPrivilegeReadOnlyOrThrow(user, "_edoc", "r", "10")).thenReturn(true);
+
+        assertThat(DocumentListAccess.readableStoredDocuments(user, security, List.of(allowed, denied)))
+                .containsExactly(allowed);
+        verify(links).findDemographicLinksByDocumentNos(List.of(42, 43));
+        verify(routes).findDocRoutesByDocumentNos(List.of(42, 43));
+        verify(links, never()).findByDocumentNoAndModule(anyInt(), anyString());
+        verify(routes, never()).findByLabNoAndLabType(anyInt(), anyString());
+    }
+
     @ParameterizedTest @ValueSource(strings={"0", "-1", "2147483648", "no-patient"})
     void malformedPatientsDoNotBecomeAReadableContext(String patient) {
         assertThat(DocumentListAccess.mayReadPatient(user, security, patient)).isFalse();

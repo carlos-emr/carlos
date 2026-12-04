@@ -49,6 +49,27 @@ class AppointmentUpdatePagesUnitTest {
         assertThat(page.hasMore()).isTrue(); assertThat(page.afterId()).isEqualTo(1200);
         assertThat(queries.get()).isGreaterThan(500);
     }
+    @Test void shouldReturnReadableTimestampTies_afterMoreThanTwentyHiddenBatches() {
+        var source = rows(47);
+        source.getLast().setUpdateDateTime(new Date(2000));
+        for (boolean inclusive : List.of(true, false)) {
+            var queries = new AtomicInteger();
+            var page = AppointmentUpdatePages.soapFeed(new Date(inclusive ? 1000 : 0), inclusive, 1,
+                    (position, batch) -> {
+                        queries.incrementAndGet();
+                        return source.stream()
+                                .filter(row -> row.getUpdateDateTime().getTime() > position.millis()
+                                        || row.getUpdateDateTime().getTime() == position.millis()
+                                        && row.getId() > position.id())
+                                .limit(batch).toList();
+                    },
+                    batch -> batch.stream().filter(row -> row.getId() >= 45).toList(),
+                    Appointment::getUpdateDateTime, Appointment::getId);
+
+            assertThat(page).extracting(Appointment::getId).containsExactly(45, 46);
+            assertThat(queries.get()).isGreaterThan(20);
+        }
+    }
     @Test void shouldReturnATruthfulEmptyEnd_onlyAfterScanningAllBlockedRecords() {
         var queries = new AtomicInteger();
         var page = read(rows(1200),new Date(0),Integer.MAX_VALUE,1,batch -> List.of(),queries);

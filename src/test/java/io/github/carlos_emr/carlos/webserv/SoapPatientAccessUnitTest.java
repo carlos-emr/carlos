@@ -27,11 +27,10 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
-import java.util.ArrayList;
-import java.util.Date;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -55,41 +54,29 @@ class SoapPatientAccessUnitTest {
     void shouldUseReadOnlyPolicyAndChartAccess_oncePerPatientInAFeed() {
         SecurityInfoManager policy = mock(SecurityInfoManager.class);
         LoggedInInfo caller = mock(LoggedInInfo.class);
-        when(policy.hasPrivilegeReadOnly(caller, "_rx", "r", "11")).thenReturn(true);
-        when(policy.hasPrivilegeReadOnly(caller, "_rx", "r", "12")).thenReturn(true);
+        when(policy.hasPrivilegeReadOnlyOrThrow(caller, "_rx", "r", "11")).thenReturn(true);
+        when(policy.hasPrivilegeReadOnlyOrThrow(caller, "_rx", "r", "12")).thenReturn(true);
         when(policy.isAllowedAccessToPatientRecord(caller, 12)).thenReturn(true);
 
         var visible = SoapPatientAccess.<Integer>patientRows(policy, caller, "_rx", id -> id);
 
         assertThat(List.of(11, 11, 12, 12, 0).stream().filter(visible).toList()).containsExactly(12, 12);
-        verify(policy).hasPrivilegeReadOnly(caller, "_rx", "r", "11");
+        verify(policy).hasPrivilegeReadOnlyOrThrow(caller, "_rx", "r", "11");
         verify(policy).isAllowedAccessToPatientRecord(caller, 11);
         verify(policy).isAllowedAccessToPatientRecord(caller, 12);
     }
 
     @Test
-    void shouldAdvanceBeyondBlockedPage_whenCursorIsInclusive() {
-        List<Date> calls = new ArrayList<>();
+    void shouldFaultTheFeed_whenThePolicyCannotBeRead() {
+        SecurityInfoManager policy = mock(SecurityInfoManager.class);
+        LoggedInInfo caller = mock(LoggedInInfo.class);
+        when(policy.hasPrivilegeReadOnlyOrThrow(caller, "_rx", "r", "11"))
+                .thenThrow(new IllegalStateException("Private database diagnostic"));
+        var readable = SoapPatientAccess.<Integer>patientRows(policy, caller, "_rx", id -> id);
 
-        List<Date> rows = SoapPatientAccess.readablePage(new Date(0), true, 3, (after, limit) -> {
-            calls.add(after);
-            return after.getTime() == 0 ? List.of(new Date(3), new Date(5)) : List.of(new Date(9));
-        }, row -> row.getTime() > 6, row -> row);
-
-        assertThat(calls).containsExactly(new Date(0), new Date(6));
-        assertThat(rows).containsExactly(new Date(9));
-    }
-
-    @Test
-    void shouldStopAfterBoundedWork_whenEveryPageIsBlocked() {
-        List<Date> calls = new ArrayList<>();
-
-        List<Date> rows = SoapPatientAccess.readablePage(new Date(0), false, 1, (after, limit) -> {
-            calls.add(after);
-            return List.of(new Date(after.getTime() + 1));
-        }, row -> false, row -> row);
-
-        assertThat(rows).isEmpty();
-        assertThat(calls).hasSize(SoapPatientAccess.MAX_BLOCKED_PAGES);
+        assertThatThrownBy(() -> readable.test(11))
+                .isInstanceOf(org.apache.cxf.binding.soap.SoapFault.class)
+                .hasMessage("Patient access could not be verified");
+        verify(policy, org.mockito.Mockito.never()).isAllowedAccessToPatientRecord(caller, 11);
     }
 }

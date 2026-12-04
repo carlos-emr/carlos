@@ -128,6 +128,13 @@ public class SecurityInfoManagerImpl implements SecurityInfoManager {
         return evaluatePrivilege(loggedInInfo, objectName, privilege, demographicNo, false);
     }
 
+    @Override
+    public boolean hasPrivilegeReadOnlyOrThrow(LoggedInInfo loggedInInfo, String objectName,
+            String privilege, String demographicNo) {
+        return evaluatePrivilege(loggedInInfo, objectName, privilege, demographicNo, false,
+                roleNames(loggedInInfo), OscarRoleObjectPrivilege::getPrivilegeProp);
+    }
+
     // Existing shared privilege evaluator; locale-safe hardening tracked in #2496.
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "Existing shared privilege evaluator; locale-safe hardening tracked in #2496")
     private boolean evaluatePrivilege(LoggedInInfo loggedInInfo, String objectName, String privilege,

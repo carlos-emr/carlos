@@ -1116,6 +1116,15 @@ public class SecurityInfoManagerUnitTest extends CarlosUnitTestBase {
         }
 
         @Test
+        void shouldPropagatePolicyStoreFailure_forSyncPrivilegeChecks() {
+            var unavailable = new IllegalStateException("Policy store unavailable");
+            when(mockSecObjPrivilegeDao.findByObjectNames(any())).thenThrow(unavailable);
+
+            assertThatThrownBy(() -> securityInfoManager.hasPrivilegeReadOnlyOrThrow(
+                    mockLoggedInInfo, "_demographic", SecurityInfoManager.READ, "1")).isSameAs(unavailable);
+        }
+
+        @Test
         void shouldPropagatePatientDirective_whenBulkPrivilegeReadThrowsDirective() {
             var directive = new PatientDirectiveException("restricted");
             when(mockSecObjPrivilegeDao.findByObjectNames(any())).thenThrow(directive);

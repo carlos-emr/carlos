@@ -71,6 +71,10 @@ public interface DocumentManager {
 
     public List<Document> getDocumentsUpdateAfterDate(LoggedInInfo loggedInInfo, Date updatedAfterThisDateExclusive, int itemsToReturn);
 
+    /** Reads the next visible SOAP sync page, including any tie at its final timestamp. */
+    List<Document> getDocumentsUpdateAfterDateForSync(LoggedInInfo caller, Date after, int limit,
+            java.util.function.Function<List<Document>, List<Document>> visible);
+
     public List<Document> getDocumentsByDemographicIdUpdateAfterDate(LoggedInInfo loggedInInfo, Integer demographicId, Date updatedAfterThisDateExclusive);
 
     public List<Document> getDocumentsByProgramProviderDemographicDate(LoggedInInfo loggedInInfo, Integer programId, String providerNo, Integer demographicId, Calendar updatedAfterThisDateExclusive, int itemsToReturn);

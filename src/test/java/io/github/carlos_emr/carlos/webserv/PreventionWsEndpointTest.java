@@ -34,6 +34,7 @@ import java.util.Calendar;
 import java.util.Collections;
 import java.util.Date;
 import java.util.List;
+import java.util.function.Function;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -135,8 +136,8 @@ class PreventionWsEndpointTest extends CarlosSoapTestBase {
         Prevention record = new Prevention();
         record.setDemographicId(123);
         markImported(record);
-        when(preventionManager.getUpdatedAfterDate(any(LoggedInInfo.class), any(Date.class), anyInt()))
-                .thenReturn(List.of(record));
+        when(preventionManager.getUpdatedAfterDateForSync(any(LoggedInInfo.class), any(Date.class), anyInt(), any()))
+                .thenAnswer(call -> call.<Function<List<Prevention>, List<Prevention>>>getArgument(3).apply(List.of(record)));
         assertThatThrownBy(() -> createClient(PreventionPort.class).getPreventionsUpdatedAfterDate(new Date(), 10))
                 .hasMessageContaining("precision-aware");
     }
@@ -208,8 +209,8 @@ class PreventionWsEndpointTest extends CarlosSoapTestBase {
             p.setPreventionType("Flu");
             p.setPreventionDate(java.sql.Date.valueOf("2019-01-01"));
             preventions.add(p);
-            when(preventionManager.getUpdatedAfterDate(any(LoggedInInfo.class), any(Date.class), anyInt()))
-                .thenReturn(preventions);
+            when(preventionManager.getUpdatedAfterDateForSync(any(LoggedInInfo.class), any(Date.class), anyInt(), any()))
+                .thenAnswer(call -> call.<Function<List<Prevention>, List<Prevention>>>getArgument(3).apply(preventions));
 
             PreventionPort proxy = createClient(PreventionPort.class);
             PreventionTransfer[] result = proxy.getPreventionsUpdatedAfterDate(new Date(), 10);
@@ -222,8 +223,8 @@ class PreventionWsEndpointTest extends CarlosSoapTestBase {
 
         @DisplayName("should contain no SOAP entries when no results")
         void shouldContainNoSoapEntries_whenNoResults() {
-            when(preventionManager.getUpdatedAfterDate(any(LoggedInInfo.class), any(Date.class), anyInt()))
-                .thenReturn(new ArrayList<>());
+            when(preventionManager.getUpdatedAfterDateForSync(any(LoggedInInfo.class), any(Date.class), anyInt(), any()))
+                .thenAnswer(call -> call.<Function<List<Prevention>, List<Prevention>>>getArgument(3).apply(new ArrayList<>()));
 
             PreventionPort proxy = createClient(PreventionPort.class);
             PreventionTransfer[] result = proxy.getPreventionsUpdatedAfterDate(new Date(), 10);

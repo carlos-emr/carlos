@@ -68,8 +68,7 @@ public class PrescriptionWs extends AbstractWs {
         LoggedInInfo loggedInInfo = getLoggedInInfo();
         Prescription prescription = prescriptionManager.getPrescription(loggedInInfo, prescriptionId);
 
-        if (prescription != null) {
-            requirePatientAccess(RX_OBJECT, "r", prescription.getDemographicId());
+        if (prescription != null && checkPatientAccess(RX_OBJECT, "r", prescription.getDemographicId())) {
             List<Drug> drugs = prescriptionManager.getDrugsByScriptNo(loggedInInfo, prescription.getId(), false);
             return (PrescriptionTransfer.toTransfer(prescription, drugs));
         }
@@ -87,9 +86,8 @@ public class PrescriptionWs extends AbstractWs {
     public PrescriptionTransfer[] getPrescriptionUpdatedAfterDate(Date updatedAfterThisDateExclusive, int itemsToReturn) {
         requirePrivilege(RX_OBJECT, "r");
         LoggedInInfo loggedInInfo = getLoggedInInfo();
-        List<Prescription> prescriptions = readablePage(updatedAfterThisDateExclusive, false, itemsToReturn,
-                (after, limit) -> prescriptionManager.getPrescriptionUpdatedAfterDate(loggedInInfo, after, limit),
-                patientRows(RX_OBJECT, Prescription::getDemographicId), Prescription::getLastUpdateDate);
+        List<Prescription> prescriptions = prescriptionManager.getPrescriptionUpdatedAfterDateForSync(loggedInInfo,
+                updatedAfterThisDateExclusive, itemsToReturn, rows -> readableRows(RX_OBJECT, rows, Prescription::getDemographicId));
         return (PrescriptionTransfer.getTransfers(loggedInInfo, prescriptions));
     }
 

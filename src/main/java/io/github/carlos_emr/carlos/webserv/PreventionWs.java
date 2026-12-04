@@ -70,8 +70,7 @@ public class PreventionWs extends AbstractWs {
 
         Prevention prevention = preventionManager.getPrevention(loggedInInfo, preventionId);
 
-        if (prevention != null) {
-            requirePatientAccess("_prevention", "r", prevention.getDemographicId());
+        if (prevention != null && checkPatientAccess("_prevention", "r", prevention.getDemographicId())) {
             projections.requireSoapSupported(prevention.getDemographicId(), java.util.Set.of("Immunizations"));
             List<PreventionExt> preventionExts = preventionManager.getPreventionExtByPrevention(loggedInInfo, prevention.getId());
             return (PreventionTransfer.toTransfer(prevention, preventionExts, dateService.getDate(prevention)));
@@ -83,9 +82,8 @@ public class PreventionWs extends AbstractWs {
     public PreventionTransfer[] getPreventionsUpdatedAfterDate(Date updatedAfterThisDateExclusive, int itemsToReturn) {
         requirePrivilege("_prevention", "r");
         LoggedInInfo loggedInInfo = getLoggedInInfo();
-        List<Prevention> preventions = readablePage(updatedAfterThisDateExclusive, false, itemsToReturn,
-                (after, limit) -> preventionManager.getUpdatedAfterDate(loggedInInfo, after, limit),
-                patientRows("_prevention", Prevention::getDemographicId), Prevention::getLastUpdateDate);
+        List<Prevention> preventions = preventionManager.getUpdatedAfterDateForSync(loggedInInfo,
+                updatedAfterThisDateExclusive, itemsToReturn, rows -> readableRows("_prevention", rows, Prevention::getDemographicId));
         projections.requireSoapFeedSupported(java.util.Set.of("Immunizations"));
         return (PreventionTransfer.getTransfers(loggedInInfo, preventions, preventionManager, dateService));
     }

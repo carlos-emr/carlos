@@ -29,6 +29,7 @@ import io.github.carlos_emr.carlos.webserv.transfer_objects.DocumentTransfer;
 import java.util.Calendar;
 import java.util.Date;
 import java.util.List;
+import java.util.function.Function;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
@@ -46,6 +47,9 @@ class CdsDocumentWsUnitTest extends CarlosSoapTestBase {
         metadata = unfiledDocumentFixtures();
         var security = mock(io.github.carlos_emr.carlos.managers.SecurityInfoManager.class);
         when(security.hasPrivilege(
+                        any(LoggedInInfo.class), eq("_edoc"), eq("r"), nullable(String.class)))
+                .thenReturn(true);
+        when(security.hasPrivilegeReadOnlyOrThrow(
                         any(LoggedInInfo.class), eq("_edoc"), eq("r"), nullable(String.class)))
                 .thenReturn(true);
         registerMock(io.github.carlos_emr.carlos.managers.SecurityInfoManager.class, security);
@@ -82,9 +86,9 @@ class CdsDocumentWsUnitTest extends CarlosSoapTestBase {
         Document ordinary = storedDocument(1);
         Document imported = storedDocument(2);
         imported.setCdsContentPrecision("YEAR");
-        when(documents.getDocumentsUpdateAfterDate(
-                        any(LoggedInInfo.class), any(Date.class), eq(10)))
-                .thenReturn(List.of(ordinary, imported));
+        when(documents.getDocumentsUpdateAfterDateForSync(
+                        any(LoggedInInfo.class), any(Date.class), eq(10), any()))
+                .thenAnswer(call -> call.<Function<List<Document>, List<Document>>>getArgument(3).apply(List.of(ordinary, imported)));
         assertThatThrownBy(
                         () ->
                                 createClient(DocumentWs.class)

@@ -186,6 +186,8 @@ public abstract class CarlosSoapTestBase extends CarlosUnitTestBase {
             .thenReturn(true);
         when(policy.hasPrivilegeReadOnly(same(mockLoggedInInfo), anyString(), anyString(), nullable(String.class)))
             .thenReturn(true);
+        when(policy.hasPrivilegeReadOnlyOrThrow(same(mockLoggedInInfo), anyString(), anyString(), nullable(String.class)))
+            .thenReturn(true);
         when(policy.isAllowedAccessToPatientRecord(same(mockLoggedInInfo), anyInt())).thenReturn(true);
 
         JaxWsServerFactoryBean sf = new JaxWsServerFactoryBean();

@@ -38,6 +38,7 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import org.apache.commons.lang3.StringUtils;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 
 /**
@@ -83,8 +84,27 @@ public final class DocumentPatientLink {
                 .findByLabNoAndLabType(documentNo, "DOC")) {
             requirePatientAccess(info, route.getDemographicNo(), security, checkedPatients);
         }
-        requireProgramAccess(info, documentNo);
-        requireQueueAccess(info, documentNo, security);
+        requireProgramAccess(info, SpringUtils.getBean(DocumentDao.class).find(documentNo));
+        requireQueueAccess(info, security,
+                SpringUtils.getBean(QueueDocumentLinkDao.class).getQueueFromDocument(documentNo));
+    }
+
+    /** Applies the same source gate to document ownership and routing loaded in a batch. */
+    public static Set<Integer> requireAccess(LoggedInInfo info, Document document, SecurityInfoManager security,
+            List<CtlDocument> links, List<PatientLabRouting> routes, List<QueueDocumentLink> queues) {
+        if (info == null || document == null || document.getId() == null || document.getId() <= 0) {
+            throw new SecurityException("Document access denied");
+        }
+        Set<Integer> checkedPatients = new HashSet<>();
+        for (CtlDocument link : links) {
+            requirePatientAccess(info, link.getId().getModuleId(), security, checkedPatients);
+        }
+        for (PatientLabRouting route : routes) {
+            requirePatientAccess(info, route.getDemographicNo(), security, checkedPatients);
+        }
+        requireProgramAccess(info, document);
+        requireQueueAccess(info, security, queues);
+        return checkedPatients;
     }
 
     private static void requirePatientAccess(LoggedInInfo info, Integer patient, SecurityInfoManager security,
@@ -96,9 +116,9 @@ public final class DocumentPatientLink {
     }
 
     /** Match inbox visibility: one visible active queue suffices; no active queue is unrestricted. */
-    private static void requireQueueAccess(LoggedInInfo info, int documentNo, SecurityInfoManager security) {
+    private static void requireQueueAccess(LoggedInInfo info, SecurityInfoManager security, List<QueueDocumentLink> queues) {
         boolean hasActiveQueue = false;
-        for (QueueDocumentLink link : SpringUtils.getBean(QueueDocumentLinkDao.class).getQueueFromDocument(documentNo)) {
+        for (QueueDocumentLink link : queues) {
             if (!"A".equals(link.getStatus())) continue;
             hasActiveQueue = true;
             if (link.getQueueId() == Queue.DEFAULT_QUEUE_ID
@@ -108,8 +128,7 @@ public final class DocumentPatientLink {
     }
 
     /** Match the persisted restriction used by EDocUtil's document-list filtering. */
-    private static void requireProgramAccess(LoggedInInfo info, int documentNo) {
-        Document document = SpringUtils.getBean(DocumentDao.class).find(documentNo);
+    private static void requireProgramAccess(LoggedInInfo info, Document document) {
         if (document == null) {
             throw new SecurityException("Document is not available");
         }

@@ -62,7 +62,8 @@ class DocumentListContentEndpointTest extends CarlosSoapTestBase {
         return null;
     }
     private void stubPages(List<Document> page) {
-        when(documents.getDocumentsUpdateAfterDate(any(), any(), anyInt())).thenReturn(page);
+        when(documents.getDocumentsUpdateAfterDateForSync(any(), any(), anyInt(), any()))
+                .thenAnswer(call -> call.<Function<List<Document>, List<Document>>>getArgument(3).apply(page));
         when(documents.getDocumentsByProgramProviderDemographicDate(any(), any(), any(), any(), any(), anyInt())).thenReturn(page);
         when(documents.getDocumentsByDemographicIdUpdateAfterDate(any(), any(), any())).thenReturn(page);
     }

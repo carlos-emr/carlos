@@ -66,7 +66,9 @@ public class AllergyWs extends AbstractWs {
         requirePrivilege("_allergy", "r");
         Allergy allergy = allergyManager.getAllergy(getLoggedInInfo(), allergyId);
         if (allergy != null) {
-            requirePatientAccess("_allergy", "r", allergy.getDemographicNo());
+            if (!checkPatientAccess("_allergy", "r", allergy.getDemographicNo())) {
+                return null;
+            }
             projections.requireSoapSupported(allergy.getDemographicNo(), java.util.Set.of("AllergiesAndAdverseReactions"));
         }
         return (AllergyTransfer.toTransfer(allergy));
@@ -75,9 +77,8 @@ public class AllergyWs extends AbstractWs {
     public AllergyTransfer[] getAllergiesUpdatedAfterDate(Date updatedAfterThisDateInclusive, int itemsToReturn) {
         requirePrivilege("_allergy", "r");
         LoggedInInfo caller = getLoggedInInfo();
-        List<Allergy> allergies = readablePage(updatedAfterThisDateInclusive, true, itemsToReturn,
-                (after, limit) -> allergyManager.getUpdatedAfterDate(caller, after, limit),
-                patientRows("_allergy", Allergy::getDemographicNo), Allergy::getLastUpdateDate);
+        List<Allergy> allergies = allergyManager.getUpdatedAfterDateForSync(caller,
+                updatedAfterThisDateInclusive, itemsToReturn, rows -> readableRows("_allergy", rows, Allergy::getDemographicNo));
         projections.requireSoapFeedSupported(java.util.Set.of("AllergiesAndAdverseReactions"));
         return (AllergyTransfer.toTransfers(allergies));
     }

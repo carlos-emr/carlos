@@ -23,6 +23,7 @@
 package io.github.carlos_emr.carlos.webserv;
 
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
@@ -46,10 +47,13 @@ import io.github.carlos_emr.carlos.managers.ScheduleManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.webserv.transfer_objects.AppointmentTransfer;
 import io.github.carlos_emr.carlos.webserv.transfer_objects.MeasurementTransfer;
+import java.util.Calendar;
 import java.util.Collections;
 import java.util.Date;
 import java.util.List;
+import java.util.function.Function;
 import java.util.Locale;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -94,6 +98,26 @@ class AbstractWsPrivilegeUnitTest extends CarlosUnitTestBase {
         var inOrder = inOrder(securityInfoManager, scheduleManager);
         inOrder.verify(securityInfoManager).hasPrivilege(loggedInInfo, "_appointment", "r", (String) null);
         inOrder.verify(scheduleManager).getAppointmentTypes();
+    }
+
+    @Test
+    void shouldPassTheSoapReadTimestamp_asTheExpectedAppointmentVersion() {
+        SecurityInfoManager security = mock(SecurityInfoManager.class);
+        ScheduleManager schedule = mock(ScheduleManager.class);
+        LoggedInInfo caller = loggedInInfo("101");
+        when(security.hasPrivilege(caller, "_appointment", "w", (String) null)).thenReturn(true);
+        TestScheduleWs service = new TestScheduleWs(caller, security);
+        ReflectionTestUtils.setField(service, "scheduleManager", schedule);
+        AppointmentTransfer update = new AppointmentTransfer();
+        update.setId(77);
+        Calendar readTime = Calendar.getInstance();
+        readTime.setTimeInMillis(1234);
+        update.setUpdateDateTime(readTime);
+
+        service.updateAppointment(update);
+
+        verify(schedule).updateAppointment(eq(caller), eq(77), eq("1234"),
+                eq(ScheduleManager.AppointmentUpdateAction.UPDATE), any());
     }
 
     @Test
@@ -234,8 +258,8 @@ class AbstractWsPrivilegeUnitTest extends CarlosUnitTestBase {
                 .thenReturn(List.of(readable, unreadable));
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "r", (String) null)).thenReturn(true);
         when(securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, 11)).thenReturn(true);
-        when(securityInfoManager.hasPrivilegeReadOnly(loggedInInfo, "_demographic", "r", "11")).thenReturn(true);
-        when(securityInfoManager.hasPrivilegeReadOnly(loggedInInfo, "_demographic", "r", "22")).thenReturn(false);
+        when(securityInfoManager.hasPrivilegeReadOnlyOrThrow(loggedInInfo, "_demographic", "r", "11")).thenReturn(true);
+        when(securityInfoManager.hasPrivilegeReadOnlyOrThrow(loggedInInfo, "_demographic", "r", "22")).thenReturn(false);
 
         TestDemographicWs service = new TestDemographicWs(loggedInInfo, securityInfoManager);
         ReflectionTestUtils.setField(service, "demographicManager", demographicManager);
@@ -244,8 +268,8 @@ class AbstractWsPrivilegeUnitTest extends CarlosUnitTestBase {
 
         org.assertj.core.api.Assertions.assertThat(result).hasSize(1);
         org.assertj.core.api.Assertions.assertThat(result[0].getDemographicNo()).isEqualTo(11);
-        verify(securityInfoManager).hasPrivilegeReadOnly(loggedInInfo, "_demographic", "r", "11");
-        verify(securityInfoManager).hasPrivilegeReadOnly(loggedInInfo, "_demographic", "r", "22");
+        verify(securityInfoManager).hasPrivilegeReadOnlyOrThrow(loggedInInfo, "_demographic", "r", "11");
+        verify(securityInfoManager).hasPrivilegeReadOnlyOrThrow(loggedInInfo, "_demographic", "r", "22");
     }
 
     @Test
@@ -336,10 +360,8 @@ class AbstractWsPrivilegeUnitTest extends CarlosUnitTestBase {
         TestPrescriptionWs service = new TestPrescriptionWs(loggedInInfo, securityInfoManager);
         ReflectionTestUtils.setField(service, "prescriptionManager", prescriptionManager);
 
-        assertThatThrownBy(() -> service.getPrescription(44))
-                .isInstanceOf(SecurityException.class)
-                .hasMessage("missing required sec object (_rx)");
-
+        org.assertj.core.api.Assertions.assertThat(service.getPrescription(44)).isNull();
+        org.assertj.core.api.Assertions.assertThat(service.getPrescription(45)).isNull();
         verify(securityInfoManager).hasPrivilege(loggedInInfo, "_rx", "r", "55");
         verify(prescriptionManager).getPrescription(loggedInInfo, 44);
         verify(prescriptionManager, org.mockito.Mockito.never())
@@ -581,8 +603,8 @@ class AbstractWsPrivilegeUnitTest extends CarlosUnitTestBase {
         restricted.setDemographicNo(22);
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "r", (String) null)).thenReturn(true);
         when(securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, 11)).thenReturn(true);
-        when(securityInfoManager.hasPrivilegeReadOnly(loggedInInfo, "_demographic", "r", "11")).thenReturn(true);
-        when(securityInfoManager.hasPrivilegeReadOnly(loggedInInfo, "_demographic", "r", "22")).thenReturn(false);
+        when(securityInfoManager.hasPrivilegeReadOnlyOrThrow(loggedInInfo, "_demographic", "r", "11")).thenReturn(true);
+        when(securityInfoManager.hasPrivilegeReadOnlyOrThrow(loggedInInfo, "_demographic", "r", "22")).thenReturn(false);
         when(demographicManager.getActiveDemographicAfter(eq(loggedInInfo), org.mockito.ArgumentMatchers.any()))
                 .thenReturn(List.of(readable, restricted));
 
@@ -607,8 +629,8 @@ class AbstractWsPrivilegeUnitTest extends CarlosUnitTestBase {
         restricted.setDemographicNo(22);
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "r", (String) null)).thenReturn(true);
         when(securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, 11)).thenReturn(true);
-        when(securityInfoManager.hasPrivilegeReadOnly(loggedInInfo, "_demographic", "r", "11")).thenReturn(true);
-        when(securityInfoManager.hasPrivilegeReadOnly(loggedInInfo, "_demographic", "r", "22")).thenReturn(false);
+        when(securityInfoManager.hasPrivilegeReadOnlyOrThrow(loggedInInfo, "_demographic", "r", "11")).thenReturn(true);
+        when(securityInfoManager.hasPrivilegeReadOnlyOrThrow(loggedInInfo, "_demographic", "r", "22")).thenReturn(false);
         when(demographicManager.getActiveDemographicAfter(eq(loggedInInfo), org.mockito.ArgumentMatchers.any()))
                 .thenReturn(List.of(readable, restricted));
 
@@ -638,9 +660,8 @@ class AbstractWsPrivilegeUnitTest extends CarlosUnitTestBase {
 
         // The patient is unknowable before the load, so the scoped check necessarily runs after it;
         // what matters is that the transfer is never built for a patient the caller cannot read.
-        assertThatThrownBy(() -> service.getMeasurement(5))
-                .isInstanceOf(SecurityException.class)
-                .hasMessage("missing required sec object (_measurement)");
+        org.assertj.core.api.Assertions.assertThat(service.getMeasurement(5)).isNull();
+        org.assertj.core.api.Assertions.assertThat(service.getMeasurement(6)).isNull();
     }
 
     @Test
@@ -655,10 +676,10 @@ class AbstractWsPrivilegeUnitTest extends CarlosUnitTestBase {
         restricted.setDemographicId(22);
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_measurement", "r", (String) null)).thenReturn(true);
         when(securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, 11)).thenReturn(true);
-        when(securityInfoManager.hasPrivilegeReadOnly(loggedInInfo, "_measurement", "r", "11")).thenReturn(true);
-        when(securityInfoManager.hasPrivilegeReadOnly(loggedInInfo, "_measurement", "r", "22")).thenReturn(false);
-        when(measurementManager.getCreatedAfterDate(eq(loggedInInfo), org.mockito.ArgumentMatchers.any(), eq(50)))
-                .thenReturn(List.of(readable, restricted));
+        when(securityInfoManager.hasPrivilegeReadOnlyOrThrow(loggedInInfo, "_measurement", "r", "11")).thenReturn(true);
+        when(securityInfoManager.hasPrivilegeReadOnlyOrThrow(loggedInInfo, "_measurement", "r", "22")).thenReturn(false);
+        when(measurementManager.getCreatedAfterDateForSync(eq(loggedInInfo), org.mockito.ArgumentMatchers.any(), eq(50), any()))
+                .thenAnswer(call -> call.<Function<List<Measurement>, List<Measurement>>>getArgument(3).apply(List.of(readable, restricted)));
 
         TestMeasurementWs service = new TestMeasurementWs(loggedInInfo, securityInfoManager);
         ReflectionTestUtils.setField(service, "measurementManager", measurementManager);
@@ -729,10 +750,10 @@ class AbstractWsPrivilegeUnitTest extends CarlosUnitTestBase {
         restricted.setDemographicId(22);
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_rx", "r", (String) null)).thenReturn(true);
         when(securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, 11)).thenReturn(true);
-        when(securityInfoManager.hasPrivilegeReadOnly(loggedInInfo, "_rx", "r", "11")).thenReturn(true);
-        when(securityInfoManager.hasPrivilegeReadOnly(loggedInInfo, "_rx", "r", "22")).thenReturn(false);
-        when(prescriptionManager.getPrescriptionUpdatedAfterDate(eq(loggedInInfo), org.mockito.ArgumentMatchers.any(), eq(50)))
-                .thenReturn(List.of(readable, restricted));
+        when(securityInfoManager.hasPrivilegeReadOnlyOrThrow(loggedInInfo, "_rx", "r", "11")).thenReturn(true);
+        when(securityInfoManager.hasPrivilegeReadOnlyOrThrow(loggedInInfo, "_rx", "r", "22")).thenReturn(false);
+        when(prescriptionManager.getPrescriptionUpdatedAfterDateForSync(eq(loggedInInfo), org.mockito.ArgumentMatchers.any(), eq(50), any()))
+                .thenAnswer(call -> call.<Function<List<Prescription>, List<Prescription>>>getArgument(3).apply(List.of(readable, restricted)));
 
         // PrescriptionTransfer.getTransfers resolves its own manager through SpringUtils.
         registerMock(PrescriptionManager.class, prescriptionManager);
@@ -744,7 +765,7 @@ class AbstractWsPrivilegeUnitTest extends CarlosUnitTestBase {
 
         // The restricted patient's prescription must never reach getTransfers, which loads drug
         // detail; the readable one must still get there, or the filter would be over-broad.
-        verify(securityInfoManager).hasPrivilegeReadOnly(loggedInInfo, "_rx", "r", "22");
+        verify(securityInfoManager).hasPrivilegeReadOnlyOrThrow(loggedInInfo, "_rx", "r", "22");
         verify(prescriptionManager).getDrugsByScriptNo(loggedInInfo, 1, false);
         verify(prescriptionManager, org.mockito.Mockito.never()).getDrugsByScriptNo(loggedInInfo, 2, false);
     }

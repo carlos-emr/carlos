@@ -36,6 +36,7 @@ import java.util.List;
 import jakarta.jws.WebParam;
 import jakarta.jws.WebService;
 
+import io.github.carlos_emr.carlos.documentManager.DocumentListAccess;
 import io.github.carlos_emr.carlos.documentManager.IncomingDocumentCapacityResponse;
 
 import org.apache.commons.lang3.time.DateFormatUtils;
@@ -50,9 +51,14 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.webserv.transfer_objects.DocumentTransfer;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 @WebService(targetNamespace = "http://ws.oscarehr.org/")
 @Component
+// Authorize and materialize each response against one snapshot of the document and its links.
+@Transactional(propagation = Propagation.REQUIRES_NEW, isolation = Isolation.REPEATABLE_READ)
 @org.apache.cxf.interceptor.OutInterceptors(interceptors = {"io.github.carlos_emr.carlos.webserv.DocumentListProfileOutInterceptor"})
 @org.apache.cxf.interceptor.OutFaultInterceptors(interceptors = {"io.github.carlos_emr.carlos.webserv.DocumentListProfileOutInterceptor"})
 @GZIP(threshold = AbstractWs.GZIP_THRESHOLD)
@@ -89,9 +95,8 @@ public class DocumentWs extends AbstractWs {
         requirePrivilege(EDOC_OBJECT, "r");
         DocumentListProfile.current();
         LoggedInInfo loggedInInfo = getLoggedInInfo();
-        List<Document> documents = readablePage(updatedAfterThisDateExclusive, false, itemsToReturn,
-                (after, limit) -> documentManager.getDocumentsUpdateAfterDate(loggedInInfo, after, limit),
-                document -> canListDocument(loggedInInfo, document), Document::getUpdatedatetime);
+        List<Document> documents = documentManager.getDocumentsUpdateAfterDateForSync(loggedInInfo,
+                updatedAfterThisDateExclusive, itemsToReturn, rows -> readableDocuments(loggedInInfo, rows));
         return DocumentTransfer.getTransfers(loggedInInfo, documents);
     }
 
@@ -104,7 +109,7 @@ public class DocumentWs extends AbstractWs {
         LoggedInInfo loggedInInfo = getLoggedInInfo();
         List<Document> documents = documentManager.getDocumentsByProgramProviderDemographicDate(loggedInInfo, programId, providerNo, demographicId, updatedAfterThisDateExclusive, itemsToReturn);
         logger.debug("programId=" + programId + ", providerNo=" + providerNo + ", demographicId=" + demographicId + ", updatedAfterThisDateExclusive=" + DateFormatUtils.ISO_DATETIME_FORMAT.format(updatedAfterThisDateExclusive) + ", itemsToReturn=" + itemsToReturn + ", results=" + documents.size());
-        List<Document> readable = documents.stream().filter(document -> canListDocument(loggedInInfo, document)).toList();
+        List<Document> readable = readableDocuments(loggedInInfo, documents);
         return DocumentTransfer.getTransfers(loggedInInfo, readable);
     }
 
@@ -117,19 +122,16 @@ public class DocumentWs extends AbstractWs {
         DocumentListProfile.current();
         LoggedInInfo loggedInInfo = getLoggedInInfo();
         List<Document> documents = documentManager.getDocumentsByDemographicIdUpdateAfterDate(loggedInInfo, demographicId, lastUpdate.getTime());
-        List<Document> readable = documents.stream().filter(document -> canListDocument(loggedInInfo, document)).toList();
+        List<Document> readable = readableDocuments(loggedInInfo, documents);
         return DocumentTransfer.getTransfers(loggedInInfo, readable);
     }
 
-    private boolean canListDocument(LoggedInInfo caller, Document document) {
-        if (document == null || document.getId() == null) {
-            return false;
-        }
+    private List<Document> readableDocuments(LoggedInInfo caller, List<Document> documents) {
         try {
-            IncomingDocumentCapacityResponse.requireStoredDocumentListReadAccess(getSecurityInfoManager(), caller, document.getId());
-            return true;
-        } catch (SecurityException denied) {
-            return false;
+            return DocumentListAccess.readableStoredDocuments(caller, getSecurityInfoManager(), documents);
+        } catch (RuntimeException failure) {
+            throw new org.apache.cxf.binding.soap.SoapFault("Document access could not be verified",
+                    failure, org.apache.cxf.binding.soap.SoapFault.FAULT_CODE_SERVER);
         }
     }
 }

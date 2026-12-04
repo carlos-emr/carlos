@@ -79,12 +79,7 @@ public class ScheduleWs extends AbstractWs {
      */
     @Deprecated
     public AppointmentTransfer getAppointment(Integer appointmentId) {
-        requirePrivilege(APPOINTMENT_OBJECT, "r");
-        Appointment appointment = scheduleManager.getAppointment(getLoggedInInfo(), appointmentId);
-        if (appointment != null && appointment.getDemographicNo() != 0) {
-            requirePatientAccess(APPOINTMENT_OBJECT, "r", appointment.getDemographicNo());
-        }
-        return (AppointmentTransfer.toTransfer(appointment, false));
+        return getAppointment2(appointmentId, false);
     }
 
     /**
@@ -114,8 +109,9 @@ public class ScheduleWs extends AbstractWs {
     public AppointmentTransfer getAppointment2(Integer appointmentId, boolean useGMTTime) {
         requirePrivilege(APPOINTMENT_OBJECT, "r");
         Appointment appointment = scheduleManager.getAppointment(getLoggedInInfo(), appointmentId);
-        if (appointment != null && appointment.getDemographicNo() != 0) {
-            requirePatientAccess(APPOINTMENT_OBJECT, "r", appointment.getDemographicNo());
+        if (appointment != null && appointment.getDemographicNo() != 0
+                && !checkPatientAccess(APPOINTMENT_OBJECT, "r", appointment.getDemographicNo())) {
+            return null;
         }
         return (AppointmentTransfer.toTransfer(appointment, useGMTTime));
     }
@@ -171,8 +167,10 @@ public class ScheduleWs extends AbstractWs {
         if (appointmentTransfer == null || appointmentTransfer.getId() == null) {
             throw new IllegalArgumentException("Appointment ID is required");
         }
+        Calendar updateDateTime = appointmentTransfer.getUpdateDateTime();
+        String expectedVersion = updateDateTime == null ? null : Long.toString(updateDateTime.getTimeInMillis());
         try {
-            scheduleManager.updateAppointment(getLoggedInInfo(), appointmentTransfer.getId(), null,
+            scheduleManager.updateAppointment(getLoggedInInfo(), appointmentTransfer.getId(), expectedVersion,
                     ScheduleManager.AppointmentUpdateAction.UPDATE, appointmentTransfer::copyTo);
         } catch (jakarta.ws.rs.ForbiddenException denied) {
             throw new SecurityException("missing required sec object (_appointment)");

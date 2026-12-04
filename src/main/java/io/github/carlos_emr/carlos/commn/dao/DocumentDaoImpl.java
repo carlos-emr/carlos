@@ -427,6 +427,20 @@ public class DocumentDaoImpl extends AbstractDaoImpl<Document> implements Docume
      * @return results ordered by updatedatetime
      */
     @Override
+    public List<Document> findByUpdateDateAndId(Date after, int afterId, int limit) {
+        var query = entityManager.createQuery("""
+                select x from Document x
+                where x.updatedatetime > :after
+                  or (x.updatedatetime = :after and x.documentNo > :afterId)
+                order by x.updatedatetime, x.documentNo
+                """, Document.class);
+        query.setParameter("after", after);
+        query.setParameter("afterId", afterId);
+        setLimit(query, limit);
+        return query.getResultList();
+    }
+
+    @Override
     public List<Document> findByUpdateDate(Date updatedAfterThisDateExclusive, int itemsToReturn) {
         String sql = "select x from Document x where x.updatedatetime>?1 order by x.updatedatetime";
 

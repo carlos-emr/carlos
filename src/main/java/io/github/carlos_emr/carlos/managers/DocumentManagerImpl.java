@@ -287,6 +287,22 @@ public class DocumentManagerImpl implements DocumentManager {
         return String.format("%s_%05d_%s", timestamp, sequence, validatedFileName);
     }
 
+    @Override
+    @org.springframework.transaction.annotation.Transactional(
+            isolation = org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
+    public List<Document> getDocumentsUpdateAfterDateForSync(LoggedInInfo caller, Date after, int limit,
+            java.util.function.Function<List<Document>, List<Document>> visible) {
+        if (!securityInfoManager.hasPrivilege(caller, "_edoc", "r", "")) {
+            throw new SecurityException("missing required sec object (_edoc)");
+        }
+        List<Document> results = AppointmentUpdatePages.soapFeed(after, false, limit,
+                (position, batch) -> documentDao.findByUpdateDateAndId(new Date(position.millis()), position.id(), batch),
+                visible, Document::getUpdatedatetime, Document::getId);
+        LogAction.addLog(caller, "DocumentManager.getUpdateAfterDate", "updatedAfterThisDateExclusive=" + after,
+                "", "", "Number items " + limit);
+        return results;
+    }
+
     public List<Document> getDocumentsUpdateAfterDate(LoggedInInfo loggedInInfo, Date updatedAfterThisDateExclusive, int itemsToReturn) {
 
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_edoc", "r", "")) {

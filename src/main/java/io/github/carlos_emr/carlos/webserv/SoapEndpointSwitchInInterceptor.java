@@ -22,6 +22,7 @@
 
 package io.github.carlos_emr.carlos.webserv;
 
+import com.google.common.base.Ascii;
 import io.github.carlos_emr.CarlosProperties;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -69,7 +70,7 @@ public final class SoapEndpointSwitchInInterceptor extends AbstractPhaseIntercep
         service = service.substring(service.lastIndexOf('/') + 1);
         for (String entry : configured.split(",")) {
             String disabled = entry.strip();
-            if ("*".equals(disabled) || (!disabled.isEmpty() && disabled.equalsIgnoreCase(service))) {
+            if ("*".equals(disabled) || (!disabled.isEmpty() && Ascii.equalsIgnoreCase(disabled, service))) {
                 return true;
             }
         }

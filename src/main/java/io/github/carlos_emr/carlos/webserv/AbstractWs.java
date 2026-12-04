@@ -30,9 +30,7 @@
 
 package io.github.carlos_emr.carlos.webserv;
 
-import java.util.Date;
 import java.util.List;
-import java.util.function.BiFunction;
 import java.util.function.Function;
 import java.util.function.Predicate;
 
@@ -165,12 +163,20 @@ public abstract class AbstractWs {
     }
 
     protected void requirePatientAccess(String objectName, String privilege, Integer demographicNo) {
-        LoggedInInfo caller = getLoggedInInfo();
-        if (caller == null || !SoapPatientAccess.allowed(getSecurityInfoManager(), caller,
-                objectName, privilege, demographicNo, false)) {
-            auditDenial(caller, objectName, privilege, demographicNo == null ? null : demographicNo.toString());
+        if (!checkPatientAccess(objectName, privilege, demographicNo)) {
             throw new SecurityException("missing required sec object (" + objectName + ")");
         }
+    }
+
+    /** Checks and audits a scoped decision when an ID lookup must hide unreadable records. */
+    protected boolean checkPatientAccess(String objectName, String privilege, Integer demographicNo) {
+        LoggedInInfo caller = getLoggedInInfo();
+        if (caller != null && SoapPatientAccess.allowed(getSecurityInfoManager(), caller,
+                objectName, privilege, demographicNo, false)) {
+            return true;
+        }
+        auditDenial(caller, objectName, privilege, demographicNo == null ? null : demographicNo.toString());
+        return false;
     }
 
     protected <T> Predicate<T> patientRows(String objectName, Function<T, Integer> demographicNo) {
@@ -179,11 +185,6 @@ public abstract class AbstractWs {
 
     protected <T> List<T> readableRows(String objectName, List<T> rows, Function<T, Integer> demographicNo) {
         return rows.stream().filter(patientRows(objectName, demographicNo)).toList();
-    }
-
-    protected <T> List<T> readablePage(Date after, boolean inclusive, int limit,
-            BiFunction<Date, Integer, List<T>> fetch, Predicate<T> readable, Function<T, Date> cursor) {
-        return SoapPatientAccess.readablePage(after, inclusive, limit, fetch, readable, cursor);
     }
 
     /**
@@ -197,7 +198,7 @@ public abstract class AbstractWs {
      * <p>Auditing must not be able to change the outcome, so any failure here is swallowed: a
      * denial stays a denial even if the audit write fails.</p>
      */
-    private void auditDenial(LoggedInInfo loggedInInfo, String objectName, String privilege, String demographicNo) {
+    protected final void auditDenial(LoggedInInfo loggedInInfo, String objectName, String privilege, String demographicNo) {
         try {
             String data = "object=" + LogSafe.sanitize(objectName)
                     + " privilege=" + LogSafe.sanitize(privilege)
