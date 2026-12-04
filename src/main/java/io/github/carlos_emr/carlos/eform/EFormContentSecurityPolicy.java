@@ -17,6 +17,12 @@ public final class EFormContentSecurityPolicy {
             + "img-src 'self' data:; font-src 'self' data:; base-uri 'none'; form-action 'none'; "
             + "frame-ancestors 'self'";
 
+    // Inline scripts and styles are part of existing templates. Blob frames display attachment PDFs.
+    public static final String RENDERED_FORM =
+            "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; "
+            + "img-src 'self' data:; font-src 'self' data:; connect-src 'self'; object-src 'none'; "
+            + "frame-src 'self' blob:; base-uri 'none'; frame-ancestors 'self'";
+
     private EFormContentSecurityPolicy() {
     }
 }
