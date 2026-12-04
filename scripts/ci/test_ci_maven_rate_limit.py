@@ -23,7 +23,8 @@ ROOT = Path(__file__).resolve().parents[2]
 WRAPPER = '/workspace/.github/actions/dev-container/bin/mvn'
 SETTINGS = ROOT / '.github/actions/dev-container/maven-alternate-central-settings.xml'
 GOOGLE_CENTRAL = 'https://storage.googleapis.com/maven-central/maven2'
-WORKFLOWS = ('cds-transfer.yml', 'cds-import-native.yml', 'cds-export-resources.yml', 'maven-project.yml')
+WORKFLOWS = ('cds-transfer.yml', 'cds-import-native.yml', 'cds-export-resources.yml', 'maven-project.yml',
+             'sonarcloud.yml')
 # `make` (.devcontainer/development/scripts/make), a bare `mvn` and the Maven scripts in
 # maven-project.yml look Maven up on PATH, so their container script must first put the
 # wrapper on the container's own PATH: escaped in a double-quoted script, so that the

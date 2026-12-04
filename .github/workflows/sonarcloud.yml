@@ -126,9 +126,13 @@ jobs:
           maven-cache: save
           extra-run-args: -v ${{ github.workspace }}/.sonar-cache:/root/.sonar/cache
 
+      # Maven runs through the dev-container wrapper in both steps below: it caps Maven
+      # Central's 429 backoff, and when a 429 fails the build before any test starts, it
+      # retries once through the Google Cloud mirror of Central. This job also saves the
+      # shared Maven cache, which a job failed by a throttled fetch never does.
       - name: Build and test for SonarCloud
         run: |
-          docker exec -e MAVEN_OPTS=-Xmx4g carlos-tomcat-dev mvn -B verify \
+          docker exec -e MAVEN_OPTS=-Xmx4g carlos-tomcat-dev /workspace/.github/actions/dev-container/bin/mvn -B verify \
             -Pskip-dependency-lock \
             -Dtest.forkCount=2 \
             -Dmaven.test.failure.ignore=true
@@ -155,7 +159,8 @@ jobs:
             scope=("-Dsonar.branch.name=$SONAR_BRANCH")
           fi
           docker exec -e GITHUB_TOKEN -e SONAR_TOKEN -e MAVEN_OPTS=-Xmx2g \
-            carlos-tomcat-dev mvn -B org.sonarsource.scanner.maven:sonar-maven-plugin:5.7.0.6970:sonar \
+            carlos-tomcat-dev /workspace/.github/actions/dev-container/bin/mvn -B \
+            org.sonarsource.scanner.maven:sonar-maven-plugin:5.7.0.6970:sonar \
             -Pskip-dependency-lock \
             -Dsonar.host.url=https://sonarcloud.io \
             -Dsonar.projectKey=carlos-emr_carlos \
