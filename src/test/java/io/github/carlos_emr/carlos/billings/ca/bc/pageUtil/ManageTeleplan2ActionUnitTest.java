@@ -28,6 +28,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.MockedConstruction;
@@ -173,6 +174,41 @@ class ManageTeleplan2ActionUnitTest extends CarlosUnitTestBase {
             assertThat(response.getHeader("Allow")).isEqualTo("POST");
             assertThat(teleplanUserPassDao.constructed()).isEmpty();
             verifyNoInteractions(securityInfoManager);
+        }
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"unknown"})
+    void shouldRenderManageTeleplan_whenNoWriteOrEligibilityDispatchIsRequested(String dispatch) throws Exception {
+        if (dispatch != null) {
+            request.addParameter("method", dispatch);
+        }
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "r", null)).thenReturn(true);
+
+        try (MockedConstruction<TeleplanUserPassDAO> userPassDao = mockConstruction(TeleplanUserPassDAO.class)) {
+            assertThat(new ManageTeleplan2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(userPassDao.constructed()).isEmpty();
+            verify(securityInfoManager).hasPrivilege(loggedInInfo, "_billing", "r", null);
+        }
+    }
+
+    @Test
+    void shouldChangePassword_forTheConfiguredBillingSuperuser() throws Exception {
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "w", null)).thenReturn(true);
+        when(teleplanResponse.isSuccess()).thenReturn(true);
+        request.addParameter("newpass", "fake-new-password");
+        request.addParameter("confpass", "fake-new-password");
+        try (MockedConstruction<TeleplanUserPassDAO> userPassDao = mockConstruction(TeleplanUserPassDAO.class,
+                     (dao, context) -> when(dao.getUsernamePassword()).thenReturn(new String[] {"fake-user", "fake-old-password"}));
+             MockedConstruction<TeleplanAPI> api = mockConstruction(TeleplanAPI.class,
+                     (client, context) -> when(client.changePassword(
+                             "fake-user", "fake-old-password", "fake-new-password", "fake-new-password"))
+                             .thenReturn(teleplanResponse))) {
+            assertThat(postAs("999998", "999998", "changePass")).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(api.constructed()).hasSize(1);
+            assertThat(userPassDao.constructed()).hasSize(1);
+            verify(userPassDao.constructed().getFirst()).saveUpdatePasssword("fake-new-password");
         }
     }
 
