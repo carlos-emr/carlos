@@ -24,6 +24,19 @@ const renderedPolicy = "default-src 'self'; script-src 'self' 'unsafe-inline'; s
 const storedPolicy = "default-src 'none'; script-src 'none'; style-src 'self' 'unsafe-inline'; "
   + "img-src 'self' data:; font-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'self'";
 
+// The packaged nginx front door adds its own independent policy alongside Tomcat's.
+function headerValues(headers, headerName) {
+  return headers.filter(({ name }) => name.toLowerCase() === headerName)
+    .flatMap(({ value }) => value.split(/[,\r\n]+/).map(policy => policy.trim()));
+}
+
+function assertPolicy(status, headers, expected, label) {
+  const policies = headerValues(headers, 'content-security-policy');
+  h.assert(status === 200 && policies.includes(expected),
+    `${label} expected HTTP 200 and the application policy, got HTTP ${status}: ${JSON.stringify(policies)}`);
+  return policies;
+}
+
 async function workflow(s) {
   const { config, marker, patient, provider, sql } = s;
   const q = h.sqlString;
@@ -33,7 +46,13 @@ async function workflow(s) {
   const clinician = await signIn(s, fixture.addLogin(fixture.addRole({
     ...scheduleAccess, _demographic: 'r', _eChart: 'r', _eform: 'w', '_admin.eform': 'r',
   })));
-  const broadAdmin = await signIn(s, fixture.addLogin(fixture.addRole({ ...scheduleAccess, _admin: 'w' })));
+  async function signInLibraryWriter(writeObject, readObject) {
+    const role = fixture.addRole({ ...scheduleAccess, [writeObject]: 'w', [readObject]: 'r' });
+    sql.execute(`UPDATE secObjPrivilege SET priority=10 WHERE roleUserGroup=${q(role)} AND objectName=${q(writeObject)}`);
+    return signIn(s, fixture.addLogin(role));
+  }
+  const broadAdmin = await signInLibraryWriter('_admin', '_admin.eform');
+  const libraryAdmin = await signInLibraryWriter('_admin.eform', '_admin');
 
   await s.step('clinical write and library read do not open management pages', async () => {
     for (const name of libraryPages) {
@@ -43,11 +62,24 @@ async function workflow(s) {
     }
   });
 
-  await s.step('broad administrator sees the manager and both editors', async () => {
-    for (const name of ['efmformmanager', 'eformGenerator', 'visualEformEditor']) {
-      const route = `eform/${name}`;
-      const result = await probe(broadAdmin.context, urlFor(config, route));
-      h.assert(result.fromApp && result.status === 200, `${route} expected application 200, got ${result.status}`);
+  await s.step('either library write grant opens the manager, both editors and administration links', async () => {
+    for (const [label, admin] of [['_admin', broadAdmin], ['_admin.eform', libraryAdmin]]) {
+      for (const name of ['efmformmanager', 'eformGenerator', 'visualEformEditor']) {
+        const route = `eform/${name}`;
+        const result = await probe(admin.context, urlFor(config, route));
+        h.assert(result.fromApp && result.status === 200,
+          `${label} write expected HTTP 200 on ${route}, got ${result.status}`);
+      }
+
+      const page = await admin.context.newPage();
+      h.wireStrictPage(page, `${label} library links`, s.recorder);
+      const administration = await h.gotoApp(page, config.baseUrl, '/administration');
+      h.assert(administration.status() === 200, `${label} could not open Administration`);
+      h.assert(await page.locator('.quick-links a.defaultForms').count() === 1,
+        `${label} could not see the library quick link`);
+      h.assert(await page.locator('#adminNav a.defaultForms').count() === 1,
+        `${label} could not see the library navigation link`);
+      await page.close();
     }
   });
 
@@ -80,16 +112,16 @@ async function workflow(s) {
     h.wireStrictPage(page, 'clinical eForm', s.recorder);
     await page.addInitScript(() => { window.close = () => {}; });
     const add = await h.gotoApp(page, config.baseUrl, `/eform/efmformadd_data?fid=${fid}&demographic_no=${patient}`);
-    h.assert(add.status() === 200 && await add.headerValue('content-security-policy') === renderedPolicy,
-      'New form did not return the rendered-form policy');
+    const addPolicies = assertPolicy(add.status(), await add.headersArray(), renderedPolicy, 'New form');
     await page.locator('#note').fill('Synthetic test entry');
     const fdid = await saveCurrentEform(page, marker);
     h.assert(sql.value(`SELECT COUNT(*) FROM eform_data WHERE fdid=${fdid} AND fid=${fid}
       AND demographic_no=${patient} AND subject=${q(marker)}`) === '1', 'Clinical save did not persist one owned form');
 
     const saved = await h.gotoApp(page, config.baseUrl, `/eform/efmshowform_data?fdid=${fdid}`);
-    h.assert(saved.status() === 200 && await saved.headerValue('content-security-policy') === renderedPolicy,
-      'Saved form did not return the rendered-form policy');
+    const savedPolicies = assertPolicy(saved.status(), await saved.headersArray(), renderedPolicy, 'Saved form');
+    h.assert(JSON.stringify(addPolicies.sort()) === JSON.stringify(savedPolicies.sort()),
+      'New and saved forms returned different policies');
     h.assert(await page.locator('#note').inputValue() === 'Synthetic test entry', 'Saved field did not round-trip');
   });
 
@@ -98,9 +130,9 @@ async function workflow(s) {
       const response = await clinician.context.request.get(urlFor(config, `eform/displayImage?imagefile=${name}`),
         { maxRedirects: 0 });
       try {
-        const headers = response.headers();
-        h.assert(response.status() === 200 && headers['content-security-policy'] === storedPolicy
-          && headers['x-content-type-options'] === 'nosniff', `${name} did not return the stored-document policy`);
+        const headers = response.headersArray();
+        assertPolicy(response.status(), headers, storedPolicy, name);
+        h.assert(headerValues(headers, 'x-content-type-options').includes('nosniff'), `${name} did not return nosniff`);
       } finally {
         await response.dispose();
       }
