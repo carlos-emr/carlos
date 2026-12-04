@@ -37,10 +37,12 @@ package io.github.carlos_emr.carlos.report.reportByTemplate;
 import java.util.ArrayList;
 import java.io.IOException;
 import java.io.StringReader;
-import java.util.HashMap;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.SQLTimeoutException;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
+import java.util.function.Supplier;
 
 import org.jdom2.Document;
 import org.jdom2.Content;
@@ -69,14 +71,20 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  */
 public class ReportManager {
 
-    private ReportTemplatesDao dao = SpringUtils.getBean(ReportTemplatesDao.class);
+    private final ReportTemplatesDao dao = SpringUtils.getBean(ReportTemplatesDao.class);
 
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
 
-    /**
-     * Creates a new instance of reportManager
-     */
+    private final ReportTemplateQueryService queries;
+    private final Supplier<ReportResultBudget.Limits> limits;
+
     public ReportManager() {
+        this(new ReportTemplateQueryService(), ReportResultBudget.Limits::configured);
+    }
+
+    ReportManager(ReportTemplateQueryService queries, Supplier<ReportResultBudget.Limits> limits) {
+        this.queries = queries;
+        this.limits = limits;
     }
 
     public ArrayList<ReportObjectGeneric> getReportTemplatesNoParam() {
@@ -111,7 +119,6 @@ public class ReportManager {
 
     @SuppressWarnings("unchecked")
     public ReportObject getReportTemplate(String templateid) {
-        ReportTemplatesDao dao = SpringUtils.getBean(ReportTemplatesDao.class);
         ReportTemplates rt = dao.find(ConversionUtils.fromIntString(templateid));
         if (rt == null) {
             return new ReportObjectGeneric(templateid, "Template Not Found");
@@ -123,85 +130,125 @@ public class ReportManager {
             String type = rt.getType() == null ? "" : rt.getType();
             String paramXML = rt.getTemplateXml();
             ArrayList<Parameter> params = new ArrayList<Parameter>();
-            boolean sequence = rt.isSequence();
 
-            if (!paramXML.equals("")) {
+            if (paramXML != null && !paramXML.isEmpty()) {
                 Document doc = parseTemplateXml(paramXML);
                 Element root = doc.getRootElement();
 
-                List<Element> paramsXml = root.getChildren("param");
-                for (int i = 0; i < paramsXml.size(); i++) {
-                    Element param = paramsXml.get(i);
-                    String paramid = param.getAttributeValue("id");
-                    if (paramid == null) return new ReportObjectGeneric(templateid, "Error: Param id not found");
-                    String paramtype = param.getAttributeValue("type");
-                    if (paramtype == null)
-                        return new ReportObjectGeneric(templateid, "Error: Param type not found on param '" + paramid + "'");
-                    String paramdescription = param.getAttributeValue("description");
-                    if (paramdescription == null)
-                        return new ReportObjectGeneric(templateid, "Error: Param description not found on param '" + paramid + "'");
-                    List<Element> choicesXml = param.getChildren("choice");
-                    ArrayList<Choice> choices = new ArrayList<Choice>();
-                    String priority = param.getAttributeValue("priority") != null ? param.getAttributeValue("priority") : "query";
-
-                    String paramquery = param.getChildText("param-query"); //if retrieving choices from the DB
-                    if (paramquery != null && !ReportTemplateSqlValidator.isAllowedStatement(paramquery)) {
-                        // Opening a template runs its param-queries, so a stored statement that is not a
-                        // plain SELECT (saved before save-time validation existed, or written straight to
-                        // the table) is refused here rather than executed.
-                        MiscUtils.getLogger().warn("Refused non-SELECT param-query in report template {}",
-                                LogSafe.sanitize(templateid));
-                        return new ReportObjectGeneric(templateid, "Error: The <param-query> of parameter '"
-                                + paramid + "' is not an allowed SELECT statement");
-                    }
-                    if (paramquery != null) {
-                        // Use parameterized query method even though no parameters are bound
-                        // This eliminates the use of the unsafe runNativeQuery method
-                        Map<String, Object> emptyParams = new HashMap<>();
-                        for (Object[] o : dao.runParameterizedNativeQuery(paramquery, emptyParams)) {
-                            String choiceid = "", choicetext = "";
-                            if (o.length >= 1) {
-                                choiceid = String.valueOf(o[0]);
-                            }
-
-                            if (o.length >= 2) {
-                                choicetext = String.valueOf(o[1]);
-                            }
-
-                            if (choicetext == null) {
-                                choicetext = choiceid;
-                            }
-                            Choice curchoice = new Choice(choiceid, choicetext);
-                            choices.add(curchoice);
+                ReportResultBudget.Limits configured = limits.get();
+                ReportResultBudget budget = new ReportResultBudget(configured);
+                try (ReportTemplateQueryService.Run run = queries.open(configured.timeoutSeconds())) {
+                    for (Element param : root.getChildren("param")) {
+                        String paramid = param.getAttributeValue("id");
+                        if (paramid == null) {
+                            return new ReportObjectGeneric(templateid, "Error: Param id not found");
                         }
+                        String paramtype = param.getAttributeValue("type");
+                        if (paramtype == null) {
+                            return new ReportObjectGeneric(templateid, "Error: Param type not found on param '" + paramid + "'");
+                        }
+                        String paramdescription = param.getAttributeValue("description");
+                        if (paramdescription == null) {
+                            return new ReportObjectGeneric(templateid, "Error: Param description not found on param '" + paramid + "'");
+                        }
+                        ArrayList<Choice> choices = new ArrayList<>();
+                        String paramquery = param.getChildText("param-query");
+                        if (paramquery != null) {
+                            String refusal = readParameterChoices(run, budget, configured, choices, paramquery, templateid);
+                            if (refusal != null) {
+                                return new ReportObjectGeneric(templateid,
+                                        "Error: The <param-query> of parameter '" + paramid + "'" + refusal);
+                            }
+                        }
+                        List<Choice> staticChoices = new ArrayList<>();
+                        for (Element choice : param.getChildren("choice")) {
+                            String id = choice.getAttributeValue("id");
+                            String label = choice.getTextTrim();
+                            staticChoices.add(new Choice(id == null ? label : id, label));
+                        }
+                        if ("choice".equals(param.getAttributeValue("priority"))) {
+                            choices.addAll(0, staticChoices);
+                        } else {
+                            choices.addAll(staticChoices);
+                        }
+                        params.add(new Parameter(paramid, paramtype, paramdescription, choices));
                     }
-                    List<Choice> tmp = new ArrayList<Choice>();
-                    for (int i2 = 0; i2 < choicesXml.size(); i2++) {
-                        Element choice = choicesXml.get(i2);
-                        String choiceid = choice.getAttributeValue("id");
-                        String choicetext = choice.getTextTrim();
-                        if (choiceid == null) choiceid = choicetext;
-                        Choice curchoice = new Choice(choiceid, choicetext);
-                        tmp.add(curchoice);
-                    }
-
-                    if ("choice".equals(priority)) {
-                        choices.addAll(0, tmp);
-                    } else {
-                        choices.addAll(tmp);
-                    }
-
-                    Parameter curparam = new Parameter(paramid, paramtype, paramdescription, choices);
-                    params.add(curparam);
                 }
             }
-            ReportObjectGeneric curreport = new ReportObjectGeneric(templateid, templatetitle, templatedescription, type, params);
-            return curreport;
+            return new ReportObjectGeneric(templateid, templatetitle, templatedescription, type, params);
 
         } catch (Exception e) {
-            MiscUtils.getLogger().error("Error", e);
-            return new ReportObjectGeneric(templateid, "Parameter Parsing Exception: check the configuration file. Cause: " + e.getCause());
+            MiscUtils.getLogger().warn("Could not read configuration for report template {} ({})",
+                    LogSafe.sanitize(templateid), e.getClass().getSimpleName());
+            return new ReportObjectGeneric(templateid, "Error: The stored template cannot be read");
         }
+    }
+
+    private static String readParameterChoices(ReportTemplateQueryService.Run run, ReportResultBudget budget,
+            ReportResultBudget.Limits limits, List<Choice> choices, String sql, String templateId) {
+        try {
+            budget.startQuery();
+            try (ResultSet rows = run.query(sql, new Object[0], budget.remainingRows() + 1, budget.deadlineNanos())) {
+                var metadata = rows.getMetaData();
+                int idType = metadata.getColumnType(1);
+                boolean hasLabel = metadata.getColumnCount() > 1;
+                int labelType = hasLabel ? metadata.getColumnType(2) : idType;
+                while (rows.next()) {
+                    if (!budget.takeChoiceRow()) {
+                        return " returns more than " + limits.maxRows() + " choices across the template";
+                    }
+                    String id = budget.readCell(rows, 1, idType);
+                    String label = hasLabel ? budget.readCell(rows, 2, labelType) : id;
+                    if (hasLabel && rows.wasNull()) {
+                        label = id;
+                    }
+                    budget.countChoiceText(id, label);
+                    choices.add(new Choice(id, label));
+                }
+            }
+            budget.checkDeadline();
+            return null;
+        } catch (ReportResultBudget.LimitExceededException e) {
+            return ": " + e.getMessage();
+        } catch (SQLTimeoutException e) {
+            return ": " + budget.timeLimit().getMessage();
+        } catch (SQLException | IOException e) {
+            MiscUtils.getLogger().warn("Could not read parameter choices for report template {} ({})",
+                    LogSafe.sanitize(templateId), e.getClass().getSimpleName());
+            if (e instanceof SQLException sqlFailure) {
+                String refusal = ReportTemplateQueryService.refusalMessage(sqlFailure);
+                if (refusal != null) {
+                    return ": " + refusal;
+                }
+            }
+            return budget.pastDeadline() ? ": " + budget.timeLimit().getMessage() : " could not be run";
+        }
+    }
+
+    public record RefusedTemplate(String templateId, String title, String refusal) { }
+
+    /** Checks active templates against the current policy without opening a reporting connection. */
+    public List<RefusedTemplate> findRefusedTemplates() {
+        List<RefusedTemplate> refused = new ArrayList<>();
+        for (ReportTemplates template : dao.findActive()) {
+            String refusal;
+            try {
+                Element report = parseTemplateXml(template.getTemplateXml()).getRootElement();
+                // Runtime reads the SQL and sequence flag from their own columns, including for older rows.
+                report.removeChildren("query");
+                if (template.getTemplateSql() != null) {
+                    report.addContent(new Element("query").setText(template.getTemplateSql()));
+                }
+                report.setAttribute("sequence", Boolean.toString(template.isSequence()));
+                refusal = ReportTemplateSqlValidator.validateReport(report);
+            } catch (JDOMException | IOException | RuntimeException e) {
+                refusal = "Error: The stored template cannot be read";
+            }
+            if (refusal != null) {
+                refused.add(new RefusedTemplate(template.getId().toString(), template.getTemplateTitle(), refusal));
+            }
+        }
+        return refused;
     }
 
     public String getSQL(String templateId) {
@@ -317,15 +364,11 @@ public class ReportManager {
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     @SuppressWarnings("unchecked")
     public String addUpdateTemplate(String uuid, String templateId, Document templateXML, LoggedInInfo loggedInInfo) {
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_report", SecurityInfoManager.WRITE, null)) {
-            throw new RuntimeException("missing required sec object (_report)");
-        }
+        ReportTemplateAuthoring.require(securityInfoManager, loggedInInfo);
         try {
             Element rootElement = templateXML.getRootElement();
             List<Element> reports = rootElement.getChildren();
-            // Refuse anything but SELECT before any <report> is stored (a document may carry
-            // several, and each is persisted inside the loop below): the <query> runs when the
-            // report is generated and every <param-query> runs as soon as the template is opened.
+            // Validate every statement before storing any report in the upload.
             for (Element report : reports) {
                 String sqlRefusal = ReportTemplateSqlValidator.validateReport(report);
                 if (sqlRefusal != null) {
@@ -408,8 +451,8 @@ public class ReportManager {
 
             }
         } catch (Exception e) {
-            MiscUtils.getLogger().error("Error", e);
-            return "Error parsing file: " + e.getCause();
+            MiscUtils.getLogger().warn("Could not save report template ({})", e.getClass().getSimpleName());
+            return "Error: The report template could not be saved";
         }
         return "Saved Successfully";
     }
@@ -418,14 +461,12 @@ public class ReportManager {
      * Deletes one template.
      *
      * @param templateid numeric template id
-     * @param loggedInInfo the acting user, who must hold {@code _report} write
+     * @param loggedInInfo the acting user, who must hold {@code _admin} or {@code _admin.reporting} write
      * @return {@code ""} on success, otherwise an {@code "Error:"} message
-     * @throws SecurityException if the user lacks {@code _report} write
+     * @throws SecurityException if the user lacks {@code _admin} or {@code _admin.reporting} write
      */
     public String deleteTemplate(String templateid, LoggedInInfo loggedInInfo) {
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_report", SecurityInfoManager.WRITE, null)) {
-            throw new SecurityException("missing required sec object (_report)");
-        }
+        ReportTemplateAuthoring.require(securityInfoManager, loggedInInfo);
         int id = ConversionUtils.fromIntString(templateid);
         ReportTemplates template = id > 0 ? dao.find(id) : null;
         if (template == null) {
@@ -437,28 +478,28 @@ public class ReportManager {
     }
 
     public String addTemplate(String uuid, String templateXML, LoggedInInfo loggedInInfo) {
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_report", SecurityInfoManager.WRITE, null)) {
-            throw new RuntimeException("missing required sec object (_report)");
-        }
+        ReportTemplateAuthoring.require(securityInfoManager, loggedInInfo);
         try {
             Document templateXMLdoc = readXml(templateXML);
             return addUpdateTemplate(uuid, null, templateXMLdoc, loggedInInfo);
+        } catch (SecurityException e) {
+            throw e;
         } catch (Exception e) {
-            MiscUtils.getLogger().error("Error", e);
-            return "Error parsing file: " + e.getCause();
+            MiscUtils.getLogger().warn("Could not parse report template ({})", e.getClass().getSimpleName());
+            return "Error: The report template could not be read";
         }
     }
 
     public String updateTemplate(String uuid, String templateId, String templateXML, LoggedInInfo loggedInInfo) {
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_report", SecurityInfoManager.WRITE, null)) {
-            throw new RuntimeException("missing required sec object (_report)");
-        }
+        ReportTemplateAuthoring.require(securityInfoManager, loggedInInfo);
         try {
             Document templateXMLdoc = readXml(templateXML);
             return addUpdateTemplate(uuid, templateId, templateXMLdoc, loggedInInfo);
+        } catch (SecurityException e) {
+            throw e;
         } catch (Exception e) {
-            MiscUtils.getLogger().error("Error", e);
-            return "Error: Error parsing file: " + e.getCause();
+            MiscUtils.getLogger().warn("Could not parse report template ({})", e.getClass().getSimpleName());
+            return "Error: The report template could not be read";
         }
     }
 

@@ -71,6 +71,20 @@
     <%@ include file="rbtTopNav.jspf" %>
 
     <h3>Template Library</h3>  <!-- add to oscarResources_en.properties? -->
+    <security:oscarSec roleName="<%=roleName$%>" objectName="_admin,_admin.reporting" rights="w">
+        <% List<ReportManager.RefusedTemplate> refusedTemplates = new ReportManager().findRefusedTemplates();
+           if (!refusedTemplates.isEmpty()) { %>
+        <div class="alert alert-warning" id="refusedReportTemplates">
+            These report templates will not run until an administrator corrects them:
+            <ul>
+                <% for (ReportManager.RefusedTemplate template : refusedTemplates) { %>
+                <li><a href="ViewAddEditTemplate?templateid=<carlos:encode value='<%= template.templateId() %>' context="uriComponent"/>&amp;opentext=1"><carlos:encode value='<%= template.title() %>'/></a>
+                    <carlos:encode value='<%= template.refusal() %>'/></li>
+                <% } %>
+            </ul>
+        </div>
+        <% } %>
+    </security:oscarSec>
     <%
         RBTGroupManager rbtGroupManager = SpringUtils.getBean(RBTGroupManager.class);
 
@@ -141,7 +155,7 @@
             <tr>
                 <td align="center">0</td>
                 <td>No Templates</td>
-                <td>No templates in the database, please create a template file by clicking on "Add Template"</td>
+                <td>No report templates are available.</td>
             </tr>
             <%}%>
             </tbody>

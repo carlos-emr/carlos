@@ -132,23 +132,6 @@ public final class LegacyJdbcQuery {
     }
 
     /**
-     * Executes a template report with a forward-only, streaming MySQL cursor.
-     * The extra row lets the consumer detect overflow instead of silently truncating.
-     * Other legacy callers retain their scrollable cursor contract.
-     *
-     * @param sql validated report template and bound parameters
-     * @param maxRows positive JDBC row ceiling, including the overflow sentinel
-     * @param deadlineNanos absolute deadline from System.nanoTime(), shared by the request
-     * @return owned cursor; closing it releases the statement and connection
-     * @throws SQLException if validation, setup or execution fails
-     */
-    public static ResultSet getBoundedReportResultSet(ParameterizedSql sql, int maxRows, long deadlineNanos)
-            throws SQLException {
-        return getBoundedReportResultSet(trustedReportSelectSql(sql.getSql()), maxRows, deadlineNanos,
-                sql.getParamsArray());
-    }
-
-    /**
      * Streams a validated legacy report using an exact JDBC row ceiling and absolute deadline.
      * Unlike {@link ParameterizedSql}, this path preserves quoted question marks in legacy SQL.
      * Callers requesting a complete result include one overflow sentinel in {@code maxRows};
@@ -172,14 +155,35 @@ public final class LegacyJdbcQuery {
 
     static ResultSet getBoundedReportResultSet(TrustedSql sql, int maxRows, long deadlineNanos,
             LongSupplier nanoTime, Object... params) throws SQLException {
+        checkReportBounds(maxRows, deadlineNanos, nanoTime);
+        DataSource dataSource = dataSource();
+        Connection connection = getRequiredConnection(dataSource);
+        return openBoundedReportCursor(connection, dataSource, sql, maxRows, deadlineNanos, nanoTime, params);
+    }
+
+    /**
+     * Streams a bounded report on a caller-owned connection. Closing the result closes its statement.
+     * The caller closes the connection, which may be aborted if the absolute deadline expires.
+     */
+    public static ResultSet getBoundedReportResultSet(Connection connection, TrustedSql sql, int maxRows,
+            long deadlineNanos, Object... params) throws SQLException {
+        checkReportBounds(maxRows, deadlineNanos, System::nanoTime);
+        return openBoundedReportCursor(connection, null, sql, maxRows, deadlineNanos, System::nanoTime, params);
+    }
+
+    private static void checkReportBounds(int maxRows, long deadlineNanos, LongSupplier nanoTime)
+            throws SQLTimeoutException {
         if (maxRows < 1) {
             throw new IllegalArgumentException("Report row limit must be positive");
         }
         if (deadlineNanos - nanoTime.getAsLong() <= 0) {
             throw new SQLTimeoutException("Report query deadline exceeded");
         }
-        DataSource dataSource = dataSource();
-        Connection connection = getRequiredConnection(dataSource);
+    }
+
+    private static ResultSet openBoundedReportCursor(Connection connection, DataSource managedDataSource,
+            TrustedSql sql, int maxRows, long deadlineNanos, LongSupplier nanoTime, Object... params)
+            throws SQLException {
         PreparedStatement ps = null;
         ReportQueryDeadline deadline = null;
         try {
@@ -206,15 +210,18 @@ public final class LegacyJdbcQuery {
                     (remainingNanos + TimeUnit.SECONDS.toNanos(1) - 1) / TimeUnit.SECONDS.toNanos(1),
                     1, Integer.MAX_VALUE));
             ResultSet rs = ps.executeQuery(); // NOSONAR javasecurity:S3649 -- validated, parameterized report boundary
-            return registerThreadResource(ReportQueryDeadline.wrap(
-                    StatementClosingResultSet.wrap(rs, ps, connection, dataSource), deadline));
+            ResultSet ownedResult = managedDataSource == null ? StatementClosingResultSet.wrap(rs, ps)
+                    : StatementClosingResultSet.wrap(rs, ps, connection, managedDataSource);
+            return registerThreadResource(ReportQueryDeadline.wrap(ownedResult, deadline));
         } catch (SQLException | RuntimeException e) {
             PreparedStatement failedStatement = ps;
             Runnable cleanup = () -> {
                 try {
                     closeStatement(failedStatement);
                 } finally {
-                    DataSourceUtils.releaseConnection(connection, dataSource);
+                    if (managedDataSource != null) {
+                        DataSourceUtils.releaseConnection(connection, managedDataSource);
+                    }
                 }
             };
             if (deadline == null) {

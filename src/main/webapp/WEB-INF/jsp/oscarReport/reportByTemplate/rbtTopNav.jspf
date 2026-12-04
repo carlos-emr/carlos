@@ -1,3 +1,4 @@
+<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
 <%--
 
 Top navigation bar for Report by Template
@@ -13,7 +14,9 @@ Top navigation bar for Report by Template
 	    <ul class="nav gap-3">
 		    <li><a href="${pageContext.request.contextPath}/oscarReport/reportByTemplate/ViewHomePage" class="contentLink">Template Library</a></li>
 		    <li><a href="${pageContext.request.contextPath}/oscarReport/reportByTemplate/rbtGroup" class="contentLink">Template Groups</a></li>
+            <security:oscarSec roleName="${sessionScope.userrole},${sessionScope.user}" objectName="_admin,_admin.reporting" rights="w">
 			<li><a href="${pageContext.request.contextPath}/oscarReport/reportByTemplate/ViewAddEditTemplate" class="contentLink">Add Template</a></li>
+            </security:oscarSec>
 	    </ul>
    	</div>
 </div>

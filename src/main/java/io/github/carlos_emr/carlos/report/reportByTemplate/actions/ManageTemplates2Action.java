@@ -51,6 +51,7 @@ import org.apache.struts2.ServletActionContext;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.report.reportByTemplate.ReportManager;
+import io.github.carlos_emr.carlos.report.reportByTemplate.ReportTemplateAuthoring;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
@@ -59,7 +60,7 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
  * textarea ({@code xmltext}) and the configuration page's Delete button.
  *
  * <p>Every operation that changes a template ({@code action=add|edit|delete}) is POST-only and
- * requires {@code _report} write; reading the editor needs {@code _report} read. The SQL a
+ * requires {@code _admin} or {@code _admin.reporting} write; reading the editor needs {@code _report} read. The SQL a
  * template carries is checked by {@link ReportManager} before it is stored (see
  * {@code ReportTemplateSqlValidator}), which is the control the packaged WAF exclusion for
  * {@code ARGS:xmltext} on this route depends on.</p>
@@ -89,7 +90,7 @@ public class ManageTemplates2Action extends ActionSupport {
      *
      * @return {@code "done"}, {@code "deleted"}, {@link #SUCCESS}, or {@link #NONE} after a 405
      * @throws IOException if the 405 response cannot be written
-     * @throws SecurityException if the user lacks {@code _report} read, or write for a mutation
+     * @throws SecurityException if the user lacks {@code _report} read or the administrator privilege for a mutation
      */
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
@@ -108,9 +109,7 @@ public class ManageTemplates2Action extends ActionSupport {
                 response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
                 return NONE;
             }
-            if (!securityInfoManager.hasPrivilege(loggedInInfo, "_report", SecurityInfoManager.WRITE, null)) {
-                throw new SecurityException("missing required sec object (_report)");
-            }
+            ReportTemplateAuthoring.require(securityInfoManager, loggedInInfo);
         }
 
         String templateId = request.getParameter("templateid");

@@ -52,8 +52,8 @@
 </security:oscarSec>
 
 <div class="templatelist">
-    <%-- Template changes need _report write (ManageTemplates2Action); readers do not get controls that would only end in a security error. --%>
-    <security:oscarSec roleName="<%=roleName$%>" objectName="_report" rights="w">
+    <%-- Template changes require _admin or _admin.reporting write. --%>
+    <security:oscarSec roleName="<%=roleName$%>" objectName="_admin,_admin.reporting" rights="w">
     <a href="<%= request.getContextPath() %>/oscarReport/reportByTemplate/ViewAddEditTemplate" style="color: #226d55; font-size: 10px;">Add Template</a>
     </security:oscarSec>
     <div class="templatelistHeader">Select a template:</div>

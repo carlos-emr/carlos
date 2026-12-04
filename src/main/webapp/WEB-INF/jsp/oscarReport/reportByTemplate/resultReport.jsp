@@ -201,8 +201,8 @@
             <a href="#" class="showhidequery result-btn" onclick="showHideItem('sqlDiv')">
                 Show/Hide Query
             </a>
-            <%-- Template changes need _report write (ManageTemplates2Action); readers do not get controls that would only end in a security error. --%>
-            <security:oscarSec roleName="<%=roleName$%>" objectName="_report" rights="w">
+            <%-- Template changes require _admin or _admin.reporting write. --%>
+            <security:oscarSec roleName="<%=roleName$%>" objectName="_admin,_admin.reporting" rights="w">
             <a href="javascript:void(0)" class="edit result-btn"
                style="padding-left: 5px;border-left:#0088cc 2px solid;"
                onclick="document.location='<%= request.getContextPath() %>/oscarReport/reportByTemplate/ViewAddEditTemplate?templateid=${carlos:forUriComponent(reportobject.templateId)}&opentext=1'">
