@@ -641,6 +641,8 @@ final class PortalMyCarlosDeviceApprovalService {
      */
     private boolean noUsableDevice(Current cfg, PortalMyCarlosPatientBinding binding) {
         var delivery = new PortalMyCarlosDeliveryOutboxDao(factory);
+        // With every device removed this FOR UPDATE locks no rows: two phones accepted at once are kept apart only by
+        // the caller's lock on the binding row (findByClinicPatientForUpdate), so the second sees the first's device.
         for (String kid : new PortalMyCarlosReenrolmentDao(factory).currentKeyIdsForUpdate(binding.id())) {
             if (!delivery.deviceFenced(cfg.clinic, kid)) return false;
         }

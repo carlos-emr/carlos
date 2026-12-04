@@ -46,7 +46,9 @@ import org.springframework.jdbc.datasource.DriverManagerDataSource;
  * {@code BINARY} keyword from the SQL they prepare and spell its null-safe {@code <=>} as the standard
  * {@code IS NOT DISTINCT FROM}, and change nothing else: every {@code ?} keeps its position. H2
  * compares case-exactly anyway, so these tests do not show that the {@code BINARY} comparisons are needed; the
- * MariaDB suite does. FAKE patients, keys and addresses only.
+ * MariaDB suite does. The tests are single-threaded: they run the {@code FOR UPDATE} reads but do not show that
+ * the locks keep two concurrent requests apart (H2's row locks are not MariaDB's). FAKE patients, keys and
+ * addresses only.
  *
  * @since 2026-12-04
  */
