@@ -152,7 +152,13 @@ public final class AiReviewedDocumentSummary2Action extends ActionSupport {
                 var preparedFrom = new java.util.concurrent.atomic.AtomicReference<String>();
                 DocumentSummaryReviewSession.DraftMaker maker = (originalSha256, text) -> {
                     var prepared = preparedDraft(auditActor, snapshot, summarizer, originalSha256, preparedFrom::set);
-                    return prepared.isPresent() ? prepared.get() : summarizer.summarize(text);
+                    if (prepared.isPresent()) return prepared.get();
+                    // The one path that sends the document to a model has its own row. reviewGenerate records the
+                    // admitted request and the read; it is written before the prepared draft is known, so it cannot
+                    // say whether anything was sent. With a prepared draft the trail is reviewGenerate then
+                    // reviewOpenPrepared, and no reviewSummarize row.
+                    audit(auditActor, "DocumentSummary.reviewSummarize", snapshot.scope());
+                    return summarizer.summarize(text);
                 };
                 try {
                     pending = DocumentSummaryReviewSession.generate(snapshot.scope(), snapshot.metadata(),

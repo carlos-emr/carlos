@@ -369,6 +369,7 @@ class AiReviewedDocumentSummaryActionUnitTest {
     @Test void everyAuditRowNamesTheDocumentAndThePatientWithoutSummaryText() throws Exception {
         var review = generate();
         audit.verify(() -> LogAction.addLogSynchronous(actor, "DocumentSummary.reviewGenerate", AUDIT, "11", 7, "documentId=11"));
+        audit.verify(() -> LogAction.addLogSynchronous(actor, "DocumentSummary.reviewSummarize", AUDIT, "11", 7, "documentId=11"));
         approve(review);
         audit.verify(() -> LogAction.addLogSynchronous(actor, "DocumentSummary.reviewApproved", AUDIT, "11", 7, "documentId=11"));
         correction(review, "FAKE blood work document.", "Blood work was planned.");
@@ -674,6 +675,10 @@ class AiReviewedDocumentSummaryActionUnitTest {
         verify(generator).savedSummaryKey(11, source().originalSha256(), "en");
         audit.verify(() -> LogAction.addLogSynchronous(eq(actor), eq("DocumentSummary.reviewOpenPrepared"), eq(AUDIT), eq("11"),
                 eq(7), eq("documentId=11;savedSummary=" + PREPARED_ID + ";origin=SCHEDULED")));
+        // Nothing went to a model, so the trail has the admitted request and the reuse, and no model-call row.
+        audit.verify(() -> LogAction.addLogSynchronous(actor, "DocumentSummary.reviewGenerate", AUDIT, "11", 7, "documentId=11"));
+        audit.verify(() -> LogAction.addLogSynchronous(any(), eq("DocumentSummary.reviewSummarize"), anyString(), anyString(),
+                nullable(Integer.class), anyString()), never());
     }
 
     @Test void shouldNameTheScheduledDraftOnTheApprovalRow_whenTheReviewStartedFromAPreparedSummary() throws Exception {
@@ -694,6 +699,7 @@ class AiReviewedDocumentSummaryActionUnitTest {
         assertThat(review.view(actor, SCOPE, source()).summary().overview()).isEqualTo("FAKE document.");
         verify(generator).summarize(TEXT);
         audit.verify(() -> LogAction.addLogSynchronous(any(), eq("DocumentSummary.reviewOpenPrepared"), any(), any(), anyInt(), any()), never());
+        audit.verify(() -> LogAction.addLogSynchronous(actor, "DocumentSummary.reviewSummarize", AUDIT, "11", 7, "documentId=11"), times(1));
         assertThat(review.preparedFrom()).isEmpty();
     }
 
