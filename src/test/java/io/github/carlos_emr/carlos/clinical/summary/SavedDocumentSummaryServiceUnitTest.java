@@ -29,6 +29,8 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.carlos.log.LogAction;
@@ -210,7 +212,49 @@ class SavedDocumentSummaryServiceUnitTest {
         assertThat(save().outcome()).isEqualTo(DocumentSummarySaveResult.Outcome.SAVED);
         log.verify(() -> LogAction.addLogSynchronous(viewer, SavedDocumentSummaryService.OPT_IN,
                 io.github.carlos_emr.carlos.log.LogConst.CON_AI_DOCUMENT_SUMMARY, null, PATIENT,
-                "optedOut=false records=2"));
+                "optedOut=false cleared=1 on=" + PATIENT));
+        log.verify(() -> LogAction.addLogSynchronous(viewer, SavedDocumentSummaryService.OPT_IN,
+                io.github.carlos_emr.carlos.log.LogConst.CON_AI_DOCUMENT_SUMMARY, null, MERGED_IN,
+                "optedOut=false cleared=1 on=" + PATIENT));
+    }
+
+    @Test
+    void shouldWriteOneAuditRowPerRecord_whenAThreeRecordGroupOptsOutAndBackIn() throws Exception {
+        // Ben, 4 Dec 2026: the change applies to every record of the group, so each record gets its own audit row,
+        // naming itself and the record the change was made on.
+        save(); // PATIENT's saved summary
+        merge(6017, PATIENT, MERGED_IN);
+        service.setOptedOut(viewer, MERGED_IN, true);
+        log.verify(() -> LogAction.addLogSynchronous(eq(viewer), eq(SavedDocumentSummaryService.OPT_OUT), anyString(),
+                any(), anyInt(), anyString()), times(3));
+        for (int record : List.of(MERGED_IN, 6017)) {
+            log.verify(() -> LogAction.addLogSynchronous(viewer, SavedDocumentSummaryService.OPT_OUT,
+                    io.github.carlos_emr.carlos.log.LogConst.CON_AI_DOCUMENT_SUMMARY, null, record,
+                    "optedOut=true removed=0 on=" + MERGED_IN));
+        }
+        log.verify(() -> LogAction.addLogSynchronous(viewer, SavedDocumentSummaryService.OPT_OUT,
+                io.github.carlos_emr.carlos.log.LogConst.CON_AI_DOCUMENT_SUMMARY, null, PATIENT,
+                "optedOut=true removed=1 on=" + MERGED_IN));
+
+        service.setOptedOut(viewer, 6017, false);
+        log.verify(() -> LogAction.addLogSynchronous(eq(viewer), eq(SavedDocumentSummaryService.OPT_IN), anyString(),
+                any(), anyInt(), anyString()), times(3));
+        for (int record : List.of(PATIENT, 6017)) {
+            log.verify(() -> LogAction.addLogSynchronous(viewer, SavedDocumentSummaryService.OPT_IN,
+                    io.github.carlos_emr.carlos.log.LogConst.CON_AI_DOCUMENT_SUMMARY, null, record,
+                    "optedOut=false cleared=0 on=6017"));
+        }
+        log.verify(() -> LogAction.addLogSynchronous(viewer, SavedDocumentSummaryService.OPT_IN,
+                io.github.carlos_emr.carlos.log.LogConst.CON_AI_DOCUMENT_SUMMARY, null, MERGED_IN,
+                "optedOut=false cleared=1 on=6017"));
+    }
+
+    @Test
+    void shouldWriteNoOptInRow_whenNoRecordOfTheGroupHadOptedOut() throws Exception {
+        merge(6017, PATIENT, MERGED_IN);
+        service.setOptedOut(viewer, PATIENT, false);
+        log.verify(() -> LogAction.addLogSynchronous(any(LoggedInInfo.class), eq(SavedDocumentSummaryService.OPT_IN),
+                anyString(), any(), anyInt(), anyString()), never());
     }
 
     @Test

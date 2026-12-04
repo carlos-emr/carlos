@@ -29,7 +29,9 @@ import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.EnumSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -340,6 +342,10 @@ public class SavedDocumentSummaryService {
      * <p>For a record merged with others the change is the merged record's (Ben: either opt-out wins): opting out
      * records it on this record and deletes the saved summaries of every record of the group; opting in clears every
      * record's opt-out, since one left on any of them would still refuse.
+     *
+     * <p>Ben's decisions (4 Dec 2026): the opt-out row is kept on the record it was set on only, so after an unmerge a
+     * record no longer shares another record's opt-out; and the caller's access check on the record clicked covers the
+     * deletes on every record of its group.
      */
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public void setOptedOut(LoggedInInfo viewer, int demographicNo, boolean optOut) {
@@ -349,28 +355,28 @@ public class SavedDocumentSummaryService {
             throw new SecurityException("missing required sec object (_demographic)");
         }
         var group = mergeGroup.apply(demographicNo);
+        // One audit row per record of the group, each naming its own record (Ben, 4 Dec 2026): the change applies to
+        // every one of them. `on` names the record the change was made on.
+        String madeOn = " on=" + demographicNo;
         if (!optOut) {
-            int cleared = 0;
-            for (int record : group) {
-                if (dao.removeOptOut(record)) cleared++;
-            }
-            if (cleared > 0) {
-                LogAction.addLogSynchronous(viewer, OPT_IN, LogConst.CON_AI_DOCUMENT_SUMMARY, null, demographicNo,
-                        "optedOut=false records=" + cleared);
+            Map<Integer, Boolean> cleared = new LinkedHashMap<>();
+            for (int record : group) cleared.put(record, dao.removeOptOut(record));
+            if (cleared.containsValue(true)) {
+                cleared.forEach((record, rowRemoved) -> LogAction.addLogSynchronous(viewer, OPT_IN,
+                        LogConst.CON_AI_DOCUMENT_SUMMARY, null, record,
+                        "optedOut=false cleared=" + (rowRemoved ? 1 : 0) + madeOn));
             }
             return;
         }
         dao.addOptOut(demographicNo, viewer.getLoggedInProviderNo(), clock.instant().getEpochSecond());
         // The opt-out row is now locked by this transaction, so a concurrent save of any record of the group, which
         // locks every group row (optedOutForUpdate), waits and then sees it.
-        int removed = 0;
         for (int record : group) {
             int gone = dao.deleteForPatient(record);
-            removed += gone;
             if (gone > 0) notifyAfterCommit(null, record, SavedSummaryWithdrawalListener.Reason.PATIENT_OPTED_OUT);
+            LogAction.addLogSynchronous(viewer, OPT_OUT, LogConst.CON_AI_DOCUMENT_SUMMARY, null, record,
+                    "optedOut=true removed=" + gone + madeOn);
         }
-        LogAction.addLogSynchronous(viewer, OPT_OUT, LogConst.CON_AI_DOCUMENT_SUMMARY, null, demographicNo,
-                "optedOut=true removed=" + removed);
     }
 
     private void withdrawn(Integer documentNo, int demographicNo, SavedSummaryWithdrawalListener.Reason reason, int removed) {
