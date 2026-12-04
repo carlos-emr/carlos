@@ -35,6 +35,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 @Tag("unit")
 @Tag("report")
@@ -230,6 +231,18 @@ class QueryByExampleSqlValidatorUnitTest {
         Properties properties = new Properties();
         properties.setProperty("db_name", databaseName);
         return properties;
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "SELECT sex, COUNT(demographic_no) FROM demographic GROUP BY sex ORDER BY sex LIMIT 10 OFFSET 5",
+            "SELECT d.demographic_no FROM demographic d JOIN demographic other USING (demographic_no)",
+            "SELECT demographic_no, SUM(demographic_no) OVER report_window FROM demographic "
+                    + "WINDOW report_window AS (PARTITION BY sex ORDER BY demographic_no "
+                    + "ROWS BETWEEN 1 PRECEDING AND CURRENT ROW)"
+    })
+    void shouldPreserveSupportedReadOnlySelects_whenValidatingATemplate(String sql) throws Exception {
+        assertThat(QueryByExampleSqlValidator.validateTemplateStatement(sql, properties("carlos")).sql()).isEqualTo(sql);
     }
 
     @org.junit.jupiter.params.ParameterizedTest

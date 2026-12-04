@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.report.reportByTemplate;
 
+import java.io.StringReader;
 import java.sql.ResultSet;
 import java.sql.ResultSetMetaData;
 import java.sql.Types;
@@ -38,6 +39,7 @@ import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -96,7 +98,7 @@ class ReportManagerReportingUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldFillParameterChoices_whenReportingQueryReturnsOneColumn() throws Exception {
         when(dao.find((Object) 1)).thenReturn(template(1, TEMPLATE, "SELECT 1"));
-        ResultSet rows = choiceRows();
+        ResultSet rows = choiceRows(1);
         when(rows.next()).thenReturn(true, false);
         when(rows.getString(1)).thenReturn("42");
         when(run.query(eq(CHOICES_SQL), any(Object[].class), eq(3), anyLong())).thenReturn(rows);
@@ -108,6 +110,35 @@ class ReportManagerReportingUnitTest extends CarlosUnitTestBase {
         Choice choice = (Choice) parameter.getParamChoices().getFirst();
         assertThat(choice.getChoiceId()).isEqualTo("42");
         assertThat(choice.getChoiceText()).isEqualTo("42");
+        verify(rows).close();
+        verify(run).close();
+    }
+
+    @Test
+    void shouldUseChoicePriorityAndFallBackToTheId_whenALabelIsNull() throws Exception {
+        String xml = """
+                <report title="Owned synthetic template" description="Test">
+                  <query>SELECT 1</query>
+                  <param id="p" type="list" description="Choice" priority="choice">
+                    <param-query>SELECT 1</param-query>
+                    <choice>Any provider</choice>
+                  </param>
+                </report>
+                """;
+        when(dao.find((Object) 1)).thenReturn(template(1, xml, "SELECT 1"));
+        ResultSet rows = choiceRows(2);
+        when(rows.next()).thenReturn(true, true, false);
+        when(rows.getString(1)).thenReturn("42", "43");
+        when(rows.getCharacterStream(2)).thenReturn(new StringReader("On duty"), null);
+        when(rows.wasNull()).thenReturn(false, true);
+        when(run.query(eq(CHOICES_SQL), any(Object[].class), eq(3), anyLong())).thenReturn(rows);
+
+        var report = manager.getReportTemplate("1");
+        assertThat(report.getParameters()).hasSize(1);
+        Parameter parameter = (Parameter) report.getParameters().getFirst();
+        List<?> choices = parameter.getParamChoices();
+        assertThat(choices).extracting("choiceId", "choiceText").containsExactly(
+                tuple("Any provider", "Any provider"), tuple("42", "On duty"), tuple("43", "43"));
         verify(rows).close();
         verify(run).close();
     }
@@ -128,7 +159,7 @@ class ReportManagerReportingUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldRejectTheEntireChoiceList_whenTheLimitIsExceeded() throws Exception {
         when(dao.find((Object) 1)).thenReturn(template(1, TEMPLATE, "SELECT 1"));
-        ResultSet rows = choiceRows();
+        ResultSet rows = choiceRows(1);
         when(rows.next()).thenReturn(true, true, true, false);
         when(rows.getString(1)).thenReturn("1", "2", "3");
         when(run.query(eq(CHOICES_SQL), any(Object[].class), eq(3), anyLong())).thenReturn(rows);
@@ -168,12 +199,15 @@ class ReportManagerReportingUnitTest extends CarlosUnitTestBase {
         return template;
     }
 
-    private static ResultSet choiceRows() throws Exception {
+    private static ResultSet choiceRows(int columnCount) throws Exception {
         var rows = mock(ResultSet.class);
         var metadata = mock(ResultSetMetaData.class);
         when(rows.getMetaData()).thenReturn(metadata);
         when(metadata.getColumnType(1)).thenReturn(Types.INTEGER);
-        when(metadata.getColumnCount()).thenReturn(1);
+        when(metadata.getColumnCount()).thenReturn(columnCount);
+        if (columnCount == 2) {
+            when(metadata.getColumnType(2)).thenReturn(Types.VARCHAR);
+        }
         return rows;
     }
 }
