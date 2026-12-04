@@ -286,7 +286,9 @@ keeps working without operator action. What users notice:
 - Report by Template refuses stored statements that reference restricted or unclassified tables,
   another schema, hidden columns or unapproved functions. It also refuses statements it cannot
   fully analyze. Administrators can review the affected templates and reasons in **Template Library**,
-  then replace wildcards with permitted column names or update the queries as needed.
+  then update the queries as needed. If any part of a statement uses a table with hidden
+  columns, name the permitted columns explicitly throughout that statement, including in
+  projections of other tables and across set operations.
 
 ## Rollback
 

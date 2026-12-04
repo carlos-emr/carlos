@@ -260,4 +260,15 @@ class QueryByExampleSqlValidatorUnitTest {
                 .isInstanceOf(QueryByExampleValidationException.class)
                 .hasMessage("The query uses a function outside the allowed set");
     }
+
+    @org.junit.jupiter.api.Test
+    void shouldRequireExplicitColumnsAcrossTheStatement_whenAnyTableHasHiddenColumns() {
+        java.util.Properties settings = new java.util.Properties();
+        settings.setProperty("db_name", "carlos");
+        String sql = "SELECT d.* FROM demographic d WHERE EXISTS (SELECT n.note_id FROM casemgmt_note n"
+                + " WHERE n.demographic_no = d.demographic_no)";
+        org.assertj.core.api.Assertions.assertThatThrownBy(
+                () -> QueryByExampleSqlValidator.validateTemplateStatement(sql, settings))
+                .hasMessage("Name the columns to read from a table that has hidden columns");
+    }
 }
