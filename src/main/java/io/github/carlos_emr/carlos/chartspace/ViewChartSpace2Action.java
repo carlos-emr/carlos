@@ -28,6 +28,7 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferenceResolver;
 import io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferences;
+import io.github.carlos_emr.carlos.utility.BuildInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -159,6 +160,9 @@ public class ViewChartSpace2Action extends ActionSupport {
         // The notes frame: the same legacy eChart, asked for its notes and note editor only.
         request.setAttribute("csNotesUrl", ChartViewRoute.notesUrl(request.getContextPath(),
                 validated.get().demographicNo(), request));
+        // Appended to ChartSpace's own scripts and stylesheet so a deploy is never run with stale code.
+        request.setAttribute("csAssetVersion", ChartSpaceAssetVersion.of(ServletActionContext.getServletContext(),
+                BuildInfo.getInstance()));
         // Legacy popups name the box they changed by its legacy command; the page maps it to a block.
         request.setAttribute("csLegacyBoxesJson", LegacyNavbarCommands.blockIdsByCommandJson());
         request.setAttribute("csPatientName", patient.getFullName());
