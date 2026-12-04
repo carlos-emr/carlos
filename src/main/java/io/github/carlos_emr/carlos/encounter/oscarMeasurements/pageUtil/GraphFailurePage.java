@@ -31,6 +31,7 @@ import java.util.ResourceBundle;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import org.apache.commons.lang3.Strings;
 
 import io.github.carlos_emr.carlos.eform.util.ChartRenderFailure;
@@ -84,6 +85,8 @@ public final class GraphFailurePage {
      * image load asks for {@code image/*} only. Both are matched ignoring case: media types are
      * case-insensitive (RFC 9110), though browsers send both in lower case.
      */
+    // FindSecBugs SERVLET_HEADER: Sec-Fetch-Dest and Accept are read after authorization only to choose HTML error page vs bare HTTP status; neither header value is echoed, logged, stored, or used in an access-control decision.
+    @SuppressFBWarnings(value = "SERVLET_HEADER", justification = "Sec-Fetch-Dest and Accept are read after authorization only to choose HTML error page vs bare HTTP status; neither header value is echoed, logged, stored, or used in an access-control decision")
     static boolean isPageLoad(HttpServletRequest request) {
         String destination = request.getHeader("Sec-Fetch-Dest");
         if (destination != null && !destination.isBlank()) {
@@ -158,8 +161,9 @@ public final class GraphFailurePage {
         page.write("\">\n<style>body { background-color: #F5F5F5; }</style>\n</head>\n<body>\n");
         page.write("<div class=\"container text-center mt-5\">\n");
         // Stored values that cannot be drawn are an error; a busy or stopped service and the rest, a warning.
-        String alert = status == 422 ? "alert alert-danger" : "alert alert-warning";
-        page.write("<p role=\"alert\" id=\"graphUnavailable\" class=\"" + alert + "\">");
+        page.write("<p role=\"alert\" id=\"graphUnavailable\" class=\"");
+        page.write(status == 422 ? "alert alert-danger" : "alert alert-warning");
+        page.write("\">");
         Message message = messageFor(failure);
         // The whole sentence is encoded, so a measurement type's or test's name is never markup.
         page.write(SafeEncode.forHtmlContent(text(labels, shown, message)));

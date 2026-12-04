@@ -504,6 +504,41 @@ def build_cases(phrases, corpus, repo=ROOT):
         cases.append(request_case(f"data-uri-carrier-{family}-still-inspected", 3552, LETTER, "carlos-data-uri",
                                   value, expect="inbound", signatures=signatures))
 
+    # CSRFGuard's token (TokenName=CSRF-TOKEN) is A-Z/0-9 in dash-separated groups of four. Its
+    # dashes read as restricted SQL characters from paranoia 3, so crs-overrides.conf (10150-10151)
+    # unhooks ARGS:CSRF-TOKEN from attack-sqli/attack-xss, but per transaction and only when every
+    # value has that shape. The former configuration-time exclusion exempted ANY value on every
+    # route and method, including the GETs and routes CSRFGuard never validates. Real-shaped
+    # tokens must pass; a payload in the argument, on any method, smuggled after a newline, as a
+    # second value or beside a valid token in another argument, must still be scored.
+    alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
+    tokens = []
+    for k in range(8):
+        digest = hashlib.sha256(b"carlos-csrf-token-%d" % k).digest()
+        chars = "".join(alphabet[b % len(alphabet)] for b in digest[:32])
+        tokens.append("-".join(chars[i:i + 4] for i in range(0, 32, 4)))
+    tokens += ["0000-0000-0000-0000-0000-0000-0000-0000", "SELE-CT1U-NION-OR11-AND1-DROP-EXEC-XP01"]
+    for k, token in enumerate(tokens):
+        cases.append(request_case(f"csrf-token-shape-post-{k:02d}", 6509, TICKLERS, "CSRF-TOKEN", token,
+                                  extra=(("status", "A"),)))
+    cases.append(request_case("csrf-token-shape-get", 6509, TICKLERS, "CSRF-TOKEN", tokens[0], "GET"))
+    csrf_xss = {"expect": "inbound", "signatures": ("941100", "941110")}
+    csrf_sqli = {"expect": "inbound", "signatures": ("942100",)}
+    for method in ("GET", "POST"):
+        cases.append(request_case(f"csrf-token-xss-{method}", 6509, TICKLERS, "CSRF-TOKEN", XSS, method, **csrf_xss))
+        cases.append(request_case(f"csrf-token-sqli-{method}", 6509, TICKLERS, "CSRF-TOKEN", "1' OR 1=1--", method,
+                                  **csrf_sqli))
+    cases.append(request_case("csrf-token-xss-unprotected-route", 6509, "/carlos/ws/rs/status", "CSRF-TOKEN", XSS,
+                              "GET", **csrf_xss))
+    cases.append(request_case("csrf-token-newline-smuggle", 6509, TICKLERS, "CSRF-TOKEN", tokens[0] + "\n" + XSS,
+                              **csrf_xss))
+    cases.append(request_case("csrf-token-lowercase-xss", 6509, TICKLERS, "CSRF-TOKEN", tokens[0].lower() + XSS,
+                              **csrf_xss))
+    cases.append(request_case("csrf-token-second-value", 6509, TICKLERS, "CSRF-TOKEN", XSS,
+                              extra=(("CSRF-TOKEN", tokens[0]),), **csrf_xss))
+    cases.append(request_case("csrf-token-other-argument-inspected", 6509, TICKLERS, "status", XSS,
+                              extra=(("CSRF-TOKEN", tokens[0]),), **csrf_xss))
+
     if len({case.name for case in cases}) != len(cases):
         raise ValueError("duplicate case names")
     return cases
@@ -978,6 +1013,26 @@ class MechanicsTests(unittest.TestCase):
                 exclusions = re.findall(r"ctl:ruleRemoveTargetByTag=([^;]+);ARGS:([^,\"\s]+)", block)
                 self.assertEqual(set(exclusions), {(tag, field) for tag in common for field in approved_fields})
                 self.assertEqual(block.count("ctl:"), len(exclusions))
+
+    def test_csrf_token_gate_matches_exactly_the_wars_token_shape(self):
+        # Rule 10150 exempts ARGS:CSRF-TOKEN only for a value shaped like CSRFGuard's token, which
+        # Owasp.CsrfGuard.properties sizes with TokenLength. A TokenLength change must come with
+        # the rule's: otherwise real tokens lose the exemption and paranoia 3+ scores every POST.
+        props = (ROOT / "src/main/webapp/WEB-INF/Owasp.CsrfGuard.properties").read_text(encoding="utf-8")
+        length = int(re.search(r"(?m)^org\.owasp\.csrfguard\.TokenLength=(\d+)\s*$", props).group(1))
+        conf = (ROOT / "debian/assets/modsecurity/crs-overrides.conf").read_text(encoding="utf-8")
+        pattern = re.search(r'(?m)^SecRule ARGS:CSRF-TOKEN "!@rx (\S+)"', conf).group(1)
+        # PCRE's \z (end of subject) is Python's \Z.
+        gate = re.compile(pattern.replace(r"\z", r"\Z"))
+
+        def token(n):
+            chars = ("QZ7K" * n)[:n]
+            return "-".join(chars[i:i + 4] for i in range(0, n, 4))
+
+        self.assertIsNotNone(gate.match(token(length)))
+        for other in (token(length - 4), token(length + 4), token(length - 1), token(length + 1),
+                      token(length).lower(), token(length) + "\n", token(length) + "-", "A", "ABCD-E"):
+            self.assertIsNone(gate.match(other), other)
 
     def test_rourke_inventory_matches_tagged_args_and_rejects_crs_drift(self):
         with tempfile.TemporaryDirectory() as directory:

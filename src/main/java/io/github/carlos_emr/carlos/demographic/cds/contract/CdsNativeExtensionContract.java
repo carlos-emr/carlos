@@ -384,6 +384,8 @@ public final class CdsNativeExtensionContract {
      * written from the same row agree (#6198); every other column stays retained source.
      */
     public static final String MEDICATION_SOURCE_CONTEXT = "CARLOS.Medication.Source.v1";
+    /** Alongside the historical 0/1 qualifier, retain a stored unit whose origin requires review. */
+    public static final String UNCONFIRMED_DISPENSE_UNIT_ORIGIN = "UNCONFIRMED";
 
     /** The amount, dispensing unit, patient directions and pharmacy note in a CARLOS CDS 4 archive. */
     public static final String MEDICATION_ARCHIVE_REGIMEN = "CARLOS.Medication.ArchiveRegimen.v1";

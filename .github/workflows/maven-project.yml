@@ -109,6 +109,8 @@ jobs:
           maven-cache: save
 
       - name: Build project (no tests)
+        # make looks Maven up on PATH: put the Central rate-limit wrapper first on the
+        # container's PATH (single quotes, so $PATH is expanded in the container).
         run: |
           docker exec carlos-tomcat-dev bash -c '
             export PATH="/workspace/.github/actions/dev-container/bin:$PATH"
@@ -165,10 +167,9 @@ jobs:
           retention-days: 14
 
   tests:
-    # Keep the established required test check red if the separate font/cache job fails.
-    # always() prevents a failed dependency from turning this gate into an accepted skip.
+    # Run the font/cache gate after a failed prerequisite and let superseded runs cancel.
     needs: [report-fonts]
-    if: always()
+    if: ${{ !cancelled() }}
     # No dependency on the build job: make install --run-tests compiles from
     # scratch itself, and the Maven cache it restores has a prefix fallback, so
     # waiting for build only added its ~4.5 min to the critical path.
@@ -204,9 +205,7 @@ jobs:
           docker exec carlos-tomcat-dev install -d -m 0700 /opt/cds-export-test-documents
           docker exec -e JAVA_TOOL_OPTIONS=-Dcds.export.test.documentRoot=/opt/cds-export-test-documents carlos-tomcat-dev bash -c '
             export PATH="/workspace/.github/actions/dev-container/bin:$PATH"
-            echo "========================================="
             echo "Running Tests (JUnit 5 with H2)"
-            echo "========================================="
             make install --run-tests
           '
 
@@ -358,10 +357,11 @@ jobs:
           maven-cache: restore
 
       - name: Verify every report renderer with alternate fonts and cache permissions
+        # The skipped-test build need not have cached Surefire's JUnit Platform provider.
         run: |
-          docker exec carlos-tomcat-dev bash -c '
+          docker exec carlos-tomcat-dev bash -ec '
             export PATH="/workspace/.github/actions/dev-container/bin:$PATH"
-            exec bash scripts/check-rourke-fonts.sh
+            exec bash scripts/check-rourke-fonts.sh -s .github/report-font-maven-settings.xml
           '
 
       - name: Preserve synthetic Rourke rendering evidence
@@ -422,7 +422,7 @@ jobs:
             -e CARLOS_TEST_MARIADB_SCHEMA=generated \
             -e CARLOS_TEST_MARIADB_URL=jdbc:mariadb://host.docker.internal:3306/ \
             carlos-tomcat-dev /workspace/.github/actions/dev-container/bin/mvn --batch-mode --no-transfer-progress test jacoco:report \
-            '-Dtest=*Dao*IntegrationTest,*DAO*IntegrationTest,PatientEndYearStatementIntegrationTest,PatientEndYearStatementTransactionIntegrationTest,QueryReturnTypeIntegrationTest,JdbcConnectorMariaDbIntegrationTest,MeasurementPatientMatchMariaDbIntegrationTest,ConsultationListProjectionIntegrationTest,BCAR2020FormSaveTransactionIntegrationTest,RxCorrectionSaveRollbackIntegrationTest,DemographicMergeMariaDbIntegrationTest,DemographicWebUnmergeIntegrationTest,SiteRenameClockMariaDbIntegrationTest,Growth0To36FormPersistenceIntegrationTest,RxStrictAuditIntegrationTest,RxSaveReceiptCommitIntegrationTest,RxConcurrencyIntegrationTest,RxFavoriteGroupIntegrationTest,RxFavoriteCopyIntegrationTest,RxRestPrescriptionRollbackIntegrationTest,DemographicIdentifierPreservationMariaDbIntegrationTest,ScheduleSyncMariaDbIntegrationTest,RxPrescribeMariaDbIntegrationTest,CdsImportedDispenseUnitResolverIntegrationTest,TicklerPatientAccessMariaDbIntegrationTest,ProgramAdmissionAuditMariaDbIntegrationTest,ReportingPatientListAuditMariaDbIntegrationTest,ReportConnectionLeaseIntegrationTest,AppointmentFieldAuditTransactionIntegrationTest,AuditLogPurgeMariaDbIntegrationTest' \
+            '-Dtest=*Dao*IntegrationTest,*DAO*IntegrationTest,PatientEndYearStatementIntegrationTest,PatientEndYearStatementTransactionIntegrationTest,QueryReturnTypeIntegrationTest,JdbcConnectorMariaDbIntegrationTest,MeasurementPatientMatchMariaDbIntegrationTest,ConsultationListProjectionIntegrationTest,BCAR2020FormSaveTransactionIntegrationTest,RxCorrectionSaveRollbackIntegrationTest,DemographicMergeMariaDbIntegrationTest,DemographicWebUnmergeIntegrationTest,SiteRenameClockMariaDbIntegrationTest,Growth0To36FormPersistenceIntegrationTest,RxStrictAuditIntegrationTest,RxSaveReceiptCommitIntegrationTest,RxConcurrencyIntegrationTest,RxFavoriteGroupIntegrationTest,RxFavoriteCopyIntegrationTest,RxRestPrescriptionRollbackIntegrationTest,DemographicIdentifierPreservationMariaDbIntegrationTest,ScheduleSyncMariaDbIntegrationTest,RxPrescribeMariaDbIntegrationTest,CdsImportedDispenseUnitResolverIntegrationTest,TicklerPatientAccessMariaDbIntegrationTest,ProgramAdmissionAuditMariaDbIntegrationTest,ReportingPatientListAuditMariaDbIntegrationTest,ReportConnectionLeaseIntegrationTest,AppointmentFieldAuditTransactionIntegrationTest,AuditLogPurgeMariaDbIntegrationTest,SpecialistContactEditPersisterIntegrationTest,RptFormQueryIntegrationTest' \
             '-Dgroups=spring-context | mariadb-native' -DexcludedGroups=flyway-schema -Dtest.forkCount=3 \
             -Djacoco.destFile=target/jacoco-mariadb-generated.exec -Djacoco.dataFile=target/jacoco-mariadb-generated.exec \
             -Dtest.coverageDirectory=target/coverage-mariadb/generated
@@ -435,7 +435,7 @@ jobs:
             -e CARLOS_TEST_MARIADB_PROVINCE=on \
             -e CARLOS_TEST_MARIADB_URL=jdbc:mariadb://host.docker.internal:3306/ \
             carlos-tomcat-dev /workspace/.github/actions/dev-container/bin/mvn --batch-mode --no-transfer-progress jacoco:prepare-agent surefire:test jacoco:report \
-            -Dtest=EncounterFormDaoGroupedHistoryIntegrationTest,LegacyLabNativeMariaDbIntegrationTest,LegacyLabUploadDaoIntegrationTest,LabRoutingLookupDaoIntegrationTest,Hl7TextInfoChainLockMariaDbIntegrationTest,ConsultationArchiveDaoIntegrationTest,ArchiveAuditTimestampIntegrationTest,CaseManagementNoteLockMariaDbIntegrationTest,CaseManagementNoteLegacyFlagsMariaDbIntegrationTest,MariaDbDaoHarnessIntegrationTest,MeasurementDaoIntegrationTest,MeasurementsExtDaoIntegrationTest,ProviderLabRoutingDaoIntegrationTest,BillingONCHeader1DaoIntegrationTest,BillingOnFileAccessServiceIntegrationTest,BillingOnOutputFilenamesIntegrationTest,BillingOnSiteVisibilityIntegrationTest,CaseManagementIssueDAOIntegrationTest,ConsultationListProjectionIntegrationTest,RxCorrectionSaveRollbackIntegrationTest,DemographicMergeMariaDbIntegrationTest,DemographicUpdateDaoTransactionIntegrationTest,DemographicWebUnmergeIntegrationTest,SiteRenameClockMariaDbIntegrationTest,Growth0To36FormPersistenceIntegrationTest,RehabStudyFormDaoIntegrationTest,FixedJasperReportDaoIntegrationTest,BilledProviderReportDaoIntegrationTest,PatientEndYearStatementIntegrationTest,PatientEndYearStatementTransactionIntegrationTest,SoapTokenHousekeepingDaoIntegrationTest,DemographicIdentifierPreservationMariaDbIntegrationTest,ScheduleSyncMariaDbIntegrationTest,RxPrescribeMariaDbIntegrationTest,CdsImportedDispenseUnitResolverIntegrationTest,DrugDaoIntegrationTest,TicklerPatientAccessMariaDbIntegrationTest,ProgramAdmissionAuditMariaDbIntegrationTest,ReportingPatientListAuditMariaDbIntegrationTest,IncomingDocumentQueuePreferenceIntegrationTest,ScheduleDateOverrideServiceIntegrationTest \
+            -Dtest=EncounterFormDaoGroupedHistoryIntegrationTest,LegacyLabNativeMariaDbIntegrationTest,LegacyLabUploadDaoIntegrationTest,LabRoutingLookupDaoIntegrationTest,Hl7TextInfoChainLockMariaDbIntegrationTest,LabMeasurementFilingQueueDaoIntegrationTest,FormBPMHDaoPersistenceIntegrationTest,SpecialistContactEditPersisterIntegrationTest,RptFormQueryIntegrationTest,ConsultationArchiveDaoIntegrationTest,ArchiveAuditTimestampIntegrationTest,CaseManagementNoteLockMariaDbIntegrationTest,CaseManagementNoteLegacyFlagsMariaDbIntegrationTest,MariaDbDaoHarnessIntegrationTest,MeasurementDaoIntegrationTest,MeasurementsExtDaoIntegrationTest,ProviderLabRoutingDaoIntegrationTest,BillingONCHeader1DaoIntegrationTest,BillingOnFileAccessServiceIntegrationTest,BillingOnOutputFilenamesIntegrationTest,BillingOnSiteVisibilityIntegrationTest,CaseManagementIssueDAOIntegrationTest,ConsultationListProjectionIntegrationTest,RxCorrectionSaveRollbackIntegrationTest,DemographicMergeMariaDbIntegrationTest,DemographicUpdateDaoTransactionIntegrationTest,DemographicWebUnmergeIntegrationTest,SiteRenameClockMariaDbIntegrationTest,Growth0To36FormPersistenceIntegrationTest,RehabStudyFormDaoIntegrationTest,FixedJasperReportDaoIntegrationTest,BilledProviderReportDaoIntegrationTest,PatientEndYearStatementIntegrationTest,PatientEndYearStatementTransactionIntegrationTest,SoapTokenHousekeepingDaoIntegrationTest,DemographicIdentifierPreservationMariaDbIntegrationTest,ScheduleSyncMariaDbIntegrationTest,RxPrescribeMariaDbIntegrationTest,CdsImportedDispenseUnitResolverIntegrationTest,DrugDaoIntegrationTest,TicklerPatientAccessMariaDbIntegrationTest,ProgramAdmissionAuditMariaDbIntegrationTest,ReportingPatientListAuditMariaDbIntegrationTest,IncomingDocumentQueuePreferenceIntegrationTest,ScheduleDateOverrideServiceIntegrationTest \
             '-Dgroups=spring-context | mariadb-native' -Dtest.forkCount=1 -Dcarlos.test.schema.expected=flyway \
             -Dsurefire.reportNameSuffix=flyway \
             -Djacoco.destFile=target/jacoco-mariadb-flyway.exec -Djacoco.dataFile=target/jacoco-mariadb-flyway.exec \
@@ -449,7 +449,7 @@ jobs:
             -e CARLOS_TEST_MARIADB_PROVINCE=bc \
             -e CARLOS_TEST_MARIADB_URL=jdbc:mariadb://host.docker.internal:3306/ \
             carlos-tomcat-dev /workspace/.github/actions/dev-container/bin/mvn --batch-mode --no-transfer-progress jacoco:prepare-agent surefire:test jacoco:report \
-            -Dtest=EncounterFormDaoGroupedHistoryIntegrationTest,LegacyLabNativeMariaDbIntegrationTest,LabRoutingLookupDaoIntegrationTest,ConsultationArchiveDaoIntegrationTest,ArchiveAuditTimestampIntegrationTest,CaseManagementNoteLockMariaDbIntegrationTest,CaseManagementNoteLegacyFlagsMariaDbIntegrationTest,BcBillingNativeMariaDbIntegrationTest,BcBillingDaoTransactionIntegrationTest,LegacyBcTeleplanExportMariaDbIntegrationTest,BCAR2020FormSaveTransactionIntegrationTest,DemographicMergeMariaDbIntegrationTest,DemographicUpdateDaoTransactionIntegrationTest,DemographicWebUnmergeIntegrationTest,SiteRenameClockMariaDbIntegrationTest,FormXmlImportServiceIntegrationTest,EFormApColumnLookupIntegrationTest,AppointmentDaySheetServiceIntegrationTest,AntenatalReportDaoIntegrationTest,EFormGroupDaoIntegrationTest,Growth0To36FormPersistenceIntegrationTest,RehabStudyFormDaoIntegrationTest,FixedJasperReportDaoIntegrationTest,PatientEndYearStatementTransactionIntegrationTest,SoapTokenHousekeepingDaoIntegrationTest,DemographicIdentifierPreservationMariaDbIntegrationTest,ScheduleSyncMariaDbIntegrationTest,RxPrescribeMariaDbIntegrationTest,CdsImportedDispenseUnitResolverIntegrationTest,DrugDaoIntegrationTest,TicklerPatientAccessMariaDbIntegrationTest,ProgramAdmissionAuditMariaDbIntegrationTest,ReportingPatientListAuditMariaDbIntegrationTest,IncomingDocumentQueuePreferenceIntegrationTest,ScheduleDateOverrideServiceIntegrationTest \
+            -Dtest=EncounterFormDaoGroupedHistoryIntegrationTest,LegacyLabNativeMariaDbIntegrationTest,LabRoutingLookupDaoIntegrationTest,Hl7TextInfoChainLockMariaDbIntegrationTest,LabMeasurementFilingQueueDaoIntegrationTest,FormBPMHDaoPersistenceIntegrationTest,SpecialistContactEditPersisterIntegrationTest,RptFormQueryIntegrationTest,ConsultationArchiveDaoIntegrationTest,ArchiveAuditTimestampIntegrationTest,CaseManagementNoteLockMariaDbIntegrationTest,CaseManagementNoteLegacyFlagsMariaDbIntegrationTest,BcBillingNativeMariaDbIntegrationTest,BcBillingDaoTransactionIntegrationTest,LegacyBcTeleplanExportMariaDbIntegrationTest,BCAR2020FormSaveTransactionIntegrationTest,DemographicMergeMariaDbIntegrationTest,DemographicUpdateDaoTransactionIntegrationTest,DemographicWebUnmergeIntegrationTest,SiteRenameClockMariaDbIntegrationTest,FormXmlImportServiceIntegrationTest,EFormApColumnLookupIntegrationTest,AppointmentDaySheetServiceIntegrationTest,AntenatalReportDaoIntegrationTest,EFormGroupDaoIntegrationTest,Growth0To36FormPersistenceIntegrationTest,RehabStudyFormDaoIntegrationTest,FixedJasperReportDaoIntegrationTest,PatientEndYearStatementTransactionIntegrationTest,SoapTokenHousekeepingDaoIntegrationTest,DemographicIdentifierPreservationMariaDbIntegrationTest,ScheduleSyncMariaDbIntegrationTest,RxPrescribeMariaDbIntegrationTest,CdsImportedDispenseUnitResolverIntegrationTest,DrugDaoIntegrationTest,TicklerPatientAccessMariaDbIntegrationTest,ProgramAdmissionAuditMariaDbIntegrationTest,ReportingPatientListAuditMariaDbIntegrationTest,IncomingDocumentQueuePreferenceIntegrationTest,ScheduleDateOverrideServiceIntegrationTest \
             '-Dgroups=spring-context | mariadb-native' -Dtest.forkCount=1 \
             -Dsurefire.reportNameSuffix=bc-flyway \
             -Djacoco.destFile=target/jacoco-mariadb-bc-flyway.exec -Djacoco.dataFile=target/jacoco-mariadb-bc-flyway.exec \
@@ -511,7 +511,7 @@ jobs:
           ref: ${{ inputs.ref != '' && inputs.ref || github.sha }}
           persist-credentials: false
       - name: Set up JDK 25 for hermetic source checks
-        uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v4.7.1
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v4.7.1
         with:
           distribution: temurin
           java-version: '25'
@@ -546,6 +546,8 @@ jobs:
           maven-cache: restore
 
       - name: Compile JSPs
+        # make looks Maven up on PATH: put the Central rate-limit wrapper first on the
+        # container's PATH (single quotes, so $PATH is expanded in the container).
         run: |
           docker exec carlos-tomcat-dev bash -ec '
             export PATH="/workspace/.github/actions/dev-container/bin:$PATH"

@@ -285,6 +285,7 @@ public class BpmhFormRetrieve2Action extends ActionSupport {
         requirePatientRead(loggedInInfo, demographicNo);
         bpmhFormHandler.populateFormBean();
         if (formHistoryNumber == 0) {
+            bpmhFormHandler.getBpmhFormBean().setProvider(loggedInInfo.getLoggedInProvider());
             // A new form is id 0: the page offers Save only for formId 0, and print() parses the posted id.
             bpmhFormHandler.getBpmhFormBean().setFormId("0");
             request.setAttribute("bpmhSubmissionToken", FormSubmissionGuard.issue(request.getSession(),
@@ -521,6 +522,7 @@ public class BpmhFormRetrieve2Action extends ActionSupport {
         bpmhFormHandler.populateFormBean();
         if (formId == 0) {
             var reviewed = bpmhFormHandler.getBpmhFormBean();
+            reviewed.setProvider(loggedInInfo.getLoggedInProvider());
             reviewed.setFormId("0");
             if (form.getReviewToken() == null || !Objects.equals(form.getReviewToken(), reviewed.getReviewToken())
                     || !reviewed.getRemovedReviewRows().isEmpty()

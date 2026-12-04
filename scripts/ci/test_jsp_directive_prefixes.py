@@ -152,9 +152,38 @@ class EncounterIncludeFragmentDirectiveTest(unittest.TestCase):
             if path.rsplit('/', 1)[-1] in RETIRED_ENCOUNTER_FRAGMENTS:
                 yield text.count('\n', 0, offset) + 1
 
+    @staticmethod
+    def non_jsp_reference_lines(text, suffix):
+        filename = re.compile(r'(?<![\w.-])(?:'
+                              + '|'.join(map(re.escape, RETIRED_ENCOUNTER_FRAGMENTS)) + r')(?![\w.-])')
+        if suffix == '.java':
+            # Read string literals and comments in order so quotations in comments
+            # and comment markers inside paths do not change what is scanned.
+            tokens = re.compile(r'"""(?:\\[\s\S]|"(?!"")|[^"\\])*"""'
+                                r'|"(?:\\.|[^"\\\r\n])*"|\'(?:\\.|[^\'\\\r\n])*\''
+                                r'|//[^\n]*|/\*[\s\S]*?\*/')
+            for token in tokens.finditer(text):
+                if token[0].startswith('"'):
+                    for match in filename.finditer(token[0]):
+                        yield text.count('\n', 0, token.start() + match.start()) + 1
+            return
+        cleaned = re.sub(r'<!--[\s\S]*?-->', lambda match: re.sub(r'[^\n]', ' ', match[0]), text)
+        for match in filename.finditer(cleaned):
+            yield text.count('\n', 0, match.start()) + 1
+
+    def test_multiline_non_jsp_reference_scan(self):
+        xml = ('<!-- encounter-head.jspf -->\n<result name="success">\n'
+               '  /WEB-INF/jsp/encounter/includes/encounter-head.jspf\n</result>\n')
+        java = ('// getRequestDispatcher("encounter-head.jspf")\nrequest.getRequestDispatcher(\n'
+                '    "/WEB-INF/jsp/encounter/includes/encounter-head.jspf");\n'
+                'String markup = """\n'
+                '    <include page="encounter-row-three.jspf"/>\n'
+                '    <include page="encounter-header-bar.jspf"/>\n'
+                '    """;\n')
+        self.assertEqual(list(self.non_jsp_reference_lines(xml, '.xml')), [3])
+        self.assertEqual(list(self.non_jsp_reference_lines(java, '.java')), [3, 5, 6])
+
     def test_fragments_are_not_included_by_any_page(self):
-        pattern = re.compile(r'(?:include|page|file|forward|result)[^\n]*(?:'
-                             + '|'.join(map(re.escape, RETIRED_ENCOUNTER_FRAGMENTS)) + ')')
         references = []
         for root in (WEBAPP, WEBAPP.parent / 'java', WEBAPP.parent / 'resources'):
             for source in root.rglob('*'):
@@ -164,8 +193,7 @@ class EncounterIncludeFragmentDirectiveTest(unittest.TestCase):
                 if source.suffix in ('.jsp', '.jspf', '.tag'):
                     lines = self.jsp_reference_lines(text)
                 else:
-                    lines = (number for number, line in enumerate(text.splitlines(), 1)
-                             if pattern.search(line) and not line.lstrip().startswith(('//', '*', '/*')))
+                    lines = self.non_jsp_reference_lines(text, source.suffix)
                 references.extend(f'{source.relative_to(WEBAPP.parents[1])}:{number}' for number in lines)
         self.assertEqual(references, [], 'a fragment is now referenced; revisit render coverage')
 

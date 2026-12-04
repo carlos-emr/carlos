@@ -32,10 +32,9 @@ package io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.bean;
 import io.github.carlos_emr.carlos.prescript.util.DrugStrength;
 import io.github.carlos_emr.carlos.prescript.util.PrescriptionDispensingFooter;
 import io.github.carlos_emr.carlos.prescript.util.RxUtil;
-import java.util.Locale;
-import java.util.Set;
 import io.github.carlos_emr.carlos.utility.DoseText;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.MedicationDetails;
+import org.apache.commons.lang3.ObjectUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.math.NumberUtils;
 
@@ -55,9 +54,6 @@ import org.apache.commons.lang3.math.NumberUtils;
 public class BpmhDrug implements java.io.Serializable {
 
     private static final long serialVersionUID = 1L;
-
-    private static final Set<String> HEADING_STRENGTH_UNITS = Set.of(
-            "mg", "mcg", "g", "ml", "l", "iu", "u", "unit", "units", "%");
 
     private String id;
     private String demographicId;
@@ -363,10 +359,15 @@ public class BpmhDrug implements java.io.Serializable {
         String text = StringUtils.defaultString(getSpecial()).replace("\r\n", "\n").replace('\r', '\n');
         int lineBreak = text.indexOf('\n');
         String first = lineBreak < 0 ? text : text.substring(0, lineBreak);
-        boolean hasHeading = isMedicationHeading(first, brandName) || isMedicationHeading(first, getCustomName())
-                || isMedicationHeading(first, getGenericName());
+        String headingStrength = ObjectUtils.firstNonNull(medicationHeadingStrength(first, brandName),
+                medicationHeadingStrength(first, getCustomName()), medicationHeadingStrength(first, getGenericName()));
+        boolean hasHeading = headingStrength != null;
         if (hasHeading) {
             text = lineBreak < 0 ? "" : text.substring(lineBreak + 1);
+            if (!headingStrength.isEmpty() && !containsProductField(DrugStrength.identityText(getWhat()),
+                    DrugStrength.identityText(headingStrength))) {
+                what = (getWhat() + " " + headingStrength).strip();
+            }
         }
         String trustedUnit = RxUtil.isDispenseUnit(dispenseUnit) ? dispenseUnit : null;
         conflictingWrittenQuantity = PrescriptionDispensingFooter.conflictingQuantity(text, dispenseQuantity, trustedUnit);
@@ -379,6 +380,9 @@ public class BpmhDrug implements java.io.Serializable {
             String legacyBody = RxUtil.stripDispensingTrailer(text, RxUtil.recordedDispenseText(dispenseQuantity, trustedUnit));
             hasFooter = !legacyBody.stripTrailing().equals(text.stripTrailing());
             if (hasFooter || hasHeading) body = withoutPharmacyInstruction(hasFooter ? legacyBody : body, pharmacyInstruction);
+            else if (isDispensingInstruction(body) && body.strip().equals(normalizedPharmacyInstruction(pharmacyInstruction).strip())) {
+                body = "";
+            }
         }
         text = hasFooter ? PrescriptionDispensingFooter.removeLimitedUseCodes(body) : body;
         if (!text.isBlank()) {
@@ -388,9 +392,20 @@ public class BpmhDrug implements java.io.Serializable {
         useStructuredBounds(doseUnit, prn);
     }
 
+    private static boolean isDispensingInstruction(String text) {
+        String trimmed = text.stripLeading();
+        String verb = "Dispense";
+        return trimmed.length() > verb.length() && trimmed.regionMatches(true, 0, verb, 0, verb.length())
+                && Character.isWhitespace(trimmed.charAt(verb.length())) && trimmed.stripTrailing().indexOf('\n') < 0;
+    }
+
+    private static String normalizedPharmacyInstruction(String instruction) {
+        return StringUtils.defaultString(instruction).replace("\r\n", "\n").replace('\r', '\n').stripTrailing();
+    }
+
     private static String withoutPharmacyInstruction(String text, String instruction) {
         if (StringUtils.isBlank(instruction)) return text;
-        String pharmacy = instruction.replace("\r\n", "\n").replace('\r', '\n').stripTrailing();
+        String pharmacy = normalizedPharmacyInstruction(instruction);
         String body = text.stripTrailing();
         if (body.equals(pharmacy)) return "";
         String suffix = "\n" + pharmacy;
@@ -483,23 +498,21 @@ public class BpmhDrug implements java.io.Serializable {
         return false;
     }
 
-    private boolean isMedicationHeading(String first, String name) {
-        if (StringUtils.isBlank(name)) return false;
+    /** Returns a heading's unrecorded written strength, empty for an already represented heading, or null. */
+    private String medicationHeadingStrength(String first, String name) {
+        if (StringUtils.isBlank(name)) return null;
         String heading = first.strip();
         String trimmedName = name.strip();
-        if (heading.equals(trimmedName)) return true;
-        if (!heading.startsWith(trimmedName + " ")) return false;
+        if (heading.equals(trimmedName)) return "";
+        if (!heading.startsWith(trimmedName + " ")) return null;
         String suffix = heading.substring(trimmedName.length() + 1).strip();
-        String normalizedSuffix = suffix.toLowerCase(Locale.ROOT);
         String dosageText = getDosage().strip();
-        String dosageWithUnit = (dosageText + " " + getUnit().strip()).strip();
-        if (normalizedSuffix.equals(dosageText.toLowerCase(Locale.ROOT))
-                || normalizedSuffix.equals(dosageWithUnit.toLowerCase(Locale.ROOT))) {
-            return true;
+        if (dosageText.isEmpty()) {
+            return DrugStrength.isProductHeadingStrength(suffix) ? suffix : null;
         }
-        int numberEnd = DoseText.numberEnd(suffix, 0);
-        return numberEnd > 0
-                && HEADING_STRENGTH_UNITS.contains(suffix.substring(numberEnd).strip().toLowerCase(Locale.ROOT));
+        String dosageWithUnit = (dosageText + " " + getUnit().strip()).strip();
+        return DrugStrength.sameIdentityText(suffix, dosageText) || DrugStrength.sameIdentityText(suffix, dosageWithUnit)
+                ? "" : null;
     }
 
     public void setHow(String how) {

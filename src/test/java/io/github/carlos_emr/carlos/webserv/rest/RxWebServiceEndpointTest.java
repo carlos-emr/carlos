@@ -57,6 +57,7 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.base.CarlosRestTestBase;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.XmlUtils;
 import io.github.carlos_emr.carlos.webserv.rest.conversion.DrugConverter;
 import io.github.carlos_emr.carlos.webserv.rest.conversion.FavoriteConverter;
 import io.github.carlos_emr.carlos.webserv.rest.conversion.PrescriptionConverter;
@@ -116,6 +117,212 @@ class RxWebServiceEndpointTest extends CarlosRestTestBase {
         return List.of(new AccessDeniedExceptionMapper(),
                 new io.github.carlos_emr.carlos.webserv.rest.exceptionMapping.IllegalArgumentExceptionMapper(),
                 new io.github.carlos_emr.carlos.webserv.rest.util.RxConcurrencyExceptionMapper());
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {false, true})
+    void shouldPreserveAFractionalCourse_whenRenamingACopyOfAnOwnedFavorite(boolean detailed) throws Exception {
+        var original = ownedFavoriteForCopy("1.5", "W");
+
+        var get = request().path("/rx/favorites");
+        if (detailed) get.query("includeMedicationDetails", "true");
+        com.fasterxml.jackson.databind.node.ObjectNode returned;
+        try (Response read = get.get()) {
+            assertThat(read.getStatus()).isEqualTo(200);
+            returned = (com.fasterxml.jackson.databind.node.ObjectNode) responseJson(read).at("/drugs/0");
+        }
+        assertThat(returned.path("duration").asText(null)).isNull();
+        returned.put("favoriteName", "Renamed copy");
+        try (Response write = request().path("/rx/favorites").post(jakarta.ws.rs.client.Entity.json(returned))) {
+            assertThat(write.getStatus()).isEqualTo(200);
+        }
+        assertCopiedFractionalCourse(original);
+        if (detailed) {
+            assertThat(returned.path("durationText").asText()).isEqualTo("1.5");
+        } else {
+            assertThat(returned.has("durationText")).isFalse();
+        }
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {false, true})
+    void shouldPreserveAFractionalCourse_whenXmlClientCopiesAnOwnedFavorite(boolean detailed) throws Exception {
+        var original = ownedFavoriteForCopy("1.5", "W");
+        var get = request().path("/rx/favorites").replaceHeader("Accept", "application/xml");
+        if (detailed) get.query("includeMedicationDetails", "true");
+        org.w3c.dom.Element favorite;
+        try (Response read = get.get()) {
+            assertThat(read.getStatus()).isEqualTo(200);
+            assertThat(read.getMediaType().toString()).startsWith("application/xml");
+            var document = XmlUtils.toDocument(read.readEntity(String.class));
+            favorite = (org.w3c.dom.Element) document.getElementsByTagName("drugs").item(0);
+            // The list uses <drugs> for each item. A POST accepts a single <favorite>.
+            favorite = (org.w3c.dom.Element) document.renameNode(favorite, null, "favorite");
+        }
+        assertThat(favorite.getElementsByTagName("duration").getLength()).isZero();
+        favorite.getElementsByTagName("favoriteName").item(0).setTextContent("Renamed copy");
+        try (Response write = request().path("/rx/favorites").replaceHeader("Content-Type", "application/xml")
+                .post(XmlUtils.toString(favorite, false))) {
+            assertThat(write.getStatus()).isEqualTo(200);
+            assertThat(responseJson(write).path("status").asText()).isEqualTo("SUCCESS");
+        }
+        assertCopiedFractionalCourse(original);
+        var durationText = favorite.getElementsByTagName("durationText");
+        if (detailed) {
+            assertThat(durationText.item(0).getTextContent()).isEqualTo("1.5");
+        } else {
+            assertThat(durationText.getLength()).isZero();
+        }
+    }
+
+    @Test
+    void shouldPreserveFractionalDispensingQuantity_whenRenamingFromTheDefaultFavoriteResponse() throws Exception {
+        var original = ownedFavoriteForCopy("7", "D");
+        original.setQuantity("2.5");
+        original.setUnitName("mL");
+        com.fasterxml.jackson.databind.node.ObjectNode returned;
+        try (Response read = request().path("/rx/favorites").get()) {
+            assertThat(read.getStatus()).isEqualTo(200);
+            returned = (com.fasterxml.jackson.databind.node.ObjectNode) responseJson(read).at("/drugs/0");
+        }
+        assertThat(returned.path("duration").asInt()).isEqualTo(7);
+        assertThat(returned.path("quantity").asText(null)).isNull();
+        assertThat(returned.has("medicationDetails")).isFalse();
+        returned.put("favoriteName", "Renamed copy");
+        try (Response write = request().path("/rx/favorites").post(jakarta.ws.rs.client.Entity.json(returned))) {
+            assertThat(write.getStatus()).isEqualTo(200);
+            assertThat(responseJson(write).path("status").asText()).isEqualTo("SUCCESS");
+        }
+        var saved = org.mockito.ArgumentCaptor.forClass(Favorite.class);
+        org.mockito.Mockito.verify(mockRxManager).addFavorite(saved.capture());
+        assertThat(saved.getValue().getQuantity()).isEqualTo("2.5");
+        assertThat(saved.getValue().getUnitName()).isEqualTo("mL");
+        assertThat(saved.getValue().getName()).isEqualTo("Renamed copy");
+        assertThat(saved.getValue().getId()).isNull();
+        assertThat(original.getName()).isEqualTo("Original");
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {false, true})
+    void shouldHonorClearedDuration_whenCopyingADetailedFavorite(boolean clearUnit) throws Exception {
+        var original = ownedFavoriteForCopy("1.5", "W");
+        original.setQuantity("2.5");
+        original.setUnitName("mL");
+        com.fasterxml.jackson.databind.node.ObjectNode returned;
+        try (Response get = request().path("/rx/favorites").query("includeMedicationDetails", "true").get()) {
+            returned = (com.fasterxml.jackson.databind.node.ObjectNode) responseJson(get).at("/drugs/0");
+        }
+        assertThat(returned.path("durationText").asText()).isEqualTo("1.5");
+        returned.putNull("durationText");
+        if (clearUnit) returned.putNull("durationUnit");
+        returned.put("favoriteName", "Edited course");
+        try (Response post = request().path("/rx/favorites").post(jakarta.ws.rs.client.Entity.json(returned))) {
+            assertThat(post.getStatus()).isEqualTo(200);
+            assertThat(responseJson(post).path("status").asText()).isEqualTo("SUCCESS");
+        }
+        var saved = org.mockito.ArgumentCaptor.forClass(Favorite.class);
+        org.mockito.Mockito.verify(mockRxManager).addFavorite(saved.capture());
+        assertThat(saved.getValue().getDuration()).isNull();
+        assertThat(saved.getValue().getDurationUnit()).isEqualTo(clearUnit ? null : "W");
+        assertThat(saved.getValue().getQuantity()).isEqualTo("2.5");
+        assertThat(saved.getValue().getUnitName()).isEqualTo("mL");
+        assertThat(original.getDuration()).isEqualTo("1.5");
+    }
+
+    @Test
+    void shouldPreserveUnexposedFields_whenRenamingAnOwnedWholeQuantityFavorite() throws Exception {
+        var original = ownedFavoriteForCopy("7", "D");
+        original.setQuantity("30");
+        original.setUnitName("mL");
+        original.setMedicationComponents("[{\"name\":\"Synthetic A\",\"strength\":\"2\",\"unit\":\"mg\"}]");
+        com.fasterxml.jackson.databind.node.ObjectNode returned;
+        try (Response get = request().path("/rx/favorites").get()) {
+            returned = (com.fasterxml.jackson.databind.node.ObjectNode) responseJson(get).at("/drugs/0");
+        }
+        assertThat(returned.path("quantity").asInt()).isEqualTo(30);
+        assertThat(returned.has("medicationDetails")).isFalse();
+        returned.put("favoriteName", "New label");
+        try (Response post = request().path("/rx/favorites").post(jakarta.ws.rs.client.Entity.json(returned))) {
+            assertThat(post.getStatus()).isEqualTo(200);
+            assertThat(responseJson(post).path("status").asText()).isEqualTo("SUCCESS");
+        }
+        var saved = org.mockito.ArgumentCaptor.forClass(Favorite.class);
+        org.mockito.Mockito.verify(mockRxManager).addFavorite(saved.capture());
+        assertThat(saved.getValue().getQuantity()).isEqualTo("30");
+        assertThat(saved.getValue().getUnitName()).isEqualTo("mL");
+        assertThat(saved.getValue().getMedicationComponents()).isEqualTo(original.getMedicationComponents());
+        assertThat(saved.getValue().getName()).isEqualTo("New label");
+        assertThat(saved.getValue().getId()).isNull();
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"amount only", "changed product", "embedded unit", "written quantity"})
+    void shouldKeepTheDispensingUnitAndIngredients_whenEditingOnlyTheLegacyFavoriteAmount(String scenario) throws Exception {
+        var source = ownedFavoriteForCopy("7", "D");
+        source.setQuantity("embedded unit".equals(scenario) ? "2.5 mL" : "2.5");
+        source.setUnitName("embedded unit".equals(scenario) ? null : "mL");
+        source.setMedicationComponents("[{\"name\":\"Synthetic A\",\"strength\":\"2\",\"unit\":\"mg\"}]");
+        if ("written quantity".equals(scenario)) {
+            source.setSpecial("Take as directed\nQty:2.5 mL Repeats:0");
+            source.setRecordedRepeat(0);
+        }
+        com.fasterxml.jackson.databind.node.ObjectNode returned;
+        try (Response get = request().path("/rx/favorites").get()) {
+            assertThat(get.getStatus()).isEqualTo(200);
+            returned = (com.fasterxml.jackson.databind.node.ObjectNode) responseJson(get).at("/drugs/0");
+        }
+        assertThat(returned.path("quantity").asText(null)).isNull();
+        assertThat(returned.has("medicationDetails")).isFalse();
+        returned.put("quantity", 3);
+        if ("changed product".equals(scenario)) returned.put("brandName", "Another product");
+        try (Response post = request().path("/rx/favorites").post(jakarta.ws.rs.client.Entity.json(returned))) {
+            if (!"amount only".equals(scenario)) {
+                assertThat(post.getStatus()).isEqualTo(400);
+                org.mockito.Mockito.verify(mockRxManager, org.mockito.Mockito.never()).addFavorite(any());
+                return;
+            }
+            assertThat(post.getStatus()).isEqualTo(200);
+            assertThat(responseJson(post).path("status").asText()).isEqualTo("SUCCESS");
+        }
+        var saved = org.mockito.ArgumentCaptor.forClass(Favorite.class);
+        org.mockito.Mockito.verify(mockRxManager).addFavorite(saved.capture());
+        assertThat(saved.getValue().getQuantity()).isEqualTo("3");
+        assertThat(saved.getValue().getUnitName()).isEqualTo("mL");
+        assertThat(saved.getValue().getMedicationComponents()).isEqualTo(source.getMedicationComponents());
+        assertThat(saved.getValue().getId()).isNull();
+        assertThat(source.getQuantity()).isEqualTo("2.5");
+    }
+
+    private Favorite ownedFavoriteForCopy(String duration, String durationUnit) throws Exception {
+        var dao = org.mockito.Mockito.mock(io.github.carlos_emr.carlos.commn.dao.FavoriteDao.class);
+        var converter = new io.github.carlos_emr.carlos.webserv.rest.conversion.FavoriteConverterImpl(dao);
+        var original = new Favorite();
+        original.setId(77);
+        original.setProviderNo("999998");
+        original.setName("Original");
+        original.setBn("Synthetic medication");
+        original.setTakeMin(1f);
+        original.setTakeMax(1f);
+        original.setDuration(duration);
+        original.setDurationUnit(durationUnit);
+        when(dao.find(original.getId())).thenReturn(original);
+        when(mockRxManager.getFavorites("999998")).thenReturn(List.of(original));
+        when(mockFavoriteConverter.getAllAsTransferObjects(any(), any())).thenAnswer(call ->
+                converter.getAllAsTransferObjects(call.getArgument(0), call.getArgument(1)));
+        when(mockFavoriteConverter.getAsDomainObject(any(), any())).thenAnswer(call ->
+                converter.getAsDomainObject(call.getArgument(0), call.getArgument(1)));
+        when(mockRxManager.addFavorite(any())).thenReturn(true);
+        return original;
+    }
+
+    private void assertCopiedFractionalCourse(Favorite original) {
+        var saved = org.mockito.ArgumentCaptor.forClass(Favorite.class);
+        org.mockito.Mockito.verify(mockRxManager).addFavorite(saved.capture());
+        assertThat(saved.getValue().getDuration()).isEqualTo("1.5");
+        assertThat(saved.getValue().getDurationUnit()).isEqualTo("W");
+        assertThat(saved.getValue().getName()).isEqualTo("Renamed copy");
+        assertThat(saved.getValue().getId()).isNull();
+        assertThat(original.getName()).isEqualTo("Original");
     }
 
     @Test
@@ -441,6 +648,51 @@ class RxWebServiceEndpointTest extends CarlosRestTestBase {
                 assertThat(json.at("/message").asText()).contains("written dispensing instructions");
             }
         }
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({"update,json", "update,xml", "new,json", "new,xml"})
+    void shouldRefuseAnUnchangedRenewal_whenSingleDrugWriteReceivesItsPrompt(String route, String format) throws Exception {
+        var source = new Drug();
+        source.setId(1);
+        source.setDemographicId(100);
+        source.setProviderNo("999998");
+        source.setCdsCurrentness("CURRENT");
+        source.setCdsDoseText("1");
+        source.setCdsProjectionIncomplete(false);
+        source.setNonAuthoritative(false);
+        source.setNoSubs(false);
+        source.setTakeMin(1f);
+        source.setTakeMax(1f);
+        source.setGenericName("Synthetic medication");
+        source.setSpecial("Take as directed");
+        // The saved end is still usable on a historical edit. A new draft must ask for its own end.
+        source.setEndDate(org.apache.commons.lang3.time.DateUtils.addDays(new java.util.Date(), 30));
+        when(mockRxManager.getDrug(any(), eq(1))).thenReturn(source);
+        var converter = new io.github.carlos_emr.carlos.webserv.rest.conversion.DrugConverterImpl();
+        when(mockDrugConverter.getImportedMedication(source)).thenReturn(converter.getImportedMedication(source));
+        DrugTo1 draft;
+        String prompt;
+        try (Response read = request().path("/rx/drug/1").query("includeMedicationDetails", true)
+                .post(jakarta.ws.rs.client.Entity.json(""))) {
+            assertThat(read.getStatus()).isEqualTo(200);
+            var body = responseJson(read);
+            assertThat(body.at("/drug/medicationDetails/endDateRequired").booleanValue()).isTrue();
+            prompt = body.at("/message").textValue();
+            draft = io.github.carlos_emr.carlos.webserv.rest.util.ProductionRestObjectMappers.oauthSurface()
+                    .treeToValue(body.at("/drug"), DrugTo1.class);
+        }
+        var entity = "xml".equals(format) ? jakarta.ws.rs.client.Entity.xml(draft) : jakarta.ws.rs.client.Entity.json(draft);
+        try (Response refusal = request().path("/rx/" + route).query("demographicNo", 100).post(entity)) {
+            assertThat(refusal.getStatus()).isEqualTo(200);
+            var body = responseJson(refusal);
+            assertThat(body.at("/success")).isEqualTo(com.fasterxml.jackson.databind.node.BooleanNode.FALSE);
+            assertThat(body.at("/message").textValue()).isEqualTo(prompt);
+            assertThat(body.path("drug").asText(null)).isNull();
+        }
+        org.mockito.Mockito.verify(mockRxManager, org.mockito.Mockito.never()).updateDrug(any(), any());
+        org.mockito.Mockito.verify(mockRxManager, org.mockito.Mockito.never()).addDrug(any(), any());
+        org.mockito.Mockito.verify(mockDrugConverter, org.mockito.Mockito.never()).getAsDomainObject(any(), any());
     }
 
     @Test

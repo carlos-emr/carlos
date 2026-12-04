@@ -159,12 +159,10 @@ def digest_format(path: Path):
             and node.target.id == "DIGEST_FORMAT"
         ):
             value = node.value
-        if (
-            isinstance(value, ast.Constant)
-            and isinstance(value.value, int)
-            and not isinstance(value.value, bool)
-        ):
+        if isinstance(value, ast.Constant) and type(value.value) is int:
             return value.value
+        if isinstance(value, getattr(ast, "Num", ())) and type(value.n) is int:
+            return value.n
     return None
 
 
@@ -326,15 +324,18 @@ echo "dumping to $OUT/o19-fixture.sql.gz (via $DUMP_CMD) ..."
 float_args=()
 for option in ${MYSQL_ARGS+"${MYSQL_ARGS[@]}"}; do float_args+=("--mysql-arg=$option"); done
 dump_tmp=$(mktemp "$OUT/.o19-dump.XXXXXX")
+trap 'rm -f -- "$dump_tmp"' EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 if "$DUMP_CMD" ${MYSQL_ARGS+"${MYSQL_ARGS[@]}"} --single-transaction --quick --skip-triggers \
      --default-character-set=latin1 "$DB" |
    python3 "$SCRIPT_DIR/export-medication-floats.py" --complete-dump --mysql-cmd "$MYSQL_CMD" --db "$DB" ${float_args+"${float_args[@]}"} |
    gzip > "$dump_tmp"; then
   mv "$dump_tmp" "$OUT/o19-fixture.sql.gz"
 else
-  rm -f "$dump_tmp"
   exit 1
 fi
+trap - EXIT INT TERM
 
 "$SCRIPT_DIR/fixtures/documents/make-documents-tar.sh" "$OUT" "$EDITOR_ASSET"
 cp "$SCRIPT_DIR/fixtures/properties/oscar-clinic-example.properties" \

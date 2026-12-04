@@ -42,7 +42,6 @@ import org.apache.logging.log4j.Logger;
 
 import java.io.IOException;
 import java.net.InetAddress;
-import java.net.UnknownHostException;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashSet;
@@ -56,6 +55,10 @@ import java.util.Set;
  * which made rate limiting and audit logging spoofable. This filter now honors
  * proxy headers only when the TCP peer address is explicitly trusted via
  * {@code WAF_TRUSTED_PROXY_IPS} or {@code WAF_TRUSTED_PROXY_CIDRS}.</p>
+ *
+ * <p>Forwarded hops and CIDR entries are read as IP literals only ({@link #parseLiteral}). A host
+ * name is never resolved: in a forwarded hop it is skipped, and in
+ * {@code WAF_TRUSTED_PROXY_CIDRS} it is ignored with a warning at start-up.</p>
  *
  * @since 2026-04-15
  */
@@ -171,14 +174,28 @@ public class XforwardHeaderFilter implements Filter {
     }
 
     static boolean isValidIpAddress(String candidate) {
+        return parseLiteral(candidate) != null;
+    }
+
+    /**
+     * Parses an IPv4 or IPv6 address literal without consulting any name service.
+     *
+     * <p>{@code InetAddress.getByName} resolves anything that is not a literal, so a host name
+     * placed in {@code X-Forwarded-For} by a client made every request wait on a DNS lookup the
+     * client chose, and a name that resolved was accepted as the client address. Only literals
+     * can be client addresses here, so a name is simply not one.</p>
+     *
+     * @param candidate the text to parse; may be {@code null}
+     * @return the address, or {@code null} when the text is blank or is not an IP literal
+     */
+    static InetAddress parseLiteral(String candidate) {
         if (candidate == null || candidate.isBlank()) {
-            return false;
+            return null;
         }
         try {
-            InetAddress.getByName(candidate);
-            return true;
-        } catch (UnknownHostException e) {
-            return false;
+            return InetAddress.ofLiteral(candidate);
+        } catch (IllegalArgumentException e) {
+            return null;
         }
     }
 
@@ -228,44 +245,48 @@ public class XforwardHeaderFilter implements Filter {
             String addressPart = cidr.substring(0, slash).trim();
             String prefixPart = cidr.substring(slash + 1).trim();
 
+            InetAddress address;
+            int prefixLength;
             try {
-                InetAddress address = InetAddress.getByName(addressPart);
-                int prefixLength = Integer.parseInt(prefixPart);
-                int maxBits = address.getAddress().length * 8;
-                if (prefixLength < 0 || prefixLength > maxBits) {
-                    throw new IllegalArgumentException("CIDR prefix out of range");
-                }
-                return new CidrRange(address.getAddress(), prefixLength);
-            } catch (UnknownHostException | NumberFormatException e) {
+                // Literal only: a trusted range must not depend on what a name resolves to.
+                address = InetAddress.ofLiteral(addressPart);
+                prefixLength = Integer.parseInt(prefixPart);
+            } catch (IllegalArgumentException e) {
+                // Covers NumberFormatException, which is an IllegalArgumentException.
                 throw new IllegalArgumentException("Invalid CIDR", e);
             }
+            int maxBits = address.getAddress().length * 8;
+            if (prefixLength < 0 || prefixLength > maxBits) {
+                throw new IllegalArgumentException("CIDR prefix out of range");
+            }
+            return new CidrRange(address.getAddress(), prefixLength);
         }
 
         boolean contains(String address) {
-            try {
-                byte[] candidate = InetAddress.getByName(address).getAddress();
-                if (candidate.length != addressBytes.length) {
-                    return false;
-                }
-
-                int fullBytes = prefixLength / 8;
-                int remainingBits = prefixLength % 8;
-
-                for (int i = 0; i < fullBytes; i++) {
-                    if (candidate[i] != addressBytes[i]) {
-                        return false;
-                    }
-                }
-
-                if (remainingBits == 0) {
-                    return true;
-                }
-
-                int mask = 0xFF << (8 - remainingBits);
-                return (candidate[fullBytes] & mask) == (addressBytes[fullBytes] & mask);
-            } catch (UnknownHostException e) {
+            InetAddress parsed = parseLiteral(address);
+            if (parsed == null) {
                 return false;
             }
+            byte[] candidate = parsed.getAddress();
+            if (candidate.length != addressBytes.length) {
+                return false;
+            }
+
+            int fullBytes = prefixLength / 8;
+            int remainingBits = prefixLength % 8;
+
+            for (int i = 0; i < fullBytes; i++) {
+                if (candidate[i] != addressBytes[i]) {
+                    return false;
+                }
+            }
+
+            if (remainingBits == 0) {
+                return true;
+            }
+
+            int mask = 0xFF << (8 - remainingBits);
+            return (candidate[fullBytes] & mask) == (addressBytes[fullBytes] & mask);
         }
     }
 }

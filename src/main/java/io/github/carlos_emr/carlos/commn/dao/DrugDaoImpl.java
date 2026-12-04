@@ -120,6 +120,11 @@ public class DrugDaoImpl extends AbstractDaoImpl<Drug> implements DrugDao {
 
     @Override
     public int archiveIfActive(int drugId, int demographicNo, String reason, Date archivedDate) {
+        return archiveIfActive(drugId, demographicNo, reason, archivedDate, archivedDate);
+    }
+
+    @Override
+    public int archiveIfActive(int drugId, int demographicNo, String reason, Date archivedDate, Date updatedAt) {
         // A bulk update bypasses @PreUpdate, so preserve the sync timestamp explicitly.
         int changed = entityManager.createQuery("update Drug d set"
                 + " d.archivedDateBeforeLifecycle = case when d.archivedBeforeLifecycle is null"
@@ -128,9 +133,10 @@ public class DrugDaoImpl extends AbstractDaoImpl<Drug> implements DrugDao {
                 + " then d.archivedReason else d.archivedReasonBeforeLifecycle end,"
                 + " d.archivedBeforeLifecycle = coalesce(d.archivedBeforeLifecycle, d.archived),"
                 + " d.archived = true, d.archivedReason = :reason,"
-                + " d.archivedDate = :date, d.lastUpdateDate = :date, d.rowVersion = d.rowVersion + 1"
+                + " d.archivedDate = :date, d.lastUpdateDate = :updated, d.rowVersion = d.rowVersion + 1"
                 + " where d.id = :id and d.demographicId = :patient and d.archived = false")
                 .setParameter("reason", org.apache.commons.lang3.StringUtils.trimToNull(reason)).setParameter("date", archivedDate)
+                .setParameter("updated", updatedAt)
                 .setParameter("id", drugId).setParameter("patient", demographicNo).executeUpdate();
         if (changed == 1) entityManager.refresh(entityManager.getReference(Drug.class, drugId));
         return changed;

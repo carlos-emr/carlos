@@ -51,7 +51,7 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 class RxDrugDataMonographNullUnitTest {
 
     @Test
-    void shouldKeepDrugReferenceDataOutOfDiagnosticStrings() {
+    void shouldOmitMedicationData_whenFormattingDrugReferenceDiagnostics() {
         RxDrugData data = new RxDrugData();
         var monograph = data.new DrugMonograph();
         var component = monograph.new DrugComponent();

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (c) 2026 CARLOS Contributors
 """Regression tests for preserving the genuine OSCAR19 dump completion record and importer gating."""
 import importlib.util
 import io
@@ -5,6 +7,7 @@ import os
 from pathlib import Path
 import stat
 import subprocess
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -141,9 +144,12 @@ class FixtureImporterGateTest(unittest.TestCase):
             ctl_py.mkdir(parents=True)
             (ctl_py / "o19digest.py").write_text("DIGEST_FORMAT = 4\n", encoding="utf-8")
             (ctl_py / "o19sources.py").write_text("def medication_float_table(statement):\n    return None\n", encoding="utf-8")
+            (ctl_py / "__init__.py").touch()
+            (ctl_bool / "__init__.py").touch()
             env = dict(os.environ)
             env.pop("CARLOS_CTL_SRC", None)
-            env["PYTHONPATH"] = str(root / "ctl-py")
+            # The stale package is also importable, just below the explicit checkout.
+            env["PYTHONPATH"] = os.pathsep.join(map(str, (root / "ctl-py", root / "ctl-bool")))
             via_py = subprocess.run(
                 [
                     "bash",
@@ -162,6 +168,17 @@ class FixtureImporterGateTest(unittest.TestCase):
 
 
 class ExportValidationTest(unittest.TestCase):
+    def test_rejects_password_option_abbreviations(self):
+        for option in ("-p", "--pass", "--password"):
+            with self.subTest(option=option):
+                result = subprocess.run(
+                    [sys.executable, str(SCRIPT_DIR / "export-medication-floats.py"),
+                     "--db", "fixture", "--mysql-arg=" + option],
+                    capture_output=True, text=True, check=False,
+                )
+                self.assertEqual(result.returncode, 2)
+                self.assertIn("use a client defaults file", result.stderr)
+
     def test_identifier_rejects_leading_digit_and_oversized_names(self):
         self.assertEqual(float_export.identifier("drugs"), "`drugs`")
         self.assertEqual(float_export.identifier("_col1"), "`_col1`")

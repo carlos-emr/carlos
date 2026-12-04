@@ -53,7 +53,7 @@ rewrites none of it:
   ```
 
 REST clients: `quantity` on a drug or a favourite is a whole number. A stored quantity that
-is not one ("2.5", or imported text such as "100 mL") is now omitted from the response;
+is not a whole number ("2.5", or imported text such as "100 mL") is now omitted from the response;
 reading such a drug used to fail the whole request. An update that states no quantity keeps
 that stored quantity and its unit, and the `instructions` text still states it. `strength`
 is now reported for a strength of one digit ("5 mg") and for one stored without a unit. For
@@ -387,6 +387,19 @@ behavior differently, this section is the current one.
   transaction of its own, after the request's transaction has ended, so a failed or
   refused REST write also keeps its `REST WS: FAILURE` entry.
 
+### Report by Template uses the reporting database account
+
+Report by Template now runs reports and builds parameter choices with the read-only
+`carlos_report` account. CARLOS Debian packages provision this account during
+installation and upgrade. On other deployments, configure the account before
+using Report by Template. See [reporting account setup](query-by-example-least-privilege.md).
+
+Only users with `_admin` or `_admin.reporting` write access can save, upload or
+delete templates. If a template author previously relied on `_report` write,
+assign `_admin.reporting` write to that author. Users with report read access can
+still run permitted reports.
+Administrators can review templates that need SQL changes in **Template Library**.
+
 ### Report limits are settings
 
 Report by Template and the configured form, antenatal and clinical reports keep their
@@ -476,6 +489,12 @@ counts the rows that are shown, and a list that cannot be loaded says so
   every issue of the patient as changed by each note save.
 
 ### Security and access
+
+- Managing eForm templates, shared assets and groups now requires `_admin.eform` write or
+  `_admin` write. Clinical staff can still fill and save patient forms. Letter templates on
+  clinic disk open without document scripts, and new and saved forms use the same browser
+  policy. Review grants, templates and shared assets before granting library access after
+  upgrading. [Upgrade audit](eform-library-privilege.md#6-upgrading) · [#6515](https://github.com/carlos-emr/carlos/issues/6515)
 
 - Document popups check access to the stored document's patient or queue before
   showing it. Deleting requires document write access and a form submission.
@@ -674,7 +693,9 @@ and [modern chart cutover and rollback](modern-chart-cutover.md).
 ### JDBC and packaged installation
 
 The public `OscarTrackingBasicDataSource.debugMap` field has been removed.
-Rebuild local Java or JSP extensions that reference it. Use `isConnectionTracked(connection)`
+The packaged application has no extension that needs rebuilding for this change.
+Sites that added Java code or a JSP that accesses the field directly must update
+and rebuild that customization. Use `isConnectionTracked(connection)`
 for membership, `trackedConnectionCount()` for the current count, and
 `logDebugMapToError()` to log a snapshot of acquisition traces. Code that used
 `synchronized (debugMap)` for its own shared state must use its own lock.

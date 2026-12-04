@@ -1828,23 +1828,29 @@ function updateCPPNote() {
     // asked to look again (see the Sign & Save preflight below).
     var noteSignPreflightPending = false;
     var heldNoteInsertions = [];
-    function holdNoteInsertion(apply) {
+    function holdNoteInsertion(apply, sourceWindow) {
         if (!noteSignPreflightPending) return false;
-        heldNoteInsertions.push(apply);
+        // A calculator stays open during preflight. Keep its latest explicit Paste at its
+        // original position alongside other calculators and template insertions.
+        var pending = sourceWindow && heldNoteInsertions.find(function (entry) { return entry.sourceWindow === sourceWindow; });
+        if (pending) pending.insert = apply;
+        else heldNoteInsertions.push({insert: apply, sourceWindow: sourceWindow});
         return true;
     }
     function releaseHeldNoteInsertions() {
         noteSignPreflightPending = false;
         var held = heldNoteInsertions;
         heldNoteInsertions = [];
-        held.forEach(function (apply) { apply(); });
+        held.forEach(function (entry) { entry.insert(); });
         return held.length;
     }
 
-    function pasteToEncounterNote(txt, expectedEditor, onInserted) {
+    function pasteToEncounterNote(txt, expectedEditor, onInserted, sourceWindow) {
         var caseNoteElement = document.getElementById(caseNote);
         if (!caseNoteElement || (expectedEditor && expectedEditor !== caseNoteElement) || caseNoteElement.readOnly) return false;
-        if (holdNoteInsertion(function () { pasteToEncounterNote(txt, caseNoteElement, onInserted); })) return true;
+        if (holdNoteInsertion(function () {
+            pasteToEncounterNote(txt, caseNoteElement, onInserted, sourceWindow);
+        }, sourceWindow)) return true;
         if (caseNoteElement.disabled) return false;
         caseNoteElement.value += "\n" + txt;
         try {

@@ -23,6 +23,20 @@
       "submitted": "B"
     },
     {
+      "name": "a disabled exact match does not override the selected enabled duplicate",
+      "before": "<select name=\"a\" oscarDB=choice><option value=\"A\" disabled>unavailable</option><option selected value=\"A\">enabled</option></select>",
+      "wanted": "A",
+      "after": "<select name=\"a\" oscarDB=choice><option value=\"A\" disabled>unavailable</option><option selected selected value=\"A\">enabled</option></select>",
+      "submitted": "A"
+    },
+    {
+      "name": "an exact match in a disabled group does not override the selected enabled duplicate",
+      "before": "<select name=\"a\" oscarDB=choice><optgroup disabled label=\"Unavailable\"><option value=\"A\">unavailable</option></optgroup><option selected value=\"A\">enabled</option></select>",
+      "wanted": "A",
+      "after": "<select name=\"a\" oscarDB=choice><optgroup disabled label=\"Unavailable\"><option value=\"A\">unavailable</option></optgroup><option selected selected value=\"A\">enabled</option></select>",
+      "submitted": "A"
+    },
+    {
       "name": "a script that holds select markup",
       "before": "<script>var s='<select name=\"a\" oscarDB=choice><option value=\"B\">';</script><select name=\"a\" oscarDB=choice><option value=\"A\">a</option><option value=\"B\">b</option></select>",
       "wanted": "B",
@@ -58,11 +72,27 @@
       "submitted": "B"
     },
     {
-      "name": "a select that holds a style element is left as the template has it",
-      "before": "<select name=\"a\" oscarDB=choice><option value=\"A\" selected>a</option><style><option value=\"B\"></style><option value=\"B\">b</option></select>",
-      "wanted": "B",
-      "after": "<select name=\"a\" oscarDB=choice><option value=\"A\" selected>a</option><style><option value=\"B\"></style><option value=\"B\">b</option></select>",
-      "submitted": "A"
+      "name": "a stored choice after ordinary inline CSS",
+      "before": "<select name=\"a\" oscarDB=choice><style>.negative { color: gray }</style><option value=\"No\">No</option><option value=\"Yes\">Yes</option></select>",
+      "wanted": "Yes",
+      "after": "<select name=\"a\" oscarDB=choice><style>.negative { color: gray }</style><option value=\"No\">No</option><option selected value=\"Yes\">Yes</option></select>",
+      "submitted": "Yes",
+      "displayed": "Yes"
+    },
+    {
+      "name": "CSS content that resembles option and select tags",
+      "before": "<select name=\"a\" oscarDB=choice><style>.negative::after { content: '</select><option value=\"Yes\">' }</style><option value=\"No\" selected>No</option><option value=\"Yes\">Yes</option></select>",
+      "wanted": "Yes",
+      "after": "<select name=\"a\" oscarDB=choice><style>.negative::after { content: '</select><option value=\"Yes\">' }</style><option value=\"No\">No</option><option selected value=\"Yes\">Yes</option></select>",
+      "submitted": "Yes",
+      "displayed": "Yes"
+    },
+    {
+      "name": "style text inside a text-only option contributes literally to its value",
+      "before": "<select name=\"a\" oscarDB=choice><option selected value=\"No\">no</option><option>Before<style>.a{content:'<b>&amp;'}</style>After</option></select>",
+      "wanted": "Before.a{content:'<b>&amp;'}After",
+      "after": "<select name=\"a\" oscarDB=choice><option value=\"No\">no</option><option selected>Before<style>.a{content:'<b>&amp;'}</style>After</option></select>",
+      "submitted": "Before.a{content:'<b>&amp;'}After"
     },
     {
       "name": "a comment in the select that mentions a style tag",
@@ -342,6 +372,16 @@
       "name": "a select inside a datalist in the saved form is still submitted by Chromium",
       "form": "<form><datalist><select name=\"a\"><option>Ghost</option></select></datalist></form>",
       "submitted": "Ghost"
+    },
+    {
+      "name": "a noscript fallback select does not overwrite a live input",
+      "form": "<form><input type=\"text\" name=\"a\" value=\"Current\"><noscript><select name=\"a\" oscarDB=\"choice\"><option>Fallback</option></select></noscript></form>",
+      "submitted": "Current"
+    },
+    {
+      "name": "a noscript form before the save form does not supply the field",
+      "form": "<noscript><form id=\"fallback\"><select name=\"a\"><option>Fallback</option></select></form></noscript><form id=\"live\"><select name=\"a\"><option>Live</option></select></form>",
+      "submitted": "Live"
     }
   ]
 }

@@ -42,6 +42,9 @@ jobs:
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
           maven-cache: restore
+      # Maven runs through the dev-container wrapper: it caps Maven Central's 429 backoff,
+      # and when a 429 fails the build before any test starts, it retries once through the
+      # Google Cloud mirror of Central.
       - name: Verify source catalogue and compile application and tests once
         run: |
           python3 scripts/verify-cds-export-source-catalogue.py
@@ -99,6 +102,9 @@ jobs:
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
           maven-cache: restore
+      # Maven runs through the dev-container wrapper: it caps Maven Central's 429 backoff,
+      # and when a 429 fails the build before any test starts, it retries once through the
+      # Google Cloud mirror of Central.
       - name: Compile actual application and tests
         run: docker exec carlos-tomcat-dev /workspace/.github/actions/dev-container/bin/mvn -B -DskipTests test-compile
       - name: Prepare harness workspace ownership

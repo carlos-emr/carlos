@@ -94,6 +94,23 @@ public class MultiReadHttpServletRequest extends HttpServletRequestWrapper {
     /** Maximum multipart part count to avoid excessive form-field allocation during CSRF extraction. */
     static final int MAX_MULTIPART_PART_COUNT = 256;
 
+    /**
+     * Longest boundary RFC 2046 section 5.1.1 allows: {@code boundary := 0*69<bchars> bcharsnospace}.
+     * A longer or malformed boundary is refused, not searched for.
+     */
+    static final int MAX_BOUNDARY_LENGTH = 70;
+
+    /**
+     * Longest header block of one part that the field parser reads (10 KiB, the part-header limit
+     * commons-fileupload has long applied). Parsing stops at a part whose blank line is further
+     * away, so a body without one cannot make the parser copy and match megabytes of "headers".
+     */
+    static final int MAX_PART_HEADER_SIZE = 10 * 1024;
+
+    /** The RFC 2046 {@code bchars}: letters, digits, {@code '()+_,-./:=?} and space. */
+    private static final String BOUNDARY_CHARACTERS =
+            "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz'()+_,-./:=? ";
+
     /** Lazily parsed multipart text form field parameters. {@code null} means not yet parsed. */
     private Map<String, List<String>> multipartParams;
 
@@ -103,7 +120,8 @@ public class MultiReadHttpServletRequest extends HttpServletRequestWrapper {
     private static final Pattern FIELD_NAME_PATTERN =
             Pattern.compile("\\bname=\"([^\"]+)\"", Pattern.CASE_INSENSITIVE);
 
-    private static final byte[] HEADER_BODY_SEPARATOR = "\r\n\r\n".getBytes(StandardCharsets.ISO_8859_1);
+    private static final BytePattern HEADER_BODY_SEPARATOR =
+            new BytePattern("\r\n\r\n".getBytes(StandardCharsets.ISO_8859_1));
 
     /**
      * Wraps the given request to allow multiple reads of the body.
@@ -403,6 +421,11 @@ public class MultiReadHttpServletRequest extends HttpServletRequestWrapper {
      * validate tokens, so the CSRF token embedded in the multipart body must be
      * extractable.</p>
      *
+     * <p>The body is attacker-shaped, so the work is bounded: a boundary that is not a valid
+     * RFC 2046 boundary yields no fields, both searches run in linear time, a part's header
+     * block may not exceed {@link #MAX_PART_HEADER_SIZE}, and at most
+     * {@link #MAX_MULTIPART_PART_COUNT} parts are read.</p>
+     *
      * @param body        the raw request body bytes (may be larger than {@code bodyLength})
      * @param bodyLength  the number of valid bytes in {@code body}
      * @param contentType the Content-Type header value (must start with "multipart/")
@@ -415,16 +438,16 @@ public class MultiReadHttpServletRequest extends HttpServletRequestWrapper {
         }
 
         Map<String, List<String>> params = new LinkedHashMap<>();
-        byte[] boundaryMarker = ("--" + boundary).getBytes(StandardCharsets.ISO_8859_1);
+        BytePattern boundaryMarker = new BytePattern(("--" + boundary).getBytes(StandardCharsets.ISO_8859_1));
 
-        int pos = indexOf(body, bodyLength, boundaryMarker, 0);
+        int pos = boundaryMarker.indexIn(body, bodyLength, 0);
         if (pos < 0) {
             return Collections.emptyMap();
         }
 
         int partCount = 0;
         while (pos >= 0) {
-            pos += boundaryMarker.length;
+            pos += boundaryMarker.length();
             if (pos + 2 > bodyLength) {
                 break;
             }
@@ -445,17 +468,20 @@ public class MultiReadHttpServletRequest extends HttpServletRequestWrapper {
                 pos += 2;
             }
 
-            // Find the blank line separating headers from body
-            int headerEnd = indexOf(body, bodyLength, HEADER_BODY_SEPARATOR, pos);
+            // Find the blank line separating headers from body. It must start within
+            // MAX_PART_HEADER_SIZE bytes of the part; a part without one there ends the parse.
+            int headerSearchEnd = (int) Math.min(bodyLength,
+                    (long) pos + MAX_PART_HEADER_SIZE + HEADER_BODY_SEPARATOR.length());
+            int headerEnd = HEADER_BODY_SEPARATOR.indexIn(body, headerSearchEnd, pos);
             if (headerEnd < 0) {
                 break;
             }
 
             String headers = new String(body, pos, headerEnd - pos, StandardCharsets.ISO_8859_1);
-            int bodyStart = headerEnd + HEADER_BODY_SEPARATOR.length;
+            int bodyStart = headerEnd + HEADER_BODY_SEPARATOR.length();
 
             // Find the next boundary
-            int nextBoundary = indexOf(body, bodyLength, boundaryMarker, bodyStart);
+            int nextBoundary = boundaryMarker.indexIn(body, bodyLength, bodyStart);
             if (nextBoundary < 0) {
                 break;
             }
@@ -480,10 +506,25 @@ public class MultiReadHttpServletRequest extends HttpServletRequestWrapper {
     }
 
     /**
+     * Reports whether a multipart Content-Type carries a boundary this class will parse: present,
+     * and a valid RFC 2046 boundary (1 to {@link #MAX_BOUNDARY_LENGTH} characters from
+     * {@code bchars}, not ending in a space).
+     *
+     * <p>{@link CarlosCsrfGuardFilter} refuses a protected multipart request that fails this
+     * before buffering its body.</p>
+     *
+     * @param contentType the Content-Type header value, may be {@code null}
+     * @return {@code true} if the boundary parameter is present and valid
+     */
+    static boolean hasValidBoundary(String contentType) {
+        return contentType != null && extractBoundary(contentType) != null;
+    }
+
+    /**
      * Extracts the boundary parameter from a multipart Content-Type header.
      *
      * @param contentType e.g. {@code "multipart/form-data; boundary=----WebKit..."}
-     * @return the boundary string, or {@code null} if not found
+     * @return the boundary string, or {@code null} if absent or not a valid RFC 2046 boundary
      */
     private static String extractBoundary(String contentType) {
         for (String part : contentType.split(";")) {
@@ -493,10 +534,27 @@ public class MultiReadHttpServletRequest extends HttpServletRequestWrapper {
                 if (boundary.startsWith("\"") && boundary.endsWith("\"") && boundary.length() >= 2) {
                     boundary = boundary.substring(1, boundary.length() - 1);
                 }
-                return boundary;
+                return isRfc2046Boundary(boundary) ? boundary : null;
             }
         }
         return null;
+    }
+
+    /**
+     * Checks a boundary against RFC 2046 section 5.1.1: 1 to 70 {@code bchars}, the last of
+     * which is not a space.
+     */
+    private static boolean isRfc2046Boundary(String boundary) {
+        int length = boundary.length();
+        if (length == 0 || length > MAX_BOUNDARY_LENGTH || boundary.charAt(length - 1) == ' ') {
+            return false;
+        }
+        for (int i = 0; i < length; i++) {
+            if (BOUNDARY_CHARACTERS.indexOf(boundary.charAt(i)) < 0) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /**
@@ -519,29 +577,69 @@ public class MultiReadHttpServletRequest extends HttpServletRequestWrapper {
     }
 
     /**
-     * Finds the first occurrence of {@code target} in {@code source} starting from {@code fromIndex}.
+     * A byte sequence searched for in linear time (Knuth-Morris-Pratt).
      *
-     * @param source       the byte array to search in
-     * @param sourceLength the number of valid bytes in {@code source}
-     * @param target       the byte sequence to search for
-     * @param fromIndex    the index to start searching from
-     * @return the index of the first match, or {@code -1} if not found
+     * <p>The naive search this replaces compared up to the whole pattern at every position, so a
+     * body made of near-copies of the boundary cost body length times boundary length. Here every
+     * byte of the body is compared a bounded number of times, whatever the body holds.</p>
+     *
+     * <p>Package-private so a unit test can pin {@link #fallback}, the table that bound rests on,
+     * without timing the scan.</p>
      */
-    private static int indexOf(byte[] source, int sourceLength, byte[] target, int fromIndex) {
-        int searchLimit = sourceLength - target.length;
-        for (int i = fromIndex; i <= searchLimit; i++) {
-            boolean match = true;
-            for (int j = 0; j < target.length; j++) {
-                if (source[i + j] != target[j]) {
-                    match = false;
-                    break;
+    static final class BytePattern {
+
+        private final byte[] pattern;
+
+        /**
+         * {@code fallback[i]} is the length of the longest proper prefix of
+         * {@code pattern[0..i]} that is also a suffix of it: where a partial match resumes after
+         * a mismatch, without re-reading the body.
+         */
+        final int[] fallback;
+
+        BytePattern(byte[] pattern) {
+            this.pattern = pattern;
+            this.fallback = new int[pattern.length];
+            int matched = 0;
+            for (int i = 1; i < pattern.length; i++) {
+                while (matched > 0 && pattern[i] != pattern[matched]) {
+                    matched = fallback[matched - 1];
                 }
-            }
-            if (match) {
-                return i;
+                if (pattern[i] == pattern[matched]) {
+                    matched++;
+                }
+                fallback[i] = matched;
             }
         }
-        return -1;
+
+        int length() {
+            return pattern.length;
+        }
+
+        /**
+         * Finds the first occurrence at or after {@code fromIndex} that lies wholly within the
+         * first {@code sourceLength} bytes of {@code source}.
+         *
+         * @param source       the bytes to search
+         * @param sourceLength the number of valid bytes in {@code source}
+         * @param fromIndex    the index to start searching from
+         * @return the index of the first match, or {@code -1} if there is none
+         */
+        int indexIn(byte[] source, int sourceLength, int fromIndex) {
+            int matched = 0;
+            for (int i = fromIndex; i < sourceLength; i++) {
+                while (matched > 0 && source[i] != pattern[matched]) {
+                    matched = fallback[matched - 1];
+                }
+                if (source[i] == pattern[matched]) {
+                    matched++;
+                    if (matched == pattern.length) {
+                        return i - pattern.length + 1;
+                    }
+                }
+            }
+            return -1;
+        }
     }
 
     /**

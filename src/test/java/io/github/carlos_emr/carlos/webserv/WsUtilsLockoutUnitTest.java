@@ -1,0 +1,182 @@
+/*
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ * Copyright (C) 2026 CARLOS Contributors
+ */
+package io.github.carlos_emr.carlos.webserv;
+
+import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.commn.model.Provider;
+import io.github.carlos_emr.carlos.commn.model.Security;
+import io.github.carlos_emr.carlos.login.LoginCheckLogin;
+import io.github.carlos_emr.carlos.login.LoginList;
+import io.github.carlos_emr.carlos.managers.SecurityManager;
+import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
+import java.util.HashMap;
+import java.util.Map;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.Isolated;
+import org.springframework.mock.web.MockHttpServletRequest;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.same;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+/**
+ * SOAP and web logins share one lockout, driven through the real {@link LoginCheckLogin}
+ * and the application-wide {@link LoginList}: failed SOAP passwords lock the web login and failed
+ * web logins lock SOAP password use, at the failing address. Mutates the shared lock list and
+ * application properties, hence {@code @Isolated}.
+ */
+@Isolated
+@Tag("unit")
+@Tag("security")
+class WsUtilsLockoutUnitTest extends CarlosUnitTestBase {
+    private static final String USER = "SoapLockUser";
+    private static final String PASSWORD = "FAKE-correct-password";
+    private static final String WRONG = "FAKE-wrong-password";
+    private static final String WAN_IP = "203.0.113.51";
+    private static final String OTHER_WAN_IP = "203.0.113.52";
+    private static final int MAX_FAILED_TIMES = 3;
+    private static final String[] TOUCHED_PROPERTIES = {
+            "login_lock", "login_max_failed_times", "login_max_duration", "login_local_ip",
+            "mandatory_password_reset"
+    };
+
+    private final Map<String, String> previousProperties = new HashMap<>();
+    private Security account;
+    private SecurityManager passwords;
+
+    @BeforeEach
+    void setup() {
+        CarlosProperties properties = CarlosProperties.getInstance();
+        for (String key : TOUCHED_PROPERTIES) {
+            previousProperties.put(key, properties.getProperty(key));
+        }
+        properties.setProperty("login_lock", "true");
+        properties.setProperty("login_max_failed_times", String.valueOf(MAX_FAILED_TIMES));
+        properties.setProperty("login_max_duration", "10");
+        properties.setProperty("login_local_ip", "10.255");
+        properties.setProperty("mandatory_password_reset", "true");
+        clearLocks();
+
+        ProviderDao providers = mock(ProviderDao.class);
+        registerMock(ProviderDao.class, providers);
+        passwords = mock(SecurityManager.class);
+        registerMock(SecurityManager.class, passwords);
+        registerMock(SoapTokenService.class, mock(SoapTokenService.class));
+
+        account = new Security();
+        account.setId(51);
+        account.setUserName(USER);
+        account.setProviderNo("51");
+        account.setPassword("FAKE-hash");
+        account.setBExpireset(0);
+        account.setBLocallockset(0);
+        account.setBRemotelockset(0);
+        // The entity defaults to a pending forced reset; a settled account has it cleared.
+        account.setForcePasswordReset(Boolean.FALSE);
+        Provider provider = new Provider();
+        provider.setProviderNo("51");
+        provider.setStatus("1");
+        when(providers.getProvider("51")).thenReturn(provider);
+        when(passwords.validatePassword(PASSWORD, account)).thenReturn(true);
+    }
+
+    @AfterEach
+    void restore() {
+        CarlosProperties properties = CarlosProperties.getInstance();
+        previousProperties.forEach((key, value) -> {
+            if (value == null) {
+                properties.remove(key);
+            } else {
+                properties.setProperty(key, value);
+            }
+        });
+        previousProperties.clear();
+        clearLocks();
+    }
+
+    private static void clearLocks() {
+        LoginList lockList = LoginList.getLoginListInstance();
+        lockList.remove(WAN_IP);
+        lockList.remove(OTHER_WAN_IP);
+        new LoginCheckLogin().unlock(USER);
+    }
+
+    private boolean soap(String address, String credential) {
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.setRemoteAddr(address);
+        return WsUtils.checkAuthenticationAndSetLoggedInInfo(request, "securityId:51", account, credential);
+    }
+
+    @Test
+    void shouldLockTheWebLogin_afterRepeatedSoapPasswordFailures() {
+        for (int attempt = 0; attempt < MAX_FAILED_TIMES; attempt++) {
+            assertThat(soap(WAN_IP, WRONG)).isFalse();
+        }
+
+        // Login2Action asks with the name as typed; the count is the account's, in any case.
+        assertThat(new LoginCheckLogin().isBlock(WAN_IP, USER.toLowerCase(java.util.Locale.ROOT))).isTrue();
+        assertThat(soap(WAN_IP, PASSWORD)).isFalse();
+        verify(passwords, never()).validatePassword(PASSWORD, account);
+        // Only the failing address is locked.
+        assertThat(soap(OTHER_WAN_IP, PASSWORD)).isTrue();
+    }
+
+    @Test
+    void shouldRefuseSoapPasswords_afterRepeatedWebLoginFailures() {
+        LoginCheckLogin webLogin = new LoginCheckLogin();
+        for (int attempt = 0; attempt < MAX_FAILED_TIMES; attempt++) {
+            webLogin.updateLoginList(WAN_IP, USER.toUpperCase(java.util.Locale.ROOT));
+        }
+
+        assertThat(soap(WAN_IP, PASSWORD)).isFalse();
+        verify(passwords, never()).validatePassword(any(), same(account));
+    }
+
+    @Test
+    void shouldLockTheAddress_whenTheLockoutIsKeyedByAddress() {
+        CarlosProperties.getInstance().setProperty("login_lock", "false");
+        for (int attempt = 0; attempt < MAX_FAILED_TIMES; attempt++) {
+            assertThat(soap(WAN_IP, WRONG)).isFalse();
+        }
+
+        assertThat(new LoginCheckLogin().isBlock(WAN_IP, "anyOtherUser")).isTrue();
+        assertThat(soap(WAN_IP, PASSWORD)).isFalse();
+        verify(passwords, times(MAX_FAILED_TIMES)).validatePassword(WRONG, account);
+        verify(passwords, never()).validatePassword(PASSWORD, account);
+    }
+
+    @Test
+    void shouldLeaveTheAddressOpen_whenAResetPendingAccountRetriesItsCorrectPassword() {
+        // Address-keyed lockout (the default): one integration retrying the right password for an
+        // account SOAP refuses must not lock web sign-ins and other integrations at its address.
+        CarlosProperties.getInstance().setProperty("login_lock", "false");
+        account.setForcePasswordReset(Boolean.TRUE);
+        for (int attempt = 0; attempt <= MAX_FAILED_TIMES; attempt++) {
+            assertThat(soap(WAN_IP, PASSWORD)).isFalse();
+        }
+
+        assertThat(new LoginCheckLogin().isBlock(WAN_IP, "anyOtherUser")).isFalse();
+    }
+
+    @Test
+    void shouldStillLockTheAddress_whenAResetPendingAccountGetsWrongPasswords() {
+        CarlosProperties.getInstance().setProperty("login_lock", "false");
+        account.setForcePasswordReset(Boolean.TRUE);
+        for (int attempt = 0; attempt < MAX_FAILED_TIMES; attempt++) {
+            assertThat(soap(WAN_IP, WRONG)).isFalse();
+        }
+
+        assertThat(new LoginCheckLogin().isBlock(WAN_IP, "anyOtherUser")).isTrue();
+    }
+}

@@ -22,7 +22,12 @@
 package io.github.carlos_emr.carlos.commn.dao;
 
 import io.github.carlos_emr.carlos.commn.model.CdsImportPreparation;
+import io.github.carlos_emr.carlos.demographic.cds.contract.CdsNativeBaselineCodec;
 import org.springframework.stereotype.Repository;
+
+import java.io.IOException;
+import java.util.Set;
+import java.util.function.Consumer;
 
 /** Prepared DTO storage; domain orchestration and fencing remain in the service. */
 @Repository
@@ -62,21 +67,50 @@ public class CdsImportPreparationDao extends AbstractDaoImpl<CdsImportPreparatio
         @Override public String toString() { return "MedicationReceipt[protected]"; }
     }
 
-    /** Reads applied medication receipts in one patient-scoped query. A missing preparation remains visible. */
+    private record MedicationReceiptKey(String id, String references, String targetDigest) {
+        boolean appliesTo(Set<String> targets) {
+            try {
+                return CdsNativeBaselineCodec.referenceDigests(references, targetDigest)
+                        .keySet().stream().anyMatch(targets::contains);
+            } catch (IOException | IllegalArgumentException damagedReceipt) {
+                // Let the resolver fail closed if the receipt cannot identify its medications.
+                return true;
+            }
+        }
+        @Override public String toString() { return "MedicationReceiptKey[protected]"; }
+    }
+
+    /** Pages receipt references and reads one matching or damaged receipt's payload at a time. */
     @org.springframework.transaction.annotation.Transactional(readOnly = true)
-    public void forEachMedicationReceipt(int demographicNo, java.util.function.Consumer<MedicationReceipt> consumer) {
-        var query = entityManager.createQuery("""
-                select u.targetReferences, u.targetDigest, u.nativeBaseline, u.sourceDigest,
-                       p.sourceDigest, p.optionsDigest, p.rulesetDigest, p.payloadType, p.payload, p.digest, u.unitKey
+    public void forEachMedicationReceipt(int demographicNo, Set<String> targets, Consumer<MedicationReceipt> consumer) {
+        if (targets.isEmpty()) return;
+        var keys = entityManager.createQuery("""
+                select u.id, u.targetReferences, u.targetDigest
                 from CdsImportPatient patient
                 join CdsImportUnit u on u.runId = patient.runId and u.patientKey = patient.patientKey
-                left join CdsImportPreparation p on p.runId = u.runId and p.unitKey = u.unitKey
                 where patient.targetDemographicNo = :patient and patient.held = false
                   and patient.state in ('COMPLETE', 'COMPLETE_WITH_NONLOSSY_WARNINGS', 'ALREADY_COMPLETE')
                   and u.category = 'MedicationsAndTreatments' and u.state in ('COMMITTED', 'ALREADY_COMPLETE')
-                """, MedicationReceipt.class).setParameter("patient", demographicNo);
-        try (var receipts = query.getResultStream()) {
-            receipts.forEachOrdered(consumer);
+                  and u.id > :afterId
+                order by u.id
+                """, MedicationReceiptKey.class).setParameter("patient", demographicNo).setMaxResults(64);
+        var details = entityManager.createQuery("""
+                select u.targetReferences, u.targetDigest, u.nativeBaseline, u.sourceDigest,
+                       p.sourceDigest, p.optionsDigest, p.rulesetDigest, p.payloadType, p.payload, p.digest, u.unitKey
+                from CdsImportUnit u
+                left join CdsImportPreparation p on p.runId = u.runId and p.unitKey = u.unitKey
+                where u.id = :id
+                """, MedicationReceipt.class);
+        String afterId = "";
+        while (true) {
+            var page = keys.setParameter("afterId", afterId).getResultList();
+            for (var key : page) {
+                if (key.appliesTo(targets)) {
+                    details.setParameter("id", key.id()).getResultList().forEach(consumer);
+                }
+            }
+            if (page.size() < 64) return;
+            afterId = page.getLast().id();
         }
     }
 

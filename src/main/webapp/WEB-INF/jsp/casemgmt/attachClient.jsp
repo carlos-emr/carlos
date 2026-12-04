@@ -266,7 +266,7 @@
         <c:if test="${not empty clients}">
         <table class="carlos-table-spaced simple" id="client">
 <%-- aria-sort names the order the rows are in: sort 0, the default, is client number order,
-     the same as the Client No column; the other sortable columns say "none". --%>
+     the same as the Client No column. Only the active column has aria-sort. --%>
 <c:set var="activeSortColumn" value="${requestScope.serverTableSort == 0 ? 1 : requestScope.serverTableSort}"/>
 <c:set var="activeSortAttribute">aria-sort="${requestScope.serverTableDescending ? 'descending' : 'ascending'}"</c:set>
 <thead><tr>

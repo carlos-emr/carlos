@@ -252,7 +252,7 @@ truncation it guards against.
 
 ## Preserve medication doses during source export
 
-**Package prerequisite.** The bundled carlos-ctl 1.3.6 rejects the supplemented dump during
+**Package prerequisite.** carlos-ctl 1.3.6 rejects the supplemented dump during
 staging. Its format 3 digests can also match a rounded stock dump. Use the procedure below
 only with a released source preflight and destination importer that support the precision
 supplement and digest format 4. Keep the original source available for re-export.
@@ -283,8 +283,9 @@ mysqldump --single-transaction --quick --skip-triggers oscar |
 mv o19.sql.gz.partial o19.sql.gz
 ```
 
-Use the matching standalone carlos-ctl preflight to generate `--digests` and pass the
-result with the dump to `import-o19`. A legacy format 3 report can match even after this
+Use the matching standalone carlos-ctl preflight with `--digests o19-digests.json` and
+pass the resulting file with the dump to `import-o19`. See the
+[preflight command in the import runbook](../../../docs/o19-import-deb.md#1-assess-the-clinic-first-before-any-backup-is-shipped). A legacy format 3 report can match even after this
 kind of dose rounding. Re-export from the original source when the receiving verifier
 reports a medication-table difference. [carlos-ctl transfer verification](https://github.com/carlos-emr/carlos-ctl/pull/32)
 
@@ -293,8 +294,8 @@ reports a medication-table difference. [carlos-ctl transfer verification](https:
 `build-o19-fixture.sh` embeds the exact medication `FLOAT` supplement (`export-medication-floats.py`)
 and checks before creating the bundle that a compatible `carlos-ctl` importer (digest format 4 and
 the medication `FLOAT` supplement, tracked in [#6420](https://github.com/carlos-emr/carlos/issues/6420))
-is available in `/usr/lib/carlos-ctl`, `CARLOS_CTL_SRC`, or `--carlos-ctl-dir`. It refuses early
-against the bundled 1.3.6 importer rather than emitting a dump that staging will reject.
+is available in `/usr/lib/carlos-ctl`, `CARLOS_CTL_SRC`, or `--carlos-ctl-dir`. The compatibility
+check stops before creating a dump whenever the importer lacks this support.
 
 ```bash
 scripts/migration/o19/build-o19-fixture.sh \

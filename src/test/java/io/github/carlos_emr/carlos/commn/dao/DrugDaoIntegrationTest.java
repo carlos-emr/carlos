@@ -353,6 +353,21 @@ public class DrugDaoIntegrationTest extends CarlosTestBase {
         assertThat(history[2]).isEqualTo("source history");
     }
 
+    /** Issue #6480: a replaced row is archived at its replacement's creation time. */
+    @Test
+    void shouldRecordTheArchiveTimeAndTheUpdateTimeSeparately_whenAReplacedRowIsArchived() {
+        Drug drug = createAndPersist(DEMO_NO, "Synthetic medication", "J01CA04", false);
+        int id = drug.getId();
+        entityManager.clear();
+
+        assertThat(drugDao.archiveIfActive(id, DEMO_NO, "represcribed", today, tomorrow)).isOne();
+
+        entityManager.clear();
+        Drug stored = drugDao.find(id);
+        assertThat(stored.getArchivedDate().getTime()).isEqualTo(today.getTime());
+        assertThat(stored.getLastUpdateDate().getTime()).isEqualTo(tomorrow.getTime());
+    }
+
     @Test
     void shouldPreserveSourceArchiveValues_whenAManagedDrugIsReplacedAndArchivedAgain() {
         Drug drug = createAndPersist(DEMO_NO, "Synthetic medication", "J01CA04", false);
