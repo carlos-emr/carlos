@@ -127,6 +127,7 @@ class AppointmentFieldAuditUnitTest extends ScheduleUnitTestBase {
 
     @ParameterizedTest @ValueSource(strings={"current","archive","filtered"})
     void shouldRetainSyncPageDispatchAndResults_forExistingManagerCallers(String operation) {
+        grantAppointmentSyncRead();
         current.setUpdateDateTime(new java.util.Date(1000));
         var archived=new io.github.carlos_emr.carlos.commn.model.AppointmentArchive();
         org.springframework.test.util.ReflectionTestUtils.setField(archived,"id",67);
@@ -144,6 +145,7 @@ class AppointmentFieldAuditUnitTest extends ScheduleUnitTestBase {
     }
     @ParameterizedTest @ValueSource(strings={"valid","null","invalid-type"})
     void shouldKeepConsentPolicyEnforcement_forExistingSyncCallers(String result) {
+        grantAppointmentSyncRead();
         current.setUpdateDateTime(new java.util.Date(1000));
         when(appointments.findByUpdateDateAndId(any(),anyInt(),anyInt())).thenReturn(List.of(current));
         when(mockSecurityInfoManager.hasPrivilege(mockLoggedInInfo,"_appointment.UpdatedAfterDate","x",null)).thenReturn(false);
@@ -159,6 +161,14 @@ class AppointmentFieldAuditUnitTest extends ScheduleUnitTestBase {
         else assertThatThrownBy(()->manager.getAppointmentUpdatedPage(mockLoggedInInfo,new java.util.Date(0),Integer.MAX_VALUE,10))
                 .isInstanceOf(IllegalStateException.class);
     }
+
+    private void grantAppointmentSyncRead() {
+        when(mockSecurityInfoManager.hasPrivilegeReadOnly(mockLoggedInInfo, "_appointment", "r", null))
+                .thenReturn(true);
+        when(mockSecurityInfoManager.hasPrivilegeReadOnly(mockLoggedInInfo, "_appointment", "r",
+                String.valueOf(TEST_DEMO_NO))).thenReturn(true);
+    }
+
     @Test
     void shouldRetainStrictProviderCountDateParsing_forExistingManagerCallers() {
         when(appointments.listProviderAppointmentCounts(any(),any())).thenReturn(List.of());
