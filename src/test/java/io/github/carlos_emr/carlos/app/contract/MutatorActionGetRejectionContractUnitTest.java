@@ -193,6 +193,15 @@ class MutatorActionGetRejectionContractUnitTest {
                         "io.github.carlos_emr.carlos.messenger.config.pageUtil.MsgMessengerCreateGroup2Action",
                         "_admin",
                         "w"),
+                Arguments.of(
+                        "io.github.carlos_emr.carlos.provider.web.ProviderRxInteractionWarningLevel2Action",
+                        "_pref", "w"),
+                Arguments.of(
+                        "io.github.carlos_emr.carlos.commn.web.DemographicExtService2Action",
+                        "_demographic", "w"),
+                Arguments.of(
+                        "io.github.carlos_emr.carlos.messenger.pageUtil.MsgReDisplayMessages2Action",
+                        "_msg", "w"),
                 // --- login ---
                 // Logout2Action is in io.github.carlos_emr.carlos.login, which is not yet in
                 // IN_SCOPE_PACKAGE_PREFIXES, so the discovery scan won't auto-find it.
@@ -731,6 +740,10 @@ class MutatorActionGetRejectionContractUnitTest {
             Set.of(
                     "io.github.carlos_emr.carlos.flowsheet.Flowsheet2Action",
                     "io.github.carlos_emr.carlos.report.ClinicalReports.PageUtil.RunClinicalReport2Action",
+                    "io.github.carlos_emr.carlos.lab.pageUtil.ForwardingRules2Action",
+                    "io.github.carlos_emr.carlos.PMmodule.web.admin.StaffManager2Action",
+                    "io.github.carlos_emr.carlos.PMmodule.web.admin.ProgramManager2Action",
+                    "io.github.carlos_emr.carlos.providers.pageUtil.ProEditAddress2Action",
                     "io.github.carlos_emr.carlos.admin.web.AuditLogPurge2Action",
                     // DashboardManager2ActionUnitTest covers its read-only route and guarded writes.
                     "io.github.carlos_emr.carlos.dashboard.admin.DashboardManager2Action",
@@ -1103,6 +1116,12 @@ class MutatorActionGetRejectionContractUnitTest {
             Set.of(
                     "io.github.carlos_emr.carlos.flowsheet.Flowsheet2Action",
                     "io.github.carlos_emr.carlos.report.ClinicalReports.PageUtil.RunClinicalReport2Action",
+                    "io.github.carlos_emr.carlos.lab.pageUtil.ForwardingRules2Action",
+                    "io.github.carlos_emr.carlos.PMmodule.web.admin.StaffManager2Action",
+                    "io.github.carlos_emr.carlos.PMmodule.web.admin.ProgramManager2Action",
+                    "io.github.carlos_emr.carlos.providers.pageUtil.ProEditAddress2Action",
+                    "io.github.carlos_emr.carlos.provider.web.ProviderRxInteractionWarningLevel2Action",
+                    "io.github.carlos_emr.carlos.commn.web.DemographicExtService2Action",
                     "io.github.carlos_emr.carlos.admin.web.AuditLogPurge2Action",
                     "io.github.carlos_emr.carlos.dashboard.admin.DashboardManager2Action",
                     "io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.ConsultationHrmDetach2Action",
@@ -1386,6 +1405,29 @@ class MutatorActionGetRejectionContractUnitTest {
                         "FAKE description"));
     }
 
+    static Stream<Arguments> pmmWriteDispatches() {
+        return Stream.concat(
+                Stream.of("add_to_facility", "remove_from_facility", "assign_team", "remove_team",
+                                "assign_role", "remove_entry")
+                        .map(method -> Arguments.of("StaffManager2Action", method)),
+                Stream.of("assign_role", "assign_team", "assign_team_client", "assign_status_client",
+                                "delete", "delete_access", "delete_function", "delete_provider", "delete_team",
+                                "delete_status", "remove_queue", "remove_team", "save", "save_restriction_settings",
+                                "save_vacancy", "save_vacancy_template", "save_access", "save_function",
+                                "save_provider", "save_team", "save_status", "saveVacancyStatus",
+                                "disable_restriction", "enable_restriction", "activeTmplStatus", "inactiveTmplStatus")
+                        .map(method -> Arguments.of("ProgramManager2Action", method)));
+    }
+
+    @ParameterizedTest(name = "{0} method={1} rejects GET and HEAD")
+    @MethodSource("pmmWriteDispatches")
+    void shouldRejectGetAndHead_forPmmWriteDispatch(String actionName, String method) throws Exception {
+        for (String verb : List.of("GET", "HEAD")) {
+            assertRejectsUnsafeMethod("io.github.carlos_emr.carlos.PMmodule.web.admin." + actionName,
+                    "_pmm_management", "w", verb, Map.of("method", method));
+        }
+    }
+
     /**
      * The privilege each action behind {@link HttpMethodGuardFilter#MUTATION_INTENT_PARAMS_BY_ROUTE}
      * checks before its method guard, as {@code {securityObject, level}}. A route added to that table
@@ -1412,7 +1454,11 @@ class MutatorActionGetRejectionContractUnitTest {
                     Map.entry("io.github.carlos_emr.carlos.admin.gate.ViewKeygenCreateKey2Action",
                             new String[] {"_admin", "w"}),
                     Map.entry("io.github.carlos_emr.carlos.report.ClinicalReports.PageUtil.RunClinicalReport2Action",
-                            new String[] {"_report", "r"}));
+                            new String[] {"_report", "r"}),
+                    Map.entry("io.github.carlos_emr.carlos.lab.pageUtil.ForwardingRules2Action",
+                            new String[] {"_lab", "w"}),
+                    Map.entry("io.github.carlos_emr.carlos.providers.pageUtil.ProEditAddress2Action",
+                            new String[] {"_pref", "w"}));
 
     /**
      * One case per route and write parameter in {@link HttpMethodGuardFilter#MUTATION_INTENT_PARAMS_BY_ROUTE},

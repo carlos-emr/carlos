@@ -1,0 +1,127 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "aec713d9f993fcfe83e492b2515e4f350d2bfb99",
+  "comparisonSha256": "caab00f7505ebda40013ad02ca9e72f8da4a940ed1f5ed8a91ea1ebf5b6bbdc6",
+  "baselineCommit": "d9763855c5de78b1a8403205345c7ab1f3d6f773",
+  "baselineSourceTree": "aec713d9f993fcfe83e492b2515e4f350d2bfb99",
+  "baselineReportSha256": "1a139eb3181d317b24185cdfa5438b105147b36cf3e47f2390469a64d604984b",
+  "baselineTestReportsSha256": "dca627d522bbed019b715196a1b25c1f27fb1740579eee9f4043fb1f59b767c7",
+  "baselineTestReportsHashFormat": "SHA-256 of a name-to-SHA-256 JSON object, sorted keys, compact separators and a final LF",
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.PMmodule.web.admin.PmmoduleJspMigrationActionRoutingTest",
+    "io.github.carlos_emr.carlos.admin.gate.ViewLabForwardingRules2ActionTest",
+    "io.github.carlos_emr.carlos.admin.web.BillingSettings2ActionUnitTest",
+    "io.github.carlos_emr.carlos.admin.web.ProviderRecordWriteGateUnitTest",
+    "io.github.carlos_emr.carlos.app.HttpMethodGuardFilterUnitTest",
+    "io.github.carlos_emr.carlos.app.contract.MutatorActionGetRejectionContractUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.ManageTeleplan2ActionUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.ManageTeleplanSuperuserFormsUnitTest",
+    "io.github.carlos_emr.carlos.commn.printing.JasperBundledFontRenderingUnitTest",
+    "io.github.carlos_emr.carlos.commn.printing.JasperTemplateFontPolicyUnitTest",
+    "io.github.carlos_emr.carlos.commn.web.DemographicExtService2ActionUnitTest",
+    "io.github.carlos_emr.carlos.commn.web.ReferralLabelUnitTest",
+    "io.github.carlos_emr.carlos.documentManager.IncomingDocumentCapacityResponseUnitTest",
+    "io.github.carlos_emr.carlos.documentManager.actions.DocumentDelete2ActionTest",
+    "io.github.carlos_emr.carlos.documentManager.gate.MultiPageDocDisplayAccessPolicyUnitTest",
+    "io.github.carlos_emr.carlos.form.ClinicalFormJasperRenderingUnitTest",
+    "io.github.carlos_emr.carlos.lab.pageUtil.ForwardingRules2ActionUnitTest",
+    "io.github.carlos_emr.carlos.messenger.pageUtil.MsgReDisplayMessages2ActionTest",
+    "io.github.carlos_emr.carlos.provider.web.ProviderRxInteractionWarningLevel2ActionUnitTest",
+    "io.github.carlos_emr.carlos.providers.pageUtil.ProEditAddress2ActionUnitTest",
+    "io.github.carlos_emr.carlos.web.JspJavaScriptEncodingRegressionTest"
+  ],
+  "baselineLane": "Ubuntu 26.04 / JDK 25 focused Java and H2 authorization, rendering and regression test run for PR #6530",
+  "baselineTestCounts": {
+    "tests": 597,
+    "skipped": 0,
+    "failures": 0,
+    "errors": 0
+  },
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/PMmodule/web/admin/ProgramManager2Action.java": {
+      "lines": 95.23809523809524,
+      "instructions": 93.95348837209302,
+      "branches": 81.25,
+      "sourceBlob": "a4e81a61e5f990dc89648f52fbf6052230520564"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/PMmodule/web/admin/StaffManager2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 50.0,
+      "sourceBlob": "581c9a69644d485d6c0f9aad90d05625cd1dd0e3"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/admin/gate/ViewLabForwardingRules2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "87d687833da1a9622420df56548bc5b80b3660ae"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/admin/web/BillingSettings2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "1a1c913a2884d0f21803b4c6d61a9b3b746488ab"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/admin/web/ProviderAddARecord2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "5d65b6c06074acf735a0378df8edb6c18bc461ec"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/admin/web/ProviderUpdate2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "e7c95c999f26174da8e8d4826aa1dc24d8fef499"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/app/HttpMethodGuardFilter.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "bb387998842c779240df347288b808ac73e31b5e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/ManageTeleplan2Action.java": {
+      "lines": 45.0,
+      "instructions": 70.54794520547945,
+      "branches": 100.0,
+      "sourceBlob": "21102fe77eb8fb6d38d721a8d7083e70f0d30b7d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/web/DemographicExtService2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "c3cb05ce036c66251258149dca3f20ed154e8951"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/documentManager/actions/DocumentDelete2Action.java": {
+      "lines": 80.0,
+      "instructions": 80.95238095238095,
+      "branches": 100.0,
+      "sourceBlob": "cb5c10f885333512a43fb97c68f13ea068f208fa"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/pageUtil/ForwardingRules2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 93.75,
+      "sourceBlob": "560a762fb30313e0866085f785897cc4e0ce2e76"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/messenger/pageUtil/MsgReDisplayMessages2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "53f2bc7f3c2a7e87f51eea50227e77770eeb9659"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/provider/web/ProviderRxInteractionWarningLevel2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "ce29b9f20c6b3afae76c347c9e9b0f4d9d37fbfe"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/providers/pageUtil/ProEditAddress2Action.java": {
+      "lines": 93.33333333333333,
+      "instructions": 97.29729729729729,
+      "branches": 91.66666666666667,
+      "sourceBlob": "4b4bd3cddf486cd9b59a9ec8d1bf20b2bea9757f"
+    }
+  }
+}

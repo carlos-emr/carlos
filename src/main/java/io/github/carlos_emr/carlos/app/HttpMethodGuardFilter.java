@@ -129,7 +129,10 @@ public class HttpMethodGuardFilter implements Filter {
             // AddMeasuringInstruction and AddMeasurementGroup, which the "add" prefix still blocks.
             "rbtaddtogroup",          // RBTAddToGroup2Action (starts with "rbt", not "add")
             "reportreassign",         // ReportReassign2Action (reassigns lab reports to other providers)
-            "forward"                 // ReportReassign2Action (lab/MDS forwarding — same mutator class, 4 URLs)
+            "forward",                // ReportReassign2Action (lab/MDS forwarding — same mutator class, 4 URLs)
+            "rxinteractionwarninglevel",
+            "demographicextservice",
+            "redisplaymessages"
     );
 
     /**
@@ -155,7 +158,9 @@ public class HttpMethodGuardFilter implements Filter {
             // classify it as a mutation so GET/HEAD are rejected before the action runs.
             "makeissue", "issueadd", "issuedelete", "issuechange",
             "submitchangediagnosis", "ajaxchangediagnosis",
-            "resetmfa"
+            "resetmfa",
+            // PMmodule write dispatches whose names do not match a general mutation verb.
+            "add_to_facility", "disable_restriction", "enable_restriction", "activetmplstatus", "inactivetmplstatus"
     );
 
     /**
@@ -194,7 +199,10 @@ public class HttpMethodGuardFilter implements Filter {
             Map.entry("/web/dashboard/admin/DashboardManager", Set.of("operation")),
             Map.entry("/RunClinicalReport", Set.of("numerator", "denominator",
                     "numerator0", "numerator1", "numerator2", "numerator3", "numerator4", "numerator5",
-                    "numerator6", "numerator7", "numerator8", "numerator9", "numerator10"))
+                    "numerator6", "numerator7", "numerator8", "numerator9", "numerator10")),
+            Map.entry("/oscarMDS/ForwardingRules", Set.of("operation")),
+            Map.entry("/admin/ForwardingRules", Set.of("operation")),
+            Map.entry("/EditAddress", Set.of("address", "city", "province", "postal"))
     );
 
     /** Action routes whose write methods are identified by their exact dispatch values. */

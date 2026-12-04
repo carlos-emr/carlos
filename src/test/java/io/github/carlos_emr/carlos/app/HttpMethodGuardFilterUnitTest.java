@@ -28,6 +28,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -51,6 +52,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -1210,6 +1212,70 @@ class HttpMethodGuardFilterUnitTest {
         @ValueSource(strings = {"list", "getTemplateDetails", "getWarnings"})
         void shouldAllowGet_forFlowsheetAdminReads(String method) throws Exception {
             assertThat(doFilter("GET", "/admin/Flowsheet", "method", method).getStatus()).isEqualTo(200);
+            verify(chain).doFilter(any(), any());
+        }
+
+        @ParameterizedTest
+        @CsvSource({
+                "/oscarMDS/ForwardingRules, operation, update",
+                "/oscarMDS/ForwardingRules, operation, clear",
+                "/admin/ForwardingRules, operation, remove",
+                "/admin/ForwardingRules, operation, ''",
+                "/EditAddress, address, line",
+                "/EditAddress, city, city",
+                "/EditAddress, province, BC",
+                "/EditAddress, postal, postal"
+        })
+        void shouldBlockGetAndHead_forForwardingRulesOrAddressWrites(String route, String name, String value)
+                throws Exception {
+            for (String verb : new String[] {"GET", "HEAD"}) {
+                MockHttpServletResponse res = doFilter(verb, route, name, value);
+                assertThat(res.getStatus()).isEqualTo(405);
+                assertThat(res.getHeader("Allow")).isEqualTo("POST");
+            }
+            verify(chain, never()).doFilter(any(), any());
+        }
+
+        @ParameterizedTest
+        @CsvSource({
+                "/oscarMDS/ForwardingRules, operation, update",
+                "/admin/ForwardingRules, operation, update",
+                "/EditAddress, address, line"
+        })
+        void shouldPass_forBareViewOrLegitimatePost(String route, String name, String value) throws Exception {
+            assertThat(doFilter("GET", route).getStatus()).isEqualTo(200);
+            assertThat(doFilter("POST", route, name, value).getStatus()).isEqualTo(200);
+            verify(chain, times(2)).doFilter(any(), any());
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {
+                "/provider/rxInteractionWarningLevel", "/DemographicExtService", "/messenger/ReDisplayMessages"
+        })
+        void shouldBlockGetAndHead_forUnconditionalWrites(String route) throws Exception {
+            assertThat(doFilter("GET", route).getStatus()).isEqualTo(405);
+            assertThat(doFilter("HEAD", route).getStatus()).isEqualTo(405);
+            verify(chain, never()).doFilter(any(), any());
+        }
+
+        @ParameterizedTest
+        @CsvSource({
+                "/PMmodule/StaffManager, add_to_facility",
+                "/PMmodule/ProgramManager, disable_restriction",
+                "/PMmodule/ProgramManager, enable_restriction",
+                "/PMmodule/ProgramManager, activeTmplStatus",
+                "/PMmodule/ProgramManager, inactiveTmplStatus"
+        })
+        void shouldBlockGetAndHead_forPmmWriteDispatch(String route, String dispatch) throws Exception {
+            assertThat(doFilter("GET", route, "method", dispatch).getStatus()).isEqualTo(405);
+            assertThat(doFilter("HEAD", route, "method", dispatch).getStatus()).isEqualTo(405);
+            verify(chain, never()).doFilter(any(), any());
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"add", "edit", "edit_access", "list", "search"})
+        void shouldPassGet_forPmmViewDispatch(String dispatch) throws Exception {
+            assertThat(doFilter("GET", "/PMmodule/ProgramManager", "method", dispatch).getStatus()).isEqualTo(200);
             verify(chain).doFilter(any(), any());
         }
 
