@@ -153,7 +153,9 @@ test('chartSpace.jsp keeps the presentation contract', () => {
   assert.ok(ocean.includes('ocean-host="${carlos:forUriComponent(csOceanHost)}"'));
   assert.ok(ocean.indexOf("window.section = 'chartspace'") < ocean.indexOf('cme.js'), 'section named before the loader');
   assert.deepEqual(scriptSrcs.filter((src) => !ocean.includes(src)), SCRIPTS
-    .map((f) => '${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/' + f));
+    .map((f) => '${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/' + f
+      + '?v=${carlos:forUriComponent(csAssetVersion)}'), 'each script carries the deploy version');
+  assert.ok(jsp.includes('/css/chartspace.css?v=${carlos:forUriComponent(csAssetVersion)}"'));
   // The shared block request loads before the blocks that use it, and the shell last.
   const order = SCRIPTS.map((f) => jsp.indexOf('/js/chartspace/' + f));
   assert.ok(order.every((at, i) => at > -1 && (i === 0 || order[i - 1] < at)), String(order));

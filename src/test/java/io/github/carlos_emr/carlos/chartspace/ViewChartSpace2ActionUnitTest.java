@@ -359,6 +359,16 @@ class ViewChartSpace2ActionUnitTest {
     }
 
     @Test
+    void shouldPublishAssetVersion_forCacheBusting() throws Exception {
+        request.setParameter("demographicNo", "2");
+        when(securityInfoManager.hasPrivilege(any(), eq("_eChart"), eq("r"), eq("2"))).thenReturn(true);
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+
+        assertThat((String) request.getAttribute("csAssetVersion")).matches("[0-9a-f]{10}");
+    }
+
+    @Test
     void shouldOmitPatientAge_whenAgeUnavailable() throws Exception {
         request.setParameter("demographicNo", "2");
         when(securityInfoManager.hasPrivilege(any(), eq("_eChart"), eq("r"), eq("2"))).thenReturn(true);
