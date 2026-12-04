@@ -149,8 +149,9 @@ public final class AiReviewedDocumentSummary2Action extends ActionSupport {
                 // A summary prepared in the background (S4) is used only for exactly the captured bytes, this pipeline
                 // and this model; it then passes the same binding.prepare source check as a fresh one. Otherwise the
                 // model is called as before. The review cap still counts it: it bounds held originals, not model time.
+                var preparedFrom = new java.util.concurrent.atomic.AtomicReference<String>();
                 DocumentSummaryReviewSession.DraftMaker maker = (originalSha256, text) -> {
-                    var prepared = preparedDraft(auditActor, snapshot, summarizer, originalSha256);
+                    var prepared = preparedDraft(auditActor, snapshot, summarizer, originalSha256, preparedFrom::set);
                     return prepared.isPresent() ? prepared.get() : summarizer.summarize(text);
                 };
                 try {
@@ -165,6 +166,8 @@ public final class AiReviewedDocumentSummary2Action extends ActionSupport {
                     audit(auditActor, "DocumentSummary.reviewGenerateRefused", snapshot.scope());
                     throw refused;
                 }
+                // The approval row names the saved summary this review started from (agent 1's S4 review, point 4).
+                if (preparedFrom.get() != null) pending.markPrepared(preparedFrom.get());
                 var freshActor = LoggedInInfo.getLoggedInInfoFromSession(request);
                 var fresh = context.load(freshActor, documentId);
                 var source = context.currentSource(fresh);
@@ -258,7 +261,13 @@ public final class AiReviewedDocumentSummary2Action extends ActionSupport {
                 if ("approve".equals(operation)) {
                     boolean affirmative = Arrays.equals(request.getParameterValues("affirmReview"), new String[]{"true"});
                     review.approve(currentActor, fresh.scope(), draftId, source, affirmative);
-                    audit(currentActor, "DocumentSummary.reviewApproved", fresh.scope());
+                    // A review that started from a background summary says so, and which one: the approver reviewed a
+                    // SCHEDULED draft, not one generated for them.
+                    var startedFrom = review.preparedFrom();
+                    var scope = fresh.scope();
+                    LogAction.addLogSynchronous(currentActor, "DocumentSummary.reviewApproved", AUDIT_CONTENT,
+                            Integer.toString(scope.documentId()), scope.patientId(), "documentId=" + scope.documentId()
+                                    + startedFrom.map(id -> ";savedSummary=" + id + ";origin=" + Origin.SCHEDULED).orElse(""));
                 }
                 var view = review.view(currentActor, fresh.scope(), source);
                 if ("discard".equals(operation)) {
@@ -314,15 +323,16 @@ public final class AiReviewedDocumentSummary2Action extends ActionSupport {
         } finally { if (pending != null) pending.close(); }
     }
 
-    /** The audit row names the document and the patient; the note carries no document text. */
     /**
      * The summary prepared in the background for exactly the captured bytes, if saved summaries are on and one exists
      * (S4). Only {@link Origin#SCHEDULED} rows: an interactive one is the plain route's. {@code findCurrent} checks the
      * owner, the viewer's rights and the opt-out and writes its own view row; this adds one naming the reviewed route.
-     * Any failure but a denial falls back to a model call: it can cost time, never show the wrong summary.
+     * {@code used} gets the saved row's id when one is returned. Any failure but a denial falls back to a model call: it
+     * can cost time, never show the wrong summary.
      */
     private java.util.Optional<DocumentSummary> preparedDraft(LoggedInInfo actor,
-            DocumentSummaryReviewContext.Snapshot snapshot, DocumentSummaryService summarizer, String originalSha256) {
+            DocumentSummaryReviewContext.Snapshot snapshot, DocumentSummaryService summarizer, String originalSha256,
+            java.util.function.Consumer<String> used) {
         if (saved == null || !savedEnabled.getAsBoolean()) return java.util.Optional.empty();
         try {
             var key = summarizer.savedSummaryKey(snapshot.scope().documentId(), originalSha256, snapshot.noticeLanguage());
@@ -333,7 +343,9 @@ public final class AiReviewedDocumentSummary2Action extends ActionSupport {
             LogAction.addLogSynchronous(actor, "DocumentSummary.reviewOpenPrepared", AUDIT_CONTENT,
                     Integer.toString(scope.documentId()), scope.patientId(),
                     "documentId=" + scope.documentId() + ";savedSummary=" + current.get().id() + ";origin=" + current.get().origin());
-            return java.util.Optional.of(current.get().shown().toSummary());
+            var summary = current.get().shown().toSummary();
+            used.accept(current.get().id());
+            return java.util.Optional.of(summary);
         } catch (SecurityException denied) {
             throw denied;
         } catch (IOException | RuntimeException unavailable) {
@@ -343,6 +355,7 @@ public final class AiReviewedDocumentSummary2Action extends ActionSupport {
         }
     }
 
+    /** The audit row names the document and the patient; the note carries no document text. */
     private static void audit(LoggedInInfo actor, String action, io.github.carlos_emr.carlos.clinical.summary.DocumentSummaryReviewBinding.Scope scope) {
         LogAction.addLogSynchronous(actor, action, AUDIT_CONTENT, Integer.toString(scope.documentId()),
                 scope.patientId(), "documentId=" + scope.documentId());

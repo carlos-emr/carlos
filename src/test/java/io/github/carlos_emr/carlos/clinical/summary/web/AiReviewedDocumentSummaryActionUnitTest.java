@@ -676,6 +676,17 @@ class AiReviewedDocumentSummaryActionUnitTest {
                 eq(7), eq("documentId=11;savedSummary=" + PREPARED_ID + ";origin=SCHEDULED")));
     }
 
+    @Test void shouldNameTheScheduledDraftOnTheApprovalRow_whenTheReviewStartedFromAPreparedSummary() throws Exception {
+        action = preparedAction(true);
+        when(saved.findCurrent(actor, PREPARED_KEY, java.util.EnumSet.of(Origin.SCHEDULED))).thenReturn(java.util.Optional.of(preparedRow()));
+        var review = generate();
+        assertThat(review.preparedFrom()).contains(PREPARED_ID);
+        approve(review);
+        audit.verify(() -> LogAction.addLogSynchronous(actor, "DocumentSummary.reviewApproved", AUDIT, "11", 7,
+                "documentId=11;savedSummary=" + PREPARED_ID + ";origin=SCHEDULED"));
+        audit.verify(() -> LogAction.addLogSynchronous(actor, "DocumentSummary.reviewApproved", AUDIT, "11", 7, "documentId=11"), never());
+    }
+
     @Test void shouldSummariseNow_whenNoPreparedSummaryMatches() throws Exception {
         action = preparedAction(true);
         when(saved.findCurrent(any(), any(), any())).thenReturn(java.util.Optional.empty());
@@ -683,6 +694,7 @@ class AiReviewedDocumentSummaryActionUnitTest {
         assertThat(review.view(actor, SCOPE, source()).summary().overview()).isEqualTo("FAKE document.");
         verify(generator).summarize(TEXT);
         audit.verify(() -> LogAction.addLogSynchronous(any(), eq("DocumentSummary.reviewOpenPrepared"), any(), any(), anyInt(), any()), never());
+        assertThat(review.preparedFrom()).isEmpty();
     }
 
     @Test void shouldNotLookForAPreparedSummary_whenSavedSummariesAreOff() throws Exception {

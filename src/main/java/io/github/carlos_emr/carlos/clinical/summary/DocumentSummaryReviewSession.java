@@ -45,6 +45,9 @@ public final class DocumentSummaryReviewSession implements HttpSessionBindingLis
     private DocumentSummaryReviewBinding.Draft draft;
     private DocumentSummaryReviewBinding.Approval approval;
     private boolean closed;
+    // The saved background (SCHEDULED) summary this review's first draft came from, or null when the model wrote it here
+    // (S4). It stays through revisions, since a revised draft still started from it, so the approval row can say so.
+    private String preparedFrom;
 
     @FunctionalInterface public interface SourceLoader { byte[] load() throws IOException; }
 
@@ -247,6 +250,29 @@ public final class DocumentSummaryReviewSession implements HttpSessionBindingLis
             var recorded = binding.approve(draft, displayedDraftId, currentSource, actor, affirmativeReview);
             // A duplicate form submission keeps the original server-recorded review time.
             if (approval == null) approval = recorded;
+        }
+    }
+
+    /**
+     * Records that this review's first draft is the saved background summary {@code savedSummaryId} rather than one the
+     * model wrote for this request (S4). Set once, by the route that opened it, before the review is installed.
+     *
+     * @throws IllegalStateException when a different saved summary was already recorded
+     */
+    public void markPrepared(String savedSummaryId) {
+        java.util.Objects.requireNonNull(savedSummaryId);
+        synchronized (LOCK) {
+            if (preparedFrom != null && !preparedFrom.equals(savedSummaryId)) {
+                throw new IllegalStateException("This review already came from another prepared summary.");
+            }
+            preparedFrom = savedSummaryId;
+        }
+    }
+
+    /** The saved background summary the first draft came from, if any; kept through revisions. */
+    public java.util.Optional<String> preparedFrom() {
+        synchronized (LOCK) {
+            return java.util.Optional.ofNullable(preparedFrom);
         }
     }
 
