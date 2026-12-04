@@ -21,14 +21,22 @@
  */
 package io.github.carlos_emr.carlos.webserv.oauth.util;
 
+import java.io.InputStream;
+import java.lang.annotation.Annotation;
+import java.lang.reflect.Type;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
 
+import jakarta.ws.rs.Consumes;
 import jakarta.ws.rs.GET;
+import jakarta.ws.rs.POST;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.core.MediaType;
+import jakarta.ws.rs.core.MultivaluedMap;
 import jakarta.ws.rs.core.Response;
+import jakarta.ws.rs.ext.MessageBodyReader;
 
 import org.apache.cxf.Bus;
 import org.apache.cxf.BusFactory;
@@ -80,6 +88,38 @@ class OAuthInterceptorFaultResponseUnitTest extends CarlosUnitTestBase {
         public String probe() {
             return "reached";
         }
+
+        /** Takes an entity, so CXF must run a body reader before it can call this method. */
+        @POST
+        @Consumes(PROBE_MEDIA_TYPE)
+        @Produces(MediaType.TEXT_PLAIN)
+        public String accept(ProbeBody body) {
+            return "reached with body read " + body.readNumber();
+        }
+    }
+
+    private static final String PROBE_MEDIA_TYPE = "application/x-carlos-probe";
+
+    /** A request entity only {@link CountingBodyReader} can build; it carries that reader's count. */
+    public record ProbeBody(int readNumber) {
+    }
+
+    /** Records every time CXF asks it to deserialize a request body. */
+    @Consumes(PROBE_MEDIA_TYPE)
+    public static final class CountingBodyReader implements MessageBodyReader<ProbeBody> {
+        private final AtomicInteger reads = new AtomicInteger();
+
+        @Override
+        public boolean isReadable(Class<?> type, Type genericType, Annotation[] annotations, MediaType mediaType) {
+            return type == ProbeBody.class;
+        }
+
+        @Override
+        public ProbeBody readFrom(Class<ProbeBody> type, Type genericType, Annotation[] annotations,
+                                  MediaType mediaType, MultivaluedMap<String, String> httpHeaders,
+                                  InputStream entityStream) {
+            return new ProbeBody(reads.incrementAndGet());
+        }
     }
 
     private final List<Bus> buses = new ArrayList<>();
@@ -106,7 +146,42 @@ class OAuthInterceptorFaultResponseUnitTest extends CarlosUnitTestBase {
         logActionMock.verify(() -> LogAction.addLogSynchronous(any(OscarLog.class)));
     }
 
+    @Test
+    @DisplayName("should refuse an unauthenticated call before CXF deserializes its request body")
+    void shouldRefuseBeforeReadingBody_whenCallIsUnauthenticated() {
+        // At PRE_INVOKE the interceptor ran after JAXRSInInterceptor (UNMARSHAL) had already picked the
+        // resource method and handed the body to a MessageBodyReader, so anonymous callers reached the JSON,
+        // XML and form readers. Authentication must come first.
+        CountingBodyReader reader = new CountingBodyReader();
+        WebClient client = clientFor("local://oauth-fault-body", List.of(new OAuth1ExceptionMapper(), reader));
+
+        try (Response response = client.path("/probe").type(PROBE_MEDIA_TYPE).post("anonymous payload")) {
+            assertThat(response.getStatus()).isEqualTo(401);
+            assertThat(response.readEntity(String.class)).isEqualTo("authentication_required");
+        }
+        assertThat(reader.reads).hasValue(0);
+    }
+
+    @Test
+    @DisplayName("should read the body and reach the probe when no interceptor guards it")
+    void shouldReadBodyIntoProbe_whenInterceptorAbsent() {
+        // Control for the test above: the same call reaches the reader and the resource method once
+        // nothing stops it, so the zero read count there is the interceptor's doing.
+        CountingBodyReader reader = new CountingBodyReader();
+        WebClient client = clientFor("local://oauth-fault-body-control", List.of(reader), false);
+
+        try (Response response = client.path("/probe").type(PROBE_MEDIA_TYPE).post("anonymous payload")) {
+            assertThat(response.getStatus()).isEqualTo(200);
+            assertThat(response.readEntity(String.class)).isEqualTo("reached with body read 1");
+        }
+        assertThat(reader.reads).hasValue(1);
+    }
+
     private WebClient clientFor(String address, List<Object> providers) {
+        return clientFor(address, providers, true);
+    }
+
+    private WebClient clientFor(String address, List<Object> providers, boolean guarded) {
         Bus bus = BusFactory.newInstance().createBus();
         buses.add(bus);
         // An HTTP request with no OAuth parameters: the interceptor's anonymous-call branch.
@@ -124,7 +199,9 @@ class OAuthInterceptorFaultResponseUnitTest extends CarlosUnitTestBase {
                 message.put(AbstractHTTPDestination.HTTP_REQUEST, anonymous);
             }
         });
-        sf.getInInterceptors().add(new OAuthInterceptor());
+        if (guarded) {
+            sf.getInInterceptors().add(new OAuthInterceptor());
+        }
         sf.setTransportId(LocalTransportFactory.TRANSPORT_ID);
         servers.add(sf.create());
 

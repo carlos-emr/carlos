@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/hl7/v2/OmpO09Builder.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "449cfdb08803a50d813ef52c8c589c386d124b87"
+  },
+  "evidenceSha256": "e992281433311ecbb052dcd1e9ba5e99c1283c91618c8ba9d8f0ad814d286610"
+}

@@ -3,10 +3,8 @@ package io.github.carlos_emr.carlos.lab.ca.all;
 
 import io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoDao;
 import io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao;
-import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.model.Hl7TextInfo;
 import io.github.carlos_emr.carlos.commn.model.Hl7TextMessage;
-import io.github.carlos_emr.carlos.commn.model.PatientLabRouting;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.CMLHandler;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.Factory;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -19,8 +17,8 @@ import java.util.Map;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
-import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.Isolated;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -59,8 +57,15 @@ class CmlCorrectedVersionUnitTest extends CarlosUnitTestBase {
         var transactions = mock(org.springframework.transaction.PlatformTransactionManager.class);
         var status = mock(org.springframework.transaction.TransactionStatus.class);
         when(transactions.getTransaction(any())).thenReturn(status);
+        var routingLocks = createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao.class);
+        var patientRoutings = (io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao) mockedBeans.get(
+                io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao.class);
+        var route = new io.github.carlos_emr.carlos.commn.model.PatientLabRouting();
+        route.setDemographicNo(101);
+        lenient().when(patientRoutings.findByLabNoAndLabTypeForUpdate(12, "HL7")).thenReturn(List.of(route));
         registerMock(LabMeasurementFilingService.class, new LabMeasurementFilingService(
-                transactions, chainLocks, measurements, extensions, deleted));
+                transactions, chainLocks, routingLocks, patientRoutings, measurements, extensions, deleted,
+                mock(io.github.carlos_emr.carlos.commn.dao.LabMeasurementFilingQueueDao.class)));
         when(chainLocks.lockByLabNumber(anyInt())).thenReturn(new Hl7TextInfo());
         // The report's own row, which names the accession and filler number that lock its chain.
         when(((Hl7TextInfoDao) mockedBeans.get(Hl7TextInfoDao.class)).findLabId(anyInt())).thenReturn(new Hl7TextInfo());
@@ -138,6 +143,45 @@ class CmlCorrectedVersionUnitTest extends CarlosUnitTestBase {
         }
     }
 
+    @Test
+    void shouldRankLockedPatientRevisionsWithoutAnUndatedReportFromAnotherPatient() throws Exception {
+        Hl7TextInfo newer = info(12, "2026-03-10 12:00:00", 1);
+        Hl7TextInfo older = info(13, "2026-03-10 07:00:00", 1);
+        Hl7TextInfo other = info(11, "2026-03-10 09:00:00", 1);
+        var infos = (Hl7TextInfoDao) mockedBeans.get(Hl7TextInfoDao.class);
+        when(infos.findByLabIdViaMagic(13)).thenReturn(List.of(
+                new Object[]{older, older}, new Object[]{newer, older}, new Object[]{other, older}));
+        var locks = (io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoChainLockDao) mockedBeans.get(
+                io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoChainLockDao.class);
+        when(locks.lockByAccession("SYNTHETIC-CML")).thenReturn(List.of(newer, older, other));
+        var routes = (io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao) mockedBeans.get(
+                io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao.class);
+        var patient = new io.github.carlos_emr.carlos.commn.model.PatientLabRouting();
+        patient.setDemographicNo(101);
+        var differentPatient = new io.github.carlos_emr.carlos.commn.model.PatientLabRouting();
+        differentPatient.setDemographicNo(102);
+        when(routes.findByLabNoAndLabTypeForUpdate(13, "HL7")).thenReturn(List.of(patient));
+        when(routes.findByLabNoAndLabTypeForUpdate(11, "HL7")).thenReturn(List.of(differentPatient));
+        var messages = (Hl7TextMessageDao) mockedBeans.get(Hl7TextMessageDao.class);
+        try (var parsers = mockStatic(Factory.class)) {
+            var times = Map.of(12, "20260310120000", 13, "20260310070000", 11, "20260310090000");
+            for (var version : times.entrySet()) {
+                var message = new Hl7TextMessage();
+                org.springframework.test.util.ReflectionTestUtils.setField(message, "id", version.getKey());
+                message.setType("CML");
+                when(messages.find(version.getKey().intValue())).thenReturn(message);
+                var handler = source("F", version.getValue(), version.getKey() == 11 ? "" : version.getValue());
+                if (version.getKey() == 11) assertThat(handler.getRevisionTimestamp(0, 0)).isEmpty();
+                parsers.when(() -> Factory.getHandler(message)).thenReturn(handler);
+            }
+            assertThat(Hl7textResultsData.getMatchingLabs("13")).isEqualTo("11,12,13");
+            var service = (LabMeasurementFilingService) mockedBeans.get(LabMeasurementFilingService.class);
+            var filing = new LabMeasurementFilingDto("13", 101, true, "SYNTHETIC-CML", null, List.of());
+            assertThat(service.file(filing)).isEqualTo(LabMeasurementFilingService.Result.NOT_CURRENT);
+            verifyNoInteractions(mockedBeans.get(io.github.carlos_emr.carlos.commn.dao.MeasurementDao.class));
+        }
+    }
+
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void shouldRefuseUnresolvableCmlVersions_withoutUsingStaleCompleteness(boolean missing) {
@@ -155,6 +199,14 @@ class CmlCorrectedVersionUnitTest extends CarlosUnitTestBase {
         var infos = (Hl7TextInfoDao) mockedBeans.get(Hl7TextInfoDao.class);
         when(infos.findByLabIdViaMagic(12)).thenReturn(List.of(new Object[]{oldInfo, selectedInfo},
                 new Object[]{selectedInfo, selectedInfo}));
+        var locks = (io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoChainLockDao) mockedBeans.get(
+                io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoChainLockDao.class);
+        when(locks.lockByAccession(null)).thenReturn(List.of(oldInfo, selectedInfo));
+        var routes = (io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao) mockedBeans.get(
+                io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao.class);
+        var route = new io.github.carlos_emr.carlos.commn.model.PatientLabRouting();
+        route.setDemographicNo(101);
+        when(routes.findByLabNoAndLabTypeForUpdate(11, "HL7")).thenReturn(List.of(route));
         try (var parsers = mockStatic(Factory.class)) {
             // The selected report is readable; only its historical peer is unavailable.
             parsers.when(() -> Factory.getHandler("12")).thenReturn(mock(CMLHandler.class));
@@ -176,16 +228,14 @@ class CmlCorrectedVersionUnitTest extends CarlosUnitTestBase {
         // #6142 review: this patient's newer revision (11) arrived before its older one (12). Another patient's
         // final (13) shares the accession and carries no revision time (OBR-22). Ranked together, the missing
         // time sends every final back to arrival order and makes the stale 12 current. The chain a report is
-        // filed by leaves 13 out before it is read or ranked.
+        // filed by leaves 13 out before it is read or ranked: the filing service's filter keeps only this
+        // patient's reports (LabMeasurementFilingService.belongsToPatientChart), here a filter refusing 13.
         Hl7TextInfo newer = info(11, "2026-03-10 12:00:00", 1);
         Hl7TextInfo older = info(12, "2026-03-10 08:00:00", 1);
         Hl7TextInfo foreign = info(13, "2026-03-10 10:00:00", 1);
         Hl7TextInfoDao infos = (Hl7TextInfoDao) mockedBeans.get(Hl7TextInfoDao.class);
         when(infos.findByLabIdViaMagic(12)).thenReturn(List.of(new Object[]{newer, older},
                 new Object[]{foreign, older}, new Object[]{older, older}));
-        PatientLabRoutingDao routing = (PatientLabRoutingDao) mockedBeans.get(PatientLabRoutingDao.class);
-        when(routing.findByLabNoAndLabType(11, "HL7")).thenReturn(List.of(new PatientLabRouting(11, "HL7", 42)));
-        when(routing.findByLabNoAndLabType(13, "HL7")).thenReturn(List.of(new PatientLabRouting(13, "HL7", 4711)));
         Hl7TextMessageDao messages = (Hl7TextMessageDao) mockedBeans.get(Hl7TextMessageDao.class);
         Map<Integer, Hl7TextMessage> stored = new LinkedHashMap<>();
         for (int id : List.of(11, 12, 13)) {
@@ -200,7 +250,7 @@ class CmlCorrectedVersionUnitTest extends CarlosUnitTestBase {
             parsers.when(() -> Factory.getHandler(stored.get(12))).thenReturn(source("F", "20260310080000"));
             parsers.when(() -> Factory.getHandler(stored.get(13))).thenReturn(source("F", "20260310100000", ""));
 
-            assertThat(Hl7textResultsData.getMatchingLabs("12", 42)).isEqualTo("12,11");
+            assertThat(Hl7textResultsData.getMatchingLabs("12", version -> version != 13)).isEqualTo("12,11");
             parsers.verify(() -> Factory.getHandler(stored.get(13)), never());
             // The display chain still holds every version, and with the undated final it falls back to arrival order.
             assertThat(Hl7textResultsData.getMatchingLabs("12")).isEqualTo("11,12,13");

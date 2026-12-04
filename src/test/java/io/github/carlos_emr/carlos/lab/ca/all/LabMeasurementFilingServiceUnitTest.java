@@ -47,11 +47,15 @@ import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoChainLockDao;
+import io.github.carlos_emr.carlos.commn.dao.LabMeasurementFilingQueueDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementsDeletedDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementsExtDao;
+import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
+import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.model.Hl7TextInfo;
 import io.github.carlos_emr.carlos.commn.model.Measurement;
+import io.github.carlos_emr.carlos.commn.model.PatientLabRouting;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -68,9 +72,12 @@ class LabMeasurementFilingServiceUnitTest extends CarlosUnitTestBase {
 
     private PlatformTransactionManager transactions;
     private Hl7TextInfoChainLockDao locks;
+    private ProviderLabRoutingDao routingLocks;
+    private PatientLabRoutingDao patientRoutings;
     private MeasurementDao measurementDao;
     private MeasurementsExtDao measurementsExtDao;
     private MeasurementsDeletedDao measurementsDeletedDao;
+    private LabMeasurementFilingQueueDao filingQueue;
 
     @BeforeEach
     void setUp() {
@@ -80,15 +87,22 @@ class LabMeasurementFilingServiceUnitTest extends CarlosUnitTestBase {
         createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.ConsultResponseDocDao.class);
         createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoDao.class);
         createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao.class);
-        createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao.class);
+        patientRoutings = createAndRegisterMock(PatientLabRoutingDao.class);
         createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.EFormDocsDao.class);
         transactions = mock(PlatformTransactionManager.class);
         var txStatus = mock(org.springframework.transaction.TransactionStatus.class);
         when(transactions.getTransaction(any())).thenReturn(txStatus);
         locks = mock(Hl7TextInfoChainLockDao.class);
+        routingLocks = mock(ProviderLabRoutingDao.class);
+        org.mockito.Mockito.lenient().when(patientRoutings.findByLabNoAndLabTypeForUpdate(anyInt(), eq("HL7")))
+                .thenReturn(List.of(routeTo(7)));
         measurementDao = mock(MeasurementDao.class);
         measurementsExtDao = mock(MeasurementsExtDao.class);
         measurementsDeletedDao = mock(MeasurementsDeletedDao.class);
+        filingQueue = mock(LabMeasurementFilingQueueDao.class);
+        when(filingQueue.complete(anyInt(), org.mockito.ArgumentMatchers.nullable(Integer.class))).thenReturn(true);
+        when(filingQueue.deferAfterFailure(anyInt(), org.mockito.ArgumentMatchers.nullable(Integer.class), any(), any()))
+                .thenReturn(true);
         when(locks.lockByLabNumber(anyInt())).thenReturn(new Hl7TextInfo());
         // A stored measurement has its own id: the extensions name it, and one attached to the wrong
         // measurement would show.
@@ -109,8 +123,20 @@ class LabMeasurementFilingServiceUnitTest extends CarlosUnitTestBase {
     }
 
     private LabMeasurementFilingService service(String chain) {
-        return new LabMeasurementFilingService(transactions, locks, measurementDao, measurementsExtDao,
-                measurementsDeletedDao, (lab, patient) -> chain);
+        var reports = java.util.Arrays.stream(chain.split(",")).map(id -> {
+            var row = new Hl7TextInfo();
+            row.setLabNumber(Integer.parseInt(id.trim()));
+            return row;
+        }).toList();
+        when(locks.lockByFillerOrderNumber("FILL-1")).thenReturn(reports);
+        return new LabMeasurementFilingService(transactions, locks, routingLocks, patientRoutings, measurementDao, measurementsExtDao,
+                measurementsDeletedDao, filingQueue, (lab, include) -> Hl7textResultsData.filterMatchingLabs(chain, include));
+    }
+
+    private static PatientLabRouting routeTo(int patient) {
+        var routing = new PatientLabRouting();
+        routing.setDemographicNo(patient);
+        return routing;
     }
 
     private static LabMeasurementFilingDto filing(String lab, Integer patient, boolean revisionOrdered) {
@@ -140,14 +166,25 @@ class LabMeasurementFilingServiceUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldTakeEveryLockBeforeAnyReadOrWrite_whenFilingTheCurrentVersion() {
-        service("100,101").file(filing("101", 7, false));
+    void shouldRefuseAnUploadThatWouldJoinAnExistingTransaction() {
+        var upload = new org.springframework.transaction.support.TransactionTemplate(transactions);
+        assertThatThrownBy(() -> LabMeasurementFilingService.executeWithFiling(upload, status -> {
+            throw new AssertionError("Joined transaction ran the upload");
+        })).isInstanceOf(IllegalStateException.class).hasMessage("Lab filing dispatch requires an owned transaction");
+    }
 
-        InOrder order = inOrder(locks, measurementDao, measurementsDeletedDao, measurementsExtDao);
+    @Test
+    void shouldTakeEveryLockBeforeAnyReadOrWrite_whenFilingTheCurrentVersion() {
+        service("101,100").file(filing("101", 7, false));
+
+        InOrder order = inOrder(locks, routingLocks, patientRoutings, measurementDao, measurementsDeletedDao, measurementsExtDao);
         order.verify(locks).lockByAccession("ACC-1");
         order.verify(locks).lockByFillerOrderNumber("FILL-1");
         order.verify(locks).lockByLabNumber(101);
-        order.verify(measurementDao).findByValue("lab_no", "100");
+        order.verify(routingLocks).lockRoutingReport(100);
+        order.verify(routingLocks).lockRoutingReport(101);
+        order.verify(patientRoutings).findByLabNoAndLabTypeForUpdate(101, "HL7");
+        order.verify(measurementDao).findByValue("lab_no", "101");
         order.verify(measurementsDeletedDao).batchPersistAtomically(anyList());
         order.verify(measurementDao).batchRemoveAtomically(anyList());
         order.verify(measurementDao).persist(any(Measurement.class));
@@ -162,6 +199,23 @@ class LabMeasurementFilingServiceUnitTest extends CarlosUnitTestBase {
         verify(measurementDao, never()).persist(any(Measurement.class));
         verify(measurementDao, never()).batchRemoveAtomically(anyList());
         verifyNoInteractions(measurementsDeletedDao, measurementsExtDao);
+    }
+
+    @Test
+    void shouldFileBothReportsFromAnUploadThatSharesAnAccessionAcrossPatients() {
+        var second = filing("101", 8, false);
+        when(patientRoutings.findByLabNoAndLabTypeForUpdate(101, "HL7")).thenReturn(List.of(routeTo(8)));
+        var filing = service("100,101");
+        var first = filing("100", 7, false);
+
+        filing.filedAfterCommit(first);
+        filing.filedAfterCommit(second);
+
+        verify(filingQueue).complete(100, 7);
+        verify(filingQueue).complete(101, 8);
+        verify(measurementDao, times(2)).persist(any(Measurement.class));
+        verify(measurementDao).findByValue("lab_no", "100");
+        verify(measurementDao).findByValue("lab_no", "101");
     }
 
     @Test
@@ -186,6 +240,7 @@ class LabMeasurementFilingServiceUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldAuditAFailedFilingWithNoPatient_whenTheLabIsNotMatchedYet() {
+        when(patientRoutings.findByLabNoAndLabTypeForUpdate(101, "HL7")).thenReturn(List.of());
         doThrow(new IllegalStateException("broken")).when(measurementDao).persist(any(Measurement.class));
         inTransactionWithSynchronization();
         service("101").fileAfterCommit(filing("101", null, false));
@@ -268,6 +323,7 @@ class LabMeasurementFilingServiceUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldReplaceOnlyTheReportsOwnValues_whenNoPatientIsKnown() {
+        when(patientRoutings.findByLabNoAndLabTypeForUpdate(101, "HL7")).thenReturn(List.of());
         Measurement own = stored(null);
         Measurement ownOfAPatient = stored(7);
         Measurement otherVersion = stored(7);
@@ -277,6 +333,16 @@ class LabMeasurementFilingServiceUnitTest extends CarlosUnitTestBase {
         service("100,101").file(filing("101", null, false));
 
         verify(measurementDao).batchRemoveAtomically(List.of(own, ownOfAPatient));
+    }
+
+    @Test
+    void shouldLeaveBothChartsIntact_whenTheQueuedFilingNamesTheFormerPatient() {
+        when(patientRoutings.findByLabNoAndLabTypeForUpdate(101, "HL7")).thenReturn(List.of(routeTo(8)));
+
+        assertThat(service("101").file(filing("101", 7, false)))
+                .isEqualTo(LabMeasurementFilingService.Result.PATIENT_CHANGED);
+
+        verifyNoInteractions(measurementDao, measurementsDeletedDao, measurementsExtDao);
     }
 
     @Test
@@ -435,8 +501,10 @@ class LabMeasurementFilingServiceUnitTest extends CarlosUnitTestBase {
 
         service.fileAfterCommit(filing("101", 7, false));
 
+        verify(filingQueue).enqueue(101, 7);
         verifyNoInteractions(locks, measurementDao, measurementsExtDao);
         commit();
+        verify(filingQueue).complete(101, 7);
         verify(measurementDao).persist(any(Measurement.class));
     }
 
@@ -485,6 +553,25 @@ class LabMeasurementFilingServiceUnitTest extends CarlosUnitTestBase {
         verify(measurementDao, times(2)).persist(any(Measurement.class));
         logActionMock.verify(() -> LogAction.addLog(anyString(), anyString(), anyString(), anyString(), any(), anyString(),
                 anyString()));
+    }
+
+    @Test
+    void shouldLogTheQueueFailureSeparately_whenDeferringAFailedFilingThrows() {
+        doThrow(new IllegalStateException("private result text")).when(measurementDao).persist(any(Measurement.class));
+        when(filingQueue.deferAfterFailure(eq(101), eq(7), any(), any()))
+                .thenThrow(new IllegalArgumentException("private retry parameters"));
+        inTransactionWithSynchronization();
+        service("101").fileAfterCommit(filing("101", 7, false));
+
+        try (LogCapture log = LogCapture.forLogger(LabMeasurementFilingService.class)) {
+            commit();
+
+            assertThat(log.messages()).anySatisfy(message -> assertThat(message)
+                    .contains("measurements were not filed", "IllegalStateException"));
+            assertThat(log.messages()).anySatisfy(message -> assertThat(message)
+                    .contains("Could not update the pending measurement filing for lab 101", "IllegalArgumentException"));
+            assertThat(log.messages()).noneMatch(message -> message.contains("private"));
+        }
     }
 
     @Test

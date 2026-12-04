@@ -10,7 +10,22 @@
     var revision = list.dataset.revision;
     var revisionHeader = 'X-Carlos-Checklist-Revision';
     var status = document.getElementById('labelUpdateError');
+    var batchFull = document.getElementById('labelBatchFull');
     var search = document.getElementById('referralSearch');
+    var printButton = document.getElementById('printReferralLabels');
+
+    function hold(action) {
+        if (failed || heldAction) return;
+        heldAction = action;
+        printButton.disabled = true;
+    }
+
+    function release() {
+        var action = heldAction;
+        heldAction = null;
+        printButton.disabled = false;
+        return action;
+    }
 
     function render(rows) {
         var body = document.querySelector('#checked_items_tbl tbody');
@@ -28,8 +43,15 @@
     function refuse() {
         sending = false;
         failed = true;
-        heldAction = null;
+        release();
+        batchFull.hidden = true;
         status.hidden = false;
+    }
+
+    function validRows(rows) {
+        return Array.isArray(rows) && rows.every(function (row) {
+            return row && row.id != null && typeof row.formattedName === 'string';
+        });
     }
 
     function sendNext() {
@@ -38,6 +60,17 @@
         var update = queue[0];
         $.ajax({url: search.action, method: 'POST', data: Object.assign({revision: revision}, update), dataType: 'json', timeout: 15000})
             .fail(function (xhr) {
+                // Only the server's capacity refusal carries the unchanged checklist
+                // and revision. An ambiguous failure must keep the update for Retry.
+                if (xhr && xhr.status === 400 && update.checked && validRows(xhr.responseJSON)
+                        && xhr.getResponseHeader(revisionHeader) === revision) {
+                    sending = false;
+                    queue.shift();
+                    release();
+                    batchFull.hidden = false;
+                    if (!queue.length) render(xhr.responseJSON);
+                    return sendNext();
+                }
                 if (xhr && xhr.status === 409) {
                     var current = xhr.getResponseHeader(revisionHeader);
                     if (current && /^\d+$/.test(current)) revision = current;
@@ -48,19 +81,17 @@
                 var current = xhr.getResponseHeader(revisionHeader);
                 if (!current || !/^\d+$/.test(current)) return refuse();
                 revision = current;
-                if (!Array.isArray(rows) || rows.some(function (row) {
-                    return !row || row.id == null || typeof row.formattedName !== 'string';
-                })) return refuse();
+                if (!validRows(rows)) return refuse();
                 var confirmed = update.clear ? rows.length === 0 : rows.some(function (row) {
                     return String(row.id) === update.id;
                 }) === update.checked;
                 if (!confirmed) return refuse();
                 sending = false;
                 queue.shift();
+                batchFull.hidden = true;
                 if (queue.length) return sendNext();
                 render(rows);
-                var action = heldAction;
-                heldAction = null;
+                var action = release();
                 if (action) action();
             });
     }
@@ -101,13 +132,16 @@
         event.preventDefault();
         event.stopImmediatePropagation();
         var submitter = event.submitter;
-        if (!failed) heldAction = function () {
+        hold(function () {
             if (form.isConnected) form.requestSubmit(submitter || undefined);
-        };
+        });
     }, true);
-    document.getElementById('printReferralLabels').addEventListener('click', function () {
-        function print() { window.location.assign(list.dataset.printUrl); }
+    printButton.addEventListener('click', function () {
+        function print() {
+            var url = list.dataset.printUrl;
+            window.location.assign(url + (url.includes('?') ? '&' : '?') + 'revision=' + encodeURIComponent(revision));
+        }
         if (!queue.length) print();
-        else if (!failed) heldAction = print;
+        else hold(print);
     });
 }());

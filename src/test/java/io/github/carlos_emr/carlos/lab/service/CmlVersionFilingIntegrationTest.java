@@ -97,6 +97,9 @@ class CmlVersionFilingIntegrationTest extends CarlosTestBase {
         oldFilter = CarlosProperties.getInstance().getProperty("HL7_LAB_MEASUREMENT_FILTER");
         CarlosProperties.getInstance().setProperty("HL7_LAB_MEASUREMENT_FILTER", ".*");
         accession = "CML-FILING-" + UUID.randomUUID();
+        tx.executeWithoutResult(status ->
+                em.createNativeQuery("CREATE TABLE IF NOT EXISTS providerLabRoutingLock (lab_no INT PRIMARY KEY)")
+                        .executeUpdate());
         patient = syntheticPatient();
     }
 
@@ -134,6 +137,8 @@ class CmlVersionFilingIntegrationTest extends CarlosTestBase {
                 }
                 if (!reports.isEmpty()) {
                     em.createQuery("delete from PatientLabRouting p where p.labType='HL7' and p.labNo in ?1").setParameter(1, reports).executeUpdate();
+                    em.createNativeQuery("delete from providerLabRoutingLock where lab_no in (:reports)")
+                            .setParameter("reports", reports).executeUpdate();
                     em.createQuery("delete from Hl7TextInfo h where h.labNumber in ?1").setParameter(1, reports).executeUpdate();
                     em.createQuery("delete from Hl7TextMessage h where h.id in ?1").setParameter(1, reports).executeUpdate();
                 }
@@ -174,7 +179,7 @@ class CmlVersionFilingIntegrationTest extends CarlosTestBase {
         return report;
     }
 
-    /** Stores, files and routes a report in the order {@code MessageUploader} does. */
+    /** Stores, routes and schedules the filing in the order {@code MessageUploader} does. */
     private int ingestBody(String body, String status, int finalResults) {
         return ingestBody(body, status, finalResults, patient);
     }
@@ -183,8 +188,9 @@ class CmlVersionFilingIntegrationTest extends CarlosTestBase {
     private int ingestBody(String body, String status, int finalResults, int owner) {
         return tx.execute(transaction -> {
             int report = store(body, status, finalResults);
-            Hl7textResultsData.populateMeasurementsTable(Integer.toString(report), Integer.toString(owner));
+            // Routed first: the filing checks the report's patient match before it files.
             patients.persist(new PatientLabRouting(report, "HL7", owner));
+            Hl7textResultsData.populateMeasurementsTable(Integer.toString(report), Integer.toString(owner));
             return report;
         });
     }

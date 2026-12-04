@@ -45,7 +45,6 @@ import java.util.Map;
 import java.util.stream.Collectors;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
-import org.apache.commons.collections4.OrderedMapIterator;
 import org.apache.commons.collections4.map.ListOrderedMap;
 import org.apache.commons.io.IOUtils;
 import org.apache.logging.log4j.Logger;
@@ -65,6 +64,7 @@ import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementsDataBean;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.MeasurementDSHelper;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.Recommendation;
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.InvalidRuleDefinitionException;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.RuleBaseCreator;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.TargetColour;
 
@@ -214,6 +214,7 @@ public class MeasurementFlowSheet {
      * {@link #loadCustomizedRuleBase(boolean)}.
      */
     private KieBase customizationRuleBase = null;
+    private boolean itemRecommendationsFailed;
 
     /**
      * Flag indicating whether the flowsheet-level rule base has been successfully compiled.
@@ -741,48 +742,52 @@ public class MeasurementFlowSheet {
      * @see #getMessages(MeasurementInfo)
      */
     public void loadRuleBase() {
-        log.debug("LOADRULEBASE == " + name);
-        ArrayList<String> dsElements = new ArrayList<String>();
-
-        // Iterate all items and collect DRL rule strings from their Recommendation objects
-        if (itemList != null) {
-            OrderedMapIterator iter = itemList.mapIterator();
-            while (iter.hasNext()) {
-                // iter.next() returns the key and advances the iterator
-                String key = (String) iter.next();
-                FlowSheetItem fsi = (FlowSheetItem) iter.getValue();
-                List<Recommendation> rules = fsi.getRecommendations();
-                if (rules != null) {
-                    log.debug("# OF RULES FOR " + fsi.getItemName() + " " + rules.size() + " key " + key);
-                    for (Object obj : rules) {
-                        Recommendation rec = (Recommendation) obj;
-                        // Each Recommendation generates a DRL rule string with MeasurementInfo as the fact type
-                        dsElements.add(rec.getRuleBaseElement());
-                    }
-                } else {
-                    log.debug("NO RULES FOR " + fsi.getItemName());
+        itemRecommendationsFailed = false;
+        if (!hasItemRecommendations()) {
+            return;
+        }
+        ruleBase = null;
+        rulesLoaded = false;
+        List<String> rules = new ArrayList<>();
+        for (Object item : itemList.values()) {
+            List<Recommendation> recommendations = ((FlowSheetItem) item).getRecommendations();
+            if (recommendations == null) {
+                continue;
+            }
+            for (Recommendation recommendation : recommendations) {
+                try {
+                    rules.add(recommendation.getRuleBaseElement());
+                } catch (InvalidRuleDefinitionException e) {
+                    itemRecommendationsFailed = true;
                 }
-
             }
         }
-        log.debug("LOADING RULES2" + name + " size + " + dsElements.size() + " rulebase " + ruleBase);
-        if (dsElements != null && dsElements.size() > 0) {
+        if (rules.isEmpty()) {
+            return;
+        }
+        try {
+            ruleBase = new RuleBaseCreator().getRuleBase("rulesetName", rules);
+            rulesLoaded = true;
+        } catch (Exception e) {
+            itemRecommendationsFailed = true;
+            log.error("Failed to compile item recommendations for flowsheet {}", LogSafe.sanitize(name));
+        }
+    }
 
-            log.debug("LOADING RULES21" + dsElements.size());
-            // Compile all collected DRL rule strings into a single KieBase
-            RuleBaseCreator rcb = new RuleBaseCreator();
-            try {
-
-                log.debug("LOADING RULES22");
-                ruleBase = rcb.getRuleBase("rulesetName", dsElements);
-                log.debug("LOADING RULES23");
-                rulesLoaded = true;
-            } catch (Exception e) {
-                log.debug("LOADING EXEPTION");
-
-                log.error("Failed to compile programmatic rule base for flowsheet: {} {}", name, LogSafe.exceptionTrace(e));
+    boolean itemRulesLoaded() {
+        if (itemRecommendationsFailed || (dsRulesFileName != null && flowsheetRuleBase == null)) {
+            return false;
+        }
+        for (Object value : itemList.values()) {
+            FlowSheetItem item = (FlowSheetItem) value;
+            String rulesFile = item.getAllFields().get("ds_rules");
+            boolean declaresRules = (rulesFile != null && !rulesFile.isBlank())
+                    || (item.getTargetColour() != null && !item.getTargetColour().isEmpty());
+            if (declaresRules && item.getRuleBase() == null) {
+                return false;
             }
         }
+        return true;
     }
 
     /**
@@ -997,9 +1002,7 @@ public class MeasurementFlowSheet {
             measurementRuleBase = rcb.getRuleBase("rulesetName", dsElements);
             log.debug("loadMeasurementRuleBase 2");
         } catch (Exception e) {
-            log.debug("loadMeasurementRuleBase EXCEPTION");
-
-            log.error("Failed to compile TargetColour rule base for measurement: {}", LogSafe.exceptionTrace(e));
+            log.error("Failed to compile flowsheet target colour rules");
         }
         return measurementRuleBase;
 

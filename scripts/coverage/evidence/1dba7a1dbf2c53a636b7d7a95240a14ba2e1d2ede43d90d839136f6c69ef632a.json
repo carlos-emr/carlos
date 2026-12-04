@@ -1,0 +1,62 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "9a0b544bf6b6c012bce4951674a44ff1105556cc",
+  "comparisonSha256": "bbd46f6580f97fdd073c147756a8e3b54c811033daec9f7954acf272b1d72c03",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/utility/LoggedInInfo.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "afac3497fa45a647576d8c29821bcebb9357385f"
+    }
+  },
+  "baselineCommit": "f2b240ca34419f233a41dc891cd8dc8c62e42b0d",
+  "baselineSourceTree": "9a0b544bf6b6c012bce4951674a44ff1105556cc",
+  "baselineTestSourceTree": "91c273217db9b901a5bb6b8e4f880674e91de461",
+  "baselineReportSha256": "e9427b151bfcc46b54414ede330d59f4d1df4f00a4d53ab5acb5fdd3e1ea0d1d",
+  "baselineLane": "focused: LoggedInInfo request contract",
+  "baselineTestCounts": {
+    "tests": 8,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineTestCountFormat": "Distinct Surefire testcase identities verified by scripts/ci/junit_evidence.py.",
+  "baselineTestReportsSha256": "03a20a9eaa0722f0b43dd1dbf156554930d80f2fca1766baa2da4bc96cbdfeb2",
+  "baselineTestReportsHashFormat": "SHA-256 of sorted compact JSON mapping report names to SHA-256 digests, followed by LF.",
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.utility.LoggedInInfoSessionLookupUnitTest",
+    "io.github.carlos_emr.carlos.utility.LoggedInInfoToStringUnitTest"
+  ],
+  "baselineExecutionDataSha256": "f2500e176afa42fd111b47d524fc5085c25d07c6b083139cd0190fe123b0eac5",
+  "measuredCounters": {
+    "src/main/java/io/github/carlos_emr/carlos/utility/LoggedInInfo.java": {
+      "coveredLines": 5,
+      "missedLines": 0,
+      "coveredInstructions": 28,
+      "missedInstructions": 0,
+      "coveredBranches": 4,
+      "missedBranches": 0
+    }
+  },
+  "baselineRun": {
+    "kind": "focused",
+    "pullRequest": 6509,
+    "pullRequestHeadBeforeMeasurement": "484042a4f4c34bce22c8fab2d0d5185b21a7fcbb",
+    "date": "2026-12-04",
+    "jdk": "Eclipse Temurin OpenJDK 25.0.5.1+2",
+    "maven": "Apache Maven 3.9.11, offline",
+    "surefire": "maven-surefire-plugin 3.5.6, forkCount=1, reuseForks=true",
+    "jacoco": "jacoco-maven-plugin 0.8.16 prepare-agent and report goals",
+    "os": "Ubuntu 24.04.5 LTS",
+    "command": "mvn -o -B jacoco:prepare-agent surefire:test -Djacoco.destFile=<run>/jacoco.exec -Dtest.forkCount=1 -Dtest.jvmArgs=-Xmx1g -Dsurefire.failIfNoSpecifiedTests=false -Dtest.reportsDirectory=<run>/surefire -Dtest=<baselineSelectedTestClasses>; then mvn -o -B jacoco:report -Djacoco.dataFile=<run>/jacoco.exec",
+    "selection": "LoggedInInfo is named by over 900 test classes; as in its previous records it is represented only by LoggedInInfoSessionLookupUnitTest and LoggedInInfoToStringUnitTest.",
+    "scope": "Only LoggedInInfo.java, changed to require a non-null request in getLoggedInInfoFromSession(HttpServletRequest). This is not the release-lane union and does not qualify release coverage; retained higher floors stay in force."
+  },
+  "productionClasses": {
+    "count": 8557,
+    "manifestSha256": "ba60b12741aaf34e0bd7484948350a11b33960b20c2110d5d0b7ded5220fb08c",
+    "manifestFormat": "SHA-256 of sorted compact UTF-8 JSON mapping class paths under target/classes to byte SHA-256, followed by LF; identical before and after the run."
+  }
+}

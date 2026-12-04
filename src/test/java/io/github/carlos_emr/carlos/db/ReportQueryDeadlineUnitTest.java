@@ -109,8 +109,10 @@ class ReportQueryDeadlineUnitTest extends CarlosUnitTestBase {
                      System.nanoTime() + TimeUnit.SECONDS.toNanos(30));
              ResultSet rs = ReportQueryDeadline.wrap(delegate, deadline)) {
             rs.close();
-            assertThat(awaitLog(logs, abortFailure).getLevel()).isEqualTo(Level.WARN);
-            assertThat(awaitLog(logs, closeFailure).getLevel()).isEqualTo(Level.WARN);
+            assertThat(awaitCleanupLog(logs, "Could not abort report connection", abortFailure).getLevel())
+                    .isEqualTo(Level.WARN);
+            assertThat(awaitCleanupLog(logs, "Could not close aborted report resources", closeFailure).getLevel())
+                    .isEqualTo(Level.WARN);
         }
         verify(connection, timeout(1000)).abort(any());
         verify(delegate, timeout(1000)).close();
@@ -186,7 +188,8 @@ class ReportQueryDeadlineUnitTest extends CarlosUnitTestBase {
              ResultSet rs = ReportQueryDeadline.wrap(delegate, deadline)) {
             rs.close();
             rs.close();
-            assertThat(awaitLog(logs, failure).getLevel()).isEqualTo(level);
+            assertThat(awaitCleanupLog(logs, "Could not close aborted report resources", failure).getLevel())
+                    .isEqualTo(level);
         }
         verify(connection).abort(any());
         verify(delegate).close();
@@ -200,14 +203,19 @@ class ReportQueryDeadlineUnitTest extends CarlosUnitTestBase {
                 Arguments.of(new IllegalStateException("Synthetic unexpected cursor failure"), Level.WARN));
     }
 
-    private static LogEvent awaitLog(LogCapture logs, Throwable failure) throws InterruptedException {
+    private static LogEvent awaitCleanupLog(LogCapture logs, String operation, Throwable failure)
+            throws InterruptedException {
+        String expected = operation + " (" + failure.getClass().getSimpleName() + ")";
         long end = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
         do {
             for (LogEvent event : logs.events()) {
-                if (event.getThrown() == failure) return event;
+                if (expected.equals(event.getMessage().getFormattedMessage())) {
+                    assertThat(event.getThrown()).isNull();
+                    return event;
+                }
             }
             Thread.sleep(5);
         } while (System.nanoTime() < end);
-        throw new AssertionError("Expected report cleanup log", failure);
+        throw new AssertionError("Expected report cleanup log: " + expected);
     }
 }

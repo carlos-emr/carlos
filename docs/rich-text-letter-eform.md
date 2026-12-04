@@ -157,14 +157,13 @@ Three related invariants were fixed at the same time:
 - `eform/rtlPreventions.do` is a compatibility alias of `eform/rtlPreventions` in
   `struts-eform.xml`, because the shipped form_html calls the `.do` spelling from the
   Preventions sidebar button (it rendered "Error loading preventions." without it).
-- Every `*.rtl` file in the eForm image directory is served by `DisplayImage2Action` without
-  the stored-asset `sandbox` CSP, like `blank.rtl`: the template dropdown offers exactly those
-  files and the editor navigates its iframe to the chosen one, so a sandboxed template made the
-  frame cross-origin and broke editing.
-- `editControl2.js` turns `designMode` on in the editor frame before every template parse
-  (`enableEditorDesignMode()`): the parent's `iframe.onload` runs before the template's own
-  `<body onload>` does, so `seteditControlContents()` used to refuse the write, log
-  "cannot set editor contents" on every new letter, and drop clinic templates' content.
+- `DisplayImage2Action` serves clinic-disk `*.rtl` templates and the editor help page with a
+  no-script Content Security Policy. The editor retains same-origin access to its frame for
+  editing and printing. The [eForm library privilege guide](eform-library-privilege.md#5-browser-policies)
+  records the policy and Chromium compatibility results.
+- `editControl2.js` enables `designMode` from the parent before it parses each template. Copies
+  seeded before this change can still contain the old inline `onLoad` handler. The browser can
+  log a policy refusal when the template opens, and editing still works.
 
 Regression coverage: `AddEForm2ActionPrintAliasUnitTest` (server alias, mapped results),
 `RichTextLetterPrintAssetRegressionTest` (browser assets), `DisplayImage2ActionUnitTest`

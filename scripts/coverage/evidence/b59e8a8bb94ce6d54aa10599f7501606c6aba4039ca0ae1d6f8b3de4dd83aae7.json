@@ -1,0 +1,38 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "bb937a43b7a32a8ac65d6a70cf16acfe91392c52",
+  "comparisonSha256": "417d6df31303d6accb9ba9ca621ea9f6dcc320e23dca983db1c48f75ebf1d8f5",
+  "baselineCommit": "d82985e47078e84fefb799057a81d792a1269f32",
+  "baselineSourceTree": "bb937a43b7a32a8ac65d6a70cf16acfe91392c52",
+  "baselineReportSha256": "0a8e1e50e415c38778eb0c6272a5af8b3672c5eae3a366666bb4db23fae4c8f8",
+  "baselineLane": "Focused Ubuntu 26.04 OpenJDK 25 Maven and JaCoCo verification of the combined release method guards for PR #6531. Only the reconciled filter is recorded. Both parents\u2019 historical coverage floors are retained. The tested commit and the merge have identical trees and parents. Only the unpublished merge message was corrected before recording evidence.",
+  "baselineTestCounts": {
+    "tests": 530,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineTestReportsSha256": "2974746129018ab763c254822bb1991fd29b14bf6a711083c285b68c9e2da8b8",
+  "baselineTestReportsHashFormat": "SHA-256 of a filename-to-SHA-256 JSON object with sorted keys, compact separators and a final LF",
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.app.HttpMethodGuardFilterUnitTest",
+    "io.github.carlos_emr.carlos.app.contract.MutatorActionGetRejectionContractUnitTest",
+    "io.github.carlos_emr.carlos.commn.web.FlowSheetCustom2ActionTest",
+    "io.github.carlos_emr.carlos.drools.DrlGeneratorManifestUnitTest",
+    "io.github.carlos_emr.carlos.encounter.oscarMeasurements.ShippedFlowsheetRuleTextGoldenUnitTest",
+    "io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.DrlLiteralUnitTest",
+    "io.github.carlos_emr.carlos.flowsheet.Flowsheet2ActionTest",
+    "io.github.carlos_emr.carlos.report.ClinicalReports.ClinicalReportOperandsUnitTest",
+    "io.github.carlos_emr.carlos.report.ClinicalReports.PageUtil.RunClinicalReport2ActionUnitTest"
+  ],
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/app/HttpMethodGuardFilter.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "9c3f77b55432650d9d3985ebe0d70f936aa12b9e"
+    }
+  },
+  "baselineTestBuildCommit": "b322fe5a0e6aad1158f7ca94b410ab385a727798"
+}

@@ -33,6 +33,7 @@ package io.github.carlos_emr.carlos.eform.actions;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 import org.apache.struts2.interceptor.parameter.StrutsParameter;
+import io.github.carlos_emr.carlos.eform.EFormLibraryAccess;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -55,7 +56,7 @@ public class HtmlEdit2Action extends ActionSupport {
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
 
     /**
-     * Saves or updates an eForm template from a POST with {@code _eform} write privilege.
+     * Saves or updates a template from a POST with library write access.
      * Other methods receive HTTP 405 before form processing, with {@code Allow: POST}.
      *
      * @return String result: {@code NONE} for a rejected method, otherwise {@code SUCCESS}
@@ -72,9 +73,7 @@ public class HtmlEdit2Action extends ActionSupport {
             return NONE;
         }
 
-        if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_eform", "w", null)) {
-            throw new SecurityException("missing required sec object (_eform)");
-        }
+        EFormLibraryAccess.requireWrite(securityInfoManager, LoggedInInfo.getLoggedInInfoFromSession(request));
 
         try {
             String fid = this.getFid();

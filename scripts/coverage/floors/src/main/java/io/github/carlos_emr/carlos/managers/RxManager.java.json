@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/managers/RxManager.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "502e66207246befa3b50b833fab43e78fb78ba13"
+  },
+  "evidenceSha256": "6af11e58a125b68d83bb3192bc64741826683c360151cdf2b4c076a6acde6484"
+}

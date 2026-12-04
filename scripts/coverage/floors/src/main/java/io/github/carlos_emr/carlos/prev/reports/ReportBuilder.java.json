@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/prev/reports/ReportBuilder.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "fe44da38be0dd4c10993ded81a5eac5a60e07373"
+  },
+  "evidenceSha256": "46c315ea10620deb4bc8677fdba872a440ee10a03456234949aac78a112b672c"
+}

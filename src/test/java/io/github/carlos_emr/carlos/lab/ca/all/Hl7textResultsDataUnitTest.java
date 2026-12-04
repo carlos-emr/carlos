@@ -5,9 +5,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.atMost;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
@@ -34,6 +36,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
+import java.util.function.IntPredicate;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.AfterEach;
@@ -44,6 +47,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.Isolated;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -61,6 +65,7 @@ import io.github.carlos_emr.carlos.commn.dao.MeasurementsDeletedDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementsExtDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementMapDao;
 import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
+import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.model.Hl7TextInfo;
 import io.github.carlos_emr.carlos.commn.model.Hl7TextMessage;
 import io.github.carlos_emr.carlos.commn.model.Measurement;
@@ -83,6 +88,17 @@ class Hl7textResultsDataUnitTest extends CarlosUnitTestBase {
     private final java.util.concurrent.atomic.AtomicInteger storedIds = new java.util.concurrent.atomic.AtomicInteger();
     /** Whether the one result {@code fileResult} reads is a blocked test result. */
     private boolean blockedResult;
+
+    @ParameterizedTest
+    @CsvSource({"CML,100", "MDS,101"})
+    void shouldDetermineCurrentVersionFromTheStoredType_whenHistoryCannotBeParsed(String type, String expected) {
+        var messages = createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao.class);
+        var first = new io.github.carlos_emr.carlos.commn.model.Hl7TextMessage();
+        first.setType(type);
+        when(messages.find(101)).thenReturn(first);
+
+        assertThat(Hl7textResultsData.currentMeasurementVersion(new String[]{"101", "100"})).isEqualTo(expected);
+    }
 
     @BeforeEach
     void setUpDaos() throws Exception {
@@ -112,13 +128,28 @@ class Hl7textResultsDataUnitTest extends CarlosUnitTestBase {
         var transactions = mock(org.springframework.transaction.PlatformTransactionManager.class);
         var status = mock(org.springframework.transaction.TransactionStatus.class);
         when(transactions.getTransaction(any())).thenReturn(status);
+        var routingLocks = createAndRegisterMock(ProviderLabRoutingDao.class);
+        var patientRoutings = (PatientLabRoutingDao) mockedBeans.get(PatientLabRoutingDao.class);
+        var route = new PatientLabRouting();
+        route.setDemographicNo(42);
+        lenient().when(patientRoutings.findByLabNoAndLabTypeForUpdate(anyInt(), eq("HL7"))).thenReturn(List.of(route));
         registerMock(LabMeasurementFilingService.class, new LabMeasurementFilingService(
-                transactions, chainLocks, measurementDao, extensions, deleted));
+                transactions, chainLocks, routingLocks, patientRoutings, measurementDao, extensions, deleted,
+                mock(io.github.carlos_emr.carlos.commn.dao.LabMeasurementFilingQueueDao.class),
+                (lab, include) -> Hl7textResultsData.filterMatchingLabs(Hl7textResultsData.getMatchingLabs(lab), include)));
         when(chainLocks.lockByLabNumber(anyInt())).thenReturn(new io.github.carlos_emr.carlos.commn.model.Hl7TextInfo());
         // The report's own row, which names the accession and filler number that lock its chain.
         var infos = (io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoDao) mockedBeans.get(
                 io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoDao.class);
-        when(infos.findLabId(anyInt())).thenReturn(new io.github.carlos_emr.carlos.commn.model.Hl7TextInfo());
+        var report = new io.github.carlos_emr.carlos.commn.model.Hl7TextInfo();
+        report.setAccessionNumber("SYNTHETIC-CHAIN");
+        when(infos.findLabId(anyInt())).thenReturn(report);
+        when(chainLocks.lockByAccession(report.getAccessionNumber())).thenReturn(
+                java.util.stream.IntStream.of(1111, 2222, 4616, 9999).mapToObj(id -> {
+                    var version = new io.github.carlos_emr.carlos.commn.model.Hl7TextInfo();
+                    version.setLabNumber(id);
+                    return version;
+                }).toList());
         doAnswer(invocation -> {
             Measurement measurement = invocation.getArgument(0);
             // A different id for each stored measurement: an extension attached to the wrong one is noticed.
@@ -302,7 +333,7 @@ class Hl7textResultsDataUnitTest extends CarlosUnitTestBase {
         try (MockedStatic<Factory> factory = mockStatic(Factory.class);
              var versions = mockStatic(Hl7textResultsData.class, CALLS_REAL_METHODS)) {
             factory.when(() -> Factory.getHandler("4616")).thenReturn(handler);
-            versions.when(() -> Hl7textResultsData.getMatchingLabs("4616", 42)).thenReturn("4616");
+            versions.when(() -> Hl7textResultsData.getMatchingLabs("4616")).thenReturn("4616");
 
             Hl7textResultsData.populateMeasurementsTable(" 4616 ", "42");
         }
@@ -330,6 +361,21 @@ class Hl7textResultsDataUnitTest extends CarlosUnitTestBase {
         verify(infos, never()).findByFillerOrderNumber(any());
     }
 
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = {"   "})
+    @DisplayName("should keep the accession match when the CLS report has no filler order number")
+    void shouldKeepTheAccessionMatch_whenTheClsFillerIsBlank(String fillerOrderNumber) {
+        var infos = (io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoDao) mockedBeans.get(
+                io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoDao.class);
+        var report = infoOf(20, fillerOrderNumber);
+        report.setAccessionNumber("ACC-20");
+        when(infos.findByLabIdViaMagic(20)).thenReturn(Collections.singletonList(new Object[]{report, report}));
+
+        assertThat(Hl7textResultsData.getMatchingLabs_CLS("20")).isEqualTo("20");
+        verify(infos, never()).findByFillerOrderNumber(any());
+    }
+
     @Test
     @DisplayName("should add the reports sharing the filler order number, when only the CLS report itself is found")
     void shouldAddTheFillerOrderSiblings_whenOnlyTheClsReportItselfIsFound() {
@@ -349,6 +395,30 @@ class Hl7textResultsDataUnitTest extends CarlosUnitTestBase {
         // accession pass and the filler-order query returns it again, so it shows twice. #6391 does not
         // change that; when it is de-duplicated, only this labelled line changes.
         assertThat(chain).isEqualTo("20,20,21,22");
+    }
+
+    @Test
+    void shouldMatchOnlyTheSamePatientsClsGlucoseReports_whenFillerOrdersAreReused() {
+        var infos = (io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoDao) mockedBeans.get(
+                io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoDao.class);
+        var messages = (io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao) mockedBeans.get(
+                io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao.class);
+        var message = new io.github.carlos_emr.carlos.commn.model.Hl7TextMessage();
+        message.setType("CLS");
+        when(messages.find(20)).thenReturn(message);
+        var selected = infoOf(20, "GTT-1");
+        selected.setHealthNumber("9123456781AB");
+        var sibling = infoOf(21, "GTT-1");
+        sibling.setHealthNumber("9123456781CD");
+        var other = infoOf(22, "GTT-1");
+        other.setHealthNumber("9123456782AB");
+        var unidentified = infoOf(23, "GTT-1");
+        unidentified.setHealthNumber("UNKNOWN");
+        when(infos.findByLabIdViaMagic(20)).thenReturn(List.of(
+                new Object[]{selected, selected}, new Object[]{other, selected}));
+        when(infos.findByFillerOrderNumber("GTT-1")).thenReturn(List.of(selected, sibling, other, unidentified));
+
+        assertThat(Hl7textResultsData.getMatchingLabsForPatientMatch("20").split(",")).containsOnly("20", "21");
     }
 
     @Test
@@ -403,6 +473,12 @@ class Hl7textResultsDataUnitTest extends CarlosUnitTestBase {
         when(infos.findByLabIdViaMagic(any())).thenReturn(java.util.List.<Object[]>of());
 
         assertThat(Hl7textResultsData.getMatchingLabs_CLS("20")).isEqualTo("20");
+        var messages = (io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao) mockedBeans.get(
+                io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao.class);
+        var message = new io.github.carlos_emr.carlos.commn.model.Hl7TextMessage();
+        message.setType("CLS");
+        when(messages.find(20)).thenReturn(message);
+        assertThat(Hl7textResultsData.getMatchingLabs("20", version -> false)).isEmpty();
     }
 
     @ParameterizedTest
@@ -426,7 +502,9 @@ class Hl7textResultsDataUnitTest extends CarlosUnitTestBase {
     void shouldFileForTheTrimmedPatient_whenThePatientMatchedLaterHasSurroundingSpaces() {
         Measurement filed;
         try (var versions = mockStatic(Hl7textResultsData.class, CALLS_REAL_METHODS)) {
-            versions.when(() -> Hl7textResultsData.getMatchingLabs("4616", 42)).thenReturn("4616");
+            // The re-match chooses among this patient's versions; the filing then resolves the chain again.
+            versions.when(() -> Hl7textResultsData.getMatchingLabs(eq("4616"), any(IntPredicate.class))).thenReturn("4616");
+            versions.when(() -> Hl7textResultsData.getMatchingLabs("4616")).thenReturn("4616");
             filed = fileResult(MessageHandler.class, "6.1", ".*", "2026-03-10 12:00:00",
                     LocalDateTime.parse("2026-03-10T14:00:00"),
                     () -> Hl7textResultsData.populateCurrentVersionMeasurements("4616", " 42 "));
@@ -474,7 +552,7 @@ class Hl7textResultsDataUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldSupersedeEveryOtherVersion_forANonCmlSource() {
         try (var versions = mockStatic(Hl7textResultsData.class, CALLS_REAL_METHODS)) {
-            versions.when(() -> Hl7textResultsData.getMatchingLabs("4616", 42)).thenReturn("1111,2222,4616");
+            versions.when(() -> Hl7textResultsData.getMatchingLabs("4616")).thenReturn("1111,2222,4616");
             assertThat(fileResult("6.1", ".*", "2026-03-10 12:00:00", LocalDateTime.parse("2026-03-10T14:00:00")))
                     .isNotNull();
         }
@@ -500,7 +578,7 @@ class Hl7textResultsDataUnitTest extends CarlosUnitTestBase {
         when(measurementDao.findByValue("lab_no", "1111")).thenReturn(List.of(otherPatients, unknownPatient));
         when(measurementDao.findByValue("lab_no", "2222")).thenReturn(java.util.List.of(samePatients));
         try (var versions = mockStatic(Hl7textResultsData.class, CALLS_REAL_METHODS)) {
-            versions.when(() -> Hl7textResultsData.getMatchingLabs("4616", 42)).thenReturn("1111,2222,4616");
+            versions.when(() -> Hl7textResultsData.getMatchingLabs("4616")).thenReturn("1111,2222,4616");
             Measurement filed = fileResult("6.1", ".*", "2026-03-10 12:00:00", LocalDateTime.parse("2026-03-10T14:00:00"));
             assertThat(filed).isNotNull();
             assertThat(filed.getDemographicId()).isEqualTo(42);
@@ -530,31 +608,16 @@ class Hl7textResultsDataUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    @DisplayName("should still count a later version with no patient routing yet in the chain, so it is the current one")
-    void shouldKeepAnUnroutedLaterVersionInTheChain_whenChoosingTheCurrentVersion() {
-        // Deliberate (#6142 review): only a version routed to a DIFFERENT patient is left out. A later version
-        // with no routing yet (not matched to anyone) stays, because it may be this patient's own newer
-        // delivery waiting for its match; filing the older one now would put superseded values on the chart.
-        // So the incoming 4616 is not filed here while 5000 is the newest version; the match of 5000 files it.
-        // Routing is not scoped by source: the chain is one accession's HL7 reports and no reliable source key exists.
-        accessionShared(5000);
-
-        Measurement filed = fileResult("6.1", ".*", "2026-03-10 12:00:00", LocalDateTime.parse("2026-03-10T14:00:00"));
-
-        assertThat(filed).isNull();
-        verify(measurementDao, org.mockito.Mockito.never()).findByValue("lab_no", "5000");
-    }
-
-    @Test
     @DisplayName("should leave another patient's version out of the CLS chain a report is filed by, but not out of the display chain")
     void shouldLeaveAnotherPatientsVersionOut_whenResolvingAClsChainForFiling() {
         Hl7TextMessage cls = new Hl7TextMessage();
         cls.setType("CLS");
         when(((Hl7TextMessageDao) mockedBeans.get(Hl7TextMessageDao.class)).find(4616)).thenReturn(cls);
         accessionShared(5000, 1111);
-        routedTo(5000, 4711);
 
-        assertThat(Hl7textResultsData.getMatchingLabs("4616", 42)).isEqualTo("1111,4616");
+        // The filing service's filter keeps this patient's reports (LabMeasurementFilingService.belongsToPatientChart);
+        // here one that refuses 5000, another patient's report.
+        assertThat(Hl7textResultsData.getMatchingLabs("4616", version -> version != 5000)).isEqualTo("1111,4616");
         assertThat(Hl7textResultsData.getMatchingLabs("4616")).isEqualTo("1111,4616,5000");
     }
 
@@ -576,25 +639,15 @@ class Hl7textResultsDataUnitTest extends CarlosUnitTestBase {
         return info;
     }
 
-    /** Routes a report to a patient, as a match does. */
+    /**
+     * Routes a report to a patient, as a match does: for the re-match's choice of version (the plain read) and
+     * for the filing's own check under its locks (the locking read).
+     */
     private void routedTo(int labNo, int patient) {
-        when(((PatientLabRoutingDao) mockedBeans.get(PatientLabRoutingDao.class)).findByLabNoAndLabType(labNo, "HL7"))
+        var routings = (PatientLabRoutingDao) mockedBeans.get(PatientLabRoutingDao.class);
+        when(routings.findByLabNoAndLabType(labNo, "HL7")).thenReturn(List.of(new PatientLabRouting(labNo, "HL7", patient)));
+        when(routings.findByLabNoAndLabTypeForUpdate(labNo, "HL7"))
                 .thenReturn(List.of(new PatientLabRouting(labNo, "HL7", patient)));
-    }
-
-    @Test
-    @DisplayName("should keep a version whose number is not numeric, or whose routing names no patient yet, in the chain")
-    void shouldKeepVersionsWithNoUsableOwner_inTheChain() {
-        io.github.carlos_emr.carlos.commn.model.PatientLabRouting unassigned = new io.github.carlos_emr.carlos.commn.model.PatientLabRouting();
-        unassigned.setDemographicNo(0);
-        io.github.carlos_emr.carlos.commn.model.PatientLabRouting noPatient = new io.github.carlos_emr.carlos.commn.model.PatientLabRouting();
-        noPatient.setDemographicNo(null);
-        var routing = (io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao) mockedBeans.get(io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao.class);
-        when(routing.findByLabNoAndLabType(5001, "HL7")).thenReturn(List.of(unassigned));
-        when(routing.findByLabNoAndLabType(5002, "HL7")).thenReturn(List.of(noPatient));
-
-        assertThat(Hl7textResultsData.ownVersions(new String[] {"4616", "x1", "5001", "5002"}, "4616", 42))
-                .containsExactly("4616", "x1", "5001", "5002");
     }
 
     @ParameterizedTest
@@ -640,7 +693,7 @@ class Hl7textResultsDataUnitTest extends CarlosUnitTestBase {
         when(measurementDao.findByValue("lab_no", "2222")).thenReturn(java.util.List.of(original));
         Measurement filed;
         try (var versions = mockStatic(Hl7textResultsData.class, CALLS_REAL_METHODS)) {
-            versions.when(() -> Hl7textResultsData.getMatchingLabs("4616", 42)).thenReturn(chain);
+            versions.when(() -> Hl7textResultsData.getMatchingLabs("4616")).thenReturn(chain);
             filed = fileResult("12.7", ".*", "2026-03-10 12:00:00", LocalDateTime.parse("2026-03-10T14:00:00"));
         }
 
@@ -670,7 +723,7 @@ class Hl7textResultsDataUnitTest extends CarlosUnitTestBase {
         Measurement filed;
         try (var versions = mockStatic(Hl7textResultsData.class, CALLS_REAL_METHODS)) {
             // The normal progression: more final results, a later report, a higher lab number.
-            versions.when(() -> Hl7textResultsData.getMatchingLabs("4616", 42)).thenReturn("1111,4616");
+            versions.when(() -> Hl7textResultsData.getMatchingLabs("4616")).thenReturn("1111,4616");
             filed = fileResult("5.2", ".*", "2026-03-10 12:00:00", LocalDateTime.parse("2026-03-10T14:00:00"));
         }
 
@@ -682,7 +735,7 @@ class Hl7textResultsDataUnitTest extends CarlosUnitTestBase {
     @DisplayName("should not archive anything for the only version of a report")
     void shouldFileWithoutArchiving_whenTheReportHasOneVersion() {
         try (var versions = mockStatic(Hl7textResultsData.class, CALLS_REAL_METHODS)) {
-            versions.when(() -> Hl7textResultsData.getMatchingLabs("4616", 42)).thenReturn("4616");
+            versions.when(() -> Hl7textResultsData.getMatchingLabs("4616")).thenReturn("4616");
             assertThat(fileResult("6.1", ".*", "2026-03-10 12:00:00", LocalDateTime.parse("2026-03-10T14:00:00")))
                     .isNotNull();
         }
@@ -694,6 +747,47 @@ class Hl7textResultsDataUnitTest extends CarlosUnitTestBase {
                 .batchPersistAtomically(java.util.List.of());
     }
 
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = {" \t "})
+    void shouldFileAMatchedClsMeasurementWithoutAnAccessionExtension(String accession) throws Exception {
+        var report = org.mockito.Mockito.spy(new io.github.carlos_emr.carlos.lab.ca.all.parsers.CLSHandler());
+        report.init("MSH|^~\\&|Reports|CLS|||20260310120000||ORU^R01|SYNTHETIC|P|2.3\r"
+                + "PID|1||||Synthetic^Workflow||19800102|F\r"
+                + "OBR|1|SYNTHETIC||A1C^Synthetic result|||20260310120000\r"
+                + "OBX|1|NM|3767^Glucose||4.3|mmol/L|||||F\r");
+        if (accession != null) org.mockito.Mockito.doReturn(accession).when(report).getAccessionNum();
+        assertThat(report.getAccessionNum()).isEqualTo(accession);
+        assertThat(report.getOBXName(0, 0)).isEqualTo("Glucose");
+        var mappings = (MeasurementMapDao) mockedBeans.get(MeasurementMapDao.class);
+        var mapping = new MeasurementMap();
+        mapping.setIdentCode("GLU");
+        var type = new MeasurementType();
+        type.setMeasuringInstruction("Lab");
+        when(mappings.findMeasurements("FLOWSHEET", report.getOBXIdentifier(0, 0), "%"))
+                .thenReturn(Collections.singletonList(new Object[]{null, mapping, type}));
+        var properties = mock(CarlosProperties.class);
+        when(properties.getProperty("HL7_LAB_MEASUREMENT_FILTER", ".*")).thenReturn(".*");
+        try (var factory = mockStatic(Factory.class); var configuration = mockStatic(CarlosProperties.class)) {
+            factory.when(() -> Factory.getHandler("4616")).thenReturn(report);
+            configuration.when(CarlosProperties::getInstance).thenReturn(properties);
+            Hl7textResultsData.populateMeasurementsTable("4616", "42");
+        }
+
+        ArgumentCaptor<Measurement> measurement = ArgumentCaptor.forClass(Measurement.class);
+        verify(measurementDao).persist(measurement.capture());
+        assertThat(measurement.getValue().getDataField()).isEqualTo("4.3");
+        assertThat(measurement.getValue().getType()).isEqualTo("GLU");
+        assertThat(measurement.getValue().getDemographicId()).isEqualTo(42);
+        ArgumentCaptor<List<io.github.carlos_emr.carlos.commn.model.MeasurementsExt>> extensions =
+                ArgumentCaptor.captor();
+        verify((io.github.carlos_emr.carlos.commn.dao.MeasurementsExtDao) mockedBeans.get(
+                io.github.carlos_emr.carlos.commn.dao.MeasurementsExtDao.class))
+                .batchPersistAtomically(extensions.capture(), anyInt());
+        assertThat(extensions.getValue()).extracting(io.github.carlos_emr.carlos.commn.model.MeasurementsExt::getKeyVal)
+                .contains("lab_no").doesNotContain("accession");
+    }
+
     @Test
     @DisplayName("should keep protecting a CML chain by its revision order, not by arrival")
     void shouldLeaveCmlMeasurementsUntouched_whenALateHistoricalVersionHasTheHighestLabNumber() {
@@ -701,7 +795,7 @@ class Hl7textResultsDataUnitTest extends CarlosUnitTestBase {
         // highest lab number). For CML the order is the lab's revision evidence: 2222 is current, and the
         // late delivery of an older version must not replace its measurements (#5820).
         try (var versions = mockStatic(Hl7textResultsData.class, CALLS_REAL_METHODS)) {
-            versions.when(() -> Hl7textResultsData.getMatchingLabs("4616", 42)).thenReturn("4616,2222");
+            versions.when(() -> Hl7textResultsData.getMatchingLabs("4616")).thenReturn("4616,2222");
             assertThat(fileResult(io.github.carlos_emr.carlos.lab.ca.all.parsers.CMLHandler.class, "4.3", ".*",
                     "2026-03-10 07:00:00", LocalDateTime.parse("2026-03-10T14:00:00"))).isNull();
         }
@@ -713,7 +807,7 @@ class Hl7textResultsDataUnitTest extends CarlosUnitTestBase {
     @DisplayName("should file the newest CML revision and archive every earlier version")
     void shouldFileTheCurrentCmlVersion_andArchiveEveryEarlierVersion() {
         try (var versions = mockStatic(Hl7textResultsData.class, CALLS_REAL_METHODS)) {
-            versions.when(() -> Hl7textResultsData.getMatchingLabs("4616", 42)).thenReturn("9999,1111,4616");
+            versions.when(() -> Hl7textResultsData.getMatchingLabs("4616")).thenReturn("9999,1111,4616");
             assertThat(fileResult(io.github.carlos_emr.carlos.lab.ca.all.parsers.CMLHandler.class, "12.7", ".*",
                     "2026-03-10 12:00:00", LocalDateTime.parse("2026-03-10T14:00:00"))).isNotNull();
         }
@@ -739,8 +833,8 @@ class Hl7textResultsDataUnitTest extends CarlosUnitTestBase {
         // The display order ends with the original (2222: five final results); the correction (4616) is current.
         Measurement filed;
         try (var versions = mockStatic(Hl7textResultsData.class, CALLS_REAL_METHODS)) {
-            versions.when(() -> Hl7textResultsData.getMatchingLabs("2222", 42)).thenReturn("4616,2222");
-            versions.when(() -> Hl7textResultsData.getMatchingLabs("4616", 42)).thenReturn("4616,2222");
+            versions.when(() -> Hl7textResultsData.getMatchingLabs(eq("2222"), any(IntPredicate.class))).thenReturn("4616,2222");
+            versions.when(() -> Hl7textResultsData.getMatchingLabs("4616")).thenReturn("4616,2222");
             filed = fileResult(MessageHandler.class, "12.7", ".*", "2026-03-10 12:00:00",
                     LocalDateTime.parse("2026-03-10T14:00:00"),
                     () -> Hl7textResultsData.populateCurrentVersionMeasurements("2222", "42"));
@@ -859,7 +953,7 @@ class Hl7textResultsDataUnitTest extends CarlosUnitTestBase {
     void shouldRefuseAnUnresolvedIncomingVersion_beforeChangingClinicalMeasurements() {
         LocalDateTime received = LocalDateTime.parse("2026-03-10T14:00:00");
         try (var versions = mockStatic(Hl7textResultsData.class, CALLS_REAL_METHODS)) {
-            versions.when(() -> Hl7textResultsData.getMatchingLabs("4616", 42)).thenReturn("1111,9999");
+            versions.when(() -> Hl7textResultsData.getMatchingLabs("4616")).thenReturn("1111,9999");
             org.assertj.core.api.Assertions.assertThatThrownBy(() -> fileResult("4.3", ".*",
                     "2026-03-10 07:00:00", received))
                     .isInstanceOf(IllegalStateException.class).hasMessageContaining("absent");
@@ -873,7 +967,7 @@ class Hl7textResultsDataUnitTest extends CarlosUnitTestBase {
     @ValueSource(strings = {"4616,9999", "1111,4616,9999"})
     void shouldLeaveActiveMeasurementsUntouched_whenAnOlderVersionArrivesLast(String chain) {
         try (var versions = mockStatic(Hl7textResultsData.class, CALLS_REAL_METHODS)) {
-            versions.when(() -> Hl7textResultsData.getMatchingLabs("4616", 42)).thenReturn(chain);
+            versions.when(() -> Hl7textResultsData.getMatchingLabs("4616")).thenReturn(chain);
             assertThat(fileResult("4.3", ".*", "2026-03-10 07:00:00",
                     LocalDateTime.parse("2026-03-10T14:00:00"))).isNull();
         }

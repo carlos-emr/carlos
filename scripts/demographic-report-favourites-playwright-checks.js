@@ -20,6 +20,7 @@
  * Implements coverage plan §3.6 (report: Demographic Report Tool saved queries).
  */
 const { authenticatedProbe } = require('./lib/authenticated-probe');
+const { csrfToken } = require('./lib/front-door-checks');
 const h = require('./lib/playwright-harness');
 const {clickOpensPopupOrNavigates, clickAndAwaitReload} = require('./lib/playwright-ui');
 const {runWorkflow} = require('./lib/workflow-session');
@@ -194,6 +195,26 @@ async function workflow(s) {
     const patients = results ? [...results[1].matchAll(/<td>\s*(\d+)\s*<\/td>/g)].map(match => match[1]) : [];
     h.assert(run.status() === 200 && JSON.stringify(patients) === JSON.stringify([patient]), 'Read-only Run Query GET did not return exactly the owned patient');
     h.assert(JSON.stringify(counts()) === JSON.stringify(before), 'A read-only report GET created an owned favourite or patient set');
+  });
+
+  await s.step('a whole-month range returns the owned patient and a fractional bound is refused', async () => {
+    const form = {
+      'CSRF-TOKEN': await csrfToken(tool, s.config.baseUrl),
+      query: 'Run Query', select: 'demographic_no', demoIds: secondPatient,
+      age: '4', ageStyle: '1', startYear: '15m', endYear: '20M', asofDate: '1976-09-04',
+    };
+    const accepted = await context.request.post(reportUrl, { form, maxRedirects: 0 });
+    h.assert(accepted.status() === 200, `The whole-month range returned HTTP ${accepted.status()}`);
+    const results = (await accepted.text()).match(/Search Returned:\s*1 Results<\/div>\s*<table[^>]*>([\s\S]*?)<\/table>/);
+    const patients = results ? [...results[1].matchAll(/<td>\s*(\d+)\s*<\/td>/g)].map(match => match[1]) : [];
+    h.assert(JSON.stringify(patients) === JSON.stringify([secondPatient]),
+      'The whole-month range did not return exactly the owned patient');
+
+    const refused = await context.request.post(reportUrl, {
+      form: { ...form, startYear: '15.5m' }, maxRedirects: 0,
+    });
+    h.assert(refused.status() === 400 && !(await refused.text()).includes('Search Returned:'),
+      'The fractional month bound did not fail before the report ran');
   });
 
   await s.step('manage ▸ Delete Selected archives only the saved query and drops it from the list', async () => {

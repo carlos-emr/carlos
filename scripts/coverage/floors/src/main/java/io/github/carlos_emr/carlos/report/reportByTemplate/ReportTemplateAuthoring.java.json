@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/report/reportByTemplate/ReportTemplateAuthoring.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "f6dc3aee42826849f3b66a308b390514b9e0f766"
+  },
+  "evidenceSha256": "4854fd0fa6e2f6866e024b70dc525c38f7cb4e7a06878396e797264867a99bae"
+}

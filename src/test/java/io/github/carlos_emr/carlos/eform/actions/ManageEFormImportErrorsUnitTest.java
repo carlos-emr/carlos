@@ -4,6 +4,7 @@
  */
 package io.github.carlos_emr.carlos.eform.actions;
 
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.eform.EFormExportZip;
 import io.github.carlos_emr.carlos.eform.data.EForm;
 import io.github.carlos_emr.carlos.eform.EFormUtil;
@@ -56,6 +57,7 @@ class ManageEFormImportErrorsUnitTest extends CarlosUnitTestBase {
     void setUp() {
         registerMock(SecurityInfoManager.class, security);
         when(security.hasPrivilege(any(), anyString(), anyString(), any())).thenReturn(true);
+        LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), new LoggedInInfo());
         request.setMethod("POST");
         request.setParameter("method", "importEForm");
         servlet = mockStatic(ServletActionContext.class);

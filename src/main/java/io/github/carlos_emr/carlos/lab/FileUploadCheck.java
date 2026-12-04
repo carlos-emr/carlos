@@ -45,6 +45,7 @@ import java.util.concurrent.locks.ReentrantLock;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.carlos.utility.ContentDigests;
 import io.github.carlos_emr.carlos.commn.dao.FileUploadCheckDao;
+import io.github.carlos_emr.carlos.lab.ca.all.LabMeasurementFilingService;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
@@ -213,7 +214,7 @@ public final class FileUploadCheck {
             // REQUIRED releases the content lock before the caller commits its checksum.
             transaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
             try {
-                return transaction.execute(status -> {
+                return LabMeasurementFilingService.executeWithFiling(transaction, status -> {
                     boolean recorded;
                     try (InputStream in = content.open()) {
                         recorded = isFileRecorded(in);

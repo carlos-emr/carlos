@@ -1,0 +1,58 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "5612208fc15f97e67117a00d88eabf300961acb6",
+  "comparisonSha256": "2e2003374f8e7f9996fea937b4161ba53f9b02875f4687bc050abf37dabfc2f2",
+  "baselineCommit": "f61b9d060cd88920896056ca2ed540924e30a07b",
+  "baselineSourceTree": "5612208fc15f97e67117a00d88eabf300961acb6",
+  "baselineTestSourceTree": "3fb7990fef3f617956b1296919bc62db270ee54d",
+  "baselineReportSha256": "5caecbd5da27b0ae0af47ee29d04d249fc03d7bad293ef979102e80ddb4d4b8d",
+  "baselineLane": "Focused DrugRef ingredient completeness and Linux no-replace move unit tests",
+  "baselineTestCounts": {
+    "tests": 10,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineTestCountFormat": "Distinct Surefire testcase identities verified by scripts/ci/junit_evidence.py.",
+  "baselineTestReportsSha256": "c196b26a13342b5eec1a792677da30c49f41060ccf919211e1e60272e0db8ac3",
+  "baselineTestReportsHashFormat": "SHA-256 of sorted compact JSON mapping report names to SHA-256 digests, followed by LF.",
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.billings.ca.on.service.LinuxNoReplaceMoveUnitTest",
+    "io.github.carlos_emr.carlos.managers.DrugLookUpManagerMedicationUnitTest"
+  ],
+  "baselineExecutionDataSha256": "3b19eb758c62be523f7b21919ea64bac37e6a8515c066088436531bb46dbc819",
+  "baselineRun": {
+    "kind": "focused",
+    "pullRequest": 6512,
+    "pullRequestHeadBeforeMeasurement": "f61b9d060cd88920896056ca2ed540924e30a07b",
+    "jdk": "Ubuntu OpenJDK 25.0.5.1",
+    "maven": "Apache Maven 3.9.11",
+    "os": "Ubuntu 26.04.1 LTS",
+    "command": "Maven compiled the production module at the recorded revision. The two unit-test sources were compiled with javac --release 25 -g -parameters -proc:none using the resolved Maven test class path and that production output. Maven then ran jacoco:prepare-agent surefire:test jacoco:report -Dtest=DrugLookUpManagerMedicationUnitTest,LinuxNoReplaceMoveUnitTest -Dtest.forkCount=1.",
+    "scope": "Only DrugLookUpManager.java floors. This focused run does not qualify the release coverage union."
+  },
+  "productionClasses": {
+    "count": 7872,
+    "manifestSha256": "4916a8362c13579f7823e008bd8f44be7fcd80363734009973f23e2caea05331",
+    "manifestFormat": "SHA-256 of sorted compact JSON mapping compiled class paths to byte SHA-256, followed by LF."
+  },
+  "measuredCounters": {
+    "src/main/java/io/github/carlos_emr/carlos/managers/DrugLookUpManager.java": {
+      "coveredLines": 30,
+      "missedLines": 0,
+      "coveredInstructions": 176,
+      "missedInstructions": 0,
+      "coveredBranches": 41,
+      "missedBranches": 3
+    }
+  },
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/managers/DrugLookUpManager.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 93.18181818181819,
+      "sourceBlob": "3dce3870e3f86b03b37f916eef09877ffe294db4"
+    }
+  }
+}

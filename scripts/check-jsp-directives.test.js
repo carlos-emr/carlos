@@ -219,15 +219,22 @@ test('JSP audit protects include scope, classpath resolution and taglib usage', 
 test('the actual JSP CI shell preserves compilation and classpath failures', () => {
   const workflow = fs.readFileSync(path.join(__dirname, '../.github/workflows/maven-project.yml'), 'utf8');
   const step = workflow.slice(workflow.indexOf('      - name: Compile JSPs'));
-  const match = step.match(/docker exec carlos-tomcat-dev bash (-[a-z]+) "([\s\S]*?)\n\s*"/);
+  // Match the closing shell quote at the same YAML indentation as the command.
+  const match = step.match(/^([ \t]+)docker exec carlos-tomcat-dev bash (-[a-z]+) (["'])\r?\n([\s\S]*?)^\1\3[ \t]*$/m);
   assert.ok(match, 'locate the actual container shell and commands');
+  const [, , shellOptions, , commands] = match;
+  // Redirect the container-mounted classpath wrapper to the fixture's Maven stub.
+  const localCommands = commands.replace(
+    /^([ \t]*)\/workspace\/\.github\/actions\/dev-container\/bin\/mvn(?= -B -ntp dependency:build-classpath\b)/m,
+    '$1mvn',
+  );
   for (const [compilation, classpath, audit, expected, reached] of [
     [17, 0, 0, 17, false], [0, 23, 0, 23, false],
     [0, 0, 29, 29, true], [0, 0, 0, 0, true],
   ]) {
     const stubs = `make() { return ${compilation}; }; mvn() { return ${classpath}; }; `
       + `python3() { echo AUDIT_REACHED; return ${audit}; };\n`;
-    const result = spawnSync('bash', [match[1], stubs + match[2]], {encoding: 'utf8'});
+    const result = spawnSync('bash', [shellOptions, stubs + localCommands], {encoding: 'utf8'});
     assert.equal(result.status, expected, result.stderr);
     assert.equal(result.stdout.includes('AUDIT_REACHED'), reached);
   }

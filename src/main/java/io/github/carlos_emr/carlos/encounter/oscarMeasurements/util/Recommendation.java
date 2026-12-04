@@ -29,10 +29,13 @@ package io.github.carlos_emr.carlos.encounter.oscarMeasurements.util;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
-import org.apache.logging.log4j.Logger;
 import org.jdom2.Element;
-import io.github.carlos_emr.carlos.utility.MiscUtils;
+
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
 
 
 /**
@@ -56,7 +59,7 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
  *       {@link io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo#addHidden(String, boolean)}</li>
  *   <li>{@code "warning"} - Displays a high-priority clinical warning via
  *       {@link io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo#addWarning(String, String)}</li>
- *   <li>{@code "recommendation"} (or any other value) - Displays a standard clinical
+ *   <li>{@code "recommendation"} - Displays a standard clinical
  *       recommendation via
  *       {@link io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo#addRecommendation(String, String)}</li>
  * </ul>
@@ -78,7 +81,7 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
  * @since 2009-02-20
  */
 public class Recommendation {
-    private static final Logger log = MiscUtils.getLogger();
+    private static final Pattern MONTHS_PLACEHOLDER = Pattern.compile(Pattern.quote("$NUMMONTHS"));
 
     /**
      * The severity or display level of this recommendation.
@@ -93,6 +96,9 @@ public class Recommendation {
      * {@code m.getLastDateRecordedInMonths(measurement)} during DRL generation.
      */
     private String text = null;
+
+    // Older flowsheets used this attribute without a condition element.
+    private String legacyMonthRange;
 
     /**
      * The list of {@link RecommendationCondition} objects defining when this recommendation
@@ -147,6 +153,7 @@ public class Recommendation {
     public Recommendation(Element recowarn) {
         strength = recowarn.getAttributeValue("strength");
         text = recowarn.getAttributeValue("message");
+        legacyMonthRange = recowarn.getAttributeValue("monthrange");
         List<Element> cond = recowarn.getChildren("condition");
         for (Element ele : cond) {
             recommendationCondition.add(new RecommendationCondition(ele));
@@ -191,17 +198,9 @@ public class Recommendation {
      * @param measurement String the measurement type identifier (e.g., "A1C", "BP")
      */
     public Recommendation(Element recowarn, String ruleName, String measurement) {
-        strength = recowarn.getAttributeValue("strength");
-        text = recowarn.getAttributeValue("message");
-
+        this(recowarn);
         this.ruleName = ruleName;
         this.measurement = measurement;
-
-        List<Element> cond = recowarn.getChildren("condition");
-        for (Element ele : cond) {
-            recommendationCondition.add(new RecommendationCondition(ele));
-        }
-
     }
 
     /**
@@ -237,7 +236,7 @@ public class Recommendation {
      *       <ul>
      *         <li>{@code "hidden"}: generates {@code m.addHidden("measurement", true);}</li>
      *         <li>{@code "warning"}: generates {@code m.addWarning("measurement", "message");}</li>
-     *         <li>Any other value (default "recommendation"): generates
+     *         <li>{@code "recommendation"}: generates
      *             {@code m.addRecommendation("measurement", "message");}</li>
      *       </ul>
      *       If no message text is provided, a default message is generated using
@@ -263,60 +262,41 @@ public class Recommendation {
      */
     public String getRuleBaseElement(String ruleName, String measurement) {
 
-        log.debug("LOADING RULES - getRuleBaseElement" + measurement);
-
-        // Build the list of DSCondition objects from each RecommendationCondition.
-        // Each RecommendationCondition parses its type/value (e.g., "monthrange > 6",
-        // "patientAge 40-65", "isMale") and appends one or more DSCondition entries.
-        ArrayList<DSCondition> list = new ArrayList<DSCondition>();
-
-        for (RecommendationCondition cond : getRecommendationCondition()) {
-            cond.getRuleBaseElement(list, measurement);
+        if (measurement == null || measurement.isBlank()) {
+            throw new InvalidRuleDefinitionException("Missing recommendation measurement");
+        }
+        String item = DrlLiteral.string(measurement);
+        if (text != null) {
+            DrlLiteral.validateStringLength(text);
+        }
+        ArrayList<DSCondition> conditions = new ArrayList<>();
+        for (RecommendationCondition condition : getRecommendationCondition()) {
+            condition.getRuleBaseElement(conditions, measurement);
+        }
+        if (conditions.isEmpty() && legacyMonthRange == null) {
+            throw new InvalidRuleDefinitionException("Missing recommendation conditions");
         }
 
-        // Assemble the DRL consequence string based on the strength level.
-        // The consequence determines which method is called on the MeasurementInfo
-        // fact object ("m") when the rule fires.
-        String consequence = "";
-        if (strength != null) {
-            if ("hidden".equals(strength)) {
-                // "hidden" strength: hide the measurement from the flowsheet entirely
-                consequence = "m.addHidden(\"" + measurement + "\", true);";
+        String consequence;
+        if ("hidden".equals(strength)) {
+            consequence = "m.addHidden(" + item + ", true);";
+        } else if ("warning".equals(strength) || "recommendation".equals(strength)) {
+            String method = "warning".equals(strength) ? "addWarning" : "addRecommendation";
+            String message;
+            if (text == null || text.isBlank()) {
+                message = DrlLiteral.string(measurement + "  ") + "+m.getLastDateRecordedInMonthsMsg(" + item + ")+\" \"";
             } else {
-                // Determine the consequence method suffix: "Warning" or "Recommendation"
-                String consequenceType = "Recommendation";
-                if ("warning".equals(strength)) {
-                    consequenceType = "Warning";
-                }
-                if (text == null || text.trim().equals("")) {
-                    // No custom message text: generate a default message that includes
-                    // the measurement name and elapsed months via getLastDateRecordedInMonthsMsg()
-                    consequence = "m.add" + consequenceType + "(\"" + measurement + "\", \"" + measurement + "  \"+m.getLastDateRecordedInMonthsMsg(\"" + measurement + "\")+\" \");";
-                } else if (text != null) {
-                    String txt = text;
-                    // Build the $NUMMONTHS replacement expression.
-                    // This injects a string-concatenation break into the DRL consequence so that
-                    // at rule execution time, m.getLastDateRecordedInMonths("measurement") is
-                    // called and its integer return value is interpolated into the message string.
-                    // For example, message text "Overdue by $NUMMONTHS months" becomes:
-                    //   m.addRecommendation("A1C", "Overdue by "+m.getLastDateRecordedInMonths("A1C")+" months");
-                    String NUMMONTHS = "\"+m.getLastDateRecordedInMonths(\"" + measurement + "\")+\"";
-                    log.debug("TRY TO REPLACE $NUMMONTHS:" + txt.indexOf("$NUMMONTHS") + " WITH " + NUMMONTHS + " " + txt);
-
-                    // Replace all occurrences of $NUMMONTHS in the message text
-                    txt = txt.replaceAll("\\$NUMMONTHS", NUMMONTHS);
-                    log.debug("TEXT " + txt);
-                    consequence = "m.add" + consequenceType + "(\"" + measurement + "\", \"" + txt + "\");";
-                }
+                String months = "+m.getLastDateRecordedInMonths(" + item + ")+";
+                message = Stream.of(MONTHS_PLACEHOLDER.split(text, -1))
+                        .map(DrlLiteral::string)
+                        .collect(Collectors.joining(months));
             }
+            consequence = "m." + method + "(" + item + ", " + message + ");";
+        } else {
+            throw new InvalidRuleDefinitionException("Invalid recommendation strength");
         }
 
-        // Delegate to RuleBaseCreator to produce the full DRL rule text.
-        // Uses MeasurementInfo FQCN as the Drools fact type bound to variable "m".
-        RuleBaseCreator rcb = new RuleBaseCreator();
-        String ruleText = rcb.getRule(ruleName, "io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo", list, consequence);
-
-        return ruleText;
+        return new RuleBaseCreator().getRule(ruleName, MeasurementInfo.class.getName(), conditions, consequence);
     }
 
     /**
@@ -387,8 +367,10 @@ public class Recommendation {
         if (text != null) {
             e.setAttribute("message", text);
         }
+        if (legacyMonthRange != null) {
+            e.setAttribute("monthrange", legacyMonthRange);
+        }
 
-        log.debug("Number of Conditions " + getRecommendationCondition().size());
         for (RecommendationCondition cond : getRecommendationCondition()) {
             e.addContent(cond.getFlowsheetXML());
         }

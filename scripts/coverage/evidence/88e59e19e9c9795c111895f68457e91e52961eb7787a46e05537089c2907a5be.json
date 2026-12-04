@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "66074093a6d6e270ed3d073967d870b314bdd362",
+  "comparisonSha256": "83d4dac40a36a4105decbcc63b3bf2c27b811f9e933630c2e990a3a710884cfe",
+  "baselineCommit": "543f9e81b043a17e5db6211ed3db5bab9bec07d1",
+  "baselineSourceTree": "66074093a6d6e270ed3d073967d870b314bdd362",
+  "baselineReportSha256": "70782c5fa8fa6c458ea1503534b10fae38690e4fefd351a6d0f54e9ce14d3309",
+  "baselineLane": "Ubuntu 26.04, Temurin 25 and Maven 3.9.11. Focused dashboard, Persona REST, Jasper, HTTP method guard and form submission tests in the WAR package build.",
+  "baselineTestCounts": {
+    "tests": 478,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineTestReportsSha256": "48d66a9af3e8f4c7d2e86b9ff75213a99edda88d838866ed9a9851d0d65e4879",
+  "baselineTestReportsHashFormat": "SHA-256 of a name-to-SHA-256 JSON object, sorted keys, compact separators and a final LF",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/dashboard/admin/DashboardManager2Action.java": {
+      "lines": 100.0,
+      "instructions": 99.56709956709956,
+      "branches": 93.75,
+      "sourceBlob": "7d3ec2b6258b9d77461aeca859773d47c96e02a0"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/PersonaService.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "e03fc55942fcf9d4e0f4b2428b39a8213a04dfb0"
+    }
+  }
+}

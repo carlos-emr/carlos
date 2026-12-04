@@ -28,13 +28,11 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
-import java.util.concurrent.atomic.AtomicInteger;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -45,7 +43,6 @@ import io.github.carlos_emr.carlos.commn.dao.MeasurementsDeletedDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementsExtDao;
 import io.github.carlos_emr.carlos.commn.model.Hl7TextInfo;
 import io.github.carlos_emr.carlos.commn.model.Measurement;
-import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 
 /**
  * Two filings of one chain at once (#6391): the second waits for the first's locks, then reads what
@@ -56,15 +53,14 @@ import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 @Tag("integration")
 @Tag("service")
 @Tag("lab")
-public class LabMeasurementFilingConcurrencyIntegrationTest extends CarlosTestBase {
+public class LabMeasurementFilingConcurrencyIntegrationTest extends LabMeasurementFilingTestBase {
 
     private static final int PATIENT = 90_201;
-    private static final AtomicInteger LAB_NUMBERS = new AtomicInteger(7_300_000);
 
     @Autowired
-    private PlatformTransactionManager transactions;
-    @Autowired
     private Hl7TextInfoChainLockDao locks;
+    @Autowired
+    private LabMeasurementFilingService filingService;
     @Autowired
     private MeasurementDao measurementDao;
     @Autowired
@@ -111,43 +107,73 @@ public class LabMeasurementFilingConcurrencyIntegrationTest extends CarlosTestBa
     }
 
     private LabMeasurementFilingService service(Hl7TextInfoChainLockDao chainLocks, String chain) {
-        return new LabMeasurementFilingService(transactions, chainLocks, measurementDao, measurementsExtDao,
-                measurementsDeletedDao, (lab, patient) -> chain);
+        return new LabMeasurementFilingService(transactions, chainLocks, routingLocks, patientRoutings, measurementDao, measurementsExtDao,
+                measurementsDeletedDao, filingQueue, (lab, include) -> Hl7textResultsData.filterMatchingLabs(chain, include));
     }
 
-    private int storedReport(String accession) {
-        return new TransactionTemplate(transactions).execute(status -> {
-            Hl7TextInfo info = new Hl7TextInfo();
-            info.setLabNumber(LAB_NUMBERS.incrementAndGet());
-            info.setAccessionNumber(accession);
-            info.setFirstName("FAKE");
-            info.setLastName("FAKE");
-            info.setObrDate("2026-11-27 12:00:00");
-            info.setReportStatus("F");
-            info.setFinalResultCount(0);
-            hibernateTemplate.save(info);
-            hibernateTemplate.flush();
-            return info.getLabNumber();
-        });
+    @Override
+    protected int fixturePatient() {
+        return PATIENT;
     }
 
     private static LabMeasurementFilingDto filing(int lab, String accession, String value) {
+        return filing(lab, accession, value, PATIENT);
+    }
+
+    private static LabMeasurementFilingDto filing(int lab, String accession, String value, int patient) {
         Measurement m = new Measurement();
         m.setType("A1C");
-        m.setDemographicId(PATIENT);
+        m.setDemographicId(patient);
         m.setProviderNo("0");
         m.setDataField(value);
         m.setDateObserved(new Date());
         m.setAppointmentNo(0);
         Map<String, String> extensions = new LinkedHashMap<>();
         extensions.put("lab_no", String.valueOf(lab));
-        return new LabMeasurementFilingDto(String.valueOf(lab), PATIENT, false, accession, null,
+        return new LabMeasurementFilingDto(String.valueOf(lab), patient, false, accession, null,
                 List.of(new FiledMeasurementDto(m, extensions)));
     }
 
     private List<Measurement> filed(int lab) {
         return new TransactionTemplate(transactions)
                 .execute(status -> measurementDao.findByValue("lab_no", String.valueOf(lab)));
+    }
+
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void shouldWaitForTheNewPatientMatch_whenAnOlderFilingWasQueued() throws Exception {
+        String accession = "ACC-CONC-REMATCH";
+        int lab = storedReport(accession);
+        int newPatient = PATIENT + 1;
+        String chain = Integer.toString(lab);
+        ParkingLocks parked = new ParkingLocks(true);
+        try (var thread = Executors.newSingleThreadExecutor()) {
+            var match = new TransactionTemplate(transactions);
+            Future<LabMeasurementFilingService.Result> stale = match.execute(status -> {
+                routingLocks.lockRoutingReport(lab);
+                var route = patientRoutings.findByLabNoAndLabType(lab, "HL7").getFirst();
+                route.setDemographicNo(newPatient);
+                patientRoutings.merge(route);
+                var callback = thread.submit(() -> service(parked, chain).file(filing(lab, accession, "5.1")));
+                try {
+                    assertThat(parked.holding.await(30, TimeUnit.SECONDS)).isTrue();
+                    parked.release.countDown();
+                    org.junit.jupiter.api.Assertions.assertThrows(TimeoutException.class,
+                            () -> callback.get(750, TimeUnit.MILLISECONDS));
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    throw new AssertionError(interrupted);
+                } finally {
+                    parked.release.countDown();
+                }
+                return callback;
+            });
+            assertThat(stale.get(30, TimeUnit.SECONDS)).isEqualTo(LabMeasurementFilingService.Result.PATIENT_CHANGED);
+            assertThat(filed(lab)).isEmpty();
+            assertThat(service(locks, chain).file(filing(lab, accession, "5.1", newPatient)))
+                    .isEqualTo(LabMeasurementFilingService.Result.FILED);
+            assertThat(filed(lab)).extracting(Measurement::getDemographicId).containsExactly(newPatient);
+        }
     }
 
     /** Runs {@code first} parked on the chain's lock, then {@code second}, which must wait; then releases the first. */
@@ -221,29 +247,18 @@ public class LabMeasurementFilingConcurrencyIntegrationTest extends CarlosTestBa
                     TransactionTemplate upload = new TransactionTemplate(transactions);
                     upload.setPropagationBehavior(org.springframework.transaction.TransactionDefinition.PROPAGATION_REQUIRES_NEW);
                     upload.setIsolationLevel(org.springframework.transaction.TransactionDefinition.ISOLATION_READ_COMMITTED);
-                    return upload.execute(status -> {
-                        Hl7TextInfo info = new Hl7TextInfo();
-                        info.setLabNumber(LAB_NUMBERS.incrementAndGet());
-                        info.setAccessionNumber(accession);
-                        info.setFirstName("FAKE");
-                        info.setLastName("FAKE");
-                        info.setObrDate("2026-11-27 12:00:00");
-                        info.setReportStatus("F");
-                        info.setFinalResultCount(0);
-                        hibernateTemplate.save(info);
-                        hibernateTemplate.flush();
+                    return LabMeasurementFilingService.executeWithFiling(upload, status -> {
+                        Hl7TextInfo info = persistReport(accession);
                         labs[index] = info.getLabNumber();
                         bothStored.countDown();
                         try {
-                            bothStored.await(30, TimeUnit.SECONDS);
+                            assertThat(bothStored.await(30, TimeUnit.SECONDS)).isTrue();
                         } catch (InterruptedException _) {
                             Thread.currentThread().interrupt();
+                            throw new AssertionError("Interrupted while waiting for the other upload");
                         }
-                        // Both numbers are known once both rows are stored; the chain is both reports.
-                        int low = Math.min(labs[0], labs[1]);
-                        int high = Math.max(labs[0], labs[1]);
-                        service(locks, low + "," + high).fileAfterCommit(
-                                filing(info.getLabNumber(), accession, "v" + info.getLabNumber()));
+                        // Resolve only reports visible to the filing transaction after this upload commits.
+                        filingService.fileAfterCommit(filing(info.getLabNumber(), accession, "v" + info.getLabNumber()));
                         return info.getLabNumber();
                     });
                 }));

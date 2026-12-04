@@ -349,7 +349,7 @@ class LegacyJdbcQueryUnitTest extends CarlosUnitTestBase {
     }
 
     @org.junit.jupiter.params.ParameterizedTest
-    @org.junit.jupiter.params.provider.CsvSource({"MySQL,-2147483648", "MariaDB,-2147483648", "H2,100"})
+    @org.junit.jupiter.params.provider.CsvSource({"MySQL,-2147483648", "MariaDB,1", "H2,100"})
     void shouldSetStreamingReportBudgets_beforeExecutingAndReleaseResources(String product, int fetchSize) throws Exception {
         DataSource source = mock(DataSource.class);
         Connection connection = mock(Connection.class);
@@ -365,7 +365,8 @@ class LegacyJdbcQueryUnitTest extends CarlosUnitTestBase {
         when(statement.executeQuery()).thenReturn(rs);
 
         try (ResultSet owned = LegacyJdbcQuery.getBoundedReportResultSet(
-                new ParameterizedSql("select ?", List.of("synthetic")), 101, System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(7))) {
+                LegacyJdbcQuery.trustedReportSelectSql("select ?"), 101,
+                System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(7), "synthetic")) {
             assertThat(owned.next()).isFalse();
             InOrder order = inOrder(statement);
             order.verify(statement).setMaxRows(101);
@@ -393,7 +394,7 @@ class LegacyJdbcQueryUnitTest extends CarlosUnitTestBase {
                 .thenReturn(statement);
         when(statement.executeQuery()).thenThrow(new java.sql.SQLTimeoutException("synthetic timeout"));
         assertThatThrownBy(() -> LegacyJdbcQuery.getBoundedReportResultSet(
-                new ParameterizedSql("select 1", List.of()), 10, System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(1)))
+                LegacyJdbcQuery.trustedReportSelectSql("select 1"), 10, System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(1)))
                 .isInstanceOf(java.sql.SQLTimeoutException.class);
         verify(connection, org.mockito.Mockito.timeout(1000)).abort(org.mockito.ArgumentMatchers.any());
         verify(connection, org.mockito.Mockito.timeout(1000)).close();
@@ -406,19 +407,8 @@ class LegacyJdbcQueryUnitTest extends CarlosUnitTestBase {
         DataSource source = mock(DataSource.class);
         registerMock(DataSource.class, source);
         assertThatThrownBy(() -> LegacyJdbcQuery.getBoundedReportResultSet(
-                new ParameterizedSql("select 1", List.of()), 10, System.nanoTime() - 1))
+                LegacyJdbcQuery.trustedReportSelectSql("select 1"), 10, System.nanoTime() - 1))
                 .isInstanceOf(java.sql.SQLTimeoutException.class);
-        verify(source, never()).getConnection();
-    }
-
-    @Test
-    void shouldRejectUnsafeBoundedReport_beforeAcquiringConnection() throws Exception {
-        DataSource source = mock(DataSource.class);
-        registerMock(DataSource.class, source);
-        assertThatThrownBy(() -> LegacyJdbcQuery.getBoundedReportResultSet(
-                new ParameterizedSql("select 1; delete from synthetic", List.of()), 10,
-                System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(30)))
-                .isInstanceOf(SQLException.class).hasMessageContaining("Unsafe SQL detected");
         verify(source, never()).getConnection();
     }
 

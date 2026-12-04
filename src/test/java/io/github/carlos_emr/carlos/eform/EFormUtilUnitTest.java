@@ -25,11 +25,22 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import io.github.carlos_emr.carlos.commn.dao.EFormDao;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 
 @Tag("unit")
 @DisplayName("eForm utilities")
 class EFormUtilUnitTest extends CarlosUnitTestBase {
+
+    @Test
+    void shouldReturnTrueOrFalse_basedOnActiveFormMaxId() {
+        EFormDao eFormDao = createAndRegisterMock(EFormDao.class);
+        when(eFormDao.findMaxIdForActiveForm("ActiveForm")).thenReturn(17);
+        when(eFormDao.findMaxIdForActiveForm("RetiredForm")).thenReturn(null);
+
+        assertThat(EFormUtil.formExistsInDB("ActiveForm")).isTrue();
+        assertThat(EFormUtil.formExistsInDB("RetiredForm")).isFalse();
+    }
 
     @Test
     void shouldPreserveTheExistingFileList_whenDirectoryListingFails() {
