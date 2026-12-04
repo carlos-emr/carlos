@@ -92,6 +92,13 @@
   rules must stay identical: `scripts/fixtures/eform/data-uri-carrier-cases.json` drives both sides'
   tests, and `scripts/waf/check-clinical-policy.py` (`data-uri-*`) pins the real-engine behaviour.
 
+## eForm Library Privilege
+
+`EFormLibraryAccess` requires `_admin.eform` write or `_admin` write on library endpoints.
+Clinical `_eform` write covers patient forms. Stream clinic-disk editor documents with the
+no-script policy and the HTML injection skip attribute. Both patient form renderers use
+`EFormContentSecurityPolicy.RENDERED_FORM`. See [eForm library privilege](docs/eform-library-privilege.md).
+
 ## Query by Example Reporting Account
 
 - Query by Example runs every query as the read-only database account `carlos_report`

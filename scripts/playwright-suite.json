@@ -1350,6 +1350,30 @@
       "fixtures": "Creates, edits and deletes one uniquely named library eForm ('Playwright Admin CRUD <timestamp>'); the delete only sets eform.status to 0, so an inactive row remains (a failing run leaves it active). The eForm library is clinic-wide, so it must not run concurrently with other checks (live wrapper: EXCLUSIVE=1)."
     },
     {
+      "name": "eform-library-privilege",
+      "script": "scripts/eform-library-privilege-playwright-checks.js",
+      "tiers": [
+        "core"
+      ],
+      "assertsDatabase": true,
+      "provinces": [
+        "all"
+      ],
+      "timeoutSec": 240,
+      "mutates": [
+        "demographic",
+        "provider",
+        "security",
+        "secRole",
+        "secObjPrivilege",
+        "secUserRole",
+        "eform",
+        "eform_data",
+        "eform_values"
+      ],
+      "fixtures": "Owns and removes one patient, five role logins, one eForm template and its saved instances. The library and role tables are shared, so it must not run concurrently with other checks (live wrapper: EXCLUSIVE=1)."
+    },
+    {
       "name": "eform-admin-schedule-navigation",
       "script": "scripts/eform-admin-schedule-navigation-playwright-checks.js",
       "tiers": [

@@ -91,6 +91,7 @@
     "test:browser-surfaces-playwright": "node scripts/browser-surface-playwright-checks.js",
     "test:eform-admin-playwright": "node scripts/eform-admin-playwright-checks.js",
     "test:eform-admin-crud-playwright": "node scripts/eform-admin-crud-playwright-checks.js",
+    "test:eform-library-privilege-playwright": "node scripts/eform-library-privilege-playwright-checks.js",
     "test:eform-saved-value-prefill-playwright": "node scripts/eform-saved-value-prefill-playwright-checks.js",
     "test:eform-measurement-prefill-playwright": "node scripts/eform-measurement-prefill-playwright-checks.js",
     "test:drug-search-playwright": "node scripts/drug-search-playwright-checks.js",

@@ -490,6 +490,12 @@ counts the rows that are shown, and a list that cannot be loaded says so
 
 ### Security and access
 
+- Managing eForm templates, shared assets and groups now requires `_admin.eform` write or
+  `_admin` write. Clinical staff can still fill and save patient forms. Letter templates on
+  clinic disk open without document scripts, and new and saved forms use the same browser
+  policy. Review grants, templates and shared assets before granting library access after
+  upgrading. [Upgrade audit](eform-library-privilege.md#6-upgrading) · [#6515](https://github.com/carlos-emr/carlos/issues/6515)
+
 - Document popups check access to the stored document's patient or queue before
   showing it. Deleting requires document write access and a form submission.
 - Creating and updating providers requires write access to `_admin` or
