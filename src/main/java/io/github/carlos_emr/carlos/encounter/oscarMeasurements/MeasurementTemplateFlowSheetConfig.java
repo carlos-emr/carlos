@@ -49,6 +49,7 @@ import org.kie.api.KieBase;
 import org.jdom2.Attribute;
 import org.jdom2.Document;
 import org.jdom2.Element;
+import org.jdom2.input.JDOMParseException;
 import org.jdom2.input.SAXBuilder;
 import org.jdom2.output.XMLOutputter;
 import io.github.carlos_emr.carlos.commn.dao.FlowSheetUserCreatedDao;
@@ -1093,6 +1094,10 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
             }
             new ImportMeasurementTypes().importMeasurements(root);
             return d;
+        } catch (JDOMParseException e) {
+            log.warn("Unable to parse uploaded flowsheet XML at line {} column {}",
+                    e.getLineNumber(), e.getColumnNumber());
+            return null;
         } catch (Exception e) {
             log.warn("Unable to validate uploaded flowsheet ({})", e.getClass().getSimpleName());
             return null;
@@ -1198,30 +1203,34 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
     }
 
     private FlowSheetItem loadCustomizedItem(MeasurementFlowSheet flowsheet, FlowSheetCustomization customization) {
-        try {
-            FlowSheetItem item = getItemFromString(customization.getPayload());
-            if (item == null) {
-                logRejectedRule("flowsheet_customization", customization.getId());
-                return null;
-            }
-            if (item.getRecommendations() != null) {
-                for (Recommendation recommendation : item.getRecommendations()) {
-                    FlowsheetRuleValidator.validate(recommendation, item.getItemName());
-                }
-            }
-            if (item.getTargetColour() != null && !item.getTargetColour().isEmpty()) {
-                KieBase rules = flowsheet.loadMeasurementRuleBase(item.getTargetColour());
-                if (rules == null) {
-                    logRejectedRule("flowsheet_customization", customization.getId());
-                    return null;
-                }
-                item.setRuleBase(rules);
-            }
-            return item;
-        } catch (InvalidRuleDefinitionException e) {
+        FlowSheetItem item = getItemFromString(customization.getPayload());
+        if (item == null) {
             logRejectedRule("flowsheet_customization", customization.getId());
             return null;
         }
+        List<Recommendation> recommendations = item.getRecommendations();
+        if (recommendations != null && recommendations.removeIf(recommendation -> {
+            try {
+                FlowsheetRuleValidator.validate(recommendation, item.getItemName());
+                return false;
+            } catch (InvalidRuleDefinitionException ignored) {
+                return true;
+            }
+        })) {
+            logRejectedRule("flowsheet_customization", customization.getId());
+            if (recommendations.isEmpty()) {
+                return null;
+            }
+        }
+        if (item.getTargetColour() != null && !item.getTargetColour().isEmpty()) {
+            KieBase rules = flowsheet.loadMeasurementRuleBase(item.getTargetColour());
+            if (rules == null) {
+                logRejectedRule("flowsheet_customization", customization.getId());
+                return null;
+            }
+            item.setRuleBase(rules);
+        }
+        return item;
     }
 
     private static void logRejectedRule(String source, Integer id) {

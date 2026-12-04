@@ -515,6 +515,30 @@ class FlowsheetCopyRuleRetentionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldKeepValidRecommendations_whenOneStoredCustomizationRuleIsInvalid() throws Exception {
+        MeasurementFlowSheet base = parse("<flowsheet name='customized'><item measurement_type='WT'/></flowsheet>");
+        MeasurementTemplateFlowSheetConfig spied = spy(configuration);
+        doReturn(base).when(spied).getFlowSheet("customized");
+        String item = """
+                <item measurement_type="WT">
+                    <rules>
+                        <recommendation strength="invalid" message="Never shown">
+                            <condition type="monthrange" value="-1"/>
+                        </recommendation>
+                        <recommendation strength="warning" message="Record weight">
+                            <condition type="monthrange" value="-1"/>
+                        </recommendation>
+                    </rules>
+                </item>
+                """;
+        MeasurementFlowSheet customized = spied.getFlowSheet("customized",
+                List.of(change(FlowSheetCustomization.UPDATE, "WT", item)));
+
+        assertThat(customized.getMessages(new MeasurementInfo("1")).getWarnings())
+                .containsExactly("Record weight");
+    }
+
+    @Test
     @DisplayName("should run a customization's recommendations on a flowsheet whose rules file did not load")
     void shouldRunCustomizationRules_whenBaseRulesFileDidNotLoad() throws Exception {
         MeasurementFlowSheet base = parseStored("<flowsheet name='issue4433' ds_rules='issue4433-absent.drl'>"
