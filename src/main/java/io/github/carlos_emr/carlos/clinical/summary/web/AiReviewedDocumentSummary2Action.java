@@ -163,6 +163,12 @@ public final class AiReviewedDocumentSummary2Action extends ActionSupport {
             }
             synchronized (session) {
                 var current = session.getAttribute(DocumentSummaryReviewSession.SESSION_KEY);
+                if (current instanceof DocumentSummaryReviewSession swept && swept.isClosed()) {
+                    // Another user's generation closes expired reviews in every session, but the closed object
+                    // stayed in this one and answered 409 to every view until logout. It is no review at all.
+                    removeReview(session);
+                    current = null;
+                }
                 if (!(current instanceof DocumentSummaryReviewSession review)) {
                     if ("original".equals(operation)) {
                         // A download has no page to explain itself on: a disposed or never-made

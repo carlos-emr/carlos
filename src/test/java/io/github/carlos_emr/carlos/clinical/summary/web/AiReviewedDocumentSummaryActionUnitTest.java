@@ -295,6 +295,17 @@ class AiReviewedDocumentSummaryActionUnitTest {
         verify(response).sendError(409);
         assertThat(current()).isSameAs(review);
     }
+    @Test void shouldShowTheDocumentPageAndDropTheReview_whenItsReviewWasSweptByAnotherUser() throws Exception {
+        var review = generate();
+        review.close(); // what another user's generation does to an expired review in this session
+        clearInvocations(response);
+        when(request.getMethod()).thenReturn("GET");
+        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        verify(response, never()).sendError(anyInt());
+        assertThat(current()).isNull();
+        // and a fresh summary can be generated without logging out
+        assertThat(generate()).isNotNull().isNotSameAs(review);
+    }
     private void correction(DocumentSummaryReviewSession review, String overview, String... texts) {
         token(review);
         when(request.getMethod()).thenReturn("POST");
