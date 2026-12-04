@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "284684c68eb0370797892e950007db9fdb6f3efa",
+  "comparisonSha256": "1dd9bbccb6761cb146c421d0456ddff0c54b7473236fc61a7296216ca7dda65d",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/integration/mchcv/SwipeCardQueryGuard.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "35569618d7da330e8f4f5e1a089f3f5a43c67e64"
+    }
+  },
+  "baselineCommit": "e0a791dab42f2c755364ea2e9184e7eb22235416",
+  "baselineSourceTree": "284684c68eb0370797892e950007db9fdb6f3efa",
+  "baselineReportSha256": "4e67ff28d9d3771addd6fdc98d1e3a48d5505fd60525a9fd1c61bce3a08f6c60",
+  "baselineLane": "PR #6462 swipe-card guard Sonar follow-up, focused JDK 25 unit tests, JaCoCo 0.8.16",
+  "baselineTestCounts": {
+    "tests": 20,
+    "skipped": 0,
+    "failures": 0,
+    "errors": 0
+  },
+  "baselineTestReportsSha256": "9d4c8fe8f55832896cbc1346fdf7b9956287d753da8f7e543750a12216703995",
+  "baselineTestReportsHashFormat": "SHA-256 of a name-to-SHA-256 JSON object, sorted keys, compact separators and a final LF",
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.integration.mchcv.ValidateSwipeCard2ActionUnitTest"
+  ]
+}

@@ -1,8 +1,8 @@
 {
- "format": 1,
+ "format": 2,
  "kind": "o19-preflight",
  "generator": "scripts/migration/o19/generate_manifests.py",
- "SCHEMA_MAP_VERSION": "o19map-8+99e99907",
+ "SCHEMA_MAP_VERSION": "o19map-9+dcd84a5b",
  "O19_PROFILE": "on",
  "SUPPORTED_PROVINCES": [
   "on",
@@ -162,7 +162,7 @@
   "OcanStaffForm": "archive",
   "OcanStaffFormData": "archive",
   "OcanSubmissionLog": "archive",
-  "OscarCode": "reference",
+  "OscarCode": "merge",
   "OscarJob": "reference",
   "OscarJobType": "reference",
   "PHRVerification": "archive",
@@ -419,9 +419,9 @@
   "hsfo_patient": "archive",
   "hsfo_recommit_schedule": "copy",
   "hsfo_system": "archive",
-  "icd10": "reference",
-  "icd9": "reference",
-  "ichppccode": "reference",
+  "icd10": "merge",
+  "icd9": "merge",
+  "ichppccode": "merge",
   "immunizations": "copy",
   "incident": "archive",
   "incomingLabRules": "copy",
@@ -510,7 +510,7 @@
   "measurementCSSLocation": "copy",
   "measurementGroup": "merge",
   "measurementGroupStyle": "merge",
-  "measurementMap": "reference",
+  "measurementMap": "merge",
   "measurementType": "merge",
   "measurementTypeDeleted": "copy",
   "measurements": "copy",
@@ -672,6 +672,9 @@
    "fileSignature": "`fileSignature` IS NOT NULL AND `fileSignature` <> ''"
   },
   "drugs": {
+   "dispensingUnits": "`dispensingUnits` IS NOT NULL AND `dispensingUnits` <> ''"
+  },
+  "favorites": {
    "dispensingUnits": "`dispensingUnits` IS NOT NULL AND `dispensingUnits` <> ''"
   }
  },
@@ -875,9 +878,286 @@
   "dTap",
   "fIPV"
  ],
+ "APPOINTMENT_STATUS_RULES": {
+  "columns": [
+   "status",
+   "description",
+   "color",
+   "icon",
+   "active",
+   "short_letter_colour",
+   "short_letters"
+  ],
+  "stock": [
+   [
+    "B",
+    "Billed",
+    "#3ea4e1",
+    "billed.gif",
+    1,
+    0,
+    "BILL"
+   ],
+   [
+    "B",
+    "Billed",
+    "#3ea4e1",
+    "billed.gif",
+    1,
+    null,
+    null
+   ],
+   [
+    "C",
+    "Cancelled",
+    "#999999",
+    "cancel.gif",
+    1,
+    0,
+    "CAN"
+   ],
+   [
+    "C",
+    "Cancelled",
+    "#999999",
+    "cancel.gif",
+    1,
+    null,
+    null
+   ],
+   [
+    "E",
+    "Empty Room",
+    "#FFFF33",
+    "empty.gif",
+    1,
+    0,
+    "EmpRm"
+   ],
+   [
+    "E",
+    "Empty Room",
+    "#FFFF33",
+    "empty.gif",
+    1,
+    null,
+    null
+   ],
+   [
+    "H",
+    "Here",
+    "#00ee00",
+    "here.gif",
+    1,
+    0,
+    "HERE"
+   ],
+   [
+    "H",
+    "Here",
+    "#00ee00",
+    "here.gif",
+    1,
+    null,
+    null
+   ],
+   [
+    "N",
+    "No Show",
+    "#cccccc",
+    "noshow.gif",
+    1,
+    0,
+    "NOSHO"
+   ],
+   [
+    "N",
+    "No Show",
+    "#cccccc",
+    "noshow.gif",
+    1,
+    null,
+    null
+   ],
+   [
+    "P",
+    "Picked",
+    "#FFBBFF",
+    "picked.gif",
+    1,
+    0,
+    "PICK"
+   ],
+   [
+    "P",
+    "Picked",
+    "#FFBBFF",
+    "picked.gif",
+    1,
+    null,
+    null
+   ],
+   [
+    "T",
+    "Daysheet Printed",
+    "#FDFEC7",
+    "todo.gif",
+    1,
+    0,
+    "DSPrt"
+   ],
+   [
+    "T",
+    "Daysheet Printed",
+    "#FDFEC7",
+    "todo.gif",
+    1,
+    null,
+    null
+   ],
+   [
+    "a",
+    "Customized 1",
+    "#897DF8",
+    "1.gif",
+    1,
+    0,
+    "CUST1"
+   ],
+   [
+    "a",
+    "Customized 1",
+    "#897DF8",
+    "1.gif",
+    1,
+    null,
+    null
+   ],
+   [
+    "b",
+    "Customized 2",
+    "#897DF8",
+    "2.gif",
+    1,
+    0,
+    "CUST2"
+   ],
+   [
+    "b",
+    "Customized 2",
+    "#897DF8",
+    "2.gif",
+    1,
+    null,
+    null
+   ],
+   [
+    "c",
+    "Customized 3",
+    "#897DF8",
+    "3.gif",
+    0,
+    0,
+    "CUST3"
+   ],
+   [
+    "c",
+    "Customized 3",
+    "#897DF8",
+    "3.gif",
+    0,
+    null,
+    null
+   ],
+   [
+    "d",
+    "Customized 4",
+    "#897DF8",
+    "4.gif",
+    1,
+    0,
+    "CUST4"
+   ],
+   [
+    "d",
+    "Customized 4",
+    "#897DF8",
+    "4.gif",
+    1,
+    null,
+    null
+   ],
+   [
+    "e",
+    "Customized 5",
+    "#897DF8",
+    "5.gif",
+    1,
+    0,
+    "CUST5"
+   ],
+   [
+    "e",
+    "Customized 5",
+    "#897DF8",
+    "5.gif",
+    1,
+    null,
+    null
+   ],
+   [
+    "f",
+    "Custumized 6",
+    "#897DF8",
+    "6.gif",
+    0,
+    null,
+    null
+   ],
+   [
+    "t",
+    "To Do",
+    "#FDFEC7",
+    "starbill.gif",
+    1,
+    0,
+    "TODO"
+   ],
+   [
+    "t",
+    "To Do",
+    "#FDFEC7",
+    "starbill.gif",
+    1,
+    null,
+    null
+   ]
+  ],
+  "carlos": [
+   "B",
+   "C",
+   "E",
+   "H",
+   "N",
+   "P",
+   "T",
+   "a",
+   "b",
+   "c",
+   "d",
+   "e",
+   "f",
+   "h",
+   "t"
+  ],
+  "carlos_added": [
+   "f",
+   "h"
+  ]
+ },
  "PROFILES": {
   "bc": {
-   "SCHEMA_MAP_VERSION": "o19map-8+721abab3",
+   "SCHEMA_MAP_VERSION": "o19map-9+2655ba86",
    "O19_PROFILE": "bc",
    "PATIENT_DATA_TABLES": [
     "DrugDispensing",
@@ -1014,7 +1294,7 @@
     "OcanStaffForm": "archive",
     "OcanStaffFormData": "archive",
     "OcanSubmissionLog": "archive",
-    "OscarCode": "reference",
+    "OscarCode": "merge",
     "OscarJob": "reference",
     "OscarJobType": "reference",
     "PHRVerification": "archive",
@@ -1290,9 +1570,9 @@
     "hsfo_patient": "archive",
     "hsfo_recommit_schedule": "copy",
     "hsfo_system": "archive",
-    "icd10": "reference",
-    "icd9": "reference",
-    "ichppccode": "reference",
+    "icd10": "merge",
+    "icd9": "merge",
+    "ichppccode": "merge",
     "immunizations": "copy",
     "incident": "archive",
     "incomingLabRules": "copy",
@@ -1381,7 +1661,7 @@
     "measurementCSSLocation": "copy",
     "measurementGroup": "merge",
     "measurementGroupStyle": "merge",
-    "measurementMap": "reference",
+    "measurementMap": "merge",
     "measurementType": "merge",
     "measurementTypeDeleted": "copy",
     "measurements": "copy",
@@ -1557,6 +1837,9 @@
      "fileSignature": "`fileSignature` IS NOT NULL AND `fileSignature` <> ''"
     },
     "drugs": {
+     "dispensingUnits": "`dispensingUnits` IS NOT NULL AND `dispensingUnits` <> ''"
+    },
+    "favorites": {
      "dispensingUnits": "`dispensingUnits` IS NOT NULL AND `dispensingUnits` <> ''"
     }
    },

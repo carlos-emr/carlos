@@ -1,0 +1,65 @@
+{
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "baselineCommit": "d52e86c6373583b2639e085754c79852bffb466d",
+  "baselineLane": "Java 25 imported and native long-term classification, immutable receipts, source version checks, native CDS export, and prescribing authorization tests. All 263 cases across 5 suites passed. The measured production class files match a separate compilation. Existing release thresholds are retained.",
+  "baselineReportSha256": "5133247664ea019ed4921214f7f3ff03870ab93db7fb59090a244ba7b94631b1",
+  "baselineSourceTree": "02675597c37d1dd1b539c704bd91a6a706b72c13",
+  "baselineTestSourceTree": "ba9039e92453873cf30298abedee77bd663dbd0c",
+  "comparisonSha256": "6614ee2c11925a3ca7b2d2307e1a18e9ec6d1f6ae65480aff2e5ca89b918b10f",
+  "exclusions": {},
+  "executionDataSha256": "e50af8f92b8d9c4716da91c7361527fd4558cd3a4ec0c34718653d581f406cd2",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/managers/RxSourceVersionValidator.java": {
+      "branches": 66.66666666666667,
+      "instructions": 91.00719424460432,
+      "lines": 91.66666666666667,
+      "sourceBlob": "5f3d1c45fc9e56ab7f0a1b55ff59b898e1bc7228"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxWriteScript2Action.java": {
+      "branches": 37.683284457478,
+      "instructions": 52.32707636924659,
+      "lines": 52.86103542234333,
+      "sourceBlob": "b2c6b4705a282ca3e7402ac4dbdbbc98abdeec49"
+    }
+  },
+  "jacocoCliSha256": "1f2a806225623fbd9f53d1ee0e42a6975323de0adebe01c12fc464ed147d756a",
+  "reconciledPriorFloors": {
+    "src/main/java/io/github/carlos_emr/carlos/managers/RxSourceVersionValidator.java": {
+      "previousEvidenceSha256": "357ba036e880387690350a01b687da38be49c3bc709c0a6c04852b85fdce2d1a",
+      "previousSourceBlob": "06b4e5ceede7b916367a2d86c131829815282a87",
+      "previouslyRequired": {
+        "branches": 63.63636363636363,
+        "instructions": 89.07363420427554,
+        "lines": 91.11111111111111
+      }
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxWriteScript2Action.java": {
+      "previousEvidenceSha256": "be758199b56ebf0db7b302c2b26278c3413f1b9f4f7dd2dcd7218e0c23d725d5",
+      "previousSourceBlob": "30185dc823be6d6d88d4334c31a7b55ae2f1974d",
+      "previouslyRequired": {
+        "branches": 100.0,
+        "instructions": 92.73162939297124,
+        "lines": 93.37094499294781
+      }
+    }
+  },
+  "releaseComparisonCommit": "3de4b7e87c5ba3f44099ceaeb3cb4cbe31dd1f26",
+  "schemaVersion": 1,
+  "sourceTree": "02675597c37d1dd1b539c704bd91a6a706b72c13",
+  "verificationInputs": [
+    {
+      "name": "Versioned Long Term changes, exact dispense-unit receipts, rollback, and authorization",
+      "selectedProductionClassCount": 10,
+      "selectedProductionClassSetSha256": "1bb0e48dcbdeb3994bac58de92888c6357febe006a08bda039266fdd3de3aa4d",
+      "surefireCaseCounts": {
+        "errors": 0,
+        "failures": 0,
+        "skipped": 0,
+        "tests": 263
+      },
+      "surefireReportSetSha256": "7966dfcd9584ec9fa65ad63e64cdef8783676845d13ec52b58480762e66d6e71",
+      "surefireXmlFiles": 5
+    }
+  ],
+  "zeroCoverageWaivers": {}
+}

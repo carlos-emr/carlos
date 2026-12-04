@@ -36,6 +36,10 @@
             <exception-mapping exception="java.lang.SecurityException" result="securityError"/>
         </global-exception-mappings>
 
+        <action name="web/dashboard/admin/DashboardManager" class="io.github.carlos_emr.carlos.dashboard.admin.DashboardManager2Action">
+            <result name="success">/WEB-INF/jsp/web/dashboard/admin/DashboardManager.jsp</result>
+            <result name="submissionRefused">/WEB-INF/jsp/common/formSubmissionRefused.jsp</result>
+        </action>
         <action name="web/dashboard/display/DashboardDisplay" class="io.github.carlos_emr.carlos.dashboard.display.DisplayDashboard2Action">
             <result name="success">/WEB-INF/jsp/web/dashboard/display/DashboardDisplay.jsp</result>
             <result name="unauthorized">/WEB-INF/jsp/error/securityError.jsp</result>
@@ -71,6 +75,7 @@
              dispatches to another action path: see the form/select note below (issue #3394). -->
         <action name="formBPMH" class="io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.web.BpmhFormRetrieve2Action">
             <result name="success">/WEB-INF/jsp/form/pharmaForms/formBPMH.jsp</result>
+            <result name="submissionRefused">/WEB-INF/jsp/common/formSubmissionRefused.jsp</result>
         </action>
         <action name="form/setupSelect" class="io.github.carlos_emr.carlos.form.pageUtil.FrmSetupSelect2Action">
             <result name="continue">/WEB-INF/jsp/form/formselect.jsp</result>

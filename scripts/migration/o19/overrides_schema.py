@@ -21,7 +21,10 @@ Classification principles (see docs/oscar19-to-carlos-migration-plan.md §4):
     win, clinic-added rows are appended. For tables where both systems seed
     near-identical standard rows and clinics add custom ones (encounter form
     registry, billing service codes, lookup lists). Tables whose natural key
-    is not the PK carry surrogate-id handling in the ETL (M4).
+    is not the PK carry surrogate-id handling in the ETL (M4). Two
+    refinements: EXACT_MERGE_KEYS compares a key byte for byte, and
+    CLINIC_WINS lets the clinic's values win on a key both sides hold
+    wherever the clinic's row is not a stock OSCAR row (issue #6479).
 * O19-only tables (absent from CARLOS) are ARCHIVE_PATIENT (clinical /
   patient-authored -> o19_archive + CSV, preflight B1 blocker),
   ARCHIVE_OTHER (clinic config, templates, logs -> o19_archive, advisory),
@@ -40,9 +43,11 @@ ran those updates they surface through preflight's unknown-table flow (B2,
 archive-by-default).
 """
 
-# Consent value expressions now retire undecided records and duplicate history.
-# Refuse resuming a partially applied import under the previous conversion rules.
-SCHEMA_MAP_VERSION = "o19map-8"
+# Clinic-customised appointment statuses now win over the CARLOS seed, and
+# lab test mappings and diagnosis codes the clinic added are carried
+# (issue #6479). Refuse resuming a partially applied import under the
+# previous rules.
+SCHEMA_MAP_VERSION = "o19map-9"
 
 # Every colliding member receives a new name: an old shared file cannot be
 # assigned to a particular submission from its basename alone. CLI 1.3.2
@@ -82,8 +87,17 @@ UNKNOWN_DATE_SENTINEL = "1970-01-02 00:00:00"
 # --- shared-table class overrides -----------------------------------------
 
 # CARLOS-owned data: the dump's rows are ignored entirely.
+#
+# Not here any longer (issue #6479): `measurementMap` and the diagnosis
+# code tables `icd9`, `icd10`, `ichppccode` and `OscarCode`. Every stock
+# OSCAR 19 row of those is in CARLOS's seed with the same key, so the only
+# rows the reference class removed were the ones a clinic entered itself:
+# lab test mappings whose loss sends new results outside the flowsheets
+# with no warning, and diagnosis codes whose loss hides Disease Registry
+# entries. They are merged below instead. `diagnosticcode` (billing
+# diagnosis codes) stays here: a billing question, not assessed there.
 CLASS_REFERENCE = {
-    "icd9", "icd10", "measurementMap", "diagnosticcode", "ichppccode",
+    "diagnosticcode",
     "billing_on_errorCode", "country_codes",
     # secPrivilege is the privilege-token vocabulary (x/r/w/u/d/o); the
     # role matrix itself (secObjPrivilege) and the object catalogue
@@ -91,7 +105,7 @@ CLASS_REFERENCE = {
     # overrides and patient-scoped lockouts live there
     "secPrivilege",
     "gstControl", "specialistsJavascript", "oscarcommlocations",
-    "OscarJob", "OscarJobType", "OscarCode", "oscar_msg_type",
+    "OscarJob", "OscarJobType", "oscar_msg_type",
     "fax_config",                    # CARLOS fax is SRFax/DB-configured
     "documentDescriptionTemplate",   # CARLOS-era feature seed
     "CdsFormOption", "batchEligibility", "CtlRelationships",
@@ -192,6 +206,71 @@ CLASS_MERGE = {
     "property": ["name", "provider_no"],
     # CARLOS adds gender codes (U, X) O19 lacks; clinic rows append
     "lst_gender": ["code"],
+    # Lab test mappings (issue #6479 B). Hl7textResultsData files a result
+    # as a measurement of the mapped type only when its identifier has a
+    # row here; without one the value is stored with a blank type, which
+    # flowsheets and decision support never find, and nothing tells the
+    # clinic. All 810 distinct stock OSCAR 19 mappings are in CARLOS's
+    # seed with the same LOINC code, so the merge changes nothing for
+    # stock rows: CARLOS's row stays where lab type, identifier and LOINC
+    # code agree, and the mappings the clinic added by hand are carried.
+    "measurementMap": ["lab_type", "ident_code", "loinc_code"],
+    # Diagnosis code tables (issue #6479 C). A Disease Registry entry
+    # (dxresearch) stores its code as text and is listed only when the
+    # code has a row in its coding system's table (the registry query
+    # joins the two), so a code the clinic added and CARLOS lacks hid the
+    # entry from the chart, from decision support and from flowsheet
+    # selection. CARLOS's row wins on a code both sides have; the clinic's
+    # other codes are added. P7 also lists any entry whose code is still
+    # missing (DX_CODE_TABLES below).
+    "icd9": ["icd9"],
+    "icd10": ["icd10"],
+    "ichppccode": ["ichppccode"],
+    "OscarCode": ["OscarCode"],
+}
+
+# Merge keys compared byte for byte -- letter case included -- whatever
+# the target column's collation says. Appointment status codes are case
+# sensitive: `t` (To Do) and `T` (Daysheet Printed) are two stock
+# statuses, and OSCAR 19 declares the column BINARY. A comparison that
+# folds case treats a clinic's `A` as CARLOS's `a` (issue #6479 A). Every
+# listed column must be one of the table's merge keys.
+EXACT_MERGE_KEYS = {
+    "appointment_status": ["status"],
+}
+
+# Merge tables on which the CLINIC's row wins over CARLOS's for the listed
+# columns, wherever the clinic's row is not a stock OSCAR row (issue #6479
+# A). The rows of `appointment_status` are the clinic's own vocabulary --
+# stock `a` to `e` are literally named "Customized 1" to "Customized 5" --
+# and every appointment already booked carries the code. Letting CARLOS's
+# placeholder win renamed every one of those appointments back to
+# "Customized 1" and could switch a status the clinic uses off.
+#
+# "Stock" is generated, not curated: every row an OSCAR 19 seed or update
+# script inserts into the table, a column the script did not set taken at
+# the column's default (generate_manifests.stock_rows). A row identical
+# to one of those on every listed column keeps CARLOS's values, as
+# before: an untouched clinic changed nothing worth keeping, and CARLOS's
+# own defaults (`f` active, the short letters) are deliberate. Columns
+# not listed -- `editable`, the id -- stay CARLOS's.
+CLINIC_WINS = {
+    "appointment_status": ["description", "color", "icon", "active",
+                           "short_letter_colour", "short_letters"],
+}
+
+# dxresearch.coding_system -> the code table the Disease Registry joins an
+# entry to; the table's code column has the table's own name
+# (DxresearchDAOImpl.findResearchAndCodingSystemByDemographicAndCondingSystem:
+# `dxresearch_code = c.<coding system>`). P7 lists every live registry
+# entry whose code has no row there and fails verification until it is
+# resolved (issue #6479 C). `msp` and `SnomedCore` have no such table in
+# a stock CARLOS (the SNOMED CT tables are licensed and loaded separately)
+# and are not checked.
+DX_CODE_TABLES = {
+    "icd9": "icd9",
+    "icd10": "icd10",
+    "ichppccode": "ichppccode",
 }
 
 # Rows a merge-class table must NOT accept from the dump: privilege objects
@@ -626,6 +705,7 @@ DROP = {
 # still get shadow-table capture, just without blocking.
 B3_COLUMNS = {
     ("drugs", "dispensingUnits"),
+    ("favorites", "dispensingUnits"),
     ("document", "fileSignature"),
 }
 # (drugs.outside_provider survives in CARLOS and copies; the generator
@@ -720,10 +800,15 @@ NOT_RENAMES = {
     ("drugs", "dispensingUnits"): (
         "curated B3 drop; CARLOS's demographic_contact_id/protocol/"
         "priorRxProtocol/pharmacyId and CDS currentness, exact dose text and "
-        "projection-completeness metadata and the native optimistic-lock counter "
+        "projection-completeness metadata, the native optimistic-lock counter, prior archive state and ingredients "
         "are additions, not dispensing units",
         ("demographic_contact_id", "protocol", "priorRxProtocol",
-         "pharmacyId", "cds_currentness", "cds_dose_text", "cds_projection_incomplete", "row_version")),
+         "pharmacyId", "cds_currentness", "cds_dose_text", "cds_projection_incomplete", "row_version",
+         "archived_before_lifecycle", "archived_date_before_lifecycle", "archived_reason_before_lifecycle",
+         "medication_components")),
+    ("favorites", "dispensingUnits"): (
+        "O19 stores dispensingUnits separately from unitName. A populated value is shadowed and requires preflight review before transfer",
+        ("medication_components",)),
 
     # The eRx module CARLOS removed. CARLOS's defaultBillingLocation and
     # defaultSliCode are unrelated additions.

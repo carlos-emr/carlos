@@ -919,14 +919,25 @@ are available that your files predate.
 
 Earlier packages copied a 15-second db_remove_abandoned_timeout into
 /etc/carlos-emr/carlos.properties. On upgrade, configure removes that setting
-once if it is a single literal 15 and removing it restores the packaged
-360-second default. The normal package restart applies the change. Configure
-preserves custom values, duplicate definitions and service-user home
-overrides. If the effective timeout still resolves to 15 or cannot be checked,
-configure prints a warning. To change a site override, edit the effective
-carlos.properties file and run `sudo carlos-ctl restart`.
-Choose a site-specific value above the longest legitimate query or
-transaction.
+once when it is a single literal 15 and launch verification confirms that
+removing it restores the packaged 360-second default. The normal package
+restart applies the change. Configure
+preserves custom values, duplicate definitions and service-user home overrides.
+
+Configure checks the effective systemd unit after reloading the manager. It
+reads the packaged defaults, the file selected by -Dcarlos_override_properties
+in CARLOS_JAVA_OPTS (or the managed file above), and any service-user home
+carlos.properties override in application startup order. It checks the installed
+Tomcat launch scripts and deployment descriptors against package checksums.
+
+If the timeout still resolves to 15 or the launch cannot be verified, configure
+prints a warning. An offline manager, a customized launcher or deployment, or
+startup options that cannot be read as literal settings require manual
+verification. To adopt the 360-second default, remove the effective override
+or set it to 360, then run `sudo carlos-ctl restart`.
+For a site-specific timeout, set db_remove_abandoned_timeout in the effective
+carlos.properties and run `sudo carlos-ctl restart`. Choose a value above the
+longest legitimate query or transaction.
 
 If a migration fails, the service will not start (the boot-time validate gate
 is doing its job). Fix the cause, run `carlos-ctl db-migrate`, then

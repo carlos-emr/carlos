@@ -230,7 +230,7 @@ class PackageLifecycleTest(unittest.TestCase):
         for role in ('clean', 'main', 'historical', 'previous'):
             cell = {'role': role, 'profile': 'ON', 'source': source, 'warSha256': 'c' * 64,
                 'failureType': None, 'assertions': dict.fromkeys(CELL_ASSERTIONS, True),
-                'dependencyContract': {'floor': '1.3.5', 'installedCli': '1.3.6', 'olderCliRefused': True,
+                'dependencyContract': {'floor': '1.3.7', 'installedCli': '1.3.7', 'olderCliRefused': True,
                     'compatibleCliResolved': True, 'statePreserved': True},
                 'initialDeployment': {'scope': 'installed-package-application', 'packageSha256': 'd' * 64,
                     'contentSha256': 'e' * 64},
@@ -289,7 +289,7 @@ class PackageLifecycleTest(unittest.TestCase):
         dependency = f'carlos-ctl (>= {CANDIDATE_CLI_FLOOR})'
         self.assertIn('\n ' + dependency + ',\n', (gate.ROOT / 'debian/control').read_text())
         packages = {name: {'path': '/' + name + '.deb'} for name in ('emr', 'ctl', 'drugref')}
-        for role, version, below_floor in [('clean', '1.3.6', False), ('previous', '1.3.5', False),
+        for role, version, below_floor in [('clean', '1.3.7', False), ('previous', '1.3.5', True),
                                           ('main', '1.3.1', True), ('historical', '1.3.0', True)]:
             with self.subTest(role=role), tempfile.TemporaryDirectory() as directory, \
                     patch.object(cell, 'OUTPUT', Path(directory)), \
@@ -361,7 +361,7 @@ document={'schemaVersion':1,'source':source,'profile':'ON','warSha256':gate.dige
 for role in ['clean','main','historical','previous']:
  cell={'role':role,'profile':'ON','source':source,'warSha256':gate.digest(artifact),'failureType':None,
   'assertions':dict.fromkeys(CELL_ASSERTIONS,True),
-  'dependencyContract':{'floor':'1.3.5','installedCli':'1.3.6','olderCliRefused':True,'compatibleCliResolved':True,'statePreserved':True},
+  'dependencyContract':{'floor':'1.3.7','installedCli':'1.3.7','olderCliRefused':True,'compatibleCliResolved':True,'statePreserved':True},
   'initialDeployment':{'scope':'installed-package-application','packageSha256':'d'*64,'contentSha256':'e'*64},
   'candidateDeployment':{'scope':'installed-package-application','warSha256':gate.digest(artifact),'contentSha256':'f'*64}}
  if role!='clean':

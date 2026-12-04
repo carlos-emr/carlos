@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/webserv/rest/PersonaService.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "e03fc55942fcf9d4e0f4b2428b39a8213a04dfb0"
+  },
+  "evidenceSha256": "88e59e19e9c9795c111895f68457e91e52961eb7787a46e05537089c2907a5be"
+}

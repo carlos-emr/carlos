@@ -75,6 +75,11 @@ class RxLookupServiceUnitTest extends CarlosUnitTestBase {
 
     private RxLookupService service;
 
+    // Public JSON properties of the released catalogue product and ingredient.
+    private record ReleasedIngredient(String name, Double strength, String unit) {}
+    private record ReleasedProduct(Integer id, Integer regionalId, String atc, String form, Boolean active,
+            String name, Integer category, String genericName, java.util.List<ReleasedIngredient> components) {}
+
     @BeforeEach
     void setUp() throws Exception {
         Provider provider = mock(Provider.class);
@@ -138,6 +143,41 @@ class RxLookupServiceUnitTest extends CarlosUnitTestBase {
 
         assertThat(response.isSuccess()).isTrue();
         verify(mockDrugLookUpManager).details("42");
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"", "includeMedicationDetails=false", "includeMedicationDetails=true"})
+    void shouldExposeRecordedIngredientStrengthOnlyOnTheDetailedWire(String query) throws Exception {
+        when(mockSecurityInfoManager.hasPrivilege(any(), eq("_rx"), eq("r"), any())).thenReturn(true);
+        var product = new DrugSearchTo1();
+        var ingredient = new DrugSearchTo1.DrugComponentTo1();
+        ingredient.setName("Test ingredient");
+        ingredient.setStrength(10d);
+        ingredient.setRawStrength("10.0");
+        ingredient.setUnit("mg");
+        product.addComponent(ingredient);
+        product.setComponentDataComplete(true);
+        when(mockDrugLookUpManager.details("42")).thenReturn(product);
+        var message = new org.apache.cxf.message.MessageImpl();
+        new org.apache.cxf.message.ExchangeImpl().setInMessage(message);
+        message.put(org.apache.cxf.message.Message.QUERY_STRING, query);
+        try (var chain = org.mockito.Mockito.mockStatic(org.apache.cxf.phase.PhaseInterceptorChain.class)) {
+            chain.when(org.apache.cxf.phase.PhaseInterceptorChain::getCurrentMessage).thenReturn(message);
+            var mapper = new com.fasterxml.jackson.databind.ObjectMapper();
+            var json = mapper.readTree(mapper.writeValueAsBytes(service.details("42"))).path("drugs").get(0);
+            var component = json.path("components").get(0);
+            assertThat(component.path("strength").doubleValue()).isEqualTo(10d);
+            assertThat(component.path("unit").textValue()).isEqualTo("mg");
+            if (query.endsWith("true")) {
+                assertThat(component.path("rawStrength").textValue()).isEqualTo("10.0");
+                assertThat(json.path("componentDataComplete").booleanValue()).isTrue();
+            } else {
+                assertThat(mapper.treeToValue(json, ReleasedProduct.class).components())
+                        .containsExactly(new ReleasedIngredient("Test ingredient", 10d, "mg"));
+                assertThat(component.has("rawStrength")).isFalse();
+                assertThat(json.has("componentDataComplete")).isFalse();
+            }
+        }
     }
 
     @Test

@@ -98,17 +98,11 @@ jobs:
       - name: Build and run SpotBugs
         id: run_spotbugs
         run: |
-          docker exec carlos-tomcat-dev bash -c "
-            echo '========================================='
-            echo 'Compiling and running SpotBugs analysis'
-            echo '========================================='
-            export MAVEN_OPTS=\"-Xmx4g\"
-            mvn -B compile spotbugs:spotbugs \
-              -Pspotbugs,skip-dependency-lock \
-              -Dspotbugs.maxHeapMb=4096 \
-              -DskipTests \
-              -T 1C
-          "
+          # Qualified plugin coordinates avoid plugin-prefix metadata lookups.
+          docker exec -e MAVEN_OPTS=-Xmx4g carlos-tomcat-dev \
+            /workspace/.github/actions/dev-container/bin/mvn -B -ntp -V \
+            compile com.github.spotbugs:spotbugs-maven-plugin:spotbugs \
+            -Pspotbugs,skip-dependency-lock -Dspotbugs.maxHeapMb=4096 -DskipTests -T 1C
 
       - name: Resolve SpotBugs XML report path
         id: resolve_spotbugs_report

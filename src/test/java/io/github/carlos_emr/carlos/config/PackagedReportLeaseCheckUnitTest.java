@@ -174,6 +174,7 @@ class PackagedReportLeaseCheckUnitTest {
         var launch = new PackagedReportLeaseCheck.LaunchConfig(env, null, null, List.of());
 
         List<String> invalidEnvs = List.of(
+                "UNRELATED\n",
                 "PROPERTIES=$(echo /etc/carlos-emr/site.properties)\n",
                 "PROPERTIES=`echo /etc/carlos-emr/site.properties`\n",
                 "PROPERTIES=\"`echo /tmp/x`\"\n",
@@ -611,10 +612,13 @@ class PackagedReportLeaseCheckUnitTest {
     }
 
     @Test
-    void shouldReportAnInspectionFailure_whenArgumentsOrFilesAreMissing() {
+    void shouldReportAnInspectionFailure_whenArgumentsOrFilesAreMissing() throws Exception {
         Path home = directory.resolve("home.properties");
         assertEquals(1, PackagedReportLeaseCheck.status(new String[0], home));
-        String[] args = {directory.toString(), directory.resolve("missing.properties").toString()};
+        Path missing = directory.resolve("missing.properties");
+        String[] args = {directory.toString(), missing.toString()};
         assertEquals(1, PackagedReportLeaseCheck.status(args, home));
+        assertFalse(PackagedReportLeaseCheck.resolvesToManaged(missing, directory));
+        assertFalse(PackagedReportLeaseCheck.resolvesToManaged(directory, missing));
     }
 }

@@ -247,8 +247,10 @@ public class ImageUpload2Action extends ActionSupport implements UploadedFilesAw
         }
     }
 
+    @SuppressFBWarnings(value = "COMMAND_INJECTION", justification = "Direct /usr/bin/cp invocation with fixed "
+            + "options and an option terminator. The validated regular source and server-generated staging path "
+            + "are separate arguments within the image directory. The staging directory is mode 0700 on POSIX stores.")
     private static void copyLinuxMetadata(Path existing, Path staged) throws IOException {
-        // Both paths are contained in the image directory, and the staged path is private.
         Process copy = new ProcessBuilder("/usr/bin/cp", "--attributes-only", "--preserve=mode,ownership,xattr",
                 "--no-dereference", "--", existing.toAbsolutePath().toString(), staged.toAbsolutePath().toString())
                 .redirectOutput(ProcessBuilder.Redirect.DISCARD)

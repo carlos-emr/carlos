@@ -1,8 +1,8 @@
 {
- "format": 3,
+ "format": 4,
  "kind": "o19map-schema",
  "generator": "scripts/migration/o19/generate_manifests.py",
- "SCHEMA_MAP_VERSION": "o19map-8+99e99907",
+ "SCHEMA_MAP_VERSION": "o19map-9+dcd84a5b",
  "O19_PROFILE": "on",
  "O19_SOURCE_COMMIT": "a7900d569d3faf741993e5e1da8c14021bbefede",
  "TABLES": {
@@ -595,7 +595,16 @@
    ]
   },
   "OscarCode": {
-   "class": "reference"
+   "class": "merge",
+   "merge_keys": [
+    "OscarCode"
+   ],
+   "surrogate_pk": "id",
+   "cols": [
+    "id",
+    "OscarCode",
+    "description"
+   ]
   },
   "OscarJob": {
    "class": "reference"
@@ -1003,6 +1012,9 @@
    "merge_keys": [
     "status"
    ],
+   "exact_keys": [
+    "status"
+   ],
    "surrogate_pk": "id",
    "cols": [
     "id",
@@ -1014,7 +1026,262 @@
     "editable",
     "short_letter_colour",
     "short_letters"
-   ]
+   ],
+   "clinic_wins": {
+    "cols": [
+     "description",
+     "color",
+     "icon",
+     "active",
+     "short_letter_colour",
+     "short_letters"
+    ],
+    "stock": [
+     [
+      "B",
+      "Billed",
+      "#3ea4e1",
+      "billed.gif",
+      1,
+      0,
+      "BILL"
+     ],
+     [
+      "B",
+      "Billed",
+      "#3ea4e1",
+      "billed.gif",
+      1,
+      null,
+      null
+     ],
+     [
+      "C",
+      "Cancelled",
+      "#999999",
+      "cancel.gif",
+      1,
+      0,
+      "CAN"
+     ],
+     [
+      "C",
+      "Cancelled",
+      "#999999",
+      "cancel.gif",
+      1,
+      null,
+      null
+     ],
+     [
+      "E",
+      "Empty Room",
+      "#FFFF33",
+      "empty.gif",
+      1,
+      0,
+      "EmpRm"
+     ],
+     [
+      "E",
+      "Empty Room",
+      "#FFFF33",
+      "empty.gif",
+      1,
+      null,
+      null
+     ],
+     [
+      "H",
+      "Here",
+      "#00ee00",
+      "here.gif",
+      1,
+      0,
+      "HERE"
+     ],
+     [
+      "H",
+      "Here",
+      "#00ee00",
+      "here.gif",
+      1,
+      null,
+      null
+     ],
+     [
+      "N",
+      "No Show",
+      "#cccccc",
+      "noshow.gif",
+      1,
+      0,
+      "NOSHO"
+     ],
+     [
+      "N",
+      "No Show",
+      "#cccccc",
+      "noshow.gif",
+      1,
+      null,
+      null
+     ],
+     [
+      "P",
+      "Picked",
+      "#FFBBFF",
+      "picked.gif",
+      1,
+      0,
+      "PICK"
+     ],
+     [
+      "P",
+      "Picked",
+      "#FFBBFF",
+      "picked.gif",
+      1,
+      null,
+      null
+     ],
+     [
+      "T",
+      "Daysheet Printed",
+      "#FDFEC7",
+      "todo.gif",
+      1,
+      0,
+      "DSPrt"
+     ],
+     [
+      "T",
+      "Daysheet Printed",
+      "#FDFEC7",
+      "todo.gif",
+      1,
+      null,
+      null
+     ],
+     [
+      "a",
+      "Customized 1",
+      "#897DF8",
+      "1.gif",
+      1,
+      0,
+      "CUST1"
+     ],
+     [
+      "a",
+      "Customized 1",
+      "#897DF8",
+      "1.gif",
+      1,
+      null,
+      null
+     ],
+     [
+      "b",
+      "Customized 2",
+      "#897DF8",
+      "2.gif",
+      1,
+      0,
+      "CUST2"
+     ],
+     [
+      "b",
+      "Customized 2",
+      "#897DF8",
+      "2.gif",
+      1,
+      null,
+      null
+     ],
+     [
+      "c",
+      "Customized 3",
+      "#897DF8",
+      "3.gif",
+      0,
+      0,
+      "CUST3"
+     ],
+     [
+      "c",
+      "Customized 3",
+      "#897DF8",
+      "3.gif",
+      0,
+      null,
+      null
+     ],
+     [
+      "d",
+      "Customized 4",
+      "#897DF8",
+      "4.gif",
+      1,
+      0,
+      "CUST4"
+     ],
+     [
+      "d",
+      "Customized 4",
+      "#897DF8",
+      "4.gif",
+      1,
+      null,
+      null
+     ],
+     [
+      "e",
+      "Customized 5",
+      "#897DF8",
+      "5.gif",
+      1,
+      0,
+      "CUST5"
+     ],
+     [
+      "e",
+      "Customized 5",
+      "#897DF8",
+      "5.gif",
+      1,
+      null,
+      null
+     ],
+     [
+      "f",
+      "Custumized 6",
+      "#897DF8",
+      "6.gif",
+      0,
+      null,
+      null
+     ],
+     [
+      "t",
+      "To Do",
+      "#FDFEC7",
+      "starbill.gif",
+      1,
+      0,
+      "TODO"
+     ],
+     [
+      "t",
+      "To Do",
+      "#FDFEC7",
+      "starbill.gif",
+      1,
+      null,
+      null
+     ]
+    ]
+   }
   },
   "batchEligibility": {
    "class": "reference"
@@ -2795,7 +3062,8 @@
    ],
    "dropped": {
     "dispensingUnits": {
-     "nondefault": "s.`dispensingUnits` IS NOT NULL AND s.`dispensingUnits` <> ''"
+     "nondefault": "s.`dispensingUnits` IS NOT NULL AND s.`dispensingUnits` <> ''",
+     "b3": true
     }
    }
   },
@@ -10030,13 +10298,39 @@
    ]
   },
   "icd10": {
-   "class": "reference"
+   "class": "merge",
+   "merge_keys": [
+    "icd10"
+   ],
+   "surrogate_pk": "id",
+   "cols": [
+    "id",
+    "icd10",
+    "description"
+   ]
   },
   "icd9": {
-   "class": "reference"
+   "class": "merge",
+   "merge_keys": [
+    "icd9"
+   ],
+   "surrogate_pk": "id",
+   "cols": [
+    "id",
+    "icd9",
+    "description"
+   ]
   },
   "ichppccode": {
-   "class": "reference"
+   "class": "merge",
+   "merge_keys": [
+    "ichppccode"
+   ],
+   "cols": [
+    "ichppccode",
+    "diagnostic_code",
+    "description"
+   ]
   },
   "immunizations": {
    "class": "copy",
@@ -10564,7 +10858,20 @@
    ]
   },
   "measurementMap": {
-   "class": "reference"
+   "class": "merge",
+   "merge_keys": [
+    "lab_type",
+    "ident_code",
+    "loinc_code"
+   ],
+   "surrogate_pk": "id",
+   "cols": [
+    "id",
+    "loinc_code",
+    "ident_code",
+    "name",
+    "lab_type"
+   ]
   },
   "measurementType": {
    "class": "merge",
@@ -13024,6 +13331,11 @@
    "lastUpdateUser",
    "lastUpdateDate"
   ],
+  "OscarCode": [
+   "id",
+   "OscarCode",
+   "description"
+  ],
   "PageMonitor": [
    "id",
    "pageName",
@@ -14495,7 +14807,11 @@
    "cds_currentness",
    "cds_dose_text",
    "cds_projection_incomplete",
-   "row_version"
+   "row_version",
+   "archived_before_lifecycle",
+   "archived_date_before_lifecycle",
+   "archived_reason_before_lifecycle",
+   "medication_components"
   ],
   "dsGuidelineProviderMap": [
    "mapid",
@@ -14658,7 +14974,8 @@
    "dosage",
    "custom_instructions",
    "unitName",
-   "dispenseInternal"
+   "dispenseInternal",
+   "medication_components"
   ],
   "favoritesprivilege": [
    "id",
@@ -15476,7 +15793,8 @@
    "familyDrFax",
    "note",
    "allergies",
-   "drugs"
+   "drugs",
+   "otc_reviewed"
   ],
   "formCESD": [
    "ID",
@@ -21643,6 +21961,21 @@
    "user_no",
    "check_flag"
   ],
+  "icd10": [
+   "id",
+   "icd10",
+   "description"
+  ],
+  "icd9": [
+   "id",
+   "icd9",
+   "description"
+  ],
+  "ichppccode": [
+   "ichppccode",
+   "diagnostic_code",
+   "description"
+  ],
   "immunizations": [
    "ID",
    "demographic_no",
@@ -21957,6 +22290,13 @@
    "groupID",
    "groupName",
    "cssID"
+  ],
+  "measurementMap": [
+   "id",
+   "loinc_code",
+   "ident_code",
+   "name",
+   "lab_type"
   ],
   "measurementType": [
    "id",
@@ -22948,6 +23288,7 @@
   "Icd9Synonym": 54,
   "LookupList": 4,
   "LookupListItem": 47,
+  "OscarCode": 1,
   "ProviderPreference": 1,
   "access_type": 125,
   "agency": 1,
@@ -22979,6 +23320,9 @@
   "encountertemplate": 186,
   "frm_labreq_preset": 193,
   "groups_tbl": 1,
+  "icd10": 15971,
+  "icd9": 15364,
+  "ichppccode": 440,
   "issue": 71,
   "lst_admission_status": 2,
   "lst_discharge_reason": 3,
@@ -22989,6 +23333,7 @@
   "lst_program_type": 3,
   "lst_sector": 4,
   "lst_service_restriction": 3,
+  "measurementMap": 817,
   "measurementType": 348,
   "mygroup": 1,
   "program": 33,
@@ -23381,10 +23726,6 @@
   "ctl_billingservice": [
    "service_order"
   ],
-  "dashboard": [
-   "active",
-   "locked"
-  ],
   "default_role_access": [
    "access_id",
    "role_id"
@@ -23426,12 +23767,7 @@
   ],
   "drugs": [
    "archived",
-   "custom_instructions",
-   "hide_cpp",
-   "prn",
-   "start_date_unknown",
-   "takemax",
-   "takemin"
+   "prn"
   ],
   "dsGuidelines": [
    "status"
@@ -23470,13 +23806,9 @@
   ],
   "favorites": [
    "GCN_SEQNO",
-   "custom_instructions",
    "dispenseInternal",
    "nosubs",
-   "prn",
-   "repeat",
-   "takemax",
-   "takemin"
+   "prn"
   ],
   "favoritesprivilege": [
    "opentopublic",
@@ -24774,9 +25106,291 @@
    "position"
   ]
  },
+ "DX_CODE_TABLES": {
+  "icd10": "icd10",
+  "icd9": "icd9",
+  "ichppccode": "ichppccode"
+ },
+ "APPOINTMENT_STATUS_RULES": {
+  "columns": [
+   "status",
+   "description",
+   "color",
+   "icon",
+   "active",
+   "short_letter_colour",
+   "short_letters"
+  ],
+  "stock": [
+   [
+    "B",
+    "Billed",
+    "#3ea4e1",
+    "billed.gif",
+    1,
+    0,
+    "BILL"
+   ],
+   [
+    "B",
+    "Billed",
+    "#3ea4e1",
+    "billed.gif",
+    1,
+    null,
+    null
+   ],
+   [
+    "C",
+    "Cancelled",
+    "#999999",
+    "cancel.gif",
+    1,
+    0,
+    "CAN"
+   ],
+   [
+    "C",
+    "Cancelled",
+    "#999999",
+    "cancel.gif",
+    1,
+    null,
+    null
+   ],
+   [
+    "E",
+    "Empty Room",
+    "#FFFF33",
+    "empty.gif",
+    1,
+    0,
+    "EmpRm"
+   ],
+   [
+    "E",
+    "Empty Room",
+    "#FFFF33",
+    "empty.gif",
+    1,
+    null,
+    null
+   ],
+   [
+    "H",
+    "Here",
+    "#00ee00",
+    "here.gif",
+    1,
+    0,
+    "HERE"
+   ],
+   [
+    "H",
+    "Here",
+    "#00ee00",
+    "here.gif",
+    1,
+    null,
+    null
+   ],
+   [
+    "N",
+    "No Show",
+    "#cccccc",
+    "noshow.gif",
+    1,
+    0,
+    "NOSHO"
+   ],
+   [
+    "N",
+    "No Show",
+    "#cccccc",
+    "noshow.gif",
+    1,
+    null,
+    null
+   ],
+   [
+    "P",
+    "Picked",
+    "#FFBBFF",
+    "picked.gif",
+    1,
+    0,
+    "PICK"
+   ],
+   [
+    "P",
+    "Picked",
+    "#FFBBFF",
+    "picked.gif",
+    1,
+    null,
+    null
+   ],
+   [
+    "T",
+    "Daysheet Printed",
+    "#FDFEC7",
+    "todo.gif",
+    1,
+    0,
+    "DSPrt"
+   ],
+   [
+    "T",
+    "Daysheet Printed",
+    "#FDFEC7",
+    "todo.gif",
+    1,
+    null,
+    null
+   ],
+   [
+    "a",
+    "Customized 1",
+    "#897DF8",
+    "1.gif",
+    1,
+    0,
+    "CUST1"
+   ],
+   [
+    "a",
+    "Customized 1",
+    "#897DF8",
+    "1.gif",
+    1,
+    null,
+    null
+   ],
+   [
+    "b",
+    "Customized 2",
+    "#897DF8",
+    "2.gif",
+    1,
+    0,
+    "CUST2"
+   ],
+   [
+    "b",
+    "Customized 2",
+    "#897DF8",
+    "2.gif",
+    1,
+    null,
+    null
+   ],
+   [
+    "c",
+    "Customized 3",
+    "#897DF8",
+    "3.gif",
+    0,
+    0,
+    "CUST3"
+   ],
+   [
+    "c",
+    "Customized 3",
+    "#897DF8",
+    "3.gif",
+    0,
+    null,
+    null
+   ],
+   [
+    "d",
+    "Customized 4",
+    "#897DF8",
+    "4.gif",
+    1,
+    0,
+    "CUST4"
+   ],
+   [
+    "d",
+    "Customized 4",
+    "#897DF8",
+    "4.gif",
+    1,
+    null,
+    null
+   ],
+   [
+    "e",
+    "Customized 5",
+    "#897DF8",
+    "5.gif",
+    1,
+    0,
+    "CUST5"
+   ],
+   [
+    "e",
+    "Customized 5",
+    "#897DF8",
+    "5.gif",
+    1,
+    null,
+    null
+   ],
+   [
+    "f",
+    "Custumized 6",
+    "#897DF8",
+    "6.gif",
+    0,
+    null,
+    null
+   ],
+   [
+    "t",
+    "To Do",
+    "#FDFEC7",
+    "starbill.gif",
+    1,
+    0,
+    "TODO"
+   ],
+   [
+    "t",
+    "To Do",
+    "#FDFEC7",
+    "starbill.gif",
+    1,
+    null,
+    null
+   ]
+  ],
+  "carlos": [
+   "B",
+   "C",
+   "E",
+   "H",
+   "N",
+   "P",
+   "T",
+   "a",
+   "b",
+   "c",
+   "d",
+   "e",
+   "f",
+   "h",
+   "t"
+  ],
+  "carlos_added": [
+   "f",
+   "h"
+  ]
+ },
  "PROFILES": {
   "bc": {
-   "SCHEMA_MAP_VERSION": "o19map-8+721abab3",
+   "SCHEMA_MAP_VERSION": "o19map-9+2655ba86",
    "O19_PROFILE": "bc",
    "TABLES": {
     "AppDefinition": {
@@ -25368,7 +25982,16 @@
      ]
     },
     "OscarCode": {
-     "class": "reference"
+     "class": "merge",
+     "merge_keys": [
+      "OscarCode"
+     ],
+     "surrogate_pk": "id",
+     "cols": [
+      "id",
+      "OscarCode",
+      "description"
+     ]
     },
     "OscarJob": {
      "class": "reference"
@@ -25776,6 +26399,9 @@
      "merge_keys": [
       "status"
      ],
+     "exact_keys": [
+      "status"
+     ],
      "surrogate_pk": "id",
      "cols": [
       "id",
@@ -25787,7 +26413,262 @@
       "editable",
       "short_letter_colour",
       "short_letters"
-     ]
+     ],
+     "clinic_wins": {
+      "cols": [
+       "description",
+       "color",
+       "icon",
+       "active",
+       "short_letter_colour",
+       "short_letters"
+      ],
+      "stock": [
+       [
+        "B",
+        "Billed",
+        "#3ea4e1",
+        "billed.gif",
+        1,
+        0,
+        "BILL"
+       ],
+       [
+        "B",
+        "Billed",
+        "#3ea4e1",
+        "billed.gif",
+        1,
+        null,
+        null
+       ],
+       [
+        "C",
+        "Cancelled",
+        "#999999",
+        "cancel.gif",
+        1,
+        0,
+        "CAN"
+       ],
+       [
+        "C",
+        "Cancelled",
+        "#999999",
+        "cancel.gif",
+        1,
+        null,
+        null
+       ],
+       [
+        "E",
+        "Empty Room",
+        "#FFFF33",
+        "empty.gif",
+        1,
+        0,
+        "EmpRm"
+       ],
+       [
+        "E",
+        "Empty Room",
+        "#FFFF33",
+        "empty.gif",
+        1,
+        null,
+        null
+       ],
+       [
+        "H",
+        "Here",
+        "#00ee00",
+        "here.gif",
+        1,
+        0,
+        "HERE"
+       ],
+       [
+        "H",
+        "Here",
+        "#00ee00",
+        "here.gif",
+        1,
+        null,
+        null
+       ],
+       [
+        "N",
+        "No Show",
+        "#cccccc",
+        "noshow.gif",
+        1,
+        0,
+        "NOSHO"
+       ],
+       [
+        "N",
+        "No Show",
+        "#cccccc",
+        "noshow.gif",
+        1,
+        null,
+        null
+       ],
+       [
+        "P",
+        "Picked",
+        "#FFBBFF",
+        "picked.gif",
+        1,
+        0,
+        "PICK"
+       ],
+       [
+        "P",
+        "Picked",
+        "#FFBBFF",
+        "picked.gif",
+        1,
+        null,
+        null
+       ],
+       [
+        "T",
+        "Daysheet Printed",
+        "#FDFEC7",
+        "todo.gif",
+        1,
+        0,
+        "DSPrt"
+       ],
+       [
+        "T",
+        "Daysheet Printed",
+        "#FDFEC7",
+        "todo.gif",
+        1,
+        null,
+        null
+       ],
+       [
+        "a",
+        "Customized 1",
+        "#897DF8",
+        "1.gif",
+        1,
+        0,
+        "CUST1"
+       ],
+       [
+        "a",
+        "Customized 1",
+        "#897DF8",
+        "1.gif",
+        1,
+        null,
+        null
+       ],
+       [
+        "b",
+        "Customized 2",
+        "#897DF8",
+        "2.gif",
+        1,
+        0,
+        "CUST2"
+       ],
+       [
+        "b",
+        "Customized 2",
+        "#897DF8",
+        "2.gif",
+        1,
+        null,
+        null
+       ],
+       [
+        "c",
+        "Customized 3",
+        "#897DF8",
+        "3.gif",
+        0,
+        0,
+        "CUST3"
+       ],
+       [
+        "c",
+        "Customized 3",
+        "#897DF8",
+        "3.gif",
+        0,
+        null,
+        null
+       ],
+       [
+        "d",
+        "Customized 4",
+        "#897DF8",
+        "4.gif",
+        1,
+        0,
+        "CUST4"
+       ],
+       [
+        "d",
+        "Customized 4",
+        "#897DF8",
+        "4.gif",
+        1,
+        null,
+        null
+       ],
+       [
+        "e",
+        "Customized 5",
+        "#897DF8",
+        "5.gif",
+        1,
+        0,
+        "CUST5"
+       ],
+       [
+        "e",
+        "Customized 5",
+        "#897DF8",
+        "5.gif",
+        1,
+        null,
+        null
+       ],
+       [
+        "f",
+        "Custumized 6",
+        "#897DF8",
+        "6.gif",
+        0,
+        null,
+        null
+       ],
+       [
+        "t",
+        "To Do",
+        "#FDFEC7",
+        "starbill.gif",
+        1,
+        0,
+        "TODO"
+       ],
+       [
+        "t",
+        "To Do",
+        "#FDFEC7",
+        "starbill.gif",
+        1,
+        null,
+        null
+       ]
+      ]
+     }
     },
     "batchEligibility": {
      "class": "reference"
@@ -27534,7 +28415,8 @@
      ],
      "dropped": {
       "dispensingUnits": {
-       "nondefault": "s.`dispensingUnits` IS NOT NULL AND s.`dispensingUnits` <> ''"
+       "nondefault": "s.`dispensingUnits` IS NOT NULL AND s.`dispensingUnits` <> ''",
+       "b3": true
       }
      }
     },
@@ -39779,13 +40661,39 @@
      ]
     },
     "icd10": {
-     "class": "reference"
+     "class": "merge",
+     "merge_keys": [
+      "icd10"
+     ],
+     "surrogate_pk": "id",
+     "cols": [
+      "id",
+      "icd10",
+      "description"
+     ]
     },
     "icd9": {
-     "class": "reference"
+     "class": "merge",
+     "merge_keys": [
+      "icd9"
+     ],
+     "surrogate_pk": "id",
+     "cols": [
+      "id",
+      "icd9",
+      "description"
+     ]
     },
     "ichppccode": {
-     "class": "reference"
+     "class": "merge",
+     "merge_keys": [
+      "ichppccode"
+     ],
+     "cols": [
+      "ichppccode",
+      "diagnostic_code",
+      "description"
+     ]
     },
     "immunizations": {
      "class": "copy",
@@ -40310,7 +41218,20 @@
      ]
     },
     "measurementMap": {
-     "class": "reference"
+     "class": "merge",
+     "merge_keys": [
+      "lab_type",
+      "ident_code",
+      "loinc_code"
+     ],
+     "surrogate_pk": "id",
+     "cols": [
+      "id",
+      "loinc_code",
+      "ident_code",
+      "name",
+      "lab_type"
+     ]
     },
     "measurementType": {
      "class": "merge",
@@ -43079,6 +44000,11 @@
      "lastUpdateUser",
      "lastUpdateDate"
     ],
+    "OscarCode": [
+     "id",
+     "OscarCode",
+     "description"
+    ],
     "PageMonitor": [
      "id",
      "pageName",
@@ -44515,7 +45441,11 @@
      "cds_currentness",
      "cds_dose_text",
      "cds_projection_incomplete",
-     "row_version"
+     "row_version",
+     "archived_before_lifecycle",
+     "archived_date_before_lifecycle",
+     "archived_reason_before_lifecycle",
+     "medication_components"
     ],
     "dsGuidelineProviderMap": [
      "mapid",
@@ -44678,7 +45608,8 @@
      "dosage",
      "custom_instructions",
      "unitName",
-     "dispenseInternal"
+     "dispenseInternal",
+     "medication_components"
     ],
     "favoritesprivilege": [
      "id",
@@ -49795,7 +50726,8 @@
      "familyDrFax",
      "note",
      "allergies",
-     "drugs"
+     "drugs",
+     "otc_reviewed"
     ],
     "formCESD": [
      "ID",
@@ -55804,6 +56736,21 @@
      "user_no",
      "check_flag"
     ],
+    "icd10": [
+     "id",
+     "icd10",
+     "description"
+    ],
+    "icd9": [
+     "id",
+     "icd9",
+     "description"
+    ],
+    "ichppccode": [
+     "ichppccode",
+     "diagnostic_code",
+     "description"
+    ],
     "immunizations": [
      "ID",
      "demographic_no",
@@ -56115,6 +57062,13 @@
      "groupID",
      "groupName",
      "cssID"
+    ],
+    "measurementMap": [
+     "id",
+     "loinc_code",
+     "ident_code",
+     "name",
+     "lab_type"
     ],
     "measurementType": [
      "id",
@@ -57357,6 +58311,7 @@
     "Icd9Synonym": 54,
     "LookupList": 2,
     "LookupListItem": 5,
+    "OscarCode": 1,
     "ProviderPreference": 1,
     "access_type": 125,
     "agency": 1,
@@ -57387,6 +58342,9 @@
     "encounterForm": 54,
     "encountertemplate": 186,
     "groups_tbl": 1,
+    "icd10": 15971,
+    "icd9": 15364,
+    "ichppccode": 440,
     "issue": 71,
     "lst_admission_status": 2,
     "lst_discharge_reason": 3,
@@ -57398,6 +58356,7 @@
     "lst_sector": 4,
     "lst_service_restriction": 3,
     "measurementGroup": 227,
+    "measurementMap": 817,
     "measurementType": 348,
     "mygroup": 1,
     "pharmacyInfo": 677,
@@ -57607,10 +58566,6 @@
     "ctl_billingservice_sex_rules": [
      "gender"
     ],
-    "dashboard": [
-     "active",
-     "locked"
-    ],
     "default_role_access": [
      "access_id",
      "role_id"
@@ -57652,12 +58607,7 @@
     ],
     "drugs": [
      "archived",
-     "custom_instructions",
-     "hide_cpp",
-     "prn",
-     "start_date_unknown",
-     "takemax",
-     "takemin"
+     "prn"
     ],
     "dsGuidelines": [
      "status"
@@ -57696,13 +58646,9 @@
     ],
     "favorites": [
      "GCN_SEQNO",
-     "custom_instructions",
      "dispenseInternal",
      "nosubs",
-     "prn",
-     "repeat",
-     "takemax",
-     "takemin"
+     "prn"
     ],
     "favoritesprivilege": [
      "opentopublic",

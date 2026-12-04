@@ -1,0 +1,31 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "d57aee4af88352b10ce93f64b9b943488be196ee",
+  "comparisonSha256": "8a12b3792001b716313ee9794f14f2411fbd369c6483bd9334694718599d0997",
+  "baselineCommit": "8e53d92b3178ebcf033dcbab2923b224fc9262db",
+  "baselineSourceTree": "d57aee4af88352b10ce93f64b9b943488be196ee",
+  "baselineReportSha256": "2420b412ae321e1de97843fab5e3bf49c9f2de22cab79227e285526030027421",
+  "baselineLane": "Focused JDK 25 and JaCoCo 0.8.16 verification of the confirmed review findings for PR #6443 using local unit and H2 integration suites.",
+  "baselineTestCounts": {
+    "tests": 77,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineTestCountFormat": "Surefire testcase elements across hashed XML reports. Maven summarized 77 events, including 0 outside this report inventory.",
+  "baselineTestReportsSha256": "e9d88bf2a19881258f4ab7d7dfdcecfe8d0b15ae5e76a55c3861bd1227cec0db",
+  "baselineTestReportsHashFormat": "SHA-256 of a report-relative-name-to-SHA-256 JSON object, sorted keys, compact separators and a final LF",
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.lab.ca.all.LabMeasurementFilingServiceUnitTest",
+    "io.github.carlos_emr.carlos.utility.LogSafeUnitTest"
+  ],
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/LabMeasurementFilingService.java": {
+      "lines": 85.71428571428571,
+      "instructions": 84.0958605664488,
+      "branches": 78.84615384615384,
+      "sourceBlob": "49c79ae344a823ff73b7f8d8b04506aa63a68cbd"
+    }
+  }
+}

@@ -27,7 +27,7 @@
 const { authenticatedProbe } = require('./lib/authenticated-probe');
 const h = require('./lib/playwright-harness');
 const { runWorkflow, expectValue } = require('./lib/workflow-session');
-const { waitForNavbars } = require('./echart-navbar-modules-playwright-checks');
+const { watchNavbarRecovery } = require('./echart-navbar-modules-playwright-checks');
 const { authzReadFixture } = require('./lib/authz-read-fixture');
 const { signIn } = require('./lib/authz-read-probe');
 
@@ -77,15 +77,6 @@ const isPhotoRequest = patient => response => {
     && url.searchParams.get('clientId') === patient;
 };
 
-// The chart releases its note lock with a sendBeacon on pagehide; when the image manager
-// reloads the chart, Chromium aborts that ping as the document unloads. Consume only that
-// entry, only from this reload (as encounter-header-i18n does); every other signal stays strict.
-function consumeUnloadBeacon(recorder, since) {
-  const added = recorder.requestFailures.splice(since);
-  recorder.requestFailures.push(...added.filter(entry => !(entry.resourceType === 'ping'
-    && entry.errorText === 'net::ERR_ABORTED' && new URL(entry.url).pathname.endsWith('/CaseManagementEntry'))));
-}
-
 /** Consume only the HTTP 400 document whose rendered error this step has asserted. */
 function consumeBadRequest(recorder, since, url) {
   const index = recorder.badResponses.findIndex((entry, i) => i >= since.responses
@@ -98,6 +89,7 @@ function consumeBadRequest(recorder, since, url) {
   }
 }
 
+
 async function workflow(s) {
   const { sql, patient } = s;
   const stored = () => sql.rows(`SELECT image_type,SHA2(FROM_BASE64(contents),256) FROM client_image
@@ -108,7 +100,8 @@ async function workflow(s) {
       'The owned patient photo rows were not removed');
   });
   h.assert(stored().length === 0, 'The new owned patient already has a photo');
-  let chart = await s.chart();
+  const chart = await s.chart();
+  const waitForReloadedNavbars = watchNavbarRecovery(chart, s.recorder);
 
   async function openManager() {
     const manager = await s.popup(chart, photo(chart).first(), 'client-image-manager');
@@ -131,8 +124,7 @@ async function workflow(s) {
       manager.locator('button[type="submit"]', { hasText: 'Upload' }).click(),
     ]);
     h.assert(post.status() === 200, `The photo upload answered HTTP ${post.status()}`);
-    await waitForNavbars(chart, 20000);
-    consumeUnloadBeacon(s.recorder, since);
+    await waitForReloadedNavbars(since);
     return image;
   }
 
@@ -237,8 +229,7 @@ async function workflow(s) {
     });
     h.assert(dialogs.length === 1 && dialogs[0].type === 'confirm', 'Clear Photo did not ask exactly once to confirm');
     await expectValue(sql, `SELECT COUNT(*) FROM client_image WHERE demographic_no=${patient}`, '0', 'Clear Photo left the photo row');
-    await waitForNavbars(chart, 20000);
-    consumeUnloadBeacon(s.recorder, since);
+    await waitForReloadedNavbars(since);
     h.assert(await photo(chart).getAttribute('alt') === 'No_Id_Photo', 'The chart still shows a photo after Clear Photo');
   });
 
@@ -309,8 +300,7 @@ async function workflow(s) {
       ]);
     });
     h.assert(dialogs.length === 1 && dialogs[0].type === 'confirm', 'Clear Photo did not ask exactly once to confirm');
-    await waitForNavbars(chart, 20000);
-    consumeUnloadBeacon(s.recorder, since);
+    await waitForReloadedNavbars(since);
   });
 
   // Holds only the assertion finding 156 broke (the step name is the one the suite manifest pinned).
@@ -452,4 +442,4 @@ async function workflow(s) {
 }
 
 if (require.main === module) runWorkflow('patient-photo-upload', workflow, { openPatient: true });
-module.exports = { workflow };
+module.exports = { workflow, watchNavbarRecovery };

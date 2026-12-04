@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.web;
 
+import io.github.carlos_emr.carlos.test.support.ProjectTestPaths;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -49,7 +50,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 @Tag("unit")
 class JspRequestContextPathRegressionTest {
 
-    private static final Path WEBAPP_ROOT = resolveProjectPath(Path.of("src/main/webapp"));
+    private static final Path WEBAPP_ROOT = ProjectTestPaths.directory("src/main/webapp");
     private static final Path JSP_ROOT = WEBAPP_ROOT.resolve("WEB-INF/jsp");
     // An EL expression that reads the nonexistent "request" object, e.g. ${request.contextPath}.
     private static final Pattern REQUEST_EL = Pattern.compile("\\$\\{\\s*request\\.");
@@ -103,15 +104,4 @@ class JspRequestContextPathRegressionTest {
         return name.endsWith(".jsp") || name.endsWith(".jspf") || name.endsWith(".tag");
     }
 
-    private static Path resolveProjectPath(Path relativePath) {
-        Path current = Path.of(System.getProperty("basedir", System.getProperty("user.dir"))).toAbsolutePath().normalize();
-        for (int checkedParents = 0; current != null && checkedParents < 6; checkedParents++) {
-            Path candidate = current.resolve(relativePath).normalize();
-            if (Files.isDirectory(candidate)) {
-                return candidate;
-            }
-            current = current.getParent();
-        }
-        throw new IllegalStateException("Cannot find " + relativePath);
-    }
 }

@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/DrugDao.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "b6741c6fc968a7762f994e0377384a58c418fcb5"
+  },
+  "evidenceSha256": "6af11e58a125b68d83bb3192bc64741826683c360151cdf2b4c076a6acde6484"
+}
