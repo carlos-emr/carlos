@@ -73,6 +73,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.TimeUnit;
 import java.util.function.LongSupplier;
 import jakarta.annotation.Resource;
 import jakarta.servlet.http.HttpServletRequest;
@@ -134,7 +135,7 @@ public class OAuthInterceptor implements PhaseInterceptor<Message> {
     @Resource
     private OAuth1SignatureVerifier verifier;
 
-    private FailureAuditBudget failureAuditBudget = new FailureAuditBudget(System::currentTimeMillis);
+    private FailureAuditBudget failureAuditBudget = new FailureAuditBudget();
 
     /**
      * Consumer keys already warned about holding a token with no granted scopes, so the operator WARN is
@@ -149,7 +150,7 @@ public class OAuthInterceptor implements PhaseInterceptor<Message> {
      * signature or timestamp check. Kept apart from {@link #failureAuditBudget} so an anonymous flood that
      * exhausts the server-wide budget cannot also hide attempts against a real client's credentials.
      */
-    private FailureAuditBudget knownClientFailureAuditBudget = new FailureAuditBudget(System::currentTimeMillis);
+    private FailureAuditBudget knownClientFailureAuditBudget = new FailureAuditBudget();
 
     @Override
     public String getPhase() { return Phase.READ; }
@@ -398,19 +399,37 @@ public class OAuthInterceptor implements PhaseInterceptor<Message> {
                 .build();
         private final Window serverWindow = new Window();
 
+        /** A budget on {@link #monotonicMillis()}, the clock every production interceptor uses. */
+        public FailureAuditBudget() {
+            this(FailureAuditBudget::monotonicMillis);
+        }
+
+        /**
+         * @param clock milliseconds from an arbitrary origin, which should never run backwards: a reading
+         *              before the open window's start counts in that window rather than reopening it
+         */
         public FailureAuditBudget(LongSupplier clock) {
             this.clock = clock;
         }
 
+        /**
+         * Milliseconds from {@link System#nanoTime()}, which never runs backwards, whatever happens to the
+         * wall clock.
+         *
+         * @return a reading in milliseconds, meaningful only as a difference from another reading
+         */
+        public static long monotonicMillis() {
+            return TimeUnit.NANOSECONDS.toMillis(System.nanoTime());
+        }
+
         public Decision admit(String address) {
-            long now = clock.getAsLong();
             String key = (address == null || address.isBlank()) ? UNKNOWN_ADDRESS : address;
-            int addressCount = addressWindows.get(key, k -> new Window()).increment(now);
+            int addressCount = addressWindows.get(key, k -> new Window()).increment(clock);
             if (addressCount > PER_ADDRESS_LIMIT + 1) {
                 return Decision.SUPPRESS;
             }
             // Only rows that would be written count against the server-wide budget.
-            int serverCount = serverWindow.increment(now);
+            int serverCount = serverWindow.increment(clock);
             if (serverCount > SERVER_WIDE_LIMIT + 1) {
                 return Decision.SUPPRESS;
             }
@@ -423,18 +442,21 @@ public class OAuthInterceptor implements PhaseInterceptor<Message> {
         /**
          * A fixed window: the count resets once {@link #WINDOW_MILLIS} has passed since it opened.
          *
-         * <p>{@link #admit} reads the clock before it takes this lock, so a call paused between the two can
-         * arrive with a time just before a window another call has since opened. That call counts in the open
-         * window; reopening it would hand out a second full allowance in the same minute. Only a time a whole
-         * window or more before the start (the wall clock was set back) opens a fresh window, so a clock change
-         * cannot hold suppression for more than one extra window.
+         * <p>The clock is read inside this lock, so readings reach a window in the order they were taken and a
+         * call paused before counting cannot bring an old time to a window another call has since opened. A
+         * reading before the window's start (only possible with a clock that runs backwards, which the
+         * production clock never does) counts in the open window and never reopens it: reopening would hand
+         * out a second full allowance in the same minute.
          */
         private static final class Window {
-            private long start = Long.MIN_VALUE;
+            private boolean opened;
+            private long start;
             private int count;
 
-            synchronized int increment(long now) {
-                if (start == Long.MIN_VALUE || now - start >= WINDOW_MILLIS || start - now >= WINDOW_MILLIS) {
+            synchronized int increment(LongSupplier clock) {
+                long now = clock.getAsLong();
+                if (!opened || now - start >= WINDOW_MILLIS) {
+                    opened = true;
                     start = now;
                     count = 0;
                 }
