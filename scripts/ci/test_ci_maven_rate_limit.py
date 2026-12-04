@@ -4,8 +4,9 @@
 Maven Central answers GitHub-hosted runners with HTTP 429. Plain Maven then backs off for
 about five minutes per request before it gives up, so a job that has to fetch two
 artifacts spends ten minutes and fails with no build or test evidence at all. The
-dev-container wrapper caps that backoff and retries the same command once through the
-Google Cloud mirror of Central; a failure that is not a Central 429 is never retried.
+dev-container wrapper caps that backoff and runs the same command once more through the
+Google Cloud mirror of Central, but only when a Central 429 failed the build before any
+test started: any other failure, or a run whose tests had started, is never repeated.
 """
 import json
 import os
@@ -16,11 +17,24 @@ import sys
 import tempfile
 import unittest
 
+from defusedxml import ElementTree
+
 ROOT = Path(__file__).resolve().parents[2]
 WRAPPER = '/workspace/.github/actions/dev-container/bin/mvn'
-# `make` (.devcontainer/development/scripts/make) calls `mvn` by name.
-PATH_EXPORT = 'export PATH="/workspace/.github/actions/dev-container/bin:$PATH"'
+SETTINGS = ROOT / '.github/actions/dev-container/maven-alternate-central-settings.xml'
+GOOGLE_CENTRAL = 'https://storage.googleapis.com/maven-central/maven2'
 WORKFLOWS = ('cds-transfer.yml', 'cds-import-native.yml', 'cds-export-resources.yml', 'maven-project.yml')
+# `make` (.devcontainer/development/scripts/make), a bare `mvn` and the Maven scripts in
+# maven-project.yml look Maven up on PATH, so their container script must first put the
+# wrapper on the container's own PATH: escaped in a double-quoted script, so that the
+# runner's shell leaves it alone.
+PATH_EXPORTS = {
+    '"': r'export PATH=/workspace/.github/actions/dev-container/bin:\$PATH',
+    "'": 'export PATH="/workspace/.github/actions/dev-container/bin:$PATH"',
+}
+CONTAINER_SCRIPT = re.compile(r'''docker exec [^\n]*?\bbash -e?c (["'])''')
+# Every Maven command: bare, or behind any path, an absolute /usr/bin/mvn included.
+MAVEN = re.compile(r'''(?<![\w.-])(?:[^\s'"=]*/)?mvn(?![\w.-])''')
 # Verbatim from a CDS job that Central throttled (only the timestamp prefix removed).
 CENTRAL_RATE_LIMIT = (
     '[ERROR] Non-resolvable import POM: The following artifacts could not be resolved: '
@@ -37,58 +51,89 @@ SUREFIRE_PROVIDER_RATE_LIMIT = (
     '(https://repo.maven.apache.org/maven2): transfer failed for '
     'https://repo.maven.apache.org/maven2/org/apache/maven/surefire/surefire-junit-platform/3.5.6/'
     'surefire-junit-platform-3.5.6.pom, status: 429 -> [Help 1]')
+# Verbatim from the build job Central throttled: its make runs Maven without -B, so the
+# level tag is coloured.
+BUILD_JOB_RATE_LIMIT = (
+    '[\x1b[1;31mERROR\x1b[m]     Non-resolvable import POM: The following artifacts could not be '
+    'resolved: org.springframework:spring-framework-bom:pom:7.0.11 (absent): Could not transfer artifact '
+    'org.springframework:spring-framework-bom:pom:7.0.11 from/to central '
+    '(https://repo.maven.apache.org/maven2): transfer failed for '
+    'https://repo.maven.apache.org/maven2/org/springframework/spring-framework-bom/7.0.11/'
+    'spring-framework-bom-7.0.11.pom, status: 429 @ line 500, column 25 -> \x1b[1m[Help 2]\x1b[m')
 
 
 def workflow(name):
     return (ROOT / '.github' / 'workflows' / name).read_text()
 
 
-def run_blocks(text):
-    """Each step's run: value, inline or block, as written in the workflow."""
-    lines = text.splitlines()
-    for index, line in enumerate(lines):
-        match = re.match(r'^(\s*)(?:- )?run:(.*)$', line)
-        if match:
-            block = [match.group(2)]
-            for following in lines[index + 1:]:
-                if following.strip() and len(following) - len(following.lstrip()) <= len(match.group(1)):
-                    break
-                block.append(following)
-            yield '\n'.join(block)
+def wrapper_first_on_path(text, position):
+    """Whether the command at this offset of a workflow runs in a container script that
+    put the wrapper first on the container's PATH before reaching it."""
+    for opener in CONTAINER_SCRIPT.finditer(text, 0, position):
+        quote, end = opener.group(1), opener.end()
+        while True:
+            end = text.index(quote, end)
+            if quote == "'" or text[end - 1] != '\\':
+                break
+            end += 1
+        if position < end:
+            return PATH_EXPORTS[quote] in text[opener.end():position]
+    return False
+
+
+def central_urls(settings):
+    """Where Maven fetches Central's artifacts and its plugins from under these settings."""
+    namespaces = {'s': 'http://maven.apache.org/SETTINGS/1.0.0'}
+    root = ElementTree.parse(settings).getroot()
+    active = {(profile.text or '').strip()
+              for profile in root.iterfind('s:activeProfiles/s:activeProfile', namespaces)}
+    urls = {}
+    for profile in root.iterfind('s:profiles/s:profile', namespaces):
+        if profile.findtext('s:id', namespaces=namespaces) in active:
+            for kind, element in (('repositories', 'repository'), ('pluginRepositories', 'pluginRepository')):
+                for repository in profile.iterfind(f's:{kind}/s:{element}', namespaces):
+                    if repository.findtext('s:id', namespaces=namespaces) == 'central':
+                        urls[kind] = repository.findtext('s:url', namespaces=namespaces)
+    for mirror in root.iterfind('s:mirrors/s:mirror', namespaces):
+        mirrored = {pattern.strip() for pattern in mirror.findtext('s:mirrorOf', '', namespaces).split(',')}
+        if '!central' not in mirrored and mirrored & {'*', 'central', 'external:*'}:
+            # A mirror of Central answers every request for it, artifacts and plugins alike.
+            urls = dict.fromkeys(('repositories', 'pluginRepositories'),
+                                 mirror.findtext('s:url', namespaces=namespaces))
+    return urls
 
 
 class CiMavenRateLimitTest(unittest.TestCase):
-    def test_workflows_run_container_maven_only_through_the_wrapper(self):
+    def test_workflows_run_maven_only_through_the_wrapper(self):
         for name in WORKFLOWS:
-            with self.subTest(workflow=name):
-                text = workflow(name)
-                bare = re.findall(r'(?<![\w./-])mvn(?![\w.-])', text)
-                self.assertEqual(bare, [], name + ' must run Maven through ' + WRAPPER)
-                self.assertIn(WRAPPER, text)
+            text = workflow(name)
+            commands = list(MAVEN.finditer(text))
+            self.assertIn(WRAPPER, [command.group(0) for command in commands], name)
+            for command in commands:
+                if command.group(0) == WRAPPER:
+                    continue
+                with self.subTest(workflow=name, maven=command.group(0)):
+                    # A bare mvn is the wrapper only where the wrapper is first on PATH.
+                    self.assertEqual(command.group(0), 'mvn', name + ' must run Maven through ' + WRAPPER)
+                    self.assertTrue(wrapper_first_on_path(text, command.start()),
+                                    name + ' runs a bare mvn without the wrapper first on PATH')
 
     def test_container_make_targets_find_the_wrapper_first_on_path(self):
-        targets = []
-        for name in WORKFLOWS:
-            for block in run_blocks(workflow(name)):
-                targets.extend((name, block, match) for match in re.finditer(r'^\s*make\b.*$', block, re.M))
+        targets = [(name, text, target) for name in WORKFLOWS for text in [workflow(name)]
+                   for target in re.finditer(r'^\s*make\b.*$', text, re.M)]
         self.assertTrue(targets)
-        for name, block, match in targets:
-            with self.subTest(workflow=name, target=match.group(0).strip()):
-                script = re.search(r"bash -e?c '", block)
-                # Single quotes, so $PATH is the container's and not the runner's.
-                self.assertIsNotNone(script, 'make must run in a single-quoted container script')
-                self.assertIn(PATH_EXPORT, block[script.end():match.start()])
+        for name, text, target in targets:
+            with self.subTest(workflow=name, target=target.group(0).strip()):
+                self.assertTrue(wrapper_first_on_path(text, target.start()),
+                                name + ' runs make without the wrapper first on the container PATH')
 
     def test_container_scripts_find_the_wrapper_first_on_path(self):
-        blocks = list(run_blocks(workflow('maven-project.yml')))
+        text = workflow('maven-project.yml')
         for script in ('check-ci-permission-test.sh', 'compile-edit-appointment-jsp.sh'):
             with self.subTest(script=script):
-                invocation = f'bash scripts/{script}'
-                prefixes = [block.split(invocation, 1)[0] for block in blocks if invocation in block]
-                self.assertEqual(len(prefixes), 1)
-                shell = re.search(r"docker exec carlos-tomcat-dev bash -e?c '", prefixes[0])
-                self.assertIsNotNone(shell)
-                self.assertIn(PATH_EXPORT, prefixes[0][shell.end():])
+                invocations = [match.start() for match in re.finditer(re.escape(f'bash scripts/{script}'), text)]
+                self.assertEqual(len(invocations), 1)
+                self.assertTrue(wrapper_first_on_path(text, invocations[0]))
 
     def test_native_tier_runs_its_maven_commands_through_the_wrapper(self):
         invocations = [(name, line.strip()) for name in WORKFLOWS
@@ -156,7 +201,7 @@ sys.exit(int(os.environ['MVN_TEST_TEE_STATUS']))
             return completed, json.loads(calls.read_text())
 
     def test_wrapper_retries_a_quiet_central_rate_limit_once_through_the_mirror(self):
-        for message in (CENTRAL_RATE_LIMIT, SUREFIRE_PROVIDER_RATE_LIMIT):
+        for message in (CENTRAL_RATE_LIMIT, SUREFIRE_PROVIDER_RATE_LIMIT, BUILD_JOB_RATE_LIMIT):
             with self.subTest(message=message):
                 completed, calls = self.run_wrapper(message, 1)
                 self.assertEqual(completed.returncode, 0, completed.stdout + completed.stderr)
@@ -166,7 +211,10 @@ sys.exit(int(os.environ['MVN_TEST_TEE_STATUS']))
                     self.assertEqual(call[-3:], ['-B', '-q', 'surefire:test'])
                 self.assertNotIn('--settings', calls[0])
                 settings = Path(calls[1][calls[1].index('--settings') + 1]).resolve()
-                self.assertEqual(settings, ROOT / '.github/actions/dev-container/maven-alternate-central-settings.xml')
+                self.assertEqual(settings, SETTINGS)
+                # The retry must not reach Central itself, for artifacts or for plugins.
+                self.assertEqual(central_urls(settings),
+                                 {'repositories': GOOGLE_CENTRAL, 'pluginRepositories': GOOGLE_CENTRAL})
 
     def test_wrapper_never_repeats_a_run_that_failed_for_another_reason(self):
         completed, calls = self.run_wrapper('[ERROR] Tests run: 3, Failures: 1, Errors: 0, Skipped: 0', 1)
