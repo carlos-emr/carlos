@@ -281,5 +281,9 @@ def health(gateway):
             "model": gateway.config["model"], "digest": live["digest"] if live else None,
             "ollama_version": live.get("ollama_version") if live else None, "num_ctx": ollama_upstream.NUM_CTX,
             "prescreen": gateway.config["prescreen"] is True,
+            # The fence changes the model's answers (measured 2 Dec: 4 of 42 development notes refused with it on), so the
+            # setting the pilot runs must be the one the freeze measured: reported here, recorded by freeze_v2, checked by CARLOS's
+            # freeze-day assertion. It lives in the private config, which code_sha256 does not cover.
+            "prescreen_fence": gateway.config["prescreen_fence"] is True,
             "real_text_permitted": bool(gateway.real_text_permitted and live),
             "code_sha256": code_identity()}

@@ -395,10 +395,20 @@ class LocalModeTest(unittest.TestCase):
         self.assertEqual(200, status)
         self.assertEqual({"service": "carlos-clinic-ai-gateway", "mode": "local", "upstream": "ollama-local",
                           "model": MODEL, "digest": DIGEST, "ollama_version": "0.13.0", "num_ctx": 32768,
-                          "prescreen": True, "real_text_permitted": True},
+                          "prescreen": True, "prescreen_fence": False, "real_text_permitted": True},
                          {key: value for key, value in health.items() if key != "code_sha256"})
         self.assertRegex(health["code_sha256"], "^[0-9a-f]{64}$")
         self.assertEqual([], self.chats())
+
+    def test_health_reports_the_fence_setting_the_gateway_runs(self):
+        # The fence changes the answers, and the private config is outside code_sha256: the freeze can only pin the setting
+        # the pilot runs if /health says which one it is. Absent means the default, off.
+        for fence, expected in ((None, False), (False, False), (True, True)):
+            gateway = self.gateway(self.read(self.config(prescreen_fence=fence)))
+            self.assertIs(expected, local_mode.health(gateway)["prescreen_fence"], fence)
+        # Only a real boolean is accepted, so "false" can never be read as on (or reported as off).
+        with self.assertRaises(ValueError):
+            self.read(self.config(prescreen_fence="false"))
 
     def test_code_identity_covers_every_resource_the_gateway_reads(self):
         # A copy of the resources, so no file of the repository is changed: editing any one of the five the gateway
