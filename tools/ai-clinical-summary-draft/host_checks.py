@@ -69,8 +69,10 @@ def date_findings(output, sources):
 # A claim that opens with a date and then says the patient presented, was admitted, was diagnosed ...: an event that happened
 # BEFORE the note. The note's own date is the date of the note, not of that event (a ward round's "Presenting complaint:
 # chest pain" is the reason for the admission, not something that happened on the day of the round).
+# Month names only: under re.I a bare "[A-Z][a-z]+ \d" also took "day 3", "Ward 7" and "aspirin 75" for dates.
+MONTH = r"(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\.?"
 DATED_EVENT = re.compile(
-    r"^\s*On\s+(?P<date>\d{4}-\d{2}-\d{2}|[A-Z][a-z]+ \d{1,2}(?:, \d{4})?|\d{1,2} [A-Z][a-z]+(?: \d{4})?)\s*,?\s+"
+    r"^\s*On\s+(?P<date>\d{4}-\d{2}-\d{2}|" + MONTH + r" \d{1,2}(?:, \d{4})?|\d{1,2} " + MONTH + r"(?: \d{4})?)\s*,?\s+"
     r"(?:the patient\s+)?(?P<verb>presented|was admitted|admitted|was diagnosed|diagnosed|developed|first noticed|began)\b(?P<rest>.*)",
     re.I | re.S)
 DATE_IN_TEXT = re.compile(r"\b\d{4}-\d{2}-\d{2}\b|\b\d{1,2}/\d{1,2}/\d{2,4}\b|\b(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\.? \d{1,2}\b|"
