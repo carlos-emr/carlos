@@ -150,7 +150,7 @@ public class OAuthInterceptor implements PhaseInterceptor<Message> {
      * signature or timestamp check. Kept apart from {@link #failureAuditBudget} so an anonymous flood that
      * exhausts the server-wide budget cannot also hide attempts against a real client's credentials.
      */
-    private FailureAuditBudget knownClientFailureAuditBudget = new FailureAuditBudget();
+    private final FailureAuditBudget knownClientFailureAuditBudget = new FailureAuditBudget();
 
     @Override
     public String getPhase() { return Phase.READ; }

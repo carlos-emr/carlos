@@ -66,11 +66,15 @@ public class AuthenticationInInterceptor extends AbstractPhaseInterceptor<Messag
     /** OscarLog action recorded once when {@link FailureAuditBudget} starts dropping refusal rows. */
     private static final String NOT_AUTHORIZED_SUPPRESSED = "REST WS: NOT AUTHORIZED SUPPRESSED";
 
-    /** Not final so tests can substitute a budget driven by a controlled clock. */
-    private FailureAuditBudget failureAuditBudget = new FailureAuditBudget();
+    private final FailureAuditBudget failureAuditBudget;
 
     public AuthenticationInInterceptor() {
+        this(new FailureAuditBudget());
+    }
+
+    AuthenticationInInterceptor(FailureAuditBudget failureAuditBudget) {
         super(Phase.PRE_INVOKE);
+        this.failureAuditBudget = failureAuditBudget;
     }
 
     private static HttpServletRequest servletRequest(Message message) {

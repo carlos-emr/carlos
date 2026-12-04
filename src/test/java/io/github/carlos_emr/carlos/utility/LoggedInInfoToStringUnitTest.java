@@ -50,7 +50,7 @@ class LoggedInInfoToStringUnitTest {
     @Test
     @DisplayName("should render absent provider and facility as null")
     void shouldRenderNullFields_whenNoProviderOrFacilityIsSet() {
-        assertThat(new LoggedInInfo().toString()).isEqualTo("LoggedInInfo[providerNo=null, facilityId=null]");
+        assertThat(new LoggedInInfo()).hasToString("LoggedInInfo[providerNo=null, facilityId=null]");
     }
 
     @Test

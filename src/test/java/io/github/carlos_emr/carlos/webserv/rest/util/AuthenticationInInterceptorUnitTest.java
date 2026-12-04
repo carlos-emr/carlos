@@ -26,7 +26,6 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpSession;
-import org.springframework.test.util.ReflectionTestUtils;
 
 import io.github.carlos_emr.carlos.commn.model.OscarLog;
 import io.github.carlos_emr.carlos.commn.model.Provider;
@@ -187,14 +186,14 @@ class AuthenticationInInterceptorUnitTest extends CarlosUnitTestBase {
     @DisplayName("should audit failures again once the suppression window has passed")
     void shouldAuditAgain_whenWindowElapses() {
         AtomicLong now = new AtomicLong(1_000_000L);
-        ReflectionTestUtils.setField(interceptor, "failureAuditBudget", new FailureAuditBudget(now::get));
+        var clockedInterceptor = new AuthenticationInInterceptor(new FailureAuditBudget(now::get));
         int limit = FailureAuditBudget.PER_ADDRESS_LIMIT;
         for (int i = 0; i < limit + 3; i++) {
-            interceptor.handleMessage(messageFor(anonymousRequest(REMOTE_IP)));
+            clockedInterceptor.handleMessage(messageFor(anonymousRequest(REMOTE_IP)));
         }
 
         now.addAndGet(FailureAuditBudget.WINDOW_MILLIS);
-        interceptor.handleMessage(messageFor(anonymousRequest(REMOTE_IP)));
+        clockedInterceptor.handleMessage(messageFor(anonymousRequest(REMOTE_IP)));
 
         List<OscarLog> rows = auditRows(limit + 2);
         assertThat(rows.get(limit + 1).getAction()).isEqualTo(NOT_AUTHORIZED);

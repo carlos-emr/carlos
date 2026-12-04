@@ -5,10 +5,12 @@
 package io.github.carlos_emr.carlos.ui.servlet;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verify;
@@ -17,6 +19,7 @@ import static org.mockito.Mockito.when;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import java.io.IOException;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -126,6 +129,20 @@ class ContentRenderingServletUnitTest extends CarlosUnitTestBase {
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
         assertThat(response.getContentAsByteArray()).isEmpty();
         verify(security).hasPrivilege(any(LoggedInInfo.class), eq("_rx"), eq("r"), isNull());
+        verifyNoInteractions(prescriptions);
+        qrCodes.verifyNoInteractions();
+    }
+
+    @Test
+    @DisplayName("should propagate a failed access response without looking up a prescription")
+    void shouldLeaveFailedAccessResponseToTheContainer() throws Exception {
+        var failedResponse = mock(HttpServletResponse.class);
+        var failure = new IOException("FAKE closed response");
+        doThrow(failure).when(failedResponse)
+                .sendError(HttpServletResponse.SC_FORBIDDEN, "Prescription read privilege required");
+
+        assertThatThrownBy(() -> servlet.doGet(request, failedResponse)).isSameAs(failure);
+
         verifyNoInteractions(prescriptions);
         qrCodes.verifyNoInteractions();
     }

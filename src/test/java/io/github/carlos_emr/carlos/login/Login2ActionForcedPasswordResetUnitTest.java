@@ -1091,7 +1091,8 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
             assertThat(result).isEqualTo(ActionSupport.NONE);
             assertThat(response.getRedirectedUrl()).contains("/loginfailed");
             assertThat(decodedRedirect()).contains(Login2Action.message(request, "login.errorUnableToProcess"));
-            assertThat(login.constructed()).allSatisfy(created -> verifyNoInteractions(created));
+            assertThat(login.constructed()).hasSize(1);
+            verifyNoInteractions(login.constructed().getFirst());
             verify(securityDao, never()).findByUserName(anyString());
             logActionMock.verify(() -> LogAction.addLog("", LogConst.LOGIN, LogConst.CON_LOGIN,
                     "mfa_route_without_code", request.getRemoteAddr()));
@@ -1114,7 +1115,8 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
 
             assertThat(result).isEqualTo(ActionSupport.NONE);
             assertThat(response.getRedirectedUrl()).contains("/loginfailed");
-            assertThat(login.constructed()).allSatisfy(created -> verifyNoInteractions(created));
+            assertThat(login.constructed()).hasSize(1);
+            verifyNoInteractions(login.constructed().getFirst());
             verify(securityDao, never()).findByUserName(anyString());
             logActionMock.verify(() -> LogAction.addLog("", LogConst.LOGIN, LogConst.CON_LOGIN,
                     "mfa_route_without_code", request.getRemoteAddr()));

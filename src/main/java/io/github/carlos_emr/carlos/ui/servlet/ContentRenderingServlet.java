@@ -93,11 +93,11 @@ public final class ContentRenderingServlet extends HttpServlet {
     public final void doGet(HttpServletRequest request, HttpServletResponse response) throws IOException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (loggedInInfo == null) {
-            response.sendError(HttpServletResponse.SC_UNAUTHORIZED, "Login required");
+            sendAccessError(response, HttpServletResponse.SC_UNAUTHORIZED, "Login required");
             return;
         }
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_rx", SecurityInfoManager.READ, null)) {
-            response.sendError(HttpServletResponse.SC_FORBIDDEN, "Prescription read privilege required");
+            sendAccessError(response, HttpServletResponse.SC_FORBIDDEN, "Prescription read privilege required");
             return;
         }
         try {
@@ -127,6 +127,15 @@ public final class ContentRenderingServlet extends HttpServlet {
                     response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Internal Server Error");
                 }
             }
+        }
+    }
+
+    private static void sendAccessError(HttpServletResponse response, int status, String message) throws IOException {
+        try {
+            response.sendError(status, message);
+        } catch (IOException failure) {
+            logger.debug("Unable to send prescription QR access response with status {}", status);
+            throw failure;
         }
     }
 
