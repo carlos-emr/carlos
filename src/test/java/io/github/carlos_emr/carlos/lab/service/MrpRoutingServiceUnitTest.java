@@ -377,4 +377,51 @@ class MrpRoutingServiceUnitTest extends CarlosUnitTestBase {
             verify(hrmRouting, never()).assignProvider(anyInt(), anyString());
         }
     }
+
+    @Nested
+    @DisplayName("Patient lab match transaction routing")
+    class PatientLabMatchRouting {
+
+        @Test
+        @DisplayName("should execute HL7 patient match through LabMeasurementFilingService")
+        void shouldDelegateToLabMeasurementFiling_whenLabTypeIsHl7() {
+            givenPatientWithMrp(MRP);
+            labResults.when(() -> CommonLabResultData.updatePatientLabRouting(
+                            org.mockito.ArgumentMatchers.anyList(), eq(Integer.toString(PATIENT)), eq("HL7")))
+                    .thenReturn(true);
+            try (var filing = mockStatic(io.github.carlos_emr.carlos.lab.ca.all.LabMeasurementFilingService.class)) {
+                filing.when(() -> io.github.carlos_emr.carlos.lab.ca.all.LabMeasurementFilingService
+                                .executeWithFiling(any(), any()))
+                        .thenAnswer(inv -> {
+                            org.springframework.transaction.support.TransactionCallback<?> cb = inv.getArgument(1);
+                            return cb.doInTransaction(null);
+                        });
+
+                service.matchPatientLab("555", "HL7", PATIENT, "999998");
+
+                filing.verify(() -> io.github.carlos_emr.carlos.lab.ca.all.LabMeasurementFilingService
+                        .executeWithFiling(any(), any()));
+                labResults.verify(() -> CommonLabResultData.updatePatientLabRouting(
+                        eq(java.util.List.of(555)), eq(Integer.toString(PATIENT)), eq("HL7")));
+            }
+        }
+
+        @Test
+        @DisplayName("should execute non-HL7 patient match directly in TransactionTemplate without measurement filing")
+        void shouldExecuteDirectlyWithoutFiling_whenLabTypeIsCml() {
+            givenPatientWithMrp(MRP);
+            var cmlDao = createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.LabPatientPhysicianInfoDao.class);
+            when(cmlDao.find(555)).thenReturn(new io.github.carlos_emr.carlos.commn.model.LabPatientPhysicianInfo());
+            labResults.when(() -> CommonLabResultData.updatePatientLabRouting(
+                            org.mockito.ArgumentMatchers.anyList(), eq(Integer.toString(PATIENT)), eq("CML")))
+                    .thenReturn(true);
+            try (var filing = mockStatic(io.github.carlos_emr.carlos.lab.ca.all.LabMeasurementFilingService.class)) {
+                service.matchPatientLab("555", "CML", PATIENT, "999998");
+
+                filing.verifyNoInteractions();
+                labResults.verify(() -> CommonLabResultData.updatePatientLabRouting(
+                        eq(java.util.List.of(555)), eq(Integer.toString(PATIENT)), eq("CML")));
+            }
+        }
+    }
 }

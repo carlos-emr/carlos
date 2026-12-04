@@ -20017,6 +20017,118 @@
       ],
       "fixtures": "Owned FAKE- patient and two per-run multi-OBX CML accessions uploaded through the native HL7 uploader (original, correction, late older delivery, and an unmatched lab matched concurrently via PatientMatch). Cleanup removes all owned lab, routing, unshared providerLabRoutingLock, active/archived measurement, measurementsExt, fileUploadCheck, and archived upload files and asserts zero residue. This check must not run concurrently with other checks (live wrapper: EXCLUSIVE=1).",
       "notes": "#6391: end-to-end verification of atomic after-commit measurement filing, correction archival to measurementsDeleted without stale active rows, late older delivery protection, and serialized duplicate-free concurrent/repeated PatientMatch filing."
+    },
+    {
+      "name": "clinical-reports",
+      "script": "scripts/clinical-reports-playwright-checks.js",
+      "tiers": [
+        "core"
+      ],
+      "assertsDatabase": true,
+      "provinces": [
+        "all"
+      ],
+      "timeoutSec": 180,
+      "fixtures": "Owned FAKE- patient with a spreadsheet-formula-prefixed first name and an owned demographicSets entry; cleanup deletes the demographicSets row and owned patient and asserts zero residue.",
+      "notes": "#6180, #6362: plain open of Clinical Reports, unknown numerator/denominator warning alert, zero-checkbox showfields default columns, CSV leading-tab formula guard and XLSX guard-tab stripping, GET 405 refusal on RemoveClinicalReport, and POST Del history removal."
+    },
+    {
+      "name": "daysheet-write-authz",
+      "script": "scripts/daysheet-write-authz-playwright-checks.js",
+      "tiers": [
+        "core"
+      ],
+      "assertsDatabase": true,
+      "provinces": [
+        "all"
+      ],
+      "timeoutSec": 180,
+      "fixtures": "Owned FAKE- patient, one owned appointment, and two custom authzReadFixture roles/logins (reader without _appointment write; writer with _appointment write); cleanup deletes appointmentArchive, appointment, logins, custom roles, and owned patient.",
+      "notes": "#6294: read-only user previews new-mode Day Sheet without an acknowledgment form and receives HTTP 403 on direct acknowledgment POST without mutating status or archive; user with _appointment write acknowledges cleanly."
+    },
+    {
+      "name": "medication-graph-rx-privilege",
+      "script": "scripts/medication-graph-rx-privilege-playwright-checks.js",
+      "tiers": [
+        "core"
+      ],
+      "assertsDatabase": true,
+      "provinces": [
+        "all"
+      ],
+      "timeoutSec": 180,
+      "fixtures": "Owned FAKE- patient with one owned drug row and one owned measurement row, plus two custom authzReadFixture roles/logins (lab-only without _rx; lab+rx with _rx); cleanup deletes drug, measurement, logins, roles, and owned patient.",
+      "notes": "#6325, #6322: user without _rx opens ViewLabValuesGraph without medication picker or drug overlay and receives HTTP 403 on ChartMeds, rxincl, and actualLab-with-drug endpoints while non-med actualLab succeeds; user with _rx sees picker and medication graph PNG."
+    },
+    {
+      "name": "lab-unlink-archive-measurements",
+      "script": "scripts/lab-unlink-archive-measurements-playwright-checks.js",
+      "tiers": [
+        "core"
+      ],
+      "assertsDatabase": true,
+      "provinces": [
+        "all"
+      ],
+      "timeoutSec": 180,
+      "fixtures": "Owned FAKE- patient, owned synthetic HL7 lab report (fileUploadCheck, hl7TextMessage, hl7TextInfo, patientLabRouting, providerLabRouting), and one linked measurement via measurementsExt(lab_no); cleanup deletes all owned rows across active and deleted tables and asserts zero residue.",
+      "notes": "#6352 (#6214): GET UnlinkDemographic returns HTTP 405 without mutating routing or measurements; POST UnlinkDemographic via labDisplay UI returns archivedMeasurementCount=1, archives measurement into measurementsDeleted with originalId, resets routing to 0, and renders the archive alert."
+    },
+    {
+      "name": "master-record-full-values",
+      "script": "scripts/master-record-full-values-playwright-checks.js",
+      "tiers": [
+        "core"
+      ],
+      "assertsDatabase": true,
+      "provinces": [
+        "all"
+      ],
+      "timeoutSec": 180,
+      "fixtures": "Owned FAKE- patient seeded with quote- and ampersand-bearing values across phone, phone2, postal, hin, address, city, and demographicExt (cytolNum, demo_cell); runWorkflow cleanup deletes demographicExt, demographicArchive, and demographic.",
+      "notes": "#6237, #6271, #6272: Master Record read view and edit form render quote/ampersand values whole and an unchanged Save preserves every stored column byte-for-byte."
+    },
+    {
+      "name": "pmm-program-edit-controls",
+      "script": "scripts/pmm-program-edit-controls-playwright-checks.js",
+      "tiers": [
+        "core"
+      ],
+      "assertsDatabase": true,
+      "provinces": [
+        "all"
+      ],
+      "timeoutSec": 180,
+      "fixtures": "Owned FAKE- patient and custom authzReadFixture login lacking _pmm_management write privilege; reads the first active program in place and posts save_restriction_settings against a non-existent program ID (999999); cleanup removes the custom login, role, and owned patient with zero residue.",
+      "notes": "#6298: user without _pmm_management write privilege is refused HTTP 403 on Program Manager edit; edit tabs (Staff, Teams, Access, Client Status, Service Restrictions) render real HTML controls without raw <html:*> Struts tags, populate request-scoped Staff options, and return cleanly to the program list when restriction saves target a missing program."
+    },
+    {
+      "name": "specialist-contact-conflict",
+      "script": "scripts/specialist-contact-conflict-playwright-checks.js",
+      "tiers": [
+        "core"
+      ],
+      "assertsDatabase": true,
+      "provinces": [
+        "all"
+      ],
+      "timeoutSec": 180,
+      "fixtures": "Owned FAKE- patient, owned professionalSpecialists row keyed to the run marker, and an owned DemographicContact link; cleanup deletes all owned rows and asserts zero residue.",
+      "notes": "#6134: two-tab concurrent specialist edit triggers HTTP 409 conflict preserving Tab B form values and Tab A committed data; structured edit with a comma in street address returns HTTP 400 without mutating stored streetAddress."
+    },
+    {
+      "name": "echart-fault-recovery",
+      "script": "scripts/echart-fault-recovery-playwright-checks.js",
+      "tiers": [
+        "core"
+      ],
+      "assertsDatabase": true,
+      "provinces": [
+        "all"
+      ],
+      "timeoutSec": 180,
+      "fixtures": "Owned FAKE- patient and one custom authzReadFixture role/login holding _casemgmt.notes and _newCasemgmt.otherMeds while lacking other CPP section privileges; Playwright route interception simulates HTTP 500 on Admin panel form POST and sign-in HTML response on E-Chart autoSave without server restarts or residual rows.",
+      "notes": "#6149, #6310, #6143: Administration panel displays .carlos-admin-request-failed on failed hijacked form POST while preserving input; permitted CPP section (OMeds) succeeds HTTP 200 while denied CPP sections (RiskFactors, FamHistory, MedHistory) return HTTP 403; E-Chart preserves typed draft when autoSave receives a sign-in page response."
     }
   ]
 }

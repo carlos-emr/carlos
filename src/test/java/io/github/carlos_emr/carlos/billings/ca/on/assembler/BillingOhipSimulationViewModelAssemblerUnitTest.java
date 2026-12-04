@@ -135,6 +135,30 @@ class BillingOhipSimulationViewModelAssemblerUnitTest {
         verifyNoInteractions(lookup);
     }
 
+    @Test
+    void shouldRefuseSimulation_whenNoEligibleProvidersExistOrProviderSelectionIsMissing() {
+        var reviews = mock(BillingReviewLoader.class);
+        var lookup = mock(BillingOnLookupService.class);
+        var login = mock(LoggedInInfo.class);
+        when(login.getLoggedInProviderNo()).thenReturn("101");
+        when(reviews.getTeamProviderBillingStr("101")).thenReturn(List.of());
+        ObjectFactory<OhipClaimFileService> factory = () -> { throw new AssertionError("unexpected claim read"); };
+        var assembler = new BillingOhipSimulationViewModelAssembler(reviews, lookup, factory);
+
+        var allRequest = new MockHttpServletRequest();
+        allRequest.setParameter("submit", "Create Report");
+        allRequest.setParameter("providers", "all");
+        assertThat(assembler.assemble(allRequest, login, true, false, false).getPreview().errorMessages())
+                .containsExactly("Select an available provider to simulate.");
+
+        var nullProviderRequest = new MockHttpServletRequest();
+        nullProviderRequest.setParameter("submit", "Create Report");
+        assertThat(assembler.assemble(nullProviderRequest, login, true, false, false).getPreview().errorMessages())
+                .containsExactly("Select an available provider to simulate.");
+
+        verifyNoInteractions(lookup);
+    }
+
     private static BillingProviderDto provider(String providerNo) {
         BillingProviderDto dto = new BillingProviderDto();
         dto.setProviderNo(providerNo);
