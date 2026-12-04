@@ -477,6 +477,12 @@ counts the rows that are shown, and a list that cannot be loaded says so
 
 ### Security and access
 
+- Managing eForm templates, shared assets and groups now requires `_admin.eform` write or
+  `_admin` write. Clinical staff can still fill and save patient forms. Letter templates on
+  clinic disk open without document scripts, and new and saved forms use the same browser
+  policy. Review grants, templates and shared assets before granting library access after
+  upgrading. [Upgrade audit](eform-library-privilege.md#6-upgrading) · [#6515](https://github.com/carlos-emr/carlos/issues/6515)
+
 - The note and issue history popup prints the patient name and the issue title as
   text. Markup stored in either was previously run in the reader's browser.
 - The eForm version list prints each saved form's name and subject as text, the
