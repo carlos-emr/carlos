@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/documentManager/annotation/DocumentPatientLink.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 82.3529411764706,
+    "instructions": 86.95652173913044,
+    "branches": 71.42857142857143,
+    "sourceBlob": "078d0b99a227443b601244e910abbfa5851a7a45"
+  },
+  "evidenceSha256": "90b52d58fdc2f0f6a0ddaccb625236818d7c998fa198164bb6bad3faede4d35e"
+}

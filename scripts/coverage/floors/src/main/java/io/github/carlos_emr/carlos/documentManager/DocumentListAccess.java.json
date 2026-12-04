@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/documentManager/DocumentListAccess.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 96.42857142857143,
+    "instructions": 96.47058823529412,
+    "branches": 62.5,
+    "sourceBlob": "5af30924a5abd18516bc5c0622c56c5eb0399dde"
+  },
+  "evidenceSha256": "90b52d58fdc2f0f6a0ddaccb625236818d7c998fa198164bb6bad3faede4d35e"
+}
