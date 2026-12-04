@@ -30,7 +30,8 @@ import static org.mockito.Mockito.*;
  * SOAP password and token authentication must apply the same account policy as the web login:
  * it refuses inactive, expired, reset-pending and second-factor accounts, and shares the web
  * login's lockout. Every refusal of a password spends one BCrypt check, so the answer time does not
- * reveal which accounts exist or what state they are in. A live token is the one exception: it is
+ * reveal which accounts exist or what state they are in. There are two exceptions. An active
+ * lockout refuses before any check, the same way for every name, existing or not. A live token is
  * recognized without BCrypt whether it is accepted or refused by a rule checked after the
  * credential, which tells the caller only that the random token it already holds is live.
  */
