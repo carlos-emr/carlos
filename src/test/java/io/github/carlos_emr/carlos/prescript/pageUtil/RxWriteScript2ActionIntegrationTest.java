@@ -543,11 +543,13 @@ class RxWriteScript2ActionIntegrationTest extends CarlosWebTestBase {
         assertThat(savedDrug.getValue().getTakeMax()).isZero();
         verify(mockDrugDao).copyVersionDetails(drugId, 5005, true, true);
         assertThat(savedDrug.getValue().getShortTerm()).isFalse();
+        // The toggled source is archived at its long-term copy's create_date (#6480).
+        assertThat(savedDrug.getValue().getCreateDate()).isNotNull();
         verify(mockRxManager).archiveDrug(
                 any(),
                 eq(drugId),
                 eq(demographicNo),
-                eq(Drug.ARCHIVED_REASON_LT_ENABLED), any());
+                eq(Drug.ARCHIVED_REASON_LT_ENABLED), eq(savedDrug.getValue().getCreateDate()));
     }
 
     @Test
