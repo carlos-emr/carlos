@@ -117,6 +117,27 @@ class OllamaUpstreamTest(unittest.TestCase):
         with self.assertRaisesRegex(local.LocalUpstreamError, "context"):
             self.transport()(self.config, "chat/completions", payload())
 
+    def test_counts_a_system_prompt_the_cache_may_have_left_out_of_the_prompt_count(self):
+        # A long system prompt reused from Ollama's cache is not in prompt_eval_count; at a count just under the
+        # old limit the whole prompt may not fit, and the answer is refused. Without that prompt, it is accepted.
+        system = "FAKE system prompt line.\n" * 200
+        limit = 32768 - 4096
+        bound = len(system.encode("utf-8")) + local.TEMPLATE_TOKENS_PER_MESSAGE
+        long_system = payload(messages=[{"role": "system", "content": system},
+                                        {"role": "user", "content": "FAKE document text."}])
+        transport = self.transport()
+        self.fake.chat = dict(self.fake.chat, prompt_eval_count=limit - 1)
+        with self.assertRaisesRegex(local.LocalUpstreamError, "context"):
+            transport(self.config, "chat/completions", long_system)
+        self.fake.chat = dict(self.fake.chat, prompt_eval_count=limit - bound)
+        with self.assertRaisesRegex(local.LocalUpstreamError, "context"):
+            transport(self.config, "chat/completions", long_system)
+        self.fake.chat = dict(self.fake.chat, prompt_eval_count=limit - bound - 1)
+        self.assertEqual("stop", transport(self.config, "chat/completions", long_system)["choices"][0]["finish_reason"])
+        only_document = payload(messages=[{"role": "user", "content": "FAKE document text."}])
+        self.fake.chat = dict(self.fake.chat, prompt_eval_count=limit - 1)
+        self.assertEqual("stop", transport(self.config, "chat/completions", only_document)["choices"][0]["finish_reason"])
+
     def test_refuses_an_answer_without_a_prompt_count(self):
         chat = dict(self.fake.chat)
         del chat["prompt_eval_count"]

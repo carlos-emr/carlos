@@ -375,6 +375,26 @@ class LocalModeTest(unittest.TestCase):
         self.assertRegex(health["code_sha256"], "^[0-9a-f]{64}$")
         self.assertEqual([], self.chats())
 
+    def test_code_identity_covers_every_resource_the_gateway_reads(self):
+        # A copy of the resources, so no file of the repository is changed: editing any one of the five the gateway
+        # reads (document route, chart routes, synthetic allow-list corpus) changes the identity.
+        names = ("document-summary-prompt.txt", "document-summary-schema.json", "chart-update-prompt.txt",
+                 "chart-update-schema.json", "nhs-generation-fixtures.json")
+        with tempfile.TemporaryDirectory() as temporary:
+            copy_dir = Path(temporary)
+            for name in names:
+                (copy_dir / name).write_bytes((local_mode.RESOURCES / name).read_bytes())
+            # code_identity is cached for the process; __wrapped__ is the uncached computation.
+            identity = local_mode.code_identity.__wrapped__
+            with patch.object(local_mode, "RESOURCES", copy_dir):
+                original = identity()
+                for name in names:
+                    saved = (copy_dir / name).read_bytes()
+                    (copy_dir / name).write_bytes(saved + b" ")
+                    self.assertNotEqual(original, identity(), name)
+                    (copy_dir / name).write_bytes(saved)
+                self.assertEqual(original, identity())
+
     def test_real_text_is_summarised_end_to_end_through_the_local_model_with_the_pre_screen_proved(self):
         gateway = self.gateway()
         self.assertTrue(gateway.real_text_permitted)
