@@ -434,6 +434,15 @@ class Host:
     def sleep(self, seconds):
         time.sleep(seconds)
 
+    def owner_and_mode(self, path):
+        import pwd
+        info = os.lstat(path)
+        try:
+            owner = pwd.getpwuid(info.st_uid).pw_name
+        except KeyError:
+            owner = str(info.st_uid)
+        return owner, info.st_mode & 0o7777
+
     def ask(self, prompt):
         try:
             return input(prompt).strip()
@@ -780,6 +789,51 @@ class Installer:
                  "then the smoke test." % (record["listen"], GATEWAY_PORT, pin[:12]))
 
 
+def spki_pin(public_pem):
+    """sha256 of the DER SubjectPublicKeyInfo in a PEM public key: the runbook's
+    `openssl pkey -in ai-machine.key -pubout -outform DER | sha256sum`, without piping binary through a shell."""
+    import base64
+    lines = [line.strip() for line in public_pem.strip().splitlines()]
+    if not lines or lines[0] != "-----BEGIN PUBLIC KEY-----" or lines[-1] != "-----END PUBLIC KEY-----":
+        raise Refused("openssl did not print a public key")
+    return hashlib.sha256(base64.b64decode("".join(lines[1:-1]), validate=True)).hexdigest()
+
+
+def make_key(host, say):
+    """IT key runbook step 1 on the installed paths: this machine's key and certificate, made here by the gateway user
+    and never copied. Refuses when a key is already there: a key is replaced only by the runbook's "Replacing a key"."""
+    if host.euid() != 0:
+        raise Refused("run keys-ai-machine.sh with sudo")
+    record_text = host.read(RECORD)
+    if not record_text:
+        raise Refused("install.sh has not run on this machine yet")
+    record = json.loads(record_text)
+    if host.exists(SERVER_KEY) or host.exists(SERVER_CERTIFICATE):
+        raise Refused("this machine already has a key (%s). A key is never overwritten: to replace it, follow the IT "
+                      "key runbook, \"Replacing a key\"" % SERVER_KEY)
+    listen = private_address(record.get("listen"), "the recorded --listen address")
+    # Made by the gateway user itself, so the key is its own from the first byte (openssl writes it with mode 600).
+    host.run(["runuser", "-u", GATEWAY_USER, "--", "openssl", "req", "-x509", "-newkey", "ec", "-pkeyopt",
+              "ec_paramgen_curve:P-256", "-nodes", "-keyout", SERVER_KEY, "-out", SERVER_CERTIFICATE, "-days", "730",
+              "-subj", "/CN=Clinic AI machine", "-addext", "subjectAltName=IP:%s" % listen])
+    host.run(["chmod", "600", SERVER_KEY])
+    host.run(["chmod", "644", SERVER_CERTIFICATE])
+    owner, mode = host.owner_and_mode(SERVER_KEY)
+    if owner != GATEWAY_USER or mode != 0o600:
+        raise Refused("the new key is not %s's alone (owner %s, mode %o): stop and call Ben" % (GATEWAY_USER, owner, mode))
+    pin = spki_pin(host.run(["openssl", "pkey", "-in", SERVER_KEY, "-pubout"])[1])
+    expiry = host.run(["openssl", "x509", "-in", SERVER_CERTIFICATE, "-noout", "-enddate"])[1].strip()
+    record.update(server_key_spki_sha256=pin, server_certificate_expiry=expiry.replace("notAfter=", ""),
+                  key_made_at=host.now())
+    host.write(RECORD, json.dumps(record, indent=2, sort_keys=True) + "\n", 0o644)
+    say("KEY MADE on this machine (it never leaves it). For the pilot record (runbook step 1):")
+    say("  server pin:          %s" % pin)
+    say("  certificate expires: %s  (set a reminder 30 days before)" % expiry.replace("notAfter=", ""))
+    say("Next: runbook step 2 on the CARLOS host, then copy only carlos-client.crt here and run "
+        "sudo install.sh --enable --carlos-certificate <that file>")
+    return pin
+
+
 DESTROY_WORDS = "destroy the keys"
 
 
@@ -849,6 +903,8 @@ def main(argv=None, host=None, out=None):
                         "the pull (it is checked by the same digest)")
     parser.add_argument("--pins", default=os.path.join(KIT, "pins.json"))
     parser.add_argument("--write-sums", action="store_true", help="kit maintainers: rewrite SHA256SUMS and stop")
+    parser.add_argument("--make-key", action="store_true", help="(keys-ai-machine.sh) IT key runbook step 1: this "
+                        "machine's key and certificate, made here")
     parser.add_argument("--uninstall", action="store_true", help="(uninstall.sh) remove everything but the install "
                         "record, the log and the keys")
     parser.add_argument("--destroy-keys", action="store_true", help="with --uninstall: also shred this machine's key "
@@ -876,6 +932,11 @@ def main(argv=None, host=None, out=None):
             with open(os.path.join(KIT, SUMS), "w", encoding="utf-8") as handle:
                 handle.write("\n".join(lines) + "\n")
             say("%s: %d files" % (SUMS, len(lines)))
+            return 0
+        if args.make_key:
+            if args.carlos_ip or args.listen or args.enable or args.uninstall:
+                raise Refused("keys-ai-machine.sh takes no other options")
+            make_key(host, say)
             return 0
         if args.destroy_keys and not args.uninstall:
             raise Refused("--destroy-keys goes with uninstall.sh only")

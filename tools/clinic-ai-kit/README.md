@@ -8,7 +8,7 @@ locally, so patient documents never leave the clinic network.
 >   (step 6) and the uninstall.
 > - **Not usable yet:** `pins.json` still lacks the model digest, the seed, the Ollama release and the freeze's
 >   sha256, so `install.sh` refuses, naming the first missing pin.
-> - **Not written yet:** the key steps' helper and `smoke-test.sh`. That script runs the FAKE documents
+> - **Not written yet:** `smoke-test.sh`. That script runs the FAKE documents
 >   through this machine's gateway. The steps that use these parts are marked *(not yet written)*.
 
 ## Stop it first, if anything looks wrong
@@ -169,11 +169,16 @@ hashes, and the log `/var/log/carlos-clinic-ai/install.log`.
 
 **Running it again** checks every step, repairs what differs and keeps the CARLOS certificate pin.
 
-## Step 3: keys *(the helper is not written yet)*
-Follow IT key runbook v2, steps 1 to 4:
-- This machine's key and certificate go to `/etc/carlos-clinic-ai/tls/ai-machine.key` and `ai-machine.crt`. The key
-  must be owned by `carlos-ai`, with mode 600.
-- CARLOS's key is made on the CARLOS host, never here. Only certificates travel.
+## Step 3: keys
+Follow IT key runbook v2, steps 1 to 4. Step 1, on this machine:
+```
+sudo clinic-ai-kit/keys-ai-machine.sh
+```
+- **What it makes:** this machine's key and certificate, in `/etc/carlos-clinic-ai/tls/`. The `carlos-ai` user makes
+  them itself (key mode 600), for the reserved address install.sh recorded.
+- **What it prints:** the **server pin** and the certificate's **expiry**, for the pilot record.
+- **It never overwrites a key.** If one exists, it refuses; follow the runbook's "Replacing a key".
+- **CARLOS's key** is made on the CARLOS host (step 2), never here. Only its certificate travels to this machine.
 
 ## Step 4: start the gateway
 ```

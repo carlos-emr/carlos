@@ -490,6 +490,71 @@ class Enable(Box):
         self.refused(lambda: installer.enable(str(self.cert)), "api_key")
 
 
+# The FAKE certificate's public key, and its SPKI sha256 as `openssl pkey -pubin -outform DER | sha256sum` printed it.
+FAKE_PUBLIC_KEY = """-----BEGIN PUBLIC KEY-----
+MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEMOoPwvOAxEkakuRAcZvWbit2q0Uf
+YSbfxXWEysvpcPXD6Hy2//ZIliq78x2hUVoYgilh8a1qsAC0HPbmPZPgTw==
+-----END PUBLIC KEY-----
+"""
+FAKE_SPKI_PIN = "980250f61fd49ed256d22f4e59fd7a771128c9091eb988a6bc9c0ba487c2648d"
+
+
+class MakeKey(Box):
+    """keys-ai-machine.sh: runbook step 1 on the installed paths. openssl is answered by the fake."""
+
+    def setUp(self):
+        super().setUp()
+        self.key_owner = ("carlos-ai", 0o600)
+        original = self.host.run
+
+        def run(argv, check=True, env=None, timeout=600):
+            argv = list(argv)
+            if argv[:4] == ["runuser", "-u", "carlos-ai", "--"] and argv[4] == "openssl":
+                self.host.commands.append(argv)
+                for flag in ("-keyout", "-out"):
+                    Path(self.host.r(argv[argv.index(flag) + 1])).write_text("FAKE " + flag)
+                return 0, ""
+            if argv[:2] == ["openssl", "pkey"]:
+                return 0, FAKE_PUBLIC_KEY
+            if argv[:2] == ["openssl", "x509"]:
+                return 0, "notAfter=Dec  4 21:00:00 2028 GMT\n"
+            return original(argv, check, env, timeout)
+        self.host.run = run
+        self.host.owner_and_mode = lambda path: self.key_owner
+
+    def test_the_key_is_made_by_the_gateway_user_for_the_recorded_address_and_pinned(self):
+        self.install()
+        pin = ik.make_key(self.host, self.lines.append)
+        self.assertEqual(pin, FAKE_SPKI_PIN)
+        made = next(c for c in self.host.commands if c[:2] == ["runuser", "-u"] and "req" in c)
+        self.assertIn("subjectAltName=IP:%s" % LISTEN, made)
+        self.assertEqual(made[made.index("-keyout") + 1], ik.SERVER_KEY)
+        self.assertIn(["chmod", "600", ik.SERVER_KEY], self.host.commands)
+        record = json.loads(self.file(ik.RECORD))
+        self.assertEqual((record["server_key_spki_sha256"], record["server_certificate_expiry"]),
+                         (FAKE_SPKI_PIN, "Dec  4 21:00:00 2028 GMT"))
+        self.assertIn("  server pin:          " + FAKE_SPKI_PIN, self.lines)
+
+    def test_a_key_is_never_overwritten(self):
+        self.install()
+        ik.make_key(self.host, self.lines.append)
+        self.refused(lambda: ik.make_key(self.host, self.lines.append), "never overwritten")
+
+    def test_a_key_that_is_not_the_gateway_users_alone_stops_everything(self):
+        self.install()
+        self.key_owner = ("root", 0o644)
+        self.refused(lambda: ik.make_key(self.host, self.lines.append), "stop and call Ben")
+
+    def test_before_the_install_or_without_root(self):
+        self.refused(lambda: ik.make_key(self.host, self.lines.append), "has not run")
+        self.host.uid = 1000
+        self.refused(lambda: ik.make_key(self.host, self.lines.append), "sudo")
+
+    def test_the_pin_is_the_spki_sha256(self):
+        self.assertEqual(ik.spki_pin(FAKE_PUBLIC_KEY), FAKE_SPKI_PIN)
+        self.refused(lambda: ik.spki_pin("not a key"), "did not print a public key")
+
+
 class Uninstall(Box):
     def installed_and_enabled(self):
         self.install()
