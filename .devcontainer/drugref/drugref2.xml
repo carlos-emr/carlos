@@ -5,7 +5,7 @@
   Mounted at $CATALINA_BASE/conf/Catalina/localhost/drugref2.xml so it takes
   precedence over META-INF/context.xml inside drugref2.war. Older WARs carried
   a valve there that admitted 127.0.0.1 only and broke container-to-container
-  access; current DrugRef ships no valve and gates every call in its servlet.
+  access. DrugRef builds that gate every call in their servlet ship no valve.
   The valve below is an outer address gate that runs before that servlet.
 
   `allow` covers every address a devcontainer network realistically uses
