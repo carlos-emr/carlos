@@ -274,7 +274,10 @@ class ClinicAiTransportIntegrationTest {
             HttpPost aborted = new HttpPost("https://127.0.0.1:" + port + "/v1/document-summary");
             aborted.setEntity(new ByteArrayEntity("{}".getBytes(StandardCharsets.UTF_8), ContentType.APPLICATION_JSON));
             aborted.cancel();   // what the permit's hook does when the cancel lands after post()'s own check
-            assertThatThrownBy(() -> transport.exchange(aborted, 5_000)).isInstanceOf(IOException.class);
+            // HttpClient itself refuses it unchecked ("Endpoint not acquired / already released"); the transport reports the
+            // cancellation, so the gate's mapping (an IOException) is never bypassed.
+            assertThatThrownBy(() -> transport.exchange(aborted, 5_000))
+                    .isInstanceOf(SummaryLaneGate.ModelCallCancelledException.class);
         }
         assertThat(served).isEmpty();
     }

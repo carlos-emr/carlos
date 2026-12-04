@@ -186,7 +186,15 @@ final class ClinicAiTransport implements AutoCloseable {
                 .setResponseTimeout(Timeout.ofMilliseconds(GenerationDeadline.clamp(timeoutMs)))
                 .setRedirectsEnabled(false)
                 .build());
-        return client.execute(request, ClinicAiTransport::read);
+        try {
+            return client.execute(request, ClinicAiTransport::read);
+        } catch (IllegalStateException aborted) {
+            // A request the gate cancelled before its connection was taken is refused by HttpClient as an unchecked
+            // "Endpoint not acquired / already released", not an IOException (measured, 4 Dec 2026): report it as the
+            // cancellation it is, so it never escapes the gate's mapping as an unexpected error.
+            if (request.isCancelled()) throw new SummaryLaneGate.ModelCallCancelledException();
+            throw aborted;
+        }
     }
 
     private static JsonNode read(ClassicHttpResponse response) throws IOException {
