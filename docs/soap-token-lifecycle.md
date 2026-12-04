@@ -49,13 +49,19 @@ login would refuse it or would ask it for something SOAP cannot carry:
   `b_RemoteLockSet = 1`, so this refuses most ordinary accounts from WAN
   addresses. Setting `soap.auth.allow.second.factor.accounts=true` lifts this
   rule (see **Integration accounts** below);
-- the account's password lockout is active for the caller's address.
+- a password lockout is active for the caller's address. It is the web login's
+  lock list, and a failed SOAP attempt counts toward it. By default
+  (`login_lock` unset) failures are counted per address, so an address that
+  reaches `login_max_failed_times` is refused for every account. With
+  `login_lock=true` they are counted per account and address, so only that
+  account is refused, and only from that address.
 
 Every refusal returns the same authorization fault; the reason is logged
 server-side only (`SOAP authentication refused: reason=..., securityId=...,
 remote=...`), with no user name or credential. Two refusals come first and cost
-no BCrypt work: a request with no credential, and an active lockout. Neither
-depends on whether the account exists. Every other refusal (unknown account,
+no BCrypt work: a request with no credential, and an active lockout. Both are
+reached the same way whether or not the claimed account exists: a name with no
+account is counted under its own lock-list entry. Every other refusal (unknown account,
 refused account, wrong password) costs one BCrypt verification, against the
 account's hash or a decoy, so the answer time does not reveal whether the
 account exists or which account rule refused it.

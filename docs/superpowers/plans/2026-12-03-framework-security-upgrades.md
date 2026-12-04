@@ -8,7 +8,7 @@
 
 **Tech Stack:** Maven 3, Java 25, Struts 7.5.1, Spring 7.0.11, Spring Security 7.1.3, Tomcat 11.0.29, JUnit 5, Mockito, Spring `MockHttpServletRequest`, Debian packaging, Podman Containerfiles.
 
-**Spec:** the framework upgrade request in this session (upgrade Struts 7.4.0 → 7.5.0+, Tomcat 11.0.27 → 11.0.30+, Spring 7.0.10 → 7.0.11+, Spring Security 7.1.2 → 7.1.3+), the user's decisions (Tomcat 11.0.29 is acceptable; one PR each to `carlos-emr/carlos` targeting `main` and to `carlos-emr/carlos-podman`; include podman and the deb), and the release facts recorded below.
+**Spec:** the framework upgrade request (upgrade Struts 7.4.0 → 7.5.0+, Tomcat 11.0.27 → 11.0.30+, Spring 7.0.10 → 7.0.11+, Spring Security 7.1.2 → 7.1.3+), the recorded maintainer decisions (Tomcat 11.0.29 is acceptable; one PR each to `carlos-emr/carlos` targeting `main` and to `carlos-emr/carlos-podman`; include podman and the deb), and the release facts recorded below.
 
 ## Global Constraints
 
