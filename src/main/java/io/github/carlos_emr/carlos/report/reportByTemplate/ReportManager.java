@@ -45,6 +45,7 @@ import java.util.UUID;
 import java.util.function.Supplier;
 
 import com.google.common.base.Utf8;
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import org.jdom2.Document;
 import org.jdom2.Content;
 import org.jdom2.JDOMException;
