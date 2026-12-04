@@ -21,9 +21,11 @@
  */
 package io.github.carlos_emr.carlos.decisionSupport.prevention;
 
+import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.ResourceBundle;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -31,13 +33,19 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.kie.api.KieBase;
+import org.kie.api.runtime.KieSession;
 
 import io.github.carlos_emr.carlos.drools.DroolsHelper;
 import io.github.carlos_emr.carlos.drools.RuleBaseFactory;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.DSCondition;
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.InvalidRuleDefinitionException;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.RuleBaseCreator;
+import io.github.carlos_emr.carlos.prevention.Prevention;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.when;
 
 /**
  * Unit tests for the condition processing logic in {@link DSPreventionDrools}.
@@ -104,6 +112,60 @@ class DSPreventionDroolsUnitTest {
      */
     private String wrapForCompilation(String rule) {
         return "package test;\n" + rule;
+    }
+
+    @Test
+    void shouldRenderAndFirePreventionRules_forLiteralTextAndDateArguments() throws Exception {
+        String preventionType = "Patient's \"seasonal\" \\ vaccine";
+        String messageKey = "prevention.message.last.prevention.done";
+        String rules = """
+                <preventionSet>
+                  <recommendations for="Patient's &quot;seasonal&quot; \\ vaccine">
+                    <recommendation message="%s" reminder="%s">
+                      <condition type="todayIsInDateRange" value="2024-01-01,2025-01-01"/>
+                      <condition type="!todayIsInDateRange" value="2020-01-01,2021-01-01"/>
+                      <condition type="lastPreventionIsWithinRange" param="Flu" value="2023-01-01,2024-01-01"/>
+                      <condition type="!lastPreventionIsWithinRange" param="Flu" value="2020-01-01,2021-01-01"/>
+                    </recommendation>
+                  </recommendations>
+                </preventionSet>
+                """.formatted(messageKey, messageKey);
+        Prevention patient = spy(new Prevention());
+        when(patient.isTodayinDateRange("2024-01-01", "2025-01-01")).thenReturn(true);
+        when(patient.isTodayinDateRange("2020-01-01", "2021-01-01")).thenReturn(false);
+        when(patient.isLastPreventionWithinRange("Flu", "2023-01-01", "2024-01-01")).thenReturn(true);
+        when(patient.isLastPreventionWithinRange("Flu", "2020-01-01", "2021-01-01")).thenReturn(false);
+        when(patient.getHowManyMonthsSinceLast(preventionType)).thenReturn(3);
+
+        KieBase ruleBase = DSPreventionDrools.createRuleBase(rules.getBytes(StandardCharsets.UTF_8));
+        KieSession session = ruleBase.newKieSession();
+        try {
+            session.insert(patient);
+            assertThat(session.fireAllRules()).isEqualTo(1);
+        } finally {
+            session.dispose();
+        }
+
+        String expected = ResourceBundle.getBundle("oscarResources").getString(messageKey)
+                .replace("$PREVENTION_TYPE", preventionType).replace("$NUMMONTHS", "3");
+        assertThat(patient.getWarnings()).containsExactly(expected);
+        assertThat(patient.getReminder()).containsExactly(expected);
+    }
+
+    @Test
+    void shouldRejectInvalidDate_whenCompilingPreventionRules() {
+        String rules = """
+                <preventionSet>
+                  <recommendations for="Flu">
+                    <recommendation>
+                      <condition type="todayIsInDateRange" value="2024-02-30,2025-01-01"/>
+                    </recommendation>
+                  </recommendations>
+                </preventionSet>
+                """;
+        assertThatThrownBy(() -> DSPreventionDrools.createRuleBase(rules.getBytes(StandardCharsets.UTF_8)))
+                .isInstanceOf(InvalidRuleDefinitionException.class)
+                .hasMessage("Invalid prevention date range");
     }
 
     /**
