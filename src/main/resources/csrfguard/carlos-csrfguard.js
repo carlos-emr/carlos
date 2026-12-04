@@ -33,8 +33,9 @@
  * This is the CSRFGuard 4.5.0-jakarta client template (META-INF/csrfguard.js
  * from org.owasp:csrfguard:4.5.0-jakarta), served instead of the jar's copy via
  * org.owasp.csrfguard.JavascriptServlet.sourceFile in Owasp.CsrfGuard.properties.
- * Every change is marked "CARLOS patch" and is limited to form-token injection;
- * XHR handling, domain checks and token values are untouched. The upstream
+ * Every change is marked "CARLOS patch" and is limited to form-token injection
+ * and page-lifecycle listeners; XHR handling, domain checks and token values
+ * are untouched. The upstream
  * behaviour lost CSRF tokens in three ways, each of which surfaced as a silent
  * 403 from CarlosCsrfGuardFilter:
  *
@@ -51,6 +52,17 @@
  *      (createElement('form') ... form.submit()) is serialised before any
  *      MutationObserver callback can run, so it was always posted without a
  *      token.
+ *
+ * Patch 4 drops upstream's two unload listeners. Both were cleanup only: an
+ * EventCache flush written for old Internet Explorer leaks, and an unbound
+ * MutationObserver.disconnect that threw "Illegal invocation" when it ran.
+ * Chrome is retiring the unload event, and on desktop any unload listener
+ * keeps the page out of the back/forward cache. They are not moved to
+ * pagehide: that would remove the token listeners from a page the browser
+ * later restores from the cache, and its forms would post without a token.
+ * EventCache goes too. Only that flush ever emptied it, and addEvent() put
+ * every XMLHttpRequest the page sent into it, so a long-lived page would keep
+ * each request, response included, until it was closed.
  *
  * Patch 3 adds the token at submission time (form.submit() and the submit
  * event), only for POST forms whose effective action resolves to exactly this
@@ -81,48 +93,20 @@ if (owaspCSRFGuardScriptHasLoaded !== true) {
          * @param fn
          * @source http://www.dustindiaz.com/rock-solid-addevent/
          */
+        // CARLOS patch 4: listeners are not recorded in upstream's EventCache (see the header comment)
         function addEvent(obj, type, fn) {
             if (obj.addEventListener) {
                 obj.addEventListener(type, fn, false);
-                EventCache.add(obj, type, fn);
             } else if (obj.attachEvent) {
                 obj['e' + type + fn] = fn;
                 obj[type + fn] = function () {
                     obj['e' + type + fn](window.event);
                 };
                 obj.attachEvent('on' + type, obj[type + fn]);
-                EventCache.add(obj, type, fn);
             } else {
                 obj['on' + type] = obj['e' + type + fn];
             }
         }
-
-        var EventCache = function () {
-            var listEvents = [];
-            return {
-                listEvents: listEvents,
-                add: function (node, sEventName, fHandler) {
-                    listEvents.push(arguments);
-                },
-                flush: function () {
-                    var i, item;
-                    for (i = listEvents.length - 1; i >= 0; i = i - 1) {
-                        item = listEvents[i];
-                        if (item[0].removeEventListener) {
-                            item[0].removeEventListener(item[1], item[2], item[3]);
-                        }
-
-                        if (item[1].substring(0, 2) !== 'on') {
-                            item[1] = 'on' + item[1];
-                        }
-
-                        if (item[0].detachEvent) {
-                            item[0].detachEvent(item[1], item[2]);
-                        }
-                    }
-                }
-            };
-        }();
 
         /* string utility functions */
         function startsWith(s, prefix) {
@@ -848,7 +832,7 @@ if (owaspCSRFGuardScriptHasLoaded !== true) {
                     });
 
                     formMutationObserver.observe(document, {attributes: false, childList: true, subtree: true});
-                    addEvent(window, 'unload', formMutationObserver.disconnect);
+                    // CARLOS patch 4: no unload listener (see the header comment)
                 } else {
                     addEvent(window, 'DOMNodeInserted', function (event) {
                         const target = event.target || event.srcElement;
@@ -877,7 +861,7 @@ if (owaspCSRFGuardScriptHasLoaded !== true) {
 
             var pageTokenWrapper = {pageTokens: {}};
 
-            addEvent(window, 'unload', EventCache.flush);
+            // CARLOS patch 4: no unload listener flushing EventCache (see the header comment)
 
             addEvent(window, 'DOMContentLoaded', function () {
                 isLoadedWrapper.isDomContentLoaded = true;

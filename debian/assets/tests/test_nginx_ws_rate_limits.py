@@ -82,9 +82,11 @@ class TestWsRateLimits(unittest.TestCase):
             with self.subTest(path=path):
                 self.assertIn("limit_req ", route_throttle(path) or "")
 
-    def test_session_rest_and_assets_are_not_throttled(self):
+    def test_pages_and_assets_are_not_throttled(self):
         # The NAT "waiting room" rule: ordinary application traffic is unthrottled.
-        for path in ("/carlos/ws/rs/schedule/x", "/carlos/loginResource/a.js",
+        # (The session REST API, /carlos/ws/rs, has a generous zone of its own:
+        # test_nginx_front_door.TestSessionRestThrottle.)
+        for path in ("/carlos/loginResource/a.js",
                      "/carlos/provider/providercontrol", "/carlos/ws/servicesfoo"):
             with self.subTest(path=path):
                 self.assertNotIn("limit_req ", route_throttle(path) or "")

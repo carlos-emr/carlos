@@ -113,6 +113,8 @@ function loadPage({pathname = '/carlos/billing/CA/ON/history', evaluations = 1} 
   function XMLHttpRequest() {}
   XMLHttpRequest.prototype.open = function () {};
   XMLHttpRequest.prototype.send = function () {};
+  XMLHttpRequest.prototype.addEventListener = function () {};
+  XMLHttpRequest.prototype.setRequestHeader = function () {};
   class MutationObserver {
     constructor(callback) {
       observers.push(callback);
@@ -124,6 +126,7 @@ function loadPage({pathname = '/carlos/billing/CA/ON/history', evaluations = 1} 
   }
 
   const windowListeners = {};
+  const location = {hostname: HOST, pathname, search: '', href, origin: `https://${HOST}`};
   const context = vm.createContext({
     document,
     HTMLFormElement,
@@ -131,12 +134,13 @@ function loadPage({pathname = '/carlos/billing/CA/ON/history', evaluations = 1} 
     MutationObserver,
     setTimeout,
     window: {
+      location,
       addEventListener(type, fn, capture) {
         (windowListeners[type] = windowListeners[type] || []).push({fn, capture});
       },
     },
     navigator: {appName: 'Netscape'},
-    location: {hostname: HOST, pathname, search: '', href, origin: `https://${HOST}`},
+    location,
     URL,
     console: {debug() {}, warn() {}, error() {}, log() {}},
   });
@@ -175,7 +179,7 @@ function loadPage({pathname = '/carlos/billing/CA/ON/history', evaluations = 1} 
     document.baseURI = url;
   }
 
-  return {submitted, observers, form, dispatchSubmit, HTMLFormElement, setBase};
+  return {submitted, observers, form, dispatchSubmit, HTMLFormElement, XMLHttpRequest, setBase, windowListeners};
 }
 
 const tokensIn = fields => fields.filter(([name]) => name === 'CSRF-TOKEN').map(([, value]) => value);
@@ -248,6 +252,37 @@ test('forms nested in inserted HTML get the token, including numerically named c
   page.observers[0]([{type: 'childList', addedNodes: [wrapper]}]);
   assert.deepEqual(tokenFieldsOf(groups), [TOKEN]);
   assert.deepEqual(tokenFieldsOf(later), [TOKEN]);
+});
+
+test('the client registers no unload listener', () => {
+  // Chrome is retiring the unload event, and on desktop any unload listener keeps
+  // the page out of the back/forward cache. Upstream's two were cleanup only (an
+  // old IE listener flush and an unbound observer disconnect, which threw), and
+  // moving them to pagehide would strip the token listeners from a page the
+  // browser later restores from that cache.
+  const page = loadPage();
+  assert.deepEqual(Object.keys(page.windowListeners).filter(type => /unload|pagehide/.test(type)), []);
+});
+
+test('the client keeps no reference to an XMLHttpRequest after sending it', async () => {
+  // The client adds a readystatechange listener to every request it sends. Upstream
+  // also recorded each one in a registry that only its unload flush ever emptied, so
+  // without that listener a long-lived page (the schedule, the inbox) would keep every
+  // request it had sent, response included, until it was closed.
+  require('node:v8').setFlagsFromString('--expose-gc');
+  const gc = vm.runInNewContext('gc');
+  const page = loadPage();
+  // Sent from a plain function so no register of this async test can hold the last one.
+  const sendRequests = count => Array.from({length: count}, () => {
+    const request = new page.XMLHttpRequest();
+    request.open('POST', '/carlos/x');
+    request.send('');
+    return new WeakRef(request);
+  });
+  const sent = sendRequests(20);
+  await new Promise(resolve => setImmediate(resolve));
+  gc();
+  assert.equal(sent.filter(ref => ref.deref() !== undefined).length, 0);
 });
 
 test('the submit hook wraps form.submit() only once per window', () => {

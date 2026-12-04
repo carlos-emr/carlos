@@ -623,3 +623,27 @@ this PR, including 69 unreviewed zero floors present at release base `4d2e866d7d
 
 
 The measurements above are tied to the named commits. The November 30 comparison on release base `3de4b7e87c5` found 486 unmet assertions across 270 source files. The full numerical comparison for PR #6424 is still open. The affected favourite-loading action reached 100% of its changed lines, instructions and branches on `836164227a0`. [Measured favourite coverage](https://github.com/carlos-emr/carlos/commit/836164227a0dba54689981a1415b1d80814f4829) · [Release comparison](https://github.com/carlos-emr/carlos/pull/6424#discussion_r4732161339)
+
+## PR #6509 security-hardening coverage
+
+The focused measurement at `6b145e1a22c6` covers the 44 Java sources whose coverage
+records were stale or missing after PR #6509 changed them: 16 records still bound
+to earlier source blobs and 28 sources new to the comparison. That commit merges the
+pull request head `f62dbfb398`, so `WsUtils`, `OAuthInterceptor` and
+`AuthenticationInInterceptor`, which the head changed again after a first measurement,
+are measured at their current blobs. One Temurin 25.0.5.1 Maven run with JaCoCo 0.8.16
+executed the 111 test classes that name those sources: 2,918 cases, no failures or
+errors, and two skips where `DevelopmentAdminSeedRegressionTest` found no carlos-ctl
+checkout. Against the fixed comparison base the 44 sources have 768 changed executable
+lines. The run covered 755 of them (98.31%), with 98.56% of their instructions and
+96.25% of their branches.
+
+Six new test cases cover the changed lines that left `LoggedInInfo`, the CML
+`LabUpload2Action` and `Login2Action` below their retained floors. All 44 sources
+meet their floors in this report. The importer kept every higher earlier floor and
+raised four metrics: `Contact2Action` lines and instructions, `OscarRequestTokenService`
+instructions and `WsUtils` branches. Every one of these sources has a floor above
+zero, and no waiver was added. The 69 unreviewed zero floors on other sources are
+unchanged. This is a focused measurement, not the release-lane union, and it does
+not qualify release coverage.
+[Measured evidence](../../scripts/coverage/evidence/3cf8cc5a97f39a91cdf973734811c6a1cdecb092d4b2395063b0142dcf073bae.json)

@@ -304,9 +304,9 @@ the pattern of the `carlos-emr-backup` units shipped by the Debian package.
   with an alert. Check the EMR inbox for the results; if they are missing, an administrator
   must delete the file's row from the `fileUploadCheck` table before the same bytes can be
   uploaded again. If they are there, delete the parked file.
-- **Rate limiting.** CARLOS' rate-limit filter, when it is enabled in enforce mode
-  (`WAF_RATE_LIMIT_ENABLED=true` and `WAF_RATE_LIMIT_MODE=enforce`; the shipped default is
-  off, and detect mode only logs), allows 30 requests a minute on the upload route and
+- **Rate limiting.** CARLOS' rate-limit filter, which is enforced by default
+  (`WAF_RATE_LIMIT_ENABLED=true`, `WAF_RATE_LIMIT_MODE=enforce`; loopback callers are
+  exempt, and detect mode only logs), allows 30 requests a minute on the upload route and
   answers `429` with a `Retry-After` header; a proxy may throttle too. A `429` is a
   signal about the queue, not the file, so the tool stops the upload pass at once, charges no
   file an attempt (on OSCAR 19 the in-flight marker is taken back), skips the second pass of

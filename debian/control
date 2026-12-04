@@ -63,8 +63,8 @@ Architecture: amd64
 Depends:
  ${misc:Depends},
  openjdk-25-jre-headless | openjdk-25-jdk-headless,
- tomcat11-common (>= 11.0),
- libtomcat11-java (>= 11.0),
+ tomcat11-common (>= 11.0.27~us1-0ubuntu1~26.04.1),
+ libtomcat11-java (>= 11.0.27~us1-0ubuntu1~26.04.1),
  mariadb-server (>= 1:11.4),
  mariadb-client (>= 1:11.4),
  tzdata,

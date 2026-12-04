@@ -309,11 +309,12 @@ KEYS = {
     "OMD_HRM_PORT": {"d": "dropped-flag", "advisory": "hrm"},
     "OMD_HRM_REMOTE_DIR": {"d": "dropped-flag", "advisory": "hrm"},
     "OMD_HRM_AUTH_KEY_FILENAME": {"d": "dropped-flag", "advisory": "hrm"},
-    # post-upload forward targets: CARLOS still reads DOC_FORWARD,
-    # RA_FORWORD and TA_FORWARD, but its defaults are Struts routes and a
-    # clinic value names an O19 JSP path CARLOS no longer serves — reported
-    # for the operator to re-point in the CARLOS override, never carried
-    # as-is (EA_FORWORD has no reader left)
+    # post-upload forward targets: CARLOS still reads RA_FORWORD and
+    # TA_FORWARD, but its defaults are Struts routes and a clinic value names
+    # an O19 JSP path CARLOS no longer serves — reported for the operator to
+    # re-point in the CARLOS override, never carried as-is (DOC_FORWARD and
+    # EA_FORWORD have no reader left: the servlet that read DOC_FORWARD was
+    # retired)
     "DOC_FORWARD": {"d": "dropped-flag", "advisory": "misc"},
     "EA_FORWORD": {"d": "dropped-flag", "advisory": "misc"},
     "RA_FORWORD": {"d": "dropped-flag", "advisory": "misc"},
@@ -451,7 +452,17 @@ BUNDLE_PREFIX_RENAMES = [
 # the manifest's divergent set to a fixed list that lacks this key, so listing
 # it fails that suite until a carlos-ctl release carries it. Drop this entry,
 # regenerate and raise debian/carlos-ctl.pin when such a release exists.
+#
+# login_local_ip: stock O19 ships 192.168, which exempts every 192.168.0.0/16
+# address from the remote PIN check and the per-address login lockout. CARLOS
+# ships it empty, so a clinic that never set it gets the PIN check and lockout
+# on every address after cutover; a clinic that chose its own ranges keeps them
+# (carry). Same pinned-contract reason as resource_base_url, and the same
+# removal once a carlos-ctl release lists the key.
 DIVERGENCE_REPORT_EXEMPT = {
     "resource_base_url": "stock O19 Help link is dead; pinned carlos-ctl "
                          "contract test does not list the key",
+    "login_local_ip": "stock O19 192.168 exempted a whole private range from "
+                      "the remote PIN check; pinned carlos-ctl contract test "
+                      "does not list the key",
 }

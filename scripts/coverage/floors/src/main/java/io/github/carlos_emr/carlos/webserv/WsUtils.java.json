@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/webserv/WsUtils.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 98.71794871794872,
+    "sourceBlob": "cf2523c9134c9d7bd61437852d2a12f21f84c761"
+  },
+  "evidenceSha256": "764a04a6ea37cc7d21a1964c1f3e09d848c11c75f747aadf67a5d34d73d98108"
+}

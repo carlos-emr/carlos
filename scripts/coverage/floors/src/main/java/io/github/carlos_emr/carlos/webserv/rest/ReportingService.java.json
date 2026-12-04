@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/webserv/rest/ReportingService.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "4b8d0e56f008698a211462b60cfa4df3f7ff2083"
+  },
+  "evidenceSha256": "26b3ae3f110b8dfa51ba86a8eef30c10e5dbe83d5001cfcc66770f9938367513"
+}

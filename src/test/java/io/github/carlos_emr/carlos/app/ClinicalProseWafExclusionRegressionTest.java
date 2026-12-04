@@ -79,9 +79,13 @@ class ClinicalProseWafExclusionRegressionTest {
             "^(?-i:drugName_[0-9]+)\\z", "^(?-i:instructions_[0-9]+)\\z", "^(?-i:rxComment_[0-9]+)\\z");
     private static final String[] RX_CARD_ATTACK_TAGS = {
             "attack-lfi", "attack-rfi", "attack-rce", "attack-injection-php"};
-    /** The only non-prose exclusions the AFTER-CRS file may carry (CSRF token, session cookie). */
+    /**
+     * The only non-prose exclusion the AFTER-CRS file may carry: the session cookie. The CSRF token
+     * is no longer exempted here, where a configuration-time exclusion would cover any value on any
+     * route; crs-overrides.conf exempts it per request, and only for a value of the token's shape.
+     */
     private static final List<String> AFTER_CRS_INFRASTRUCTURE_TARGETS = List.of(
-            "!ARGS:CSRF-TOKEN", "!REQUEST_COOKIES:/^JSESSIONID$/");
+            "!REQUEST_COOKIES:/^JSESSIONID$/");
 
     /**
      * The six tag families that misread prose. Unlike exclusion 1010 on the note route,
@@ -434,7 +438,7 @@ class ClinicalProseWafExclusionRegressionTest {
         PER_ROW_PROSE_PATTERNS.forEach(pattern -> allowedTargets.add("!ARGS:/" + pattern + "/"));
         RX_CARD_PROSE_PATTERNS.forEach(pattern -> allowedTargets.add("!ARGS:/" + pattern + "/"));
         assertThat(tagsByTarget.keySet())
-                .as("exactly the infrastructure pair, four per-row fields and three Rx card fields")
+                .as("exactly the session cookie, four per-row fields and three Rx card fields")
                 .isEqualTo(allowedTargets);
         assertThat(after)
                 .doesNotContain("\"!ARGS\"")

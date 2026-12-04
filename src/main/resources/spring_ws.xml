@@ -56,6 +56,27 @@
         <cxf:outInterceptors><ref bean="xmlProfileOutInterceptor"/><ref bean="legacyDrugOrderOutInterceptor"/></cxf:outInterceptors>
         <cxf:outFaultInterceptors><ref bean="xmlProfileOutInterceptor"/><ref bean="legacyDrugOrderOutInterceptor"/></cxf:outFaultInterceptors>
 		<cxf:properties>
+			<!-- Resource limits for every message on this bus (SOAP /ws/services and /ws/*, session REST /ws/rs).
+			     SOAP envelopes are parsed (for WS-Security, built into a DOM) and /ws/rs bodies unmarshalled before
+			     the caller is authenticated, so these bound what an anonymous request can make the server do.
+			     The size limits sit above the 50 MB body the front door admits (nginx client_max_body_size,
+			     ModSecurity SecRequestBodyLimit), so they only bind traffic that reaches Tomcat
+			     directly; the shape limits stay far above any message CARLOS or MCEDT/HCV exchange.
+			     Depth, children per element, attribute count and attribute size restate the CXF 4.1 defaults so an
+			     upgrade cannot silently loosen them. Element count is tightened from 5,000,000 to 1,000,000 (a 50 MB
+			     body of empty elements could otherwise make a WS-Security DOM of several million nodes), a single
+			     text node from 128 MiB to 64 MiB and a whole document from 256 MiB to 64 MiB of characters.
+			     bus.io.CachedOutputStream.MaxSize (CXF default: unlimited) caps any one message CXF caches at 64 MiB;
+			     MTOM/SwA attachments are already capped at 50 MB each by CXF's attachment-max-size, and the MCEDT
+			     DynamicWSS4JInInterceptor sets its own larger cap for its replay cache. -->
+			<entry key="org.apache.cxf.stax.maxElementDepth" value="100"/>
+			<entry key="org.apache.cxf.stax.maxChildElements" value="50000"/>
+			<entry key="org.apache.cxf.stax.maxElementCount" value="1000000"/>
+			<entry key="org.apache.cxf.stax.maxAttributeCount" value="500"/>
+			<entry key="org.apache.cxf.stax.maxAttributeSize" value="65536"/>
+			<entry key="org.apache.cxf.stax.maxTextLength" value="67108864"/>
+			<entry key="org.apache.cxf.stax.maxXMLCharacters" value="67108864"/>
+			<entry key="bus.io.CachedOutputStream.MaxSize" value="67108864"/>
 			<entry key="jaxb-reader-validation-event-handler" value-ref="strictXmlValidationHandler"/>
 			<entry key="ws-security.ut.validator" value-ref="oscarUsernameTokenValidator" />
 		</cxf:properties>
@@ -117,8 +138,15 @@
 		</jaxws:inInterceptors>
 	</jaxws:endpoint>
 	<!-- LoginService MUST stay unauthenticated: it is how SOAP clients obtain a
-	     security token. Its brute-force exposure is bounded by the front-door
-	     rate limit on /carlos/ws/LoginService (see debian nginx config). -->
+	     security token. It and every UsernameToken service below accept a password,
+	     so each has a per-address front-door request and connection limit in the
+	     debian nginx config: LoginService shares zones carlos_wsauth and
+	     carlos_wsauth_conn with the OAuth token legs, and the UsernameToken services
+	     share carlos_wssoap and carlos_wssoap_conn, so an integration's ordinary
+	     calls cannot use up the budget for obtaining a token
+	     (debian/assets/tests/test_nginx_soap_auth_rate_limits.py fails when an
+	     endpoint added here is missing there). A wrong SOAP password counts toward
+	     the web login's lockout, as do the refusals the web login counts (WsUtils). -->
 	<jaxws:endpoint implementor="#loginWs" address="/LoginService" wsdlLocation="classpath:wsdl/published/LoginService.wsdl" />
 	
 	<jaxws:endpoint implementor="#scheduleWs" address="/ScheduleService" wsdlLocation="classpath:wsdl/published/ScheduleService.wsdl">

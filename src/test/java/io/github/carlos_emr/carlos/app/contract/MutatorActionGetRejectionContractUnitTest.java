@@ -745,6 +745,9 @@ class MutatorActionGetRejectionContractUnitTest {
                     // submit=graph/printAll/printAllJasperReport read
                     // and permit GET. Focused GET/HEAD cases in Frm2ActionMethodGuardUnitTest.
                     "io.github.carlos_emr.carlos.form.Frm2Action",
+                    // Administration > Manage Facilities: method=save/delete must be POST; the list
+                    // and the forms permit GET. Focused FacilityManager2ActionUnitTest.
+                    "io.github.carlos_emr.carlos.facility.FacilityManager2Action",
                     // Measurement data: action=saveMeasurement/saveValues must be POST; its reads
                     // permit GET.
                     // Focused GET/HEAD cases in MeasurementData2ActionMethodGuardUnitTest.
@@ -1109,6 +1112,9 @@ class MutatorActionGetRejectionContractUnitTest {
                     // The form package is not in IN_SCOPE_PACKAGE_PREFIXES; its legacy form
                     // dispatcher registers here.
                     "io.github.carlos_emr.carlos.form.Frm2Action",
+                    // The facility package is not in IN_SCOPE_PACKAGE_PREFIXES; its one admin
+                    // dispatcher registers here (conditional on method=save/delete).
+                    "io.github.carlos_emr.carlos.facility.FacilityManager2Action",
                     // measurements.web is not in IN_SCOPE_PACKAGE_PREFIXES; its data dispatcher
                     // registers here.
                     "io.github.carlos_emr.carlos.measurements.web.MeasurementData2Action",
@@ -1298,6 +1304,20 @@ class MutatorActionGetRejectionContractUnitTest {
                 "w",
                 "GET",
                 Map.of("method", method));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"save", "delete"})
+    @DisplayName("FacilityManager2Action should reject GET and HEAD for either facility write")
+    void shouldRejectUnsafeMethod_forFacilityManagerWriteDispatch(String method) throws Exception {
+        for (String httpMethod : List.of("GET", "HEAD")) {
+            assertRejectsUnsafeMethod(
+                    "io.github.carlos_emr.carlos.facility.FacilityManager2Action",
+                    "_admin",
+                    "w",
+                    httpMethod,
+                    Map.of("method", method, "id", "3"));
+        }
     }
 
     @ParameterizedTest
