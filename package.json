@@ -1068,7 +1068,15 @@
     "test:eform-large-html-roundtrip-playwright": "node scripts/eform-large-html-roundtrip-playwright-checks.js",
     "test:consultation-unavailable-hrm-playwright": "node scripts/consultation-unavailable-hrm-playwright-checks.js",
     "test:hrm-version-history-playwright": "node scripts/hrm-version-history-playwright-checks.js",
-    "test:inbox-failure-states-playwright": "node scripts/inbox-failure-states-playwright-checks.js"
+    "test:inbox-failure-states-playwright": "node scripts/inbox-failure-states-playwright-checks.js",
+    "test:clinical-reports-playwright": "node scripts/clinical-reports-playwright-checks.js",
+    "test:daysheet-write-authz-playwright": "node scripts/daysheet-write-authz-playwright-checks.js",
+    "test:medication-graph-rx-privilege-playwright": "node scripts/medication-graph-rx-privilege-playwright-checks.js",
+    "test:lab-unlink-archive-measurements-playwright": "node scripts/lab-unlink-archive-measurements-playwright-checks.js",
+    "test:master-record-full-values-playwright": "node scripts/master-record-full-values-playwright-checks.js",
+    "test:pmm-program-edit-controls-playwright": "node scripts/pmm-program-edit-controls-playwright-checks.js",
+    "test:specialist-contact-conflict-playwright": "node scripts/specialist-contact-conflict-playwright-checks.js",
+    "test:echart-fault-recovery-playwright": "node scripts/echart-fault-recovery-playwright-checks.js"
   },
   "dependencies": {
     "@docusaurus/core": "^3.9.2",

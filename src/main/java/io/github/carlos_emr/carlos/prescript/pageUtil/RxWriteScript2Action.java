@@ -2597,7 +2597,9 @@ public final class RxWriteScript2Action extends ActionSupport {
                         if (isLongTerm) oldRx.setShortTerm(false);
                         if (!oldRx.saveRecordedCopy(oldRx.getScript_no())
                                 || !this.rxManager.archiveDrug(loggedInInfo, drugId, bean.getDemographicNo(),
-                                        isLongTerm ? Drug.ARCHIVED_REASON_LT_ENABLED : Drug.ARCHIVED_REASON_LT_DISABLED)) {
+                                        isLongTerm ? Drug.ARCHIVED_REASON_LT_ENABLED : Drug.ARCHIVED_REASON_LT_DISABLED,
+                                        // Same instant as the copy's create_date (#6480).
+                                        oldRx.getSavedCreateDate())) {
                             status.setRollbackOnly();
                             return false;
                         }
@@ -2854,6 +2856,9 @@ public final class RxWriteScript2Action extends ActionSupport {
         // its source drug id in drugReferenceId, set by the re-prescribe newPrescription overload,
         // and only those sources may be archived as REPRESCRIBED.
         Set<Integer> represcribedSourceIds = new HashSet<>();
+        // Each replaced row is archived at its replacement's create_date, so CDS renewal history
+        // can pair them by second however long the rest of the batch takes (#6480).
+        Map<Integer, Date> replacedAt = new HashMap<>();
         // Rows an earlier save of these same cards wrote. Save And Print keeps its acknowledged
         // cards staged so the prescriber can correct them; saving a corrected card again writes a
         // new row, and the row it replaces must stop being an active medication (#5005).
@@ -2868,11 +2873,14 @@ public final class RxWriteScript2Action extends ActionSupport {
                     throw new IllegalStateException("Prescription drug write was refused");
                 } // new drug id available after this line
                 rx.setScript_no(scriptId);
+                Date created = rx.getSavedCreateDate();
                 if (earlierSave > 0 && earlierSave != rx.getDrugId()) {
                     supersededDrugIds.add(earlierSave);
+                    if (created != null) replacedAt.put(earlierSave, created);
                 }
                 if (rx.getDrugReferenceId() > 0) {
                     represcribedSourceIds.add(rx.getDrugReferenceId());
+                    if (created != null) replacedAt.putIfAbsent(rx.getDrugReferenceId(), created);
                 }
                 bean.addRandomIdDrugIdPair(rx.getRandomId(), rx.getDrugId());
                 auditStr.append(i == 0 ? "" : ",").append(rx.getDrugId());
@@ -2917,13 +2925,13 @@ public final class RxWriteScript2Action extends ActionSupport {
 
         // The rows of the medications this save replaces name the script that replaced them.
         String replacedBy = "scriptNo=" + scriptId;
-        if (!archiveReRxDrugs(loggedInInfo, bean, represcribedSourceIds, ip, replacedBy)) {
+        if (!archiveReRxDrugs(loggedInInfo, bean, represcribedSourceIds, replacedAt, ip, replacedBy)) {
             throw new PrescriptionSaveException(null);
         }
         // The sources are settled: a later save from this window (Edit Rx after Save & Print)
         // must not archive them again with a second audit trail.
         bean.clearReRxDrugIdList();
-        if (!archiveSupersededSaves(loggedInInfo, bean, supersededDrugIds, ip, replacedBy)) {
+        if (!archiveSupersededSaves(loggedInInfo, bean, supersededDrugIds, replacedAt, ip, replacedBy)) {
             throw new PrescriptionSaveException(null);
         }
 
@@ -3105,12 +3113,14 @@ public final class RxWriteScript2Action extends ActionSupport {
      * @param bean           the Rx session supplying both the staged drug ids and the demographic
      *                       they are validated against
      * @param savedSourceIds source drug ids of the re-prescriptions persisted by this save
+     * @param replacedAt     each source's replacement {@code create_date}, used as its archive
+     *                       time; a source without one is archived at the current time
      * @param ip             caller address recorded on the re-prescribe audit entry
      * @param auditStr       audit detail string shared with the enclosing save
      * @since 2026-08-16
      */
     boolean archiveReRxDrugs(LoggedInInfo loggedInInfo, RxSessionBean bean, Set<Integer> savedSourceIds,
-                          String ip, String auditStr) {
+                          Map<Integer, Date> replacedAt, String ip, String auditStr) {
         // Drug ids and demographic numbers correlate to patient records (CLAUDE.md PHI policy), so
         // skipped entries are only counted by reason and summarised once below.
         int malformed = 0;
@@ -3118,7 +3128,7 @@ public final class RxWriteScript2Action extends ActionSupport {
         int failed = 0;
         int refused = 0;
         for (String item : bean.getReRxDrugIdList()) {
-            switch (archiveReRxSource(item, loggedInInfo, bean, savedSourceIds, ip, auditStr)) {
+            switch (archiveReRxSource(item, loggedInInfo, bean, savedSourceIds, replacedAt, ip, auditStr)) {
                 case MALFORMED -> malformed++;
                 case NOT_REPRESCRIBED -> notReprescribed++;
                 case FAILED -> failed++;
@@ -3151,7 +3161,7 @@ public final class RxWriteScript2Action extends ActionSupport {
      *         incomplete instead of leaving two active copies silently
      */
     boolean archiveSupersededSaves(LoggedInInfo loggedInInfo, RxSessionBean bean, Set<Integer> supersededDrugIds,
-                                   String ip, String auditStr) {
+                                   Map<Integer, Date> replacedAt, String ip, String auditStr) {
         if (supersededDrugIds.isEmpty()) {
             return true;
         }
@@ -3161,7 +3171,7 @@ public final class RxWriteScript2Action extends ActionSupport {
             // The primitive selects AbstractDao#find(int), the overload the other Rx actions use.
             Drug earlier = drugDao.find(earlierId);
             if (earlier != null && !earlier.isArchived()) {
-                if (archiveReplacedRow(loggedInInfo, bean, earlierId)) {
+                if (archiveReplacedRow(loggedInInfo, bean, earlierId, replacedAt.get(earlierId))) {
                     LogAction.addLogStrict(loggedInInfo.getLoggedInProviderNo(), LogConst.REPRESCRIBE,
                             LogConst.CON_MEDICATION, AUDIT_DRUG_ID + earlierId, ip, "" + bean.getDemographicNo(), auditStr);
                 } else {
@@ -3177,9 +3187,9 @@ public final class RxWriteScript2Action extends ActionSupport {
     }
 
     /** Archives one replaced row; {@code false} when it was refused or the archive failed. */
-    private boolean archiveReplacedRow(LoggedInInfo loggedInInfo, RxSessionBean bean, int earlierId) {
+    private boolean archiveReplacedRow(LoggedInInfo loggedInInfo, RxSessionBean bean, int earlierId, Date replacedAt) {
         try {
-            return rxManager.archiveDrug(loggedInInfo, earlierId, bean.getDemographicNo(), Drug.REPRESCRIBED);
+            return rxManager.archiveDrug(loggedInInfo, earlierId, bean.getDemographicNo(), Drug.REPRESCRIBED, replacedAt);
         } catch (RuntimeException _) {
             return false;
         }
@@ -3202,7 +3212,8 @@ public final class RxWriteScript2Action extends ActionSupport {
      * are not logged individually.
      */
     private ArchiveOutcome archiveReRxSource(String item, LoggedInInfo loggedInInfo, RxSessionBean bean,
-                                             Set<Integer> savedSourceIds, String ip, String auditStr) {
+                                             Set<Integer> savedSourceIds, Map<Integer, Date> replacedAt,
+                                             String ip, String auditStr) {
         // The list permits nulls; classify them so every staged source is checked and the
         // enclosing transaction receives the failed batch outcome.
         if (item == null) {
@@ -3221,7 +3232,8 @@ public final class RxWriteScript2Action extends ActionSupport {
         }
         boolean archived;
         try {
-            archived = this.rxManager.archiveDrug(loggedInInfo, sourceId, bean.getDemographicNo(), Drug.REPRESCRIBED);
+            archived = this.rxManager.archiveDrug(loggedInInfo, sourceId, bean.getDemographicNo(), Drug.REPRESCRIBED,
+                    replacedAt.get(sourceId));
         } catch (RuntimeException _) {
             return ArchiveOutcome.FAILED;
         }

@@ -557,11 +557,16 @@ class TestPreflightDriftLock(unittest.TestCase):
         for profile in [schema] + list(schema["PROFILES"].values()):
             current = profile["SCHEMA_MAP_VERSION"]
             with self.subTest(province=profile["O19_PROFILE"]):
-                self.assertEqual(current.split("+", 1)[0], "o19map-8")
+                self.assertEqual(current.split("+", 1)[0], "o19map-9")
                 prior_versions = [base + "+" + current.split("+", 1)[1] for base in
-                                  ("o19map-3", "o19map-4", "o19map-5", "o19map-6", "o19map-7")]
+                                  ("o19map-3", "o19map-4", "o19map-5", "o19map-6", "o19map-7",
+                                   "o19map-8")]
                 # Released beta 8 used the same base and coerced billing.appointment_no to zero.
                 prior_versions.append({"on": "o19map-8+37a29865", "bc": "o19map-8+bfb0898a"}[
+                    profile["O19_PROFILE"]])
+                # o19map-8 as last shipped: it replaced clinic appointment statuses,
+                # lab mappings and diagnosis codes with CARLOS's (issue #6479)
+                prior_versions.append({"on": "o19map-8+96f81676", "bc": "o19map-8+8d3f9b03"}[
                     profile["O19_PROFILE"]])
                 for previous in prior_versions:
                     state = {"inputs": {"schema_map_version": previous},
