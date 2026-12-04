@@ -59,7 +59,7 @@ import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
  *       {@link io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo#addHidden(String, boolean)}</li>
  *   <li>{@code "warning"} - Displays a high-priority clinical warning via
  *       {@link io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo#addWarning(String, String)}</li>
- *   <li>{@code "recommendation"} (or any other value) - Displays a standard clinical
+ *   <li>{@code "recommendation"} - Displays a standard clinical
  *       recommendation via
  *       {@link io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo#addRecommendation(String, String)}</li>
  * </ul>
@@ -96,6 +96,9 @@ public class Recommendation {
      * {@code m.getLastDateRecordedInMonths(measurement)} during DRL generation.
      */
     private String text = null;
+
+    // Older flowsheets used this attribute without a condition element.
+    private String legacyMonthRange;
 
     /**
      * The list of {@link RecommendationCondition} objects defining when this recommendation
@@ -150,6 +153,7 @@ public class Recommendation {
     public Recommendation(Element recowarn) {
         strength = recowarn.getAttributeValue("strength");
         text = recowarn.getAttributeValue("message");
+        legacyMonthRange = recowarn.getAttributeValue("monthrange");
         List<Element> cond = recowarn.getChildren("condition");
         for (Element ele : cond) {
             recommendationCondition.add(new RecommendationCondition(ele));
@@ -194,17 +198,9 @@ public class Recommendation {
      * @param measurement String the measurement type identifier (e.g., "A1C", "BP")
      */
     public Recommendation(Element recowarn, String ruleName, String measurement) {
-        strength = recowarn.getAttributeValue("strength");
-        text = recowarn.getAttributeValue("message");
-
+        this(recowarn);
         this.ruleName = ruleName;
         this.measurement = measurement;
-
-        List<Element> cond = recowarn.getChildren("condition");
-        for (Element ele : cond) {
-            recommendationCondition.add(new RecommendationCondition(ele));
-        }
-
     }
 
     /**
@@ -276,6 +272,9 @@ public class Recommendation {
         ArrayList<DSCondition> conditions = new ArrayList<>();
         for (RecommendationCondition condition : getRecommendationCondition()) {
             condition.getRuleBaseElement(conditions, measurement);
+        }
+        if (conditions.isEmpty() && legacyMonthRange == null) {
+            throw new InvalidRuleDefinitionException("Missing recommendation conditions");
         }
 
         String consequence;
@@ -367,6 +366,9 @@ public class Recommendation {
         }
         if (text != null) {
             e.setAttribute("message", text);
+        }
+        if (legacyMonthRange != null) {
+            e.setAttribute("monthrange", legacyMonthRange);
         }
 
         for (RecommendationCondition cond : getRecommendationCondition()) {

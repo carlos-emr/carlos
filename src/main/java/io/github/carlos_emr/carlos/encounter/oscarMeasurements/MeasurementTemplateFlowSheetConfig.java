@@ -1094,7 +1094,7 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
             new ImportMeasurementTypes().importMeasurements(root);
             return d;
         } catch (Exception e) {
-            log.warn("Unable to validate uploaded flowsheet");
+            log.warn("Unable to validate uploaded flowsheet ({})", e.getClass().getSimpleName());
             return null;
         }
     }

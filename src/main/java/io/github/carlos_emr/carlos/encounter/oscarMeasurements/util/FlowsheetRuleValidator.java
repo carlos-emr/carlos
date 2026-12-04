@@ -21,6 +21,9 @@ public final class FlowsheetRuleValidator {
     }
 
     public static void validate(Recommendation recommendation, String measurement) {
+        if (recommendation.getRecommendationCondition().isEmpty()) {
+            throw new InvalidRuleDefinitionException("Missing recommendation conditions");
+        }
         recommendation.getRuleBaseElement(VALIDATION_RULE, measurement);
     }
 }

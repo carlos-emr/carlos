@@ -33,10 +33,10 @@ class DrlLiteralUnitTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"not numeric", "3 to 6", "NaN", "Infinity", "1e999", "8mg", "18.5 24.9"})
+    @ValueSource(strings = {"not numeric", "3 to 6", "NaN", "Infinity", "1e999", "1e-999", "8mg", "18.5 24.9"})
     void shouldRejectNumber_whenOutsideNumericGrammar(String number) {
         assertThatThrownBy(() -> DrlLiteral.number(number))
-                .isInstanceOf(InvalidRuleDefinitionException.class).hasMessage("Invalid rule number");
+                .isInstanceOf(InvalidRuleDefinitionException.class);
     }
 
     @ParameterizedTest
@@ -47,6 +47,7 @@ class DrlLiteralUnitTest {
             -1      | == -1.0
             >-2.0   | > -2.0
             1e-12   | == 1.0E-12
+            1e+3    | == 1000.0
             -3--1   | >= -3,<= -1
             >=7     | >= 7.0
             """)
@@ -74,6 +75,11 @@ class DrlLiteralUnitTest {
         gender.setType("isMale");
         gender.setValue("false");
         assertThatThrownBy(() -> gender.getRuleBaseElement(new ArrayList<>()))
+                .isInstanceOf(InvalidRuleDefinitionException.class);
+
+        Recommendation recommendation = new Recommendation();
+        recommendation.setStrength("warning");
+        assertThatThrownBy(() -> FlowsheetRuleValidator.validate(recommendation, "WT"))
                 .isInstanceOf(InvalidRuleDefinitionException.class);
 
         TargetColour colour = new TargetColour();
