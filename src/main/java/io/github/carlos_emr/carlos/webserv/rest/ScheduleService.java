@@ -39,8 +39,8 @@ import java.util.Map;
 import java.util.function.Consumer;
 import java.util.UUID;
 
-import jakarta.ws.rs.Consumes;
 import jakarta.ws.rs.BadRequestException;
+import jakarta.ws.rs.Consumes;
 import jakarta.ws.rs.ForbiddenException;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.NotFoundException;
@@ -147,6 +147,25 @@ public class ScheduleService extends AbstractServiceImpl {
     private void requireScheduleAdminWrite(LoggedInInfo actor) {
         if (!hasScheduleAdmin(actor, SecurityInfoManager.WRITE)) {
             throw new ForbiddenException("Schedule administration access denied");
+        }
+    }
+
+    private boolean canReadAllSearchConfigs(LoggedInInfo actor) {
+        if (hasScheduleAdmin(actor, SecurityInfoManager.READ)) {
+            return true;
+        }
+        requireAppointmentRead(actor);
+        return false;
+    }
+
+    private boolean ownsSearchConfig(LoggedInInfo actor, String providerNo) {
+        String ownProviderNo = actor.getLoggedInProviderNo();
+        return ownProviderNo != null && !ownProviderNo.isBlank() && ownProviderNo.equals(providerNo);
+    }
+
+    private void requireOwnSearchConfig(LoggedInInfo actor, String providerNo) {
+        if (!ownsSearchConfig(actor, providerNo)) {
+            throw new ForbiddenException("Search configuration access denied");
         }
     }
 
@@ -937,91 +956,95 @@ public class ScheduleService extends AbstractServiceImpl {
         return null;
     }
 
+    /** Requires schedule admin read, or {@code _appointment} read for the caller's own configuration. */
     @GET
     @Path("/searchConfig/{id}")
     @Produces("application/json")
     @Consumes("application/json")
     public SearchConfigTo1 getSearchConfig(@PathParam("id") Integer id) {
-        SearchConfigTo1 response = null;
-
-        try {
-            AppointmentSearch appointmentSearch = appointmentSearchDao.find(id);
-
-            Document doc = XmlUtils.toDocument(appointmentSearch.getFileContents());
-
-            SearchConfig searchConfig = SearchConfig.fromDocument(doc);
-
-            response = SearchConfigTo1.fromClinic(searchConfig);
-
-        } catch (Exception e) {
-            logger.error("get Search Config Error ", e);
+        LoggedInInfo actor = getLoggedInInfo();
+        boolean readAll = canReadAllSearchConfigs(actor);
+        AppointmentSearch appointmentSearch = appointmentSearchDao.find(id);
+        if (!readAll) {
+            requireOwnSearchConfig(actor, appointmentSearch == null ? null : appointmentSearch.getProviderNo());
+        }
+        if (appointmentSearch == null) {
+            return null;
         }
 
-        return response;
+        try {
+            Document doc = XmlUtils.toDocument(appointmentSearch.getFileContents());
+            SearchConfig searchConfig = SearchConfig.fromDocument(doc);
+            return SearchConfigTo1.fromClinic(searchConfig);
+        } catch (Exception e) {
+            logger.error("get Search Config Error ", e);
+            return null;
+        }
     }
 
+    /** Requires schedule admin read, or {@code _appointment} read for the caller's own provider number. */
     @GET
     @Path("/searchConfig/byProvider/{id}")
     @Produces("application/json")
     @Consumes("application/json")
     public SearchConfigTo1 getSearchConfigByProvider(@PathParam("id") String id) {
-        SearchConfigTo1 response = null;
-        Integer apptSearchId = null;
+        LoggedInInfo actor = getLoggedInInfo();
+        boolean readAll = canReadAllSearchConfigs(actor);
+        if (!readAll) {
+            requireOwnSearchConfig(actor, id);
+        }
+        AppointmentSearch appointmentSearch = appointmentSearchDao.findForProvider(id);
+        if (appointmentSearch == null) {
+            return null;
+        }
+        if (!readAll) {
+            // A database collation can match provider numbers differently from Java.
+            requireOwnSearchConfig(actor, appointmentSearch.getProviderNo());
+        }
+
+        SearchConfigTo1 response;
         try {
-            AppointmentSearch appointmentSearch = appointmentSearchDao.findForProvider(id);
-            apptSearchId = appointmentSearch.getId();
-
             Document doc = XmlUtils.toDocument(appointmentSearch.getFileContents());
-
             SearchConfig searchConfig = SearchConfig.fromDocument(doc);
-
-
             response = SearchConfigTo1.fromClinic(searchConfig);
-            response.setId(apptSearchId);
         } catch (Exception e) {
             logger.error("get Search Config Error ", e);
-        }
-
-        if (response == null && apptSearchId != null) {
+            if (appointmentSearch.getId() == null) {
+                return null;
+            }
             response = new SearchConfigTo1();
-            response.setId(apptSearchId);
         }
-
+        response.setId(appointmentSearch.getId());
         return response;
     }
 
+    /** Lists all configurations with schedule admin read, or the caller's own with {@code _appointment} read. */
     @GET
     @Path("/searchConfig/list")
     @Produces("application/json")
     @Consumes("application/json")
     public List<AppointmentSearchTo1> getSearchConfig() {
-        List<AppointmentSearchTo1> response = new ArrayList<AppointmentSearchTo1>();
+        LoggedInInfo actor = getLoggedInInfo();
+        boolean readAll = canReadAllSearchConfigs(actor);
+        List<AppointmentSearchTo1> response = new ArrayList<>();
 
-        try {
-            List<AppointmentSearch> appointmentSearchList = appointmentSearchDao.findAll();
-            logger.error("list size" + appointmentSearchList.size());
-
-            for (AppointmentSearch search : appointmentSearchList) {
-                AppointmentSearchTo1 appSearch = new AppointmentSearchTo1();
-                appSearch.setActive(search.isActive());
-                appSearch.setCreateDate(search.getCreateDate());
-                appSearch.setId(search.getId());
-                appSearch.setProviderNo(search.getProviderNo());
-                appSearch.setSearchName(search.getSearchName());
-                appSearch.setSearchType(search.getSearchType());
-                appSearch.setUpdateDate(search.getUpdateDate());
-
-                response.add(appSearch);
+        for (AppointmentSearch search : appointmentSearchDao.findAll()) {
+            if (!readAll && !ownsSearchConfig(actor, search.getProviderNo())) {
+                continue;
             }
-
-
-        } catch (Exception e) {
-            logger.error("save Search Config Error ", e);
+            AppointmentSearchTo1 appSearch = new AppointmentSearchTo1();
+            appSearch.setActive(search.isActive());
+            appSearch.setCreateDate(search.getCreateDate());
+            appSearch.setId(search.getId());
+            appSearch.setProviderNo(search.getProviderNo());
+            appSearch.setSearchName(search.getSearchName());
+            appSearch.setSearchType(search.getSearchType());
+            appSearch.setUpdateDate(search.getUpdateDate());
+            response.add(appSearch);
         }
 
         return response;
     }
-
 
     /** Adds a configuration with {@code _admin.schedule} or {@code _admin} write. */
     @POST

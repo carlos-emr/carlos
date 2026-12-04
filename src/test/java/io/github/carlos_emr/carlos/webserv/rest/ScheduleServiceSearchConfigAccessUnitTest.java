@@ -25,6 +25,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -120,6 +121,92 @@ class ScheduleServiceSearchConfigAccessUnitTest extends CarlosUnitTestBase {
 
         assertThatThrownBy(() -> service.addSearchConfig(null)).isInstanceOf(BadRequestException.class);
         verifyNoInteractions(appointmentSearchDao);
+    }
+
+    @Test
+    void shouldRefuseAllReads_whenCallerLacksScheduleRights() {
+        assertThatThrownBy(service::getSearchConfig).isInstanceOf(ForbiddenException.class);
+        assertThatThrownBy(() -> service.getSearchConfig(7)).isInstanceOf(ForbiddenException.class);
+        assertThatThrownBy(() -> service.getSearchConfigByProvider("101")).isInstanceOf(ForbiddenException.class);
+
+        verifyNoInteractions(appointmentSearchDao);
+    }
+
+    @Test
+    void shouldRefuseForeignAndMissingConfigurations_whenCallerIsNotScheduleAdmin() {
+        allowAppointmentRead();
+        when(appointmentSearchDao.find(7)).thenReturn(configuration(7, "202"));
+
+        assertThatThrownBy(() -> service.getSearchConfig(7)).isInstanceOf(ForbiddenException.class);
+        assertThatThrownBy(() -> service.getSearchConfig(8)).isInstanceOf(ForbiddenException.class);
+        assertThatThrownBy(() -> service.getSearchConfigByProvider("202")).isInstanceOf(ForbiddenException.class);
+        verify(appointmentSearchDao, never()).findForProvider(any());
+    }
+
+    @Test
+    void shouldVerifyStoredOwnership_whenLookingUpByProvider() {
+        allowAppointmentRead();
+        when(appointmentSearchDao.findForProvider("101")).thenReturn(configuration(7, "202"));
+
+        assertThatThrownBy(() -> service.getSearchConfigByProvider("101")).isInstanceOf(ForbiddenException.class);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", " "})
+    void shouldRejectBlankProviderIdentity_whenCheckingOwnership(String providerNo) {
+        actor.getLoggedInProvider().setProviderNo(providerNo);
+        allowAppointmentRead();
+        when(appointmentSearchDao.find(7)).thenReturn(configuration(7, providerNo));
+
+        assertThatThrownBy(() -> service.getSearchConfig(7)).isInstanceOf(ForbiddenException.class);
+    }
+
+    @Test
+    void shouldRejectMissingProviderIdentity_whenCheckingOwnership() {
+        actor.setLoggedInProvider(null);
+        allowAppointmentRead();
+        when(appointmentSearchDao.find(7)).thenReturn(configuration(7, null));
+
+        assertThatThrownBy(() -> service.getSearchConfig(7)).isInstanceOf(ForbiddenException.class);
+    }
+
+    @Test
+    void shouldReturnOnlyOwnConfigurations_whenCallerHasAppointmentRead() {
+        allowAppointmentRead();
+        AppointmentSearch own = storedConfiguration(7, "101");
+        AppointmentSearch other = configuration(8, "202");
+        when(appointmentSearchDao.find(7)).thenReturn(own);
+        when(appointmentSearchDao.findForProvider("101")).thenReturn(own);
+        when(appointmentSearchDao.findAll()).thenReturn(List.of(other, own));
+
+        assertThat(service.getSearchConfig(7).getTitle()).isEqualTo("FAKE-configuration");
+        assertThat(service.getSearchConfigByProvider("101").getId()).isEqualTo(7);
+        assertThat(service.getSearchConfig()).extracting(AppointmentSearchTo1::getId).containsExactly(7);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"_admin.schedule", "_admin"})
+    void shouldReadAllConfigurations_whenCallerHasScheduleAdminRead(String object) {
+        when(securityInfoManager.hasPrivilege(actor, object, "r", null)).thenReturn(true);
+        AppointmentSearch other = storedConfiguration(7, "202");
+        when(appointmentSearchDao.find(7)).thenReturn(other);
+        when(appointmentSearchDao.findForProvider("202")).thenReturn(other);
+        when(appointmentSearchDao.findAll()).thenReturn(List.of(other, configuration(8, "101")));
+
+        assertThat(service.getSearchConfig(7).getTitle()).isEqualTo("FAKE-configuration");
+        assertThat(service.getSearchConfig(9)).isNull();
+        assertThat(service.getSearchConfigByProvider("202").getId()).isEqualTo(7);
+        assertThat(service.getSearchConfig()).extracting(AppointmentSearchTo1::getId).containsExactly(7, 8);
+    }
+
+    private void allowAppointmentRead() {
+        when(securityInfoManager.hasPrivilegeReadOnly(actor, "_appointment", "r", null)).thenReturn(true);
+    }
+
+    private static AppointmentSearch storedConfiguration(int id, String providerNo) {
+        AppointmentSearch search = configuration(id, providerNo);
+        search.setFileContents("<clinic><title>FAKE-configuration</title></clinic>".getBytes(StandardCharsets.UTF_8));
+        return search;
     }
 
     private static AppointmentSearch configuration(int id, String providerNo) {
