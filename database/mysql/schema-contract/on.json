@@ -1,6 +1,6 @@
 {
  "format": 2,
- "migration_sha256": "4b5109bce6541d22064357d3404be92f819ccf8e3b0548b012400a36caa82107",
+ "migration_sha256": "6dbd3d7d51e6e8d64515aaeae64db351fa485643d31a6a8b8fd55c15214ffc1d",
  "province": "on",
  "schema": {
   "checks": [
@@ -121659,7 +121659,7 @@
     null,
     null,
     null,
-    12
+    13
    ],
    [
     "portal_booking_offer",
@@ -121671,7 +121671,7 @@
     null,
     null,
     null,
-    11
+    12
    ],
    [
     "portal_booking_offer",
@@ -121683,7 +121683,7 @@
     null,
     null,
     null,
-    14
+    15
    ],
    [
     "portal_booking_offer",
@@ -121719,7 +121719,7 @@
     "utf8mb4",
     "utf8mb4_general_ci",
     null,
-    9
+    10
    ],
    [
     "portal_booking_offer",
@@ -121791,7 +121791,7 @@
     "utf8mb4",
     "utf8mb4_general_ci",
     null,
-    10
+    11
    ],
    [
     "portal_booking_offer",
@@ -121815,7 +121815,7 @@
     null,
     null,
     null,
-    13
+    14
    ],
    [
     "portal_booking_offer",
@@ -121827,7 +121827,199 @@
     null,
     null,
     null,
+    16
+   ],
+   [
+    "portal_booking_offer",
+    "visit_mode",
+    "varchar(16)",
+    "YES",
+    "NULL",
+    "",
+    "utf8mb4",
+    "utf8mb4_general_ci",
+    null,
+    9
+   ],
+   [
+    "portal_payment_request",
+    "amount_cents",
+    "bigint(20)",
+    "NO",
+    null,
+    "",
+    null,
+    null,
+    null,
+    6
+   ],
+   [
+    "portal_payment_request",
+    "billing_no",
+    "int(11)",
+    "NO",
+    null,
+    "",
+    null,
+    null,
+    null,
+    4
+   ],
+   [
+    "portal_payment_request",
+    "category",
+    "varchar(32)",
+    "NO",
+    null,
+    "",
+    "utf8mb4",
+    "utf8mb4_general_ci",
+    null,
+    8
+   ],
+   [
+    "portal_payment_request",
+    "created_at",
+    "datetime",
+    "NO",
+    null,
+    "",
+    null,
+    null,
+    null,
+    14
+   ],
+   [
+    "portal_payment_request",
+    "created_by",
+    "varchar(6)",
+    "NO",
+    null,
+    "",
+    "utf8mb4",
+    "utf8mb4_general_ci",
+    null,
+    13
+   ],
+   [
+    "portal_payment_request",
+    "demographic_no",
+    "int(11)",
+    "NO",
+    null,
+    "",
+    null,
+    null,
+    null,
+    5
+   ],
+   [
+    "portal_payment_request",
+    "due_on",
+    "date",
+    "NO",
+    null,
+    "",
+    null,
+    null,
+    null,
+    9
+   ],
+   [
+    "portal_payment_request",
+    "id",
+    "bigint(20)",
+    "NO",
+    null,
+    "auto_increment",
+    null,
+    null,
+    null,
+    1
+   ],
+   [
+    "portal_payment_request",
+    "invoice_ref",
+    "varchar(64)",
+    "NO",
+    null,
+    "",
+    "utf8mb4",
+    "utf8mb4_bin",
+    null,
+    2
+   ],
+   [
+    "portal_payment_request",
+    "operation_id",
+    "varchar(64)",
+    "NO",
+    null,
+    "",
+    "utf8mb4",
+    "utf8mb4_bin",
+    null,
+    3
+   ],
+   [
+    "portal_payment_request",
+    "paid_at",
+    "datetime",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
     15
+   ],
+   [
+    "portal_payment_request",
+    "portal_request_id",
+    "bigint(20)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    11
+   ],
+   [
+    "portal_payment_request",
+    "portal_synced",
+    "tinyint(1)",
+    "NO",
+    "0",
+    "",
+    null,
+    null,
+    null,
+    12
+   ],
+   [
+    "portal_payment_request",
+    "status",
+    "varchar(16)",
+    "NO",
+    null,
+    "",
+    "utf8mb4",
+    "utf8mb4_general_ci",
+    null,
+    10
+   ],
+   [
+    "portal_payment_request",
+    "tax_cents",
+    "bigint(20)",
+    "NO",
+    null,
+    "",
+    null,
+    null,
+    null,
+    7
    ],
    [
     "prescribe",
@@ -140212,6 +140404,72 @@
     "NO"
    ],
    [
+    "portal_payment_request",
+    "PRIMARY",
+    0,
+    1,
+    "id",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "portal_payment_request",
+    "idx_portal_payment_request_billing",
+    1,
+    1,
+    "billing_no",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "portal_payment_request",
+    "idx_portal_payment_request_billing",
+    1,
+    2,
+    "status",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "portal_payment_request",
+    "idx_portal_payment_request_demographic",
+    1,
+    1,
+    "demographic_no",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "portal_payment_request",
+    "uq_portal_payment_request_invoice_ref",
+    0,
+    1,
+    "invoice_ref",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "portal_payment_request",
+    "uq_portal_payment_request_operation",
+    0,
+    1,
+    "operation_id",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
     "prescribe",
     "PRIMARY",
     0,
@@ -146918,6 +147176,33 @@
     null
    ],
    [
+    "portal_payment_request",
+    "PRIMARY",
+    1,
+    "id",
+    null,
+    null,
+    null
+   ],
+   [
+    "portal_payment_request",
+    "uq_portal_payment_request_invoice_ref",
+    1,
+    "invoice_ref",
+    null,
+    null,
+    null
+   ],
+   [
+    "portal_payment_request",
+    "uq_portal_payment_request_operation",
+    1,
+    "operation_id",
+    null,
+    null,
+    null
+   ],
+   [
     "prescribe",
     "PRIMARY",
     1,
@@ -150815,6 +151100,12 @@
    ],
    [
     "portal_booking_offer",
+    "InnoDB",
+    "Dynamic",
+    "utf8mb4_general_ci"
+   ],
+   [
+    "portal_payment_request",
     "InnoDB",
     "Dynamic",
     "utf8mb4_general_ci"

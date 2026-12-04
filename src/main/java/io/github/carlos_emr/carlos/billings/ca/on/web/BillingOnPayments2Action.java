@@ -63,6 +63,8 @@ import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingOnThirdPartyP
 
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
+import io.github.carlos_emr.carlos.integration.patientportal.PatientPortalSettings;
+import io.github.carlos_emr.carlos.integration.patientportal.payment.PortalPaymentSettlementService;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 /**
@@ -224,19 +226,9 @@ public class BillingOnPayments2Action extends ActionSupport {
         }
         BigDecimal total = cheader.getTotal() == null ? BigDecimal.ZERO : cheader.getTotal();
 
-        BigDecimal payments = BigDecimal.ZERO;
-        BigDecimal refunds = BigDecimal.ZERO;
-        BigDecimal discounts = BigDecimal.ZERO;
-        BigDecimal credits = BigDecimal.ZERO;
-
-        for (BillingONPayment pmt : paymentLists) {
-            payments = payments.add(pmt.getTotal_payment());
-            discounts = discounts.add(pmt.getTotal_discount());
-            refunds = refunds.add(pmt.getTotal_refund());
-            credits = credits.add(pmt.getTotal_credit());
-        }
-
-        BigDecimal balance = total.subtract(payments).subtract(discounts).add(credits);
+        // One definition of the balance, shared with the portal payment request (see calculateLedgerBalance).
+        BigDecimal balance = io.github.carlos_emr.carlos.commn.dao.BillingONPaymentDao
+                .calculateLedgerBalance(total, paymentLists);
         request.setAttribute("balance", balance);
 
         List<BillingONItem> items = billingONItemDao.getActiveBillingItemByCh1Id(billingNo);
@@ -566,9 +558,27 @@ public class BillingOnPayments2Action extends ActionSupport {
             logger.warn("savePayment rejected: {}", e.getMessage());
             return writeRejectionJson(e.getMessage());
         }
+        settlePortalPaymentRequests(billNo, cheader1.getDemographicNo());
 
         ret.put("ret", 0);
         return writeJsonResponse(ret, "savePayment success JSON response");
+    }
+
+    /**
+     * Closes the invoice's patient-portal payment requests once the payment is committed. Runs after
+     * the transaction and never fails the save: the payment is recorded whatever the portal does.
+     */
+    private void settlePortalPaymentRequests(int billNo, Integer patient) {
+        if (!PatientPortalSettings.isConfigured()) {
+            return;
+        }
+        try {
+            SpringUtils.getBean(PortalPaymentSettlementService.class)
+                    .afterPaymentSaved(LoggedInInfo.getLoggedInInfoFromSession(request), billNo, patient);
+        } catch (RuntimeException failed) {
+            logger.warn("Portal payment requests were not settled after a payment; exceptionClass={}",
+                    failed.getClass().getSimpleName());
+        }
     }
 
     // FindSecBugs XSS_SERVLET: response is JSON/encoded/static/binary/text content, not an HTML XSS sink.

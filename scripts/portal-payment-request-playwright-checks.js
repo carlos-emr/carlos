@@ -1,0 +1,118 @@
+/* SPDX-License-Identifier: GPL-2.0-or-later */
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { launchBrowser } = require('./lib/playwright-harness');
+const { runLegacyCheck } = require('./lib/legacy-check');
+
+function staffPanel() {
+  // Exercise the shipped staff controls with synthetic servlet values and an in-memory API.
+  const jsp = fs.readFileSync(path.join(__dirname,
+    '../src/main/webapp/WEB-INF/jsp/billing/CA/ON/billingONPortalPaymentRequest.jsp'), 'utf8');
+  return jsp.slice(jsp.indexOf('<section'))
+    .replace(/data-endpoint="[^"]+"/, 'data-endpoint="/payment"')
+    .replace('<%= portalPaymentPatient %>', '123').replace('<%= portalPaymentBilling %>', '55')
+    .replace('<%= portalPaymentMayWrite %>', 'true')
+    .replace(/<carlos:encode[^\n]+?\/>/, '2026-12-01').replace(/<%[^\n]*?%>/g, '');
+}
+
+async function run({ throwIfCancelled }) {
+  const panel = staffPanel();
+  const browser = await launchBrowser({ chromePath: process.env.CHROME_PATH });
+  try {
+    const page = await browser.newPage();
+    const origin = 'http://127.0.0.1';
+    const calls = [];
+    let item;
+    await page.route(origin + '/invoice', route => route.fulfill({contentType: 'text/html',
+      body: '<input name="CSRF-TOKEN" value=""><script>document.addEventListener("DOMContentLoaded", () => {' +
+        'window.csrfTokenReady = new Promise(resolve => setTimeout(() => {' +
+        'document.querySelector("input").value = "FAKE-token"; resolve(); }, 20)); });</script>' + panel}));
+    await page.route(origin + '/payment', async route => {
+      const request = route.request();
+      const fields = Object.fromEntries(new URLSearchParams(request.postData()));
+      calls.push({method: request.method(), token: request.headers()['csrf-token'], fields});
+      if (fields.method === 'create') {
+        item = {id: 7, status: 'open', category: fields.category, amountCents: 4500, dueOn: fields.dueOn};
+      } else if (fields.method === 'withdraw') {
+        item.status = 'withdrawn';
+      }
+      await route.fulfill({json: {ok: true, created: true, requests: item ? [item] : []}});
+    });
+    await page.goto(origin + '/invoice');
+    const send = page.getByRole('button', {name: 'Send payment request'});
+    await page.waitForFunction(() => document.querySelector('[name=CSRF-TOKEN]').value !== '');
+    await page.locator('[data-role=category]').selectOption('form_or_note');
+    await page.locator('[data-role=dueOn]').fill('2026-12-01');
+    await throwIfCancelled();
+    await send.click();
+    const row = page.getByRole('row').filter({hasText: 'A form or note'});
+    await row.getByText('$45.00', {exact: true}).waitFor();
+    await throwIfCancelled();
+    await row.getByRole('button', {name: 'Withdraw'}).click();
+    await row.getByText('Withdrawn', {exact: true}).waitFor();
+    assert.equal(await row.getByRole('button').count(), 0);
+    assert.deepEqual(calls.map(call => call.fields.method), ['list', 'create', 'list', 'withdraw', 'list']);
+    for (const call of calls) {
+      assert.equal(call.method, 'POST');
+      assert.equal(call.token, 'FAKE-token');
+      assert.equal(call.fields.demographicNo, '123');
+      assert.equal(call.fields.billingNo, '55');
+    }
+    assert.equal(calls[3].fields.requestId, '7');
+    console.log('1 staff payment request journey passed');
+
+    // The states Michael's review found staff could not read correctly (#6430). Each page gets its own
+    // in-memory API; the shipped markup and script are the ones above.
+    async function panelWith(path, answer) {
+      const next = await browser.newPage();
+      await next.route(origin + '/' + path, route => route.fulfill({contentType: 'text/html',
+        body: '<input name="CSRF-TOKEN" value="FAKE-token"><script>window.csrfTokenReady = Promise.resolve();</script>' + panel}));
+      await next.route(origin + '/payment', async route => {
+        const fields = Object.fromEntries(new URLSearchParams(route.request().postData()));
+        const [status, json] = answer(fields);
+        await route.fulfill({status, json});
+      });
+      await next.goto(origin + '/' + path);
+      return next;
+    }
+    // 1. An invoice the patient is not the payer of: no Send control, and the reason is said.
+    let screen = await panelWith('ohip', () => [200, {ok: true, eligible: false, liveForOtherPatient: 0, requests: []}]);
+    await screen.getByText('This invoice is not billed to the patient', {exact: false}).waitFor();
+    assert.equal(await screen.locator('[data-role=create]').isHidden(), true);
+    await screen.close();
+    // 2. A lost acknowledgement (504 transport_failure) is "may have been sent", never "could not be sent".
+    screen = await panelWith('lost', fields => fields.method === 'create'
+      ? [504, {ok: false, reason: 'transport_failure', message: 'x'}]
+      : [200, {ok: true, eligible: true, liveForOtherPatient: 0, requests: [
+        {id: 3, status: 'pending', category: 'other', amountCents: 2000, dueOn: '2026-12-20', createdAt: '2026-12-01T10:00:00Z'}]}]);
+    await screen.getByRole('button', {name: 'Send payment request'}).click();
+    await screen.getByText('the request may have been sent', {exact: false}).waitFor();
+    assert.equal(await screen.getByText('Do not contact the patient until you have checked', {exact: false}).count(), 1);
+    assert.equal(await screen.getByText('The request could not be sent', {exact: false}).count(), 0);
+    await screen.getByText('Not confirmed by the portal', {exact: true}).waitFor();
+    await screen.close();
+    // 2b. A portal server error (a proxy's 504 in front of the portal, which can follow its commit) reads the same.
+    screen = await panelWith('proxy', fields => fields.method === 'create'
+      ? [502, {ok: false, reason: 'portal_unconfirmed', message: 'x'}]
+      : [200, {ok: true, eligible: true, liveForOtherPatient: 0, requests: []}]);
+    await screen.getByRole('button', {name: 'Send payment request'}).click();
+    await screen.getByText('the request may have been sent', {exact: false}).waitFor();
+    assert.equal(await screen.getByText('The request could not be sent', {exact: false}).count(), 0);
+    await screen.close();
+    // 3. A request past its due date reads Expired, with no Withdraw.
+    screen = await panelWith('expired', () => [200, {ok: true, eligible: true, liveForOtherPatient: 0, requests: [
+      {id: 4, status: 'expired', category: 'other', amountCents: 2000, dueOn: '2026-11-01', createdAt: '2026-10-01T10:00:00Z'}]}]);
+    await screen.getByText('Expired', {exact: false}).waitFor();
+    assert.equal(await screen.getByRole('button', {name: 'Withdraw'}).count(), 0);
+    await screen.close();
+    // 4. A request still live for the invoice's previous patient is flagged to staff.
+    screen = await panelWith('moved', () => [200, {ok: true, eligible: true, liveForOtherPatient: 1, requests: []}]);
+    await screen.getByText('Withdraw needed at the portal', {exact: false}).waitFor();
+    await screen.close();
+    console.log('2 staff payment request states (not payer, lost acknowledgement, portal server error, expired, moved invoice) passed');
+  } finally {
+    await browser.close();
+  }
+}
+runLegacyCheck('portal-payment-request', run);
