@@ -11,11 +11,13 @@ test started: any other failure, or a run whose tests had started, is never repe
 import ast
 import json
 import os
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 import re
+import shlex
 import subprocess
 import sys
 import tempfile
+import textwrap
 import unittest
 
 from defusedxml import ElementTree
@@ -28,8 +30,7 @@ WORKFLOWS = ('cds-transfer.yml', 'cds-import-native.yml', 'cds-export-resources.
              'cds-export-installed.yml', 'maven-project.yml', 'sonarcloud.yml')
 # The CDS harnesses run Maven in the build container from their --maven option. Its
 # default, plain mvn, stays for runs outside these workflows (the native tier's release
-# verifier, the documented manual runs), so each workflow passes the wrapper on the line
-# that starts the harness.
+# verifier, the documented manual runs), so each workflow passes the wrapper to the harness.
 HARNESSES = ('scripts/ci/run-cds-native-tier.py', 'scripts/ci/run-cds-export-installed-ci.py')
 # `make` (.devcontainer/development/scripts/make), a bare `mvn` and the Maven scripts in
 # maven-project.yml look Maven up on PATH, so their container script must first put the
@@ -72,6 +73,71 @@ BUILD_JOB_RATE_LIMIT = (
 def workflow(name):
     return (ROOT / '.github' / 'workflows' / name).read_text()
 
+
+
+def workflow_run_commands(text):
+    """Return shell command lines from workflow run steps, including YAML folded scalars."""
+    lines = text.splitlines()
+    next_step = 0
+    for index, line in enumerate(lines):
+        if index < next_step:
+            continue
+        step = re.match(r'^ *(?:- +)?(?P<key>run:)[ \t]*(?P<value>.+)$', line)
+        if not step:
+            continue
+        value = step['value']
+        scalar = re.fullmatch(r'([|>])([-+]?[1-9]?|[1-9][-+]) *(?:#.*)?', value)
+        if not scalar:
+            yield value
+            continue
+        block = []
+        for child in lines[index + 1:]:
+            if child.strip() and len(child) - len(child.lstrip(' ')) <= step.start('key'):
+                break
+            block.append(child)
+        next_step = index + len(block) + 1
+        indent = next((int(flag) for flag in scalar[2] if flag in '123456789'), None)
+        body = ('\n'.join(line[step.start('key') + indent:] for line in block)
+                if indent is not None else textwrap.dedent('\n'.join(block)))
+        if scalar[1] == '>':
+            # Only adjacent nonempty lines at the scalar's indentation fold.
+            body = re.sub(r'(?m)(^[^ \t\n][^\n]*)\n(?=[^ \t\n])', r'\1 ', body)
+        yield from body.replace('\\\n', '').splitlines()
+
+
+def workflow_harness_maven_arguments(text, harness):
+    invocation = re.compile(r'(?:^|(?<=[\s;&|()]))python3[ \t]+' + re.escape(harness) + r'(?=\s|$)')
+    for line in workflow_run_commands(text):
+        if line.lstrip().startswith('#'):
+            continue
+        for match in invocation.finditer(line):
+            lexer = shlex.shlex(line[match.start():], posix=True, punctuation_chars=';&|()')
+            lexer.whitespace_split = True
+            arguments = []
+            for argument in lexer:
+                if not argument.strip(';&|()'):
+                    break
+                arguments.append(argument)
+            maven = []
+            for index, argument in enumerate(arguments):
+                flag, separator, value = argument.partition('=')
+                if flag != '--maven':
+                    continue
+                if not separator and index + 1 < len(arguments):
+                    value = arguments[index + 1]
+                maven.append(value)
+            yield maven
+
+
+def harness_maven_literals(tree):
+    defaults = [keyword.value for node in ast.walk(tree)
+                if isinstance(node, ast.Call) and node.args
+                and isinstance(node.args[0], ast.Constant) and node.args[0].value == '--maven'
+                for keyword in node.keywords if keyword.arg == 'default']
+    literals = [node for node in ast.walk(tree)
+                if isinstance(node, ast.Constant) and isinstance(node.value, str)
+                and PurePosixPath(node.value).name == 'mvn']
+    return defaults, [node.value for node in literals if node not in defaults]
 
 def wrapper_first_on_path(text, position):
     """Whether the command at this offset of a workflow runs in a container script that
@@ -144,29 +210,48 @@ class CiMavenRateLimitTest(unittest.TestCase):
 
     def test_cds_harnesses_run_their_maven_commands_through_the_wrapper(self):
         for harness in HARNESSES:
-            invocations = [(name, line.strip()) for name in WORKFLOWS
-                           for line in workflow(name).splitlines()
-                           if 'python3 ' + harness in line]
+            invocations = [(name, arguments) for name in WORKFLOWS
+                           for arguments in workflow_harness_maven_arguments(workflow(name), harness)]
             self.assertTrue(invocations, harness)
-            for name, line in invocations:
-                with self.subTest(workflow=name, invocation=line):
-                    self.assertIn('--maven ' + WRAPPER, line)
+            for name, arguments in invocations:
+                with self.subTest(workflow=name, harness=harness):
+                    self.assertEqual(arguments, [WRAPPER])
+
+    def test_harness_workflow_check_respects_folded_arguments_and_command_boundaries(self):
+        harness = HARNESSES[0]
+        start = f'      - run: >-\n          python3 {harness}\n'
+        self.assertEqual(list(workflow_harness_maven_arguments(
+            start + f'          --maven "{WRAPPER}"\n', harness)), [[WRAPPER]])
+        self.assertEqual(list(workflow_harness_maven_arguments(
+            start + f'\n          echo --maven {WRAPPER}\n', harness)), [[]])
+        self.assertEqual(list(workflow_harness_maven_arguments(
+            f'      - run: python3 {harness} && echo --maven {WRAPPER}\n', harness)), [[]])
+        self.assertEqual(list(workflow_harness_maven_arguments(
+            f'      - run: python3 {harness} --maven {WRAPPER};python3 {harness}\n', harness)),
+            [[WRAPPER], []])
+        literal = f'      - run: |\n          python3 {harness}'
+        self.assertEqual(list(workflow_harness_maven_arguments(
+            literal + f'\n          --maven {WRAPPER}\n', harness)), [[]])
+        self.assertEqual(list(workflow_harness_maven_arguments(
+            literal + ' \\' + f'\n          --maven={WRAPPER}\n', harness)), [[WRAPPER]])
 
     def test_cds_harnesses_start_every_maven_command_from_their_maven_option(self):
         for harness in HARNESSES:
             tree = ast.parse((ROOT / harness).read_text(), harness)
-            literals = [node for node in ast.walk(tree)
-                        if isinstance(node, ast.Constant) and node.value == 'mvn']
-            defaults = [keyword.value for node in ast.walk(tree)
-                        if isinstance(node, ast.Call) and node.args
-                        and isinstance(node.args[0], ast.Constant) and node.args[0].value == '--maven'
-                        for keyword in node.keywords if keyword.arg == 'default']
+            defaults, hardcoded = harness_maven_literals(tree)
             with self.subTest(harness=harness):
-                # The only plain mvn is the option's default: a hardcoded one would skip the
-                # wrapper whatever the workflow passes.
-                self.assertEqual([node.lineno for node in literals],
-                                 [node.lineno for node in defaults],
-                                 harness + ' runs a hardcoded mvn instead of its --maven option')
+                self.assertEqual([ast.literal_eval(default) for default in defaults], ['mvn'])
+                self.assertEqual(hardcoded, [],
+                                 harness + ' runs a hardcoded Maven instead of its --maven option')
+
+    def test_harness_maven_check_rejects_hardcoded_executable_paths(self):
+        tree = ast.parse("parser.add_argument('--maven', default='mvn')\n"
+                         "build([args.maven, 'package'])\n"
+                         "build(['/usr/bin/mvn', 'package'])\n"
+                         "build(['tools/mvn', 'package'])\n")
+        defaults, hardcoded = harness_maven_literals(tree)
+        self.assertEqual([ast.literal_eval(default) for default in defaults], ['mvn'])
+        self.assertEqual(hardcoded, ['/usr/bin/mvn', 'tools/mvn'])
 
     def run_wrapper(self, first_output, first_status, *, first_report=False, stale_report=False,
                     mirror_status=0, tee_status=0):
