@@ -177,6 +177,16 @@ class GoodMachine(unittest.TestCase):
         for word in ("key", "password", "secret", "token", "demographic", "patient"):
             self.assertNotIn(word, text.lower())
 
+    def test_the_default_report_goes_beside_the_kit_not_into_the_current_folder(self):
+        written = []
+        original = hw.write_report
+        hw.write_report = lambda path, report: written.append(path)
+        try:
+            hw.main([], sys_=good_box(), out=io.StringIO())
+        finally:
+            hw.write_report = original
+        self.assertEqual(written, [str(KIT / "hardware-report.json")])
+
     def test_no_report_writes_nothing(self):
         with tempfile.TemporaryDirectory() as folder:
             previous = os.getcwd()
@@ -258,6 +268,18 @@ class Ram(unittest.TestCase):
         self.assertEqual(self.status(49_300_000), hw.PASS)   # 47.0 GiB: what a 48 GB machine reports
         self.assertEqual(self.status(65_634_000), hw.PASS)
 
+    def test_each_floor_belongs_to_the_class_above_it(self):
+        self.assertEqual(self.status(30 * 1024 * 1024), hw.WARN)       # exactly 30 GiB
+        self.assertEqual(self.status(30 * 1024 * 1024 - 1), hw.FAIL)
+        self.assertEqual(self.status(45 * 1024 * 1024), hw.PASS)       # exactly 45 GiB
+        self.assertEqual(self.status(45 * 1024 * 1024 - 1), hw.WARN)
+
+    def test_the_fail_line_speaks_of_usable_memory(self):
+        # An APU that reserves memory for graphics shows ~29 GiB on a "32 GB" machine: say why it fails.
+        summary = hw.check_ram(good_box(files={"/proc/meminfo": meminfo(30_400_000)}))["summary"]
+        self.assertIn("usable", summary)
+        self.assertIn("reserved for graphics", summary)
+
     def test_an_unreadable_meminfo_fails(self):
         self.assertEqual(hw.check_ram(good_box(files={"/proc/meminfo": None}))["status"], hw.FAIL)
 
@@ -314,6 +336,10 @@ class Gpu(unittest.TestCase):
         self.assertEqual(self.status(None)["status"], hw.WARN)
         self.assertEqual(self.status((9, ""))["status"], hw.WARN)
 
+    def test_the_floor_is_exactly_23_gib(self):
+        self.assertEqual(self.status((0, "NVIDIA Test, 23552\n"))["status"], hw.PASS)
+        self.assertEqual(self.status((0, "NVIDIA Test, 23551\n"))["status"], hw.WARN)
+
     def test_the_largest_of_several_cards_counts(self):
         result = self.status((0, "NVIDIA T400, 2048\nNVIDIA GeForce RTX 3090, 24576\n"))
         self.assertEqual(result["status"], hw.PASS)
@@ -346,6 +372,45 @@ class Encryption(unittest.TestCase):
         self.assertEqual(hw.check_encryption(no_findmnt)["status"], hw.FAIL)
         broken_lsblk = good_box(commands={LSBLK + ("/dev/mapper/ubuntu--vg-ubuntu--lv",): (1, "")})
         self.assertEqual(hw.check_encryption(broken_lsblk)["status"], hw.FAIL)
+
+
+SWAPS_HEADER = "Filename\t\t\t\tType\t\tSize\t\tUsed\t\tPriority\n"
+
+
+class SwapEncryption(unittest.TestCase):
+    """Memory paged out of the model can hold document text, so swap must be encrypted too (agent 1's review, 4 Dec)."""
+
+    def test_a_plain_swap_partition_beside_an_encrypted_root_fails_by_name(self):
+        system = good_box(files={"/proc/swaps": SWAPS_HEADER + "/dev/sda3  partition\t8388604\t0\t-2\n"},
+                          commands={LSBLK + ("/dev/sda3",): (0, json.dumps({"blockdevices": [
+                              {"name": "sda3", "type": "part", "children": [{"name": "sda", "type": "disk"}]}]}))})
+        result = hw.check_encryption(system)
+        self.assertEqual(result["status"], hw.FAIL)
+        self.assertIn("swap /dev/sda3 is not encrypted", result["summary"])
+
+    def test_swap_on_luks_and_zram_pass_and_the_line_names_swap(self):
+        system = good_box(files={"/proc/swaps": SWAPS_HEADER + "/dev/dm-1  partition\t8388604\t0\t-2\n"
+                                 "/dev/zram0  partition\t4194300\t0\t100\n"},
+                          commands={LSBLK + ("/dev/dm-1",): (0, json.dumps({"blockdevices": [
+                              {"name": "cryptswap", "type": "crypt", "children": [{"name": "sda3", "type": "part"}]}]}))})
+        result = hw.check_encryption(system)
+        self.assertEqual(result["status"], hw.PASS, result["summary"])
+        self.assertIn("and swap", result["summary"])
+        self.assertEqual([r["state"] for r in result["details"]["filesystems"] if r["role"] == "swap"],
+                         ["encrypted", "in memory"])
+
+    def test_a_swap_file_is_traced_through_its_filesystem(self):
+        on_root = good_box(files={"/proc/swaps": SWAPS_HEADER + "/swap.img  file\t2097148\t0\t-2\n"},
+                           commands={FINDMNT + ("/swap.img",): (0, "/dev/mapper/ubuntu--vg-ubuntu--lv\n")})
+        self.assertEqual(hw.check_encryption(on_root)["status"], hw.PASS)
+        untraced = good_box(files={"/proc/swaps": SWAPS_HEADER + "/swap.img  file\t2097148\t0\t-2\n"})
+        result = hw.check_encryption(untraced)
+        self.assertEqual(result["status"], hw.FAIL)
+        self.assertIn("swap /swap.img", result["summary"])
+
+    def test_a_name_with_a_space_is_unescaped(self):
+        self.assertEqual(hw.swap_areas(good_box(files={"/proc/swaps": SWAPS_HEADER + "/my\\040swap  file\t1\t0\t-2\n"})),
+                         [("file", "/my swap")])
 
 
 class Swap(unittest.TestCase):
@@ -381,6 +446,20 @@ class Network(unittest.TestCase):
                                           ("eth1", "169.254.10.2", "link"), ("wg0", "100.64.0.7", "global"))))
         self.assertEqual(result["status"], hw.FAIL)
         self.assertNotIn("127.0.0.1", result["summary"])
+
+    def test_a_public_address_beside_the_private_one_warns_ipv4_or_ipv6(self):
+        result = self.status((0, self.ip(("enp3s0", "192.168.1.5", "global"), ("enp4s0", "93.184.216.34", "global"))))
+        self.assertEqual(result["status"], hw.WARN)
+        self.assertIn("public address (93.184.216.34 on enp4s0)", result["summary"])
+        v6 = json.dumps([{"ifname": "enp3s0", "addr_info": [
+            {"family": "inet6", "local": "2606:4700::1", "scope": "global"},
+            {"family": "inet6", "local": "fd00::5", "scope": "global"},
+            {"family": "inet6", "local": "fe80::1", "scope": "link"}]}])
+        system = good_box(commands={("ip", "-j", "-6", "addr", "show"): (0, v6)})
+        result = hw.check_network(system)
+        self.assertEqual(result["status"], hw.WARN)
+        self.assertIn("2606:4700::1 on enp3s0", result["summary"])
+        self.assertNotIn("fd00::5", result["summary"])
 
     def test_without_ip_it_falls_back_to_hostname_and_then_warns(self):
         self.assertEqual(self.status(None, hostname=(0, "192.168.1.5 fd00::5 \n"))["status"], hw.PASS)

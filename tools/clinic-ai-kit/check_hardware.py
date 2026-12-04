@@ -25,6 +25,8 @@ import subprocess
 import sys
 import tempfile
 
+KIT_DIR = os.path.dirname(os.path.abspath(__file__))
+
 PASS, WARN, FAIL = "PASS", "WARN", "FAIL"
 GIB = 1024 ** 3
 GB = 1000 ** 3
@@ -145,11 +147,12 @@ def check_ram(sys_):
     gib = total * 1024 / GIB
     details = {"mem_total_kib": total}
     if gib < RAM_FAIL_BELOW_GIB:
-        return item("ram", FAIL, "%.1f GiB: the model needs a machine with at least 32 GB" % gib, **details)
+        return item("ram", FAIL, "%.1f GiB usable: the model needs at least %d GiB usable (a 32 GB machine with no "
+                    "memory reserved for graphics)" % (gib, RAM_FAIL_BELOW_GIB), **details)
     if gib < RAM_PASS_FROM_GIB:
-        return item("ram", WARN, "%.1f GiB: it fits, with little room for the 32K context; 48 GB is recommended"
-                    % gib, **details)
-    return item("ram", PASS, "%.1f GiB" % gib, **details)
+        return item("ram", WARN, "%.1f GiB usable: it fits, with little room for the 32K context; 48 GB is "
+                    "recommended" % gib, **details)
+    return item("ram", PASS, "%.1f GiB usable" % gib, **details)
 
 
 def model_path(sys_, override):
@@ -276,12 +279,29 @@ def device_chain_types(sys_, device):
     return types or None
 
 
+def swap_areas(sys_):
+    """[(kind, name)] from /proc/swaps: kind is `partition` or `file`. The kernel writes a space in a name as \\040."""
+    areas = []
+    for line in (sys_.read("/proc/swaps") or "").splitlines()[1:]:
+        fields = line.split()
+        if len(fields) >= 2:
+            name = fields[0].replace("\\040", " ").replace("\\011", "\t").replace("\\134", "\\")
+            areas.append((fields[1], name))
+    return areas
+
+
 def check_encryption(sys_, override=None):
-    places = [("system", "/"), ("model", existing_ancestor(sys_, model_path(sys_, override)))]
+    # Swap counts as disk too: memory paged out of the model can hold document text, so an unencrypted swap partition
+    # (an older install, or a manual layout with only the root on LUKS) would write it to disk in the clear.
+    places = [("system", "/", None), ("model", existing_ancestor(sys_, model_path(sys_, override)), None)]
+    for kind, name in swap_areas(sys_):
+        places.append(("swap", name, name if kind == "partition" else None))
     results, seen = [], {}
-    for role, path in places:
-        source = mount_source(sys_, path)
-        if source is None or not source.startswith("/dev/"):
+    for role, path, device in places:
+        source = device or mount_source(sys_, path)
+        if source is not None and source.startswith("/dev/zram"):
+            state = "in memory"  # compressed swap in RAM (zram): nothing reaches a disk
+        elif source is None or not source.startswith("/dev/"):
             state = "unknown"
         elif source in seen:
             state = seen[source]
@@ -291,24 +311,31 @@ def check_encryption(sys_, override=None):
             seen[source] = state
         results.append({"role": role, "path": path, "source": source, "state": state})
     details = {"filesystems": results}
-    if all(result["state"] == "encrypted" for result in results):
-        return item("encryption", PASS, "the system and model filesystems are on encrypted (LUKS) devices", **details)
+    safe = ("encrypted", "in memory")
+    if all(result["state"] in safe for result in results):
+        swaps = [result for result in results if result["role"] == "swap"]
+        return item("encryption", PASS, "the system and model filesystems%s are on encrypted (LUKS) devices"
+                    % (" and swap" if swaps else ""), **details)
     # One sentence per device: the system and model folders usually share one filesystem.
     groups = []
     for result in results:
-        if result["state"] == "encrypted":
+        if result["state"] in safe:
             continue
         key = (result["source"], result["state"])
+        label = "swap " + result["path"] if result["role"] == "swap" else result["path"]
         for group in groups:
             if group[0] == key:
-                if result["path"] not in group[1]:
-                    group[1].append(result["path"])
+                if label not in group[1]:
+                    group[1].append(label)
                 break
         else:
-            groups.append((key, [result["path"]]))
+            groups.append((key, [label]))
     problems = []
     for (source, state), paths in groups:
-        where = "%s (%s)" % (" and ".join(paths), source or "no block device")
+        if paths == ["swap " + str(source)]:
+            where = paths[0]  # a swap partition is its own device: "swap /dev/sda3", not "swap /dev/sda3 (/dev/sda3)"
+        else:
+            where = "%s (%s)" % (" and ".join(paths), source or "no block device")
         if state == "not encrypted":
             problems.append("%s %s not encrypted" % (where, "are" if len(paths) > 1 else "is"))
         else:
@@ -370,11 +397,44 @@ def check_network(sys_):
     if not candidates:
         return item("network", FAIL, "no private (RFC 1918) IPv4 address%s: the gateway may listen on a private "
                     "address only" % ((" (found: %s)" % ", ".join(listed)) if listed else ""), **details)
+    # The gateway listens on --listen only, so a public address is not a hole by itself, but the AI machine should not
+    # be reachable from the internet at all: say so, and let the IT person check the firewall.
+    public = [entry for entry, (_, address) in zip(listed, found) if ipaddress.ip_address(address).is_global]
+    public += global_ipv6(sys_)
+    details["public_addresses"] = public
+    notes = []
     if len(candidates) > 1:
-        return item("network", WARN, "%d private addresses: %s. The IT person picks the reserved one for --listen"
-                    % (len(candidates), ", ".join(candidates)), **details)
+        notes.append("%d private addresses: %s. The IT person picks the reserved one for --listen"
+                     % (len(candidates), ", ".join(candidates)))
+    if public:
+        notes.append("this machine also has a public address (%s): check that the firewall lets nothing in from the "
+                     "internet" % ", ".join(public))
+    if notes:
+        return item("network", WARN, "; ".join(notes), **details)
     return item("network", PASS, "private address %s (confirm it is a DHCP reservation or static)" % candidates[0],
                 **details)
+
+
+def global_ipv6(sys_):
+    """Global (internet-routable) IPv6 addresses, as "address on interface". Unique local (fc00::/7) and link-local are
+    not global. A machine without `ip` answers none here; the IPv4 listing already warned about that."""
+    answer = sys_.run(["ip", "-j", "-6", "addr", "show"])
+    if not answer or answer[0] != 0:
+        return []
+    try:
+        links = json.loads(answer[1] or "[]")
+    except ValueError:
+        return []
+    found = []
+    for link in links:
+        for info in link.get("addr_info") or []:
+            address = info.get("local")
+            try:
+                if address and info.get("scope") == "global" and ipaddress.ip_address(address).is_global:
+                    found.append("%s on %s" % (address, link.get("ifname")))
+            except ValueError:
+                continue
+    return found
 
 
 def check_time(sys_):
@@ -444,8 +504,10 @@ def write_report(path, report):
 def main(argv=None, sys_=None, now=None, out=None):
     parser = argparse.ArgumentParser(prog="check-hardware.sh", description="Read-only hardware check for the CARLOS "
                                      "clinic AI machine. Installs nothing; writes only the report.")
-    parser.add_argument("--report", default="hardware-report.json", help="where to write the report "
-                        "(default: hardware-report.json in the current folder)")
+    # The default is the kit's own folder, not the current one: run from a home folder, the report (and its temporary
+    # file) should still land beside the kit, where step 2 of the README looks for it.
+    parser.add_argument("--report", default=os.path.join(KIT_DIR, "hardware-report.json"),
+                        help="where to write the report (default: hardware-report.json in the kit's folder)")
     parser.add_argument("--no-report", action="store_true", help="print the lines only; write no file")
     parser.add_argument("--model-path", help="where the model will be stored (default: $OLLAMA_MODELS, else %s)"
                         % DEFAULT_MODEL_PATH)
