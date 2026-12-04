@@ -803,7 +803,7 @@ class Runner(unittest.TestCase):
                     candidate_tools=Path("."), baseline_tools=Path("."), model_identity="id", limit=0)
         return SimpleNamespace(**{**base, **over})
 
-    def preflight(self, args, text=None, check=lambda *a: [], pin=lambda *a: [], baseline_check=lambda *a: [],
+    def preflight(self, args, text=None, check=lambda *a, **k: [], pin=lambda *a: [], baseline_check=lambda *a: [],
                   baseline_config=lambda *a: []):
         text = text or json.dumps({"candidate": {"pr_heads": {}}})
         return holdout_runner.preflight(args, text, check, pin=pin, baseline_check=baseline_check, baseline_config=baseline_config)
@@ -818,7 +818,7 @@ class Runner(unittest.TestCase):
             self.preflight(confirmed)
 
     def test_a_moved_freeze_stops_a_candidate_or_held_back_run_before_anything_is_sent(self):
-        moved = lambda *a: ["#6442 moved"]  # noqa: E731
+        moved = lambda *a, **k: ["#6442 moved"]  # noqa: E731
         with self.assertRaises(SystemExit):
             self.preflight(self.args(), check=moved)
         with self.assertRaises(SystemExit):
@@ -1476,8 +1476,72 @@ class CandidateComposition(unittest.TestCase):
     def build(self, **over):
         return Freeze.build(self, **over)
 
-    def check(self, freeze):
-        return freeze_v2.check(freeze, self.tools, self.heads, self.identity, self.v1, self.text, config_reader=self.reader)
+    def check(self, freeze, freeze_path=freeze_v2.DEFAULT_OUT):
+        return freeze_v2.check(freeze, self.tools, self.heads, self.identity, self.v1, self.text, config_reader=self.reader,
+                               freeze_path=freeze_path)
+
+    def commit_freeze(self, freeze, extra=None):
+        """Freeze-day step 1.4: write the freeze file into the candidate and commit it (with `extra`, another file too)."""
+        path = self.root / "tools/ai-clinical-summary-eval/document/FIXTURE-FREEZE-v2.json"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(freeze, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+        self.git("add", str(path.relative_to(self.root)))
+        if extra:
+            (self.root / extra).write_text("FAKE extra\n", encoding="utf-8")
+            self.git("add", extra)
+        self.git("-c", "user.name=T", "-c", "user.email=t@example.test", "commit", "-q", "-m", "freeze")
+        return path
+
+    def test_a_committed_freeze_checks_clean_and_its_file_is_pinned(self):
+        # agent 3's freeze-day rehearsal (4 Dec): committing the freeze made check refuse the freeze's own commit.
+        self.candidate()
+        freeze = self.build()
+        path = self.commit_freeze(freeze)
+        self.assertNotEqual(freeze["candidate"]["repo_commit"], self.head())
+        self.assertEqual([], self.check(freeze, path))
+        self.assertEqual([], freeze_v2.pin_problems(path, common.file_sha(path), self.root))
+
+    def test_only_the_one_commit_of_the_freeze_file_may_follow_the_frozen_candidate(self):
+        self.candidate()
+        freeze = self.build()
+        frozen = freeze["candidate"]["repo_commit"]
+        refused = f"follow the frozen candidate commit {frozen[:12]}: only one commit, changing only the freeze file"
+        path = self.commit_freeze(freeze)
+        self.commit("AfterFreeze", "a commit after the freeze's own")  # a second commit
+        self.assertTrue(any(p.startswith("2 commit(s)") and refused in p for p in self.check(freeze, path)))
+        for build_extra in ("other-file", "freeze-and-other", "merge"):
+            with self.subTest(build_extra):
+                self.git("checkout", "-q", "-B", "candidate", frozen)
+                if build_extra == "other-file":
+                    self.commit("NotTheFreeze", "one commit, of another file")
+                elif build_extra == "freeze-and-other":
+                    self.commit_freeze(freeze, extra="tools/ai-clinical-summary-draft/sneaked.py")
+                else:  # the freeze committed on a side branch and merged: not a single child of the candidate
+                    self.git("checkout", "-q", "-b", f"side-{build_extra}", self.base)
+                    self.commit_freeze(freeze)
+                    side = self.head()
+                    self.git("checkout", "-q", "-B", "candidate", frozen)
+                    self.merge(side, "Merge the freeze")
+                problems = self.check(freeze, path)
+                self.assertTrue(any(refused in p for p in problems), problems)
+                # The refusal says what is wrong with a single commit, so it does not read like the allowed case.
+                said = {"other-file": "also changes src/main/java/io/github/carlos_emr/carlos/clinical/summary/NotTheFreeze.java",
+                        "freeze-and-other": "also changes tools/ai-clinical-summary-draft/sneaked.py",
+                        "merge": None}[build_extra]
+                if said:
+                    self.assertTrue(any(p.startswith("1 commit(s)") and p.endswith(said) for p in problems), problems)
+        # A freeze file outside the repository cannot be the commit that follows.
+        self.git("checkout", "-q", "-B", "candidate", frozen)
+        self.commit_freeze(freeze)
+        self.assertTrue(any("which is outside this repository" in p for p in self.check(freeze)))
+
+    def test_a_frozen_candidate_commit_that_is_not_in_the_history_is_refused(self):
+        self.candidate()
+        freeze = self.build()
+        self.assertIn(f"the frozen candidate commit {'a' * 12} is not in the checked-out repository's history",
+                      self.check(dict(freeze, candidate=dict(freeze["candidate"], repo_commit="a" * 40))))
+        self.assertIn("the freeze records no candidate commit",
+                      self.check(dict(freeze, candidate=dict(freeze["candidate"], repo_commit="abc"))))
 
     def test_a_candidate_of_named_heads_and_their_merges_is_recorded_and_checks_clean(self):
         self.candidate()
@@ -1497,8 +1561,8 @@ class CandidateComposition(unittest.TestCase):
         freeze = self.build(allowed_commits=[patch])
         self.assertEqual([patch], freeze["candidate"]["composition"]["allowed_commits"])
         self.assertEqual([], self.check(freeze))
-        later = self.commit("Later", "added after the freeze")  # the candidate moved on: check names it
-        self.assertIn(f"commit {later[:12]} is in no named pull request and is not an allowed commit", self.check(freeze))
+        self.commit("Later", "added after the freeze")  # the candidate moved on: check refuses it
+        self.assertTrue(any(p.startswith("1 commit(s) follow the frozen candidate commit") for p in self.check(freeze)))
 
     def test_a_named_head_outside_the_candidate_is_refused(self):
         self.candidate()
