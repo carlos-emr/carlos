@@ -1,0 +1,42 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "335e35e5dd8f3b88880b51a05619e17a7271e605",
+  "comparisonSha256": "21486069bf5f3e134c9fb9d5ce9f299f9a14e43f920752100b71303af28869f6",
+  "baselineCommit": "021bbaa8d5c0e6ea25ef4181f679714063577cbb",
+  "baselineSourceTree": "335e35e5dd8f3b88880b51a05619e17a7271e605",
+  "baselineReportSha256": "ea013432dd1289de80da530f955bd966e393da01493f0082f911e056694a2c2a",
+  "baselineLane": "Focused Ubuntu 26.04 OpenJDK 25 Maven and JaCoCo rule-literal verification for PR #6531. Only the two changed production sources are recorded. Historical floors are retained.",
+  "baselineTestCounts": {
+    "tests": 204,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineTestReportsSha256": "95bee7ef272cdda3026066c7e40f498c8e2be247626e81829c24f137c63a7afd",
+  "baselineTestReportsHashFormat": "SHA-256 of a filename-to-SHA-256 JSON object with sorted keys, compact separators and a final LF",
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.decisionSupport.prevention.DSPreventionDroolsUnitTest",
+    "io.github.carlos_emr.carlos.drools.DrlGeneratorManifestUnitTest",
+    "io.github.carlos_emr.carlos.encounter.oscarMeasurements.FlowsheetCopyRuleRetentionUnitTest",
+    "io.github.carlos_emr.carlos.encounter.oscarMeasurements.ShippedFlowsheetRuleTextGoldenUnitTest",
+    "io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.DrlLiteralUnitTest",
+    "io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.TargetColourUnitTest",
+    "io.github.carlos_emr.carlos.report.ClinicalReports.ClinicalReportOperandsUnitTest",
+    "io.github.carlos_emr.carlos.report.ClinicalReports.PageUtil.RunClinicalReport2ActionUnitTest"
+  ],
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/util/DrlLiteral.java": {
+      "lines": 97.53086419753086,
+      "instructions": 97.78761061946902,
+      "branches": 95.6896551724138,
+      "sourceBlob": "bf03fa3c48b72a9e28a5cab9d71d47ee8c0f0cf9"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/util/RuleThreshold.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 95.83333333333333,
+      "sourceBlob": "42e2008d0576c9af59c9cae7afdec3cd84b30810"
+    }
+  }
+}
