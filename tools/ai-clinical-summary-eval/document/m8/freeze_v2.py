@@ -560,6 +560,8 @@ def pilot_gateway_settings(freeze):
 def health_problems(freeze, health):
     """What the AI machine's /health report (a dict) says that is not the freeze: the gateway code, the pre-screen and its fence
     (agent 3's point: the fence was pinned nowhere), the model and its digest."""
+    if isinstance(health, UnreadableHealth):
+        return [health.why]
     if not isinstance(health, dict):
         return ["the /health report is not a JSON object"]
     problems = []
@@ -781,13 +783,23 @@ def check(freeze, candidate_tools, heads, model_identity, v1=V1_FILE, document_t
     return problems
 
 
+class UnreadableHealth:
+    """A `--health-json` file that could not be read as JSON. Never None: `check` compares a report only when one is
+    given, so a missing or broken file must still reach `health_problems` and fail the check (#6507 review F1)."""
+
+    def __init__(self, why):
+        self.why = why
+
+
 def _health(path):
-    """The saved /health report (a JSON object, or None so the comparison names it)."""
+    """The saved /health report as parsed (a non-object stays as it is, and `health_problems` names it), or an
+    `UnreadableHealth` when the file is missing or is not JSON. Never None."""
     try:
-        value = json.loads(Path(path).read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return None
-    return value if isinstance(value, dict) else None
+        return json.loads(Path(path).read_text(encoding="utf-8"))
+    except OSError:
+        return UnreadableHealth("the /health report file is missing or cannot be read")
+    except ValueError:
+        return UnreadableHealth("the /health report file is not JSON")
 
 
 def _pairs(values):
