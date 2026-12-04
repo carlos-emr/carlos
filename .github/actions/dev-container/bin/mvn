@@ -74,5 +74,12 @@ if [[ -d "$reports_directory" ]]; then
   fi
 fi
 
+# What the mirror serves outlives this retry. A job that saves the Maven cache
+# stores it under the one "<os>-maven-" key prefix (../action.yml), and a later
+# key miss restores the newest entry with that prefix. dependencies-lock.json
+# pins project dependencies by sha512, so a build that checks the lock fails on
+# a changed one; plugins and their dependencies have no pin. To stop trusting
+# the mirror, remove this retry and also delete the repository's Maven caches
+# or rename that key prefix, so no later job restores what it served.
 echo "::warning::Maven Central rate-limited the build. Retrying via the Google Cloud Maven Central mirror."
 run_maven --settings "$wrapper_dir/../maven-alternate-central-settings.xml" "$@"
