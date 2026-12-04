@@ -86,11 +86,28 @@ class StillBlocks(unittest.TestCase):
         self.assertEqual(([issue := "Source 2: typo."], []), ci.set_aside([issue], COMBINED, KINDS, PASSAGES, set(), "protected"))
 
 
+class OnTheCurrentKind(unittest.TestCase):
+    """``kind`` reads a quoted misspelling as the note's own only with the draft text (3ff7e549f69); ``set_aside`` gives it
+    the host's copy of the named passages and nothing else (agent 3, 4 Dec, bringing this rule into the C5 chain)."""
+
+    def test_a_contradiction_naming_only_a_copied_passage_still_blocks(self):
+        issue = "Source 2 says to start IV cefuroxime, but the summary says it was stopped."
+        self.assertEqual(([issue], []), split([issue]))
+
+    def test_a_misspelling_the_copy_does_not_hold_is_not_the_notes_own(self):
+        # 'Strat' is in no passage: the issue is not about the copy's own spelling, whatever the model's points say
+        issue = "Source 2: the draft has the typo 'Strat'. Correction: change 'Strat' to 'Start'."
+        model = {"points": COMBINED["points"] + [{"text": "Strat IV cefuroxime.", "evidence_ids": ["1"]}]}
+        self.assertEqual(([issue], []), split([issue], model, KINDS + ["model"]))
+
+
 class InTheRun(unittest.TestCase):
     SOURCE = "History\nChest pain for two days. Mild ajaemia noted.\n\nPlan\nStar IV cefuroxime. Review in clinic."
 
     def setUp(self):
-        self.config = dict(agent.DEFAULTS, api_key="test-key-never-a-real-secret")
+        # The pre-screen is on by default since C3; these runs script only the draft and review answers, as the other
+        # distill tests do.
+        self.config = dict(agent.DEFAULTS, prescreen=False, api_key="test-key-never-a-real-secret")
         self.context = distill.source_context(self.SOURCE)
         self.protected = distill.protected_ids(self.context)
         self.calls = []

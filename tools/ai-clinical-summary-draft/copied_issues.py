@@ -62,9 +62,13 @@ def set_aside(issues, combined, kinds, passages, protected, protected_kind):
     kept, aside = [], []
     for issue in issues:
         named = review_repair.issue_ids(issue)
+        # ``kind`` reads a quoted misspelling as the note's own only when the draft keeps it (``source_typo``, since
+        # 3ff7e549f69). The draft text it is given is the host's copy of the named passages and nothing else: that copy is
+        # checked below to be the combined draft's point, word for word, so no model-written point can lend it a word.
+        copies = "\n".join(copy_of(passages[ref]) for ref in named if ref in passages)
         if (named and all(ref in passages and ref in protected for ref in named)
                 and not NUMBERED_POINT.search(issue) and not INSTRUCTION_TALK.search(issue)
-                and review_repair.kind(issue, passages) == 'style'
+                and review_repair.kind(issue, passages, copies) == 'style'
                 and quotes_only_what_the_passages_hold(issue, "\n".join(passages[ref] for ref in named))
                 and all(verbatim(ref, combined, kinds, passages, protected_kind) for ref in named)):
             aside.append(issue)
