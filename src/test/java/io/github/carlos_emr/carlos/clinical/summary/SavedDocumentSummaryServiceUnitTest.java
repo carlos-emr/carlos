@@ -241,6 +241,23 @@ class SavedDocumentSummaryServiceUnitTest {
     }
 
     @Test
+    void shouldLockEveryRecordOfTheGroupInAscendingOrder_whenSavingForAMergedRecord() throws Exception {
+        // Two saves for records of one group take the rows in the same order, so they cannot deadlock.
+        merge(6009, PATIENT, MERGED_IN);
+        assertThat(save().outcome()).isEqualTo(DocumentSummarySaveResult.Outcome.SAVED);
+        assertThat(dao.locked).containsExactly(PATIENT, MERGED_IN, 6009);
+    }
+
+    @Test
+    void shouldStillLockEveryRecord_whenTheFirstRecordLockedHasOptedOut() throws Exception {
+        // The lock set must not depend on the data: stopping at the first opt-out would leave the rest unlocked.
+        merge(6009, PATIENT, MERGED_IN);
+        dao.optOuts.add(PATIENT);
+        assertThat(save().outcome()).isEqualTo(DocumentSummarySaveResult.Outcome.REFUSED_OPTED_OUT);
+        assertThat(dao.locked).containsExactly(PATIENT, MERGED_IN, 6009);
+    }
+
+    @Test
     void shouldRefuseSummaries_whenTheMergeGroupCannotBeRead() throws Exception {
         service = new SavedDocumentSummaryService(dao, new SavedSummaryDocumentDao() {
             @Override public Optional<Current> read(int documentNo) { return Optional.empty(); }
@@ -375,6 +392,8 @@ class SavedDocumentSummaryServiceUnitTest {
     private static final class FakeDao extends SavedDocumentSummaryDao {
         final List<StoredRow> rows = new ArrayList<>();
         final Set<Integer> optOuts = new HashSet<>();
+        /** Each opt-out row taken FOR UPDATE, in the order taken. */
+        final List<Integer> locked = new ArrayList<>();
         boolean raceOnce;
 
         @Override public boolean insertIfAbsent(StoredRow row) {
@@ -428,7 +447,10 @@ class SavedDocumentSummaryServiceUnitTest {
             return tableExists;
         }
         @Override public boolean optedOut(int demographicNo) { return optOuts.contains(demographicNo); }
-        @Override public boolean optedOutForUpdate(int demographicNo) { return optOuts.contains(demographicNo); }
+        @Override public boolean optedOutForUpdate(int demographicNo) {
+            locked.add(demographicNo);
+            return optOuts.contains(demographicNo);
+        }
         @Override public void addOptOut(int demographicNo, String setBy, long at) { optOuts.add(demographicNo); }
         @Override public boolean removeOptOut(int demographicNo) { return optOuts.remove(demographicNo); }
 
