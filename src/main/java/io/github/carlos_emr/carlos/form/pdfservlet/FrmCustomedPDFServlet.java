@@ -43,7 +43,6 @@ import java.util.*;
 import java.util.List;
 import java.util.regex.Pattern;
 
-import jakarta.servlet.ServletContext;
 import jakarta.servlet.ServletOutputStream;
 import jakarta.servlet.http.HttpServlet;
 import jakarta.servlet.http.HttpServletRequest;
@@ -522,7 +521,7 @@ public class FrmCustomedPDFServlet extends HttpServlet {
             LoggedInInfo loggedInInfo, byte[] signatureImage, boolean isFax, HttpServletResponse response)
             throws DocumentException, IOException {
         try {
-            return generatePDFDocumentBytes(request, getServletContext(), loggedInInfo, signatureImage);
+            return generatePDFDocumentBytes(request, loggedInInfo, signatureImage);
         } catch (IOException | RuntimeException failure) {
             // org.openpdf.text.DocumentException in OpenPDF 3 is a RuntimeException,
             // so this includes it (unlike the separate legacy com.lowagie API).
@@ -1771,7 +1770,6 @@ public class FrmCustomedPDFServlet extends HttpServlet {
      * page frame rendering.
      *
      * @param req HttpServletRequest containing all prescription form parameters
-     * @param ctx ServletContext for resource resolution
      * @param loggedInInfo authorized caller's session context
      * @param signatureImage decoded signature image bytes to draw above the signature line, or
      *                       {@code null} to leave the line blank (see {@link #resolveSignatureImage})
@@ -1781,7 +1779,7 @@ public class FrmCustomedPDFServlet extends HttpServlet {
      */
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    private ByteArrayOutputStream generatePDFDocumentBytes(final HttpServletRequest req, final ServletContext ctx,
+    private ByteArrayOutputStream generatePDFDocumentBytes(final HttpServletRequest req,
             final LoggedInInfo loggedInInfo, final byte[] signatureImage) throws DocumentException, IOException {
         logger.debug("***in generatePDFDocumentBytes2 FrmCustomedPDFServlet.java***");
 
