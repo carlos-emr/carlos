@@ -2,13 +2,13 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Close finding F-05 (Struts CVE-2026-133642/-133637, Tomcat CVE-2026-116830/-121649, the Spring 7.0.11 and Spring Security 7.1.3 advisories) in CARLOS and its podman image, without a behaviour change that fails silently.
+**Goal:** Close the framework security advisories (Struts CVE-2026-133642/-133637, Tomcat CVE-2026-116830/-121649, the Spring 7.0.11 and Spring Security 7.1.3 advisories) in CARLOS and its podman image, without a behaviour change that fails silently.
 
 **Architecture:** Version bumps go through the existing build guards: the property in `pom.xml`, `make lock`, the `require-converged-dependencies` enforcer and `StrutsGlobalConfigUnitTest`. Struts 7.5 now selects the action from the container-decoded servlet path (S2-086). The two filters that make path-keyed security decisions currently read the raw request URI, so they move to the same container path through one shared helper. Podman and the Debian package move their Tomcat runtimes to the newest release each channel actually offers.
 
 **Tech Stack:** Maven 3, Java 25, Struts 7.5.1, Spring 7.0.11, Spring Security 7.1.3, Tomcat 11.0.29, JUnit 5, Mockito, Spring `MockHttpServletRequest`, Debian packaging, Podman Containerfiles.
 
-**Spec:** the F-05 request in this session (upgrade Struts 7.4.0 → 7.5.0+, Tomcat 11.0.27 → 11.0.30+, Spring 7.0.10 → 7.0.11+, Spring Security 7.1.2 → 7.1.3+), the user's decisions (Tomcat 11.0.29 is acceptable; one PR each to `carlos-emr/carlos` targeting `main` and to `carlos-emr/carlos-podman`; include podman and the deb), and the release facts recorded below.
+**Spec:** the framework upgrade request in this session (upgrade Struts 7.4.0 → 7.5.0+, Tomcat 11.0.27 → 11.0.30+, Spring 7.0.10 → 7.0.11+, Spring Security 7.1.2 → 7.1.3+), the user's decisions (Tomcat 11.0.29 is acceptable; one PR each to `carlos-emr/carlos` targeting `main` and to `carlos-emr/carlos-podman`; include podman and the deb), and the release facts recorded below.
 
 ## Global Constraints
 
