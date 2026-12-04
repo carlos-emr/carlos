@@ -128,7 +128,12 @@ comparison. Plan: `m8-freeze-plan-local-route-agent3-20261203.md`; the day's com
     commit given with `write --allow-commit SHA40` (a recorded stack-only patch, such as C3's stack-7 commit `b0ec0bdbaa4`);
   - anything else is refused, as is an allowed commit that is not in the candidate;
   - the freeze records the merges and the allowed commits (`candidate.composition`). `check` re-reads them against the
-    frozen heads, so a commit added to the candidate after the freeze is named.
+    frozen heads, at the frozen candidate commit (`candidate.repo_commit`, which must be in the checked-out history).
+  - Committing the freeze (freeze-day step 1.4) puts one commit on top of the candidate. `check` (and the run's
+    preflight) accepts exactly that: nothing after the candidate commit, or ONE commit, a non-merge child of it, whose
+    only change is the freeze file being checked (`--freeze`). Any other commit after the freeze is refused (agent 3's
+    rehearsal, 4 Dec: before this, a committed freeze failed `check`, and an uncommitted one failed
+    `--expect-freeze-sha256`'s "not tracked").
   - Merge resolutions are not judged here (the candidate's files are frozen by hash, and resolutions are reviewed), but
     each merge's own changes are measured with `git diff-tree --cc` and recorded: the files, the changed lines in the
     resolved hunks, and the lines in no parent at all (code the merge itself wrote). `write` prints each merge that has

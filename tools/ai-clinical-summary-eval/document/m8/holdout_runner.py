@@ -343,13 +343,13 @@ def preflight(args, freeze_text, check=freeze_v2.check, heads_reader=freeze_v2.r
     if args.code == "local":
         # Every split: the local run is the candidate's code, on the AI machine, against the frozen local identity.
         problems = check(freeze, args.candidate_tools, heads, args.model_identity, code="local",
-                         asset=getattr(args, "asset", None))
+                         asset=getattr(args, "asset", None), freeze_path=args.freeze)
         if problems:
             for problem in problems:
                 print(problem)
             sys.exit("MOVED: the freeze no longer matches; nothing was sent")
     elif args.code == "candidate" or args.split == "holdout":
-        problems = check(freeze, args.candidate_tools, heads, args.model_identity)
+        problems = check(freeze, args.candidate_tools, heads, args.model_identity, freeze_path=args.freeze)
         if problems:
             for problem in problems:
                 print(problem)

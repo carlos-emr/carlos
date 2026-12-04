@@ -121,9 +121,9 @@ def resolution_report(made_of):
             for m in (made_of or {}).get("merges") or [] if m.get("resolution_lines")]
 
 
-def composition(root, heads, allowed=()):
-    """(record, problems): what the candidate commit (HEAD of `root`) is made of (agent 3's point, 4 Dec: checking only that the
-    named heads did not move says nothing about what ELSE the candidate holds).
+def composition(root, heads, allowed=(), at="HEAD"):
+    """(record, problems): what the candidate commit (`at`, HEAD of `root` by default) is made of (agent 3's point, 4 Dec:
+    checking only that the named heads did not move says nothing about what ELSE the candidate holds).
 
     - Every named head must be an ancestor of the candidate.
     - Every commit of the candidate that no named head reaches must be either a merge whose other parents bring in nothing
@@ -131,7 +131,7 @@ def composition(root, heads, allowed=()):
       patch). Anything else is refused, as is an allowed commit that is not in the candidate.
     A merge's own resolution is not judged here (the candidate's files are frozen by hash, and resolutions are reviewed), but
     it is measured and recorded per merge (`merge_resolution`), so a merge that adds code of its own is visible."""
-    head = git(root, "rev-parse", "HEAD")
+    head = git(root, "rev-parse", at)
     problems = []
     for number, sha in sorted(heads.items()):
         if subprocess.run(["git", "merge-base", "--is-ancestor", sha, head], cwd=root, capture_output=True).returncode != 0:
@@ -157,6 +157,32 @@ def composition(root, heads, allowed=()):
     for sha in sorted(set(allowed) - set(kept)):
         problems.append(f"allowed commit {sha[:12]} is not in the candidate (or a named head already holds it)")
     return {"rule": "named heads, merges of them, allowed commits", "merges": merges, "allowed_commits": kept}, problems
+
+
+def freeze_commit_problems(root, repo_commit, freeze_path):
+    """What may follow the frozen candidate commit in the checked-out repository (agent 3's freeze-day rehearsal, 4 Dec: the
+    freeze is committed after it is written, so HEAD is then one commit past the candidate). Allowed: nothing, or exactly ONE
+    commit, a child of the candidate commit that is not a merge, whose only change is the freeze file itself. Anything
+    else is refused (the composition is judged at the candidate commit, so a later commit would otherwise go unseen)."""
+    if not common.is_full_sha(repo_commit or ""):
+        return ["the freeze records no candidate commit"]
+    if subprocess.run(["git", "merge-base", "--is-ancestor", repo_commit, "HEAD"], cwd=root,
+                      capture_output=True).returncode != 0:
+        return [f"the frozen candidate commit {repo_commit[:12]} is not in the checked-out repository's history"]
+    later = git(root, "rev-list", "--parents", f"{repo_commit}..HEAD").splitlines()
+    if not later:
+        return []
+    try:
+        relative = Path(freeze_path).resolve().relative_to(Path(root).resolve()).as_posix()
+    except ValueError:
+        relative = None
+    if len(later) == 1:
+        sha, *parents = later[0].split()
+        changed = git(root, "diff-tree", "--no-commit-id", "--name-only", "-r", "--no-renames", sha).splitlines()
+        if parents == [repo_commit] and relative is not None and changed == [relative]:
+            return []
+    return [f"{len(later)} commit(s) follow the frozen candidate commit {repo_commit[:12]}: only one commit, changing only "
+            f"the freeze file ({relative or 'which is outside this repository'}), may follow it"]
 
 
 def repo_root(candidate_tools):
@@ -661,7 +687,8 @@ def config_moved(freeze, key, tools, config_reader=None):
 
 
 def check(freeze, candidate_tools, heads, model_identity, v1=V1_FILE, document_text=default_document_text,
-          config_reader=None, baseline_tools=None, code="candidate", asset=None, health_code_sha256=None, health=None):
+          config_reader=None, baseline_tools=None, code="candidate", asset=None, health_code_sha256=None, health=None,
+          freeze_path=DEFAULT_OUT):
     """The list of things that moved since the freeze (empty: nothing moved). `heads` None means unverified.
 
     The run's effective configuration is recomputed here (the private config file under the freeze's own model settings) and
@@ -706,12 +733,17 @@ def check(freeze, candidate_tools, heads, model_identity, v1=V1_FILE, document_t
             if heads.get(number) != recorded:
                 problems.append(f"#{number} moved")
     root = repo_root(candidate_tools)
-    # What the candidate is made of, re-read now against the FROZEN heads and allowed commits (not the live ones).
+    # What the candidate is made of, re-read now against the FROZEN heads and allowed commits (not the live ones), at the
+    # frozen candidate commit: the commit that adds the freeze file follows it, and is the only commit allowed to.
     made_of = freeze["candidate"].get("composition")
+    repo_commit = freeze["candidate"].get("repo_commit")
+    after = freeze_commit_problems(root, repo_commit, freeze_path)
+    problems += after
     if not isinstance(made_of, dict):
         problems.append("the freeze records no candidate composition")
-    else:
-        now, moved = composition(root, freeze["candidate"]["pr_heads"], tuple(made_of.get("allowed_commits") or ()))
+    elif not after:
+        now, moved = composition(root, freeze["candidate"]["pr_heads"], tuple(made_of.get("allowed_commits") or ()),
+                                 at=repo_commit)
         problems += moved
         if now is not None and now["merges"] != made_of.get("merges"):
             frozen_merges = {m.get("sha") for m in made_of.get("merges") or [] if isinstance(m, dict)}
@@ -853,7 +885,7 @@ def main(argv=None):
         heads = json.loads(args.heads_file.read_text(encoding="utf-8"))
     problems = check(freeze, args.candidate_tools, heads, args.model_identity, baseline_tools=args.baseline_tools,
                      code=args.code, asset=args.asset, health_code_sha256=args.health_code_sha256,
-                     health=_health(args.health_json) if args.health_json else None)
+                     health=_health(args.health_json) if args.health_json else None, freeze_path=args.freeze)
     if args.expect_freeze_sha256:
         problems += pin_problems(args.freeze, args.expect_freeze_sha256, common.REPO)
     for problem in problems:
