@@ -67,6 +67,10 @@ class ScheduleServiceReadAccessUnitTest extends CarlosUnitTestBase {
                 Arguments.of("codes", (Consumer<ScheduleService>) ScheduleService::getScheduleTemplateCodes),
                 Arguments.of("reasons", (Consumer<ScheduleService>) ScheduleService::getAppointmentReasons),
                 Arguments.of("monthly", (Consumer<ScheduleService>) s -> s.fetchMonthlyData(2026, 7, "101")),
+                Arguments.of("days", (Consumer<ScheduleService>) s ->
+                        s.listAppointmentsByPeriodProvider("2026-08-01", "2026-08-31", "101")),
+                Arguments.of("provider appointments", (Consumer<ScheduleService>) s ->
+                        s.listProviderApptsForPeriod("101", "2026-08-01", "2026-08-31")),
                 Arguments.of("counts", (Consumer<ScheduleService>) s -> s.listProviderAppointmentCounts(null, null)),
                 Arguments.of("appointment", (Consumer<ScheduleService>) s -> s.getAppointment(null)));
     }
