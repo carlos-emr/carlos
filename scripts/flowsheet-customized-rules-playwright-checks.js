@@ -50,7 +50,7 @@ const same = (actual, expected) => JSON.stringify(actual) === JSON.stringify([..
 
 async function workflow(s) {
   const { sql, patient, provider, marker } = s;
-  const updateWarning = `${marker} waist above 100`;
+  const updateWarning = `${marker} waist above 100 — "review" at next visit`;
   const addWarning = `${marker} heart rate never recorded`;
   const owned = `demographic_no=${h.sqlString(String(patient))}`;
   const providerWide = `flowsheet='ckd' AND provider_no=${h.sqlString(provider)} AND demographic_no='0'`;

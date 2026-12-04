@@ -7,11 +7,14 @@ import static io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsMedic
 import static org.assertj.core.api.Assertions.*;
 
 import io.github.carlos_emr.carlos.commn.dao.CdsImportPreparationDao.MedicationReceipt;
+import io.github.carlos_emr.carlos.commn.dao.CdsImportPreparationDao;
 import io.github.carlos_emr.carlos.commn.model.Drug;
 import io.github.carlos_emr.carlos.demographic.cds.contract.CdsPreparationSeal;
 import io.github.carlos_emr.carlos.demographic.cds.security.CdsNativeBaselineKeys;
 import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
 import io.github.carlos_emr.carlos.prescript.util.PrescriptionDispensingFooter;
+import io.github.carlos_emr.carlos.utility.SpringUtils;
+import org.mockito.Mockito;
 
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -24,6 +27,250 @@ import java.util.Map;
 
 @Tag("unit")
 class CdsImportedDispenseUnitResolverUnitTest {
+    @ParameterizedTest
+    @CsvSource({
+        Drug.ARCHIVED_REASON_LT_ENABLED + ",false,HISTORICAL_DOSE_COPY",
+        Drug.ARCHIVED_REASON_LT_DISABLED + ",false,UNCONFIRMED",
+        Drug.ARCHIVED_REASON_LT_ENABLED + ",true,UNCONFIRMED",
+        Drug.ARCHIVED_REASON_LT_DISABLED + ",true,HISTORICAL_DOSE_COPY",
+        Drug.ARCHIVED_REASON_LT_DISABLED + ",false,CONFIRMED"
+    })
+    void shouldKeepTheOriginalDispensingEvidence_whenALongTermToggleCopiesAnOrder(
+            String archiveReason, boolean afterRenewal, CdsImportedDispenseUnitResolver.State expected)
+            throws Exception {
+        Drug original = drug(1, 27, "mg", "mg");
+        var firstCopy = java.sql.Timestamp.valueOf("2026-01-02 10:00:00");
+        var secondCopy = java.sql.Timestamp.valueOf("2026-01-03 10:00:00");
+        original.archive(afterRenewal ? Drug.REPRESCRIBED : archiveReason, firstCopy);
+        var history = new java.util.ArrayList<>(List.of(original));
+        if (afterRenewal) {
+            Drug renewal = drug(2, 27, "mg", "mg");
+            renewal.setCdsCurrentness(null);
+            renewal.setCreateDate(firstCopy);
+            renewal.archive(archiveReason, secondCopy);
+            history.add(renewal);
+        }
+        Drug statusCopy = drug(3, 27, "mg", "mg");
+        statusCopy.setCdsCurrentness(null);
+        statusCopy.setCreateDate(afterRenewal ? secondCopy : firstCopy);
+        var receipts = Mockito.mock(CdsImportPreparationDao.class);
+        if (expected != UNCONFIRMED) {
+            var recorded = receipt(original, "mg", expected == CONFIRMED ? "mg" : null, true, "mg");
+            Mockito.doAnswer(call -> {
+                call.<java.util.function.Consumer<MedicationReceipt>>getArgument(2).accept(recorded);
+                return null;
+            }).when(receipts).forEachMedicationReceipt(Mockito.eq(27), Mockito.anySet(), Mockito.any());
+        }
+        var config = Mockito.mock(CdsImportConfigurationService.class);
+        Mockito.when(config.nativeBaselineKeys()).thenReturn(KEYS);
+        try (var beans = Mockito.mockStatic(SpringUtils.class)) {
+            beans.when(() -> SpringUtils.getBean(CdsImportPreparationDao.class)).thenReturn(receipts);
+            beans.when(() -> SpringUtils.getBean(CdsImportConfigurationService.class)).thenReturn(config);
+            var evidence = CdsImportedDispenseUnitResolver.resolveWithHistory(List.of(statusCopy), patient -> history);
+            assertThat(evidence.state(statusCopy)).isEqualTo(expected);
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource({"tablets,false,HISTORICAL_DOSE_COPY", "mg,true,UNCONFIRMED"})
+    void shouldVerifyOlderSources_whenOrdersForTheSameProductOverlap(
+            String interveningUnit, boolean alsoImported, CdsImportedDispenseUnitResolver.State expected)
+            throws Exception {
+        var original = drug(1, 27, "mg", "mg");
+        var event = java.sql.Timestamp.valueOf("2026-01-03 10:00:00");
+        original.archive(Drug.REPRESCRIBED, event);
+        var intervening = drug(2, 27, "mg", interveningUnit);
+        if (alsoImported) intervening.archive(Drug.REPRESCRIBED, event);
+        else intervening.setCdsCurrentness(null);
+        var renewal = drug(3, 27, "mg", "mg");
+        renewal.setCdsCurrentness(null);
+        renewal.setCreateDate(event);
+        var historical = receipt(original, "mg", null, true, "mg");
+        var explicit = receipt(intervening, "mg", interveningUnit, true, interveningUnit);
+        var receipts = Mockito.mock(CdsImportPreparationDao.class);
+        Mockito.doAnswer(call -> {
+            var accept = call.<java.util.function.Consumer<MedicationReceipt>>getArgument(2);
+            accept.accept(historical);
+            if (alsoImported) accept.accept(explicit);
+            return null;
+        }).when(receipts).forEachMedicationReceipt(Mockito.eq(27), Mockito.anySet(), Mockito.any());
+        var config = Mockito.mock(CdsImportConfigurationService.class);
+        Mockito.when(config.nativeBaselineKeys()).thenReturn(KEYS);
+        try (var beans = Mockito.mockStatic(SpringUtils.class)) {
+            beans.when(() -> SpringUtils.getBean(CdsImportPreparationDao.class)).thenReturn(receipts);
+            beans.when(() -> SpringUtils.getBean(CdsImportConfigurationService.class)).thenReturn(config);
+            var evidence = CdsImportedDispenseUnitResolver.resolveWithHistory(
+                    List.of(renewal, intervening), patient -> List.of(intervening, original));
+            assertThat(evidence.state(renewal)).isEqualTo(expected);
+            assertThat(evidence.state(intervening)).isEqualTo(CONFIRMED);
+        }
+    }
+
+    @Test
+    void shouldMatchEachRenewalToItsUnit_whenTwoVariantsOfAProductAreArchivedTogether() {
+        var event = java.sql.Timestamp.valueOf("2026-01-03 10:00:00");
+        var first = drug(1, 27, "mg", "mg");
+        var second = drug(2, 27, "mg", "mL");
+        first.archive(Drug.REPRESCRIBED, event);
+        second.archive(Drug.REPRESCRIBED, event);
+        var volumeRenewal = drug(3, 27, "mg", "mL");
+        var massRenewal = drug(4, 27, "mg", "mg");
+        for (Drug renewal : List.of(volumeRenewal, massRenewal)) {
+            renewal.setCdsCurrentness(null);
+            renewal.setCreateDate(event);
+        }
+
+        var events = new CdsMedicationRenewalHistory.ArchiveEvents();
+        List.of(first, second, volumeRenewal, massRenewal).forEach(events::observeOrder);
+        var history = events.history();
+        history.recordOrder(first);
+        history.recordOrder(second);
+        assertThat(history.recordOrder(volumeRenewal)).isEqualTo(new CdsMedicationRenewalHistory.Origin(second, false));
+        assertThat(history.recordOrder(massRenewal)).isEqualTo(new CdsMedicationRenewalHistory.Origin(first, false));
+    }
+
+    private static Drug nativeRenewal(int id, String created) {
+        var renewal = drug(id, 27, "mg", "mg");
+        renewal.setCdsCurrentness(null);
+        renewal.setCreateDate(java.sql.Timestamp.valueOf(created));
+        return renewal;
+    }
+
+    private static CdsImportedDispenseUnitResolver resolveWithReceipts(
+            List<Drug> selected, List<Drug> chart, Drug... provenSources) throws Exception {
+        var receipts = Mockito.mock(CdsImportPreparationDao.class);
+        Mockito.doAnswer(call -> {
+            var accept = call.<java.util.function.Consumer<MedicationReceipt>>getArgument(2);
+            for (Drug proven : provenSources) accept.accept(receipt(proven, "mg", "mg", true, "mg"));
+            return null;
+        }).when(receipts).forEachMedicationReceipt(Mockito.eq(27), Mockito.anySet(), Mockito.any());
+        var config = Mockito.mock(CdsImportConfigurationService.class);
+        Mockito.when(config.nativeBaselineKeys()).thenReturn(KEYS);
+        try (var beans = Mockito.mockStatic(SpringUtils.class)) {
+            beans.when(() -> SpringUtils.getBean(CdsImportPreparationDao.class)).thenReturn(receipts);
+            beans.when(() -> SpringUtils.getBean(CdsImportConfigurationService.class)).thenReturn(config);
+            return CdsImportedDispenseUnitResolver.resolveWithHistory(selected, patient -> chart);
+        }
+    }
+
+    /** Issue #6480: the insert and the archive of one renewal are separate clock reads. */
+    @ParameterizedTest
+    @CsvSource({"true,CONFIRMED", "false,UNCONFIRMED"})
+    void shouldFollowTheSourceEvidence_whenARenewalAndItsArchiveFallInDifferentSeconds(
+            boolean sourceProven, CdsImportedDispenseUnitResolver.State expected) throws Exception {
+        var source = drug(1, 27, "mg", "mg");
+        source.archive(Drug.REPRESCRIBED, java.sql.Timestamp.valueOf("2026-01-03 10:00:01.001"));
+        var renewal = nativeRenewal(2, "2026-01-03 10:00:00.999");
+        var later = nativeRenewal(3, "2026-01-04 09:00:00");
+        renewal.archive(Drug.REPRESCRIBED, java.sql.Timestamp.valueOf("2026-01-04 09:00:00.500"));
+
+        var evidence = resolveWithReceipts(List.of(renewal, later), List.of(source, renewal, later),
+                sourceProven ? new Drug[] {source} : new Drug[0]);
+
+        assertThat(evidence.state(renewal)).isEqualTo(expected);
+        assertThat(evidence.state(later)).isEqualTo(expected);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"true,true,CONFIRMED", "true,false,UNCONFIRMED", "false,false,UNCONFIRMED"})
+    void shouldProveTheUnitOnlyFromProvenSources_whenOneSaveRenewsTwoImportedRowsOfTheSameUnit(
+            boolean firstProven, boolean secondProven, CdsImportedDispenseUnitResolver.State expected)
+            throws Exception {
+        var event = java.sql.Timestamp.valueOf("2026-01-03 10:00:00");
+        var first = drug(1, 27, "mg", "mg");
+        var second = drug(2, 27, "mg", "mg");
+        first.archive(Drug.REPRESCRIBED, event);
+        second.archive(Drug.REPRESCRIBED, event);
+        var firstRenewal = nativeRenewal(3, "2026-01-03 10:00:00");
+        var secondRenewal = nativeRenewal(4, "2026-01-03 10:00:00");
+        var proven = new ArrayList<Drug>();
+        if (firstProven) proven.add(first);
+        if (secondProven) proven.add(second);
+
+        var evidence = resolveWithReceipts(List.of(firstRenewal, secondRenewal),
+                List.of(first, second, firstRenewal, secondRenewal), proven.toArray(Drug[]::new));
+
+        assertThat(evidence.state(firstRenewal)).isEqualTo(expected);
+        assertThat(evidence.state(secondRenewal)).isEqualTo(expected);
+    }
+
+    @Test
+    void shouldKeepEveryCandidateSource_whenARenewalCannotBeTiedToOneOfThem() {
+        var event = java.sql.Timestamp.valueOf("2026-01-03 10:00:00");
+        var first = drug(1, 27, "mg", "mg");
+        var second = drug(2, 27, "mg", "mg");
+        first.archive(Drug.REPRESCRIBED, event);
+        second.archive(Drug.REPRESCRIBED, event);
+        var renewal = nativeRenewal(3, "2026-01-03 10:00:00");
+
+        var events = new CdsMedicationRenewalHistory.ArchiveEvents();
+        List.of(first, second, renewal).forEach(events::observeOrder);
+        var history = events.history();
+        history.recordOrder(first);
+        history.recordOrder(second);
+        var origin = history.recordOrder(renewal);
+
+        assertThat(origin.ambiguous()).isTrue();
+        assertThat(origin.source()).isNull();
+        assertThat(origin.sources()).containsExactlyInAnyOrder(first, second);
+    }
+
+    /**
+     * Issue #6480 review: agreeing historical dose copies do not show that an order which cannot be
+     * tied to one of them copied its unit; it may have been prescribed independently.
+     */
+    @ParameterizedTest
+    @CsvSource({"CONFIRMED,CONFIRMED,CONFIRMED", "HISTORICAL_DOSE_COPY,HISTORICAL_DOSE_COPY,UNCONFIRMED",
+            "CONFIRMED,HISTORICAL_DOSE_COPY,UNCONFIRMED", "CONFIRMED,UNCONFIRMED,UNCONFIRMED"})
+    void shouldConfirmTheUnitOnlyWhenEveryCandidateConfirmsIt_whenTheSourceIsAmbiguous(
+            CdsImportedDispenseUnitResolver.State firstState, CdsImportedDispenseUnitResolver.State secondState,
+            CdsImportedDispenseUnitResolver.State expected) {
+        var first = drug(1, 27, "mg", "mg");
+        var second = drug(2, 27, "mg", "mg");
+        var states = java.util.Map.of(first, firstState, second, secondState);
+
+        var state = CdsImportedDispenseUnitResolver.renewalState(
+                new CdsMedicationRenewalHistory.Origin(null, true, List.of(first, second)), states::get);
+
+        assertThat(state).isEqualTo(expected);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"CONFIRMED", "HISTORICAL_DOSE_COPY", "UNCONFIRMED"})
+    void shouldPassOnTheSourceState_whenTheOrderHasOneIdentifiedSource(CdsImportedDispenseUnitResolver.State sourceState) {
+        var source = drug(1, 27, "mg", "mg");
+
+        assertThat(CdsImportedDispenseUnitResolver.renewalState(
+                new CdsMedicationRenewalHistory.Origin(source, false), ignored -> sourceState)).isEqualTo(sourceState);
+        assertThat(CdsImportedDispenseUnitResolver.renewalState(
+                new CdsMedicationRenewalHistory.Origin(null, true), ignored -> sourceState))
+                .isEqualTo(CdsImportedDispenseUnitResolver.State.UNCONFIRMED);
+    }
+
+    /** A source whose own archive predates the order cannot be its parent, whatever its variant's other archives. */
+    @Test
+    void shouldIgnoreAnUnmatchedSourceArchivedBeforeTheOrder_whenAnotherSourceOfTheVariantCouldBeItsParent()
+            throws Exception {
+        var earlier = drug(1, 27, "mg", "mg");
+        earlier.archive(Drug.REPRESCRIBED, java.sql.Timestamp.valueOf("2026-01-03 10:00:01"));
+        var later = drug(2, 27, "mg", "mg");
+        later.archive(Drug.REPRESCRIBED, java.sql.Timestamp.valueOf("2026-01-04 10:00:01"));
+        var renewal = nativeRenewal(4, "2026-01-04 10:00:00");
+        var chart = List.of(earlier, later, renewal);
+
+        var events = new CdsMedicationRenewalHistory.ArchiveEvents();
+        chart.forEach(events::observeOrder);
+        var history = events.history();
+        history.recordOrder(earlier);
+        history.recordOrder(later);
+        var origin = history.recordOrder(renewal);
+
+        assertThat(origin.ambiguous()).isTrue();
+        assertThat(origin.sources()).containsExactly(later);
+        assertThat(resolveWithReceipts(List.of(renewal), chart, later).state(renewal))
+                .isEqualTo(CdsImportedDispenseUnitResolver.State.CONFIRMED);
+    }
+
     @org.junit.jupiter.params.ParameterizedTest
     @org.junit.jupiter.params.provider.ValueSource(strings = {"{}", "{\"source\":null}", "{\"source\":1}"})
     void shouldRequireReview_whenASealedPreparationHasNoMedicationSource(String payload) throws Exception {
@@ -32,7 +279,7 @@ class CdsImportedDispenseUnitResolverUnitTest {
         var malformed = new MedicationReceipt(good.references(), good.targetDigest(), good.baseline(), good.unitSource(),
                 good.preparedSource(), good.options(), good.ruleset(), good.type(), payload,
                 CdsPreparationSeal.digest(good.type(), good.preparedSource(), good.options(), good.ruleset(), payload));
-        var result = CdsImportedDispenseUnitResolver.resolve(List.of(row), (patient, accept) -> accept.accept(malformed), () -> KEYS);
+        var result = CdsImportedDispenseUnitResolver.resolve(List.of(row), (patient, targets, accept) -> accept.accept(malformed), () -> KEYS);
         assertThat(result.state(row)).isEqualTo(UNCONFIRMED);
         assertThat(row.getUnitName()).isEqualTo("puff");
     }
@@ -46,7 +293,7 @@ class CdsImportedDispenseUnitResolverUnitTest {
         var fast =
                 CdsImportedDispenseUnitResolver.resolve(
                         List.of(nativeDrug, absent),
-                        (p, rows) -> fail("Unexpected ledger read"),
+                        (p, targets, rows) -> fail("Unexpected ledger read"),
                         () -> {
                             throw new AssertionError("Unexpected key read");
                         });
@@ -62,7 +309,7 @@ class CdsImportedDispenseUnitResolverUnitTest {
         var resolved =
                 CdsImportedDispenseUnitResolver.resolve(
                         List.of(nativeDrug, old, confirmed, unknown, different),
-                        (patient, rows) -> {
+                        (patient, targets, rows) -> {
                             patients.add(patient);
                             if (patient == 17) {
                                 rows.accept(prior);
@@ -117,7 +364,7 @@ class CdsImportedDispenseUnitResolverUnitTest {
         var record = receipt(row, dose, explicit, true, baseline);
         var resolved =
                 CdsImportedDispenseUnitResolver.resolve(
-                        List.of(row), (id, rows) -> rows.accept(record), () -> KEYS);
+                        List.of(row), (id, targets, rows) -> rows.accept(record), () -> KEYS);
         assertThat(resolved.state(row)).isEqualTo(state);
         assertThat(row.getUnitName()).isEqualTo(current);
     }
@@ -127,7 +374,7 @@ class CdsImportedDispenseUnitResolverUnitTest {
         Drug row = drug(7, 23, "mg", "tablet");
         var oldSchema = receipt(row, "tablet", null, true, "tablet", "unit");
         var resolved = CdsImportedDispenseUnitResolver.resolve(
-                List.of(row), (patient, rows) -> rows.accept(oldSchema), () -> KEYS);
+                List.of(row), (patient, targets, rows) -> rows.accept(oldSchema), () -> KEYS);
         assertThat(resolved.state(row)).isEqualTo(UNCONFIRMED);
         assertThat(resolved.state(row).effectiveUnit(row)).isNull();
         assertThat(row.getUnitName()).isEqualTo("tablet");
@@ -143,7 +390,7 @@ class CdsImportedDispenseUnitResolverUnitTest {
         ((com.fasterxml.jackson.databind.node.ObjectNode) fields).remove(field);
         var damaged = JSON.treeToValue(fields, MedicationReceipt.class);
         var resolved = CdsImportedDispenseUnitResolver.resolve(List.of(row),
-                (patient, rows) -> rows.accept(damaged), () -> { throw new AssertionError("Unexpected key read"); });
+                (patient, targets, rows) -> rows.accept(damaged), () -> { throw new AssertionError("Unexpected key read"); });
         assertThat(resolved.state(row)).isEqualTo(UNCONFIRMED);
         assertThat(row.getUnitName()).isEqualTo("tablet");
     }
@@ -165,7 +412,7 @@ class CdsImportedDispenseUnitResolverUnitTest {
         var original = JSON.treeToValue(first, MedicationReceipt.class);
         var repeated = JSON.treeToValue(duplicate, MedicationReceipt.class);
         var resolved = CdsImportedDispenseUnitResolver.resolve(List.of(drug),
-                (id, rows) -> { rows.accept(repeated); rows.accept(original); }, () -> KEYS);
+                (id, targets, rows) -> { rows.accept(repeated); rows.accept(original); }, () -> KEYS);
         assertThat(resolved.state(drug)).isEqualTo("same".equals(replay) ? CONFIRMED : UNCONFIRMED);
     }
 
@@ -176,7 +423,7 @@ class CdsImportedDispenseUnitResolverUnitTest {
         Drug missingPatient = drug(8, 23, "mg", "tablet");
         missingPatient.setDemographicId(null);
         var resolved = CdsImportedDispenseUnitResolver.resolve(List.of(missingMedication, missingPatient),
-                (patient, rows) -> fail("Unexpected ledger read"), () -> { throw new AssertionError("Unexpected key read"); });
+                (patient, targets, rows) -> fail("Unexpected ledger read"), () -> { throw new AssertionError("Unexpected key read"); });
         assertThat(resolved.state(missingMedication)).isEqualTo(UNCONFIRMED);
         assertThat(resolved.state(missingPatient)).isEqualTo(UNCONFIRMED);
     }
@@ -193,7 +440,7 @@ class CdsImportedDispenseUnitResolverUnitTest {
             var resolution =
                     CdsImportedDispenseUnitResolver.resolve(
                             List.of(row),
-                            (patient, rows) -> rows.accept(evidence),
+                            (patient, targets, rows) -> rows.accept(evidence),
                             () -> unavailable);
             assertThat(resolution.state(row)).isEqualTo(UNCONFIRMED);
         }
@@ -237,7 +484,7 @@ class CdsImportedDispenseUnitResolverUnitTest {
                         List.of(good, good))) {
             var resolved =
                     CdsImportedDispenseUnitResolver.resolve(
-                            List.of(row), (id, rows) -> receipts.forEach(rows), () -> KEYS);
+                            List.of(row), (id, targets, rows) -> receipts.forEach(rows), () -> KEYS);
             assertThat(resolved.state(row)).isEqualTo(UNCONFIRMED);
             assertThat(resolved.state(row).effectiveUnit(row)).isNull();
         }

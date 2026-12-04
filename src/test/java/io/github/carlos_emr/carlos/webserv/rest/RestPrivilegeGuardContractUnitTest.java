@@ -40,6 +40,8 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
+import io.github.carlos_emr.carlos.eform.EFormLibraryAccess;
+import io.github.carlos_emr.carlos.webserv.rest.util.PatientApiAccess;
 import jakarta.ws.rs.HttpMethod;
 
 import org.junit.jupiter.api.DisplayName;
@@ -56,7 +58,7 @@ import org.junit.jupiter.params.provider.MethodSource;
  * is. Authorization is each resource method's job, and #2798 found most methods in these services
  * skipped it. This contract keeps the sweep from regressing: every JAX-RS resource method of a
  * swept service must reach a {@code SecurityInfoManager.hasPrivilege} call, either in its own body
- * or through a method of the same class it calls, or be listed in {@link #EXEMPT_ENDPOINTS} with
+ * or through a local method or recognized shared gate, or be listed in {@link #EXEMPT_ENDPOINTS} with
  * the reason it needs no security object.</p>
  *
  * <p>The check reads the service source with comments and string literals removed. It proves a
@@ -74,8 +76,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 @DisplayName("REST privilege guard contract (#2798)")
 class RestPrivilegeGuardContractUnitTest {
 
-    private static final Path SOURCE_ROOT =
-            Path.of("src/main/java/io/github/carlos_emr/carlos/webserv/rest");
+    private static final Path SOURCE_ROOT = Path.of("src/main/java");
 
     /**
      * The services listed in #2798. {@code ReportByTemplateService} was on that list too; it declared
@@ -200,9 +201,15 @@ class RestPrivilegeGuardContractUnitTest {
 
     @Test
     void shouldFollowTheSharedPatientGate_withoutExemptingItsCallers() throws IOException {
-        assertThat(guardedMethods(io.github.carlos_emr.carlos.webserv.rest.util.PatientApiAccess.class)).contains("require");
+        assertThat(guardedMethods(PatientApiAccess.class)).contains("require");
         assertThat(guardedMethods(DiseaseRegistryService.class)).contains("addToDiseaseRegistry","getDiseaseRegistry");
         assertThat(guardedMethods(RecordUxService.class)).contains("getRecordMenu","getSummary");
+    }
+
+    @Test
+    void shouldFollowTheSharedEFormLibraryGate_forTemplateWrites() throws IOException {
+        assertThat(guardedMethods(EFormLibraryAccess.class)).contains("canWrite");
+        assertThat(guardedMethods(EFormService.class)).contains("saveEForm", "updateEForm", "updateEFormJson");
     }
 
     /** Names of the public methods carrying a JAX-RS request-method designator such as {@code @GET}. */
@@ -227,8 +234,9 @@ class RestPrivilegeGuardContractUnitTest {
      */
     private static Set<String> guardedMethods(Class<?> service) throws IOException {
         Map<String, List<String>> bodies = methodBodies(service);
-        Class<?> shared = io.github.carlos_emr.carlos.webserv.rest.util.PatientApiAccess.class;
-        boolean sharedPatientGate = service != shared && guardedMethods(shared).contains("require");
+        boolean sharedUtility = service == PatientApiAccess.class || service == EFormLibraryAccess.class;
+        boolean sharedPatientGate = !sharedUtility && guardedMethods(PatientApiAccess.class).contains("require");
+        boolean sharedLibraryGate = !sharedUtility && guardedMethods(EFormLibraryAccess.class).contains("canWrite");
         Map<String, boolean[]> guardedBodies = new HashMap<>();
         bodies.forEach((name, overloads) -> guardedBodies.put(name, new boolean[overloads.size()]));
         Set<String> guarded = new HashSet<>();
@@ -248,7 +256,9 @@ class RestPrivilegeGuardContractUnitTest {
                         siblingGuarded |= j != i && state[j];
                     }
                     if (body.contains("hasPrivilege(") || body.contains("hasPrivilegeReadOnly(")
-                            || sharedPatientGate && body.matches("(?s).*\\bPatientApiAccess\\.require\\s*\\(.*") || callsAny(body, guarded)
+                            || sharedPatientGate && body.matches("(?s).*\\bPatientApiAccess\\.require\\s*\\(.*")
+                            || sharedLibraryGate && body.matches("(?s).*\\bEFormLibraryAccess\\.canWrite\\s*\\(.*")
+                            || callsAny(body, guarded)
                             || (siblingGuarded && callsAny(body, Set.of(name)))) {
                         state[i] = true;
                         changed = true;
@@ -279,7 +289,7 @@ class RestPrivilegeGuardContractUnitTest {
     /** Method name to the bodies (one per overload) declared in the service's source file. */
     private static Map<String, List<String>> methodBodies(Class<?> service) throws IOException {
         String source = stripCommentsAndLiterals(
-                Files.readString(SOURCE_ROOT.resolve(service.getName().substring("io.github.carlos_emr.carlos.webserv.rest.".length()).replace('.', '/') + ".java"), StandardCharsets.UTF_8));
+                Files.readString(SOURCE_ROOT.resolve(service.getName().replace('.', '/') + ".java"), StandardCharsets.UTF_8));
         Map<String, List<String>> bodies = new HashMap<>();
         Matcher declaration = METHOD_DECLARATION.matcher(source);
         int searchFrom = 0;

@@ -3,10 +3,10 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDrugReferenceLookupService.java",
   "kind": "floor",
   "floor": {
-    "branches": 89.47368421052632,
-    "instructions": 96.6824644549763,
     "lines": 95.91836734693878,
-    "sourceBlob": "b0d1cb7fc1817cfd0e5bb9b441a3cd11b8f78169"
+    "instructions": 96.6824644549763,
+    "branches": 92.85714285714286,
+    "sourceBlob": "9b9a9f4bf0a70c836fec3c4b3866dd7db878c1de"
   },
-  "evidenceSha256": "44187ddaaa7bdb727d4147670f47f6c1c01bca3362d41367233d51a1c6581b16"
+  "evidenceSha256": "62f6e1e688bb5776742c716ff8f3a81c6d96015c28f9368008a7c1b9e4ee3439"
 }

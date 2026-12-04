@@ -79,6 +79,8 @@ class BpmhFormRetrieve2ActionUnitTest extends CarlosUnitTestBase {
     @Mock
     private BpmhForm2Handler handler;
 
+    private final io.github.carlos_emr.carlos.commn.model.Provider preparer =
+            new io.github.carlos_emr.carlos.commn.model.Provider();
     private final BpmhForm2Bean filled = new BpmhForm2Bean();
     private BpmhForm2Bean handedToHandler;
     private BpmhFormRetrieve2Action action;
@@ -101,6 +103,8 @@ class BpmhFormRetrieve2ActionUnitTest extends CarlosUnitTestBase {
         var session = new MockHttpSession();
         when(request.getSession()).thenReturn(session);
         when(loggedInInfo.getLoggedInProviderNo()).thenReturn("001");
+        preparer.setProviderNo("001");
+        when(loggedInInfo.getLoggedInProvider()).thenReturn(preparer);
         when(request.getParameter(FormSubmissionGuard.PARAMETER)).thenReturn(
                 FormSubmissionGuard.issue(session, FormSubmissionGuard.Scope.BPMH_REVIEW, "1001/001"));
 
@@ -151,6 +155,8 @@ class BpmhFormRetrieve2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(attempt.verdict()).isEqualTo(FormSubmissionGuard.Verdict.PROCEED);
         attempt.claim().close();
         assertThat(filled.getFormId()).as("a new form is id 0, which the page offers Save for").isEqualTo("0");
+        assertThat(filled.getProvider()).isSameAs(preparer);
+        assertThat(filled.getFormDate()).isNull();
     }
 
     @ParameterizedTest
@@ -182,10 +188,14 @@ class BpmhFormRetrieve2ActionUnitTest extends CarlosUnitTestBase {
         FormBPMH saved = new FormBPMH();
         saved.setDemographicNo(1001);
         when(handler.getFormHistory()).thenReturn(saved);
+        var originalPreparer = new io.github.carlos_emr.carlos.commn.model.Provider();
+        originalPreparer.setProviderNo("002");
+        filled.setProvider(originalPreparer);
         when(request.getParameter("demographic_no")).thenReturn("1001");
         when(request.getParameter("formId")).thenReturn("7");
 
         String result = action.execute();
+        assertThat(filled.getProvider()).isSameAs(originalPreparer);
 
         assertThat(result).isEqualTo(ActionSupport.SUCCESS);
         verify(handler).setFormHistory(7);

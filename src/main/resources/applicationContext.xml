@@ -431,6 +431,11 @@
 		<task:executor id="taskExecutor" />
 		-->
 		<task:scheduler id="taskScheduler" />
+		<!-- Use the task registrar's private scheduler so a recovery batch cannot delay Oscar jobs. -->
+		<task:scheduled-tasks>
+			<task:scheduled ref="labMeasurementFilingService" method="recoverPendingFilings"
+							initial-delay="10000" fixed-delay="60000" />
+		</task:scheduled-tasks>
 		
 		
 </beans>

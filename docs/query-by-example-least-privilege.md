@@ -254,7 +254,23 @@ mariadb -u root carlos < "$WEBAPP/WEB-INF/classes/db/reporting/carlos_report_gra
 
 Then set `db_reporting_username` and `db_reporting_password` in `carlos.properties` and restart.
 Re-run the script after every schema migration. `carlos-podman` ships its own `carlos-ctl`; until
-it provisions the account, Query by Example on that deployment reports that it is unavailable.
+it provisions the account, Query by Example and Report by Template report that they are unavailable.
+
+## Report by Template uses the same account
+
+Both the report query and any parameter-choice queries use the dedicated `carlos_report`
+account. The application checks the same schema, function and grant policy before saving a
+template and again before running its SQL. Template queries can use set operations, and each
+branch must meet the policy. Running a template requires `_admin` or `_report` read. Adding,
+uploading, editing and deleting templates requires write access to `_admin` or
+`_admin.reporting`.
+
+Query by Example and Report by Template share the account's six concurrent connections.
+Each template run or configuration request uses at most one reporting connection, opened
+when the first statement passes validation. The template session uses the configured
+`report_by_template.timeout_seconds` statement limit and the request applies its own shared
+deadline and row and query limits. Users see a specific message when the account is unavailable,
+at its connection limit, or refuses a query.
 
 ## Upgrading
 
@@ -267,6 +283,14 @@ keeps working without operator action. What users notice:
   or `OscarJob` are now refused, in addition to the tables PR #3339 already refused.
 - `SELECT *` on `casemgmt_note` or `DigitalSignature` is refused by the database. Name the columns
   instead, for example `SELECT note_id, demographic_no, observation_date, note FROM casemgmt_note`.
+- Template authors who previously relied on `_report` write need `_admin.reporting` write
+  or `_admin` write. Providers who only run templates can keep their existing privileges.
+- Report by Template refuses stored statements that reference restricted or unclassified tables,
+  another schema, hidden columns or unapproved functions. It also refuses statements it cannot
+  fully analyze. Administrators can review the affected templates and reasons in **Template Library**,
+  then update the queries as needed. If any part of a statement uses a table with hidden
+  columns, name the permitted columns explicitly throughout that statement, including in
+  projections of other tables and across set operations.
 
 ## Rollback
 
@@ -323,6 +347,10 @@ keeps working without operator action. What users notice:
 - A table created at run time rather than by a Flyway migration is never granted.
 - The grant script is MariaDB-specific (10.4 or later). The application's `SHOW GRANTS` audit also
   understands MySQL's output format.
-- The audit reads the grants when it opens the connection for a query. A privilege a database
+- The validator traverses the parser's ordering, grouping, window and aggregate expressions.
+  It also refuses text whose count of unquoted SELECT tokens exceeds the number of visited
+  query blocks and checks unquoted text for prohibited functions. Database grants are the
+  independent enforcement layer for tables and columns.
+- The audit reads the grants when it opens a reporting connection. A privilege a database
   administrator adds while that one query runs is caught by the next query, not that one. The
   audit finds drift; it is not a lock on `GRANT`, and whoever can grant can already read the data.

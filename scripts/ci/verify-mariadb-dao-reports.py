@@ -17,6 +17,8 @@ BOUND_FAMILIES = {
     "DrugDaoIntegrationTest": "io.github.carlos_emr.carlos.commn.dao.DrugDaoIntegrationTest",
     "BilledProviderReportDaoIntegrationTest":
         "io.github.carlos_emr.carlos.commn.dao.BilledProviderReportDaoIntegrationTest",
+    "ReportConnectionLeaseIntegrationTest":
+        "io.github.carlos_emr.carlos.report.reportByTemplate.ReportConnectionLeaseIntegrationTest",
     "BillingOnOutputFilenamesIntegrationTest":
         "io.github.carlos_emr.carlos.billings.ca.on.service.BillingOnOutputFilenamesIntegrationTest",
     "BillingOnFileAccessServiceIntegrationTest":
@@ -27,6 +29,14 @@ BOUND_FAMILIES = {
         "io.github.carlos_emr.carlos.documentManager.IncomingDocumentQueuePreferenceIntegrationTest",
     "ScheduleDateOverrideServiceIntegrationTest":
         "io.github.carlos_emr.carlos.schedule.service.ScheduleDateOverrideServiceIntegrationTest",
+    "LabMeasurementFilingQueueDaoIntegrationTest":
+        "io.github.carlos_emr.carlos.commn.dao.LabMeasurementFilingQueueDaoIntegrationTest",
+    "FormBPMHDaoPersistenceIntegrationTest":
+        "io.github.carlos_emr.carlos.commn.dao.FormBPMHDaoPersistenceIntegrationTest",
+    "SpecialistContactEditPersisterIntegrationTest":
+        "io.github.carlos_emr.carlos.utility.SpecialistContactEditPersisterIntegrationTest",
+    "RptFormQueryIntegrationTest":
+        "io.github.carlos_emr.carlos.report.pageUtil.RptFormQueryIntegrationTest",
 }
 
 CRITICAL = {
@@ -44,6 +54,7 @@ REQUIRED_CASES = {
         "shouldPreserveDuplicateRolesAndNameOrdering_forProviderReport",
     },
     "ReportConnectionLeaseIntegrationTest": {
+        "shouldUseConfiguredStatementLimit_whenOpeningTemplateReportingConnection",
         "shouldRetainActiveReportConnection_untilItsQueryDeadline",
         "shouldRetireIdleAbandonedLeases_withExplicitShortTimeoutOverride",
         "shouldHonorConfiguredTimeout_withoutDisablingLeakDetection",
@@ -180,6 +191,8 @@ REQUIRED_CASES = {
         "shouldPreserveThePackageOnAnEditedRow_andRefuseIssuingEmptyPatientDirections",
         "shouldKeepTheMeasuredBottleAndUnknownRefills_whenOnlyItsCountIsEdited",
         "shouldRecordTheRenewingClinicianOnTheHeaderAndMedication_whenAnImportedSourceHasAnotherPrescriber",
+        "shouldDistinguishStrengthUnitPrefixesInBrandAndCustomNames_underCaseInsensitiveCollation",
+        "shouldStoreOmittedDoseBoundsAsNull_forANewOrDifferentProduct",
     },
     "ScheduleSyncMariaDbIntegrationTest": {
         "shouldApplyProgramProviderPatientFilters_whilePagingNativeTies",
@@ -317,7 +330,7 @@ REQUIRED_CASES = {
     # Issue #5693: every one of the eighteen rehabilitation-study tables must be compared with the
     # retired writer and reader on the physical server, and each rollback and archive case must run.
     "RehabStudyFormDaoIntegrationTest": {
-        f"shouldStoreAndShowEveryColumn_exactlyAsTheRetiredRecordDid(String, RehabStudyFormType)[{index}]"
+        f"shouldStoreAndShowEveryColumn_exactlyAsTheRetiredRecordDid(RehabStudyFormType)[{index}]"
         for index in range(1, 19)
     } | {
         f"shouldRetainTheCommittedFormAndLogSafely_whenTheArchiveReadOrWriteFails(boolean)[{index}]"
@@ -331,13 +344,35 @@ REQUIRED_CASES = {
         # Two versions committed together keep an XML copy each, and both restore (#5693 review).
         "shouldKeepAndRestoreEachVersionsArchive_whenTwoVersionsCommitTogether",
     },
+    "LabMeasurementFilingQueueDaoIntegrationTest": {
+        "shouldRejectQueueMutations_whenNoTransactionIsActive",
+        "shouldStoreZeroSentinelForNullPatient_andCompleteOnlyMatchingPatient",
+        "shouldUpsertPatientAndResetDeferral_whenReenqueueingExistingLab",
+        "shouldDiscardPendingRow_onlyWhenReportInfoIsMissing",
+        "shouldPageDueEntriesInOrder_andReportHighestQueuedLabNo",
+        "shouldRestoreCompletedEntry_whenFilingTransactionRollsBack",
+    },
+    "FormBPMHDaoPersistenceIntegrationTest": {
+        "shouldPersistAndReloadWideMedicationHistoryAndNote_beyondLegacyBlobLimit",
+        "shouldPreserveBlankAndNullableFields_whenSavingMinimalBpmhRecord",
+    },
+    "SpecialistContactEditPersisterIntegrationTest": {
+        "shouldPersistAddressUpdateAndRefreshTimestamp_whenVersionMatches",
+        "shouldRejectStaleVersion_withoutMutatingCommittedSpecialist",
+        "shouldRollBackInvalidCommaAddress_withoutMutatingCommittedSpecialist",
+        "shouldRefuseUpdate_whenCallerLacksDemographicWritePrivilege",
+    },
+    "RptFormQueryIntegrationTest": {
+        "shouldBindStoredPredicatesFromDatabase_andIgnoreForgedRequestSql",
+        "shouldRefuseInactiveOrDeletedFilter_whenSubmittedByStaleBrowserForm",
+    },
 }
 # AbstractDaoFindAllOrderingIntegrationTest pins issue #5308 where it matters: MariaDB returns an
 # unordered page in secondary-index order, so its paging cases must execute on the physical server.
 # CaseManagementIssueDAO adds one duplicate-link case on the legacy Flyway schema only.
 REQUIRED = {"generated": {"AppointmentFieldAuditTransactionIntegrationTest": 3, "AuditLogPurgeMariaDbIntegrationTest": 7,
                           "BilledProviderReportDaoIntegrationTest": 2,
-                          "ReportConnectionLeaseIntegrationTest": 3,
+                          "ReportConnectionLeaseIntegrationTest": len(REQUIRED_CASES["ReportConnectionLeaseIntegrationTest"]),
                           "AppointmentUpdateDaoIntegrationTest": 19,**CRITICAL, "FixedJasperReportDaoIntegrationTest": 2, "PatientEndYearStatementIntegrationTest": 5, "PatientEndYearStatementTransactionIntegrationTest": 2, "LegacyLabUploadDaoIntegrationTest": 8, "LabRoutingLookupDaoIntegrationTest": 6, "MeasurementPatientMatchMariaDbIntegrationTest": 10,
                           "JdbcConnectorMariaDbIntegrationTest": 47,
                           "BillingHistoryDaoIntegrationTest": 1, "LookupDaoIntegrationTest": 1,
@@ -365,13 +400,21 @@ REQUIRED = {"generated": {"AppointmentFieldAuditTransactionIntegrationTest": 3, 
                           "ReportingPatientListAuditMariaDbIntegrationTest": 4,
                           "SoapTokenHousekeepingDaoIntegrationTest": 8,
                           "Growth0To36FormPersistenceIntegrationTest": 20, "EncounterFormDaoGroupedHistoryIntegrationTest": 2,
-                          "RehabStudyFormDaoIntegrationTest": 69},
+                          "RehabStudyFormDaoIntegrationTest": 69,
+                          "LabMeasurementFilingQueueDaoIntegrationTest": 6,
+                          "FormBPMHDaoPersistenceIntegrationTest": 2,
+                          "SpecialistContactEditPersisterIntegrationTest": 4,
+                          "RptFormQueryIntegrationTest": 2},
             "flyway": {**CRITICAL, "FixedJasperReportDaoIntegrationTest": 2, "PatientEndYearStatementIntegrationTest": 5, "PatientEndYearStatementTransactionIntegrationTest": 2, "LegacyLabUploadDaoIntegrationTest": 8, "LabRoutingLookupDaoIntegrationTest": 6,
                        "BilledProviderReportDaoIntegrationTest": 2,
                        "LegacyLabNativeMariaDbIntegrationTest": 8, "ConsultationArchiveDaoIntegrationTest": 1,
                        "ArchiveAuditTimestampIntegrationTest": 2,
                        "CaseManagementNoteLockMariaDbIntegrationTest": 15,
                        "Hl7TextInfoChainLockMariaDbIntegrationTest": 12,
+                       "LabMeasurementFilingQueueDaoIntegrationTest": 6,
+                       "FormBPMHDaoPersistenceIntegrationTest": 2,
+                       "SpecialistContactEditPersisterIntegrationTest": 4,
+                       "RptFormQueryIntegrationTest": 2,
                        "CaseManagementNoteLegacyFlagsMariaDbIntegrationTest": 30,
                        "CaseManagementIssueDAOIntegrationTest": 22,
                        "BillingOnFileAccessServiceIntegrationTest": 3,
@@ -401,6 +444,11 @@ REQUIRED = {"generated": {"AppointmentFieldAuditTransactionIntegrationTest": 3, 
                            "ConsultationArchiveDaoIntegrationTest": 1,
                            "ArchiveAuditTimestampIntegrationTest": 2,
                            "CaseManagementNoteLockMariaDbIntegrationTest": 15,
+                           "Hl7TextInfoChainLockMariaDbIntegrationTest": 12,
+                           "LabMeasurementFilingQueueDaoIntegrationTest": 6,
+                           "FormBPMHDaoPersistenceIntegrationTest": 2,
+                           "SpecialistContactEditPersisterIntegrationTest": 4,
+                           "RptFormQueryIntegrationTest": 2,
                        "CaseManagementNoteLegacyFlagsMariaDbIntegrationTest": 30,
                            "BcBillingNativeMariaDbIntegrationTest": 22,
                            "IncomingDocumentQueuePreferenceIntegrationTest": 9,

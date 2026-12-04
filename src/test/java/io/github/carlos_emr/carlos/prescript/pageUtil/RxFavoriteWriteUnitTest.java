@@ -171,7 +171,7 @@ class RxFavoriteWriteUnitTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest
-    @org.junit.jupiter.params.provider.ValueSource(strings = {"3", "NaN", "-1", "invalid"})
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"3", "NaN", "-1", "invalid", "0.123456789", "1e-50"})
     void shouldRefuseInvalidNewBounds_whenEditingAFavorite(String minimum) throws Exception {
         editParameters(String.valueOf(FAVORITE_ID), "0");
         request.setParameter("takeMin", minimum);
@@ -743,14 +743,16 @@ class RxFavoriteWriteUnitTest extends CarlosUnitTestBase {
         assertThat(favourite.getGN()).isEqualTo(generic);
     }
 
-    private enum DispenseUnitSource { NATIVE, CONFIRMED_IMPORT, HISTORICAL_DOSE_COPY, UNCONFIRMED_IMPORT }
+    private enum DispenseUnitSource { NATIVE, CONFIRMED_IMPORT, HISTORICAL_DOSE_COPY, UNCONFIRMED_IMPORT, NON_AUTHORITATIVE_IMPORT, RENEWED_COPY, RENEWED_UNCONFIRMED }
 
     @ParameterizedTest(name = "saved prescription, {0}, AJAX={1}")
     @CsvSource({
             "NATIVE,false", "NATIVE,true",
             "CONFIRMED_IMPORT,false", "CONFIRMED_IMPORT,true",
             "HISTORICAL_DOSE_COPY,false", "HISTORICAL_DOSE_COPY,true",
-            "UNCONFIRMED_IMPORT,false", "UNCONFIRMED_IMPORT,true"
+            "UNCONFIRMED_IMPORT,false", "UNCONFIRMED_IMPORT,true",
+            "NON_AUTHORITATIVE_IMPORT,false", "NON_AUTHORITATIVE_IMPORT,true",
+            "RENEWED_COPY,false", "RENEWED_COPY,true", "RENEWED_UNCONFIRMED,false", "RENEWED_UNCONFIRMED,true"
     })
     void shouldCopyOnlyAConfirmedDispenseUnit_whenSavingAPrescriptionAsAFavourite(
             DispenseUnitSource source, boolean ajax) throws Exception {
@@ -766,21 +768,47 @@ class RxFavoriteWriteUnitTest extends CarlosUnitTestBase {
         drug.setSpecial("Use as directed");
         drug.setQuantity("2");
         drug.setUnit("puff");
-        String storedUnit = source == DispenseUnitSource.CONFIRMED_IMPORT ? "canister" : "puff";
+        String storedUnit = switch (source) {
+            case CONFIRMED_IMPORT -> "canister";
+            case NON_AUTHORITATIVE_IMPORT -> null;
+            default -> "puff";
+        };
         drug.setUnitName(storedUnit);
         drug.setRepeat(null);
-        if (source != DispenseUnitSource.NATIVE) drug.setCdsCurrentness("CURRENT");
-        if (source == DispenseUnitSource.CONFIRMED_IMPORT || source == DispenseUnitSource.HISTORICAL_DOSE_COPY) {
+        boolean renewed = source == DispenseUnitSource.RENEWED_COPY || source == DispenseUnitSource.RENEWED_UNCONFIRMED;
+        Drug imported = drug;
+        if (renewed) {
+            imported = new Drug();
+            imported.setId(76);
+            imported.setDemographicId(1001);
+            imported.setCustomName(drug.getCustomName());
+            imported.setUnit("puff");
+            imported.setUnitName(storedUnit);
+            imported.setCdsCurrentness("CURRENT");
+            imported.archive(Drug.REPRESCRIBED, drug.getCreateDate());
+            when(drugDao.findByDemographicId(1001)).thenReturn(List.of(drug, imported));
+        } else if (source != DispenseUnitSource.NATIVE) {
+            drug.setCdsCurrentness("CURRENT");
+            drug.setCdsDoseText("1");
+            drug.setCdsProjectionIncomplete(false);
+            drug.setNoSubs(false);
+            drug.setNonAuthoritative(source == DispenseUnitSource.NON_AUTHORITATIVE_IMPORT);
+            drug.setTakeMin(1f);
+            drug.setTakeMax(1f);
+        }
+        var receiptTarget = java.util.Set.of("drugs/" + imported.getId());
+        if (source == DispenseUnitSource.CONFIRMED_IMPORT || source == DispenseUnitSource.HISTORICAL_DOSE_COPY
+                || source == DispenseUnitSource.RENEWED_COPY) {
             String importedQuantityUnit = source == DispenseUnitSource.CONFIRMED_IMPORT ? "canister" : null;
-            var receipt = CdsMedicationReceiptFixture.receipt(drug, "puff", importedQuantityUnit, true, storedUnit);
+            var receipt = CdsMedicationReceiptFixture.receipt(imported, "puff", importedQuantityUnit, true, storedUnit);
             var configuration = mock(CdsImportConfigurationService.class);
             registerMock(CdsImportConfigurationService.class, configuration);
             when(configuration.nativeBaselineKeys()).thenReturn(CdsMedicationReceiptFixture.KEYS);
             doAnswer(call -> {
-                Consumer<MedicationReceipt> accept = call.getArgument(1);
+                Consumer<MedicationReceipt> accept = call.getArgument(2);
                 accept.accept(receipt);
                 return null;
-            }).when(receipts).forEachMedicationReceipt(eq(1001), any());
+            }).when(receipts).forEachMedicationReceipt(eq(1001), eq(receiptTarget), any());
         }
         when(drugDao.find(77)).thenReturn(drug);
         when(favoriteDao.createOrFind(any(Favorite.class))).thenAnswer(call -> {
@@ -800,9 +828,11 @@ class RxFavoriteWriteUnitTest extends CarlosUnitTestBase {
         }
         action.execute();
 
-        if (source == DispenseUnitSource.NATIVE) verifyNoInteractions(receipts);
-        else verify(receipts).forEachMedicationReceipt(eq(1001), any());
-        if (source == DispenseUnitSource.UNCONFIRMED_IMPORT) {
+        if (source == DispenseUnitSource.NON_AUTHORITATIVE_IMPORT) {
+            assertThat(response.getStatus()).isEqualTo(409);
+            assertThat(response.getHeader("X-Carlos-Rx-Review")).isEqualTo("cds-reconciliation");
+            verifyNoInteractions(favoriteDao);
+        } else if (source == DispenseUnitSource.UNCONFIRMED_IMPORT || source == DispenseUnitSource.RENEWED_UNCONFIRMED) {
             assertThat(response.getStatus()).isEqualTo(409);
             assertThat(response.getHeader("X-Carlos-Rx-Review")).isEqualTo("dispensing");
             verifyNoInteractions(favoriteDao);
@@ -812,10 +842,13 @@ class RxFavoriteWriteUnitTest extends CarlosUnitTestBase {
             verify(favoriteDao).createOrFind(favorite.capture());
             assertThat(favorite.getValue().getQuantity()).isEqualTo("2");
             assertThat(favorite.getValue().getUnitName())
-                    .isEqualTo(source == DispenseUnitSource.HISTORICAL_DOSE_COPY ? null : storedUnit);
+                    .isEqualTo(source == DispenseUnitSource.HISTORICAL_DOSE_COPY || source == DispenseUnitSource.RENEWED_COPY
+                            ? null : storedUnit);
             assertThat(favorite.getValue().getRecordedRepeat()).isNull();
             assertThat(favorite.getValue().getSpecial()).isEqualTo("Use as directed");
         }
+        if (source == DispenseUnitSource.NATIVE || storedUnit == null) verifyNoInteractions(receipts);
+        else verify(receipts).forEachMedicationReceipt(eq(1001), eq(receiptTarget), any());
         assertThat(drug.getUnit()).isEqualTo("puff");
         assertThat(drug.getUnitName()).isEqualTo(storedUnit);
         assertThat(drug.getSpecial()).isEqualTo("Use as directed");

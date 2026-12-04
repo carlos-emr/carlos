@@ -109,6 +109,23 @@ class UnLock2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldListAndUnlockASiteAccount_whenItsLockNameDiffersInLetterCase() {
+        // The lock list shows the spelling first typed at the login form, and the security table
+        // matches user names case-insensitively, so "PERMITTED" is the permitted site account.
+        scopedAdmin();
+        locks.set(locks.indexOf("permitted"), "PERMITTED");
+        request.setMethod("GET");
+        assertThat(action.execute()).isEqualTo("success");
+        assertThat(request.getAttribute("lockList")).isEqualTo(new Vector<>(List.of("PERMITTED")));
+
+        request.setMethod("POST");
+        request.setParameter("userName", "PERMITTED");
+        assertThat(action.execute()).isEqualTo("success");
+        assertThat(locks).containsExactly("denied-one", "denied-two", "192.0.2.2");
+        logActionMock.verify(() -> LogAction.addLog("900001", "unlock", "adminUnlock", "PERMITTED", "192.0.2.1"));
+    }
+
+    @Test
     void shouldRefuseBeforeReadingOrUnlocking_whenAdminPrivilegesAreMissing() {
         assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class);
         verifyNoInteractions(accounts);

@@ -2540,24 +2540,66 @@ if [ "$1" = configure ]; then
         systemctl --system daemon-reload >/dev/null 2>&1 || true
     fi
 
-    # Earlier packages copied the 15-second default into this override.
-    # Resolve it read-only with the packaged Spring libraries as the service user.
-    REPORT_WEB_INF="${SHARE}/webapp/carlos/WEB-INF"
-    # Load only Spring's resolver and its logging facade. The webapp's logging
-    # appenders need a running Tomcat and must not start during dpkg configure.
-    REPORT_CLASSPATH="${REPORT_WEB_INF}/classes"
-    for jar in "${REPORT_WEB_INF}"/lib/spring-core-*.jar "${REPORT_WEB_INF}"/lib/commons-logging-*.jar; do
-        REPORT_CLASSPATH="${REPORT_CLASSPATH}:${jar}"
-    done
-    runuser -u carlos -- /usr/lib/carlos-emr/carlos-emr-report-lease-check "${ENV_FILE}" \
-        "/usr/lib/jvm/java-25-openjdk-$(dpkg --print-architecture)/bin/java" \
-        "${REPORT_CLASSPATH}" "${REPORT_WEB_INF}/classes" "${PROPERTIES}" || {
-        case "$?" in
-            15) echo "carlos-emr: WARNING: db_remove_abandoned_timeout resolves to 15 seconds. Abandoned lease cleanup can end a running report early." >&2 ;;
+    # BEGIN REPORT_LEASE_UPGRADE
+    # Drop the old packaged override once, under the same lock as init-config.
+    # Verify the effective launch after reloading systemd, then validate the
+    # proposed change against Java Properties and Spring before writing it.
+    (
+        marker="${STATE}/.report-lease-default-migrated"
+        env_file="${ENV_FILE-${CONF_DIR:-/etc/carlos-emr}/carlos-emr.env}"
+        candidate=''
+        trap 'rm -f -- "${candidate}"' EXIT
+        trap 'exit 1' HUP INT TERM
+        stock='^[[:blank:]]*db_remove_abandoned_timeout([[:blank:]]*[=:][[:blank:]]*|[[:blank:]]+)15[[:space:]]*$'
+        # Not gated on $2: postrm purge deletes the sentinel while keeping
+        # carlos.properties (which holds encryption.util.secret.key), so a
+        # purge-then-reinstall runs configure "" with the old stock 15s line
+        # still in place. A fresh install has the 360s skeleton (0 matches).
+        if [ "${PROVISION_LOCK_HELD}" = 1 ] && [ ! -e "${marker}" ] \
+            && [ -f "${PROPERTIES}" ] && [ ! -L "${PROPERTIES}" ] \
+            && [ "$(stat -c %h "${PROPERTIES}")" = 1 ] \
+            && [ "$(LC_ALL=C grep -Ec "${stock}" "${PROPERTIES}" || true)" = 1 ]; then
+            candidate="$(mktemp "${PROPERTIES}.XXXXXX")"
+            LC_ALL=C sed -E "/${stock}/d" "${PROPERTIES}" > "${candidate}"
+            cp --attributes-only --preserve=mode,ownership,xattr "${PROPERTIES}" "${candidate}"
+        fi
+
+        REPORT_WEB_INF="${SHARE}/webapp/carlos/WEB-INF"
+        REPORT_CLASSPATH="${REPORT_WEB_INF}/classes"
+        for jar in "${REPORT_WEB_INF}"/lib/spring-core-*.jar "${REPORT_WEB_INF}"/lib/commons-logging-*.jar; do
+            REPORT_CLASSPATH="${REPORT_CLASSPATH}:${jar}"
+        done
+        unset JAVA_TOOL_OPTIONS _JAVA_OPTIONS JDK_JAVA_OPTIONS CLASSPATH
+        status=0
+        runuser -u carlos -- /usr/lib/carlos-emr/carlos-emr-report-lease-check "${env_file}" \
+            "/usr/lib/jvm/java-25-openjdk-$(dpkg --print-architecture)/bin/java" \
+            "${REPORT_CLASSPATH}" "${REPORT_WEB_INF}/classes" "${PROPERTIES}" ${candidate:+"${candidate}"} \
+            || status=$?
+        case "${status}" in
+            0|20) ;;
+            10)
+                mv -fT -- "${candidate}" "${PROPERTIES}"
+                echo "carlos-emr: migrated the old 15-second db_remove_abandoned_timeout to the packaged 360-second default."
+                ;;
+            15|25) echo "carlos-emr: WARNING: db_remove_abandoned_timeout resolves to 15 seconds. Abandoned lease cleanup can end a running report early." >&2 ;;
             *)  echo "carlos-emr: WARNING: could not verify db_remove_abandoned_timeout. Check systemd service settings, JVM options and the Tomcat deployment before running long reports." >&2 ;;
         esac
-        echo "carlos-emr: Check ${PROPERTIES} or the file selected by -Dcarlos_override_properties in ${ENV_FILE}, then any service-user home carlos.properties override. To adopt the 360-second default, remove the override or set it to 360, then run sudo carlos-ctl restart." >&2
-    }
+        case "${status}" in
+            0|10|15)
+                if [ "${PROVISION_LOCK_HELD}" = 1 ] && [ ! -e "${marker}" ]; then
+                    : > "${marker}"
+                fi ;;
+            1|20|25)
+                if [ "${PROVISION_LOCK_HELD}" = 1 ] && [ ! -e "${marker}" ] && [ -z "${2:-}" ] \
+                    && [ "$(LC_ALL=C grep -Ec "${stock}" "${PROPERTIES}" 2>/dev/null || true)" = 0 ]; then
+                    : > "${marker}"
+                fi ;;
+        esac
+        if [ "${status}" != 0 ] && [ "${status}" != 10 ] && [ "${status}" != 20 ]; then
+            echo "carlos-emr: Check ${PROPERTIES}, ${env_file}, carlos.xml, any service or systemd manager environment override, and any service-user home carlos.properties override. To adopt the 360-second default, remove the override or set it to 360, then run sudo carlos-ctl restart." >&2
+        fi
+    )
+    # END REPORT_LEASE_UPGRADE
 fi
 
 if [ "$1" = configure ] && [ -d /run/systemd/system ]; then

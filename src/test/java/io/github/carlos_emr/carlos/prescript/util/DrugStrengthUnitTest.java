@@ -22,6 +22,17 @@ class DrugStrengthUnitTest {
 
     @ParameterizedTest
     @CsvSource(nullValues = "ABSENT", value = {
+            "ABSENT,false", "mcg/actuation,false", "100 inhalations,false", "100 mcg,true",
+            "100 mcg/actuation,true", "100 mcg per 2 METERED DOSES,true", "100 mcg/metered actuation,true",
+            "5 mg / .5 ΜL,true", "100 mcg/actuation before exercise,false", "5 mg per protocol,false",
+            "5 mg daily,false", "5 mg permL,false", "200\u00a0mg,true", "5\u202fmg / .5 ΜL,true"
+    })
+    void shouldRecognizeOnlyCompleteProductHeadingStrengths(String suffix, boolean strength) {
+        assertThat(DrugStrength.isProductHeadingStrength(suffix)).isEqualTo(strength);
+    }
+
+    @ParameterizedTest
+    @CsvSource(nullValues = "ABSENT", value = {
             "1e50 mg,ABSENT,ABSENT", "1e-60 mg,ABSENT,ABSENT", "0e-60 mg,0,mg",
             "12.5,12.5,ABSENT", "1 international unit/mL,1,international unit/mL",
             "2 USP units/mL,2,USP units/mL"
@@ -75,10 +86,20 @@ class DrugStrengthUnitTest {
     }
 
     @Test
+    void shouldRetainTheDenominatorOfAnEqualMassConcentration() {
+        assertThat(DrugStrength.fromDosage("1 g/1 g", "cream", "Synthetic cream"))
+                .isEqualTo(new DrugStrength(1f, "g/1 g"));
+        assertThat(DrugStrength.fromDosage("1 g per 1 g", "cream", "Synthetic cream"))
+                .isEqualTo(new DrugStrength(1f, "g per 1 g"));
+        assertThat(DrugStrength.fromDosage("1 g/1 g", (String) null, "Synthetic"))
+                .isEqualTo(new DrugStrength(null, "1 g/1 g"));
+    }
+
+    @Test
     void shouldWithholdInvalidRatios_andRecognizeASecondElectrolyteStrength() {
         for (String text : java.util.List.of("50 mg/0 mL", "50 mg/1e50 mL", "50 mg per 0 g", "1000 IU/0 g")) {
             assertThat(DrugStrength.fromDosage(text)).as(text).isEqualTo(new DrugStrength(null, null));
-            assertThat(DrugStrength.fromDosage(text, "solution", "Test")).as(text).isEqualTo(new DrugStrength(null, null));
+            assertThat(DrugStrength.fromDosage(text, "solution", "Test")).as(text).isEqualTo(new DrugStrength(null, text));
         }
         for (var strength : java.util.List.of(DrugStrength.fromDosage("20 mEq / 10 mmol"),
                 DrugStrength.fromDosage("20 mEq / 10 mmol", "tablet", "Test"))) {
@@ -227,6 +248,16 @@ class DrugStrengthUnitTest {
         DrugStrength grouped = DrugStrength.fromDosage("1,000 mg");
         assertThat(grouped.amount()).isNull();
         assertThat(grouped.unit()).isNull();
+    }
+
+    @Test
+    void shouldRoundTripInvalidConcentrationsAsText_withoutAssigningAStrength() {
+        for (String dosage : java.util.List.of("5 mg/0 mL", "50 mg/0.00 g")) {
+            DrugStrength response = DrugStrength.fromDosage(dosage, (String) null, null);
+            assertThat(response.amount()).isNull();
+            assertThat(response.unit()).isEqualTo(dosage);
+            assertThat(new DrugStrength(response.amount(), response.unit()).dosageText()).isEqualTo(dosage);
+        }
     }
 
     @Test

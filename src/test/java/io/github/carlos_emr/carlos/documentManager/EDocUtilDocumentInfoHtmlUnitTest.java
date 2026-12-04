@@ -118,13 +118,21 @@ class EDocUtilDocumentInfoHtmlUnitTest extends CarlosUnitTestBase {
         }
 
         @Test
-        @DisplayName("should print a missing provider name, timestamp and comment as nothing")
+        @DisplayName("should render a record without a status as unacknowledged and omit missing text")
         void shouldRenderMissingValuesEmpty_whenAcknowledgementFieldsAreNull() {
-            String html = render(report(null, "N", null, null));
+            String html = render(report(null, null, null, null));
 
             assertThat(html)
                     .doesNotContainIgnoringCase("null")
                     .isEqualTo(": Not Acknowledged since  <br>");
+        }
+
+        @Test
+        @DisplayName("should render a filed acknowledgement status with its localized label")
+        void shouldRenderFiledStatus_whenAcknowledgementStatusIsF() {
+            String html = render(report("Dr Smith", "F", "2026-11-26", "filed"));
+
+            assertThat(html).isEqualTo("Dr Smith: Filed but not Acknowledged on 2026-11-26 filed<br>");
         }
     }
 

@@ -21,21 +21,31 @@
  */
 package io.github.carlos_emr.carlos.prescript.data;
 
+import io.github.carlos_emr.carlos.commn.dao.CdsImportPreparationDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.DrugDao;
 import io.github.carlos_emr.carlos.commn.model.Drug;
 import io.github.carlos_emr.carlos.commn.model.Prescription;
+import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsImportConfigurationService;
+import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsMedicationReceiptFixture;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
+import java.util.Arrays;
 import java.util.Collections;
+import java.util.Set;
+import java.util.function.Consumer;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.verify;
 
@@ -105,6 +115,90 @@ class RxPrescriptionPatientIsolationUnitTest extends CarlosUnitTestBase {
             assertThat(record.getDigitalSignatureId()).isEqualTo(91);
         });
         assertThat(data.getPrescriptionsByScriptNo(77, 1001)).isEmpty();
+    }
+
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"profile", "active", "hide deleted", "unique", "export",
+            "ATC", "regional", "script", "merged script"})
+    void shouldVerifyInheritedUnitsFromTheOwningChart_whenReadingPatientMedications(String view) throws Exception {
+        int owner = view.equals("merged script") ? 2002 : 1001;
+        Drug imported = medication(1, owner, "Synthetic medication");
+        imported.setCdsCurrentness("CURRENT");
+        imported.archive(Drug.REPRESCRIBED, java.sql.Timestamp.valueOf("2026-01-02 09:00:00"));
+        Drug archived = medication(2, owner, "Synthetic medication");
+        archived.setCreateDate(imported.getArchivedDate());
+        archived.archive(Drug.REPRESCRIBED, java.sql.Timestamp.valueOf("2026-01-03 09:00:00"));
+        Drug current = medication(3, owner, "Synthetic medication");
+        current.setCreateDate(archived.getArchivedDate());
+        current.setLongTerm(true);
+        Drug different = medication(4, owner, "Other product");
+        different.setLongTerm(true);
+        var selected = List.of(current, different);
+        var chart = List.of(different, current, archived, imported);
+        var dao = mock(DrugDao.class);
+        registerMock(DrugDao.class, dao);
+        when(dao.findByDemographicId(owner)).thenReturn(chart);
+        when(dao.findByDemographicIdOrderByPosition(owner, false)).thenReturn(selected);
+        when(dao.findByDemographicIdOrderByPositionForExport(owner, null)).thenReturn(chart);
+        when(dao.findByDemographicIdAndAtc(owner, "A01AA01")).thenReturn(selected);
+        when(dao.findByDemographicIdAndRegion(owner, "12345678")).thenReturn(selected);
+        var script = new Prescription();
+        script.setDemographicId(owner);
+        var pairs = List.of(new Object[]{current, script}, new Object[]{different, script});
+        when(dao.findDrugsAndPrescriptionsByScriptNumber(77, owner)).thenReturn(pairs);
+        when(dao.findDrugsAndPrescriptions(1001)).thenReturn(pairs);
+        var demographics = mock(DemographicDao.class);
+        registerMock(DemographicDao.class, demographics);
+        when(demographics.getMergedDemographics(1001)).thenReturn(List.of(2002));
+
+        var receipts = mock(CdsImportPreparationDao.class);
+        registerMock(CdsImportPreparationDao.class, receipts);
+        var receipt = CdsMedicationReceiptFixture.receipt(imported, "mg", null, true, "mg");
+        doAnswer(call -> {
+            call.<Consumer<CdsImportPreparationDao.MedicationReceipt>>getArgument(2).accept(receipt);
+            return null;
+        }).when(receipts).forEachMedicationReceipt(eq(owner), eq(Set.of("drugs/1")), any());
+        var config = mock(CdsImportConfigurationService.class);
+        registerMock(CdsImportConfigurationService.class, config);
+        when(config.nativeBaselineKeys()).thenReturn(CdsMedicationReceiptFixture.KEYS);
+        var data = new RxPrescriptionData();
+        var rows = switch (view) {
+            case "profile" -> data.getPrescriptionsByPatient(owner);
+            case "active" -> data.getActivePrescriptionsByPatient(owner);
+            case "hide deleted" -> data.getPrescriptionsByPatientHideDeleted(owner);
+            case "unique" -> data.getUniquePrescriptionsByPatient(owner);
+            case "export" -> data.getPrescriptionsByPatientForExport(owner);
+            case "ATC" -> data.getPrescriptionScriptsByPatientATC(owner, "A01AA01");
+            case "regional" -> data.getPrescriptionScriptsByPatientRegionalIdentifier(owner, "12345678");
+            case "script" -> data.getPrescriptionsByScriptNo(77, owner).toArray(RxPrescriptionData.Prescription[]::new);
+            case "merged script" -> data.getPrescriptionScriptsByPatient(1001);
+            default -> throw new AssertionError(view);
+        };
+        assertThat(Arrays.stream(rows).filter(row -> row.getDrugId() == 3)).singleElement().satisfies(row -> {
+            assertThat(row.getRecordedQuantity()).isEqualTo("100 mL");
+            assertThat(row.getUnit()).isEqualTo("mg");
+            assertThat(row.getRecordedUnitName()).isNull();
+        });
+        assertThat(Arrays.stream(rows).filter(row -> row.getDrugId() == 4)).singleElement()
+                .extracting(RxPrescriptionData.Prescription::getRecordedUnitName).isEqualTo("mg");
+        if (view.equals("export")) {
+            assertThat(Arrays.stream(rows).filter(row -> row.getDrugId() == 2)).singleElement()
+                    .extracting(RxPrescriptionData.Prescription::getRecordedUnitName).isNull();
+        }
+        verify(dao, times(view.equals("export") ? 0 : 1)).findByDemographicId(owner);
+        verify(receipts).forEachMedicationReceipt(eq(owner), eq(Set.of("drugs/1")), any());
+    }
+
+    private static Drug medication(int id, int owner, String name) {
+        var drug = new Drug();
+        drug.setId(id);
+        drug.setPosition(id);
+        drug.setDemographicId(owner);
+        drug.setCustomName(name);
+        drug.setQuantity("100 mL");
+        drug.setUnit("mg");
+        drug.setUnitName("mg");
+        return drug;
     }
 
     @Test

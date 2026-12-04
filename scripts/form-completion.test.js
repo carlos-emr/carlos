@@ -26,7 +26,14 @@ function fixture({globalId = '123', query = '?demographicNo=123', hidden = ['123
   };
   const recovery = {hidden: true};
   const reference = {value: ''};
-  const popup = {opener, document: {getElementById: id => id === 'encounterFormRecovery' ? recovery : reference}, close() { actions.push(['close']); }};
+  const popup = {
+    opener,
+    document: {getElementById(id) {
+      if (id === 'encounterFormRecovery') return recovery;
+      return id === 'encounterFormReference' ? reference : null;
+    }},
+    close() { actions.push(['close']); },
+  };
   return {popup, opener, editor, otherEditor, actions, reference, recovery};
 }
 

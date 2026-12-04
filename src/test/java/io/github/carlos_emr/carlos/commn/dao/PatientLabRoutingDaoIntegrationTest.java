@@ -75,6 +75,8 @@ public class PatientLabRoutingDaoIntegrationTest extends CarlosTestBase {
         createRouting(DEMO_2, DEMO_1, "HL7");
         assertThat(patientLabRoutingDao.findLabNosByDemographic(DEMO_1, new String[]{"HL7", "DOC"}))
                 .extracting(PatientLabRouting::getId).containsExactlyInAnyOrder(first.getId(), second.getId());
+        assertThat(patientLabRoutingDao.findDocRoutesByDocumentNos(List.of(81001, 81002)))
+                .extracting(PatientLabRouting::getId).containsExactly(second.getId());
         assertThat(patientLabRoutingDao.findLabNosByDemographic(DEMO_1, new String[0])).isEmpty();
         assertThat(patientLabRoutingDao.findLabNosByDemographic(DEMO_1, new String[]{"' OR 1=1 --"})).isEmpty();
     }

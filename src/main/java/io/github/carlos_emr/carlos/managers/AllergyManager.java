@@ -49,6 +49,10 @@ public interface AllergyManager {
     public List<Allergy> getUpdatedAfterDate(LoggedInInfo loggedInInfo, Date updatedAfterThisDateInclusive,
                                              int itemsToReturn);
 
+    /** Reads the next visible SOAP sync page, including any tie at its final timestamp. */
+    List<Allergy> getUpdatedAfterDateForSync(LoggedInInfo caller, Date after, int limit,
+            java.util.function.Function<List<Allergy>, List<Allergy>> visible);
+
     public List<Allergy> getByDemographicIdUpdatedAfterDate(LoggedInInfo loggedInInfo, Integer demographicId,
                                                             Date updatedAfterThisDate);
 

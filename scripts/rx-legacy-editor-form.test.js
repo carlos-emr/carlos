@@ -108,7 +108,7 @@ function editorSubmission(quantity, duration = '7.0', unit = 'D', originalQuanti
 
 for (const action of ['update', 'updateAddAnother', 'updateAndPrint']) {
   test(`legacy ${action} sets its own action control before native form submission`, () => {
-    for (const qty of ['2', '2.5', '.25', '30', '7.50', '0.5', '.5', '1/2', '3/04', '1e-3']) {
+    for (const qty of ['2', '2.5', '.25', '30', '7.50', '0.5', '.5', '1/2', '3/04', '0.001']) {
       const {submit, frm, errors} = editorSubmission(qty);
       submit(action);
       assert.deepEqual(frm.submission, {action, repeat: '', quantity: qty});
@@ -133,6 +133,7 @@ test('legacy Save and Print identifies invalid dispense amounts inline and accep
     frm.quantity.value = '1/2';
     submit('updateAndPrint');
     assert.equal(errors.quantityError.hidden, true);
+    assert.equal(frm.quantity['aria-invalid'], 'false');
     assert.equal(frm.submission.quantity, '1/2');
   }
   const halfMonth = editorSubmission('2.5', '0.50', 'M');
@@ -156,6 +157,67 @@ test('legacy Save and Print reports unrepresentable courses before submitting th
     assert.equal(errors.durationError.hidden, true);
     assert.equal(frm.submission.action, 'updateAndPrint');
   }
+});
+
+test('legacy favorite keeps its recorded course and asks for an end date when its length is unknown', () => {
+  for (const [duration, unit, needsEnd] of [['1.5', 'W', false], ['until reviewed', '', true]]) {
+    const {submit, frm, errors} = editorSubmission('30', duration, unit);
+    frm.duration.dataset = {favoriteDuration: duration, favoriteUnit: unit};
+    if (needsEnd) {
+      frm.endDate = {value: '', reportValidity() { return !!this.value && this.value >= this.min; }};
+      submit('updateAndPrint');
+      assert.equal(frm.submission, undefined);
+      frm.endDate.value = '2026-09-27';
+      submit('updateAndPrint');
+      assert.equal(frm.submission, undefined);
+      frm.endDate.value = '2026-10-10';
+    }
+    submit('updateAndPrint');
+    assert.equal(frm.submission?.action, 'updateAndPrint');
+    assert.equal(errors.durationError.hidden, true);
+    frm.txtDuration.value = frm.duration.value = 'new text';
+    delete frm.submission;
+    submit('updateAndPrint');
+    assert.equal(frm.submission, undefined);
+    assert.equal(errors.durationError.hidden, false);
+  }
+  // Clearing the text falls back to the time-based supply, including repeats. An explicit
+  // seven-day correction still calculates its own end, even on a card with the date control.
+  const {submit, frm} = editorSubmission('30 days', '', 'D', '30 days');
+  frm.duration.dataset = {favoriteDuration: 'until reviewed', favoriteUnit: ''};
+  frm.unitName = {value: 'Days'};
+  frm.repeat.value = '1';
+  frm.rxDate.value = '9999-11-30';
+  frm.endDate = {value: '', dataset: {stagedQuantity: '30'},
+    reportValidity() { return !!this.value && this.value >= this.min; }};
+  submit('updateAndPrint');
+  assert.equal(frm.submission, undefined);
+  frm.endDate.value = '9999-12-15';
+  submit('updateAndPrint');
+  assert.equal(frm.submission?.action, 'updateAndPrint');
+  delete frm.submission;
+  frm.endDate.value = '';
+  frm.duration.value = '7';
+  submit('updateAndPrint');
+  assert.equal(frm.submission?.action, 'updateAndPrint');
+  delete frm.submission;
+  frm.duration.value = '';
+  frm.unitName.value = 'weeks';
+  frm.repeat.value = '9';
+  frm.rxDate.value = '9999-12-24';
+  frm.quantity.value = '0.1';
+  submit('updateAndPrint');
+  assert.equal(frm.submission?.action, 'updateAndPrint', 'one tenth of a week for ten fills is exactly seven days');
+  for (const amount of ['0.10000000000000000001', '4294967296', '2/19']) {
+    delete frm.submission;
+    frm.quantity.value = amount;
+    submit('updateAndPrint');
+    assert.equal(frm.submission, undefined, amount);
+  }
+  const endDateBranch = jsp.match(/<% if \(stagedDose != null && stagedDose\.isFavoriteEndDateRequired\(\)\) \{ %>([\s\S]*?)<% \}/);
+  assert.ok(endDateBranch, 'missing conditional for a favorite requiring an end date');
+  assert.match(endDateBranch[1], /<input type="date" id="endDate" name="endDate" required\b/);
+  assert.match(endDateBranch[1], /data-staged-quantity="<carlos:encode value='<%= DoseText\.ofNumericText\(stagedDose\.getQuantity\(\)\) %>' context="htmlAttribute"/);
 });
 
 test('stash edit/delete uses its separate named form and preserves the editor action', () => {
@@ -219,6 +281,11 @@ test('the legacy prescription directions textarea has a visible label and record
 });
 
 test('initialization retains known and historical select values without adding HTML', () => {
+  const durationUnits = jsp.match(/<select\s+name="durationUnit"[^>]*>([\s\S]*?)<\/select>/)[1];
+  const missingUnitBranch = durationUnits.match(/<% if \(stagedDose != null && stagedDose\.isFavoriteCourse\(\) && isEmpty\(stagedDose\.getDurationUnit\(\)\)\) \{ %>([\s\S]*?)<% \}/);
+  assert.ok(missingUnitBranch, 'missing duration unit on a favorite');
+  assert.match(missingUnitBranch[1], /<option value="" selected>/);
+  assert.match(durationUnits, /<option value="D">/);
   const context = {Option: function(text, value) { return {text, value}; }};
   vm.runInNewContext(functionSource('restoreEditorSelect', 'function pageLoad('), context);
   for (const expected of ['BID', '', `historic <dose> '&`]) {
@@ -912,6 +979,18 @@ test('the legacy editor accepts an unchanged unrecorded quantity and rejects a n
   assert.equal(context.chkQty(''), true);
   frm.quantity.defaultValue = '30';
   assert.equal(context.chkQty(''), false);
+});
+
+test('the legacy editor rejects newly typed exponent quantities and keeps a recorded exponent', () => {
+  for (const value of ['1e5', '2E-1', '2E+1']) {
+    const {submit, frm, errors} = editorSubmission(value);
+    submit('updateAndPrint');
+    assert.equal(frm.submission, undefined);
+    assert.equal(errors.quantityError.hidden, false);
+  }
+  const {submit, frm} = editorSubmission('1e5', '7', 'D', '1e5');
+  submit('updateAndPrint');
+  assert.equal(frm.submission.quantity, '1e5');
 });
 
 test('legacy Save and Print edits a verified quantity or count without dropping limits and directions', () => {

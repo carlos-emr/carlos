@@ -631,7 +631,7 @@ class MutatorActionGetRejectionContractUnitTest {
                         "w"),
                 // --- eform ---
                 Arguments.of(
-                        "io.github.carlos_emr.carlos.eform.actions.HtmlEdit2Action", "_eform", "w"),
+                        "io.github.carlos_emr.carlos.eform.actions.HtmlEdit2Action", "_admin.eform", "w"),
                 Arguments.of(
                         "io.github.carlos_emr.carlos.eform.EFormAttachDocs2Action", "_eform", "u"),
                 Arguments.of(
@@ -653,13 +653,13 @@ class MutatorActionGetRejectionContractUnitTest {
                 // an eForm with no CSRF token until the guard was added.
                 Arguments.of(
                         "io.github.carlos_emr.carlos.eform.actions.RestoreEForm2Action",
-                        "_eform",
+                        "_admin.eform",
                         "w"),
                 // Deletes an image from the eForm Image Library. Same shape and same reason as
                 // DelEForm2Action above: it had no method guard at all, so a GET (which
                 // CSRFGuard does not protect) could delete a file with no token check.
                 Arguments.of(
-                        "io.github.carlos_emr.carlos.eform.actions.DelImage2Action", "_eform", "w"),
+                        "io.github.carlos_emr.carlos.eform.actions.DelImage2Action", "_admin.eform", "w"),
                 // Replaces the shared antenatal risk-list configuration file. The HTTP
                 // method is checked before authorization, so a GET rejects without any
                 // hasPrivilege call — the declared tuple below is the POST-path bar.
@@ -738,6 +738,8 @@ class MutatorActionGetRejectionContractUnitTest {
      */
     private static final Set<String> CONDITIONAL_MUTATORS =
             Set.of(
+                    "io.github.carlos_emr.carlos.flowsheet.Flowsheet2Action",
+                    "io.github.carlos_emr.carlos.report.ClinicalReports.PageUtil.RunClinicalReport2Action",
                     "io.github.carlos_emr.carlos.lab.pageUtil.ForwardingRules2Action",
                     "io.github.carlos_emr.carlos.PMmodule.web.admin.StaffManager2Action",
                     "io.github.carlos_emr.carlos.PMmodule.web.admin.ProgramManager2Action",
@@ -758,6 +760,9 @@ class MutatorActionGetRejectionContractUnitTest {
                     // submit=graph/printAll/printAllJasperReport read
                     // and permit GET. Focused GET/HEAD cases in Frm2ActionMethodGuardUnitTest.
                     "io.github.carlos_emr.carlos.form.Frm2Action",
+                    // Administration > Manage Facilities: method=save/delete must be POST; the list
+                    // and the forms permit GET. Focused FacilityManager2ActionUnitTest.
+                    "io.github.carlos_emr.carlos.facility.FacilityManager2Action",
                     // Measurement data: action=saveMeasurement/saveValues must be POST; its reads
                     // permit GET.
                     // Focused GET/HEAD cases in MeasurementData2ActionMethodGuardUnitTest.
@@ -1112,6 +1117,8 @@ class MutatorActionGetRejectionContractUnitTest {
      */
     private static final Set<String> IN_SCOPE_EXPLICIT_CLASSES =
             Set.of(
+                    "io.github.carlos_emr.carlos.flowsheet.Flowsheet2Action",
+                    "io.github.carlos_emr.carlos.report.ClinicalReports.PageUtil.RunClinicalReport2Action",
                     "io.github.carlos_emr.carlos.lab.pageUtil.ForwardingRules2Action",
                     "io.github.carlos_emr.carlos.PMmodule.web.admin.StaffManager2Action",
                     "io.github.carlos_emr.carlos.PMmodule.web.admin.ProgramManager2Action",
@@ -1128,6 +1135,9 @@ class MutatorActionGetRejectionContractUnitTest {
                     // The form package is not in IN_SCOPE_PACKAGE_PREFIXES; its legacy form
                     // dispatcher registers here.
                     "io.github.carlos_emr.carlos.form.Frm2Action",
+                    // The facility package is not in IN_SCOPE_PACKAGE_PREFIXES; its one admin
+                    // dispatcher registers here (conditional on method=save/delete).
+                    "io.github.carlos_emr.carlos.facility.FacilityManager2Action",
                     // measurements.web is not in IN_SCOPE_PACKAGE_PREFIXES; its data dispatcher
                     // registers here.
                     "io.github.carlos_emr.carlos.measurements.web.MeasurementData2Action",
@@ -1320,6 +1330,20 @@ class MutatorActionGetRejectionContractUnitTest {
     }
 
     @ParameterizedTest
+    @ValueSource(strings = {"save", "delete"})
+    @DisplayName("FacilityManager2Action should reject GET and HEAD for either facility write")
+    void shouldRejectUnsafeMethod_forFacilityManagerWriteDispatch(String method) throws Exception {
+        for (String httpMethod : List.of("GET", "HEAD")) {
+            assertRejectsUnsafeMethod(
+                    "io.github.carlos_emr.carlos.facility.FacilityManager2Action",
+                    "_admin",
+                    "w",
+                    httpMethod,
+                    Map.of("method", method, "id", "3"));
+        }
+    }
+
+    @ParameterizedTest
     @ValueSource(strings = {"GET", "HEAD"})
     @DisplayName("ManageDocument2Action should reject unsafe methods for addIncomingDocument")
     void shouldRejectUnsafeMethod_forManageDocumentAddIncomingDocumentDispatch(String httpMethod)
@@ -1449,6 +1473,8 @@ class MutatorActionGetRejectionContractUnitTest {
                             new String[] {"_billing", "w"}),
                     Map.entry("io.github.carlos_emr.carlos.admin.gate.ViewKeygenCreateKey2Action",
                             new String[] {"_admin", "w"}),
+                    Map.entry("io.github.carlos_emr.carlos.report.ClinicalReports.PageUtil.RunClinicalReport2Action",
+                            new String[] {"_report", "r"}),
                     Map.entry("io.github.carlos_emr.carlos.lab.pageUtil.ForwardingRules2Action",
                             new String[] {"_lab", "w"}),
                     Map.entry("io.github.carlos_emr.carlos.providers.pageUtil.ProEditAddress2Action",
@@ -1501,6 +1527,27 @@ class MutatorActionGetRejectionContractUnitTest {
                     privilege[1],
                     httpMethod,
                     Map.of(param, "Ajouter", "messageNo", "1"));
+        }
+    }
+
+    static Stream<Arguments> filterListedWriteMethods() throws Exception {
+        Map<String, String> classByRoute = strutsActionClassesByRoute();
+        List<Arguments> out = new ArrayList<>();
+        for (var route : HttpMethodGuardFilter.MUTATOR_METHOD_VALUES_BY_ROUTE.entrySet()) {
+            String className = classByRoute.get(route.getKey());
+            assertThat(className).as("Struts action for %s", route.getKey()).isNotNull();
+            for (String method : new TreeSet<>(route.getValue())) {
+                out.add(Arguments.of(className, method));
+            }
+        }
+        return out.stream();
+    }
+
+    @ParameterizedTest
+    @MethodSource("filterListedWriteMethods")
+    void shouldRejectGetAndHead_forEveryFilterListedMethodValue(String className, String method) throws Exception {
+        for (String httpMethod : List.of("GET", "HEAD")) {
+            assertRejectsUnsafeMethod(className, "_admin", "w", httpMethod, Map.of("method", method));
         }
     }
 

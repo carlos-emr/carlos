@@ -224,7 +224,6 @@ public class DrugLookUpManager implements DrugLookUp {
 
     static void populateComponents(DrugSearchTo1 product, Object payload) {
         if (!(payload instanceof Iterable<?> components)) {
-            product.setComponentDataComplete(false);
             return;
         }
         boolean complete = true;

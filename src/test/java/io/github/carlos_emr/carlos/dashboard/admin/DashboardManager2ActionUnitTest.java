@@ -43,6 +43,9 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.transaction.TransactionSystemException;
+import org.springframework.transaction.support.TransactionTemplate;
+import io.github.carlos_emr.carlos.test.unit.RecordingTransactionManager;
 
 import io.github.carlos_emr.carlos.commn.model.Dashboard;
 import io.github.carlos_emr.carlos.log.LogAction;
@@ -62,6 +65,7 @@ class DashboardManager2ActionUnitTest {
     private MockedStatic<ServletActionContext> servlet;
     private MockedStatic<LoggedInInfo> login;
     private Dashboard existing;
+    private RecordingTransactionManager transactions;
 
     @BeforeEach
     void setUp() {
@@ -70,6 +74,7 @@ class DashboardManager2ActionUnitTest {
         request.setMethod("GET");
         response = new MockHttpServletResponse();
         manager = mock(DashboardManager.class);
+        transactions = new RecordingTransactionManager();
         security = mock(SecurityInfoManager.class);
         info = mock(LoggedInInfo.class);
         servlet = mockStatic(ServletActionContext.class);
@@ -94,7 +99,7 @@ class DashboardManager2ActionUnitTest {
     }
 
     private String execute() throws Exception {
-        return new DashboardManager2Action(manager, security).execute();
+        return new DashboardManager2Action(manager, security, new TransactionTemplate(transactions)).execute();
     }
 
     @Test
@@ -267,12 +272,31 @@ class DashboardManager2ActionUnitTest {
         request.setParameter("operation", "save");
         request.setParameter("name", "FAKE new dashboard");
         issueCreateToken();
-        when(manager.addDashboard(eq(info), any())).thenThrow(new IllegalStateException("Unconfirmed write"));
-        assertThatThrownBy(this::execute).isInstanceOf(IllegalStateException.class);
+        when(manager.addDashboard(eq(info), any())).thenReturn(true);
+        transactions.failCommit = true;
+        assertThatThrownBy(this::execute).isInstanceOf(TransactionSystemException.class);
 
         assertThat(execute()).isEqualTo(FormSubmissionGuard.REFUSED_RESULT);
         assertThat(response.getStatus()).isEqualTo(409);
         verify(manager, times(1)).addDashboard(eq(info), any());
+    }
+
+    @Test
+    void shouldAllowCreateRetry_whenTheFirstAttemptRolledBack() throws Exception {
+        request.setMethod("POST");
+        request.setParameter("operation", "save");
+        request.setParameter("name", "FAKE dashboard for a confirmed rollback");
+        issueCreateToken();
+        when(manager.addDashboard(eq(info), any())).thenReturn(true);
+
+        transactions.rollBackOnCommit = true;
+        assertThatThrownBy(this::execute).isInstanceOf(IllegalStateException.class);
+        assertThat(transactions.rollbacks).isEqualTo(1);
+
+        transactions.rollBackOnCommit = false;
+        assertThat(execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(302);
+        assertThat(transactions.commits).isEqualTo(1);
     }
 
     @Test

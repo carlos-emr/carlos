@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/webserv/oauth/util/OAuthRequestParser.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 86.36363636363636,
+    "sourceBlob": "3bd2dbb286a8bf1a2cf68441e582de63f4b90d9a"
+  },
+  "evidenceSha256": "e6ec9650a7a9e4f78d44acbbd0697c049c0c26197f1c5fae7882706765b0750c"
+}

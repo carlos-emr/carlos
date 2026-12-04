@@ -253,6 +253,33 @@ public record DrugStrength(Float amount, String unit) {
             "scoop", "scoops", "applicator", "applicators",
             "tsp", "tbsp", "teaspoon", "teaspoons", "tablespoon", "tablespoons");
 
+    private static final Set<String> HEADING_STRENGTH_UNITS = Set.of(
+            "mg", "mcg", "ug", "\u00b5g", "\u03bcg", "g", "ml", "l", "iu", "u", "unit", "units", "%");
+
+    /** Whether the entire suffix after a medication name is a strength, with no trailing instructions. */
+    public static boolean isProductHeadingStrength(String suffix) {
+        if (StringUtils.isBlank(suffix)) return false;
+        int end = DoseText.numberEnd(suffix, 0);
+        if (end == 0) return false;
+        String units = unitKey(suffix.substring(skipHorizontalSpace(suffix, end)).strip());
+        int primaryEnd = scanUnitToken(units, 0);
+        if (!HEADING_STRENGTH_UNITS.contains(units.substring(0, primaryEnd))) return false;
+        if (primaryEnd == units.length()) return true;
+        int separator = skipHorizontalSpace(units, primaryEnd);
+        int amountStart;
+        if (units.startsWith("/", separator)) {
+            amountStart = skipHorizontalSpace(units, separator + 1);
+        } else if (units.startsWith("per", separator)) {
+            amountStart = skipHorizontalSpace(units, separator + 3);
+            if (amountStart == separator + 3) return false;
+        } else {
+            return false;
+        }
+        int denominatorStart = skipHorizontalSpace(units, plainDecimalEnd(units, amountStart));
+        String denominator = StringUtils.normalizeSpace(units.substring(denominatorStart));
+        return isDenominatorUnit(denominator) || CONCENTRATION_BASES.contains(denominator);
+    }
+
     private record NamedDosage(String dosage, String ingredient) {
     }
 
@@ -497,8 +524,7 @@ public record DrugStrength(Float amount, String unit) {
             unitEnd = token.end();
         }
         return switch (use) {
-            case INVALID -> UNKNOWN;
-            case AMBIGUOUS -> new DrugStrength(null, text);
+            case INVALID, AMBIGUOUS -> new DrugStrength(null, text);
             case INCLUDE, STOP -> new DrugStrength(strength, text.substring(unit.start(), unitEnd));
         };
     }
@@ -587,7 +613,7 @@ public record DrugStrength(Float amount, String unit) {
     }
 
     private static DenominatorUse sameUnitRatio(float strength, float denominator, boolean concentration, String drugForm) {
-        if (strength >= denominator) return DenominatorUse.STOP;
+        if (strength > denominator) return DenominatorUse.STOP;
         return concentration || hasFormWord(drugForm, BULK_FORMS) ? DenominatorUse.INCLUDE : DenominatorUse.AMBIGUOUS;
     }
 

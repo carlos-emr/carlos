@@ -100,6 +100,14 @@
                     }
                     popup.focus();
                 }
+                return popup;
+            }
+
+            function openReportLink(event, link, width, rowCount) {
+                if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return true;
+                if (!popupPage(800, width, link.href)) return true;
+                if (rowCount !== undefined) nav_colour_swap(link.id, rowCount);
+                return false;
             }
 
             function check(stat) {
@@ -638,18 +646,20 @@
                             <c:if test="${statusModel.multisites}">
                                 <th>SITE</th>
                             </c:if>
-                            <%-- Export reads textContent. Keep JSP indentation out of cell text, including when a value is empty. --%>
+                            <%-- CSV export reads textContent. Keep JSP indentation out of cell text, including when a value is empty. --%>
                             <th class="d-print-none"><a href="#"
                                 onClick="checkAll(document.invoiceForm.invoiceAction)"><fmt:message key="billing.billingStatus.action"/></a></th>
                         </tr>
                         </thead>
                         <tbody>
                         <c:forEach var="bill" items="${statusModel.billRows}" varStatus="rowStat">
+                            <c:set var="demographicUrl">${pageContext.request.contextPath}/demographic/DemographicEdit?demographic_no=${carlos:forUriComponent(bill.demographicNo)}</c:set>
+                            <c:set var="invoiceUrl">${pageContext.request.contextPath}/billing/CA/ON/BillingONCorrection?billing_no=${carlos:forUriComponent(bill.invoiceNo)}</c:set>
                             <tr class="${bill.rowClass}">
                                 <td style="text-align:center"><carlos:encode value='${bill.billingDate}' context='html'/></td>
                                 <td style="text-align:center"><carlos:encode value='${bill.demographicNo}' context='html'/></td>
-                                <td style="text-align:center" class="${statusModel.hideName ? 'd-print-none' : ''}"><a href="#"
-                                    onclick="popupPage(800,740,'${pageContext.request.contextPath}/demographic/DemographicEdit?demographic_no=${carlos:forUriComponent(bill.demographicNo)}');return false;"><carlos:encode value='${bill.demographicName}' context='html'/></a></td>
+                                <td style="text-align:center" class="${statusModel.hideName ? 'd-print-none' : ''}"><a href="${carlos:forHtmlAttribute(demographicUrl)}"
+                                    onclick="return openReportLink(event, this, 740)"><carlos:encode value='${bill.demographicName}' context='html'/></a></td>
                                 <td style="text-align:center"><carlos:encode value='${bill.facilityNum}' context='html'/></td>
                                 <td style="text-align:center"><carlos:encode value='${bill.status}' context='html'/></td>
                                 <td style="text-align:center"><carlos:encode value='${bill.settleDate}' context='html'/></td>
@@ -659,10 +669,10 @@
                                 <td style="text-align:center"><carlos:encode value='${bill.adjustment}' context='html'/></td>
                                 <td style="text-align:center"><carlos:encode value='${bill.recId}' context='html'/></td>
                                 <td style="text-align:center"><carlos:encode value='${bill.payProgram}' context='html'/></td>
-                                <td style="text-align:center"><a href="#"
-                                    onclick="popupPage(800,700,'${pageContext.request.contextPath}/billing/CA/ON/BillingONCorrection?billing_no=${carlos:forUriComponent(bill.invoiceNo)}');nav_colour_swap(this.id, ${fn:length(statusModel.billRows)});return false;"><carlos:encode value='${bill.invoiceNo}' context='html'/></a></td>
-                                <td class="highlightBox"><a id="A${rowStat.index}" href="#"
-                                    onclick="popupPage(800,700,'${pageContext.request.contextPath}/billing/CA/ON/BillingONCorrection?billing_no=${carlos:forUriComponent(bill.invoiceNo)}');nav_colour_swap(this.id, ${fn:length(statusModel.billRows)});return false;">Edit</a> <carlos:encode value='${bill.errorCode}' context='html'/></td>
+                                <td style="text-align:center"><a href="${carlos:forHtmlAttribute(invoiceUrl)}"
+                                    onclick="return openReportLink(event, this, 700, ${fn:length(statusModel.billRows)})"><carlos:encode value='${bill.invoiceNo}' context='html'/></a></td>
+                                <td class="highlightBox"><a id="A${rowStat.index}" href="${carlos:forHtmlAttribute(invoiceUrl)}"
+                                    onclick="return openReportLink(event, this, 700, ${fn:length(statusModel.billRows)})">Edit</a> <carlos:encode value='${bill.errorCode}' context='html'/></td>
                                 <td style="text-align:center">$<carlos:encode value='${bill.cash}' context='html'/></td>
                                 <td style="text-align:center">$<carlos:encode value='${bill.debit}' context='html'/></td>
                                 <td style="text-align:center">${bill.qty}</td>

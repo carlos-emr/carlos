@@ -1,0 +1,43 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "24a3381cec4b8993459e0b7670228518063fcec7",
+  "comparisonSha256": "8eef5a03202f3d7a397e1b2fafdd2aaf5776fdc3011beb32476d4d3191245817",
+  "baselineCommit": "ed6ba3d35506d3ff36f94953d71ef667756d1a50",
+  "baselineSourceTree": "24a3381cec4b8993459e0b7670228518063fcec7",
+  "baselineTestSourceTree": "f76f41a85c51606f5568eef8e097a538b6e421aa",
+  "baselineReportSha256": "971482efb481b71d5a7108f8640aa1031f65b879f66b69598e57c295fd62a255",
+  "baselineLane": "PR 6443 focused JDK 25 drug-strength parsing and BPMH medication heading regressions",
+  "baselineTestCounts": {
+    "tests": 284,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineTestCountFormat": "Distinct Surefire testcase identities verified by scripts/ci/junit_evidence.py.",
+  "baselineTestReportsSha256": "f1095f5ae8a89d8f4c40c52ceeb002bd181ead16b56689bd300edd43d1c3b449",
+  "baselineTestReportsHashFormat": "SHA-256 of sorted compact JSON mapping report names to SHA-256 digests, followed by LF.",
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.bean.BpmhDrugUnitTest",
+    "io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.business.BpmhForm2HandlerUnitTest",
+    "io.github.carlos_emr.carlos.prescript.util.DrugStrengthUnitTest"
+  ],
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/prescript/util/DrugStrength.java": {
+      "lines": 92.20055710306407,
+      "instructions": 92.19745222929936,
+      "branches": 76.09649122807018,
+      "sourceBlob": "a6196539869700d9d17de0b42446f65b11aa7c11"
+    }
+  },
+  "measuredCounters": {
+    "src/main/java/io/github/carlos_emr/carlos/prescript/util/DrugStrength.java": {
+      "coveredLines": 331,
+      "missedLines": 28,
+      "coveredInstructions": 2895,
+      "missedInstructions": 245,
+      "coveredBranches": 347,
+      "missedBranches": 109
+    }
+  }
+}

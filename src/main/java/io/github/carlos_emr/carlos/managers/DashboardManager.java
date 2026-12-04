@@ -84,11 +84,12 @@ public interface DashboardManager {
     List<Dashboard> getActiveDashboards(LoggedInInfo loggedInInfo);
 
     /**
-     * Add a new Dashboard entry or edit an old one.
+     * Add a dashboard or edit an existing dashboard without an administration revision.
+     * Callers submitting an edited form supply its revision to the three-argument overload.
      */
     boolean addDashboard(LoggedInInfo loggedInInfo, Dashboard dashboard);
 
-    /** Save an edit from an administration form whose revision was issued with the displayed row. */
+    /** Saves metadata using the displayed administration revision. A null revision skips the revision check. */
     boolean addDashboard(LoggedInInfo loggedInInfo, Dashboard dashboard, String revision);
 
     /**
@@ -101,9 +102,10 @@ public interface DashboardManager {
     void toggleDashboardActive(LoggedInInfo loggedInInfo, int dashboardId, Boolean state);
 
     /**
-     * Accept a status form only if its revision is current or the desired status already holds.
+     * Accept a status form if its revision is current or the desired status already holds.
      *
-     * @return true when accepted; false for denied access, a locked/missing dashboard or a stale change
+     * @param revision the displayed administration revision, or null to skip the revision check
+     * @return true when accepted, false for denied access, a locked or missing dashboard, or a stale change
      */
     boolean toggleDashboardActive(LoggedInInfo loggedInInfo, int dashboardId, Boolean state, String revision);
 
