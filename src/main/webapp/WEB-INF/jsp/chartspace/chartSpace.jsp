@@ -126,6 +126,12 @@
 <fmt:message key="chartspace.chartSpace.notesTitle" var="csNotesTitle"/>
 <fmt:message key="chartspace.chartSpace.notesLost" var="csNotesLost"/>
 <fmt:message key="chartspace.chartSpace.notesReload" var="csNotesReload"/>
+<fmt:message key="chartspace.chartSpace.searchLabel" var="csSearchLabel"/>
+<fmt:message key="chartspace.chartSpace.searchPlaceholder" var="csSearchPlaceholder"/>
+<fmt:message key="chartspace.chartSpace.searchNoMatch" var="csSearchNoMatch"/>
+<fmt:message key="chartspace.chartSpace.searchFound" var="csSearchFound"/>
+<fmt:message key="chartspace.chartSpace.searchNone" var="csSearchNone"/>
+<fmt:message key="chartspace.chartSpace.searchKeepTyping" var="csSearchKeepTyping"/>
 <fmt:message key="chartspace.edit.settings" var="csEdit_settings"/>
 <fmt:message key="chartspace.edit.dragHint" var="csEdit_dragHint"/>
 <fmt:message key="chartspace.edit.dialogTitle" var="csEdit_dialogTitle"/>
@@ -207,7 +213,15 @@
         </c:if>
         <span id="cs-layout-status" class="cs-layout-status" role="status" aria-live="polite"></span>
     </c:if>
-    <a id="cs-legacy-link" class="btn btn-outline-primary btn-sm ms-auto"
+    <%-- Chart search (#4349, chartspace-search.js): filters the boxes as you type; "/" jumps here. --%>
+    <span class="cs-search ms-auto" role="search">
+        <label class="visually-hidden" for="cs-search"><carlos:encode value="${csSearchLabel}"/></label>
+        <input id="cs-search" type="search" class="form-control form-control-sm" autocomplete="off" spellcheck="false"
+               placeholder="<carlos:encode value="${csSearchPlaceholder}" context="htmlAttribute"/>"
+               title="<carlos:encode value="${csSearchLabel}" context="htmlAttribute"/>">
+        <span id="cs-search-sum" class="cs-search-sum" role="status" aria-live="polite"></span>
+    </span>
+    <a id="cs-legacy-link" class="btn btn-outline-primary btn-sm"
        href="<carlos:encode value="${csLegacyChartUrl}" context="htmlAttribute"/>"><carlos:encode value="${csLinkLegacyEchart}"/></a>
 </header>
 
@@ -280,6 +294,7 @@
 <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-rows.js"></script>
 <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-ocean.js"></script>
 <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-notes.js"></script>
+<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-search.js"></script>
 <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace.js"></script>
 <%-- Ocean (#4349): the legacy eChart's toolbar loader, only when the layout has an Ocean widget and
      Ocean may show (ViewChartSpace2Action). It needs jQuery, waits up to ten seconds for the widget's
@@ -306,6 +321,8 @@
             canSaveClinic: ${csCanSaveClinicLayout ? 'true' : 'false'},
             layoutSource: '${carlos:forJavaScript(csLayoutSource)}',
             layoutCustomised: ${csLayoutCustomised ? 'true' : 'false'},
+            // Legacy command -> block id (LegacyNavbarCommands), for refreshes named by a legacy popup.
+            legacyBoxes: JSON.parse('${carlos:forJavaScript(csLegacyBoxesJson)}'),
             // Ocean: configured offers the widget in "Add a widget"; shown lets its box host the toolbar.
             ocean: {
                 configured: ${csOceanConfigured ? 'true' : 'false'},
@@ -328,6 +345,10 @@
                 moreHover: '${carlos:forJavaScript(csMoreHover)}',
                 moreClick: '${carlos:forJavaScript(csMoreClick)}',
                 showLess: '${carlos:forJavaScript(csShowLess)}',
+                searchNoMatch: '${carlos:forJavaScript(csSearchNoMatch)}',
+                searchFound: '${carlos:forJavaScript(csSearchFound)}',
+                searchNone: '${carlos:forJavaScript(csSearchNone)}',
+                searchKeepTyping: '${carlos:forJavaScript(csSearchKeepTyping)}',
                 edit: {
                     settings: '${carlos:forJavaScript(csEdit_settings)}',
                     dragHint: '${carlos:forJavaScript(csEdit_dragHint)}',

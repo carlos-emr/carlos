@@ -21,10 +21,14 @@
  */
 package io.github.carlos_emr.carlos.chartspace;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
+
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeMap;
 
 /**
  * The legacy eChart's navbar command of each ChartSpace block (#4349). On the legacy page every
@@ -61,7 +65,27 @@ public final class LegacyNavbarCommands {
             Map.entry(HrmBlockLoader.BLOCK_ID, "HRM"),
             Map.entry(FamilyDoctorBlockLoader.BLOCK_ID, "fDoc"));
 
+    private static final ObjectMapper JSON = new ObjectMapper();
+
     private LegacyNavbarCommands() {
+    }
+
+    /**
+     * The blocks by legacy command, as JSON, for the ChartSpace page (#4349): legacy popups say
+     * which box changed by its command ({@code reloadNav('Rx')}), and the page reloads the block
+     * with that command. Commands and block ids are fixed ASCII identifiers, never request data.
+     *
+     * @return a JSON object of command to block id, in command order
+     */
+    public static String blockIdsByCommandJson() {
+        Map<String, String> byCommand = new TreeMap<>();
+        COMMANDS.forEach((blockId, command) -> byCommand.put(command, blockId));
+        try {
+            return JSON.writeValueAsString(byCommand);
+        } catch (JsonProcessingException e) {
+            // A map of strings always serializes; this would be a programming error.
+            throw new IllegalStateException("legacy navbar commands could not be written as JSON", e);
+        }
     }
 
     /**

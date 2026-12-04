@@ -139,7 +139,8 @@ test('chartSpace.jsp keeps the presentation contract', () => {
   // like the stylesheet links, and nothing else is loaded (the inline init block has no src).
   const scriptSrcs = Array.from(jsp.matchAll(/<script\s+src="([^"]*)"/g), (m) => m[1]);
   const SCRIPTS = ['chartspace-layout.js', 'chartspace-edit.js', 'chartspace-editor.js', 'chartspace-block-fetch.js', 'chartspace-tip.js', 'chartspace-allergies.js',
-    'chartspace-medications.js', 'chartspace-preventions.js', 'chartspace-rows.js', 'chartspace-ocean.js', 'chartspace-notes.js', 'chartspace.js'];
+    'chartspace-medications.js', 'chartspace-preventions.js', 'chartspace-rows.js', 'chartspace-ocean.js', 'chartspace-notes.js',
+    'chartspace-search.js', 'chartspace.js'];
   // The encounter notes: the legacy notes-only page in a titled frame, its URL attribute-encoded.
   assert.ok(jsp.includes('<iframe id="cs-notes-frame" class="cs-notes-frame" title="<carlos:encode value="${csNotesTitle}" context="htmlAttribute"/>"'));
   assert.ok(jsp.includes('src="<carlos:encode value="${csNotesUrl}" context="htmlAttribute"/>"></iframe>'));
@@ -229,4 +230,29 @@ test('JSP passes the announce messages to the shell, JavaScript-encoded', () => 
     assert.ok(jsp.includes('<fmt:message key="chartspace.chartSpace.' + k + '" var="' + cap + '"/>'), k);
     assert.ok(jsp.includes(k + ": '${carlos:forJavaScript(" + cap + ")}'"), k);
   });
+});
+
+test('partition brings tucked and off blocks with matches back to their column, in layout order', () => {
+  const layout = normalizeLayout({
+    left: ['a', 'b', 'c', 'd'],
+    boxes: { a: { mode: 'tuck' }, c: { mode: 'off' }, d: { mode: 'tuck' } }
+  }, ['a', 'b', 'c', 'd']);
+  const statuses = { a: 'OK', b: 'OK', c: 'OK', d: 'OK' };
+  const out = partition(layout, statuses, { a: 2, b: 0, c: 1, d: 0 });
+  assert.deepEqual(out.left, ['a', 'b', 'c']);
+  assert.deepEqual(out.hidden, ['d'], 'a tucked block without a match stays in More boxes');
+  assert.equal(out.hiddenHasData, true);
+});
+
+test('partition without matches places blocks as before the search', () => {
+  const layout = normalizeLayout({ left: ['a', 'b'], boxes: { a: { mode: 'tuck' } } }, ['a', 'b']);
+  assert.deepEqual(partition(layout, { a: 'OK', b: 'OK' }, null).left, ['b']);
+  assert.deepEqual(partition(layout, { a: 'OK', b: 'OK' }, {}).hidden, ['a'], 'no matches: nothing moves');
+});
+
+test('partition keeps an empty block hidden during a search and reads no inherited match count', () => {
+  const layout = normalizeLayout({ right: ['toString', 'b'] }, ['toString', 'b']);
+  const out = partition(layout, { toString: 'EMPTY', b: 'OK' }, { b: 1 });
+  assert.deepEqual(out.right, ['b']);
+  assert.deepEqual(out.hidden, ['toString']);
 });

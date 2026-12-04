@@ -159,6 +159,8 @@ public class ViewChartSpace2Action extends ActionSupport {
         // The notes frame: the same legacy eChart, asked for its notes and note editor only.
         request.setAttribute("csNotesUrl", ChartViewRoute.notesUrl(request.getContextPath(),
                 validated.get().demographicNo(), request));
+        // Legacy popups name the box they changed by its legacy command; the page maps it to a block.
+        request.setAttribute("csLegacyBoxesJson", LegacyNavbarCommands.blockIdsByCommandJson());
         request.setAttribute("csPatientName", patient.getFullName());
         // getAgeAsOf substitutes "1900" for an empty year of birth, which would show a fabricated
         // age of ~126 years, so only ask for an age when a year of birth is actually recorded.
