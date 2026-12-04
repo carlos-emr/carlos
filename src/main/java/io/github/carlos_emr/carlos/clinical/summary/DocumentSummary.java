@@ -46,10 +46,14 @@ public final class DocumentSummary {
      * read the same value as before; the source itself is not kept.
      */
     DocumentSummary(JsonNode value, String source) {
-        this(value, source, DocumentSummaryInstructionResolver.flaggedIn(source == null ? "" : source));
+        // null: the marker reads the guard's sentences itself, and only after its early return (no points, blank source).
+        this(value, source, null);
     }
 
-    /** As above, with the guard's sentences already read from {@code source} (the service reads them once per summary). */
+    /**
+     * As above, with the guard's sentences already read from {@code source} (the service reads them once per summary);
+     * null reads them only when there is something to mark.
+     */
     DocumentSummary(JsonNode value, String source, List<String> flagged) {
         this.value = value.deepCopy();
         List<String> statements = new ArrayList<>();
