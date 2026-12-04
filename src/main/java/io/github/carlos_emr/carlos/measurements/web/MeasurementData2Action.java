@@ -479,17 +479,28 @@ public class MeasurementData2Action extends ActionSupport {
 
     /**
      * The patient a read or save names, as the number it then reads or stores, once the caller has the given access
-     * to that patient. The rights check judges the parsed number, never the raw parameter: {@code 0123} or
-     * {@code +123} reaches patient 123 but has no patient-specific privilege row of its own, so checking its
-     * spelling would fall back to the general privilege of a caller whom {@code _demographic$123} refuses. A request
-     * without a session, or whose parameter is not a positive patient number, is refused before any rights lookup.
-     * Callers use the returned number for every lookup and for what they store, never the parameter again.
+     * to that patient and to that patient's measurements. Three checks, all before any measurement or appointment is
+     * read or stored:
+     * <ul>
+     *   <li>{@code _demographic} for the patient, as this route has always required;</li>
+     *   <li>the patient-scoped {@code _measurement} privilege, which governs the patient's measurements across the
+     *       module (the REST measurement read and the Health Tracker save check the same);</li>
+     *   <li>{@link SecurityInfoManager#isAllowedAccessToPatientRecord}: a patient-specific chart restriction can close
+     *       a chart to a provider who otherwise has demographic access, and the measurements are part of that
+     *       chart.</li>
+     * </ul>
+     * Each check judges the parsed number, never the raw parameter: {@code 0123} or {@code +123} reaches patient 123
+     * but has no patient-specific privilege row of its own, so checking its spelling would fall back to the general
+     * privilege of a caller whom {@code _demographic$123} refuses. A request without a session, or whose parameter is
+     * not a positive patient number, is refused before any rights lookup. Callers use the returned number for every
+     * lookup and for what they store, never the parameter again.
      *
      * @param rawDemographicNo the request parameter naming the patient
      * @param privilege the access needed to the patient: {@link SecurityInfoManager#READ} for a read,
      *                  {@link SecurityInfoManager#WRITE} for a save
      * @return the patient number to read or store
-     * @throws SecurityException when there is no session, no valid patient number, or no such access to it
+     * @throws SecurityException when there is no session, no valid patient number, or no such access to the patient,
+     *                           its measurements or its chart
      */
     private int requirePatientAccess(String rawDemographicNo, String privilege) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
@@ -499,9 +510,14 @@ public class MeasurementData2Action extends ActionSupport {
         } catch (NumberFormatException malformed) {
             demographicNo = 0;
         }
-        if (loggedInInfo == null || demographicNo <= 0 || !securityInfoManager.hasPrivilege(loggedInInfo,
-                "_demographic", privilege, Integer.toString(demographicNo))) {
+        String patient = Integer.toString(demographicNo);
+        if (loggedInInfo == null || demographicNo <= 0
+                || !securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", privilege, patient)) {
             throw new SecurityException("missing required sec object (_demographic)");
+        }
+        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_measurement", privilege, patient)
+                || !securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, demographicNo)) {
+            throw new SecurityException("missing required sec object (_measurement)");
         }
         return demographicNo;
     }

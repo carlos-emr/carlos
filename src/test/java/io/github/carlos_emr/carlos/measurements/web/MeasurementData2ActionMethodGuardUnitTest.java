@@ -97,6 +97,12 @@ class MeasurementData2ActionMethodGuardUnitTest extends CarlosUnitTestBase {
         when(login.getLoggedInProviderNo()).thenReturn("999998");
         loggedIn = mockStatic(LoggedInInfo.class);
         loggedIn.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class))).thenReturn(login);
+        // The patient's measurements are also under the patient-scoped _measurement privilege and the chart's own
+        // access restriction. Both are granted here so each test below judges the check it names; the tests that
+        // deny them say so.
+        when(security.hasPrivilege(any(LoggedInInfo.class), eq("_measurement"), any(String.class), any(String.class)))
+                .thenReturn(true);
+        when(security.isAllowedAccessToPatientRecord(any(LoggedInInfo.class), any(Integer.class))).thenReturn(true);
         // The DAO is held in a static field bound once per JVM; point it at this test's mock and put it back after.
         previousMeasurementDao = ReflectionTestUtils.getField(MeasurementData2Action.class, "measurementDao");
         ReflectionTestUtils.setField(MeasurementData2Action.class, "measurementDao", measurements);
@@ -372,6 +378,66 @@ class MeasurementData2ActionMethodGuardUnitTest extends CarlosUnitTestBase {
         assertThat(response.getContentAsByteArray()).isEmpty();
     }
 
+    /** Every read and save the route serves, the two lookups by type included. */
+    private static final List<String> EVERY_REQUEST = List.of("getLatestValues", "getMeasurementsGroupByDate",
+            "getDataByType", "getMeasurementsByType", "saveMeasurement", "saveValues");
+
+    static Stream<String> everyRequest() {
+        return EVERY_REQUEST.stream();
+    }
+
+    /** Sets the request the named read or save takes, the lookups by type naming their patient their own way. */
+    private void anyRequest(String action, String patient) {
+        if (action.endsWith("ByType")) {
+            lookupByType(action, patient);
+        } else {
+            patientRequest(action, patient);
+        }
+    }
+
+    /**
+     * A chart can be closed to a provider who otherwise has demographic access (a patient-specific restriction), and
+     * the measurements are part of that chart: the same refusal as the REST measurement read and the Health Tracker
+     * save, before any measurement or appointment is read or stored.
+     */
+    @ParameterizedTest
+    @MethodSource("everyRequest")
+    @DisplayName("should refuse a read or save of a chart closed to the caller although demographic access is granted")
+    void shouldRefusePatientRequest_whenChartAccessIsDenied(String action) {
+        anyRequest(action, "1373");
+        when(security.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq(privilegeFor(action)), eq("1373")))
+                .thenReturn(true);
+        when(security.isAllowedAccessToPatientRecord(any(LoggedInInfo.class), eq(1373))).thenReturn(false);
+
+        assertThatThrownBy(() -> run(action))
+                .isInstanceOf(SecurityException.class)
+                .hasMessage("missing required sec object (_measurement)");
+
+        verify(security).isAllowedAccessToPatientRecord(any(LoggedInInfo.class), eq(1373));
+        verifyNoInteractions(measurements, appointments);
+        assertThat(response.getContentAsByteArray()).isEmpty();
+    }
+
+    @ParameterizedTest
+    @MethodSource("everyRequest")
+    @DisplayName("should refuse a read or save to a caller without the patient's measurement privilege")
+    void shouldRefusePatientRequest_whenMeasurementPrivilegeIsDenied(String action) {
+        anyRequest(action, "1373");
+        String privilege = privilegeFor(action);
+        when(security.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq(privilege), eq("1373")))
+                .thenReturn(true);
+        when(security.hasPrivilege(any(LoggedInInfo.class), eq("_measurement"), eq(privilege), eq("1373")))
+                .thenReturn(false);
+
+        assertThatThrownBy(() -> run(action))
+                .isInstanceOf(SecurityException.class)
+                .hasMessage("missing required sec object (_measurement)");
+
+        verify(security).hasPrivilege(any(LoggedInInfo.class), eq("_measurement"), eq(privilege), eq("1373"));
+        verifyNoInteractions(measurements, appointments);
+        assertThat(response.getContentAsByteArray()).isEmpty();
+    }
+
     static Stream<Arguments> patientRequestsNamingNoValidPatient() {
         return PATIENT_REQUESTS.stream().flatMap(action -> Stream.of(null, "abc", "", "0", "-5", "2147483648")
                 .map(patient -> Arguments.of(action, patient)));
@@ -404,6 +470,8 @@ class MeasurementData2ActionMethodGuardUnitTest extends CarlosUnitTestBase {
 
         run(action);
 
+        verify(security).hasPrivilege(any(LoggedInInfo.class), eq("_measurement"), eq(privilegeFor(action)), eq("123"));
+        verify(security).isAllowedAccessToPatientRecord(any(LoggedInInfo.class), eq(123));
         switch (action) {
             case "getLatestValues" -> verify(measurements).getMeasurements(eq(123), any(String[].class));
             case "getMeasurementsGroupByDate" ->
