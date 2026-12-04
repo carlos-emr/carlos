@@ -2555,13 +2555,17 @@ if [ "$1" = configure ]; then
         # carlos.properties (which holds encryption.util.secret.key), so a
         # purge-then-reinstall runs configure "" with the old stock 15s line
         # still in place. A fresh install has the 360s skeleton (0 matches).
-        if [ "${PROVISION_LOCK_HELD}" = 1 ] && [ ! -e "${marker}" ] \
-            && [ -f "${PROPERTIES}" ] && [ ! -L "${PROPERTIES}" ] \
-            && [ "$(stat -c %h "${PROPERTIES}")" = 1 ] \
-            && [ "$(LC_ALL=C grep -Ec "${stock}" "${PROPERTIES}" || true)" = 1 ]; then
-            candidate="$(mktemp "${PROPERTIES}.XXXXXX")"
-            LC_ALL=C sed -E "/${stock}/d" "${PROPERTIES}" > "${candidate}"
-            cp --attributes-only --preserve=mode,ownership,xattr "${PROPERTIES}" "${candidate}"
+        # The lock test stands alone around the block: a writer is gated only by an enclosing
+        # condition with no `||` (test_properties_recovery_contract), and the count below needs one.
+        if [ "${PROVISION_LOCK_HELD}" = 1 ]; then
+            if [ ! -e "${marker}" ] \
+                && [ -f "${PROPERTIES}" ] && [ ! -L "${PROPERTIES}" ] \
+                && [ "$(stat -c %h "${PROPERTIES}")" = 1 ] \
+                && [ "$(LC_ALL=C grep -Ec "${stock}" "${PROPERTIES}" || true)" = 1 ]; then
+                candidate="$(mktemp "${PROPERTIES}.XXXXXX")"
+                LC_ALL=C sed -E "/${stock}/d" "${PROPERTIES}" > "${candidate}"
+                cp --attributes-only --preserve=mode,ownership,xattr "${PROPERTIES}" "${candidate}"
+            fi
         fi
 
         REPORT_WEB_INF="${SHARE}/webapp/carlos/WEB-INF"
@@ -2578,8 +2582,12 @@ if [ "$1" = configure ]; then
         case "${status}" in
             0|20) ;;
             10)
-                mv -fT -- "${candidate}" "${PROPERTIES}"
-                echo "carlos-emr: migrated the old 15-second db_remove_abandoned_timeout to the packaged 360-second default."
+                # Only a candidate made under the lock above can be here; the gate says so where
+                # the file is written, so a deferred properties recovery never finds it replaced.
+                if [ "${PROVISION_LOCK_HELD}" = 1 ] && [ -n "${candidate}" ]; then
+                    mv -fT -- "${candidate}" "${PROPERTIES}"
+                    echo "carlos-emr: migrated the old 15-second db_remove_abandoned_timeout to the packaged 360-second default."
+                fi
                 ;;
             15|25) echo "carlos-emr: WARNING: db_remove_abandoned_timeout resolves to 15 seconds. Abandoned lease cleanup can end a running report early." >&2 ;;
             *)  echo "carlos-emr: WARNING: could not verify db_remove_abandoned_timeout. Check systemd service settings, JVM options and the Tomcat deployment before running long reports." >&2 ;;
