@@ -34,6 +34,7 @@
 <%@ page import="io.github.carlos_emr.carlos.eform.*, java.util.*" %>
 <%@ page import="io.github.carlos_emr.carlos.eform.EFormUtil" %>
 <%@ page import="io.github.carlos_emr.carlos.eform.EFormEditorResolver" %>
+<%@ page import="io.github.carlos_emr.carlos.eform.EFormLibraryAccess" %>
 <%@ page import="io.github.carlos_emr.carlos.managers.SecurityInfoManager" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
@@ -257,7 +258,7 @@
             <%
                 LoggedInInfo tableLoggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
                 SecurityInfoManager tableSecurityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
-                boolean tableIsEFormAdmin = tableSecurityInfoManager.hasPrivilege(tableLoggedInInfo, "_admin.eform", SecurityInfoManager.WRITE, null);
+                boolean tableIsEFormAdmin = EFormLibraryAccess.canWrite(tableSecurityInfoManager, tableLoggedInInfo);
 
                 ArrayList<HashMap<String, ? extends Object>> eForms = EFormUtil.listEFormsWithEditor(orderBy, EFormUtil.CURRENT);
                 for (int i = 0; i < eForms.size(); i++) {
@@ -291,7 +292,7 @@
                              regenerates every script and would drop a hand-authored form's custom code.
                              Every other form keeps the HTML source editor as its Edit action.
                              EFormEditorResolver makes that call (see docs/eform-editor-routing.md); the
-                             visual editor needs _admin.eform write, so without it every row stays HTML. --%>
+                             visual editor uses the same library write privilege as the manager. --%>
                         <% if (editorKind == EFormEditorResolver.EditorKind.VISUAL) { %>
                         <a class="btn btn-link eformVisualEditorLink"
                            href="<%= request.getContextPath() %>/eform/visualEformEditor?fid=<%= SafeEncode.forHtmlAttribute((String) curForm.get("fid"))%>"

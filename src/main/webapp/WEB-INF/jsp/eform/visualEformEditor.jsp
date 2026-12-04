@@ -39,7 +39,7 @@
     - Snap guides and ruler marks for precise element alignment
     - i18n support for 5 locales (EN, FR, ES, PL, pt_BR)
 
-    Security: Requires _admin.eform write privilege.
+    Security: Requires eForm library write privilege.
     REST endpoints: /ws/rs/eform (single), /ws/rs/eforms (listings)
 
     @since 2026-03-13
@@ -54,7 +54,7 @@
     String roleName$ = (String)session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
     boolean authed=true;
 %>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_admin.eform" rights="w" reverse="<%=true%>">
+<security:oscarSec roleName="<%=roleName$%>" objectName="_admin,_admin.eform" rights="w" reverse="<%=true%>">
 	<%authed=false; %>
 	<%response.sendRedirect(request.getContextPath() + "/securityError?type=_admin.eform");%>
 </security:oscarSec>
