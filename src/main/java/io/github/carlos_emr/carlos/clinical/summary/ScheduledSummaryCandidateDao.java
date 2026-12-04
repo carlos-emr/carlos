@@ -56,12 +56,17 @@ public class ScheduledSummaryCandidateDao {
                 and (a.status is null or (a.status not like 'C%' and a.status not like 'N%' and a.status not like 'D%'))
             group by a.demographic_no
             order by min(a.start_time), a.demographic_no""";
-    /** The patient's last kept appointment before the day (booked by the same rule). */
+    /**
+     * The patient's last kept appointment before the day: booked by the same rule, and not left at {@code t} ("To Do"),
+     * which on a past day means nobody marked the patient as seen (agent 1's nit on #6506). Missing such a visit only
+     * widens the look-back, never narrows it.
+     */
     private static final String LAST_VISIT_BEFORE = """
             select max(a.appointment_date)
             from appointment a
             where a.demographic_no = ?1 and a.appointment_date < ?2
-                and (a.status is null or (a.status not like 'C%' and a.status not like 'N%' and a.status not like 'D%'))""";
+                and (a.status is null or (a.status not like 'C%' and a.status not like 'N%' and a.status not like 'D%'
+                    and a.status not like 't%'))""";
     /** The patient's live documents received on or after a time, newest first. */
     private static final String DOCUMENTS_SINCE = """
             select d.document_no

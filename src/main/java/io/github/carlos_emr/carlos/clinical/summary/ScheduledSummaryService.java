@@ -31,9 +31,11 @@ import java.time.LocalTime;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Deque;
 import java.util.EnumMap;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -59,8 +61,8 @@ import org.springframework.stereotype.Service;
  * ({@link BackgroundAgentUnavailableException}: refused, reset or timed out), with a rest that doubles from 30 seconds to
  * 5 minutes until a call gets through; one job is put back at most {@link #UNAVAILABLE_TRIES} times for that, then it
  * fails. Any other outcome is final for the day: a
- * document with no text or too much text, an opted-out patient, a save S2 refused ({@code REFUSED_*}, no retry), or a
- * failed call.
+ * document with no text or too much text, an opted-out patient, a save S2 refused ({@code REFUSED_*}, no retry), a
+ * document with no key because the agent cannot name its model ({@code not-savable}, no model call), or a failed call.
  *
  * <p>Off unless {@link #ENABLED_PROPERTY} is {@code true}, together with saved summaries and both summary features.
  * A patient whose summaries are withdrawn (document deleted or moved, opt-out) loses their queued jobs at once
@@ -104,6 +106,11 @@ public class ScheduledSummaryService implements SmartLifecycle, SavedSummaryWith
         OPTED_OUT,
         /** The document is gone, changed owner or bytes, or S2 refused the save; never retried. */
         REFUSED,
+        /**
+         * No key could be made, so nothing could be saved: the agent cannot name the model it runs (or, rarely, the
+         * document went in the moment since it was read). No model call; never retried. Not a refusal by S2.
+         */
+        NOT_SAVABLE,
         /** An interactive request cancelled the call; the job goes back to the end. */
         CANCELLED_FOR_INTERACTIVE,
         /** The background lane was busy; the job goes back to the end. */
@@ -160,7 +167,8 @@ public class ScheduledSummaryService implements SmartLifecycle, SavedSummaryWith
             return "Background document summaries " + day + ": planned=" + planned + " done=" + count(Outcome.DONE)
                     + " existing=" + count(Outcome.EXISTING) + " skipped(no-text=" + count(Outcome.NO_TEXT)
                     + " over-limit=" + count(Outcome.OVER_LIMIT) + " opt-out=" + count(Outcome.OPTED_OUT)
-                    + " refused=" + count(Outcome.REFUSED) + ") cancelled-for-interactive="
+                    + " refused=" + count(Outcome.REFUSED) + " not-savable=" + count(Outcome.NOT_SAVABLE)
+                    + ") cancelled-for-interactive="
                     + count(Outcome.CANCELLED_FOR_INTERACTIVE) + " busy=" + count(Outcome.BUSY)
                     + " unavailable=" + count(Outcome.UNAVAILABLE) + " failed="
                     + count(Outcome.FAILED) + " withdrawn=" + count(Outcome.WITHDRAWN) + " not-done=" + notDone
@@ -185,7 +193,18 @@ public class ScheduledSummaryService implements SmartLifecycle, SavedSummaryWith
     private final Map<ScheduledSummaryListLoader.Job, Integer> unavailableTries = new HashMap<>();
     /** The rest after the next unreachable call; back to {@link #RETRY_PAUSE} once a call gets through. */
     private Duration unavailablePause = RETRY_PAUSE;
+    /**
+     * Withdrawals that arrived while a new day was being planned (outside the lock), applied when the list is put in
+     * place; {@code null} when no day is being planned.
+     */
+    private List<Withdrawal> withdrawnWhilePlanning;
     private volatile boolean running;
+
+    private record Withdrawal(Integer documentNoOrNull, int demographicNo) {
+        boolean covers(ScheduledSummaryListLoader.Job job) {
+            return job.demographicNo() == demographicNo && (documentNoOrNull == null || job.documentNo() == documentNoOrNull);
+        }
+    }
     private volatile Thread worker;
 
     public ScheduledSummaryService(ScheduledSummaryListLoader loader, ScheduledSummaryCandidateDao candidates,
@@ -255,8 +274,8 @@ public class ScheduledSummaryService implements SmartLifecycle, SavedSummaryWith
         ScheduledSummaryListLoader.Job job;
         DayCounts current;
         ZonedDateTime now = ZonedDateTime.now(clock.withZone(zone()));
+        rollOver(now.toLocalDate());
         synchronized (this) {
-            rollOver(now.toLocalDate());
             job = next(now.toLocalTime());
             current = counts;
         }
@@ -296,25 +315,48 @@ public class ScheduledSummaryService implements SmartLifecycle, SavedSummaryWith
         return Duration.ZERO;
     }
 
-    /** Drops what is left of an earlier day (counted as not-done) and plans {@code today}. Holds the lock. */
+    /**
+     * Drops what is left of an earlier day (counted as not-done) and plans {@code today}. The plan's database reads run
+     * OUTSIDE the lock (agent 1's nit on #6506): {@link #onWithdrawn} runs on a clinician's thread inside a document
+     * delete or move, and must not wait for them. A withdrawal that arrives meanwhile is kept and applied to the new
+     * list before it is put in place. Only the worker thread calls this.
+     */
     private void rollOver(LocalDate today) {
-        if (today.equals(day)) return;
-        if (counts != null) {
-            synchronized (counts) { counts.notDone = queue.size(); }
-            LOG.info(counts.line());
+        synchronized (this) {
+            if (today.equals(day) || withdrawnWhilePlanning != null) return;
+            if (counts != null) {
+                synchronized (counts) { counts.notDone = queue.size(); }
+                LOG.info(counts.line());
+            }
+            queue.clear();
+            unavailableTries.clear();
+            unavailablePause = RETRY_PAUSE;
+            counts = null;
+            day = null;
+            summarizer = null;
+            withdrawnWhilePlanning = new ArrayList<>();
         }
-        queue.clear();
-        unavailableTries.clear();
-        unavailablePause = RETRY_PAUSE;
-        counts = null;
-        day = null;
-        summarizer = null;
-        var list = loader.load(today, limits());
-        queue.addAll(list.jobs());
-        counts = new DayCounts(list);
-        day = today;
-        LOG.info("Background document summaries {}: planned={} opted-out-patients={} capped-patients={} day-cap={}",
-                today, counts.planned(), counts.optedOutPatients(), counts.cappedPatients(), counts.dayCapReached());
+        ScheduledSummaryListLoader.DayList list;
+        try {
+            list = loader.load(today, limits());
+        } catch (RuntimeException failure) {
+            synchronized (this) { withdrawnWhilePlanning = null; } // the next step plans again
+            throw failure;
+        }
+        synchronized (this) {
+            counts = new DayCounts(list);
+            for (var job : list.jobs()) {
+                if (withdrawnWhilePlanning.stream().anyMatch(withdrawal -> withdrawal.covers(job))) {
+                    counts.add(Outcome.WITHDRAWN);
+                } else {
+                    queue.addLast(job);
+                }
+            }
+            withdrawnWhilePlanning = null;
+            day = today;
+            LOG.info("Background document summaries {}: planned={} opted-out-patients={} capped-patients={} day-cap={}",
+                    today, counts.planned(), counts.optedOutPatients(), counts.cappedPatients(), counts.dayCapReached());
+        }
     }
 
     /**
@@ -343,7 +385,7 @@ public class ScheduledSummaryService implements SmartLifecycle, SavedSummaryWith
             if (source.isEmpty() || source.get().demographicNo() != patient) return Outcome.REFUSED;
             DocumentSummaryService service = summarizer();
             Optional<DocumentSummaryKey> key = saved.currentKey(job.documentNo(), patient, service);
-            if (key.isEmpty()) return Outcome.REFUSED;
+            if (key.isEmpty()) return Outcome.NOT_SAVABLE;
             if (saved.hasCurrent(key.get())) return Outcome.EXISTING;
             ClinicalSummaryTextExtractor.Extract extract = text.read(source.get().filename(), source.get().contentType());
             if (extract.text() == null || extract.text().isBlank()) return Outcome.NO_TEXT;
@@ -378,10 +420,14 @@ public class ScheduledSummaryService implements SmartLifecycle, SavedSummaryWith
     /** Drops the queued jobs a withdrawal covers: one document, or every document of the patient. */
     @Override
     public void onWithdrawn(Integer documentNoOrNull, int demographicNo, Reason reason) {
+        var withdrawal = new Withdrawal(documentNoOrNull, demographicNo);
         synchronized (this) {
+            if (withdrawnWhilePlanning != null) {
+                withdrawnWhilePlanning.add(withdrawal); // applied when the new day's list is put in place
+                return;
+            }
             if (counts == null) return;
-            var removed = queue.stream().filter(job -> job.demographicNo() == demographicNo
-                    && (documentNoOrNull == null || job.documentNo() == documentNoOrNull)).toList();
+            var removed = queue.stream().filter(withdrawal::covers).toList();
             queue.removeAll(removed);
             removed.forEach(job -> counts.add(Outcome.WITHDRAWN));
         }

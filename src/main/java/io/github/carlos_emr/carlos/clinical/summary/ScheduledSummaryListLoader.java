@@ -92,16 +92,19 @@ public class ScheduledSummaryListLoader {
         int capped = 0;
         boolean dayCap = false;
         for (var booking : candidates.bookingsOn(day)) {
-            if (jobs.size() >= limits.perDay()) {
-                dayCap = true;
-                break;
-            }
             int patient = booking.demographicNo();
             if (saved.summariesRefused(patient)) {
                 optedOut++;
                 continue;
             }
             List<Integer> documents = candidates.documentsSince(patient, since(patient, day, limits), limits.perPatient() + 1);
+            if (documents.isEmpty()) continue;
+            // The day cap is reached only when it leaves a document out: a full list followed by bookings with
+            // nothing to summarise is not capped (agent 1's nit on #6506).
+            if (jobs.size() >= limits.perDay()) {
+                dayCap = true;
+                break;
+            }
             if (documents.size() > limits.perPatient()) {
                 capped++;
                 documents = documents.subList(0, limits.perPatient());
@@ -113,6 +116,7 @@ public class ScheduledSummaryListLoader {
                 }
                 jobs.add(new Job(patient, document, booking.firstStart()));
             }
+            if (dayCap) break;
         }
         return new DayList(day, jobs, optedOut, capped, dayCap);
     }

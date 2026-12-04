@@ -254,6 +254,17 @@ class ScheduledSummaryCandidateDaoMariaIntegrationTest {
     }
 
     @Test
+    void shouldNotCountAPastAppointmentLeftAtToDo_asTheLastVisit() throws Exception {
+        appointment(990101, DAY.minusDays(40), "09:00", "B");
+        appointment(990101, DAY.minusDays(5), "09:00", "t");  // never marked seen: not a kept visit
+        appointment(990101, DAY.minusDays(3), "09:00", "T");  // daysheet printed: still counts, as before
+        assertThat(dao.lastVisitBefore(990101, DAY)).contains(DAY.minusDays(3));
+        appointment(990102, DAY.minusDays(20), "09:00", "H");
+        appointment(990102, DAY.minusDays(2), "09:00", "t");
+        assertThat(dao.lastVisitBefore(990102, DAY)).contains(DAY.minusDays(20));
+    }
+
+    @Test
     void shouldListLiveDocumentsByReceivedDate_newestFirst() throws Exception {
         LocalDate since = DAY.minusDays(30);
         int received = document(990101, "A", DAY.minusDays(2), "2025-01-01T00:00", "2026-12-01T10:00");

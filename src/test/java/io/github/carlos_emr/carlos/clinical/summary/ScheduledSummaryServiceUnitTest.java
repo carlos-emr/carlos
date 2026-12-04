@@ -333,6 +333,21 @@ class ScheduledSummaryServiceUnitTest {
     }
 
     @Test
+    void shouldCountAJobWithNoKeyAsNotSavable_notAsARefusal() throws Exception {
+        // Agent 1's nit on #6506: an agent that cannot name its model gives no key; S2 refused nothing.
+        plan(LocalDate.parse("2026-12-03"), job(501, "09:00"));
+        at("2026-12-03T06:00");
+        org.mockito.Mockito.doReturn(Optional.empty()).when(saved).currentKey(anyInt(), anyInt(), any());
+        assertThat(service.step()).isEqualTo(Duration.ZERO);
+        var counts = service.counts().orElseThrow();
+        assertThat(counts.count(Outcome.NOT_SAVABLE)).isEqualTo(1);
+        assertThat(counts.count(Outcome.REFUSED)).isZero();
+        assertThat(counts.line()).contains(" not-savable=1)");
+        verifyNoInteractions(summarizer);
+        assertThat(service.queued()).isZero();
+    }
+
+    @Test
     void shouldDropQueuedJobs_whenADocumentOrThePatientIsWithdrawn() throws Exception {
         plan(LocalDate.parse("2026-12-03"), job(501, "09:00"), job(502, "09:00"), job(503, "09:00"),
                 new Job(PATIENT + 1, 701, LocalTime.parse("09:30")));
@@ -344,6 +359,29 @@ class ScheduledSummaryServiceUnitTest {
         service.onWithdrawn(null, PATIENT, SavedSummaryWithdrawalListener.Reason.PATIENT_OPTED_OUT);
         assertThat(service.queued()).isEqualTo(1);
         assertThat(service.counts().orElseThrow().count(Outcome.WITHDRAWN)).isEqualTo(2);
+    }
+
+    @Test
+    void shouldNotMakeAWithdrawalWait_whileTheDayIsPlanned_andStillApplyIt() throws Exception {
+        // Agent 1's nit on #6506: planning reads the database; a clinician's delete must not wait for it, and a
+        // withdrawal that lands meanwhile must not be lost.
+        LocalDate day = LocalDate.parse("2026-12-03");
+        at("2026-12-03T06:00");
+        boolean[] withdrawalFinished = new boolean[1];
+        when(loader.load(eq(day), any())).thenAnswer(call -> {
+            Thread clinician = new Thread(() -> service.onWithdrawn(502, PATIENT, SavedSummaryWithdrawalListener.Reason.DOCUMENT_DELETED));
+            clinician.start();
+            clinician.join(5000);
+            withdrawalFinished[0] = !clinician.isAlive();
+            return new DayList(day, List.of(job(501, "09:00"), job(502, "09:00"), job(503, "09:00")), 0, 0, false);
+        });
+        when(saved.summariesRefused(anyInt())).thenReturn(false);
+        service.step(); // plans the day (the withdrawal lands during the plan) and runs 501
+        assertThat(withdrawalFinished[0]).isTrue();
+        var counts = service.counts().orElseThrow();
+        assertThat(counts.planned()).isEqualTo(3);
+        assertThat(counts.count(Outcome.WITHDRAWN)).isEqualTo(1);
+        assertThat(service.queued()).isEqualTo(1); // 503 only: 501 ran, 502 was withdrawn
     }
 
     @Test

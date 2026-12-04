@@ -127,6 +127,31 @@ class ScheduledSummaryListLoaderUnitTest {
     }
 
     @Test
+    void shouldNotSayTheDayCapWasReached_whenTheListFillsExactlyAndTheRestHaveNoDocuments() {
+        // Agent 1's nit on #6506: a full list followed by bookings with nothing to summarise left nothing out.
+        when(candidates.bookingsOn(DAY)).thenReturn(List.of(booking(990001, "08:00"), booking(990002, "09:00"),
+                booking(990003, "10:00")));
+        when(candidates.documentsSince(eq(990001), any(), anyInt())).thenReturn(List.of(11, 12));
+        when(candidates.documentsSince(eq(990002), any(), anyInt())).thenReturn(List.of(21, 22));
+        when(candidates.documentsSince(eq(990003), any(), anyInt())).thenReturn(List.of());
+        var list = loader.load(DAY, new Limits(15, 4, 90));
+        assertThat(list.jobs()).hasSize(4);
+        assertThat(list.dayCapReached()).isFalse();
+    }
+
+    @Test
+    void shouldSayTheDayCapWasReached_whenALaterBookingAfterAnEmptyOneHasDocuments() {
+        when(candidates.bookingsOn(DAY)).thenReturn(List.of(booking(990001, "08:00"), booking(990002, "09:00"),
+                booking(990003, "10:00")));
+        when(candidates.documentsSince(eq(990001), any(), anyInt())).thenReturn(List.of(11, 12));
+        when(candidates.documentsSince(eq(990002), any(), anyInt())).thenReturn(List.of());
+        when(candidates.documentsSince(eq(990003), any(), anyInt())).thenReturn(List.of(31));
+        var list = loader.load(DAY, new Limits(15, 2, 90));
+        assertThat(list.jobs()).extracting(Job::documentNo).containsExactly(11, 12);
+        assertThat(list.dayCapReached()).isTrue();
+    }
+
+    @Test
     void shouldPlanAPatientBookedOnTwoDays_onBothDays() {
         LocalDate next = DAY.plusDays(1);
         when(candidates.bookingsOn(DAY)).thenReturn(List.of(booking(990001, "08:30")));
