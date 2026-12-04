@@ -197,9 +197,13 @@ def code_identity():
     """SHA-256 over this gateway's own code, prompts and schemas (name and content of each file, sorted).
 
     The M8 freeze records the same value, so CARLOS's health check and the pilot record can show the AI machine runs
-    the frozen gateway. Only files the gateway reads are included; nothing is read from a request."""
+    the frozen gateway. Only files the gateway reads are included; nothing is read from a request. The resources are
+    every one the gateway reads: the document route's prompt and schema, and, for the chart routes local mode still
+    serves (synthetic text only), the chart-update prompt and schema and the synthetic allow-list corpus."""
     files = sorted(path for path in ROOT.iterdir() if path.is_file() and path.suffix in (".py", ".txt", ".json"))
-    files += [RESOURCES / "document-summary-prompt.txt", RESOURCES / "document-summary-schema.json"]
+    files += [RESOURCES / name for name in ("document-summary-prompt.txt", "document-summary-schema.json",
+                                            "chart-update-prompt.txt", "chart-update-schema.json",
+                                            "nhs-generation-fixtures.json")]
     digest = hashlib.sha256()
     for path in files:
         name = (path.name if path.parent == ROOT else "resources/" + path.name).encode("utf-8")
