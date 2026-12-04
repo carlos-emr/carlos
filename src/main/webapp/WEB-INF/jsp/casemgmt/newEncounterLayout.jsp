@@ -317,9 +317,31 @@ window.carlosChartContext = '<%= SafeEncode.forJavaScript(io.github.carlos_emr.c
                 tmpEl.parentNode.removeChild(tmpEl);
             }
 
+            /*
+             * A popup changed one of the chart's boxes (it calls opener.reloadNav with the box's
+             * command). Every ChartSpace page open on this patient reloads the matching box (#4349):
+             * they listen on the patient's carlos_chart_refresh_ channel. In ChartSpace's notes frame
+             * the boxes are ChartSpace's own, so this page has no navbar box to reload itself.
+             */
             function reloadNav(name) {
+                announceChartChange(name);
+                <% if (!chartSpaceNotesOnly) { %>
                 var url = jQuery("#" + name + " input[name='reloadUrl']").val();
                 popColumn(url, name, name, null, null);
+                <% } %>
+            }
+
+            function announceChartChange(name) {
+                try {
+                    if (typeof BroadcastChannel !== 'function' || typeof name !== 'string') {
+                        return;
+                    }
+                    var chartChannel = new BroadcastChannel('carlos_chart_refresh_<carlos:encode value='<%= request.getParameter("demographicNo") != null ? request.getParameter("demographicNo") : "0" %>' context="javaScript"/>');<%-- nosemgrep: java.jsp.jsp-scriptlet-xss.jsp-scriptlet-xss --%>
+                    chartChannel.postMessage({nav: name});
+                    chartChannel.close();
+                } catch (e) {
+                    // No BroadcastChannel: ChartSpace shows the change on its next load.
+                }
             }
 
             // Listen for tickler refresh broadcasts from ticklerAdd/ticklerEdit popup windows

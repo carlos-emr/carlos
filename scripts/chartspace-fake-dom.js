@@ -3,7 +3,7 @@
  * Minimal fake DOM for the ChartSpace node tests (no jsdom dependency).
  *
  * Supports only what chartspace.js and chartspace-allergies.js use:
- * createElement, getElementById (attached nodes only), className, textContent
+ * createElement, createTextNode, getElementById (attached nodes only), className, textContent
  * (assigning replaces all children), appendChild and insertBefore (re-parent), removeChild,
  * firstChild, parentNode, set/get/has/removeAttribute, hidden, disabled,
  * focus() + document.activeElement, contains, addEventListener, and
@@ -162,6 +162,10 @@ class FakeDocument {
 
   createElement(tag) {
     return new FakeElement(this, tag);
+  }
+
+  createTextNode(data) {
+    return new FakeText(data);
   }
 
   getElementById(id) {

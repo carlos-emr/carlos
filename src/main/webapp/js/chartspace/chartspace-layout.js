@@ -35,6 +35,10 @@
  *   off    - not shown while it is empty; patient data is never hidden
  *            silently, so an off block that loads with data (OK) goes to the
  *            hidden panel. It is loaded for that reason.
+ *
+ * While the chart is searched (chartspace-search.js), a block with matching
+ * rows is shown in its own region whatever its mode, so a search never leaves
+ * a match tucked away where the provider does not look.
  */
 (function (root) {
   'use strict';
@@ -61,15 +65,16 @@
    * known ids, each at most once (the first of top, left, right wins). Top is
    * capped at TOP_MAX; overflow goes to the start of right. A tucked block is in
    * hidden and an off block in off, not in its region; modes holds every placed
-   * block's mode. An older layout's "hidden" list counts as tucked. Never
-   * mutates its input.
+   * block's mode, and order every region's blocks in layout order whatever their
+   * mode (where a search brings a tucked block back to). An older layout's
+   * "hidden" list counts as tucked. Never mutates its input.
    */
   function normalizeLayout(raw, knownIds) {
     var known = asArray(knownIds);
     var source = raw && typeof raw === 'object' ? raw : {};
     var seen = Object.create(null);
     var placed = { top: [], left: [], right: [] };
-    var out = { top: [], left: [], right: [], hidden: [], off: [], modes: {} };
+    var out = { top: [], left: [], right: [], hidden: [], off: [], modes: {}, order: null };
 
     VISIBLE.forEach(function (region) {
       asArray(source[region]).forEach(function (id) {
@@ -98,6 +103,7 @@
         }
       });
     });
+    out.order = placed;
     asArray(source.hidden).forEach(function (id) {
       if (known.indexOf(id) === -1 || seen[id]) {
         return;
@@ -116,8 +122,12 @@
    * hidden once it has loaded with data (OK), otherwise in no region.
    * hiddenHasData is true when a hidden block holds data (OK), so the UI can
    * flag it.
+   *
+   * matches, while the chart is searched, holds each block's number of matching
+   * rows; a block with any is placed in its own region (in layout order) even
+   * when it is tucked or off. Without matches (null) nothing changes.
    */
-  function partition(layout, statuses) {
+  function partition(layout, statuses, matches) {
     var state = statuses || {};
     var src = layout || {};
     var modes = src.modes || {};
@@ -137,6 +147,22 @@
         out.hidden.push(id);
       }
     });
+
+    if (matches && src.order) {
+      var found = function (id) {
+        return Object.prototype.hasOwnProperty.call(matches, id) && matches[id] > 0;
+      };
+      VISIBLE.forEach(function (region) {
+        out[region] = asArray(src.order[region]).filter(function (id) {
+          return out[region].indexOf(id) !== -1 || found(id);
+        });
+      });
+      out.hidden = out.hidden.filter(function (id) {
+        return !VISIBLE.some(function (region) {
+          return out[region].indexOf(id) !== -1;
+        });
+      });
+    }
 
     out.hiddenHasData = out.hidden.some(function (id) {
       return state[id] === 'OK';

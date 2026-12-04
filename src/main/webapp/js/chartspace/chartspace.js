@@ -41,6 +41,17 @@
  * when it fits; otherwise it moves up just enough, never above the sticky patient bar; and if
  * even the whole window cannot hold its rows it shows what fits and scrolls inside the box, so
  * opening a box never makes the page scroll.
+ *
+ * Search (chartspace-search.js): the field in the patient bar filters every box as you type. A box
+ * then counts, sizes and opens on its matching rows only; one whose rows all miss shrinks to a
+ * dimmed title bar, and a tucked or off box with matches comes back into its column. "/" jumps to
+ * the field and Escape empties it.
+ *
+ * Refresh: a window that changes the chart says which box changed on the patient's
+ * BroadcastChannel, carlos_chart_refresh_<demographicNo>, as {block: <block id>} or, from the
+ * legacy eChart (its reloadNav), {nav: <legacy command>}; the Tickler popups' own
+ * carlos_tickler_refresh_<demographicNo> counts as the ticklers box. Only that box is fetched
+ * again; its rows stay until the new ones arrive, and it is outlined for a moment afterwards.
  */
 (function (root) {
   'use strict';
@@ -165,15 +176,38 @@
     });
   }
 
-  /** Rows a block rendered: every renderer draws its items as the one list in its body. */
+  /**
+   * Rows a block shows: every renderer draws its items as the one list in its body. Rows a search
+   * hid are not counted, so a box sizes and counts on its matches.
+   */
   function itemCount(body) {
     var kids = body.children || [];
     for (var i = 0; i < kids.length; i++) {
       if (kids[i].tagName === 'UL') {
-        return kids[i].children.length;
+        return kids[i].children.filter ? kids[i].children.filter(shown).length
+          : Array.prototype.filter.call(kids[i].children, shown).length;
       }
     }
     return 0;
+  }
+
+  function shown(row) {
+    return !row.hidden;
+  }
+
+  // Waits this long after the last keystroke before searching, so typing stays smooth.
+  var SEARCH_DELAY_MS = 80;
+  // One change can arrive on two channels (a tickler save): requests this close are one reload.
+  var REFRESH_DELAY_MS = 250;
+  // How long a reloaded box stays outlined.
+  var REFRESHED_MS = 1800;
+  var CHART_CHANNEL = 'carlos_chart_refresh_';
+  var TICKLER_CHANNEL = 'carlos_tickler_refresh_';
+  // Widgets that show measurements: a measurement change reloads them with the measurements box.
+  var MEASUREMENT_WIDGETS = ['latestResult', 'findings'];
+
+  function own(object, key) {
+    return !!object && typeof key === 'string' && Object.prototype.hasOwnProperty.call(object, key);
   }
 
   function init(options) {
@@ -246,6 +280,11 @@
     var expandRows = cssCount('--cs-expand-rows', DEFAULT_EXPAND_ROWS);
     // Rows per box from fitting its column to the screen; a box not listed uses visibleRows.
     var fitRows = {};
+    // The chart search: the query ('' when not searching) and each searched box's matching rows.
+    var query = '';
+    var matched = {};
+    var searchEl = doc.getElementById('cs-search');
+    var searchSum = doc.getElementById('cs-search-sum');
 
     ids.forEach(function (id) {
       var card = el('article', 'cs-block');
@@ -286,6 +325,8 @@
         placeOpen(id);
       });
       head.appendChild(more);
+      // Shown (CSS) while a search finds nothing in a box that has rows.
+      head.appendChild(el('span', 'cs-nomatch', i18n.searchNoMatch || ''));
       box.appendChild(head);
       var body = el('div', 'cs-block-body');
       body.appendChild(el('p', 'cs-state cs-state-loading', i18n.msgLoading || ''));
@@ -368,8 +409,9 @@
       var shown = fitRows[id] || ownRows(id) || visibleRows;
       var hasMore = total > shown;
       var hovered = card.className.indexOf('is-hover') !== -1;
+      var noMatch = !!query && matched[id] === 0;
       card.className = 'cs-block' + (total ? ' is-sized' : '') + (hasMore ? ' has-more' : '') + (pinned && hasMore ? ' is-open' : '')
-        + (hovered ? ' is-hover' : '');
+        + (hovered ? ' is-hover' : '') + (noMatch ? ' is-nomatch' : '');
       if (!total) {
         card.removeAttribute('style');
         counts[id].hidden = true;
@@ -567,7 +609,7 @@
     }
 
     function place() {
-      var parts = cs.layout.partition(layout, statuses);
+      var parts = cs.layout.partition(layout, statuses, query ? matched : null);
       var focusWasInPanel = panel.contains(doc.activeElement);
       var placed = {};
       ['top', 'left', 'right', 'hidden'].forEach(function (region) {
@@ -603,6 +645,7 @@
       statuses[id] = state;
       cards[id].setAttribute('data-state', state);
       cards[id].removeAttribute('aria-busy');
+      searchBox(id);
       size(id);
       place();
       fit();
@@ -624,8 +667,92 @@
       fit();
     }
 
+    /**
+     * Applies the current query to one box's rows and records its matches; a box that has not
+     * loaded data, or has no rows (a message, Ocean), is not searched and keeps its place.
+     */
+    function searchBox(id) {
+      delete matched[id];
+      if (!cs.search || statuses[id] !== 'OK') {
+        return;
+      }
+      var result = cs.search.filter(bodies[id], query);
+      if (result && query) {
+        matched[id] = result.matched;
+      }
+    }
+
+    /** Writes the search's result next to the field: rows found, nothing, or keep typing. */
+    function summarize() {
+      if (!searchSum) {
+        return;
+      }
+      if (!query) {
+        var typed = searchEl && String(searchEl.value || '').trim();
+        searchSum.textContent = typed ? (i18n.searchKeepTyping || '') : '';
+        return;
+      }
+      var rows = 0;
+      Object.keys(matched).forEach(function (id) {
+        rows += matched[id];
+      });
+      searchSum.textContent = rows ? fmt(i18n.searchFound, [rows]) : (i18n.searchNone || '');
+    }
+
+    /** Runs a search for raw (the field's text) over every loaded box and re-places the boxes. */
+    function runSearch(raw) {
+      var next = cs.search ? cs.search.queryOf(raw) : '';
+      if (next !== query) {
+        query = next;
+        ids.forEach(searchBox);
+        place();
+        fit();
+      }
+      summarize();
+    }
+
     ids.forEach(styleBox);
     place();
+
+    if (searchEl) {
+      var searchTimer = null;
+      searchEl.addEventListener('input', function () {
+        root.clearTimeout(searchTimer);
+        searchTimer = root.setTimeout(function () {
+          runSearch(searchEl.value);
+        }, SEARCH_DELAY_MS);
+      });
+      // Escape empties the field (the "More boxes" panel's own Escape then leaves it alone); on an
+      // empty field it hands the keyboard back to the page.
+      searchEl.addEventListener('keydown', function (event) {
+        if (event.key !== 'Escape') {
+          return;
+        }
+        event.preventDefault();
+        if (searchEl.value) {
+          root.clearTimeout(searchTimer);
+          searchEl.value = '';
+          runSearch('');
+        } else if (typeof searchEl.blur === 'function') {
+          searchEl.blur();
+        }
+      });
+      // "/" jumps to the field from anywhere on the page except where it is typed as text.
+      doc.addEventListener('keydown', function (event) {
+        var target = event.target || {};
+        if (event.key !== '/' || event.ctrlKey || event.metaKey || event.altKey || event.defaultPrevented) {
+          return;
+        }
+        if (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName || '')) {
+          return;
+        }
+        if (doc.querySelector('.modal.show')) {
+          return;
+        }
+        event.preventDefault();
+        searchEl.focus();
+      });
+    }
 
     // Row detail on hover and focus (chartspace-tip.js).
     if (cs.tip) {
@@ -661,21 +788,129 @@
       });
     }
 
-    ids.forEach(function (id) {
+    // The latest load of each block: an answer to an older one (a refresh overtook it) is dropped.
+    var loads = {};
+
+    /**
+     * Loads one block and draws it. The rows already drawn stay until the answer arrives, so a
+     * refresh never empties a box.
+     *
+     * @return {Promise} settles once the block is drawn, or once a newer load has replaced this one
+     */
+    function loadBlock(id) {
+      var seq = loads[id] = (loads[id] || 0) + 1;
       var block = blocks[id];
-      block.load(options.contextPath, options.demographicNo).then(function (json) {
+      return Promise.resolve().then(function () {
+        return block.load(options.contextPath, options.demographicNo);
+      }).then(function (json) {
+        if (loads[id] !== seq) {
+          return;
+        }
         var vm = block.toViewModel(json);
         block.render(bodies[id], vm, i18n, { contextPath: options.contextPath });
         settle(id, vm.state, vm.items.length);
       }).catch(function () {
+        if (loads[id] !== seq) {
+          return;
+        }
         // A failed load, view-model or render must never leave the card in LOADING.
         while (bodies[id].firstChild) {
           bodies[id].removeChild(bodies[id].firstChild);
         }
         bodies[id].appendChild(el('p', 'cs-state cs-state-error', i18n.msgError || ''));
         settle(id, 'ERROR', 0);
+      }).then(function () {
+        return seq;
       });
-    });
+    }
+
+    ids.forEach(loadBlock);
+
+    var refreshTimers = {};
+
+    /**
+     * Reloads one box after a window said it changed: the box shows that it is reloading, then is
+     * outlined for a moment. Ocean is never reloaded (it holds the Ocean toolbar, not chart data).
+     */
+    function refresh(id) {
+      if (!own(cards, id) || widgetTypes[id] === 'ocean' || !root.setTimeout) {
+        return;
+      }
+      root.clearTimeout(refreshTimers[id]);
+      refreshTimers[id] = root.setTimeout(function () {
+        cards[id].setAttribute('data-refresh', 'loading');
+        loadBlock(id).then(function (seq) {
+          if (loads[id] !== seq) {
+            return;
+          }
+          cards[id].setAttribute('data-refresh', 'done');
+          root.setTimeout(function () {
+            if (loads[id] === seq) {
+              cards[id].removeAttribute('data-refresh');
+            }
+          }, REFRESHED_MS);
+        });
+      }, REFRESH_DELAY_MS);
+    }
+
+    /** Reloads the box a legacy command names (reloadNav('Rx')), and the measurement widgets. */
+    function refreshLegacy(command) {
+      var legacyBoxes = options.legacyBoxes || {};
+      if (!own(legacyBoxes, command)) {
+        return;
+      }
+      var id = legacyBoxes[command];
+      refresh(id);
+      if (id === 'measurements') {
+        Object.keys(widgetTypes).forEach(function (widget) {
+          if (MEASUREMENT_WIDGETS.indexOf(widgetTypes[widget]) !== -1) {
+            refresh(widget);
+          }
+        });
+      }
+    }
+
+    /** Listens on one BroadcastChannel; without BroadcastChannel the chart simply does not refresh. */
+    function listen(name, onMessage) {
+      try {
+        if (typeof root.BroadcastChannel !== 'function') {
+          return;
+        }
+        var channel = new root.BroadcastChannel(name);
+        channel.onmessage = function (event) {
+          onMessage(event.data);
+        };
+      } catch (e) {
+        // No refresh: the boxes still show what was loaded, and a page reload brings it up to date.
+      }
+    }
+
+    // A legacy popup opened from this page tells its opener which box changed the legacy way,
+    // opener.reloadNav(command), so this page answers to that name too.
+    if (typeof root.reloadNav !== 'function') {
+      root.reloadNav = refreshLegacy;
+    }
+
+    var patient = String(options.demographicNo || '');
+    if (patient) {
+      listen(CHART_CHANNEL + patient, function (data) {
+        if (!data || typeof data !== 'object') {
+          return;
+        }
+        if (typeof data.block === 'string') {
+          refresh(data.block);
+        }
+        if (typeof data.nav === 'string') {
+          refreshLegacy(data.nav);
+        }
+      });
+      // The Tickler popups' channel, which the legacy eChart already listens on.
+      listen(TICKLER_CHANNEL + patient, function (data) {
+        if (data === 'refresh' || (data && data.action === 'refresh')) {
+          refreshLegacy('tickler');
+        }
+      });
+    }
 
     if (drawer) {
       drawer.addEventListener('mouseenter', placeDrawer);

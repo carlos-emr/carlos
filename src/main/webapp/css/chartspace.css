@@ -106,6 +106,21 @@
 .cs-header .btn { --bs-btn-padding-y: 0; --bs-btn-font-size: .75rem; }
 #cs-legacy-link, .cs-header .btn-outline-secondary { background: var(--cs-bg); }
 .cs-layout-status { font-size: .92em; }
+/* Chart search: the field, its result, the marked matches, and a box where nothing matched. */
+.cs-search { display: flex; align-items: center; gap: .375rem; }
+.cs-search .form-control { width: 11rem; max-width: 40vw; font-size: .75rem; padding-block: 0; line-height: 1.4; min-height: 0; }
+.cs-search-sum { font-size: .92em; white-space: nowrap; font-variant-numeric: tabular-nums; }
+mark.cs-hit { background: #ffff66; color: inherit; padding: 0; }
+/* A row that matched only in its detail card: a yellow edge says "hover me". */
+.cs-block-body > ul > li.cs-hit-tip { box-shadow: inset 3px 0 0 #e0c000; }
+.cs-nomatch { display: none; flex: none; font-size: .92em; }
+.cs-block.is-nomatch .cs-nomatch { display: inline; }
+.cs-block.is-nomatch .cs-block-head { opacity: .55; }
+.cs-block.is-nomatch .cs-block-body { display: none; }
+/* Refresh: a box another window changed shows a turning arrow while it reloads, then a yellow ring (not an outline, which is the focus ring). */
+.cs-block[data-refresh="loading"] .cs-block-title::after { content: "\00A0\21BB"; display: inline-block; animation: cs-spin .8s linear infinite; }
+.cs-block[data-refresh="done"] > .cs-box { box-shadow: 0 0 0 2px #ffcc00; }
+@keyframes cs-spin { to { transform: rotate(360deg); } }
 @media (max-width: 767.98px) { .cs-header { position: static; } }
 
 .cs-layout {
@@ -178,6 +193,11 @@
   padding: 0 .5rem; margin: 0; border: 0; white-space: nowrap; overflow: hidden;
 }
 .cs-block-body > ul > li:nth-child(even) { background: var(--cs-row-alt); }
+/* A search hides rows; the stripes then follow the rows still shown, where the browser can. */
+@supports selector(:nth-child(2 of a)) {
+  .cs-block-body > ul > li:nth-child(even) { background: transparent; }
+  .cs-block-body > ul > li:nth-child(even of :not([hidden])) { background: var(--cs-row-alt); }
+}
 /* As on the legacy page, a whole row (date included) is link blue, or red when abnormal or overdue. */
 .cs-row, .cs-allergy, .cs-med { color: var(--cs-link); }
 /* History notes, issues and registry entries are read-only text, black as in the legacy boxes, not links. */

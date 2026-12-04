@@ -344,6 +344,21 @@ class ViewChartSpace2ActionUnitTest {
     }
 
     @Test
+    void shouldPublishLegacyBoxCommands_forBoxRefresh() throws Exception {
+        request.setParameter("demographicNo", "2");
+        when(securityInfoManager.hasPrivilege(any(), eq("_eChart"), eq("r"), eq("2"))).thenReturn(true);
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+
+        com.fasterxml.jackson.databind.JsonNode boxes = new com.fasterxml.jackson.databind.ObjectMapper()
+                .readTree((String) request.getAttribute("csLegacyBoxesJson"));
+        assertThat(boxes.path("Rx").asText()).isEqualTo("medications");
+        assertThat(boxes.path("tickler").asText()).isEqualTo("ticklers");
+        assertThat(boxes.path("measurements").asText()).isEqualTo("measurements");
+        assertThat(boxes.size()).isEqualTo(18);
+    }
+
+    @Test
     void shouldOmitPatientAge_whenAgeUnavailable() throws Exception {
         request.setParameter("demographicNo", "2");
         when(securityInfoManager.hasPrivilege(any(), eq("_eChart"), eq("r"), eq("2"))).thenReturn(true);
