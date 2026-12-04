@@ -62,19 +62,27 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  *
  * <p>Security features:
  * <ul>
- *   <li><b>IP Blocking:</b> Blocks login attempts from IPs with repeated failures</li>
+ *   <li><b>IP Blocking:</b> Blocks login attempts from IPs with repeated failures (when
+ *       login_lock is not "true", the default). The count is per address and covers every
+ *       account.</li>
  *   <li><b>Username Lockout:</b> Blocks an account at one client address after repeated failed
  *       login attempts from that address (when login_lock=true). The count is per (user name,
  *       address), so failures from one address cannot lock the account's owner out from
- *       another, and letter-case variants of a user name share one count. The trade-off is
- *       deliberate: guessing spread over K addresses gets about K times login_max_failed_times
- *       tries per window against one account. Those tries are bounded by the per-address IP
- *       block above and the front-door rate limit on /login; a per-account cap would again let
- *       anyone lock any user out from anywhere by naming them.</li>
+ *       another, and letter-case variants of a user name share one count. This mode replaces
+ *       the IP block above rather than adding to it.</li>
  *   <li><b>LAN Exemption:</b> Exempts local network IPs from brute force protection</li>
  *   <li><b>Timeout Management:</b> Automatically removes expired block entries</li>
  *   <li><b>Configurable Thresholds:</b> Uses login_max_failed_times and login_max_duration properties</li>
  * </ul>
+ *
+ * <p>Neither mode caps the failures against one account across addresses. Guessing spread over
+ * K addresses gets about K times login_max_failed_times tries per login_max_duration against
+ * one account. This is deliberate: a count kept per account alone, as username mode once kept
+ * it, let anyone who knew a user name lock its owner out from everywhere. Nothing in this class
+ * replaces that aggregate cap. What remains against distributed guessing is per address (the
+ * lockout above, and the packaged nginx's rate limit on /login where it fronts CARLOS), plus the
+ * second factor some accounts must also supply: an MFA code, or the PIN of an account with a
+ * remote PIN signing in from a WAN address.
  *
  * <p>Configuration properties (from {@link CarlosProperties}):
  * <ul>

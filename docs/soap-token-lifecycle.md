@@ -82,9 +82,12 @@ web login from the same address, and web failures can lock its SOAP password
 use. With the default IP-based lockout (`login_lock` unset) the whole address
 is locked, as for the web login. A failed refusal of any kind (unknown account,
 refused account, wrong password) counts. A live token is not subject to the
-lockout, as an existing web session is not. nginx also limits every SOAP
-service, `LoginService` included, to one shared per-address budget in the
-`carlos_wsauth` zone.
+lockout, as an existing web session is not. The packaged nginx also limits
+every SOAP service per address: `LoginService` and the OAuth token legs share
+the `carlos_wsauth` zone (10 requests a second, burst 20, 12 connections), and
+the other SOAP services share `carlos_wssoap` (20 a second, burst 40, the
+carlos-podman WAF's zone), so an integration's ordinary calls cannot use up the
+budget another integration at the same address needs to obtain a token.
 
 ## Revocation
 
