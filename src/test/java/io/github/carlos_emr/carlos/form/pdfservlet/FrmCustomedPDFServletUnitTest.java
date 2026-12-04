@@ -305,6 +305,25 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
     }
 
     /**
+     * A patient directive that closes the patient to the caller surfaces as an exception from the record check.
+     * It is a refusal like a closed record, not a server error, so the print answers exactly as for a
+     * prescription that does not exist.
+     */
+    @Test
+    @DisplayName("should refuse a print when a patient directive closes the prescription's patient")
+    void shouldRefusePrint_whenPatientDirectiveRefusesPatient() throws Exception {
+        MockHttpServletRequest request = createPreviewRequest();
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        stubStoredSignature();
+        when(securityInfoManager.isAllowedAccessToPatientRecord(any(), eq(DEMOGRAPHIC_NO)))
+                .thenThrow(new PatientDirectiveException("directive"));
+
+        serviceWithQrCode(request, response, qrCodes -> assertPrintRefused(request, response, qrCodes));
+
+        verify(digitalSignatureManager, never()).getDigitalSignature(anyInt());
+    }
+
+    /**
      * The QR code used to re-read {@code scriptId} with {@code Integer.parseInt}, so {@code +1} printed
      * prescription 1 although no prescription was loaded or authorized for it.
      */
