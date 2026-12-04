@@ -36,6 +36,20 @@ catalogue lookup. The `/rxlookup/search` summary uses its existing format.
 On `/rx/favorites`, the opt-in also returns `providerIdentifier` when recorded,
 including leading zeros. The default response retains the numeric `providerNo`.
 
+Detailed favourite reads return the stored course in the top-level `durationText` field.
+For example, a course of 1.5 weeks returns `durationText="1.5"` and `durationUnit="W"`.
+The legacy integer `duration` is empty for this course. A detailed POST accepts up to
+1,024 characters of course text. If `duration` and `durationText` disagree, the server
+returns HTTP 400 (`VALIDATION_ERROR`) before saving the favourite.
+
+To rename a copy with a legacy client, return the original favourite ID and change only
+`favoriteName` from the GET response. CARLOS copies the owned favourite’s recorded course,
+quantity and dispensing unit, including fractional or textual values such as a quantity of
+2.5 mL. If a change leaves the intended course or quantity ambiguous, the server returns
+HTTP 400 (`VALIDATION_ERROR`) before saving. For an explicit course edit, send
+`durationText` and `durationUnit`. For a quantity edit, send `medicationDetails.quantityText`
+and `medicationDetails.dispenseUnit` in the full details object.
+
 For a write with `medicationDetails`, supply the full details object. A null
 member clears that exact value. On a same-product medication update with unchanged
 dosage text, omitting `components` preserves the original ingredient list exactly,
@@ -50,14 +64,18 @@ component list must fit the database's UTF-8 `MEDIUMTEXT` capacity. Overlong inp
 refused before a write. In JSON and XML, an omitted refill count preserves the stored count and an
 explicit zero records no refills. On a native medication, a default read can represent
 an unknown dose bound as zero. A default edit of the same product preserves the
-underlying null when the client returns that zero. A different product uses its
-submitted dose bounds. A write with `medicationDetails` can explicitly set the bound to zero.
+underlying null when the client returns that zero. A detailed read of a native
+medication represents an unrecorded top-level `takeMin` or `takeMax` as JSON
+`null` or an omitted XML element. Omitting either top-level bound or sending
+`null` preserves its stored value on a same-product update. A new prescription
+or a product change stores an omitted bound as unrecorded. A write with
+`medicationDetails` can explicitly set the bound to zero.
 
-A provider can copy a historical favourite whose minimum is recorded and whose
-maximum is missing. Read it with `GET /rx/favorites`, change `favoriteName`, and
+A provider can copy a historical favourite with one recorded dose bound.
+Read it with `GET /rx/favorites`, change `favoriteName`, and
 post the returned object to `/rx/favorites`, including its original ID. Both the
 default and detailed reads support this copy. The saved copy retains the original
-missing maximum and any ingredient information omitted from the default response.
+missing bound and any ingredient information omitted from the default response.
 If the original belongs to another provider, the returned fields have changed, or
 two positive bounds are reversed, the request returns HTTP 400 with
 `INVALID_RX_DOSE_RANGE`. To change the regimen, supply reviewed dose bounds.
@@ -104,9 +122,42 @@ Native qualification uses the actual Rx manager transaction annotations and prod
 
 The dispensing unit describes the quantity supplied. The administration unit describes a dose. Earlier CDS importers sometimes copied the administration unit into both fields. CARLOS keeps the original prescription row, its wording and the import receipt exactly as recorded.
 
-Native CARLOS and OSCAR 19 prescriptions use the authored dispensing unit. A missing unit stays absent. These rows need no import-ledger query. For CDS imports with a recorded dispensing unit, CARLOS reads the patient's finalized medication receipts in one query. This includes rows whose administration unit changed after import. An independently supplied dispensing unit stays available. A sealed preparation can confirm the sender supplied a dispensing unit. An authenticated baseline can distinguish a subsequent change. A proven historical copy has no effective dispensing unit. Missing, damaged, duplicated or contradictory evidence leaves the unit unconfirmed.
+Native CARLOS and OSCAR 19 prescriptions use the authored dispensing unit. A missing unit stays absent. Orders without a plausible archived CDS ancestor need no import-ledger query. A native copy of an imported prescription uses its history. Competing plausible source prescriptions leave the unit unconfirmed, even if an independent prescription was issued between them. For CDS imports with a recorded dispensing unit, CARLOS reads the patient's finalized medication receipts in one query. This includes rows whose administration unit changed after import. An independently supplied dispensing unit stays available. A sealed preparation can confirm the sender supplied a dispensing unit. An authenticated baseline can distinguish a subsequent change. A proven historical copy has no effective dispensing unit. Missing, damaged, duplicated or contradictory evidence leaves the unit unconfirmed.
 
-A detailed REST renewal of an eligible imported medication keeps the source drug ID in the draft, starts and is written today, and leaves the end date open. Submit the draft with its exact details. The existing batch prescribing endpoint requires the prescriber to supply the intended end date. A historical partial date or a dispensing duration cannot establish when the new treatment should stop. The server rechecks the patient, source version, currentness, authority, dose and dispensing evidence before replacing the active row. The archived source retains its wording and the new order is native. The renewal draft carries the recorded dispensing interval, quantity per refill and refill duration through reissue. Omitting one on a detailed same-product edit keeps its source value. An explicit count of zero is preserved. A verified historical copy can be renewed without adding the administration unit to the new prescription quantity. An unconfirmed unit returns HTTP 409 with the header `X-Carlos-Rx-Review: dispensing`. Review the original wording and reconcile the order before prescribing. BPMH omits an unconfirmed unit from the chart quantity and flags it for review. Saving that drug as a favourite also requires reconciliation. A verified replay of the same import checkpoint preserves the original unit decision. Distinct or conflicting receipts still require review. The CDS 4 whole-chart export continues to refuse charts with retained source fields that it cannot carry. Use CDS 5.2 for a complete export of those charts. An eligible CDS 4 archive omits a verified copy from the standard quantity and archive dispensing unit. An unconfirmed original is carried separately in `ArchiveRegimen.unconfirmedDispenseUnit`. An eligible CDS 4 archive carries the ordered ingredient names, individual strengths and units. Reimport checks the medication identity and standard strength before restoring the list. When only a standard strength is available, its amount and unit must agree with the first recorded ingredient. If either differs, or if the archived list conflicts with other source evidence, CARLOS withholds the ingredient list from the imported prescription and flags the medication for reconciliation. The original archive remains available for review, including any unreadable ingredient text. A clinician also needs to review original notes moved out of the standard Notes field to fit a long medication name.
+A detailed REST renewal of an eligible imported medication keeps the source drug ID and uses today as its start and written date.
+CARLOS applies the recorded treatment duration in days, weeks, calendar months or calendar years.
+Each repeat uses its recorded refill duration in days when supplied, or the original course otherwise.
+
+When the course cannot establish a calendar end date, the draft leaves `endDate` open, sets `medicationDetails.endDateRequired` to `true`, and prompts the prescriber to choose a date.
+Return the draft with its exact details and the selected `endDate`.
+Submitting the marked draft without an end date to `/rx/prescribe`, `/rx/update` or `/rx/new` returns `success=false` and the same prompt before writing.
+On `/rx/prescribe` and `/rx/update`, an older client can omit the prompt field. When it submits both issue dates and leaves the end date open, the server checks the imported source and refuses the write if its end date does not cover the submitted start.
+The server rechecks the patient, source version, currentness, authority, dose and dispensing evidence before replacing the active row.
+The archived source retains its wording and the new order is native.
+
+The renewal draft carries the recorded dispensing interval, quantity per refill and refill duration through reissue.
+Omitting one on a detailed same-product edit keeps its source value.
+An explicit count of zero is preserved.
+A verified historical copy can be renewed without adding the administration unit to the new prescription quantity.
+An unconfirmed unit returns HTTP 409 with the header `X-Carlos-Rx-Review: dispensing`.
+Review the original wording and reconcile the order before prescribing.
+
+BPMH omits an unconfirmed unit from the chart quantity and flags it for review.
+Saving that drug as a favourite also requires reconciliation.
+A verified replay of the same import checkpoint preserves the original unit decision.
+Distinct or conflicting receipts still require review.
+
+The CDS 4 whole-chart export continues to refuse charts with retained source fields that it cannot carry.
+Use CDS 5.2 for a complete export of those charts.
+An eligible CDS 4 archive omits a verified copy from the standard quantity and archive dispensing unit.
+An unconfirmed original is carried separately in `ArchiveRegimen.unconfirmedDispenseUnit`.
+
+An eligible CDS 4 archive carries the ordered ingredient names, individual strengths and units.
+Reimport checks the medication identity and standard strength before restoring the list.
+When only a standard strength is available, its amount and unit must agree with the first recorded ingredient.
+If either differs, or if the archived list conflicts with other source evidence, CARLOS withholds the ingredient list from the imported prescription and flags the medication for reconciliation.
+The original archive remains available for review, including any unreadable ingredient text.
+A clinician also needs to review original notes moved out of the standard Notes field to fit a long medication name.
 
 Detailed REST lists can include imported chart rows. Their `medicationDetails` include the original `cdsCurrentness` and `cdsDoseText` and indicate whether reconciliation is needed. A source-backed list links to the protected original medication fields in `cdsSourceFields`. Imported calendar anchor dates are omitted. A dose the legacy numeric fields cannot represent retains the existing CDS compatibility refusal. Ordinary legacy list and replacement protections continue to apply.
 

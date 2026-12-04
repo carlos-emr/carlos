@@ -287,6 +287,7 @@ def verify_export_migration_reapply(repository: Path, query):
                 if execute("SELECT archived_before_lifecycle FROM drugs WHERE id=1") != ['1']:
                     raise RuntimeError('Medication replay changed existing archive history')
         verify_medication_default_expressions(folder, execute)
+        verify_medication_comment_literals(folder, execute)
         names += tuple(migration.name for migration in medication_migrations)
         return {'protocol': 1, 'status': 'PARTIAL_DDL_REPLAY_PASSED',
                 'nativeWitnessPreserved': True, 'existingAttemptPreserved': True,
@@ -322,3 +323,50 @@ def verify_medication_default_expressions(folder: Path, execute):
             raise RuntimeError('The widened favourite fields changed an expression default')
         if execute(f"SELECT method FROM drugs WHERE id={key}") != ['take']:
             raise RuntimeError('The widened prescription method changed an expression default')
+
+
+def verify_medication_comment_literals(folder: Path, execute):
+    """Replay with the caller's backslash mode and verify the stored comment and default bytes."""
+    maria_db = 'mariadb' in execute('SELECT VERSION()')[0].lower()
+    comment = "O'Neil " + chr(92) + "original"
+    default = "O'" + chr(92) + 'N'
+    prefix = "SET SESSION sql_mode='STRICT_ALL_TABLES,NO_BACKSLASH_ESCAPES';\n"
+    for expression in (False, True):
+        # MySQL canonicalizes expression defaults with backslash escapes. Enable them when
+        # creating test expressions and writing the rows even though the migration caller disables them.
+        def quote(value):
+            if not maria_db:
+                value = value.replace(chr(92), chr(92) * 2)
+            return "'" + value.replace("'", "''") + "'"
+
+        literal = quote(comment)
+        value = quote(default)
+        default_sql = f"(CONCAT({value}, ''))" if expression else value
+        binary_sql = f"(CAST({default_sql} AS BINARY))" if not maria_db else default_sql
+        setup_mode = prefix if maria_db else "SET SESSION sql_mode='STRICT_ALL_TABLES';\n"
+        execute(setup_mode + f"ALTER TABLE formBPMH MODIFY drugs BLOB DEFAULT {binary_sql} COMMENT {literal}, "
+                f"MODIFY note VARCHAR(40) DEFAULT {default_sql} COMMENT {literal}; "
+                f"ALTER TABLE favorites MODIFY unit VARCHAR(5) DEFAULT {default_sql} COMMENT {literal}; "
+                f"ALTER TABLE drugs MODIFY method VARCHAR(30) DEFAULT {default_sql} COMMENT {literal}")
+        for attempt in range(2):
+            for version in (57, 59, 60, 61):
+                migration = next(folder.glob(f'V1.0.59.{version}__*.sql')).read_text()
+                if execute(prefix + migration + "\nSELECT FIND_IN_SET('NO_BACKSLASH_ESCAPES', @@SESSION.sql_mode) > 0") != ['1']:
+                    raise RuntimeError('Medication widening did not restore the caller SQL mode')
+            key = 911 + 2 * expression + attempt
+            execute(setup_mode + f"INSERT INTO formBPMH (id) VALUES ({key}); INSERT INTO drugs (id) VALUES ({key}); "
+                    f"INSERT INTO favorites (customName) VALUES ('default-{key}')")
+            expected_default = default.encode().hex().upper()
+            if (execute(f'SELECT HEX(drugs), HEX(note) FROM formBPMH WHERE id={key}') != [f'{expected_default}\t{expected_default}']
+                    or execute(f'SELECT HEX(method) FROM drugs WHERE id={key}') != [expected_default]
+                    or execute(f"SELECT HEX(unit) FROM favorites WHERE customName='default-{key}'") != [expected_default]):
+                raise RuntimeError('Medication widening changed a default with an apostrophe and backslash')
+    rows = execute("SELECT COLUMN_NAME, DATA_TYPE, HEX(COLUMN_COMMENT) "
+                   "FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND "
+                   "((TABLE_NAME='formBPMH' AND COLUMN_NAME IN ('drugs','note')) OR "
+                   "(TABLE_NAME='favorites' AND COLUMN_NAME='unit') OR "
+                   "(TABLE_NAME='drugs' AND COLUMN_NAME='method')) ORDER BY COLUMN_NAME")
+    expected = comment.encode().hex().upper()
+    if rows != [f'{name}\t{kind}\t{expected}' for name, kind in
+                [('drugs', 'mediumblob'), ('method', 'varchar'), ('note', 'mediumtext'), ('unit', 'varchar')]]:
+        raise RuntimeError('The widened medication fields changed a column comment in NO_BACKSLASH_ESCAPES mode')

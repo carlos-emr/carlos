@@ -28,6 +28,10 @@ class MeasurementDataPostGuardUnitTest extends CarlosWebTestBase {
         replaceSpringUtilsBean(MeasurementDao.class, measurements);
         replaceSpringUtilsBean(OscarAppointmentDao.class, appointments);
         replaceSpringUtilsBean(SecurityInfoManager.class, mockSecurityInfoManager);
+        // The base grants every privilege; the chart's own restriction is a separate check (granted here, denied in
+        // MeasurementData2ActionMethodGuardUnitTest).
+        when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(any(LoggedInInfo.class), any(Integer.class)))
+                .thenReturn(true);
         MeasurementData2Action action = new MeasurementData2Action();
         ReflectionTestUtils.setField(MeasurementData2Action.class, "measurementDao", measurements);
         try { work.run(action); }

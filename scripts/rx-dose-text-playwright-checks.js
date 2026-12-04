@@ -18,7 +18,7 @@ const DRUG_SEARCH_TERM = process.env.DRUG_SEARCH_TERM || 'amox';
 // A product's name may state its strength with a trailing zero ("250.0MG"); the saved text never
 // does, so the number is compared as the plain decimal ("250", "2.5").
 const plainDecimalText = text => text.replace(/(\.\d*?)0+$/, '$1').replace(/\.$/, '');
-// Every amount a strength text states in mg, each a whole number: "250mg" gives ["250"], and
+// Every amount a strength text states in mg, each in plain decimal notation: "250mg" gives ["250"], and
 // neither "1250mg" nor "0.250mg" gives "250".
 const mgAmounts = text => [...text.matchAll(/(?:^|[^\d.])(\d+(?:\.\d+)?)mg/gi)].map(match => match[1]);
 

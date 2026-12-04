@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/utility/LoggedInInfo.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "afac3497fa45a647576d8c29821bcebb9357385f"
+  },
+  "evidenceSha256": "1dba7a1dbf2c53a636b7d7a95240a14ba2e1d2ede43d90d839136f6c69ef632a"
+}

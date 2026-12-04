@@ -86,6 +86,17 @@ class EFormSelectValueRestoreUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldRestoreAnOptionFromItsSubmittedNoscriptText() {
+        String html = "<select name=\"s\"><option>Other</option>"
+                + "<option>Follow up <noscript>by phone</noscript> tomorrow</option></select>";
+
+        Document saved = save(html, "s", "Follow up by phone tomorrow");
+
+        assertThat(saved.select("select[name=s] option").get(1).hasAttr("selected")).isTrue();
+        assertThat(saved.select("select[name=s] option").getFirst().hasAttr("selected")).isFalse();
+    }
+
+    @Test
     @DisplayName("should prefer the value attribute over the text in a select that mixes both")
     void shouldUseValueAttributeFirst_whenOptionsMixAttributeAndText() {
         String html = "<select name=\"s\"><option value=\"\">Choose</option><option value=\"y\">Yes</option>"
@@ -131,6 +142,16 @@ class EFormSelectValueRestoreUnitTest extends CarlosUnitTestBase {
                 + "<option value=\"\">None</option><option>Yes</option></select>";
 
         assertThat(selectedTexts(save(html, "s", ""), "s")).containsExactly("None");
+    }
+
+    @Test
+    void shouldRestoreTheEnabledChoiceForAnOptionInADisabledGroupWithTheSameValue() {
+        String html = "<select name=\"s\"><optgroup disabled label=\"Archive\">"
+                + "<option id=\"archive\">A&nbsp;B</option></optgroup>"
+                + "<option id=\"active\" selected>A&nbsp;B</option></select>";
+
+        Document reopened = save(html, "s", "A\u00a0B");
+        assertThat(reopened.select("option[selected]").eachAttr("id")).containsExactly("active");
     }
 
     @Test

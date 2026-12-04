@@ -310,6 +310,23 @@ class HttpMethodGuardFilterUnitTest {
         }
 
         @Test
+        @DisplayName("should block GET to a mutator action whose name is percent-encoded")
+        void shouldBlockGet_whenMutatorActionNameIsPercentEncoded() throws Exception {
+            // Tomcat leaves the raw URI encoded but maps (and Struts 7.5 dispatches, S2-086) the
+            // decoded servlet path, so the guard must judge the path that will actually run.
+            when(request.getMethod()).thenReturn("GET");
+            when(request.getRequestURI()).thenReturn("/carlos/tickler/%61ddTickler");
+            when(request.getServletPath()).thenReturn("/tickler/addTickler");
+            when(request.getParameter("method")).thenReturn(null);
+
+            filter.doFilter(request, response, chain);
+
+            verify(response).sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED,
+                    "GET requests are not allowed on this endpoint. Use POST.");
+            verify(chain, never()).doFilter(request, response);
+        }
+
+        @Test
         @DisplayName("should block GET to Delete* action")
         void shouldBlock_forGetToDeleteAction() throws Exception {
             when(request.getMethod()).thenReturn("GET");
@@ -1467,6 +1484,51 @@ class HttpMethodGuardFilterUnitTest {
 
             assertThat(res.getStatus()).isEqualTo(200);
             verify(chain).doFilter(any(), any());
+        }
+    }
+
+    @Nested
+    @DisplayName("Null bytes in the request path")
+    class NullBytes {
+
+        @Test
+        @DisplayName("should refuse a GET whose raw URI carries a null byte")
+        void shouldRefuseWithBadRequest_whenRawUriHasNullByte() throws Exception {
+            when(request.getMethod()).thenReturn("GET");
+            when(request.getRequestURI()).thenReturn("/carlos/provider/providercontrol\0.jsp");
+            when(request.getServletPath()).thenReturn("/provider/providercontrol");
+
+            filter.doFilter(request, response, chain);
+
+            verify(response).sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid request URI");
+            verify(chain, never()).doFilter(request, response);
+        }
+
+        @Test
+        @DisplayName("should refuse a GET whose decoded container path carries a null byte")
+        void shouldRefuseWithBadRequest_whenContainerPathHasNullByte() throws Exception {
+            // The raw URI keeps %00 encoded; only the decoded container path holds the byte.
+            when(request.getMethod()).thenReturn("GET");
+            when(request.getRequestURI()).thenReturn("/carlos/provider/providercontrol%00.jsp");
+            when(request.getServletPath()).thenReturn("/provider/providercontrol\0.jsp");
+
+            filter.doFilter(request, response, chain);
+
+            verify(response).sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid request URI");
+            verify(chain, never()).doFilter(request, response);
+        }
+
+        @Test
+        @DisplayName("should judge the container path when a request double reports no raw URI")
+        void shouldPassThrough_whenRawUriIsNullAndPathIsReadOnly() throws Exception {
+            when(request.getMethod()).thenReturn("GET");
+            when(request.getRequestURI()).thenReturn(null);
+            when(request.getServletPath()).thenReturn("/provider/providercontrol");
+
+            filter.doFilter(request, response, chain);
+
+            verify(response, never()).sendError(anyInt(), anyString());
+            verify(chain).doFilter(request, response);
         }
     }
 }

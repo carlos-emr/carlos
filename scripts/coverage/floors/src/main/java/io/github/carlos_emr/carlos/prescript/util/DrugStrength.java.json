@@ -3,10 +3,10 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/prescript/util/DrugStrength.java",
   "kind": "floor",
   "floor": {
-    "branches": 100.0,
-    "instructions": 100.0,
     "lines": 100.0,
-    "sourceBlob": "dbbb8845dad84ed77b4c6eade866280249f733f5"
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "a6196539869700d9d17de0b42446f65b11aa7c11"
   },
-  "evidenceSha256": "11145948e419bf74936bea994eee89abd84b36faa948745bd4bd199518d47827"
+  "evidenceSha256": "3f16b5463885d72d253af5916f8b3e962a19c9358acef67dc4108c237b1a8f46"
 }

@@ -44,6 +44,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedConstruction;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -106,6 +108,77 @@ class LabUpload2ActionUnitTest extends CarlosUnitTestBase {
 
             assertThat(request.getAttribute("outcome")).isEqualTo("accessDenied");
         }
+    }
+
+    /** A blank configured key is "no key", never a key that an empty parameter matches. */
+    @ParameterizedTest
+    @ValueSource(strings = {"", "   "})
+    void shouldDenyUpload_whenConfiguredKeyIsBlank(String blankKey) throws Exception {
+        request.setParameter("key", blankKey);
+        Path uploaded = Files.writeString(root.resolve("lab.txt"), "lab", StandardCharsets.UTF_8);
+        try (MockedStatic<CarlosProperties> configuration = mockStatic(CarlosProperties.class);
+             MockedStatic<PathValidationUtils> paths = mockStatic(PathValidationUtils.class)) {
+            CarlosProperties properties = mock(CarlosProperties.class);
+            configuration.when(CarlosProperties::getInstance).thenReturn(properties);
+            when(properties.getProperty("CML_UPLOAD_KEY")).thenReturn(blankKey);
+
+            assertThat(execute(uploaded)).isEqualTo(ActionSupport.SUCCESS);
+
+            assertThat(request.getAttribute("outcome")).isEqualTo("accessDenied");
+            paths.verifyNoInteractions();
+        }
+    }
+
+    /**
+     * The upload is present, so only the key comparison can deny it: an implementation that accepted a
+     * prefix would go on to validate the file's path, which this test forbids.
+     */
+    @Test
+    void shouldDenyUpload_whenKeyIsOnlyAPrefixOfConfiguredKey() throws Exception {
+        request.setParameter("key", "fixture");
+        Path uploaded = Files.writeString(root.resolve("lab.txt"), "lab", StandardCharsets.UTF_8);
+        try (MockedStatic<CarlosProperties> configuration = mockStatic(CarlosProperties.class);
+             MockedStatic<PathValidationUtils> paths = mockStatic(PathValidationUtils.class)) {
+            CarlosProperties properties = mock(CarlosProperties.class);
+            configuration.when(CarlosProperties::getInstance).thenReturn(properties);
+            when(properties.getProperty("CML_UPLOAD_KEY")).thenReturn("fixture-key");
+
+            assertThat(execute(uploaded)).isEqualTo(ActionSupport.SUCCESS);
+
+            assertThat(request.getAttribute("outcome")).isEqualTo("accessDenied");
+            paths.verifyNoInteractions();
+        }
+    }
+
+    /**
+     * The key matches, so only the upload-source check can deny the request: a file the validator refuses
+     * (outside the container's temporary upload area) is reported as denied before its checksum is read.
+     */
+    @Test
+    void shouldDenyUpload_whenUploadSourceFailsPathValidation() throws Exception {
+        Path uploaded = Files.writeString(root.resolve("lab.txt"), "lab", StandardCharsets.UTF_8);
+        try (MockedStatic<CarlosProperties> configuration = mockStatic(CarlosProperties.class);
+             MockedStatic<PathValidationUtils> paths = mockStatic(PathValidationUtils.class);
+             MockedStatic<FileUploadCheck> checksums = mockStatic(FileUploadCheck.class)) {
+            CarlosProperties properties = mock(CarlosProperties.class);
+            configuration.when(CarlosProperties::getInstance).thenReturn(properties);
+            when(properties.getProperty("CML_UPLOAD_KEY")).thenReturn("fixture-key");
+            paths.when(() -> PathValidationUtils.validateUpload(uploaded.toFile()))
+                    .thenThrow(new SecurityException("outside the upload area"));
+
+            assertThat(execute(uploaded)).isEqualTo(ActionSupport.SUCCESS);
+
+            assertThat(request.getAttribute("outcome")).isEqualTo("accessDenied");
+            checksums.verifyNoInteractions();
+        }
+    }
+
+    /** A missing key on either side never matches, so neither an absent parameter nor an unset property opens the upload. */
+    @Test
+    void shouldRefuseKeyMatch_whenEitherKeyIsMissing() {
+        assertThat(LabUpload2Action.uploadKeyMatches(null, "fixture-key")).isFalse();
+        assertThat(LabUpload2Action.uploadKeyMatches("fixture-key", null)).isFalse();
+        assertThat(LabUpload2Action.uploadKeyMatches("fixture-key", "fixture-key")).isTrue();
     }
 
     @Test
