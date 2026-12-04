@@ -190,14 +190,17 @@ class DocumentSummaryExposed8FidelityUnitTest {
             for (String prefix : List.of("", "The son called ")) {
                 String fiveHundred = prefix + "his sister ".repeat(500);
                 String fullRequest = prefix + "his sister ".repeat(5_000);   // about 55 KB, the request limit
-                possessorNanos(claim, fiveHundred, 10);
-                possessorNanos(claim, fullRequest, 1);
+                int[] found = {0};
+                possessorNanos(claim, fiveHundred, 10, found);
+                possessorNanos(claim, fullRequest, 1, found);
                 long tenSmall = Long.MAX_VALUE;
                 long large = Long.MAX_VALUE;
                 for (int round = 0; round < 5; round++) {
-                    tenSmall = Math.min(tenSmall, possessorNanos(claim, fiveHundred, 10));
-                    large = Math.min(large, possessorNanos(claim, fullRequest, 1));
+                    tenSmall = Math.min(tenSmall, possessorNanos(claim, fiveHundred, 10, found));
+                    large = Math.min(large, possessorNanos(claim, fullRequest, 1, found));
                 }
+                // Every timed answer is used, and right at both sizes: 66 calls, each finding the son or, with no prefix, nobody.
+                assertThat(found[0]).as(prefix + "timed calls that found a possessor").isEqualTo(prefix.isEmpty() ? 0 : 66);
                 double growth = large / (tenSmall / 10.0);
                 assertThat(large).as(prefix + "x5000, nanoseconds (catastrophe guard only)").isLessThan(5_000_000_000L);
                 assertThat(growth)
@@ -211,10 +214,15 @@ class DocumentSummaryExposed8FidelityUnitTest {
         assertThat(DocumentSummaryFidelityValidator.possessorOfAnotherPerson(claim, "his sister ".repeat(500))).isNull();
     }
 
-    /** The time of {@code calls} calls in one block, so a short call is measured over more than one scheduler time slice. */
-    private static long possessorNanos(String statement, String reference, int calls) {
+    /**
+     * The time of {@code calls} calls in one block, so a short call is measured over more than one scheduler time slice. Each call
+     * that finds a possessor is counted in {@code found[0]}, so no answer is unused and the caller checks them all.
+     */
+    private static long possessorNanos(String statement, String reference, int calls, int[] found) {
         long started = System.nanoTime();
-        for (int call = 0; call < calls; call++) DocumentSummaryFidelityValidator.possessorOfAnotherPerson(statement, reference);
+        for (int call = 0; call < calls; call++) {
+            if (DocumentSummaryFidelityValidator.possessorOfAnotherPerson(statement, reference) != null) found[0]++;
+        }
         return System.nanoTime() - started;
     }
 
