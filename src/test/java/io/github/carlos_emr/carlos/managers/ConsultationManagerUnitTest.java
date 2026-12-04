@@ -88,7 +88,6 @@ import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Collections;
 import java.util.Date;
-import java.util.GregorianCalendar;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -1038,6 +1037,26 @@ public class ConsultationManagerUnitTest extends CarlosUnitTestBase {
     class OutstandingConsultations {
 
         @Test
+        @DisplayName("a December referral becomes outstanding only after its January anniversary")
+        void shouldAdvanceIntoNextYear_whenCheckingDecemberReferral() {
+            Date referral = java.sql.Date.valueOf("2025-12-31");
+            Date due = java.sql.Date.valueOf("2026-01-31");
+            assertThat(ConsultationManagerImpl.isOutstandingReferral(referral, referral)).isFalse();
+            assertThat(ConsultationManagerImpl.isOutstandingReferral(referral, due)).isFalse();
+            assertThat(ConsultationManagerImpl.isOutstandingReferral(referral, new Date(due.getTime() + 1))).isTrue();
+            assertThat(ConsultationManagerImpl.isOutstandingReferral(null, due)).isFalse();
+        }
+
+        @Test
+        @DisplayName("a month-end referral uses the last day of a shorter month")
+        void shouldUseLastDayOfFebruary_whenCheckingJanuaryMonthEnd() {
+            Date referral = java.sql.Date.valueOf("2024-01-31");
+            Date due = java.sql.Date.valueOf("2024-02-29");
+            assertThat(ConsultationManagerImpl.isOutstandingReferral(referral, due)).isFalse();
+            assertThat(ConsultationManagerImpl.isOutstandingReferral(referral, new Date(due.getTime() + 1))).isTrue();
+        }
+
+        @Test
         @DisplayName("should return true when consultation referral date is more than one month old")
         void shouldReturnTrue_whenReferralDateMoreThanOneMonthOld() {
             // Given - a referral from 2 months ago
@@ -1071,27 +1090,6 @@ public class ConsultationManagerUnitTest extends CarlosUnitTestBase {
 
             // Then
             assertThat(outstanding).isFalse();
-        }
-
-        @Test
-        @DisplayName("should keep the one-month deadline in the next year for a December referral")
-        void shouldApplyOneMonthDeadline_whenReferralIsInDecember() {
-            Date referral = new GregorianCalendar(2026, Calendar.DECEMBER, 15).getTime();
-            Date deadline = new GregorianCalendar(2027, Calendar.JANUARY, 15).getTime();
-            Date overdue = new GregorianCalendar(2027, Calendar.JANUARY, 16).getTime();
-
-            assertThat(ConsultationManagerImpl.isReferralOverdue(referral, deadline)).isFalse();
-            assertThat(ConsultationManagerImpl.isReferralOverdue(referral, overdue)).isTrue();
-        }
-
-        @Test
-        @DisplayName("should ignore consultations without a referral date")
-        void shouldReturnFalse_whenReferralDateIsMissing() {
-            when(mockConsultRequestDao.search(any(ConsultationRequestSearchFilter.class)))
-                .thenReturn(Collections.singletonList(buildRequestSearchRow(TEST_REQUEST_ID, null)));
-
-            assertThat(consultationManager.hasOutstandingConsultations(mockLoggedInInfo, TEST_DEMOGRAPHIC_NO))
-                .isFalse();
         }
 
         @Test

@@ -704,6 +704,36 @@ class CdsClinicalStorageMariaDbIntegrationTest {
     }
 
     @Test
+    void shouldPersistSeparateArchiveDirectionsAndDispensing_withTheInstalledSchema() throws Exception {
+        var regimen = new io.github.carlos_emr.carlos.demographic.cds.contract.CdsNativeExtensionContract.ArchiveRegimen(
+                "Synthetic archive medication", "12345678", "1/2", "bottle", "Take as directed.\nHold if directed.",
+                "Keep refrigerated.\nSupply in original packaging.");
+        var source = Map.of("DrugName", regimen.name(), "DrugIdentificationNumber", regimen.din(),
+                "Quantity", "1/2 bottle", "PrescriptionInstructions", regimen.patientDirections(),
+                "ResidualInfo/DataElement/Name", io.github.carlos_emr.carlos.demographic.cds.contract.CdsNativeExtensionContract.MEDICATION_ARCHIVE_REGIMEN,
+                "ResidualInfo/DataElement/DataType", "string", "ResidualInfo/DataElement/Content", regimen.encode());
+        var normalized = normalization.medication(CdsClinicalFixture.record(directory, "MedicationsAndTreatments", source));
+        var medication = new CdsMedicationPersister(mock(DrugDao.class), mock(PartialDateDao.class), normalization).candidate(42, normalized);
+        try (Session session = factory.openSession()) {
+            var transaction = session.beginTransaction();
+            try {
+                strict(session);
+                session.persist(medication);
+                session.flush();
+                session.clear();
+                var stored = session.find(Drug.class, medication.getId());
+                assertThat(stored.getQuantity()).isEqualTo(regimen.quantity());
+                assertThat(stored.getUnitName()).isEqualTo(regimen.dispenseUnit());
+                assertThat(stored.getSpecial()).isEqualTo(regimen.patientDirections());
+                assertThat(stored.getSpecialInstruction()).isEqualTo(regimen.pharmacyInstructions());
+                assertThat(stored.getRepeat()).isNull();
+            } finally {
+                transaction.rollback();
+            }
+        }
+    }
+
+    @Test
     void shouldRoundTripCompleteMedicationStrengthAndSourceAuthor_withoutTruncationOrInventedDates()
             throws Exception {
         Map<String, String> source = new LinkedHashMap<>();
@@ -982,6 +1012,9 @@ class CdsClinicalStorageMariaDbIntegrationTest {
         drugRow.put("unit", "");
         drugRow.put("unitName", "mL");
         drugRow.put("prn", "1");
+        String ingredients = "[{\"name\":\"A\",\"strength\":\"1\",\"unit\":\"g/100 g\"}]";
+        drugRow.put("BN", "Synthetic liquid");
+        drugRow.put("medication_components", ingredients);
         Map<String, String> rx = new LinkedHashMap<>();
         carrier(
                 rx,
@@ -1034,12 +1067,12 @@ class CdsClinicalStorageMariaDbIntegrationTest {
                 session.flush();
                 Object[] stored =
                         session.createNativeQuery(
-                                        "select quantity, unitName, CAST(prn AS CHAR) from drugs"
+                                        "select quantity, unitName, CAST(prn AS CHAR), medication_components from drugs"
                                                 + " where drugid = :id",
                                         Object[].class)
                                 .setParameter("id", drug.getId())
                                 .getSingleResult();
-                assertThat(stored).containsExactly("100", "mL", "1");
+                assertThat(stored).containsExactly("100", "mL", "1", ingredients);
                 var preventions = new PreventionMergedDemographicDaoImpl();
                 var extensions = new PreventionExtDaoImpl();
                 var dates = new PartialDateDaoImpl();

@@ -1,0 +1,108 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "263b52748ad846e24d479fe949b904c1f4ad028f",
+  "comparisonSha256": "1488108762c668de9b11ee108674e9196a5b5339bc762d3192b6138ee594003f",
+  "baselineCommit": "99fc92bcae3df683d62f0898ba8db08674a75d92",
+  "baselineSourceTree": "263b52748ad846e24d479fe949b904c1f4ad028f",
+  "baselineReportSha256": "20cf22bbd6e13828740579723cca9dd65468ccceb0445b6a4b8cadc9c463b714",
+  "baselineLane": "Focused JDK 25 and JaCoCo 0.8.16 verification of the lab rematch and detailed REST fixes for PR #6443 using local unit and H2 integration suites. Complete release-lane coverage was outside this run.",
+  "baselineTestCounts": {
+    "tests": 935,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineTestCountFormat": "Surefire testcase elements reconciled to the Maven summary.",
+  "baselineTestReportsSha256": "de2e3a3d86be13d54a7948e7e4647ee0c4c6b36f4154cc77b386af6f2127c283",
+  "baselineTestReportsHashFormat": "SHA-256 of a report-relative-name-to-SHA-256 JSON object, sorted keys, compact separators and a final LF",
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.commn.dao.LegacyLabUploadDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.commn.model.DrugMedicationHistoryUnitTest",
+    "io.github.carlos_emr.carlos.demographic.cdsimport.spec.CdsSpecificationCrosswalkUnitTest",
+    "io.github.carlos_emr.carlos.lab.ca.all.CmlCorrectedVersionUnitTest",
+    "io.github.carlos_emr.carlos.lab.ca.all.Hl7textResultsDataUnitTest",
+    "io.github.carlos_emr.carlos.lab.ca.all.LabMeasurementFilingConcurrencyIntegrationTest",
+    "io.github.carlos_emr.carlos.lab.ca.all.LabMeasurementFilingServiceIntegrationTest",
+    "io.github.carlos_emr.carlos.lab.ca.all.LabMeasurementFilingServiceUnitTest",
+    "io.github.carlos_emr.carlos.lab.ca.all.upload.LabMrpTransactionIntegrationTest",
+    "io.github.carlos_emr.carlos.lab.ca.all.upload.MessageUploaderMergedPatientMatchIntegrationTest",
+    "io.github.carlos_emr.carlos.lab.service.CmlVersionFilingIntegrationTest",
+    "io.github.carlos_emr.carlos.lab.service.GenericLabVersionFilingIntegrationTest",
+    "io.github.carlos_emr.carlos.lab.service.LabPatientUnlinkServiceIntegrationTest",
+    "io.github.carlos_emr.carlos.lab.service.LabPatientUnlinkServiceUnitTest",
+    "io.github.carlos_emr.carlos.lab.service.MrpRoutingServiceUnitTest",
+    "io.github.carlos_emr.carlos.lab.service.PatientLabMatchTransactionUnitTest",
+    "io.github.carlos_emr.carlos.lab.service.PatientMatchMeasurementsUnitTest",
+    "io.github.carlos_emr.carlos.prescript.util.DrugStrengthUnitTest",
+    "io.github.carlos_emr.carlos.webserv.conversion.DrugConverterUnitTest",
+    "io.github.carlos_emr.carlos.webserv.conversion.MedicationDetailsUnitTest",
+    "io.github.carlos_emr.carlos.webserv.rest.RxWebServiceEndpointTest",
+    "io.github.carlos_emr.carlos.webserv.rest.RxWebServiceRegressionTest",
+    "io.github.carlos_emr.carlos.webserv.rest.RxWebServiceSecurityUnitTest",
+    "io.github.carlos_emr.carlos.webserv.rest.RxWebServiceUnitTest"
+  ],
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/PatientLabRoutingDao.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "c734e59ec2b7afa6aabee4eca9a5d93ab42c0e48"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/PatientLabRoutingDaoImpl.java": {
+      "lines": 64.0,
+      "instructions": 62.666666666666664,
+      "branches": 68.75,
+      "sourceBlob": "6ab0e03adf5f880f27ef1b518d74c22356895119"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/Drug.java": {
+      "lines": 91.76954732510288,
+      "instructions": 91.9917864476386,
+      "branches": 83.42696629213484,
+      "sourceBlob": "aac4b9cb7283e8aa12ca11d4e1ce91344333646c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/Hl7textResultsData.java": {
+      "lines": 100.0,
+      "instructions": 99.68553459119497,
+      "branches": 98.75,
+      "sourceBlob": "2ef3a75e186087bf5f22b7083ece2ba40a7b31cd"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/LabMeasurementFilingService.java": {
+      "lines": 99.23076923076923,
+      "instructions": 97.9933110367893,
+      "branches": 93.05555555555556,
+      "sourceBlob": "50af7c81fd3a331f291a7a6cd367a516134375f5"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/upload/MessageUploader.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "21a97bbfe194f5541bdb4d3bd5d6fed9c4a493e5"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/on/CommonLabResultData.java": {
+      "lines": 33.333333333333336,
+      "instructions": 31.944444444444443,
+      "branches": 60.0,
+      "sourceBlob": "5fe463746189342b22e505b469681a7748204613"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/RxWebService.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "618b14cf027309538ffd2887377193467706273d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/conversion/DrugConverterImpl.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "6417a7eaac4556e19f682d546b3f7ac0eb8e7d9b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/to/model/DrugTo1.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "fe37a9db653aa8c9bdd408ff4f514f6dbda3ff71"
+    }
+  }
+}

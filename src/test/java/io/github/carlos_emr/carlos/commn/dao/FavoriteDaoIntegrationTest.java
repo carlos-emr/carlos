@@ -21,9 +21,15 @@
  */
 package io.github.carlos_emr.carlos.commn.dao;
 
+import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.ParameterizedTest;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
+import io.github.carlos_emr.carlos.test.builders.ProviderTestBuilder;
 import io.github.carlos_emr.carlos.commn.model.Favorite;
 import io.github.carlos_emr.carlos.commn.dao.utils.EntityDataGenerator;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
@@ -50,6 +56,12 @@ public class FavoriteDaoIntegrationTest extends CarlosTestBase {
 
     @Autowired
     private FavoriteDao dao;
+
+    @BeforeEach
+    void persistFavoriteOwner() {
+        hibernateTemplate.save(ProviderTestBuilder.aProvider().withProviderNo("FAVFIX").build());
+        hibernateTemplate.flush();
+    }
 
     /**
      * Helper to create a Favorite with specific provider number and name.
@@ -103,6 +115,86 @@ public class FavoriteDaoIntegrationTest extends CarlosTestBase {
         assertThat(dao.findByProviderNo("FAVFIX")).hasSize(1);
     }
 
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = "NOFAV")
+    void shouldRefuseCreation_whenTheFavoriteHasNoExistingProvider(String providerNo) {
+        Favorite candidate = new Favorite();
+        candidate.setProviderNo(providerNo);
+        candidate.setName("Unowned favorite");
+
+        assertThatThrownBy(() -> dao.createOrFind(candidate))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Favorite provider is unavailable");
+        assertThat(candidate.getId()).isNull();
+        assertThat(dao.findByProviderNo("FAVFIX")).isEmpty();
+    }
+
+    @ParameterizedTest
+    @CsvSource(value = {"NULL,2", "2,NULL"}, nullValues = "NULL")
+    void shouldDistinguishMissingAndRecordedQuantities_whenFavoritesAreSavedInEitherOrder(String firstAmount, String secondAmount) {
+        Favorite first = new Favorite();
+        first.setProviderNo("FAVFIX");
+        first.setName("Quantity review");
+        first.setQuantity(firstAmount);
+        Favorite saved = dao.createOrFind(first);
+        Favorite second = new Favorite();
+        second.setProviderNo("FAVFIX");
+        second.setName("Quantity review");
+        second.setQuantity(secondAmount);
+
+        Favorite distinct = dao.createOrFind(second);
+        hibernateTemplate.flush();
+        hibernateTemplate.clear();
+
+        assertThat(distinct.getId()).isNotEqualTo(saved.getId());
+        assertThat(dao.find(saved.getId()).getQuantity()).isEqualTo(firstAmount);
+        assertThat(dao.find(distinct.getId()).getQuantity()).isEqualTo(secondAmount);
+        assertThat(dao.findByProviderNo("FAVFIX")).hasSize(2);
+    }
+
+    @Test
+    void shouldCompareTheSeparateStrengthUnit_whenQuantitiesHaveEquivalentSpellings() {
+        Favorite savedMilli = dao.createOrFind(favoriteWithStrengthUnit("mIU", "30.0"));
+        Favorite savedMega = dao.createOrFind(favoriteWithStrengthUnit("MIU", "30"));
+        hibernateTemplate.flush();
+        hibernateTemplate.clear();
+
+        assertThat(savedMega.getId()).isNotEqualTo(savedMilli.getId());
+        Favorite duplicate = dao.findDuplicate(favoriteWithStrengthUnit("MIU", "30.00"));
+        assertThat(duplicate.getId()).isEqualTo(savedMega.getId());
+        assertThat(duplicate.getQuantity()).isEqualTo("30");
+        assertThat(duplicate.getUnit()).isEqualTo("MIU");
+        assertThat(dao.find(savedMilli.getId()).getQuantity()).isEqualTo("30.0");
+        assertThat(dao.findByProviderNo("FAVFIX")).hasSize(2);
+    }
+
+    private static Favorite favoriteWithStrengthUnit(String unit, String quantity) {
+        var favorite = new Favorite();
+        favorite.setProviderNo("FAVFIX");
+        favorite.setName("Synthetic strength unit");
+        favorite.setDosage("10");
+        favorite.setUnit(unit);
+        favorite.setQuantity(quantity);
+        return favorite;
+    }
+
+    @Test
+    void shouldKeepMilliAndMegaInternationalUnitsDistinct_whenSavingFavorites() {
+        var milli = favoriteForSave("Synthetic concentration");
+        milli.setDosage("10 mIU/mL");
+        var mega = favoriteForSave("Synthetic concentration");
+        mega.setDosage("10 MIU/mL");
+        assertThat(milli.Save()).isTrue();
+        assertThat(mega.Save()).isTrue();
+        assertThat(mega.getFavoriteId()).isNotEqualTo(milli.getFavoriteId());
+        var equivalent = favoriteForSave("Synthetic concentration");
+        equivalent.setDosage("10.0 mIU/mL");
+        assertThat(equivalent.Save()).isTrue();
+        assertThat(equivalent.getFavoriteId()).isEqualTo(milli.getFavoriteId());
+        assertThat(dao.findByProviderNo("FAVFIX")).hasSize(2);
+    }
+
     @Test
     void shouldMatchDispensingMode_whenCreatingOtherwiseIdenticalFavorites() {
         var external = favoriteForSave("Dispensing");
@@ -151,6 +243,56 @@ public class FavoriteDaoIntegrationTest extends CarlosTestBase {
     }
 
     @Test
+    @Tag("create")
+    @DisplayName("should create distinct favorite when opt-in medicationDetails explicitly clears components")
+    void shouldNotMatchFavoriteWithComponents_whenOptInDetailsExplicitlyClearsComponents() {
+        Favorite withComponents = new Favorite();
+        withComponents.setProviderNo("FAVFIX");
+        withComponents.setName("Combo");
+        withComponents.setBn("ComboBrand");
+        withComponents.setGn("ComboGeneric 500mg/125mg");
+        withComponents.setDosage("500mg/125mg");
+        withComponents.setSpecial("Take 1 tab BID");
+        withComponents.setMedicationComponents("[{\"name\":\"Amoxicillin\",\"strength\":\"500\",\"unit\":\"mg\"}]");
+        withComponents.setExactMedicationDetails(true);
+        Favorite persisted = dao.createOrFind(withComponents);
+
+        // The DAO reuses a favourite for a non-exact candidate with omitted components.
+        Favorite legacyCandidate = new Favorite();
+        legacyCandidate.setProviderNo("FAVFIX");
+        legacyCandidate.setName("Combo");
+        legacyCandidate.setBn("ComboBrand");
+        legacyCandidate.setGn("ComboGeneric 500mg/125mg");
+        legacyCandidate.setDosage("500mg/125mg");
+        legacyCandidate.setSpecial("Take 1 tab BID");
+        legacyCandidate.setMedicationComponents(null);
+        legacyCandidate.setExactMedicationDetails(false);
+        assertThat(dao.createOrFind(legacyCandidate).getId()).isEqualTo(persisted.getId());
+
+        // Explicit opt-in medicationDetails with cleared null components creates a distinct row.
+        Favorite clearedCandidate = new Favorite();
+        clearedCandidate.setProviderNo("FAVFIX");
+        clearedCandidate.setName("Combo");
+        clearedCandidate.setBn("ComboBrand");
+        clearedCandidate.setGn("ComboGeneric 500mg/125mg");
+        clearedCandidate.setDosage("500mg/125mg");
+        clearedCandidate.setSpecial("Take 1 tab BID");
+        clearedCandidate.setMedicationComponents(null);
+        clearedCandidate.setExactMedicationDetails(true);
+        Favorite cleared = dao.createOrFind(clearedCandidate);
+
+        assertThat(cleared.getId()).isNotEqualTo(persisted.getId());
+        assertThat(cleared.getMedicationComponents()).isNull();
+        Favorite recordedEmpty = new Favorite();
+        org.springframework.beans.BeanUtils.copyProperties(clearedCandidate, recordedEmpty, "id", "rowVersion");
+        recordedEmpty.setMedicationComponents("[]");
+        recordedEmpty.setExactMedicationDetails(true);
+        assertThat(dao.createOrFind(recordedEmpty).getId()).isNotEqualTo(cleared.getId());
+        assertThat(dao.createOrFind(clearedCandidate).getId()).isEqualTo(cleared.getId());
+        assertThat(dao.findByProviderNo("FAVFIX")).hasSize(3);
+    }
+
+    @Test
     void shouldReuseFavorite_whenOptionalClinicalMetadataIsNull() {
         var original = favoriteForSave("Legacy null metadata");
         original.setRegionalIdentifier(null);
@@ -163,6 +305,131 @@ public class FavoriteDaoIntegrationTest extends CarlosTestBase {
 
         assertThat(repeated.getFavoriteId()).isEqualTo(original.getFavoriteId());
         assertThat(dao.findByProviderNo("FAVFIX")).hasSize(1);
+    }
+
+    @Test
+    void reusesEquivalentStrengthSpellingAndKeepsRecordedComponents() {
+        var original = favoriteForSave("Combination");
+        original.setGN("Synthetic 250.0mg");
+        original.setDosage("250.0mg");
+        assertThat(original.Save()).isTrue();
+
+        var equivalent = favoriteForSave("Combination");
+        equivalent.setGN("Synthetic 250mg");
+        equivalent.setDosage("250mg");
+        assertThat(equivalent.Save()).isTrue();
+        assertThat(equivalent.getFavoriteId()).isEqualTo(original.getFavoriteId());
+
+        String components = "[{\"name\":\"Synthetic\",\"strength\":\"250\",\"unit\":\"mg\"}]";
+        var documented = favoriteForSave("Combination");
+        documented.setGN("Synthetic 250mg");
+        documented.setDosage("250mg");
+        documented.setMedicationComponents(components);
+        assertThat(documented.Save()).isTrue();
+        assertThat(documented.getFavoriteId()).isNotEqualTo(original.getFavoriteId());
+        assertThat(dao.find(documented.getFavoriteId()).getMedicationComponents()).isEqualTo(components);
+        assertThat(dao.find(original.getFavoriteId()).getMedicationComponents()).isNull();
+        assertThat(dao.find(original.getFavoriteId()).getDosage()).isEqualTo("250.0mg");
+
+        var repeated = favoriteForSave("Combination");
+        repeated.setGN("Synthetic 250mg");
+        repeated.setDosage("250mg");
+        repeated.setMedicationComponents(components);
+        assertThat(repeated.Save()).isTrue();
+        assertThat(repeated.getFavoriteId()).isEqualTo(documented.getFavoriteId());
+        assertThat(dao.findByProviderNo("FAVFIX")).hasSize(2);
+
+        Favorite legacyNulls = new Favorite();
+        legacyNulls.setProviderNo("FAVFIX");
+        legacyNulls.setName("LegacyNullBounds");
+        legacyNulls.setBn("Synthetic brand");
+        legacyNulls.setGcnSeqno("0");
+        legacyNulls.setCustomName("Synthetic drug");
+        org.springframework.test.util.ReflectionTestUtils.setField(legacyNulls, "takeMin", null);
+        org.springframework.test.util.ReflectionTestUtils.setField(legacyNulls, "takeMax", null);
+        legacyNulls.setFrequencyCode("OD");
+        legacyNulls.setDuration("7");
+        legacyNulls.setDurationUnit("D");
+        legacyNulls.setQuantity("7");
+        org.springframework.test.util.ReflectionTestUtils.setField(legacyNulls, "repeat", null);
+        legacyNulls.setNosubs(false);
+        legacyNulls.setPrn(false);
+        legacyNulls.setSpecial("Legacy PRN text");
+        legacyNulls.setGn("Synthetic generic");
+        legacyNulls.setAtc("ORIGINAL");
+        legacyNulls.setRegionalIdentifier("");
+        legacyNulls.setUnit("");
+        legacyNulls.setUnitName("tablet");
+        legacyNulls.setMethod("");
+        legacyNulls.setRoute("");
+        legacyNulls.setDrugForm("");
+        org.springframework.test.util.ReflectionTestUtils.setField(legacyNulls, "customInstructions", null);
+        legacyNulls.setDosage("");
+        dao.persist(legacyNulls);
+        hibernateTemplate.flush();
+        hibernateTemplate.clear();
+
+        var resavedLegacy = new io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData.Favorite(
+                0, "FAVFIX", "LegacyNullBounds", "Synthetic brand", "0", "Synthetic drug", 0, 0, "OD", "7", "D",
+                "7", 0, false, false, "Legacy PRN text", "Synthetic generic", "ORIGINAL",
+                "", "", "tablet", "", "", "", false, "");
+        assertThat(resavedLegacy.Save()).isTrue();
+        assertThat(resavedLegacy.getFavoriteId()).isNotEqualTo(legacyNulls.getId());
+        assertThat(dao.find(resavedLegacy.getFavoriteId()).getRecordedRepeat()).isZero();
+        assertThat(dao.find(legacyNulls.getId()).getRecordedRepeat()).isNull();
+        var historical = dao.find(legacyNulls.getId());
+        assertThat(dao.findDuplicate(historical).getId()).isEqualTo(legacyNulls.getId());
+        var source = dao.find(legacyNulls.getId());
+        source.setTakeMin(2f);
+        var copy = source.copyWithName("Copied historical minimum");
+        // A different row with an explicit zero must not replace this copy's original SQL NULL.
+        var recordedZero = source.copyWithName(copy.getName());
+        recordedZero.setTakeMax(0f);
+        dao.persist(recordedZero);
+        hibernateTemplate.flush();
+        assertThat(dao.findDuplicate(copy)).isNull();
+        dao.persist(copy);
+        hibernateTemplate.flush();
+        hibernateTemplate.clear();
+        var read = dao.find(copy.getId());
+        assertThat(read.recordedTakeMin()).isEqualTo(2f);
+        assertThat(read.recordedTakeMax()).isNull();
+        assertThat(dao.findDuplicate(read).getId()).isEqualTo(copy.getId());
+
+        // Exact medicationDetails distinguishes trailing whitespace / case differences on quantity and unitName.
+        Favorite exactA = new Favorite();
+        assertThat(exactA.getGcnSeqno()).isEqualTo("0");
+        exactA.setProviderNo("FAVFIX");
+        exactA.setName("ExactUnitCase");
+        exactA.setBn("Synthetic Exact");
+        exactA.setQuantity("7.50");
+        exactA.setUnitName("mL");
+        exactA.setSpecial("Take 7.5 mL");
+        exactA.setExactMedicationDetails(true);
+        Favorite persistedExactA = dao.createOrFind(exactA);
+        assertThat(persistedExactA.getId()).isNotNull();
+
+        Favorite exactDiffUnitCase = new Favorite();
+        exactDiffUnitCase.setProviderNo("FAVFIX");
+        exactDiffUnitCase.setName("ExactUnitCase");
+        exactDiffUnitCase.setBn("Synthetic Exact");
+        exactDiffUnitCase.setQuantity("7.50");
+        exactDiffUnitCase.setUnitName("ml");
+        exactDiffUnitCase.setSpecial("Take 7.5 mL");
+        exactDiffUnitCase.setExactMedicationDetails(true);
+        Favorite persistedDiffUnitCase = dao.createOrFind(exactDiffUnitCase);
+        assertThat(persistedDiffUnitCase.getId()).isNotNull().isNotEqualTo(persistedExactA.getId());
+
+        Favorite exactDiffQtySpace = new Favorite();
+        exactDiffQtySpace.setProviderNo("FAVFIX");
+        exactDiffQtySpace.setName("ExactUnitCase");
+        exactDiffQtySpace.setBn("Synthetic Exact");
+        exactDiffQtySpace.setQuantity("7.50 ");
+        exactDiffQtySpace.setUnitName("mL");
+        exactDiffQtySpace.setSpecial("Take 7.5 mL");
+        exactDiffQtySpace.setExactMedicationDetails(true);
+        Favorite persistedDiffQtySpace = dao.createOrFind(exactDiffQtySpace);
+        assertThat(persistedDiffQtySpace.getId()).isNotNull().isNotEqualTo(persistedExactA.getId());
     }
 
     private void setClinicalField(io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData.Favorite favorite, String field) {
@@ -276,5 +543,65 @@ public class FavoriteDaoIntegrationTest extends CarlosTestBase {
 
             assertThat(found).isNull();
         }
+
+        @Test
+        @Tag("create")
+        @DisplayName("should compare dosage verbatim for exact candidates while normalizing legacy candidates in createOrFind")
+        void shouldCompareDosageVerbatim_whenCandidateUsesExactMedicationDetails() {
+            Favorite base = new Favorite();
+            base.setProviderNo("FAVFIX");
+            base.setName("BaseFav");
+            base.setBn("Amoxil");
+            base.setGn("Amoxicillin");
+            base.setSpecial("Take 1 cap TID");
+            base.setDosage("250mg");
+            Favorite createdBase = dao.createOrFind(base);
+            hibernateTemplate.flush();
+
+            Favorite legacyEquivalent = new Favorite();
+            legacyEquivalent.setProviderNo("FAVFIX");
+            legacyEquivalent.setName("BaseFav");
+            legacyEquivalent.setBn("Amoxil");
+            legacyEquivalent.setGn("Amoxicillin");
+            legacyEquivalent.setSpecial("Take 1 cap TID");
+            legacyEquivalent.setDosage("250.0mg");
+            assertThat(dao.createOrFind(legacyEquivalent).getId()).isEqualTo(createdBase.getId());
+
+            Favorite exactSpaced = new Favorite();
+            exactSpaced.setProviderNo("FAVFIX");
+            exactSpaced.setName("BaseFav");
+            exactSpaced.setBn("Amoxil");
+            exactSpaced.setGn("Amoxicillin");
+            exactSpaced.setSpecial("Take 1 cap TID");
+            exactSpaced.setDosage(" 250mg ");
+            exactSpaced.setExactMedicationDetails(true);
+            Favorite createdExact = dao.createOrFind(exactSpaced);
+            hibernateTemplate.flush();
+            assertThat(createdExact.getId()).isNotEqualTo(createdBase.getId());
+            assertThat(createdExact.getDosage()).isEqualTo(" 250mg ");
+        }
     }
+
+    @Test
+    void shouldMatchOnlyRecordedFavoriteIngredientsInEitherCreationOrderAndPreserveDecimalEquivalence() {
+        String ingredients = "[{\"name\":\"Synthetic\",\"strength\":\"5\",\"unit\":\"mg\"}]";
+        for (boolean detailedFirst : List.of(false, true)) {
+            String name = "Components " + detailedFirst;
+            var first = favoriteForSave(name);
+            first.setMedicationComponents(detailedFirst ? ingredients : null);
+            first.setQuantity("30.0");
+            first.Save();
+            var other = favoriteForSave(name);
+            other.setMedicationComponents(detailedFirst ? null : ingredients);
+            other.setQuantity("30");
+            other.Save();
+            assertThat(other.getFavoriteId()).isNotEqualTo(first.getFavoriteId());
+            var same = favoriteForSave(name);
+            same.setMedicationComponents(detailedFirst ? ingredients : null);
+            same.setQuantity("30");
+            same.Save();
+            assertThat(same.getFavoriteId()).isEqualTo(first.getFavoriteId());
+        }
+    }
+
 }

@@ -25,6 +25,7 @@ import io.github.carlos_emr.carlos.demographic.cds.contract.CdsCategory;
 import io.github.carlos_emr.carlos.demographic.cdsexport.dto.*;
 import io.github.carlos_emr.carlos.demographic.cdsexport.engine.CdsExportRunControl;
 import io.github.carlos_emr.carlos.demographic.cdsexport.support.CdsExportReviewException;
+import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsMedicationRenewalHistory;
 import io.github.carlos_emr.carlos.utility.CdsImportKeys;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -517,6 +518,16 @@ public class CdsExportClinicalOccurrenceService {
                             if (imported.putIfAbsent(refs.getFirst().id(), address) != null)
                                 ambiguous();
                         }
+                    // The occurrence scan consumes imported entries as they are emitted.
+                    // Later renewals may still need the earlier import's verified receipt.
+                    Map<String, String> renewalSources = table.equals("drugs") ? Map.copyOf(imported) : Map.of();
+                    var archiveEvents = new CdsMedicationRenewalHistory.ArchiveEvents();
+                    if (table.equals("drugs")) {
+                        var chronology = rows.forEach(lease, patient, tables, table, source.manifest(),
+                                bounds.fields(), bounds.bytes(), 67_108_864, control,
+                                row -> archiveEvents.observeOrder(CdsExportMedicationRenewalHistory.order(patient.patient(), row)));
+                        if (!chronology.equals(source.capture())) scope();
+                    }
                     var usedFields = new HashSet<String>();
                     // [0] child rows (precision, reasons, drug references) taken by the window of
                     // their owner, over every window; [1] the child rows the capture holds.
@@ -561,6 +572,7 @@ public class CdsExportClinicalOccurrenceService {
                     taken[0] = Math.addExact(taken[0], lookups.taken());
                     taken[1] = lookups.children();
                     long[] emitted = {0};
+                    var renewalHistory = table.equals("drugs") ? new CdsExportMedicationRenewalHistory(archiveEvents.history()) : null;
                     var finished =
                             rows.forEach(
                                     lease,
@@ -576,6 +588,9 @@ public class CdsExportClinicalOccurrenceService {
                                         streams.requireActive();
                                         patient.require(lease);
                                         String id = row.fields().get(idColumn);
+                                        // The capture reads drug ids in order. Include earlier orders outside
+                                        // this window so a renewal's evidence survives every window boundary.
+                                        var importedOrigin = renewalHistory == null ? null : renewalHistory.recordOrder(patient.patient(), row);
                                         if (!window.contains(id)) {
                                             // A row with no id belongs to no window: refused.
                                             if (id == null) scope();
@@ -602,7 +617,8 @@ public class CdsExportClinicalOccurrenceService {
                                                                         dates,
                                                                         providers,
                                                                         references.remove(id),
-                                                                        indications);
+                                                                        indications,
+                                                                        renewalHistory.dispensingUnitState(index, renewalSources, id, importedOrigin));
                                                 fields = mapping.fields();
                                                 content =
                                                         writer ->

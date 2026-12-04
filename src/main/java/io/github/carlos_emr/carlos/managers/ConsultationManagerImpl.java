@@ -49,6 +49,7 @@ import java.util.Set;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import org.apache.commons.lang3.time.DateUtils;
 import org.openpdf.text.DocumentException;
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.commn.dao.ClinicDAO;
@@ -231,20 +232,12 @@ public class ConsultationManagerImpl implements ConsultationManager {
 
         List<ConsultationRequestSearchResult> results = search(loggedInInfo, filter);
         Date now = new Date();
-        for (ConsultationRequestSearchResult result : results) {
-            Date referralDate = result.getReferralDate();
-            if (referralDate != null && isReferralOverdue(referralDate, now)) {
-                return true;
-            }
-        }
-        return false;
+        return results.stream().map(ConsultationRequestSearchResult::getReferralDate)
+                .anyMatch(referralDate -> isOutstandingReferral(referralDate, now));
     }
 
-    static boolean isReferralOverdue(Date referralDate, Date asOf) {
-        Calendar deadline = Calendar.getInstance();
-        deadline.setTime(referralDate);
-        deadline.add(Calendar.MONTH, 1);
-        return asOf.after(deadline.getTime());
+    static boolean isOutstandingReferral(Date referralDate, Date asOf) {
+        return referralDate != null && asOf.after(DateUtils.addMonths(referralDate, 1));
     }
 
     @Override

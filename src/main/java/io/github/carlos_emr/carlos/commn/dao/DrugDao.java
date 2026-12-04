@@ -30,6 +30,7 @@
  */
 package io.github.carlos_emr.carlos.commn.dao;
 
+import java.util.Collection;
 import java.util.Date;
 import java.util.List;
 
@@ -50,6 +51,17 @@ public interface DrugDao extends AbstractDao<Drug>, CdsExportPatientTableReadDao
 
     /** Atomically archives an active drug owned by the patient; returns one only to the winning request. */
     int archiveIfActive(int drugId, int demographicNo, String reason, Date archivedDate);
+
+    /**
+     * Copies active indications and the precision of unchanged dates in the caller's transaction.
+     * Missing rows, different patients, and different products leave the replacement untouched.
+     *
+     * @param sourceId int identifier of the original prescription
+     * @param replacementId int identifier of the newly persisted replacement for the same patient and product
+     * @param sameWrittenDate boolean whether to retain the written date's recorded precision
+     * @param sameStartDate boolean whether to retain the start date's recorded precision
+     */
+    void copyVersionDetails(int sourceId, int replacementId, boolean sameWrittenDate, boolean sameStartDate);
 
     public List<Drug> findByPrescriptionId(Integer prescriptionId);
 
@@ -94,6 +106,9 @@ public interface DrugDao extends AbstractDao<Drug>, CdsExportPatientTableReadDao
     public List<Drug> findByDemographicIdAndRegion(int demographicNo, String regionalIdentifier);
 
     public List<Drug> findByDemographicIdAndDrugId(int demographicNo, Integer drugId);
+
+    /** Selected prescription rows belonging to this patient, including their archived history. */
+    List<Drug> findSelectedForPatient(int demographicNo, Collection<Integer> drugIds);
 
     public List<Object[]> findDrugsAndPrescriptions(int demographicNo);
 

@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/model/Favorites.java",
+  "kind": "floor",
+  "floor": {
+    "branches": 100.0,
+    "instructions": 100.0,
+    "lines": 100.0,
+    "sourceBlob": "cb8298f2d8aef860097d63f75ce81b56ac00369d"
+  },
+  "evidenceSha256": "44187ddaaa7bdb727d4147670f47f6c1c01bca3362d41367233d51a1c6581b16"
+}

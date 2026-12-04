@@ -1,0 +1,44 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "6bbe16ab5265a0662f2ec0814e375dcc646c07a4",
+  "comparisonSha256": "55d485ec93c00070fdb74ccdaa1e359e4ed20c805fb454d94935bed95a598a28",
+  "baselineCommit": "048c325d894a1b12b8f41b0b2687d01742520a31",
+  "baselineSourceTree": "6bbe16ab5265a0662f2ec0814e375dcc646c07a4",
+  "baselineTestSourceTree": "cc64497060648bf3e1a54b4df49b3d2a4cc2e5b4",
+  "baselineReportSha256": "c331dc18c940f5bda5aa7b29bc2f0458349f9318e61f3e24361e6c642c2aecaa",
+  "baselineLane": "PR 6443 focused JDK 25 prescription data and renewal regression tests",
+  "baselineTestCounts": {
+    "tests": 167,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineTestCountFormat": "Distinct Surefire testcase identities verified by scripts/ci/junit_evidence.py.",
+  "baselineTestReportsSha256": "05a6f0ca2d62742706488ae193284fe889337f5a18a52308cf5817b8bf04dee6",
+  "baselineTestReportsHashFormat": "SHA-256 of sorted compact JSON mapping report names to SHA-256 digests, followed by LF.",
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.prescript.data.RxPrescriptionDataRenewalDefaultsIntegrationTest",
+    "io.github.carlos_emr.carlos.prescript.data.RxPrescriptionDataRenewalDefaultsUnitTest",
+    "io.github.carlos_emr.carlos.prescript.data.RxPrescriptionDataUnitTest",
+    "io.github.carlos_emr.carlos.prescript.pageUtil.RxWriteScript2ActionWriteIsolationUnitTest"
+  ],
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/prescript/data/RxPrescriptionData.java": {
+      "lines": 66.89497716894977,
+      "instructions": 58.29363360762235,
+      "branches": 49.51923076923077,
+      "sourceBlob": "c22113828baf0afb45df72b8d0f7897f40c61e5c"
+    }
+  },
+  "measuredCounters": {
+    "src/main/java/io/github/carlos_emr/carlos/prescript/data/RxPrescriptionData.java": {
+      "coveredLines": 293,
+      "missedLines": 145,
+      "coveredInstructions": 1346,
+      "missedInstructions": 963,
+      "coveredBranches": 103,
+      "missedBranches": 105
+    }
+  }
+}

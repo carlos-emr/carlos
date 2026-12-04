@@ -21,6 +21,8 @@
  */
 package io.github.carlos_emr.carlos.demographic.cdsexport.service;
 
+import io.github.carlos_emr.carlos.demographic.cds.contract.CdsNativeExtensionContract;
+import io.github.carlos_emr.carlos.prescript.util.RxUtil;
 import io.github.carlos_emr.carlos.demographic.cdsimport.dto.CdsMedicationDto;
 import io.github.carlos_emr.carlos.demographic.cdsexport.dto.CdsExportMedicationDto;
 import io.github.carlos_emr.carlos.demographic.cdsexport.dto.CdsExportMedicationDto.Field;
@@ -73,12 +75,12 @@ public final class CdsExportPreparedMedicationMapper {
         // A quantity unit restored from a CARLOS sender's carrier (#6198) came from a Quantity
         // written as the amount followed by that unit ("100 mL"); the same rendering keeps the
         // retained carrier and the standard element in agreement.
-        put(
-                values,
-                Field.Quantity,
-                source.quantity() != null && source.quantityUnit() != null
-                        ? source.quantity() + " " + source.quantityUnit().strip()
-                        : source.quantity());
+        String quantity = source.writtenDirections() == null
+                ? source.quantity() != null && source.quantityUnit() != null
+                        ? source.quantity() + " " + source.quantityUnit().strip() : source.quantity()
+                : CdsNativeExtensionContract.ArchiveRegimen.standardElement(
+                        RxUtil.recordedDispenseText(source.quantity(), source.quantityUnit()), 1024);
+        put(values, Field.Quantity, quantity);
         put(values, Field.RefillQuantity, source.refillQuantity());
         put(values, Field.NumberOfRefills, source.repeats());
         flag(values, Field.LongTermMedication, source.longTerm());
@@ -89,7 +91,8 @@ public final class CdsExportPreparedMedicationMapper {
         put(values, Field.TreatmentType, source.treatmentType());
         put(values, Field.PrescriptionStatus, source.prescriptionStatus());
         put(values, Field.Notes, source.providerNotes());
-        put(values, Field.PrescriptionInstructions, source.pharmacyInstructions());
+        put(values, Field.PrescriptionInstructions, source.writtenDirections() == null ? source.pharmacyInstructions()
+                : CdsNativeExtensionContract.ArchiveRegimen.standardElement(source.writtenDirections().text(), 32768));
         put(values, Field.DispenseInterval, source.dispenseInterval());
         put(values, Field.ProtocolIdentifier, source.protocol());
         put(values, Field.PriorPrescriptionReferenceIdentifier, source.priorPrescription());

@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/prescript/data/RxPrescriptionData.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "c22113828baf0afb45df72b8d0f7897f40c61e5c"
+  },
+  "evidenceSha256": "9280024a75508c54fe2add8fcc04bb1c349f7762eba2ac9f2c8a5d4651fdd064"
+}

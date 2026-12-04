@@ -1,0 +1,57 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "98da30110b4e96a7a1349f444438eafe4a7f4a73",
+  "comparisonSha256": "452de0a18696413ea6f79b932e0d07c6c284614006cf74c8169bddbe37415417",
+  "baselineCommit": "b5f2a22c15976de459e40eda08587728703aa612",
+  "baselineSourceTree": "98da30110b4e96a7a1349f444438eafe4a7f4a73",
+  "baselineTestSourceTree": "6cd30d6ef6d48aafc1c0ea2ccec761441aa975c3",
+  "baselineReportSha256": "1ff563e9a42d8f7e64efcb58d18ede3f6ddff4cfa85f7fc6d65aa0b5ca596f56",
+  "baselineLane": "Focused JDK 25 Maven and JaCoCo 0.8.16 run covering the chart annotation, prescribing and affected medication reader tests on PR #6443. The existing release floors remain in force.",
+  "baselineTestCounts": {
+    "tests": 630,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineTestCountFormat": "Distinct Surefire testcase identities verified by scripts/ci/junit_evidence.py.",
+  "baselineTestReportsSha256": "983fd6b0b0c68c27dfbe803ac56335179799d3e4d6e132685f17f7e7c9beb689",
+  "baselineTestReportsHashFormat": "SHA-256 of sorted compact JSON mapping report names to SHA-256 digests, followed by LF.",
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsClinicalPersisterUnitTest",
+    "io.github.carlos_emr.carlos.demographic.pageUtil.DemographicExportAction42ActionDosageFormatUnitTest",
+    "io.github.carlos_emr.carlos.prescript.data.RxPrescriptionDataImportedRefillsUnitTest",
+    "io.github.carlos_emr.carlos.prescript.data.RxPrescriptionDataNullRepeatUnitTest",
+    "io.github.carlos_emr.carlos.prescript.data.RxPrescriptionDataRenewalDefaultsUnitTest",
+    "io.github.carlos_emr.carlos.prescript.data.RxPrescriptionPatientIsolationUnitTest",
+    "io.github.carlos_emr.carlos.prescript.pageUtil.RxRePrescribe2ActionUnitTest",
+    "io.github.carlos_emr.carlos.prescript.pageUtil.RxWriteScript2ActionCardCorrectionUnitTest",
+    "io.github.carlos_emr.carlos.webserv.rest.RxWebServiceUnitTest"
+  ],
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/prescript/data/RxPrescriptionData.java": {
+      "lines": 92.91338582677166,
+      "instructions": 86.56565656565657,
+      "branches": 76.11940298507463,
+      "sourceBlob": "270aa9d64d3a964b17d1da95270600e5ea1cdd26"
+    }
+  },
+  "measuredCounters": {
+    "src/main/java/io/github/carlos_emr/carlos/prescript/data/RxPrescriptionData.java": {
+      "coveredLines": 354,
+      "missedLines": 27,
+      "coveredInstructions": 1714,
+      "missedInstructions": 266,
+      "coveredBranches": 102,
+      "missedBranches": 32
+    }
+  },
+  "baselineSuiteCounterCollisions": [
+    {
+      "suite": "io.github.carlos_emr.carlos.webserv.rest.RxWebServiceUnitTest",
+      "declaredTests": 77,
+      "executedCases": 80,
+      "reason": "Surefire nested-container method-name collision"
+    }
+  ]
+}

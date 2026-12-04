@@ -95,7 +95,9 @@ test('legacy WriteScript distinguishes no guidance and unavailable responses', (
   const start = legacy.indexOf('function getRenalDosingInformation(');
   const end = legacy.indexOf('getRenalDosingInformation();', start);
   assert.ok(start >= 0 && end > start);
-  const code = legacy.slice(start, end).replace(/<%.*?%>/g, '/carlos');
+  const code = legacy.slice(start, end)
+    .replace(/<carlos:encode\s+value='<%= atcCode %>'\s+context="uriComponent"\s*\/>/g, 'TEST')
+    .replace(/<%.*?%>/g, '/carlos');
   for (const [transport, expected] of [
     [{status: 200, responseJSON: {renalState: 'no-guidance'}}, ''],
     [{status: 503, responseText: ''}, 'unavailable']
