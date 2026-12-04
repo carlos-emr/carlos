@@ -425,6 +425,16 @@ deliberately whether your site needs them, and if so add the narrowest
 exclusion that works to your own local-exclusions-before-crs.conf and record
 why you made that trade.
 
+The CSRF token argument (CSRF-TOKEN) is exempted from the SQLi and XSS
+families only in a request whose every CSRF-TOKEN value has the token's own
+shape (A-Z and 0-9 in dash-separated groups of four; crs-overrides.conf, ids
+10150-10151), because its dashes score as SQL characters at higher paranoia
+levels. Any other value is inspected like every other argument. Earlier
+packages exempted the argument on every request from
+RESPONSE-999-EXCLUSION-RULES-AFTER-CRS.conf, which let a payload in it through
+on GET and on the routes CSRFGuard does not check. If dpkg kept a locally
+edited copy of that file on upgrade, delete its two `!ARGS:CSRF-TOKEN` lines.
+
 For anything else, the supported response is: reproduce it, read
 `carlos-ctl waf tail` for the rule id and the matched variable, and add the
 NARROWEST exclusion that works to one of YOUR OWN exclusion files:
