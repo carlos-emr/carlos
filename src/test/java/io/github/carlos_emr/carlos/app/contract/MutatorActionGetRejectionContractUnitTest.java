@@ -286,6 +286,11 @@ class MutatorActionGetRejectionContractUnitTest {
      */
     private static final Set<String> CONDITIONAL_MUTATORS =
             Set.of(
+                    // Read is GET; refresh/approval mutation intent is POST-only. Focused unit covers both GET and HEAD.
+                    "io.github.carlos_emr.carlos.integration.patientportal.web.PortalDeviceApproval2Action",
+                    // Read and page are GET; send and refresh are POST-only. PortalDelivery2ActionUnitTest
+                    // shouldRejectMutationGetHeadAndUnknownPost_beforeBeanOrPatientWork drives GET, HEAD and POST.
+                    "io.github.carlos_emr.carlos.integration.patientportal.web.PortalDelivery2Action",
                     "io.github.carlos_emr.carlos.admin.lookUpLists.LookupListManager2Action",
 "io.github.carlos_emr.carlos.prescript.pageUtil.RxFavoriteGroups2Action",
 "io.github.carlos_emr.carlos.report.pageUtil.RptDemographicReport2Action",
@@ -1236,7 +1241,11 @@ class MutatorActionGetRejectionContractUnitTest {
             if ((source.contains("SC_METHOD_NOT_ALLOWED") || source.contains("methodNotAllowed("))
                     && (source.contains("\"POST\".equals(")
                             || source.contains("\"POST\".equalsIgnoreCase(")
-                            || source.contains(".equalsIgnoreCase(\"POST\")"))) {
+                            || source.contains(".equalsIgnoreCase(\"POST\")")
+                            // A route that reads on GET and writes on POST picks the verb it expects:
+                            // (read ? "GET" : "POST").equals(request.getMethod()) (PortalDelivery2Action).
+                            || source.contains("\"POST\").equals(")
+                            || source.contains("\"POST\").equalsIgnoreCase("))) {
                 out.add(className);
             }
         }
@@ -1259,6 +1268,41 @@ class MutatorActionGetRejectionContractUnitTest {
                 """);
         assertThat(scanCandidates(sourceRoot)).contains(
                 "io.github.carlos_emr.carlos.integration.patientportal.web.FuturePortal2Action");
+    }
+
+    @Test
+    void shouldDiscoverNewPortalMutator_whenTheVerbIsChosenByTernary(
+            @org.junit.jupiter.api.io.TempDir Path sourceRoot) throws Exception {
+        Path source = sourceRoot.resolve(
+                "io/github/carlos_emr/carlos/integration/patientportal/web/FutureReadWritePortal2Action.java");
+        Files.createDirectories(source.getParent());
+        Files.writeString(source, """
+                class FutureReadWritePortal2Action {
+                    void execute() {
+                        boolean read = "read".equals(request.getParameter("method"));
+                        if (!(read ? "GET" : "POST").equals(request.getMethod())) return methodNotAllowed(response);
+                    }
+                }
+                """);
+        assertThat(scanCandidates(sourceRoot)).contains(
+                "io.github.carlos_emr.carlos.integration.patientportal.web.FutureReadWritePortal2Action");
+    }
+
+    @Test
+    void shouldNotDiscoverAnAction_whenItNeverChecksForPost(
+            @org.junit.jupiter.api.io.TempDir Path sourceRoot) throws Exception {
+        Path source = sourceRoot.resolve(
+                "io/github/carlos_emr/carlos/integration/patientportal/web/FutureReadOnlyPortal2Action.java");
+        Files.createDirectories(source.getParent());
+        Files.writeString(source, """
+                class FutureReadOnlyPortal2Action {
+                    void execute() {
+                        if (!"GET".equals(request.getMethod())) return methodNotAllowed(response);
+                    }
+                }
+                """);
+        assertThat(scanCandidates(sourceRoot)).doesNotContain(
+                "io.github.carlos_emr.carlos.integration.patientportal.web.FutureReadOnlyPortal2Action");
     }
 
     private static boolean isInScope(String fullyQualifiedClassName) {
