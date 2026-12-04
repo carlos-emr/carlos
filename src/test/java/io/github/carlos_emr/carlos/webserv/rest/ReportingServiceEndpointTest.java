@@ -212,6 +212,16 @@ class ReportingServiceEndpointTest extends CarlosRestTestBase {
             assertThat(response.getStatus()).isEqualTo(400);
             org.mockito.Mockito.verifyNoInteractions(mockDemographicSetsManager);
         }
+
+        @Test
+        @DisplayName("should answer 400 when the name is empty")
+        void shouldAnswer400_whenTheNameIsEmpty() {
+            Response response = request().path("/reporting/demographicSets/demographicSet")
+                    .query("name", "").get();
+
+            assertThat(response.getStatus()).isEqualTo(400);
+            org.mockito.Mockito.verifyNoInteractions(mockDemographicSetsManager);
+        }
     }
 
     /** Tests for GET /reporting/eformReportTool/list endpoint. */
