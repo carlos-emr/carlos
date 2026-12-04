@@ -165,7 +165,7 @@ class McedtCredentialConsumerUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldKeepAFeedbackErrorFromBecomingAStorageFailure() throws Exception {
+    void shouldKeepAFeedbackErrorFromBecomingAStorageFailure() {
         var request = spy(authenticatedRequest());
         var feedbackError = new IllegalStateException("FAKE request attribute failure");
         doThrow(feedbackError).when(request).setAttribute("isPassChange", Boolean.TRUE);
@@ -388,6 +388,7 @@ class McedtCredentialConsumerUnitTest extends CarlosUnitTestBase {
         var reads = new AtomicInteger();
         var builtPasswords = new ConcurrentLinkedQueue<String>();
         var props = mock(CarlosProperties.class);
+        var publishedDelegate = mock(EDTDelegate.class);
         var serviceId = "FAKE-publication-service";
         when(credentials.getPassword(any())).thenAnswer(call -> {
             if (reads.getAndIncrement() == 0) {
@@ -401,31 +402,36 @@ class McedtCredentialConsumerUnitTest extends CarlosUnitTestBase {
                 var properties = mockStatic(CarlosProperties.class);
                 var builders = mockConstruction(EdtClientBuilder.class, (builder, context) -> {
                     builtPasswords.add(((EdtClientBuilderConfig) context.arguments().get(0)).getUserNameTokenPassword());
-                    when(builder.build(EDTDelegate.class)).thenReturn(mock(EDTDelegate.class));
+                    when(builder.build(EDTDelegate.class)).thenReturn(publishedDelegate);
                 })) {
             properties.when(CarlosProperties::getInstance).thenReturn(props);
             var delayed = executor.submit(() -> {
+                var refreshedDelegate = mock(EDTDelegate.class);
                 try (var spring = mockStatic(SpringUtils.class);
                         var workerProperties = mockStatic(CarlosProperties.class);
                         var actions = mockStatic(ActionUtils.class);
                         var workerBuilders = mockConstruction(EdtClientBuilder.class, (builder, context) -> {
                             builtPasswords.add(((EdtClientBuilderConfig) context.arguments().get(0)).getUserNameTokenPassword());
-                            when(builder.build(EDTDelegate.class)).thenReturn(mock(EDTDelegate.class));
+                            when(builder.build(EDTDelegate.class)).thenReturn(refreshedDelegate);
                         })) {
                     spring.when(() -> SpringUtils.getBean(McedtCredentialService.class)).thenReturn(credentials);
                     workerProperties.when(CarlosProperties::getInstance).thenReturn(props);
                     actions.when(ActionUtils::getServiceIds).thenReturn(List.of(serviceId));
                     if (refresh) {
                         DelegateFactory.refreshDelegates();
+                        assertEquals(1, workerBuilders.constructed().size());
                         return null;
                     }
-                    return DelegateFactory.getEDTDelegateInstance(serviceId);
+                    EDTDelegate delegate = DelegateFactory.getEDTDelegateInstance(serviceId);
+                    assertTrue(workerBuilders.constructed().isEmpty());
+                    return delegate;
                 }
             });
             try {
                 assertTrue(oldRead.await(5, TimeUnit.SECONDS));
                 EDTDelegate newer = DelegateFactory.getEDTDelegateInstance(serviceId);
-                assertNotNull(newer);
+                assertSame(publishedDelegate, newer);
+                assertEquals(1, builders.constructed().size());
                 resumeOld.countDown();
                 EDTDelegate result = delayed.get(10, TimeUnit.SECONDS);
                 assertFalse(builtPasswords.contains("FAKE-obsolete"), "An older observation replaced the current delegate");

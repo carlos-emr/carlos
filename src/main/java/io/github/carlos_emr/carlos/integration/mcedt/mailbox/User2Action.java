@@ -44,6 +44,8 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 public class User2Action extends ActionSupport {
+    private static final String IS_PASSWORD_CHANGE = "isPassChange";
+
     HttpServletRequest request = ServletActionContext.getRequest();
     HttpServletResponse response = ServletActionContext.getResponse();
 
@@ -81,21 +83,25 @@ public class User2Action extends ActionSupport {
         if (actor == null) {
             throw new SecurityException("MCEDT password change requires an authenticated provider");
         }
+        Boolean changed;
         try {
             credentials.savePassword(getPassword(), actor);
-        } catch (PasswordSaveException | UnexpectedRollbackException failure) {
+            changed = true;
+        } catch (PasswordSaveException | UnexpectedRollbackException _) {
             MiscUtils.getLogger().warn("MCEDT password change failed; credential storage was not updated");
-            request.setAttribute("isPassChange", false);
-            return SUCCESS;
-        } catch (RuntimeException failure) {
+            changed = false;
+        } catch (RuntimeException _) {
             // Commit acknowledgement and afterCommit failures can surface after the database saves.
             MiscUtils.getLogger().warn("MCEDT password change could not be confirmed; credential storage may have been updated");
-            request.removeAttribute("isPassChange");
-            request.setAttribute("isPassChangeUnconfirmed", true);
-            return SUCCESS;
+            changed = null;
         }
 
-        request.setAttribute("isPassChange", true);
+        if (changed == null) {
+            request.removeAttribute(IS_PASSWORD_CHANGE);
+            request.setAttribute("isPassChangeUnconfirmed", true);
+        } else {
+            request.setAttribute(IS_PASSWORD_CHANGE, changed);
+        }
         return SUCCESS;
     }
 

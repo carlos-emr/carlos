@@ -150,16 +150,15 @@ public class DelegateFactory {
             String password = currentPassword();
             byte[] fingerprint = passwordFingerprint(password);
             synchronized (edtDelegates) {
-                if (observedGeneration != cacheGeneration) {
-                    continue;
+                if (observedGeneration == cacheGeneration) {
+                    // Explicit refresh still rebuilds clients for certificate/config changes.
+                    for (String serviceId : ActionUtils.getServiceIds()) {
+                        edtDelegates.put(serviceId, newDelegate(serviceId, password));
+                        credentialFingerprints.put(serviceId, fingerprint);
+                        cacheGeneration++;
+                    }
+                    break;
                 }
-                // Explicit refresh still rebuilds clients for certificate/config changes.
-                for (String serviceId : ActionUtils.getServiceIds()) {
-                    edtDelegates.put(serviceId, newDelegate(serviceId, password));
-                    credentialFingerprints.put(serviceId, fingerprint);
-                    cacheGeneration++;
-                }
-                break;
             }
         }
         // Suggests for the Garbage Collector to run in an effort to clean up any lingering connections
