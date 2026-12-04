@@ -34,6 +34,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.mockito.Mock;
 
@@ -105,6 +106,40 @@ class FlowSheetCustom2ActionTest extends CarlosWebTestBase {
 
         assertThat(mockRequest.getAttribute("errorMessage")).isEqualTo("Invalid rule definition.");
         verify(mockFlowSheetCustomizationDao, never()).persist(any());
+    }
+
+    @Test
+    void shouldKeepTheRecommendation_whenAnOptionalEditorRowIsBlank() throws Exception {
+        allowPrivilege("_flowsheet", "w");
+        allowPrivilege("_demographic", "w");
+        addRequestParameters(Map.of("method", "update", "updater", "1", "flowsheet", "synthetic",
+                "measurement_type", "WT", "display_name", "Weight", "guideline", "", "graphable", "yes",
+                "value_name", "Weight"));
+        addRequestParameters(Map.of("strength1", "warning", "text1", "Review weight",
+                "type1c1", "monthrange", "param1c1", "", "value1c1", "",
+                "type1c2", "monthrange", "param1c2", "WT", "value1c2", "3 - 6"));
+        var config = mock(MeasurementTemplateFlowSheetConfig.class);
+        when(config.getFlowSheet("synthetic")).thenReturn(new MeasurementFlowSheet());
+        when(config.getItemFromObject(any())).thenCallRealMethod();
+        when(config.getItemFromString(anyString())).thenCallRealMethod();
+
+        try (var configLookup = mockStatic(MeasurementTemplateFlowSheetConfig.class)) {
+            configLookup.when(MeasurementTemplateFlowSheetConfig::getInstance).thenReturn(config);
+            assertThat(executeAction(new FlowSheetCustom2Action())).isEqualTo(ActionSupport.SUCCESS);
+        }
+
+        var saved = ArgumentCaptor.forClass(FlowSheetCustomization.class);
+        verify(mockFlowSheetCustomizationDao).persist(saved.capture());
+        assertThat(saved.getValue().getAction()).isEqualTo(FlowSheetCustomization.UPDATE);
+        var reloaded = config.getItemFromString(saved.getValue().getPayload());
+        assertThat(reloaded.getRecommendations()).singleElement().satisfies(rule -> {
+            assertThat(rule.getText()).isEqualTo("Review weight");
+            assertThat(rule.getRecommendationCondition()).singleElement().satisfies(condition -> {
+                assertThat(condition.getType()).isEqualTo("monthrange");
+                assertThat(condition.getParam()).isEqualTo("WT");
+                assertThat(condition.getValue()).isEqualTo("3 - 6");
+            });
+        });
     }
 
     @Test

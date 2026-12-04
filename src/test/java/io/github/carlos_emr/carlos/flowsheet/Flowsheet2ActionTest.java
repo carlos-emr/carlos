@@ -17,6 +17,7 @@ import io.github.carlos_emr.carlos.utility.XmlUtils;
 import io.github.carlos_emr.carlos.commn.dao.FlowSheetUserCreatedDao;
 import io.github.carlos_emr.carlos.commn.dao.ValidationsDao;
 import io.github.carlos_emr.carlos.commn.model.Validations;
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.TargetColour;
 import io.github.carlos_emr.carlos.test.base.CarlosWebTestBase;
 
 import java.io.StringReader;
@@ -113,6 +114,43 @@ class Flowsheet2ActionTest extends CarlosWebTestBase {
         assertThat(root.getChild("header", namespace).getChild("item", namespace)
                 .getChild("rules", namespace).getChild("recommendation", namespace).getAttributeValue("message"))
                 .isEqualTo(message);
+    }
+
+    @Test
+    void shouldExtendTheExistingTarget_whenAnAdminAddsAConditionWithoutAValue() throws Exception {
+        var flowsheet = new FlowSheetUserCreated();
+        flowsheet.setXmlContent("""
+                <flowsheet xmlns="flowsheets.oscarehr.org" name="synthetic">
+                  <header display_name="General">
+                    <item measurement_type="WT">
+                      <ruleset><rule indicationColor="HIGH"><condition type="getDataAsDouble" value="&gt;75"/></rule></ruleset>
+                    </item>
+                  </header>
+                </flowsheet>
+                """);
+        when(mockFlowSheetUserCreatedDao.find(1)).thenReturn(flowsheet);
+        addRequestParameters(Map.of("method", "saveFlowsheetItemTarget", "flowsheetId", "1", "measurementType", "WT",
+                "indicator", "HIGH", "type", "isFemale", "value", ""));
+
+        assertThat(executeAction(new Flowsheet2Action())).isEqualTo(ActionSupport.NONE);
+        assertThat(mockResponse.getStatus()).isEqualTo(200);
+        verify(mockFlowSheetUserCreatedDao).merge(flowsheet);
+        var root = XmlUtils.createSecureSAXBuilder().build(new StringReader(flowsheet.getXmlContent())).getRootElement();
+        var namespace = root.getNamespace();
+        var targets = root.getChild("header", namespace).getChild("item", namespace)
+                .getChild("ruleset", namespace).getChildren("rule", namespace);
+        assertThat(targets).hasSize(1);
+        var reloaded = new TargetColour(targets.getFirst());
+        assertThat(reloaded.getIndicationColor()).isEqualTo("HIGH");
+        assertThat(reloaded.getTargetConditions()).satisfiesExactly(
+                threshold -> {
+                    assertThat(threshold.getType()).isEqualTo("getDataAsDouble");
+                    assertThat(threshold.getValue()).isEqualTo(">75");
+                },
+                condition -> {
+                    assertThat(condition.getType()).isEqualTo("isFemale");
+                    assertThat(condition.getValue()).isNull();
+                });
     }
 
     @Test
