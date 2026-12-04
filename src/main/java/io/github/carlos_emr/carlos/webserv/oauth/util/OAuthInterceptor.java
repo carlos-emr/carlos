@@ -368,10 +368,13 @@ public class OAuthInterceptor implements PhaseInterceptor<Message> {
      *
      * <p>Address windows live in a size-bounded cache, so a flood of distinct addresses cannot grow memory
      * without limit; an address evicted early merely starts a fresh window. Thread-safe.
+     *
+     * <p>Public so the session REST surface's {@code AuthenticationInInterceptor} ({@code /ws/rs}) can bound its
+     * {@code REST WS: NOT AUTHORIZED} rows the same way (F-19); each interceptor keeps its own instance.
      */
-    static final class FailureAuditBudget {
+    public static final class FailureAuditBudget {
 
-        enum Decision {
+        public enum Decision {
             /** Write the ordinary failure row. */
             AUDIT,
             /** Write one notice that this address's rows are suppressed for the rest of the window. */
@@ -382,9 +385,9 @@ public class OAuthInterceptor implements PhaseInterceptor<Message> {
             SUPPRESS
         }
 
-        static final long WINDOW_MILLIS = 60_000L;
-        static final int PER_ADDRESS_LIMIT = 10;
-        static final int SERVER_WIDE_LIMIT = 300;
+        public static final long WINDOW_MILLIS = 60_000L;
+        public static final int PER_ADDRESS_LIMIT = 10;
+        public static final int SERVER_WIDE_LIMIT = 300;
         private static final int MAX_TRACKED_ADDRESSES = 10_000;
         private static final String UNKNOWN_ADDRESS = "unknown";
 
@@ -395,11 +398,11 @@ public class OAuthInterceptor implements PhaseInterceptor<Message> {
                 .build();
         private final Window serverWindow = new Window();
 
-        FailureAuditBudget(LongSupplier clock) {
+        public FailureAuditBudget(LongSupplier clock) {
             this.clock = clock;
         }
 
-        Decision admit(String address) {
+        public Decision admit(String address) {
             long now = clock.getAsLong();
             String key = (address == null || address.isBlank()) ? UNKNOWN_ADDRESS : address;
             int addressCount = addressWindows.get(key, k -> new Window()).increment(now);

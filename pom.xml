@@ -1407,7 +1407,7 @@
                 </exclusion>
             </exclusions>
         </dependency>
-        <!-- LoggingIn/OutInterceptor beans in spring_ws.xml and cxf.xml. -->
+        <!-- LoggingIn/OutInterceptor beans in spring_ws.xml. -->
         <dependency>
             <groupId>org.apache.cxf</groupId>
             <artifactId>cxf-rt-features-logging</artifactId>

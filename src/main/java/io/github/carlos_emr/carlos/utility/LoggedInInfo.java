@@ -112,9 +112,18 @@ public final class LoggedInInfo implements Serializable {
      * This method should be used for browser requests / end user requests.
      * This will pick out the session from the request object. It doesn't attempt
      * to get it from the requestAttributes.
+     *
+     * <p>Never creates a session: a request without one has nobody signed in, so the answer is
+     * {@code null}. Asking who is signed in used to call {@code request.getSession()}, which let any
+     * anonymous request that reached such a check (the {@code /ws/rs} authentication interceptor among
+     * them) allocate a session held for the full session timeout (F-19).
+     *
+     * @return the signed-in user held by the request's existing session, or {@code null} when the
+     *         request has no session or its session holds none
      */
     public static LoggedInInfo getLoggedInInfoFromSession(HttpServletRequest request) {
-        return (getLoggedInInfoFromSession(request.getSession()));
+        HttpSession session = request.getSession(false);
+        return session == null ? null : getLoggedInInfoFromSession(session);
     }
 
     /**
