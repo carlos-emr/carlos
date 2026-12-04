@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/util/DrlLiteral.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 94.28571428571429,
+    "instructions": 92.85714285714286,
+    "branches": 79.41176470588235,
+    "sourceBlob": "27a3f0048e4c04bb2c1232967d0d049dae5789c4"
+  },
+  "evidenceSha256": "3a5498b5232363cdcc9fd88ea45a8cd1894c6721bf3d1e94ef76b07229deee31"
+}
