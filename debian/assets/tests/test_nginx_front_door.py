@@ -1,0 +1,356 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (C) 2026 CARLOS Contributors
+"""Routing rules of the packaged nginx front door (debian/assets/nginx).
+
+These pin what the site file does with a request, by reading it the way nginx
+does: the server-level raw-URI guard first, then an exact location, then the
+regex locations in file order, then the longest prefix. The request path is
+normalised as nginx normalises $uri (percent-decoding, merged slashes, `.` and
+`..` resolved) before the location match; the raw form is what the guard sees.
+
+  * Plain HTTP answers an unknown Host with 444 from a catch-all that is the
+    first server on the HTTP listeners, and never declares default_server
+    (Debian's stock default site already does; two on one port stop nginx).
+    A Host naming the server's own address is sent to HTTPS on that address.
+  * The HTTPS redirect is built from $server_name, never the client's Host.
+  * JavaMelody (/carlos/monitoring and below) is refused at the edge.
+  * A raw path segment that Tomcat would empty or collapse (`;x`, `.;x`,
+    `%2e;x`) is refused before any path-scoped rule is consulted.
+  * The session REST API (/carlos/ws/rs) has its own generous request zone.
+
+Run (from the repository root):
+    python3 -m unittest discover -s debian/assets/tests
+"""
+
+import re
+import unittest
+from pathlib import Path
+from urllib.parse import unquote
+
+ROOT = Path(__file__).resolve().parents[3]
+SITE = ROOT / "debian" / "assets" / "nginx" / "carlos-emr.conf"
+LIMITS = ROOT / "debian" / "assets" / "nginx" / "conf.d" / "carlos-emr-limits.conf"
+
+LISTEN_HTTP = "/etc/carlos-emr/nginx/listen-http.conf"
+LISTEN_HTTPS = "/etc/carlos-emr/nginx/listen-https.conf"
+SERVER_NAME = "/etc/carlos-emr/nginx/server-name.conf"
+
+
+def tokenize(text):
+    """nginx configuration tokens: words, quoted strings (as ('q', text)) and
+    the three punctuation tokens. A `#` starts a comment only at a token
+    boundary, as in nginx, so a quoted regex may contain one."""
+    tokens, i, n = [], 0, len(text)
+    while i < n:
+        c = text[i]
+        if c.isspace():
+            i += 1
+        elif c == "#":
+            while i < n and text[i] != "\n":
+                i += 1
+        elif c in "{};":
+            tokens.append(c)
+            i += 1
+        elif c in "\"'":
+            j, buf = i + 1, []
+            while text[j] != c:
+                if text[j] == "\\" and text[j + 1] == c:
+                    buf.append(c)
+                    j += 2
+                    continue
+                buf.append(text[j])
+                j += 1
+            tokens.append(("q", "".join(buf)))
+            i = j + 1
+        else:
+            j = i
+            while j < n and not text[j].isspace() and text[j] not in "{};\"'":
+                j += 1
+            tokens.append(text[i:j])
+            i = j
+    return tokens
+
+
+def parse(tokens, pos=0):
+    """[(directive, [args], children-or-None)] for one block."""
+    items, current = [], []
+    while pos < len(tokens):
+        tok = tokens[pos]
+        if tok == ";":
+            items.append((current[0], current[1:], None))
+            current, pos = [], pos + 1
+        elif tok == "{":
+            children, pos = parse(tokens, pos + 1)
+            items.append((current[0], current[1:], children))
+            current = []
+        elif tok == "}":
+            return items, pos + 1
+        else:
+            current.append(tok[1] if isinstance(tok, tuple) else tok)
+            pos += 1
+    return items, pos
+
+
+def site():
+    return parse(tokenize(SITE.read_text(encoding="utf-8")))[0]
+
+
+def servers():
+    return [children for name, _, children in site() if name == "server"]
+
+
+def directives(block, name):
+    return [args for d, args, _ in block if d == name]
+
+
+def includes(block):
+    return [args[0] for args in directives(block, "include")]
+
+
+def https_server():
+    matches = [s for s in servers() if LISTEN_HTTPS in includes(s)]
+    assert len(matches) == 1, "exactly one HTTPS server block"
+    return matches[0]
+
+
+def redirect_server():
+    matches = [s for s in servers()
+               if LISTEN_HTTP in includes(s) and SERVER_NAME in includes(s)]
+    assert len(matches) == 1, "exactly one named plain-HTTP server block"
+    return matches[0]
+
+
+def normalise(raw_path):
+    """$uri as nginx derives it from a request path: percent-decoded, repeated
+    slashes merged, `.` and `..` segments resolved."""
+    path = re.sub(r"/{2,}", "/", unquote(raw_path.split("?", 1)[0]))
+    segments = path.split("/")[1:]
+    out = []
+    for i, segment in enumerate(segments):
+        last = i == len(segments) - 1
+        if segment in (".", ".."):
+            if segment == ".." and out:
+                out.pop()
+            if last:
+                out.append("")  # a trailing dot segment leaves a directory
+            continue
+        out.append(segment)
+    return "/" + "/".join(out)
+
+
+def route(raw_path):
+    """('guard', code) when a server-level `if` answers, else the location
+    (modifier, pattern, body) nginx would select for the HTTPS server."""
+    server = https_server()
+    for name, args, body in server:
+        if name == "if" and args[:2] == ["($request_uri", "~"]:
+            pattern = args[2]
+            if pattern.endswith(")"):
+                pattern = pattern[:-1]
+            if re.search(pattern, raw_path):
+                return ("guard", directives(body, "return")[0][0])
+    uri = normalise(raw_path)
+    locations = [(args, body) for name, args, body in server if name == "location"]
+    for args, body in locations:
+        if args[0] == "=" and args[1] == uri:
+            return ("=", args[1], body)
+    prefix = None
+    for args, body in locations:
+        if len(args) == 1 and uri.startswith(args[0]):
+            if prefix is None or len(args[0]) > len(prefix[1]):
+                prefix = ("", args[0], body)
+    for args, body in locations:
+        if args[0] in ("~", "~*"):
+            flags = re.IGNORECASE if args[0] == "~*" else 0
+            if re.search(args[1], uri, flags):
+                return (args[0], args[1], body)
+    return prefix
+
+
+def answer(raw_path):
+    """What the front door does with a request for raw_path:
+    ('refused', code) or ('proxied', limit_req zone or None)."""
+    chosen = route(raw_path)
+    if chosen[0] == "guard":
+        return ("refused", chosen[1])
+    body = chosen[2]
+    returns = directives(body, "return")
+    if returns:
+        return ("refused", returns[0][0])
+    assert directives(body, "proxy_pass"), f"{raw_path} selects a location that neither returns nor proxies"
+    zones = [a[0].split("=", 1)[1] for a in directives(body, "limit_req")]
+    return ("proxied", zones[0] if zones else None)
+
+
+def limit_req_zones():
+    text = LIMITS.read_text(encoding="utf-8")
+    return {m.group(1): int(m.group(2))
+            for m in re.finditer(r"^limit_req_zone\s+\S+\s+zone=(\w+):\S+\s+rate=(\d+)r/s;", text, re.M)}
+
+
+class TestPlainHttpRedirect(unittest.TestCase):
+
+    def test_redirect_is_built_from_the_configured_server_name(self):
+        catch_all_location = [body for name, args, body in redirect_server()
+                              if name == "location" and args == ["/"]][0]
+        self.assertEqual(directives(catch_all_location, "return"),
+                         [["308", "https://$server_name$request_uri"]])
+
+    def test_no_redirect_in_the_site_echoes_the_client_host(self):
+        text = SITE.read_text(encoding="utf-8")
+        for line in text.splitlines():
+            if re.match(r"\s*return\s+30\d", line):
+                with self.subTest(line=line.strip()):
+                    self.assertNotRegex(line, r"\$(host|http_host)\b")
+
+
+class TestUnknownHostCatchAll(unittest.TestCase):
+
+    def test_first_server_is_a_444_catch_all_on_the_http_listeners(self):
+        first = servers()[0]
+        self.assertIn(LISTEN_HTTP, includes(first))
+        self.assertNotIn(SERVER_NAME, includes(first))
+        self.assertEqual(directives(first, "return"), [["444"]])
+
+    def test_catch_all_is_listed_before_the_redirect_server(self):
+        # Without default_server, the default for an address:port is the
+        # first server nginx loads that listens on it.
+        ordered = servers()
+        self.assertGreater(ordered.index(redirect_server()), 0)
+
+    def test_site_never_declares_a_default_server(self):
+        # Debian's stock /etc/nginx/sites-enabled/default already holds
+        # `listen 80 default_server`; the postinst keeps a customised one. A
+        # second default_server on the same address:port fails `nginx -t`.
+        tokens = [t for t in tokenize(SITE.read_text(encoding="utf-8")) if isinstance(t, str)]
+        self.assertNotIn("default_server", tokens)
+        self.assertFalse([t for t in tokens if t.startswith("default_server")])
+
+    def test_a_client_that_typed_the_servers_own_address_is_sent_to_https_on_it(self):
+        # README.Debian section 5 supports reaching a LAN install by IP
+        # address. The redirect target is the address the connection arrived
+        # on, never a value the client chose, and only when the Host header
+        # names that same address; every other unknown Host still gets 444.
+        first = servers()[0]
+        self.assertEqual(
+            [(args, body) for name, args, body in first if name == "if"],
+            [(["($host", "=", "$server_addr)"],
+              [("return", ["308", "https://$server_addr$request_uri"], None)])])
+
+    def test_catch_all_name_cannot_match_or_collide_with_a_real_host(self):
+        names = [n for args in directives(servers()[0], "server_name") for n in args]
+        self.assertEqual(len(names), 1)
+        self.assertTrue(names[0].endswith(".invalid"), names)
+
+
+class TestMonitoringIsRefused(unittest.TestCase):
+
+    def test_javamelody_and_everything_below_it_is_refused(self):
+        for path in ("/carlos/monitoring", "/carlos/monitoring?part=heap",
+                     "/carlos/monitoring/", "/carlos/monitoring/x",
+                     "/carlos;jsessionid=x/monitoring", "/carlos/monitoring;x",
+                     "/CARLOS/Monitoring", "/carlos/%6Donitoring", "/carlos//monitoring",
+                     "/carlos/x/../monitoring", "/carlos/%2e%2e/carlos/monitoring",
+                     "/carlos/;x/monitoring", "/carlos/x/;y/../monitoring",
+                     "/carlos/x/.;y/../monitoring"):
+            with self.subTest(path=path):
+                self.assertEqual(answer(path)[0], "refused")
+
+    def test_other_routes_named_monitoring_still_reach_the_application(self):
+        self.assertEqual(answer("/carlos/PageMonitoringService")[0], "proxied")
+
+    def test_opt_in_hook_is_a_glob_after_the_refusal(self):
+        # A glob that matches nothing is not an error, so the hook costs
+        # nothing until an operator creates the file; listed after the refusal
+        # so only an exact-match location in it can take precedence.
+        server = https_server()
+        hook = "/etc/carlos-emr/nginx/monitoring-access[.]conf"
+        self.assertIn(hook, includes(server))
+        positions = [i for i, (name, args, _) in enumerate(server)
+                     if (name == "location" and "monitoring" in args[-1])
+                     or (name == "include" and args == [hook])]
+        self.assertEqual(len(positions), 2)
+        self.assertEqual(server[positions[0]][0], "location")
+
+
+class TestRawPathGuard(unittest.TestCase):
+
+    def test_segments_tomcat_would_empty_or_collapse_are_refused(self):
+        for path in ("/carlos/;x/login", "/carlos/x/;y/../login", "/carlos/x/.;y/../login",
+                     "/carlos/x/%2e;y/../login", "/carlos/x/%2E%2E;y/login",
+                     "/carlos/;x/mfa/loginMfa", "/carlos/;x/ws/LoginService",
+                     "/;x/drugref2/DrugrefService", "/carlos/.;x/login",
+                     "/carlos/..;x/drugref2/DrugrefService", "/carlos/;jsessionid=x"):
+            with self.subTest(path=path):
+                self.assertEqual(answer(path), ("refused", "400"))
+
+    def test_ordinary_matrix_parameters_and_query_strings_pass(self):
+        for path, expected in (("/carlos/login;jsessionid=x", ("proxied", "carlos_login")),
+                               ("/carlos/file.;x", ("proxied", None)),
+                               ("/carlos/provider/providercontrol?x=/;y", ("proxied", None)),
+                               ("/carlos/ws/rs;x/a", ("proxied", "carlos_wsrest"))):
+            with self.subTest(path=path):
+                self.assertEqual(answer(path), expected)
+
+    def test_guard_runs_at_server_level_before_any_location(self):
+        guards = [args for name, args, _ in https_server()
+                  if name == "if" and args[:1] == ["($request_uri"]]
+        self.assertEqual(len(guards), 1)
+
+
+class TestSessionRestThrottle(unittest.TestCase):
+
+    def test_zone_is_declared_and_generous(self):
+        zones = limit_req_zones()
+        self.assertIn("carlos_wsrest", zones)
+        self.assertGreaterEqual(zones["carlos_wsrest"], 30)
+        # its own budget: higher than every credential/API zone
+        for other, rate in zones.items():
+            if other != "carlos_wsrest":
+                self.assertGreater(zones["carlos_wsrest"], rate, other)
+
+    def test_every_session_rest_variant_uses_the_rest_zone(self):
+        for path in ("/carlos/ws/rs", "/carlos/ws/rs/status/checkIfAuthed",
+                     "/carlos/ws/rs/schedule/day/today", "/carlos/ws/rs;x/a",
+                     "/carlos;jsessionid=x/ws/rs/a", "/carlos/ws;x/rs/a", "/CARLOS/WS/RS/a"):
+            with self.subTest(path=path):
+                self.assertEqual(answer(path), ("proxied", "carlos_wsrest"))
+
+    def test_rest_location_bursts_generously_without_a_connection_ceiling(self):
+        _, _, body = route("/carlos/ws/rs/x")
+        limits = directives(body, "limit_req")
+        self.assertEqual(len(limits), 1)
+        burst = int(re.search(r"burst=(\d+)", " ".join(limits[0])).group(1))
+        self.assertGreaterEqual(burst, 100)
+        self.assertIn("nodelay", limits[0])
+        self.assertEqual(directives(body, "limit_req_status"), [["429"]])
+        self.assertEqual(directives(body, "limit_conn"), [])
+        # add_header does not inherit into a block that declares its own
+        self.assertIn("/etc/nginx/snippets/carlos-emr-headers.conf", includes(body))
+        self.assertIn("/etc/carlos-emr/nginx/proxy-params.conf", includes(body))
+
+    def test_names_that_only_start_with_rs_are_not_the_rest_api(self):
+        self.assertNotEqual(answer("/carlos/ws/rsx"), ("proxied", "carlos_wsrest"))
+        self.assertNotEqual(answer("/carlos/ws/services/x"), ("proxied", "carlos_wsrest"))
+
+
+class TestRouterModel(unittest.TestCase):
+    """The helpers above must agree with nginx on paths whose answer is not in
+    question, or every assertion built on them is meaningless."""
+
+    def test_normalise_matches_nginx_uri_rules(self):
+        for raw, uri in (("/carlos//x/../login", "/carlos/login"), ("/carlos/%6cogin", "/carlos/login"),
+                         ("/carlos/./x/", "/carlos/x/"), ("/carlos/x?y=/../z", "/carlos/x"),
+                         ("/carlos/x/..", "/carlos/"), ("/", "/")):
+            with self.subTest(raw=raw):
+                self.assertEqual(normalise(raw), uri)
+
+    def test_existing_routes_resolve_as_before(self):
+        self.assertEqual(answer("/drugref2/DrugrefService"), ("refused", "404"))
+        self.assertEqual(answer("/carlos/ws/SystemInfoService"), ("refused", "404"))
+        self.assertEqual(answer("/carlos/login"), ("proxied", "carlos_login"))
+        self.assertEqual(answer("/carlos/provider/providercontrol"), ("proxied", None))
+
+
+if __name__ == "__main__":
+    unittest.main()

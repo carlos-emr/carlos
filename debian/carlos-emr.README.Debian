@@ -445,6 +445,51 @@ SQL-injection probe is still blocked.
 
 Do not leave a system holding patient data in detect-only mode.
 
+What the front door refuses before the rule set sees it
+
+  * Plain HTTP (port 80) answers only the configured name. A request for
+    CARLOS_SERVER_NAME is redirected to https://CARLOS_SERVER_NAME/, built
+    from the configured name, never from the client's Host header. A request
+    naming this server's own IPv4 address is redirected to HTTPS on that
+    address, so typing the LAN address still works. Any other Host, or none,
+    has its connection closed without a response (nginx's 444). That
+    catch-all carries no default_server flag, so it cannot collide with
+    another site: if you kept your own default site on port 80 (the postinst
+    leaves a customised /etc/nginx/sites-enabled/default in place), that site
+    answers unknown names instead. HTTPS is unchanged.
+
+  * /carlos/monitoring and everything below it (the JavaMelody monitoring
+    pages) answers 404. To open it to an administration network, create
+    /etc/carlos-emr/nginx/monitoring-access.conf holding one EXACT-match
+    location (exact, so nothing below the page is opened with it):
+
+        location = /carlos/monitoring {
+            allow 192.168.10.0/24;
+            deny all;
+            include /etc/nginx/snippets/carlos-emr-headers.conf;
+            proxy_pass http://carlos_backend;
+            include /etc/carlos-emr/nginx/proxy-params.conf;
+        }
+
+    then run `sudo nginx -t && sudo systemctl reload nginx`. The site includes
+    that file only when it exists, and the package never writes it. The page
+    still asks for a Tomcat account in the "monitoring" role, which this
+    package does not create. Delete the file and reload to close it again.
+
+  * The session REST API, /carlos/ws/rs, is rate-limited per client address
+    (carlos_wsrest in conf.d/carlos-emr-limits.conf: 50 requests a second,
+    bursts of 200; excess answers 429), far above what a whole clinic behind
+    one NAT address sends.
+
+  * A path segment that is empty or a dot segment and carries a ";" parameter
+    (/carlos/;x/login, /carlos/x/.;y/../login) answers 400: Tomcat strips the
+    parameter and would serve a path other than the one nginx's own rules
+    (the login rate limit, the monitoring refusal) checked. Tomcat itself
+    answers 400 to the same shapes, to encoded dot segments and encoded
+    control characters (rejectSuspiciousURIs), and to a raw " < > or ` in a
+    query string. Integrations must percent-encode those; browsers already
+    encode the first three.
+
 
 6. The database and its schema
 ------------------------------
