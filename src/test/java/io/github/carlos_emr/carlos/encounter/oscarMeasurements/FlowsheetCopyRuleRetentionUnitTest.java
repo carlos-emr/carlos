@@ -30,8 +30,10 @@ import io.github.carlos_emr.carlos.decisionSupport.model.DSDemographicAccess;
 import io.github.carlos_emr.carlos.drools.DroolsHelper;
 import io.github.carlos_emr.carlos.dxresearch.bean.dxResearchBeanHandler;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementTypeBeanHandler;
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementsDataBean;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementsDataBeanHandler;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.data.ImportMeasurementTypes;
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.MeasurementDSHelper;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.Recommendation;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.RuleBaseCreator;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.TargetColour;
@@ -66,6 +68,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.kie.api.KieBase;
+import org.kie.api.runtime.KieSession;
 import org.mockito.MockedConstruction;
 import org.mockito.MockedStatic;
 import org.mockito.Mockito;
@@ -81,6 +84,7 @@ import static org.mockito.Mockito.mockConstruction;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
@@ -400,6 +404,94 @@ class FlowsheetCopyRuleRetentionUnitTest extends CarlosUnitTestBase {
         assertThatThrownBy(() -> flowsheet.getMessages(noReadings))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("issue4433-absent.drl");
+    }
+
+    @Test
+    void shouldStayUnavailable_whenAConfiguredRulesFileCannotCompile(@TempDir Path directory) throws Exception {
+        writeRules(directory, "clinic-rules.drl", uniqueRules("WT"));
+        MeasurementFlowSheet flowsheet = parse(diabetesDefinition());
+        assertThat(flowsheet.ruleBase).isNotNull();
+
+        try (var _ = measurementRulesDirectory(directory); var drools = mockStatic(DroolsHelper.class)) {
+            drools.when(() -> DroolsHelper.createKieBaseFromDrl(anyString()))
+                    .thenThrow(new IllegalStateException("Rule compiler unavailable"));
+            flowsheet.loadRuleBase("clinic-rules.drl");
+        }
+
+        assertThat(flowsheet.itemRulesLoaded()).isFalse();
+        assertThatThrownBy(() -> flowsheet.getMessages(new MeasurementInfo("1")))
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("clinic-rules.drl");
+    }
+
+    @Test
+    void shouldLoadConfiguredHtml_forBothDisplays(@TempDir Path directory) throws Exception {
+        Files.writeString(directory.resolve("clinic.html"), "<p>Clinic measurement guidance</p>");
+        MeasurementFlowSheet flowsheet = new MeasurementFlowSheet();
+        flowsheet.setTopHTMLFileName("clinic.html");
+        CarlosProperties properties = mock(CarlosProperties.class);
+        when(properties.getProperty("MEASUREMENT_DS_HTML_DIRECTORY")).thenReturn(directory.toString());
+
+        try (var settings = mockStatic(CarlosProperties.class)) {
+            settings.when(CarlosProperties::getInstance).thenReturn(properties);
+            assertThat(flowsheet.getTopHTMLStream()).isEqualTo("<p>Clinic measurement guidance</p>");
+            assertThat(MeasurementFlowSheet.getDSHTMLStream("clinic.html")).isEqualTo("<p>Clinic measurement guidance</p>");
+        }
+    }
+
+    @Test
+    void shouldReturnEmptyOptionalHtml_whenDisplayConfigurationIsUnavailable() {
+        MeasurementFlowSheet flowsheet = new MeasurementFlowSheet();
+        flowsheet.setTopHTMLFileName("clinic.html");
+        CarlosProperties properties = mock(CarlosProperties.class);
+        when(properties.getProperty("MEASUREMENT_DS_HTML_DIRECTORY"))
+                .thenThrow(new IllegalStateException("Display configuration unavailable"));
+
+        try (var settings = mockStatic(CarlosProperties.class)) {
+            settings.when(CarlosProperties::getInstance).thenReturn(properties);
+            assertThat(flowsheet.getTopHTMLStream()).isEmpty();
+            assertThat(MeasurementFlowSheet.getDSHTMLStream("clinic.html")).isEmpty();
+        }
+    }
+
+    @Test
+    void shouldAcceptAnItemWithNoTargets() {
+        MeasurementFlowSheet flowsheet = parse("<flowsheet name='synthetic'><item measurement_type='WT'/></flowsheet>");
+        flowsheet.getFlowSheetItem("WT").setTargetColour(List.of());
+
+        assertThat(flowsheet.itemRulesLoaded()).isTrue();
+    }
+
+    @Test
+    void shouldDisposeTheItemSession_whenItsRulesFail() {
+        MeasurementFlowSheet flowsheet = parse("<flowsheet name='synthetic'><item measurement_type='WT'/></flowsheet>");
+        KieSession session = mock(KieSession.class);
+        KieBase base = mock(KieBase.class);
+        when(base.newKieSession()).thenReturn(session);
+        when(session.fireAllRules()).thenThrow(new IllegalStateException("Rule engine unavailable"));
+        flowsheet.getFlowSheetItem("WT").setRuleBase(base);
+        EctMeasurementsDataBean reading = new EctMeasurementsDataBean();
+        reading.setType("WT");
+
+        try (var _ = mockConstruction(MeasurementDSHelper.class)) {
+            flowsheet.runRulesForMeasurement(null, reading);
+        }
+
+        verify(session).fireAllRules();
+        verify(session).dispose();
+    }
+
+    @Test
+    void shouldCloseTheFlowsheetSessionAndReportTheRuleFailure() {
+        MeasurementFlowSheet flowsheet = new MeasurementFlowSheet();
+        KieSession session = mock(KieSession.class);
+        flowsheet.ruleBase = mock(KieBase.class);
+        flowsheet.rulesLoaded = true;
+        when(flowsheet.ruleBase.newKieSession()).thenReturn(session);
+        var failure = new IllegalStateException("Rule engine unavailable");
+        when(session.fireAllRules()).thenThrow(failure);
+
+        assertThatThrownBy(() -> flowsheet.getMessages(new MeasurementInfo("1"))).isSameAs(failure);
+        verify(session).close();
     }
 
     @ParameterizedTest
