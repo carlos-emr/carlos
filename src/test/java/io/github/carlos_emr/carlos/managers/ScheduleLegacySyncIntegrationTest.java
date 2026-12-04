@@ -6,9 +6,11 @@ package io.github.carlos_emr.carlos.managers;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
@@ -100,6 +102,10 @@ class ScheduleLegacySyncIntegrationTest {
         ReflectionTestUtils.setField(archives, "entityManager", em);
         SecurityInfoManager security = mock(SecurityInfoManager.class);
         PatientConsentManager consent = mock(PatientConsentManager.class);
+        when(security.hasPrivilege(any(), eq("_appointment"), eq("r"), isNull())).thenReturn(true);
+        when(security.hasPrivilegeReadOnly(any(), eq("_appointment"), eq("r"), nullable(String.class)))
+                .thenReturn(true);
+        when(security.isAllowedAccessToPatientRecord(any(), anyInt())).thenReturn(true);
         when(security.hasPrivilege(any(), eq("_appointment.UpdatedAfterDate"), eq("x"), isNull())).thenReturn(true);
         when(consent.filterProviderSpecificConsent(any(), anyList())).thenAnswer(call -> call.getArgument(1));
         actor = mock(LoggedInInfo.class);

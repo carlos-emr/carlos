@@ -334,6 +334,13 @@ List<RxPrescriptionData.Prescription> listRxDrugs=(List)request.getAttribute("li
     <% if (rx.getPendingSubmission() != null) { %>
     <p role="alert" class="alert alert-warning"><fmt:message key="oscarRx.pendingSubmission"/></p>
     <% } %>
+    <% if (rx.isFavoriteCourse()) { %>
+    <div id="favoriteCourseEnd_<%=rand%>" <%= rx.isFavoriteEndDateRequired() ? "" : "hidden" %>>
+        <label for="favoriteEndDate_<%=rand%>"><fmt:message key="WriteScript.favoriteCourseEndDate"/></label>
+        <input type="date" id="favoriteEndDate_<%=rand%>" name="favoriteEndDate_<%=rand%>"
+               value="<carlos:encode value='<%= RxUtil.DateToString(rx.getAuthoredFavoriteEndDate(), "yyyy-MM-dd") %>' context="htmlAttribute"/>"/>
+    </div>
+    <% } %>
     <%-- Modern flexbox layout for instructions field - improves alignment and collapsible special instructions section --%>
     <div style="margin-bottom:5px;">
         <div style="display:flex;align-items:center;gap:5px;">

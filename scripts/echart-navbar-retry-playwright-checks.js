@@ -30,8 +30,7 @@ const {
 } = require('./lib/playwright-harness');
 const { closeBrowserWithChartCleanup } = require('./lib/chart-lock-cleanup');
 const { openMasterRecord } = require('./master-record-tabs-playwright-checks');
-const { openChart, waitForNavbars } = require('./echart-navbar-modules-playwright-checks');
-const { watchNavbarRecovery } = require('./patient-photo-upload-playwright-checks');
+const { openChart, waitForNavbars, watchNavbarRecovery } = require('./echart-navbar-modules-playwright-checks');
 
 /**
  * Remove only failures whose exact Playwright Request identity was recorded by an
@@ -97,7 +96,7 @@ async function main() {
     await waitForNavbars(chartPage, timeout);
     assertStrictPage(recorder, ['login', 'patient-search', 'master-record', 'echart']);
 
-    const waitForReloadedNavbars = watchNavbarRecovery(chartPage, recorder);
+    const waitForReloadedNavbars = watchNavbarRecovery(chartPage, recorder, timeout);
     const exercisedPanels = ['preventions', 'Dx'];
     const capturePanelSnapshots = (panelIds) => chartPage.evaluate((ids) => {
       const snapshots = {};
@@ -259,6 +258,7 @@ async function main() {
     let msgsAttempts = 0;
     const injectedMsgsRequests = new Set();
     let releaseStall;
+    let stalledAbort;
     const stallGate = new Promise((resolve) => { releaseStall = resolve; });
     const stallRetry = async (route) => {
       msgsAttempts += 1;
@@ -267,8 +267,8 @@ async function main() {
         await route.abort('failed');
         return;
       }
-      await stallGate;
-      await route.abort('aborted').catch(() => {});
+      stalledAbort = stallGate.then(() => route.abort('aborted').catch(() => {}));
+      await stalledAbort;
     };
     const msgsSince = { failures: recorder.requestFailures.length, console: recorder.consoleIssues.length };
     let timeoutProbe = null;
@@ -330,6 +330,7 @@ async function main() {
       }).catch(() => {});
       releaseStall();
       await chartPage.unroute('**/encounter/displayMessages?*', stallRetry);
+      await stalledAbort;
     }
     assert(msgsAttempts === 2, `Expected 2 displayMessages attempts (initial + stalled retry), observed ${msgsAttempts}`);
     assert(timeoutProbe && timeoutProbe.xhrs === 2,

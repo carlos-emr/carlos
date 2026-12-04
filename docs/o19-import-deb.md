@@ -440,6 +440,7 @@ Findings that can proceed with the clinic's sign-off name an explicit
 | `dropped-columns` | columns CARLOS has no home for held data (preserved as `import_archived_<column>`) |
 | `charset-repair` | double-encoded text is repaired row by row during the copy |
 | `keep-unrepairable-text` | preserve the complete original value where lossless repair leaves unresolved encoding |
+| `appointment-status-codes` | the clinic gave a status code CARLOS adds (`f`, `h`) its own meaning, or uses a new code that matches a CARLOS code only when case is ignored; the clinic's row is carried and wins |
 | `latest-billing-generation` | use the highest ID for a repeated exact filename within one generation table after the clinic confirms it owns the surviving file |
 | `olis-gone` | OLIS was in use; CARLOS has no OLIS module |
 | `no-documents` | import without the documents tree (with `--skip-documents`) |
@@ -451,9 +452,9 @@ Findings that can proceed with the clinic's sign-off name an explicit
 | `no-content-digests` | the transfer's content could not be fully verified (usually: no content digests were shipped) |
 | `content-migration` | a preserved copy, or a copied row's twin, holds the right number of rows but not the same values |
 
-The standalone assessment can evaluate only seven of them (`archived-forms`,
+The standalone assessment can evaluate only eight of them (`archived-forms`,
 `unknown-as-archive`, `olis-gone`, `dropped-columns`, `carry-credentials`,
-`charset-repair`, `keep-unrepairable-text`). On the CARLOS host,
+`charset-repair`, `keep-unrepairable-text`, `appointment-status-codes`). On the CARLOS host,
 `--dry-run` also checks staged document references against the source tar.
 
 Phases (state under `/var/lib/carlos-emr/o19-import/`): stock-deploy gate
@@ -826,6 +827,45 @@ staging until that copy has been counted. There is no
 `import_archived_` twin for a merge table, for the same reason a
 reference table has none — the live table is not missing, it is holding
 CARLOS's rows.
+
+Most clinic rows on a shared key are untouched stock OSCAR rows, identical
+to CARLOS's, so "N kept CARLOS's row" says little on its own. The import
+also writes `merge-differences.txt` (root-only) beside the report: for each
+merge table, the key of every clinic row that differs from the row now live
+on that key, for the clinic to review and re-apply what it wants to keep.
+The report gives each table's count.
+
+Three groups of clinic-customised lookup data are not left to the
+seed-wins rule (issue #6479):
+
+- **Appointment statuses.** Booked appointments can carry a status
+  code, so the clinic's own names, colours, icons, in-use settings and
+  short letters win: where the clinic's row differs from every stock
+  OSCAR 19 row for that code (fresh-install and upgraded variants both
+  count as stock), its values are written onto CARLOS's row, which keeps
+  its id. Codes are compared exactly, letter case included, so a clinic
+  `A` beside CARLOS's `a` is carried as a status of its own. A clinic `f`
+  or `h` with its own values, or a new code matching a CARLOS code only
+  when case is ignored, is a blocker cleared by `--accept appointment-status-codes`:
+  CARLOS gives `h` its own meaning (Confirmed, followed by Here).
+- **Lab test mappings** (`measurementMap`) merge on lab type, identifier
+  and LOINC code, so mappings the clinic added are carried. Verification
+  stops if the merged mappings introduce competing flowsheet destinations
+  for an identifier under the default identifier-only matching. Review the
+  identifiers in `content-details.txt`, resolve
+  the mappings with the clinic, then rehearse the corrected source on a
+  fresh target.
+- **Diagnosis code tables** (`icd9`, `icd10`, `ichppccode`, `OscarCode`)
+  merge on the code: CARLOS's row wins where both have the code, and codes
+  only the clinic has are added. The Disease Registry lists an entry only
+  when its code has a row in its coding system's table, so after the copy
+  the verification lists every registry entry (not deleted) whose code is
+  still missing, by coding system, and fails until each is resolved: add
+  the missing code rows to the CARLOS table, then re-run with `--resume`.
+  If the table is missing, restore it from the CARLOS schema first. The
+  codes and how many entries carry each are in
+  `content-details.txt`; the report says how many of them the clinic's own
+  OSCAR 19 table lacked as well.
 
 The two homes answer different needs. `o19_archive` is the verification
 copy and the source of the CSV export the clinic is handed; it survives

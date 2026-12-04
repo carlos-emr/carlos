@@ -44,16 +44,23 @@ async function workflow(s) {
     page.locator('input[type="submit"][value="Search"]').click(),
   ]);
   assert(await page.getByText('Print up to 200 labels per batch.', { exact: true }).isVisible(), 'Referral batch limit is not visible');
+  const initialRevision = await page.locator('#checked_items').getAttribute('data-revision');
+  const printUrl = revision => `${s.config.baseUrl}/printReferralLabelAction?useCheckList=true&revision=${revision}`;
   await s.step('UI selection yields every requested label, including names without salutations', async () => {
+    let revision;
     for (const id of ids) {
       const [response] = await Promise.all([
         page.waitForResponse(r => r.url().includes('/admin/ManageBillingReferral') && r.request().method() === 'POST'),
         page.locator(`input[name="checked_${id}"]`).check(),
       ]);
       assert(response.ok(), 'Referral selection failed');
+      revision = response.headers()['x-carlos-checklist-revision'];
     }
     await page.locator('#checked_items_tbl').filter({ hasText: 'LabelTwo' }).waitFor();
-    const response = await s.context.request.get(`${s.config.baseUrl}/printReferralLabelAction?useCheckList=true`);
+    const stale = await s.context.request.get(printUrl(initialRevision));
+    assert(stale.status() === 409 && stale.headers()['x-carlos-checklist-revision'] === revision,
+      'A stale print request accepted another tab’s checklist');
+    const response = await s.context.request.get(printUrl(revision));
     assert(response.status() === 200 && (response.headers()['content-type'] || '').includes('application/pdf'), 'Label batch did not return PDF');
     const pdf = inspectPdf(await response.body());
     assert(pdf.pages === 2 && ['LabelOne', 'LabelTwo', s.marker, '123 Fixture Street'].every(value => pdf.text.includes(value)),
@@ -62,8 +69,10 @@ async function workflow(s) {
     assert(!(await page.locator('#checked_items_tbl').innerText()).includes(s.marker), 'Successful batch did not clear its selection');
   });
   await s.step('empty and invalid selections are HTTP errors rather than empty PDFs', async () => {
-    for (const query of ['useCheckList=true', 'billingreferralNo=invalid', 'billingreferralNo=12345678901', `ids=${Array(201).fill(ids[0]).join(',')}`]) {
-      const response = await s.context.request.get(`${s.config.baseUrl}/printReferralLabelAction?${query}`);
+    const queries = ['billingreferralNo=invalid', 'billingreferralNo=12345678901', `ids=${Array(201).fill(ids[0]).join(',')}`];
+    const emptyChecklist = printUrl(await page.locator('#checked_items').getAttribute('data-revision'));
+    for (const url of [emptyChecklist, ...queries.map(query => `${s.config.baseUrl}/printReferralLabelAction?${query}`)]) {
+      const response = await s.context.request.get(url);
       assert(response.status() === 400, 'Invalid selection looked successful');
       assert(!(response.headers()['content-type'] || '').includes('application/pdf'), 'Invalid selection was labelled as a PDF');
     }

@@ -1,6 +1,9 @@
 -- SPDX-License-Identifier: GPL-2.0-or-later
 -- Retain the complete reconciliation note in form history and on subsequent prints.
 DROP PROCEDURE IF EXISTS carlos_widen_bpmh_note_60;
+-- Routines retain their creation mode. Reparse stored defaults with backslash escapes enabled.
+SET @carlos_widen_sql_mode = @@SESSION.sql_mode;
+SET SESSION sql_mode = TRIM(BOTH ',' FROM REPLACE(CONCAT(',', @carlos_widen_sql_mode, ','), ',NO_BACKSLASH_ESCAPES,', ','));
 DELIMITER $$
 CREATE PROCEDURE carlos_widen_bpmh_note_60()
 SQL SECURITY INVOKER
@@ -53,6 +56,8 @@ BEGIN
     END IF;
 END$$
 DELIMITER ;
+SET SESSION sql_mode = @carlos_widen_sql_mode;
+SET @carlos_widen_sql_mode = NULL;
 CALL carlos_widen_bpmh_note_60();
 DROP PROCEDURE carlos_widen_bpmh_note_60;
 SET @bpmh_widen_ddl = NULL;

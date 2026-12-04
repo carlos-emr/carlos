@@ -382,6 +382,7 @@ INSERT INTO carlos_report_tables (table_name, access, excluded_columns, reason) 
 ('IssueGroup', 'reportable', NULL, NULL),
 ('IssueGroupIssues', 'reportable', NULL, NULL),
 ('joint_admissions', 'reportable', NULL, NULL),
+('labMeasurementFilingQueue', 'restricted', NULL, 'Internal pending lab filing and patient routing metadata'),
 ('labPatientPhysicianInfo', 'reportable', NULL, NULL),
 ('labReportInformation', 'reportable', NULL, NULL),
 ('labRequestReportLink', 'reportable', NULL, NULL),

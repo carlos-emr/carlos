@@ -30,6 +30,7 @@
 
 package io.github.carlos_emr.carlos.login;
 
+import io.github.carlos_emr.carlos.app.ContainerRequestPath;
 import io.github.carlos_emr.carlos.commn.IsPropertiesOn;
 import io.github.carlos_emr.carlos.commn.dao.*;
 import io.github.carlos_emr.carlos.commn.model.*;
@@ -197,6 +198,9 @@ public final class Login2Action extends ActionSupport {
      * session, so MFA state must use distinct attributes that grant no application access.</p>
      */
     public static final String PENDING_MFA_AUTH_ATTR = PendingMfaChallenges.AUTH_ATTR;
+
+    /** The only route that accepts an MFA code; see {@code struts-login.xml}. */
+    private static final String MFA_SUBMIT_PATH = "/mfa/loginMfa";
 
     /** Session key for counting retryable MFA code failures inside one pending challenge. */
     private static final String PENDING_MFA_ATTEMPTS_ATTR = PendingMfaChallenges.ATTEMPTS_ATTR;
@@ -368,7 +372,23 @@ public final class Login2Action extends ActionSupport {
             return NONE;
         }
 
-        if (!forcedPasswordChangeRequest && this.code != null && !this.code.isEmpty()) {
+        // Bind each credential kind to its own route. /login is CSRF-exempt (there is no session
+        // yet to hold a token), so it must not also accept the MFA code, which belongs to the
+        // CSRF-protected /mfa/loginMfa; and /mfa/loginMfa must not run a primary
+        // username/password login, which belongs to /login and its rate-limit zone. A forced
+        // reset is already bound to its own route above and ignores a stray code.
+        boolean hasMfaCode = this.code != null && !this.code.isEmpty();
+        boolean mfaRoute = MFA_SUBMIT_PATH.equals(containerRoute(request));
+        if (!forcedPasswordChangeRequest && hasMfaCode != mfaRoute) {
+            String reason = hasMfaCode ? "mfa_code_wrong_route" : "mfa_route_without_code";
+            logger.warn("Rejected login submission on the wrong route: reason={}, uri={}, remote={}", // NOSONAR javasecurity:S5145 - sanitized with LogSafe
+                    reason, LogSafe.sanitizeUri(request.getRequestURI()), LogSafe.sanitize(ip));
+            LogAction.addLog("", LogConst.LOGIN, LogConst.CON_LOGIN, reason, ip);
+            response.sendRedirect(loginFailedRedirectUrl(message("login.errorUnableToProcess")));
+            return NONE;
+        }
+
+        if (!forcedPasswordChangeRequest && hasMfaCode) {
             return validateMfaAndCompleteLogin(ip, isMobileOptimized, submitType, ajaxResponse);
         }
 
@@ -1368,12 +1388,15 @@ public final class Login2Action extends ActionSupport {
      * {@code getBooleanProperty(key, "true")} helper only checks whether the configured value is
      * active and therefore returns false for missing positive-valued keys.</p>
      *
+     * <p>SOAP authentication ({@code WsUtils}) applies the same switch, so a flagged account is
+     * refused there exactly when it would be sent through the reset here.</p>
+     *
      * @return true when {@code mandatory_password_reset} is missing, set to true/yes/on/1, or
      *         contains an unrecognized value; false only for explicit false/no/off/0
      */
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    private boolean isMandatoryPasswordResetEnabled() {
+    public static boolean isMandatoryPasswordResetEnabled() {
         String value = CarlosProperties.getInstance().getProperty("mandatory_password_reset", "true");
         if (value == null || value.trim().isEmpty()) {
             return true;
@@ -1674,15 +1697,15 @@ public final class Login2Action extends ActionSupport {
     }
 
     private static boolean isForcedPasswordResetSubmitPath(HttpServletRequest request) {
-        String uri = request.getRequestURI();
-        if (uri == null) {
-            return false;
-        }
-        String contextPath = request.getContextPath();
-        String path = contextPath != null && !contextPath.isEmpty() && uri.startsWith(contextPath)
-                ? uri.substring(contextPath.length())
-                : uri;
-        return "/forcepasswordresetSubmit".equals(path);
+        return "/forcepasswordresetSubmit".equals(containerRoute(request));
+    }
+
+    /**
+     * The route Struts dispatched this request to: the container-decoded path, not the raw URI,
+     * so that {@code /login;x} or {@code /mfa/%6coginMfa} are judged as the action they run.
+     */
+    private static String containerRoute(HttpServletRequest request) {
+        return ContainerRequestPath.of(request);
     }
 
     private int incrementForcedResetOldPasswordAttempts() {

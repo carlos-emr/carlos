@@ -30,7 +30,6 @@ import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.io.IOException;
 import java.io.InputStream;
-import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
@@ -80,7 +79,7 @@ class OutcomesDashboardUtilsUnitTest extends CarlosUnitTestBase {
 
     @BeforeEach
     void startDestinationAndWireTheHelper() throws Exception {
-        destination = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
+        destination = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         destination.createContext(
                 "/send",
                 exchange -> {
@@ -194,7 +193,7 @@ class OutcomesDashboardUtilsUnitTest extends CarlosUnitTestBase {
                     .doesNotContain("TEST_CLINIC_5335", "999998", "Synthetic Metric Set", "synthetic destination reply");
         }
         assertThat(received).hasSize(1);
-        assertThat(received.get(0).get("version")).isEqualTo("1.1");
+        assertThat(received.get(0)).containsEntry("version", "1.1");
         JsonNode data = JSON.readTree(received.get(0).get("data"));
         assertThat(data.at("/clinic/identifier").asText()).isEqualTo("TEST_CLINIC_5335");
         assertThat(data.at("/metricOwner/username").asText()).isEqualTo("999998");
@@ -239,7 +238,7 @@ class OutcomesDashboardUtilsUnitTest extends CarlosUnitTestBase {
 
     @Test
     @DisplayName("propagates a transport failure so the caller can report it")
-    void shouldThrow_whenDestinationIsUnreachable() throws Exception {
+    void shouldThrow_whenDestinationIsUnreachable() throws IOException {
         configureDestination();
         destination.stop(0);
         producePanel("Local label", "7");

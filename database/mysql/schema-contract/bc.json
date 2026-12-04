@@ -1,6 +1,6 @@
 {
  "format": 2,
- "migration_sha256": "0406dd377cdf35783e9d98c5ae6aada6aa4a30728a5e78c6aba04aaeaaa52cb9",
+ "migration_sha256": "7bc30e73abff2576fa80d531ca00fa684ae568e1bf3a66326c481d636410f28c",
  "province": "bc",
  "schema": {
   "checks": [
@@ -165618,6 +165618,66 @@
     3
    ],
    [
+    "labMeasurementFilingQueue",
+    "lab_no",
+    "int(11)",
+    "NO",
+    null,
+    "",
+    null,
+    null,
+    null,
+    1
+   ],
+   [
+    "labMeasurementFilingQueue",
+    "lastUpdateDate",
+    "timestamp",
+    "NO",
+    "current_timestamp()",
+    "",
+    null,
+    null,
+    null,
+    5
+   ],
+   [
+    "labMeasurementFilingQueue",
+    "lastUpdateUser",
+    "varchar(100)",
+    "NO",
+    "'system'",
+    "",
+    "utf8mb4",
+    "utf8mb4_general_ci",
+    null,
+    4
+   ],
+   [
+    "labMeasurementFilingQueue",
+    "next_attempt_at",
+    "timestamp",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    3
+   ],
+   [
+    "labMeasurementFilingQueue",
+    "patient_no",
+    "int(11)",
+    "NO",
+    null,
+    "",
+    null,
+    null,
+    null,
+    2
+   ],
+   [
     "labPatientPhysicianInfo",
     "accession_num",
     "varchar(64)",
@@ -188967,6 +189027,17 @@
     "NO"
    ],
    [
+    "labMeasurementFilingQueue",
+    "PRIMARY",
+    0,
+    1,
+    "lab_no",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
     "labPatientPhysicianInfo",
     "PRIMARY",
     0,
@@ -196578,6 +196649,24 @@
     null
    ],
    [
+    "labMeasurementFilingQueue",
+    "PRIMARY",
+    1,
+    "lab_no",
+    null,
+    null,
+    null
+   ],
+   [
+    "labMeasurementFilingQueue",
+    "fk_lab_measurement_filing_message",
+    1,
+    "lab_no",
+    "$self",
+    "hl7TextMessage",
+    "lab_id"
+   ],
+   [
     "labPatientPhysicianInfo",
     "PRIMARY",
     1,
@@ -198522,6 +198611,13 @@
     "incomingLabRulesType_ibfk_1",
     "incomingLabRules",
     "CASCADE",
+    "CASCADE"
+   ],
+   [
+    "labMeasurementFilingQueue",
+    "fk_lab_measurement_filing_message",
+    "hl7TextMessage",
+    "RESTRICT",
     "CASCADE"
    ],
    [
@@ -200638,6 +200734,12 @@
    ],
    [
     "joint_admissions",
+    "InnoDB",
+    "Dynamic",
+    "utf8mb4_general_ci"
+   ],
+   [
+    "labMeasurementFilingQueue",
     "InnoDB",
     "Dynamic",
     "utf8mb4_general_ci"

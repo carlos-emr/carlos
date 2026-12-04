@@ -27,7 +27,7 @@
 const { authenticatedProbe } = require('./lib/authenticated-probe');
 const h = require('./lib/playwright-harness');
 const { runWorkflow, expectValue } = require('./lib/workflow-session');
-const { waitForNavbars } = require('./echart-navbar-modules-playwright-checks');
+const { watchNavbarRecovery } = require('./echart-navbar-modules-playwright-checks');
 const { authzReadFixture } = require('./lib/authz-read-fixture');
 const { signIn } = require('./lib/authz-read-probe');
 
@@ -77,15 +77,6 @@ const isPhotoRequest = patient => response => {
     && url.searchParams.get('clientId') === patient;
 };
 
-// The chart releases its note lock with a sendBeacon on pagehide; when the image manager
-// reloads the chart, Chromium aborts that ping as the document unloads. Consume only that
-// entry, only from this reload (as encounter-header-i18n does); every other signal stays strict.
-function consumeUnloadBeacon(recorder, since) {
-  const added = recorder.requestFailures.splice(since);
-  recorder.requestFailures.push(...added.filter(entry => !(entry.resourceType === 'ping'
-    && entry.errorText === 'net::ERR_ABORTED' && new URL(entry.url).pathname.endsWith('/CaseManagementEntry'))));
-}
-
 /** Consume only the HTTP 400 document whose rendered error this step has asserted. */
 function consumeBadRequest(recorder, since, url) {
   const index = recorder.badResponses.findIndex((entry, i) => i >= since.responses
@@ -98,58 +89,6 @@ function consumeBadRequest(recorder, since, url) {
   }
 }
 
-// Keep the strict recorder's other failures visible. Reconcile only a failed request
-// and its successful replacement in the chart document that settled.
-function watchNavbarRecovery(chart, recorder) {
-  let requests = [];
-  let firstConsoleIssue = recorder.consoleIssues.length;
-  chart.on('framenavigated', frame => {
-    if (frame !== chart.mainFrame()) return;
-    requests = [];
-    firstConsoleIssue = recorder.consoleIssues.length;
-  });
-  chart.on('request', request => {
-    if (request.method() === 'POST' && request.resourceType() === 'xhr'
-        && /\/encounter\/display[A-Za-z]+$/.test(new URL(request.url()).pathname)
-        && !request.serviceWorker() && request.frame() === chart.mainFrame()) {
-      requests.push(request);
-    }
-  });
-
-  return async function waitForReloadedNavbars(since) {
-    await waitForNavbars(chart, 20000);
-    consumeUnloadBeacon(recorder, since);
-    const recovered = await chart.evaluate(() => Object.keys(window.carlosNavbarLoadState.modules)
-      .filter(name => window.carlosNavbarLoadState.modules[name].recovered));
-    const confirmed = [];
-    for (const failure of recorder.requestFailures) {
-      if (failure.errorText !== 'net::ERR_FAILED') continue;
-      const original = failure.requestRef?.deref();
-      if (!requests.includes(original)) continue;
-      const body = original.postData();
-      if (typeof body !== 'string') continue;
-      const name = new URLSearchParams(body).get('cmd');
-      if (!recovered.includes(name)) continue;
-      const attempts = requests.filter(request => request.url() === failure.url && request.postData() === body);
-      if (attempts.length !== 2 || attempts[0] !== original) continue;
-      const response = await attempts[1].response();
-      if (response?.status() === 200) confirmed.push({ failure, name });
-    }
-    // Remove by identity after matching so the console window can use its original indices.
-    const consoleMatches = new Set();
-    for (const { failure, name } of confirmed) {
-      const matches = recorder.consoleIssues.slice(firstConsoleIssue).filter(entry =>
-        entry.label === failure.label && entry.location?.url === failure.url
-        && entry.text === 'Failed to load resource: net::ERR_FAILED');
-      if (matches.length === 1 && confirmed.filter(entry => entry.failure.url === failure.url).length === 1) {
-        consoleMatches.add(matches[0]);
-      }
-      console.log(`  Recovered eChart navigation module after a network failure: ${name}`);
-    }
-    for (const { failure } of confirmed) recorder.requestFailures.splice(recorder.requestFailures.indexOf(failure), 1);
-    for (const entry of consoleMatches) recorder.consoleIssues.splice(recorder.consoleIssues.indexOf(entry), 1);
-  };
-}
 
 async function workflow(s) {
   const { sql, patient } = s;

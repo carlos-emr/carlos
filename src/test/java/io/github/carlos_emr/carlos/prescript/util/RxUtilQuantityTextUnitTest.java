@@ -32,12 +32,35 @@ import org.junit.jupiter.params.provider.ValueSource;
 @Tag("prescription")
 @DisplayName("RxUtil quantity text")
 class RxUtilQuantityTextUnitTest {
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+        "1,234,567.50 mL|1234567.5 mL|true", "1/2 mL|.5 mL|true", "1 \t2/3 tablets|5/3 tablets|true",
+        "30 tablets|30 tablets|true", "1234 mL|1234 mL|true", "1. mL|1 mL|false",
+        "1/ mL|1 mL|false", "1 2 tablets|1 tablets|false", "1,2 mL|12 mL|false",
+        "1234,567 mL|1234567 mL|false", "one bottle|1 bottle|false"
+    })
+    void shouldMatchTheCompleteAmount_whenReadingADispensingFooter(String written, String recorded, boolean matches) {
+        assertThat(RxUtil.matchesDispensingQuantity(written, recorded, false)).isEqualTo(matches);
+    }
+
     @org.junit.jupiter.params.ParameterizedTest
     @org.junit.jupiter.params.provider.ValueSource(strings = {"Qty:", "Qty:   ", "Qty: Repeats:0", "Take as directed\nQty:\nRepeats:0"})
     void shouldRequireAValueForAnExplicitQuantityLabel_beforeIssue(String special) {
         assertThatThrownBy(() -> PrescriptionDispensingFooter.requireConsistentDispensing(special, "1", "box", 0))
                 .isInstanceOf(PrescriptionDispensingFooter.ConflictingInstructionsException.class);
         PrescriptionDispensingFooter.requireConsistentDispensing("Repeats:0", null, null, 0);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"\u00a0", "\u202f"})
+    void shouldCompareNonbreakingDispenseSpacing_withoutChangingAuthoredDirectionsOrUnits(String space) {
+        String directions = "Take" + space + "with food";
+        String recorded = "1" + space + "prefilled" + space + "syringe";
+        String text = directions + "\nQty:" + recorded + " Repeats:0";
+        assertThat(PrescriptionDispensingFooter.removeFrom(text, "1", "prefilled syringe", 0)).isEqualTo(directions);
+        assertThat(PrescriptionDispensingFooter.conflictingQuantity(text, "2", "prefilled syringe")).isEqualTo(recorded);
+        assertThat(PrescriptionDispensingFooter.removeFrom(text, "2", "prefilled syringe", 0)).isEqualTo(text);
+        assertThat(RxUtil.splitLeadingQuantityAndUnit(recorded).unit()).isEqualTo("prefilled" + space + "syringe");
     }
 
     @Test
@@ -69,11 +92,11 @@ class RxUtilQuantityTextUnitTest {
         assertThat(directions).isEqualTo("Use (as directed)");
         Drug edited = medicationWithDispensing(quantity, repeats, directions);
         edited.setUnitName(unit);
-        assertThat(RxUtil.reconcileDispensingInstructions(source, edited))
+        assertThat(RxUtil.reconcileDispensingInstructions(source, edited, "bottle"))
                 .isEqualTo(directions + "\nQty:" + written + " Repeats:" + repeats);
         assertThat(source.getSpecial()).endsWith("Qty:1 bottle (120 mL) Repeats:2");
         edited.setSpecial(source.getSpecial());
-        assertThat(RxUtil.reconcileDispensingInstructions(source, edited))
+        assertThat(RxUtil.reconcileDispensingInstructions(source, edited, "bottle"))
                 .isEqualTo(directions + "\nQty:" + written + " Repeats:" + repeats);
     }
 
@@ -85,7 +108,7 @@ class RxUtilQuantityTextUnitTest {
         assertThat(directions).isEmpty();
         Drug renewal = medicationWithDispensing("1", 0, directions);
         renewal.setUnitName("box");
-        assertThat(RxUtil.reconcileDispensingInstructions(source, renewal)).isEqualTo(source.getSpecial());
+        assertThat(RxUtil.reconcileDispensingInstructions(source, renewal, "box")).isEqualTo(source.getSpecial());
         assertThat(renewal.getSpecial()).isNull();
     }
 
@@ -97,7 +120,7 @@ class RxUtilQuantityTextUnitTest {
         assertThat(RxUtil.renewalDirections(source)).isEmpty();
         Drug renewal = medicationWithDispensing("2", 1, "");
         renewal.setUnitName("vials");
-        assertThat(RxUtil.reconcileDispensingInstructions(source, renewal)).isEqualTo("Qty:2 vials (5 mL) Repeats:1");
+        assertThat(RxUtil.reconcileDispensingInstructions(source, renewal, "vials")).isEqualTo("Qty:2 vials (5 mL) Repeats:1");
         assertThat(source.getSpecialInstruction()).isEqualTo("Keep refrigerated");
     }
 
@@ -108,9 +131,9 @@ class RxUtilQuantityTextUnitTest {
         assertThat(RxUtil.renewalDirections(source)).isEqualTo("Take with food");
         Drug renewal = medicationWithDispensing("1", 0, null);
         renewal.setUnitName("box");
-        assertThat(RxUtil.reconcileDispensingInstructions(source, renewal)).isNull();
+        assertThat(RxUtil.reconcileDispensingInstructions(source, renewal, "box")).isNull();
         renewal.setQuantity("2");
-        assertThatThrownBy(() -> RxUtil.reconcileDispensingInstructions(source, renewal))
+        assertThatThrownBy(() -> RxUtil.reconcileDispensingInstructions(source, renewal, "box"))
                 .isInstanceOf(PrescriptionWriteException.class);
     }
 
@@ -225,6 +248,27 @@ class RxUtilQuantityTextUnitTest {
         assertThat(PrescriptionDispensingFooter.directionsForIssue(text, amount, unit, 1)).isEqualTo("Take daily");
     }
 
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"none", "Zero", "no refills", "no repeats"})
+    void shouldReconcileWrittenZeroRefillsThroughTheIssueFormatter(String wording) {
+        String written = "Take with food\nRepeats:" + wording;
+        assertThatThrownBy(() -> PrescriptionDispensingFooter.directionsForIssue(written, "30", "tablet", 3))
+                .isInstanceOf(PrescriptionDispensingFooter.ConflictingInstructionsException.class);
+        assertThatThrownBy(() -> PrescriptionDispensingFooter.directionsForIssue(written, "30", "tablet", null))
+                .isInstanceOf(PrescriptionDispensingFooter.ConflictingInstructionsException.class);
+        assertThat(PrescriptionDispensingFooter.directionsForIssue(written, "30", "tablet", 0))
+                .isEqualTo("Take with food");
+        assertThat(PrescriptionDispensingFooter.directionsForIssue(
+                "Take with food\nQty:30 tablet Repeats:" + wording, "30", "tablet", 0))
+                .isEqualTo("Take with food");
+        String paired = "Take with food\nQty:30 tablet Repeats:" + wording + ". No Subs";
+        assertThat(PrescriptionDispensingFooter.removeFrom(paired, "30", "tablet", 0, null, false))
+                .isEqualTo("Take with food\nNo Subs");
+        assertThat(PrescriptionDispensingFooter.removeFrom(paired, "30", "tablet", 0)).isEqualTo("Take with food");
+        assertThat(PrescriptionDispensingFooter.removeFrom(paired, "30", "tablet", 3)).isEqualTo(paired);
+        assertThat(PrescriptionDispensingFooter.removeFrom(paired, "30", "tablet", null)).isEqualTo(paired);
+    }
+
     @Test
     void shouldKeepOnlyPatientDirections_whenTheRecordedRepeatsAloneProveTheFooter() {
         var row = new io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.bean.BpmhDrug();
@@ -295,10 +339,10 @@ class RxUtilQuantityTextUnitTest {
                 .isEqualTo("Take as directed\nLU Code: 123");
         assertThat(PrescriptionDispensingFooter.directionsForIssue(source.getSpecial(), amount, "tabs", repeats))
                 .isEqualTo("Take as directed\nNo Subs\nLU Code: 123");
-        assertThat(RxUtil.reconcileDispensingInstructions(source, replacement))
+        assertThat(RxUtil.reconcileDispensingInstructions(source, replacement, "tabs"))
                 .isEqualTo("Take as directed\n" + updated + " No Subs\nLU Code: 123");
         replacement.setSpecial("Changed directions\n" + updated + " No Subs\nLU Code: 123");
-        assertThat(RxUtil.reconcileDispensingInstructions(source, replacement)).isEqualTo(replacement.getSpecial());
+        assertThat(RxUtil.reconcileDispensingInstructions(source, replacement, "tabs")).isEqualTo(replacement.getSpecial());
         RxUtil.validateWrittenDispensing(replacement);
     }
 
@@ -310,7 +354,7 @@ class RxUtilQuantityTextUnitTest {
         if (quantityField) original.setRepeat(null);
         Drug replacement = medicationWithDispensing(null, 0, text);
         replacement.setRepeat(null);
-        assertThatThrownBy(() -> RxUtil.reconcileDispensingInstructions(original, replacement))
+        assertThatThrownBy(() -> RxUtil.reconcileDispensingInstructions(original, replacement, "mL"))
                 .isInstanceOf(PrescriptionWriteException.class);
         assertThat(original.getSpecial()).isEqualTo(text);
     }
@@ -322,7 +366,7 @@ class RxUtilQuantityTextUnitTest {
         Drug replacement = medicationWithDispensing("14", 0, text);
         original.setRepeat(null);
         replacement.setRepeat(null);
-        assertThatThrownBy(() -> RxUtil.reconcileDispensingInstructions(original, replacement))
+        assertThatThrownBy(() -> RxUtil.reconcileDispensingInstructions(original, replacement, "mL"))
                 .isInstanceOf(PrescriptionWriteException.class);
         assertThat(replacement.getSpecial()).isEqualTo(text);
     }
@@ -623,7 +667,7 @@ class RxUtilQuantityTextUnitTest {
     void shouldRefuseNewlyWrittenFields_whenTheyDisagreeWithProposedDispensing(String prior, String written) {
         Drug original = medicationWithDispensing("7", 0, prior);
         Drug edited = medicationWithDispensing("14", 2, "Take with food\n" + written);
-        assertThatThrownBy(() -> RxUtil.reconcileDispensingInstructions(original, edited))
+        assertThatThrownBy(() -> RxUtil.reconcileDispensingInstructions(original, edited, "mL"))
                 .isInstanceOf(PrescriptionDispensingFooter.ConflictingInstructionsException.class);
     }
 
@@ -631,12 +675,12 @@ class RxUtilQuantityTextUnitTest {
     void shouldKeepTheExplicitCorrection_whenUpdatingCopiedFieldsAndDirections() {
         Drug original = medicationWithDispensing("7", 0, "Take once daily\nQty:7 mL Repeats:0");
         Drug edited = medicationWithDispensing("14", 2, "Take with food\nQty:7 mL Repeats:0\nCall before delivery");
-        assertThat(RxUtil.reconcileDispensingInstructions(original, edited))
+        assertThat(RxUtil.reconcileDispensingInstructions(original, edited, "mL"))
                 .isEqualTo("Take with food\nQty:14 mL Repeats:2\nCall before delivery");
 
         original.setSpecial("Take once daily\nQty:7 mL");
         edited.setSpecial("Take with food\nQty:14.0 mL Repeats:02");
-        assertThat(RxUtil.reconcileDispensingInstructions(original, edited)).isEqualTo(edited.getSpecial());
+        assertThat(RxUtil.reconcileDispensingInstructions(original, edited, "mL")).isEqualTo(edited.getSpecial());
     }
 
     @ParameterizedTest
@@ -654,7 +698,7 @@ class RxUtilQuantityTextUnitTest {
         original.setRepeat(oldRepeats);
         edited.setRepeat(newRepeats);
 
-        assertThatThrownBy(() -> RxUtil.reconcileDispensingInstructions(original, edited))
+        assertThatThrownBy(() -> RxUtil.reconcileDispensingInstructions(original, edited, "mL"))
                 .isInstanceOf(PrescriptionWriteException.class);
         assertThat(original.getSpecial()).isEqualTo(originalText);
         assertThat(edited.getSpecial()).isEqualTo(editedText);
@@ -704,14 +748,14 @@ class RxUtilQuantityTextUnitTest {
     void shouldPreserveEquivalentFractionText_whenBothProposedFieldsMatch() {
         Drug original = medicationWithDispensing("7", 0, "Take once daily");
         Drug edited = medicationWithDispensing(null, 1, "Take with food\nQty:1/2 mL Repeats:1");
-        assertThatThrownBy(() -> RxUtil.reconcileDispensingInstructions(original, edited))
+        assertThatThrownBy(() -> RxUtil.reconcileDispensingInstructions(original, edited, "mL"))
                 .isInstanceOf(PrescriptionDispensingFooter.ConflictingInstructionsException.class);
         edited.setQuantity("0.5");
         edited.setRepeat(null);
-        assertThatThrownBy(() -> RxUtil.reconcileDispensingInstructions(original, edited))
+        assertThatThrownBy(() -> RxUtil.reconcileDispensingInstructions(original, edited, "mL"))
                 .isInstanceOf(PrescriptionDispensingFooter.ConflictingInstructionsException.class);
         edited.setRepeat(1);
-        assertThat(RxUtil.reconcileDispensingInstructions(original, edited)).isEqualTo(edited.getSpecial());
+        assertThat(RxUtil.reconcileDispensingInstructions(original, edited, "mL")).isEqualTo(edited.getSpecial());
     }
 
     @Test
@@ -719,7 +763,7 @@ class RxUtilQuantityTextUnitTest {
         String written = "Take with food\nqty:7 mL repeats:0";
         Drug original = medicationWithDispensing("7", 0, written);
         Drug edited = medicationWithDispensing("14", 2, written);
-        assertThat(RxUtil.reconcileDispensingInstructions(original, edited))
+        assertThat(RxUtil.reconcileDispensingInstructions(original, edited, "mL"))
                 .isEqualTo("Take with food\nqty:14 mL repeats:2");
     }
 

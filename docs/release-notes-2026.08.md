@@ -53,7 +53,7 @@ rewrites none of it:
   ```
 
 REST clients: `quantity` on a drug or a favourite is a whole number. A stored quantity that
-is not one ("2.5", or imported text such as "100 mL") is now omitted from the response;
+is not a whole number ("2.5", or imported text such as "100 mL") is now omitted from the response;
 reading such a drug used to fail the whole request. An update that states no quantity keeps
 that stored quantity and its unit, and the `instructions` text still states it. `strength`
 is now reported for a strength of one digit ("5 mg") and for one stored without a unit. For
@@ -693,7 +693,9 @@ and [modern chart cutover and rollback](modern-chart-cutover.md).
 ### JDBC and packaged installation
 
 The public `OscarTrackingBasicDataSource.debugMap` field has been removed.
-Rebuild local Java or JSP extensions that reference it. Use `isConnectionTracked(connection)`
+The packaged application has no extension that needs rebuilding for this change.
+Sites that added Java code or a JSP that accesses the field directly must update
+and rebuild that customization. Use `isConnectionTracked(connection)`
 for membership, `trackedConnectionCount()` for the current count, and
 `logDebugMapToError()` to log a snapshot of acquisition traces. Code that used
 `synchronized (debugMap)` for its own shared state must use its own lock.

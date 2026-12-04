@@ -285,9 +285,11 @@ if (rx_enhance!=null && rx_enhance.equals("true")) {
         <fmt:message key="SearchDrug.js.removeRefused"             var="msg_removeRefused"/>
         <fmt:message key="SearchDrug.js.requestRefused"            var="msg_requestRefused"/>
         <fmt:message key="SearchDrug.js.dispensingReviewRequired" var="msg_dispensingReviewRequired"/>
+        <fmt:message key="WriteScript.favoriteCourseEndDate" var="msg_favoriteCourseEndDate"/>
         <fmt:message key="SearchDrug.js.cdsReviewRequired" var="msg_cdsReviewRequired"/>
         <fmt:message key="SearchDrug.js.limitedUseLookupFailed"    var="msg_limitedUseLookupFailed"/>
         <fmt:message key="SearchDrug.js.costLookupFailed"          var="msg_costLookupFailed"/>
+        <fmt:message key="SearchDrug.js.quantityUpdateFailed"      var="msg_quantityUpdateFailed"/>
         <fmt:message key="SearchDrug.js.deleteRefused"             var="msg_deleteRefused"/>
         <fmt:message key="SearchDrug.js.previewUnavailable"        var="msg_previewUnavailable"/>
         <fmt:message key="SearchDrug.js.dateNotOnCalendar"         var="msg_dateNotOnCalendar"/>
@@ -348,9 +350,11 @@ if (rx_enhance!=null && rx_enhance.equals("true")) {
                 removeRefused: '${carlos:forJavaScript(msg_removeRefused)}',
                 requestRefused: '${carlos:forJavaScript(msg_requestRefused)}',
                 dispensingReviewRequired: '${carlos:forJavaScript(msg_dispensingReviewRequired)}',
+                favoriteCourseEndDate: '${carlos:forJavaScript(msg_favoriteCourseEndDate)}',
                 cdsReviewRequired: '${carlos:forJavaScript(msg_cdsReviewRequired)}',
                 limitedUseLookupFailed: '${carlos:forJavaScript(msg_limitedUseLookupFailed)}',
                 costLookupFailed: '${carlos:forJavaScript(msg_costLookupFailed)}',
+                quantityUpdateFailed: '${carlos:forJavaScript(msg_quantityUpdateFailed)}',
                 deleteRefused: '${carlos:forJavaScript(msg_deleteRefused)}',
                 previewUnavailable: '${carlos:forJavaScript(msg_previewUnavailable)}',
                 dateNotOnCalendar: '${carlos:forJavaScript(msg_dateNotOnCalendar)}',
@@ -1606,6 +1610,10 @@ function renderRxStage() {
                          syncDoseField('maximum', parsed.takeMax);
                          syncDoseField('duration', parsed.duration);
                          syncDoseField('durationUnit', parsed.durationUnit);
+                         const courseEnd = document.getElementById('favoriteCourseEnd_' + randomId);
+                         if (courseEnd && typeof parsed.favoriteEndDateRequired === 'boolean') {
+                             courseEnd.hidden = !parsed.favoriteEndDateRequired;
+                         }
                      }
                      var serverSequence = parsed && Number.isInteger(parsed.calculationSequence) ? parsed.calculationSequence : null;
                      if (serverSequence !== null) {
@@ -3147,6 +3155,10 @@ function requestRxCalculation(element, action, deferPrice) {
             delete card._rxCalculationErrors[action];
         } else {
             card._rxCalculationErrors[action] = element;
+            if (!instructions && element.value === submittedValue) {
+                const panel = clearDrugPrice('cost_' + rand);
+                if (panel) showRxLookupError(panel, jsMsg.quantityUpdateFailed, transport?.status);
+            }
         }
         showRxCalculationState(card, rand);
     };
@@ -3368,8 +3380,11 @@ function retryRxCalculation(button) {
 
          function refreshDrugPrice(randomId, quantity) {
             var panel = document.getElementById('cost_' + randomId);
-            if (panel && /^[0-9]{8}$/.test(panel.dataset.din)) {
+            if (!panel) return;
+            if (/^[0-9]{8}$/.test(panel.dataset.din)) {
                 getCost(panel.id, randomId, panel.dataset.din, quantity == null ? '' : quantity);
+            } else {
+                clearDrugPrice(panel.id);
             }
          }
 
@@ -3868,6 +3883,13 @@ function retryRxCalculation(button) {
             alert(jsMsg.doseRangeInvalid);
         } else if (transport && transport.responseJSON && transport.responseJSON.error === 'INVALID_RX_DRAFT') {
             alert(jsMsg.invalidDraft);
+        } else if (transport && transport.responseJSON && transport.responseJSON.error === 'INVALID_FAVORITE_END_DATE') {
+            var cardId = transport.responseJSON.cardId;
+            var courseEnd = document.getElementById('favoriteCourseEnd_' + cardId);
+            var endDate = document.getElementById('favoriteEndDate_' + cardId);
+            if (courseEnd) courseEnd.hidden = false;
+            alert(jsMsg.favoriteCourseEndDate);
+            if (endDate) endDate.focus();
         } else if (transport && transport.responseJSON && transport.responseJSON.error === 'INVALID_RX_DATE') {
             // The server refused a written/start date that is not a real day (#5003); the cards
             // stay staged, so point at the field to correct.

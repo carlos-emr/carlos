@@ -49,6 +49,7 @@ import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.services.LookupManager;
 import io.github.carlos_emr.carlos.services.security.RolesManager;
 import io.github.carlos_emr.carlos.test.base.CarlosWebTestBase;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -572,6 +573,28 @@ class PmmoduleJspMigrationActionRoutingTest extends CarlosWebTestBase {
         assertThat(executeAction(action)).isEqualTo("list");
         verify(facilityDao).merge(facility);
         verifySecurityCheck("_admin", "w");
+    }
+
+    @Test
+    void shouldRefuseFacilityDispatch_whenThereIsNoSession() {
+        mockSession.removeAttribute(LoggedInInfo.class.getName() + ".LOGGED_IN_INFO_KEY");
+
+        assertThatThrownBy(() -> executeAction(newFacilityManagerAction()))
+                .isInstanceOf(SecurityException.class)
+                .hasMessage("missing required sec object (_admin)");
+        verifyNoInteractions(mockSecurityInfoManager, facilityDao);
+    }
+
+    @Test
+    void shouldRefuseFacilitySaveBeforeWriting_whenTheSessionIsMissing() {
+        mockSession.removeAttribute(LoggedInInfo.class.getName() + ".LOGGED_IN_INFO_KEY");
+        FacilityManager2Action action = newFacilityManagerAction();
+        action.setFacility(new Facility("FAKE facility", "FAKE contact"));
+
+        assertThatThrownBy(action::save)
+                .isInstanceOf(SecurityException.class)
+                .hasMessage("missing required sec object (_admin)");
+        verifyNoInteractions(facilityDao);
     }
 
     @Test

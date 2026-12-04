@@ -157,6 +157,8 @@ public class QueueDocumentLinkDaoIntegrationTest extends CarlosTestBase {
             List<QueueDocumentLink> result = dao.getQueueFromDocument(111);
 
             assertThat(result).hasSize(3);
+            assertThat(dao.findQueueLinksByDocumentIds(List.of(111, 99999)))
+                    .containsExactlyInAnyOrderElementsOf(result);
             assertThat(result.get(0)).isEqualTo(qdl1);
             assertThat(result.get(1)).isEqualTo(qdl3);
             assertThat(result.get(2)).isEqualTo(qdl4);

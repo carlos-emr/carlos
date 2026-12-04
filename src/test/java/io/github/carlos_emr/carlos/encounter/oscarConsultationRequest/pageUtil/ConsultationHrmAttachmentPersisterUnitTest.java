@@ -36,7 +36,8 @@ class ConsultationHrmAttachmentPersisterUnitTest extends CarlosUnitTestBase {
         info = mock(LoggedInInfo.class);
         var owner = new ConsultationRequest();
         owner.setDemographicId(42);
-        when(requests.lockForAttachmentSync(11)).thenReturn(owner);
+        when(requests.findAttachmentPatient(11)).thenReturn(42);
+        lenient().when(requests.lockForAttachmentSync(11)).thenReturn(owner);
         lenient().when(security.hasPrivilege(info, "_con", "w", 42)).thenReturn(true);
         lenient().when(security.isAllowedAccessToPatientRecord(info, 42)).thenReturn(true);
         lenient().when(security.hasPrivilege(info, "_hrm", "r", (String) null)).thenReturn(true);
@@ -72,6 +73,19 @@ class ConsultationHrmAttachmentPersisterUnitTest extends CarlosUnitTestBase {
     void shouldKeepRelationshipsAndPendingQueue_whenPatientRecordAccessIsDenied() {
         when(security.isAllowedAccessToPatientRecord(info, 42)).thenReturn(false);
         assertThatThrownBy(() -> persister.detach(info, 11, 7)).isInstanceOf(SecurityException.class);
+        verify(requests, never()).lockForAttachmentSync(any());
+        verifyNoInteractions(attachments, extensions);
+        logActionMock.verifyNoInteractions();
+    }
+
+    @Test
+    void shouldKeepRelationships_whenConsultationOwnerChangesBeforeLock() {
+        var reassigned = new ConsultationRequest();
+        reassigned.setDemographicId(43);
+        when(requests.lockForAttachmentSync(11)).thenReturn(reassigned);
+
+        assertThatThrownBy(() -> persister.detach(info, 11, 7)).isInstanceOf(NoSuchElementException.class);
+
         verifyNoInteractions(attachments, extensions);
         logActionMock.verifyNoInteractions();
     }

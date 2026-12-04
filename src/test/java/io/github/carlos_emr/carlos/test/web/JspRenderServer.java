@@ -167,6 +167,21 @@ public final class JspRenderServer implements AutoCloseable {
     /** The production web application, relative to the Maven module directory tests run in. */
     static final Path SOURCE_ROOT = Path.of("src/main/webapp");
 
+    private static Path defaultSourceRoot() throws java.net.URISyntaxException {
+        String basedir = System.getProperty("basedir");
+        if (basedir != null) {
+            Path configured = Path.of(basedir).resolve(SOURCE_ROOT);
+            if (Files.isDirectory(configured)) return configured;
+        }
+
+        Path location = Path.of(JspRenderServer.class.getProtectionDomain().getCodeSource().getLocation().toURI());
+        for (Path candidate = location; candidate != null; candidate = candidate.getParent()) {
+            Path source = candidate.resolve(SOURCE_ROOT);
+            if (Files.isRegularFile(candidate.resolve("pom.xml")) && Files.isDirectory(source)) return source;
+        }
+        return SOURCE_ROOT;
+    }
+
     /** The page every CARLOS {@code errorPage} directive names, directly or through taglibs.jsp. */
     static final String ERROR_PAGE = "WEB-INF/jsp/error/errorpage.jsp";
 
@@ -213,7 +228,7 @@ public final class JspRenderServer implements AutoCloseable {
     private boolean closed;
 
     private JspRenderServer(Builder builder) throws Exception {
-        source = builder.source;
+        source = builder.source == null ? defaultSourceRoot() : builder.source;
         files = Map.copyOf(builder.files);
         Path base = Files.createTempDirectory(builder.directory, "jsp-render-");
         webapp = Files.createDirectory(base.resolve("web"));
@@ -623,7 +638,7 @@ public final class JspRenderServer implements AutoCloseable {
     /** Describes a fixture server; {@link #start()} builds and starts it. */
     public static final class Builder {
         private final Path directory;
-        private Path source = SOURCE_ROOT;
+        private Path source;
         private final List<String> pages = new ArrayList<>();
         private final List<Class<?>> isolatedClasses = new ArrayList<>();
         private final Map<String, String> files = new LinkedHashMap<>();

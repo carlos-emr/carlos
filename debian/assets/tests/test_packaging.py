@@ -16,6 +16,7 @@ Run (from the repository root):
     python3 -m unittest discover -s debian/assets/tests
 """
 
+import ast
 import importlib.util
 import os
 import re
@@ -370,13 +371,19 @@ class TestPostinstLintianBashismOverrides(unittest.TestCase):
         self.assertIsNotNone(match, "quoted NGINX_DEFAULT_SITE heredoc is missing from the postinst")
         return match.group(1)
 
-    def test_every_override_pattern_occurs_literally_in_the_postinst(self):
+    def test_each_override_matches_an_executable_python_call(self):
         postinst = self.POSTINST.read_text(encoding="utf-8")
-        overrides = self.bashism_overrides()
-        self.assertTrue(overrides)
-        for number, pattern, _scope in overrides:
+        bind_ip = re.search(r'BIND_IP="\$\([^\n]*python3 -c \'\n(.*?)\n\' 2>/dev/null', postinst, re.S)
+        self.assertIsNotNone(bind_ip, "BIND_IP normalization command is missing")
+        calls = {
+            ast.get_source_segment(body, node)
+            for body in (self.nginx_heredoc(), bind_ip.group(1))
+            for node in ast.walk(ast.parse(body))
+            if isinstance(node, ast.Call)
+        }
+        for number, pattern, _scope in self.bashism_overrides():
             with self.subTest(line=number, pattern=pattern):
-                self.assertIn(pattern, postinst)
+                self.assertTrue(any(call.endswith(pattern) for call in calls), pattern)
 
     def test_overrides_are_scoped_to_the_postinst_and_never_bare_wildcards(self):
         for number, pattern, scope in self.bashism_overrides():
@@ -417,17 +424,64 @@ class TestRulesShipTheConfigurationPreflight(unittest.TestCase):
         self.assertIn("sh $(CURDIR)/debian/build-configuration-preflight.sh $(BUILDDIR)", target.group(0))
         self.assertTrue((ROOT / "debian" / "build-configuration-preflight.sh").is_file())
 
+    def install_recipe(self):
+        target = re.search(r"^override_dh_auto_install:.*?(?=^\S|\Z)", self.rules(), re.S | re.M)
+        self.assertIsNotNone(target)
+        return "\n".join(line for line in target.group(0).splitlines()
+                         if line.startswith("\t") and not line.lstrip().startswith("#"))
+
     def test_wrapper_is_installed_executable_from_a_source_that_exists(self):
         self.assertIn("install -m 0755 debian/assets/bin/carlos-emr-config-preflight $(STAGE)/$(LIBDIR)/",
-                      self.rules())
+                      self.install_recipe())
         self.assertTrue((ROOT / "debian" / "assets" / "bin" / "carlos-emr-config-preflight").is_file())
 
     def test_jar_is_installed_non_executable_under_the_shared_lib_directory(self):
         self.assertIn(
             "install -m 0644 $(BUILDDIR)/carlos-configuration-preflight.jar $(STAGE)/$(SHAREDIR)/lib/",
-            self.rules())
+            self.install_recipe())
         script = (ROOT / "debian" / "build-configuration-preflight.sh").read_text(encoding="utf-8")
         self.assertIn("carlos-configuration-preflight.jar", script)
+
+
+class TestControlDeclaresTheJvmFontLibraries(unittest.TestCase):
+    """#6485: the JVM font manager's native libraries stay explicit Depends.
+
+    libharfbuzz0b and libfreetype6 are only Recommends of openjdk-25-jre-headless,
+    so on a --no-install-recommends install they would arrive solely through the
+    renderer's libpango-1.0-0 chain. Without them libfontmanager.so cannot load
+    and every Jasper, OpenPDF and AWT font call fails.
+    """
+
+    CONTROL = ROOT / "debian" / "control"
+    LIBRARIES = ("libharfbuzz0b", "libfreetype6")
+
+    def carlos_emr_depends(self, control):
+        stanza = next(s for s in control.split("\n\n")
+                      if re.search(r"^Package: carlos-emr$", s, re.M))
+        block = re.search(r"^Depends:([^\n]*(?:\n[ \t#][^\n]*)*)", stanza, re.M)
+        self.assertIsNotNone(block)
+        relations = " ".join(line.strip() for line in block.group(1).splitlines()
+                             if not line.startswith("#"))
+        names = []
+        for relation in relations.split(","):
+            relation = relation.strip()
+            if relation and "|" not in relation:
+                names.append(relation.split()[0])
+        return names
+
+    def test_font_libraries_are_explicit_depends_of_carlos_emr(self):
+        depends = self.carlos_emr_depends(self.CONTROL.read_text(encoding="utf-8"))
+        for library in self.LIBRARIES:
+            with self.subTest(library=library):
+                self.assertIn(library, depends)
+
+    def test_wrapped_alternatives_do_not_count_as_required_dependencies(self):
+        control = """Package: carlos-emr
+Depends: libharfbuzz0b
+# This is still part of the same comma-separated dependency relation.
+ | replacement-library, libfreetype6 (>= 2)
+"""
+        self.assertEqual(self.carlos_emr_depends(control), ["libfreetype6"])
 
 
 if __name__ == "__main__":

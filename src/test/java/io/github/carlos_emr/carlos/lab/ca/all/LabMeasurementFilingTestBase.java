@@ -4,11 +4,16 @@
  */
 package io.github.carlos_emr.carlos.lab.ca.all;
 
+import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
+import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao;
+import io.github.carlos_emr.carlos.commn.dao.LabMeasurementFilingQueueDao;
 import io.github.carlos_emr.carlos.commn.model.Hl7TextInfo;
+import io.github.carlos_emr.carlos.commn.model.PatientLabRouting;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
@@ -26,14 +31,39 @@ abstract class LabMeasurementFilingTestBase extends CarlosTestBase {
 
     @Autowired
     protected PlatformTransactionManager transactions;
+    @Autowired
+    protected ProviderLabRoutingDao routingLocks;
+    @Autowired
+    protected PatientLabRoutingDao patientRoutings;
+    @Autowired
+    protected LabMeasurementFilingQueueDao filingQueue;
     @PersistenceContext(unitName = "entityManagerFactory")
     protected EntityManager entityManager;
 
+    protected abstract int fixturePatient();
+
+    @BeforeEach
+    void prepareRoutingLockTable() {
+        // Hibernate's generated test schema does not include this migration-owned table.
+        var setup = new TransactionTemplate(transactions);
+        setup.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        setup.executeWithoutResult(status -> entityManager.createNativeQuery(
+                "CREATE TABLE IF NOT EXISTS providerLabRoutingLock (lab_no INT PRIMARY KEY)").executeUpdate());
+    }
+
     protected int storedReport(String accession) {
-        return new TransactionTemplate(transactions).execute(status -> persistReport(accession).getLabNumber());
+        return storedReport(accession, fixturePatient());
+    }
+
+    protected int storedReport(String accession, int patient) {
+        return new TransactionTemplate(transactions).execute(status -> persistReport(accession, patient).getLabNumber());
     }
 
     protected Hl7TextInfo persistReport(String accession) {
+        return persistReport(accession, fixturePatient());
+    }
+
+    private Hl7TextInfo persistReport(String accession, int patient) {
         Hl7TextInfo info = new Hl7TextInfo();
         info.setLabNumber(NEXT_LAB_NUMBER.incrementAndGet());
         reports.add(info.getLabNumber());
@@ -44,6 +74,11 @@ abstract class LabMeasurementFilingTestBase extends CarlosTestBase {
         info.setReportStatus("F");
         info.setFinalResultCount(0);
         hibernateTemplate.save(info);
+        var routing = new PatientLabRouting();
+        routing.setLabNo(info.getLabNumber());
+        routing.setLabType(PatientLabRoutingDao.HL7);
+        routing.setDemographicNo(patient);
+        entityManager.persist(routing);
         hibernateTemplate.flush();
         return info;
     }
@@ -72,6 +107,12 @@ abstract class LabMeasurementFilingTestBase extends CarlosTestBase {
                         .setParameter("ids", ids).executeUpdate();
             }
             entityManager.createQuery("delete from Hl7TextInfo h where h.labNumber in :labs")
+                    .setParameter("labs", labNumbers).executeUpdate();
+            entityManager.createQuery("delete from PatientLabRouting r where r.labNo in :labs and r.labType='HL7'")
+                    .setParameter("labs", labNumbers).executeUpdate();
+            entityManager.createQuery("delete from PendingLabMeasurementFiling p where p.labNo in :labs")
+                    .setParameter("labs", labNumbers).executeUpdate();
+            entityManager.createNativeQuery("delete from providerLabRoutingLock where lab_no in (:labs)")
                     .setParameter("labs", labNumbers).executeUpdate();
         });
     }
