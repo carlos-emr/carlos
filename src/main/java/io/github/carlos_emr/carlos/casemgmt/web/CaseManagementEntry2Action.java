@@ -94,6 +94,8 @@ import java.text.ParseException;
 import java.util.*;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
+// FindSecBugs DESERIALIZATION_GADGET: class-level heuristic triggered only because Struts ActionSupport implements Serializable, this action has a String 'method' field, and calls Spring BeanUtils.copyProperties on CaseManagementEntryFormBean; defines no readObject/readResolve/InvocationHandler and is never serialized.
+@SuppressFBWarnings(value = "DESERIALIZATION_GADGET", justification = "class-level heuristic triggered only because Struts ActionSupport implements Serializable, this action has a String 'method' field, and calls Spring BeanUtils.copyProperties on CaseManagementEntryFormBean; defines no readObject/readResolve/InvocationHandler and is never serialized")
 public class CaseManagementEntry2Action extends ActionSupport implements SessionAware {
 
     HttpServletRequest request = ServletActionContext.getRequest();

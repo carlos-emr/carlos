@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "0acda0f8ed668f0e5f2387893ae3752395e4908d",
+  "comparisonSha256": "fec98b6820416528a77d320fa5a02dcec5630e7cc0a1b4ff5f2948f8e74fa4c5",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/managers/ConsultationManagerImpl.java": {
+      "lines": 93.93939393939394,
+      "instructions": 97.27891156462584,
+      "branches": 100.0,
+      "sourceBlob": "48dd33670eefc74593e7b3fb8ac2944d76c21d95"
+    }
+  },
+  "baselineCommit": "8471291b2a51ccecf92dc2ae0bb3ff9017e47b2d",
+  "baselineSourceTree": "0acda0f8ed668f0e5f2387893ae3752395e4908d",
+  "baselineReportSha256": "4deab07cc16a68eede6972f380707450f15ba949dde072ae3252e4618c2a60ad",
+  "baselineLane": "PR #6462 consultation rollover fix, focused JDK 25 unit tests, JaCoCo 0.8.16",
+  "baselineTestCounts": {
+    "tests": 114,
+    "skipped": 0,
+    "failures": 0,
+    "errors": 0
+  },
+  "baselineTestReportsSha256": "f600db93e0139ec96e9df47dfdaae3677b9012ff14ac663e973574831724f94b",
+  "baselineTestReportsHashFormat": "SHA-256 of a name-to-SHA-256 JSON object, sorted keys, compact separators and a final LF",
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.managers.ConsultationManagerUnitTest",
+    "io.github.carlos_emr.carlos.managers.DtoManagerSecurityUnitTest"
+  ]
+}
