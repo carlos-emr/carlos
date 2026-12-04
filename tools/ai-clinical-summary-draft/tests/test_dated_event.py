@@ -46,11 +46,14 @@ class DatedEvent(unittest.TestCase):
     def test_a_word_and_a_number_that_are_not_a_month_and_day_are_not_a_date(self):
         # Agent 3's F2: under re.I, "[A-Z][a-z]+ \d" took these for dates and told the model to drop "day 3".
         for text in ("On day 3, the patient developed chest pain.", "On Ward 7, the patient presented with chest pain.",
-                     "On aspirin 75, the patient presented with chest pain.", "On 3 doses, the patient developed chest pain."):
+                     "On aspirin 75, the patient presented with chest pain.", "On 3 doses, the patient developed chest pain.",
+                     "On Decadron 4, the patient developed chest pain.", "On Januvia 50, the patient presented with chest pain.",
+                     "On Septra 2, the patient developed chest pain.", "On Marvelon 1, the patient developed chest pain."):
             self.assertEqual([], findings(text), text)
         # month names still count, abbreviated too, in either order
         for text in ("On Jan 9, the patient presented with chest pain.", "On 9 Jan, the patient presented with chest pain.",
-                     "On Sept. 9, 2025, the patient presented with chest pain."):
+                     "On Sept. 9, 2025, the patient presented with chest pain.", "On 9 September, the patient presented with chest pain.",
+                     "On March 3, the patient was admitted with chest pain.", "On Dec. 1, the patient presented with chest pain."):
             self.assertEqual(1, len(findings(text)), text)
 
     def test_a_claim_with_no_matching_source_words_is_left_to_the_other_checks(self):

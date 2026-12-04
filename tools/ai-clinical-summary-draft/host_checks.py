@@ -69,8 +69,10 @@ def date_findings(output, sources):
 # A claim that opens with a date and then says the patient presented, was admitted, was diagnosed ...: an event that happened
 # BEFORE the note. The note's own date is the date of the note, not of that event (a ward round's "Presenting complaint:
 # chest pain" is the reason for the admission, not something that happened on the day of the round).
-# Month names only: under re.I a bare "[A-Z][a-z]+ \d" also took "day 3", "Ward 7" and "aspirin 75" for dates.
-MONTH = r"(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\.?"
+# Month names only: under re.I a bare "[A-Z][a-z]+ \d" also took "day 3", "Ward 7" and "aspirin 75" for dates, and a
+# month prefix with any letters after it took drugs ("Decadron 4", "Januvia 50", "Septra 2"): each month is spelled out.
+MONTH = (r"(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|June?|July?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|"
+         r"Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\b\.?")
 DATED_EVENT = re.compile(
     r"^\s*On\s+(?P<date>\d{4}-\d{2}-\d{2}|" + MONTH + r" \d{1,2}(?:, \d{4})?|\d{1,2} " + MONTH + r"(?: \d{4})?)\s*,?\s+"
     r"(?:the patient\s+)?(?P<verb>presented|was admitted|admitted|was diagnosed|diagnosed|developed|first noticed|began)\b(?P<rest>.*)",
