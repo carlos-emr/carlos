@@ -4,6 +4,7 @@
  */
 package io.github.carlos_emr.carlos.report.reportByTemplate;
 
+import io.github.carlos_emr.carlos.db.LegacyJdbcQuery;
 import io.github.carlos_emr.carlos.test.base.IsolatedJpaTestDatabase;
 import io.github.carlos_emr.carlos.utility.OscarTrackingBasicDataSource;
 import java.nio.file.Files;

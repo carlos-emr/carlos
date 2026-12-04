@@ -82,6 +82,8 @@ public class ReportingConnectionService {
     /** MariaDB/MySQL: access denied for the login (1045) or for the default schema (1044). */
     private static final int ER_ACCESS_DENIED = 1045;
     private static final int ER_DB_ACCESS_DENIED = 1044;
+    private static final int MARIADB_ACCOUNT_LOCKED = 4151;
+    private static final int MYSQL_ACCOUNT_LOCKED = 3118;
 
     // Every repetition over a group is possessive, and no quantified group sits inside another:
     // Java matches a backtracking repetition of a group by recursion, one frame per iteration, so
@@ -261,7 +263,9 @@ public class ReportingConnectionService {
         } catch (ReportingAccountUnavailableException e) {
             throw e;
         } catch (SQLException e) {
-            if (e.getErrorCode() == ER_ACCESS_DENIED || e.getErrorCode() == ER_DB_ACCESS_DENIED) {
+            int code = e.getErrorCode();
+            if (code == ER_ACCESS_DENIED || code == ER_DB_ACCESS_DENIED
+                    || code == MARIADB_ACCOUNT_LOCKED || code == MYSQL_ACCOUNT_LOCKED) {
                 if (logger.isWarnEnabled()) {
                     logger.warn("Query-by-Example reporting account login refused errorCode={} sqlState={}; "
                             + "provision it with carlos-ctl db-users (see docs/query-by-example-least-privilege.md)",

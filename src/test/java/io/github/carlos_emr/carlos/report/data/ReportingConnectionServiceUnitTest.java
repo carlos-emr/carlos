@@ -184,7 +184,7 @@ class ReportingConnectionServiceUnitTest {
     @DisplayName("login")
     class Login {
         @ParameterizedTest
-        @ValueSource(ints = {1044, 1045})
+        @ValueSource(ints = {1044, 1045, 4151, 3118})
         @DisplayName("reports the account unavailable when MariaDB refuses the login or the schema")
         void shouldReportUnavailable_whenDatabaseRefusesLogin(int errorCode) {
             SQLException refused = new SQLException("Access denied", "28000", errorCode);
