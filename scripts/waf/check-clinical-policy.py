@@ -180,6 +180,28 @@ def signature_png(size=96 * 1024):
 
 def build_cases(phrases, corpus, repo=ROOT):
     cases = []
+    variants = [("full", corpus)] + [(f"phrase-{i + 1}", p["text"]) for i, p in enumerate(phrases)]
+    for route, fields in (
+        ("/carlos/formBPMH", ("form.note", "bpmhReportedMedication", "bpmhReportedUse", "bpmhInstruction")),
+        ("/carlos/rx/addFavorite2", ("favoriteName",)),
+        ("/carlos/rx/addFavoriteWriteScript", ("favoriteName",)),
+        ("/carlos/rx/updateFavorite2", ("favoriteName",)),
+    ):
+        for field in fields:
+            for variant, value in variants:
+                cases.append(request_case(f"medication-prose-{route.split('/')[-1]}-{field}-{variant}", 6424, route, field, value))
+    # The favourite editor accepts pack and supply descriptions with full quantity inspection.
+    for name, quantity in (
+        ("plain", "30 tablets"),
+        ("pack-size", "1 bottle (120 mL)"),
+        ("blister-pack", "7 tabs -- blister pack; dispense weekly"),
+        ("calendar-pack", "28 tablets (4 x 7-day blister packs)"),
+        ("weekly-supply", "14 tablets; dispense 7 tablets per week in blister packs"),
+        ("manufacturer-pack", "1 original manufacturer pack; do not split"),
+        ("device-pack", "1 box of 5 pens; keep refrigerated until use"),
+        ("remaining-supply", "2 bottles of 100 mL; supply balance from original pack"),
+    ):
+        cases.append(request_case(f"favourite-quantity-{name}", 6424, "/carlos/rx/updateFavorite2", "quantity", quantity))
     rourke = "/carlos/form/formname"
     identity = (("form_class", "Rourke2020"),)
     cases.append(request_case("rourke-prose", 5400, rourke, "c_birthRemarks", corpus, extra=identity))
@@ -229,7 +251,6 @@ def build_cases(phrases, corpus, repo=ROOT):
     rx_fields = {"instructions": "instructions", "drugName": "drugName", "comment": "rxComment"}
     # Every phrase separately diagnoses a failure hidden by a combined score;
     # the combined case proves the complete corpus survives in one field.
-    variants = [("full", corpus)] + [(f"phrase-{i + 1}", p["text"]) for i, p in enumerate(phrases)]
     fields = [
         ("letter", 4571, LETTER, "Letter", "POST", ()),
         ("custom-name", 4572, RX, "customName", "POST", (("parameterValue", "saveCustomName"), ("randomId", "522730"))),
@@ -939,6 +960,25 @@ def run_engine(prefix, args, cases, report):
 
 
 class MechanicsTests(unittest.TestCase):
+    def test_medication_exclusions_apply_only_to_declared_post_fields_and_keep_xss_inspection(self):
+        policy = (ROOT / "debian/assets/modsecurity/REQUEST-900-EXCLUSION-RULES-BEFORE-CRS.conf").read_text()
+        sections = re.split(r"(?m)(?=^SecRule REQUEST_URI )", policy)
+        common = {"attack-sqli", "attack-rce", "attack-injection-php", "attack-protocol", "attack-lfi", "attack-rfi"}
+        routes = [
+            ("1146", "/carlos/formBPMH", {"form.note", "bpmhReportedMedication", "bpmhReportedUse", "bpmhInstruction"}),
+            ("1147", "/carlos/rx/(?:addFavorite2|addFavoriteWriteScript)", {"favoriteName"}),
+            ("1112", "/carlos/rx/updateFavorite2", {"special", "customName", "favoriteName"}),
+        ]
+        for rule, route, approved_fields in routes:
+            with self.subTest(rule=rule):
+                block, = [part.split("\n\n", 1)[0] for part in sections if f'"id:{rule},' in part.split("\n\n", 1)[0]]
+                self.assertIn('SecRule REQUEST_URI "@rx ^' + route + '(?:[;?]|$)"', block)
+                self.assertIn(f'"id:{rule},phase:1,pass,nolog,chain"', block)
+                self.assertIn('SecRule REQUEST_METHOD "@streq POST"', block)
+                exclusions = re.findall(r"ctl:ruleRemoveTargetByTag=([^;]+);ARGS:([^,\"\s]+)", block)
+                self.assertEqual(set(exclusions), {(tag, field) for tag in common for field in approved_fields})
+                self.assertEqual(block.count("ctl:"), len(exclusions))
+
     def test_rourke_inventory_matches_tagged_args_and_rejects_crs_drift(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

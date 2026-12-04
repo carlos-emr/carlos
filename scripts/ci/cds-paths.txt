@@ -46,6 +46,7 @@ src/*/java/*/log/LogConst.java
 src/*/java/*/managers/DigitalSignatureManager*.java
 src/*/java/*/managers/SecurityInfoManager*.java
 src/*/java/*/prescript/util/RxDrugRef.java
+src/*/java/*/util/StringUtils.java
 src/*/java/*/util/UtilDateUtilities.java
 src/*/java/*/utility/*
 
@@ -70,6 +71,12 @@ local_repo/*
 .devcontainer/development/*
 .github/actions/dev-container/*
 .github/workflows/cds-*.yml
+
+src/main/java/io/github/carlos_emr/carlos/prescript/util/RxUtil.java
+src/main/java/io/github/carlos_emr/carlos/prescript/data/RxPrescriptionData.java
+src/main/java/io/github/carlos_emr/carlos/prescript/util/DrugStrength.java
+src/main/java/io/github/carlos_emr/carlos/prescript/util/PrescriptionDispensingFooter.java
+src/main/java/io/github/carlos_emr/carlos/webserv/rest/to/model/MedicationDetails.java
 
 # Shared harness dependencies (CDS-named helpers are already matched above).
 scripts/ci/select-cds-tests.py

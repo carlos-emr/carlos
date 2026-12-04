@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalNormalizationService.java",
+  "kind": "floor",
+  "floor": {
+    "branches": 85.30465949820788,
+    "instructions": 96.81201905459875,
+    "lines": 97.59299781181619,
+    "sourceBlob": "23c68b4c3b19fd9126c9edae74596537642ea3a7"
+  },
+  "evidenceSha256": "9dff3177cce3ac386bad895c735ac6a9a7210f3a5660f144ac5cd56fcd6e50c2"
+}

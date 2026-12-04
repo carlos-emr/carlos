@@ -54,6 +54,16 @@ public class FavoriteTo1 implements Serializable {
     private String regionalIdentifier;
 
     private Integer providerNo;
+    @jakarta.xml.bind.annotation.XmlTransient
+    private String providerIdentifier;
+
+    /** Exact owner identifier when the legacy integer cannot represent its spelling. */
+    @jakarta.xml.bind.annotation.XmlElement
+    @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+    public String getProviderIdentifier() {
+        return providerNo != null && providerNo.toString().equals(providerIdentifier) ? null : providerIdentifier;
+    }
+    public void setProviderIdentifier(String providerIdentifier) { this.providerIdentifier = providerIdentifier; }
 
     private float takeMin;
 
@@ -88,6 +98,12 @@ public class FavoriteTo1 implements Serializable {
     private Boolean longTerm;
 
     private Boolean noSubstitutions;
+
+    @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+    private MedicationDetails medicationDetails;
+
+    public MedicationDetails getMedicationDetails() { return medicationDetails; }
+    public void setMedicationDetails(MedicationDetails medicationDetails) { this.medicationDetails = medicationDetails; }
 
     public Integer getId() {
         return favoriteId;

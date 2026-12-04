@@ -27,7 +27,8 @@ concurrency:
 jobs:
   ci-validation:
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    # Allow mirror retries to finish and leave time for the CI helper suite and image-pin check.
+    timeout-minutes: 20
     steps:
       - name: Check out source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

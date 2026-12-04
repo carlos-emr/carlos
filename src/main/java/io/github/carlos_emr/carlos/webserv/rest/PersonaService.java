@@ -269,7 +269,7 @@ public class PersonaService extends AbstractServiceImpl {
                 .add(idCounter++, bundle.getString("navbar.menu.documents"), null, "../documentManager/ViewDocumentReport?function=providers&functionid=" + SafeEncode.forUriComponent(String.valueOf(provider.getPractitionerNo())), "edocView");
 
 
-        List<Dashboard> dashboards = dashboardManager.getDashboards(getLoggedInInfo());
+        List<Dashboard> dashboards = dashboardManager.getActiveDashboards(getLoggedInInfo());
 
         if (dashboards != null) {
             if (!dashboards.isEmpty()) {
@@ -515,7 +515,7 @@ public class PersonaService extends AbstractServiceImpl {
     @Produces("application/json")
     public NavbarResponse getDashboardMenu() {
 
-        List<Dashboard> dashboards = dashboardManager.getDashboards(getLoggedInInfo());
+        List<Dashboard> dashboards = dashboardManager.getActiveDashboards(getLoggedInInfo());
 
         ResourceBundle bundle = getResourceBundle();
 
