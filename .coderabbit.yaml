@@ -1,6 +1,0 @@
-# Temporary file for the first review pass on the 2026.08 forward merge.
-# The second pass reviews the test sources and coverage evidence.
-reviews:
-  path_filters:
-    - '!src/test/**'
-    - '!scripts/coverage/**'
