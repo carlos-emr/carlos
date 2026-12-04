@@ -630,6 +630,13 @@ class Hl7textResultsDataUnitTest extends CarlosUnitTestBase {
             pairs.add(new Object[] {reportInfo(other), incoming});
         }
         when(((Hl7TextInfoDao) mockedBeans.get(Hl7TextInfoDao.class)).findByLabIdViaMagic(4616)).thenReturn(pairs);
+        // Reports that share the accession are locked with it, as the real chain lock does; the filing refuses a
+        // resolved chain that reaches past the locked reports.
+        var lockedIds = java.util.stream.IntStream.concat(java.util.stream.IntStream.of(1111, 2222, 4616, 9999),
+                java.util.Arrays.stream(others)).toArray();
+        when(((io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoChainLockDao) mockedBeans.get(
+                io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoChainLockDao.class)).lockByAccession("SYNTHETIC-CHAIN"))
+                .thenReturn(java.util.Arrays.stream(lockedIds).mapToObj(Hl7textResultsDataUnitTest::reportInfo).toList());
     }
 
     private static Hl7TextInfo reportInfo(int labNo) {
