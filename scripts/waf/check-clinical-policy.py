@@ -1014,6 +1014,26 @@ class MechanicsTests(unittest.TestCase):
                 self.assertEqual(set(exclusions), {(tag, field) for tag in common for field in approved_fields})
                 self.assertEqual(block.count("ctl:"), len(exclusions))
 
+    def test_csrf_token_gate_matches_exactly_the_wars_token_shape(self):
+        # Rule 10150 exempts ARGS:CSRF-TOKEN only for a value shaped like CSRFGuard's token, which
+        # Owasp.CsrfGuard.properties sizes with TokenLength. A TokenLength change must come with
+        # the rule's: otherwise real tokens lose the exemption and paranoia 3+ scores every POST.
+        props = (ROOT / "src/main/webapp/WEB-INF/Owasp.CsrfGuard.properties").read_text(encoding="utf-8")
+        length = int(re.search(r"(?m)^org\.owasp\.csrfguard\.TokenLength=(\d+)\s*$", props).group(1))
+        conf = (ROOT / "debian/assets/modsecurity/crs-overrides.conf").read_text(encoding="utf-8")
+        pattern = re.search(r'(?m)^SecRule ARGS:CSRF-TOKEN "!@rx (\S+)"', conf).group(1)
+        # PCRE's \z (end of subject) is Python's \Z.
+        gate = re.compile(pattern.replace(r"\z", r"\Z"))
+
+        def token(n):
+            chars = ("QZ7K" * n)[:n]
+            return "-".join(chars[i:i + 4] for i in range(0, n, 4))
+
+        self.assertIsNotNone(gate.match(token(length)))
+        for other in (token(length - 4), token(length + 4), token(length - 1), token(length + 1),
+                      token(length).lower(), token(length) + "\n", token(length) + "-", "A", "ABCD-E"):
+            self.assertIsNone(gate.match(other), other)
+
     def test_rourke_inventory_matches_tagged_args_and_rejects_crs_drift(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
