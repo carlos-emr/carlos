@@ -174,7 +174,7 @@ public class DisplayImage2Action extends ActionSupport {
                 response.sendError(HttpServletResponse.SC_NOT_FOUND);
                 return NONE;
             }
-            return serveSeededEditorAsset(seeded, fileName);
+            return serveSeededEditorDocument(seeded);
         }
 
         File validatedFile = getValidatedImageFile(fileName);
@@ -247,19 +247,13 @@ public class DisplayImage2Action extends ActionSupport {
      * <p>Stream the bytes to keep CSRF script injection out of the document and set the request
      * attribute to suppress logout script injection. The parent editor keeps both features.</p>
      *
-     * @param file the validated on-disk asset, already confirmed to exist by the caller
-     * @param fileName the validated basename, used for the content-type decision
+     * @param file the validated on-disk HTML document, already confirmed to exist by the caller
      */
-    private String serveSeededEditorAsset(File file, String fileName) throws IOException {
-        String contentType = EFormAssetContentType.forFilename(fileName)
-                .orElseThrow(() -> new IllegalArgumentException("Unsupported eform asset type"));
+    private String serveSeededEditorDocument(File file) throws IOException {
         response.setHeader("X-Content-Type-Options", "nosniff");
-        if (RequestNegotiation.isHtmlContentType(contentType)) {
-            response.setHeader("Content-Security-Policy", EFormContentSecurityPolicy.STORED_EDITOR_DOCUMENT);
-            request.setAttribute(EformViewForPdfGenerationServlet.SKIP_HTML_INJECTION_ATTRIBUTE, Boolean.TRUE);
-            contentType = HtmlResponse.DEFAULT_HTML_CONTENT_TYPE_WITH_CHARSET;
-        }
-        response.setContentType(contentType);
+        response.setHeader("Content-Security-Policy", EFormContentSecurityPolicy.STORED_EDITOR_DOCUMENT);
+        request.setAttribute(EformViewForPdfGenerationServlet.SKIP_HTML_INJECTION_ATTRIBUTE, Boolean.TRUE);
+        response.setContentType(HtmlResponse.DEFAULT_HTML_CONTENT_TYPE_WITH_CHARSET);
         try (InputStream stream = new FileInputStream(file)) {
             stream.transferTo(response.getOutputStream());
         }

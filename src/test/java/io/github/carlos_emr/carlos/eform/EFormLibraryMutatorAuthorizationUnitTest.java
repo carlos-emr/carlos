@@ -28,10 +28,12 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
@@ -73,6 +75,36 @@ class EFormLibraryMutatorAuthorizationUnitTest extends CarlosUnitTestBase {
         assertRefused(route, () -> factory.create(security).execute());
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"_admin.eform", "_admin"})
+    void shouldApplyGroupChanges_whenLibraryWriteHeld(String grant) {
+        registerMock(SecurityInfoManager.class, security);
+        when(security.hasPrivilege(login, grant, SecurityInfoManager.WRITE, null)).thenReturn(true);
+        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/eform/addGroup");
+        String groupName = "Synthetic test group";
+        request.setParameter("group_name", groupName);
+        LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), login);
+        try (MockedStatic<ServletActionContext> servlet = mockStatic(ServletActionContext.class);
+                MockedStatic<EFormUtil> forms = mockStatic(EFormUtil.class)) {
+            servlet.when(ServletActionContext::getRequest).thenReturn(request);
+            servlet.when(ServletActionContext::getResponse).thenReturn(new MockHttpServletResponse());
+
+            AddGroup2Action add = new AddGroup2Action();
+            add.setGroupName(groupName);
+            assertThat(add.execute()).isEqualTo(ActionSupport.SUCCESS);
+            forms.verify(() -> EFormUtil.addEFormToGroup(groupName, "0"));
+
+            AddToGroup2Action addTemplate = new AddToGroup2Action();
+            addTemplate.setGroupName(groupName);
+            addTemplate.setFid("42");
+            assertThat(addTemplate.execute()).isEqualTo(ActionSupport.SUCCESS);
+            forms.verify(() -> EFormUtil.addEFormToGroup(groupName, "42"));
+
+            assertThat(new DeleteGroup2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+            forms.verify(() -> EFormUtil.delEFormGroup(groupName));
+        }
+    }
+
     @Test
     void shouldRefuseUploadValidation_whenOnlyClinicalWriteHeld() {
         assertRefused("eform/uploadHtml", () -> {
@@ -80,6 +112,29 @@ class EFormLibraryMutatorAuthorizationUnitTest extends CarlosUnitTestBase {
             upload.setFormName("Synthetic template");
             upload.validate();
         });
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"_admin.eform", "_admin"})
+    void shouldValidateUpload_whenLibraryWriteHeld(String grant) {
+        registerMock(SecurityInfoManager.class, security);
+        when(security.hasPrivilege(login, grant, SecurityInfoManager.WRITE, null)).thenReturn(true);
+        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/eform/uploadHtml");
+        LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), login);
+        try (MockedStatic<ServletActionContext> servlet = mockStatic(ServletActionContext.class);
+                MockedStatic<EFormUtil> forms = mockStatic(EFormUtil.class)) {
+            servlet.when(ServletActionContext::getRequest).thenReturn(request);
+            servlet.when(ServletActionContext::getResponse).thenReturn(new MockHttpServletResponse());
+
+            HtmlUpload2Action upload = new HtmlUpload2Action();
+            upload.setFormName("Synthetic template");
+            upload.validate();
+
+            assertThat(upload.getFieldErrors()).containsOnlyKeys("formHtml");
+            assertThat(upload.getFieldErrors().get("formHtml")).containsExactly("Form HTML file is required.");
+            forms.verify(() -> EFormUtil.formExistsInDB("Synthetic template"));
+            forms.verifyNoMoreInteractions();
+        }
     }
 
     private void assertRefused(String route, org.assertj.core.api.ThrowableAssert.ThrowingCallable action) {

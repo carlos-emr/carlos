@@ -18,6 +18,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -70,8 +71,11 @@ class EFormImagePublicationOwnershipUnitTest {
     private enum CopyFailure { READ, WRITE, CLOSE, METADATA, MOVE }
     private enum CleanupFailure { IO, SECURITY }
 
-    @Test
-    void shouldRefuseReplacingUnwritableImage_withoutChangingItsBytesOrPermissions() throws Exception {
+    @ParameterizedTest
+    @ValueSource(strings = {"isWritable", "isReadable"})
+    void shouldPreserveExistingImage_whenReplacementLacksRequiredAccess(String deniedCheck) throws Exception {
+        assumeTrue(!deniedCheck.equals("isReadable") || "Linux".equals(System.getProperty("os.name")),
+                "Linux image replacement must read the existing file to retain its metadata");
         Path images = Files.createDirectory(scratch.resolve("images"));
         Path shared = Files.writeString(images.resolve("existing.png"), "FAKE previously committed image");
         boolean posix = Files.getFileStore(images).supportsFileAttributeView(java.nio.file.attribute.PosixFileAttributeView.class);
@@ -79,7 +83,7 @@ class EFormImagePublicationOwnershipUnitTest {
         try (var folder = mockStatic(ImageUpload2Action.class);
              var _ = mockStatic(Files.class, call -> {
                  // Model the filesystem's effective access denial, including under root CI.
-                 if (call.getMethod().getName().equals("isWritable") && shared.equals(call.getArgument(0))) return false;
+                 if (call.getMethod().getName().equals(deniedCheck) && shared.equals(call.getArgument(0))) return false;
                  return call.callRealMethod();
              })) {
             folder.when(ImageUpload2Action::getImageFolder).thenReturn(images.toFile());

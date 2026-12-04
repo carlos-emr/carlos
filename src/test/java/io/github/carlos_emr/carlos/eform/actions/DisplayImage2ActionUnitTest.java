@@ -492,6 +492,17 @@ class DisplayImage2ActionUnitTest extends CarlosUnitTestBase {
         }
 
         @Test
+        void shouldReturnNotFound_whenSeededDocumentIsMissingFromDiskAndWar() throws Exception {
+            mockRequest.setParameter("imagefile", "editor_help.html");
+            when(mockSecurityInfoManager.hasPrivilege(eq(mockLoggedInInfo), eq("_eform"), eq("r"), isNull()))
+                    .thenReturn(true);
+
+            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(mockResponse.getStatus()).isEqualTo(404);
+            assertThat(mockResponse.getContentAsByteArray()).isEmpty();
+        }
+
+        @Test
         @DisplayName("should serve the clinic's customized editor_help.html instead of the bundled copy")
         void shouldServeClinicHelp_whenEditorHelpExistsOnDisk() throws Exception {
             // SEEDED_EDITOR_ASSETS holds TWO files and only blank.rtl was covered. Verified by
