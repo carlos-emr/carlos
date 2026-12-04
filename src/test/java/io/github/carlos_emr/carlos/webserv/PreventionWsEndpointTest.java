@@ -26,6 +26,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.when;
 
 import java.util.ArrayList;
@@ -132,11 +133,23 @@ class PreventionWsEndpointTest extends CarlosSoapTestBase {
     @Test
     void shouldRefuseListOperation_whenHistoryContainsUndatedRecords() {
         Prevention record = new Prevention();
+        record.setDemographicId(123);
         markImported(record);
         when(preventionManager.getUpdatedAfterDate(any(LoggedInInfo.class), any(Date.class), anyInt()))
                 .thenReturn(List.of(record));
         assertThatThrownBy(() -> createClient(PreventionPort.class).getPreventionsUpdatedAfterDate(new Date(), 10))
                 .hasMessageContaining("precision-aware");
+    }
+
+    @Test
+    void shouldRetainTheProjectionFault_whenTheProgramReadOmitsThePatient() {
+        doThrow(new org.apache.cxf.binding.soap.SoapFault("Structured projection requires review",
+                org.apache.cxf.binding.soap.SoapFault.FAULT_CODE_CLIENT))
+                .when(projections).requireSoapFeedSupported(java.util.Set.of("Immunizations"));
+
+        assertThatThrownBy(() -> createClient(PreventionPort.class).getPreventionsByProgramProviderDemographicDate(
+                1, "42", null, java.util.Calendar.getInstance(), 10))
+                .hasMessageContaining("Structured projection requires review");
     }
 
     private static void markImported(Prevention prevention) {

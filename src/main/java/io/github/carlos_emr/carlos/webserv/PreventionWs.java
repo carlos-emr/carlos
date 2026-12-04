@@ -92,13 +92,17 @@ public class PreventionWs extends AbstractWs {
 
     public PreventionTransfer[] getPreventionsByProgramProviderDemographicDate(Integer programId, String providerNo, Integer demographicId, Calendar updatedAfterThisDateExclusive, int itemsToReturn) {
         requirePrivilege("_prevention", "r");
-        if (demographicId == null || demographicId <= 0) {
-            return new PreventionTransfer[0];
+        if (demographicId != null) {
+            requirePatientAccess("_prevention", "r", demographicId);
         }
-        requirePatientAccess("_prevention", "r", demographicId);
         LoggedInInfo loggedInInfo = getLoggedInInfo();
-        List<Prevention> preventions = preventionManager.getPreventionsByProgramProviderDemographicDate(getLoggedInInfo(), programId, providerNo, demographicId, updatedAfterThisDateExclusive, itemsToReturn);
-        projections.requireSoapSupported(demographicId, java.util.Set.of("Immunizations"));
+        List<Prevention> preventions = preventionManager.getPreventionsByProgramProviderDemographicDate(loggedInInfo, programId, providerNo, demographicId, updatedAfterThisDateExclusive, itemsToReturn);
+        if (demographicId == null) {
+            projections.requireSoapFeedSupported(java.util.Set.of("Immunizations"));
+            preventions = readableRows("_prevention", preventions, Prevention::getDemographicId);
+        } else {
+            projections.requireSoapSupported(demographicId, java.util.Set.of("Immunizations"));
+        }
         return (PreventionTransfer.getTransfers(loggedInInfo, preventions, preventionManager, dateService));
     }
 

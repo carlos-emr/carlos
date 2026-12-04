@@ -28,6 +28,8 @@ Three behaviours are worth knowing:
   patient. Date-based SOAP feeds can advance past up to 20 entirely hidden pages
   when their date cursor makes progress. Schedule sync applies patient scope alongside
   the existing consent filter and uses the existing timestamp-and-ID cursor for keyset clients.
+  Program/provider/date reads preserve the optional patient parameter and the corresponding
+  CDS projection checks. They apply patient permissions to rows returned without a named patient.
 
 Denied calls are recorded in the audit log as `ws.accessDenied` with the object, privilege and
 patient scope — identifiers only, never clinical content.

@@ -197,11 +197,9 @@ public class DemographicWs extends AbstractWs {
     }
 
     public Integer[] getConsentedDemographicIdsAfter(@WebParam(name = "lastUpdate") Calendar lastUpdate) {
-        requirePrivilege(DEMOGRAPHIC_OBJECT, "r");
         LoggedInInfo loggedInInfo = getLoggedInInfo();
-        var visibility = io.github.carlos_emr.carlos.utility.SpringUtils.getBean(
-                io.github.carlos_emr.carlos.managers.SecurityInfoManager.class);
-        if (loggedInInfo == null || !visibility.hasPrivilege(loggedInInfo, "_demographic", "r", null)) {
+        var visibility = loggedInInfo == null ? null : getSecurityInfoManager();
+        if (visibility == null || !visibility.hasPrivilege(loggedInInfo, DEMOGRAPHIC_OBJECT, "r", null)) {
             throw new SecurityException("Patient discovery is not authorized");
         }
         if (lastUpdate == null) throw new IllegalArgumentException("lastUpdate is required");

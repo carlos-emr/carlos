@@ -93,6 +93,7 @@ class PrescriptionWsEndpointTest extends CarlosSoapTestBase {
         @DisplayName("should return prescription transfer when found")
         void shouldReturnPrescriptionTransfer_whenFound() {
             Prescription prescription = new Prescription();
+            prescription.setDemographicId(123);
             prescription.setComments("Synthetic prescription");
             when(prescriptionManager.getPrescription(any(LoggedInInfo.class), eq(15))).thenReturn(prescription);
             when(prescriptionManager.getDrugsByScriptNo(any(LoggedInInfo.class), eq(15), eq(false)))
@@ -128,6 +129,7 @@ class PrescriptionWsEndpointTest extends CarlosSoapTestBase {
         void shouldReturnPrescriptionArray_whenResultsExist() {
             List<Prescription> prescriptions = new ArrayList<>();
             Prescription p = new Prescription();
+            p.setDemographicId(123);
             p.setComments("Synthetic prescription");
             prescriptions.add(p);
             when(prescriptionManager.getPrescriptionUpdatedAfterDate(any(LoggedInInfo.class), any(Date.class), anyInt()))

@@ -97,10 +97,9 @@ public class DocumentWs extends AbstractWs {
 
     public DocumentTransfer[] getDocumentsByProgramProviderDemographicDate(Integer programId, String providerNo, Integer demographicId, Calendar updatedAfterThisDateExclusive, int itemsToReturn) {
         requirePrivilege(EDOC_OBJECT, "r");
-        if (demographicId == null || demographicId <= 0) {
-            return new DocumentTransfer[0];
+        if (demographicId != null) {
+            requirePatientAccess(EDOC_OBJECT, "r", demographicId);
         }
-        requirePatientAccess(EDOC_OBJECT, "r", demographicId);
         DocumentListProfile.current();
         LoggedInInfo loggedInInfo = getLoggedInInfo();
         List<Document> documents = documentManager.getDocumentsByProgramProviderDemographicDate(loggedInInfo, programId, providerNo, demographicId, updatedAfterThisDateExclusive, itemsToReturn);

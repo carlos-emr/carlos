@@ -3,6 +3,7 @@ package io.github.carlos_emr.carlos.webserv;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.commn.dao.SecurityDao;
+import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.Security;
 import io.github.carlos_emr.carlos.managers.SecurityManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -27,7 +28,7 @@ class OscarUsernameTokenValidatorUnitTest extends CarlosUnitTestBase {
     static void initializeXmlSecurity() { org.apache.xml.security.Init.init(); }
     @Test
     void shouldAuthenticatePersistedTokens_throughTheWsSecurityValidatorBoundary() throws Exception {
-        registerMock(ProviderDao.class, mock(ProviderDao.class));
+        var providers = createAndRegisterMock(ProviderDao.class);
         var passwords = mock(SecurityManager.class);
         registerMock(SecurityManager.class, passwords);
         var tokens = mock(SoapTokenService.class);
@@ -35,7 +36,12 @@ class OscarUsernameTokenValidatorUnitTest extends CarlosUnitTestBase {
         var accounts = mock(SecurityDao.class);
         var account = new Security();
         account.setId(41);
+        account.setProviderNo("41");
         account.setPassword("FAKE-hash");
+        var provider = new Provider();
+        provider.setProviderNo("41");
+        provider.setStatus("1");
+        when(providers.getProvider("41")).thenReturn(provider);
         when(accounts.find(Integer.valueOf(41))).thenReturn(account);
         String value = "ct1." + "A".repeat(43);
         when(tokens.validate(account, value)).thenReturn(true);

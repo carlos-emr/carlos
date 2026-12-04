@@ -114,12 +114,16 @@ public class MeasurementWs extends AbstractWs {
 
     public MeasurementTransfer[] getMeasurementsByProgramProviderDemographicDate(Integer programId, String providerNo, Integer demographicId, Calendar updatedAfterThisDateExclusive, int itemsToReturn) {
         requirePrivilege(MEASUREMENT_OBJECT, "r");
-        if (demographicId == null || demographicId <= 0) {
-            return new MeasurementTransfer[0];
+        if (demographicId != null) {
+            requirePatientAccess(MEASUREMENT_OBJECT, "r", demographicId);
         }
-        requirePatientAccess(MEASUREMENT_OBJECT, "r", demographicId);
         List<Measurement> measurements = measurementManager.getMeasurementsByProgramProviderDemographicDate(getLoggedInInfo(), programId, providerNo, demographicId, updatedAfterThisDateExclusive, itemsToReturn);
-        projections.requireSoapSupported(demographicId, java.util.Set.of("CareElements"));
+        if (demographicId == null) {
+            projections.requireSoapFeedSupported(java.util.Set.of("CareElements"));
+            measurements = readableRows(MEASUREMENT_OBJECT, measurements, Measurement::getDemographicId);
+        } else {
+            projections.requireSoapSupported(demographicId, java.util.Set.of("CareElements"));
+        }
         return (MeasurementTransfer.toTransfers(measurements));
     }
 

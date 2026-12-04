@@ -95,12 +95,14 @@ public class PrescriptionWs extends AbstractWs {
 
     public PrescriptionTransfer[] getPrescriptionsByProgramProviderDemographicDate(Integer programId, String providerNo, Integer demographicId, Calendar updatedAfterThisDateExclusive, int itemsToReturn) {
         requirePrivilege(RX_OBJECT, "r");
-        if (demographicId == null || demographicId <= 0) {
-            return new PrescriptionTransfer[0];
+        if (demographicId != null) {
+            requirePatientAccess(RX_OBJECT, "r", demographicId);
         }
-        requirePatientAccess(RX_OBJECT, "r", demographicId);
         LoggedInInfo loggedInInfo = getLoggedInInfo();
         List<Prescription> prescriptions = prescriptionManager.getPrescriptionsByProgramProviderDemographicDate(loggedInInfo, programId, providerNo, demographicId, updatedAfterThisDateExclusive, itemsToReturn);
+        if (demographicId == null) {
+            prescriptions = readableRows(RX_OBJECT, prescriptions, Prescription::getDemographicId);
+        }
         return (PrescriptionTransfer.getTransfers(loggedInInfo, prescriptions));
     }
 

@@ -29,15 +29,20 @@ import org.mockito.Mock;
 @Tag("unit")
 class DocumentListContentEndpointTest extends CarlosSoapTestBase {
     @Mock private DocumentManager documents;
+    private io.github.carlos_emr.carlos.commn.dao.DocumentDao metadata;
     @Override protected Object getServiceBean() {
         var service = new DocumentWs(); injectDependency(service, "documentManager", documents); return service;
     }
     @Override protected Class<?> getServiceInterface() { return DocumentWs.class; }
-    @BeforeEach void dependencies() { registerMock(DocumentManager.class, documents); }
+    @BeforeEach void dependencies() {
+        registerMock(DocumentManager.class, documents);
+        metadata = unfiledDocumentFixtures();
+    }
 
     /** A stored document whose file cannot be read; the failure message stands in for a private filename. */
     private Document row(int id) throws IOException {
         Document result = spy(new Document(id)); result.setDocdesc("Retained metadata");
+        when(metadata.find(id)).thenReturn(result);
         doThrow(new IOException("PRIVATE_patient_report.pdf")).when(result).getDocumentFileContentsAsBytes();
         return result;
     }

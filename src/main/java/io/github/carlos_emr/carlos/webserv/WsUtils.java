@@ -43,7 +43,6 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 public final class WsUtils {
-    private static ProviderDao providerDao = (ProviderDao) SpringUtils.getBean(ProviderDao.class);
     private static final Logger logger = MiscUtils.getLogger();
 
     /**
@@ -64,7 +63,9 @@ public final class WsUtils {
             }
 
             if (checkToken(security, securityToken) || validatePassword(securityToken, security)) {
-                Provider provider = security.getProviderNo() == null ? null : providerDao.getProvider(security.getProviderNo());
+                String providerNo = security.getProviderNo();
+                Provider provider = providerNo == null ? null
+                        : SpringUtils.getBean(ProviderDao.class).getProvider(providerNo);
                 if (provider == null || "0".equals(provider.getStatus())) {
                     return false;
                 }

@@ -84,12 +84,16 @@ public class AllergyWs extends AbstractWs {
 
     public AllergyTransfer[] getAllergiesByProgramProviderDemographicDate(Integer programId, String providerNo, Integer demographicId, Calendar updatedAfterThisDateInclusive, int itemsToReturn) {
         requirePrivilege("_allergy", "r");
-        if (demographicId == null || demographicId <= 0) {
-            return new AllergyTransfer[0];
+        if (demographicId != null) {
+            requirePatientAccess("_allergy", "r", demographicId);
         }
-        requirePatientAccess("_allergy", "r", demographicId);
         List<Allergy> allergies = allergyManager.getAllergiesByProgramProviderDemographicDate(getLoggedInInfo(), programId, providerNo, demographicId, updatedAfterThisDateInclusive, itemsToReturn);
-        projections.requireSoapSupported(demographicId, java.util.Set.of("AllergiesAndAdverseReactions"));
+        if (demographicId == null) {
+            projections.requireSoapFeedSupported(java.util.Set.of("AllergiesAndAdverseReactions"));
+            allergies = readableRows("_allergy", allergies, Allergy::getDemographicNo);
+        } else {
+            projections.requireSoapSupported(demographicId, java.util.Set.of("AllergiesAndAdverseReactions"));
+        }
         return (AllergyTransfer.toTransfers(allergies));
     }
 

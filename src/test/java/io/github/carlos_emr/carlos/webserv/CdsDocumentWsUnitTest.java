@@ -39,9 +39,11 @@ import static org.mockito.Mockito.*;
 @Tag("unit")
 class CdsDocumentWsUnitTest extends CarlosSoapTestBase {
     @Mock private DocumentManager documents;
+    private io.github.carlos_emr.carlos.commn.dao.DocumentDao metadata;
 
     @Override
     protected Object getServiceBean() {
+        metadata = unfiledDocumentFixtures();
         var security = mock(io.github.carlos_emr.carlos.managers.SecurityInfoManager.class);
         when(security.hasPrivilege(
                         any(LoggedInInfo.class), eq("_edoc"), eq("r"), nullable(String.class)))
@@ -57,10 +59,16 @@ class CdsDocumentWsUnitTest extends CarlosSoapTestBase {
         return DocumentWs.class;
     }
 
+    private Document storedDocument(int id) {
+        Document document = spy(new Document(id));
+        when(metadata.find(id)).thenReturn(document);
+        return document;
+    }
+
     @Test
     void shouldFaultBeforeBinaryFileLoading_whenImportedReportUsesTheSingleDocumentEndpoint()
             throws Exception {
-        Document imported = spy(new Document(123));
+        Document imported = storedDocument(123);
         imported.setCdsContentPrecision("UNKNOWN");
         when(documents.getDocument(any(LoggedInInfo.class), eq(123))).thenReturn(imported);
         assertThatThrownBy(() -> createClient(DocumentWs.class).getDocument(123))
@@ -71,8 +79,8 @@ class CdsDocumentWsUnitTest extends CarlosSoapTestBase {
     @Test
     void shouldFaultBeforeLoadingAnySelectedBinary_whenAnIncrementalPageContainsAnImportedReport()
             throws Exception {
-        Document ordinary = spy(new Document(1));
-        Document imported = spy(new Document(2));
+        Document ordinary = storedDocument(1);
+        Document imported = storedDocument(2);
         imported.setCdsContentPrecision("YEAR");
         when(documents.getDocumentsUpdateAfterDate(
                         any(LoggedInInfo.class), any(Date.class), eq(10)))
@@ -89,7 +97,7 @@ class CdsDocumentWsUnitTest extends CarlosSoapTestBase {
     @Test
     void shouldReturnAnOrdinaryNativeDocument_whenTheSourcePrecisionMarkerIsAbsent()
             throws Exception {
-        Document ordinary = spy(new Document(123));
+        Document ordinary = storedDocument(123);
         ordinary.setContentdatetime(new Date(123000));
         doReturn(new byte[] {1, 2, 3}).when(ordinary).getDocumentFileContentsAsBytes();
         when(documents.getDocument(any(LoggedInInfo.class), eq(123))).thenReturn(ordinary);
