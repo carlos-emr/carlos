@@ -378,7 +378,7 @@ SWAPS_HEADER = "Filename\t\t\t\tType\t\tSize\t\tUsed\t\tPriority\n"
 
 
 class SwapEncryption(unittest.TestCase):
-    """Memory paged out of the model can hold document text, so swap must be encrypted too (agent 1's review, 4 Dec)."""
+    """Memory paged out of the model can hold document text, so swap must be encrypted too (review, 4 Dec)."""
 
     def test_a_plain_swap_partition_beside_an_encrypted_root_fails_by_name(self):
         system = good_box(files={"/proc/swaps": SWAPS_HEADER + "/dev/sda3  partition\t8388604\t0\t-2\n"},
