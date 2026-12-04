@@ -51,6 +51,8 @@ import org.jdom2.Element;
 import io.github.carlos_emr.carlos.utility.XmlUtils;
 import org.jdom2.output.XMLOutputter;
 import org.jdom2.output.Format;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import io.github.carlos_emr.carlos.commn.dao.ReportTemplatesDao;
 import io.github.carlos_emr.carlos.commn.model.ReportTemplates;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -62,7 +64,6 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.util.ConversionUtils;
 import io.github.carlos_emr.carlos.util.UtilXML;
-import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 /**
  * Created on December 27, 2006, 10:54 AM
@@ -120,7 +121,7 @@ public class ReportManager {
     @SuppressWarnings("unchecked")
     public ReportObject getReportTemplate(String templateid) {
         ReportTemplates rt = dao.find(ConversionUtils.fromIntString(templateid));
-        if (rt == null) {
+        if (rt == null || rt.getActive() != 1) {
             return new ReportObjectGeneric(templateid, "Template Not Found");
         }
 
@@ -190,8 +191,16 @@ public class ReportManager {
             budget.startQuery();
             try (ResultSet rows = run.query(sql, new Object[0], budget.remainingRows() + 1, budget.deadlineNanos())) {
                 var metadata = rows.getMetaData();
+                int columns = metadata.getColumnCount();
+                if (columns < 1 || columns > 2) {
+                    return " must return one or two columns";
+                }
+                if (columns > limits.maxColumns()) {
+                    throw new ReportResultBudget.LimitExceededException(ReportResultBudget.Limit.COLUMNS,
+                            limits.maxColumns());
+                }
                 int idType = metadata.getColumnType(1);
-                boolean hasLabel = metadata.getColumnCount() > 1;
+                boolean hasLabel = columns == 2;
                 int labelType = hasLabel ? metadata.getColumnType(2) : idType;
                 while (rows.next()) {
                     if (!budget.takeChoiceRow()) {
@@ -364,103 +373,82 @@ public class ReportManager {
         return doc;
     }
 
-    //returns any error messages
-    //templateId = null if adding a new template
-    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    @SuppressWarnings("unchecked")
+    /**
+     * Validates and saves all reports in the submitted document as one transaction.
+     *
+     * @param uuid optional template UUID
+     * @param templateId the template being edited, or {@code null} when adding templates
+     * @param templateXML the parsed report-list document
+     * @param loggedInInfo the acting template author
+     * @return a success status or a user-facing refusal
+     * @throws SecurityException if the caller cannot author templates
+     */
     public String addUpdateTemplate(String uuid, String templateId, Document templateXML, LoggedInInfo loggedInInfo) {
         ReportTemplateAuthoring.require(securityInfoManager, loggedInInfo);
         try {
-            Element rootElement = templateXML.getRootElement();
-            List<Element> reports = rootElement.getChildren();
-            // Validate every statement before storing any report in the upload.
+            List<Element> reports = templateXML.getRootElement().getChildren();
+            if (reports.isEmpty()) {
+                return "Error: The upload contains no report templates";
+            }
             for (Element report : reports) {
                 String sqlRefusal = ReportTemplateSqlValidator.validateReport(report);
                 if (sqlRefusal != null) {
                     return sqlRefusal;
                 }
+                if (report.getAttributeValue("title") == null) {
+                    return "Error: Attribute 'title' missing in <report> tag";
+                }
+                if (report.getAttributeValue("description") == null) {
+                    return "Error: Attribute 'description' missing in <report> tag";
+                }
             }
-            for (int i = 0; i < reports.size(); i++) {
-                Element report = reports.get(i);
-                //reading title
-                String templateTitle = report.getAttributeValue("title");
-                if (templateTitle == null) return "Error: Attribute 'title' missing in <report> tag";
-                //reading description
-                String templateDescription = report.getAttributeValue("description");
-                if (templateDescription == null) return "Error: Attribute 'description' missing in <report> tag";
-                //reading type
-                String type = report.getChildTextTrim("type");
-                if (type == null) {
-                    type = "";
+            TransactionTemplate transaction = new TransactionTemplate(SpringUtils.getBean(PlatformTransactionManager.class));
+            transaction.executeWithoutResult(status -> {
+                for (Element report : reports) {
+                    saveTemplate(uuid, templateId, report, loggedInInfo);
                 }
-                //reading sql
-                String querysql = report.getChildText("query");
-                if (type.equalsIgnoreCase(ReportFactory.SQL_TYPE) && (querysql == null || querysql.length() == 0))
-                    return "Error: The sql query is missing in <report> tag";
-                //reading active switch
-                String active = report.getAttributeValue("active");
-
-                boolean sequence;
-                try {
-                    sequence = Boolean.valueOf(report.getAttributeValue("sequence"));
-                } catch (Exception e) {
-                    sequence = false;
-                }
-
-                int activeint;
-                try {
-                    activeint = Integer.parseInt(active);
-                } catch (Exception e) {
-                    activeint = 1;
-                }
-
-                //processing XML for sql storage
-                XMLOutputter templateout = new XMLOutputter();
-                String templateXMLstr = templateout.outputString(report).trim();
-                templateXMLstr = UtilXML.unescapeXML(templateXMLstr);
-
-                ReportTemplates r = null;
-                if (uuid != null && !uuid.trim().isEmpty()) {
-                    r = dao.findByUuid(uuid);
-                } else if (templateId != null) {
-                    r = dao.find(Integer.parseInt(templateId));
-                }
-
-                if (r == null) {
-                    r = new ReportTemplates();
-                    r.setTemplateTitle(templateTitle);
-                    r.setTemplateDescription(templateDescription);
-                    r.setTemplateSql(querysql);
-                    r.setTemplateXml(templateXMLstr);
-                    r.setActive(activeint);
-                    r.setType(type);
-                    r.setSequence(sequence);
-                    if (uuid != null) {
-                        r.setUuid(uuid);
-                    } else {
-                        r.setUuid(UUID.randomUUID().toString());
-                    }
-                    dao.persist(r);
-                    LogAction.addLogSynchronous(loggedInInfo, "ReportManager.addUpdateTemplate", "id=" + r.getId());
-                } else {
-                    r.setTemplateTitle(templateTitle);
-                    r.setTemplateDescription(templateDescription);
-                    r.setTemplateSql(querysql);
-                    r.setTemplateXml(templateXMLstr);
-                    r.setActive(activeint);
-                    r.setType(type);
-                    r.setSequence(sequence);
-                    dao.merge(r);
-                    LogAction.addLogSynchronous(loggedInInfo, "ReportManager.addUpdateTemplate", "id=" + r.getId());
-                }
-
-            }
+            });
         } catch (Exception e) {
             MiscUtils.getLogger().warn("Could not save report template ({})", e.getClass().getSimpleName());
             return "Error: The report template could not be saved";
         }
         return "Saved Successfully";
+    }
+
+    private void saveTemplate(String uuid, String templateId, Element report, LoggedInInfo loggedInInfo) {
+        ReportTemplates row = null;
+        if (uuid != null && !uuid.trim().isEmpty()) {
+            row = dao.findByUuid(uuid);
+        } else if (templateId != null) {
+            row = dao.find(Integer.parseInt(templateId));
+        }
+        boolean newTemplate = row == null;
+        if (newTemplate) {
+            row = new ReportTemplates();
+            row.setUuid(uuid == null ? UUID.randomUUID().toString() : uuid);
+        }
+
+        int active;
+        try {
+            active = Integer.parseInt(report.getAttributeValue("active"));
+        } catch (NumberFormatException e) {
+            active = 1;
+        }
+        String type = report.getChildTextTrim("type");
+        row.setTemplateTitle(report.getAttributeValue("title"));
+        row.setTemplateDescription(report.getAttributeValue("description"));
+        row.setTemplateSql(report.getChildText("query"));
+        row.setTemplateXml(UtilXML.unescapeXML(new XMLOutputter().outputString(report).trim()));
+        row.setActive(active);
+        row.setType(type == null ? "" : type);
+        row.setSequence(Boolean.parseBoolean(report.getAttributeValue("sequence")));
+
+        if (newTemplate) {
+            dao.persist(row);
+        } else {
+            dao.merge(row);
+        }
+        LogAction.addLogSynchronous(loggedInInfo, "ReportManager.addUpdateTemplate", "id=" + row.getId());
     }
 
     /**

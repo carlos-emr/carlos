@@ -26,8 +26,10 @@
   for dynamic output rendered by the page.
 --%>
 <%
-    if (session.getAttribute("user") == null) response.sendRedirect(request.getContextPath() + "/logoutPage");
-    String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
+    if (session.getAttribute("user") == null) {
+        response.sendRedirect(request.getContextPath() + "/logoutPage");
+        return;
+    }
 %>
 
 <%@ page import="java.util.*,io.github.carlos_emr.carlos.report.reportByTemplate.*,io.github.carlos_emr.carlos.managers.RBTGroupManager" %>
@@ -40,16 +42,19 @@
 
 
 
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 
-<security:oscarSec roleName="<%=roleName$%>"
-                   objectName="_admin,_report" rights="r" reverse="<%=true%>">
-    <%
+<%@ include file="rbtAuthoring.jspf" %>
+<%
+    boolean rbtCanRun = rbtUser != null && SpringUtils.getBean(SecurityInfoManager.class)
+            .hasPrivilegeReadOnly(rbtUser, "_report", SecurityInfoManager.READ, null);
+    if (!(rbtCanAuthor || rbtCanViewGroups || rbtCanRun)) {
         response.sendRedirect(request.getContextPath() + "/logoutPage");
-    %>
-</security:oscarSec>
+        return;
+    }
+    boolean rbtEditorOnly = rbtCanAuthor && !rbtCanRun;
+%>
 <!DOCTYPE html>
 
 <html>
@@ -69,7 +74,6 @@
 
     <body class="rbt-page">
 
-    <%@ include file="rbtAuthoring.jspf" %>
     <%@ include file="rbtTopNav.jspf" %>
 
     <h3>Template Library</h3>  <!-- add to oscarResources_en.properties? -->
@@ -142,7 +146,7 @@
                 <td align="center"><%=String.valueOf(i + 1)%>
                 </td>
                 <td><a style="display:block;outline:none;"
-                       href="<carlos:encode value='<%= request.getContextPath() %>' context="htmlAttribute"/>/oscarReport/reportByTemplate/ViewReportConfiguration?templateid=<carlos:encode value='<%= curReport.getTemplateId() %>' context="uriComponent"/>"><carlos:encode value='<%= curReport.getTitle() %>'/>
+                       href="<carlos:encode value='<%= request.getContextPath() %>' context="htmlAttribute"/>/oscarReport/reportByTemplate/<%=rbtEditorOnly ? "ViewAddEditTemplate" : "ViewReportConfiguration"%>?templateid=<carlos:encode value='<%= curReport.getTemplateId() %>' context="uriComponent"/>"><carlos:encode value='<%= curReport.getTitle() %>'/>
                 </a></td>
                 <td><carlos:encode value='<%= curReport.getDescription() %>'/>
                 </td>

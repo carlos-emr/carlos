@@ -65,7 +65,7 @@ public final class ViewReport2Action extends ActionSupport {
 
     /** Supply the policy notice for authorized authors before rendering Template Library. */
     public String templateLibrary() throws Exception {
-        String result = execute();
+        String result = view(true);
         HttpServletRequest request = ServletActionContext.getRequest();
         if (SUCCESS.equals(result) && ReportTemplateAuthoring.isAllowed(
                 securityInfoManager, LoggedInInfo.getLoggedInInfoFromSession(request))) {

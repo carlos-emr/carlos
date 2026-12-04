@@ -102,6 +102,7 @@ public class ReportByTemplateLayoutJspIntegrationTest {
     @TempDir
     static Path directory;
     private static JspRenderServer server;
+    private static final LoggedInInfo DELEGATED_AUTHOR = new LoggedInInfo();
 
     @BeforeAll
     static void startServer() throws Exception {
@@ -129,10 +130,14 @@ public class ReportByTemplateLayoutJspIntegrationTest {
         SecurityInfoManager security = mock(SecurityInfoManager.class);
         when(security.hasPrivilegeReadOnly(any(), org.mockito.ArgumentMatchers.eq("_admin"),
                 org.mockito.ArgumentMatchers.eq(SecurityInfoManager.WRITE), org.mockito.ArgumentMatchers.isNull()))
-                .thenReturn(true);
+                .thenAnswer(call -> call.getArgument(0) != DELEGATED_AUTHOR);
 
         when(security.hasPrivilegeReadOnly(any(), org.mockito.ArgumentMatchers.eq("_admin"),
                 org.mockito.ArgumentMatchers.eq(SecurityInfoManager.READ), org.mockito.ArgumentMatchers.isNull()))
+                .thenAnswer(call -> call.getArgument(0) != DELEGATED_AUTHOR);
+        when(security.hasPrivilegeReadOnly(org.mockito.ArgumentMatchers.same(DELEGATED_AUTHOR),
+                org.mockito.ArgumentMatchers.eq("_admin.reporting"),
+                org.mockito.ArgumentMatchers.eq(SecurityInfoManager.WRITE), org.mockito.ArgumentMatchers.isNull()))
                 .thenReturn(true);
 
         server = JspRenderServer.builder(directory)
@@ -152,6 +157,18 @@ public class ReportByTemplateLayoutJspIntegrationTest {
         if (server != null) {
             server.close();
         }
+    }
+
+    @Test
+    void shouldLinkToTemplateEditing_whenTheLibraryOpensForADelegatedAuthor() throws Exception {
+        Document html = server.render(DIRECTORY + "homePage.jsp", request -> {
+            signIn(request);
+            LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), DELEGATED_AUTHOR);
+        }).assertOk().document();
+
+        assertThat(html.select("#rbtTable a[href$='ViewAddEditTemplate?templateid=" + TEMPLATE_ID + "']").text())
+                .isEqualTo(TITLE);
+        assertThat(html.select("#rbtTable a[href*=ViewReportConfiguration]")).isEmpty();
     }
 
     @ParameterizedTest

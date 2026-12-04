@@ -35,11 +35,25 @@ public final class ReportTemplateAuthoring {
     private ReportTemplateAuthoring() {
     }
 
+    /**
+     * Checks template authoring privileges without recording a failed write check.
+     *
+     * @param security the privilege service
+     * @param user the signed-in user, or {@code null}
+     * @return whether the user may author templates
+     */
     public static boolean isAllowed(SecurityInfoManager security, LoggedInInfo user) {
         return user != null && (security.hasPrivilegeReadOnly(user, "_admin", SecurityInfoManager.WRITE, null)
                 || security.hasPrivilegeReadOnly(user, "_admin.reporting", SecurityInfoManager.WRITE, null));
     }
 
+    /**
+     * Requires write access on {@code _admin} or {@code _admin.reporting} before editing templates.
+     *
+     * @param security the privilege service
+     * @param user the signed-in user, or {@code null}
+     * @throws SecurityException if the user may not author templates
+     */
     public static void require(SecurityInfoManager security, LoggedInInfo user) {
         if (user == null || !(security.hasPrivilege(user, "_admin", SecurityInfoManager.WRITE, null)
                 || security.hasPrivilege(user, "_admin.reporting", SecurityInfoManager.WRITE, null))) {

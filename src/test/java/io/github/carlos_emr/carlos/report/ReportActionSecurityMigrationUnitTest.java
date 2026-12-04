@@ -154,6 +154,19 @@ class ReportActionSecurityMigrationUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldOpenTemplateLibrary_whenOnlyDelegatedAuthoringIsAllowed() throws Exception {
+        request.setMethod("GET");
+        LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), loggedInInfo);
+        when(securityInfoManager.hasPrivilegeReadOnly(loggedInInfo, "_admin.reporting", SecurityInfoManager.WRITE, null))
+                .thenReturn(true);
+        try (MockedConstruction<ReportManager> reportManagers = mockConstruction(ReportManager.class)) {
+            assertThat(new ViewReport2Action().templateLibrary()).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(reportManagers.constructed()).hasSize(1);
+            verify(reportManagers.constructed().getFirst()).findRefusedTemplates();
+        }
+    }
+
+    @Test
     @DisplayName("report view requires one of its allowed HTTP methods")
     void shouldRejectUnsupportedMethod_whenOpeningReportView() throws Exception {
         request.setMethod("PUT");

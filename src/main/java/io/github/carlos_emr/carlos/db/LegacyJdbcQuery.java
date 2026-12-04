@@ -237,8 +237,15 @@ public final class LegacyJdbcQuery {
         }
     }
 
+    /** Configures an open reporting connection under its request deadline. */
     @FunctionalInterface
     public interface ReportConnectionSetup {
+        /**
+         * Applies settings to the caller-owned reporting connection.
+         *
+         * @param connection the open reporting connection
+         * @throws SQLException if the settings cannot be applied
+         */
         void configure(Connection connection) throws SQLException;
     }
 

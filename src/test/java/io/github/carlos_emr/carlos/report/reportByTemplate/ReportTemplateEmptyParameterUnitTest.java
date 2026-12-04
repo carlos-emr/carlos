@@ -19,6 +19,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.SimpleTransactionStatus;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -46,6 +48,9 @@ class ReportTemplateEmptyParameterUnitTest extends CarlosUnitTestBase {
         var security = mock(SecurityInfoManager.class);
         registerMock(ReportTemplatesDao.class, dao);
         registerMock(SecurityInfoManager.class, security);
+        var transactions = mock(PlatformTransactionManager.class);
+        when(transactions.getTransaction(any())).thenAnswer(call -> new SimpleTransactionStatus());
+        registerMock(PlatformTransactionManager.class, transactions);
         when(security.hasPrivilege(any(), any(), any(), any())).thenReturn(true);
         when(dao.find(anyInt())).thenAnswer(call -> rows.get((Integer) call.getArgument(0)));
         when(dao.find(any(Object.class))).thenAnswer(call -> rows.get((Integer) call.getArgument(0)));

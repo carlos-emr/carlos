@@ -36,6 +36,11 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.SimpleTransactionStatus;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -44,7 +49,10 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doNothing;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -63,6 +71,7 @@ class ReportManagerReportingUnitTest extends CarlosUnitTestBase {
 
     private ReportTemplatesDao dao;
     private SecurityInfoManager security;
+    private ReportTemplateQueryService queries;
     private ReportTemplateQueryService.Run run;
     private ReportManager manager;
 
@@ -73,7 +82,7 @@ class ReportManagerReportingUnitTest extends CarlosUnitTestBase {
         registerMock(ReportTemplatesDao.class, dao);
         registerMock(SecurityInfoManager.class, security);
         var limits = new ReportResultBudget.Limits(2, 30, 1024 * 1024, 10, 1024 * 1024, 1024);
-        var queries = mock(ReportTemplateQueryService.class);
+        queries = mock(ReportTemplateQueryService.class);
         run = mock(ReportTemplateQueryService.Run.class);
         when(queries.open(limits.timeoutSeconds())).thenReturn(run);
         manager = new ReportManager(queries, () -> limits);
@@ -93,6 +102,76 @@ class ReportManagerReportingUnitTest extends CarlosUnitTestBase {
         assertThatThrownBy(() -> manager.deleteTemplate("1", user))
                 .isInstanceOf(SecurityException.class).hasMessage(ReportTemplateAuthoring.REFUSAL);
         verifyNoInteractions(dao);
+    }
+
+    @Test
+    void shouldRefuseTheWholeUpload_whenALaterTemplateLacksADescription() {
+        var author = new LoggedInInfo();
+        when(security.hasPrivilege(author, "_admin", SecurityInfoManager.WRITE, null)).thenReturn(true);
+        String upload = """
+                <report-list>
+                  <report title="First" description="Fixture"><query>SELECT 1</query></report>
+                  <report title="Second"><query>SELECT 2</query></report>
+                </report-list>
+                """;
+
+        assertThat(manager.addTemplate(null, upload, author))
+                .isEqualTo("Error: Attribute 'description' missing in <report> tag");
+        verifyNoInteractions(dao);
+    }
+
+    @Test
+    void shouldRollBackTheWholeUpload_whenALaterTemplateCannotBeStored() {
+        var author = new LoggedInInfo();
+        when(security.hasPrivilege(author, "_admin", SecurityInfoManager.WRITE, null)).thenReturn(true);
+        var transactions = mock(PlatformTransactionManager.class);
+        var transaction = new SimpleTransactionStatus();
+        when(transactions.getTransaction(any())).thenReturn(transaction);
+        registerMock(PlatformTransactionManager.class, transactions);
+        doNothing().doThrow(new DataIntegrityViolationException("Synthetic constraint"))
+                .when(dao).persist(any(ReportTemplates.class));
+        String upload = """
+                <report-list>
+                  <report title="First" description="Fixture"><query>SELECT 1</query></report>
+                  <report title="Second" description="Fixture"><query>SELECT 2</query></report>
+                </report-list>
+                """;
+
+        assertThat(manager.addTemplate(null, upload, author))
+                .isEqualTo("Error: The report template could not be saved");
+        var order = inOrder(transactions, dao);
+        order.verify(transactions).getTransaction(any());
+        order.verify(dao, org.mockito.Mockito.times(2)).persist(any(ReportTemplates.class));
+        order.verify(transactions).rollback(transaction);
+        verify(transactions, never()).commit(any());
+    }
+
+    @Test
+    void shouldHideAnInactiveTemplate_withoutOpeningItsChoiceQuery() {
+        var inactive = template(1, TEMPLATE, "SELECT 1");
+        inactive.setActive(0);
+        when(dao.find((Object) 1)).thenReturn(inactive);
+
+        var report = manager.getReportTemplate("1");
+        assertThat(report.getTitle()).isEqualTo("Template Not Found");
+        assertThat(report.getParameters()).isEmpty();
+        verifyNoInteractions(queries);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"3, 10", "2, 1"})
+    void shouldRefuseChoiceColumns_beforeReadingAnyRows(int columns, int maxColumns) throws Exception {
+        when(dao.find((Object) 1)).thenReturn(template(1, TEMPLATE, "SELECT 1"));
+        ResultSet rows = choiceRows(columns);
+        when(run.query(eq(CHOICES_SQL), any(Object[].class), anyInt(), anyLong())).thenReturn(rows);
+        var limits = new ReportResultBudget.Limits(2, 30, 1024 * 1024, maxColumns, 1024 * 1024, 1024);
+        var managerWithLimits = new ReportManager(queries, () -> limits);
+
+        var report = managerWithLimits.getReportTemplate("1");
+        assertThat(report.getTitle()).startsWith("Error: The <param-query> of parameter 'p'").contains("column");
+        assertThat(report.getParameters()).isEmpty();
+        verify(rows, never()).next();
+        verify(rows).close();
     }
 
     @Test
@@ -193,6 +272,7 @@ class ReportManagerReportingUnitTest extends CarlosUnitTestBase {
     private static ReportTemplates template(int id, String xml, String sql) {
         ReportTemplates template = new ReportTemplates();
         template.setId(id);
+        template.setActive(1);
         template.setTemplateTitle("Owned synthetic template");
         template.setTemplateSql(sql);
         template.setTemplateXml(xml);
