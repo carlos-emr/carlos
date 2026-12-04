@@ -3,10 +3,10 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/facility/FacilityManager2Action.java",
   "kind": "floor",
   "floor": {
-    "lines": 93.33333333333333,
-    "instructions": 92.10526315789474,
+    "lines": 94.11764705882354,
+    "instructions": 92.7710843373494,
     "branches": 100.0,
-    "sourceBlob": "364d3c82108af3848f85817af4a22605117f3e80"
+    "sourceBlob": "8c52ca6ff0178e0aae34bc1a9ab9a252b5889140"
   },
-  "evidenceSha256": "3cf8cc5a97f39a91cdf973734811c6a1cdecb092d4b2395063b0142dcf073bae"
+  "evidenceSha256": "d6985d04ba1f17b59917c47a407c562fae68dab69ac4045ef14b3a57f583f9ce"
 }
