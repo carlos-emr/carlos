@@ -66,6 +66,13 @@ class JspOutputEncodingPolicyUnitTest {
     private static final Pattern SCRIPTLET = Pattern.compile(JSP_EXPRESSION);
     private static final Pattern ENCODE_VALUE = Pattern.compile(
             "(<carlos:encode\\s+value\\s*=\\s*['\"])\\s*" + JSP_EXPRESSION);
+    private static final Pattern SCRIPTLET_BLOCK = Pattern.compile("<%(?![=@-])([\\s\\S]*?)%>");
+    private static final Pattern JAVA_LITERAL_OR_COMMENT = Pattern.compile(
+            "\"\"\"[\\s\\S]*?\"\"\"|" + QUOTED + "|/\\*[\\s\\S]*?\\*/|//[^\\r\\n]*");
+    private static final Pattern WRITER_CALL = Pattern.compile(
+            "\\bout\\s*\\.\\s*(?:print|println|write|append)\\s*\\(");
+
+    private record OutputCounts(int expressions, int writerCalls) {}
 
     static List<String> requestElViolations(String jspSource) {
         String source = JSP_COMMENT.matcher(jspSource).replaceAll("");
@@ -148,6 +155,14 @@ class JspOutputEncodingPolicyUnitTest {
                 .count();
     }
 
+    private static int scriptletWriterCalls(String jspSource) {
+        String source = JSP_COMMENT.matcher(jspSource).replaceAll("");
+        return SCRIPTLET_BLOCK.matcher(source).results()
+                .map(block -> JAVA_LITERAL_OR_COMMENT.matcher(block.group(1)).replaceAll(" "))
+                .mapToInt(code -> (int) WRITER_CALL.matcher(code).results().count())
+                .sum();
+    }
+
     @Test
     void shouldFlagRequestValues_whenRenderedWithoutEncoding() {
         assertThat(requestElViolations("""
@@ -183,6 +198,19 @@ class JspOutputEncodingPolicyUnitTest {
     }
 
     @Test
+    void shouldCountWriterCalls_separatelyFromExpressionOutput() {
+        String source = """
+                <%= name %>
+                <% out.print(name); out.write(description); %>
+                <% String note = "out.print(name)"; // out.append(name)
+                   /* out.write(name); */ %>
+                <%-- <% out.println(name); %> --%>
+                """;
+        assertThat(rawScriptletCount(source)).isEqualTo(1);
+        assertThat(scriptletWriterCalls(source)).isEqualTo(2);
+    }
+
+    @Test
     void shouldHaveNoRequestElViolations_acrossAllJsps() throws IOException {
         List<String> violations = new ArrayList<>();
         for (Path path : jspFiles()) {
@@ -194,15 +222,19 @@ class JspOutputEncodingPolicyUnitTest {
 
     @Test
     void shouldMatchRawScriptletBaseline_forEveryJsp() throws IOException {
-        Map<String, Integer> actual = new TreeMap<>();
+        Map<String, OutputCounts> actual = new TreeMap<>();
         for (Path path : jspFiles()) {
-            int count = rawScriptletCount(Files.readString(path));
-            if (count > 0) {
-                actual.put(PROJECT_ROOT.relativize(path).toString().replace('\\', '/'), count);
+            String source = Files.readString(path);
+            int expressions = rawScriptletCount(source);
+            int writerCalls = scriptletWriterCalls(source);
+            if (expressions > 0 || writerCalls > 0) {
+                actual.put(PROJECT_ROOT.relativize(path).toString().replace('\\', '/'),
+                        new OutputCounts(expressions, writerCalls));
             }
         }
         List<String> observed = actual.entrySet().stream()
-                .map(entry -> entry.getValue() + "\t" + entry.getKey())
+                .map(entry -> entry.getValue().expressions() + "\t" + entry.getValue().writerCalls()
+                        + "\t" + entry.getKey())
                 .toList();
         if (Boolean.getBoolean(WRITE_BASELINE)) {
             Files.createDirectories(BASELINE.getParent());

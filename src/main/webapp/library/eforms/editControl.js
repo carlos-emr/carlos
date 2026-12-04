@@ -235,21 +235,23 @@ function isIE() {
 }
 
 function editControlContents(editorname) {
-    var value = "";
     // this function retrieves the HTML contents of the edit control "editorname"
     if (document.designMode) {
         // Explorer reformats HTML during document.write() removing quotes on element ID names
         // so we need to address Explorer elements as window[elementID]
-        if (isIE()) {
-            value = window[editorname].document.body.innerHTML;
-        } else {
-            value = document.getElementById(editorname).contentWindow.document.body.innerHTML;
+        var editorDocument = getEditorDocument(editorname);
+        if (editorDocument.carlosLetterRenderedAsText) {
+            alert('Saving is unavailable while the letter is displayed as text. Reload the form before saving.');
+            throw new Error('editControl: letter HTML is unavailable');
         }
-    } else {
-        // play nice and at least return the value from the <textarea> if document.designMode does not exist
-        value = document.getElementById(editorname).value;
+        return jQuery().restoreImagePaths(editorDocument.body.innerHTML);
     }
-    return jQuery().restoreImagePaths(value);
+    // The textarea already contains the original source and needs no HTML parsing.
+    return document.getElementById(editorname).value;
+}
+
+function getEditorDocument(editorname) {
+    return isIE() ? window[editorname].document : document.getElementById(editorname).contentWindow.document;
 }
 
 function sanitizeHtml(html, config) {
@@ -267,14 +269,20 @@ function sanitizeHtml(html, config) {
 function seteditControlContents(editorname, value) {
 
     if (document.designMode) {
-        var editorDocument = isIE() ? window[editorname].document
-            : document.getElementById(editorname).contentWindow.document;
-        var sanitized = sanitizeHtml(value);
+        var editorDocument = getEditorDocument(editorname);
+        var sanitized = sanitizeHtml(value, { RETURN_DOM_FRAGMENT: true });
+        editorDocument.carlosLetterRenderedAsText = sanitized === null;
         if (sanitized === null) {
-            editorDocument.body.textContent = value;
+            if ('textContent' in editorDocument.body) {
+                editorDocument.body.textContent = value;
+            } else {
+                editorDocument.body.innerText = value;
+            }
         } else {
-            // The image path converter parses HTML. Only give it sanitized markup.
-            editorDocument.body.innerHTML = jQuery().convertImagePaths(sanitized);
+            // Rewrite the image paths on nodes already parsed and cleaned by DOMPurify.
+            jQuery(sanitized).find("img").convertImageNodes();
+            editorDocument.body.textContent = "";
+            editorDocument.body.appendChild(sanitized);
         }
     } else {
         document.getElementById(editorname).value = value;
@@ -528,20 +536,23 @@ function parseText(obs) {
 
 function doHtml(value) {
     var sanitized = sanitizeHtml(value);
-    if (isIE()) {
-        var editorDocument = window[cfg_editorname].document;
-        if (sanitized === null) {
+    var editorDocument = getEditorDocument(cfg_editorname);
+    if (sanitized === null) {
+        var inserted = false;
+        if (!isIE()) {
+            try {
+                inserted = editorDocument.execCommand("insertText", false, value);
+            } catch (unsupportedCommand) {
+                // Older browsers throw when an editing command is unavailable.
+            }
+        }
+        if (!inserted) {
             editorDocument.body.appendChild(editorDocument.createTextNode(value));
-        } else {
-            editorDocument.body.insertAdjacentHTML("beforeend", sanitized);
         }
+    } else if (isIE()) {
+        editorDocument.body.insertAdjacentHTML("beforeend", sanitized);
     } else {
-        var editorDocument = document.getElementById(cfg_editorname).contentWindow.document;
-        if (sanitized === null) {
-            editorDocument.execCommand("insertText", false, value);
-        } else {
-            editorDocument.execCommand("insertHtml", false, sanitized);
-        }
+        editorDocument.execCommand("insertHtml", false, sanitized);
     }
 }
 

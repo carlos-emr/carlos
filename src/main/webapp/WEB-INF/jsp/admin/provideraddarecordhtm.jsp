@@ -262,7 +262,7 @@
                                     <%
                     for( ProviderData p : providerL ) {
                     %>
-                            <option value="<%=p.getId()%>"><carlos:encode value='<%= p.getLastName() + ", " + p.getFirstName() %>'/>
+                            <option value="<carlos:encode value='<%= p.getId() %>' context="htmlAttribute"/>"><carlos:encode value='<%= p.getLastName() + ", " + p.getFirstName() %>'/>
                             </option>
 
                                     <%
