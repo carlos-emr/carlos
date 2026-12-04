@@ -4,12 +4,13 @@
 through the same prototype pipeline and the gateway's loopback-only --pdf-corpus allow-list.
 
 Same settings as run_candidate.py (the freeze's), one request per document, every raw answer recorded, no retry,
-stop after three failures in a row, one cost line to /root/supervisor/carlos-ai-runs.log. The text sent is an
+stop after three failures in a row, one cost line to the required `--runs-log` (real runs:
+/root/supervisor/carlos-ai-runs.log; checked before anything is read or sent). The text sent is an
 entry of the corpus manifest, checksum-verified at load; the gateway refuses any other text before a request.
 Development only: this script refuses the holdout.
 
   run_pdf_candidate.py --manifest MANIFEST --plan corpus-plan.json --model qwen/qwen3.5-35b-a3b --provider parasail \
-      --name M6-pdf-run1 --out FILE.jsonl
+      --name M6-pdf-run1 --out FILE.jsonl --runs-log /root/supervisor/carlos-ai-runs.log
 """
 import argparse
 import hashlib
@@ -29,12 +30,27 @@ import document_distill as distill  # noqa: E402
 import document_summary as document  # noqa: E402
 import openrouter_agent as agent  # noqa: E402
 
+# For the help text only: the log is always named by --runs-log (supervisor, 4 Dec: no tool reaches the real log by default).
 RUNS_LOG = Path("/root/supervisor/carlos-ai-runs.log")
 STOP_AFTER_FAILURES = 3
 
 
 def sha(text):
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def runs_log_ready(path):
+    """The run log, checked at the START: its folder exists and it opens for append, or the run is refused before anything
+    is read or sent (the line is appended only after the run). The same check as m8's common.runs_log_ready."""
+    path = Path(path)
+    if not path.parent.is_dir():
+        sys.exit(f"--runs-log: the folder {path.parent} does not exist; nothing was read or sent")
+    try:
+        with path.open("a", encoding="utf-8"):
+            pass
+    except OSError as error:
+        sys.exit(f"--runs-log: {path} cannot be opened for append ({type(error).__name__}); nothing was read or sent")
+    return path
 
 
 def main():
@@ -47,7 +63,10 @@ def main():
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--limit", type=int, default=0)
     parser.add_argument("--layouts", default="", help="comma list of layouts to run (default all)")
+    parser.add_argument("--runs-log", type=Path, required=True, metavar="FILE",
+                        help=f"the run log the cost line is appended to (real runs: {RUNS_LOG})")
     args = parser.parse_args()
+    args.runs_log = runs_log_ready(args.runs_log)
     freeze = json.loads((HERE.parent / "FIXTURE-FREEZE.json").read_text(encoding="utf-8"))
     dev = {(e["fixture"], e["note_index"]): e for e in freeze["sha256"]["development_documents"]}
     plan = {row["name"]: row for row in json.loads(args.plan.read_text(encoding="utf-8"))}
@@ -126,7 +145,7 @@ def main():
     line = (f"{datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')} agent3 {args.name} {identity} "
             f"split=development documents={fresh} answered={answered} calls={calls_total} "
             f"cost_usd={cost:.5f} seconds={time.monotonic() - started_all:.0f}\n")
-    with RUNS_LOG.open("a", encoding="utf-8") as handle:
+    with args.runs_log.open("a", encoding="utf-8") as handle:
         handle.write(line)
     print(line.strip())
 
