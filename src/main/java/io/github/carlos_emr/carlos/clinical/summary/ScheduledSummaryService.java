@@ -58,8 +58,8 @@ import org.springframework.stereotype.Service;
  * <p>Each model call runs in the {@link SummaryLaneGate.Lane#BACKGROUND} lane: an interactive request cancels it
  * ({@link BackgroundCallCancelledException}) and a busy gate refuses it ({@link BackgroundServerBusyException}). Either
  * puts the job back at the end of the list, to be redone from its start. So does an agent that cannot be reached
- * ({@link BackgroundAgentUnavailableException}: refused, reset or a connect timeout for the summary; any failure for the
- * key, which asks the agent only its model), with a rest that doubles from 30 seconds to 5 minutes until a summary is
+ * ({@link BackgroundAgentUnavailableException}: refused, reset or a connect timeout for the summary; any I/O failure for
+ * the key, which asks the agent only its model), with a rest that doubles from 30 seconds to 5 minutes until a summary is
  * made; a read timeout of the summary call is a failure, since the agent was reached and worked on this document. One
  * job is put back at most {@link #UNAVAILABLE_TRIES} times for that, then it fails. Any other outcome is final for the
  * day: a document with no text or too much text, an opted-out patient, a record in a merge, a save S2 refused
@@ -125,7 +125,7 @@ public class ScheduledSummaryService implements SmartLifecycle, SavedSummaryWith
         BUSY,
         /**
          * The agent could not be reached (refused, reset or a connect timeout), or could not name its model for the key
-         * (any failure: slow, erroring or without the model); the job goes back to the end and the worker rests longer
+         * (any I/O failure: slow, erroring or without the model); the job goes back to the end and the worker rests longer
          * each time, until a summary is made. A job put back {@link #UNAVAILABLE_TRIES} times then fails.
          */
         UNAVAILABLE,
@@ -320,6 +320,8 @@ public class ScheduledSummaryService implements SmartLifecycle, SavedSummaryWith
             // A failed call is final for its document, but the next one may fail the same way (an agent refusing
             // every call, a misconfigured pre-screen): rest as for an unreachable agent, longer each time until a
             // summary is made, so a bad agent cannot burn the day's list in seconds (agent 3's MUST on #6506).
+            // A failure that is the document's own (an unreadable file) rests too: telling the two apart would mean
+            // trusting the failure's type, and a run of bad files costing a few minutes each is the cheaper mistake.
             return growingPause();
         }
         boolean retry = outcome == Outcome.CANCELLED_FOR_INTERACTIVE || outcome == Outcome.BUSY;
