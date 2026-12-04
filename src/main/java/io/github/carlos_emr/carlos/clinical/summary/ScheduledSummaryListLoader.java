@@ -24,8 +24,10 @@ package io.github.carlos_emr.carlos.clinical.summary;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import org.springframework.stereotype.Component;
 
 /**
@@ -73,14 +75,20 @@ public class ScheduledSummaryListLoader {
     /**
      * A day's plan.
      *
-     * @param optedOutPatients booked patients left out for their opt-out
+     * @param optedOut booked patients left out for their opt-out (kept in memory for the day only, never logged)
      * @param cappedPatients booked patients with more documents than {@link Limits#perPatient()}
      * @param dayCapReached whether {@link Limits#perDay()} left booked documents out
      */
-    public record DayList(LocalDate day, List<Job> jobs, int optedOutPatients, int cappedPatients, boolean dayCapReached) {
+    public record DayList(LocalDate day, List<Job> jobs, Set<Integer> optedOut, int cappedPatients, boolean dayCapReached) {
         public DayList {
             jobs = List.copyOf(jobs);
+            optedOut = Set.copyOf(optedOut);
         }
+
+        /** @return how many booked patients were left out for their opt-out */
+        public int optedOutPatients() { return optedOut.size(); }
+
+        @Override public String toString() { return "ScheduledSummaryDayList[" + day + ", REDACTED]"; }
     }
 
     /** Plans {@code day}; reads the schedule, the opt-outs and the documents as they are now. */
@@ -88,7 +96,7 @@ public class ScheduledSummaryListLoader {
         Objects.requireNonNull(day, "day");
         Objects.requireNonNull(limits, "limits");
         List<Job> jobs = new ArrayList<>();
-        int optedOut = 0;
+        Set<Integer> optedOut = new HashSet<>();
         int capped = 0;
         boolean dayCap = false;
         for (var booking : candidates.bookingsOn(day)) {
@@ -98,7 +106,7 @@ public class ScheduledSummaryListLoader {
             }
             int patient = booking.demographicNo();
             if (saved.summariesRefused(patient)) {
-                optedOut++;
+                optedOut.add(patient);
                 continue;
             }
             List<Integer> documents = candidates.documentsSince(patient, since(patient, day, limits), limits.perPatient() + 1);

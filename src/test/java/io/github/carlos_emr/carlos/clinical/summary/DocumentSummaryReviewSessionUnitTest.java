@@ -296,6 +296,18 @@ class DocumentSummaryReviewSessionUnitTest {
         assertThat(view(review).revisedAt()).isNull();
     }
 
+    @Test void shouldKeepThePreparedSummaryItStartedFrom_throughARevision() throws Exception {
+        var review = generate();
+        assertThat(review.preparedFrom()).isEmpty();
+        review.markPrepared("FAKE-saved-1");
+        review.markPrepared("FAKE-saved-1");
+        assertThatThrownBy(() -> review.markPrepared("FAKE-saved-2")).isInstanceOf(IllegalStateException.class);
+        review.revise(actor, SCOPE, view(review).draftId(), source(), "FAKE blood work document.",
+                List.of("Blood work was planned."), Set.of());
+        approve(review);
+        assertThat(review.preparedFrom()).contains("FAKE-saved-1");
+    }
+
     private static final class MutableClock extends Clock {
         private Instant now = Instant.parse("2026-11-03T12:00:00Z");
         public ZoneId getZone() { return ZoneOffset.UTC; }

@@ -50,6 +50,10 @@
 <c:if test="${documentSummaryOptedOut}">
     <p class="alert alert-secondary" role="status"><fmt:message key="documentSummary.optedOut"/></p>
 </c:if>
+<%-- Background summaries (S4): a state line only, no summary text until the clinician presses the button below. --%>
+<c:if test="${documentSummaryPrepared and not documentSummaryGenerated}">
+    <p class="alert alert-info" role="status"><fmt:message key="documentSummary.scheduled.preparedReady"/></p>
+</c:if>
 <c:choose>
     <c:when test="${documentSummaryGenerated}">
         <%-- A summary reused from an earlier save says so and when; it is still an unverified draft. --%>

@@ -33,10 +33,13 @@ import java.time.ZonedDateTime;
 import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.EnumMap;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Properties;
+import java.util.Set;
 import java.util.function.Supplier;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -161,6 +164,12 @@ public class ScheduledSummaryService implements SmartLifecycle, SavedSummaryWith
     private final Clock clock;
 
     private final Deque<ScheduledSummaryListLoader.Job> queue = new ArrayDeque<>();
+    /** Today's finished documents and their outcome, for the clinician labels (S4). Cleared at the roll; never logged. */
+    private final Map<Integer, Finished> finished = new HashMap<>();
+    /** Today's booked patients who opted out, at planning or since. Cleared at the roll; never logged. */
+    private final Set<Integer> optedOut = new HashSet<>();
+    /** The job being worked on outside the lock, if any: still "waiting" to a clinician. */
+    private ScheduledSummaryListLoader.Job inFlight;
     private LocalDate day;
     private DayCounts counts;
     private DocumentSummaryService summarizer;
@@ -238,19 +247,22 @@ public class ScheduledSummaryService implements SmartLifecycle, SavedSummaryWith
             rollOver(now.toLocalDate());
             job = next(now.toLocalTime());
             current = counts;
+            inFlight = job;
         }
         if (job == null) return untilMidnightOrIdle(now);
         Outcome outcome = run(job);
         current.add(outcome);
         boolean retry = outcome == Outcome.CANCELLED_FOR_INTERACTIVE || outcome == Outcome.BUSY;
-        if (retry) {
-            synchronized (this) {
-                // Only into the list it came from: after midnight the new day plans afresh.
-                if (counts == current) queue.addLast(job);
+        synchronized (this) {
+            if (inFlight == job) inFlight = null;
+            // Only into the day it came from: after midnight the new day plans afresh.
+            if (counts == current) {
+                if (retry) queue.addLast(job);
+                else finished.put(job.documentNo(), new Finished(job.demographicNo(), outcome));
+                if (outcome == Outcome.OPTED_OUT) optedOut.add(job.demographicNo());
             }
-            return RETRY_PAUSE;
         }
-        return Duration.ZERO;
+        return retry ? RETRY_PAUSE : Duration.ZERO;
     }
 
     /** Drops what is left of an earlier day (counted as not-done) and plans {@code today}. Holds the lock. */
@@ -261,11 +273,14 @@ public class ScheduledSummaryService implements SmartLifecycle, SavedSummaryWith
             LOG.info(counts.line());
         }
         queue.clear();
+        finished.clear();
+        optedOut.clear();
         counts = null;
         day = null;
         summarizer = null;
         var list = loader.load(today, limits());
         queue.addAll(list.jobs());
+        optedOut.addAll(list.optedOut());
         counts = new DayCounts(list);
         day = today;
         LOG.info("Background document summaries {}: planned={} opted-out-patients={} capped-patients={} day-cap={}",
@@ -337,7 +352,72 @@ public class ScheduledSummaryService implements SmartLifecycle, SavedSummaryWith
                     && (documentNoOrNull == null || job.documentNo() == documentNoOrNull)).toList();
             queue.removeAll(removed);
             removed.forEach(job -> counts.add(Outcome.WITHDRAWN));
+            // A withdrawn document's saved summary is gone, so it is no longer "prepared".
+            finished.entrySet().removeIf(entry -> entry.getValue().demographicNo() == demographicNo
+                    && (documentNoOrNull == null || entry.getKey().equals(documentNoOrNull)));
+            if (reason == Reason.PATIENT_OPTED_OUT) optedOut.add(demographicNo);
         }
+    }
+
+    /** What a clinician may be told about one of today's documents or patients (S4). */
+    public enum Preparation {
+        /** A saved summary of the document's bytes was made or found today. */
+        PREPARED,
+        /** The document is still in today's list. */
+        WAITING,
+        /** The patient opted out: nothing is prepared. */
+        OPTED_OUT
+    }
+
+    /** One of today's patients: how many of their documents are prepared and waiting, and whether they opted out. */
+    public record PatientPreparation(int prepared, int waiting, boolean optedOut) {
+        @Override public String toString() { return "PatientPreparation[REDACTED]"; }
+    }
+
+    private record Finished(int demographicNo, Outcome outcome) {
+        boolean prepared() { return outcome == Outcome.DONE || outcome == Outcome.EXISTING; }
+    }
+
+    /**
+     * The state of one document of today's list, from this worker's memory: nothing is read from the database.
+     *
+     * @return empty when {@code scheduleDay} is not the planned day, or the document is not in today's list (or was,
+     *     and was skipped: no text, too long, refused, failed or withdrawn)
+     */
+    public synchronized Optional<Preparation> documentPreparation(LocalDate scheduleDay, int documentNo, int demographicNo) {
+        if (day == null || !day.equals(scheduleDay)) return Optional.empty();
+        if (optedOut.contains(demographicNo)) return Optional.of(Preparation.OPTED_OUT);
+        var done = finished.get(documentNo);
+        if (done != null) {
+            return done.demographicNo() == demographicNo && done.prepared() ? Optional.of(Preparation.PREPARED) : Optional.empty();
+        }
+        boolean waiting = (inFlight != null && inFlight.documentNo() == documentNo && inFlight.demographicNo() == demographicNo)
+                || queue.stream().anyMatch(job -> job.documentNo() == documentNo && job.demographicNo() == demographicNo);
+        return waiting ? Optional.of(Preparation.WAITING) : Optional.empty();
+    }
+
+    /**
+     * Today's patients and their preparation, for one page of the day schedule (one call per page, not per row).
+     *
+     * @return empty when {@code scheduleDay} is not the planned day
+     */
+    public synchronized Map<Integer, PatientPreparation> patientPreparations(LocalDate scheduleDay) {
+        if (day == null || !day.equals(scheduleDay)) return Map.of();
+        Map<Integer, int[]> tally = new HashMap<>();
+        finished.values().stream().filter(Finished::prepared)
+                .forEach(done -> tally.computeIfAbsent(done.demographicNo(), patient -> new int[2])[0]++);
+        queue.forEach(job -> tally.computeIfAbsent(job.demographicNo(), patient -> new int[2])[1]++);
+        if (inFlight != null) tally.computeIfAbsent(inFlight.demographicNo(), patient -> new int[2])[1]++;
+        Map<Integer, PatientPreparation> result = new HashMap<>();
+        tally.forEach((patient, counts) -> result.put(patient,
+                new PatientPreparation(counts[0], counts[1], optedOut.contains(patient))));
+        optedOut.forEach(patient -> result.putIfAbsent(patient, new PatientPreparation(0, 0, true)));
+        return Map.copyOf(result);
+    }
+
+    /** @return the planned day, if any (the clinic's date the labels answer for) */
+    public synchronized Optional<LocalDate> plannedDay() {
+        return Optional.ofNullable(day);
     }
 
     /** @return the current day's counts, if a day is planned (for the admin page, S4) */

@@ -108,7 +108,11 @@ class ScheduledSummaryServiceUnitTest {
     }
 
     private void plan(LocalDate day, Job... jobs) {
-        when(loader.load(eq(day), any())).thenReturn(new DayList(day, List.of(jobs), 0, 0, false));
+        planWithOptOuts(day, java.util.Set.of(), jobs);
+    }
+
+    private void planWithOptOuts(LocalDate day, java.util.Set<Integer> optedOut, Job... jobs) {
+        when(loader.load(eq(day), any())).thenReturn(new DayList(day, List.of(jobs), optedOut, 0, false));
     }
 
     private static Job job(int document, String appointment) {
@@ -349,6 +353,89 @@ class ScheduledSummaryServiceUnitTest {
         verify(saved, times(2)).saveDraft(any(), eq(PATIENT), eq(Origin.SCHEDULED), isNull(), any(), any());
         verify(saved, never()).findCurrent(any(), any());
         verify(saved, never()).saveDraft(any(), anyInt(), eq(Origin.INTERACTIVE), anyString(), any(), any());
+    }
+
+    // S4: what the labels may say, from the worker's memory of today only.
+
+    @Test
+    void shouldReportWaitingThenPrepared_forTodaysDocumentsOnly() throws Exception {
+        LocalDate day = LocalDate.parse("2026-12-03");
+        plan(day, job(501, "09:00"), job(502, "10:00"));
+        at("2026-12-03T06:00");
+        assertThat(service.documentPreparation(day, 501, PATIENT)).isEmpty();
+        service.step();
+        assertThat(service.plannedDay()).contains(day);
+        assertThat(service.documentPreparation(day, 501, PATIENT)).contains(ScheduledSummaryService.Preparation.PREPARED);
+        assertThat(service.documentPreparation(day, 502, PATIENT)).contains(ScheduledSummaryService.Preparation.WAITING);
+        assertThat(service.documentPreparation(day, 503, PATIENT)).isEmpty();
+        assertThat(service.documentPreparation(day, 501, PATIENT + 1)).isEmpty();
+        assertThat(service.documentPreparation(day.minusDays(1), 501, PATIENT)).isEmpty();
+        assertThat(service.patientPreparations(day))
+                .containsExactly(java.util.Map.entry(PATIENT, new ScheduledSummaryService.PatientPreparation(1, 1, false)));
+        assertThat(service.patientPreparations(day.plusDays(1))).isEmpty();
+    }
+
+    @Test
+    void shouldCountAnExistingSummaryAsPrepared_andASkippedOneAsNothing() throws Exception {
+        LocalDate day = LocalDate.parse("2026-12-03");
+        plan(day, job(501, "09:00"), job(502, "10:00"));
+        at("2026-12-03T06:00");
+        when(saved.hasCurrent(key(501))).thenReturn(true);
+        text = (f, t) -> new ClinicalSummaryTextExtractor.Extract("", false, "FAKE no text layer");
+        service.step();
+        service.step();
+        assertThat(service.documentPreparation(day, 501, PATIENT)).contains(ScheduledSummaryService.Preparation.PREPARED);
+        assertThat(service.documentPreparation(day, 502, PATIENT)).isEmpty();
+    }
+
+    @Test
+    void shouldStayWaiting_whileACancelledJobIsBackInTheList() throws Exception {
+        LocalDate day = LocalDate.parse("2026-12-03");
+        plan(day, job(501, "09:00"));
+        at("2026-12-03T06:00");
+        when(summarizer.summarize(TEXT)).thenThrow(new BackgroundServerBusyException());
+        service.step();
+        assertThat(service.documentPreparation(day, 501, PATIENT)).contains(ScheduledSummaryService.Preparation.WAITING);
+    }
+
+    @Test
+    void shouldReportOptedOut_fromThePlanAndFromAWithdrawal() throws Exception {
+        LocalDate day = LocalDate.parse("2026-12-03");
+        planWithOptOuts(day, java.util.Set.of(PATIENT + 1), job(501, "09:00"), job(502, "10:00"));
+        at("2026-12-03T06:00");
+        service.step();
+        assertThat(service.patientPreparations(day)).containsEntry(PATIENT + 1,
+                new ScheduledSummaryService.PatientPreparation(0, 0, true));
+        assertThat(service.documentPreparation(day, 777, PATIENT + 1)).contains(ScheduledSummaryService.Preparation.OPTED_OUT);
+        service.onWithdrawn(501, PATIENT, SavedSummaryWithdrawalListener.Reason.DOCUMENT_DELETED);
+        assertThat(service.documentPreparation(day, 501, PATIENT)).isEmpty();
+        service.onWithdrawn(null, PATIENT, SavedSummaryWithdrawalListener.Reason.PATIENT_OPTED_OUT);
+        assertThat(service.documentPreparation(day, 502, PATIENT)).contains(ScheduledSummaryService.Preparation.OPTED_OUT);
+        assertThat(service.patientPreparations(day).get(PATIENT).optedOut()).isTrue();
+    }
+
+    @Test
+    void shouldForgetTheDay_atTheClinicMidnight() throws Exception {
+        LocalDate day = LocalDate.parse("2026-12-03");
+        plan(day, job(501, "09:00"));
+        plan(day.plusDays(1));
+        at("2026-12-03T06:00");
+        service.step();
+        at("2026-12-04T00:05");
+        service.step();
+        assertThat(service.plannedDay()).contains(day.plusDays(1));
+        assertThat(service.documentPreparation(day, 501, PATIENT)).isEmpty();
+        assertThat(service.patientPreparations(day)).isEmpty();
+        assertThat(service.patientPreparations(day.plusDays(1))).isEmpty();
+    }
+
+    @Test
+    void shouldNeverPrintPatientsOrDocuments_inTheirTextForms() throws Exception {
+        LocalDate day = LocalDate.parse("2026-12-03");
+        var list = new DayList(day, List.of(job(501, "09:00")), java.util.Set.of(PATIENT), 0, false);
+        assertThat(list.toString()).doesNotContain(Integer.toString(PATIENT)).doesNotContain("501");
+        assertThat(list.optedOutPatients()).isEqualTo(1);
+        assertThat(new ScheduledSummaryService.PatientPreparation(1, 2, true).toString()).doesNotContain("1").doesNotContain("2,");
     }
 
     /** A clock the test moves. */
