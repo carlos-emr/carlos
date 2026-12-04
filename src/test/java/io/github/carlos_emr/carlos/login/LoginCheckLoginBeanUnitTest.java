@@ -194,8 +194,10 @@ class LoginCheckLoginBeanUnitTest extends CarlosUnitTestBase {
 
     /**
      * Every refusal the bean makes before reaching the account's own password check must still
-     * cost one decoy BCrypt verification, otherwise a wrong PIN or an expired account answers in
-     * a few milliseconds and tells a caller that the username exists.
+     * cost one decoy BCrypt verification, otherwise a wrong PIN answers in a few milliseconds and
+     * tells a caller that the username exists. An expired account is not refused before the
+     * password: its expiry is told only to a caller who sent the right password, and a wrong one
+     * gets the ordinary refusal, so the answer does not disclose the account's status.
      */
     @Nested
     @DisplayName("refusals before the password check")
@@ -299,14 +301,53 @@ class LoginCheckLoginBeanUnitTest extends CarlosUnitTestBase {
         }
 
         @Test
-        @DisplayName("should spend the decoy check when the account has expired")
-        void shouldSpendDecoyCheck_whenAccountHasExpired() {
+        @DisplayName("should refuse an expired account's wrong password as any wrong password")
+        void shouldRefuseAsWrongPassword_whenExpiredAccountGetsWrongPassword() {
             account.setBExpireset(1);
             account.setDateExpiredate(new Date(0));
 
+            assertThat(login("", WAN_IP)).isNull();
+
+            verify(securityManager).validatePassword(eq(PASSWORD), same(account));
+        }
+
+        @Test
+        @DisplayName("should report the expiry only once the expired account's password is right")
+        void shouldReportExpiry_whenExpiredAccountGetsRightPassword() {
+            account.setBExpireset(1);
+            account.setDateExpiredate(new Date(0));
+            when(securityManager.validatePassword(PASSWORD, account)).thenReturn(true);
+
             assertThat(login("", WAN_IP)).containsExactly("expired");
 
-            verifyOnlyTheDecoyWasChecked();
+            verify(securityManager, never()).upgradeSavePasswordHash(any(), any());
+        }
+
+        @Test
+        @DisplayName("should report a legacy expired account's expiry without migrating its password")
+        void shouldReportExpiryWithoutMigratingHash_whenExpiredLegacyAccountGetsRightPassword() {
+            account.setBExpireset(1);
+            account.setDateExpiredate(new Date(0));
+            account.setPassword(PASSWORD);
+
+            assertThat(login("", WAN_IP)).containsExactly("expired");
+
+            verify(securityManager, never()).upgradeSavePasswordHash(any(), any());
+            // A plain comparison is free: the decoy keeps the answer as slow as a hashed account's.
+            verify(securityManager).validatePassword(eq(PASSWORD), argThat(candidate -> candidate != null
+                    && EXPECTED_MISSING_USER_DUMMY_PASSWORD_HASH.equals(candidate.getPassword())));
+        }
+
+        @Test
+        @DisplayName("should refuse a legacy expired account's wrong password as any wrong password")
+        void shouldRefuseAsWrongPassword_whenExpiredLegacyAccountGetsWrongPassword() {
+            account.setBExpireset(1);
+            account.setDateExpiredate(new Date(0));
+            account.setPassword("different");
+
+            assertThat(login("", WAN_IP)).isNull();
+
+            verify(securityManager, never()).upgradeSavePasswordHash(any(), any());
         }
 
         @Test

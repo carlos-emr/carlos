@@ -32,6 +32,7 @@ import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.Facility;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.ProviderPreference;
+import io.github.carlos_emr.carlos.PMmodule.dao.SecUserRoleDao;
 import io.github.carlos_emr.carlos.commn.model.Security;
 import io.github.carlos_emr.carlos.commn.model.ServiceRequestToken;
 import io.github.carlos_emr.carlos.commn.model.UserProperty;
@@ -76,6 +77,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.Date;
 import java.util.List;
 
 import static org.mockito.ArgumentMatchers.any;
@@ -1073,6 +1075,105 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
             logActionMock.verify(() -> LogAction.addLog("", LogConst.LOGIN, LogConst.CON_LOGIN,
                     "mfa_code_wrong_route", request.getRemoteAddr()));
         }
+    }
+
+    /** A synthetic expired account with a stored BCrypt-length hash and no PIN requirement. */
+    private Security expiredAccount() {
+        Security account = new Security();
+        account.setProviderNo("999998");
+        account.setUserName(USERNAME);
+        account.setPassword("$2a$10$" + "e".repeat(53));
+        account.setBExpireset(1);
+        account.setDateExpiredate(new Date(0));
+        account.setBLocallockset(0);
+        account.setBRemotelockset(0);
+        return account;
+    }
+
+    /**
+     * Submits the ordinary /login form for {@link #USERNAME}. Only the lockout list is mocked: its
+     * {@code auth} runs the real {@link LoginCheckLoginBean} against the registered DAOs, so the
+     * answer is the one a browser (redirect) or an AJAX login form (JSON) actually receives.
+     */
+    private String submitLogin(Security account, String password, boolean ajax) throws Exception {
+        request.setRequestURI("/carlos/login");
+        request.removeParameter("forcedpasswordchange");
+        if (ajax) {
+            request.setParameter("ajaxResponse", "true");
+        }
+        SecUserRoleDao roles = mock(SecUserRoleDao.class);
+        when(roles.getUserRoles("999998")).thenReturn(Collections.emptyList());
+        registerMock(SecUserRoleDao.class, roles);
+        when(securityDao.findByUserName(USERNAME)).thenReturn(List.of(account));
+        try (MockedConstruction<LoginCheckLogin> login = mockConstruction(LoginCheckLogin.class,
+                (mock, context) -> when(mock.auth(anyString(), anyString(), any(), anyString()))
+                        .thenAnswer(call -> {
+                            LoginCheckLoginBean bean = new LoginCheckLoginBean();
+                            bean.ini(call.getArgument(0), call.getArgument(1), call.getArgument(2),
+                                    call.getArgument(3));
+                            return bean.authenticate();
+                        }))) {
+            Login2Action action = newAction(null, null, null);
+            action.setUsername(USERNAME);
+            action.setPassword(password);
+            action.setPin("");
+
+            String result = action.execute();
+
+            // Either way the attempt counts towards the lockout, as every refused login does.
+            verify(login.constructed().getFirst()).updateLoginList(request.getRemoteAddr(), USERNAME);
+            return result;
+        }
+    }
+
+    @Test
+    @DisplayName("should send a browser the ordinary failed-login page for an expired account's wrong password")
+    void shouldRedirectToInvalidCredentials_whenExpiredAccountGetsWrongPassword() throws Exception {
+        String result = submitLogin(expiredAccount(), WRONG_OLD_PASSWORD, false);
+
+        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getRedirectedUrl()).isEqualTo("/carlos/index?login=failed");
+        assertThat(decodedRedirect()).doesNotContain(Login2Action.message(request, "login.errorAccountExpired"));
+    }
+
+    @Test
+    @DisplayName("should answer an AJAX login with invalid credentials for an expired account's wrong password")
+    void shouldAnswerInvalidCredentialsJson_whenExpiredAccountGetsWrongPassword() throws Exception {
+        String result = submitLogin(expiredAccount(), WRONG_OLD_PASSWORD, true);
+
+        assertThat(result).isNull();
+        var json = new ObjectMapper().readTree(response.getContentAsByteArray());
+        assertThat(json.get("success").asBoolean()).isFalse();
+        assertThat(json.get("error").asText())
+                .isEqualTo(Login2Action.message(request, "login.errorInvalidCredentials"));
+    }
+
+    @Test
+    @DisplayName("should tell a browser the account has expired only for its right password")
+    void shouldRedirectWithExpiredMessage_whenExpiredAccountGetsRightPassword() throws Exception {
+        Security account = expiredAccount();
+        when(securityManager.validatePassword(VALID_PASSWORD, account)).thenReturn(true);
+
+        String result = submitLogin(account, VALID_PASSWORD, false);
+
+        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getRedirectedUrl()).contains("/loginfailed");
+        assertThat(decodedRedirect()).contains(Login2Action.message(request, "login.errorAccountExpired"));
+        verify(securityManager, never()).upgradeSavePasswordHash(any(), any());
+    }
+
+    @Test
+    @DisplayName("should tell an AJAX login the account has expired only for its right password")
+    void shouldAnswerExpiredJson_whenExpiredAccountGetsRightPassword() throws Exception {
+        Security account = expiredAccount();
+        when(securityManager.validatePassword(VALID_PASSWORD, account)).thenReturn(true);
+
+        String result = submitLogin(account, VALID_PASSWORD, true);
+
+        assertThat(result).isNull();
+        var json = new ObjectMapper().readTree(response.getContentAsByteArray());
+        assertThat(json.get("success").asBoolean()).isFalse();
+        assertThat(json.get("error").asText()).isEqualTo(Login2Action.message(request, "login.errorAccountExpired"));
     }
 
     @Test

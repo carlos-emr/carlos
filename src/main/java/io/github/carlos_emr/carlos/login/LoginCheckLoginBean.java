@@ -197,7 +197,8 @@ public final class LoginCheckLoginBean {
      * <ol>
      *   <li>Retrieve Security record from database via {@link #getUserID()}</li>
      *   <li>Validate PIN requirements (local vs. remote access policies)</li>
-     *   <li>Check account expiration date</li>
+     *   <li>Check account expiration date: an expired account is reported as expired only when
+     *       the password is right, and its password hash is not migrated</li>
      *   <li>Calculate password expiration warning (10 days before expiry)</li>
      *   <li>Validate password (BCrypt for modern hashes, plain-text for legacy)</li>
      *   <li>Migrate legacy plain-text passwords to BCrypt on successful auth</li>
@@ -214,9 +215,10 @@ public final class LoginCheckLoginBean {
      *   <li>PIN compared in constant time</li>
      * </ul>
      *
-     * <p>A PIN refusal and an expired account each spend one BCrypt verification against the
-     * decoy hash before refusing, as an unknown user does, so none of them answers faster than a
-     * wrong password.</p>
+     * <p>A PIN refusal spends one BCrypt verification against the decoy hash before refusing, as
+     * an unknown user does, so it answers no faster than a wrong password. An expired account's
+     * password is checked like any other, and a wrong one gets the ordinary refusal: the expiry is
+     * not disclosed to a caller who does not hold the credential.</p>
      *
      * <p>Password validation:
      * <ul>
@@ -230,7 +232,7 @@ public final class LoginCheckLoginBean {
      * <p>Return value formats:
      * <ul>
      *   <li>Success (length 7): [providerNo, firstName, lastName, profession, roles, expiredDays, email]</li>
-     *   <li>Expired (length 1): ["expired"]</li>
+     *   <li>Expired (length 1): ["expired"], only for the account's right password</li>
      *   <li>Failed (null): Authentication failed or user not found</li>
      * </ul>
      *
@@ -260,9 +262,14 @@ public final class LoginCheckLoginBean {
             return cleanNullObj(LOG_PRE + (wan ? "Pin-remote needed: " : "Pin-local needed: ") + username);
         }
 
-        // Check if account has expired (expiration date in the past)
+        // An expired account (expiration date missing or in the past) is told so only once the
+        // password is proved: a wrong password gets the ordinary refusal, so the "expired" answer
+        // never discloses an account's status to a caller who does not hold its credential. The
+        // password is checked without migrating its hash, since the account will not sign in.
         if (security.getBExpireset() != null && security.getBExpireset().intValue() == 1 && (security.getDateExpiredate() == null || security.getDateExpiredate().before(new Date()))) {
-            validateDummyPassword();
+            if (!passwordMatches(false)) {
+                return cleanNullObj(LOG_PRE + "password failed (expired account): " + username);
+            }
             return cleanNullObjExpire(LOG_PRE + "Expired: " + username);
         }
 
@@ -279,40 +286,7 @@ public final class LoginCheckLoginBean {
             }
         }
 
-        boolean auth = false;
-
-        userpassword = security.getPassword();
-        // Legacy password (< 20 chars): compare without prefix-length timing leakage.
-        if (userpassword.length() < 20) {
-            auth = MessageDigest.isEqual(
-                    password.getBytes(StandardCharsets.UTF_8),
-                    userpassword.getBytes(StandardCharsets.UTF_8));
-            if (!auth && password.indexOf(' ') >= 0) {
-                auth = MessageDigest.isEqual(
-                        password.replace(' ', '\b').getBytes(StandardCharsets.UTF_8),
-                        userpassword.getBytes(StandardCharsets.UTF_8));
-            }
-            // Migrate legacy password to BCrypt on successful authentication
-            if (auth) {
-                boolean isPasswordUpgraded = this.securityManager.upgradeSavePasswordHash(this.password, this.security);
-                if (!isPasswordUpgraded)
-                    logger.error("Error while upgrading password hash");
-            } else {
-                validateDummyPassword();
-            }
-        }
-        // Modern password (>= 20 chars): BCrypt validation
-        else {
-            auth = this.securityManager.validatePassword(this.password, this.security);
-            if (!auth && password.indexOf(' ') >= 0) {
-                // Older login code replaced ASCII spaces before checking or upgrading passwords.
-                // Verify that historical candidate without upgrading it to another backspace hash.
-                auth = this.securityManager.matchesPassword(password.replace(' ', '\b'), userpassword);
-                if (auth && !this.securityManager.upgradeSavePasswordHash(password, security)) {
-                    logger.error("Error while upgrading legacy space password hash");
-                }
-            }
-        }
+        boolean auth = passwordMatches(true);
 
         // Return provider information array on successful authentication
         if (auth) {
@@ -330,6 +304,60 @@ public final class LoginCheckLoginBean {
         else {
             return cleanNullObj(LOG_PRE + "password failed: " + username);
         }
+    }
+
+    /**
+     * Checks the submitted password against the account's stored one.
+     *
+     * <ul>
+     *   <li>Legacy password (&lt; 20 chars): constant-time plain comparison, then one decoy BCrypt
+     *       verification unless the hash is migrated, so the answer is as slow as a hashed
+     *       account's.</li>
+     *   <li>Modern password (&gt;= 20 chars): BCrypt validation.</li>
+     *   <li>Either form also accepts the historical space-to-backspace value, tried only after the
+     *       exact value fails.</li>
+     * </ul>
+     *
+     * @param migrateHash whether a correct legacy or historical-space password is re-hashed as the
+     *                    exact entered password; {@code false} for an account that will not sign
+     *                    in (expired), whose stored record must not change
+     * @return {@code true} when the password matches
+     */
+    private boolean passwordMatches(boolean migrateHash) {
+        boolean auth;
+        userpassword = security.getPassword();
+        // Legacy password (< 20 chars): compare without prefix-length timing leakage.
+        if (userpassword.length() < 20) {
+            auth = MessageDigest.isEqual(
+                    password.getBytes(StandardCharsets.UTF_8),
+                    userpassword.getBytes(StandardCharsets.UTF_8));
+            if (!auth && password.indexOf(' ') >= 0) {
+                auth = MessageDigest.isEqual(
+                        password.replace(' ', '\b').getBytes(StandardCharsets.UTF_8),
+                        userpassword.getBytes(StandardCharsets.UTF_8));
+            }
+            // Migrate legacy password to BCrypt on successful authentication
+            if (auth && migrateHash) {
+                boolean isPasswordUpgraded = this.securityManager.upgradeSavePasswordHash(this.password, this.security);
+                if (!isPasswordUpgraded)
+                    logger.error("Error while upgrading password hash");
+            } else {
+                validateDummyPassword();
+            }
+        }
+        // Modern password (>= 20 chars): BCrypt validation
+        else {
+            auth = this.securityManager.validatePassword(this.password, this.security);
+            if (!auth && password.indexOf(' ') >= 0) {
+                // Older login code replaced ASCII spaces before checking or upgrading passwords.
+                // Verify that historical candidate without upgrading it to another backspace hash.
+                auth = this.securityManager.matchesPassword(password.replace(' ', '\b'), userpassword);
+                if (auth && migrateHash && !this.securityManager.upgradeSavePasswordHash(password, security)) {
+                    logger.error("Error while upgrading legacy space password hash");
+                }
+            }
+        }
+        return auth;
     }
 
     /**

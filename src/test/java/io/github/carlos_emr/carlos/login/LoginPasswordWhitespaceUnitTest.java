@@ -152,15 +152,28 @@ class LoginPasswordWhitespaceUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldRejectExpiredAccount_beforeCompatibilityMigration() {
+    void shouldReportExpiry_withoutCompatibilityMigration() {
         String hash = PasswordHashHelper.encodePassword(RAW.replace(' ', '\b'));
         account.setPassword(hash);
         account.setBExpireset(1);
         account.setDateExpiredate(new Date(0));
+        // The expiry is told only for the right password, here matched by the historical
+        // space-to-backspace form; an expired account's hash is never upgraded.
         assertThat(login(RAW)).containsExactly("expired");
         assertThat(account.getPassword()).isEqualTo(hash);
-        // Only the timing decoy runs: the account's own hash is never tried or upgraded.
-        verifyAccountHashUntouched(hash);
+        verify(manager, never()).upgradeSavePasswordHash(any(), any());
+        verify(dao, never()).merge(any(Security.class));
+    }
+
+    @Test
+    void shouldRefuseExpiredAccount_asAWrongPassword() {
+        String hash = PasswordHashHelper.encodePassword("different");
+        account.setPassword(hash);
+        account.setBExpireset(1);
+        account.setDateExpiredate(new Date(0));
+        assertThat(login(RAW)).isNull();
+        assertThat(account.getPassword()).isEqualTo(hash);
+        verify(manager, never()).upgradeSavePasswordHash(any(), any());
         verify(dao, never()).merge(any(Security.class));
     }
 
