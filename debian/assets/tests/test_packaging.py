@@ -455,24 +455,33 @@ class TestControlDeclaresTheJvmFontLibraries(unittest.TestCase):
     CONTROL = ROOT / "debian" / "control"
     LIBRARIES = ("libharfbuzz0b", "libfreetype6")
 
-    def carlos_emr_depends(self):
-        stanza = next(s for s in self.CONTROL.read_text(encoding="utf-8").split("\n\n")
+    def carlos_emr_depends(self, control):
+        stanza = next(s for s in control.split("\n\n")
                       if re.search(r"^Package: carlos-emr$", s, re.M))
-        block = re.search(r"^Depends:\n((?: .*\n?|#.*\n?)*)", stanza, re.M)
+        block = re.search(r"^Depends:([^\n]*(?:\n[ \t#][^\n]*)*)", stanza, re.M)
         self.assertIsNotNone(block)
+        relations = " ".join(line.strip() for line in block.group(1).splitlines()
+                             if not line.startswith("#"))
         names = []
-        for line in block.group(1).splitlines():
-            line = line.strip()
-            if line and not line.startswith("#"):
-                if "|" not in line:
-                    names.append(line.rstrip(",").split()[0])
+        for relation in relations.split(","):
+            relation = relation.strip()
+            if relation and "|" not in relation:
+                names.append(relation.split()[0])
         return names
 
     def test_font_libraries_are_explicit_depends_of_carlos_emr(self):
-        depends = self.carlos_emr_depends()
+        depends = self.carlos_emr_depends(self.CONTROL.read_text(encoding="utf-8"))
         for library in self.LIBRARIES:
             with self.subTest(library=library):
                 self.assertIn(library, depends)
+
+    def test_wrapped_alternatives_do_not_count_as_required_dependencies(self):
+        control = """Package: carlos-emr
+Depends: libharfbuzz0b
+# This is still part of the same comma-separated dependency relation.
+ | replacement-library, libfreetype6 (>= 2)
+"""
+        self.assertEqual(self.carlos_emr_depends(control), ["libfreetype6"])
 
 
 if __name__ == "__main__":
