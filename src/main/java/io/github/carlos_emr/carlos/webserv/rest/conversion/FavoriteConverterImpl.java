@@ -40,8 +40,10 @@ import io.github.carlos_emr.carlos.webserv.rest.to.model.FavoriteTo1;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.MedicationDetails;
 import io.github.carlos_emr.carlos.prescript.util.DrugStrength;
 import io.github.carlos_emr.carlos.prescript.util.RxUtil;
+import io.github.carlos_emr.carlos.prescript.util.PrescriptionDispensingFooter;
 import io.github.carlos_emr.carlos.commn.dao.FavoriteDao;
 import java.util.Objects;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Component;
 
 /**
@@ -71,7 +73,8 @@ public class FavoriteConverterImpl extends AbstractConverter<Favorite, FavoriteT
     public Favorite getAsDomainObject(LoggedInInfo loggedInInfo, FavoriteTo1 t) throws ConversionException {
 
         if (t == null) throw new jakarta.ws.rs.BadRequestException("A favorite is required");
-        if (RxUtil.isOnlyRecordedDoseBound(t.getTakeMin(), t.getTakeMax())) {
+        if (RxUtil.isOnlyRecordedDoseBound(t.getTakeMin(), t.getTakeMax())
+                || (t.getTakeMin() == -1f && RxUtil.isOnlyRecordedDoseBound(t.getTakeMax(), t.getTakeMin()))) {
             return copyHistoricalRange(loggedInInfo, t);
         }
         if (!Float.isFinite(t.getTakeMin()) || !Float.isFinite(t.getTakeMax())
@@ -110,7 +113,16 @@ public class FavoriteConverterImpl extends AbstractConverter<Favorite, FavoriteT
             f.setPrn(Boolean.TRUE.equals(t.getPrn()));
             f.setNosubs(Boolean.TRUE.equals(t.getNoSubstitutions()));
 
-            f.setDuration(java.util.Objects.toString(t.getDuration(), null));
+            String duration = MedicationDetails.requireFits(t.getDurationText(), 1024);
+            if (t.getDuration() != null) {
+                if (duration != null && !t.getDuration().equals(MedicationDetails.wholeQuantity(duration))) {
+                    throw new IllegalArgumentException("Legacy and exact favourite durations disagree");
+                }
+                if (duration == null) duration = t.getDuration().toString();
+            }
+            Favorite copy = copyLegacyFavorite(loggedInInfo, t, duration, f.getName());
+            if (copy != null) return copy;
+            f.setDuration(duration);
             f.setDurationUnit(MedicationDetails.requireFits(t.getDurationUnit(), 1));
 
             f.setRecordedRepeat(t.getRepeats());
@@ -145,7 +157,49 @@ public class FavoriteConverterImpl extends AbstractConverter<Favorite, FavoriteT
 
     }
 
-    /** Only a copy of the provider's recorded favourite may keep a minimum without a known maximum. */
+    /** A legacy GET omits the dispense unit and ingredients even when it can represent both numeric amounts. */
+    private Favorite copyLegacyFavorite(LoggedInInfo info, FavoriteTo1 submitted, String duration, String name) {
+        if (submitted.getMedicationDetails() != null || submitted.getId() == null || submitted.getId() <= 0) return null;
+        Favorite source = favoriteDao.find(submitted.getId());
+        String provider = info.getLoggedInProviderNo();
+        if (source == null || provider == null || !provider.equals(source.getProviderNo())) {
+            throw new IllegalArgumentException("Original favourite is unavailable");
+        }
+        var original = copyProjection(info, source, submitted, name);
+        Integer quantity = submitted.getQuantity();
+        boolean amountEdited = quantity != null && !quantity.equals(original.getQuantity());
+        if (amountEdited) {
+            // The old dispensing unit or directions can be embedded in a free-text amount.
+            if (StringUtils.isNotBlank(source.getQuantity()) && !RxUtil.isStringToNumber(source.getQuantity())) {
+                throw new IllegalArgumentException("Supply medication details to edit a free-text dispensing quantity");
+            }
+            original.setQuantity(quantity);
+        }
+        if (copyFields(original).equals(copyFields(submitted))) {
+            Favorite copy = source.copyWithName(name);
+            if (amountEdited) {
+                String amount = quantity.toString();
+                PrescriptionDispensingFooter.requireConsistentDispensing(source.getSpecial(), amount,
+                        source.getUnitName(), source.getRecordedRepeat());
+                copy.setQuantity(amount);
+            }
+            return copy;
+        }
+        if (StringUtils.isNotBlank(source.getUnitName()) || StringUtils.isNotBlank(source.getMedicationComponents())) {
+            throw new IllegalArgumentException("Supply medication details when editing a favourite with a dispensing unit or ingredients");
+        }
+        if (duration == null && omittedByWholeNumberField(source.getDuration())
+                || submitted.getQuantity() == null && omittedByWholeNumberField(source.getQuantity())) {
+            throw new IllegalArgumentException("Supply the exact course or dispensing quantity when editing this favourite");
+        }
+        return null;
+    }
+
+    private static boolean omittedByWholeNumberField(String text) {
+        return StringUtils.isNotBlank(text) && MedicationDetails.wholeQuantity(text) == null;
+    }
+
+    /** Copies a provider's own one-sided favourite, preserving its unreported bound. */
     private Favorite copyHistoricalRange(LoggedInInfo info, FavoriteTo1 submitted) throws ConversionException {
         var source = submitted.getId() == null || submitted.getId() <= 0 ? null : favoriteDao.find(submitted.getId());
         String provider = info.getLoggedInProviderNo();
@@ -154,20 +208,37 @@ public class FavoriteConverterImpl extends AbstractConverter<Favorite, FavoriteT
         }
         String name = MedicationDetails.requireFits(submitted.getFavoriteName(), 50);
         if (name == null || name.isBlank()) throw new IllegalArgumentException("A favorite name is required");
-        var original = getAsTransferObject(info, source);
-        original.setFavoriteName(name);
-        if (submitted.getMedicationDetails() == null) {
-            original.setProviderIdentifier(null);
-        } else {
-            original.setMedicationDetails(MedicationDetails.read(source.getQuantity(), source.getUnitName(),
-                    source.getDosage(), source.getMedicationComponents()));
+        var original = copyProjection(info, source, submitted, name);
+        boolean replaceMaximum = source.getTakeMin() == -1f && RxUtil.isOnlyRecordedDoseBound(source.getTakeMax(), source.getTakeMin())
+                && submitted.getTakeMin() == -1f;
+        if (replaceMaximum) {
+            original.setTakeMax(submitted.getTakeMax());
         }
         // Compare the same fields the client could read. Copy the underlying row so a legacy response
         // that omitted ingredient details or projected SQL NULL as zero cannot erase them.
         if (!copyFields(original).equals(copyFields(submitted))) {
             throw new io.github.carlos_emr.carlos.commn.model.Drug.InvalidDoseRangeException();
         }
-        return source.copyWithName(name);
+        Favorite copy = source.copyWithName(name);
+        if (replaceMaximum) {
+            copy.setTakeMax(submitted.getTakeMax());
+        }
+        return copy;
+    }
+
+    private FavoriteTo1 copyProjection(LoggedInInfo info, Favorite source, FavoriteTo1 submitted, String name) {
+        var original = getAsTransferObject(info, source);
+        original.setFavoriteName(name);
+        if (submitted.getMedicationDetails() != null || submitted.getDurationText() != null) {
+            original.setDurationText(source.getDuration());
+        }
+        if (submitted.getMedicationDetails() == null) {
+            if (submitted.getProviderIdentifier() == null) original.setProviderIdentifier(null);
+        } else {
+            original.setMedicationDetails(MedicationDetails.read(source.getQuantity(), source.getUnitName(),
+                    source.getDosage(), source.getMedicationComponents()));
+        }
+        return original;
     }
 
     private static ObjectNode copyFields(FavoriteTo1 favorite) {

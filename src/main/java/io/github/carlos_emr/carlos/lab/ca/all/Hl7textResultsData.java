@@ -33,13 +33,17 @@ import io.github.carlos_emr.carlos.util.NativeQueryValues;
 
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Calendar;
 import java.util.Collections;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
+import java.util.function.BiPredicate;
+import java.util.function.IntPredicate;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.PATHL7Handler;
 import org.apache.commons.lang3.StringUtils;
@@ -49,6 +53,7 @@ import io.github.carlos_emr.carlos.commn.dao.ConsultResponseDocDao;
 import io.github.carlos_emr.carlos.commn.dao.EFormDocsDao;
 import io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoDao;
 import io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao;
+import io.github.carlos_emr.carlos.commn.dao.LabRoutingLookupDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementMapDao;
 import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.model.ConsultDocs;
@@ -139,7 +144,14 @@ public class Hl7textResultsData {
      *                               Nothing has been archived when it is thrown
      */
     public static void populateMeasurementsTable(String lab_no, String demographic_no) {
-        String labNo = lab_no.trim();
+        LabMeasurementFilingDto filing = readMeasurementFiling(lab_no.trim(), demographic_no);
+        // Looked up here, in the method, never held in a static field: a static field would resolve at
+        // class load, before the Spring context exists in tests and with more than one context.
+        SpringUtils.getBean(LabMeasurementFilingService.class).fileAfterCommit(filing);
+    }
+
+    /** Builds filing data from the stored report, including when an upload is recovered after restart. */
+    static LabMeasurementFilingDto readMeasurementFiling(String labNo, String demographicNo) {
         MessageHandler h = Factory.getHandler(labNo);
         if (h == null) {
             // Refuse before the previous version's measurements are archived: with nothing
@@ -155,16 +167,13 @@ public class Hl7textResultsData {
         // The chain check ("absent from its chain", "not the current version"), the archive of the
         // replaced versions' values and the filing itself run in LabMeasurementFilingService, under
         // the chain's row locks (#6391), after the upload that called this has committed.
-        LabMeasurementFilingDto filing = new LabMeasurementFilingDto(
+        return new LabMeasurementFilingDto(
                 labNo,
-                patientNumber(demographic_no),
+                patientNumber(demographicNo),
                 h instanceof io.github.carlos_emr.carlos.lab.ca.all.parsers.CMLHandler,
                 own.getAccessionNumber(),
                 own.getFillerOrderNum(),
-                buildFiledMeasurements(h, labNo, demographic_no));
-        // Looked up here, in the method, never held in a static field: a static field would resolve at
-        // class load, before the Spring context exists in tests and with more than one context.
-        SpringUtils.getBean(LabMeasurementFilingService.class).fileAfterCommit(filing);
+                buildFiledMeasurements(h, labNo, demographicNo));
     }
 
     /** The matched patient's number, or {@code null} when the caller supplied none that can be compared. */
@@ -178,7 +187,7 @@ public class Hl7textResultsData {
     }
 
     /**
-     * Files the current version of a report that has no measurements yet, whichever of its versions
+     * Files the current version of a report, whichever of its versions
      * the caller names. A patient match made after upload uses this: the version to file is decided
      * here, by the same rule as at upload, not by the caller's position in the display order.
      *
@@ -187,14 +196,26 @@ public class Hl7textResultsData {
      * @throws IllegalStateException if the report cannot be read; nothing has been archived
      */
     public static void populateCurrentVersionMeasurements(String lab_no, String demographic_no) {
-        MessageHandler named = Factory.getHandler(lab_no);
-        if (named == null) {
-            throw new IllegalStateException("Lab report could not be read; its measurements were not filed");
-        }
+        MessageHandler named = requireMeasurementHandler(lab_no);
         String[] matchingLabs = getMatchingLabs(lab_no).split(",");
         populateMeasurementsTable(
                 currentVersion(matchingLabs, named instanceof io.github.carlos_emr.carlos.lab.ca.all.parsers.CMLHandler),
                 demographic_no);
+    }
+
+    /** Finds the measurement version of the chain already resolved and locked by patient matching. */
+    public static String currentMeasurementVersion(String[] versions) {
+        Hl7TextMessage first = versions.length > 1 ? currentMessageDao().find(Integer.parseInt(versions[0])) : null;
+        boolean revisionOrdered = first != null && "CML".equals(first.getType());
+        return currentVersion(versions, revisionOrdered);
+    }
+
+    private static MessageHandler requireMeasurementHandler(String labNo) {
+        MessageHandler handler = Factory.getHandler(labNo);
+        if (handler == null) {
+            throw new IllegalStateException("Lab report could not be read; its measurements were not filed");
+        }
+        return handler;
     }
 
     /**
@@ -375,7 +396,7 @@ public class Hl7textResultsData {
                     extensions.put("identifier", identifier);
                     extensions.put("name", name);
                     extensions.put("labname", labname);
-                    extensions.put("accession", accession);
+                    if (StringUtils.isNotBlank(accession)) extensions.put("accession", accession);
                     extensions.put("request_datetime", req_datetime);
                     extensions.put("datetime", observationDate);
                     if (olis_status != null && olis_status.length() > 0) {
@@ -471,33 +492,34 @@ public class Hl7textResultsData {
     }
 
     public static String getMatchingLabs_CLS(String lab_no) {
-        String ret = "";
+        return getMatchingLabs_CLS(lab_no, ignored -> true, (candidate, selected) -> true);
+    }
+
+    private static String getMatchingLabs_CLS(String lab_no, IntPredicate includeReport,
+                                              BiPredicate<Hl7TextInfo, Hl7TextInfo> sourceMatches) {
         Hl7TextInfo self = null;
-        List<Integer> idList = new ArrayList<Integer>();
+        List<Integer> idList = new ArrayList<>();
+        var matches = sourceMatches.and((candidate, selected) -> includeReport.test(candidate.getLabNumber()));
 
         for (Object[] o : currentInfoDao().findByLabIdViaMagic(ConversionUtils.fromIntString(lab_no))) {
             Hl7TextInfo a = (Hl7TextInfo) o[0];
             int labNo = a.getLabNumber();
             if (lab_no.equals(String.valueOf(labNo))) {
                 self = a;
-
             }
-            ret = ret + "," + labNo;
-            idList.add(labNo);
+            if (matches.test(a, (Hl7TextInfo) o[1])) idList.add(labNo);
         }
 
-        //nothing but itself was found, but we have a special case for glucose tolerance tests
-        //they come in with different accessions but same filler order no.
-        if (self != null && ret.length() > 0 && ret.substring(1).indexOf(",") == -1) {
-            ret = "";
+        // Glucose tolerance reports can share a filler order number across different accessions.
+        if (idList.size() == 1 && self != null && StringUtils.isNotBlank(self.getFillerOrderNum())) {
             for (Hl7TextInfo info : currentInfoDao().findByFillerOrderNumber(self.getFillerOrderNum())) {
-                ret = ret + "," + info.getLabNumber();
-                idList.add(info.getLabNumber());
+                if (matches.test(info, self)) idList.add(info.getLabNumber());
             }
         }
 
-        if (idList.isEmpty()) {
-            idList.add(Integer.parseInt(lab_no));
+        int selectedLab = Integer.parseInt(lab_no);
+        if (idList.isEmpty() && includeReport.test(selectedLab)) {
+            idList.add(selectedLab);
         }
 
         Collections.sort(idList);
@@ -540,12 +562,31 @@ public class Hl7textResultsData {
     }
 
     public static String getMatchingLabs(String lab_no) {
+        return getMatchingLabs(lab_no, ignored -> true);
+    }
+
+    /** A manual patient match may move sibling reports only when their source identifies the same patient. */
+    public static String getMatchingLabsForPatientMatch(String labNo) {
+        return getMatchingLabs(labNo, ignored -> true, (candidate, selected) -> {
+            if (candidate.getLabNumber() == selected.getLabNumber()) return true;
+            String selectedHin = LabRoutingLookupDao.hl7HealthNumber(selected.getHealthNumber());
+            return StringUtils.isNotBlank(selectedHin)
+                    && selectedHin.equals(LabRoutingLookupDao.hl7HealthNumber(candidate.getHealthNumber()));
+        });
+    }
+
+    static String getMatchingLabs(String lab_no, IntPredicate includeReport) {
+        return getMatchingLabs(lab_no, includeReport, (candidate, selected) -> true);
+    }
+
+    private static String getMatchingLabs(String lab_no, IntPredicate includeReport,
+                                          BiPredicate<Hl7TextInfo, Hl7TextInfo> sourceMatches) {
         String ret = "";
         int monthsBetween = 0;
 
         Hl7TextMessage hl7Msg = currentMessageDao().find(Integer.parseInt(lab_no));
         if (hl7Msg != null && "CLS".equals(hl7Msg.getType())) {
-            return getMatchingLabs_CLS(lab_no);
+            return getMatchingLabs_CLS(lab_no, includeReport, sourceMatches);
         }
 
         boolean cml = hl7Msg != null && "CML".equals(hl7Msg.getType());
@@ -575,7 +616,7 @@ public class Hl7textResultsData {
             logger.debug("monthsBetween: " + monthsBetween);
             logger.debug("lab_no: " + labNo + " lab: " + lab_no);
 
-            if (monthsBetween < 4) {
+            if (monthsBetween < 4 && sourceMatches.test(a, b) && includeReport.test(labNo)) {
                 if (cml) {
                     if (!seenVersions.add(labNo)) continue;
                     Hl7TextMessage version = labNo == Integer.parseInt(lab_no)
@@ -602,6 +643,13 @@ public class Hl7textResultsData {
         }
         if (ret.equals("")) return (lab_no);
         else return (ret);
+    }
+
+    static String filterMatchingLabs(String labs, IntPredicate includeReport) {
+        return Arrays.stream(labs.split(","))
+                .map(String::trim)
+                .filter(lab -> includeReport.test(Integer.parseInt(lab)))
+                .collect(Collectors.joining(","));
     }
 
     /**

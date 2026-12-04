@@ -77,4 +77,48 @@ class SpecialistContactAddressUnitTest {
         specialist.setLastName("Changed");
         assertThat(SpecialistContactEditVersion.of(specialist)).isNotEqualTo(replacement);
     }
+
+    @Test
+    void shouldParseFiveFieldAddress_withoutTrailingComma() {
+        var address = SpecialistContactAddress.parse("10 Oak Ave, Ottawa, K1A 0B1, ON, CA");
+        assertThat(address).isEqualTo(new SpecialistContactAddress("10 Oak Ave", "Ottawa", "K1A 0B1", "ON", "CA"));
+    }
+
+    @Test
+    void shouldKeepSixFieldWithNonBlankSixthSegment_asFreeTextStreet() {
+        String raw = "10 Oak Ave, Ottawa, K1A 0B1, ON, CA, Extra";
+        var address = SpecialistContactAddress.parse(raw);
+        assertThat(address).isEqualTo(new SpecialistContactAddress(raw, "", "", "", ""));
+    }
+
+    @Test
+    void shouldAppendAddress2ToStreet_whenConvertingFromContact() {
+        ProfessionalContact contact = new ProfessionalContact();
+        contact.setAddress("10 Oak Ave");
+        contact.setAddress2("  Suite 400  ");
+        contact.setCity("Ottawa");
+        contact.setPostal("K1A 0B1");
+        contact.setProvince("ON");
+        contact.setCountry("CA");
+
+        assertThat(SpecialistContactAddress.from(contact))
+                .isEqualTo(new SpecialistContactAddress("10 Oak Ave Suite 400", "Ottawa", "K1A 0B1", "ON", "CA"));
+    }
+
+    @Test
+    void shouldPreserveCommasAndNewlines_whenOnlyStreetFreeTextIsEdited() {
+        ProfessionalContact contact = new ProfessionalContact();
+        contact.setAddress("Building A, Floor 2\nToronto ON");
+
+        assertThat(SpecialistContactAddress.update("Old free text", contact))
+                .isEqualTo("Building A, Floor 2\nToronto ON");
+    }
+
+    @Test
+    void shouldHandleNullOriginalAndNullFields_withoutThrowing() {
+        assertThat(SpecialistContactAddress.parse(null))
+                .isEqualTo(new SpecialistContactAddress("", "", "", "", ""));
+        ProfessionalContact empty = new ProfessionalContact();
+        assertThat(SpecialistContactAddress.update(null, empty)).isNull();
+    }
 }

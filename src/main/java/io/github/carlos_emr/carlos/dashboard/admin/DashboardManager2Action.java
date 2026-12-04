@@ -29,6 +29,9 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionOperations;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import io.github.carlos_emr.carlos.commn.model.Dashboard;
 import io.github.carlos_emr.carlos.log.LogAction;
@@ -51,15 +54,19 @@ public class DashboardManager2Action extends ActionSupport {
     private static final String MANAGER_PATH = "/web/dashboard/admin/DashboardManager";
     private final transient DashboardManager dashboardManager;
     private final transient SecurityInfoManager securityInfoManager;
+    private final transient TransactionOperations dashboardWrites;
 
     /** Create a request-scoped action using the application's dashboard and security beans. */
     public DashboardManager2Action() {
-        this(SpringUtils.getBean(DashboardManager.class), SpringUtils.getBean(SecurityInfoManager.class));
+        this(SpringUtils.getBean(DashboardManager.class), SpringUtils.getBean(SecurityInfoManager.class),
+                new TransactionTemplate(SpringUtils.getBean(PlatformTransactionManager.class)));
     }
 
-    DashboardManager2Action(DashboardManager dashboardManager, SecurityInfoManager securityInfoManager) {
+    DashboardManager2Action(DashboardManager dashboardManager, SecurityInfoManager securityInfoManager,
+            TransactionOperations dashboardWrites) {
         this.dashboardManager = dashboardManager;
         this.securityInfoManager = securityInfoManager;
+        this.dashboardWrites = dashboardWrites;
     }
 
     /**
@@ -189,8 +196,13 @@ public class DashboardManager2Action extends ActionSupport {
         dashboard.setName(name);
         dashboard.setDescription(description);
         if (claim != null) {
-            claim.storageStarted();
-            if (dashboardManager.addDashboard(loggedInInfo, dashboard)) {
+            boolean created = Boolean.TRUE.equals(dashboardWrites.execute(status -> {
+                claim.storageStarted();
+                boolean saved = dashboardManager.addDashboard(loggedInInfo, dashboard);
+                if (!saved) status.setRollbackOnly();
+                return saved;
+            }));
+            if (created) {
                 claim.saved(MANAGER_PATH);
                 return redirectToDashboardList(request, response);
             }

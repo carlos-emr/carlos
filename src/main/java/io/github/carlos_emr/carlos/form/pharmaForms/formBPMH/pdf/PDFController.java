@@ -327,7 +327,7 @@ public class PDFController {
                 }
             } catch (IOException | DocumentException e) {
                 _Logger.log(Level.FATAL, "Unable to fill BPMH PDF field{}", LogSafe.exceptionTrace(e));
-                if (continueInstructions) throw new IllegalStateException("BPMH PDF field could not be filled");
+                if (continueInstructions) throw new IllegalStateException("BPMH PDF field could not be filled", e);
             }
         }
         appendInstructionNotes(plan);
@@ -692,7 +692,7 @@ public class PDFController {
                 completed = true;
             } catch (IOException | DocumentException error) {
                 _Logger.log(Level.FATAL, "Unable to generate BPMH PDF{}", LogSafe.exceptionTrace(error));
-                if (continueInstructions) throw new IllegalStateException("BPMH PDF could not be generated");
+                if (continueInstructions) throw new IllegalStateException("BPMH PDF could not be generated", error);
             } finally {
                 if (!completed && outputFile != null) {
                     try {

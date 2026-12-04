@@ -187,6 +187,40 @@ class RxPrescriptionDataRenewalDefaultsIntegrationTest extends CarlosTestBase {
         assertThat(reload(original.getId()).getTakeMax()).isEqualTo(2);
     }
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({"1.5,W,11", "until reviewed,,8"})
+    void shouldIssueFromAStoredFavoriteWithoutLosingItsCourse(String course, String unit, int days) {
+        var favorite = new io.github.carlos_emr.carlos.commn.model.Favorite();
+        favorite.setName("FAKE course");
+        favorite.setCustomName("FAKE product");
+        favorite.setProviderNo(PROVIDER_NO);
+        favorite.setDuration(course);
+        favorite.setDurationUnit(unit);
+        favorite.setQuantity("30");
+        favorite.setUnitName("days");
+        favorite.setRepeat(0);
+        favorite.setSpecial("Take as directed");
+        entityManager.persist(favorite);
+        entityManager.flush();
+        entityManager.clear();
+
+        var data = new RxPrescriptionData();
+        var draft = data.newPrescription(PROVIDER_NO, DEMO_NO, data.getFavorite(favorite.getId()));
+        Date end = Date.from(LocalDate.now().plusDays(days).atStartOfDay(ZoneId.systemDefault()).toInstant());
+        if (unit == null) {
+            org.assertj.core.api.Assertions.assertThatThrownBy(() -> draft.Save("5057"))
+                    .isInstanceOf(IllegalArgumentException.class);
+            draft.setEndDate(end);
+        }
+        assertThat(draft.Save("5057")).isTrue();
+        var persisted = reload(draft.getDrugId());
+        assertThat(persisted.getEndDate()).isInSameDayAs(end);
+        assertThat(persisted.getDuration()).isEqualTo(course);
+        assertThat(persisted.getDurUnit()).isEqualTo(unit);
+        assertThat(persisted.getQuantity()).isEqualTo("30");
+        assertThat(persisted.isCurrent()).isTrue();
+    }
+
     private Drug reload(int drugId) {
         entityManager.flush();
         entityManager.clear();

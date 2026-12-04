@@ -37,6 +37,7 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import io.github.carlos_emr.carlos.commn.dao.FacilityDao;
 import io.github.carlos_emr.carlos.commn.model.Facility;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SessionConstants;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
@@ -46,20 +47,52 @@ import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 import org.apache.struts2.interceptor.parameter.StrutsParameter;
 
+/**
+ * Administration &gt; Manage Facilities ({@code /FacilityManager}): lists the facilities and edits,
+ * adds, saves or disables one, dispatching on the {@code method} parameter.
+ *
+ * <p>Facilities are clinic-wide settings. Every dispatch needs a session with {@code _admin}
+ * rights, the object the Administration menu entry is shown for: read for the list and the forms,
+ * write for {@code save} and {@code delete}. Those two writes come only as the forms' POST; a GET
+ * or HEAD naming one is answered 405 before any rights lookup or facility read.</p>
+ */
 public class FacilityManager2Action extends ActionSupport {
     HttpServletRequest request = ServletActionContext.getRequest();
     HttpServletResponse response = ServletActionContext.getResponse();
 
-
-    private FacilityDao facilityDao = (FacilityDao) SpringUtils.getBean(FacilityDao.class);
+    private final transient FacilityDao facilityDao;
+    private final transient SecurityInfoManager securityInfoManager;
 
     private static final String FORWARD_EDIT = "edit";
     private static final String FORWARD_LIST = "list";
     private static final String BEAN_FACILITIES = "facilities";
+    private static final String ADMIN_ACCESS_REQUIRED = "missing required sec object (_admin)";
+
+    /** Struts builds this action through its no-argument constructor. */
+    public FacilityManager2Action() {
+        this(SpringUtils.getBean(FacilityDao.class), SpringUtils.getBean(SecurityInfoManager.class));
+    }
+
+    FacilityManager2Action(FacilityDao facilityDao, SecurityInfoManager securityInfoManager) {
+        this.facilityDao = facilityDao;
+        this.securityInfoManager = securityInfoManager;
+    }
 
     @Override
     public String execute() {
         String method = request.getParameter("method");
+        boolean write = "save".equals(method) || "delete".equals(method);
+        // A replayed or cross-site GET must not write; refused before any rights lookup.
+        if (write && !"POST".equals(request.getMethod())) {
+            response.setHeader("Allow", "POST");
+            response.setStatus(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+            return NONE;
+        }
+        // Checked here, not left to LoginFilter or the menu: an anonymous request (null session) fails it too.
+        String right = write ? SecurityInfoManager.WRITE : SecurityInfoManager.READ;
+        if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_admin", right, null)) {
+            throw new SecurityException(ADMIN_ACCESS_REQUIRED);
+        }
         if ("edit".equals(method)) {
             return edit();
         } else if ("delete".equals(method)) {
@@ -110,7 +143,9 @@ public class FacilityManager2Action extends ActionSupport {
 
     public String save() {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-
+        if (loggedInInfo == null) {
+            throw new SecurityException(ADMIN_ACCESS_REQUIRED);
+        }
 
         Facility facility = this.getFacility();
 
@@ -123,8 +158,8 @@ public class FacilityManager2Action extends ActionSupport {
 
         // if we just updated our current facility, refresh local cached data in the session / thread local variable
         if (loggedInInfo.getCurrentFacility().getId().intValue() == facility.getId().intValue()) {
-            // nosemgrep: tainted-session-from-http-request -- facility fields from admin form, persisted/merged to DB above; admin-restricted via Struts URL mapping
-            request.getSession().setAttribute(SessionConstants.CURRENT_FACILITY, facility); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep -- FP (CWE-501): admin-persisted facility entity (DAO-sourced); _admin.facility hasPrivilege checked
+            // nosemgrep: tainted-session-from-http-request -- facility fields from admin form, persisted/merged to DB above; execute() requires POST and _admin write
+            request.getSession().setAttribute(SessionConstants.CURRENT_FACILITY, facility); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep -- FP (CWE-501): admin-persisted facility entity (DAO-sourced); _admin write hasPrivilege checked in execute()
             loggedInInfo.setCurrentFacility(facility);
         }
         addActionMessage(getText("facility.saved", facility.getName()));

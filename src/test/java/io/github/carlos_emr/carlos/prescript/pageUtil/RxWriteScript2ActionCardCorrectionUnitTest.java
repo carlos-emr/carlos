@@ -23,6 +23,7 @@ package io.github.carlos_emr.carlos.prescript.pageUtil;
 
 import org.apache.struts2.ActionSupport;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.github.carlos_emr.carlos.prescript.util.RxUtil;
 import io.github.carlos_emr.carlos.commn.dao.DrugDao;
 import io.github.carlos_emr.carlos.commn.dao.PartialDateDao;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
@@ -197,6 +198,62 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
         if (mocks != null) {
             mocks.close();
         }
+    }
+
+    private void stageFavoriteCourse(String duration, String unit) {
+        var favorite = org.mockito.Mockito.mock(RxPrescriptionData.Favorite.class);
+        when(favorite.getBN()).thenReturn("SYNTHETIC DRUG");
+        when(favorite.getDuration()).thenReturn(duration);
+        when(favorite.getDurationUnit()).thenReturn(unit);
+        when(favorite.getQuantity()).thenReturn("20");
+        when(favorite.getUnitName()).thenReturn("tablets");
+        when(favorite.getSpecial()).thenReturn("Take as directed");
+        card = new RxPrescriptionData().newPrescription("999998", DEMOGRAPHIC_NO, favorite);
+        card.setRandomId(1);
+        card.setRxDate(RxUtil.StringToDate("2026-03-15", "yyyy-MM-dd"));
+        bean.getStashList().set(0, card);
+        request.setParameter("draftRevision", card.getDraftRevision());
+        request.setParameter("draftRevision_1", card.getDraftRevision());
+        request.setParameter("drugName_1", "SYNTHETIC DRUG");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"1.5", "until reviewed", " until\r\nreviewed "})
+    void shouldLeaveStoredFavoriteCourseUnchangedOnBlur(String duration) throws Exception {
+        stageFavoriteCourse(duration, "W");
+        request.setParameter("elementId", "duration_1");
+        request.setParameter("propertyValue", duration.replace("\r\n", "\n"));
+
+        assertThat(action.updateProperty()).isNull();
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(card.getDuration()).isEqualTo(duration);
+        assertThat(card.getCalculationSequence()).isZero();
+    }
+
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.NullAndEmptySource
+    @ValueSource(strings = {"2026-03", "2026-02-31", "2026-03-14"})
+    void shouldRefuseAnUnusableFavoriteEndAndAllowRetryOnTheSameDraft(String proposed) throws Exception {
+        stageFavoriteCourse("until reviewed", null);
+        if (proposed != null) request.setParameter("favoriteEndDate_1", proposed);
+        String revision = card.getDraftRevision();
+        action = spy(action);
+        doReturn("9001").when(action).persistStash(mockLoggedInInfo, bean);
+
+        assertThat(action.updateSaveAllDrugs()).isEqualTo(RxWriteScript2Action.NONE);
+        assertThat(response.getStatus()).isEqualTo(400);
+        assertThat(response.getContentAsString()).contains("INVALID_FAVORITE_END_DATE");
+        assertThat(card.getEndDate()).isNull();
+        assertThat(card.getDraftRevision()).isEqualTo(revision);
+        verify(action, never()).persistStash(any(), any());
+
+        response = new MockHttpServletResponse();
+        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        request.setParameter("favoriteEndDate_1", "2026-03-15");
+        assertThat(action.updateSaveAllDrugs()).isEqualTo("refresh");
+        assertThat(card.getEndDate()).isEqualTo(RxUtil.StringToDate("2026-03-15", "yyyy-MM-dd"));
+        assertThat(card.getDuration()).isEqualTo("until reviewed");
+        verify(action).persistStash(mockLoggedInInfo, bean);
     }
 
     @Test
@@ -397,11 +454,16 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
         "30.0, 30, 30",
         ".5, 0.5, 0.5",
         "12.5, 12.5, 12.5",
-        "0, 0,"
+        "0, 0,",
+        "'', 0,",
+        // #6424 preserves authored quantity text on the draft without quoting a price.
+        "'qs', 'qs',",
+        "'as directed', 'as directed',"
     })
     void shouldQuoteTotal_whenDraftAcknowledgesDispenseCount(String entered, String acknowledged, String priceQuantity)
             throws Exception {
         card.setDrugForm("Tablet");
+        card.setQuantity("30");
         request.setParameter("action", "updateQty");
         request.setParameter("randomId", "1");
         request.setParameter("quantity", entered);
@@ -2441,7 +2503,7 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
             if (renewal) {
                 card.setDrugReferenceId(55);
                 bean.addReRxDrugIdList("55");
-                when(mockRxManager.archiveDrug(mockLoggedInInfo, 55, DEMOGRAPHIC_NO, Drug.REPRESCRIBED)).thenReturn(true);
+                when(mockRxManager.archiveDrug(eq(mockLoggedInInfo), eq(55), eq(DEMOGRAPHIC_NO), eq(Drug.REPRESCRIBED), any())).thenReturn(true);
             }
             bean.addRandomIdDrugIdPair(99, 999);
             String firstRevision = card.getDraftRevision();
@@ -2465,7 +2527,7 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
                 registerMock(io.github.carlos_emr.carlos.commn.dao.DrugReasonDao.class,
                         mock(io.github.carlos_emr.carlos.commn.dao.DrugReasonDao.class));
             } else {
-                when(mockRxManager.archiveDrug(mockLoggedInInfo, 55, DEMOGRAPHIC_NO, Drug.REPRESCRIBED)).thenReturn(false);
+                when(mockRxManager.archiveDrug(eq(mockLoggedInInfo), eq(55), eq(DEMOGRAPHIC_NO), eq(Drug.REPRESCRIBED), any())).thenReturn(false);
             }
 
             try (var _ = mockConstruction(io.github.carlos_emr.carlos.managers.CodingSystemManager.class,
@@ -2488,7 +2550,7 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
             reset(mockDrugDao, mockPartialDateDao);
             persistAssignsIds();
             if (renewal) {
-                when(mockRxManager.archiveDrug(mockLoggedInInfo, 55, DEMOGRAPHIC_NO, Drug.REPRESCRIBED)).thenReturn(true);
+                when(mockRxManager.archiveDrug(eq(mockLoggedInInfo), eq(55), eq(DEMOGRAPHIC_NO), eq(Drug.REPRESCRIBED), any())).thenReturn(true);
             }
             if ("reason".equals(failure)) {
                 var reasons = mock(io.github.carlos_emr.carlos.commn.dao.DrugReasonDao.class);
@@ -2510,7 +2572,7 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
         void shouldWriteAuthoritativeAuditsBeforeCommit_whenNewRenewalBatchSaved() {
             card.setDrugReferenceId(55);
             bean.addReRxDrugIdList("55");
-            when(mockRxManager.archiveDrug(mockLoggedInInfo, 55, DEMOGRAPHIC_NO, Drug.REPRESCRIBED)).thenReturn(true);
+            when(mockRxManager.archiveDrug(eq(mockLoggedInInfo), eq(55), eq(DEMOGRAPHIC_NO), eq(Drug.REPRESCRIBED), any())).thenReturn(true);
             card.setDrugReasonCodeSystem("icd9");
             card.setDrugReasonCode("401");
             var reasons = mock(io.github.carlos_emr.carlos.commn.dao.DrugReasonDao.class);
@@ -2551,7 +2613,7 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
         void shouldAuditScriptByIdsWithoutClinicalText_whenRenewalBatchSaved() {
             card.setDrugReferenceId(55);
             bean.addReRxDrugIdList("55");
-            when(mockRxManager.archiveDrug(mockLoggedInInfo, 55, DEMOGRAPHIC_NO, Drug.REPRESCRIBED)).thenReturn(true);
+            when(mockRxManager.archiveDrug(eq(mockLoggedInInfo), eq(55), eq(DEMOGRAPHIC_NO), eq(Drug.REPRESCRIBED), any())).thenReturn(true);
             card.setDrugReasonCodeSystem("icd9");
             card.setDrugReasonCode("401");
             var reasons = mock(io.github.carlos_emr.carlos.commn.dao.DrugReasonDao.class);
@@ -2584,7 +2646,7 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
         void shouldAuditSupersededRowByScript_whenCardIsSavedAgain() {
             save();
             when(mockDrugDao.find(501)).thenReturn(row(501, false));
-            when(mockRxManager.archiveDrug(mockLoggedInInfo, 501, DEMOGRAPHIC_NO, Drug.REPRESCRIBED)).thenReturn(true);
+            when(mockRxManager.archiveDrug(eq(mockLoggedInInfo), eq(501), eq(DEMOGRAPHIC_NO), eq(Drug.REPRESCRIBED), any())).thenReturn(true);
             card.setSpecial("1 tab PO BID x 14 days");
 
             save();
@@ -2626,17 +2688,20 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
         void shouldArchiveEarlierRow_whenCardIsSavedAgain() {
             assertThat(save()).isEqualTo("77");
             assertThat(card.getDrugId()).isEqualTo(501);
-            verify(mockRxManager, never()).archiveDrug(any(), anyInt(), anyInt(), anyString());
+            verify(mockRxManager, never()).archiveDrug(any(), anyInt(), anyInt(), anyString(), any());
 
             when(mockDrugDao.find(501)).thenReturn(row(501, false));
-            when(mockRxManager.archiveDrug(mockLoggedInInfo, 501, DEMOGRAPHIC_NO, Drug.REPRESCRIBED)).thenReturn(true);
+            when(mockRxManager.archiveDrug(eq(mockLoggedInInfo), eq(501), eq(DEMOGRAPHIC_NO), eq(Drug.REPRESCRIBED), any())).thenReturn(true);
             card.setSpecial("1 tab PO BID x 14 days");
 
             assertThat(save()).isEqualTo("77");
 
             assertThat(card.getDrugId()).isEqualTo(502);
-            verify(mockRxManager).archiveDrug(mockLoggedInInfo, 501, DEMOGRAPHIC_NO, Drug.REPRESCRIBED);
-            verify(mockRxManager, never()).archiveDrug(any(), eq(502), anyInt(), anyString());
+            // The replaced row is archived at the replacement row's create_date (#6480).
+            var archivedAt = org.mockito.ArgumentCaptor.forClass(java.util.Date.class);
+            verify(mockRxManager).archiveDrug(eq(mockLoggedInInfo), eq(501), eq(DEMOGRAPHIC_NO), eq(Drug.REPRESCRIBED), archivedAt.capture());
+            assertThat(archivedAt.getValue()).isNotNull().isEqualTo(card.getSavedCreateDate());
+            verify(mockRxManager, never()).archiveDrug(any(), eq(502), anyInt(), anyString(), any());
             logActionMock.verify(() -> LogAction.addLogStrict(eq("999998"), eq(LogConst.REPRESCRIBE), eq(LogConst.CON_MEDICATION),
                     eq("drugid=501"), any(), eq(String.valueOf(DEMOGRAPHIC_NO)), any()));
         }
@@ -2654,7 +2719,7 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
 
             assertThat(card.getDrugId()).isEqualTo(501);
             assertThat(another.getDrugId()).isEqualTo(502);
-            verify(mockRxManager, never()).archiveDrug(any(), anyInt(), anyInt(), anyString());
+            verify(mockRxManager, never()).archiveDrug(any(), anyInt(), anyInt(), anyString(), any());
         }
 
         @Test
@@ -2665,7 +2730,7 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
 
             assertThat(save()).isEqualTo("77");
 
-            verify(mockRxManager, never()).archiveDrug(any(), anyInt(), anyInt(), anyString());
+            verify(mockRxManager, never()).archiveDrug(any(), anyInt(), anyInt(), anyString(), any());
         }
 
         @Test
@@ -2691,7 +2756,7 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
             String revision = card.getDraftRevision();
             logActionMock.reset();
             when(mockDrugDao.find(501)).thenReturn(row(501, false));
-            when(mockRxManager.archiveDrug(mockLoggedInInfo, 501, DEMOGRAPHIC_NO, Drug.REPRESCRIBED)).thenReturn(true);
+            when(mockRxManager.archiveDrug(eq(mockLoggedInInfo), eq(501), eq(DEMOGRAPHIC_NO), eq(Drug.REPRESCRIBED), any())).thenReturn(true);
             registerMock(org.springframework.transaction.PlatformTransactionManager.class, new NoDatabaseTransactions() {
                 @Override
                 protected void doCommit(org.springframework.transaction.support.DefaultTransactionStatus status) {
@@ -2714,7 +2779,7 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
             save();
             String revision = card.getDraftRevision();
             when(mockDrugDao.find(501)).thenReturn(row(501, false));
-            when(mockRxManager.archiveDrug(any(), eq(501), anyInt(), anyString())).thenReturn(false);
+            when(mockRxManager.archiveDrug(any(), eq(501), anyInt(), anyString(), any())).thenReturn(false);
 
             assertThatThrownBy(this::save).isInstanceOf(RxWriteScript2Action.PrescriptionSaveException.class);
             assertThat(card.getDrugId()).isEqualTo(501);
@@ -2723,10 +2788,10 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
             assertThat(bean.getRandomIdDrugIdPair()).containsEntry(card.getRandomId(), 501);
 
             // The retry must still replace 501, not the rolled-back 502.
-            when(mockRxManager.archiveDrug(mockLoggedInInfo, 501, DEMOGRAPHIC_NO, Drug.REPRESCRIBED)).thenReturn(true);
+            when(mockRxManager.archiveDrug(eq(mockLoggedInInfo), eq(501), eq(DEMOGRAPHIC_NO), eq(Drug.REPRESCRIBED), any())).thenReturn(true);
             assertThat(save()).isEqualTo("77");
             assertThat(card.getDrugId()).isEqualTo(503);
-            verify(mockRxManager, never()).archiveDrug(any(), eq(502), anyInt(), anyString());
+            verify(mockRxManager, never()).archiveDrug(any(), eq(502), anyInt(), anyString(), any());
         }
 
         @Test
@@ -2735,14 +2800,14 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
             // Same-patient already-archived source keeps its original archive reason/date and logs REPRESCRIBE only.
             Drug archivedOwn = row(701, true);
             archivedOwn.setDemographicId(DEMOGRAPHIC_NO);
-            when(mockRxManager.archiveDrug(mockLoggedInInfo, 701, DEMOGRAPHIC_NO, Drug.REPRESCRIBED)).thenReturn(false);
+            when(mockRxManager.archiveDrug(eq(mockLoggedInInfo), eq(701), eq(DEMOGRAPHIC_NO), eq(Drug.REPRESCRIBED), any())).thenReturn(false);
             when(mockDrugDao.find(701)).thenReturn(archivedOwn);
 
             RxSessionBean reRxBean = new RxSessionBean();
             reRxBean.setDemographicNo(DEMOGRAPHIC_NO);
             reRxBean.addReRxDrugIdList("701");
             logActionMock.reset();
-            assertThat(action.archiveReRxDrugs(mockLoggedInInfo, reRxBean, java.util.Set.of(701), "127.0.0.1", "audit"))
+            assertThat(action.archiveReRxDrugs(mockLoggedInInfo, reRxBean, java.util.Set.of(701), java.util.Map.of(), "127.0.0.1", "audit"))
                     .isTrue();
             logActionMock.verify(() -> LogAction.addLogStrict(eq("999998"), eq(LogConst.REPRESCRIBE),
                     eq(LogConst.CON_MEDICATION), eq("drugid=701"), eq("127.0.0.1"),
@@ -2753,32 +2818,32 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
             // Cross-patient already-archived source must still be refused.
             Drug archivedForeign = row(702, true);
             archivedForeign.setDemographicId(DEMOGRAPHIC_NO + 1);
-            when(mockRxManager.archiveDrug(mockLoggedInInfo, 702, DEMOGRAPHIC_NO, Drug.REPRESCRIBED)).thenReturn(false);
+            when(mockRxManager.archiveDrug(eq(mockLoggedInInfo), eq(702), eq(DEMOGRAPHIC_NO), eq(Drug.REPRESCRIBED), any())).thenReturn(false);
             when(mockDrugDao.find(702)).thenReturn(archivedForeign);
             reRxBean = new RxSessionBean();
             reRxBean.setDemographicNo(DEMOGRAPHIC_NO);
             reRxBean.addReRxDrugIdList("702");
-            assertThat(action.archiveReRxDrugs(mockLoggedInInfo, reRxBean, java.util.Set.of(702), "127.0.0.1", "audit"))
+            assertThat(action.archiveReRxDrugs(mockLoggedInInfo, reRxBean, java.util.Set.of(702), java.util.Map.of(), "127.0.0.1", "audit"))
                     .isFalse();
 
             // Active source whose archival returned false must still be refused.
             Drug activeOwn = row(703, false);
             activeOwn.setDemographicId(DEMOGRAPHIC_NO);
-            when(mockRxManager.archiveDrug(mockLoggedInInfo, 703, DEMOGRAPHIC_NO, Drug.REPRESCRIBED)).thenReturn(false);
+            when(mockRxManager.archiveDrug(eq(mockLoggedInInfo), eq(703), eq(DEMOGRAPHIC_NO), eq(Drug.REPRESCRIBED), any())).thenReturn(false);
             when(mockDrugDao.find(703)).thenReturn(activeOwn);
             reRxBean = new RxSessionBean();
             reRxBean.setDemographicNo(DEMOGRAPHIC_NO);
             reRxBean.addReRxDrugIdList("703");
-            assertThat(action.archiveReRxDrugs(mockLoggedInInfo, reRxBean, java.util.Set.of(703), "127.0.0.1", "audit"))
+            assertThat(action.archiveReRxDrugs(mockLoggedInInfo, reRxBean, java.util.Set.of(703), java.util.Map.of(), "127.0.0.1", "audit"))
                     .isFalse();
 
             // Missing source must still be refused.
-            when(mockRxManager.archiveDrug(mockLoggedInInfo, 704, DEMOGRAPHIC_NO, Drug.REPRESCRIBED)).thenReturn(false);
+            when(mockRxManager.archiveDrug(eq(mockLoggedInInfo), eq(704), eq(DEMOGRAPHIC_NO), eq(Drug.REPRESCRIBED), any())).thenReturn(false);
             when(mockDrugDao.find(704)).thenReturn(null);
             reRxBean = new RxSessionBean();
             reRxBean.setDemographicNo(DEMOGRAPHIC_NO);
             reRxBean.addReRxDrugIdList("704");
-            assertThat(action.archiveReRxDrugs(mockLoggedInInfo, reRxBean, java.util.Set.of(704), "127.0.0.1", "audit"))
+            assertThat(action.archiveReRxDrugs(mockLoggedInInfo, reRxBean, java.util.Set.of(704), java.util.Map.of(), "127.0.0.1", "audit"))
                     .isFalse();
         }
     }

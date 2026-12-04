@@ -395,7 +395,8 @@ public final class CdsNativeBaselineCodec {
                     || !id.matches("[A-Za-z0-9_-]{1,64}")
                     || !digest.matches("[0-9a-f]{64}")) invalid();
             String previous = expected.putIfAbsent(table + "/" + id, digest);
-            if (previous != null && !previous.equals(digest)) invalid();
+            if (previous != null && !MessageDigest.isEqual(
+                    previous.getBytes(StandardCharsets.US_ASCII), digest.getBytes(StandardCharsets.US_ASCII))) invalid();
         }
         return Map.copyOf(expected);
     }

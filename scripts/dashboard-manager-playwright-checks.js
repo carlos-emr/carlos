@@ -168,10 +168,20 @@ async function workflow(s) {
       return entry.name === 'JSESSIONID' && domainMatches && pathMatches && (entry.expires === -1 || entry.expires > now);
     }).sort((a, b) => (b.path || '/').length - (a.path || '/').length)[0];
     h.assert(cookie && cookie.value, 'Missing authenticated application session for the CSRF probe');
-    const response = await context.request.post(target.href,
-      { headers: { Cookie: `JSESSIONID=${cookie.value}` }, form: { operation: 'save', name: marker + ' CSRF probe' }, maxRedirects: 0 });
-    await h.assertRefused(s, { response, table: 'dashboard', where: ownedWhere, parameters: ownedParameters(), before,
-      label: 'Dashboard save without CSRF token' });
+    const { trackWrite, retainFixtures } = require('./lib/uncertain-server-writes');
+    const pending = context.request.post(target.href,
+      { headers: { Cookie: `JSESSIONID=${cookie.value}` }, form: { operation: 'save', name: marker + ' CSRF probe' }, maxRedirects: 0 }).catch(error => {
+      retainFixtures(context);
+      throw error;
+    });
+    trackWrite(context, pending);
+    const response = await pending;
+    try {
+      await h.assertRefused(s, { response, table: 'dashboard', where: ownedWhere, parameters: ownedParameters(), before,
+        label: 'Dashboard save without CSRF token' });
+    } finally {
+      await response.dispose();
+    }
   });
   await s.step('a GET save is refused and changes nothing', async () => {
     const url = new URL(h.appUrl(s.config.baseUrl, '/web/dashboard/admin/DashboardManager'));

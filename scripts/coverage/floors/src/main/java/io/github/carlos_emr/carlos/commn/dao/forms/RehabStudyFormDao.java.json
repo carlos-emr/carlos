@@ -3,10 +3,10 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/forms/RehabStudyFormDao.java",
   "kind": "floor",
   "floor": {
-    "lines": 91.42857142857143,
-    "instructions": 93.90862944162437,
-    "branches": 66.66666666666667,
-    "sourceBlob": "37eee7821978ab894982f23e89f9250137c08195"
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "4917471baa8e9b255532acbaf50abd78be17a0fc"
   },
-  "evidenceSha256": "7564b9f6fceb79837fe046abc1eed51dc6d4ce5817c68e537e39ac89ad56e2a5"
+  "evidenceSha256": "b20f1242ff323d0bd4ef4664dd065e4cf6d3bfe1db84921c35c44a6808651c16"
 }

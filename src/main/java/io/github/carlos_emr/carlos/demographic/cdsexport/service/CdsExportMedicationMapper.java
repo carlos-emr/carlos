@@ -130,6 +130,16 @@ public final class CdsExportMedicationMapper {
             List<CdsExportCapturedTextRowDto> precision,
             Map<String, CdsExportCapturedTextRowDto> providers)
             throws IOException {
+        return candidate(patient, row, precision, providers, true);
+    }
+
+    Candidate candidate(
+            int patient,
+            CdsExportCapturedTextRowDto row,
+            List<CdsExportCapturedTextRowDto> precision,
+            Map<String, CdsExportCapturedTextRowDto> providers,
+            boolean dispensingUnitConfirmed)
+            throws IOException {
         long id = verifiedPatientRow(patient, row, precision, providers);
         var assessments =
                 new LinkedHashMap<CdsExportNativeFieldKeyDto, CdsExportFieldAssessmentDto>();
@@ -174,7 +184,7 @@ public final class CdsExportMedicationMapper {
             }
         }
         String quantity = values.get(Field.Quantity);
-        boolean freeTextQuantity = quantity != null && !quantity.matches("[0-9]+(?:\\.[0-9]+)?");
+        boolean freeTextQuantity = quantity != null && !isDecimalQuantity(quantity);
         if (freeTextQuantity) {
             // Free text ("30 tabs", "1 bottle") is not written as Quantity, which the CARLOS
             // importer and the guide read as a number; the caller carries the stored value.
@@ -186,7 +196,7 @@ public final class CdsExportMedicationMapper {
         if (RxUtil.hasUnitName(source.raw("unit"))) {
             text(source, values, "unit", Field.DosageUnitOfMeasure);
         }
-        if (RxUtil.hasUnitName(source.raw("unitName"))) {
+        if (dispensingUnitConfirmed && RxUtil.hasUnitName(source.raw("unitName"))) {
             String dispensingUnit = source.text("unitName", Field.Quantity.name(), Field.Quantity.maximum());
             String shown = !values.containsKey(Field.Quantity) || dispensingUnit == null ? null : quantity + " " + dispensingUnit.strip();
             if (CdsExportNativeFieldAssessments.legal(shown, Field.Quantity.maximum())) {
@@ -706,6 +716,17 @@ public final class CdsExportMedicationMapper {
 
     private static void put(Map<Field, String> values, Field field, String value) {
         if (value != null) values.put(field, value);
+    }
+
+    private static boolean isDecimalQuantity(String quantity) {
+        int point = quantity.indexOf('.');
+        if (quantity.isEmpty() || point == 0 || point == quantity.length() - 1) return false;
+        for (int position = 0; position < quantity.length(); position++) {
+            if (position == point) continue;
+            char digit = quantity.charAt(position);
+            if (digit < '0' || digit > '9') return false;
+        }
+        return true;
     }
 
     private static void shape(

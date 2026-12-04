@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/login/Logout2Action.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 93.33333333333333,
+    "instructions": 95.34883720930233,
+    "branches": 75.0,
+    "sourceBlob": "fca88ff4249343d1bb7928ab2a045c6a3d50c094"
+  },
+  "evidenceSha256": "3cf8cc5a97f39a91cdf973734811c6a1cdecb092d4b2395063b0142dcf073bae"
+}

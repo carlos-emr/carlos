@@ -538,9 +538,12 @@ test('text inserted while the sign-in check times out is held for review, and au
 });
 
 test('both encounter layouts use the shared localized facility-selection message', () => {
-  const layout = source;
-  assert.match(layout, /key="encounter\.facilitySelectionPendingNotSaved\.msg"/);
-  assert.match(layout, /facilitySelectionPendingNotSavedError = "\$\{carlos:forJavaScriptBlock\(facilitySelectionPendingNotSavedText\)\}"/);
+  for (const jsp of ['newEncounterLayout.jsp', 'ChartNotes.jsp']) {
+    const layout = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/casemgmt', jsp), 'utf8');
+    assert.match(layout, /<script[^>]+src="[^"]*\/js\/newCaseManagementView\.js\.jsp(?:\?[^"]*)?"/, jsp);
+  }
+  assert.match(source, /key="encounter\.facilitySelectionPendingNotSaved\.msg"/);
+  assert.match(source, /facilitySelectionPendingNotSavedError = "\$\{carlos:forJavaScriptBlock\(facilitySelectionPendingNotSavedText\)\}"/);
   for (const locale of ['en', 'es', 'fr', 'pl', 'pt_BR']) {
     const bundle = fs.readFileSync(path.join(__dirname, `../src/main/resources/oscarResources_${locale}.properties`), 'latin1');
     assert.match(bundle, /^encounter\.facilitySelectionPendingNotSaved\.msg=\S/m, `${locale} has the message`);

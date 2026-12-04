@@ -26,6 +26,7 @@ const {
   openRx, stageCustomDrugSettled, saveOnly, clearOwnedPrescriptionRows,
 } = require('./rx-stash-patient-isolation-playwright-checks');
 const { captureBpmhPrint } = require('./bpmh-form-playwright-checks');
+const { createUnbookedThrowaway } = require('./lib/gap-provider-fixture');
 const { stageExisting } = require('./lib/rx-ui-workflow');
 
 const TIMEOUT = 30000;
@@ -231,14 +232,14 @@ async function workflow(s) {
 
     const partialName = `FAKE ${tag} partial dose`;
     sql.execute(`INSERT INTO drugs (provider_no,demographic_no,rx_date,end_date,written_date,customName,special,archived,
-        create_date,position,lastUpdateDate,method,takemin,takemax,unit,freqcode,route)
+        create_date,position,lastUpdateDate,dispenseInternal,method,takemin,takemax,unit,freqcode,route)
       VALUES (${q(provider)},${patient},CURDATE(),DATE_ADD(CURDATE(),INTERVAL 30 DAY),CURDATE(),${q(partialName)},
-        ${q(partialName)},0,NOW(),2,NOW(),'Take',2,NULL,'TAB','BID','PO')`);
+        ${q(partialName)},0,NOW(),2,NOW(),0,'Take',2,NULL,'TAB','BID','PO')`);
     const historicalName = `FAKE ${tag} dispensing discrepancy`;
     sql.execute(`INSERT INTO drugs (provider_no,demographic_no,rx_date,end_date,written_date,customName,special,archived,
-        create_date,position,lastUpdateDate,quantity,unitName,\`repeat\`)
+        create_date,position,lastUpdateDate,dispenseInternal,quantity,unitName,\`repeat\`)
       VALUES (${q(provider)},${patient},CURDATE(),DATE_ADD(CURDATE(),INTERVAL 30 DAY),CURDATE(),${q(historicalName)},
-        ${q('Take as directed\nQty:2 bottles Repeats:0')},0,NOW(),3,NOW(),'3','bottles',2)`);
+        ${q('Take as directed\nQty:2 bottles Repeats:0')},0,NOW(),3,NOW(),0,'3','bottles',2)`);
     const verifyHistoricalRows = async page => {
       const row = page.locator('#bpmhMedicationRows tr').filter({ hasText: partialName });
       const details = await row.innerText();
@@ -252,11 +253,27 @@ async function workflow(s) {
         && flagged.includes('Qty:2 bottles Repeats:0'), 'BPMH lost the historical quantity or repeat discrepancy');
     };
 
+    const chartProvider = sql.value(`SELECT provider_no FROM provider WHERE provider_no<>${q(provider)}
+      AND provider_no NOT IN ('0','-1') AND status='1' ORDER BY provider_no LIMIT 1`)
+      || createUnbookedThrowaway(s).providerNo;
+    sql.execute(`UPDATE demographic SET provider_no=${q(chartProvider)} WHERE demographic_no=${patient}`);
+    s.cleanup(() => sql.execute(`UPDATE demographic SET provider_no=${q(provider)} WHERE demographic_no=${patient}`));
+    const appointment = sql.value(`INSERT INTO appointment (provider_no,appointment_date,start_time,end_time,name,
+      demographic_no,reason,status,notes,type,creator,lastupdateuser,createdatetime,updatedatetime)
+      VALUES (${q(chartProvider)},DATE_SUB(CURDATE(),INTERVAL 30 DAY),'11:00:00','11:14:00',${q(marker)},
+      ${patient},'Synthetic historical visit','t','','',${q(provider)},${q(provider)},NOW(),NOW()); SELECT LAST_INSERT_ID()`);
+    h.assert(/^[1-9]\d*$/.test(appointment), 'BPMH historical appointment was not created');
+    s.cleanup(() => sql.execute(`DELETE FROM appointment WHERE appointment_no=${appointment} AND demographic_no=${patient}`));
+
     const bpmh = await context.newPage();
     await h.gotoApp(bpmh, config.baseUrl, `/formBPMH?demographic_no=${patient}&formId=0`);
     await h.assertNotErrorPage(bpmh, 'BPMH draft');
-    const initialBody = await bpmh.locator('body').innerText();
-    h.assert(initialBody.includes('PRN'), 'BPMH structured directions did not include PRN for PRN drug');
+    h.assert(await bpmh.locator('#bpmhPreparedOn, #bpmhSavedOn').count() === 0,
+      'The unsaved history displayed dates from the earlier appointment');
+    const prnRow = bpmh.locator('#bpmhMedicationRows tr').filter({ hasText: `FAKE ${tag} ibuprofen` });
+    const prnDetails = await prnRow.innerText();
+    h.assert(prnDetails.includes('200 mg') && prnDetails.includes('Take 1 to 2 TAB Q6H PO as needed (PRN)'),
+      'The ibuprofen row lost its written strength or its recorded dose, frequency, route or PRN');
 
     await verifyHistoricalRows(bpmh);
     const draftNote = `${marker} reconciliation draft note`;
@@ -320,6 +337,16 @@ async function workflow(s) {
     h.assert(/^[1-9]\d*$/.test(savedId || ''), `Saved BPMH URL did not carry formId: ${bpmh.url()}`);
     h.assert(sql.value(`SELECT otc_reviewed FROM formBPMH WHERE id=${savedId}`) === '1',
       'Saved formBPMH row did not persist otc_reviewed=1');
+    const [[savedBy, prepared, saved, daysFromDatabaseDate]] = sql.rows(`SELECT provider_no, DATE_FORMAT(formCreated, '%d/%m/%Y'),
+      DATE_FORMAT(formEdited, '%d/%m/%Y'), DATEDIFF(formCreated, CURDATE()) FROM formBPMH WHERE id=${savedId}`);
+    h.assert(savedBy === String(Number(provider)), 'BPMH was attributed to someone other than the signed-in preparer');
+    // Tomcat and MariaDB can use different time zones near midnight.
+    h.assert(/^\d{2}\/\d{2}\/\d{4}$/.test(prepared) && saved === prepared && Math.abs(Number(daysFromDatabaseDate)) <= 1,
+      'BPMH dates do not record the actual preparation and save');
+    h.assert((await bpmh.locator('#bpmhPreparedOn').innerText()).includes(prepared)
+      && (await bpmh.locator('#bpmhSavedOn').innerText()).includes(saved)
+      && !(await bpmh.locator('body').innerText()).includes('Printed on'),
+      'The saved history mislabels the preparation or save date');
     h.assert(sql.value(`SELECT LOCATE('Vitamin D3 1000 IU', drugs) > 0 FROM formBPMH WHERE id=${savedId}`) === '1',
       'Saved formBPMH row lost patient-reported medication');
 

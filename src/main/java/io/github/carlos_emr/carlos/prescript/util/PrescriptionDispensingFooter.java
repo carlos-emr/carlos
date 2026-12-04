@@ -37,7 +37,10 @@ public final class PrescriptionDispensingFooter {
     private static final int WRITTEN_LABEL_FLAGS = Pattern.CANON_EQ | Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE;
     private static final Pattern WRITTEN_QUANTITY_LABEL = Pattern.compile(QUANTITY_LABEL.pattern(), WRITTEN_LABEL_FLAGS);
     private static final String REFILL_TERMINATORS = ".!。！";
-    private static final Pattern WRITTEN_REPEATS = Pattern.compile(REPEAT_COUNT + "[" + REFILL_TERMINATORS
+    private static final String ZERO_REFILL_WORDING = "(?:none|zero|no\\h++(?:refills|repeats))";
+    private static final Pattern ZERO_REFILLS = Pattern.compile(ZERO_REFILL_WORDING, WRITTEN_LABEL_FLAGS);
+    private static final Pattern WRITTEN_REPEATS = Pattern.compile(
+            REPEAT_LABEL + "\\h*+((?:\\p{Nd}++|" + ZERO_REFILL_WORDING + ")?+)[" + REFILL_TERMINATORS
             + "]?+(?:\\h++No Subs\\.?+)?+\\z", WRITTEN_LABEL_FLAGS);
     private static final Pattern NUMERIC_REFILL_START = Pattern.compile("[+−-]?+\\.?+\\p{Nd}");
     private static final Pattern SINGLE_QUANTITY_LABEL = Pattern.compile(QUANTITY_LABEL.pattern(), WRITTEN_LABEL_FLAGS | Pattern.MULTILINE);
@@ -95,7 +98,7 @@ public final class PrescriptionDispensingFooter {
                                     && matchesStoredDispenseAmount(written, quantity, unit))
                             && (matchesStoredDispenseAmount(written, quantity, unit)
                             || matchesReviewQuantity(written, quantity, unit))
-                    : repeats != null && repeats.toString().equals(DoseText.ofNumericText(written));
+                    : repeats != null && repeats.toString().equals(refillCount(written));
         }
 
         boolean matchesOnlyRecordedField(String text, String quantity, String unit, Integer repeats) {
@@ -144,7 +147,8 @@ public final class PrescriptionDispensingFooter {
         int valueEnd = withoutNoSubs(text, valueStart, end);
         valueStart = skipHorizontalSpace(text, valueStart, valueEnd);
         if (valueStart >= valueEnd) return null;
-        if (!hasQuantity && !StringUtils.isNumeric(text.substring(valueStart, valueEnd))) return null;
+        if (!hasQuantity && !StringUtils.isNumeric(text.substring(valueStart, valueEnd))
+                && !ZERO_REFILLS.matcher(text).region(valueStart, valueEnd).matches()) return null;
         return new SingleField(hasQuantity, start, valueStart, valueEnd, end);
     }
 
@@ -191,7 +195,8 @@ public final class PrescriptionDispensingFooter {
             directions = withoutFields(text, single.labelStart(), substitutionRecorded ? single.end() : single.valueEnd(), pharmacy, true);
         } else {
             // Preserve a written substitution restriction when the source checkbox cannot carry it forward.
-            directions = withoutFields(text, footer.start(), substitutionRecorded ? footer.end() : footer.repeatEnd(), pharmacy, true);
+            int end = substitutionRecorded ? footer.end() : afterRefillCount(text, footer.repeatEnd());
+            directions = withoutFields(text, footer.start(), end, pharmacy, true);
         }
         return Objects.equals(directions, text) ? text : directions.replace("\r\n", "\n").replace('\r', '\n');
     }
@@ -407,7 +412,7 @@ public final class PrescriptionDispensingFooter {
         String count = text.substring(candidate.repeatStart(), candidate.repeatEnd());
         return (matchesStoredDispenseAmount(amount, quantity, unit)
                 || StringUtils.isNotBlank(quantity) && matchesReviewQuantity(amount, quantity, unit))
-                && Objects.toString(repeats, "").equals(DoseText.ofNumericText(count));
+                && Objects.toString(repeats, "").equals(refillCount(count));
     }
 
     private static int echoedContentEnd(String text, int start, int end) {
@@ -418,7 +423,7 @@ public final class PrescriptionDispensingFooter {
     }
 
     private static boolean hasAdditionalField(String text, int start, int end, String quantity, String unit) {
-        if (REPEATS.matcher(text).region(start, end).find()) return true;
+        if (WRITTEN_REPEATS.matcher(text).region(start, end).find()) return true;
         Matcher labels = QUANTITY_LABEL.matcher(text).region(start, end);
         int amountStart = -1;
         while (labels.find()) {
@@ -429,7 +434,7 @@ public final class PrescriptionDispensingFooter {
     }
 
     private static boolean isQuantityField(String field, String quantity, String unit) {
-        String amount = field.strip();
+        String amount = RxUtil.normalizeDispenseSpacing(field).strip();
         if (amount.isEmpty() || isDispenseAmount(amount, quantity, unit)) return true;
         for (Pattern pattern : COMPOUND_AMOUNTS) {
             Matcher extended = pattern.matcher(amount);
@@ -461,14 +466,18 @@ public final class PrescriptionDispensingFooter {
             int start = lineStart(text, end);
             int code = text.indexOf(LIMITED_USE_LABEL, start, end);
             if (code >= 0 && !hasOnlyLimitedUseCodes(text, code, end)) return null;
-            Footer footer = footerOnLine(text, start, echoedContentEnd(text, start, end), false);
+            Footer footer = footerOnLine(text, start, echoedContentEnd(text, start, end), false, QUANTITY_LABEL, WRITTEN_REPEATS);
             if (footer != null) {
                 String written = text.substring(footer.amountStart(), footer.amountEnd());
+                String count = text.substring(footer.repeatStart(), footer.repeatEnd());
+                // Written zero is a claim about refills. A missing historical count cannot corroborate it.
+                boolean matchingRepeats = repeats == null ? !ZERO_REFILLS.matcher(count).matches()
+                        : repeats.toString().equals(refillCount(count));
                 // Only a complete, separately recorded field can be removed from the middle of authored notes.
                 if (end != last && (StringUtils.isBlank(quantity) || text.substring(0, footer.start()).isBlank()
                         || !text.substring(lineStart(text, footer.start()), footer.start()).isBlank())) return null;
                 if (isDispenseAmount(written, quantity, unit) && matchesReviewQuantity(written, quantity, unit)
-                        && (repeats == null || repeats.toString().equals(DoseText.ofNumericText(text.substring(footer.repeatStart(), footer.repeatEnd()))))) {
+                        && matchingRepeats) {
                     return footer;
                 }
                 return null;
@@ -521,7 +530,7 @@ public final class PrescriptionDispensingFooter {
 
     /** A newly written pair of dispensing fields must agree with the proposed order before it is saved. */
     static void requireAuthoredFields(String written, String count, String quantity, String unit, Integer repeats) {
-        if (StringUtils.isBlank(quantity) || repeats == null || !repeats.toString().equals(DoseText.ofNumericText(count))
+        if (StringUtils.isBlank(quantity) || repeats == null || !repeats.toString().equals(refillCount(count))
                 || !matchesStoredDispenseAmount(written, quantity, unit) && !matchesReviewQuantity(written, quantity, unit)) {
             throw new ConflictingInstructionsException();
         }
@@ -540,7 +549,7 @@ public final class PrescriptionDispensingFooter {
                 String writtenRepeats = text.substring(footer.repeatStart(), footer.repeatEnd());
                 // An empty repeat field makes no claim about refills. Its written quantity still needs checking.
                 if (check != DispensingCheck.HISTORICAL_QUANTITY && !writtenRepeats.isEmpty()
-                        && !Objects.equals(repeats, DoseText.ofNumericText(writtenRepeats))) return footer;
+                        && !Objects.equals(repeats, refillCount(writtenRepeats))) return footer;
                 if (check != DispensingCheck.HISTORICAL_REPEATS && quantityConflicts(written, quantity, unit)) return footer;
                 start = lineStart(text, footer.start());
             } else {
@@ -575,13 +584,17 @@ public final class PrescriptionDispensingFooter {
         return null;
     }
 
+    private static String refillCount(String written) {
+        return ZERO_REFILLS.matcher(written).matches() ? "0" : DoseText.ofNumericText(written);
+    }
+
     private static Footer writtenRefillConflict(String text, int start, int end, String repeats) {
         Matcher label = SINGLE_REPEAT_LABEL.matcher(text).region(start, end);
         if (!label.find() || label.start() != start
                 && !WRITTEN_QUANTITY_LABEL.matcher(text).region(start, label.start()).find()) return null;
         Matcher count = WRITTEN_REPEATS.matcher(text).region(label.start(), end);
         if (count.matches()) {
-            if (count.group(1).isEmpty() || Objects.equals(repeats, DoseText.ofNumericText(count.group(1)))) return null;
+            if (count.group(1).isEmpty() || Objects.equals(repeats, refillCount(count.group(1)))) return null;
             return new Footer(start, end, end, count.start(1), count.end(1), end);
         }
         // A numeric field such as "3?" or "3 or 4" records uncertainty. Retain its wording for review.
@@ -707,10 +720,6 @@ public final class PrescriptionDispensingFooter {
 
     private static int afterRefillCount(String text, int digitsEnd) {
         return digitsEnd < text.length() && REFILL_TERMINATORS.indexOf(text.charAt(digitsEnd)) >= 0 ? digitsEnd + 1 : digitsEnd;
-    }
-
-    private static Footer footerOnLine(String text, int lastLineStart, int end, boolean allowEmptyRepeats) {
-        return footerOnLine(text, lastLineStart, end, allowEmptyRepeats, QUANTITY_LABEL, REPEATS);
     }
 
     private static Footer footerOnLine(String text, int lastLineStart, int end, boolean allowEmptyRepeats,
@@ -841,9 +850,12 @@ public final class PrescriptionDispensingFooter {
         return Strings.CI.equals(left, right) || RxUtil.matchesDispensingQuantity(left, right);
     }
 
+    // FindSecBugs IMPROPER_UNICODE: NFC compares recorded dispensing fields only. Authored directions retain their spelling.
+    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "NFC compares recorded dispensing fields only. Authored directions retain their spelling.")
     private static String plainDispenseText(String text) {
         if (text == null) return null;
-        return DoseText.withPlainNumbers(StringUtils.normalizeSpace(Normalizer.normalize(text, Normalizer.Form.NFC)));
+        String comparison = RxUtil.normalizeDispenseSpacing(Normalizer.normalize(text, Normalizer.Form.NFC));
+        return DoseText.withPlainNumbers(StringUtils.normalizeSpace(comparison));
     }
 
     private static int dispenseNumberEnd(String amount) {
@@ -908,7 +920,8 @@ public final class PrescriptionDispensingFooter {
     static String dispenseUnitKey(String unit) {
         // NFC maps the Kelvin sign to K. Keep that distinct from a prescribed kilogram.
         if (unit.indexOf('\u212A') >= 0) return unit;
-        return Normalizer.normalize(unit, Normalizer.Form.NFC).toLowerCase(Locale.ROOT).replace('µ', 'μ');
+        return RxUtil.normalizeDispenseSpacing(Normalizer.normalize(unit, Normalizer.Form.NFC))
+                .strip().toLowerCase(Locale.ROOT).replace('µ', 'μ');
     }
 
     static boolean isDispenseUnit(String unit) {

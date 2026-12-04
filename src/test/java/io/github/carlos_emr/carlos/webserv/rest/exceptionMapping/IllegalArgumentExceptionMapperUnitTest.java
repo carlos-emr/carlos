@@ -53,6 +53,7 @@ class IllegalArgumentExceptionMapperUnitTest {
         assertThat(response.getStatus()).isEqualTo(400);
         var error = (io.github.carlos_emr.carlos.webserv.rest.response.ErrorResponse) response.getEntity();
         assertThat(error.getCode()).isEqualTo("INVALID_RX_DOSE_RANGE");
+        assertThat(error.getMessage()).contains("finite and non-negative", "cannot exceed a recorded maximum");
     }
 
     @Test

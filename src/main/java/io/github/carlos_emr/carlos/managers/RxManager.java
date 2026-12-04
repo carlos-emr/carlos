@@ -38,6 +38,7 @@ import io.github.carlos_emr.carlos.commn.model.Prescription;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.RxStatus;
 
+import java.util.Date;
 import java.util.List;
 import java.util.Set;
 
@@ -86,6 +87,18 @@ public interface RxManager {
      * @return True if the drug was successfully archived, false otherwise.
      */
     boolean archiveDrug(LoggedInInfo info, int drugId, int demographicId, String reason);
+
+    /**
+     * Archives a drug that a newly written row replaces, recording the replacement's creation
+     * time as the archive time. CDS renewal history links a replacement to its source only when
+     * the two times fall in the same second (issue #6480), so a replacing write must not take a
+     * second clock reading for the archive.
+     *
+     * @param replacedAt the replacement row's {@code create_date}; {@code null} archives at the
+     *                   current time, as {@link #archiveDrug(LoggedInInfo, int, int, String)} does
+     * @return True if the drug was successfully archived, false otherwise.
+     */
+    boolean archiveDrug(LoggedInInfo info, int drugId, int demographicId, String reason, Date replacedAt);
 
     public List<Drug> getLongTermDrugs(LoggedInInfo info, int demographicNo);
 

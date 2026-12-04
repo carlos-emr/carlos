@@ -212,7 +212,7 @@ class RxCorrectionSaveRollbackIntegrationTest extends CarlosUnitTestBase {
 
         RxManager rxManager = mock(RxManager.class);
         AtomicBoolean refuseSecond = new AtomicBoolean(true);
-        when(rxManager.archiveDrug(any(), anyInt(), anyInt(), anyString())).thenAnswer(invocation -> {
+        when(rxManager.archiveDrug(any(), anyInt(), anyInt(), anyString(), any())).thenAnswer(invocation -> {
             int id = invocation.getArgument(1);
             if (id == second.getId() && refuseSecond.get()) throw new IllegalStateException("Synthetic archive failure");
             Drug row = drugDao.find(id);
