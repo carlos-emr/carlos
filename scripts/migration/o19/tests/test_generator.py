@@ -418,16 +418,21 @@ class TestGenerator(unittest.TestCase):
         self.assertTrue(block.endswith(self.gen.MARKER_END))
 
     def test_the_cli_renders_the_block_byte_for_byte_like_the_generator(self):
-        # carlos_ctl.o19manifest.render_preflight_block is a copy of the
-        # generator's; --write-standalone depends on the two agreeing
         import json
         from carlos_ctl import o19manifest
         data = json.loads((self.gen.MANIFEST_DIR / "o19_preflight.json")
                           .read_text(encoding="utf-8"))
-        self.assertEqual(o19manifest.render_preflight_block(data),
-                         self.gen.render_preflight_block(data))
+        block = self.gen.standalone_preflight_block(data).splitlines()
+        extra_keys = ()
+        if o19manifest.manifest_format("o19-preflight") != data["format"]:
+            # 1.3.7 adds this global when exporting the older manifest.
+            extra_keys = ("APPOINTMENT_STATUS_RULES",)
+            self.assertNotIn(extra_keys[0], data)
+            self.assertIn("APPOINTMENT_STATUS_RULES = {}", block)
+            block.remove("APPOINTMENT_STATUS_RULES = {}")
+        self.assertEqual("\n".join(block), self.gen.render_preflight_block(data))
         self.assertEqual(tuple(o19manifest.PREFLIGHT_BLOCK_NAMES),
-                         tuple(self.gen.PREFLIGHT_BLOCK_NAMES))
+                         tuple(self.gen.PREFLIGHT_BLOCK_NAMES) + extra_keys)
         self.assertEqual(tuple(o19manifest.PREFLIGHT_PROFILE_NAMES),
                          tuple(self.gen.PREFLIGHT_PROFILE_NAMES))
 

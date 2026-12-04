@@ -81,7 +81,7 @@ MANIFEST_FILES = {
 CTL_SRC: Optional[Path] = None
 #: the carlos_ctl modules the generator may import; imports below use
 #: literal names so callers cannot choose executable module paths.
-CTL_MODULES = ("o19_preflight",)
+CTL_MODULES = ("o19_preflight", "o19manifest")
 MIGRATION_DIR = REPO_ROOT / "database" / "mysql" / "migration"
 
 # O19 schema sources, relative to --oscar-src, in load order. Data/ICD scripts
@@ -1206,9 +1206,10 @@ def ctl_module(name: str):
     if installed not in sys.path and (Path(installed) / "carlos_ctl").is_dir():
         sys.path.append(installed)
     try:
-        # This is the only supported module. Keep the import literal:
-        # adding a module requires an explicit code change, not constructing
-        # an executable import path from the caller's string.
+        # Keep the supported imports literal.
+        if name == "o19manifest":
+            from carlos_ctl import o19manifest
+            return o19manifest
         from carlos_ctl import o19_preflight
         return o19_preflight
     except ImportError as exc:
@@ -2454,10 +2455,9 @@ def render_preflight_block(data: Dict) -> str:
     and a fourth level of indentation pushes the longest B3 predicate
     past it.
 
-    carlos_ctl.o19manifest.render_preflight_block is a copy of this
-    function (the CLI re-inlines the installed manifest without this
-    generator); keep the two byte-for-byte, the contract test in the
-    carlos-ctl repository compares their output.
+    The companion CLI renders the same values when exporting an installed
+    manifest. A compatible newer companion can add globals with defaults
+    for this older format.
     """
     lines = [MARKER_BEGIN]
     for name in PREFLIGHT_BLOCK_NAMES:
@@ -2489,6 +2489,19 @@ def render_preflight_block(data: Dict) -> str:
                 "generated preflight line exceeds 79 columns ({0}): "
                 "{1}".format(len(line), line))
     return block
+
+
+def standalone_preflight_block(data: Dict) -> str:
+    """Render the generated data for the selected companion's standalone script."""
+    manifest = ctl_module("o19manifest")
+    kind = "o19-preflight"
+    expected_format = manifest.manifest_format(kind)
+    if expected_format != MANIFEST_FORMAT:
+        previous_format, added_keys = getattr(manifest, "PREVIOUS_FORMATS", {}).get(kind, (None, ()))
+        if previous_format != MANIFEST_FORMAT:
+            raise SystemExit(f"carlos-ctl does not support preflight format {MANIFEST_FORMAT}")
+        data = {**data, **{key: {} for key in added_keys}}
+    return manifest.render_preflight_block(data)
 
 
 def rewrite_markers(path: Path, block: str) -> bool:
@@ -2701,11 +2714,13 @@ def main() -> int:
     }
     targets = [(MANIFEST_DIR / MANIFEST_FILES[kind], emit_json(kind, data))
                for kind, data in outputs.items()]
-    preflight_block = render_preflight_block(outputs["o19-preflight"])
     preflight = (args.ctl_src / "carlos_ctl" / "o19_preflight.py"
                  if args.ctl_src else None)
     if preflight is not None and not preflight.is_file():
         return ap.error("--ctl-src has no carlos_ctl/o19_preflight.py")
+    preflight_data = outputs["o19-preflight"]
+    preflight_block = (standalone_preflight_block(preflight_data) if preflight is not None
+                       else render_preflight_block(preflight_data))
 
     if args.check:
         rc = 0
