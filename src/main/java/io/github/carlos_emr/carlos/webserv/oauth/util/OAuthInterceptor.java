@@ -420,13 +420,21 @@ public class OAuthInterceptor implements PhaseInterceptor<Message> {
             return addressCount == PER_ADDRESS_LIMIT + 1 ? Decision.SUPPRESS_ADDRESS_FROM_NOW : Decision.AUDIT;
         }
 
-        /** A fixed window: the count resets once {@link #WINDOW_MILLIS} has passed since it opened. */
+        /**
+         * A fixed window: the count resets once {@link #WINDOW_MILLIS} has passed since it opened.
+         *
+         * <p>{@link #admit} reads the clock before it takes this lock, so a call paused between the two can
+         * arrive with a time just before a window another call has since opened. That call counts in the open
+         * window; reopening it would hand out a second full allowance in the same minute. Only a time a whole
+         * window or more before the start (the wall clock was set back) opens a fresh window, so a clock change
+         * cannot hold suppression for more than one extra window.
+         */
         private static final class Window {
             private long start = Long.MIN_VALUE;
             private int count;
 
             synchronized int increment(long now) {
-                if (start == Long.MIN_VALUE || now - start >= WINDOW_MILLIS || now < start) {
+                if (start == Long.MIN_VALUE || now - start >= WINDOW_MILLIS || start - now >= WINDOW_MILLIS) {
                     start = now;
                     count = 0;
                 }

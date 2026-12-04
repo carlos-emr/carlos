@@ -105,13 +105,41 @@ class OAuthInterceptorFailureAuditBudgetUnitTest {
     }
 
     @Test
-    @DisplayName("should open a fresh window when the clock goes backwards")
-    void shouldResetBudget_whenClockMovesBackwards() {
+    @DisplayName("should count a sample older than the open window in that window, not reopen it")
+    void shouldKeepAddressWindow_whenSampleIsOlderThanWindowStart() {
         for (int i = 0; i < FailureAuditBudget.PER_ADDRESS_LIMIT + 2; i++) {
             budget.admit("198.51.100.1");
         }
 
         now.addAndGet(-1_000L);
+        assertThat(budget.admit("198.51.100.1")).isEqualTo(Decision.SUPPRESS);
+    }
+
+    @Test
+    @DisplayName("should keep the server-wide window closed for a call that read the clock before it opened")
+    void shouldKeepServerWindow_whenStaleSampleArrivesAfterItOpened() {
+        // A call reads the clock, then is paused; meanwhile other addresses open and exhaust a
+        // server-wide window a moment later. The late call must not reopen it with a fresh allowance.
+        long staleSample = now.get();
+        now.addAndGet(1L);
+        for (int i = 0; i <= FailureAuditBudget.SERVER_WIDE_LIMIT; i++) {
+            budget.admit("2001:db8::" + Integer.toHexString(i));
+        }
+
+        now.set(staleSample);
+        assertThat(budget.admit("203.0.113.9")).isEqualTo(Decision.SUPPRESS);
+        now.set(staleSample + 1L);
+        assertThat(budget.admit("203.0.113.10")).isEqualTo(Decision.SUPPRESS);
+    }
+
+    @Test
+    @DisplayName("should open a fresh window when the clock jumps back a whole window or more")
+    void shouldResetBudget_whenClockJumpsBackAWholeWindow() {
+        for (int i = 0; i < FailureAuditBudget.PER_ADDRESS_LIMIT + 2; i++) {
+            budget.admit("198.51.100.1");
+        }
+
+        now.addAndGet(-FailureAuditBudget.WINDOW_MILLIS);
         assertThat(budget.admit("198.51.100.1")).isEqualTo(Decision.AUDIT);
     }
 
