@@ -1,0 +1,71 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "2c1589b17d867ff256b40249e80de4ee9fab97af",
+  "comparisonSha256": "e7863a29a0b27aa2a46db838397bdf9c2b545e1693f1479909e1ae887ceba80e",
+  "baselineCommit": "c50573b638c12a74ef6d12d67595076fbc5539c7",
+  "baselineSourceTree": "2c1589b17d867ff256b40249e80de4ee9fab97af",
+  "baselineReportSha256": "404008357326386f135934974bf3837a2da86853a2cc2adc7a9146a0e56b3468",
+  "baselineLane": "GitHub Actions Check Carlos EMR H2 coverage for PR #6533",
+  "baselineCoverageArtifact": "https://github.com/carlos-emr/carlos/actions/runs/47278492363/artifacts/15825077622",
+  "baselineTestReportsArtifact": "https://github.com/carlos-emr/carlos/actions/runs/47278492363/artifacts/15825512243",
+  "baselineTestCounts": {
+    "tests": 47353,
+    "skipped": 537,
+    "failures": 0,
+    "errors": 0
+  },
+  "baselineTestCountsScope": "Published Surefire report inventory, including supplemental test suites",
+  "baselineTestReportsSha256": "d47a89315f9332b8aa96fa85d254f32cca0fcf46bfa4243efc83f49a1b717a80",
+  "baselineTestReportsHashFormat": "SHA-256 of a name-to-SHA-256 JSON object, sorted keys, compact separators and a final LF",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/EFormReportToolDaoImpl.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "3be6721530abd447587918c6ffb39d6f838213f3"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prev/reports/ReportBuilder.java": {
+      "lines": 55.55555555555556,
+      "instructions": 36.36363636363637,
+      "branches": 100.0,
+      "sourceBlob": "fe44da38be0dd4c10993ded81a5eac5a60e07373"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/data/AgeMonthsParser.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 91.66666666666667,
+      "sourceBlob": "8a736338a3bb6684a2fa6a6bc9c38e31bf16dc85"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/data/DemographicReportColumns.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "04e10fbb05fa9e4c8929501653c5fb7e4f7f356a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/data/RptDemographicQuery2Builder.java": {
+      "lines": 97.82608695652173,
+      "instructions": 98.41269841269842,
+      "branches": 81.57894736842105,
+      "sourceBlob": "32faa98c1345932a4691df37c11a99b302f3a9d6"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/data/RptDemographicQueryBuilder.java": {
+      "lines": 97.82608695652173,
+      "instructions": 98.41269841269842,
+      "branches": 81.57894736842105,
+      "sourceBlob": "bf9a9cd706fa7880beb8631e5e473f6b839112bf"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/pageUtil/RptDemographicReport2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 90.0,
+      "sourceBlob": "4e5e4329be4f7cc2b210964518583f54e7f2c165"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/ReportingService.java": {
+      "lines": 95.83333333333333,
+      "instructions": 97.27272727272727,
+      "branches": 75.0,
+      "sourceBlob": "987807951829c054344ade83482cd3665149dd02"
+    }
+  }
+}

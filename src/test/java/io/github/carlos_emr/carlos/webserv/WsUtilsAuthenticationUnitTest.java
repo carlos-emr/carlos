@@ -147,6 +147,21 @@ class WsUtilsAuthenticationUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldRefuseAuthentication_whenTheProviderRecordIsMissing() {
+        when(tokens.validate(account, TOKEN)).thenReturn(true);
+        when(providers.getProvider("41")).thenReturn(null);
+
+        assertThat(authenticate(TOKEN)).isFalse();
+        assertThat(LoggedInInfo.getLoggedInInfoFromRequest(request)).isNull();
+    }
+
+    @Test
+    void shouldRefuseAuthentication_whenTheRequestIsMissing() {
+        assertThat(WsUtils.checkAuthenticationAndSetLoggedInInfo(null, USER, account, TOKEN)).isFalse();
+        verifyNoInteractions(providers, passwords, tokens);
+    }
+
+    @Test
     void shouldRejectHistoricalDeterministicTokens_withoutRegeneratingOrAcceptingThem() {
         assertThat(authenticate("123456789012345")).isFalse();
         assertThat(LoggedInInfo.getLoggedInInfoFromRequest(request)).isNull();

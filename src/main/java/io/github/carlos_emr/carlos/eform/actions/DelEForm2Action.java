@@ -32,6 +32,7 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.eform.EFormLibraryAccess;
 import io.github.carlos_emr.carlos.eform.EFormUtil;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -43,9 +44,7 @@ import org.apache.struts2.ServletActionContext;
 /**
  * Deletes an eForm template from the library.
  *
- * <p>Deletion requires the {@code _admin.eform} write privilege, which is held by
- * admin-level providers. The doctor role carries only {@code _eform} write and
- * cannot delete templates.
+ * <p>Deletion requires eForm library write access via {@link EFormLibraryAccess}.</p>
  *
  * @since 2026-06-15
  */
@@ -84,9 +83,7 @@ public class DelEForm2Action extends ActionSupport {
         }
 
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin.eform", SecurityInfoManager.WRITE, null)) {
-            throw new SecurityException("missing required sec object (_admin.eform)");
-        }
+        EFormLibraryAccess.requireWrite(securityInfoManager, loggedInInfo);
 
         EFormUtil.delEForm(fid);
         return SUCCESS;

@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/eform/actions/DisplayImage2Action.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "06e5c47a30b57bfbfd1379e88e8d4f792a2a7c51"
+  },
+  "evidenceSha256": "d895b66a9b6071d2b5857394db1b20fcf3e4f5961b6b7505c44819375fc74b5e"
+}

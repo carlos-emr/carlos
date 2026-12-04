@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/managers/DocumentManagerImpl.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 75.0,
+    "instructions": 76.0,
+    "branches": 100.0,
+    "sourceBlob": "eb468fc0748eb10a587d94e8341b88ee659e75b3"
+  },
+  "evidenceSha256": "24dbe7f7200a384911a8e2096e535f89ffda2925d524170a1c28cb4a98c911e4"
+}

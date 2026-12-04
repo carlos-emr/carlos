@@ -29,6 +29,7 @@ import io.github.carlos_emr.carlos.webserv.transfer_objects.DocumentTransfer;
 import java.util.Calendar;
 import java.util.Date;
 import java.util.List;
+import java.util.function.Function;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
@@ -39,11 +40,16 @@ import static org.mockito.Mockito.*;
 @Tag("unit")
 class CdsDocumentWsUnitTest extends CarlosSoapTestBase {
     @Mock private DocumentManager documents;
+    private io.github.carlos_emr.carlos.commn.dao.DocumentDao metadata;
 
     @Override
     protected Object getServiceBean() {
+        metadata = unfiledDocumentFixtures();
         var security = mock(io.github.carlos_emr.carlos.managers.SecurityInfoManager.class);
         when(security.hasPrivilege(
+                        any(LoggedInInfo.class), eq("_edoc"), eq("r"), nullable(String.class)))
+                .thenReturn(true);
+        when(security.hasPrivilegeReadOnlyOrThrow(
                         any(LoggedInInfo.class), eq("_edoc"), eq("r"), nullable(String.class)))
                 .thenReturn(true);
         registerMock(io.github.carlos_emr.carlos.managers.SecurityInfoManager.class, security);
@@ -57,10 +63,16 @@ class CdsDocumentWsUnitTest extends CarlosSoapTestBase {
         return DocumentWs.class;
     }
 
+    private Document storedDocument(int id) {
+        Document document = spy(new Document(id));
+        when(metadata.find(id)).thenReturn(document);
+        return document;
+    }
+
     @Test
     void shouldFaultBeforeBinaryFileLoading_whenImportedReportUsesTheSingleDocumentEndpoint()
             throws Exception {
-        Document imported = spy(new Document(123));
+        Document imported = storedDocument(123);
         imported.setCdsContentPrecision("UNKNOWN");
         when(documents.getDocument(any(LoggedInInfo.class), eq(123))).thenReturn(imported);
         assertThatThrownBy(() -> createClient(DocumentWs.class).getDocument(123))
@@ -71,12 +83,12 @@ class CdsDocumentWsUnitTest extends CarlosSoapTestBase {
     @Test
     void shouldFaultBeforeLoadingAnySelectedBinary_whenAnIncrementalPageContainsAnImportedReport()
             throws Exception {
-        Document ordinary = spy(new Document(1));
-        Document imported = spy(new Document(2));
+        Document ordinary = storedDocument(1);
+        Document imported = storedDocument(2);
         imported.setCdsContentPrecision("YEAR");
-        when(documents.getDocumentsUpdateAfterDate(
-                        any(LoggedInInfo.class), any(Date.class), eq(10)))
-                .thenReturn(List.of(ordinary, imported));
+        when(documents.getDocumentsUpdateAfterDateForSync(
+                        any(LoggedInInfo.class), any(Date.class), eq(10), any()))
+                .thenAnswer(call -> call.<Function<List<Document>, List<Document>>>getArgument(3).apply(List.of(ordinary, imported)));
         assertThatThrownBy(
                         () ->
                                 createClient(DocumentWs.class)
@@ -89,7 +101,7 @@ class CdsDocumentWsUnitTest extends CarlosSoapTestBase {
     @Test
     void shouldReturnAnOrdinaryNativeDocument_whenTheSourcePrecisionMarkerIsAbsent()
             throws Exception {
-        Document ordinary = spy(new Document(123));
+        Document ordinary = storedDocument(123);
         ordinary.setContentdatetime(new Date(123000));
         doReturn(new byte[] {1, 2, 3}).when(ordinary).getDocumentFileContentsAsBytes();
         when(documents.getDocument(any(LoggedInInfo.class), eq(123))).thenReturn(ordinary);

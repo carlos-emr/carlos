@@ -1,0 +1,116 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "863927c8281734537967ae3b1979fd3cf5c5e8dd",
+  "comparisonSha256": "682aaac2b45dedd3c72e0cf3829eab68cfc3417311c05419fd3585887d942328",
+  "baselineCommit": "cea953ae37916c57380729f3260008b63fc22850",
+  "baselineSourceTree": "863927c8281734537967ae3b1979fd3cf5c5e8dd",
+  "baselineTestSourceTree": "161519a3c63fab296bed240425f75f377c268481",
+  "baselineLane": "Focused Eclipse Temurin JDK 25 and Apache Maven 3.9.11 Surefire tests with JaCoCo 0.8.16 for the release merge and the rehab study and logout fixes. The report measures the 11 changed Java source blobs and retains historical floors. The complete native-lane coverage union remains a separate check.",
+  "baselineReportSha256": "5b9b94c026bf4b85ee908598a7dd8bcbf0cbfe3d06474ffc9515b6498ec66cc9",
+  "baselineExecutionDataSha256": "3e926a5c7130fb717ba826477d82243b36eece67fa47335323ebedeb965bd8bf",
+  "baselineTestCounts": {
+    "tests": 847,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 1
+  },
+  "baselineTestCountFormat": "Distinct Surefire testcase identities verified by scripts/ci/junit_evidence.py.",
+  "baselineTestReportsSha256": "a51a248d0163bafdc7e3f99cea26d990815d941e8336b88bc28f6040f94459a5",
+  "baselineTestReportsHashFormat": "SHA-256 of sorted compact JSON mapping report names to SHA-256 digests, followed by LF.",
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.app.HttpMethodGuardFilterUnitTest",
+    "io.github.carlos_emr.carlos.app.contract.MutatorActionGetRejectionContractUnitTest",
+    "io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.eform.EFormImageReplacementMetadataUnitTest",
+    "io.github.carlos_emr.carlos.eform.EFormImageUploadFilesystemIntegrationTest",
+    "io.github.carlos_emr.carlos.eform.EFormLibraryMutatorAuthorizationUnitTest",
+    "io.github.carlos_emr.carlos.eform.upload.EFormUploadFilenameValidationUnitTest",
+    "io.github.carlos_emr.carlos.form.RehabStudyFormDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.form.RehabStudyFormServiceUnitTest",
+    "io.github.carlos_emr.carlos.login.Logout2ActionUnitTest",
+    "io.github.carlos_emr.carlos.report.data.QueryByExampleReportingClassificationUnitTest",
+    "io.github.carlos_emr.carlos.report.data.QueryByExampleSqlValidatorUnitTest",
+    "io.github.carlos_emr.carlos.report.reportByTemplate.ReportConnectionLeaseIntegrationTest",
+    "io.github.carlos_emr.carlos.report.reportByTemplate.ReportManagerReportingUnitTest",
+    "io.github.carlos_emr.carlos.report.reportByTemplate.ReportTemplateAuthoringUnitTest",
+    "io.github.carlos_emr.carlos.report.reportByTemplate.ReportTemplateEmptyParameterUnitTest",
+    "io.github.carlos_emr.carlos.webserv.AuthenticationInterceptorWiringUnitTest",
+    "io.github.carlos_emr.carlos.webserv.LoginWsTokenUnitTest",
+    "io.github.carlos_emr.carlos.webserv.OscarUsernameTokenValidatorUnitTest",
+    "io.github.carlos_emr.carlos.webserv.SoapEndpointSwitchInInterceptorUnitTest",
+    "io.github.carlos_emr.carlos.webserv.SpringWsBusLimitsUnitTest",
+    "io.github.carlos_emr.carlos.webserv.WsUtilsAuthenticationUnitTest",
+    "io.github.carlos_emr.carlos.webserv.WsUtilsLockoutUnitTest",
+    "io.github.carlos_emr.carlos.webserv.rest.ReportingServiceEndpointTest",
+    "io.github.carlos_emr.carlos.webserv.rest.ReportingServiceUnitTest"
+  ],
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/app/HttpMethodGuardFilter.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "fd6870d23a52786698fb09043d9393783cfe7078"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/PatientLabRoutingDao.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "aad4841d4bbd3c646269b8b833259c910309165b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/PatientLabRoutingDaoImpl.java": {
+      "lines": 35.714285714285715,
+      "instructions": 37.57575757575758,
+      "branches": 55.55555555555556,
+      "sourceBlob": "d74d9b376c621aa7c81e7e89960bca53864bb14a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/forms/RehabStudyFormDao.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "455d605634d3f74eee9e61e5090b19114b53b7d8"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/upload/ImageUpload2Action.java": {
+      "lines": 96.93877551020408,
+      "instructions": 97.19626168224299,
+      "branches": 94.64285714285714,
+      "sourceBlob": "ba0f1763a40e8636e9c4ac0c6f511d300350ed7c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/model/rehab/RehabStudyEnrolment.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "5cd5bfe9817db503764fa202d3613cd2dabacd38"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/login/Logout2Action.java": {
+      "lines": 93.33333333333333,
+      "instructions": 95.18072289156626,
+      "branches": 78.57142857142857,
+      "sourceBlob": "856a5303b4cd4df5348a677aa533fd6820e9ee49"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/data/QueryByExampleSqlValidator.java": {
+      "lines": 93.91304347826087,
+      "instructions": 93.26047358834244,
+      "branches": 76.74418604651163,
+      "sourceBlob": "46001c951c2b82b1f11fe569860d9fea1f2cc1da"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/reportByTemplate/ReportManager.java": {
+      "lines": 90.33613445378151,
+      "instructions": 89.68888888888888,
+      "branches": 82.14285714285714,
+      "sourceBlob": "4c0e511bd92a75e46611c3a6d5a4fc2e1a529f5a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/WsUtils.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 98.75,
+      "sourceBlob": "f9b2225d633caf858a87020da76bd5524a9a006b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/ReportingService.java": {
+      "lines": 90.0,
+      "instructions": 83.80281690140845,
+      "branches": 70.0,
+      "sourceBlob": "4f37a98a7a13ed2a95edab4b711b30e2be6cc278"
+    }
+  }
+}

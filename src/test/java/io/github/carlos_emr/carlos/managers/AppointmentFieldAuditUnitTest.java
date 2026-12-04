@@ -125,11 +125,20 @@ class AppointmentFieldAuditUnitTest extends ScheduleUnitTestBase {
         }).isInstanceOf(UnsupportedOperationException.class);
     }
 
+    private void allowSyncAppointmentRead() {
+        when(mockSecurityInfoManager.hasPrivilegeReadOnly(mockLoggedInInfo, "_appointment", "r", null))
+                .thenReturn(true);
+        when(mockSecurityInfoManager.hasPrivilegeReadOnly(mockLoggedInInfo, "_appointment", "r", String.valueOf(TEST_DEMO_NO)))
+                .thenReturn(true);
+    }
+
     @ParameterizedTest @ValueSource(strings={"current","archive","filtered"})
     void shouldRetainSyncPageDispatchAndResults_forExistingManagerCallers(String operation) {
+        allowSyncAppointmentRead();
         current.setUpdateDateTime(new java.util.Date(1000));
         var archived=new io.github.carlos_emr.carlos.commn.model.AppointmentArchive();
         org.springframework.test.util.ReflectionTestUtils.setField(archived,"id",67);
+        archived.setDemographicNo(TEST_DEMO_NO);
         archived.setUpdateDateTime(new java.util.Date(1000));
         when(appointments.findByUpdateDateAndId(any(),anyInt(),anyInt())).thenReturn(List.of(current));
         when(archives.findByUpdateDateAndId(any(),anyInt(),anyInt())).thenReturn(List.of(archived));
@@ -144,6 +153,7 @@ class AppointmentFieldAuditUnitTest extends ScheduleUnitTestBase {
     }
     @ParameterizedTest @ValueSource(strings={"valid","null","invalid-type"})
     void shouldKeepConsentPolicyEnforcement_forExistingSyncCallers(String result) {
+        allowSyncAppointmentRead();
         current.setUpdateDateTime(new java.util.Date(1000));
         when(appointments.findByUpdateDateAndId(any(),anyInt(),anyInt())).thenReturn(List.of(current));
         when(mockSecurityInfoManager.hasPrivilege(mockLoggedInInfo,"_appointment.UpdatedAfterDate","x",null)).thenReturn(false);
@@ -191,6 +201,8 @@ class AppointmentFieldAuditUnitTest extends ScheduleUnitTestBase {
     }
     @Test
     void shouldRetainMissingAndExistingAppointmentResponses_forExistingRestCallers() {
+        when(mockSecurityInfoManager.hasPrivilegeReadOnly(mockLoggedInInfo, "_appointment", "r", null))
+                .thenReturn(true);
         var reads=mock(AppointmentManager.class);injectDependency(service,"appointmentManager",reads);
         var input=new AppointmentTo1();input.setId(67);
         assertThatThrownBy(()->service.getAppointment(input)).isInstanceOf(jakarta.ws.rs.NotFoundException.class);
