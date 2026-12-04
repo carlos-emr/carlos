@@ -30,6 +30,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestInstance;
 import org.junit.jupiter.api.parallel.Isolated;
 
 /**
@@ -47,17 +48,20 @@ import org.junit.jupiter.api.parallel.Isolated;
  */
 @Tag("integration")
 @Isolated
+// One instance per class, so start() and close() are instance methods that the H2 subclass overrides: JUnit runs
+// a superclass's static @BeforeAll even when a subclass declares one with the same signature.
+@TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class PortalMyCarlosReenrolmentMariaIntegrationTest {
     private static final Calendar UTC = Calendar.getInstance(TimeZone.getTimeZone("UTC"));
     private static final String SECOND_REQUEST = "8b3f4e5d-6c7b-4a8a-9f9e-2d3c4b5a6f7e";
     private static final String THIRD_REQUEST = "9c4a5f6e-7d8c-4b9b-8a0f-3e4d5c6b7a8f";
     private static final String FOURTH_REQUEST = "0d5b6a7f-8e9d-4cac-9b1a-4f5e6d7c8b9a";
 
-    @BeforeAll static void start() throws Exception {
+    @BeforeAll void start() throws Exception {
         PortalMyCarlosDeviceCodeSyncMariaIntegrationTest.start();
     }
 
-    @AfterAll static void close() {
+    @AfterAll void close() {
         PortalMyCarlosDeviceCodeSyncMariaIntegrationTest.close();
     }
 
@@ -93,7 +97,7 @@ class PortalMyCarlosReenrolmentMariaIntegrationTest {
     }
 
     /** The code job over the real schema, wired as in the code-sync test (its own copy: that one is private). */
-    private static PortalMyCarlosStaffApprovalService service(FakePortal portal) {
+    static PortalMyCarlosStaffApprovalService service(FakePortal portal) {
         var context = PortalMyCarlosDeviceCodeSyncMariaIntegrationTest.context;
         var data = PortalMyCarlosDeviceCodeSyncMariaIntegrationTest.data;
         Scope scope = PortalMyCarlosDeviceCodeSyncMariaIntegrationTest.scope;
@@ -131,29 +135,29 @@ class PortalMyCarlosReenrolmentMariaIntegrationTest {
                 ignored -> new PortalMyCarlosApprovalClient(portal::call), PortalMyCarlosDeviceCodeSyncMariaIntegrationTest.CLOCK);
     }
 
-    private static PatientPortalService portalService() {
+    static PatientPortalService portalService() {
         var settings = PatientPortalSettings.fromProperties(settingsMap());
         return new PatientPortalService(settings, request -> {
             throw new AssertionError("no real HTTP in this test");
         }, PortalStaffAssertionSigner.from(settings.staffAssertionPrivateKey()), () -> true);
     }
 
-    private static FakePortal portal() {
+    static FakePortal portal() {
         var portal = new FakePortal();
         portal.intent = PortalMyCarlosDeviceCodeSyncMariaIntegrationTest.data.path("flows").path("first").path("intent")
                 .path("compact").asText();
         return portal;
     }
 
-    private static long now() {
+    static long now() {
         return PortalMyCarlosDeviceCodeSyncMariaIntegrationTest.NOW.get();
     }
 
-    private static void later(long seconds) {
+    static void later(long seconds) {
         PortalMyCarlosDeviceCodeSyncMariaIntegrationTest.NOW.addAndGet(seconds);
     }
 
-    private static String sql(String query) throws Exception {
+    static String sql(String query) throws Exception {
         try (var c = PortalMyCarlosDeviceCodeSyncMariaIntegrationTest.source.getConnection(); var q = c.createStatement();
                 var r = q.executeQuery(query)) {
             if (!r.next()) return null;
@@ -162,12 +166,12 @@ class PortalMyCarlosReenrolmentMariaIntegrationTest {
         }
     }
 
-    private static String keyId(String device) {
+    static String keyId(String device) {
         return PortalMyCarlosDeviceCodeSyncMariaIntegrationTest.data.path("keys").path(device).path("device_key_id").asText();
     }
 
     /** A FAKE first-device request (no predecessor) for patient 1 from another of the fixture's FAKE devices, signed now. */
-    private static String newDeviceIntent(String device, String requestId) throws Exception {
+    static String newDeviceIntent(String device, String requestId) throws Exception {
         var data = PortalMyCarlosDeviceCodeSyncMariaIntegrationTest.data;
         var claims = PortalMyCarlosDeviceApprovalStateTestSupport.claims(
                 data.path("flows").path("first").path("intent").path("claims"));
@@ -183,16 +187,42 @@ class PortalMyCarlosReenrolmentMariaIntegrationTest {
     }
 
     /** Marks every current device removed by FAKE staff, leaving the row as the staff removal path does. */
-    private static void removeCurrentDevices() throws Exception {
+    static void removeCurrentDevices() throws Exception {
+        removeDevices(null);
+    }
+
+    /**
+     * Marks current devices removed by FAKE staff: the one with this device key id, or every one when it is null.
+     * Each row gets its own random removal id (unique in the schema), bound as a parameter so the same SQL runs on
+     * MariaDB and H2.
+     */
+    static void removeDevices(String deviceKeyId) throws Exception {
+        var ids = new java.util.ArrayList<Long>();
         try (var c = PortalMyCarlosDeviceCodeSyncMariaIntegrationTest.source.getConnection();
-                var q = c.prepareStatement("UPDATE mycarlos_accepted_device SET removed_at=?, removal_id=UNHEX(REPLACE(UUID(),'-','')), removal_reason='staff', removed_by_provider_no='999998', version=version+1 WHERE removed_at IS NULL")) {
-            q.setTimestamp(1, Timestamp.from(Instant.ofEpochSecond(now())), UTC);
-            assertTrue(q.executeUpdate() > 0);
+                var q = c.prepareStatement("SELECT id FROM mycarlos_accepted_device WHERE removed_at IS NULL AND (? IS NULL OR device_key_id=?)")) {
+            q.setString(1, deviceKeyId);
+            q.setString(2, deviceKeyId);
+            try (var r = q.executeQuery()) {
+                while (r.next()) ids.add(r.getLong(1));
+            }
+        }
+        assertFalse(ids.isEmpty(), "no current device to remove");
+        var random = new SecureRandom();
+        for (long id : ids) {
+            byte[] removal = new byte[16];
+            random.nextBytes(removal);
+            try (var c = PortalMyCarlosDeviceCodeSyncMariaIntegrationTest.source.getConnection();
+                    var q = c.prepareStatement("UPDATE mycarlos_accepted_device SET removed_at=?, removal_id=?, removal_reason='staff', removed_by_provider_no='999998', version=version+1 WHERE id=? AND removed_at IS NULL")) {
+                q.setTimestamp(1, Timestamp.from(Instant.ofEpochSecond(now())), UTC);
+                q.setBytes(2, removal);
+                q.setLong(3, id);
+                assertEquals(1, q.executeUpdate());
+            }
         }
     }
 
     /** The one open challenge for the device with this FAKE key, base64url. */
-    private static String openChallengeFor(String device) throws Exception {
+    static String openChallengeFor(String device) throws Exception {
         try (var c = PortalMyCarlosDeviceCodeSyncMariaIntegrationTest.source.getConnection();
                 var q = c.prepareStatement("SELECT challenge_id FROM mycarlos_device_approval_challenge WHERE BINARY candidate_device_key_id=BINARY ? AND consumed_at IS NULL AND cancelled_at IS NULL")) {
             q.setString(1, keyId(device));
@@ -206,7 +236,7 @@ class PortalMyCarlosReenrolmentMariaIntegrationTest {
     }
 
     /** How many challenges were made for the device with this FAKE key. */
-    private static long challengesFor(String device) throws Exception {
+    static long challengesFor(String device) throws Exception {
         try (var c = PortalMyCarlosDeviceCodeSyncMariaIntegrationTest.source.getConnection();
                 var q = c.prepareStatement("SELECT COUNT(*) FROM mycarlos_device_approval_challenge WHERE BINARY candidate_device_key_id=BINARY ?")) {
             q.setString(1, keyId(device));
@@ -218,21 +248,21 @@ class PortalMyCarlosReenrolmentMariaIntegrationTest {
     }
 
     /** Runs a re-enrolment read as the service does: inside the approval-owned transaction. */
-    private static <T> T inApprovalTransaction(Function<PortalMyCarlosReenrolmentDao, T> read) {
+    static <T> T inApprovalTransaction(Function<PortalMyCarlosReenrolmentDao, T> read) {
         var context = PortalMyCarlosDeviceCodeSyncMariaIntegrationTest.context;
         var dao = new PortalMyCarlosReenrolmentDao(context.getBean(EntityManagerFactory.class));
         return context.getBean(PortalMyCarlosDeviceApprovalTransactions.class).withApprovalState(() -> read.apply(dao));
     }
 
     /** Emails and accepts by code the device that last asked; the code is the last one emailed. */
-    private static void acceptByCode(PortalMyCarlosStaffApprovalService job, FakePortal portal, FakeMail mail, UUID request,
+    static void acceptByCode(PortalMyCarlosStaffApprovalService job, FakePortal portal, FakeMail mail, UUID request,
             String device) throws Exception {
         portal.send(request, openChallengeFor(device), mail.sent.getLast().replace(" ", "").substring(0, 6));
         later(30);
         assertEquals(1, job.syncCodes(portalService(), PortalMyCarlosApprovalPolicy.CODE, mail).accepted());
     }
 
-    private static UUID firstRequest() {
+    static UUID firstRequest() {
         return UUID.fromString(PortalMyCarlosDeviceCodeSyncMariaIntegrationTest.data.path("flows").path("first").path("intent")
                 .path("claims").path("request_id").asText());
     }
