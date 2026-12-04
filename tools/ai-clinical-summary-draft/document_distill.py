@@ -207,6 +207,43 @@ def source_context(source):
     return {'passages': passages, 'paragraph_groups': groups, 'mandatory_ids': mandatory}
 
 
+NO_STRUCTURE_REFUSAL = ('This document could not be summarised: its sections could not be recognised, '
+                        'so no summary was made. Read the original.')
+# Measured on the 42 frozen development notes (none reaches these together) and on 40 FAKE PDFs of the same
+# notes (28 do): at least this many characters, in passages that average at least this long.
+HOLLOW_MIN_CHARS = 1000
+HOLLOW_MIN_MEAN_PASSAGE = 500
+
+
+# The section headings clinical notes print on a line of their own ("Plan", "Past Medical History", "Medications:"). A
+# short first line that merely happens to be short (a PDF wrap, "Next Steps: - Decision ..."), or a page marker, is not one:
+# only a real section heading counts, so a text the host could not split is still recognised as hollow.
+#
+# What a heading IS is ``document_hybrid.section_heading`` (the host's own heading patterns and its list of section headings): no
+# second list here to fall behind it. The import is made at call time because ``document_hybrid`` imports this module.
+def opens_with_heading(passage):
+    """Whether the passage's first line is a section heading of the host's lists, alone on the line (a colon allowed) with text
+    after it."""
+    import document_hybrid
+    first, _, rest = passage.strip().partition('\n')
+    return bool(rest.strip()) and document_hybrid.section_heading(first)
+
+
+def hollow_document(source, context):
+    """True when a document is long and was split only into long, unlabelled chunks (no recognised sections).
+
+    A note whose sections carry their own headings is never hollow, however long its few sections are (a two-section
+    "Plan" and "Medications" note of 1,400 characters is a complete note): the rule is for text the host could not split,
+    where fewer than half of the passages open with a heading."""
+    passages = context['passages']
+    if not passages or len(source) < HOLLOW_MIN_CHARS:
+        return False
+    if sum(len(text) for text in passages.values()) / len(passages) < HOLLOW_MIN_MEAN_PASSAGE:
+        return False
+    headed = sum(1 for text in passages.values() if opens_with_heading(text))
+    return headed * 2 < len(passages)
+
+
 QUALIFIED_NEGATION = re.compile(
     r"\b(?:no|denies|without)\b[^.\n]*\b(?:with|unless|except|after|before|since|during|when|until)\b", re.I)
 
@@ -327,6 +364,12 @@ def run(config, source, complete, trace=None, *, protect=False):
         content.pop('required_ids')
         content['protected_ids'] = [ref for ref in context['passages'] if ref in protected]
     draft_schema = schema(selectable if protect else context['passages'], allow_empty=protect)
+    # A long document whose every passage is "protected" is almost never a note of short labelled sections:
+    # it is text the host could not split (a PDF's headings run into its sentences, under a letterhead), so
+    # it would be returned whole as its own summary. Refuse that visibly (M6; the guard is by structure, not
+    # by any model's answer). A short all-protected note (Observations and Plan alone) is unaffected.
+    if protect and not selectable and hollow_document(source, context):
+        raise ValueError(NO_STRUCTURE_REFUSAL)
     # A document consisting only of protected sections needs no model selection or paraphrase.
     if protect and not selectable:
         result = fidelity.resolve({'selected_ids': list(context['passages'])}, context)
