@@ -5,6 +5,7 @@
 package io.github.carlos_emr.carlos.utility;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatNullPointerException;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -26,10 +27,16 @@ import io.github.carlos_emr.carlos.commn.model.Provider;
 @Tag("security")
 class LoggedInInfoSessionLookupUnitTest {
 
+    /**
+     * Every caller passes the request it is serving, so a missing one is a programming error. It fails
+     * at once, naming the argument, rather than reading as "nobody is signed in".
+     */
     @Test
-    @DisplayName("should answer null when no request is available")
-    void shouldReturnNull_whenRequestIsUnavailable() {
-        assertThat(LoggedInInfo.getLoggedInInfoFromSession((HttpServletRequest) null)).isNull();
+    @DisplayName("should reject a missing request instead of treating it as anonymous")
+    void shouldRejectMissingRequest_withNamedNullPointerException() {
+        assertThatNullPointerException()
+                .isThrownBy(() -> LoggedInInfo.getLoggedInInfoFromSession((HttpServletRequest) null))
+                .withMessage("request");
     }
 
     @Test

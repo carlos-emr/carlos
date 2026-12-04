@@ -29,6 +29,7 @@ package io.github.carlos_emr.carlos.utility;
 
 import java.io.Serializable;
 import java.util.Locale;
+import java.util.Objects;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
@@ -118,13 +119,17 @@ public final class LoggedInInfo implements Serializable {
      * anonymous request that reached such a check (the {@code /ws/rs} authentication interceptor among
      * them) allocate a session held for the full session timeout.
      *
-     * @return the signed-in user held by the request's existing session, or {@code null} when the
-     *         request, session, or signed-in user is unavailable
+     * <p>Callers pass the request they are serving. A {@code null} request is a programming error and
+     * fails at once, naming the argument; answering {@code null} would let it pass as an anonymous
+     * caller. A caller that may genuinely hold no request (the {@code /ws/rs} interceptor reading a
+     * CXF message) checks before it calls.
+     *
+     * @return the signed-in user held by the request's existing session, or {@code null} when there is
+     *         no session or it holds no signed-in user
+     * @throws NullPointerException if {@code request} is {@code null}
      */
     public static LoggedInInfo getLoggedInInfoFromSession(HttpServletRequest request) {
-        if (request == null) {
-            return null;
-        }
+        Objects.requireNonNull(request, "request");
         HttpSession session = request.getSession(false);
         return session == null ? null : getLoggedInInfoFromSession(session);
     }
