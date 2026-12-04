@@ -86,6 +86,7 @@ class RestPrivilegeGuardContractUnitTest {
             ConsentService.class,
             DemographicMergeService.class,
             DiseaseRegistryService.class,
+            DocumentService.class,
             EFormService.class,
             EFormsService.class,
             FormsService.class,
@@ -98,6 +99,7 @@ class RestPrivilegeGuardContractUnitTest {
             ReportingService.class,
             ResourceService.class,
             RxLookupService.class,
+            ScheduleService.class,
             StatusService.class);
 
     /**
